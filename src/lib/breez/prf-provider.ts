@@ -9,7 +9,7 @@ import type {
 import type { PasskeyProvider } from "@breeztech/breez-sdk-spark-react-native/passkey-prf-provider";
 import { Platform } from "react-native";
 
-import { SecurityKeyError } from "@/lib/security-key/failures";
+import { SecurityKeyError, type SecurityKeyFailure } from "@/lib/security-key/failures";
 import {
   createOnSecurityKey,
   securityKeysAvailable,
@@ -31,6 +31,9 @@ type PasskeyModule = typeof import("@breeztech/breez-sdk-spark-react-native/pass
 function preferImmediatelyAvailable(): boolean | undefined {
   return Platform.OS === "android" ? false : undefined;
 }
+
+/** Failures on a key plugged as the user tapped after which the system's prompt opens. */
+const SYSTEM_AFTER_PLUGGED: readonly SecurityKeyFailure[] = ["noCredential", "cancelled"];
 
 /** The RP of the passkeys, and the name of the one created, if any (as given to the native module). */
 export type PasskeyAccount = SecurityKeyAccount & { userName: string | undefined };
@@ -87,7 +90,10 @@ export class PasskeyPrfProvider implements PrfProvider {
     try {
       const plugged = securityKeysAvailable() && (await usbSecurityKeyPresent());
       if (creation) {
-        if (plugged) return await this.createOnKey(request.salts, creation, null, "plugged");
+        if (plugged) {
+          const created = await this.createOnPluggedKey(request.salts, creation);
+          if (created) return created;
+        }
         return await this.create(request.salts, creation);
       }
       if (plugged) {
@@ -136,14 +142,30 @@ export class PasskeyPrfProvider implements PrfProvider {
   }
 
   /**
-   * A plugged key's passkey, null when the key has none of the RP's (or not the one asked): the
-   * passkey may be in the phone's password manager, its prompt follows.
+   * A plugged key's passkey; null when the key has none of the RP's (or not the one asked), or
+   * the user cancelled the key's panel (the device plugged may be no security key: a headset):
+   * the passkey may be in the phone's password manager, its prompt follows.
    */
   private async signInOnPluggedKey(request: DeriveSeedsRequest): Promise<DeriveSeedsOutput | null> {
     try {
       return await this.signInOnKey(request.salts, request.allowCredentials, "plugged");
     } catch (error) {
-      if (error instanceof SecurityKeyError && error.failure === "noCredential") return null;
+      if (error instanceof SecurityKeyError && SYSTEM_AFTER_PLUGGED.includes(error.failure)) {
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  /** A passkey created on a plugged key; null when its panel was cancelled: the system's prompt. */
+  private async createOnPluggedKey(
+    salts: string[],
+    creation: { excludeCredentials: Uint8Array[] }
+  ): Promise<DeriveSeedsOutput | null> {
+    try {
+      return await this.createOnKey(salts, creation, null, "plugged");
+    } catch (error) {
+      if (error instanceof SecurityKeyError && error.failure === "cancelled") return null;
       throw error;
     }
   }

@@ -111,6 +111,7 @@ const fi: Translations = {
       submit: "Vahvista"
     },
     choose: "Tällä avaimella on useita sattle.me-tilejä. Mikä avataan?",
+    account: "Tili {{number}}",
     failed: {
       pinBlocked: "Avaimesi PIN-koodi on lukittu: nollaa avain sen valmistajan sovelluksella.",
       noUserVerification:

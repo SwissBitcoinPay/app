@@ -244,15 +244,39 @@ describe("with a key plugged as the user taps", () => {
     expect(loaded.platform.deriveSeeds).toHaveBeenCalledTimes(1);
   });
 
-  it("ends as a cancel when the key's panel is cancelled", async () => {
+  it("opens the system's prompt when the key's panel is cancelled (a headset, not a key)", async () => {
     const loaded = load();
     loaded.key.plugged = true;
     loaded.key.signIn.mockRejectedValueOnce(new loaded.failures.SecurityKeyError("cancelled"));
 
     await onAndroid(async () => {
+      const wallet = await loaded.signInWithPasskey();
+      expect(bytes(wallet.credentialId)).toEqual([1, 2, 3, 4]);
+    });
+    expect(loaded.platform.deriveSeeds).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends a failure the key's panel told, without the system's prompt", async () => {
+    const loaded = load();
+    loaded.key.plugged = true;
+    loaded.key.signIn.mockRejectedValueOnce(new loaded.failures.SecurityKeyError("pinBlocked"));
+
+    await onAndroid(async () => {
       await expect(loaded.signInWithPasskey()).rejects.toMatchObject({ code: "cancelled" });
     });
     expect(loaded.platform.deriveSeeds).not.toHaveBeenCalled();
+  });
+
+  it("creates through the system's prompt when the key's panel is cancelled", async () => {
+    const loaded = load();
+    loaded.key.plugged = true;
+    loaded.key.create.mockRejectedValueOnce(new loaded.failures.SecurityKeyError("cancelled"));
+
+    await onAndroid(async () => {
+      const wallet = await loaded.createPasskeyWallet();
+      expect(bytes(wallet.credentialId)).toEqual([1, 2, 3, 4]);
+    });
+    expect(loaded.platform.createPasskey).toHaveBeenCalledTimes(1);
   });
 
   it("creates the passkey on the key, without the system's prompt", async () => {

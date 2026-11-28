@@ -124,7 +124,8 @@ internal object SecurityKeyCeremonies {
       val results = mutableListOf<Map<String, Any?>>()
       for (index in 0 until several.assertionCount) {
         val result = derived(several.select(index), salts.size) ?: continue
-        names.add(users[index].name)
+        // The user's name, if the key gives one (the panel names a passkey without one).
+        names.add(users.getOrNull(index)?.name.orEmpty())
         results.add(result)
       }
       when (results.size) {

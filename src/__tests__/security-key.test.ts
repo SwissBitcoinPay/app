@@ -163,6 +163,23 @@ describe("signInOnSecurityKey", () => {
     expect(prompt.currentSecurityKeyStep()).toBeNull();
   });
 
+  it("asks for the key again a few times only, then tells it failed", async () => {
+    const { keys, prompt, native } = load();
+    native.getAssertion.mockRejectedValue(nativeError("connectionLost"));
+
+    const signIn = keys.signInOnSecurityKey(
+      ACCOUNT,
+      { salts: SALTS, allowCredentials: [] },
+      { reason: "plugged" }
+    );
+    for (let i = 0; i < 5; i++) await settle();
+    expect(prompt.currentSecurityKeyStep()).toEqual({ step: "failed", failure: "connectionLost" });
+    prompt.closeSecurityKeyFailure();
+
+    await expect(signIn).rejects.toMatchObject({ failure: "connectionLost" });
+    expect(native.getAssertion).toHaveBeenCalledTimes(4);
+  });
+
   it("stops the wait for a key when the user cancels", async () => {
     const { keys, prompt, native, listeners } = load();
     native.getAssertion.mockImplementationOnce(() => new Promise(() => undefined));

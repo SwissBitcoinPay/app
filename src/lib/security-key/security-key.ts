@@ -71,6 +71,9 @@ export type SecurityKeySignIn = { credentialId: ArrayBuffer; seeds: ArrayBuffer[
 /** The passkey created; `seeds` null when it was created but its PRF could not be read. */
 export type SecurityKeyCreation = { credentialId: ArrayBuffer; seeds: ArrayBuffer[] | null };
 
+/** How many times a key taken away too early, or a finger not recognised, is asked again. */
+const AGAIN_AT_MOST = 3;
+
 /** Failures told by the caller, not the panel: it has another way (the system's prompt). */
 type Options = { reason: SecurityKeyReason; quiet?: readonly SecurityKeyFailure[] };
 
@@ -156,6 +159,8 @@ async function ceremony<T>(
   cancelled.catch(() => undefined);
   let pin: string | null = null;
   let notice: "keyMoved" | "uvInvalid" | null = null;
+  // The key asked again without the user doing anything (still plugged): a few times only.
+  let againLeft = AGAIN_AT_MOST;
   try {
     for (;;) {
       session.show({ step: "connect", reason: options.reason, notice });
@@ -177,7 +182,8 @@ async function ceremony<T>(
           notice = null;
           continue;
         }
-        if (failure === "connectionLost" || failure === "uvInvalid") {
+        if ((failure === "connectionLost" || failure === "uvInvalid") && againLeft > 0) {
+          againLeft--;
           notice = failure === "connectionLost" ? "keyMoved" : "uvInvalid";
           continue;
         }

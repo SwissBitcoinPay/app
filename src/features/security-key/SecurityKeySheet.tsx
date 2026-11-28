@@ -94,7 +94,7 @@ function StepView({ step }: { step: SecurityKeyStep }) {
                 onPress={() => chooseSecurityKeyAccount(index)}
                 testID={`security-key-account-${index}`}
               >
-                {name}
+                {name || t("securityKey.account", { number: index + 1 })}
               </Button>
             ))}
           </View>

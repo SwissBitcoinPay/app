@@ -112,6 +112,7 @@ const en: Translations = {
       submit: "Confirm"
     },
     choose: "Several sattle.me accounts are on this key. Which one should open?",
+    account: "Account {{number}}",
     failed: {
       pinBlocked: "Your key's PIN is locked: reset the key with its maker's app.",
       noUserVerification:

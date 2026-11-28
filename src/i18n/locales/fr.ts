@@ -132,6 +132,7 @@ const fr = {
       submit: "Valider"
     },
     choose: "Plusieurs comptes sattle.me sont sur cette clé. Lequel ouvrir ?",
+    account: "Compte {{number}}",
     failed: {
       pinBlocked: "Le PIN de votre clé est bloqué : réinitialisez-la avec l'app de son fabricant.",
       noUserVerification:

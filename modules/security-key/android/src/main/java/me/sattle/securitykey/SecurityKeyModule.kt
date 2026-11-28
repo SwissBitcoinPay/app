@@ -129,6 +129,10 @@ class SecurityKeyModule : Module() {
       settle(previous) { it.reject("cancelled", "Replaced", null) }
     }
     discovery().start(appContext.currentActivity) { device, transport ->
+      // A USB device the user allowed that turns out not to be a security key: still waiting.
+      if (device is UsbYubiKeyDevice && !device.supportsConnection(FidoConnection::class.java)) {
+        return@start
+      }
       val claimed =
         synchronized(lock) {
           (current === ceremony && !ceremony.started).also { if (it) ceremony.started = true }

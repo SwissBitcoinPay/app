@@ -58,9 +58,11 @@ internal class SecurityKeyDiscovery(context: Context) {
   }
 
   /**
-   * A USB device with a HID interface outside the boot protocols (keyboard, mouse): the interface
-   * FIDO uses (CTAPHID). Its report descriptor (usage page 0xF1D0) can only be read once the user
-   * allowed the device: yubikit checks it as it opens the connection.
+   * A USB device with a HID interface outside the boot protocols (keyboard, mouse), with an
+   * interrupt endpoint each way: the interface FIDO uses (CTAPHID). A headset's buttons have an
+   * IN endpoint only. Its report descriptor (usage page 0xF1D0) can only be read once the user
+   * allowed the device: yubikit checks it as it opens the connection, and a device that is not a
+   * security key is then left aside (SecurityKeyModule).
    */
   private class FidoHidFilter(private val usbManager: UsbManager) : DeviceFilter() {
     override fun checkVendorProductIds(vendorId: Int, productId: Int): Boolean =
@@ -73,9 +75,15 @@ internal class SecurityKeyDiscovery(context: Context) {
     fun isFidoCandidate(device: UsbDevice): Boolean =
       (0 until device.interfaceCount).any {
         val usbInterface = device.getInterface(it)
+        val endpoints = (0 until usbInterface.endpointCount).map(usbInterface::getEndpoint)
+        val interrupt = endpoints.filter { endpoint ->
+          endpoint.type == UsbConstants.USB_ENDPOINT_XFER_INT
+        }
         usbInterface.interfaceClass == UsbConstants.USB_CLASS_HID &&
           usbInterface.interfaceSubclass == 0 &&
-          usbInterface.interfaceProtocol == 0
+          usbInterface.interfaceProtocol == 0 &&
+          interrupt.any { endpoint -> endpoint.direction == UsbConstants.USB_DIR_IN } &&
+          interrupt.any { endpoint -> endpoint.direction == UsbConstants.USB_DIR_OUT }
       }
   }
 }

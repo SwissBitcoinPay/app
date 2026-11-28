@@ -117,6 +117,7 @@ const pt: Translations = {
       submit: "Confirmar"
     },
     choose: "Há várias contas sattle.me nesta chave. Qual abrir?",
+    account: "Conta {{number}}",
     failed: {
       pinBlocked: "O PIN da sua chave está bloqueado: reponha a chave com a app do seu fabricante.",
       noUserVerification:

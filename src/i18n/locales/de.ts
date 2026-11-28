@@ -122,6 +122,7 @@ const de: Translations = {
       submit: "Bestätigen"
     },
     choose: "Auf diesem Schlüssel sind mehrere sattle.me-Konten. Welches soll geöffnet werden?",
+    account: "Konto {{number}}",
     failed: {
       pinBlocked:
         "Die PIN Ihres Schlüssels ist gesperrt: Setzen Sie den Schlüssel mit der App seines Herstellers zurück.",
