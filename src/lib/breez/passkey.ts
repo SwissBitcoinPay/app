@@ -96,7 +96,8 @@ async function withPasskeyClient<T>(
       rpName: PASSKEY_RP_NAME,
       userName,
       userDisplayName: userName
-    })
+    }),
+    { rpId, rpName: PASSKEY_RP_NAME, userName }
   );
   let client: PasskeyClient;
   try {

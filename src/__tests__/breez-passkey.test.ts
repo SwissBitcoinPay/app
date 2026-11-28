@@ -398,7 +398,8 @@ describe("PasskeyPrfProvider.createPasskey", () => {
     const prf = new PasskeyPrfProvider(
       sdk() as never,
       provider as never,
-      new provider.PasskeyProvider({}) as never
+      new provider.PasskeyProvider({}) as never,
+      { rpId: "example.com", rpName: "sattle.me", userName: undefined }
     );
     provider.platform.createPasskey.mockImplementationOnce(async () => ({
       credential: {

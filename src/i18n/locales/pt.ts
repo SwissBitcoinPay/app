@@ -93,6 +93,44 @@ const pt: Translations = {
       failed: "Ocorreu um erro. Tente novamente."
     }
   },
+  // A passkey on a security key, asked by the app itself (src/features/security-key/).
+  securityKey: {
+    title: "Chave de segurança",
+    cancel: "Cancelar",
+    close: "Fechar",
+    connect: {
+      plugged: "Permita que o sattle.me use a sua chave se o telefone pedir, e depois toque nela.",
+      fallback: "Ligue a sua chave de segurança, ou segure-a contra a parte de trás do telefone."
+    },
+    notice: {
+      keyMoved: "A chave afastou-se cedo demais: mantenha-a no lugar até ao fim.",
+      uvInvalid: "Impressão digital não reconhecida: tente novamente."
+    },
+    touch: "Toque na sua chave, ou coloque o dedo no seu sensor. Mantenha-a no lugar até ao fim.",
+    pin: {
+      body: "Introduza o PIN da sua chave, e depois toque nela novamente.",
+      label: "PIN da chave",
+      wrong: "PIN incorreto.",
+      wrongRetries_one: "PIN incorreto: resta {{count}} tentativa antes de a chave ser bloqueada.",
+      wrongRetries_other:
+        "PIN incorreto: restam {{count}} tentativas antes de a chave ser bloqueada.",
+      submit: "Confirmar"
+    },
+    choose: "Há várias contas sattle.me nesta chave. Qual abrir?",
+    failed: {
+      pinBlocked: "O PIN da sua chave está bloqueado: reponha a chave com a app do seu fabricante.",
+      noUserVerification:
+        "A sua chave não tem PIN nem impressão digital: defina um PIN com a app do seu fabricante, e tente novamente.",
+      keyFull:
+        "A sua chave já não tem espaço para uma passkey: elimine uma com a app do seu fabricante.",
+      noCredential: "Nenhuma conta sattle.me nesta chave.",
+      excluded: "Esta chave já tem uma passkey desta conta.",
+      timedOut: "O tempo esgotou. Tente novamente, e toque na chave quando piscar.",
+      prfUnsupported:
+        "Esta chave não pode abrir uma carteira: precisa da extensão FIDO2 hmac-secret.",
+      failed: "A chave não respondeu como esperado. Tente novamente."
+    }
+  },
   noAccount: {
     title: "Nenhuma conta encontrada",
     unreachableTitle: "Relays inacessíveis",

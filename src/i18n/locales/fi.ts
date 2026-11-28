@@ -88,6 +88,43 @@ const fi: Translations = {
       failed: "Tapahtui virhe. Yritä uudelleen."
     }
   },
+  // A passkey on a security key, asked by the app itself (src/features/security-key/).
+  securityKey: {
+    title: "Suojausavain",
+    cancel: "Peruuta",
+    close: "Sulje",
+    connect: {
+      plugged: "Salli sattle.me käyttää avaintasi, jos puhelin kysyy, ja kosketa sitä sitten.",
+      fallback: "Liitä suojausavaimesi, tai pidä sitä puhelimen takaosaa vasten."
+    },
+    notice: {
+      keyMoved: "Avain siirtyi pois liian aikaisin: pidä se paikallaan loppuun asti.",
+      uvInvalid: "Sormenjälkeä ei tunnistettu: yritä uudelleen."
+    },
+    touch: "Kosketa avaintasi, tai aseta sormesi sen anturille. Pidä se paikallaan loppuun asti.",
+    pin: {
+      body: "Anna avaimesi PIN-koodi ja kosketa sitä sitten uudelleen.",
+      label: "Avaimen PIN-koodi",
+      wrong: "Väärä PIN-koodi.",
+      wrongRetries_one: "Väärä PIN-koodi: {{count}} yritys jäljellä ennen kuin avain lukittuu.",
+      wrongRetries_other: "Väärä PIN-koodi: {{count}} yritystä jäljellä ennen kuin avain lukittuu.",
+      submit: "Vahvista"
+    },
+    choose: "Tällä avaimella on useita sattle.me-tilejä. Mikä avataan?",
+    failed: {
+      pinBlocked: "Avaimesi PIN-koodi on lukittu: nollaa avain sen valmistajan sovelluksella.",
+      noUserVerification:
+        "Avaimellasi ei ole PIN-koodia eikä sormenjälkeä: aseta PIN-koodi sen valmistajan sovelluksella ja yritä uudelleen.",
+      keyFull:
+        "Avaimellasi ei ole enää tilaa pääsyavaimelle: poista yksi sen valmistajan sovelluksella.",
+      noCredential: "Tällä avaimella ei ole sattle.me-tiliä.",
+      excluded: "Tällä avaimella on jo tämän tilin pääsyavain.",
+      timedOut: "Aika loppui. Yritä uudelleen ja kosketa avainta, kun se vilkkuu.",
+      prfUnsupported:
+        "Tällä avaimella ei voi avata lompakkoa: se tarvitsee FIDO2-laajennuksen hmac-secret.",
+      failed: "Avain ei vastannut odotetusti. Yritä uudelleen."
+    }
+  },
   noAccount: {
     title: "Tiliä ei löytynyt",
     unreachableTitle: "Releet eivät vastaa",

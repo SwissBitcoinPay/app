@@ -89,6 +89,41 @@ const en: Translations = {
       failed: "Something went wrong. Try again."
     }
   },
+  // A passkey on a security key, asked by the app itself (src/features/security-key/).
+  securityKey: {
+    title: "Security key",
+    cancel: "Cancel",
+    close: "Close",
+    connect: {
+      plugged: "Allow sattle.me to use your key if the phone asks, then touch it.",
+      fallback: "Plug in your security key, or hold it against the back of the phone."
+    },
+    notice: {
+      keyMoved: "The key moved away too early: keep it in place until the end.",
+      uvInvalid: "Fingerprint not recognised: try again."
+    },
+    touch: "Touch your key, or put your finger on its sensor. Keep it in place until the end.",
+    pin: {
+      body: "Enter your key's PIN, then touch it again.",
+      label: "Key PIN",
+      wrong: "Wrong PIN.",
+      wrongRetries_one: "Wrong PIN: {{count}} try left before the key locks.",
+      wrongRetries_other: "Wrong PIN: {{count}} tries left before the key locks.",
+      submit: "Confirm"
+    },
+    choose: "Several sattle.me accounts are on this key. Which one should open?",
+    failed: {
+      pinBlocked: "Your key's PIN is locked: reset the key with its maker's app.",
+      noUserVerification:
+        "Your key has no PIN and no fingerprint: set a PIN with its maker's app, then try again.",
+      keyFull: "Your key has no room left for a passkey: delete one with its maker's app.",
+      noCredential: "No sattle.me account on this key.",
+      excluded: "This key already has a passkey for this account.",
+      timedOut: "Time ran out. Try again, and touch the key when it blinks.",
+      prfUnsupported: "This key cannot open a wallet: it needs the FIDO2 hmac-secret extension.",
+      failed: "The key did not answer as expected. Try again."
+    }
+  },
   noAccount: {
     title: "No account found",
     unreachableTitle: "Relays unreachable",

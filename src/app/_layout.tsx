@@ -16,6 +16,7 @@ import { useCardSync } from "@/features/card/sync";
 import { followInstallPrompt } from "@/features/install/install-offer";
 import { loadDeviceRelays } from "@/features/relays/device-relays";
 import { removeRescueTraces } from "@/features/rescue/traces";
+import { SecurityKeySheet } from "@/features/security-key/SecurityKeySheet";
 import { getAppInfo } from "@/lib/app-info";
 import { startAppLog } from "@/lib/log/lifecycle";
 import { markObservedFirstRender, startObserve } from "@/lib/observe/observe";
@@ -76,6 +77,9 @@ export default function RootLayout() {
             <AppLock>
               <Screens />
             </AppLock>
+            {/* A passkey on a security key the app asks itself, over every screen
+                (src/lib/security-key/): account creation and login included. */}
+            <SecurityKeySheet />
             <ThemedStatusBar />
           </ThemeProvider>
           <CardSync />

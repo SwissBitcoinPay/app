@@ -93,6 +93,45 @@ const it: Translations = {
       failed: "Si è verificato un errore. Riprova."
     }
   },
+  // A passkey on a security key, asked by the app itself (src/features/security-key/).
+  securityKey: {
+    title: "Chiave di sicurezza",
+    cancel: "Annulla",
+    close: "Chiudi",
+    connect: {
+      plugged: "Consenti a sattle.me di usare la tua chiave se il telefono lo chiede, poi toccala.",
+      fallback: "Collega la tua chiave di sicurezza, o tienila contro il retro del telefono."
+    },
+    notice: {
+      keyMoved: "La chiave si è allontanata troppo presto: tienila in posizione fino alla fine.",
+      uvInvalid: "Impronta non riconosciuta: riprova."
+    },
+    touch:
+      "Tocca la tua chiave, o appoggia il dito sul suo sensore. Tienila in posizione fino alla fine.",
+    pin: {
+      body: "Inserisci il PIN della tua chiave, poi toccala di nuovo.",
+      label: "PIN della chiave",
+      wrong: "PIN errato.",
+      wrongRetries_one: "PIN errato: ancora {{count}} tentativo prima del blocco della chiave.",
+      wrongRetries_other: "PIN errato: ancora {{count}} tentativi prima del blocco della chiave.",
+      submit: "Conferma"
+    },
+    choose: "Su questa chiave ci sono più account sattle.me. Quale aprire?",
+    failed: {
+      pinBlocked:
+        "Il PIN della tua chiave è bloccato: reimposta la chiave con l'app del suo produttore.",
+      noUserVerification:
+        "La tua chiave non ha né PIN né impronta: imposta un PIN con l'app del suo produttore, poi riprova.",
+      keyFull:
+        "La tua chiave non ha più spazio per una passkey: eliminane una con l'app del suo produttore.",
+      noCredential: "Nessun account sattle.me su questa chiave.",
+      excluded: "Questa chiave ha già una passkey di questo account.",
+      timedOut: "Tempo scaduto. Riprova, e tocca la chiave quando lampeggia.",
+      prfUnsupported:
+        "Questa chiave non può aprire un portafoglio: serve l'estensione FIDO2 hmac-secret.",
+      failed: "La chiave non ha risposto come previsto. Riprova."
+    }
+  },
   noAccount: {
     title: "Nessun account trovato",
     unreachableTitle: "Relay irraggiungibili",

@@ -9,6 +9,15 @@ import type {
 import type { PasskeyProvider } from "@breeztech/breez-sdk-spark-react-native/passkey-prf-provider";
 import { Platform } from "react-native";
 
+import { SecurityKeyError } from "@/lib/security-key/failures";
+import {
+  createOnSecurityKey,
+  securityKeysAvailable,
+  signInOnSecurityKey,
+  usbSecurityKeyPresent,
+  type SecurityKeyAccount
+} from "@/lib/security-key/security-key";
+
 type BreezSdk = typeof import("@breeztech/breez-sdk-spark-react-native");
 type PasskeyModule = typeof import("@breeztech/breez-sdk-spark-react-native/passkey-prf-provider");
 
@@ -22,6 +31,9 @@ type PasskeyModule = typeof import("@breeztech/breez-sdk-spark-react-native/pass
 function preferImmediatelyAvailable(): boolean | undefined {
   return Platform.OS === "android" ? false : undefined;
 }
+
+/** The RP of the passkeys, and the name of the one created, if any (as given to the native module). */
+export type PasskeyAccount = SecurityKeyAccount & { userName: string | undefined };
 
 /** A copy that owns its buffer, as the SDK bindings take `ArrayBuffer`s. */
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
@@ -41,6 +53,10 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
  *
  * Its domain check (`checkDomainAssociation`) is left out, see ours. It also creates the passkey
  * of the registration flow, see `expectCreation`.
+ *
+ * On Android, it also talks to a security key itself (src/lib/security-key/): at once when one is
+ * plugged as the user taps, and after the system's prompt when it gave no PRF (microG answers a
+ * security key's ceremony without it).
  */
 export class PasskeyPrfProvider implements PrfProvider {
   /** Set by `expectCreation`, for the next `deriveSeeds` only. */
@@ -52,7 +68,8 @@ export class PasskeyPrfProvider implements PrfProvider {
   constructor(
     private readonly sdk: BreezSdk,
     private readonly passkeys: PasskeyModule,
-    private readonly provider: PasskeyProvider
+    private readonly provider: PasskeyProvider,
+    private readonly account: PasskeyAccount
   ) {}
 
   /**
@@ -68,25 +85,135 @@ export class PasskeyPrfProvider implements PrfProvider {
     const creation = this.creation;
     this.creation = null;
     try {
-      if (!creation) {
+      const plugged = securityKeysAvailable() && (await usbSecurityKeyPresent());
+      if (creation) {
+        if (plugged) return await this.createOnKey(request.salts, creation, null, "plugged");
+        return await this.create(request.salts, creation);
+      }
+      if (plugged) {
+        const derived = await this.signInOnPluggedKey(request);
+        if (derived) return derived;
+      }
+      try {
         return await this.assert(
           request.salts,
           request.allowCredentials,
           request.preferImmediatelyAvailableCredentials ?? preferImmediatelyAvailable()
         );
+      } catch (error) {
+        if (!this.noPrfFromSystem(error)) throw error;
+        return await this.onKeyAfter(error, () =>
+          this.signInOnKey(request.salts, request.allowCredentials, "fallback")
+        );
       }
-      const created = await this.provider.createPasskey(creation.excludeCredentials, request.salts);
-      const credentialId = toArrayBuffer(created.credential.credentialId);
-      this.createdCredentialId = credentialId;
-      // Only a complete set is usable: some authenticators drop the second PRF output.
-      if (created.seeds && created.seeds.length === request.salts.length) {
-        return { seeds: created.seeds.map(toArrayBuffer), credentialId };
-      }
-      return await this.assertCreated(request.salts, credentialId);
     } catch (error) {
       throw this.toPrfProviderError(error);
     }
   };
+
+  /** Through the system's prompt, then the security key itself when the system gave no PRF. */
+  private async create(
+    salts: string[],
+    creation: { excludeCredentials: Uint8Array[] }
+  ): Promise<DeriveSeedsOutput> {
+    const created = await this.provider.createPasskey(creation.excludeCredentials, salts);
+    const credentialId = toArrayBuffer(created.credential.credentialId);
+    this.createdCredentialId = credentialId;
+    // Only a complete set is usable: some authenticators drop the second PRF output.
+    if (created.seeds && created.seeds.length === salts.length) {
+      return { seeds: created.seeds.map(toArrayBuffer), credentialId };
+    }
+    try {
+      return await this.assertCreated(salts, credentialId);
+    } catch (error) {
+      if (!this.noPrfFromSystem(error)) throw error;
+      // The passkey just made can never give its PRF here: another one, made on the key itself,
+      // replaces it (deleted from the key when it is there).
+      return await this.onKeyAfter(error, () =>
+        this.createOnKey(salts, creation, credentialId, "fallback")
+      );
+    }
+  }
+
+  /**
+   * A plugged key's passkey, null when the key has none of the RP's (or not the one asked): the
+   * passkey may be in the phone's password manager, its prompt follows.
+   */
+  private async signInOnPluggedKey(request: DeriveSeedsRequest): Promise<DeriveSeedsOutput | null> {
+    try {
+      return await this.signInOnKey(request.salts, request.allowCredentials, "plugged");
+    } catch (error) {
+      if (error instanceof SecurityKeyError && error.failure === "noCredential") return null;
+      throw error;
+    }
+  }
+
+  private async signInOnKey(
+    salts: string[],
+    allowCredentials: ArrayBuffer[],
+    reason: "plugged" | "fallback"
+  ): Promise<DeriveSeedsOutput> {
+    const { seeds, credentialId } = await signInOnSecurityKey(
+      this.account,
+      { salts, allowCredentials },
+      { reason, quiet: reason === "plugged" ? ["noCredential"] : [] }
+    );
+    return { seeds, credentialId };
+  }
+
+  private async createOnKey(
+    salts: string[],
+    creation: { excludeCredentials: Uint8Array[] },
+    replaced: ArrayBuffer | null,
+    reason: "plugged" | "fallback"
+  ): Promise<DeriveSeedsOutput> {
+    const { userName } = this.account;
+    if (!userName) throw new SecurityKeyError("failed", "No user name for the passkey created");
+    const created = await createOnSecurityKey(
+      { ...this.account, userName },
+      {
+        salts,
+        excludeCredentials: creation.excludeCredentials.map(toArrayBuffer),
+        replaced
+      },
+      { reason }
+    );
+    // The key's passkey is the account's now, derived or not: never created again
+    // (`createdNotDerived` in passkey.ts).
+    this.createdCredentialId = created.credentialId;
+    if (!created.seeds) {
+      throw new this.sdk.PrfProviderError.PrfEvaluationFailed(
+        "The security key's passkey gave no PRF"
+      );
+    }
+    return { seeds: created.seeds, credentialId: created.credentialId };
+  }
+
+  /** The system's prompt answered without the PRF, and this binary can ask a key itself. */
+  private noPrfFromSystem(error: unknown): boolean {
+    return (
+      Platform.OS === "android" &&
+      securityKeysAvailable() &&
+      error instanceof this.passkeys.PasskeyPrfException &&
+      error.code === "prfNotSupported"
+    );
+  }
+
+  /**
+   * Runs `onKey` after the system's prompt failed with `systemError`. When the key gives no seeds
+   * (the panel cancelled, or its failure shown there), the system's failure stands: its message
+   * tells to use another password manager.
+   */
+  private async onKeyAfter(
+    systemError: unknown,
+    onKey: () => Promise<DeriveSeedsOutput>
+  ): Promise<DeriveSeedsOutput> {
+    try {
+      return await onKey();
+    } catch (error) {
+      throw error instanceof SecurityKeyError ? systemError : error;
+    }
+  }
 
   isSupported = async (): Promise<boolean> => {
     try {
@@ -168,11 +295,30 @@ export class PasskeyPrfProvider implements PrfProvider {
     };
   }
 
+  /**
+   * A failure on a key plugged as the user tapped. Those the user can act on were shown in the
+   * key's panel (security-key.ts): it ends as a cancel.
+   */
+  private securityKeyError(error: SecurityKeyError): PrfProviderError {
+    const { PrfProviderError } = this.sdk;
+    switch (error.failure) {
+      case "noCredential":
+        return new PrfProviderError.CredentialNotFound(error.message);
+      case "excluded":
+        return new PrfProviderError.CredentialAlreadyExists(error.message);
+      case "timedOut":
+        return new PrfProviderError.UserTimedOut();
+      default:
+        return new PrfProviderError.UserCancelled();
+    }
+  }
+
   /** Codes of `PasskeyPrfException` (passkey-prf-provider.ts of the SDK) to SDK errors. */
   private toPrfProviderError(error: unknown): PrfProviderError {
     const { PrfProviderError } = this.sdk;
     if (PrfProviderError.instanceOf(error)) return error;
     const message = error instanceof Error ? error.message : String(error);
+    if (error instanceof SecurityKeyError) return this.securityKeyError(error);
     if (!(error instanceof this.passkeys.PasskeyPrfException)) {
       return new PrfProviderError.Generic(message);
     }
