@@ -115,10 +115,11 @@ export function keptLines(basket: Basket, articles: readonly Article[]): Basket 
 
 /**
  * A barcode as a GTIN-14: its digits right-justified in 14, zeros before (GS1's rule: every GTIN,
- * GTIN-8, -12 (UPC-A), -13 (EAN) and -14, is unique in that form). The same code is not read
- * alike on every device: on iOS, expo-camera drops the leading 0 of every EAN-13 (a UPC-A is read
- * as an EAN-13 there; BarcodeScannerUtils.swift of expo-camera 57), Android gives the code as ML
- * Kit reads it. Compared as GTIN-14, an article scanned on one device is found on the other.
+ * GTIN-8, -12 (UPC-A), -13 (EAN) and -14, is unique in that form). The same code is not written
+ * alike everywhere: a UPC-A is read with 12 digits or as an EAN-13 with a leading 0 depending on
+ * the reader (the apps' zxing-cpp, a browser's BarcodeDetector, the readers of older versions of
+ * the app, whose articles keep the code as it was read), or typed by hand either way. Compared as
+ * GTIN-14, an article scanned on one device is found on the other.
  */
 export function gtinKey(barcode: string): string {
   return barcode.padStart(14, "0");

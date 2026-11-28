@@ -507,7 +507,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // ("Send" of the wallet, src/features/wallet/send/), team invitations
       // (src/features/team/InviteScanner.tsx) and the articles' barcodes
       // (src/features/catalog/BarcodeScanner.tsx). Images only, never sound: no microphone usage
-      // description on iOS (`false` removes the key) and no RECORD_AUDIO on Android.
+      // description on iOS (`false` removes the key) and no RECORD_AUDIO on Android. The apps' camera
+      // is VisionCamera's, read by zxing-cpp (src/features/media/CodeCamera.tsx): expo-camera is the
+      // web app's only, not linked into the apps (package.json `expo.autolinking`, which keeps its
+      // Google ML Kit out of them); its plugin still writes the camera's usage description and
+      // Android's CAMERA permission, which VisionCamera's camera needs.
       [
         "expo-camera",
         {
