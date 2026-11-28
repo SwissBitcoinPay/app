@@ -554,6 +554,30 @@ describe("the CSV", () => {
     expect(exportCsv([transfer], [value], options).slice(1).split("\r\n")[1]).toBe(";;;;");
   });
 
+  it("writes a value recorded with other decimals in the currency's own, exactly or not at all", () => {
+    const options = {
+      columns: ["fiatAmount", "fiatFees"] as ExportColumn[],
+      currency: "HUF",
+      digits: 2,
+      languageTag: "fr-CH",
+      t
+    };
+    const huf = (minor: bigint, digits: number, feeMinor: bigint | null): RowValue => ({
+      minor,
+      currency: "HUF",
+      digits,
+      feeMinor,
+      own: false,
+      rate: null
+    });
+    const line = (value: RowValue) => exportCsv([sale], [value], options).slice(1).split("\r\n")[1];
+    // Recorded with 0 decimals (CLDR 48 on the web): 1 500 HUF is 1 500,00 HUF.
+    expect(line(huf(1500n, 0, 3n))).toBe("1500,00;3,00");
+    // With more decimals than the currency's: only when no digit is lost.
+    expect(line(huf(15_000n, 3, null))).toBe("15,00;");
+    expect(line(huf(15_001n, 3, null))).toBe(";");
+  });
+
   it("ticks v2's own columns by default", () => {
     const csv = exportCsv([], null, {
       columns: DEFAULT_COLUMNS,

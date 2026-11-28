@@ -18,7 +18,7 @@ import { MAX_DEPOSIT_CLAIM_FEE_SATS } from "@/lib/breez/config";
 import { formatDate } from "@/lib/locale/date";
 import { formatInteger } from "@/lib/locale/format";
 import type { PaymentRate } from "@/lib/rates/payment-rates";
-import { currencyDigits, formatSatsGrouped } from "@/lib/terminal/amount";
+import { currencyDigits, formatSatsGrouped, rescaleMinor } from "@/lib/terminal/amount";
 import type { PaymentState } from "@/theme";
 
 import {
@@ -242,9 +242,11 @@ export function useActivityFormat() {
    */
   const amountMinor = (item: ActivityItem): bigint | null => {
     const shown = value(item);
-    if (shown === null || shown.currency !== wallet.currency || shown.digits !== digits)
-      return null;
-    return sign(item) === "−" ? -shown.minor : shown.minor;
+    if (shown === null || shown.currency !== wallet.currency) return null;
+    // Recorded with other digits (another platform's): the same amount, exactly, or none.
+    const minor = rescaleMinor(shown.minor, shown.digits, digits);
+    if (minor === null) return null;
+    return sign(item) === "−" ? -minor : minor;
   };
 
   /** Not received: the amount in grey, without a sign. */
@@ -385,9 +387,12 @@ export function useActivityFormat() {
       if (!value) continue;
       if ("fiat" in value) {
         fiatCount += 1;
-        if (value.fiat.currency !== wallet.currency || value.fiat.digits !== digits) {
-          convertible = false;
-        } else minor += BigInt(value.fiat.minor);
+        const own =
+          value.fiat.currency === wallet.currency
+            ? rescaleMinor(BigInt(value.fiat.minor), value.fiat.digits, digits)
+            : null;
+        if (own === null) convertible = false;
+        else minor += own;
       } else {
         sats += value.sats;
         if (rate.rate === undefined) convertible = false;

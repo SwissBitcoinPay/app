@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 
 import { decimalSeparator } from "@/lib/locale/format";
 import { formatDate } from "@/lib/locale/date";
+import { rescaleMinor } from "@/lib/terminal/amount";
 
 import {
   plainBtc,
@@ -130,7 +131,7 @@ export function exportCsv(
   const lines = rows.map((row, index) => {
     // In the merchant's currency only: another's has no place in its columns.
     const found = values?.[index] ?? null;
-    const value = found?.currency === currency && found.digits === digits ? found : null;
+    const value = found?.currency === currency ? inDigits(found, digits) : null;
     const rate = found?.rate?.currency === currency ? found.rate.rate : null;
     const { fiat } = row.item;
     const cell = (column: ExportColumn): string => {
@@ -183,4 +184,16 @@ export function exportCsv(
       .join(separator);
   });
   return `${BOM}${[header.map((text) => field(text, separator)).join(separator), ...lines].join("\r\n")}\r\n`;
+}
+
+/**
+ * `value` with `digits` decimals, exactly (rescaleMinor): a value recorded with other digits
+ * (another platform's) is the same amount; null when it cannot be written with them.
+ */
+function inDigits(value: RowValue, digits: number): RowValue | null {
+  const minor = rescaleMinor(value.minor, value.digits, digits);
+  if (minor === null) return null;
+  const feeMinor =
+    value.feeMinor === null ? null : rescaleMinor(value.feeMinor, value.digits, digits);
+  return { ...value, minor, digits, feeMinor };
 }

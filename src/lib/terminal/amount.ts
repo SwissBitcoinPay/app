@@ -6,6 +6,7 @@
  * as its source gives it, read exactly as its decimal digits.
  */
 
+import currencyTable from "@/config/currencies.json";
 import { decimalSeparator, formatInteger, formatPaddedInteger } from "@/lib/locale/format";
 
 const SATS_PER_BTC = 100_000_000n;
@@ -13,15 +14,36 @@ const SATS_PER_BTC = 100_000_000n;
 /** Largest amount the keypad accepts, in major units: 99 999.99. */
 export const MAX_MAJOR_UNITS = 99_999;
 
-/** Decimal digits of a currency's minor unit (2 for CHF, 0 for JPY), from the platform's data. */
+/**
+ * Decimal digits of each currency's minor unit: checkout-spec's `currencies.json`, copied byte for
+ * byte (its SHA-256 is pinned in currency-digits.test.ts). Never the platform's `Intl` data: it
+ * differs between platforms and versions (CLDR 48 gives 0 for HUF, Hermes on iOS a list of its
+ * own, Android its system's ICU), and amounts are recorded with their digits, compared between the
+ * devices of a business and with the integrations' orders, which use this table (SPEC.md §25).
+ */
+const DIGITS: Readonly<Record<string, number>> = currencyTable.currencies;
+
+/** The digits of a currency the table does not name: ECMA-402's default, on every platform. */
+const DEFAULT_DIGITS = 2;
+
+/** Decimal digits of a currency's minor unit (2 for CHF, 0 for JPY), the same on every platform. */
 export function currencyDigits(currency: string): number {
-  try {
-    const digits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
-      .maximumFractionDigits;
-    return typeof digits === "number" && digits >= 0 && digits <= 4 ? digits : 2;
-  } catch {
-    return 2;
-  }
+  return Object.prototype.hasOwnProperty.call(DIGITS, currency)
+    ? DIGITS[currency]!
+    : DEFAULT_DIGITS;
+}
+
+/**
+ * `minor` units with `from` decimal digits as minor units with `to` digits, exactly: 1500 with 0
+ * digits is 150000 with 2. Null when no integer is that amount (150 with 2 digits has no value with
+ * 0), never rounded: an amount recorded with other digits (another platform's, before the table)
+ * reads as it was recorded, or not at all.
+ */
+export function rescaleMinor(minor: bigint, from: number, to: number): bigint | null {
+  if (from === to) return minor;
+  if (to > from) return minor * 10n ** BigInt(to - from);
+  const scale = 10n ** BigInt(from - to);
+  return minor % scale === 0n ? minor / scale : null;
 }
 
 /** Largest keypad value, in minor units: 99 999,99 for a currency with two decimals. */

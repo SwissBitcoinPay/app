@@ -40,10 +40,27 @@ describe("a day's net", () => {
     expect(
       dayNet([...parts, part("out", 2_000, { minor: 289n, digits: 2, currency: "EUR" })], "fiat")
     ).toEqual({ unit: "sats", sats: 22_300n });
-    // The same code with other decimals is not the same unit either.
-    expect(
-      dayNet([part("in", 1_000, CHF(100)), part("in", 1_000, { ...CHF(1), digits: 0 })], "fiat")
-    ).toEqual({ unit: "sats", sats: 2_000n });
+  });
+
+  it("counts a value recorded with fewer decimals exactly, with the most decimals of the day", () => {
+    // 1 HUF recorded with 0 decimals (CLDR 48 on the web) is 1,00 HUF.
+    const HUF = (minor: number, digits: number) => ({
+      minor: BigInt(minor),
+      digits,
+      currency: "HUF"
+    });
+    expect(dayNet([part("in", 1_000, HUF(100, 2)), part("in", 1_000, HUF(1, 0))], "fiat")).toEqual({
+      unit: "fiat",
+      minor: 200n,
+      digits: 2,
+      currency: "HUF"
+    });
+    expect(dayNet([part("in", 1_000, HUF(7, 0)), part("out", 500, HUF(250, 2))], "fiat")).toEqual({
+      unit: "fiat",
+      minor: 450n,
+      digits: 2,
+      currency: "HUF"
+    });
   });
 
   it("tells none for a day without anything proven", () => {

@@ -38,7 +38,7 @@ import {
 import { logFailure } from "@/lib/log/log";
 import { sameImageRef } from "@/lib/media/image";
 import { fetchRate } from "@/lib/rates/snapshot";
-import { formatFiatPlain } from "@/lib/terminal/amount";
+import { formatFiatPlain, rescaleMinor } from "@/lib/terminal/amount";
 import { makeStyles, mono, radius, sans, space, stroke, tracked, type, useTheme } from "@/theme";
 
 import {
@@ -499,8 +499,14 @@ export function LinesStep({
       return;
     }
     const { article } = picked;
-    let unitMinor = article.price.minor;
-    if (article.price.currency !== currency.code || article.price.digits !== digits) {
+    // In the invoice's currency with other digits (recorded on another platform): the same price,
+    // exactly, without a rate; else converted at the rates of the hour.
+    const own =
+      article.price.currency === currency.code
+        ? rescaleMinor(BigInt(article.price.minor), article.price.digits, digits)
+        : null;
+    let unitMinor = own !== null && own <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(own) : null;
+    if (unitMinor === null) {
       setConverting(true);
       try {
         unitMinor = await convertedPrice(article.price, currency);
