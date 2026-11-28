@@ -7,9 +7,21 @@ import type {
   PrfProviderError
 } from "@breeztech/breez-sdk-spark-react-native";
 import type { PasskeyProvider } from "@breeztech/breez-sdk-spark-react-native/passkey-prf-provider";
+import { Platform } from "react-native";
 
 type BreezSdk = typeof import("@breeztech/breez-sdk-spark-react-native");
 type PasskeyModule = typeof import("@breeztech/breez-sdk-spark-react-native/passkey-prf-provider");
+
+/**
+ * Whether the system offers the passkeys of this device only (`undefined`: the native module's
+ * default, `true`). Not on Android: Credential Manager also offers a security key (USB, NFC) and
+ * the passkey of another device (QR code). The system reads a security key's PRF and asks for its
+ * PIN or fingerprint itself. On iOS, the SDK only asks for the platform's passkeys: no security key
+ * to offer.
+ */
+function preferImmediatelyAvailable(): boolean | undefined {
+  return Platform.OS === "android" ? false : undefined;
+}
 
 /** A copy that owns its buffer, as the SDK bindings take `ArrayBuffer`s. */
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
@@ -60,7 +72,7 @@ export class PasskeyPrfProvider implements PrfProvider {
         return await this.assert(
           request.salts,
           request.allowCredentials,
-          request.preferImmediatelyAvailableCredentials
+          request.preferImmediatelyAvailableCredentials ?? preferImmediatelyAvailable()
         );
       }
       const created = await this.provider.createPasskey(creation.excludeCredentials, request.salts);
@@ -70,8 +82,7 @@ export class PasskeyPrfProvider implements PrfProvider {
       if (created.seeds && created.seeds.length === request.salts.length) {
         return { seeds: created.seeds.map(toArrayBuffer), credentialId };
       }
-      // Pinned to the new passkey, so that the seed comes from it and not from another one.
-      return await this.assert(request.salts, [credentialId], undefined);
+      return await this.assertCreated(request.salts, credentialId);
     } catch (error) {
       throw this.toPrfProviderError(error);
     }
@@ -123,6 +134,23 @@ export class PasskeyPrfProvider implements PrfProvider {
    */
   checkDomainAssociation = async (): Promise<DomainAssociation> =>
     new this.sdk.DomainAssociation.Skipped({ reason: "Checked by the system's ceremony" });
+
+  /**
+   * The assertion of the passkey just created, pinned to it so that the seed comes from it and
+   * not from another one. Its password manager may not list it yet: on Android, the native module
+   * asks again for a few seconds, among the passkeys of this device only. A security key is never
+   * one of them: on Android, it is offered once that fails.
+   */
+  private async assertCreated(salts: string[], credentialId: ArrayBuffer) {
+    try {
+      return await this.assert(salts, [credentialId], undefined);
+    } catch (error) {
+      const notListed =
+        error instanceof this.passkeys.PasskeyPrfException && error.code === "noCredential";
+      if (!notListed || Platform.OS !== "android") throw error;
+      return await this.assert(salts, [credentialId], false);
+    }
+  }
 
   private async assert(
     salts: string[],
