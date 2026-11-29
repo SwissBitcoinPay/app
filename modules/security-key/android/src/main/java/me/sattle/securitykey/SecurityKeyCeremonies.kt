@@ -1,6 +1,7 @@
 package me.sattle.securitykey
 
 import android.util.Base64
+import com.yubico.yubikit.core.application.CommandState
 import com.yubico.yubikit.core.fido.CtapException
 import com.yubico.yubikit.fido.client.AuthInvalidClientError
 import com.yubico.yubikit.fido.client.ClientError
@@ -48,17 +49,22 @@ internal object SecurityKeyCeremonies {
 
   class KeyError(val code: String, message: String) : Exception(message)
 
-  /** What a sign-in found: one passkey, or several of the app's to choose from. */
+  /**
+   * What a sign-in found: one passkey, or several of the app's to choose from. `pick` gives the
+   * chosen one's ID and seeds (null for an index out of range), once only: yubikit's
+   * MultipleAssertionsAvailable selects a single assertion.
+   */
   sealed class Assertion {
     class One(val result: Map<String, Any?>) : Assertion()
-    class Several(val names: List<String>, val results: List<Map<String, Any?>>) : Assertion()
+    class Several(val names: List<String>, val pick: (Int) -> Map<String, Any?>?) : Assertion()
   }
 
   /**
    * Creates a passkey and derives its seeds. Once the passkey exists, every failure resolves with
    * its ID and no seeds: it must never be created again (`createdNotDerived` in the app). Then
    * deletes `replaced` from the key, best effort: the passkey of the same account just made by
-   * the system's prompt, which cannot give its PRF (microG).
+   * the system's prompt, which cannot give its PRF (microG). `state` cancels it on the key: what
+   * is left after the creation is then skipped, and the passkey still answered.
    */
   fun makeCredential(
     session: Ctap2Session,
@@ -68,7 +74,8 @@ internal object SecurityKeyCeremonies {
     excludeCredentials: List<String>,
     salts: List<String>,
     pin: CharArray?,
-    replaced: String?
+    replaced: String?,
+    state: CommandState
   ): Map<String, Any?> {
     val client = Ctap2Client(session)
     val userId = randomBytes(16)
@@ -88,21 +95,21 @@ internal object SecurityKeyCeremonies {
         prfExtensions(salts)
       )
     val credential =
-      client.makeCredential(ClientDataProvider.fromHash(randomBytes(32)), options, rpId, pin, null, null)
+      client.makeCredential(ClientDataProvider.fromHash(randomBytes(32)), options, rpId, pin, null, state)
     val credentialId = encode(credential.rawId)
     val created = mapOf("credentialId" to credentialId, "userId" to encode(userId))
     val seeds =
       try {
         val attestation = credential.response as AuthenticatorAttestationResponse
         val inline = if (attestation.authenticatorData.isUv) prfResults(credential, salts.size) else null
-        inline ?: assertOne(client, rpId, listOf(credentialId), salts, pin)["seeds"]
+        inline ?: assertOne(client, rpId, listOf(credentialId), salts, pin, state)["seeds"]
       } catch (_: Exception) {
         null
       } catch (_: MultipleAssertionsAvailable) {
         null
       }
     if (seeds != null && replaced != null && replaced != credentialId) {
-      deleteIfPresent(session, rpId, replaced, pin)
+      deleteIfPresent(session, rpId, replaced, pin, state)
     }
     return created + ("seeds" to seeds)
   }
@@ -113,25 +120,28 @@ internal object SecurityKeyCeremonies {
     rpId: String,
     allowCredentials: List<String>,
     salts: List<String>,
-    pin: CharArray?
+    pin: CharArray?,
+    state: CommandState
   ): Assertion {
     val client = Ctap2Client(session)
     return try {
-      Assertion.One(assertOne(client, rpId, allowCredentials, salts, pin))
+      Assertion.One(assertOne(client, rpId, allowCredentials, salts, pin, state))
     } catch (several: MultipleAssertionsAvailable) {
-      val users = several.users
-      val names = mutableListOf<String>()
-      val results = mutableListOf<Map<String, Any?>>()
-      for (index in 0 until several.assertionCount) {
-        val result = derived(several.select(index), salts.size) ?: continue
-        // The user's name, if the key gives one (the panel names a passkey without one).
-        names.add(users.getOrNull(index)?.name.orEmpty())
-        results.add(result)
-      }
-      when (results.size) {
-        0 -> throw KeyError("prfUnsupported", "No passkey of the key gave its PRF")
-        1 -> Assertion.One(results[0])
-        else -> Assertion.Several(names, results)
+      val count = several.assertionCount
+      // The users' names, if the key gives them (the panel names a passkey without one).
+      val names =
+        try {
+          several.users.map { it.name.orEmpty() }
+        } catch (_: ClientError) {
+          List(count) { "" }
+        }
+      Assertion.Several(names) { index ->
+        if (index !in 0 until count) {
+          null
+        } else {
+          derived(several.select(index), salts.size)
+            ?: throw KeyError("prfUnsupported", "The passkey chosen gave no PRF output")
+        }
       }
     }
   }
@@ -141,7 +151,8 @@ internal object SecurityKeyCeremonies {
     rpId: String,
     allowCredentials: List<String>,
     salts: List<String>,
-    pin: CharArray?
+    pin: CharArray?,
+    state: CommandState
   ): Map<String, Any?> {
     val options =
       PublicKeyCredentialRequestOptions(
@@ -153,7 +164,7 @@ internal object SecurityKeyCeremonies {
         prfExtensions(salts)
       )
     val credential =
-      client.getAssertion(ClientDataProvider.fromHash(randomBytes(32)), options, rpId, pin, null)
+      client.getAssertion(ClientDataProvider.fromHash(randomBytes(32)), options, rpId, pin, state)
     return derived(credential, salts.size)
       ?: throw KeyError("prfUnsupported", "The security key gave no PRF output")
   }
@@ -190,7 +201,13 @@ internal object SecurityKeyCeremonies {
    * verification), then the deletion with the PIN given, or the key's own verification (its
    * fingerprint). Any failure leaves it: only a slot of the key is lost.
    */
-  private fun deleteIfPresent(session: Ctap2Session, rpId: String, credentialId: String, pin: CharArray?) {
+  private fun deleteIfPresent(
+    session: Ctap2Session,
+    rpId: String,
+    credentialId: String,
+    pin: CharArray?,
+    state: CommandState
+  ) {
     try {
       val info = session.cachedInfo
       if (!CredentialManagement.isSupported(info)) return
@@ -204,7 +221,7 @@ internal object SecurityKeyCeremonies {
           mapOf("up" to false),
           null,
           null,
-          null
+          state
         )
       } catch (error: CtapException) {
         if (error.ctapError == CtapException.ERR_NO_CREDENTIALS) return
@@ -217,7 +234,7 @@ internal object SecurityKeyCeremonies {
         when {
           pin != null -> clientPin.getPinToken(pin, ClientPin.PIN_PERMISSION_CM, null)
           info.options["uv"] == true && ClientPin.isTokenSupported(info) ->
-            clientPin.getUvToken(ClientPin.PIN_PERMISSION_CM, null, null)
+            clientPin.getUvToken(ClientPin.PIN_PERMISSION_CM, null, state)
           else -> return
         }
       CredentialManagement(session, protocol, token)
@@ -248,7 +265,9 @@ internal object SecurityKeyCeremonies {
     return when (error.errorCode) {
       ClientError.Code.DEVICE_INELIGIBLE ->
         if (ctap?.ctapError == CtapException.ERR_CREDENTIAL_EXCLUDED) "excluded" else "noCredential"
-      ClientError.Code.TIMEOUT -> "timedOut"
+      // yubikit tells a ceremony cancelled on the key (CTAPHID_CANCEL) as a timeout.
+      ClientError.Code.TIMEOUT ->
+        if (ctap?.ctapError == CtapException.ERR_KEEPALIVE_CANCEL) "cancelled" else "timedOut"
       ClientError.Code.CONFIGURATION_UNSUPPORTED ->
         if (ctap == null) "noUserVerification" else ctapCode(ctap)
       else -> if (ctap != null) ctapCode(ctap) else "failed"

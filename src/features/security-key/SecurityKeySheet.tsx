@@ -137,8 +137,8 @@ function PinForm({ wrong, retries }: { wrong: boolean; retries: number | null })
   const { t } = useTranslation();
   const styles = useStyles();
   const [pin, setPin] = useState("");
-  // CTAP2: a PIN has at least 4 characters (Unicode code points).
-  const ready = [...pin].length >= 4;
+  // CTAP2: a PIN has at least 4 characters (Unicode code points) and at most 63 bytes of UTF-8.
+  const ready = [...pin].length >= 4 && new TextEncoder().encode(pin).length <= 63;
   const submit = () => {
     if (ready) submitSecurityKeyPin(pin);
   };

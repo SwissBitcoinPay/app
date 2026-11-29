@@ -2,6 +2,7 @@ package me.sattle.securitykey
 
 import com.yubico.yubikit.android.transport.nfc.NfcYubiKeyDevice
 import com.yubico.yubikit.android.transport.usb.UsbYubiKeyDevice
+import com.yubico.yubikit.core.application.CommandState
 import com.yubico.yubikit.core.YubiKeyDevice
 import com.yubico.yubikit.core.fido.FidoConnection
 import com.yubico.yubikit.core.smartcard.SmartCardConnection
@@ -42,13 +43,15 @@ class SecurityKeyModule : Module() {
   private var discovery: SecurityKeyDiscovery? = null
   /** The ceremony waiting or running; null once settled. */
   private var current: Ceremony? = null
-  /** The sign-in's passkeys to choose from (several of the app's on the key), until chosen. */
-  private var choices: List<Map<String, Any?>>? = null
+  /** The sign-in's passkey chosen among several of the app's on the key, until chosen. */
+  private var choices: ((Int) -> Map<String, Any?>?)? = null
 
-  private class Ceremony(val promise: Promise, val run: (Ctap2Session) -> Any?) {
-    /** A key was found: the ceremony runs on it, and ends by itself. */
+  private class Ceremony(val promise: Promise, val run: (Ctap2Session, CommandState) -> Any?) {
+    /** A key was found: the ceremony runs on it, and ends by itself (or cancelled on the key). */
     var started = false
     var settled = false
+    /** Cancels the ceremony on the key (USB); a key over NFC answers before anyone could. */
+    val state = CommandState()
   }
 
   override fun definition() = ModuleDefinition {
@@ -59,7 +62,7 @@ class SecurityKeyModule : Module() {
     AsyncFunction("usbKeyPresent") { discovery().usbKeyPresent() }
 
     AsyncFunction("makeCredential") { request: MakeCredentialRequest, promise: Promise ->
-      begin(promise) { session ->
+      begin(promise) { session, state ->
         withPin(request.pin) { pin ->
           SecurityKeyCeremonies.makeCredential(
             session,
@@ -69,14 +72,15 @@ class SecurityKeyModule : Module() {
             request.excludeCredentials,
             request.salts,
             pin,
-            request.replaced
+            request.replaced,
+            state
           )
         }
       }
     }
 
     AsyncFunction("getAssertion") { request: GetAssertionRequest, promise: Promise ->
-      begin(promise) { session ->
+      begin(promise) { session, state ->
         val assertion =
           withPin(request.pin) { pin ->
             SecurityKeyCeremonies.getAssertion(
@@ -84,13 +88,14 @@ class SecurityKeyModule : Module() {
               request.rpId,
               request.allowCredentials,
               request.salts,
-              pin
+              pin,
+              state
             )
           }
         when (assertion) {
           is SecurityKeyCeremonies.Assertion.One -> assertion.result
           is SecurityKeyCeremonies.Assertion.Several -> {
-            synchronized(lock) { choices = assertion.results }
+            synchronized(lock) { choices = assertion.pick }
             mapOf("choices" to assertion.names)
           }
         }
@@ -98,11 +103,17 @@ class SecurityKeyModule : Module() {
     }
 
     // The passkey chosen among `choices`; the others' seeds are dropped.
-    AsyncFunction("choose") { index: Int ->
-      val all = synchronized(lock) { choices.also { choices = null } }
-      all?.getOrNull(index)
+    AsyncFunction("choose") { index: Int, promise: Promise ->
+      val pick = synchronized(lock) { choices.also { choices = null } }
+      try {
+        promise.resolve(pick?.invoke(index))
+      } catch (error: Throwable) {
+        val code = SecurityKeyCeremonies.codeOf(error)
+        promise.reject(code, code, null)
+      }
     }
 
+    // Whether a ceremony was running on a key: it then answers by itself, cancelled there.
     AsyncFunction("cancel") { cancel() }
 
     OnDestroy {
@@ -117,7 +128,7 @@ class SecurityKeyModule : Module() {
         .also { discovery = it }
 
   /** Waits for a key, then runs `run` on its CTAP2 session; a ceremony still waiting is cancelled. */
-  private fun begin(promise: Promise, run: (Ctap2Session) -> Any?) {
+  private fun begin(promise: Promise, run: (Ctap2Session, CommandState) -> Any?) {
     val ceremony = Ceremony(promise, run)
     val previous =
       synchronized(lock) {
@@ -150,11 +161,11 @@ class SecurityKeyModule : Module() {
         when (device) {
           is NfcYubiKeyDevice ->
             device.openConnection(SmartCardConnection::class.java).use {
-              ceremony.run(Ctap2Session(it))
+              ceremony.run(Ctap2Session(it), ceremony.state)
             }
           is UsbYubiKeyDevice ->
             device.openConnection(FidoConnection::class.java).use {
-              ceremony.run(Ctap2Session(it))
+              ceremony.run(Ctap2Session(it), ceremony.state)
             }
           else -> throw SecurityKeyCeremonies.KeyError("failed", "Unknown transport")
         }
@@ -181,13 +192,26 @@ class SecurityKeyModule : Module() {
     if (first) answer(ceremony.promise)
   }
 
-  private fun cancel() {
-    val ceremony = synchronized(lock) { choices = null; current }
-    // A ceremony running on a key ends by itself (the key's own timeout, or the key taken away):
-    // only a wait for a key is cancelled.
-    if (ceremony != null && !ceremony.started) {
-      settle(ceremony) { it.reject("cancelled", "Cancelled", null) }
+  /**
+   * Cancels the ceremony: one waiting for a key at once, one running on a key on the key itself
+   * (it then answers: cancelled, or what the key had already done, such as a passkey created).
+   * True when one was running.
+   */
+  private fun cancel(): Boolean {
+    val (waiting, running) =
+      synchronized(lock) {
+        choices = null
+        val ceremony = current
+        // Detached under the lock: a key found meanwhile can no longer start it.
+        if (ceremony != null && !ceremony.started) current = null
+        ceremony?.takeUnless { it.started } to ceremony?.takeIf { it.started }
+      }
+    if (waiting != null) {
+      discovery?.stop()
+      settle(waiting) { it.reject("cancelled", "Cancelled", null) }
     }
+    running?.state?.cancel()
+    return running != null
   }
 
   private inline fun <T> withPin(pin: String?, use: (CharArray?) -> T): T {

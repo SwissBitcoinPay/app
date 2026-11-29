@@ -36,7 +36,8 @@ type SecurityKeyModule = {
     pin: string | null;
   }): Promise<Derived | { choices: string[] }>;
   choose(index: number): Promise<Derived | null>;
-  cancel(): Promise<void>;
+  /** Whether a ceremony was running on a key: it then answers by itself, cancelled there. */
+  cancel(): Promise<boolean>;
   addListener(
     event: "onKeyFound",
     listener: (event: { transport: "usb" | "nfc" }) => void
@@ -140,7 +141,8 @@ function requireNative(): SecurityKeyModule {
 /**
  * Runs `run` on a key until it succeeds, asking the PIN when the key wants it, and again when the
  * key was taken away too early or did not recognise the finger. Every other failure is shown in
- * the panel (but the `quiet` ones), then thrown as a SecurityKeyError.
+ * the panel (but the `quiet` ones), then thrown as a SecurityKeyError. A cancel while the key
+ * works waits for its answer: what the key already did stands (a passkey created is never lost).
  */
 async function ceremony<T>(
   options: Options,
@@ -149,10 +151,15 @@ async function ceremony<T>(
   const module = requireNative();
   const session = openSecurityKeyPrompt();
   const found = module.addListener("onKeyFound", () => session.show({ step: "touch" }));
-  const cancelled = session.cancelled.then(() => {
-    module.cancel().catch((error: unknown) => {
-      logFailure("Cancelling the wait for a security key failed", error);
+  let userCancelled = false;
+  const cancelled = session.cancelled.then(async (): Promise<never> => {
+    userCancelled = true;
+    const running = await module.cancel().catch((error: unknown) => {
+      logFailure("Cancelling a ceremony on a security key failed", error);
+      return false;
     });
+    // Cancelled on the key itself: the native ceremony answers `run`.
+    if (running) return new Promise<never>(() => undefined);
     throw new SecurityKeyError("cancelled");
   });
   // Settled only by a cancel: never an unhandled rejection when none comes.
@@ -167,6 +174,8 @@ async function ceremony<T>(
       try {
         return await Promise.race([run(pin, session), cancelled]);
       } catch (error) {
+        // Cancelled while the key worked: no PIN asked, no retry, nothing shown.
+        if (userCancelled) throw new SecurityKeyError("cancelled");
         const failure = failureOf(error);
         if (failure === "pinRequired" || failure === "pinInvalid") {
           const answer = await Promise.race([

@@ -22,7 +22,7 @@ function load() {
     makeCredential: jest.fn(),
     getAssertion: jest.fn(),
     choose: jest.fn(),
-    cancel: jest.fn(async () => undefined),
+    cancel: jest.fn(async () => false),
     addListener: jest.fn((_event: "onKeyFound", listener: Listener) => {
       listeners.add(listener);
       return { remove: () => listeners.delete(listener) };
@@ -196,6 +196,57 @@ describe("signInOnSecurityKey", () => {
     expect(native.cancel).toHaveBeenCalledTimes(1);
     expect(prompt.currentSecurityKeyStep()).toBeNull();
     expect(listeners.size).toBe(0);
+  });
+
+  it("waits for the key's answer to a cancel while it works, and keeps what it did", async () => {
+    const { keys, prompt, native, found } = load();
+    let answer: (value: unknown) => void = () => undefined;
+    native.makeCredential.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve))
+    );
+    native.cancel.mockResolvedValueOnce(true);
+
+    const creation = keys.createOnSecurityKey(
+      { ...ACCOUNT, userName: "sattle.me" },
+      { salts: SALTS, excludeCredentials: [], replaced: null },
+      { reason: "plugged" }
+    );
+    await settle();
+    found("usb");
+    prompt.cancelSecurityKey();
+    await settle();
+    expect(native.cancel).toHaveBeenCalledTimes(1);
+    // The key's passkey was already created: it is the account's, never lost.
+    answer({ credentialId: CREDENTIAL, userId: "AQI", seeds: [SEED_A, SEED_B] });
+
+    const created = await creation;
+    expect(bytes(created.credentialId)).toEqual([1, 2]);
+    expect(created.seeds?.map(bytes)).toEqual([Array(32).fill(7), Array(32).fill(8)]);
+    expect(prompt.currentSecurityKeyStep()).toBeNull();
+  });
+
+  it("ends as a cancel, with no retry nor failure shown, once the key stops on a cancel", async () => {
+    const { keys, prompt, native, found } = load();
+    let fail: (error: unknown) => void = () => undefined;
+    native.getAssertion.mockImplementationOnce(
+      () => new Promise((_resolve, reject) => (fail = reject))
+    );
+    native.cancel.mockResolvedValueOnce(true);
+
+    const signIn = keys.signInOnSecurityKey(
+      ACCOUNT,
+      { salts: SALTS, allowCredentials: [] },
+      { reason: "fallback" }
+    );
+    await settle();
+    found("usb");
+    prompt.cancelSecurityKey();
+    await settle();
+    fail(nativeError("connectionLost"));
+
+    await expect(signIn).rejects.toMatchObject({ name: "SecurityKeyError", failure: "cancelled" });
+    expect(native.getAssertion).toHaveBeenCalledTimes(1);
+    expect(prompt.currentSecurityKeyStep()).toBeNull();
   });
 
   it("tells a failure in the panel until it is closed, then rejects with it", async () => {
