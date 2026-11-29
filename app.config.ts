@@ -171,6 +171,28 @@ function getAppVariant(): AppVariant {
 }
 
 /**
+ * Where the Android app is distributed: the stores (Google Play, built by EAS), or F-Droid, which
+ * builds it from source with no Google code (scripts/fdroid-prepare.js removes it from the
+ * dependencies first). Without Google Play services, Android's Credential Manager reaches a passkey
+ * provider from Android 14 (API 34) only: the F-Droid build is offered from there.
+ */
+const DISTRIBUTIONS = ["stores", "fdroid"] as const;
+type Distribution = (typeof DISTRIBUTIONS)[number];
+
+/** Lowest Android version of the F-Droid build (see DISTRIBUTIONS). */
+export const FDROID_ANDROID_MIN_SDK = 34;
+
+function getDistribution(): Distribution {
+  const value = process.env.APP_DISTRIBUTION ?? "stores";
+  if (!(DISTRIBUTIONS as readonly string[]).includes(value)) {
+    throw new Error(
+      `Invalid APP_DISTRIBUTION "${value}". Expected one of: ${DISTRIBUTIONS.join(", ")}.`
+    );
+  }
+  return value as Distribution;
+}
+
+/**
  * Android versionCode / iOS buildNumber derived from the semver version:
  * MAJOR * 1_000_000 + MINOR * 1_000 + PATCH (3.0.0 -> 3000000).
  *
@@ -327,6 +349,7 @@ const VARIANTS: Record<AppVariant, VariantConfig> = {
 
 export default ({ config }: ConfigContext): ExpoConfig => {
   const variant = getAppVariant();
+  const distribution = getDistribution();
   const v = VARIANTS[variant];
   const buildNumber = getBuildNumber(version);
   const passkeyRpId = getPasskeyRpId();
@@ -473,13 +496,17 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         }
       ],
       // No `enablePasskey` option: it only adds the Breez shared RP (keys.breez.technology),
-      // this app uses its own (`ios.associatedDomains` above).
-      "@breeztech/breez-sdk-spark-react-native",
+      // this app uses its own (`ios.associatedDomains` above). The F-Droid build has the SDK's
+      // library built from source (scripts/fdroid-build-breez.sh): the plugin's download, which
+      // overwrites it with the one built elsewhere whenever iOS' is missing, is left out.
+      distribution === "fdroid"
+        ? ["@breeztech/breez-sdk-spark-react-native", { skipBinaryDownload: true }]
+        : "@breeztech/breez-sdk-spark-react-native",
       [
         "expo-build-properties",
         {
           android: {
-            minSdkVersion: ANDROID_MIN_SDK,
+            minSdkVersion: distribution === "fdroid" ? FDROID_ANDROID_MIN_SDK : ANDROID_MIN_SDK,
             // R8, on by default in release builds since Expo SDK 58: off, as before, until a release
             // build with it is tried on devices. Some
             // classes are loaded by their name at run time (the card socket's task consumer, which
@@ -584,6 +611,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // expo-task-manager, for the card socket's task, is linked on Android only (package.json):
       // the `fetch` background mode its own plugin adds to iOS is taken out again.
       "./plugins/no-ios-background-fetch/app.plugin",
+      ...(distribution === "fdroid" ? ["./plugins/fdroid-gradle-memory/app.plugin"] : []),
       ...(cardExtension
         ? [
             ["./plugins/card-notification-extension/app.plugin", cardExtension] satisfies [
