@@ -27,6 +27,7 @@ import { fetchPaymentLink, parsePaymentLinkFragment } from "@/lib/payment-link/l
 import type { MerchantSettings } from "@/lib/settings/merchant";
 import { saveMerchantSettings } from "@/lib/settings/store";
 import { formatInteger, formatPercent } from "@/lib/locale/format";
+import * as amount from "@/lib/terminal/amount";
 import { saveTerminalProfile } from "@/lib/terminal/profile";
 import { motion, space } from "@/theme";
 
@@ -1190,6 +1191,35 @@ describe("New invoice", () => {
       expect(
         (await articles()).map(({ price }) => `${price.minor} ${price.currency}`).sort()
       ).toEqual(["450 EUR", "500 CHF"]);
+    });
+
+    it("says an article of the same currency has other decimals: a duplicate only", async () => {
+      await openWallet();
+      // Recorded with other digits than CHF's now (another platform's, or an older table).
+      const digits = jest.spyOn(amount, "currencyDigits").mockReturnValue(3);
+      await act(async () => {
+        await catalog.addArticle(
+          { name: "Cappuccino", description: "", priceMinor: 4500, photo: null, barcode: null },
+          0,
+          await catalog.refreshCatalogEpoch()
+        );
+      });
+      digits.mockRestore();
+      await typedLine("Cappuccino", "5");
+      await fireEvent.press(screen.getByTestId("invoice-line-save"));
+
+      const sheet = await screen.findByTestId("invoice-same-name");
+      expect(
+        within(sheet).getByText(
+          "This item's price in CHF has other decimals than this invoice: it cannot take this line's price. Create a second item with the same name."
+        )
+      ).toBeTruthy();
+      expect(within(sheet).queryByTestId("invoice-same-name-update")).toBeNull();
+      await fireEvent.press(within(sheet).getByTestId("invoice-same-name-duplicate"));
+      await screen.findByText("Saved to my items");
+      expect(
+        (await articles()).map(({ price }) => `${price.minor}/${price.digits}`).sort()
+      ).toEqual(["4500/3", "500/2"]);
     });
   });
 
