@@ -166,8 +166,9 @@ const SERVER_TAGS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The most decimals a v2 sale's amount carries in a currency that has fewer now: v2 read them from
- * CLDR 47, 2 for HUF, COP and IDR.
+ * The decimals kept of a v2 sale's amount in any currency with fewer: v2 read them from CLDR 47 (2
+ * for HUF, COP and IDR). Applied to every currency with fewer, so that no fraction of a v2 amount
+ * is rounded (1500.5 JPY keeps its 2 decimals too).
  */
 const V2_DIGITS = 2;
 

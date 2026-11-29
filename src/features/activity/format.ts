@@ -111,6 +111,14 @@ export const EMPTY_CELL = "—";
  */
 const SORT_DIGITS = 8;
 
+/**
+ * `value` in minor units with SORT_DIGITS digits, rescaled up (exact), to compare amounts recorded
+ * with other digits. Null with more digits than that: no common scale, so it sorts last.
+ */
+export function sortMinor(value: { minor: bigint; digits: number }): bigint | null {
+  return value.digits > SORT_DIGITS ? null : rescaleMinor(value.minor, value.digits, SORT_DIGITS);
+}
+
 /** States whose amount was not received (a grey, unsigned amount). */
 const UNPAID: readonly (ActivityState | null)[] = [
   "draft",
@@ -251,8 +259,8 @@ export function useActivityFormat() {
   const amountMinor = (item: ActivityItem): bigint | null => {
     const shown = value(item);
     if (shown === null || shown.currency !== wallet.currency) return null;
-    // Rescaled up: always exact.
-    const minor = rescaleMinor(shown.minor, shown.digits, Math.max(SORT_DIGITS, shown.digits))!;
+    const minor = sortMinor(shown);
+    if (minor === null) return null;
     return sign(item) === "−" ? -minor : minor;
   };
 
