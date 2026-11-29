@@ -515,6 +515,18 @@ describe("Settings of the owner, on a phone", () => {
       await within(screen.getByTestId("display-currency")).findByText("EUR — Euros")
     ).toBeTruthy();
     expect(getAccountSettings()?.displayCurrency).toBe("EUR");
+    // A currency that is not paid out, priced through the euro, is offered too.
+    await fireEvent.press(screen.getByTestId("display-currency"));
+    await fireEvent.press(await screen.findByTestId("currency-RSD"));
+    expect(
+      await within(screen.getByTestId("display-currency")).findByText("RSD — Serbian dinars")
+    ).toBeTruthy();
+    expect(getAccountSettings()?.displayCurrency).toBe("RSD");
+    await fireEvent.press(screen.getByTestId("display-currency"));
+    await fireEvent.press(await screen.findByTestId("currency-EUR"));
+    expect(
+      await within(screen.getByTestId("display-currency")).findByText("EUR — Euros")
+    ).toBeTruthy();
 
     // The logo: picked, published, shown.
     await fireEvent.press(screen.getByTestId("change-logo"));

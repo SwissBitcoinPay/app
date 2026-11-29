@@ -4140,7 +4140,13 @@ const fi: Translations = {
         "Myynti lasketaan syötetyllä summalla, omassa valuutassaan; muut tapahtumat bitcoiniensa arvolla maksuhetkellä tallennetulla kurssilla (lähde: CoinGecko). Tapahtuma ilman tallennettua kurssia lasketaan bitcoineina (BTC).",
       // Rows copied from a v2 account among them (src/features/activity/legacy-history.ts).
       valuesNoteImported:
-        "Myynti lasketaan syötetyn summan mukaan sen valuutassa; muut tapahtumat bitcoiniensa arvon mukaan maksuhetkellä kirjatulla kurssilla (lähde: CoinGecko; aiemmasta maksupalvelustasi siirretyn historian osalta sen kirjaama kurssi). Tapahtuma ilman kirjattua kurssia lasketaan BTC:nä."
+        "Myynti lasketaan syötetyn summan mukaan sen valuutassa; muut tapahtumat bitcoiniensa arvon mukaan maksuhetkellä kirjatulla kurssilla (lähde: CoinGecko; aiemmasta maksupalvelustasi siirretyn historian osalta sen kirjaama kurssi). Tapahtuma ilman kirjattua kurssia lasketaan BTC:nä.",
+      bridgedNote:
+        "{{currency}}-kurssit: CoinGeckon {{via}}-kurssit muunnettuina kiinteällä, vuosittain tarkistettavalla kurssilla: {{factors}}.",
+      bridgedFactor: "{{factor}} {{currency}} = 1 {{via}}",
+      bridgedFactorSince: "{{factor}} {{currency}} = 1 {{via}} {{date}} alkaen",
+      bridgedPegNote:
+        "{{currency}}-kurssit: CoinGeckon {{via}}-kurssit muunnettuina kiinteällä pariteetilla {{factor}} {{currency}} = 1 {{via}}."
     }
   },
   settings: {
@@ -4856,9 +4862,11 @@ const fi: Translations = {
     NOK: "Norjan kruunut",
     NZD: "Uuden-Seelannin dollarit",
     PLN: "Puolan zlotyt",
+    RSD: "Serbian dinaarit",
     SEK: "Ruotsin kruunut",
     SGD: "Singaporen dollarit",
     USD: "Yhdysvaltain dollarit",
+    XPF: "CFP-frangit",
     ZAR: "Etelä-Afrikan randit"
   },
   businessNumbers: {

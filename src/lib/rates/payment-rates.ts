@@ -51,7 +51,10 @@ export type PaymentRate = {
   currency: string;
   /** The point's hour (Unix seconds, HH:00:00 UTC): pointHourOf(`at`). */
   hour: number;
-  /** Price of 1 BTC in `currency` at `hour`, exactly as CoinGecko published it. */
+  /**
+   * Price of 1 BTC in `currency` at `hour`, exactly as fetchHourPoint gives it: CoinGecko's
+   * number, or for a bridged currency its `via`'s times its fixed factor (sources.ts).
+   */
   rate: number;
 };
 

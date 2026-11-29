@@ -14,7 +14,11 @@ import { Select } from "@/components/ui/Select";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { Switch } from "@/components/ui/Switch";
 import { standardVatRate } from "@/config/invoices";
-import { isPayoutCurrency } from "@/config/payout-currencies";
+import {
+  REFERENCE_CURRENCIES,
+  isPayoutCurrency,
+  isReferenceCurrency
+} from "@/config/payout-currencies";
 import { InstallSetting } from "@/features/install/InstallSetting";
 import { useAppLockSwitch } from "@/features/app-lock/useAppLockSwitch";
 import type { ThemePreference } from "@/features/appearance/theme-format";
@@ -104,7 +108,7 @@ export function shortIban(iban: string): string {
 }
 
 function currencyNameOf(t: TFunction, code: string): string {
-  return isPayoutCurrency(code) ? t(`currencyNames.${code}`) : code;
+  return isReferenceCurrency(code) ? t(`currencyNames.${code}`) : code;
 }
 
 /** What a rubric's card says of it on a phone ("Settings"): what it holds now. */
@@ -198,6 +202,7 @@ function CurrencySetting({
         title={t("settings.displayCurrency")}
         visible={picking}
         value={settings.displayCurrency}
+        currencies={REFERENCE_CURRENCIES}
         onSelect={pick}
         onClose={() => setPicking(false)}
       />

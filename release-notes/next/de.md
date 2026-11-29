@@ -1,3 +1,8 @@
+### 💱 Bitcoin und Währungen
+
+- Der **serbische Dinar (RSD)** kann als **Referenzwährung** gewählt werden: Seine Beträge folgen dem Bitcoin-Kurs in Euro, umgerechnet zu einem jährlich überprüften festen Kurs (derzeit 117,6319 Dinar je Euro).
+- Auch der **CFP-Franc (XPF)** kann als **Referenzwährung** gewählt werden, zu seiner festen Parität mit dem Euro (1000 Franc für 8,38 Euro).
+
 ### Behoben
 
 - Auf einem Telefon, auf dem Swiss Bitcoin Pay für ein Geschäft kassierte, bietet der Bildschirm „Swiss Bitcoin Pay wird zu sattle.me“ jetzt **Ich habe bereits ein sattle.me-Konto** an: Ihr Passkey öffnet Ihr Konto sofort.

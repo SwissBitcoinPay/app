@@ -5,19 +5,19 @@ import { Flag } from "@/components/ui/Flag";
 import { Icon } from "@/components/ui/Icon";
 import { ListRow } from "@/components/ui/ListRow";
 import { Sheet, useSheetInset } from "@/components/ui/Sheet";
-import { PAYOUT_CURRENCIES, type PayoutCurrency } from "@/config/payout-currencies";
+import type { ReferenceCurrency } from "@/config/payout-currencies";
 import { CURRENCY_FLAG } from "@/lib/currencies";
 import { control, makeStyles, sans, space, type, useTheme } from "@/theme";
 
-type CurrencyPickerProps = {
+type CurrencyPickerProps<C extends ReferenceCurrency> = {
   visible: boolean;
   /** The currency chosen: one of the list, or another (none of the rows is then checked). */
   value: string;
   /** "Payout currency" by default; "Reference currency" in the settings. */
   title?: string;
-  /** The currencies offered, in their order: every payout currency by default. */
-  currencies?: readonly PayoutCurrency[];
-  onSelect: (currency: PayoutCurrency) => void;
+  /** The currencies offered, in their order. */
+  currencies: readonly C[];
+  onSelect: (currency: C) => void;
   onClose: () => void;
   /** Once it is out of sight after closing (Sheet's `onHidden`). */
   onHidden?: () => void;
@@ -26,18 +26,19 @@ type CurrencyPickerProps = {
 const ROW = control.md;
 
 /**
- * The payout currency ("Payout currency"): every payout currency, by its flag (the EU's for
- * the euro), code and name, without its colour of the split bar. Bottom sheet on mobile, centred dialog on desktop.
+ * A currency among `currencies` ("Payout currency", "Reference currency"), by its flag (the EU's
+ * for the euro), code and name, without its colour of the split bar. Bottom sheet on mobile,
+ * centred dialog on desktop.
  */
-export function CurrencyPicker({
+export function CurrencyPicker<C extends ReferenceCurrency>({
   visible,
   value,
   title,
-  currencies = PAYOUT_CURRENCIES,
+  currencies,
   onSelect,
   onClose,
   onHidden
-}: CurrencyPickerProps) {
+}: CurrencyPickerProps<C>) {
   const { t } = useTranslation();
   const { colors } = useTheme();
   const styles = useStyles();
@@ -55,13 +56,15 @@ export function CurrencyPicker({
       <ScrollView style={[styles.list, { marginHorizontal: -inset }]}>
         {currencies.map((code) => {
           const selected = code === value;
+          const reference: ReferenceCurrency = code;
+          const name = t(`currencyNames.${reference}`);
           return (
             <ListRow
               key={code}
               inset={inset}
               accessibilityRole="radio"
               accessibilityState={{ checked: selected }}
-              accessibilityLabel={`${code}, ${t(`currencyNames.${code}`)}`}
+              accessibilityLabel={`${code}, ${name}`}
               onPress={() => {
                 onSelect(code);
                 onClose();
@@ -72,7 +75,7 @@ export function CurrencyPicker({
               <Flag code={CURRENCY_FLAG[code]} />
               <Text style={[styles.code, selected ? sans(700) : sans(600)]}>{code}</Text>
               <Text numberOfLines={1} style={styles.name}>
-                {t(`currencyNames.${code}`)}
+                {name}
               </Text>
               {selected ? <Icon name="check" size={14} color={colors.text.accent} /> : null}
             </ListRow>
