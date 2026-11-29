@@ -75,7 +75,8 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
  *
  * On Android, it also talks to a security key itself (src/lib/security-key/): at once when one is
  * plugged as the user taps, and after the system's prompt when it gave no PRF (microG answers a
- * security key's ceremony without it).
+ * security key's ceremony without it). On iOS 26.4 and later, one system sheet offers the device's
+ * passkeys and a security key (src/lib/security-key/apple.ts).
  */
 export class PasskeyPrfProvider implements PrfProvider {
   /** Set by `expectCreation`, for the next `deriveSeeds` only. */
@@ -236,20 +237,25 @@ export class PasskeyPrfProvider implements PrfProvider {
    * iOS 26.4 and later: the system's sheet offers the device's passkeys and a security key. A
    * passkey of the device whose PRF came incomplete is asserted again through the SDK, pinned to
    * it. A security key's seeds count only when two of its readings agree: an output that differs
-   * from one ceremony to the next would open another wallet each time.
+   * from one ceremony to the next would open another wallet each time. When the sheet fails
+   * without saying why (a system that refuses both kinds of request together), the SDK's own
+   * prompt follows: the device's passkeys only.
    */
   private async createOnAppleSheet(
     salts: string[],
     creation: { excludeCredentials: Uint8Array[] }
   ): Promise<DeriveSeedsOutput> {
     const { userName } = this.account;
-    if (!userName) throw new SecurityKeyError("failed", "No user name for the passkey created");
-    const created = await this.apple(() =>
-      createOnApple(
-        { rpId: this.account.rpId, userName },
-        { salts, excludeCredentials: creation.excludeCredentials.map(toArrayBuffer) }
-      )
+    if (!userName) return await this.create(salts, creation);
+    const created = await this.apple(
+      () =>
+        createOnApple(
+          { rpId: this.account.rpId, userName },
+          { salts, excludeCredentials: creation.excludeCredentials.map(toArrayBuffer) }
+        ),
+      () => this.create(salts, creation)
     );
+    if (!("kind" in created)) return created;
     const credentialId = created.credentialId;
     // The passkey exists now, derived or not: never created again (`createdNotDerived`).
     this.createdCredentialId = credentialId;
@@ -274,12 +280,15 @@ export class PasskeyPrfProvider implements PrfProvider {
     salts: string[],
     allowCredentials: ArrayBuffer[]
   ): Promise<DeriveSeedsOutput> {
-    const found = await this.apple(() =>
-      signInOnApple(
-        { rpId: this.account.rpId },
-        { salts, allowCredentials, securityKeyOnly: false }
-      )
+    const found = await this.apple(
+      () =>
+        signInOnApple(
+          { rpId: this.account.rpId },
+          { salts, allowCredentials, securityKeyOnly: false }
+        ),
+      () => this.assert(salts, allowCredentials, undefined)
     );
+    if (!("kind" in found)) return found;
     const credentialId = found.credentialId;
     if (found.kind === "platform") {
       if (found.seeds?.length === salts.length) return { seeds: found.seeds, credentialId };
@@ -311,12 +320,18 @@ export class PasskeyPrfProvider implements PrfProvider {
     return read.seeds;
   }
 
-  /** The system's sheet: its failures as the SDK's. */
-  private async apple<T>(run: () => Promise<T>): Promise<T> {
+  /**
+   * The system's sheet: its failures as the SDK's; `otherwise`, when given, runs instead after a
+   * failure the sheet did not explain.
+   */
+  private async apple<T>(run: () => Promise<T>): Promise<T>;
+  private async apple<T, U>(run: () => Promise<T>, otherwise: () => Promise<U>): Promise<T | U>;
+  private async apple<T, U>(run: () => Promise<T>, otherwise?: () => Promise<U>) {
     try {
       return await run();
     } catch (error) {
       if (!(error instanceof SecurityKeyError)) throw error;
+      if (otherwise && error.failure === "failed") return await otherwise();
       const { PrfProviderError } = this.sdk;
       switch (error.failure) {
         case "cancelled":

@@ -135,6 +135,26 @@ describe("signing in through the system's sheet (iOS 26.4 and later)", () => {
     expect(request.allowCredentials.map((id) => Array.from(id))).toEqual([DEVICE_CREDENTIAL]);
   });
 
+  it("opens the SDK's prompt when the sheet fails without saying why", async () => {
+    const loaded = load();
+    const expected = await loaded.signInWithPasskey();
+    loaded.apple.available = true;
+    loaded.apple.signIn.mockRejectedValueOnce(new loaded.failures.SecurityKeyError("failed"));
+
+    const wallet = await loaded.signInWithPasskey();
+
+    expect(wallet.seed).toEqual(expected.seed);
+    expect(loaded.apple.signIn).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells no passkey found", async () => {
+    const loaded = load();
+    loaded.apple.available = true;
+    loaded.apple.signIn.mockRejectedValueOnce(new loaded.failures.SecurityKeyError("noCredential"));
+
+    await expect(loaded.signInWithPasskey()).rejects.toMatchObject({ code: "noCredential" });
+  });
+
   it("ends a cancelled sheet as a cancel", async () => {
     const loaded = load();
     loaded.apple.available = true;
@@ -208,6 +228,50 @@ describe("creating through the system's sheet (iOS 26.4 and later)", () => {
 
     expect(bytes(wallet.credentialId)).toEqual(DEVICE_CREDENTIAL);
     expect(loaded.apple.signIn).not.toHaveBeenCalled();
+  });
+
+  it("creates through the SDK's prompt when the sheet fails without saying why", async () => {
+    const loaded = load();
+    loaded.apple.available = true;
+    loaded.apple.create.mockRejectedValueOnce(new loaded.failures.SecurityKeyError("failed"));
+
+    await loaded.createPasskeyWallet();
+
+    expect(loaded.platform.createPasskey).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells a passkey of the account already on the key", async () => {
+    const loaded = load();
+    loaded.apple.available = true;
+    loaded.apple.create.mockRejectedValueOnce(new loaded.failures.SecurityKeyError("excluded"));
+
+    await expect(loaded.createPasskeyWallet()).rejects.toMatchObject({ code: "alreadyExists" });
+  });
+
+  it("asserts a passkey of the device again after the SDK's wait when its PRF came incomplete", async () => {
+    jest.useFakeTimers();
+    try {
+      const loaded = load();
+      loaded.apple.available = true;
+      loaded.apple.create.mockResolvedValueOnce({
+        kind: "platform",
+        credentialId: toBuffer(new Uint8Array(DEVICE_CREDENTIAL)),
+        seeds: null
+      });
+
+      const creation = loaded.createPasskeyWallet();
+      await jest.advanceTimersByTimeAsync(799);
+      expect(loaded.platform.deriveSeeds).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(1);
+      await creation;
+
+      const [request] = loaded.platform.deriveSeeds.mock.calls[0] as [
+        { allowCredentials: Uint8Array[] }
+      ];
+      expect(request.allowCredentials.map((id) => Array.from(id))).toEqual([DEVICE_CREDENTIAL]);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("creates nothing when the sheet is cancelled", async () => {
