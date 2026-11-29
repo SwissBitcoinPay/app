@@ -73,7 +73,8 @@ system · `src/features/` screen logic · `src/lib/` non-UI code · `src/config/
    `EXPO_PUBLIC_*` variables are inlined in the bundle: not secret.
 5. **Never create or edit `android/` or `ios/`** (generated): use `app.config.ts` or `plugins/`.
 6. Keep iPad support and the minimum OS versions (iOS 18.0, Android 9): passkeys need PRF.
-7. Randomness from `secureRandomBytes` (`src/lib/random.ts`) only. UI with `StyleSheet` and
+7. Randomness from `secureRandomBytes` (`src/lib/random.ts`) only; native code (`modules/`) uses
+   the platform's own (`SecureRandom`, `SecRandomCopyBytes`). UI with `StyleSheet` and
    `src/theme/` tokens; every modal is `OverlayModal`, every field `TextField`; animations with
    Reanimated.
 
