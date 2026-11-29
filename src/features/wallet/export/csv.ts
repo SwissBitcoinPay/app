@@ -160,11 +160,11 @@ export function exportCsv(
           return row.feeSats === null ? "" : plainBtc(row.feeSats, decimal);
         // An empty cell for a value not known (no rate): "0.00" would tell an amount of nothing.
         case "fiatAmount":
-          return value === null ? "" : plainMinor(value.minor, digits, decimal);
+          return value === null ? "" : plainMinor(value.minor, value.digits, decimal);
         case "fiatFees":
           return value === null || value.feeMinor === null
             ? ""
-            : plainMinor(value.feeMinor, digits, decimal);
+            : plainMinor(value.feeMinor, value.digits, decimal);
         case "originalAmount":
           return fiat ? plainMinor(BigInt(fiat.minor), fiat.digits, decimal) : "";
         case "originalCurrency":
@@ -187,13 +187,14 @@ export function exportCsv(
 }
 
 /**
- * `value` with `digits` decimals, exactly (rescaleMinor): a value recorded with other digits
- * (another platform's) is the same amount; null when it cannot be written with them.
+ * `value` with `digits` decimals when it can be written with them exactly (rescaleMinor): a value
+ * recorded with other digits (another platform's, or before its currency had fewer) is the same
+ * amount. Else as recorded, with its own digits ("1500.37" HUF): never rounded.
  */
-function inDigits(value: RowValue, digits: number): RowValue | null {
+function inDigits(value: RowValue, digits: number): RowValue {
   const minor = rescaleMinor(value.minor, value.digits, digits);
-  if (minor === null) return null;
   const feeMinor =
     value.feeMinor === null ? null : rescaleMinor(value.feeMinor, value.digits, digits);
+  if (minor === null || (value.feeMinor !== null && feeMinor === null)) return value;
   return { ...value, minor, digits, feeMinor };
 }

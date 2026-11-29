@@ -165,7 +165,17 @@ const SERVER_TAGS: ReadonlySet<string> = new Set([
   "register-ln-address"
 ]);
 
-/** A sale's `input`, when asked in a fiat currency: its amount to the minor unit. */
+/**
+ * The most decimals a v2 sale's amount carries in a currency that has fewer now: v2 read them from
+ * CLDR 47, 2 for HUF, COP and IDR.
+ */
+const V2_DIGITS = 2;
+
+/**
+ * A sale's `input`, when asked in a fiat currency: its amount in minor units with the currency's
+ * digits, or with V2_DIGITS when it has a fraction they cannot write (1500.5 HUF is 150050
+ * with 2), never rounded then; to the nearest minor unit beyond.
+ */
 function fiatOf(input: unknown): LegacyHistoryRow["fiat"] {
   const value = jsonColumn(input);
   if (!isObject(value)) return null;
@@ -174,9 +184,15 @@ function fiatOf(input: unknown): LegacyHistoryRow["fiat"] {
   const currency = unit.trim().toUpperCase();
   // "sat", "BTC": asked in bitcoin, its sats are the amount.
   if (!/^[A-Z]{3}$/.test(currency) || currency === "BTC" || currency === "SAT") return null;
-  const digits = currencyDigits(currency);
-  const minor = decimalToMinor(amount, digits);
-  return minor === null ? null : { minor, digits, currency };
+  const own = currencyDigits(currency);
+  const most = Math.max(own, V2_DIGITS);
+  const wide = decimalToMinor(amount, most);
+  if (wide === null) return null;
+  // The currency's own digits when they write the same amount as `most` do, else `most`.
+  const scale = 10 ** (most - own);
+  return wide % scale === 0
+    ? { minor: wide / scale, digits: own, currency }
+    : { minor: wide, digits: most, currency };
 }
 
 /** A text column of the v2 server, trimmed; "" when it is none. */

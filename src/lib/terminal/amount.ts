@@ -16,10 +16,11 @@ export const MAX_MAJOR_UNITS = 99_999;
 
 /**
  * Decimal digits of each currency's minor unit: checkout-spec's `currencies.json`, copied byte for
- * byte (its SHA-256 is pinned in currency-digits.test.ts). Never the platform's `Intl` data: it
- * differs between platforms and versions (CLDR 48 gives 0 for HUF, Hermes on iOS a list of its
- * own, Android its system's ICU), and amounts are recorded with their digits, compared between the
- * devices of a business and with the integrations' orders, which use this table (SPEC.md §25).
+ * byte (its SHA-256 is pinned in currency-digits.test.ts): CLDR 49's digits. Never the platform's
+ * `Intl` data: it differs between platforms and versions (CLDR 47 gives 2 for HUF, Hermes on iOS a
+ * list of its own, Android its system's ICU), and amounts are recorded with their digits, compared
+ * between the devices of a business and with the integrations' orders, which use this table
+ * (SPEC.md §25).
  */
 const DIGITS: Readonly<Record<string, number>> = currencyTable.currencies;
 
@@ -44,6 +45,32 @@ export function rescaleMinor(minor: bigint, from: number, to: number): bigint | 
   if (to > from) return minor * 10n ** BigInt(to - from);
   const scale = 10n ** BigInt(from - to);
   return minor % scale === 0n ? minor / scale : null;
+}
+
+/**
+ * The sum of `values` (minor units, each with its digits) with the most digits among them and
+ * `atLeast`: each rescaled up, so exactly (an amount recorded with 2 digits and one with 0 add up
+ * with 2). 0 with `atLeast` digits for none.
+ */
+export function sumMinor(
+  values: readonly { minor: bigint; digits: number }[],
+  atLeast = 0
+): { minor: bigint; digits: number } {
+  const digits = Math.max(atLeast, ...values.map((value) => value.digits));
+  let minor = 0n;
+  for (const value of values) minor += value.minor * 10n ** BigInt(digits - value.digits);
+  return { minor, digits };
+}
+
+/**
+ * A price of `minor` units with `from` decimal digits (at least 0) in minor units with `to` digits,
+ * rounded up when `to` has fewer: 150050 with 2 digits is 1501 with 0. Never below the price: a
+ * catalogue's price recorded with more digits than its currency has now.
+ */
+export function rescaleMinorUp(minor: bigint, from: number, to: number): bigint {
+  if (to >= from) return minor * 10n ** BigInt(to - from);
+  const scale = 10n ** BigInt(from - to);
+  return (minor + scale - 1n) / scale;
 }
 
 /** Largest keypad value, in minor units: 99 999,99 for a currency with two decimals. */

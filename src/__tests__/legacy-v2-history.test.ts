@@ -126,6 +126,16 @@ describe("parseLegacyPayment", () => {
       digits: 2,
       currency: "EUR"
     });
+    // A currency that has fewer decimals now than v2 had (HUF: 0, v2: 2): its own when they write
+    // the amount, else v2's, never rounded.
+    const fiat = (amount: number, unit = "HUF") =>
+      parseLegacyPayment(payment({ input: { unit, amount } }))?.fiat;
+    expect(fiat(1500)).toEqual({ minor: 1500, digits: 0, currency: "HUF" });
+    expect(fiat(1500.5)).toEqual({ minor: 150_050, digits: 2, currency: "HUF" });
+    expect(fiat(1500.25)).toEqual({ minor: 150_025, digits: 2, currency: "HUF" });
+    // Beyond v2's decimals: to the nearest, as before.
+    expect(fiat(1500.004)).toEqual({ minor: 1500, digits: 0, currency: "HUF" });
+    expect(fiat(10, "RSD")).toEqual({ minor: 1000, digits: 2, currency: "RSD" });
     for (const fields of [
       { id: "" },
       { id: 7 },
