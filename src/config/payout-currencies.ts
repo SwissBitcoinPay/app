@@ -48,10 +48,14 @@ export function isPayoutCurrency(code: string): code is PayoutCurrency {
  * src/lib/rates/sources.ts). A currency added here also gets its name in `currencyNames` of every
  * language and its flag (`CURRENCY_FLAG`).
  */
-export const REFERENCE_CURRENCIES = [...PAYOUT_CURRENCIES, "RSD" as const, "XPF" as const].sort();
+export const REFERENCE_CURRENCIES: readonly ReferenceCurrency[] = [
+  ...PAYOUT_CURRENCIES,
+  "RSD" as const,
+  "XPF" as const
+].sort();
 
 /** ISO 4217 code of a reference currency. */
-export type ReferenceCurrency = (typeof REFERENCE_CURRENCIES)[number];
+export type ReferenceCurrency = PayoutCurrency | "RSD" | "XPF";
 
 export function isReferenceCurrency(code: string): code is ReferenceCurrency {
   return (REFERENCE_CURRENCIES as readonly string[]).includes(code);

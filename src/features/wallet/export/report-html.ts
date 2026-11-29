@@ -213,10 +213,12 @@ export function reportHtml(
       ? t("walletExport.pdf.amountMixed")
       : t("walletExport.pdf.amount", { unit: unitName });
   // A currency CoinGecko does not quote: its rates are another currency's times a fixed factor,
-  // one per period (BRIDGED_CURRENCIES), and the statement says each factor its lines used.
+  // one per period (BRIDGED_CURRENCIES), and the statement says each factor its lines used. A line
+  // copied from the v2 account has the v2 server's price, not a bridged one.
   const periodsUsed = new Map<string, Set<BridgePeriod>>();
-  for (const value of values ?? []) {
-    const rate = value && !value.own ? value.rate : null;
+  for (const [index, value] of (values ?? []).entries()) {
+    const imported = rows[index]?.item.imported;
+    const rate = value && !value.own && !imported ? value.rate : null;
     const bridge = rate ? BRIDGED_CURRENCIES[rate.currency] : undefined;
     const period = rate && bridge ? bridgePeriodAt(bridge, rate.hour) : null;
     if (!rate || !period) continue;

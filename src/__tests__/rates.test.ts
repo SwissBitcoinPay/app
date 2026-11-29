@@ -433,7 +433,6 @@ describe("bridged currencies", () => {
     ]);
     // 1000 dinars at that point, rounded up to the next sat.
     expect(fiatToSats(1000_00, 2, 9555776.566594213)).toBe(10465n);
-    expect(fiatToSats(1000, 0, 9555776.566594213)).toBe(10465n);
 
     // The euro's point is kept: the dinar's is read again from memory.
     await fetchHourPoint("RSD", H, H + 400, { fetchImpl });

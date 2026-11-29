@@ -733,7 +733,7 @@ describe("the PDF statement", () => {
         ? {
             ...value,
             currency: "RSD",
-            digits: 0,
+            digits: 2,
             rate: value.rate && {
               ...value.rate,
               currency: "RSD",
@@ -742,7 +742,7 @@ describe("the PDF statement", () => {
           }
         : null
     );
-    const rsd = { ...options, currency: "RSD", digits: 0, unit: "fiat" as const };
+    const rsd = { ...options, currency: "RSD", digits: 2, unit: "fiat" as const };
 
     afterEach(() => {
       jest.restoreAllMocks();
@@ -790,6 +790,18 @@ describe("the PDF statement", () => {
 
     it("tells none without a rate in it", () => {
       const html = reportHtml(rows, null, rsd);
+      expect(html).not.toContain("fixed rate");
+    });
+
+    it("tells none for lines copied from the v2 account, priced by its server", () => {
+      const copied = rows.map((row, index) => ({
+        ...row,
+        item: {
+          ...row.item,
+          imported: { kind: "sale" as const, rate: dinars[index]?.rate ?? null }
+        }
+      }));
+      const html = reportHtml(copied, dinars, rsd);
       expect(html).not.toContain("fixed rate");
     });
   });

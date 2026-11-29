@@ -14,11 +14,11 @@ const SATS_PER_BTC = 100_000_000n;
 export const MAX_MAJOR_UNITS = 99_999;
 
 /**
- * Decimal digits the platforms do not agree on, fixed as the integrations' table writes them
- * (checkout-spec's currencies.json): RSD has 0 in Chrome 156 and 2 in Node 22's ICU 78. Each
- * device would otherwise type, show and compare amounts of the currency with its own digits.
+ * Decimal digits the platforms do not agree on, fixed as ISO 4217 and CLDR 48 and later write
+ * them: RSD has 2, which CLDR 47 and the platforms on its data (Chrome 156) give as 0. Each device
+ * would otherwise type, show and compare amounts of the currency with its own digits.
  */
-const FIXED_DIGITS: Readonly<Partial<Record<string, number>>> = { RSD: 0 };
+const FIXED_DIGITS: Readonly<Partial<Record<string, number>>> = { RSD: 2 };
 
 /**
  * Decimal digits of a currency's minor unit (2 for CHF, 0 for JPY): FIXED_DIGITS, else the

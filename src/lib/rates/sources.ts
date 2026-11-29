@@ -60,10 +60,10 @@ export type Bridge = {
 /**
  * The currencies CoinGecko does not quote (`supported_vs_currencies`), priced through one it
  * quotes: the price of 1 BTC at an hour is `via`'s point of that hour times the factor of the
- * period the hour falls in. RSD: the National Bank of Serbia holds the dinar in a band against the
- * euro; each factor is one of its middle rates. XPF: the CFP franc's parity is fixed by law, 1000
- * XPF for 8.38 EUR (decree of 16 December 1998, guaranteed by the French Republic), so it has one
- * factor and no `until`.
+ * period the hour falls in. RSD: the National Bank of Serbia manages the dinar's float against the
+ * euro, without a band; each factor is one of its official middle rates. XPF: the CFP franc's
+ * parity is fixed by law, 1000 XPF for 8.38 EUR (a decree, guaranteed by the French Republic), so
+ * it has one factor and no `until`.
  *
  * IRREVERSIBLE: a period is never edited nor removed. Every device of a business works out a
  * sale's due hour by hour on its own (src/features/terminal/useSale.ts, the payer's page, the
