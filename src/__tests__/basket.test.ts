@@ -97,6 +97,28 @@ describe("basket", () => {
     });
   });
 
+  it("rounds up an article of the same currency recorded with more decimals, never below it", () => {
+    const HUF = { currency: "HUF", digits: 0 };
+    // Recorded with 2 decimals, before HUF had none: 1 500,00 is 1 500; 1 500,50 is 1 501.
+    expect(unitPrice(article("h", 150_000, { currency: "HUF", digits: 2 }), HUF, rateOf)).toBe(
+      1500
+    );
+    expect(unitPrice(article("h", 150_050, { currency: "HUF", digits: 2 }), HUF, rateOf)).toBe(
+      1501
+    );
+    expect(unitPrice(article("h", 150_001, { currency: "HUF", digits: 2 }), HUF, rateOf)).toBe(
+      1501
+    );
+    // Recorded with fewer: exact. No rate needed either way.
+    expect(
+      unitPrice(
+        article("r", 10, { currency: "RSD", digits: 0 }),
+        { currency: "RSD", digits: 2 },
+        () => undefined
+      )
+    ).toBe(1000);
+  });
+
   it("fixes no amount without a rate of an article's currency", () => {
     const e = article("e", 300, { currency: "USD" });
     expect(unitPrice(e, CHF, rateOf)).toBeUndefined();

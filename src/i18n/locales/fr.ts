@@ -4995,6 +4995,8 @@ const fr = {
       lead: "Mettez-le à jour avec le prix de cette ligne, ou créez un second article du même nom.",
       otherCurrency:
         "Cet article est vendu en {{currency}} : son prix ne peut pas prendre un montant en {{invoice}}. Créez un second article du même nom.",
+      otherDigits:
+        "Le prix de cet article en {{currency}} a d'autres décimales que cette facture : il ne peut pas prendre le prix de cette ligne. Créez un second article du même nom.",
       newPrice: "Prix de la ligne : {{price}}",
       update: "Mettre à jour l'article",
       duplicate: "Créer un doublon"
