@@ -1,6 +1,6 @@
 import type { Article } from "@/lib/catalog/article";
 
-import { maxMinorUnits, rateToFraction } from "./amount";
+import { maxMinorUnits, rateToFraction, rescaleMinorUp } from "./amount";
 
 /*
  * The point of sale's basket ("Items" and the scan): articles of the
@@ -51,26 +51,28 @@ export type RateOf = (currency: string) => number | undefined;
 export type SaleCurrency = { currency: string; digits: number };
 
 /**
- * One unit of `article` in `to`'s minor units: its price as it is in the same currency (another
- * number of digits rescaled), converted otherwise at both currencies' rates (`rateOf`, of one
- * hour), to the nearest minor unit, half up. Undefined without a rate of either currency.
+ * One unit of `article` in `to`'s minor units: its price as it is in the same currency (recorded
+ * with other digits: rescaled, rounded up when they were more, never below the price), converted
+ * otherwise at both currencies' rates (`rateOf`, of one hour), to the nearest minor unit, half up.
+ * Undefined without a rate of either currency.
  */
 export function unitPrice(article: Article, to: SaleCurrency, rateOf: RateOf): number | undefined {
   const { minor, digits, currency } = article.price;
-  if (currency === to.currency && digits === to.digits) return minor;
-  // to = minor × 10^toDigits × rateTo / (10^digits × rateFrom), on integers.
-  let numerator = BigInt(minor) * 10n ** BigInt(to.digits);
-  let denominator = 10n ** BigInt(digits);
-  if (currency !== to.currency) {
+  let converted: bigint;
+  if (currency === to.currency) {
+    converted = rescaleMinorUp(BigInt(minor), digits, to.digits);
+  } else {
     const fromRate = rateOf(currency);
     const toRate = rateOf(to.currency);
     if (fromRate === undefined || toRate === undefined) return undefined;
     const from = rateToFraction(fromRate);
     const target = rateToFraction(toRate);
-    numerator *= target.numerator * from.denominator;
-    denominator *= target.denominator * from.numerator;
+    // to = minor × 10^toDigits × rateTo / (10^digits × rateFrom), on integers.
+    converted = roundHalfUp(
+      BigInt(minor) * 10n ** BigInt(to.digits) * target.numerator * from.denominator,
+      10n ** BigInt(digits) * target.denominator * from.numerator
+    );
   }
-  const converted = roundHalfUp(numerator, denominator);
   return converted > BigInt(Number.MAX_SAFE_INTEGER) ? undefined : Number(converted);
 }
 

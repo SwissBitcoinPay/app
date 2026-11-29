@@ -1,6 +1,7 @@
 import type { AmountUnit } from "@/features/settings/amount-unit-format";
 import { formatSignedFiat, type Sign } from "@/features/wallet/model";
 import { formatInteger } from "@/lib/locale/format";
+import { rescaleMinor } from "@/lib/terminal/amount";
 
 /*
  * The net of a day of movements: at the right of the day's title, in "Wallet" and the history of a
@@ -23,22 +24,25 @@ export type DayNet =
 
 /**
  * The net of `parts`, in `unit` when it can be: in the display currency (`fiat`) when each of them
- * has a value in one currency, else in sats, as their amounts fall back to their sats. Null without
- * any part: nothing proven that day.
+ * has a value in one currency, else in sats, as their amounts fall back to their sats. Values of
+ * that currency recorded with fewer digits (another platform's) count exactly, with the most
+ * digits among them (rescaleMinor). Null without any part: nothing proven that day.
  */
 export function dayNet(parts: readonly NetPart[], unit: AmountUnit): DayNet | null {
   if (parts.length === 0) return null;
   const first = parts[0]!.value;
   const sameCurrency =
     first !== null &&
-    parts.every(
-      ({ value }) =>
-        value !== null && value.currency === first.currency && value.digits === first.digits
-    );
+    parts.every(({ value }) => value !== null && value.currency === first.currency);
   if (unit === "fiat" && sameCurrency) {
+    const digits = Math.max(...parts.map(({ value }) => value!.digits));
     let minor = 0n;
-    for (const { way, value } of parts) minor += way === "in" ? value!.minor : -value!.minor;
-    return { unit: "fiat", minor, digits: first.digits, currency: first.currency };
+    for (const { way, value } of parts) {
+      // Rescaled up: always exact.
+      const own = rescaleMinor(value!.minor, value!.digits, digits)!;
+      minor += way === "in" ? own : -own;
+    }
+    return { unit: "fiat", minor, digits, currency: first.currency };
   }
   let sats = 0n;
   for (const part of parts) sats += part.way === "in" ? part.sats : -part.sats;

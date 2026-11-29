@@ -4825,6 +4825,8 @@ const it: Translations = {
       lead: "Aggiornalo con il prezzo di questa riga, oppure crea un secondo articolo con lo stesso nome.",
       otherCurrency:
         "Questo articolo è venduto in {{currency}}: il suo prezzo non può ricevere un importo in {{invoice}}. Crea un secondo articolo con lo stesso nome.",
+      otherDigits:
+        "Il prezzo di questo articolo in {{currency}} ha altri decimali rispetto a questa fattura: non può ricevere il prezzo di questa riga. Crea un secondo articolo con lo stesso nome.",
       newPrice: "Prezzo della riga: {{price}}",
       update: "Aggiorna l'articolo",
       duplicate: "Crea un duplicato"

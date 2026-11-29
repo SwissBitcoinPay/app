@@ -11,6 +11,7 @@ import { betterCopy, fetchLinkCopies, type LinkCopy } from "@/lib/payment-link/l
 import type { SharedSale } from "@/lib/payment-link/payload";
 import { deriveSaleKeys } from "@/lib/registry/registry";
 import { currentRelays } from "@/lib/relays/current";
+import { rescaleMinor } from "@/lib/terminal/amount";
 import type { TeamKeys } from "@/lib/team/keys";
 import { fetchLinks } from "@/lib/team/member-records";
 import type { OwnerDevice } from "@/lib/settings/merchant";
@@ -200,9 +201,10 @@ export function withLinkedSale<T extends Declared>(
   }
   if (
     sale.note !== declared.note ||
-    sale.fiat.minor !== declared.fiat.minor ||
-    sale.fiat.digits !== declared.fiat.digits ||
-    sale.fiat.currency !== declared.fiat.currency
+    sale.fiat.currency !== declared.fiat.currency ||
+    // The same amount recorded with other digits (another platform's) is no difference.
+    rescaleMinor(BigInt(sale.fiat.minor), sale.fiat.digits, declared.fiat.digits) !==
+      BigInt(declared.fiat.minor)
   ) {
     logFailure("A declaration differed from its sale's link");
   }

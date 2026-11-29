@@ -18,7 +18,7 @@ import { MAX_DEPOSIT_CLAIM_FEE_SATS } from "@/lib/breez/config";
 import { formatDate } from "@/lib/locale/date";
 import { formatInteger } from "@/lib/locale/format";
 import type { PaymentRate } from "@/lib/rates/payment-rates";
-import { currencyDigits, formatSatsGrouped } from "@/lib/terminal/amount";
+import { currencyDigits, formatSatsGrouped, rescaleMinor, sumMinor } from "@/lib/terminal/amount";
 import type { PaymentState } from "@/theme";
 
 import {
@@ -104,6 +104,20 @@ export type AmountTone = "muted" | "received" | "plain";
 
 /** An empty cell: a sale without a note's "Description", "By" for nobody. */
 export const EMPTY_CELL = "—";
+
+/**
+ * The digits `amountMinor` compares amounts with: the most a recorded amount carries (the readers
+ * of sales, declarations and card movements accept up to 8), so that every one is rescaled up.
+ */
+const SORT_DIGITS = 8;
+
+/**
+ * `value` in minor units with SORT_DIGITS digits, rescaled up (exact), to compare amounts recorded
+ * with other digits. Null with more digits than that: no common scale, so it sorts last.
+ */
+export function sortMinor(value: { minor: bigint; digits: number }): bigint | null {
+  return value.digits > SORT_DIGITS ? null : rescaleMinor(value.minor, value.digits, SORT_DIGITS);
+}
 
 /** States whose amount was not received (a grey, unsigned amount). */
 const UNPAID: readonly (ActivityState | null)[] = [
@@ -236,15 +250,18 @@ export function useActivityFormat() {
   };
 
   /**
-   * The amount `amount` writes, in minor units of the display currency, signed (sent: negative), to
-   * sort the table by: exact (hard rule 3). null when it writes none, or in another currency (a
-   * sale typed in it, a rate recorded in a former display currency): such rows come last.
+   * The amount `amount` writes, in minor units of the display currency with SORT_DIGITS digits,
+   * signed (sent: negative), to sort the table by: exact (hard rule 3), whatever the digits it was
+   * recorded with (another platform's, or before its currency had fewer). null when it writes none,
+   * or in another currency (a sale typed in it, a rate recorded in a former display currency): such
+   * rows come last.
    */
   const amountMinor = (item: ActivityItem): bigint | null => {
     const shown = value(item);
-    if (shown === null || shown.currency !== wallet.currency || shown.digits !== digits)
-      return null;
-    return sign(item) === "−" ? -shown.minor : shown.minor;
+    if (shown === null || shown.currency !== wallet.currency) return null;
+    const minor = sortMinor(shown);
+    if (minor === null) return null;
+    return sign(item) === "−" ? -minor : minor;
   };
 
   /** Not received: the amount in grey, without a sign. */
@@ -376,7 +393,8 @@ export function useActivityFormat() {
   const total = (state: FollowUp, items: readonly ActivityItem[]): string | null => {
     // Nothing to add up: its count (0) says it.
     if (items.length === 0) return null;
-    let minor = 0n;
+    // Amounts recorded with more digits (before their currency had fewer) add up exactly, with them.
+    const parts: { minor: bigint; digits: number }[] = [];
     let sats = 0n;
     let fiatCount = 0;
     let convertible = true;
@@ -385,18 +403,19 @@ export function useActivityFormat() {
       if (!value) continue;
       if ("fiat" in value) {
         fiatCount += 1;
-        if (value.fiat.currency !== wallet.currency || value.fiat.digits !== digits) {
-          convertible = false;
-        } else minor += BigInt(value.fiat.minor);
+        if (value.fiat.currency !== wallet.currency) convertible = false;
+        else parts.push({ minor: BigInt(value.fiat.minor), digits: value.fiat.digits });
       } else {
         sats += value.sats;
         if (rate.rate === undefined) convertible = false;
-        else minor += satsToFiatMinor(value.sats, digits, rate.rate);
+        else parts.push({ minor: satsToFiatMinor(value.sats, digits, rate.rate), digits });
       }
     }
     let text: string | null;
-    if (convertible) text = fiatText({ minor: Number(minor), digits, currency: wallet.currency });
-    else if (fiatCount === 0) text = `${formatSatsGrouped(sats)} sats`;
+    if (convertible) {
+      const sum = sumMinor(parts, digits);
+      text = fiatText({ minor: Number(sum.minor), digits: sum.digits, currency: wallet.currency });
+    } else if (fiatCount === 0) text = `${formatSatsGrouped(sats)} sats`;
     else text = null;
     return text !== null && state === "underpaid" ? t("activity.rest", { amount: text }) : text;
   };

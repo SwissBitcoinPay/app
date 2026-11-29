@@ -80,6 +80,7 @@ export type MtpSaleRecord = {
   /**
    * Mt Pelerin's transfer fee taken from it, in minor units of its currency (transfer-fee.ts),
    * which neither its estimate nor its order count: 0 for a deferred sell or from its threshold on.
+   * Its digits are not recorded: read with the currency's digits of now (currencyDigits).
    */
   transferFeeMinor: number;
   /** `rate`: the destination per sat, before fees; null when the order gave none. */
