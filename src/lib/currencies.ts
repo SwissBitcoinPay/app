@@ -1,7 +1,8 @@
 import {
   DEFAULT_PAYOUT_CURRENCY,
   isPayoutCurrency,
-  type PayoutCurrency
+  type PayoutCurrency,
+  type ReferenceCurrency
 } from "@/config/payout-currencies";
 import type { DeviceLocale } from "@/lib/locale/device";
 
@@ -79,10 +80,10 @@ export const COUNTRY_CURRENCY: Readonly<Record<string, PayoutCurrency>> = {
 };
 
 /**
- * The flag shown next to each payout currency in the currency picker (`Flag`, country-flag-icons):
- * its issuing country's, the European Union's for the euro.
+ * The flag shown next to each reference currency in the currency picker (`Flag`,
+ * country-flag-icons): its issuing country's, the European Union's for the euro.
  */
-export const CURRENCY_FLAG: Readonly<Record<PayoutCurrency, string>> = {
+export const CURRENCY_FLAG: Readonly<Record<ReferenceCurrency, string>> = {
   AUD: "AU",
   CAD: "CA",
   CHF: "CH",
@@ -97,9 +98,12 @@ export const CURRENCY_FLAG: Readonly<Record<PayoutCurrency, string>> = {
   NOK: "NO",
   NZD: "NZ",
   PLN: "PL",
+  RSD: "RS",
   SEK: "SE",
   SGD: "SG",
   USD: "US",
+  // The CFP franc: French Polynesia's, the largest of the three territories that use it.
+  XPF: "PF",
   ZAR: "ZA"
 };
 

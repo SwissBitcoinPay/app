@@ -13,8 +13,20 @@ const SATS_PER_BTC = 100_000_000n;
 /** Largest amount the keypad accepts, in major units: 99 999.99. */
 export const MAX_MAJOR_UNITS = 99_999;
 
-/** Decimal digits of a currency's minor unit (2 for CHF, 0 for JPY), from the platform's data. */
+/**
+ * Decimal digits the platforms do not agree on, fixed as the integrations' table writes them
+ * (checkout-spec's currencies.json): RSD has 0 in Chrome 156 and 2 in Node 22's ICU 78. Each
+ * device would otherwise type, show and compare amounts of the currency with its own digits.
+ */
+const FIXED_DIGITS: Readonly<Partial<Record<string, number>>> = { RSD: 0 };
+
+/**
+ * Decimal digits of a currency's minor unit (2 for CHF, 0 for JPY): FIXED_DIGITS, else the
+ * platform's data.
+ */
 export function currencyDigits(currency: string): number {
+  const fixed = FIXED_DIGITS[currency];
+  if (fixed !== undefined) return fixed;
   try {
     const digits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
       .maximumFractionDigits;

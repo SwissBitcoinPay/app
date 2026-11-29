@@ -1,3 +1,8 @@
+### 💱 Bitcoin and currencies
+
+- The **Serbian dinar (RSD)** can be chosen as **Reference currency**: its amounts follow the bitcoin price in euros, converted at a fixed rate reviewed every year (currently 117.6319 dinars to the euro).
+- The **CFP franc (XPF)** can be chosen as **Reference currency** too, at its fixed parity with the euro (1000 francs to 8.38 euros).
+
 ### Fixed
 
 - On a phone where Swiss Bitcoin Pay accepted payments for a business, the "Swiss Bitcoin Pay becomes sattle.me" screen now offers **I already have a sattle.me account**: your passkey opens your account right away.

@@ -36,7 +36,7 @@ import type { WalletPayment } from "@/lib/breez/types";
 import { listWalletPaymentsPage } from "@/lib/breez/wallet";
 import { legacyRowRef } from "@/lib/legacy-v2/history";
 import type { PaymentRate } from "@/lib/rates/payment-rates";
-import { pointHourOf } from "@/lib/rates/sources";
+import { BRIDGED_CURRENCIES, pointHourOf } from "@/lib/rates/sources";
 import { fontAssets } from "@/theme/fonts";
 
 import type * as FileSystemFake from "../../jest/expo-file-system";
@@ -708,6 +708,8 @@ describe("the PDF statement", () => {
     expect(html).toContain("From 1 October 2026 to 24 October 2026");
     expect(html).toContain("Issued on 24 October 2026");
     expect(html).toContain("at the price recorded when it was paid (source: CoinGecko)");
+    // CoinGecko quotes the franc: no conversion to tell.
+    expect(html).not.toContain("fixed rate");
     // v2's layout: the sattle.me logo at its head and foot, no company named as its issuer, the
     // period on its band; the system's font without the brand's (reportFontFaces).
     expect(html.match(/<svg class="logo"[^>]*aria-label="sattle\.me"/g)).toHaveLength(2);
@@ -721,6 +723,75 @@ describe("the PDF statement", () => {
     expect(html).toContain("Fine &lt;Bakery&gt;");
     expect(html).toContain("&lt;b&gt;Table&lt;/b&gt;");
     expect(html).not.toContain("<b>Table");
+  });
+
+  describe("in a currency CoinGecko does not quote, priced through another", () => {
+    const HOUR = pointHourOf(NOW - 60);
+    // The lines' values in dinars, each at the rate recorded at its hour (the sale: as typed).
+    const dinars = values.map((value, index) =>
+      value
+        ? {
+            ...value,
+            currency: "RSD",
+            digits: 0,
+            rate: value.rate && {
+              ...value.rate,
+              currency: "RSD",
+              hour: HOUR - (rows.length - 1 - index) * 3600
+            }
+          }
+        : null
+    );
+    const rsd = { ...options, currency: "RSD", digits: 0, unit: "fiat" as const };
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it("tells the fixed factor its lines' rates used", () => {
+      const html = reportHtml(rows, dinars, rsd);
+      expect(html).toContain(
+        "(source: CoinGecko). A transaction without a recorded price counts in BTC. Prices in RSD: CoinGecko&#39;s in EUR, converted at a fixed rate reviewed every year: 117.6319 RSD to 1 EUR.</p>"
+      );
+    });
+
+    it("tells each factor, the next ones with the day they start", () => {
+      jest.replaceProperty(BRIDGED_CURRENCIES, "RSD", {
+        via: "EUR",
+        periods: [
+          { from: 0, factor: 117.6319 },
+          { from: HOUR, factor: 118.25 }
+        ],
+        until: HOUR + 24 * 3600
+      });
+      const html = reportHtml(rows, dinars, rsd);
+      const day = new Date(HOUR * 1000).toLocaleDateString("en-CH", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC"
+      });
+      expect(html).toContain(
+        `reviewed every year: 117.6319 RSD to 1 EUR; 118.25 RSD to 1 EUR from ${day}.</p>`
+      );
+    });
+
+    it("tells a parity fixed by law as such", () => {
+      const francs = dinars.map((value) =>
+        value
+          ? { ...value, currency: "XPF", rate: value.rate && { ...value.rate, currency: "XPF" } }
+          : null
+      );
+      const html = reportHtml(rows, francs, { ...rsd, currency: "XPF" });
+      expect(html).toContain(
+        "Prices in XPF: CoinGecko&#39;s in EUR, converted at the fixed parity of 119.33174 XPF to 1 EUR.</p>"
+      );
+    });
+
+    it("tells none without a rate in it", () => {
+      const html = reportHtml(rows, null, rsd);
+      expect(html).not.toContain("fixed rate");
+    });
   });
 
   it("draws it in Plus Jakarta Sans when its weights are given", () => {

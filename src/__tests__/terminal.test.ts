@@ -61,6 +61,9 @@ describe("keypad amounts", () => {
     expect(currencyDigits("CHF")).toBe(2);
     expect(currencyDigits("EUR")).toBe(2);
     expect(currencyDigits("JPY")).toBe(0);
+    // Fixed whatever the platform says (2 in Node 22's ICU 78, 0 in Chrome 156), as the
+    // integrations' table writes it.
+    expect(currencyDigits("RSD")).toBe(0);
   });
 
   it("shifts digits in from the right, up to 99,999.99", () => {
