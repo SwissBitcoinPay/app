@@ -4848,6 +4848,8 @@ const de: Translations = {
       lead: "Aktualisieren Sie ihn mit dem Preis dieser Zeile oder erstellen Sie einen zweiten Artikel mit demselben Namen.",
       otherCurrency:
         "Dieser Artikel wird in {{currency}} verkauft: Sein Preis kann keinen Betrag in {{invoice}} annehmen. Erstellen Sie einen zweiten Artikel mit demselben Namen.",
+      otherDigits:
+        "Der Preis dieses Artikels in {{currency}} hat andere Dezimalstellen als diese Rechnung: Er kann den Preis dieser Zeile nicht annehmen. Erstellen Sie einen zweiten Artikel mit demselben Namen.",
       newPrice: "Preis der Zeile: {{price}}",
       update: "Artikel aktualisieren",
       duplicate: "Duplikat erstellen"

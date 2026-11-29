@@ -4698,6 +4698,8 @@ const en: Translations = {
       lead: "Update it with this line's price, or create a second item with the same name.",
       otherCurrency:
         "This item is sold in {{currency}}: its price cannot take an amount in {{invoice}}. Create a second item with the same name.",
+      otherDigits:
+        "This item's price in {{currency}} has other decimals than this invoice: it cannot take this line's price. Create a second item with the same name.",
       newPrice: "Line price: {{price}}",
       update: "Update the item",
       duplicate: "Create a duplicate"

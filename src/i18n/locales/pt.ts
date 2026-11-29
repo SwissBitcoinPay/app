@@ -4752,6 +4752,8 @@ const pt: Translations = {
       lead: "Atualize-o com o preço desta linha ou crie um segundo artigo com o mesmo nome.",
       otherCurrency:
         "Este artigo é vendido em {{currency}}: o seu preço não pode receber um montante em {{invoice}}. Crie um segundo artigo com o mesmo nome.",
+      otherDigits:
+        "O preço deste artigo em {{currency}} tem outras casas decimais do que esta fatura: não pode receber o preço desta linha. Crie um segundo artigo com o mesmo nome.",
       newPrice: "Preço da linha: {{price}}",
       update: "Atualizar o artigo",
       duplicate: "Criar um duplicado"

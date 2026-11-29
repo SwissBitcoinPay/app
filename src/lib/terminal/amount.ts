@@ -6,6 +6,7 @@
  * as its source gives it, read exactly as its decimal digits.
  */
 
+import currencyTable from "@/config/currencies.json";
 import { decimalSeparator, formatInteger, formatPaddedInteger } from "@/lib/locale/format";
 
 const SATS_PER_BTC = 100_000_000n;
@@ -14,26 +15,62 @@ const SATS_PER_BTC = 100_000_000n;
 export const MAX_MAJOR_UNITS = 99_999;
 
 /**
- * Decimal digits the platforms do not agree on, fixed as ISO 4217 and CLDR 48 and later write
- * them: RSD has 2, which CLDR 47 and the platforms on its data (Chrome 156) give as 0. Each device
- * would otherwise type, show and compare amounts of the currency with its own digits.
+ * Decimal digits of each currency's minor unit: checkout-spec's `currencies.json`, copied byte for
+ * byte (its SHA-256 is pinned in currency-digits.test.ts): CLDR 49's digits. Never the platform's
+ * `Intl` data: it differs between platforms and versions (CLDR 47 gives 2 for HUF, Hermes on iOS a
+ * list of its own, Android its system's ICU), and amounts are recorded with their digits, compared
+ * between the devices of a business and with the integrations' orders, which use this table
+ * (SPEC.md §25).
  */
-const FIXED_DIGITS: Readonly<Partial<Record<string, number>>> = { RSD: 2 };
+const DIGITS: Readonly<Record<string, number>> = currencyTable.currencies;
+
+/** The digits of a currency the table does not name: ECMA-402's default, on every platform. */
+const DEFAULT_DIGITS = 2;
+
+/** Decimal digits of a currency's minor unit (2 for CHF, 0 for JPY), the same on every platform. */
+export function currencyDigits(currency: string): number {
+  return Object.prototype.hasOwnProperty.call(DIGITS, currency)
+    ? DIGITS[currency]!
+    : DEFAULT_DIGITS;
+}
 
 /**
- * Decimal digits of a currency's minor unit (2 for CHF, 0 for JPY): FIXED_DIGITS, else the
- * platform's data.
+ * `minor` units with `from` decimal digits as minor units with `to` digits, exactly: 1500 with 0
+ * digits is 150000 with 2. Null when no integer is that amount (150 with 2 digits has no value with
+ * 0), never rounded: an amount recorded with other digits (another platform's, before the table)
+ * reads as it was recorded, or not at all.
  */
-export function currencyDigits(currency: string): number {
-  const fixed = FIXED_DIGITS[currency];
-  if (fixed !== undefined) return fixed;
-  try {
-    const digits = new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
-      .maximumFractionDigits;
-    return typeof digits === "number" && digits >= 0 && digits <= 4 ? digits : 2;
-  } catch {
-    return 2;
-  }
+export function rescaleMinor(minor: bigint, from: number, to: number): bigint | null {
+  if (from === to) return minor;
+  if (to > from) return minor * 10n ** BigInt(to - from);
+  const scale = 10n ** BigInt(from - to);
+  return minor % scale === 0n ? minor / scale : null;
+}
+
+/**
+ * The sum of `values` (minor units, each with its digits) with the most digits among them and
+ * `atLeast`: each rescaled up, so exactly (an amount recorded with 2 digits and one with 0 add up
+ * with 2). 0 with `atLeast` digits for none.
+ */
+export function sumMinor(
+  values: readonly { minor: bigint; digits: number }[],
+  atLeast = 0
+): { minor: bigint; digits: number } {
+  const digits = Math.max(atLeast, ...values.map((value) => value.digits));
+  let minor = 0n;
+  for (const value of values) minor += value.minor * 10n ** BigInt(digits - value.digits);
+  return { minor, digits };
+}
+
+/**
+ * A price of `minor` units with `from` decimal digits (at least 0) in minor units with `to` digits,
+ * rounded up when `to` has fewer: 150050 with 2 digits is 1501 with 0. Never below the price: a
+ * catalogue's price recorded with more digits than its currency has now.
+ */
+export function rescaleMinorUp(minor: bigint, from: number, to: number): bigint {
+  if (to >= from) return minor * 10n ** BigInt(to - from);
+  const scale = 10n ** BigInt(from - to);
+  return (minor + scale - 1n) / scale;
 }
 
 /** Largest keypad value, in minor units: 99 999,99 for a currency with two decimals. */

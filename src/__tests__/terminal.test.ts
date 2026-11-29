@@ -61,20 +61,6 @@ describe("keypad amounts", () => {
     expect(currencyDigits("CHF")).toBe(2);
     expect(currencyDigits("EUR")).toBe(2);
     expect(currencyDigits("JPY")).toBe(0);
-    expect(currencyDigits("RSD")).toBe(2);
-  });
-
-  it("keeps RSD's 2 decimals on a platform whose data gives it 0 (CLDR 47, Chrome 156)", () => {
-    jest
-      .spyOn(Intl.NumberFormat.prototype, "resolvedOptions")
-      .mockReturnValue({ maximumFractionDigits: 0 } as Intl.ResolvedNumberFormatOptions);
-    try {
-      expect(currencyDigits("JPY")).toBe(0);
-      expect(currencyDigits("CHF")).toBe(0);
-      expect(currencyDigits("RSD")).toBe(2);
-    } finally {
-      jest.restoreAllMocks();
-    }
   });
 
   it("shifts digits in from the right, up to 99,999.99", () => {

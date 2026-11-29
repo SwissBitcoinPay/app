@@ -4691,6 +4691,8 @@ const fi: Translations = {
       lead: "Päivitä se tämän rivin hinnalla tai luo toinen samanniminen tuote.",
       otherCurrency:
         "Tätä tuotetta myydään valuutassa {{currency}}: sen hintaan ei voi asettaa summaa valuutassa {{invoice}}. Luo toinen samanniminen tuote.",
+      otherDigits:
+        "Tämän tuotteen hinnassa valuutassa {{currency}} on eri määrä desimaaleja kuin tässä laskussa: siihen ei voi asettaa tämän rivin hintaa. Luo toinen samanniminen tuote.",
       newPrice: "Rivin hinta: {{price}}",
       update: "Päivitä tuote",
       duplicate: "Luo kaksoiskappale"

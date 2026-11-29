@@ -8,6 +8,7 @@ import type { ActivitySource } from "@/features/activity/model";
 import { formatDate } from "@/lib/locale/date";
 import { formatDecimal, formatInteger } from "@/lib/locale/format";
 import { BRIDGED_CURRENCIES, bridgePeriodAt, type BridgePeriod } from "@/lib/rates/sources";
+import { sumMinor } from "@/lib/terminal/amount";
 import { palette } from "@/theme";
 
 import { btcText, fiatText, rowBy, rowLabel, rowRemark, rowSource } from "./describe";
@@ -71,9 +72,14 @@ type Money = { minor: bigint; currency: string; digits: number };
 class Totals {
   private readonly sums = new Map<string, Money>();
 
+  /** `money` added to its currency's sum, with the most digits of the two (rescaled up: exact). */
   add(money: Money): void {
     const known = this.sums.get(money.currency);
-    this.sums.set(money.currency, known ? { ...known, minor: known.minor + money.minor } : money);
+    if (!known) {
+      this.sums.set(money.currency, money);
+      return;
+    }
+    this.sums.set(money.currency, { ...known, ...sumMinor([known, money]) });
   }
 
   /**

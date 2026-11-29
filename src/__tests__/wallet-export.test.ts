@@ -554,6 +554,35 @@ describe("the CSV", () => {
     expect(exportCsv([transfer], [value], options).slice(1).split("\r\n")[1]).toBe(";;;;");
   });
 
+  it("writes a value recorded with other decimals in the currency's own when exact, else its own", () => {
+    const options = {
+      columns: ["fiatAmount", "fiatFees"] as ExportColumn[],
+      currency: "HUF",
+      digits: 0,
+      languageTag: "fr-CH",
+      t
+    };
+    const huf = (minor: bigint, digits: number, feeMinor: bigint | null): RowValue => ({
+      minor,
+      currency: "HUF",
+      digits,
+      feeMinor,
+      own: false,
+      rate: null
+    });
+    const line = (value: RowValue) => exportCsv([sale], [value], options).slice(1).split("\r\n")[1];
+    // Recorded with 2 decimals (before HUF had none): 1 500,00 HUF is 1 500 HUF.
+    expect(line(huf(150_000n, 2, 300n))).toBe("1500;3");
+    // A fraction the currency cannot write: as recorded, never rounded nor left out.
+    expect(line(huf(150_037n, 2, null))).toBe("1500,37;");
+    // Its fees too: the amount and its fees with the same decimals.
+    expect(line(huf(150_000n, 2, 37n))).toBe("1500,00;0,37");
+    // With fewer decimals than the currency's: always exact.
+    expect(
+      exportCsv([sale], [huf(1500n, 0, null)], { ...options, digits: 2 }).split("\r\n")[1]
+    ).toBe("1500,00;");
+  });
+
   it("ticks v2's own columns by default", () => {
     const csv = exportCsv([], null, {
       columns: DEFAULT_COLUMNS,
@@ -692,6 +721,25 @@ describe("the PDF statement", () => {
   const values = rows.map((line) => rowValue(line, rates));
   const cell = (html: string, label: string) =>
     new RegExp(`<td>${label}</td><td class="num">([^<]*)</td>`).exec(html)?.[1];
+
+  it("adds up values of one currency recorded with other decimals, exactly, with the most", () => {
+    const huf = (minor: bigint, digits: number): RowValue => ({
+      minor,
+      currency: "HUF",
+      digits,
+      feeMinor: null,
+      own: false,
+      rate: null
+    });
+    // 1 500,37 HUF recorded with 2 decimals (before HUF had none) and 1 500 HUF with 0.
+    const html = reportHtml([sale, received], [huf(150_037n, 2), huf(1500n, 0)], {
+      ...options,
+      unit: "fiat",
+      currency: "HUF",
+      digits: 0
+    });
+    expect(cell(html, "Total received")).toBe("+3&#39;000.37 HUF");
+  });
 
   it("adds up the lines it lists, by source, in the currency", () => {
     const html = reportHtml(rows, values, { ...options, unit: "fiat" });
