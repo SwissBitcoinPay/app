@@ -4268,7 +4268,13 @@ const it: Translations = {
         "Una vendita conta per l'importo inserito, nella sua valuta; ogni altra transazione, per il valore dei suoi bitcoin al prezzo registrato al momento del pagamento (fonte: CoinGecko). Una transazione senza prezzo registrato conta in BTC.",
       // Rows copied from a v2 account among them (src/features/activity/legacy-history.ts).
       valuesNoteImported:
-        "Una vendita conta per l'importo inserito, nella sua valuta; ogni altra transazione, per il valore dei suoi bitcoin al cambio registrato al momento del pagamento (fonte: CoinGecko; per la cronologia ripresa dal tuo precedente servizio di pagamento, il cambio da esso registrato). Una transazione senza cambio registrato conta in BTC."
+        "Una vendita conta per l'importo inserito, nella sua valuta; ogni altra transazione, per il valore dei suoi bitcoin al cambio registrato al momento del pagamento (fonte: CoinGecko; per la cronologia ripresa dal tuo precedente servizio di pagamento, il cambio da esso registrato). Una transazione senza cambio registrato conta in BTC.",
+      bridgedNote:
+        "Tassi in {{currency}}: quelli di CoinGecko in {{via}}, convertiti a un tasso fisso rivisto ogni anno: {{factors}}.",
+      bridgedFactor: "{{factor}} {{currency}} per 1 {{via}}",
+      bridgedFactorSince: "{{factor}} {{currency}} per 1 {{via}} dal {{date}}",
+      bridgedPegNote:
+        "Tassi in {{currency}}: quelli di CoinGecko in {{via}}, convertiti alla parità fissa di {{factor}} {{currency}} per 1 {{via}}."
     }
   },
   settings: {
@@ -5002,9 +5008,11 @@ const it: Translations = {
     NOK: "Corone norvegesi",
     NZD: "Dollari neozelandesi",
     PLN: "Zloty polacchi",
+    RSD: "Dinari serbi",
     SEK: "Corone svedesi",
     SGD: "Dollari di Singapore",
     USD: "Dollari statunitensi",
+    XPF: "Franchi CFP",
     ZAR: "Rand sudafricani"
   },
   businessNumbers: {

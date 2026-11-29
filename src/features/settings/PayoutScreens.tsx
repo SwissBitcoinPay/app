@@ -13,7 +13,7 @@ import { Callout } from "@/components/ui/Callout";
 import { Lead, ScreenTitle } from "@/components/ui/Heading";
 import { Icon } from "@/components/ui/Icon";
 import { OptionCard } from "@/components/ui/OptionCard";
-import { isPayoutCurrency } from "@/config/payout-currencies";
+import { PAYOUT_CURRENCIES, isPayoutCurrency } from "@/config/payout-currencies";
 import { getAccountSettings } from "@/features/account/session";
 import { BankDetailsFields } from "@/features/bank/BankDetailsFields";
 import {
@@ -209,6 +209,7 @@ export function PayoutSplitScreen({ merchant = false }: { merchant?: boolean } =
         <CurrencyPicker
           visible={picking}
           value={draft.payoutCurrency}
+          currencies={PAYOUT_CURRENCIES}
           onSelect={(payoutCurrency) => update({ payoutCurrency })}
           onClose={() => setPicking(false)}
         />
