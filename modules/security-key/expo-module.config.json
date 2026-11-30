@@ -1,8 +1,5 @@
 {
-  "platforms": ["android", "apple"],
-  "apple": {
-    "modules": ["AppleSecurityKeyModule"]
-  },
+  "platforms": ["android"],
   "android": {
     "modules": ["me.sattle.securitykey.SecurityKeyModule"]
   }

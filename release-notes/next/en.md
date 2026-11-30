@@ -1,7 +1,6 @@
 ### New
 
 - On Android, create your account and log in with a **security key** (YubiKey or any FIDO2 key), plugged in over USB or held against the phone. Without Google services, plug it in before tapping **Create my account** or **Log in**.
-- On iPhone and iPad (iOS 26.4 or later), you can also create your account and log in with a **security key**: choose it in the system's window, then plug it in or hold it against the device.
 
 ### 💱 Bitcoin and currencies
 

@@ -1,7 +1,6 @@
 ### Neu
 
 - Auf Android erstellen Sie Ihr Konto und melden sich mit einem **Sicherheitsschlüssel** an (YubiKey oder jeder FIDO2-Schlüssel), per USB eingesteckt oder ans Telefon gehalten. Ohne Google-Dienste stecken Sie ihn ein, bevor Sie **Mein Konto erstellen** oder **Anmelden** berühren.
-- Auf iPhone und iPad (iOS 26.4 oder neuer) erstellen Sie Ihr Konto und melden sich auch mit einem **Sicherheitsschlüssel** an: Wählen Sie ihn im Fenster des Systems, stecken Sie ihn dann ein oder halten Sie ihn ans Gerät.
 
 ### 💱 Bitcoin und Währungen
 

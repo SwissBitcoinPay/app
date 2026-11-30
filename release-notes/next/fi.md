@@ -1,7 +1,6 @@
 ### Uutta
 
 - Androidissa voit luoda tilisi ja kirjautua **suojausavaimella** (YubiKey tai mikä tahansa FIDO2-avain), USB:llä liitettynä tai puhelinta vasten pidettynä. Ilman Googlen palveluita liitä se ennen kuin kosketat **Luo tili** tai **Kirjaudu**.
-- iPhonessa ja iPadissa (iOS 26.4 tai uudempi) voit luoda tilisi ja kirjautua myös **suojausavaimella**: valitse se järjestelmän ikkunassa ja liitä se tai pidä sitä laitetta vasten.
 
 ### 💱 Bitcoin ja valuutat
 

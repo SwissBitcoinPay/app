@@ -9,12 +9,6 @@ import type {
 import type { PasskeyProvider } from "@breeztech/breez-sdk-spark-react-native/passkey-prf-provider";
 import { Platform } from "react-native";
 
-import {
-  appleSecurityKeysAvailable,
-  createOnApple,
-  sameSeeds,
-  signInOnApple
-} from "@/lib/security-key/apple";
 import { SecurityKeyError, type SecurityKeyFailure } from "@/lib/security-key/failures";
 import {
   createOnSecurityKey,
@@ -31,28 +25,18 @@ type PasskeyModule = typeof import("@breeztech/breez-sdk-spark-react-native/pass
  * Whether the system offers the passkeys of this device only (`undefined`: the native module's
  * default, `true`). Not on Android: Credential Manager also offers a security key (USB, NFC) and
  * the passkey of another device (QR code). The system reads a security key's PRF and asks for its
- * PIN or fingerprint itself. On iOS, the SDK only asks for the platform's passkeys: a security key
- * is offered by the app's own sheet (iOS 26.4 and later, `createOnAppleSheet`).
+ * PIN or fingerprint itself. On iOS, the SDK only asks for the platform's passkeys: no security key
+ * to offer.
  */
 function preferImmediatelyAvailable(): boolean | undefined {
   return Platform.OS === "android" ? false : undefined;
 }
-
-/**
- * After a passkey of the device is created, the wait before asserting it (the SDK's
- * PostCreateGraceTracker, iOS): Apple Passwords drops the second PRF output of a passkey this new.
- */
-const POST_CREATE_GRACE_MS = 800;
 
 /** Failures on a key plugged as the user tapped after which the system's prompt opens. */
 const SYSTEM_AFTER_PLUGGED: readonly SecurityKeyFailure[] = ["noCredential", "cancelled"];
 
 /** The RP of the passkeys, and the name of the one created, if any (as given to the native module). */
 export type PasskeyAccount = SecurityKeyAccount & { userName: string | undefined };
-
-function sameIds(a: ArrayBuffer, b: ArrayBuffer): boolean {
-  return sameSeeds([a], [b]);
-}
 
 /** A copy that owns its buffer, as the SDK bindings take `ArrayBuffer`s. */
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
@@ -75,8 +59,7 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
  *
  * On Android, it also talks to a security key itself (src/lib/security-key/): at once when one is
  * plugged as the user taps, and after the system's prompt when it gave no PRF (microG answers a
- * security key's ceremony without it). On iOS 26.4 and later, one system sheet offers the device's
- * passkeys and a security key (src/lib/security-key/apple.ts).
+ * security key's ceremony without it).
  */
 export class PasskeyPrfProvider implements PrfProvider {
   /** Set by `expectCreation`, for the next `deriveSeeds` only. */
@@ -105,11 +88,6 @@ export class PasskeyPrfProvider implements PrfProvider {
     const creation = this.creation;
     this.creation = null;
     try {
-      if (appleSecurityKeysAvailable()) {
-        return creation
-          ? await this.createOnAppleSheet(request.salts, creation)
-          : await this.signInOnAppleSheet(request.salts, request.allowCredentials);
-      }
       const plugged = securityKeysAvailable() && (await usbSecurityKeyPresent());
       if (creation) {
         if (plugged) {
@@ -231,119 +209,6 @@ export class PasskeyPrfProvider implements PrfProvider {
       );
     }
     return { seeds: created.seeds, credentialId: created.credentialId };
-  }
-
-  /**
-   * iOS 26.4 and later: the system's sheet offers the device's passkeys and a security key. A
-   * passkey of the device whose PRF came incomplete is asserted again through the SDK, pinned to
-   * it. A security key's seeds count only when two of its readings agree: an output that differs
-   * from one ceremony to the next would open another wallet each time. When the sheet fails
-   * without saying why (a system that refuses both kinds of request together), the SDK's own
-   * prompt follows: the device's passkeys only.
-   */
-  private async createOnAppleSheet(
-    salts: string[],
-    creation: { excludeCredentials: Uint8Array[] }
-  ): Promise<DeriveSeedsOutput> {
-    const { userName } = this.account;
-    if (!userName) return await this.create(salts, creation);
-    const created = await this.apple(
-      () =>
-        createOnApple(
-          { rpId: this.account.rpId, userName },
-          { salts, excludeCredentials: creation.excludeCredentials.map(toArrayBuffer) }
-        ),
-      () => this.create(salts, creation)
-    );
-    if (!("kind" in created)) return created;
-    const credentialId = created.credentialId;
-    // The passkey exists now, derived or not: never created again (`createdNotDerived`).
-    this.createdCredentialId = credentialId;
-    if (created.kind === "platform") {
-      if (created.seeds?.length === salts.length) return { seeds: created.seeds, credentialId };
-      // The wait the SDK keeps after its own creation: a passkey just made is briefly not ready.
-      await new Promise((resolve) => setTimeout(resolve, POST_CREATE_GRACE_MS));
-      return await this.assertCreated(salts, credentialId);
-    }
-    try {
-      const first = created.seeds ?? (await this.readKey(salts, credentialId));
-      const second = await this.readKey(salts, credentialId);
-      if (!sameSeeds(first, second)) throw new Error("Two readings of the key gave other seeds");
-      return { seeds: second, credentialId };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      throw new this.sdk.PrfProviderError.PrfEvaluationFailed(message);
-    }
-  }
-
-  private async signInOnAppleSheet(
-    salts: string[],
-    allowCredentials: ArrayBuffer[]
-  ): Promise<DeriveSeedsOutput> {
-    const found = await this.apple(
-      () =>
-        signInOnApple(
-          { rpId: this.account.rpId },
-          { salts, allowCredentials, securityKeyOnly: false }
-        ),
-      () => this.assert(salts, allowCredentials, undefined)
-    );
-    if (!("kind" in found)) return found;
-    const credentialId = found.credentialId;
-    if (found.kind === "platform") {
-      if (found.seeds?.length === salts.length) return { seeds: found.seeds, credentialId };
-      return await this.assert(salts, [credentialId], undefined);
-    }
-    if (!found.seeds) throw new this.sdk.PrfProviderError.PrfNotSupported();
-    const again = await this.readKey(salts, credentialId);
-    if (!sameSeeds(found.seeds, again)) {
-      throw new this.sdk.PrfProviderError.PrfEvaluationFailed(
-        "Two readings of the key gave other seeds"
-      );
-    }
-    return { seeds: again, credentialId };
-  }
-
-  /** The seeds of the security key's passkey `credentialId`, the key alone offered. */
-  private async readKey(salts: string[], credentialId: ArrayBuffer): Promise<ArrayBuffer[]> {
-    const read = await this.apple(() =>
-      signInOnApple(
-        { rpId: this.account.rpId },
-        { salts, allowCredentials: [credentialId], securityKeyOnly: true }
-      )
-    );
-    if (read.kind !== "securityKey" || !read.seeds || !sameIds(read.credentialId, credentialId)) {
-      throw new this.sdk.PrfProviderError.PrfEvaluationFailed(
-        "The security key gave no PRF of its passkey"
-      );
-    }
-    return read.seeds;
-  }
-
-  /**
-   * The system's sheet: its failures as the SDK's; `otherwise`, when given, runs instead after a
-   * failure the sheet did not explain.
-   */
-  private async apple<T>(run: () => Promise<T>): Promise<T>;
-  private async apple<T, U>(run: () => Promise<T>, otherwise: () => Promise<U>): Promise<T | U>;
-  private async apple<T, U>(run: () => Promise<T>, otherwise?: () => Promise<U>) {
-    try {
-      return await run();
-    } catch (error) {
-      if (!(error instanceof SecurityKeyError)) throw error;
-      if (otherwise && error.failure === "failed") return await otherwise();
-      const { PrfProviderError } = this.sdk;
-      switch (error.failure) {
-        case "cancelled":
-          throw new PrfProviderError.UserCancelled();
-        case "excluded":
-          throw new PrfProviderError.CredentialAlreadyExists(error.message);
-        case "noCredential":
-          throw new PrfProviderError.CredentialNotFound(error.message);
-        default:
-          throw new PrfProviderError.Generic(error.message);
-      }
-    }
   }
 
   /** The system's prompt answered without the PRF, and this binary can ask a key itself. */
