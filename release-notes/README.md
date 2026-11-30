@@ -34,5 +34,9 @@ Then run `npm run release-notes`: it writes the notes into the app
 1. Rename `next/` after the version (`3.0.0/`).
 2. Add the version and its date to `RELEASES` (`src/features/release-notes/releases.ts`).
 3. Run `npm run release-notes`.
+4. F-Droid: in `fdroid/metadata/ch.swissbitcoinpay.checkout.yml`, each build's `versionName`,
+   `versionCode` and `commit` for the version, and its changelog in each store language,
+   `fastlane/metadata/android/<locale>/changelogs/<highest versionCode>.txt`
+   (`fdroid-recipe.test.ts` and `fastlane-changelogs.test.ts` fail until they are there).
 
 From 3.0.0 on, a test fails for a version of `package.json` released without its notes.

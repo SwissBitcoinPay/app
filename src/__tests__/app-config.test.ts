@@ -3,15 +3,11 @@ import type { Props as SplashScreenProps } from "expo-splash-screen/plugin";
 
 import appConfig, {
   cardNotificationExtension,
+  FDROID_ABIS,
   getBuildNumber,
   parsePasskeyRpId
 } from "../../app.config";
 import { checkProps } from "../../plugins/card-notification-extension/app.plugin";
-import {
-  FDROID_JVM_ARGS,
-  TEMPLATE_JVM_ARGS,
-  withFdroidJvmArgs
-} from "../../plugins/fdroid-gradle-memory/app.plugin";
 import { withEnv } from "../../jest/env";
 import { readPng } from "../../jest/png";
 import { dependencies, version } from "../../package.json";
@@ -70,7 +66,13 @@ function resolve(
   env: Record<string, string | undefined> = {}
 ): ExpoConfig {
   return withEnv(
-    { APP_VARIANT: variant, APP_DISTRIBUTION: undefined, EAS_BUILD: undefined, ...env },
+    {
+      APP_VARIANT: variant,
+      APP_DISTRIBUTION: undefined,
+      FDROID_ABI: undefined,
+      EAS_BUILD: undefined,
+      ...env
+    },
     () => appConfig({ config: staticConfig } as Parameters<typeof appConfig>[0])
   );
 }
@@ -556,53 +558,83 @@ describe("app.config", () => {
   // Android 14 (API 34) only: the F-Droid build, which holds no Google code, is offered from there.
   it("offers the F-Droid build from the Android version whose system serves passkeys", () => {
     for (const variant of ["staging", "production"]) {
-      const config = resolve(variant, {}, { APP_DISTRIBUTION: "fdroid" });
+      const config = resolve(variant, {}, { APP_DISTRIBUTION: "fdroid", FDROID_ABI: "arm64-v8a" });
 
       expect(config.plugins).toContainEqual([
         "expo-build-properties",
         expect.objectContaining({ android: expect.objectContaining({ minSdkVersion: 34 }) })
       ]);
-      // Nothing else changes: the stores' build and F-Droid's are the same app.
+      // Nothing else changes but the versionCode: the stores' build and F-Droid's are the same app.
       const stores = resolve(variant);
-      expect({ ...config, plugins: undefined }).toEqual({ ...stores, plugins: undefined });
+      const withoutBuild = (c: ExpoConfig) => ({
+        ...c,
+        plugins: undefined,
+        android: { ...c.android, versionCode: undefined }
+      });
+      expect(withoutBuild(config)).toEqual(withoutBuild(stores));
     }
   });
 
+  // One APK per ABI, as v2's F-Droid builds (1000 * build + 1 to 4): its own versionCode, above
+  // v2's, and the 64-bit one above the 32-bit one, which F-Droid installs on a device of both.
+  it("builds one F-Droid APK per ABI, each with its own versionCode", () => {
+    const codes = Object.entries(FDROID_ABIS).map(([abi, digit]) => {
+      const config = resolve("production", {}, { APP_DISTRIBUTION: "fdroid", FDROID_ABI: abi });
+      expect(config.plugins).toContainEqual([
+        "expo-build-properties",
+        expect.objectContaining({ android: expect.objectContaining({ buildArchs: [abi] }) })
+      ]);
+      expect(config.android?.versionCode).toBe(getBuildNumber(version) * 10 + digit);
+      return { abi, code: config.android?.versionCode ?? 0 };
+    });
+    const code = (abi: string) => codes.find((entry) => entry.abi === abi)?.code ?? 0;
+    expect(code("armeabi-v7a")).toBeLessThan(code("arm64-v8a"));
+    expect(code("x86")).toBeLessThan(code("x86_64"));
+    // v2's last F-Droid build (2.7.6, x86_64) was 486004.
+    expect(Math.min(...codes.map((entry) => entry.code))).toBeGreaterThan(486004);
+    // F-Droid's highest versionCode.
+    expect(getBuildNumber("209.999.999") * 10 + 4).toBeLessThanOrEqual(2_100_000_000);
+
+    // The stores' build: one AAB with every ABI, the build number as is.
+    const stores = resolve("production");
+    expect(stores.android?.versionCode).toBe(getBuildNumber(version));
+    expect(JSON.stringify(stores.plugins)).not.toContain("buildArchs");
+  });
+
+  it("refuses an F-Droid build without a known ABI, and an ABI for the stores", () => {
+    expect(() => resolve("production", {}, { APP_DISTRIBUTION: "fdroid" })).toThrow(
+      /Invalid FDROID_ABI/
+    );
+    expect(() =>
+      resolve("production", {}, { APP_DISTRIBUTION: "fdroid", FDROID_ABI: "mips" })
+    ).toThrow(/Invalid FDROID_ABI/);
+    expect(() =>
+      resolve("production", {}, { APP_DISTRIBUTION: "fdroid", FDROID_ABI: "toString" })
+    ).toThrow(/Invalid FDROID_ABI/);
+    expect(() => resolve("production", {}, { FDROID_ABI: "arm64-v8a" })).toThrow(
+      /APP_DISTRIBUTION=fdroid only/
+    );
+  });
+
   // The Breez SDK's plugin downloads the library built elsewhere whenever iOS' is missing, over the
-  // one F-Droid builds from source; every Expo module built from source needs a larger metaspace.
-  it("keeps the F-Droid build's own Breez library, and gives its Gradle the memory it needs", () => {
+  // one F-Droid builds from source; the F-Droid build's native project has its own changes
+  // (plugins/fdroid, fdroid-plugin.test.ts).
+  it("keeps the F-Droid build's own Breez library, and changes its native project", () => {
     for (const variant of ["staging", "production"]) {
-      const fdroid = resolve(variant, {}, { APP_DISTRIBUTION: "fdroid" }).plugins ?? [];
+      const fdroid =
+        resolve(variant, {}, { APP_DISTRIBUTION: "fdroid", FDROID_ABI: "x86_64" }).plugins ?? [];
       expect(fdroid).toContainEqual([
         "@breeztech/breez-sdk-spark-react-native",
         { skipBinaryDownload: true }
       ]);
       expect(fdroid).not.toContain("@breeztech/breez-sdk-spark-react-native");
-      expect(fdroid).toContain("./plugins/fdroid-gradle-memory/app.plugin");
+      expect(fdroid).toContain("./plugins/fdroid/app.plugin");
 
       const stores = resolve(variant).plugins ?? [];
       expect(stores).toContain("@breeztech/breez-sdk-spark-react-native");
       expect(JSON.stringify(stores)).not.toContain("skipBinaryDownload");
-      expect(stores).not.toContain("./plugins/fdroid-gradle-memory/app.plugin");
+      expect(stores).not.toContain("./plugins/fdroid/app.plugin");
     }
-  });
-
-  it("raises only the metaspace of Expo's template, and refuses any other value", () => {
-    const properties = [
-      { type: "comment" as const, value: "Gradle" },
-      { type: "property" as const, key: "org.gradle.jvmargs", value: TEMPLATE_JVM_ARGS },
-      { type: "property" as const, key: "android.useAndroidX", value: "true" }
-    ];
-    expect(withFdroidJvmArgs(properties)).toEqual([
-      properties[0],
-      { type: "property", key: "org.gradle.jvmargs", value: FDROID_JVM_ARGS },
-      properties[2]
-    ]);
-    expect(FDROID_JVM_ARGS.split(" ")[0]).toBe(TEMPLATE_JVM_ARGS.split(" ")[0]);
-    expect(() =>
-      withFdroidJvmArgs([{ type: "property", key: "org.gradle.jvmargs", value: "-Xmx4096m" }])
-    ).toThrow(/template value/);
-    expect(() => withFdroidJvmArgs([])).toThrow(/template value/);
   });
 
   it("rejects unknown distributions", () => {

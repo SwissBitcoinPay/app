@@ -231,7 +231,12 @@ describe("the production release (GitHub)", () => {
       "verify-tag",
       "config",
       "export-web",
-      "release"
+      "release",
+      "fdroid-recipe",
+      "fdroid-build",
+      "fdroid-sign",
+      "fdroid-verify",
+      "fdroid-publish"
     ]);
     expect(releaseJob.checks).toContain("uses: ./.github/workflows/ci.yml");
     expect(releaseJob["verify-tag"]).toContain("Tag must match package.json version");
@@ -372,10 +377,102 @@ describe("the EAS workflows", () => {
     expect(easStaging).not.toContain("refresh_ad_hoc_provisioning_profile");
   });
 
-  // The app's build and submission go through EAS only: no other file builds, signs nor submits.
+  // The stores' app is built, signed and submitted through EAS only; the F-Droid APKs only by the
+  // release's F-Droid jobs, with the F-Droid key (the F-Droid release, below). No other file
+  // builds, signs nor submits.
   it("leave no other way to build or submit the production app", () => {
     expect(fs.existsSync(".github/workflows/android-reproducible-build.yml")).toBe(false);
     expect(fs.existsSync(".eas/workflows/deploy-production-web.yml")).toBe(false);
     expect(code(release)).not.toMatch(/eas (build|submit)\b|ANDROID_UPLOAD_|jarsigner/);
+  });
+});
+
+describe("the F-Droid release (GitHub)", () => {
+  const FDROID_JOBS = [
+    "fdroid-recipe",
+    "fdroid-build",
+    "fdroid-sign",
+    "fdroid-verify",
+    "fdroid-publish"
+  ];
+  /** F-Droid's buildserver image, by its digest. */
+  const IMAGE = /registry\.gitlab\.com\/fdroid\/fdroidserver@sha256:[0-9a-f]{64}\b/g;
+
+  it("builds, signs, verifies, then publishes, each after the one before", () => {
+    expect(releaseJob["fdroid-recipe"]).toContain("needs: config\n");
+    expect(releaseJob["fdroid-build"]).toContain("needs: fdroid-recipe\n");
+    expect(releaseJob["fdroid-sign"]).toContain("needs: fdroid-build\n");
+    expect(releaseJob["fdroid-verify"]).toContain("needs: [fdroid-build, fdroid-sign]\n");
+    expect(releaseJob["fdroid-publish"]).toContain("needs: fdroid-verify\n");
+    // The stores' release waits for none of them.
+    expect(releaseJob.release).toContain("needs: export-web\n");
+  });
+
+  // The recipe's values are config's public outputs; the APKs are built without any secret.
+  it("builds the recipe in F-Droid's image, by its digest, without any secret", () => {
+    for (const id of ["fdroid-recipe", "fdroid-build", "fdroid-verify"]) {
+      expect({ id, secret: HOLDS_A_SECRET.test(releaseJob[id]) }).toEqual({ id, secret: false });
+      expect(releaseJob[id]).not.toContain("environment:");
+    }
+    expect(releaseJob["fdroid-recipe"]).toContain(
+      'run: node scripts/fdroid-recipe.js "$RUNNER_TEMP/fdroid"'
+    );
+    expect(releaseJob["fdroid-build"]).toContain(
+      "version-code: ${{ fromJSON(needs.fdroid-recipe.outputs.version-codes) }}"
+    );
+    expect(releaseJob["fdroid-build"]).toContain("/source/scripts/fdroid-build-apk.sh /recipe");
+    expect(releaseJob["fdroid-verify"]).toContain("/source/scripts/fdroid-verify-apk.sh /signed");
+    const images = [...code(release).matchAll(IMAGE)].map((match) => match[0]);
+    expect(images).toHaveLength(2);
+    expect(new Set(images).size).toBe(1);
+    expect(code(release)).not.toMatch(/fdroidserver:buildserver/);
+  });
+
+  // The key: a reviewer's approval, and a job that runs nothing of the repository.
+  it("signs with the F-Droid key in one approved job, which runs nothing of the repository", () => {
+    const sign = releaseJob["fdroid-sign"];
+    expect(sign).toContain("environment: fdroid\n");
+    for (const id of Object.keys(releaseJob).filter((id) => id !== "fdroid-sign")) {
+      expect({ id, key: /secrets\.FDROID_|environment: fdroid/.test(releaseJob[id]) }).toEqual({
+        id,
+        key: false
+      });
+    }
+    expect(sign).not.toContain("actions/checkout");
+    expect(sign).not.toMatch(/scripts\/|docker /);
+    expect(sign).not.toMatch(RUNS_PACKAGES);
+    // In the signing step's environment only, written in the job's temporary directory, removed.
+    const step = sign.slice(sign.indexOf("- name: Sign the APKs"));
+    expect(step).toContain("FDROID_KEYSTORE: ${{ secrets.FDROID_KEYSTORE }}");
+    expect(sign.indexOf("secrets.")).toBeGreaterThan(sign.indexOf("- name: Sign the APKs"));
+    expect(step).toContain("trap 'rm -f \"$keystore\"' EXIT");
+    expect(step).toContain('apksigner="$ANDROID_HOME/build-tools/34.0.0/apksigner"');
+    // Each APK is signed by the certificate the recipe allows.
+    expect(step).toContain(
+      '| grep -qx "Signer #1 certificate SHA-256 digest: $FDROID_SIGNING_CERT_SHA256"'
+    );
+  });
+
+  // F-Droid may have downloaded an APK already: one that is there is never replaced.
+  it("publishes on the tag's release with the workflow's token only, replacing nothing", () => {
+    const publish = releaseJob["fdroid-publish"];
+    expect(publish).toContain("permissions:\n      contents: write\n");
+    for (const id of Object.keys(releaseJob).filter((id) => id !== "fdroid-publish")) {
+      expect({ id, write: /contents: write/.test(releaseJob[id]) }).toEqual({ id, write: false });
+    }
+    expect(release).toMatch(/\npermissions:\n {2}contents: read\n/);
+    expect(publish).not.toMatch(/secrets\.|actions\/checkout|scripts\/|--clobber/);
+    expect(publish).toContain('gh release create "$GITHUB_REF_NAME" --verify-tag');
+    expect(publish).toContain('gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/signed/*.apk');
+  });
+
+  it("names the APKs as the recipe's Binaries reads them", () => {
+    expect(releaseJob["fdroid-build"]).toContain(
+      '"/out/ch.swissbitcoinpay.checkout_$VERSION_CODE.apk"'
+    );
+    expect(read("fdroid/metadata/ch.swissbitcoinpay.checkout.yml")).toContain(
+      "/releases/download/v%v/ch.swissbitcoinpay.checkout_%c.apk\n"
+    );
+    expect(FDROID_JOBS.every((id) => id in releaseJob)).toBe(true);
   });
 });

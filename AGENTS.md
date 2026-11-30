@@ -97,7 +97,11 @@ Each is marked at its definition and most are locked by a test.
 
 ## CI and releases
 
-- Production builds are made by EAS from a human-pushed tag; staging follows `main`.
+- Production builds are made by EAS from a human-pushed tag; staging follows `main`. The same
+  release builds the F-Droid APKs from the F-Droid recipe (`fdroid/`) in F-Droid's buildserver
+  image, without any secret; only `fdroid-sign` holds the F-Droid key, after a reviewer's approval
+  (environment `fdroid`). F-Droid publishes our signed APKs when its build of the recipe is the
+  same, so every build of the recipe must give the same bytes.
 - No job that holds a secret runs the project's packages (`npm ci`, `npm run`, `npx`):
   `deploy-workflows.test.ts`. Every job runs on GitHub's hosted runners, which start clean: a pull
   request's code never runs where the deploys' secrets were (`ci-runners.test.ts`).

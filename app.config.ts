@@ -182,6 +182,29 @@ type Distribution = (typeof DISTRIBUTIONS)[number];
 /** Lowest Android version of the F-Droid build (see DISTRIBUTIONS). */
 export const FDROID_ANDROID_MIN_SDK = 34;
 
+/**
+ * The F-Droid build makes one APK per ABI (FDROID_ABI), as v2's F-Droid builds did: its
+ * versionCode is the build number times 10 plus this digit, the order of v2's (1000 * build + the
+ * digit), so that F-Droid installs the APK of a device's main ABI over its 32-bit one.
+ */
+export const FDROID_ABIS = { "armeabi-v7a": 1, x86: 2, "arm64-v8a": 3, x86_64: 4 } as const;
+export type FdroidAbi = keyof typeof FDROID_ABIS;
+
+/** The F-Droid build's ABI: required for it, refused for the stores' (one AAB, every ABI). */
+function getFdroidAbi(distribution: Distribution): FdroidAbi | null {
+  const value = process.env.FDROID_ABI;
+  if (distribution !== "fdroid") {
+    if (value !== undefined) throw new Error("FDROID_ABI is for APP_DISTRIBUTION=fdroid only.");
+    return null;
+  }
+  if (value === undefined || !Object.hasOwn(FDROID_ABIS, value)) {
+    throw new Error(
+      `Invalid FDROID_ABI "${value ?? ""}". Expected one of: ${Object.keys(FDROID_ABIS).join(", ")}.`
+    );
+  }
+  return value as FdroidAbi;
+}
+
 function getDistribution(): Distribution {
   const value = process.env.APP_DISTRIBUTION ?? "stores";
   if (!(DISTRIBUTIONS as readonly string[]).includes(value)) {
@@ -350,6 +373,7 @@ const VARIANTS: Record<AppVariant, VariantConfig> = {
 export default ({ config }: ConfigContext): ExpoConfig => {
   const variant = getAppVariant();
   const distribution = getDistribution();
+  const fdroidAbi = getFdroidAbi(distribution);
   const v = VARIANTS[variant];
   const buildNumber = getBuildNumber(version);
   const passkeyRpId = getPasskeyRpId();
@@ -407,7 +431,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     android: {
       package: v.appId,
-      versionCode: buildNumber,
+      versionCode: fdroidAbi ? buildNumber * 10 + FDROID_ABIS[fdroidAbi] : buildNumber,
       adaptiveIcon: {
         foregroundImage: v.adaptiveIconForeground,
         backgroundColor: v.adaptiveIconBackground
@@ -507,6 +531,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         {
           android: {
             minSdkVersion: distribution === "fdroid" ? FDROID_ANDROID_MIN_SDK : ANDROID_MIN_SDK,
+            // The F-Droid build: its ABI's native code only (FDROID_ABIS).
+            ...(fdroidAbi ? { buildArchs: [fdroidAbi] } : {}),
             // R8, on by default in release builds since Expo SDK 58: off, as before, until a release
             // build with it is tried on devices. Some
             // classes are loaded by their name at run time (the card socket's task consumer, which
@@ -611,7 +637,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // expo-task-manager, for the card socket's task, is linked on Android only (package.json):
       // the `fetch` background mode its own plugin adds to iOS is taken out again.
       "./plugins/no-ios-background-fetch/app.plugin",
-      ...(distribution === "fdroid" ? ["./plugins/fdroid-gradle-memory/app.plugin"] : []),
+      ...(distribution === "fdroid" ? ["./plugins/fdroid/app.plugin"] : []),
       ...(cardExtension
         ? [
             ["./plugins/card-notification-extension/app.plugin", cardExtension] satisfies [

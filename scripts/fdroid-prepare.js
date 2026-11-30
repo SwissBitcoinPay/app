@@ -17,6 +17,7 @@
 // - Expo's modules built from their sources, not from the AARs they ship (`local-maven-repo`);
 // - expo-camera's Android code removed: the apps' camera is VisionCamera's, expo-camera is the web
 //   app's only (package.json `expo.autolinking`);
+// - expo-updates' embedded manifest the same for every build of a commit (reproducible builds);
 // then it fails if any Android build file of node_modules still names a Google library. Every change
 // expects the text it changes exactly as the pinned versions ship it: an upgrade that moves it
 // fails here, never builds with Google code left in.
@@ -29,6 +30,13 @@ const MODULES = path.join(ROOT, "node_modules");
 
 /** firebase-stubs' commit, as F-Droid's srclib `firebase-stub` pins it for expo-notifications. */
 const FIREBASE_STUB_COMMIT = "ce90a956aacda17a85c60577ee443aeb83d876ef";
+
+/**
+ * The sources of the Breez SDK's native library (scripts/fdroid-build-breez.sh): breez/spark-sdk
+ * at the tag of the installed package's version, by its commit (the F-Droid recipe's srclib
+ * `breez-spark-sdk`), so that a moved tag builds nothing else.
+ */
+const BREEZ_SDK_SOURCE = { tag: "0.28.4", commit: "a273276885f94cdc52366b9c85993648cd1d7445" };
 
 /** Coordinates of Google's proprietary Android libraries, as a build file names them. */
 const GOOGLE_LIBRARIES =
@@ -109,6 +117,32 @@ function patchApplicationModule(text) {
     throw new Error(`${label}: the install referrer is still used.`);
   }
   return patched;
+}
+
+/**
+ * expo-updates' embedded manifest (assets/app.manifest) made the same for every build of a commit:
+ * it holds a random id and the time of the build, which would make no two builds the same
+ * (reproducible builds). The commit's time (SOURCE_DATE_EPOCH, which fdroidserver sets) instead,
+ * and an id derived from it in a UUID's form, which expo-updates reads (EmbeddedUpdate.kt). The
+ * production app's updates are off (app.config.ts): neither value is used.
+ */
+function patchUpdatesManifest(text) {
+  return replaceOnce(
+    text,
+    "    const manifest = {\n" +
+      "        id: _crypto().default.randomUUID(),\n" +
+      "        commitTime: new Date().getTime(),\n",
+    "    // The F-Droid build (scripts/fdroid-prepare.js): the same for every build of a commit.\n" +
+      "    const sourceDateEpoch = process.env.SOURCE_DATE_EPOCH;\n" +
+      "    if (!/^\\d+$/.test(sourceDateEpoch || '')) {\n" +
+      "        throw new Error('SOURCE_DATE_EPOCH is required for the F-Droid build.');\n" +
+      "    }\n" +
+      "    const sourceDigest = _crypto().default.createHash('sha256').update(`expo-updates embedded manifest ${sourceDateEpoch}`).digest('hex');\n" +
+      "    const manifest = {\n" +
+      "        id: `${sourceDigest.slice(0, 8)}-${sourceDigest.slice(8, 12)}-4${sourceDigest.slice(13, 16)}-8${sourceDigest.slice(17, 20)}-${sourceDigest.slice(20, 32)}`,\n" +
+      "        commitTime: Number(sourceDateEpoch) * 1000,\n",
+    "expo-updates' createManifestForBuildAsync.js"
+  );
 }
 
 /** package.json with every Expo module built from its sources on Android. */
@@ -247,6 +281,11 @@ function main() {
     patchApplicationModule
   );
 
+  edit(
+    path.join(MODULES, "expo-updates", "utils", "build", "createManifestForBuildAsync.js"),
+    patchUpdatesManifest
+  );
+
   edit(path.join(ROOT, "package.json"), patchPackageJson);
   removeLocalMavenRepos(MODULES);
 
@@ -270,6 +309,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  BREEZ_SDK_SOURCE,
   FIREBASE_STUB_COMMIT,
   googleLibrariesLeft,
   patchApplicationGradle,
@@ -277,6 +317,7 @@ module.exports = {
   patchBreezGradle,
   patchNotificationsGradle,
   patchPackageJson,
+  patchUpdatesManifest,
   removeLocalMavenRepos,
   replaceOnce
 };

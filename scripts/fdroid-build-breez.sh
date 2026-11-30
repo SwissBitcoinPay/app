@@ -29,12 +29,17 @@ CARGO_NDK_VERSION="3.5.4"
 PROTOC_VERSION="30.2"
 NDK_REVISION="27.3.13750724"
 
-# The checkout must be the tag of the installed package's version: its bindings are generated
-# from it.
+# The checkout must be the tag of the installed package's version, whose bindings are generated
+# from it, at the commit scripts/fdroid-prepare.js names (BREEZ_SDK_SOURCE).
 VERSION="$(node -p "require('$PACKAGE/package.json').version")"
 TAG="$(git -C "$SDK" describe --tags --exact-match HEAD)"
 if [ "$TAG" != "$VERSION" ]; then
   echo "breez/spark-sdk is at $TAG, the installed package is $VERSION." >&2
+  exit 1
+fi
+COMMIT="$(node -p "require('$ROOT/scripts/fdroid-prepare.js').BREEZ_SDK_SOURCE.commit")"
+if [ "$(git -C "$SDK" rev-parse HEAD)" != "$COMMIT" ]; then
+  echo "breez/spark-sdk's $TAG is not the commit scripts/fdroid-prepare.js names ($COMMIT)." >&2
   exit 1
 fi
 if [ -n "$(git -C "$SDK" status --porcelain)" ]; then
@@ -42,7 +47,8 @@ if [ -n "$(git -C "$SDK" status --porcelain)" ]; then
   exit 1
 fi
 
-[ "$(cargo ndk --version)" = "cargo-ndk $CARGO_NDK_VERSION" ] || {
+# From the checkout: its rust-toolchain.toml picks Rust, there may be no default toolchain.
+[ "$(cd "$SDK" && cargo ndk --version)" = "cargo-ndk $CARGO_NDK_VERSION" ] || {
   echo "cargo-ndk $CARGO_NDK_VERSION is required." >&2
   exit 1
 }

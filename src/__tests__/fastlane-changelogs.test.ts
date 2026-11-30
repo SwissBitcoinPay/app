@@ -1,4 +1,4 @@
-import { getBuildNumber } from "../../app.config";
+import { FDROID_ABIS, getBuildNumber } from "../../app.config";
 import { version } from "../../package.json";
 
 import { LANGUAGES } from "@/i18n/languages";
@@ -14,7 +14,9 @@ const { join } = jest.requireActual<{ join(...segments: string[]): string }>("pa
 
 /*
  * F-Droid reads the listing and the changelogs from fastlane/metadata/android/<locale>/ in the
- * commit it builds; a version's changelog is changelogs/<versionCode>.txt. F-Droid cuts it at 500
+ * commit it builds; a version's changelog is changelogs/<versionCode>.txt, of the version's
+ * CurrentVersionCode: the highest versionCode of its builds, one per ABI (app.config.ts,
+ * FDROID_ABIS; fdroidserver's checkupdates and update). F-Droid cuts it at 500
  * characters (fdroidserver's `char_limits.whatsNew`), Google Play refuses more: a longer text would
  * reach the store cut. Plain text: neither renders Markdown.
  */
@@ -42,7 +44,7 @@ describe("the fastlane changelogs", () => {
     );
   });
 
-  const versionCode = getBuildNumber(version);
+  const versionCode = getBuildNumber(version) * 10 + Math.max(...Object.values(FDROID_ABIS));
 
   it.each(Object.values(STORE_LOCALES))(
     "hold this version's changelog in %s, plain text within the stores' limit",
