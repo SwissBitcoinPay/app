@@ -1,7 +1,7 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -23,6 +23,7 @@ import { LoadingScene, useLoadingScene } from "@/components/ui/LoadingScene";
 import { Spinner } from "@/components/ui/Spinner";
 import { TableCard, TableRow } from "@/components/ui/TableCard";
 import { TableNoMatch } from "@/components/ui/TableNoMatch";
+import { Text } from "@/components/ui/Text";
 import { useTableView, type ViewColumn } from "@/components/ui/useTableView";
 import { exportGrantsSuspended } from "@/config/assistants";
 import { MAX_INTEGRATIONS } from "@/config/team";

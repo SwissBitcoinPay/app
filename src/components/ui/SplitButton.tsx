@@ -2,7 +2,6 @@ import type { RefObject } from "react";
 import {
   Pressable,
   StyleSheet,
-  Text,
   View,
   type StyleProp,
   type ViewInstance,
@@ -15,6 +14,7 @@ import { control, makeStyles, radius, sans, space, stroke, tracked, type, useThe
 import { BUTTON_HEIGHTS, buttonLook, buttonTextShadow, type ButtonSize } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { Spinner } from "./Spinner";
+import { Text } from "./Text";
 import { useHover } from "./useHover";
 import { useWaitFade } from "./wait-fade";
 

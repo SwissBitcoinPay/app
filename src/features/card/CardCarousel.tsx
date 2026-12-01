@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import {
   Platform,
   Pressable,
-  Text,
   View,
   useWindowDimensions,
   type GestureResponderEvent,
@@ -19,6 +18,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
 import type { CardState } from "@/lib/card/card-record";
 import { makeStyles, radius, sans, useTheme, type ColorScheme } from "@/theme";
 

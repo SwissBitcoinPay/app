@@ -1,13 +1,14 @@
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Lead, ScreenTitle } from "@/components/ui/Heading";
 import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
 import { getMigration, passwordChanged } from "@/features/migration/flow";

@@ -1,11 +1,12 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View, type ScrollViewInstance } from "react-native";
+import { ScrollView, View, type ScrollViewInstance } from "react-native";
 
 import { AddAction } from "@/components/ui/AddAction";
 import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Sheet } from "@/components/ui/Sheet";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { makeStyles, proseLineHeight, sans, space, tracked, type } from "@/theme";
 

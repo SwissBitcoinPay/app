@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next";
 import {
   ScrollView,
-  Text,
   View,
   type ScrollViewInstance,
   type StyleProp,
@@ -30,6 +29,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { StatusPill, StatusPillBox } from "@/components/ui/StatusPill";
 import { TableCard, TableRow } from "@/components/ui/TableCard";
 import { TableNoMatch } from "@/components/ui/TableNoMatch";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { useTableView, type ViewColumn } from "@/components/ui/useTableView";
 import { getAccountSettings } from "@/features/account/session";

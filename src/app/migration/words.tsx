@@ -1,11 +1,12 @@
 import { Redirect, useIsFocused, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Text, View } from "react-native";
+import { Platform, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { Lead, ScreenTitle } from "@/components/ui/Heading";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { hasMainWallet } from "@/features/account/main-wallet";
 import { getAccountSettings, getAccountWalletId } from "@/features/account/session";

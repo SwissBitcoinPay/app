@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DocumentLanguageChip, type DocumentKind } from "@/components/DocumentLanguage";
@@ -8,6 +8,7 @@ import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
+import { Text } from "@/components/ui/Text";
 import { useHover } from "@/components/ui/useHover";
 import { formatInvoiceNumber, type Invoice } from "@/lib/invoice/record";
 import { getDeviceLocale } from "@/lib/locale/device";

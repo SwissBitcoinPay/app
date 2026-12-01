@@ -1,5 +1,6 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
+import { Text } from "@/components/ui/Text";
 import { displayVersion, getAppInfo } from "@/lib/app-info";
 import { findPasskeyRpId } from "@/lib/breez/config";
 import { getBreezStatus } from "@/lib/breez/status";

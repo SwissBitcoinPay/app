@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Icon } from "@/components/ui/Icon";
 import { RichText } from "@/components/ui/RichText";
+import { Text } from "@/components/ui/Text";
 import { isPayoutCurrency } from "@/config/payout-currencies";
 import { usePos } from "@/features/terminal/pos";
 import { formatPercent } from "@/lib/locale/format";

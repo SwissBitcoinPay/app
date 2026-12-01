@@ -1,7 +1,7 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -16,6 +16,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { ListRow } from "@/components/ui/ListRow";
 import { LoadingScene, useLoadingScene } from "@/components/ui/LoadingScene";
+import { Text } from "@/components/ui/Text";
 import { useHover } from "@/components/ui/useHover";
 import { guideStep, ListGuide } from "@/features/empty-states/guide";
 import { useImageUri } from "@/features/media/images";

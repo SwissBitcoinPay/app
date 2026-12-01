@@ -5,7 +5,6 @@ import {
   Image,
   Platform,
   StyleSheet,
-  Text,
   View,
   type AccessibilityActionEvent,
   type GestureResponderEvent,
@@ -20,6 +19,7 @@ import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { IconButton } from "@/components/ui/IconButton";
 import { OverlayModal } from "@/components/ui/overlay";
+import { Text } from "@/components/ui/Text";
 import type { CardImageSource } from "@/features/media/card-image";
 import { cardJpeg } from "@/features/media/pick-image";
 import { usePos } from "@/features/terminal/pos";

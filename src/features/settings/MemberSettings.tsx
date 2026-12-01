@@ -1,7 +1,7 @@
 import { Redirect, useRouter } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Avatar } from "@/components/ui/Avatar";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Tabs } from "@/components/ui/Tabs";
+import { Text } from "@/components/ui/Text";
 import { useThemePreferenceChoice } from "@/features/appearance/theme-preference";
 import { rememberImage, useImageUri } from "@/features/media/images";
 import { pickSquareImage } from "@/features/media/pick-image";

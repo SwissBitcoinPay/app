@@ -9,15 +9,7 @@ import {
   type SetStateAction
 } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  AccessibilityInfo,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View
-} from "react-native";
+import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
@@ -27,6 +19,7 @@ import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { SheetPages } from "@/components/ui/sheet-pages";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { UnitSwitch } from "@/components/ui/UnitSwitch";
 import { useHover } from "@/components/ui/useHover";

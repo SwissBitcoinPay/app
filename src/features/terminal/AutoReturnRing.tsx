@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, {
   Easing,
   ReduceMotion,
@@ -9,6 +9,7 @@ import Animated, {
 } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 
+import { Text } from "@/components/ui/Text";
 import { sans } from "@/theme";
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);

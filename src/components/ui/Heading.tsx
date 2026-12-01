@@ -1,9 +1,10 @@
-import { Text, type StyleProp, type TextStyle } from "react-native";
+import { type StyleProp, type TextStyle } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { makeStyles, proseLineHeight, sans, TITLE_EM, tracking, type } from "@/theme";
 
 import { RichText } from "./RichText";
+import { Text } from "./Text";
 
 /** Screen title: 26 px on mobile, 28 px on desktop, left-aligned unless `style` says otherwise. */
 export function ScreenTitle({

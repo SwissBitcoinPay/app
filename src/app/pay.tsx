@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Logo } from "@/components/layout/Logo";
@@ -17,6 +17,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { LoadingScene, useLoadingScene, type LoadingSceneSpec } from "@/components/ui/LoadingScene";
 import { outOfReach } from "@/components/ui/reach";
 import { StatusPill } from "@/components/ui/StatusPill";
+import { Text } from "@/components/ui/Text";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
 import { ThemeSwitch } from "@/features/appearance/ThemeSwitch";
 import { useUrlFragment } from "@/features/linking/useUrlFragment";

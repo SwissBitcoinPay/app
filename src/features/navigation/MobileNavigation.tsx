@@ -5,7 +5,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type LayoutChangeEvent,
@@ -29,6 +28,7 @@ import { usePulse } from "@/components/ui/pulse";
 import { outOfReach } from "@/components/ui/reach";
 import { RichText } from "@/components/ui/RichText";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { useInvoiceWait, type InvoiceWait } from "@/features/terminal/pos";
 import { logFailure } from "@/lib/log/log";
 import {

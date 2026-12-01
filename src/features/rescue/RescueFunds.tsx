@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
@@ -8,6 +8,7 @@ import { Lead, ScreenTitle } from "@/components/ui/Heading";
 import { Sheet } from "@/components/ui/Sheet";
 import { Spinner } from "@/components/ui/Spinner";
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
+import { Text } from "@/components/ui/Text";
 import { settingsHaveMainWallet } from "@/features/account/main-wallet";
 import { useOwnerActivity } from "@/features/activity/useActivity";
 import { CardDrain } from "@/features/card/CardDrain";

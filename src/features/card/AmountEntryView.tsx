@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Keypad } from "@/components/ui/Keypad";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Text } from "@/components/ui/Text";
 import { usePos } from "@/features/terminal/pos";
 import { formatInteger } from "@/lib/locale/format";
 import { formatFiat, type KeypadKey } from "@/lib/terminal/amount";
@@ -59,7 +60,9 @@ export function AmountEntryView({
           style={styles.figureLine}
           testID="card-amount"
         >
-          <Text style={[styles.figure, { color }]}>{figure}</Text>
+          <Text singleLine style={[styles.figure, { color }]}>
+            {figure}
+          </Text>
           <Text style={styles.unit}>{unit}</Text>
         </View>
         <Text style={[styles.sub, warned && { color }]} testID="card-amount-sub">

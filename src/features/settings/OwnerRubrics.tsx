@@ -2,7 +2,7 @@ import { useRouter } from "expo-router";
 import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CurrencyPicker } from "@/components/CurrencyPicker";
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
@@ -13,6 +13,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { Switch } from "@/components/ui/Switch";
+import { Text } from "@/components/ui/Text";
 import { standardVatRate } from "@/config/invoices";
 import {
   REFERENCE_CURRENCIES,

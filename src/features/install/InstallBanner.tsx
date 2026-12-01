@@ -1,10 +1,11 @@
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, Text, View } from "react-native";
+import { Image, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
+import { Text } from "@/components/ui/Text";
 import { gutter, makeStyles, radius, sans, space, tracked, type } from "@/theme";
 
 import { InstallDockSheet } from "./InstallDockSheet";

@@ -1,12 +1,13 @@
 import { useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View, type ViewInstance } from "react-native";
+import { Pressable, ScrollView, View, type ViewInstance } from "react-native";
 
 import type { ButtonSize } from "@/components/ui/Button";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { ListRow } from "@/components/ui/ListRow";
 import { Popover } from "@/components/ui/Popover";
 import { SplitButton } from "@/components/ui/SplitButton";
+import { Text } from "@/components/ui/Text";
 import { useHover } from "@/components/ui/useHover";
 import { LANGUAGES, LANGUAGE_NAMES, toLanguage, type Language } from "@/i18n/languages";
 import {

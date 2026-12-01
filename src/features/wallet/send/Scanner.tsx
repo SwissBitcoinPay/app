@@ -1,10 +1,11 @@
 import { CameraView, type BarcodeScanningResult } from "expo-camera";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { useCameraAsked } from "@/features/media/camera-permission";
 import { openSystemSettings } from "@/lib/system-ui";
 import { makeStyles, palette, radius, sans, type } from "@/theme";

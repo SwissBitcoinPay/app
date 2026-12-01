@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { Keyboard, Platform, Pressable, Text, View } from "react-native";
+import { Keyboard, Platform, Pressable, View } from "react-native";
 import { KeyboardEvents } from "react-native-keyboard-controller";
 import Animated, {
   Easing,
@@ -12,6 +12,7 @@ import Animated, {
 
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { useHover } from "@/components/ui/useHover";
 import { formatInteger } from "@/lib/locale/format";

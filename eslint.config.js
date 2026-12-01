@@ -37,6 +37,12 @@ module.exports = defineConfig([
               name: "react-native",
               importNames: ["TextInput"],
               message: "Fields use TextField (src/components/ui/TextField.tsx)."
+            },
+            {
+              name: "react-native",
+              importNames: ["Text"],
+              message:
+                "Texts use Text (src/components/ui/Text.tsx): iOS cuts off the top of a line shorter than its font's."
             }
           ]
         }
@@ -51,6 +57,12 @@ module.exports = defineConfig([
             "JSXAttribute > JSXExpressionContainer Property[key.name='pointerEvents'] Literal[value=/^box-(none|only)$/]",
           message:
             "Inline box-none / box-only is no CSS value on the web: put it in a sheet (makeStyles, StyleSheet.create) or use the pointerEvents prop."
+        },
+        {
+          selector:
+            ":matches(MemberExpression, JSXMemberExpression)[object.name='Animated'][property.name='Text']",
+          message:
+            "Texts use Text (src/components/ui/Text.tsx). An animated text sets useLineBox (src/components/ui/text-line-box.ts) on its style itself: iOS cuts off the top of a line shorter than its font's."
         }
       ]
     }

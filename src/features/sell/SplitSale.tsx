@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
@@ -10,6 +10,7 @@ import { openExternal } from "@/components/ui/external-link";
 import { Lead, ScreenTitle } from "@/components/ui/Heading";
 import { Icon } from "@/components/ui/Icon";
 import { Sheet } from "@/components/ui/Sheet";
+import { Text } from "@/components/ui/Text";
 import { MTPELERIN_IDENTITY_URL, SELL_LIMITS_CHF_MINOR } from "@/config/mtpelerin";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
 import { usePos } from "@/features/terminal/pos";

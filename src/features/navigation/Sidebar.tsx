@@ -1,13 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  type LayoutChangeEvent
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -30,6 +23,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { usePulse } from "@/components/ui/pulse";
 import { outOfReach } from "@/components/ui/reach";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { useHover } from "@/components/ui/useHover";
 import { VersionTag } from "@/components/VersionLabel";
 import { useImageUri } from "@/features/media/images";

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
 
 import { IconButton } from "@/components/ui/IconButton";
 import { StateDot } from "@/components/ui/StateDot";
+import { Text } from "@/components/ui/Text";
 import { MAX_RELAYS, RELAY_TEST_TIMEOUT_MS } from "@/config/relays";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatDecimal, formatInteger } from "@/lib/locale/format";

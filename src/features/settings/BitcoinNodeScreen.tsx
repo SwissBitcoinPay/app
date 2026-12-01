@@ -1,7 +1,7 @@
 import { Redirect, useRouter } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Keyboard, ScrollView, Text, View } from "react-native";
+import { Keyboard, ScrollView, View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/Icon";
 import { OptionCard } from "@/components/ui/OptionCard";
 import { Sheet } from "@/components/ui/Sheet";
 import { Switch } from "@/components/ui/Switch";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { useUnlocked } from "@/features/navigation/lock";
 import { testBitcoinNode, type NodeTest } from "@/features/onchain/node-test";

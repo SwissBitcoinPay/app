@@ -1,7 +1,9 @@
 import { Fragment } from "react";
-import { StyleSheet, Text, type StyleProp, type TextStyle } from "react-native";
+import { StyleSheet, type StyleProp, type TextStyle } from "react-native";
 
 import { palette, sans, useTheme } from "@/theme";
+
+import { Text } from "./Text";
 
 type RichTextProps = {
   /** Translated string with `<accent>…</accent>`, `<strong>…</strong>`, `<link>…</link>`. */

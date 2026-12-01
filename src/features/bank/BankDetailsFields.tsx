@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CountryPicker } from "@/components/CountryPicker";
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import type { Language } from "@/i18n/languages";
 import { getCountryName } from "@/lib/countries";

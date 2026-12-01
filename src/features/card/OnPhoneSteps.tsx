@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { Platform, Text, View } from "react-native";
+import { Platform, View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { QrPlate } from "@/components/ui/QrPlate";
+import { Text } from "@/components/ui/Text";
 import { CARDS_PATH, getCardAddingOrigin } from "@/config/card";
 import { makeStyles, radius, sans } from "@/theme";
 

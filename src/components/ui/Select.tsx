@@ -1,9 +1,10 @@
-import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { control, makeStyles, radius, sans, space, type, useTheme } from "@/theme";
 
 import { Icon } from "./Icon";
 import { Spinner } from "./Spinner";
+import { Text } from "./Text";
 import { useHover } from "./useHover";
 
 type SelectProps = {

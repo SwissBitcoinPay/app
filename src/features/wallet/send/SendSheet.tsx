@@ -2,7 +2,7 @@ import * as Clipboard from "expo-clipboard";
 import type { TFunction } from "i18next";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { SatsAmount } from "@/components/ui/AmountBlock";
@@ -14,6 +14,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { SHEET_GAP, Sheet } from "@/components/ui/Sheet";
 import { SheetPages } from "@/components/ui/sheet-pages";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { UnitSwitch } from "@/components/ui/UnitSwitch";
 import { unlockFailureMessage } from "@/features/account/usePasskeyAccount";

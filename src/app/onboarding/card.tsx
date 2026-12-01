@@ -1,7 +1,7 @@
 import { Stack, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Text, View, useWindowDimensions } from "react-native";
+import { Platform, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { StepScreen } from "@/components/layout/StepScreen";
@@ -12,6 +12,7 @@ import { Lead, ScreenTitle } from "@/components/ui/Heading";
 import { Icon } from "@/components/ui/Icon";
 import { QrPlate } from "@/components/ui/QrPlate";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { getCardAddingOrigin } from "@/config/card";
 import { AppStoreLink, storePhoneOf } from "@/features/card/AppStoreLink";
 import { AddCardFlow, writingCard } from "@/features/card/AddCardFlow";

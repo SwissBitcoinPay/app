@@ -1,8 +1,9 @@
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
+import { Text } from "@/components/ui/Text";
 import { openSystemSettings, withSystemUi } from "@/lib/system-ui";
 import { makeStyles, palette, radius, sans, type } from "@/theme";
 

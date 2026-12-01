@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { clamp, useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
 
 import { Button } from "@/components/ui/Button";
@@ -13,6 +13,7 @@ import {
   useOverlay
 } from "@/components/ui/overlay";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
 import { signInWithAccountPasskey } from "@/features/account/wallet-access";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";

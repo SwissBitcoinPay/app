@@ -1,13 +1,14 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { Sheet } from "@/components/ui/Sheet";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { dayListedWhole, dayNet, dayNetText, localDayStart } from "@/features/activity/day-net";
 import { MovementAmounts, MovementDay, MovementRow } from "@/features/activity/MovementList";
 import { useAmountUnit } from "@/features/settings/amount-unit";

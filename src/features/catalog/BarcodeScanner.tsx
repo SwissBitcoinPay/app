@@ -1,13 +1,14 @@
 import { CameraView, type BarcodeScanningResult } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { OverlayModal } from "@/components/ui/overlay";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { useCameraAsked } from "@/features/media/camera-permission";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
 import { productBarcode } from "@/lib/catalog/open-food-facts";

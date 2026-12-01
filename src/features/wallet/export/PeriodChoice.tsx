@@ -1,6 +1,7 @@
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
 import { useHover } from "@/components/ui/useHover";
 import { control, makeStyles, palette, radius, sans, space, stroke, type, useTheme } from "@/theme";
 

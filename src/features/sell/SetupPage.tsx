@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
@@ -9,6 +9,7 @@ import { Flag } from "@/components/ui/Flag";
 import { Lead, ScreenTitle } from "@/components/ui/Heading";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { StatusPill } from "@/components/ui/StatusPill";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { CALLING_CODES, DEFAULT_PHONE_COUNTRY, dialCodeOf } from "@/config/calling-codes";
 import { getAccountSettings } from "@/features/account/session";

@@ -151,6 +151,7 @@ import {
 } from "../../jest/account";
 import type * as BreezFake from "../../jest/breez-sdk";
 import { addRelay, posTap, type FakeCardRelay } from "../../jest/card-relay";
+import { expectOneLineBox } from "../../jest/line-box";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as NotificationsFake from "../../jest/expo-notifications";
 import type * as NfcFake from "../../jest/nfc-manager";
@@ -6506,6 +6507,8 @@ describe('"Cards": the card\'s own wallet', () => {
     sdk.fakeCardWallet(cardId).balanceSats = 3_500n;
     await typeOn(panel, "12000");
     expect(panel.getByTestId("card-amount").props.accessibilityLabel).toMatch(/^12.000 sats$/);
+    // Whole on iOS, on the baseline it shares with its unit.
+    expectOneLineBox(within(panel.getByTestId("card-amount")).getByText(/^12.000$/));
     expect(panel.getByTestId("card-amount-sub")).toHaveTextContent(/^12.00 CHF$/);
     await fireEvent.press(panel.getByTestId("card-wallet-continue"));
 

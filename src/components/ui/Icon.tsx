@@ -1,6 +1,8 @@
-import { StyleSheet, Text, type StyleProp, type TextStyle } from "react-native";
+import { StyleSheet, type StyleProp, type TextStyle } from "react-native";
 
 import { useTheme } from "@/theme";
+
+import { Text } from "./Text";
 
 /**
  * Font Awesome 6 Free glyphs, drawn from the self-hosted font files (the

@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Lead } from "@/components/ui/Heading";
 import { Button } from "@/components/ui/Button";
@@ -7,6 +7,7 @@ import { Callout } from "@/components/ui/Callout";
 import { Icon } from "@/components/ui/Icon";
 import { ListRow } from "@/components/ui/ListRow";
 import { StatusPill } from "@/components/ui/StatusPill";
+import { Text } from "@/components/ui/Text";
 import { getAccountSettings } from "@/features/account/session";
 import { maskedIban, ownerNameText } from "@/lib/mtpelerin/accounts";
 import { makeStyles, sans, useTheme } from "@/theme";

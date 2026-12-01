@@ -10,7 +10,7 @@ import {
   type Ref
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View, type ViewInstance } from "react-native";
+import { ScrollView, View, type ViewInstance } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
@@ -22,6 +22,7 @@ import { Countdown } from "@/components/ui/Countdown";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { StatusPill } from "@/components/ui/StatusPill";
+import { Text } from "@/components/ui/Text";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
 import { AutoReturnRing } from "@/features/terminal/AutoReturnRing";
 import { BoltCardReader } from "@/features/terminal/BoltCardReader";

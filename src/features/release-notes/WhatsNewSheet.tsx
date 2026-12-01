@@ -1,10 +1,11 @@
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { ScrollView, useWindowDimensions, View } from "react-native";
 
 import { openExternal } from "@/components/ui/external-link";
 import { IconButton } from "@/components/ui/IconButton";
 import { Sheet } from "@/components/ui/Sheet";
+import { Text } from "@/components/ui/Text";
 import { SOURCE_URL } from "@/config/source";
 import { FALLBACK_LANGUAGE, LANGUAGES, type Language } from "@/i18n/languages";
 import { getAppInfo } from "@/lib/app-info";

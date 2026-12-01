@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { type PaymentState, radius, sans, space, tracked, type, useTheme } from "@/theme";
 
@@ -7,6 +7,7 @@ import { ChainLoader } from "./ChainLoader";
 import { Icon } from "./Icon";
 import { Spinner } from "./Spinner";
 import { StateDot } from "./StateDot";
+import { Text } from "./Text";
 
 /**
  * A sign before the label, where a screen asks for it ("Wallet"):

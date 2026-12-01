@@ -1,8 +1,9 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { makeStyles, type PaymentState, sans, space, tracked, type } from "@/theme";
 
 import { StateDot } from "./StateDot";
+import { Text } from "./Text";
 
 type WaitingIndicatorProps = {
   label: string;

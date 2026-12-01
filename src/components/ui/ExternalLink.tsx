@@ -1,9 +1,10 @@
-import { Pressable, Text } from "react-native";
+import { Pressable } from "react-native";
 
 import { control, makeStyles, sans, space, tracked, type, useTheme } from "@/theme";
 
 import { externalLinkProps } from "./external-link";
 import { Icon, type IconName } from "./Icon";
+import { Text } from "./Text";
 
 type ExternalLinkProps = {
   label: string;

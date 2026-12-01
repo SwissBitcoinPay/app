@@ -1,9 +1,10 @@
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { makeStyles, sans, space, type } from "@/theme";
 
 import { Button } from "./Button";
+import { Text } from "./Text";
 
 /**
  * Under a table's header, when its column filters leave no row (useTableView's `filtering`): what
