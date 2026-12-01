@@ -6,7 +6,6 @@ declare const __dirname: string;
 type PrepareScript = {
   googleLibrariesLeft(dir: string): string[];
   patchApplicationGradle(text: string): string;
-  patchApplicationModule(text: string): string;
   patchBreezGradle(text: string): string;
   patchNotificationsGradle(text: string): string;
   patchPackageJson(text: string): string;
@@ -43,7 +42,7 @@ describe("the F-Droid build's preparation", () => {
     expect(shipped.split("\n").length - patched.split("\n").length).toBe(1);
   });
 
-  // Every Android build has the stub in Firebase's place (plugins/firebase-stub); F-Droid's scanner
+  // Every Android build has the stub in Firebase's place (plugins/google-stubs); F-Droid's scanner
   // refuses a build file that names Firebase, so its build has it there instead.
   it("puts Firebase Cloud Messaging's stub in its place in expo-notifications", () => {
     const patched = script.patchNotificationsGradle(
@@ -54,21 +53,12 @@ describe("the F-Droid build's preparation", () => {
     expect(patched).toContain("me.leolin:ShortcutBadger");
   });
 
-  it("removes Google Play's install referrer from expo-application, which then rejects", () => {
-    expect(
-      script.patchApplicationGradle(read("node_modules/expo-application/android/build.gradle"))
-    ).not.toMatch(GOOGLE);
-    const module = script.patchApplicationModule(
-      read(
-        "node_modules/expo-application/android/src/main/java/expo/modules/application/ApplicationModule.kt"
-      )
+  it("puts Google Play's Install Referrer's stub in its place in expo-application", () => {
+    const patched = script.patchApplicationGradle(
+      read("node_modules/expo-application/android/build.gradle")
     );
-    expect(module).not.toMatch(/com\.android\.installreferrer|InstallReferrerClient/);
-    expect(module).toContain(
-      "suspend fun getInstallReferrerAsync(): String =\n    throw ApplicationInstallReferrerUnavailableException()\n"
-    );
-    // The rest of the module is kept.
-    expect(module).toContain("fun getLastUpdateTimeAsync()");
+    expect(patched).not.toMatch(GOOGLE);
+    expect(patched).toContain("  implementation project(':install-referrer-stub')\n");
   });
 
   // Two builds of a commit must give the same APK (reproducible builds): its expo-updates manifest

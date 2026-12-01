@@ -10,12 +10,12 @@
 // - Breez SDK's passkeys: no `credentials-play-services-auth` (Google Play services), through which
 //   Android 13 and below reach a passkey provider; from Android 14, Credential Manager reaches the
 //   providers itself (the F-Droid build's lowest version, app.config.ts);
-// - expo-notifications: Firebase Cloud Messaging replaced by its stub in its build file
-//   (modules/firebase-messaging-stub), as every Android build has it (plugins/firebase-stub, whose
-//   dependency substitution names Firebase in a build file, which F-Droid's scanner refuses);
-// - expo-application: no Google Play's install referrer, which the app never asks;
+// - expo-notifications and expo-application: Firebase Cloud Messaging and Google Play's Install
+//   Referrer replaced by their stubs in their build files (modules/*-stub), as every Android build
+//   has them (plugins/google-stubs, whose dependency substitution names them in a build file,
+//   which F-Droid's scanner refuses);
 // - every Expo module built from its sources, not from the AAR it ships (`local-maven-repo`), not
-//   only expo-notifications as in every build (package.json);
+//   only those built against the stubs as in every build (package.json);
 // - expo-camera's Android code removed: the apps' camera is VisionCamera's, expo-camera is the web
 //   app's only (package.json `expo.autolinking`);
 // - expo-updates' embedded manifest the same for every build of a commit (reproducible builds);
@@ -72,48 +72,14 @@ function patchNotificationsGradle(text) {
   );
 }
 
-/** expo-application's build.gradle without Google Play's install referrer. */
+/** expo-application's build.gradle with Google Play's Install Referrer's stub in its place. */
 function patchApplicationGradle(text) {
   return replaceOnce(
     text,
     "  implementation 'com.android.installreferrer:installreferrer:2.2'\n",
-    "",
+    "  implementation project(':install-referrer-stub')\n",
     "expo-application's build.gradle"
   );
-}
-
-/**
- * expo-application's module without Google Play's install referrer: `getInstallReferrerAsync`
- * rejects as on a device without the Play Store (FEATURE_NOT_SUPPORTED).
- */
-function patchApplicationModule(text) {
-  const label = "expo-application's ApplicationModule.kt";
-  let patched = replaceOnce(
-    text,
-    "import com.android.installreferrer.api.InstallReferrerClient\n" +
-      "import com.android.installreferrer.api.InstallReferrerStateListener\n",
-    "",
-    label
-  );
-  const start =
-    "  suspend fun getInstallReferrerAsync(): String = suspendCancellableCoroutine { continuation ->\n";
-  const end = "    referrerClient.startConnection(listener)\n  }\n";
-  const from = patched.indexOf(start);
-  const to = patched.indexOf(end, from);
-  if (from === -1 || to === -1 || patched.indexOf(start, from + 1) !== -1) {
-    throw new Error(`${label}: getInstallReferrerAsync is not as expected.`);
-  }
-  patched =
-    patched.slice(0, from) +
-    "  suspend fun getInstallReferrerAsync(): String =\n" +
-    "    throw ApplicationInstallReferrerUnavailableException()\n" +
-    patched.slice(to + end.length);
-  if (
-    /com\.android\.installreferrer|InstallReferrerClient|InstallReferrerStateListener/.test(patched)
-  ) {
-    throw new Error(`${label}: the install referrer is still used.`);
-  }
-  return patched;
 }
 
 /**
@@ -142,11 +108,12 @@ function patchUpdatesManifest(text) {
   );
 }
 
-/** package.json with every Expo module built from its sources on Android, not expo-notifications only. */
+/** package.json with every Expo module built from its sources on Android, not only those of the stubs. */
 function patchPackageJson(text) {
   const pkg = JSON.parse(text);
   const android = pkg.expo?.autolinking?.android;
-  if (JSON.stringify(android?.buildFromSource) !== JSON.stringify(["expo-notifications"])) {
+  const ofStubs = ["expo-notifications", "expo-application"];
+  if (JSON.stringify(android?.buildFromSource) !== JSON.stringify(ofStubs)) {
     throw new Error("package.json: expo.autolinking.android.buildFromSource is not as expected.");
   }
   android.buildFromSource = [".*"];
@@ -245,19 +212,6 @@ function main() {
 
   const application = path.join(MODULES, "expo-application", "android");
   edit(path.join(application, "build.gradle"), patchApplicationGradle);
-  edit(
-    path.join(
-      application,
-      "src",
-      "main",
-      "java",
-      "expo",
-      "modules",
-      "application",
-      "ApplicationModule.kt"
-    ),
-    patchApplicationModule
-  );
 
   edit(
     path.join(MODULES, "expo-updates", "utils", "build", "createManifestForBuildAsync.js"),
@@ -290,7 +244,6 @@ module.exports = {
   BREEZ_SDK_SOURCE,
   googleLibrariesLeft,
   patchApplicationGradle,
-  patchApplicationModule,
   patchBreezGradle,
   patchNotificationsGradle,
   patchPackageJson,

@@ -132,7 +132,8 @@
           "expo-camera"
         ],
         "buildFromSource": [
-          "expo-notifications"
+          "expo-notifications",
+          "expo-application"
         ]
       }
     }
