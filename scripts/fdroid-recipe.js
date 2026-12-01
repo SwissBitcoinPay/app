@@ -11,7 +11,9 @@
 // <output directory>/metadata/ and srclibs/, as fdroiddata lays them out, and the recipe's
 // versionCodes as `version-codes` (JSON) to $GITHUB_OUTPUT (stdout without it). Fails when a
 // required value is missing, when one holds a character that could change the recipe's commands,
-// or when a placeholder is left. Needs Node.js only: no package.
+// when a placeholder is left, or when the F-Droid signing certificate is not among the Android
+// app's certificates the passkeys' association file lists (PASSKEY_ANDROID_CERT_SHA256,
+// scripts/passkey-association.js): its APKs could use no passkey. Needs Node.js only: no package.
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -50,6 +52,28 @@ function render(text, values) {
   return rendered;
 }
 
+/**
+ * Throws unless the F-Droid signing certificate (`FDROID_SIGNING_CERT_SHA256`, lowercase hex) is one
+ * of `PASSKEY_ANDROID_CERT_SHA256` (AA:BB:… fingerprints, comma-separated), the certificates whose
+ * apps the RP ID's host lets use its passkeys (assetlinks.json): Android refuses the passkeys of an
+ * app signed otherwise.
+ */
+function checkPasskeyCertificate(values) {
+  const certificate = (values.FDROID_SIGNING_CERT_SHA256 ?? "").trim();
+  if (!/^[0-9a-f]{64}$/.test(certificate)) {
+    throw new Error("FDROID_SIGNING_CERT_SHA256 is not a SHA-256 certificate fingerprint.");
+  }
+  const fingerprint = certificate.toUpperCase().match(/../g).join(":");
+  const listed = (values.PASSKEY_ANDROID_CERT_SHA256 ?? "")
+    .split(",")
+    .map((entry) => entry.trim().toUpperCase());
+  if (!listed.includes(fingerprint)) {
+    throw new Error(
+      "The F-Droid signing certificate is not in PASSKEY_ANDROID_CERT_SHA256: its APKs could use no passkey."
+    );
+  }
+}
+
 /** The versionCodes of a recipe's builds, in its order. */
 function versionCodes(recipe) {
   return [...recipe.matchAll(/^ {4}versionCode: (\d+)$/gm)].map((match) => match[1]);
@@ -72,6 +96,7 @@ if (require.main === module) {
   try {
     const output = process.argv[2];
     if (!output) throw new Error("Usage: node scripts/fdroid-recipe.js <output directory>");
+    checkPasskeyCertificate(process.env);
     const codes = writeRecipe(path.resolve(output), process.env);
     if (codes.length === 0) throw new Error("The recipe has no build.");
     const line = `version-codes=${JSON.stringify(codes)}\n`;
@@ -84,4 +109,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { RECIPE_VARIABLES, render, versionCodes, writeRecipe };
+module.exports = { RECIPE_VARIABLES, checkPasskeyCertificate, render, versionCodes, writeRecipe };

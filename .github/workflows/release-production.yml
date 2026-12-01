@@ -239,8 +239,10 @@ jobs:
       EXPO_PUBLIC_BREEZ_API_KEY: ${{ needs.config.outputs.EXPO_PUBLIC_BREEZ_API_KEY }}
       EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL: ${{ needs.config.outputs.EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL }}
       PASSKEY_RP_ID: ${{ needs.config.outputs.PASSKEY_RP_ID }}
-      # The SHA-256 of the F-Droid signing certificate, a repository variable: public.
+      # The SHA-256 of the F-Droid signing certificate, a repository variable: public. It must be
+      # among the certificates the passkeys' association file lists (scripts/fdroid-recipe.js).
       FDROID_SIGNING_CERT_SHA256: ${{ vars.FDROID_SIGNING_CERT_SHA256 }}
+      PASSKEY_ANDROID_CERT_SHA256: ${{ needs.config.outputs.PASSKEY_ANDROID_CERT_SHA256 }}
     outputs:
       version-codes: ${{ steps.recipe.outputs.version-codes }}
     steps:
@@ -386,7 +388,9 @@ jobs:
             /source/scripts/fdroid-verify-apk.sh /signed /unsigned "$FDROID_SIGNING_CERT_SHA256"
 
   # The signed APKs, on the tag's GitHub release (created if missing), where F-Droid downloads them
-  # (the recipe's Binaries). An APK already there is never replaced: F-Droid may have read it.
+  # (the recipe's Binaries). An APK already there is never replaced, F-Droid may have read it: one
+  # with the same bytes is left as it is, so that a run again completes an interrupted upload, and
+  # one with other bytes fails the job.
   fdroid-publish:
     name: Publish the F-Droid APKs
     needs: fdroid-verify
@@ -408,4 +412,18 @@ jobs:
             gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
               --notes "The F-Droid APKs of $GITHUB_REF_NAME, one per ABI, signed with the F-Droid key."
           fi
-          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/signed/*.apk
+          attached="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')"
+          mkdir -p "$RUNNER_TEMP/attached"
+          for apk in "$RUNNER_TEMP"/signed/*.apk; do
+            name="$(basename "$apk")"
+            if grep -qxF "$name" <<< "$attached"; then
+              gh release download "$GITHUB_REF_NAME" --pattern "$name" --dir "$RUNNER_TEMP/attached"
+              if ! cmp -s "$apk" "$RUNNER_TEMP/attached/$name"; then
+                echo "::error::$name is on the release already, with other bytes."
+                exit 1
+              fi
+              echo "$name is on the release already."
+            else
+              gh release upload "$GITHUB_REF_NAME" "$apk"
+            fi
+          done

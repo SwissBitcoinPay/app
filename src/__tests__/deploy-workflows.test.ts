@@ -448,6 +448,10 @@ describe("the F-Droid release (GitHub)", () => {
     expect(releaseJob["fdroid-recipe"]).toContain(
       'run: node scripts/fdroid-recipe.js "$RUNNER_TEMP/fdroid"'
     );
+    // It refuses an F-Droid certificate the passkeys' association file does not list.
+    expect(releaseJob["fdroid-recipe"]).toContain(
+      "PASSKEY_ANDROID_CERT_SHA256: ${{ needs.config.outputs.PASSKEY_ANDROID_CERT_SHA256 }}"
+    );
     expect(releaseJob["fdroid-build"]).toContain(
       "version-code: ${{ fromJSON(needs.fdroid-recipe.outputs.version-codes) }}"
     );
@@ -494,7 +498,12 @@ describe("the F-Droid release (GitHub)", () => {
     expect(release).toMatch(/\npermissions:\n {2}contents: read\n/);
     expect(publish).not.toMatch(/secrets\.|actions\/checkout|scripts\/|--clobber/);
     expect(publish).toContain('gh release create "$GITHUB_REF_NAME" --verify-tag');
-    expect(publish).toContain('gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/signed/*.apk');
+    // An APK already there: the same bytes are left, other bytes fail the job; the others upload.
+    expect(publish).toContain(
+      'gh release download "$GITHUB_REF_NAME" --pattern "$name" --dir "$RUNNER_TEMP/attached"'
+    );
+    expect(publish).toContain('if ! cmp -s "$apk" "$RUNNER_TEMP/attached/$name"; then');
+    expect(publish).toContain('gh release upload "$GITHUB_REF_NAME" "$apk"');
   });
 
   it("names the APKs as the recipe's Binaries reads them", () => {

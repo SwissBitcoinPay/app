@@ -17,6 +17,7 @@ const { tmpdir } = jest.requireActual<{ tmpdir(): string }>("os");
 const recipeScript = jest.requireActual<{
   RECIPE_VARIABLES: { name: string; required: boolean }[];
   render(text: string, values: Record<string, string | undefined>): string;
+  checkPasskeyCertificate(values: Record<string, string | undefined>): void;
   versionCodes(recipe: string): string[];
   writeRecipe(output: string, values: Record<string, string | undefined>): string[];
 }>("../../scripts/fdroid-recipe.js");
@@ -180,6 +181,35 @@ describe("the F-Droid recipe's values", () => {
     expect(() =>
       recipeScript.render(recipe, { ...VALUES, FDROID_SIGNING_CERT_SHA256: "" })
     ).toThrow(/FDROID_SIGNING_CERT_SHA256 is not set/);
+  });
+
+  // Android refuses the passkeys of an app whose certificate the RP ID's host does not list
+  // (assetlinks.json, scripts/passkey-association.js): F-Droid's APKs could open no wallet.
+  it("refuses a signing certificate the passkeys' association file does not list", () => {
+    const certificate = VALUES.FDROID_SIGNING_CERT_SHA256;
+    const listed = certificate.toUpperCase().match(/../g)?.join(":") ?? "";
+    const play = "AB:".repeat(31) + "AB";
+    expect(() =>
+      recipeScript.checkPasskeyCertificate({
+        FDROID_SIGNING_CERT_SHA256: certificate,
+        PASSKEY_ANDROID_CERT_SHA256: `${play}, ${listed.toLowerCase()}`
+      })
+    ).not.toThrow();
+    expect(() =>
+      recipeScript.checkPasskeyCertificate({
+        FDROID_SIGNING_CERT_SHA256: certificate,
+        PASSKEY_ANDROID_CERT_SHA256: play
+      })
+    ).toThrow(/not in PASSKEY_ANDROID_CERT_SHA256/);
+    expect(() =>
+      recipeScript.checkPasskeyCertificate({ FDROID_SIGNING_CERT_SHA256: certificate })
+    ).toThrow(/not in PASSKEY_ANDROID_CERT_SHA256/);
+    expect(() =>
+      recipeScript.checkPasskeyCertificate({
+        FDROID_SIGNING_CERT_SHA256: "",
+        PASSKEY_ANDROID_CERT_SHA256: listed
+      })
+    ).toThrow(/not a SHA-256/);
   });
 
   it("refuses a placeholder it does not know", () => {

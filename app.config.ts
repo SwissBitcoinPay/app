@@ -301,12 +301,20 @@ export function parsePasskeyRpId(value: string | undefined): string | undefined 
  * Unset, the app starts but refuses passkeys (`notConfigured`), like a build without a Breez API
  * key: local development, CI. Never on EAS Build, where a build without it would be useless.
  */
-function getPasskeyRpId(): string | undefined {
+function getPasskeyRpId(distribution: Distribution): string | undefined {
   const rpId = parsePasskeyRpId(process.env.PASSKEY_RP_ID);
   // EAS_BUILD=true on EAS Build workers, local builds included (Expo docs, "Built-in environment
   // variables"). Any value counts: this is a safety check.
   if (!rpId && process.env.EAS_BUILD) {
     throw new Error("PASSKEY_RP_ID is not set: add it to the EAS environment of this build.");
+  }
+  // The F-Droid build is made from its recipe, never on EAS: without its RP ID, the app it makes
+  // could use no passkey, and without the Breez API key, no wallet (src/lib/breez/config.ts).
+  if (distribution === "fdroid") {
+    if (!rpId) throw new Error("PASSKEY_RP_ID is not set: the F-Droid recipe sets it.");
+    if (!process.env.EXPO_PUBLIC_BREEZ_API_KEY?.trim()) {
+      throw new Error("EXPO_PUBLIC_BREEZ_API_KEY is not set: the F-Droid recipe sets it.");
+    }
   }
   return rpId;
 }
@@ -376,7 +384,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const fdroidAbi = getFdroidAbi(distribution);
   const v = VARIANTS[variant];
   const buildNumber = getBuildNumber(version);
-  const passkeyRpId = getPasskeyRpId();
+  const passkeyRpId = getPasskeyRpId(distribution);
   // Every variant's web app is served on the host of its passkeys' RP ID (staging: the project's
   // EAS Hosting domain, set on expo.dev, never written in the repository; production: its custom
   // domain): no other origin to declare for its passkeys. Its links open in the app itself, every

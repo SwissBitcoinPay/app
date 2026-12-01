@@ -77,6 +77,13 @@ function resolve(
   );
 }
 
+/** What the F-Droid recipe sets for every build (fdroid/), but its ABI. */
+const FDROID = {
+  APP_DISTRIBUTION: "fdroid",
+  PASSKEY_RP_ID: "pay.example.com",
+  EXPO_PUBLIC_BREEZ_API_KEY: "breez-key"
+};
+
 /**
  * Options of the expo-splash-screen plugin, for one variant. Typed with the plugin's own props, so
  * that a misspelt option in a `toBeUndefined()` check fails to compile instead of passing.
@@ -558,14 +565,14 @@ describe("app.config", () => {
   // Android 14 (API 34) only: the F-Droid build, which holds no Google code, is offered from there.
   it("offers the F-Droid build from the Android version whose system serves passkeys", () => {
     for (const variant of ["staging", "production"]) {
-      const config = resolve(variant, {}, { APP_DISTRIBUTION: "fdroid", FDROID_ABI: "arm64-v8a" });
+      const config = resolve(variant, {}, { ...FDROID, FDROID_ABI: "arm64-v8a" });
 
       expect(config.plugins).toContainEqual([
         "expo-build-properties",
         expect.objectContaining({ android: expect.objectContaining({ minSdkVersion: 34 }) })
       ]);
       // Nothing else changes but the versionCode: the stores' build and F-Droid's are the same app.
-      const stores = resolve(variant);
+      const stores = resolve(variant, {}, { PASSKEY_RP_ID: FDROID.PASSKEY_RP_ID });
       const withoutBuild = (c: ExpoConfig) => ({
         ...c,
         plugins: undefined,
@@ -579,7 +586,7 @@ describe("app.config", () => {
   // v2's, and the 64-bit one above the 32-bit one, which F-Droid installs on a device of both.
   it("builds one F-Droid APK per ABI, each with its own versionCode", () => {
     const codes = Object.entries(FDROID_ABIS).map(([abi, digit]) => {
-      const config = resolve("production", {}, { APP_DISTRIBUTION: "fdroid", FDROID_ABI: abi });
+      const config = resolve("production", {}, { ...FDROID, FDROID_ABI: abi });
       expect(config.plugins).toContainEqual([
         "expo-build-properties",
         expect.objectContaining({ android: expect.objectContaining({ buildArchs: [abi] }) })
@@ -601,16 +608,27 @@ describe("app.config", () => {
     expect(JSON.stringify(stores.plugins)).not.toContain("buildArchs");
   });
 
+  // Made from its recipe, never on EAS: an F-Droid app without them could use no passkey, or no
+  // wallet.
+  it("refuses an F-Droid build without its passkeys' RP ID or its Breez API key", () => {
+    const build = { ...FDROID, FDROID_ABI: "arm64-v8a" };
+    expect(() => resolve("production", {}, { ...build, PASSKEY_RP_ID: undefined })).toThrow(
+      /PASSKEY_RP_ID is not set/
+    );
+    expect(() => resolve("production", {}, { ...build, EXPO_PUBLIC_BREEZ_API_KEY: " " })).toThrow(
+      /EXPO_PUBLIC_BREEZ_API_KEY is not set/
+    );
+    expect(() => resolve("production", {}, build)).not.toThrow();
+  });
+
   it("refuses an F-Droid build without a known ABI, and an ABI for the stores", () => {
-    expect(() => resolve("production", {}, { APP_DISTRIBUTION: "fdroid" })).toThrow(
+    expect(() => resolve("production", {}, FDROID)).toThrow(/Invalid FDROID_ABI/);
+    expect(() => resolve("production", {}, { ...FDROID, FDROID_ABI: "mips" })).toThrow(
       /Invalid FDROID_ABI/
     );
-    expect(() =>
-      resolve("production", {}, { APP_DISTRIBUTION: "fdroid", FDROID_ABI: "mips" })
-    ).toThrow(/Invalid FDROID_ABI/);
-    expect(() =>
-      resolve("production", {}, { APP_DISTRIBUTION: "fdroid", FDROID_ABI: "toString" })
-    ).toThrow(/Invalid FDROID_ABI/);
+    expect(() => resolve("production", {}, { ...FDROID, FDROID_ABI: "toString" })).toThrow(
+      /Invalid FDROID_ABI/
+    );
     expect(() => resolve("production", {}, { FDROID_ABI: "arm64-v8a" })).toThrow(
       /APP_DISTRIBUTION=fdroid only/
     );
@@ -621,8 +639,7 @@ describe("app.config", () => {
   // (plugins/fdroid, fdroid-plugin.test.ts).
   it("keeps the F-Droid build's own Breez library, and changes its native project", () => {
     for (const variant of ["staging", "production"]) {
-      const fdroid =
-        resolve(variant, {}, { APP_DISTRIBUTION: "fdroid", FDROID_ABI: "x86_64" }).plugins ?? [];
+      const fdroid = resolve(variant, {}, { ...FDROID, FDROID_ABI: "x86_64" }).plugins ?? [];
       expect(fdroid).toContainEqual([
         "@breeztech/breez-sdk-spark-react-native",
         { skipBinaryDownload: true }
