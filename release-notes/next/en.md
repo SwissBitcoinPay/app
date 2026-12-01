@@ -1,3 +1,7 @@
+### New
+
+- On Android, create your account and log in with a **security key** (YubiKey or any FIDO2 key), plugged in over USB or held against the phone. Without Google services, plug it in before tapping **Create my account** or **Log in**.
+
 ### 💱 Bitcoin and currencies
 
 - The **Serbian dinar (RSD)** can be chosen as **Reference currency**: its amounts follow the bitcoin price in euros, converted at a fixed rate reviewed every year (currently 117.6319 dinars to the euro).

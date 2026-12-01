@@ -107,6 +107,46 @@ const fr = {
       failed: "Une erreur est survenue. Réessayez."
     }
   },
+  // A passkey on a security key, asked by the app itself (src/features/security-key/).
+  securityKey: {
+    title: "Clé de sécurité",
+    cancel: "Annuler",
+    close: "Fermer",
+    connect: {
+      plugged:
+        "Autorisez sattle.me à utiliser votre clé si le téléphone le demande, puis touchez-la.",
+      fallback: "Branchez votre clé de sécurité, ou tenez-la contre le dos du téléphone."
+    },
+    notice: {
+      keyMoved: "La clé s'est éloignée trop tôt : gardez-la en place jusqu'à la fin.",
+      uvInvalid: "Empreinte non reconnue : réessayez."
+    },
+    touch:
+      "Touchez votre clé, ou posez votre doigt sur son capteur. Gardez-la en place jusqu'à la fin.",
+    pin: {
+      body: "Entrez le PIN de votre clé, puis touchez-la à nouveau.",
+      label: "PIN de la clé",
+      wrong: "PIN incorrect.",
+      wrongRetries_one: "PIN incorrect : encore {{count}} essai avant le blocage de la clé.",
+      wrongRetries_other: "PIN incorrect : encore {{count}} essais avant le blocage de la clé.",
+      submit: "Valider"
+    },
+    choose: "Plusieurs comptes sattle.me sont sur cette clé. Lequel ouvrir ?",
+    account: "Compte {{number}}",
+    failed: {
+      pinBlocked: "Le PIN de votre clé est bloqué : réinitialisez-la avec l'app de son fabricant.",
+      noUserVerification:
+        "Votre clé n'a ni PIN ni empreinte : définissez un PIN avec l'app de son fabricant, puis réessayez.",
+      keyFull:
+        "Votre clé n'a plus de place pour une passkey : supprimez-en une avec l'app de son fabricant.",
+      noCredential: "Aucun compte sattle.me sur cette clé.",
+      excluded: "Cette clé a déjà une passkey de ce compte.",
+      timedOut: "Délai dépassé. Réessayez, et touchez la clé quand elle clignote.",
+      prfUnsupported:
+        "Cette clé ne peut pas ouvrir de portefeuille : il lui faut l'extension FIDO2 hmac-secret.",
+      failed: "La clé n'a pas répondu comme prévu. Réessayez."
+    }
+  },
   // "No account found" (src/app/no-account.tsx): a login whose passkey's account is on none of the
   // device's relays.
   noAccount: {

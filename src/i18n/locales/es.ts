@@ -93,6 +93,46 @@ const es: Translations = {
       failed: "Se ha producido un error. Inténtalo de nuevo."
     }
   },
+  // A passkey on a security key, asked by the app itself (src/features/security-key/).
+  securityKey: {
+    title: "Llave de seguridad",
+    cancel: "Cancelar",
+    close: "Cerrar",
+    connect: {
+      plugged: "Permite que sattle.me use tu llave si el teléfono lo pide, y luego tócala.",
+      fallback: "Conecta tu llave de seguridad, o sostenla contra la parte trasera del teléfono."
+    },
+    notice: {
+      keyMoved: "La llave se alejó demasiado pronto: mantenla en su sitio hasta el final.",
+      uvInvalid: "Huella no reconocida: inténtalo de nuevo."
+    },
+    touch: "Toca tu llave, o pon el dedo en su sensor. Mantenla en su sitio hasta el final.",
+    pin: {
+      body: "Introduce el PIN de tu llave, y luego tócala de nuevo.",
+      label: "PIN de la llave",
+      wrong: "PIN incorrecto.",
+      wrongRetries_one: "PIN incorrecto: queda {{count}} intento antes de que la llave se bloquee.",
+      wrongRetries_other:
+        "PIN incorrecto: quedan {{count}} intentos antes de que la llave se bloquee.",
+      submit: "Confirmar"
+    },
+    choose: "En esta llave hay varias cuentas de sattle.me. ¿Cuál abrir?",
+    account: "Cuenta {{number}}",
+    failed: {
+      pinBlocked:
+        "El PIN de tu llave está bloqueado: restablece la llave con la app de su fabricante.",
+      noUserVerification:
+        "Tu llave no tiene PIN ni huella: define un PIN con la app de su fabricante, y vuelve a intentarlo.",
+      keyFull:
+        "Tu llave ya no tiene espacio para una passkey: elimina una con la app de su fabricante.",
+      noCredential: "Ninguna cuenta de sattle.me en esta llave.",
+      excluded: "Esta llave ya tiene una passkey de esta cuenta.",
+      timedOut: "Se acabó el tiempo. Inténtalo de nuevo, y toca la llave cuando parpadee.",
+      prfUnsupported:
+        "Esta llave no puede abrir un monedero: necesita la extensión FIDO2 hmac-secret.",
+      failed: "La llave no respondió como se esperaba. Inténtalo de nuevo."
+    }
+  },
   noAccount: {
     title: "No se encontró ninguna cuenta",
     unreachableTitle: "Relés inaccesibles",

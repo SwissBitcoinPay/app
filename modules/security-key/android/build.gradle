@@ -1,0 +1,24 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'me.sattle.securitykey'
+version = '1.0.0'
+
+android {
+  namespace "me.sattle.securitykey"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // Yubico's FIDO2 client (Apache 2.0): CTAP2 and its hmac-secret over USB and NFC, for any FIDO2
+  // security key (SecurityKeyDiscovery.kt widens its USB filter). Pinned exactly: it computes the
+  // PRF salts, from which the wallet's seed derives. Its manifest declares NFC and USB host as
+  // optional features.
+  implementation "com.yubico.yubikit:android:3.3.0"
+  implementation "com.yubico.yubikit:fido:3.3.0"
+}

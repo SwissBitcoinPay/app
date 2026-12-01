@@ -95,6 +95,50 @@ const de: Translations = {
       failed: "Ein Fehler ist aufgetreten. Versuchen Sie es erneut."
     }
   },
+  // A passkey on a security key, asked by the app itself (src/features/security-key/).
+  securityKey: {
+    title: "Sicherheitsschlüssel",
+    cancel: "Abbrechen",
+    close: "Schließen",
+    connect: {
+      plugged:
+        "Erlauben Sie sattle.me, Ihren Schlüssel zu verwenden, falls das Telefon fragt, und berühren Sie ihn dann.",
+      fallback:
+        "Stecken Sie Ihren Sicherheitsschlüssel ein, oder halten Sie ihn an die Rückseite des Telefons."
+    },
+    notice: {
+      keyMoved: "Der Schlüssel wurde zu früh entfernt: Halten Sie ihn bis zum Ende in Position.",
+      uvInvalid: "Fingerabdruck nicht erkannt: Versuchen Sie es erneut."
+    },
+    touch:
+      "Berühren Sie Ihren Schlüssel, oder legen Sie Ihren Finger auf seinen Sensor. Halten Sie ihn bis zum Ende in Position.",
+    pin: {
+      body: "Geben Sie die PIN Ihres Schlüssels ein und berühren Sie ihn dann erneut.",
+      label: "PIN des Schlüssels",
+      wrong: "Falsche PIN.",
+      wrongRetries_one: "Falsche PIN: noch {{count}} Versuch, bevor der Schlüssel gesperrt wird.",
+      wrongRetries_other:
+        "Falsche PIN: noch {{count}} Versuche, bevor der Schlüssel gesperrt wird.",
+      submit: "Bestätigen"
+    },
+    choose: "Auf diesem Schlüssel sind mehrere sattle.me-Konten. Welches soll geöffnet werden?",
+    account: "Konto {{number}}",
+    failed: {
+      pinBlocked:
+        "Die PIN Ihres Schlüssels ist gesperrt: Setzen Sie den Schlüssel mit der App seines Herstellers zurück.",
+      noUserVerification:
+        "Ihr Schlüssel hat weder PIN noch Fingerabdruck: Legen Sie mit der App seines Herstellers eine PIN fest und versuchen Sie es erneut.",
+      keyFull:
+        "Ihr Schlüssel hat keinen Platz mehr für einen Passkey: Löschen Sie einen mit der App seines Herstellers.",
+      noCredential: "Kein sattle.me-Konto auf diesem Schlüssel.",
+      excluded: "Dieser Schlüssel hat bereits einen Passkey dieses Kontos.",
+      timedOut:
+        "Zeit abgelaufen. Versuchen Sie es erneut und berühren Sie den Schlüssel, wenn er blinkt.",
+      prfUnsupported:
+        "Dieser Schlüssel kann kein Wallet öffnen: Er benötigt die FIDO2-Erweiterung hmac-secret.",
+      failed: "Der Schlüssel hat nicht wie erwartet geantwortet. Versuchen Sie es erneut."
+    }
+  },
   noAccount: {
     title: "Kein Konto gefunden",
     unreachableTitle: "Relais nicht erreichbar",

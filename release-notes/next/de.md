@@ -1,3 +1,7 @@
+### Neu
+
+- Auf Android erstellen Sie Ihr Konto und melden sich mit einem **Sicherheitsschlüssel** an (YubiKey oder jeder FIDO2-Schlüssel), per USB eingesteckt oder ans Telefon gehalten. Ohne Google-Dienste stecken Sie ihn ein, bevor Sie **Mein Konto erstellen** oder **Anmelden** berühren.
+
 ### 💱 Bitcoin und Währungen
 
 - Der **serbische Dinar (RSD)** kann als **Referenzwährung** gewählt werden: Seine Beträge folgen dem Bitcoin-Kurs in Euro, umgerechnet zu einem jährlich überprüften festen Kurs (derzeit 117,6319 Dinar je Euro).

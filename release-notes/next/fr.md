@@ -1,3 +1,7 @@
+### Nouveau
+
+- Sur Android, créez votre compte et connectez-vous avec une **clé de sécurité** (YubiKey ou toute clé FIDO2), branchée en USB ou tenue contre le téléphone. Sans les services Google, branchez-la avant de toucher **Créer mon compte** ou **Connexion**.
+
 ### 💱 Bitcoin et devises
 
 - Le **dinar serbe (RSD)** peut être choisi comme **Devise de référence** : ses montants suivent le cours du bitcoin en euros, converti à un cours fixe revu chaque année (actuellement 117,6319 dinars pour 1 euro).

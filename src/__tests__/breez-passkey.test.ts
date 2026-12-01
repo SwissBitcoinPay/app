@@ -33,6 +33,31 @@ function bytes(buffer: ArrayBuffer | null | undefined): number[] {
 
 const SALTS = ["4e594f415354525453414f594e", "Default"];
 
+/** Runs `run` as on Android (Platform of the module graph passkey.ts uses). */
+async function onAndroid(run: () => Promise<void>): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- same module graph
+  const { Platform } = require("react-native") as typeof import("react-native");
+  const android = jest.replaceProperty(Platform, "OS", "android");
+  try {
+    await run();
+  } finally {
+    android.restore();
+  }
+}
+
+/** A creation whose platform did not evaluate PRF, of the passkey [7, 7]. */
+function createdWithoutPrf(platform: ReturnType<typeof loadPasskey>["platform"]): void {
+  platform.createPasskey.mockImplementationOnce(async () => ({
+    credential: {
+      credentialId: new Uint8Array([7, 7]),
+      userId: null,
+      aaguid: null,
+      backupEligible: false
+    },
+    seeds: null
+  }));
+}
+
 describe("passkeyUserName", () => {
   it("names each passkey after the local date and time of its creation, to the second", () => {
     expect(passkeyUserName(new Date(2026, 8, 30, 14, 32, 59))).toBe(
@@ -105,6 +130,57 @@ describe("createPasskeyWallet", () => {
     // Pinned to the new passkey.
     expect(request.allowCredentials?.map((id) => Array.from(id))).toEqual([[7, 7]]);
     expect(wallet.seed).toEqual(expected.seed);
+  });
+
+  // A security key is never among the passkeys of this device, where the platform first asks.
+  it("offers the new passkey on a security key once this device does not list it (Android)", async () => {
+    const { createPasskeyWallet, signInWithPasskey, platform, provider } = loadPasskey();
+    const expected = await signInWithPasskey();
+    platform.deriveSeeds.mockClear();
+    createdWithoutPrf(platform);
+    platform.deriveSeeds.mockRejectedValueOnce(
+      new provider.PasskeyPrfException("noCredential", "No credential")
+    );
+
+    await onAndroid(async () => {
+      const wallet = await createPasskeyWallet();
+
+      expect(platform.deriveSeeds).toHaveBeenCalledTimes(2);
+      const [[first], [second]] = platform.deriveSeeds.mock.calls;
+      // First among this device's passkeys, which the native module asks again while indexing.
+      expect(first.preferImmediatelyAvailableCredentials).toBeNull();
+      expect(second.preferImmediatelyAvailableCredentials).toBe(false);
+      expect(second.allowCredentials?.map((id) => Array.from(id))).toEqual([[7, 7]]);
+      expect(wallet.seed).toEqual(expected.seed);
+    });
+  });
+
+  it("asks once for the new passkey on iOS, which offers no security key", async () => {
+    const { createPasskeyWallet, platform, provider } = loadPasskey();
+    createdWithoutPrf(platform);
+    platform.deriveSeeds.mockRejectedValueOnce(
+      new provider.PasskeyPrfException("noCredential", "No credential")
+    );
+
+    const error = await createPasskeyWallet().catch((e: unknown) => e);
+
+    expect(platform.deriveSeeds).toHaveBeenCalledTimes(1);
+    expect(error).toMatchObject({ name: "PasskeyError", code: "createdNotDerived" });
+  });
+
+  it("does not ask again on Android when the new passkey failed otherwise", async () => {
+    const { createPasskeyWallet, platform, provider } = loadPasskey();
+    createdWithoutPrf(platform);
+    platform.deriveSeeds.mockRejectedValueOnce(
+      new provider.PasskeyPrfException("userCancelled", "Cancelled")
+    );
+
+    await onAndroid(async () => {
+      const error = await createPasskeyWallet().catch((e: unknown) => e);
+
+      expect(platform.deriveSeeds).toHaveBeenCalledTimes(1);
+      expect(error).toMatchObject({ name: "PasskeyError", code: "createdNotDerived" });
+    });
   });
 
   it("does not create a passkey where passkeys are not supported", async () => {
@@ -220,6 +296,19 @@ describe("signInWithPasskey", () => {
     expect(bytes(wallet.credentialId)).toEqual([1, 2, 3, 4]);
   });
 
+  it("offers security keys and other devices' passkeys on Android", async () => {
+    const { signInWithPasskey, platform } = loadPasskey();
+
+    await onAndroid(async () => {
+      await signInWithPasskey();
+      await signInWithPasskey(new Uint8Array([7, 7]).buffer);
+    });
+
+    expect(
+      platform.deriveSeeds.mock.calls.map(([r]) => r.preferImmediatelyAvailableCredentials)
+    ).toEqual([false, false]);
+  });
+
   // On Android the system's prompt puts the app in the background: the app's lock must not take
   // it for its holder leaving (src/lib/system-ui.ts), at a sign-in as at a creation.
   it("shows its prompt as a trip of the system's for the app's lock", async () => {
@@ -309,7 +398,8 @@ describe("PasskeyPrfProvider.createPasskey", () => {
     const prf = new PasskeyPrfProvider(
       sdk() as never,
       provider as never,
-      new provider.PasskeyProvider({}) as never
+      new provider.PasskeyProvider({}) as never,
+      { rpId: "example.com", rpName: "sattle.me", userName: undefined }
     );
     provider.platform.createPasskey.mockImplementationOnce(async () => ({
       credential: {

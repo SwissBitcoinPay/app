@@ -1,3 +1,7 @@
+### Novedades
+
+- En Android, crea tu cuenta e inicia sesión con una **llave de seguridad** (YubiKey o cualquier llave FIDO2), conectada por USB o sostenida contra el teléfono. Sin los servicios de Google, conéctala antes de tocar **Crear mi cuenta** o **Iniciar sesión**.
+
 ### 💱 Bitcoin y divisas
 
 - El **dinar serbio (RSD)** puede elegirse como **Moneda de referencia**: sus importes siguen el precio del bitcoin en euros, convertido a un tipo fijo revisado cada año (actualmente 117,6319 dinares por 1 euro).
