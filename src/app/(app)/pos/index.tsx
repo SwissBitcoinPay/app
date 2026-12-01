@@ -1,7 +1,7 @@
 import { useIsFocused, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, ScrollView, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Keypad, KEYPAD_HEIGHT, KEYPAD_MIN_HEIGHT } from "@/components/ui/Keypad";
 import { outOfReach } from "@/components/ui/reach";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Text } from "@/components/ui/Text";
 import { DESTINATION_ICONS } from "@/features/navigation/destinations";
 import { ArticlesPad } from "@/features/terminal/ArticlesPad";
 import {

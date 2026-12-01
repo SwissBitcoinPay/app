@@ -3,11 +3,11 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   View,
   type GestureResponderEvent,
   type KeyDownEvent,
   type LayoutChangeEvent,
+  type TextStyle,
   type ViewStyle
 } from "react-native";
 import Animated, {
@@ -21,6 +21,8 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
+import { useLineBox } from "@/components/ui/text-line-box";
 import type { PayoutCurrency } from "@/config/payout-currencies";
 import { formatPercentParts } from "@/lib/locale/format";
 import {
@@ -421,7 +423,7 @@ export function SplitBar({
               <Icon name="bitcoin" size={13} color={palette.orange} />
             </Animated.View>
           </View>
-          <Animated.Text style={[styles.labelText, bitcoinTextStyle]}>{bitcoinLabel}</Animated.Text>
+          <AnimatedText style={[styles.labelText, bitcoinTextStyle]}>{bitcoinLabel}</AnimatedText>
         </View>
         <Share points={p} languageTag={languageTag} color={bitcoinColor} />
       </Animated.View>
@@ -475,20 +477,44 @@ function Share({
   color: SharedValue<string>;
 }) {
   const styles = useStyles();
-  const colorStyle = useAnimatedStyle(() => ({ color: color.get() }));
   return (
     <View style={styles.share}>
       {formatPercentParts(points, languageTag).map((part, index) => (
-        <Animated.Text
+        <SharePart
           key={index}
-          style={[part.number ? styles.shareNumber : styles.shareSign, colorStyle]}
-        >
-          {part.text}
-        </Animated.Text>
+          text={part.text}
+          style={part.number ? styles.shareNumber : styles.shareSign}
+          color={color}
+        />
       ))}
     </View>
   );
 }
+
+/**
+ * A part of a share, in its animated colour. An animated text, not Text: the line box Text gives a
+ * line shorter than its font's (useLineBox) is set here, on one line (a baseline row).
+ */
+function SharePart({
+  text,
+  style,
+  color
+}: {
+  text: string;
+  style: TextStyle;
+  color: SharedValue<string>;
+}) {
+  const colorStyle = useAnimatedStyle(() => ({ color: color.get() }));
+  const box = useLineBox({ style, singleLine: true }, false);
+  return <AnimatedText style={[style, box, colorStyle]}>{text}</AnimatedText>;
+}
+
+/**
+ * An animated text, which Text cannot be: its style takes useLineBox itself, the line box Text
+ * gives a line shorter than its font's (eslint.config.js).
+ */
+// eslint-disable-next-line no-restricted-syntax
+const AnimatedText = Animated.Text;
 
 const SHARE_SIZE = 44;
 

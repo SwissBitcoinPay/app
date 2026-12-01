@@ -5,6 +5,7 @@ import { AmountBlock } from "@/components/ui/AmountBlock";
 import { motion, type } from "@/theme";
 
 import { getAnimatedStyle } from "../../jest/animated-style";
+import { expectOneLineBox } from "../../jest/line-box";
 
 // Reanimated runs for real here (driven by fake timers); only Reduce Motion is switchable.
 jest.mock("react-native-reanimated", () => ({
@@ -118,6 +119,16 @@ describe("AnimatedAmount (AmountBlock with minor)", () => {
     // Screen readers still get the whole amount.
     expect(screen.getByLabelText("2,45 CHF")).toBeTruthy();
     expect(screen.getByText("2,45")).toBeTruthy();
+  });
+
+  it("draws the figure whole on iOS: its glyphs, its strut and its measures on the font's line", async () => {
+    await render(block("2,45", 245));
+    await measure();
+    const figure = hostTexts().filter((node) => node.props["aria-hidden"]);
+    // The strut, the glyphs placed over it, the hidden texts measured.
+    expect(figure.filter((node) => node.props.jestAnimatedStyle)).toHaveLength(4);
+    expect(figure.some((node) => !node.props.jestAnimatedStyle && !node.props.onLayout)).toBe(true);
+    figure.forEach(expectOneLineBox);
   });
 
   it("slides the digits one place left, the comma staying, the new digit rising after", async () => {

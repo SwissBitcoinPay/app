@@ -2,7 +2,6 @@ import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ScrollView,
-  Text,
   View,
   type LayoutChangeEvent,
   type NativeScrollEvent,
@@ -15,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Arrival } from "@/components/ui/Arrival";
 import { Button } from "@/components/ui/Button";
 import { QuietAction } from "@/components/ui/QuietAction";
+import { Text } from "@/components/ui/Text";
 import { DockActions, DockScrollView } from "@/features/navigation/dock-area";
 import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
 import { gutter, makeStyles, sans, space, TITLE_EM, tracking, type } from "@/theme";

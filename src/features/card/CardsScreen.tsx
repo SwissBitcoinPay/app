@@ -8,7 +8,7 @@ import {
 import type { TFunction } from "i18next";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 
 import { CardPayArt, CardProgramArt, CardRechargeArt } from "@/components/illustrations/cards";
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
@@ -25,6 +25,7 @@ import { LoadingScene, useLoadingScene } from "@/components/ui/LoadingScene";
 import { Spinner } from "@/components/ui/Spinner";
 import { StepGuide } from "@/components/ui/StepGuide";
 import { Switch } from "@/components/ui/Switch";
+import { Text } from "@/components/ui/Text";
 import { OtherAccountError, getAccountWalletId } from "@/features/account/session";
 import { guideStep } from "@/features/empty-states/guide";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";

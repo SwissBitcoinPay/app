@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { Pressable, Text } from "react-native";
+import { Pressable } from "react-native";
 
 import { externalLinkProps } from "@/components/ui/external-link";
 import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
 import { ANDROID_APP_URL, IOS_APP_URL } from "@/config/app-stores";
 import type { BrowserDevice } from "@/lib/browser-device";
 import { control, makeStyles, sans, space, tracked, type, useTheme } from "@/theme";

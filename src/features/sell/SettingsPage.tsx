@@ -1,11 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { ListRow } from "@/components/ui/ListRow";
+import { Text } from "@/components/ui/Text";
 import { usePos } from "@/features/terminal/pos";
 import { SELL_LIMITS_IDENTIFIED_CHF_MINOR } from "@/config/mtpelerin";
 import { chfLeftMinor, isIdentified, sellLimits } from "@/lib/mtpelerin/limits";

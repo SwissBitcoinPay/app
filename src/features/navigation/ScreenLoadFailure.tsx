@@ -1,10 +1,11 @@
 import type { ErrorBoundaryProps } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Platform, Text, View } from "react-native";
+import { Platform, View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
 import { ThemeProvider } from "@/features/appearance/ThemeProvider";
 import { makeStyles, sans, space, TITLE_EM, tracking, useTheme } from "@/theme";
 

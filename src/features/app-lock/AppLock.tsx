@@ -8,13 +8,14 @@ import {
   type ReactNode
 } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState, BackHandler, Keyboard, Platform, StyleSheet, Text, View } from "react-native";
+import { AppState, BackHandler, Keyboard, Platform, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { ModalCoverContext } from "@/components/ui/overlay";
 import { outOfReach } from "@/components/ui/reach";
+import { Text } from "@/components/ui/Text";
 import { AUTO_LOCK_AFTER_MS } from "@/features/navigation/auto-lock";
 import { useTerminalProfile } from "@/features/terminal/profile-cache";
 import { CARD_PAUSE_MS, leavingForSystemUi } from "@/lib/system-ui";

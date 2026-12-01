@@ -1,12 +1,13 @@
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { CheckBox } from "@/components/ui/CheckBox";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { IconButton } from "@/components/ui/IconButton";
+import { Text } from "@/components/ui/Text";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatInteger } from "@/lib/locale/format";

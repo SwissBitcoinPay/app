@@ -1,7 +1,8 @@
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 
+import { Text } from "@/components/ui/Text";
 import { useHover } from "@/components/ui/useHover";
 import { useWhatsNew } from "@/features/release-notes/useWhatsNew";
 import { WhatsNewSheet } from "@/features/release-notes/WhatsNewSheet";

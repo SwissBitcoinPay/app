@@ -7,7 +7,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   useWindowDimensions,
   type LayoutChangeEvent
@@ -24,6 +23,7 @@ import { ListRow } from "@/components/ui/ListRow";
 import { outOfReach } from "@/components/ui/reach";
 import { SHEET_TITLE_FONT, Sheet, useSheetInset } from "@/components/ui/Sheet";
 import { Switch } from "@/components/ui/Switch";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { useHover } from "@/components/ui/useHover";
 import {

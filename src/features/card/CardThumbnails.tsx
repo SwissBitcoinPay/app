@@ -4,7 +4,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   View,
   type GestureResponderHandlers,
   type ViewStyle
@@ -12,6 +11,7 @@ import {
 import Animated, { type AnimatedStyle } from "react-native-reanimated";
 
 import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
 import { makeStyles, radius, sans, useTheme } from "@/theme";
 
 import type { CarouselCard } from "./CardCarousel";

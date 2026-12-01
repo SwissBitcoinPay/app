@@ -7,3 +7,4 @@
 
 - Su un telefono dove Swiss Bitcoin Pay incassava per un'attività, la schermata «Swiss Bitcoin Pay diventa sattle.me» ora propone **Ho già un conto sattle.me**: la tua passkey apre subito il tuo conto.
 - Gli importi in **fiorini ungheresi**, **pesos colombiani** e **rupie indonesiane** non hanno più decimali, e quelli in **dinari serbi** ne hanno due, uguali su iPhone, Android e sul web. Una vendita registrata con altri decimali conta esattamente nei totali e nell'esportazione; il prezzo di un articolo che aveva decimali è arrotondato per eccesso all'unità intera.
+- Su iPhone e iPad, i testi non sono più tagliati in alto: l'importo digitato alla cassa, le quote della schermata «Come vuoi essere pagato?» e i titoli che iniziano con una maiuscola accentata si vedono per intero.

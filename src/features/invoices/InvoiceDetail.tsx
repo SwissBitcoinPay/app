@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
@@ -18,6 +18,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { useLoadingScene } from "@/components/ui/LoadingScene";
 import { Sheet } from "@/components/ui/Sheet";
 import { StatusPill, StatusPillBox, type PillSign } from "@/components/ui/StatusPill";
+import { Text } from "@/components/ui/Text";
 import { useHover } from "@/components/ui/useHover";
 import { acceptanceTexts, useAcceptDialog } from "@/features/activity/AcceptAction";
 import { PILL_SIGNS, paidSign } from "@/features/activity/format";
@@ -452,7 +453,11 @@ function Detail({
       : null;
   const amount = (
     <View style={styles.amountRow}>
-      <Text style={[styles.amount, desktop && styles.amountDesktop]} testID="invoice-detail-amount">
+      <Text
+        singleLine
+        style={[styles.amount, desktop && styles.amountDesktop]}
+        testID="invoice-detail-amount"
+      >
         {money(accepted && row?.fiat ? row.fiat.minor : totalMinor, currency.digits, languageTag)}
       </Text>
       <Text style={[styles.currency, desktop && styles.currencyDesktop]}>{currency.code}</Text>

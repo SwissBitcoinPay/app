@@ -1,11 +1,12 @@
 import { useIsFocused, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
 import { ArticlePhoto } from "@/features/catalog/ArticlesScreen";
 import { BarcodeCamera } from "@/features/catalog/BarcodeScanner";
 import { useScanBeep } from "@/features/catalog/scan-beep";

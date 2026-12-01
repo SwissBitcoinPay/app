@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Platform,
-  Text,
   View,
   type LayoutChangeEvent,
   type StyleProp,
@@ -33,6 +32,7 @@ import {
 import { AnimatedAmount, FIGURE_GAP } from "./AnimatedAmount";
 import { Masked, spokenAmount, useDiscreet } from "./Discreet";
 import { Icon } from "./Icon";
+import { Text } from "./Text";
 
 /** A fixed figure following its space on the web (FixedFigure): as the keypad's amount slides. */
 const FIT = { duration: motion.amountSlide, easing: Easing.out(Easing.cubic) };

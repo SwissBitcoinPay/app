@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { makeStyles, palette, radius, sans, stroke, type, useTheme } from "@/theme";
 
 import { Icon } from "./Icon";
+import { Text } from "./Text";
 
 type OptionCardProps = {
   title: string;

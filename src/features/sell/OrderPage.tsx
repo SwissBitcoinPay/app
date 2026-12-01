@@ -1,12 +1,13 @@
 import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState, Text, View } from "react-native";
+import { AppState, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Lead, ScreenTitle } from "@/components/ui/Heading";
 import { Icon } from "@/components/ui/Icon";
 import { StatusPill } from "@/components/ui/StatusPill";
+import { Text } from "@/components/ui/Text";
 import { MTPELERIN_POLL_MS } from "@/config/mtpelerin";
 import { usePos } from "@/features/terminal/pos";
 import { formatDate } from "@/lib/locale/date";

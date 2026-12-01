@@ -1,6 +1,7 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
 import { makeStyles, radius, sans, tracked, type, useTheme } from "@/theme";
 
 /** The note's line, fixed: the pen keeps to the middle of its first line whatever the platform. */

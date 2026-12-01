@@ -1,6 +1,7 @@
 import { useImperativeHandle, useRef, useState, type Ref } from "react";
-import { Text, View, type TextInputSelectionChangeEvent } from "react-native";
+import { View, type TextInputSelectionChangeEvent } from "react-native";
 
+import { Text } from "@/components/ui/Text";
 import { TextField, type TextFieldHandle } from "@/components/ui/TextField";
 import { makeStyles, mono, radius, sans, type } from "@/theme";
 

@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  StyleSheet,
-  Text,
-  type LayoutChangeEvent,
-  type StyleProp,
-  type TextStyle
-} from "react-native";
+import { StyleSheet, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
 import Animated, {
   clamp,
   Easing,
@@ -19,6 +13,16 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { motion } from "@/theme";
+
+import { Text } from "./Text";
+import { useLineBox } from "./text-line-box";
+
+/**
+ * An animated text, which Text cannot be: its style takes useLineBox itself, the line box Text
+ * gives a line shorter than its font's (eslint.config.js).
+ */
+// eslint-disable-next-line no-restricted-syntax
+const AnimatedText = Animated.Text;
 
 /** Between the figure and the currency code, as in AmountBlock's figure row. */
 export const FIGURE_GAP = 8;
@@ -340,7 +344,7 @@ export function AnimatedAmount({
             {amount}
           </Text>
           <FigureView width={figure.width}>
-            <Text aria-hidden selectable={false} style={[figureStyle, styles.strut]}>
+            <Text aria-hidden selectable={false} singleLine style={[figureStyle, styles.strut]}>
               0
             </Text>
             {figure.glyphs.map((glyph) => (
@@ -370,6 +374,7 @@ export function AnimatedAmount({
           key={char}
           aria-hidden
           selectable={false}
+          singleLine
           style={[figureStyle, styles.hidden]}
           onLayout={(event) =>
             keepSize(event, (width) =>
@@ -453,14 +458,24 @@ function GlyphView({ glyph, boxWidth, overhang, textStyle, rise, onGone }: Glyph
     [rise]
   );
 
+  // An animated text, not Text: the line box Text gives a line shorter than its font's
+  // (useLineBox) is set here, as on the strut the glyphs stand over.
+  const box = useLineBox({ style: textStyle, singleLine: true }, false);
+
   return (
-    <Animated.Text
+    <AnimatedText
       aria-hidden
       selectable={false}
-      style={[textStyle, styles.glyph, { width: boxWidth, marginRight: -overhang }, animatedStyle]}
+      style={[
+        textStyle,
+        box,
+        styles.glyph,
+        { width: boxWidth, marginRight: -overhang },
+        animatedStyle
+      ]}
     >
       {glyph.char}
-    </Animated.Text>
+    </AnimatedText>
   );
 }
 

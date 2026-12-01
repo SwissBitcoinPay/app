@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { openExternal } from "@/components/ui/external-link";
 import { Lead } from "@/components/ui/Heading";
+import { Text } from "@/components/ui/Text";
 import { MTPELERIN_IDENTITY_URL, SELL_LIMITS_IDENTIFIED_CHF_MINOR } from "@/config/mtpelerin";
 import { usePos } from "@/features/terminal/pos";
 import { formatDate } from "@/lib/locale/date";

@@ -6,6 +6,7 @@ import { SplitBar, splitGeometry } from "@/features/onboarding/SplitBar";
 import { motion } from "@/theme";
 
 import { getAnimatedStyle } from "../../jest/animated-style";
+import { expectOneLineBox } from "../../jest/line-box";
 
 const WIDTH = 346;
 
@@ -87,6 +88,17 @@ describe("SplitBar", () => {
   afterEach(() => {
     jest.useRealTimers();
     jest.restoreAllMocks();
+  });
+
+  it("draws each share whole on iOS, its figure and its sign on the baseline they share", async () => {
+    await renderBar(100);
+    await measure();
+    // "100 %" and "0 %" (fr-CH), above the bar or in their blocks.
+    const parts = screen.container.queryAll(
+      (node) => node.type === "Text" && /^(\d+|\s*%)$/.test(node.children.join(""))
+    );
+    expect(parts.map((node) => node.children.join("").trim())).toEqual(["100", "%", "0", "%"]);
+    parts.forEach(expectOneLineBox);
   });
 
   it("follows the finger, and hands the whole % over on release", async () => {

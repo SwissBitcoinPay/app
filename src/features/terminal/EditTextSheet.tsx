@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Text, View, type TextInputProps } from "react-native";
+import { View, type TextInputProps } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Sheet } from "@/components/ui/Sheet";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { logFailure } from "@/lib/log/log";
 import { makeStyles, proseLineHeight, sans, space, type } from "@/theme";

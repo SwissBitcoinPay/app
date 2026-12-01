@@ -1,9 +1,10 @@
-import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 
 import type { KeypadKey } from "@/lib/terminal/amount";
 import { control, makeStyles, radius, sans, space, type, useTheme } from "@/theme";
 
 import { Icon } from "./Icon";
+import { Text } from "./Text";
 import { useHover } from "./useHover";
 
 const ROWS: KeypadKey[][] = [

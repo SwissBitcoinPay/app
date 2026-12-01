@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { WindowInsetsContext } from "@/components/ui/overlay";
+import { Text } from "@/components/ui/Text";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
 import { nowUnix } from "@/lib/clock";
 import { gutter, makeStyles, mono, sans, type, useTheme } from "@/theme";

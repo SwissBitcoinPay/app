@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import Animated, { clamp, useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
 
 import { makeStyles, proseLineHeight, radius, sans, space, tracked, type } from "@/theme";
@@ -8,6 +8,7 @@ import { Button } from "./Button";
 import type { IconName } from "./Icon";
 import { DIALOG_EASING, DIALOG_RISE, OverlayModal, Scrim, useOverlay } from "./overlay";
 import { RichText } from "./RichText";
+import { Text } from "./Text";
 
 type ConfirmDialogProps = {
   visible: boolean;

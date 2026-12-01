@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -41,6 +41,7 @@ import {
   WALLET_CYCLE
 } from "./loading-scene-motion";
 import { Spinner } from "./Spinner";
+import { Text } from "./Text";
 
 /*
  * A screen's loading scene: what the screen waits for, drawn as an action that never ends (coins

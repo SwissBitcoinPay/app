@@ -11,6 +11,8 @@ import {
   bitcoinFeeWaived
 } from "@/features/onboarding/SplitFees";
 
+import { expectOneLineBox } from "../../jest/line-box";
+
 /*
  * The fees card of "Split": sattle.me's fee on everything taken in, converted or not, struck
  * through with 0 % after it until the 31 December 2026 is over in Switzerland, then shown as it is;
@@ -53,6 +55,16 @@ describe('the fees of "Split"', () => {
     expect(screen.getByTestId("conversion-fee")).toHaveTextContent(
       /^Conversion to Swiss francsMt Pelerin's sale fees, only on the share converted\+ 0\.5% to 1\.3%.?Free transfer/
     );
+  });
+
+  it("draws its rates whole on iOS, on the baseline they share, and its pill's colour on a view", async () => {
+    jest.spyOn(Date, "now").mockReturnValue(Date.UTC(2026, 10, 15));
+    await render(<SplitFees payoutCurrency="CHF" hasFiat languageTag="en-CH" />);
+    for (const rate of ["1%", "0%", "+ 0.5% to 1.3%"]) expectOneLineBox(screen.getByText(rate));
+    // A text reaches above and below its box on iOS (Text): its background would show it.
+    const promo = screen.getByText("Free until 31 December 2026");
+    expect(StyleSheet.flatten(promo.props.style).backgroundColor).toBeUndefined();
+    expect(StyleSheet.flatten(promo.parent?.props.style).backgroundColor).toBeDefined();
   });
 
   it("tells, under Mt Pelerin's fees, that a transfer is free from 50 CHF, a smaller sale grouped or wired for its fee", async () => {

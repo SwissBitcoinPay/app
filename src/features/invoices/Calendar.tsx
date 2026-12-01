@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { IconButton } from "@/components/ui/IconButton";
+import { Text } from "@/components/ui/Text";
 import { useHover } from "@/components/ui/useHover";
 import { capitalized, formatDate } from "@/lib/locale/date";
 import { makeStyles, mono, radius, sans, stroke, type } from "@/theme";

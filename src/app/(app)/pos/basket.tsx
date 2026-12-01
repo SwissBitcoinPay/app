@@ -1,10 +1,11 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
+import { Text } from "@/components/ui/Text";
 import { ArticlePhoto } from "@/features/catalog/ArticlesScreen";
 import { QuantityStepper, usePriceText } from "@/features/terminal/ArticlesPad";
 import { NOTE_MAX_LENGTH, NoteCaption } from "@/features/terminal/NoteCaption";

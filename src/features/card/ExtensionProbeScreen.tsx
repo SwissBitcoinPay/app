@@ -3,12 +3,13 @@ import { useRouter } from "expo-router";
 import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState, ScrollView, Text, View } from "react-native";
+import { AppState, ScrollView, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { Lead } from "@/components/ui/Heading";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Text } from "@/components/ui/Text";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { GroupLabel, SettingsCard } from "@/features/settings/parts";
 import { PosFrame } from "@/features/terminal/PosFrame";

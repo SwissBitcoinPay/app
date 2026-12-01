@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
@@ -7,6 +7,7 @@ import { Callout } from "@/components/ui/Callout";
 import { CheckBox } from "@/components/ui/CheckBox";
 import { Icon } from "@/components/ui/Icon";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import type { CardState } from "@/lib/card/card-record";
 import { makeStyles, palette, radius, sans, space, useTheme } from "@/theme";
 

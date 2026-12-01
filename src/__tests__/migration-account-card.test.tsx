@@ -6,6 +6,8 @@ import { StyleSheet } from "react-native";
 import { migrationPlan } from "@/features/migration/plan";
 import { MigrationAccountCard } from "@/features/migration/MigrationAccountCard";
 
+import { expectOneLineBox } from "../../jest/line-box";
+
 /*
  * The v2 account's card (src/app/migration/index.tsx): never a payout before the v2 server said it,
  * and, once read, only what the new account takes.
@@ -109,5 +111,9 @@ describe("the v2 account's card", () => {
       /^PlusJakartaSans-/
     );
     expect(screen.getByTestId("migration-confirm-holder")).toHaveTextContent(/Carol Smith$/);
+    // Whole on iOS, each on its label's baseline.
+    for (const value of [/CH93 •••• 2957/, "Carol Smith", /bitcoin · /]) {
+      expectOneLineBox(screen.getByText(value));
+    }
   });
 });

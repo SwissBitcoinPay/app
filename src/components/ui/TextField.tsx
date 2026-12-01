@@ -13,7 +13,6 @@ import {
 import {
   Platform,
   Pressable,
-  Text,
   TextInput,
   View,
   type StyleProp,
@@ -42,6 +41,7 @@ import {
 import { Icon, type IconName } from "./Icon";
 import { ModalShownContext } from "./modal-shown";
 import { openKeyboardOnceFocused } from "./soft-keyboard";
+import { Text } from "./Text";
 
 /** What a caller does to its field itself ("Sell"'s SMS code, CodeField.tsx). */
 export type TextFieldHandle = {

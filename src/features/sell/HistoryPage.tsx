@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { ListRow } from "@/components/ui/ListRow";
 import { StatusPill } from "@/components/ui/StatusPill";
+import { Text } from "@/components/ui/Text";
 import { usePos } from "@/features/terminal/pos";
 import { formatDate, formatDateCapitalized } from "@/lib/locale/date";
 import { decimalToInteger } from "@/lib/mtpelerin/decimal";

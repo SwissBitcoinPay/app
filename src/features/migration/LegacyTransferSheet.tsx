@@ -1,11 +1,12 @@
 import { useTranslation } from "react-i18next";
-import { Image, Text, View, type ImageSourcePropType } from "react-native";
+import { Image, View, type ImageSourcePropType } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon } from "@/components/ui/Icon";
 import { Sheet } from "@/components/ui/Sheet";
+import { Text } from "@/components/ui/Text";
 import { makeStyles, mono, palette, radius, sans, space, type } from "@/theme";
 
 /** The Swiss Bitcoin Pay logo, square. */

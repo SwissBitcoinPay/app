@@ -1,8 +1,9 @@
-import { Image, Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Image, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { makeStyles, palette, sans, useTheme } from "@/theme";
 
 import { Icon } from "./Icon";
+import { Text } from "./Text";
 
 /** Up to two initials of a name ("Alice Smith" → "AS", "Corner Bakery" → "CB"). */
 export function initialsOf(name: string): string {

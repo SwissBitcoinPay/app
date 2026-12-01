@@ -1,10 +1,11 @@
 import { useIsFocused, useRouter } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
 import { openExternal } from "@/components/ui/external-link";
+import { Text } from "@/components/ui/Text";
 import { MERCHANT_MAP_URL } from "@/config/merchant-map";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { makeStyles, radius, sans, tracked, type } from "@/theme";

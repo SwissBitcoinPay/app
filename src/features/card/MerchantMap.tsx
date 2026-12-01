@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
 
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { Spinner } from "@/components/ui/Spinner";
 import { openExternal } from "@/components/ui/external-link";
+import { Text } from "@/components/ui/Text";
 import { MERCHANT_MAP_URL } from "@/config/merchant-map";
 import { logFailure } from "@/lib/log/log";
 import { gutter, makeStyles, sans, space, tracked, type } from "@/theme";

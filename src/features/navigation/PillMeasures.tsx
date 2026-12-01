@@ -2,7 +2,6 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   StyleSheet,
-  Text,
   View,
   type LayoutChangeEvent,
   type StyleProp,
@@ -11,6 +10,7 @@ import {
 
 import { Icon } from "@/components/ui/Icon";
 import { outOfReach } from "@/components/ui/reach";
+import { Text } from "@/components/ui/Text";
 
 import type { Destination } from "./destinations";
 import type { PillSizes } from "./dock-layout";

@@ -1,6 +1,6 @@
 import { Redirect, Stack } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { StepScreen } from "@/components/layout/StepScreen";
@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Lead, ScreenTitle } from "@/components/ui/Heading";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { getAccountSettings } from "@/features/account/session";
 import { accountRoutes } from "@/features/onboarding/steps";
 import { useAccountSetup } from "@/features/onboarding/useAccountSetup";

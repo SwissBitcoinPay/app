@@ -1,5 +1,5 @@
 import { useState, type ComponentType } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Svg, { Line } from "react-native-svg";
 
 import {
@@ -16,6 +16,7 @@ import {
 } from "@/theme";
 
 import { Icon } from "./Icon";
+import { Text } from "./Text";
 
 /*
  * What a screen is for, while it has nothing to show yet: its steps, each a drawing numbered in an orange disc, its title and what

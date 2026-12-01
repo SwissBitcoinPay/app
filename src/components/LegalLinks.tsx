@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { externalLinkProps } from "@/components/ui/external-link";
+import { Text } from "@/components/ui/Text";
 import { useHover } from "@/components/ui/useHover";
 import { LEGAL_URLS, type LegalDocument } from "@/config/legal";
 import { control, makeStyles, sans, space, type } from "@/theme";

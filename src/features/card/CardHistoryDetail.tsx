@@ -2,7 +2,7 @@ import * as Clipboard from "expo-clipboard";
 import type { TFunction } from "i18next";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
@@ -11,6 +11,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { Spinner } from "@/components/ui/Spinner";
 import { StatusPill, StatusPillBox } from "@/components/ui/StatusPill";
 import { externalLinkProps } from "@/components/ui/external-link";
+import { Text } from "@/components/ui/Text";
 import { OtherAccountError, getAccountWalletId } from "@/features/account/session";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
 import { confirmAccountPasskey } from "@/features/account/wallet-access";

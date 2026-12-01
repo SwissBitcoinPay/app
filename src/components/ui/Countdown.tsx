@@ -1,8 +1,9 @@
-import { Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
 
 import { makeStyles, mono, radius, sans, type, useTheme } from "@/theme";
 
 import { Icon } from "./Icon";
+import { Text } from "./Text";
 
 type CountdownProps = {
   label: string;

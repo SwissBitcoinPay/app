@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Lead } from "@/components/ui/Heading";
+import { Text } from "@/components/ui/Text";
 import { useHeaderNavigation } from "@/features/navigation/header-navigation";
 import { useShellUnlock } from "@/features/navigation/unlock-context";
 import { PosFrame } from "@/features/terminal/PosFrame";

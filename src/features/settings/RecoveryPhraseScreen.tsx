@@ -1,12 +1,13 @@
 import { useIsFocused, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState, ScrollView, Text, View } from "react-native";
+import { AppState, ScrollView, View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { Lead } from "@/components/ui/Heading";
+import { Text } from "@/components/ui/Text";
 import { subscribeAccount } from "@/features/account/session";
 import {
   toUnlockFailure,
