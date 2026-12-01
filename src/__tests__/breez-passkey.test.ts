@@ -118,7 +118,7 @@ describe("createPasskeyWallet", () => {
     platform.createPasskey.mockImplementationOnce(async () => ({
       credential: {
         credentialId: new Uint8Array([7, 7]),
-        userId: new Uint8Array([0xab, 0x01]),
+        userId: null,
         aaguid: null,
         backupEligible: null
       },
@@ -224,7 +224,7 @@ describe("createPasskeyWallet", () => {
     platform.createPasskey.mockImplementationOnce(async () => ({
       credential: {
         credentialId: new Uint8Array([7, 7]),
-        userId: null,
+        userId: new Uint8Array([0xab, 0x01]),
         aaguid: null,
         backupEligible: null
       },
