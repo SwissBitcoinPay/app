@@ -68,6 +68,12 @@ export class PasskeyPrfProvider implements PrfProvider {
   /** The passkey created through this provider, once the create ceremony succeeded. */
   createdCredentialId: ArrayBuffer | null = null;
 
+  /**
+   * The user handle (`user.id`) of that passkey, drawn by the SDK's provider; null when it gave
+   * none.
+   */
+  createdUserHandle: ArrayBuffer | null = null;
+
   constructor(
     private readonly sdk: BreezSdk,
     private readonly passkeys: PasskeyModule,
@@ -125,6 +131,8 @@ export class PasskeyPrfProvider implements PrfProvider {
     const created = await this.provider.createPasskey(creation.excludeCredentials, salts);
     const credentialId = toArrayBuffer(created.credential.credentialId);
     this.createdCredentialId = credentialId;
+    const { userId } = created.credential;
+    this.createdUserHandle = userId ? toArrayBuffer(userId) : null;
     // Only a complete set is usable: some authenticators drop the second PRF output.
     if (created.seeds && created.seeds.length === salts.length) {
       return { seeds: created.seeds.map(toArrayBuffer), credentialId };
@@ -201,8 +209,9 @@ export class PasskeyPrfProvider implements PrfProvider {
       { reason }
     );
     // The key's passkey is the account's now, derived or not: never created again
-    // (`createdNotDerived` in passkey.ts).
+    // (`createdNotDerived` in passkey.ts). Its user handle too, the one the key's passkey keeps.
     this.createdCredentialId = created.credentialId;
+    this.createdUserHandle = created.userId;
     if (!created.seeds) {
       throw new this.sdk.PrfProviderError.PrfEvaluationFailed(
         "The security key's passkey gave no PRF"

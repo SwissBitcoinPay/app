@@ -201,7 +201,7 @@ beforeEach(async () => {
   resetCardStates();
   resetCardPayments();
   forgetDeviceKey();
-  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   sdk.fakeWallet.balanceSats = 500_000n;
   relay = addRelay(DEFAULT_CARD_RELAY_HOST);
   await saveTerminalProfile({

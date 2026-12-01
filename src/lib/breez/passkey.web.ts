@@ -1,4 +1,5 @@
 import type { PasskeyClient } from "@breeztech/breez-sdk-spark/web";
+import { bytesToHex } from "@noble/hashes/utils.js";
 
 import { PASSKEY_RP_NAME, WALLET_LABEL, getPasskeyRpId, passkeyUserName } from "./config";
 import { PasskeyError, type PasskeyErrorCode } from "./errors";
@@ -7,7 +8,11 @@ import { WebPasskeyPrfProvider } from "./web-prf-provider";
 import { isBreezWebLoaded, loadBreezWeb, type BreezWeb } from "./web-sdk";
 
 /** Same API as passkey.ts. */
-export type PasskeyWallet = { seed: WalletSeed; credentialId: ArrayBuffer | null };
+export type PasskeyWallet = {
+  seed: WalletSeed;
+  credentialId: ArrayBuffer | null;
+  userHandle: string | null;
+};
 
 /** A copy that owns its buffer, as the app keeps credential ids as `ArrayBuffer`s. */
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
@@ -46,9 +51,10 @@ export function passkeysReady(): boolean {
  * from 152 with a consent prompt).
  */
 export function createPasskeyWallet(now: Date = new Date()): Promise<PasskeyWallet> {
-  return withPasskeyClient(passkeyUserName(now), (client, provider) => {
+  return withPasskeyClient(passkeyUserName(now), async (client, provider) => {
     provider.expectCreation();
-    return signIn(client);
+    const wallet = await signIn(client);
+    return { ...wallet, userHandle: userHandleOf(provider.createdUserHandle) };
   });
 }
 
@@ -65,8 +71,14 @@ async function signIn(client: PasskeyClient, credentialId?: ArrayBuffer): Promis
   });
   return {
     seed: response.wallet.seed as unknown as WalletSeed,
-    credentialId: response.credential ? toArrayBuffer(response.credential.credentialId) : null
+    credentialId: response.credential ? toArrayBuffer(response.credential.credentialId) : null,
+    userHandle: null
   };
+}
+
+/** Same as passkey.ts. */
+function userHandleOf(bytes: Uint8Array | null): string | null {
+  return bytes && bytes.length > 0 ? bytesToHex(bytes) : null;
 }
 
 async function withPasskeyClient<T>(
@@ -132,7 +144,8 @@ function toPasskeyError(
   if (provider.createdCredentialId && code !== "prfUnsupported") {
     return new PasskeyError("createdNotDerived", message, {
       cause: error,
-      credentialId: toArrayBuffer(provider.createdCredentialId)
+      credentialId: toArrayBuffer(provider.createdCredentialId),
+      userHandle: userHandleOf(provider.createdUserHandle)
     });
   }
   return new PasskeyError(code, message, { cause: error });

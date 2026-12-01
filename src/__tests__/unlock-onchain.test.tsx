@@ -80,7 +80,8 @@ const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const WALLET = "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5";
 
 const settings: MerchantSettings = {
-  version: 18,
+  version: 19,
+  passkeyUserHandle: null,
   recoveryCheck: { verifiedAt: null, dueSince: null },
   bitcoinNode: null,
   productLookup: true,
@@ -158,7 +159,9 @@ describe("unlocking, and the point of sale's on-chain addresses", () => {
     closeAccount();
     relays.resetRelays();
     jest.spyOn(console, "warn").mockImplementation(() => undefined);
-    signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+    signIn
+      .mockReset()
+      .mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
     connection = null;
     connect.mockReset().mockImplementation(async () => {
       connection = 1;
@@ -253,7 +256,11 @@ describe("unlocking, and the point of sale's on-chain addresses", () => {
   });
 
   it("never connects another account's wallet for them", async () => {
-    signIn.mockResolvedValue({ seed: testSeed(OTHER_TEST_MNEMONIC), credentialId: null });
+    signIn.mockResolvedValue({
+      seed: testSeed(OTHER_TEST_MNEMONIC),
+      credentialId: null,
+      userHandle: null
+    });
     await openApp(0);
     await fireEvent.press(screen.getByTestId("dock-unlock"));
 

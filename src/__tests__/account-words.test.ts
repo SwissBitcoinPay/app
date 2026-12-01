@@ -125,6 +125,9 @@ describe("an account opened with its recovery phrase", () => {
     await expect(
       openAccount({ ...options, created: false, credentialId: new ArrayBuffer(16) })
     ).rejects.toThrow("neither created nor a passkey's");
+    await expect(
+      openAccount({ ...options, created: false, passkeyUserHandle: "00ff" })
+    ).rejects.toThrow("neither created nor a passkey's");
     expect(getAccountSettings()).toBeNull();
     expect(storedEvents()).toEqual([]);
   });

@@ -159,7 +159,8 @@ const secureStore = jest.requireMock<typeof SecureStoreFake>("expo-secure-store"
 const storedDiscreet = () => parseStoredDiscreet(secureStore.items.get(DISCREET_STORE_KEY) ?? null);
 
 const settings: MerchantSettings = {
-  version: 18,
+  version: 19,
+  passkeyUserHandle: null,
   recoveryCheck: { verifiedAt: null, dueSince: null },
   bitcoinNode: null,
   productLookup: true,
@@ -459,7 +460,9 @@ describe("wallet screen", () => {
     mockDesktop.mockReturnValue(false);
     mockRate = 100000;
     jest.spyOn(console, "warn").mockImplementation(() => undefined);
-    signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+    signIn
+      .mockReset()
+      .mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
     sdk.connect.mockClear();
     await saveMerchantSettings(TEST_WALLET_ID, settings);
     fillWallet();
@@ -3658,7 +3661,9 @@ describe('"Send"', () => {
     mockDesktop.mockReturnValue(false);
     mockRate = 100000;
     jest.spyOn(console, "warn").mockImplementation(() => undefined);
-    signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+    signIn
+      .mockReset()
+      .mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
     sdk.connect.mockClear();
     jest.mocked(Clipboard.getStringAsync).mockReset();
     await saveMerchantSettings(TEST_WALLET_ID, settings);
@@ -3718,7 +3723,8 @@ describe('"Send"', () => {
 
     signIn.mockResolvedValueOnce({
       seed: testSeed("zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong"),
-      credentialId: null
+      credentialId: null,
+      userHandle: null
     });
     await fireEvent.press(screen.getByTestId("send-confirm"));
     expect(await screen.findByTestId("send-failure")).toBeTruthy();
@@ -3741,7 +3747,7 @@ describe('"Send"', () => {
     signIn.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          answer = () => resolve({ seed: testSeed(), credentialId: null });
+          answer = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
         })
     );
     await fireEvent.press(send);
@@ -3936,7 +3942,7 @@ describe('"Send"', () => {
     signIn.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          answer = () => resolve({ seed: testSeed(), credentialId: null });
+          answer = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
         })
     );
     await fireEvent.press(send);
@@ -4061,7 +4067,7 @@ describe('"Send"', () => {
     signIn.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          answer = () => resolve({ seed: testSeed(), credentialId: null });
+          answer = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
         })
     );
     await fireEvent.press(send);

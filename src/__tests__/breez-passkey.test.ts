@@ -88,6 +88,8 @@ describe("createPasskeyWallet", () => {
     expect(platform.createPasskey).toHaveBeenCalledWith([], SALTS);
     expect(platform.deriveSeeds).not.toHaveBeenCalled();
     expect(bytes(wallet.credentialId)).toEqual([1, 2, 3, 4]);
+    // The user handle the provider drew for the passkey: a login never gives it.
+    expect(wallet.userHandle).toBe("0909");
     expect(wallet.seed).toEqual({
       tag: "Mnemonic",
       inner: { mnemonic: expect.stringMatching(/^mnemonic of /) }
@@ -106,6 +108,7 @@ describe("createPasskeyWallet", () => {
     const signedIn = await signInWithPasskey();
 
     expect(signedIn.seed).toEqual(created.seed);
+    expect(signedIn.userHandle).toBeNull();
   });
 
   it("asserts the new passkey when the platform does not evaluate PRF at creation", async () => {
@@ -130,6 +133,8 @@ describe("createPasskeyWallet", () => {
     // Pinned to the new passkey.
     expect(request.allowCredentials?.map((id) => Array.from(id))).toEqual([[7, 7]]);
     expect(wallet.seed).toEqual(expected.seed);
+    // No user handle from the provider: none known.
+    expect(wallet.userHandle).toBeNull();
   });
 
   // A security key is never among the passkeys of this device, where the platform first asks.
@@ -219,7 +224,7 @@ describe("createPasskeyWallet", () => {
     platform.createPasskey.mockImplementationOnce(async () => ({
       credential: {
         credentialId: new Uint8Array([7, 7]),
-        userId: null,
+        userId: new Uint8Array([0xab, 0x01]),
         aaguid: null,
         backupEligible: null
       },
@@ -233,6 +238,8 @@ describe("createPasskeyWallet", () => {
 
     expect(error).toMatchObject({ name: "PasskeyError", code: "createdNotDerived" });
     expect(bytes((error as { credentialId: ArrayBuffer }).credentialId)).toEqual([7, 7]);
+    // Its user handle too: signing in with it later does not give it.
+    expect(error).toMatchObject({ userHandle: "ab01" });
   });
 
   it("says so when the password manager of the created passkey cannot evaluate PRF", async () => {

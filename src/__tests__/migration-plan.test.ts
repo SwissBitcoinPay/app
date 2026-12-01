@@ -62,7 +62,8 @@ function applied(patch: ReturnType<typeof migrationPlan>["patch"]) {
     businessName: "Merchant 9EE5",
     payoutCurrency: "CHF",
     detectedCountry: "CH",
-    relays: ["wss://relay.example"]
+    relays: ["wss://relay.example"],
+    passkeyUserHandle: null
   });
   return touchSettings(created, patch);
 }

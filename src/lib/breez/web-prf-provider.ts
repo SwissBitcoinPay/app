@@ -29,6 +29,12 @@ export class WebPasskeyPrfProvider implements PrfProvider {
   /** The passkey created through this provider, once the create ceremony succeeded. */
   createdCredentialId: Uint8Array | null = null;
 
+  /**
+   * The user handle (`user.id`) of that passkey, drawn by the SDK's provider; null when it gave
+   * none.
+   */
+  createdUserHandle: Uint8Array | null = null;
+
   /** The last error thrown by the provider, with its class (PasskeyUserCancelledError, …). */
   lastError: unknown = null;
 
@@ -51,6 +57,7 @@ export class WebPasskeyPrfProvider implements PrfProvider {
       const created = await this.provider.createPasskey(creation.excludeCredentials, salts);
       const credentialId = created.credential.credentialId;
       this.createdCredentialId = credentialId;
+      this.createdUserHandle = created.credential.userId ?? null;
       // Only a complete set is usable: some authenticators drop the second PRF output.
       if (created.seeds && created.seeds.length === salts.length) {
         return { seeds: created.seeds, credentialId };

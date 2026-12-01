@@ -66,8 +66,11 @@ export type AccountFailure =
   | "rescueClosed";
 
 type Recovery =
-  /** The passkey was created, deriving its wallet failed: sign in with it, never create another. */
-  | { action: AccountAction; credentialId: ArrayBuffer }
+  /**
+   * The passkey was created, deriving its wallet failed: sign in with it, never create another.
+   * `userHandle`: the one of its creation (PasskeyError.userHandle), which the login does not give.
+   */
+  | { action: AccountAction; credentialId: ArrayBuffer; userHandle: string | null }
   /**
    * The passkey gave its wallet (the seed, and the passkey's id that the account keeps), opening
    * the account failed: retry without a new prompt.
@@ -204,7 +207,7 @@ export function usePasskeyAccount(
         checkWalletConfig();
         setProgress({ action, step: "passkey" });
         wallet = resume
-          ? await signInWithPasskey(resume.credentialId)
+          ? { ...(await signInWithPasskey(resume.credentialId)), userHandle: resume.userHandle }
           : action === "create"
             ? await createPasskeyWallet()
             : await signInWithPasskey();
@@ -226,6 +229,8 @@ export function usePasskeyAccount(
           seed,
           // The account asks for that passkey only from then on (wallet-access.ts).
           credentialId: wallet.credentialId,
+          // A new account keeps it, for "Business name" to rename its passkey.
+          passkeyUserHandle: wallet.userHandle,
           walletId,
           created: action === "create",
           // At login, only for an account deleted ("Delete account"): a new one starts.
@@ -266,7 +271,11 @@ export function usePasskeyAccount(
       onReady(settings, reached);
     } catch (error) {
       if (error instanceof PasskeyError && error.credentialId) {
-        recovery.current = { action, credentialId: error.credentialId };
+        recovery.current = {
+          action,
+          credentialId: error.credentialId,
+          userHandle: error.userHandle
+        };
       }
       logFailure(`Passkey ${action} failed`, error);
       if (error instanceof AccountNotFoundError) {

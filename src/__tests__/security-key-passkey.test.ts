@@ -18,6 +18,8 @@ const defaultProviderMock: unknown = jest.requireMock(PASSKEY_PROVIDER);
 
 const SALTS = ["4e594f415354525453414f594e", "Default"];
 const KEY_CREDENTIAL = [5, 5];
+/** The user handle the key's module drew for its passkey, fictitious. */
+const KEY_USER_HANDLE = [0x4b, 0x45];
 
 type Key = {
   available: boolean;
@@ -53,6 +55,7 @@ function load() {
   }));
   key.create.mockImplementation(async () => ({
     credentialId: toBuffer(new Uint8Array(KEY_CREDENTIAL)),
+    userId: toBuffer(new Uint8Array(KEY_USER_HANDLE)),
     seeds: keySeeds()
   }));
   return { ...passkey, provider, platform: provider.platform, key, failures };
@@ -179,6 +182,8 @@ describe("after the system's prompt gave no PRF", () => {
 
       expect(wallet.seed).toEqual(expected.seed);
       expect(bytes(wallet.credentialId)).toEqual(KEY_CREDENTIAL);
+      // The key's passkey's user handle, not the one of the passkey it replaces.
+      expect(wallet.userHandle).toBe("4b45");
       const [account, request, options] = loaded.key.create.mock.calls[0];
       expect(account.userName).toBe("sattle.me 2026-11-28 18:44:00");
       expect(request.salts).toEqual(SALTS);
@@ -193,12 +198,13 @@ describe("after the system's prompt gave no PRF", () => {
     loaded.platform.deriveSeeds.mockRejectedValue(noPrf(loaded));
     loaded.key.create.mockResolvedValueOnce({
       credentialId: toBuffer(new Uint8Array(KEY_CREDENTIAL)),
+      userId: toBuffer(new Uint8Array(KEY_USER_HANDLE)),
       seeds: null
     });
 
     await onAndroid(async () => {
       const error = await loaded.createPasskeyWallet().catch((caught: unknown) => caught);
-      expect(error).toMatchObject({ code: "createdNotDerived" });
+      expect(error).toMatchObject({ code: "createdNotDerived", userHandle: "4b45" });
       expect(bytes((error as { credentialId: ArrayBuffer }).credentialId)).toEqual(KEY_CREDENTIAL);
     });
   });
@@ -287,6 +293,7 @@ describe("with a key plugged as the user taps", () => {
       const wallet = await loaded.createPasskeyWallet();
 
       expect(bytes(wallet.credentialId)).toEqual(KEY_CREDENTIAL);
+      expect(wallet.userHandle).toBe("4b45");
       const [, request, options] = loaded.key.create.mock.calls[0];
       expect(request.replaced).toBeNull();
       expect(options).toEqual({ reason: "plugged" });

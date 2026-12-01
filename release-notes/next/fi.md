@@ -2,6 +2,7 @@
 
 - sattle.me on saatavilla **F-Droidissa**.
 - Androidissa voit luoda tilisi ja kirjautua **suojausavaimella** (YubiKey tai mikä tahansa FIDO2-avain), USB:llä liitettynä tai puhelinta vasten pidettynä. Ilman Googlen palveluita liitä se ennen kuin kosketat **Luo tili** tai **Kirjaudu**.
+- **Yrityksen nimi** -kentän muuttaminen nimeää myös pääsyavaimesi uudelleen salasanojen hallintasovelluksessasi, jos se sen sallii, kuten Applen Salasanat-appissa tai Googlen salasanojen ylläpidossa. Ennen tätä versiota luodulla tilillä sovellus pyytää sinua kerran vahvistamaan pääsyavaimellasi.
 
 ### 💱 Bitcoin ja valuutat
 

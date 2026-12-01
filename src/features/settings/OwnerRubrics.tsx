@@ -1,6 +1,6 @@
 import { useRouter } from "expo-router";
 import type { TFunction } from "i18next";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 
@@ -21,6 +21,10 @@ import {
   isReferenceCurrency
 } from "@/config/payout-currencies";
 import { InstallSetting } from "@/features/install/InstallSetting";
+import {
+  canRenameUnknownPasskey,
+  renameUnknownAccountPasskey
+} from "@/features/account/passkey-name";
 import { useAppLockSwitch } from "@/features/app-lock/useAppLockSwitch";
 import type { ThemePreference } from "@/features/appearance/theme-format";
 import { vatText } from "@/features/invoices/form";
@@ -283,6 +287,11 @@ export function BusinessRubric({ settings }: { settings: MerchantSettings }) {
   // and no other change meanwhile. Only then: a logo picked while the account syncs is saved once
   // it did (changeLogo).
   const [logoBusy, setLogoBusy] = useState(false);
+  // The business's new name, while the dialog offers to rename the passkey after it too (an account
+  // that does not know its passkey's user handle: passkey-name.ts).
+  const [passkeyRename, setPasskeyRename] = useState<string | null>(null);
+  // A rename's prompt under way: a second one never starts before it answered.
+  const renaming = useRef(false);
 
   const pickLogo = async () => {
     if (logoBusy) return;
@@ -302,6 +311,51 @@ export function BusinessRubric({ settings }: { settings: MerchantSettings }) {
   const saveName = async (value: string) => {
     const changed = await changeBusinessName(value);
     saved("settings-name", t("settings.nameSavedTitle"), changed.businessName, { verbatim: true });
+    if (canRenameUnknownPasskey()) setPasskeyRename(changed.businessName);
+  };
+  /**
+   * The passkey asked once, then renamed: only what the platform tells is said. The dialog closes
+   * first, as before any passkey prompt of the app: the system's prompt never shows over a panel.
+   */
+  const renamePasskey = async () => {
+    if (renaming.current) return;
+    renaming.current = true;
+    setPasskeyRename(null);
+    let outcome: Awaited<ReturnType<typeof renameUnknownAccountPasskey>>;
+    try {
+      outcome = await renameUnknownAccountPasskey();
+    } finally {
+      renaming.current = false;
+    }
+    switch (outcome) {
+      case "sent":
+        notify({
+          tone: "success",
+          title: t("settings.passkeyRenameSentTitle"),
+          body: t("settings.passkeyRenameSentBody"),
+          key: "settings-passkey-name"
+        });
+        break;
+      case "unsupported":
+        notify({
+          tone: "info",
+          title: t("settings.passkeyRenameUnsupportedTitle"),
+          key: "settings-passkey-name"
+        });
+        break;
+      case "failed":
+        notify({
+          tone: "error",
+          title: t("settings.passkeyRenameFailedTitle"),
+          body: t("settings.passkeyRenameFailedBody"),
+          key: "settings-passkey-name"
+        });
+        break;
+      // Dismissed, or the account closed meanwhile: nothing to tell.
+      case "cancelled":
+      case "unknownPasskey":
+        break;
+    }
   };
   // "Default VAT": the account's rate, else the standard rate of its country (null).
   const standardRate = standardVatRate(settings.detectedCountry);
@@ -384,6 +438,19 @@ export function BusinessRubric({ settings }: { settings: MerchantSettings }) {
           testID="vat-rate"
         />
       </SettingBlock>
+      <ConfirmDialog
+        visible={passkeyRename !== null}
+        title={t("settings.passkeyRenameTitle")}
+        body={t("settings.passkeyRenameBody", { name: passkeyRename ?? "" })}
+        confirmLabel={t("settings.passkeyRenameConfirm")}
+        confirmIcon="key"
+        tone="primary"
+        cancelLabel={t("settings.passkeyRenameLater")}
+        onConfirm={() => void renamePasskey()}
+        onCancel={() => setPasskeyRename(null)}
+        testID="passkey-rename-dialog"
+        confirmTestID="passkey-rename-confirm"
+      />
     </>
   );
 }

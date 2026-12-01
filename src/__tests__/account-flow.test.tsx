@@ -80,7 +80,8 @@ const signedInKeys = deriveBackupKeys(walletSecret(signedInSeed));
  * fixed date: a backup unchanged for 30 days is dated again at sign-in (session.ts, reconcile).
  */
 const finished: MerchantSettings = {
-  version: 18,
+  version: 19,
+  passkeyUserHandle: null,
   recoveryCheck: { verifiedAt: null, dueSince: null },
   bitcoinNode: null,
   productLookup: true,
@@ -164,8 +165,8 @@ describe("account creation and login with a passkey", () => {
       mock.mockReset();
     }
     lightningAddress.mockResolvedValue("sattleme02f9308a01@breez.tips");
-    create.mockResolvedValue({ seed: createdSeed, credentialId: null });
-    signIn.mockResolvedValue({ seed: signedInSeed, credentialId: null });
+    create.mockResolvedValue({ seed: createdSeed, credentialId: null, userHandle: null });
+    signIn.mockResolvedValue({ seed: signedInSeed, credentialId: null, userHandle: null });
     connect.mockImplementation(async (seed) => {
       walletId.mockResolvedValue(seed === createdSeed ? CREATED_WALLET : SIGNED_IN_WALLET);
       return {} as never;
@@ -315,7 +316,7 @@ describe("account creation and login with a passkey", () => {
 
   it("shows only the logo and what is being done while logging in", async () => {
     await saveMerchantSettings(SIGNED_IN_WALLET, finished);
-    const passkey = deferred<{ seed: WalletSeed; credentialId: null }>();
+    const passkey = deferred<{ seed: WalletSeed; credentialId: null; userHandle: null }>();
     signIn.mockReturnValueOnce(passkey.promise);
     const { router } = await renderWelcome();
 
@@ -335,7 +336,7 @@ describe("account creation and login with a passkey", () => {
     // Each step in turn, on the same screen.
     const id = deferred<string>();
     walletId.mockReturnValueOnce(id.promise);
-    passkey.resolve({ seed: signedInSeed, credentialId: null });
+    passkey.resolve({ seed: signedInSeed, credentialId: null, userHandle: null });
     expect(await screen.findByText("Retrieving your settings…")).toBeTruthy();
     // The business is not known yet.
     expect(screen.queryByTestId("login-business")).toBeNull();
@@ -790,7 +791,7 @@ describe("account creation and login with a passkey", () => {
   });
 
   it("tells what is going on and ignores taps until done", async () => {
-    const passkey = deferred<{ seed: WalletSeed; credentialId: null }>();
+    const passkey = deferred<{ seed: WalletSeed; credentialId: null; userHandle: null }>();
     create.mockReturnValueOnce(passkey.promise);
     const { router } = await renderWelcome();
 
@@ -807,7 +808,7 @@ describe("account creation and login with a passkey", () => {
     // Then the new account is saved: its wallet id comes first.
     const id = deferred<string>();
     walletId.mockReturnValueOnce(id.promise);
-    passkey.resolve({ seed: createdSeed, credentialId: null });
+    passkey.resolve({ seed: createdSeed, credentialId: null, userHandle: null });
     expect(await screen.findByText("Preparing your account…")).toBeTruthy();
     expect(isDisabled("login")).toBe(true);
     id.resolve(CREATED_WALLET);
@@ -966,7 +967,8 @@ describe("account creation and login with a passkey", () => {
   it("keeps the id of the passkey created with the account", async () => {
     create.mockResolvedValueOnce({
       seed: createdSeed,
-      credentialId: new Uint8Array([1, 1]).buffer
+      credentialId: new Uint8Array([1, 1]).buffer,
+      userHandle: null
     });
     const { router } = await renderWelcome();
 
@@ -976,11 +978,61 @@ describe("account creation and login with a passkey", () => {
     expect(bytesOf(getAccountCredentialId())).toEqual([1, 1]);
   });
 
+  it("keeps the user handle of the passkey created with the account, never one of a login", async () => {
+    // A fictitious handle: the Breez SDK draws 16 random bytes.
+    create.mockResolvedValueOnce({
+      seed: createdSeed,
+      credentialId: new Uint8Array([1, 1]).buffer,
+      userHandle: "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+    });
+    const { router } = await renderWelcome();
+
+    await fireEvent.press(screen.getByTestId("create-account"));
+    await waitFor(() => expect(router.getPathname()).toBe("/onboarding/split"));
+    // In the account's settings, so in its backup: its other devices rename the passkey too.
+    expect(getAccountSettings()?.passkeyUserHandle).toBe("0f1e2d3c4b5a69788796a5b4c3d2e1f0");
+    expect((await loadMerchantSettings(CREATED_WALLET))?.passkeyUserHandle).toBe(
+      "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+    );
+  });
+
+  it("keeps none the settings could not hold: the account is created all the same", async () => {
+    create.mockResolvedValueOnce({
+      seed: createdSeed,
+      credentialId: null,
+      userHandle: "ab".repeat(65)
+    });
+    const { router } = await renderWelcome();
+
+    await fireEvent.press(screen.getByTestId("create-account"));
+    await waitFor(() => expect(router.getPathname()).toBe("/onboarding/split"));
+    expect(getAccountSettings()?.passkeyUserHandle).toBeNull();
+  });
+
+  it("keeps the user handle of a created passkey the retry finishes with", async () => {
+    const credentialId = new Uint8Array([7, 7]).buffer;
+    create.mockRejectedValueOnce(
+      new PasskeyError("createdNotDerived", "Derive failed", { credentialId, userHandle: "ab01" })
+    );
+    const { router } = await renderWelcome();
+
+    await fireEvent.press(screen.getByTestId("create-account"));
+    await screen.findByText(
+      "Your passkey was created, but your wallet could not be opened. Tap “Create my account” to finish with this passkey."
+    );
+    // The login with the created passkey gives no handle: the one of its creation is kept.
+    await fireEvent.press(screen.getByTestId("create-account"));
+    await waitFor(() => expect(router.getPathname()).toBe("/onboarding/split"));
+    expect(signIn).toHaveBeenLastCalledWith(credentialId);
+    expect(getAccountSettings()?.passkeyUserHandle).toBe("ab01");
+  });
+
   it("keeps the id of the passkey the account was logged in with", async () => {
     await saveMerchantSettings(SIGNED_IN_WALLET, finished);
     signIn.mockResolvedValueOnce({
       seed: signedInSeed,
-      credentialId: new Uint8Array([2, 2]).buffer
+      credentialId: new Uint8Array([2, 2]).buffer,
+      userHandle: null
     });
     const { router } = await renderWelcome();
 
@@ -992,7 +1044,8 @@ describe("account creation and login with a passkey", () => {
   it("keeps the passkey's id when the account opens on a retry without a new prompt", async () => {
     create.mockResolvedValueOnce({
       seed: createdSeed,
-      credentialId: new Uint8Array([3, 3]).buffer
+      credentialId: new Uint8Array([3, 3]).buffer,
+      userHandle: null
     });
     idOf.mockRejectedValueOnce(
       new WalletError("requestFailed", "Could not derive the wallet's id")

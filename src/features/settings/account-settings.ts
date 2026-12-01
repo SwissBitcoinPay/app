@@ -21,6 +21,7 @@ import { moveTeam, relayCall, syncTeamChannels } from "@/features/team/owner";
 import { readRoster } from "@/features/team/roster";
 import { findUnsettled } from "@/features/team/unsettled";
 import { refreshTerminalDetails } from "@/features/terminal/activate";
+import { renameAccountPasskey } from "@/features/account/passkey-name";
 import { syncAddressDescription } from "@/features/terminal/address-description";
 import { saveBranding } from "@/features/terminal/branding";
 import { savePosOptions } from "@/features/terminal/options";
@@ -209,13 +210,16 @@ export function normalizeBusinessName(name: string): string {
 /**
  * "Business name". Once saved, the description of the account's Lightning address follows it in
  * the background (address-description.ts): the name payers and card holders see. Its failure never
- * undoes the rename; it is tried again at the next unlock.
+ * undoes the rename; it is tried again at the next unlock. The account's passkey is renamed after
+ * it in the device's password managers too, where the platform allows it (passkey-name.ts): once,
+ * a failure only logged.
  */
 export function changeBusinessName(name: string): Promise<MerchantSettings> {
   const businessName = normalizeBusinessName(name);
   if (businessName === "") return Promise.reject(new SettingsError("invalid", "No name"));
   return save(() => ({ businessName })).then((settings) => {
     void syncAddressDescription();
+    void renameAccountPasskey(settings);
     return settings;
   });
 }

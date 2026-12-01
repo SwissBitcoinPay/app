@@ -180,7 +180,8 @@ const WALLET = "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709e
 const OTHER_WALLET = "02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9";
 
 const settings: MerchantSettings = {
-  version: 18,
+  version: 19,
+  passkeyUserHandle: null,
   recoveryCheck: { verifiedAt: null, dueSince: null },
   bitcoinNode: null,
   productLookup: true,
@@ -414,7 +415,9 @@ describe("navigation", () => {
     relays.resetRelays();
     mockDesktop.mockReturnValue(false);
     jest.spyOn(console, "warn").mockImplementation(() => undefined);
-    signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+    signIn
+      .mockReset()
+      .mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
     ready.mockReset().mockReturnValue(true);
     prepare.mockReset().mockResolvedValue(undefined);
     connect.mockReset().mockResolvedValue({} as never);
@@ -527,7 +530,7 @@ describe("navigation", () => {
       signIn.mockImplementationOnce(
         () =>
           new Promise((resolve) => {
-            confirm = () => resolve({ seed: testSeed(), credentialId: null });
+            confirm = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
           })
       );
       // The till while the passkey is asked.
@@ -548,7 +551,7 @@ describe("navigation", () => {
       signIn.mockImplementationOnce(
         () =>
           new Promise((resolve) => {
-            confirm = () => resolve({ seed: testSeed(), credentialId: null });
+            confirm = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
           })
       );
       const { router } = await openApp(CARD_ADDING_PATH);
@@ -565,7 +568,7 @@ describe("navigation", () => {
       signIn.mockImplementationOnce(
         () =>
           new Promise((resolve) => {
-            confirm = () => resolve({ seed: testSeed(), credentialId: null });
+            confirm = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
           })
       );
       // The router opens on the link as +native-intent rewrote it; the till while the passkey is
@@ -677,7 +680,7 @@ describe("navigation", () => {
           signIn.mockImplementationOnce(
             () =>
               new Promise((resolve) => {
-                confirm = () => resolve({ seed: testSeed(), credentialId: null });
+                confirm = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
               })
           );
           await act(async () => {
@@ -753,7 +756,11 @@ describe("navigation", () => {
     });
 
     it("keeps the unlocking passkey's id with the account, and drops it in till mode", async () => {
-      signIn.mockResolvedValue({ seed: testSeed(), credentialId: new Uint8Array([5, 6]).buffer });
+      signIn.mockResolvedValue({
+        seed: testSeed(),
+        credentialId: new Uint8Array([5, 6]).buffer,
+        userHandle: null
+      });
       await openApp();
       await fireEvent.press(screen.getByTestId("dock-unlock"));
 
@@ -796,7 +803,11 @@ describe("navigation", () => {
     });
 
     it("refuses another account's passkey without connecting its wallet", async () => {
-      signIn.mockResolvedValue({ seed: testSeed(OTHER_TEST_MNEMONIC), credentialId: null });
+      signIn.mockResolvedValue({
+        seed: testSeed(OTHER_TEST_MNEMONIC),
+        credentialId: null,
+        userHandle: null
+      });
       await openApp();
       await fireEvent.press(screen.getByTestId("dock-unlock"));
 
@@ -822,7 +833,11 @@ describe("navigation", () => {
     });
 
     it("refuses the passkey of another account and keeps till mode", async () => {
-      signIn.mockResolvedValue({ seed: testSeed(OTHER_TEST_MNEMONIC), credentialId: null });
+      signIn.mockResolvedValue({
+        seed: testSeed(OTHER_TEST_MNEMONIC),
+        credentialId: null,
+        userHandle: null
+      });
       walletId.mockResolvedValue(OTHER_WALLET);
       await openApp();
       await fireEvent.press(screen.getByTestId("dock-unlock"));
@@ -1364,7 +1379,7 @@ describe("navigation", () => {
       signIn.mockImplementationOnce(
         () =>
           new Promise((resolve) => {
-            confirm = () => resolve({ seed: testSeed(), credentialId: null });
+            confirm = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
           })
       );
       await openApp("/", { holder: true, home: "/cards", rooted: true });
@@ -1427,7 +1442,7 @@ describe("navigation", () => {
         withSystemUi(async () => {
           await appState("background");
           await appState("active");
-          return { seed: testSeed(), credentialId: null };
+          return { seed: testSeed(), credentialId: null, userHandle: null };
         })
       );
       await fireEvent.press(screen.getByTestId("dock-unlock"));
@@ -1495,7 +1510,7 @@ describe("navigation", () => {
       signIn.mockImplementationOnce(async () => {
         await appState("inactive");
         await appState("active");
-        return { seed: testSeed(), credentialId: null };
+        return { seed: testSeed(), credentialId: null, userHandle: null };
       });
       await fireEvent.press(screen.getByTestId("dock-unlock"));
       await waitFor(() => expect(getAccountWalletId()).toBe(WALLET));
@@ -1719,7 +1734,7 @@ describe("navigation", () => {
       signIn.mockImplementationOnce(
         () =>
           new Promise((resolve) => {
-            confirm = () => resolve({ seed: testSeed(), credentialId: null });
+            confirm = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
           })
       );
       const { router } = await openHolders("/", { launch: "asIs" });
@@ -1743,7 +1758,7 @@ describe("navigation", () => {
       signIn.mockImplementationOnce(
         () =>
           new Promise((resolve) => {
-            confirm = () => resolve({ seed: testSeed(), credentialId: null });
+            confirm = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
           })
       );
       const { router } = await openHolders(printedCardHref("1709-1248-5643-8482", 1), {
@@ -1993,7 +2008,11 @@ describe("navigation", () => {
       expect(router.getPathname()).toBe("/pos");
       expect(getAccountWalletId()).toBeNull();
 
-      signIn.mockResolvedValueOnce({ seed: testSeed(OTHER_TEST_MNEMONIC), credentialId: null });
+      signIn.mockResolvedValueOnce({
+        seed: testSeed(OTHER_TEST_MNEMONIC),
+        credentialId: null,
+        userHandle: null
+      });
       await fireEvent.press(screen.getByTestId("sidebar-wallet"));
       expect(await screen.findByText("Couldn't unlock")).toBeTruthy();
       await act(async () => undefined);
@@ -2014,7 +2033,7 @@ describe("navigation", () => {
         signIn.mockImplementationOnce(
           () =>
             new Promise((resolve) => {
-              accept = () => resolve({ seed: testSeed(), credentialId: null });
+              accept = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
             })
         );
         return async () => {

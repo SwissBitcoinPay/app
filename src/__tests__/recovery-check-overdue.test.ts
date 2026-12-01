@@ -44,7 +44,7 @@ beforeEach(async () => {
   fileSystem.resetFileSystem();
   relays.resetRelays();
   closeAccount();
-  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   jest.spyOn(console, "warn").mockImplementation(() => undefined);
   await openMerchantAccount();
 });

@@ -875,7 +875,9 @@ describe("the cards' passes kept on the phone (card-passes.ts)", () => {
     await removeCardPayee(TEST_WALLET_ID, wallet, `${LAC.username}@breez.tips`, Date.now() + 1_000);
     await syncCardPayees({ fresh: true });
     expect(secureStore.items.has(CARD_PASSES_KEY)).toBe(false);
-    jest.mocked(signInWithPasskey).mockResolvedValue({ seed: testSeed(), credentialId: null });
+    jest
+      .mocked(signInWithPasskey)
+      .mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
     await shown(async () => {
       const { request, run } = await tap();
       const { pr, proof } = merchantInvoice(600n, { username: "sattleme09", name: "New Coffee" });

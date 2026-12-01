@@ -278,7 +278,7 @@ beforeEach(async () => {
   resetCardStates();
   resetCardPayments();
   forgetDeviceKey();
-  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   sdk.fakeWallet.balanceSats = 500_000n;
   relay = addRelay(HOST);
   await saveTerminalProfile({
@@ -659,7 +659,7 @@ describe("a card payment, the account open", () => {
       signIn.mockImplementationOnce(
         () =>
           new Promise((resolve) => {
-            confirm = () => resolve({ seed: testSeed(), credentialId: null });
+            confirm = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
           })
       );
       const paying = payment.pay();
@@ -1056,7 +1056,11 @@ describe("a card payment, the app locked", () => {
   });
 
   it("refuses another account's passkey", async () => {
-    signIn.mockResolvedValue({ seed: testSeed(OTHER_TEST_MNEMONIC), credentialId: null });
+    signIn.mockResolvedValue({
+      seed: testSeed(OTHER_TEST_MNEMONIC),
+      credentialId: null,
+      userHandle: null
+    });
     const { request, packet } = await tap();
     const payment = await wake(packet);
     const answer = posCallback(request, posInvoice(2_000n));
@@ -1855,7 +1859,7 @@ describe("who a card payment pays", () => {
     signIn.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          confirm = () => resolve({ seed: testSeed(), credentialId: null });
+          confirm = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
         })
     );
     const paying = one.pay();
@@ -2318,7 +2322,7 @@ describe("a card its wallet is proven not to hold", () => {
       signIn.mockImplementationOnce(
         () =>
           new Promise((resolve) => {
-            confirm = () => resolve({ seed: testSeed(), credentialId: null });
+            confirm = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
           })
       );
       const paying = payment.pay();

@@ -14,6 +14,7 @@ import type * as SharingFake from "./jest/expo-sharing";
 import type * as MempoolFake from "./jest/mempool";
 import type * as WebViewFake from "./jest/react-native-webview";
 import { resetCardSocket } from "./jest/card-socket";
+import { resetPasskeySignal } from "./jest/passkey-signal";
 import { resetSoftKeyboard } from "./jest/soft-keyboard";
 import { resetFieldCalls } from "./jest/text-input";
 import { resetThemeCrossfade } from "./jest/theme-crossfade";
@@ -221,6 +222,8 @@ beforeEach(async () => {
   resetThemeCrossfade();
   // The card socket off, without tokens nor relays (jest/card-socket.ts).
   resetCardSocket();
+  // Each passkey report taken at once, none given yet (jest/passkey-signal.ts).
+  resetPasskeySignal();
   // A Mt Pelerin without any profile (jest/mtpelerin.ts).
   jest
     .requireMock<typeof import("./jest/mtpelerin")>("./src/lib/mtpelerin/transport")
