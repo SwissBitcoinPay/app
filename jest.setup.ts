@@ -99,6 +99,11 @@ require("./jest/text-input").installTextInput();
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded before the test's modules
 require("./jest/theme-crossfade").installThemeCrossfade();
 
+// The app's own module that renames the account's passkey in the device's password managers
+// (src/lib/breez/passkey-signal.ts): the reports it was given (jest/passkey-signal.ts).
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded before the test's modules
+require("./jest/passkey-signal").installPasskeySignal();
+
 // The app's own card socket module (Android, src/lib/card/card-socket.ts): its state, and its
 // service's connections to the fake card relays (jest/card-socket.ts).
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded before the test's modules

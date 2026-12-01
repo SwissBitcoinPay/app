@@ -551,7 +551,7 @@ beforeEach(async () => {
   closeAccount();
   // A card's panel shows its wallet (CardWalletPanel.tsx): connected with the account's keys.
   process.env.EXPO_PUBLIC_BREEZ_API_KEY = "test-api-key";
-  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   nostr.resetRelays();
   fileSystem.resetFileSystem();
   nfc.resetNfcManager();
@@ -1172,7 +1172,11 @@ describe('"Cards"', () => {
     expect(await screen.findByTestId("card-limit-save")).toBeEnabled();
     expect(screen.queryByTestId("card-limit-error")).toBeNull();
     // Another account's passkey: said so, nothing changed.
-    signIn.mockResolvedValueOnce({ seed: testSeed(OTHER_TEST_MNEMONIC), credentialId: null });
+    signIn.mockResolvedValueOnce({
+      seed: testSeed(OTHER_TEST_MNEMONIC),
+      credentialId: null,
+      userHandle: null
+    });
     await fireEvent.press(screen.getByTestId("card-limit-save"));
     expect(await screen.findByTestId("card-limit-error", {}, SLOW)).toBeTruthy();
     expect(knownCardState(TEST_WALLET_ID, cardId)?.maxPaymentsPerHour).toBe(12);
@@ -5467,7 +5471,7 @@ describe('"Limits": what the card spent against its limits', () => {
     signIn.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          confirm = () => resolve({ seed: testSeed(), credentialId: null });
+          confirm = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
         })
     );
     await fireEvent.press(screen.getByTestId("card-limit-save"));
@@ -8649,7 +8653,7 @@ describe('"Cards": whom each card pays without asking', () => {
     signIn.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          confirm = () => resolve({ seed: testSeed(), credentialId: null });
+          confirm = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
         })
     );
     await fireEvent.press(sheet.getByTestId("payees-mode-automatic"));
@@ -8700,7 +8704,11 @@ describe('"Cards": whom each card pays without asking', () => {
       "approved"
     );
     // Another account's passkey: said so, nothing changed.
-    signIn.mockResolvedValueOnce({ seed: testSeed(OTHER_TEST_MNEMONIC), credentialId: null });
+    signIn.mockResolvedValueOnce({
+      seed: testSeed(OTHER_TEST_MNEMONIC),
+      credentialId: null,
+      userHandle: null
+    });
     await fireEvent.press(sheet.getByTestId("payees-mode-save"));
     expect(await sheet.findByTestId("payees-error")).toBeTruthy();
     expect((await loadCardPayees(TEST_WALLET_ID, { cardId, walletGeneration: 1 })).mode).toBe(
@@ -9206,7 +9214,7 @@ describe('"Cards": whom each card pays without asking', () => {
     signIn.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
-          confirm = () => resolve({ seed: testSeed(), credentialId: null });
+          confirm = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
         })
     );
     await whileRelaysHeld(async (sheet, release) => {

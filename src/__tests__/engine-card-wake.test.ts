@@ -140,7 +140,7 @@ beforeEach(async () => {
   jest
     .mocked(signInWithPasskey)
     .mockReset()
-    .mockResolvedValue({ seed: testSeed(), credentialId: null });
+    .mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   relay = addRelay(HOST);
   relay.handOver = true;
   await saveTerminalProfile({

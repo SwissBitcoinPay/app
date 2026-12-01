@@ -28,13 +28,13 @@ export type AccountUsage = "merchant" | "card";
  */
 export type MerchantSettings = {
   /**
-   * Format version of the stored file. This one is read, and 17 to 12 converted to it
-   * (`parseMerchantSettings`: the bank details dropped, the recovery phrase's check, the split's
-   * start and the v2 wallet's transfers, the Bitcoin node and the product lookup, the business's
-   * address and numbers); settings of an older format are invalid (no data of before is kept),
-   * those of a newer one are never replaced.
+   * Format version of the stored file. This one is read, and 18 to 12 converted to it
+   * (`parseMerchantSettings`: the passkey's user handle, the bank details dropped, the recovery
+   * phrase's check, the split's start and the v2 wallet's transfers, the Bitcoin node and the
+   * product lookup, the business's address and numbers); settings of an older format are invalid
+   * (no data of before is kept), those of a newer one are never replaced.
    */
-  version: 18;
+  version: 19;
   /**
    * Last change, in Unix seconds, strictly increasing (`touchSettings`): the newest of the device's
    * copy and the backup wins.
@@ -183,7 +183,25 @@ export type MerchantSettings = {
    * for an account of before.
    */
   recoveryCheck: RecoveryCheck;
+  /**
+   * The user handle (WebAuthn `user.id`) of the passkey that created the account, in lowercase
+   * hex: the platforms' Signal API names a passkey by it, to rename it after the business
+   * ("Business name", src/lib/breez/passkey-signal.ts). The Breez SDK draws it at random when it
+   * creates the passkey and gives it then only (a login's assertion does not return it): null for
+   * an account of before format 19, and for an account a login started (one deleted, then
+   * started again with its passkey), until "Business name" reads it with a prompt of that passkey
+   * (src/features/account/passkey-name.ts). Format 19.
+   */
+  passkeyUserHandle: string | null;
 };
+
+/**
+ * Whether `value` is a WebAuthn user handle as the settings keep it: 1 to 64 bytes (WebAuthn's
+ * `user.id`), in lowercase hex.
+ */
+export function isPasskeyUserHandle(value: unknown): value is string {
+  return typeof value === "string" && /^(?:[0-9a-f]{2}){1,64}$/.test(value);
+}
 
 /** The recovery phrase's check (`MerchantSettings.recoveryCheck`), in Unix seconds. */
 export type RecoveryCheck = {
@@ -416,12 +434,13 @@ export function isMerchantSettings(value: unknown): value is MerchantSettings {
     typeof settings.productLookup === "boolean" &&
     isUnixSeconds(settings.splitSince) &&
     isLegacyTransfers(settings.legacyTransfers) &&
-    isRecoveryCheck(settings.recoveryCheck);
+    isRecoveryCheck(settings.recoveryCheck) &&
+    (settings.passkeyUserHandle === null || isPasskeyUserHandle(settings.passkeyUserHandle));
   return valid && isConsistent(value as MerchantSettings);
 }
 
 /** Format of the settings this version of the app writes. */
-const CURRENT_VERSION = 18;
+const CURRENT_VERSION = 19;
 
 /**
  * A RecoveryCheck: its times each null or Unix seconds, `aboveThresholdAt` Unix seconds or absent,
@@ -505,6 +524,17 @@ function fromFormat17(value: Record<string, unknown>): Record<string, unknown> {
 }
 
 /**
+ * Settings of format 18 as format 19: the same, the user handle of their passkey not known (the
+ * app did not keep it). A user handle in format 18 is none it ever wrote: refused; anything else,
+ * the validator judges.
+ */
+function fromFormat18(value: Record<string, unknown>): Record<string, unknown> {
+  return "passkeyUserHandle" in value
+    ? { ...value, version: 19, passkeyUserHandle: undefined }
+    : { ...value, version: 19, passkeyUserHandle: null };
+}
+
+/**
  * Settings saved by a newer version of the app, in a format this one cannot read (staging gets
  * OTA updates, which can be rolled back): never replace them, they would be lost.
  */
@@ -517,7 +547,7 @@ export class NewerSettingsFormatError extends Error {
 
 /**
  * Settings read back (device, backup). Throws NewerSettingsFormatError for a format newer than this
- * app's; formats 17 to 12 are converted (fromFormat17 to fromFormat12); null when the value is not
+ * app's; formats 18 to 12 are converted (fromFormat18 to fromFormat12); null when the value is not
  * valid settings, those of a format before 12 included
  * (none is converted: no data of before is kept).
  */
@@ -535,7 +565,8 @@ export function parseMerchantSettings(value: unknown): MerchantSettings | null {
     [14, fromFormat14],
     [15, fromFormat15],
     [16, fromFormat16],
-    [17, fromFormat17]
+    [17, fromFormat17],
+    [18, fromFormat18]
   ];
   const current =
     typeof version === "number" && version >= 12 && version < CURRENT_VERSION
@@ -583,21 +614,26 @@ export function newestSettings(...copies: (MerchantSettings | null)[]): Merchant
 
 /**
  * The state of an account just created: nothing chosen yet, 100 % bitcoin, the payout currency
- * and country detected at creation (src/features/account/detection.ts), on the device's relays.
+ * and country detected at creation (src/features/account/detection.ts), on the device's relays,
+ * with the user handle of the passkey that created it (null when not known).
  */
 export function initialSettings(
   {
     businessName,
     payoutCurrency,
     detectedCountry,
-    relays
-  }: Pick<MerchantSettings, "businessName" | "payoutCurrency" | "detectedCountry"> & {
+    relays,
+    passkeyUserHandle
+  }: Pick<
+    MerchantSettings,
+    "businessName" | "payoutCurrency" | "detectedCountry" | "passkeyUserHandle"
+  > & {
     relays: readonly string[];
   },
   now: number = Date.now()
 ): MerchantSettings {
   return {
-    version: 18,
+    version: 19,
     updatedAt: unixSeconds(now),
     signUp: "usage",
     businessName,
@@ -621,7 +657,8 @@ export function initialSettings(
     productLookup: true,
     splitSince: unixSeconds(now),
     legacyTransfers: [],
-    recoveryCheck: { ...NO_RECOVERY_CHECK }
+    recoveryCheck: { ...NO_RECOVERY_CHECK },
+    passkeyUserHandle
   };
 }
 

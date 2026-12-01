@@ -1,6 +1,7 @@
 ### Novità
 
 - Su Android, crea il tuo conto e accedi con una **chiave di sicurezza** (YubiKey o qualsiasi chiave FIDO2), collegata via USB o tenuta contro il telefono. Senza i servizi Google, collegala prima di toccare **Crea il mio conto** o **Accesso**.
+- Cambiare il **Nome dell'attività** rinomina anche la tua passkey nel tuo gestore delle password, se lo consente, come l'app Password di Apple o il Gestore delle password di Google. Su un account creato prima di questa versione, l'app ti chiede una sola volta di confermare con la tua passkey.
 
 ### 💱 Bitcoin e valute
 

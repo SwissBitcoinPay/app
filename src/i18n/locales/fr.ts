@@ -4817,6 +4817,21 @@ const fr = {
     relaysSavedBody: "Les appareils du commerce les suivent dès leur prochaine connexion.",
     // Saved once a relay took the change, else cancelled.
     nameSavedTitle: "Nom enregistré",
+    // An account that does not know its passkey's user handle, after "Business name": its passkey
+    // asked once to rename it too (src/features/account/passkey-name.ts).
+    passkeyRenameTitle: "Renommer aussi votre passkey ?",
+    passkeyRenameBody:
+      "Votre gestionnaire de mots de passe peut aussi donner ce nom à votre passkey : « {{name}} ». Confirmez avec votre passkey, une seule fois.",
+    passkeyRenameConfirm: "Confirmer avec ma passkey",
+    passkeyRenameLater: "Plus tard",
+    passkeyRenameSentTitle: "Nouveau nom envoyé",
+    passkeyRenameSentBody:
+      "Votre gestionnaire de mots de passe renomme votre passkey s'il le permet.",
+    passkeyRenameUnsupportedTitle:
+      "Votre gestionnaire de mots de passe ne permet pas de renommer la passkey",
+    passkeyRenameFailedTitle: "La passkey n'a pas pu être renommée",
+    passkeyRenameFailedBody:
+      "Le nom du commerce est bien enregistré. Réessayez au prochain changement de nom.",
     currencySavedTitle: "Devise de référence enregistrée",
     onchainSavedTitle: "Paiements onchain enregistrés",
     onchainSavedOn: "Acceptés au Point de Vente, en plus de Lightning",

@@ -83,7 +83,8 @@ const sdk = jest.requireMock<{ connect: jest.Mock }>("@breeztech/breez-sdk-spark
 const OTHER_WALLET = "02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9";
 
 const settings: MerchantSettings = {
-  version: 18,
+  version: 19,
+  passkeyUserHandle: null,
   recoveryCheck: { verifiedAt: null, dueSince: null },
   bitcoinNode: null,
   productLookup: true,
@@ -132,7 +133,7 @@ beforeEach(async () => {
   await disconnectWallet();
   relays.resetRelays();
   sdk.connect.mockClear();
-  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   jest.spyOn(console, "warn").mockImplementation(() => undefined);
   await saveMerchantSettings(TEST_WALLET_ID, settings);
 });
@@ -482,7 +483,11 @@ describe('"Recovery phrase" (revealRecoveryPhrase)', () => {
 
   it("gives nothing for the passkey of another account", async () => {
     await openTestAccount();
-    signIn.mockResolvedValueOnce({ seed: testSeed(OTHER_TEST_MNEMONIC), credentialId: null });
+    signIn.mockResolvedValueOnce({
+      seed: testSeed(OTHER_TEST_MNEMONIC),
+      credentialId: null,
+      userHandle: null
+    });
     await expect(revealRecoveryPhrase()).rejects.toMatchObject({ name: "OtherAccountError" });
   });
 
@@ -501,7 +506,7 @@ describe('"Recovery phrase" (revealRecoveryPhrase)', () => {
     await openTestAccount();
     signIn.mockImplementationOnce(async () => {
       closeAccount();
-      return { seed: testSeed(), credentialId: null };
+      return { seed: testSeed(), credentialId: null, userHandle: null };
     });
     await expect(revealRecoveryPhrase()).rejects.toThrow();
   });
@@ -518,7 +523,7 @@ describe('"Recovery phrase" (revealRecoveryPhrase)', () => {
       detect: () => Promise.reject(new Error("No sign-up expected")),
       businessNameWord: "Merchant"
     });
-    signIn.mockResolvedValueOnce({ seed: entropy, credentialId: null });
+    signIn.mockResolvedValueOnce({ seed: entropy, credentialId: null, userHandle: null });
     await expect(revealRecoveryPhrase()).rejects.toBeInstanceOf(NoRecoveryPhraseError);
   });
 });
@@ -550,7 +555,8 @@ describe("the passkey asked again while the account is open", () => {
     await openTestAccount(TEST_WALLET_ID, new Uint8Array([5]).buffer);
     signIn.mockResolvedValueOnce({
       seed: testSeed(OTHER_TEST_MNEMONIC),
-      credentialId: new Uint8Array([5]).buffer
+      credentialId: new Uint8Array([5]).buffer,
+      userHandle: null
     });
     await expect(confirmAccountPasskey({ accountWallet: false })).rejects.toMatchObject({
       name: "OtherAccountError"

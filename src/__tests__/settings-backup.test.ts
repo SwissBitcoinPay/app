@@ -25,7 +25,8 @@ const keys = deriveBackupKeys(encodeWalletSecret({ mnemonic: MNEMONIC }));
 const otherKeys = deriveBackupKeys(encodeWalletSecret({ mnemonic: `${MNEMONIC} zoo` }));
 
 const settings: MerchantSettings = {
-  version: 18,
+  version: 19,
+  passkeyUserHandle: null,
   recoveryCheck: { verifiedAt: null, dueSince: null },
   bitcoinNode: null,
   productLookup: true,
@@ -205,7 +206,11 @@ describe("settings backup", () => {
       addressComplement: null,
       transferReference: null
     };
-    const { payoutAccountId: _id, ...v17 } = {
+    const {
+      payoutAccountId: _id,
+      passkeyUserHandle: _handle,
+      ...v17
+    } = {
       ...settings,
       version: 17,
       bank: { ...bank, holder: { kind: "company", name: "Fine Bakery LLC" } }
@@ -227,6 +232,7 @@ describe("settings backup", () => {
       splitSince: _since1,
       legacyTransfers: _transfers1,
       recoveryCheck: _check,
+      passkeyUserHandle: _handle12,
       ...rest
     } = settings;
     const v12 = {

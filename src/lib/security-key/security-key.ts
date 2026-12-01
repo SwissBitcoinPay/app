@@ -70,7 +70,12 @@ export type SecurityKeyAccount = { rpId: string; rpName: string };
 export type SecurityKeySignIn = { credentialId: ArrayBuffer; seeds: ArrayBuffer[] };
 
 /** The passkey created; `seeds` null when it was created but its PRF could not be read. */
-export type SecurityKeyCreation = { credentialId: ArrayBuffer; seeds: ArrayBuffer[] | null };
+/** `userId`: the user handle the module drew for the passkey (WebAuthn `user.id`). */
+export type SecurityKeyCreation = {
+  credentialId: ArrayBuffer;
+  userId: ArrayBuffer;
+  seeds: ArrayBuffer[] | null;
+};
 
 /** How many times a key taken away too early, or a finger not recognised, is asked again. */
 const AGAIN_AT_MOST = 3;
@@ -102,6 +107,7 @@ export async function createOnSecurityKey(
   );
   return {
     credentialId: fromBase64Url(created.credentialId),
+    userId: fromBase64Url(created.userId),
     seeds: created.seeds ? created.seeds.map(fromBase64Url) : null
   };
 }

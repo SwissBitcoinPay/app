@@ -4668,6 +4668,17 @@ const de: Translations = {
     relaysSavedTitle: "Relais gespeichert",
     relaysSavedBody: "Die Geräte des Geschäfts übernehmen sie bei ihrer nächsten Verbindung.",
     nameSavedTitle: "Name gespeichert",
+    passkeyRenameTitle: "Auch Ihren Passkey umbenennen?",
+    passkeyRenameBody:
+      "Ihr Passwort-Manager kann Ihrem Passkey ebenfalls diesen Namen geben: „{{name}}“. Bestätigen Sie mit Ihrem Passkey, nur dieses eine Mal.",
+    passkeyRenameConfirm: "Mit meinem Passkey bestätigen",
+    passkeyRenameLater: "Später",
+    passkeyRenameSentTitle: "Neuer Name gesendet",
+    passkeyRenameSentBody: "Ihr Passwort-Manager benennt Ihren Passkey um, sofern er es zulässt.",
+    passkeyRenameUnsupportedTitle: "Ihr Passwort-Manager kann den Passkey nicht umbenennen",
+    passkeyRenameFailedTitle: "Der Passkey konnte nicht umbenannt werden",
+    passkeyRenameFailedBody:
+      "Der Name des Geschäfts ist gespeichert. Versuchen Sie es bei der nächsten Namensänderung erneut.",
     currencySavedTitle: "Referenzwährung gespeichert",
     onchainSavedTitle: "Onchain-Zahlungen gespeichert",
     onchainSavedOn: "An der Kasse akzeptiert, zusätzlich zu Lightning",

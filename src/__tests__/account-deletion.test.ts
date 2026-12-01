@@ -1485,11 +1485,15 @@ describe("another of the owner's devices", () => {
       seed: testSeed(),
       walletId: TEST_WALLET_ID,
       created: false,
+      // Never given at a login (a login's assertion has none): ignored if it were.
+      passkeyUserHandle: "00ff",
       detect: async () => ({ payoutCurrency: "CHF", detectedCountry: "CH" }),
       businessNameWord: "Merchant"
     });
     expect(settings.signUp).not.toBe("done");
     expect(settings.businessName).not.toBe("Fine Bakery");
+    // The passkey's user handle is known from its creation only.
+    expect(settings.passkeyUserHandle).toBeNull();
   });
 
   it("never takes back a deleted backup dated ahead of the new account", async () => {

@@ -42,7 +42,7 @@ const CARD = { cardId: "30c19d9bfae333c1cb42a5ce6e20debb", walletGeneration: 1 }
 beforeEach(async () => {
   fileSystem.resetFileSystem();
   nostr.resetRelays();
-  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   await openTestAccount({ usage: "card", signUp: "card" });
 });
 
@@ -68,7 +68,11 @@ describe("a card's mode, chosen by its holder", () => {
     await expect(chooseCardPayeeMode(TEST_WALLET_ID, CARD, "confirm")).rejects.toBeInstanceOf(
       PasskeyError
     );
-    signIn.mockResolvedValueOnce({ seed: testSeed(OTHER_TEST_MNEMONIC), credentialId: null });
+    signIn.mockResolvedValueOnce({
+      seed: testSeed(OTHER_TEST_MNEMONIC),
+      credentialId: null,
+      userHandle: null
+    });
     await expect(chooseCardPayeeMode(TEST_WALLET_ID, CARD, "automatic")).rejects.toBeInstanceOf(
       OtherAccountError
     );
@@ -127,7 +131,7 @@ describe("a card's mode, chosen by its holder", () => {
   it("is never changed with the account closed meanwhile", async () => {
     signIn.mockImplementationOnce(async () => {
       closeAccount();
-      return { seed: testSeed(), credentialId: null };
+      return { seed: testSeed(), credentialId: null, userHandle: null };
     });
     await expect(chooseCardPayeeMode(TEST_WALLET_ID, CARD, "confirm")).rejects.toThrow();
     expect((await loadCardPayees(TEST_WALLET_ID, CARD)).mode).toBe("approved");
@@ -162,7 +166,11 @@ describe("an approved merchant, removed by the card's holder", () => {
     await expect(removeApprovedPayee(TEST_WALLET_ID, CARD, MERCHANT.id)).rejects.toBeInstanceOf(
       PasskeyError
     );
-    signIn.mockResolvedValueOnce({ seed: testSeed(OTHER_TEST_MNEMONIC), credentialId: null });
+    signIn.mockResolvedValueOnce({
+      seed: testSeed(OTHER_TEST_MNEMONIC),
+      credentialId: null,
+      userHandle: null
+    });
     await expect(removeApprovedPayee(TEST_WALLET_ID, CARD, MERCHANT.id)).rejects.toBeInstanceOf(
       OtherAccountError
     );
@@ -174,7 +182,7 @@ describe("an approved merchant, removed by the card's holder", () => {
   it("stays approved with the account closed meanwhile", async () => {
     signIn.mockImplementationOnce(async () => {
       closeAccount();
-      return { seed: testSeed(), credentialId: null };
+      return { seed: testSeed(), credentialId: null, userHandle: null };
     });
     await expect(removeApprovedPayee(TEST_WALLET_ID, CARD, MERCHANT.id)).rejects.toThrow();
     expect((await loadCardPayees(TEST_WALLET_ID, CARD)).approved).toMatchObject([

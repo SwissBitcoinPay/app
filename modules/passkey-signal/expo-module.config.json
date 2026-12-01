@@ -1,0 +1,9 @@
+{
+  "platforms": ["android", "apple"],
+  "apple": {
+    "modules": ["PasskeySignalModule"]
+  },
+  "android": {
+    "modules": ["me.sattle.passkeysignal.PasskeySignalModule"]
+  }
+}

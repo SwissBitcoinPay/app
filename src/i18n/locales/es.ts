@@ -4589,6 +4589,18 @@ const es: Translations = {
     relaysSavedTitle: "Relés guardados",
     relaysSavedBody: "Los dispositivos del comercio los siguen desde su próxima conexión.",
     nameSavedTitle: "Nombre guardado",
+    passkeyRenameTitle: "¿Cambiar también el nombre de tu passkey?",
+    passkeyRenameBody:
+      "Tu gestor de contraseñas también puede dar este nombre a tu passkey: «{{name}}». Confirma con tu passkey, solo esta vez.",
+    passkeyRenameConfirm: "Confirmar con mi passkey",
+    passkeyRenameLater: "Más tarde",
+    passkeyRenameSentTitle: "Nuevo nombre enviado",
+    passkeyRenameSentBody: "Tu gestor de contraseñas cambia el nombre de tu passkey si lo permite.",
+    passkeyRenameUnsupportedTitle:
+      "Tu gestor de contraseñas no puede cambiar el nombre de la passkey",
+    passkeyRenameFailedTitle: "No se ha podido cambiar el nombre de la passkey",
+    passkeyRenameFailedBody:
+      "El nombre del comercio está guardado. Vuelve a intentarlo en el próximo cambio de nombre.",
     currencySavedTitle: "Moneda de referencia guardada",
     onchainSavedTitle: "Pagos onchain guardados",
     onchainSavedOn: "Aceptados en el punto de venta, además de Lightning",

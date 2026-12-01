@@ -776,7 +776,7 @@ describe("point of sale's scan", () => {
   it("adds a code of no article to the catalogue in till mode: Open Food Facts, the price, the passkey, open while the scan shows", async () => {
     const stored = await ownerDevice([water]);
     const lookups = openFoodFacts(productNamed("Ovomaltine 500 g"));
-    signIn.mockResolvedValue({ seed: testSeed(), credentialId: null });
+    signIn.mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
     const focus = focusSpy();
     await openScan();
 
@@ -901,7 +901,7 @@ describe("point of sale's scan", () => {
   it("locks again once the scan is left for another view, the account opened there", async () => {
     await ownerDevice([water]);
     openFoodFacts(productNamed("Ovomaltine 500 g"));
-    signIn.mockResolvedValue({ seed: testSeed(), credentialId: null });
+    signIn.mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
     await openScan();
     await act(async () => camera.scan(OVO_CODE));
     await waitFor(() =>
@@ -941,7 +941,7 @@ describe("point of sale's scan", () => {
     // The scan left while the prompt shows; the passkey answers afterwards.
     await fireEvent.press(screen.getByTestId("pos-mode-amount"));
     expect(screen.queryByTestId("pos-scan")).toBeNull();
-    await act(async () => answer({ seed: testSeed(), credentialId: null }));
+    await act(async () => answer({ seed: testSeed(), credentialId: null, userHandle: null }));
     await waitFor(() => expect(getAccountWalletId()).toBeNull());
     expect((await stored()).map(({ name }) => name)).toEqual([water.name]);
   });

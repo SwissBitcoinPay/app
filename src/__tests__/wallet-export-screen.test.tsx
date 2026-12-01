@@ -82,7 +82,8 @@ const datePicker = jest.requireMock<typeof DatePickerFake>(
 );
 
 const settings: MerchantSettings = {
-  version: 18,
+  version: 19,
+  passkeyUserHandle: null,
   recoveryCheck: { verifiedAt: null, dueSince: null },
   bitcoinNode: null,
   productLookup: true,
@@ -293,7 +294,9 @@ describe('"Export" of "Wallet"', () => {
     relays.resetRelays();
     mockDesktop.mockReturnValue(false);
     jest.spyOn(console, "warn").mockImplementation(() => undefined);
-    signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+    signIn
+      .mockReset()
+      .mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
     await saveMerchantSettings(TEST_WALLET_ID, settings);
   });
 

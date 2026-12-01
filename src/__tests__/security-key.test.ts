@@ -221,6 +221,8 @@ describe("signInOnSecurityKey", () => {
 
     const created = await creation;
     expect(bytes(created.credentialId)).toEqual([1, 2]);
+    // The user handle the module drew: "AQI" in base64url.
+    expect(bytes(created.userId)).toEqual([1, 2]);
     expect(created.seeds?.map(bytes)).toEqual([Array(32).fill(7), Array(32).fill(8)]);
     expect(prompt.currentSecurityKeyStep()).toBeNull();
   });

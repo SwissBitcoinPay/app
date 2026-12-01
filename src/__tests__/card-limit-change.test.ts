@@ -80,7 +80,7 @@ beforeEach(async () => {
   closeAccount();
   nostr.resetRelays();
   resetCardStates();
-  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   await openTestAccount({ usage: "card", signUp: "card" });
   cardId = await activeCard();
 });
@@ -113,7 +113,11 @@ describe("a card's limit, changed by its holder", () => {
     await expect(changeCardLimit(cardId, "maxPaymentSats", 5_000n)).rejects.toBeInstanceOf(
       PasskeyError
     );
-    signIn.mockResolvedValueOnce({ seed: testSeed(OTHER_TEST_MNEMONIC), credentialId: null });
+    signIn.mockResolvedValueOnce({
+      seed: testSeed(OTHER_TEST_MNEMONIC),
+      credentialId: null,
+      userHandle: null
+    });
     await expect(changeCardLimit(cardId, "maxPaymentsPerHour", 1)).rejects.toBeInstanceOf(
       OtherAccountError
     );
@@ -141,7 +145,7 @@ describe("a card's limit, changed by its holder", () => {
   it("is never changed with the account closed meanwhile", async () => {
     signIn.mockImplementationOnce(async () => {
       closeAccount();
-      return { seed: testSeed(), credentialId: null };
+      return { seed: testSeed(), credentialId: null, userHandle: null };
     });
     await expect(changeCardLimit(cardId, "maxPaymentSats", 5_000n)).rejects.toThrow();
     await openTestAccount({ usage: "card", signUp: "card" });
