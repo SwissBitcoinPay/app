@@ -8,7 +8,7 @@ import { View, type ViewProps } from "react-native";
 
 import { device, grant, permission, takeReader } from "./camera-state";
 
-export { device, permission, resetCamera, scan } from "./camera-state";
+export { device, failRunning, permission, resetCamera, scan } from "./camera-state";
 
 type Scanned = { data: string };
 

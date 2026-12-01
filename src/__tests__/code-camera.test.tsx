@@ -97,6 +97,25 @@ describe("the apps' code camera", () => {
     }
   });
 
+  // VisionCamera's onError tells its running session's errors too: a camera that started exists.
+  it("logs an error of the running camera without saying it is unavailable, and reads on", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    const onCode = jest.fn();
+    const onUnavailable = jest.fn();
+    try {
+      await render(<CodeCamera kind="qr" onCode={onCode} onUnavailable={onUnavailable} />);
+      await act(async () => state.failRunning());
+      expect(onUnavailable).not.toHaveBeenCalled();
+      const events = readLog().entries.map((entry) => entry.event);
+      expect(events).toContain("The running camera failed");
+      expect(events).not.toContain("Starting the camera failed");
+      await frame("lnbc1");
+      expect(onCode).toHaveBeenCalledWith("lnbc1");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("says once that the camera cannot start", async () => {
     const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
     state.device.cameraFails = true;

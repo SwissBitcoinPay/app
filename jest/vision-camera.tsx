@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { View, type ViewProps } from "react-native";
 
-import { device, grant, permission, takeReader } from "./camera-state";
+import { device, grant, permission, takeReader, takeRunningError } from "./camera-state";
 
 /** A camera frame: here, the codes in view. */
 export type Frame = { codes: string[]; dispose(): void };
@@ -21,16 +21,24 @@ export function useFrameOutput({ onFrame }: { onFrame?: (frame: Frame) => void }
 export function Camera({
   outputs = [],
   isActive,
+  onStarted,
   onError,
   style
 }: Pick<ViewProps, "style"> & {
   device: string;
   isActive: boolean;
   outputs?: FrameOutput[];
+  onStarted?: () => void;
   onError?: (error: Error) => void;
 }) {
+  // It fails to start, or starts; once started, its session's errors come through onError too.
   useEffect(() => {
-    if (device.cameraFails) onError?.(new Error("Camera unavailable"));
+    if (device.cameraFails) {
+      onError?.(new Error("Camera unavailable"));
+      return;
+    }
+    onStarted?.();
+    return takeRunningError((error) => onError?.(error));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // The camera stops with its view: an unmounted one reads nothing (unless another took over).

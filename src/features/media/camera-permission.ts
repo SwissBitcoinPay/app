@@ -30,26 +30,30 @@ function permissionOf(status: PermissionStatus): CameraPermission {
 
 /**
  * The prompt through withSystemUi: it puts the app in the background on Android, which the app's
- * lock must not take for its holder leaving it (src/lib/system-ui.ts).
+ * lock must not take for its holder leaving it (src/lib/system-ui.ts). `pending` from `ask` until
+ * the prompt is answered (or failed); `pendingFirst`: already as it mounts, for a prompt asked as it
+ * shows.
  */
-function useAsk(requestPermission: () => Promise<boolean>) {
-  const [answered, setAnswered] = useState(false);
+function useAsk(requestPermission: () => Promise<boolean>, pendingFirst = false) {
+  const [pending, setPending] = useState(pendingFirst);
   const ask = () => {
+    setPending(true);
     withSystemUi(requestPermission)
       .catch((error: unknown) => logFailure("Asking for the camera failed", error))
-      .finally(() => setAnswered(true));
+      .finally(() => setPending(false));
   };
-  return { answered, ask };
+  return { pending, ask };
 }
 
 /**
  * The camera's permission for a scanner: asked as it shows, then by its button (`ask`). Unknown
- * (null) until that first prompt is answered, when the system can still ask: the scanner then
- * waits, rather than tell a camera "not allowed" before its holder was asked.
+ * (null) while a prompt is asked: the scanner then waits, rather than tell a camera "not allowed"
+ * before its holder answered. Otherwise the status as it is, whenever it changes: a permission that
+ * becomes askable again shows the button, never a wait for a prompt nobody asks.
  */
 export function useCameraAsked(): [CameraPermission, () => void] {
   const { status, requestPermission } = useCameraPermission();
-  const { answered, ask } = useAsk(requestPermission);
+  const { pending, ask } = useAsk(requestPermission, status === "not-determined");
   // Once as the scanner shows, only when the system can still ask.
   const asked = useRef(false);
   useEffect(() => {
@@ -58,8 +62,7 @@ export function useCameraAsked(): [CameraPermission, () => void] {
     if (status === "not-determined") ask();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as the scanner shows
   }, []);
-  const permission = status === "not-determined" && !answered ? null : permissionOf(status);
-  return [permission, ask];
+  return [pending ? null : permissionOf(status), ask];
 }
 
 /**

@@ -276,6 +276,31 @@ describe("what the app opens over itself (system-ui.ts)", () => {
     }
   });
 
+  // VisionCamera reads the status again as the app comes back: one that becomes askable after the
+  // scanner showed gets its button, never a wait for a prompt nobody asks.
+  it("shows the button of a permission that becomes askable after the scanner showed", async () => {
+    const camera = jest.requireMock<typeof VisionCameraFake>("react-native-vision-camera");
+    const requestPermission = jest.fn(async () => true);
+    let status: "authorized" | "not-determined" = "authorized";
+    const hook = jest.spyOn(camera, "useCameraPermission").mockImplementation(() => ({
+      status,
+      requestPermission,
+      hasPermission: status === "authorized",
+      canRequestPermission: status === "not-determined"
+    }));
+    try {
+      const { result, rerender } = await renderHook(() => useCameraAsked());
+      await act(async () => undefined);
+      expect(result.current[0]).toEqual({ granted: true, canAskAgain: false });
+      status = "not-determined";
+      await rerender({});
+      expect(result.current[0]).toEqual({ granted: false, canAskAgain: true });
+      expect(requestPermission).not.toHaveBeenCalled();
+    } finally {
+      hook.mockRestore();
+    }
+  });
+
   it("asks nothing of a camera refused for good, and says where to allow it", async () => {
     const camera = jest.requireMock<typeof VisionCameraFake>("react-native-vision-camera");
     const requestPermission = jest.fn(async () => false);

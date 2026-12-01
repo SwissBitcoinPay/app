@@ -23,7 +23,9 @@ const FORMATS: Readonly<Record<CodeKind, TargetBarcodeFormat[]>> = {
  * by zxing-cpp (react-native-nitro-zxing), the free decoder the web app falls back on too
  * (zxing-wasm), with no Google code (ML Kit) in any build. `onCode` gets the text of the first code of each frame where
  * one is read: a few times a second while a code stays in view. `onUnavailable`: the camera cannot
- * start (a device without one, or the system refused it), told once. Same API on the web.
+ * start (a device without one, or the system refused it), told once. Once it has started, an error
+ * of the running camera (VisionCamera's session) is logged only: the camera exists, and may run
+ * again. Same API on the web.
  *
  * The camera runs while the app is in the foreground only: the system stops it in the background,
  * and it starts again as the app comes back.
@@ -82,8 +84,18 @@ export function CodeCamera({
   // The same array while the output is the same: a new one configures the camera again.
   const outputs = useMemo(() => [frameOutput], [frameOutput]);
 
+  // Whether the camera has started in this view: VisionCamera's onError tells the errors of the
+  // running session too, which do not make the camera unavailable.
+  const started = useRef(false);
+  const onStarted = useCallback(() => {
+    started.current = true;
+  }, []);
   const unavailableTold = useRef(false);
   const onError = useCallback((error: Error) => {
+    if (started.current) {
+      logFailure("The running camera failed", error);
+      return;
+    }
     logFailure("Starting the camera failed", error);
     if (unavailableTold.current) return;
     unavailableTold.current = true;
@@ -97,6 +109,7 @@ export function CodeCamera({
         device="back"
         isActive={active}
         outputs={outputs}
+        onStarted={onStarted}
         onError={onError}
       />
     </View>
