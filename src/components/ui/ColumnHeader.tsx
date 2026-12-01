@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import {
   Pressable,
   ScrollView,
-  Text,
   View,
   type StyleProp,
   type ViewInstance,
@@ -27,6 +26,7 @@ import { CheckBox, type CheckState } from "./CheckBox";
 import { Icon, type IconName } from "./Icon";
 import { ListRow } from "./ListRow";
 import { Popover } from "./Popover";
+import { Text } from "./Text";
 import type { ColumnControl } from "./useTableView";
 import { useHover } from "./useHover";
 

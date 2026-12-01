@@ -1,13 +1,14 @@
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { SheetPages } from "@/components/ui/sheet-pages";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { unlockFailureMessage } from "@/features/account/usePasskeyAccount";
 import { usePos } from "@/features/terminal/pos";

@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
+import { Text } from "@/components/ui/Text";
 import { isPayoutCurrency } from "@/config/payout-currencies";
 import type { MigrationPlan } from "@/features/migration/plan";
 import { getDeviceLocale } from "@/lib/locale/device";
@@ -89,13 +90,15 @@ export function MigrationAccountCard({
       ) : null}
       {shownCurrency ? (
         <Row label={t("migration.confirm.currency")} testID="migration-confirm-currency">
-          <Text style={styles.value}>{shownCurrency}</Text>
+          <Text singleLine style={styles.value}>
+            {shownCurrency}
+          </Text>
         </Row>
       ) : null}
       {percent !== null ? (
         <View style={styles.split}>
           <Row label={t("migration.confirm.payouts")} testID="migration-confirm-split">
-            <Text style={styles.value}>
+            <Text singleLine style={styles.value}>
               {percent === 100
                 ? t("migration.confirm.allBitcoin", { percent: formatPercent(100, languageTag) })
                 : t("migration.confirm.split", {
@@ -119,13 +122,13 @@ export function MigrationAccountCard({
         </View>
       ) : toChoose ? (
         <Row label={t("migration.confirm.payouts")} testID="migration-confirm-to-choose">
-          <Text style={[styles.value, styles.pending]}>
+          <Text singleLine style={[styles.value, styles.pending]}>
             {t("migration.confirm.payoutsToChoose")}
           </Text>
         </Row>
       ) : (
         <Row label={t("migration.confirm.payouts")} testID="migration-confirm-pending">
-          <Text style={[styles.value, styles.pending]}>
+          <Text singleLine style={[styles.value, styles.pending]}>
             {t(
               payouts.kind === "reading"
                 ? "migration.home.payoutsReading"
@@ -137,11 +140,15 @@ export function MigrationAccountCard({
       {bank ? (
         <>
           <Row label={t("migration.confirm.bank")} testID="migration-confirm-iban">
-            <Text style={styles.value}>{maskedIban(compactIban(bank.iban))}</Text>
+            <Text singleLine style={styles.value}>
+              {maskedIban(compactIban(bank.iban))}
+            </Text>
           </Row>
           {bank.companyName.trim() !== "" ? (
             <Row label={t("migration.confirm.holder")} testID="migration-confirm-holder">
-              <Text style={styles.value}>{bank.companyName.trim()}</Text>
+              <Text singleLine style={styles.value}>
+                {bank.companyName.trim()}
+              </Text>
             </Row>
           ) : null}
         </>
@@ -186,6 +193,8 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     gap: 12
   },
   label: { ...sans(500), fontSize: type.body, color: colors.text.secondary },
+  // On its label's baseline: on one line for Text's box on iOS (`singleLine`), whose lines, if a
+  // holder's name wraps, are then the font's whole line apart there.
   value: {
     ...sans(700),
     flexShrink: 1,

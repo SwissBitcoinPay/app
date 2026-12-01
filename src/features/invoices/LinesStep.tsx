@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { LINE_NAME_MAX_LENGTH, MAX_INVOICE_LINES, MAX_QUANTITY_UNITS } from "@/config/invoices";
 import { majority } from "@/config/registry";

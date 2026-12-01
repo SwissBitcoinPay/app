@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
 import { Sheet } from "@/components/ui/Sheet";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { LEGACY_MERCHANT_SERVICE_END } from "@/config/legacy-v2";
 import { SettingBlock } from "@/features/settings/fields";

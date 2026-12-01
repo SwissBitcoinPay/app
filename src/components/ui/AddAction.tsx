@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, Text } from "react-native";
+import { Pressable, StyleSheet } from "react-native";
 
 import { control, sans, tracked, type, useTheme } from "@/theme";
 
 import { Icon, type IconName } from "./Icon";
 import { Spinner } from "./Spinner";
+import { Text } from "./Text";
 import { useHover } from "./useHover";
 
 type AddActionProps = {

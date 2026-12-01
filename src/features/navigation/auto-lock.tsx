@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState, Text } from "react-native";
+import { AppState } from "react-native";
 
+import { Text } from "@/components/ui/Text";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { idleMs, reportActivity, subscribeActivity } from "@/lib/activity";
 

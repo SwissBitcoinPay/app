@@ -7,7 +7,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   View,
   type ViewInstance
 } from "react-native";
@@ -21,6 +20,7 @@ import { ListRow } from "@/components/ui/ListRow";
 import { Popover } from "@/components/ui/Popover";
 import { Sheet } from "@/components/ui/Sheet";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { useHover } from "@/components/ui/useHover";
 import {

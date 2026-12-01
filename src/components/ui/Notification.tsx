@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import {
   makeStyles,
@@ -14,6 +14,7 @@ import {
 } from "@/theme";
 
 import { Icon, type IconName } from "./Icon";
+import { Text } from "./Text";
 import { useHover } from "./useHover";
 
 /**

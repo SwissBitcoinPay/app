@@ -1,9 +1,10 @@
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { SatsAmount } from "@/components/ui/AmountBlock";
 import { Icon } from "@/components/ui/Icon";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { REQUIRED_CONFIRMATIONS } from "@/config/onchain";
 import type { SaleTransaction } from "@/features/terminal/useSale";
 import { formatDate } from "@/lib/locale/date";

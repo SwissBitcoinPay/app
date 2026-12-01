@@ -1,10 +1,11 @@
 import { Redirect, useRouter, type Href } from "expo-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { ScreenTitle } from "@/components/ui/Heading";
+import { Text } from "@/components/ui/Text";
 import { getAccountSettings, getAccountWalletId } from "@/features/account/session";
 import { isAccountWalletOpen, useAccountWallet } from "@/features/account/wallet-access";
 import {

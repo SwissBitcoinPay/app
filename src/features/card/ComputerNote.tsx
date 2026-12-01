@@ -1,6 +1,7 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
 import { makeStyles, radius, sans, useTheme } from "@/theme";
 
 /**

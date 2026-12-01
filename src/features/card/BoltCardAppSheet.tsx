@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { Platform, Text, View, useWindowDimensions } from "react-native";
+import { Platform, View, useWindowDimensions } from "react-native";
 
 import { CardProgramArt } from "@/components/illustrations/cards";
 import { Button } from "@/components/ui/Button";
@@ -7,6 +7,7 @@ import { openExternal } from "@/components/ui/external-link";
 import { Icon } from "@/components/ui/Icon";
 import { QrPlate } from "@/components/ui/QrPlate";
 import { Sheet } from "@/components/ui/Sheet";
+import { Text } from "@/components/ui/Text";
 import { ANDROID_APP_URL, IOS_APP_URL } from "@/config/app-stores";
 import { browserDevice } from "@/lib/browser-device";
 import { makeStyles, radius, sans, space, tracked, type, useTheme } from "@/theme";

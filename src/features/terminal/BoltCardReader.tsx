@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, Pressable, Text, View } from "react-native";
+import { Image, Pressable, View } from "react-native";
 
+import { Text } from "@/components/ui/Text";
 import { CARD_POS_WAIT_MS } from "@/config/card";
 import { useBoltCardImage } from "@/features/card/boltcard-image";
 import {

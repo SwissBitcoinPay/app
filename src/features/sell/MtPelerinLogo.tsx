@@ -1,7 +1,8 @@
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { useTranslation } from "react-i18next";
 
+import { Text } from "@/components/ui/Text";
 import { makeStyles, sans, useTheme } from "@/theme";
 
 import {

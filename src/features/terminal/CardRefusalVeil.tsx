@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
 import { makeStyles, sans, space, tracked, type, useTheme } from "@/theme";
 
 import { AutoReturnRing } from "./AutoReturnRing";

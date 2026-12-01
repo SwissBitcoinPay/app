@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { useOptionalPos } from "@/features/terminal/pos";
 import { useWalletFormat } from "@/features/wallet/format";
 import { defaultCardColor } from "@/lib/card/card-record";

@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { DocumentLanguageButton } from "@/components/DocumentLanguage";
 import { Callout } from "@/components/ui/Callout";
 import { Icon } from "@/components/ui/Icon";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Sheet, useSheetInset } from "@/components/ui/Sheet";
+import { Text } from "@/components/ui/Text";
 import type { ExportSources } from "@/features/activity/useActivity";
 import { DueDateField } from "@/features/invoices/DueDateField";
 import { dueDateLabel } from "@/features/invoices/format";

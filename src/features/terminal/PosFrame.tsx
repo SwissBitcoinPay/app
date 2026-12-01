@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { type AnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -8,6 +8,7 @@ import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { IconButton } from "@/components/ui/IconButton";
 import type { IconName } from "@/components/ui/Icon";
 import { outOfReach } from "@/components/ui/reach";
+import { Text } from "@/components/ui/Text";
 import {
   UnderDockFrameProvider,
   useFramePadding,

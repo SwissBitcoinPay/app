@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { ListRow } from "@/components/ui/ListRow";
 import { Sheet, useSheetInset } from "@/components/ui/Sheet";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { ArticlePhoto } from "@/features/catalog/ArticlesScreen";
 import { loadCatalog } from "@/features/catalog/catalog";
 import { withCatalogEntry, type Article, type CatalogEntry } from "@/lib/catalog/article";

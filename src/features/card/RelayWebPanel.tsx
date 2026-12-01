@@ -1,9 +1,10 @@
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { ExternalLink } from "@/components/ui/ExternalLink";
 import { Icon } from "@/components/ui/Icon";
 import { ListRow } from "@/components/ui/ListRow";
+import { Text } from "@/components/ui/Text";
 import { CARD_RELAY_SOURCE_URL } from "@/config/card";
 import { browserDevice } from "@/lib/browser-device";
 import type { CardState } from "@/lib/card/card-record";

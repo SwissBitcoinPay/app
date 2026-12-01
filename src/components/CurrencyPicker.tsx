@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { ScrollView, Text } from "react-native";
+import { ScrollView } from "react-native";
 
 import { Flag } from "@/components/ui/Flag";
 import { Icon } from "@/components/ui/Icon";
 import { ListRow } from "@/components/ui/ListRow";
 import { Sheet, useSheetInset } from "@/components/ui/Sheet";
+import { Text } from "@/components/ui/Text";
 import { PAYOUT_CURRENCIES, type PayoutCurrency } from "@/config/payout-currencies";
 import { CURRENCY_FLAG } from "@/lib/currencies";
 import { control, makeStyles, sans, space, type, useTheme } from "@/theme";

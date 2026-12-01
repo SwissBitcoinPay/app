@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { RichText } from "@/components/ui/RichText";
+import { Text } from "@/components/ui/Text";
 import { makeStyles, proseLineHeight, sans, type } from "@/theme";
 
 import { Calendar } from "./Calendar";

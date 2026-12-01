@@ -1,10 +1,11 @@
 import type { TFunction } from "i18next";
 import { createContext, useContext, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { ListRow } from "@/components/ui/ListRow";
+import { Text } from "@/components/ui/Text";
 import { getAccountWalletId } from "@/features/account/session";
 import type { CardState } from "@/lib/card/card-record";
 import type { CardWalletOf } from "@/lib/card/keys";

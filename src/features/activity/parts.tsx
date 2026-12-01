@@ -2,7 +2,7 @@ import * as Clipboard from "expo-clipboard";
 import type { TFunction } from "i18next";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -34,6 +34,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { StatusPill, StatusPillBox } from "@/components/ui/StatusPill";
 import { TableCard, TableRow } from "@/components/ui/TableCard";
 import { TableNoMatch } from "@/components/ui/TableNoMatch";
+import { Text } from "@/components/ui/Text";
 import { useHover } from "@/components/ui/useHover";
 import { useTableView, type ViewColumn } from "@/components/ui/useTableView";
 import { IntegrationAvatar } from "@/features/integrations/IntegrationAvatar";

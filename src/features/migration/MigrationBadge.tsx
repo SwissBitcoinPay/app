@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
+import { Text } from "@/components/ui/Text";
 import { makeStyles, palette, radius, sans, type } from "@/theme";
 
 import { SBP_LOGO_CROSS, SBP_LOGO_TILE, SBP_LOGO_TILE_FILL } from "./swiss-bitcoin-pay-logo";

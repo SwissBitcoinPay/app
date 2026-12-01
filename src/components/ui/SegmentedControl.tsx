@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Pressable,
   StyleSheet,
-  Text,
   View,
   type LayoutChangeEvent,
   type StyleProp,
@@ -22,6 +21,7 @@ import { control, makeStyles, motion, radius, sans, space, tracked, type, useThe
 import { NAV_EASING } from "./easing";
 import { Icon, type IconName } from "./Icon";
 import { outOfReach } from "./reach";
+import { Text } from "./Text";
 import { useHover } from "./useHover";
 
 type Option<T extends string> = { value: T; label: string; icon?: IconName };

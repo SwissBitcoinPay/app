@@ -3,7 +3,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
   View,
   type StyleProp,
   type TextStyle,
@@ -27,6 +26,7 @@ import {
 
 import { Icon, type IconName } from "./Icon";
 import { Spinner } from "./Spinner";
+import { Text } from "./Text";
 import { useHover } from "./useHover";
 import { useWaitFade } from "./wait-fade";
 

@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import {
   WalletFollowArt,
@@ -17,6 +17,7 @@ import { DiscreetProvider, Masked, spokenAmount, useDiscreet } from "@/component
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { StepGuide } from "@/components/ui/StepGuide";
+import { Text } from "@/components/ui/Text";
 import { useActivityFormat, type ActivityFormat } from "@/features/activity/format";
 import { OWNER_FOLLOW_UPS, type ActivityItem } from "@/features/activity/model";
 import { Failed, SectionTitle, Waiting } from "@/features/activity/parts";

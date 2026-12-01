@@ -1,9 +1,10 @@
 import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Callout } from "@/components/ui/Callout";
+import { Text } from "@/components/ui/Text";
 import { SELL_TRANSFER_FEE } from "@/config/mtpelerin";
 import { fiatText, transferThresholdText } from "@/features/sell/parts";
 import { formatDate } from "@/lib/locale/date";
@@ -94,11 +95,17 @@ export function SplitFees({
               accessibilityLabel={t("split.waivedRate", { free, fee })}
               style={styles.rates}
             >
-              <Text style={[styles.rate, styles.struck]}>{fee}</Text>
-              <Text style={[styles.rate, styles.free]}>{free}</Text>
+              <Text singleLine style={[styles.rate, styles.struck]}>
+                {fee}
+              </Text>
+              <Text singleLine style={[styles.rate, styles.free]}>
+                {free}
+              </Text>
             </View>
           ) : (
-            <Text style={styles.rate}>{fee}</Text>
+            <Text singleLine style={styles.rate}>
+              {fee}
+            </Text>
           )
         }
         testID="sattle-fee"
@@ -110,7 +117,7 @@ export function SplitFees({
         // No share sold, no transfer: no warning.
         note={hasFiat ? transferNoteText(t, payoutCurrency, languageTag) : null}
         rate={
-          <Text style={[styles.rate, !hasFiat && styles.muted]}>
+          <Text singleLine style={[styles.rate, !hasFiat && styles.muted]}>
             {t("split.extraFee", { fee: mtPelerinFeeRangeText(t, languageTag) })}
           </Text>
         }
@@ -169,7 +176,13 @@ function FeeRow({
         <View style={styles.texts}>
           <Text style={[styles.title, muted && styles.muted]}>{title}</Text>
           <Text style={styles.scope}>{scope}</Text>
-          {promo === null ? null : <Text style={styles.promo}>{promo}</Text>}
+          {promo === null ? null : (
+            // The pill is a view: on iOS, a text whose line is shorter than its font's reaches
+            // above and below its box (Text), which its own background would show.
+            <View style={styles.promo}>
+              <Text style={styles.promoText}>{promo}</Text>
+            </View>
+          )}
         </View>
         {rate}
       </View>
@@ -210,16 +223,18 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
   },
   // The waiver, a pill under the scope.
   promo: {
-    ...sans(700),
     marginTop: 3,
     overflow: "hidden",
     paddingHorizontal: 8,
     paddingVertical: 2,
     borderRadius: radius.pill,
+    backgroundColor: colors.success.bg
+  },
+  promoText: {
+    ...sans(700),
     fontSize: type.caption,
     lineHeight: type.caption * 1.4,
-    color: colors.success.fg,
-    backgroundColor: colors.success.bg
+    color: colors.success.fg
   },
   rates: { flexDirection: "row", alignItems: "baseline", gap: 6 },
   rate: {

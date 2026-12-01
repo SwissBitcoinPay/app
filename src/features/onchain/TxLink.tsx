@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { Icon } from "@/components/ui/Icon";
 import { externalLinkProps } from "@/components/ui/external-link";
+import { Text } from "@/components/ui/Text";
 import { useHover } from "@/components/ui/useHover";
 import type { PayerNode } from "@/lib/onchain/node";
 import { normalTxid, explorerName, txPageUrl } from "@/lib/onchain/tx-page";

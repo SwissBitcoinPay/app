@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { CountryPicker } from "@/components/CountryPicker";
 import { Button } from "@/components/ui/Button";
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Select } from "@/components/ui/Select";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { RECIPIENT_FIELD_MAX_LENGTH } from "@/config/invoices";
 import type { Language } from "@/i18n/languages";

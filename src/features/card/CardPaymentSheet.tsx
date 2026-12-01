@@ -9,7 +9,7 @@ import {
   type ReactNode
 } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState, Pressable, ScrollView, Text, View } from "react-native";
+import { AppState, Pressable, ScrollView, View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
@@ -18,6 +18,7 @@ import { CheckBox } from "@/components/ui/CheckBox";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Sheet } from "@/components/ui/Sheet";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { unlockFailureMessage } from "@/features/account/usePasskeyAccount";
 import { AutoReturnRing } from "@/features/terminal/AutoReturnRing";
 import { usePos } from "@/features/terminal/pos";

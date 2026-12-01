@@ -1,9 +1,10 @@
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
 
 import { Icon } from "@/components/ui/Icon";
 import { outOfReach } from "@/components/ui/reach";
+import { Text } from "@/components/ui/Text";
 import { useEased, useHeldThroughFade } from "@/features/navigation/motion";
 import { control, makeStyles, motion, radius, sans, space, tracked, type, useTheme } from "@/theme";
 

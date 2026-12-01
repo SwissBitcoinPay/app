@@ -40,6 +40,7 @@ import { lightningAddresses } from "../../jest/breez-sdk";
 import { breezTipsFetch, resetBreezTips } from "../../jest/breez-tips";
 import { setCoingeckoPrice } from "../../jest/coingecko";
 import { bottomInsetOf } from "../../jest/layout";
+import { expectOneLineBox } from "../../jest/line-box";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import { walletScreens } from "../../jest/router";
 import type * as MailComposerFake from "../../jest/expo-mail-composer";
@@ -238,6 +239,8 @@ describe("an invoice's details", () => {
     const band = screen.getByTestId("invoice-detail-band");
     expect(within(band).getByText("Total due")).toBeTruthy();
     expect(within(band).getByText("319.51")).toBeTruthy();
+    // Whole on iOS, on the baseline it shares with its currency.
+    expectOneLineBox(screen.getByTestId("invoice-detail-amount"));
     expect(within(band).getByText("Due date")).toBeTruthy();
     // Its link's row read: open.
     expect(await within(band).findByText("Open", undefined, { timeout: 10_000 })).toBeTruthy();

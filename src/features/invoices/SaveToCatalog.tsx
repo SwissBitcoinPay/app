@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { AddAction } from "@/components/ui/AddAction";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Sheet } from "@/components/ui/Sheet";
+import { Text } from "@/components/ui/Text";
 import { ARTICLE_NAME_MAX_LENGTH } from "@/config/catalog";
 import { ArticlePhoto } from "@/features/catalog/ArticlesScreen";
 import type { Article } from "@/lib/catalog/article";

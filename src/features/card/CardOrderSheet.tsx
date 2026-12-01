@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import {
   Platform,
   StyleSheet,
-  Text,
   View,
   useWindowDimensions,
   type GestureResponderHandlers,
@@ -15,6 +14,7 @@ import Animated, { type AnimatedStyle } from "react-native-reanimated";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Sheet, useSheetInset } from "@/components/ui/Sheet";
+import { Text } from "@/components/ui/Text";
 import { makeStyles, radius, sans, space, type, useTheme } from "@/theme";
 
 import type { CarouselCard } from "./CardCarousel";

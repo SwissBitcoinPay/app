@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { SatsAmount } from "@/components/ui/AmountBlock";
 import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
 import type { SaleReceipt } from "@/features/terminal/useSale";
 import type { PayerNode } from "@/lib/onchain/node";
 import { formatDate } from "@/lib/locale/date";

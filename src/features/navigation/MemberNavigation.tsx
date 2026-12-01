@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -12,6 +12,7 @@ import Animated, {
 import { NAV_EASING } from "@/components/ui/easing";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { outOfReach } from "@/components/ui/reach";
+import { Text } from "@/components/ui/Text";
 import { useInvoiceWait } from "@/features/terminal/pos";
 import { makeStyles, motion, palette, radius, sans, tracked, type, useTheme } from "@/theme";
 

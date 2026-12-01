@@ -1,8 +1,9 @@
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { palette, radius, sans, space, type ThemeColors, tracked, type, useTheme } from "@/theme";
 
 import { Icon, type IconName } from "./Icon";
+import { Text } from "./Text";
 
 /**
  * The three tones of a callout, the design system's (as the notifications', Notification.tsx):

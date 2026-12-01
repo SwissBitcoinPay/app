@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, Text, Vibration } from "react-native";
+import { Platform, Vibration } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { OverlayModal } from "@/components/ui/overlay";
+import { Text } from "@/components/ui/Text";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { makeStyles, sans, TITLE_EM, tracking } from "@/theme";
 

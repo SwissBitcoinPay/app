@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Text } from "react-native";
+import { FlatList } from "react-native";
 
 import { Flag } from "@/components/ui/Flag";
 import { Icon } from "@/components/ui/Icon";
 import { ListRow } from "@/components/ui/ListRow";
 import { Sheet, useSheetInset } from "@/components/ui/Sheet";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import type { Language } from "@/i18n/languages";
 import { groupCountries, searchCountries } from "@/lib/countries";

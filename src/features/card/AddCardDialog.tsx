@@ -1,9 +1,10 @@
 import { useTranslation } from "react-i18next";
-import { Platform, Text, View, useWindowDimensions } from "react-native";
+import { Platform, View, useWindowDimensions } from "react-native";
 
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { QrPlate } from "@/components/ui/QrPlate";
 import { Sheet } from "@/components/ui/Sheet";
+import { Text } from "@/components/ui/Text";
 import { CARD_ADDING_PATH, getCardAddingOrigin } from "@/config/card";
 import { browserDevice } from "@/lib/browser-device";
 import { makeStyles, radius, sans, tracked, type, useTheme } from "@/theme";

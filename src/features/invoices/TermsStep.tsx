@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { AddAction } from "@/components/ui/AddAction";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { INVOICE_TEXT_MAX_LENGTH, REDIRECT_URL_MAX_LENGTH } from "@/config/invoices";
 import { isRedirectUrl } from "@/lib/invoice/record";

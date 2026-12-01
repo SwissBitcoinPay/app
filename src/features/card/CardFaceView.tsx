@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import { Image, StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
 import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
 import { useImageUri } from "@/features/media/images";
 import type { CardState } from "@/lib/card/card-record";
 import {

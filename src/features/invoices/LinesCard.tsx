@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Text, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 
+import { Text } from "@/components/ui/Text";
 import { lineNetMinor, type InvoiceLine } from "@/lib/invoice/amounts";
 import { makeStyles, mono, radius, sans, stroke, tracked, type } from "@/theme";
 

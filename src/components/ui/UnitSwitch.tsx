@@ -1,8 +1,9 @@
-import { Pressable, Text } from "react-native";
+import { Pressable } from "react-native";
 
 import { makeStyles, sans, useTheme } from "@/theme";
 
 import { Icon } from "./Icon";
+import { Text } from "./Text";
 
 /**
  * An amount field's unit at its right end (its `trailing`), which switches the amount between the

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState, Text, View } from "react-native";
+import { AppState, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
@@ -8,6 +8,7 @@ import { ExternalLink } from "@/components/ui/ExternalLink";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { ListRow } from "@/components/ui/ListRow";
 import { Spinner } from "@/components/ui/Spinner";
+import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { CARD_RELAY_SOURCE_URL, DEFAULT_CARD_RELAY_HOST } from "@/config/card";
 import type { CardState } from "@/lib/card/card-record";

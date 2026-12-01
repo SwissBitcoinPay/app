@@ -3,7 +3,6 @@ import {
   Keyboard,
   Pressable,
   StyleSheet,
-  Text,
   View,
   type StyleProp,
   type TextStyle,
@@ -46,6 +45,7 @@ import {
   useSwap,
   type SheetPageKey
 } from "./sheet-pages";
+import { Text } from "./Text";
 
 // Mobile: the sheet decelerates into place like the iOS sheets (SHEET_EASING), and accelerates on
 // its way out. Desktop: the dialog fades in while rising (DIALOG_RISE), and sinks back as it fades

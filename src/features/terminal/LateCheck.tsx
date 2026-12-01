@@ -1,8 +1,9 @@
 import { useTranslation } from "react-i18next";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 
 import { Countdown } from "@/components/ui/Countdown";
 import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
 import { LNURL_TIMEOUT_MS } from "@/lib/lightning/lnurl";
 import { gutter, makeStyles, proseLineHeight, sans, space, tracked, type, useTheme } from "@/theme";
 

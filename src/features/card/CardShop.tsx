@@ -1,10 +1,11 @@
 import { useTranslation } from "react-i18next";
-import { Image, Text, View, type ImageSourcePropType } from "react-native";
+import { Image, View, type ImageSourcePropType } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { openExternal } from "@/components/ui/external-link";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
 import { CARD_SHOP_URL } from "@/config/card-shop";
 import { makeStyles, radius, sans, space } from "@/theme";
 

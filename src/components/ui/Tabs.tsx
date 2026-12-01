@@ -1,9 +1,10 @@
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { control, makeStyles, sans, space, useTheme } from "@/theme";
 
 import { Icon, type IconName } from "./Icon";
+import { Text } from "./Text";
 import { useHover } from "./useHover";
 
 export type TabItem<T extends string> = {

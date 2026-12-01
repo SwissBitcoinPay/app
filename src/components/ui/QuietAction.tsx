@@ -1,7 +1,8 @@
-import { Pressable, Text, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, type StyleProp, type ViewStyle } from "react-native";
 
 import { control, makeStyles, sans, space, type } from "@/theme";
 
+import { Text } from "./Text";
 import { useHover } from "./useHover";
 
 type QuietActionProps = {
