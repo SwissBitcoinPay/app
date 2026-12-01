@@ -130,6 +130,9 @@
       "android": {
         "exclude": [
           "expo-camera"
+        ],
+        "buildFromSource": [
+          "expo-notifications"
         ]
       }
     }

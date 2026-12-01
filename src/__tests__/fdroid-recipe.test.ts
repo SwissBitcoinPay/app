@@ -23,7 +23,6 @@ const recipeScript = jest.requireActual<{
 }>("../../scripts/fdroid-recipe.js");
 const prepare = jest.requireActual<{
   BREEZ_SDK_SOURCE: { tag: string; commit: string };
-  FIREBASE_STUB_COMMIT: string;
 }>("../../scripts/fdroid-prepare.js");
 
 const ROOT = join(__dirname, "..", "..");
@@ -103,7 +102,6 @@ describe("the F-Droid recipe", () => {
 
   it("pins its sources and its toolchain", () => {
     const [build] = builds;
-    expect(build).toContain(`- firebase-stub@${prepare.FIREBASE_STUB_COMMIT}\n`);
     expect(build).toContain(`- breez-spark-sdk@${prepare.BREEZ_SDK_SOURCE.commit}\n`);
     expect(prepare.BREEZ_SDK_SOURCE.tag).toBe(
       dependencies["@breeztech/breez-sdk-spark-react-native"]
@@ -131,8 +129,7 @@ describe("the F-Droid recipe", () => {
     );
   });
 
-  // fdroiddata holds rustup's and firebase-stub's already: their copies here are for the release's
-  // build (fdroid/README.md).
+  // fdroiddata holds rustup's already: its copy here is for the release's build (fdroid/README.md).
   it("has each source library it uses", () => {
     const named = [...builds[0].matchAll(/^ {6}- ([\w-]+)@/gm)].map((match) => match[1]);
     const own = fs

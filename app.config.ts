@@ -645,7 +645,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // expo-task-manager, for the card socket's task, is linked on Android only (package.json):
       // the `fetch` background mode its own plugin adds to iOS is taken out again.
       "./plugins/no-ios-background-fetch/app.plugin",
-      ...(distribution === "fdroid" ? ["./plugins/fdroid/app.plugin"] : []),
+      // Firebase Cloud Messaging replaced by its stub: by its plugin, or for the F-Droid build, whose
+      // scanner refuses a build file that names Firebase, by scripts/fdroid-prepare.js.
+      distribution === "fdroid"
+        ? "./plugins/fdroid/app.plugin"
+        : "./plugins/firebase-stub/app.plugin",
       ...(cardExtension
         ? [
             ["./plugins/card-notification-extension/app.plugin", cardExtension] satisfies [

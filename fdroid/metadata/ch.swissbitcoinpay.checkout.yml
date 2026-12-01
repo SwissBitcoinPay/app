@@ -28,7 +28,6 @@ Builds:
       - rm node.tar.xz protoc.zip
     output: android/app/build/outputs/apk/release/app-release-unsigned.apk
     srclibs:
-      - firebase-stub@ce90a956aacda17a85c60577ee443aeb83d876ef
       - breez-spark-sdk@a273276885f94cdc52366b9c85993648cd1d7445
       - rustup@1.28.2
     prebuild:
@@ -37,7 +36,7 @@ Builds:
         HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
         EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
       - npm ci --no-audit --no-fund
-      - node scripts/fdroid-prepare.js --firebase-stub $$firebase-stub$$
+      - node scripts/fdroid-prepare.js
       - npx expo prebuild --platform android --no-install
     scanignore:
       - node_modules/@react-native-masked-view/masked-view/android/build.gradle
@@ -84,7 +83,6 @@ Builds:
       - rm node.tar.xz protoc.zip
     output: android/app/build/outputs/apk/release/app-release-unsigned.apk
     srclibs:
-      - firebase-stub@ce90a956aacda17a85c60577ee443aeb83d876ef
       - breez-spark-sdk@a273276885f94cdc52366b9c85993648cd1d7445
       - rustup@1.28.2
     prebuild:
@@ -93,7 +91,7 @@ Builds:
         HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
         EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
       - npm ci --no-audit --no-fund
-      - node scripts/fdroid-prepare.js --firebase-stub $$firebase-stub$$
+      - node scripts/fdroid-prepare.js
       - npx expo prebuild --platform android --no-install
     scanignore:
       - node_modules/@react-native-masked-view/masked-view/android/build.gradle
@@ -140,7 +138,6 @@ Builds:
       - rm node.tar.xz protoc.zip
     output: android/app/build/outputs/apk/release/app-release-unsigned.apk
     srclibs:
-      - firebase-stub@ce90a956aacda17a85c60577ee443aeb83d876ef
       - breez-spark-sdk@a273276885f94cdc52366b9c85993648cd1d7445
       - rustup@1.28.2
     prebuild:
@@ -149,7 +146,7 @@ Builds:
         HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
         EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
       - npm ci --no-audit --no-fund
-      - node scripts/fdroid-prepare.js --firebase-stub $$firebase-stub$$
+      - node scripts/fdroid-prepare.js
       - npx expo prebuild --platform android --no-install
     scanignore:
       - node_modules/@react-native-masked-view/masked-view/android/build.gradle
@@ -196,7 +193,6 @@ Builds:
       - rm node.tar.xz protoc.zip
     output: android/app/build/outputs/apk/release/app-release-unsigned.apk
     srclibs:
-      - firebase-stub@ce90a956aacda17a85c60577ee443aeb83d876ef
       - breez-spark-sdk@a273276885f94cdc52366b9c85993648cd1d7445
       - rustup@1.28.2
     prebuild:
@@ -205,7 +201,7 @@ Builds:
         HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
         EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
       - npm ci --no-audit --no-fund
-      - node scripts/fdroid-prepare.js --firebase-stub $$firebase-stub$$
+      - node scripts/fdroid-prepare.js
       - npx expo prebuild --platform android --no-install
     scanignore:
       - node_modules/@react-native-masked-view/masked-view/android/build.gradle

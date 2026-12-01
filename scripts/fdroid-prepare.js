@@ -3,33 +3,30 @@
 // the dependencies are installed without their downloaded binaries and before `expo prebuild`:
 //
 //   EXPO_PUBLIC_SKIP_POSTINSTALL=1 npm ci
-//   node scripts/fdroid-prepare.js --firebase-stub <checkout of firebase-stubs>
+//   node scripts/fdroid-prepare.js
 //   scripts/fdroid-build-breez.sh <checkout of breez/spark-sdk> <abi>...
 //
 // What it changes, in node_modules and package.json only, never in git:
 // - Breez SDK's passkeys: no `credentials-play-services-auth` (Google Play services), through which
 //   Android 13 and below reach a passkey provider; from Android 14, Credential Manager reaches the
 //   providers itself (the F-Droid build's lowest version, app.config.ts);
-// - expo-notifications: Firebase Cloud Messaging replaced by firebase-stubs (Apache 2.0, the stub
-//   F-Droid's recipes give expo-notifications): the Android app receives no push (app.config.ts,
-//   expo-notifications), only shows its own notices;
+// - expo-notifications: Firebase Cloud Messaging replaced by its stub in its build file
+//   (modules/firebase-messaging-stub), as every Android build has it (plugins/firebase-stub, whose
+//   dependency substitution names Firebase in a build file, which F-Droid's scanner refuses);
 // - expo-application: no Google Play's install referrer, which the app never asks;
-// - Expo's modules built from their sources, not from the AARs they ship (`local-maven-repo`);
+// - every Expo module built from its sources, not from the AAR it ships (`local-maven-repo`), not
+//   only expo-notifications as in every build (package.json);
 // - expo-camera's Android code removed: the apps' camera is VisionCamera's, expo-camera is the web
 //   app's only (package.json `expo.autolinking`);
 // - expo-updates' embedded manifest the same for every build of a commit (reproducible builds);
 // then it fails if any Android build file of node_modules still names a Google library. Every change
 // expects the text it changes exactly as the pinned versions ship it: an upgrade that moves it
 // fails here, never builds with Google code left in.
-const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
 const ROOT = path.join(__dirname, "..");
 const MODULES = path.join(ROOT, "node_modules");
-
-/** firebase-stubs' commit, as F-Droid's srclib `firebase-stub` pins it for expo-notifications. */
-const FIREBASE_STUB_COMMIT = "ce90a956aacda17a85c60577ee443aeb83d876ef";
 
 /**
  * The sources of the Breez SDK's native library (scripts/fdroid-build-breez.sh): breez/spark-sdk
@@ -64,13 +61,13 @@ function patchBreezGradle(text) {
   );
 }
 
-/** expo-notifications' build.gradle without Firebase Cloud Messaging. */
+/** expo-notifications' build.gradle with Firebase Cloud Messaging's stub in its place. */
 function patchNotificationsGradle(text) {
   return replaceOnce(
     text,
     '  // release notes in https://firebase.google.com/support/release-notes/android - cmd + f "Cloud Messaging version"\n' +
       "  implementation 'com.google.firebase:firebase-messaging:25.0.1'\n",
-    "",
+    "  implementation project(':firebase-messaging-stub')\n",
     "expo-notifications' build.gradle"
   );
 }
@@ -145,12 +142,12 @@ function patchUpdatesManifest(text) {
   );
 }
 
-/** package.json with every Expo module built from its sources on Android. */
+/** package.json with every Expo module built from its sources on Android, not expo-notifications only. */
 function patchPackageJson(text) {
   const pkg = JSON.parse(text);
-  const android = (((pkg.expo ??= {}).autolinking ??= {}).android ??= {});
-  if (android.buildFromSource !== undefined) {
-    throw new Error("package.json: expo.autolinking.android.buildFromSource is already set.");
+  const android = pkg.expo?.autolinking?.android;
+  if (JSON.stringify(android?.buildFromSource) !== JSON.stringify(["expo-notifications"])) {
+    throw new Error("package.json: expo.autolinking.android.buildFromSource is not as expected.");
   }
   android.buildFromSource = [".*"];
   return `${JSON.stringify(pkg, null, 2)}\n`;
@@ -228,23 +225,9 @@ function edit(file, patch) {
   fs.writeFileSync(file, patch(fs.readFileSync(file, "utf8")));
 }
 
-function argument(name) {
-  const index = process.argv.indexOf(name);
-  const value = index === -1 ? undefined : process.argv[index + 1];
-  if (!value) throw new Error(`${name} <path> is required.`);
-  return path.resolve(value);
-}
-
 function main() {
-  const stub = argument("--firebase-stub");
   if (fs.existsSync(PREPARED_MARK)) {
     throw new Error("This checkout is prepared already: install the dependencies again first.");
-  }
-  const stubCommit = execFileSync("git", ["-C", stub, "rev-parse", "HEAD"], {
-    encoding: "utf8"
-  }).trim();
-  if (stubCommit !== FIREBASE_STUB_COMMIT) {
-    throw new Error(`firebase-stubs is at ${stubCommit}, expected ${FIREBASE_STUB_COMMIT}.`);
   }
 
   const breez = path.join(MODULES, "@breeztech", "breez-sdk-spark-react-native", "android");
@@ -259,11 +242,6 @@ function main() {
 
   const notifications = path.join(MODULES, "expo-notifications", "android");
   edit(path.join(notifications, "build.gradle"), patchNotificationsGradle);
-  fs.cpSync(path.join(stub, "firebase-messaging", "src"), path.join(notifications, "src"), {
-    recursive: true,
-    errorOnExist: true,
-    force: false
-  });
 
   const application = path.join(MODULES, "expo-application", "android");
   edit(path.join(application, "build.gradle"), patchApplicationGradle);
@@ -295,7 +273,7 @@ function main() {
   if (left.length > 0) {
     throw new Error(`Google libraries are still named:\n${left.join("\n")}`);
   }
-  fs.writeFileSync(PREPARED_MARK, `${FIREBASE_STUB_COMMIT}\n`);
+  fs.writeFileSync(PREPARED_MARK, "prepared\n");
   console.error("The checkout is ready for the F-Droid build.");
 }
 
@@ -310,7 +288,6 @@ if (require.main === module) {
 
 module.exports = {
   BREEZ_SDK_SOURCE,
-  FIREBASE_STUB_COMMIT,
   googleLibrariesLeft,
   patchApplicationGradle,
   patchApplicationModule,

@@ -4,7 +4,6 @@
 // Node's types are not loaded (tsconfig `types` only lists jest): only what this test needs.
 declare const __dirname: string;
 type PrepareScript = {
-  FIREBASE_STUB_COMMIT: string;
   googleLibrariesLeft(dir: string): string[];
   patchApplicationGradle(text: string): string;
   patchApplicationModule(text: string): string;
@@ -44,11 +43,14 @@ describe("the F-Droid build's preparation", () => {
     expect(shipped.split("\n").length - patched.split("\n").length).toBe(1);
   });
 
-  it("removes Firebase Cloud Messaging from expo-notifications", () => {
+  // Every Android build has the stub in Firebase's place (plugins/firebase-stub); F-Droid's scanner
+  // refuses a build file that names Firebase, so its build has it there instead.
+  it("puts Firebase Cloud Messaging's stub in its place in expo-notifications", () => {
     const patched = script.patchNotificationsGradle(
       read("node_modules/expo-notifications/android/build.gradle")
     );
     expect(patched).not.toMatch(GOOGLE);
+    expect(patched).toContain("  implementation project(':firebase-messaging-stub')\n");
     expect(patched).toContain("me.leolin:ShortcutBadger");
   });
 
@@ -104,7 +106,7 @@ describe("the F-Droid build's preparation", () => {
       exclude: ["expo-camera"],
       buildFromSource: [".*"]
     });
-    expect(() => script.patchPackageJson(JSON.stringify(pkg))).toThrow(/already set/);
+    expect(() => script.patchPackageJson(JSON.stringify(pkg))).toThrow(/not as expected/);
   });
 
   it("refuses a file whose text moved, rather than build with Google code left in", () => {
@@ -154,9 +156,5 @@ describe("the F-Droid build's preparation", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  });
-
-  it("pins the stub of Firebase that F-Droid's recipes give expo-notifications", () => {
-    expect(script.FIREBASE_STUB_COMMIT).toMatch(/^[0-9a-f]{40}$/);
   });
 });
