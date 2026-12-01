@@ -53,7 +53,13 @@ const stagingJob = jobsOf(staging);
 const releaseJob = jobsOf(release);
 const easStagingJob = jobsOf(easStaging);
 const easReleaseJob = jobsOf(easRelease);
+type EasBuildProfile = {
+  env?: Record<string, string>;
+  android?: { env?: Record<string, string>; resourceClass?: string };
+  ios?: { env?: Record<string, string> };
+};
 const eas = JSON.parse(read("eas.json")) as {
+  build: Record<string, EasBuildProfile>;
   submit: { production: { android: Record<string, string>; ios: Record<string, string> } };
 };
 
@@ -270,6 +276,31 @@ describe("the production release (GitHub)", () => {
     expect(deploy).toBeGreaterThanOrEqual(0);
     expect(start).toBeGreaterThan(deploy);
     expect(releaseJob.release).toContain('-F "commit=$(git rev-parse HEAD)"');
+  });
+});
+
+describe("the EAS builds", () => {
+  // The Android release builds compile the C++ of every native module for four ABIs. With
+  // Gradle's default of one worker per CPU (4 on EAS's medium worker, 16 GB), the compilers and
+  // Gradle's JVMs leave 2.5 GB free at the peak of a build in 16 GB, and the worker's own
+  // processes take more: Gradle is killed. Two workers leave 6.7 GB, in the same time.
+  // GRADLE_OPTS set here replaces the worker's (docs.expo.dev/build-reference/infrastructure),
+  // whose values for the medium worker it repeats.
+  it("builds Android with two Gradle workers, on the medium worker's settings", () => {
+    expect(eas.build.base.android?.env?.GRADLE_OPTS).toBe(
+      '"-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError ' +
+        '-Dfile.encoding=UTF-8" -Dorg.gradle.parallel=true -Dorg.gradle.daemon=false ' +
+        "-Dorg.gradle.workers.max=2"
+    );
+    for (const profile of ["staging", "production"]) {
+      const build = eas.build[profile];
+      expect(build).toMatchObject({ extends: "base" });
+      // The medium worker, whose heap -Xmx4g is; GRADLE_OPTS kept from the base profile.
+      expect(build.android?.resourceClass).toBeUndefined();
+      expect(build.env?.GRADLE_OPTS).toBeUndefined();
+      expect(build.android?.env?.GRADLE_OPTS).toBeUndefined();
+    }
+    expect(eas.build.base.ios).toBeUndefined();
   });
 });
 
