@@ -48,7 +48,7 @@ import {
   type CatalogState,
   type PickedArticle
 } from "./ArticlePicker";
-import { lineOf, newLineKey, quantityText, vatText, type LineDraft } from "./form";
+import { lineOf, newLineKey, ownUnitPrice, quantityText, vatText, type LineDraft } from "./form";
 import { money, moneyWithCurrency, quantityTimesPrice, vatLabel } from "./format";
 import {
   isArticleOf,
@@ -500,8 +500,15 @@ export function LinesStep({
       return;
     }
     const { article } = picked;
-    let unitMinor = article.price.minor;
-    if (article.price.currency !== currency.code || article.price.digits !== digits) {
+    const own = ownUnitPrice(article.price, currency);
+    if (own === null) {
+      logFailure("An article's price is beyond a line's price");
+      notify({ tone: "error", title: t("invoices.picker.convertFailed") });
+      return;
+    }
+    let unitMinor: number;
+    if (own !== "convert") unitMinor = own;
+    else {
       setConverting(true);
       try {
         unitMinor = await convertedPrice(article.price, currency);

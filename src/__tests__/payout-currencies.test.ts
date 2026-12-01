@@ -2,10 +2,13 @@ import { hasFlag } from "@/components/ui/Flag";
 import {
   DEFAULT_PAYOUT_CURRENCY,
   PAYOUT_CURRENCIES,
-  isPayoutCurrency
+  REFERENCE_CURRENCIES,
+  isPayoutCurrency,
+  isReferenceCurrency
 } from "@/config/payout-currencies";
 import { resources } from "@/i18n";
 import { COUNTRY_CURRENCY, CURRENCY_FLAG, TIMEZONE_COUNTRY } from "@/lib/currencies";
+import { BRIDGED_CURRENCIES } from "@/lib/rates/sources";
 import { currencyColors } from "@/theme";
 
 const sorted = (codes: readonly string[]) => [...codes].sort();
@@ -46,23 +49,30 @@ describe("payout currencies", () => {
   });
 
   it("each have a flag: their issuing country's, the European Union's for the euro", () => {
-    expect(sorted(Object.keys(CURRENCY_FLAG))).toEqual(sorted(PAYOUT_CURRENCIES));
+    expect(sorted(Object.keys(CURRENCY_FLAG))).toEqual(sorted(REFERENCE_CURRENCIES));
     for (const [currency, flag] of Object.entries(CURRENCY_FLAG)) {
       expect({ currency, flag, drawn: hasFlag(flag) }).toEqual({ currency, flag, drawn: true });
+      if (!isPayoutCurrency(currency)) continue;
       // A country's flag is one whose currency it is (no country has the euro alone).
       const issuer = flag === "EU" ? "EUR" : COUNTRY_CURRENCY[flag];
       expect({ currency, flag, issuer }).toEqual({ currency, flag, issuer: currency });
     }
+    expect(CURRENCY_FLAG.RSD).toBe("RS");
+    // The CFP franc: French Polynesia's, the largest of its three territories.
+    expect(CURRENCY_FLAG.XPF).toBe("PF");
   });
 
   it("are named in every language, in a sentence and on their own, and only them", () => {
     for (const [language, { translation }] of Object.entries(resources)) {
-      for (const names of [translation.currencies, translation.currencyNames]) {
-        expect({ language, codes: sorted(Object.keys(names)) }).toEqual({
-          language,
-          codes: sorted(PAYOUT_CURRENCIES)
-        });
-      }
+      expect({ language, codes: sorted(Object.keys(translation.currencies)) }).toEqual({
+        language,
+        codes: sorted(PAYOUT_CURRENCIES)
+      });
+      // On their own (the currency picker): every reference currency.
+      expect({ language, codes: sorted(Object.keys(translation.currencyNames)) }).toEqual({
+        language,
+        codes: sorted(REFERENCE_CURRENCIES)
+      });
     }
   });
 
@@ -81,5 +91,24 @@ describe("payout currencies", () => {
     expect(new Set(Object.values(currencyColors).map(({ fill }) => fill)).size).toBe(
       PAYOUT_CURRENCIES.length
     );
+  });
+});
+
+describe("reference currencies", () => {
+  it("are every payout currency, and the bridged ones, each once, in alphabetical order", () => {
+    expect(REFERENCE_CURRENCIES).toEqual(
+      sorted([...PAYOUT_CURRENCIES, ...Object.keys(BRIDGED_CURRENCIES)])
+    );
+    expect(new Set(REFERENCE_CURRENCIES).size).toBe(REFERENCE_CURRENCIES.length);
+    expect(isReferenceCurrency("RSD")).toBe(true);
+    expect(isPayoutCurrency("RSD")).toBe(false);
+    expect(isReferenceCurrency("AED")).toBe(false);
+  });
+
+  it("that are not paid out are each priced through a payout currency", () => {
+    for (const code of REFERENCE_CURRENCIES.filter((code) => !isPayoutCurrency(code))) {
+      const via = BRIDGED_CURRENCIES[code]?.via ?? "";
+      expect({ code, via: isPayoutCurrency(via) }).toEqual({ code, via: true });
+    }
   });
 });

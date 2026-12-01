@@ -4202,7 +4202,13 @@ const es: Translations = {
         "Una venta cuenta por el importe introducido, en su moneda; cualquier otra transacción, por el valor de sus bitcoins al precio registrado en su pago (fuente: CoinGecko). Una transacción sin precio registrado cuenta en BTC.",
       // Rows copied from a v2 account among them (src/features/activity/legacy-history.ts).
       valuesNoteImported:
-        "Una venta cuenta por el importe introducido, en su moneda; cualquier otra transacción, por el valor de sus bitcoins al cambio registrado en su pago (fuente: CoinGecko; para el historial recuperado de tu anterior servicio de pago, el cambio que este registró). Una transacción sin cambio registrado cuenta en BTC."
+        "Una venta cuenta por el importe introducido, en su moneda; cualquier otra transacción, por el valor de sus bitcoins al cambio registrado en su pago (fuente: CoinGecko; para el historial recuperado de tu anterior servicio de pago, el cambio que este registró). Una transacción sin cambio registrado cuenta en BTC.",
+      bridgedNote:
+        "Tipos en {{currency}}: los de CoinGecko en {{via}}, convertidos a un tipo fijo revisado cada año: {{factors}}.",
+      bridgedFactor: "{{factor}} {{currency}} por 1 {{via}}",
+      bridgedFactorSince: "{{factor}} {{currency}} por 1 {{via}} desde el {{date}}",
+      bridgedPegNote:
+        "Tipos en {{currency}}: los de CoinGecko en {{via}}, convertidos a la paridad fija de {{factor}} {{currency}} por 1 {{via}}."
     }
   },
   settings: {
@@ -4761,6 +4767,8 @@ const es: Translations = {
       lead: "Actualízalo con el precio de esta línea o crea un segundo artículo con el mismo nombre.",
       otherCurrency:
         "Este artículo se vende en {{currency}}: su precio no puede recibir un importe en {{invoice}}. Crea un segundo artículo con el mismo nombre.",
+      otherDigits:
+        "El precio de este artículo en {{currency}} tiene otros decimales que esta factura: no puede recibir el precio de esta línea. Crea un segundo artículo con el mismo nombre.",
       newPrice: "Precio de la línea: {{price}}",
       update: "Actualizar el artículo",
       duplicate: "Crear un duplicado"
@@ -4935,9 +4943,11 @@ const es: Translations = {
     NOK: "Coronas noruegas",
     NZD: "Dólares neozelandeses",
     PLN: "Esloti polacos",
+    RSD: "Dinares serbios",
     SEK: "Coronas suecas",
     SGD: "Dólares de Singapur",
     USD: "Dólares estadounidenses",
+    XPF: "Francos CFP",
     ZAR: "Rands sudafricanos"
   },
   businessNumbers: {

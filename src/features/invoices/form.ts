@@ -1,9 +1,10 @@
 import { parseFiatMinor } from "@/features/wallet/send/amount";
+import type { ArticlePrice } from "@/lib/catalog/article";
 import { parseQuantity, parseVatRate, type InvoiceLine } from "@/lib/invoice/amounts";
 import type { Invoice, InvoiceRecipient } from "@/lib/invoice/record";
 import { decimalSeparator } from "@/lib/locale/format";
 import { secureRandomBytes } from "@/lib/random";
-import { formatFiatPlain } from "@/lib/terminal/amount";
+import { formatFiatPlain, rescaleMinorUp } from "@/lib/terminal/amount";
 
 import { defaultDueDate, type InvoiceForm } from "./invoices";
 
@@ -134,4 +135,19 @@ export function formOf(state: WizardState): InvoiceForm {
     legal: state.legal,
     redirectUrl: state.redirectUrl
   };
+}
+
+/**
+ * An article's price as a line's unit price in the invoice's currency `to`, without a rate: of the
+ * same currency recorded with other digits (on another platform, or before its currency had fewer),
+ * rescaled, rounded up when it had more, never below the price. "convert" for another currency (at
+ * the rates of the hour); null beyond what a JSON number holds exactly.
+ */
+export function ownUnitPrice(
+  price: ArticlePrice,
+  to: { code: string; digits: number }
+): number | "convert" | null {
+  if (price.currency !== to.code) return "convert";
+  const minor = rescaleMinorUp(BigInt(price.minor), price.digits, to.digits);
+  return minor > BigInt(Number.MAX_SAFE_INTEGER) ? null : Number(minor);
 }

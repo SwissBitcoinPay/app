@@ -4266,7 +4266,13 @@ const de: Translations = {
         "Ein Verkauf zählt mit dem erfassten Betrag, in seiner Währung; jede andere Transaktion mit dem Wert ihrer Bitcoin zum bei der Zahlung festgehaltenen Kurs (Quelle: CoinGecko). Eine Transaktion ohne festgehaltenen Kurs zählt in BTC.",
       // Rows copied from a v2 account among them (src/features/activity/legacy-history.ts).
       valuesNoteImported:
-        "Ein Verkauf zählt mit dem eingegebenen Betrag in seiner Währung; jede andere Transaktion mit dem Wert ihrer Bitcoins zum bei ihrer Zahlung notierten Kurs (Quelle: CoinGecko; für den von Ihrem früheren Zahlungsdienst übernommenen Verlauf der dort erfasste Kurs). Eine Transaktion ohne notierten Kurs zählt in BTC."
+        "Ein Verkauf zählt mit dem eingegebenen Betrag in seiner Währung; jede andere Transaktion mit dem Wert ihrer Bitcoins zum bei ihrer Zahlung notierten Kurs (Quelle: CoinGecko; für den von Ihrem früheren Zahlungsdienst übernommenen Verlauf der dort erfasste Kurs). Eine Transaktion ohne notierten Kurs zählt in BTC.",
+      bridgedNote:
+        "Kurse in {{currency}}: jene von CoinGecko in {{via}}, umgerechnet zu einem jährlich überprüften festen Kurs: {{factors}}.",
+      bridgedFactor: "{{factor}} {{currency}} je 1 {{via}}",
+      bridgedFactorSince: "{{factor}} {{currency}} je 1 {{via}} ab dem {{date}}",
+      bridgedPegNote:
+        "Kurse in {{currency}}: jene von CoinGecko in {{via}}, umgerechnet zur festen Parität von {{factor}} {{currency}} je 1 {{via}}."
     }
   },
   settings: {
@@ -4842,6 +4848,8 @@ const de: Translations = {
       lead: "Aktualisieren Sie ihn mit dem Preis dieser Zeile oder erstellen Sie einen zweiten Artikel mit demselben Namen.",
       otherCurrency:
         "Dieser Artikel wird in {{currency}} verkauft: Sein Preis kann keinen Betrag in {{invoice}} annehmen. Erstellen Sie einen zweiten Artikel mit demselben Namen.",
+      otherDigits:
+        "Der Preis dieses Artikels in {{currency}} hat andere Dezimalstellen als diese Rechnung: Er kann den Preis dieser Zeile nicht annehmen. Erstellen Sie einen zweiten Artikel mit demselben Namen.",
       newPrice: "Preis der Zeile: {{price}}",
       update: "Artikel aktualisieren",
       duplicate: "Duplikat erstellen"
@@ -5018,9 +5026,11 @@ const de: Translations = {
     NOK: "Norwegische Kronen",
     NZD: "Neuseeländische Dollar",
     PLN: "Polnische Złoty",
+    RSD: "Serbische Dinar",
     SEK: "Schwedische Kronen",
     SGD: "Singapur-Dollar",
     USD: "US-Dollar",
+    XPF: "CFP-Franc",
     ZAR: "Südafrikanische Rand"
   },
   businessNumbers: {

@@ -10,7 +10,9 @@ import {
   type RateSnapshot
 } from "@/lib/rates/snapshot";
 import {
+  BRIDGED_CURRENCIES,
   COINGECKO_API_URL,
+  bridgePeriodAt,
   HOUR_SECONDS,
   POINT_DELAY_SECONDS,
   fetchHourPoint,
@@ -20,6 +22,7 @@ import {
   pointHourOf,
   resetRatePoints
 } from "@/lib/rates/sources";
+import { fiatToSats } from "@/lib/terminal/amount";
 
 const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body }) as Response;
 const down = () => ({ ok: false, status: 429, json: async () => ({}) }) as Response;
@@ -328,6 +331,135 @@ describe("fetchHourPoints", () => {
     await expect(fetchHourPoints("CHF", H - DAY, H, H + 60, { fetchImpl })).rejects.toThrow("429");
     await expect(fetchHourPoints("BTC", H - DAY, H, H + 60, { fetchImpl })).rejects.toThrow();
     await expect(fetchHourPoints("CHF", H - DAY + 1, H, H + 60, { fetchImpl })).rejects.toThrow();
+  });
+});
+
+describe("bridged currencies", () => {
+  /** A price of 1 BTC in euros as CoinGecko writes it. */
+  const EUR_AT_H = 81234.56789012345;
+
+  const DAY = 24 * HOUR_SECONDS;
+  const RSD = BRIDGED_CURRENCIES.RSD!;
+  /** The hour RSD's last period ends: this app prices no dinar from it. */
+  const RSD_UNTIL = 1_832_976_000;
+
+  it("are locked: a period is never edited nor removed, only one added at `until` (IRREVERSIBLE)", () => {
+    expect(BRIDGED_CURRENCIES).toEqual({
+      RSD: { via: "EUR", periods: [{ from: 0, factor: 117.6319 }], until: RSD_UNTIL },
+      // 1000 XPF = 8.38 EUR, by law: one factor, no end.
+      XPF: { via: "EUR", periods: [{ from: 0, factor: 119.33174224343675 }], until: null }
+    });
+    for (const [code, bridge] of Object.entries(BRIDGED_CURRENCIES)) {
+      const { periods, until } = bridge!;
+      const starts = periods.map(({ from }) => from);
+      // From hour 0, on hours, in order, the last one before `until`.
+      expect({ code, first: starts[0] }).toEqual({ code, first: 0 });
+      for (const time of [...starts, until ?? 0]) expect(time % HOUR_SECONDS).toBe(0);
+      expect([...starts].sort((a, b) => a - b)).toEqual(starts);
+      expect(new Set(starts).size).toBe(starts.length);
+      // A parity fixed by law has a single factor.
+      if (until === null) expect({ code, periods: periods.length }).toEqual({ code, periods: 1 });
+      else expect(until).toBeGreaterThan(starts[starts.length - 1]!);
+    }
+  });
+
+  it("last 120 days more at least: release the next period before (see BRIDGED_CURRENCIES)", () => {
+    // The real date, on purpose: this test fails until a version adds the next period.
+    const now = Math.floor(Date.now() / 1000);
+    for (const [code, bridge] of Object.entries(BRIDGED_CURRENCIES)) {
+      const until = bridge!.until;
+      if (until === null) continue;
+      expect({ code, daysLeft: Math.floor((until - now) / DAY) >= 120 }).toEqual({
+        code,
+        daysLeft: true
+      });
+    }
+  });
+
+  it("apply each factor from its hour until the next one's, and none from `until` on", () => {
+    const bridge = {
+      via: "EUR",
+      periods: [
+        { from: 0, factor: 117 },
+        { from: H, factor: 118 }
+      ],
+      until: H + DAY
+    };
+    expect(bridgePeriodAt(bridge, H - HOUR_SECONDS)?.factor).toBe(117);
+    expect(bridgePeriodAt(bridge, H)?.factor).toBe(118);
+    expect(bridgePeriodAt(bridge, H + DAY - HOUR_SECONDS)?.factor).toBe(118);
+    expect(bridgePeriodAt(bridge, H + DAY)).toBeNull();
+    expect(bridgePeriodAt(RSD, 0)?.factor).toBe(117.6319);
+    expect(bridgePeriodAt(RSD, RSD_UNTIL - HOUR_SECONDS)?.factor).toBe(117.6319);
+    // A parity fixed by law: every hour, past any date.
+    expect(bridgePeriodAt({ ...bridge, until: null }, H + 100 * 365 * DAY)?.factor).toBe(118);
+  });
+
+  it("price XPF at its fixed parity with the euro, whatever the hour", async () => {
+    const hour = RSD_UNTIL + 365 * DAY;
+    const fetchImpl = coingecko({ points: { eur: { [hour]: 81000 } } });
+    // The vector: 81000 × (1000 / 8.38) in IEEE 754 doubles.
+    expect(await fetchHourPoint("XPF", hour, hour + 400, { fetchImpl })).toBe(9665871.121718377);
+    expect(windowOf(fetchImpl).currency).toBe("eur");
+    // 10 000 francs, no decimals, rounded up to the next sat.
+    expect(fiatToSats(10_000, 0, 9665871.121718377)).toBe(103457n);
+  });
+
+  it("price nothing from `until` on, without asking CoinGecko", async () => {
+    const hour = RSD_UNTIL;
+    const fetchImpl = coingecko({
+      points: { eur: { [hour - HOUR_SECONDS]: 80000, [hour]: 81000 } }
+    });
+    expect(await fetchHourPoint("RSD", hour, hour + 400, { fetchImpl })).toBeNull();
+    expect(fetchImpl).not.toHaveBeenCalled();
+    const points = await fetchHourPoints("RSD", hour - HOUR_SECONDS, hour, hour + 400, {
+      fetchImpl
+    });
+    expect([...points]).toEqual([[hour - HOUR_SECONDS, 80000 * 117.6319]]);
+    // A span after `until` only: nothing asked.
+    const after = coingecko({ points: { eur: { [hour]: 81000 } } });
+    expect((await fetchHourPoints("RSD", hour, hour, hour + 400, { fetchImpl: after })).size).toBe(
+      0
+    );
+    expect(after).not.toHaveBeenCalled();
+  });
+
+  it("price RSD with the euro's point times its factor, never asking CoinGecko for RSD", async () => {
+    const fetchImpl = coingecko({ points: { eur: { [H]: EUR_AT_H } } });
+    // The vector: EUR_AT_H × 117.6319 in IEEE 754 doubles, the same on every device.
+    expect(await fetchHourPoint("RSD", H, H + 400, { fetchImpl })).toBe(9555776.566594213);
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+      `${FIVE_MINUTE}vs_currency=eur&days=1`
+    ]);
+    // 1000 dinars at that point, rounded up to the next sat.
+    expect(fiatToSats(1000_00, 2, 9555776.566594213)).toBe(10465n);
+
+    // The euro's point is kept: the dinar's is read again from memory.
+    await fetchHourPoint("RSD", H, H + 400, { fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("price every hour of a span, and leave out those the euro has no point of", async () => {
+    const fetchImpl = coingecko({ points: { eur: { [H - HOUR_SECONDS]: 80000, [H]: 81000 } } });
+    const points = await fetchHourPoints("RSD", H - HOUR_SECONDS, H + HOUR_SECONDS, H + 3700, {
+      fetchImpl
+    });
+    expect([...points]).toEqual([
+      [H - HOUR_SECONDS, 80000 * 117.6319],
+      [H, 81000 * 117.6319]
+    ]);
+    expect(windowOf(fetchImpl).currency).toBe("eur");
+  });
+
+  it("are null while the euro's point is not published, and reject when CoinGecko fails", async () => {
+    expect(await fetchHourPoint("RSD", H, H + 400, { fetchImpl: coingecko({ points: {} }) })).toBe(
+      null
+    );
+    const fetchImpl = coingecko({ points: {}, down: true });
+    await expect(fetchHourPoint("RSD", H, H + 400, { fetchImpl })).rejects.toThrow("429");
+    await expect(
+      fetchHourPoints("RSD", H - HOUR_SECONDS, H, H + 400, { fetchImpl })
+    ).rejects.toThrow("429");
   });
 });
 

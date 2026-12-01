@@ -4137,7 +4137,13 @@ const en: Translations = {
         "A sale counts at the amount entered, in its currency; any other transaction, at the value of its bitcoin at the price recorded when it was paid (source: CoinGecko). A transaction without a recorded price counts in BTC.",
       // Rows copied from a v2 account among them (src/features/activity/legacy-history.ts).
       valuesNoteImported:
-        "A sale counts for the amount typed, in its currency; any other transaction, for the value of its bitcoin at the rate recorded at its payment (source: CoinGecko; for the history taken over from your former payment service, the rate it had recorded). A transaction without a recorded rate counts in BTC."
+        "A sale counts for the amount typed, in its currency; any other transaction, for the value of its bitcoin at the rate recorded at its payment (source: CoinGecko; for the history taken over from your former payment service, the rate it had recorded). A transaction without a recorded rate counts in BTC.",
+      bridgedNote:
+        "Prices in {{currency}}: CoinGecko's in {{via}}, converted at a fixed rate reviewed every year: {{factors}}.",
+      bridgedFactor: "{{factor}} {{currency}} to 1 {{via}}",
+      bridgedFactorSince: "{{factor}} {{currency}} to 1 {{via}} from {{date}}",
+      bridgedPegNote:
+        "Prices in {{currency}}: CoinGecko's in {{via}}, converted at the fixed parity of {{factor}} {{currency}} to 1 {{via}}."
     }
   },
   settings: {
@@ -4692,6 +4698,8 @@ const en: Translations = {
       lead: "Update it with this line's price, or create a second item with the same name.",
       otherCurrency:
         "This item is sold in {{currency}}: its price cannot take an amount in {{invoice}}. Create a second item with the same name.",
+      otherDigits:
+        "This item's price in {{currency}} has other decimals than this invoice: it cannot take this line's price. Create a second item with the same name.",
       newPrice: "Line price: {{price}}",
       update: "Update the item",
       duplicate: "Create a duplicate"
@@ -4863,9 +4871,11 @@ const en: Translations = {
     NOK: "Norwegian kroner",
     NZD: "New Zealand dollars",
     PLN: "Polish zlotys",
+    RSD: "Serbian dinars",
     SEK: "Swedish kronor",
     SGD: "Singapore dollars",
     USD: "US dollars",
+    XPF: "CFP francs",
     ZAR: "South African rand"
   },
   businessNumbers: {

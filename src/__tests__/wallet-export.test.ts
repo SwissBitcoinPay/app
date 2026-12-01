@@ -36,7 +36,7 @@ import type { WalletPayment } from "@/lib/breez/types";
 import { listWalletPaymentsPage } from "@/lib/breez/wallet";
 import { legacyRowRef } from "@/lib/legacy-v2/history";
 import type { PaymentRate } from "@/lib/rates/payment-rates";
-import { pointHourOf } from "@/lib/rates/sources";
+import { BRIDGED_CURRENCIES, pointHourOf } from "@/lib/rates/sources";
 import { fontAssets } from "@/theme/fonts";
 
 import type * as FileSystemFake from "../../jest/expo-file-system";
@@ -554,6 +554,35 @@ describe("the CSV", () => {
     expect(exportCsv([transfer], [value], options).slice(1).split("\r\n")[1]).toBe(";;;;");
   });
 
+  it("writes a value recorded with other decimals in the currency's own when exact, else its own", () => {
+    const options = {
+      columns: ["fiatAmount", "fiatFees"] as ExportColumn[],
+      currency: "HUF",
+      digits: 0,
+      languageTag: "fr-CH",
+      t
+    };
+    const huf = (minor: bigint, digits: number, feeMinor: bigint | null): RowValue => ({
+      minor,
+      currency: "HUF",
+      digits,
+      feeMinor,
+      own: false,
+      rate: null
+    });
+    const line = (value: RowValue) => exportCsv([sale], [value], options).slice(1).split("\r\n")[1];
+    // Recorded with 2 decimals (before HUF had none): 1 500,00 HUF is 1 500 HUF.
+    expect(line(huf(150_000n, 2, 300n))).toBe("1500;3");
+    // A fraction the currency cannot write: as recorded, never rounded nor left out.
+    expect(line(huf(150_037n, 2, null))).toBe("1500,37;");
+    // Its fees too: the amount and its fees with the same decimals.
+    expect(line(huf(150_000n, 2, 37n))).toBe("1500,00;0,37");
+    // With fewer decimals than the currency's: always exact.
+    expect(
+      exportCsv([sale], [huf(1500n, 0, null)], { ...options, digits: 2 }).split("\r\n")[1]
+    ).toBe("1500,00;");
+  });
+
   it("ticks v2's own columns by default", () => {
     const csv = exportCsv([], null, {
       columns: DEFAULT_COLUMNS,
@@ -693,6 +722,25 @@ describe("the PDF statement", () => {
   const cell = (html: string, label: string) =>
     new RegExp(`<td>${label}</td><td class="num">([^<]*)</td>`).exec(html)?.[1];
 
+  it("adds up values of one currency recorded with other decimals, exactly, with the most", () => {
+    const huf = (minor: bigint, digits: number): RowValue => ({
+      minor,
+      currency: "HUF",
+      digits,
+      feeMinor: null,
+      own: false,
+      rate: null
+    });
+    // 1 500,37 HUF recorded with 2 decimals (before HUF had none) and 1 500 HUF with 0.
+    const html = reportHtml([sale, received], [huf(150_037n, 2), huf(1500n, 0)], {
+      ...options,
+      unit: "fiat",
+      currency: "HUF",
+      digits: 0
+    });
+    expect(cell(html, "Total received")).toBe("+3&#39;000.37 HUF");
+  });
+
   it("adds up the lines it lists, by source, in the currency", () => {
     const html = reportHtml(rows, values, { ...options, unit: "fiat" });
     expect(cell(html, "Number of transactions")).toBe("3");
@@ -708,6 +756,8 @@ describe("the PDF statement", () => {
     expect(html).toContain("From 1 October 2026 to 24 October 2026");
     expect(html).toContain("Issued on 24 October 2026");
     expect(html).toContain("at the price recorded when it was paid (source: CoinGecko)");
+    // CoinGecko quotes the franc: no conversion to tell.
+    expect(html).not.toContain("fixed rate");
     // v2's layout: the sattle.me logo at its head and foot, no company named as its issuer, the
     // period on its band; the system's font without the brand's (reportFontFaces).
     expect(html.match(/<svg class="logo"[^>]*aria-label="sattle\.me"/g)).toHaveLength(2);
@@ -721,6 +771,87 @@ describe("the PDF statement", () => {
     expect(html).toContain("Fine &lt;Bakery&gt;");
     expect(html).toContain("&lt;b&gt;Table&lt;/b&gt;");
     expect(html).not.toContain("<b>Table");
+  });
+
+  describe("in a currency CoinGecko does not quote, priced through another", () => {
+    const HOUR = pointHourOf(NOW - 60);
+    // The lines' values in dinars, each at the rate recorded at its hour (the sale: as typed).
+    const dinars = values.map((value, index) =>
+      value
+        ? {
+            ...value,
+            currency: "RSD",
+            digits: 2,
+            rate: value.rate && {
+              ...value.rate,
+              currency: "RSD",
+              hour: HOUR - (rows.length - 1 - index) * 3600
+            }
+          }
+        : null
+    );
+    const rsd = { ...options, currency: "RSD", digits: 2, unit: "fiat" as const };
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it("tells the fixed factor its lines' rates used", () => {
+      const html = reportHtml(rows, dinars, rsd);
+      expect(html).toContain(
+        "(source: CoinGecko). A transaction without a recorded price counts in BTC. Prices in RSD: CoinGecko&#39;s in EUR, converted at a fixed rate reviewed every year: 117.6319 RSD to 1 EUR.</p>"
+      );
+    });
+
+    it("tells each factor, the next ones with the day they start", () => {
+      jest.replaceProperty(BRIDGED_CURRENCIES, "RSD", {
+        via: "EUR",
+        periods: [
+          { from: 0, factor: 117.6319 },
+          { from: HOUR, factor: 118.25 }
+        ],
+        until: HOUR + 24 * 3600
+      });
+      const html = reportHtml(rows, dinars, rsd);
+      const day = new Date(HOUR * 1000).toLocaleDateString("en-CH", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC"
+      });
+      expect(html).toContain(
+        `reviewed every year: 117.6319 RSD to 1 EUR; 118.25 RSD to 1 EUR from ${day}.</p>`
+      );
+    });
+
+    it("tells a parity fixed by law as such", () => {
+      const francs = dinars.map((value) =>
+        value
+          ? { ...value, currency: "XPF", rate: value.rate && { ...value.rate, currency: "XPF" } }
+          : null
+      );
+      const html = reportHtml(rows, francs, { ...rsd, currency: "XPF" });
+      expect(html).toContain(
+        "Prices in XPF: CoinGecko&#39;s in EUR, converted at the fixed parity of 119.33174 XPF to 1 EUR.</p>"
+      );
+    });
+
+    it("tells none without a rate in it", () => {
+      const html = reportHtml(rows, null, rsd);
+      expect(html).not.toContain("fixed rate");
+    });
+
+    it("tells none for lines copied from the v2 account, priced by its server", () => {
+      const copied = rows.map((row, index) => ({
+        ...row,
+        item: {
+          ...row.item,
+          imported: { kind: "sale" as const, rate: dinars[index]?.rate ?? null }
+        }
+      }));
+      const html = reportHtml(copied, dinars, rsd);
+      expect(html).not.toContain("fixed rate");
+    });
   });
 
   it("draws it in Plus Jakarta Sans when its weights are given", () => {

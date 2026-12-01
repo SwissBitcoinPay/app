@@ -123,8 +123,9 @@ type Conflict = { article: Article; typed: LineArticle };
 /**
  * The article of the same name, shown as "Items" lists it, with the price the line would give it:
  * "Update the item" gives that one the line's price, "Create a duplicate" adds another article. An
- * article of another currency is never updated from the invoice (its price stays in its own
- * currency, updateArticle): a duplicate only.
+ * article of another currency, or of the same one with other digits (recorded on another platform,
+ * or before its currency had fewer), is never updated from the invoice (its price stays in its own
+ * currency and digits, updateArticle): a duplicate only, and the sheet says which of the two.
  */
 export function SameNameSheet({
   conflict,
@@ -160,10 +161,12 @@ export function SameNameSheet({
           <Text style={styles.lead}>
             {canUpdate
               ? t("invoices.sameName.lead")
-              : t("invoices.sameName.otherCurrency", {
-                  currency: shown.article.price.currency,
-                  invoice: currency.code
-                })}
+              : shown.article.price.currency === currency.code
+                ? t("invoices.sameName.otherDigits", { currency: currency.code })
+                : t("invoices.sameName.otherCurrency", {
+                    currency: shown.article.price.currency,
+                    invoice: currency.code
+                  })}
           </Text>
           <View style={styles.preview} testID="invoice-same-name-article">
             <ArticlePhoto article={shown.article} style={styles.photo} initialsSize={13} />

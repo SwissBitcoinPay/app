@@ -9,6 +9,7 @@ import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Lead, ScreenTitle } from "@/components/ui/Heading";
+import { PAYOUT_CURRENCIES } from "@/config/payout-currencies";
 import { SplitBar } from "@/features/onboarding/SplitBar";
 import { SplitFees } from "@/features/onboarding/SplitFees";
 import { hasFiatShare, splitAnswers, useOnboarding } from "@/features/onboarding/state";
@@ -86,6 +87,7 @@ export default function SplitScreen() {
       <CurrencyPicker
         visible={picking}
         value={payoutCurrency}
+        currencies={PAYOUT_CURRENCIES}
         onSelect={setPayoutCurrency}
         onClose={() => setPicking(false)}
       />

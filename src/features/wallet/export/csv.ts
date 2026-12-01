@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 
 import { decimalSeparator } from "@/lib/locale/format";
 import { formatDate } from "@/lib/locale/date";
+import { rescaleMinor } from "@/lib/terminal/amount";
 
 import {
   plainBtc,
@@ -130,7 +131,7 @@ export function exportCsv(
   const lines = rows.map((row, index) => {
     // In the merchant's currency only: another's has no place in its columns.
     const found = values?.[index] ?? null;
-    const value = found?.currency === currency && found.digits === digits ? found : null;
+    const value = found?.currency === currency ? inDigits(found, digits) : null;
     const rate = found?.rate?.currency === currency ? found.rate.rate : null;
     const { fiat } = row.item;
     const cell = (column: ExportColumn): string => {
@@ -159,11 +160,11 @@ export function exportCsv(
           return row.feeSats === null ? "" : plainBtc(row.feeSats, decimal);
         // An empty cell for a value not known (no rate): "0.00" would tell an amount of nothing.
         case "fiatAmount":
-          return value === null ? "" : plainMinor(value.minor, digits, decimal);
+          return value === null ? "" : plainMinor(value.minor, value.digits, decimal);
         case "fiatFees":
           return value === null || value.feeMinor === null
             ? ""
-            : plainMinor(value.feeMinor, digits, decimal);
+            : plainMinor(value.feeMinor, value.digits, decimal);
         case "originalAmount":
           return fiat ? plainMinor(BigInt(fiat.minor), fiat.digits, decimal) : "";
         case "originalCurrency":
@@ -183,4 +184,17 @@ export function exportCsv(
       .join(separator);
   });
   return `${BOM}${[header.map((text) => field(text, separator)).join(separator), ...lines].join("\r\n")}\r\n`;
+}
+
+/**
+ * `value` with `digits` decimals when it can be written with them exactly (rescaleMinor): a value
+ * recorded with other digits (another platform's, or before its currency had fewer) is the same
+ * amount. Else as recorded, with its own digits ("1500.37" HUF): never rounded.
+ */
+function inDigits(value: RowValue, digits: number): RowValue {
+  const minor = rescaleMinor(value.minor, value.digits, digits);
+  const feeMinor =
+    value.feeMinor === null ? null : rescaleMinor(value.feeMinor, value.digits, digits);
+  if (minor === null || (value.feeMinor !== null && feeMinor === null)) return value;
+  return { ...value, minor, digits, feeMinor };
 }

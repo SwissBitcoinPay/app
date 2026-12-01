@@ -6,7 +6,9 @@ import type { PageMargins } from "@/features/invoices/pdf-page";
 import { dateOf } from "@/features/invoices/invoices";
 import type { ActivitySource } from "@/features/activity/model";
 import { formatDate } from "@/lib/locale/date";
-import { formatInteger } from "@/lib/locale/format";
+import { formatDecimal, formatInteger } from "@/lib/locale/format";
+import { BRIDGED_CURRENCIES, bridgePeriodAt, type BridgePeriod } from "@/lib/rates/sources";
+import { sumMinor } from "@/lib/terminal/amount";
 import { palette } from "@/theme";
 
 import { btcText, fiatText, rowBy, rowLabel, rowRemark, rowSource } from "./describe";
@@ -70,9 +72,14 @@ type Money = { minor: bigint; currency: string; digits: number };
 class Totals {
   private readonly sums = new Map<string, Money>();
 
+  /** `money` added to its currency's sum, with the most digits of the two (rescaled up: exact). */
   add(money: Money): void {
     const known = this.sums.get(money.currency);
-    this.sums.set(money.currency, known ? { ...known, minor: known.minor + money.minor } : money);
+    if (!known) {
+      this.sums.set(money.currency, money);
+      return;
+    }
+    this.sums.set(money.currency, { ...known, ...sumMinor([known, money]) });
   }
 
   /**
@@ -211,15 +218,58 @@ export function reportHtml(
     unitName === null
       ? t("walletExport.pdf.amountMixed")
       : t("walletExport.pdf.amount", { unit: unitName });
+  // A currency CoinGecko does not quote: its rates are another currency's times a fixed factor,
+  // one per period (BRIDGED_CURRENCIES), and the statement says each factor its lines used. A line
+  // copied from the v2 account has the v2 server's price, not a bridged one.
+  const periodsUsed = new Map<string, Set<BridgePeriod>>();
+  for (const [index, value] of (values ?? []).entries()) {
+    const imported = rows[index]?.item.imported;
+    const rate = value && !value.own && !imported ? value.rate : null;
+    const bridge = rate ? BRIDGED_CURRENCIES[rate.currency] : undefined;
+    const period = rate && bridge ? bridgePeriodAt(bridge, rate.hour) : null;
+    if (!rate || !period) continue;
+    periodsUsed.set(rate.currency, (periodsUsed.get(rate.currency) ?? new Set()).add(period));
+  }
+  const bridged = [...periodsUsed].map(([code, used]) => {
+    const { via, until } = BRIDGED_CURRENCIES[code]!;
+    // A parity fixed by law: its one factor, said as such.
+    if (until === null) {
+      const [{ factor }] = [...used] as [BridgePeriod];
+      return t("walletExport.pdf.bridgedPegNote", {
+        currency: code,
+        via,
+        factor: formatDecimal(factor, 5, languageTag)
+      });
+    }
+    const factors = [...used]
+      .sort((a, b) => a.from - b.from)
+      .map(({ from, factor }, index) =>
+        t(index === 0 ? "walletExport.pdf.bridgedFactor" : "walletExport.pdf.bridgedFactorSince", {
+          factor: formatDecimal(factor, 5, languageTag),
+          currency: code,
+          via,
+          date: formatDate(new Date(from * 1000), languageTag, {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+            timeZone: "UTC"
+          })
+        })
+      );
+    return t("walletExport.pdf.bridgedNote", { currency: code, via, factors: factors.join("; ") });
+  });
   const notes =
     unit === "fiat"
       ? `<p class="notes">${escapeHtml(
-          // The history copied from a v2 account: its prices are the v2 server's, not CoinGecko's.
-          t(
-            rows.some(({ item }) => item.imported)
-              ? "walletExport.pdf.valuesNoteImported"
-              : "walletExport.pdf.valuesNote"
-          )
+          [
+            // The history copied from a v2 account: its prices are the v2 server's, not CoinGecko's.
+            t(
+              rows.some(({ item }) => item.imported)
+                ? "walletExport.pdf.valuesNoteImported"
+                : "walletExport.pdf.valuesNote"
+            ),
+            ...bridged
+          ].join(" ")
         )}</p>`
       : "";
   return `<!doctype html>

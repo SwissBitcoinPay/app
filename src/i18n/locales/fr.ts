@@ -4406,7 +4406,16 @@ const fr = {
         "Une vente compte pour le montant saisi, dans sa devise ; toute autre transaction, pour la valeur de ses bitcoins au cours noté lors de son paiement (source : CoinGecko). Une transaction sans cours noté compte en BTC.",
       // Rows copied from a v2 account among them (src/features/activity/legacy-history.ts).
       valuesNoteImported:
-        "Une vente compte pour le montant saisi, dans sa devise ; toute autre transaction, pour la valeur de ses bitcoins au cours noté lors de son paiement (source : CoinGecko ; pour l'historique repris de votre ancien service de paiement, le cours qu'il avait enregistré). Une transaction sans cours noté compte en BTC."
+        "Une vente compte pour le montant saisi, dans sa devise ; toute autre transaction, pour la valeur de ses bitcoins au cours noté lors de son paiement (source : CoinGecko ; pour l'historique repris de votre ancien service de paiement, le cours qu'il avait enregistré). Une transaction sans cours noté compte en BTC.",
+      // A currency CoinGecko does not quote, priced through another (BRIDGED_CURRENCIES).
+      bridgedNote:
+        "Cours en {{currency}} : celui de CoinGecko en {{via}}, converti à un cours fixe revu chaque année : {{factors}}.",
+      // One factor of the note above; the next ones with the day they start.
+      bridgedFactor: "{{factor}} {{currency}} pour 1 {{via}}",
+      bridgedFactorSince: "{{factor}} {{currency}} pour 1 {{via}} dès le {{date}}",
+      // A parity fixed by law (BRIDGED_CURRENCIES without `until`).
+      bridgedPegNote:
+        "Cours en {{currency}} : celui de CoinGecko en {{via}}, converti à la parité fixe de {{factor}} {{currency}} pour 1 {{via}}."
     }
   },
   // "Settings".
@@ -4995,6 +5004,8 @@ const fr = {
       lead: "Mettez-le à jour avec le prix de cette ligne, ou créez un second article du même nom.",
       otherCurrency:
         "Cet article est vendu en {{currency}} : son prix ne peut pas prendre un montant en {{invoice}}. Créez un second article du même nom.",
+      otherDigits:
+        "Le prix de cet article en {{currency}} a d'autres décimales que cette facture : il ne peut pas prendre le prix de cette ligne. Créez un second article du même nom.",
       newPrice: "Prix de la ligne : {{price}}",
       update: "Mettre à jour l'article",
       duplicate: "Créer un doublon"
@@ -5171,9 +5182,11 @@ const fr = {
     NOK: "Couronnes norvégiennes",
     NZD: "Dollars néo-zélandais",
     PLN: "Zlotys polonais",
+    RSD: "Dinars serbes",
     SEK: "Couronnes suédoises",
     SGD: "Dollars de Singapour",
     USD: "Dollars américains",
+    XPF: "Francs CFP",
     ZAR: "Rands sud-africains"
   },
   businessNumbers: {

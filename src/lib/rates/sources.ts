@@ -13,6 +13,9 @@ import { getWithTimeout } from "@/lib/http";
  * after. Its value there is the hourly series' own, to the last digit. So the current point is read
  * from the 5-minute series, older ones from the hourly series, which keep them 365 days.
  *
+ * A currency CoinGecko does not quote is priced through one it quotes (BRIDGED_CURRENCIES): its
+ * points are that currency's, times the factor of their hour, as reproducible as theirs.
+ *
  * Public API, without key, read from the device: each request sends its IP address to CoinGecko,
  * which limits requests per IP (HTTP 429). Its terms ask for "Powered by CoinGecko" wherever its
  * data is shown. It answers with `Access-Control-Allow-Origin: *`, so the web app reads it too.
@@ -34,6 +37,61 @@ export const HISTORY_DAYS = 365;
 
 /** A request that hangs must not hold the next one: past this, it fails. */
 export const SOURCE_TIMEOUT_MS = 15_000;
+
+/** A factor of a bridged currency: the units of the currency for one unit of its `via`. */
+export type BridgePeriod = {
+  /** Its first hour (Unix seconds, on an hour); it applies until the next period's `from`. */
+  readonly from: number;
+  readonly factor: number;
+};
+
+/** A currency priced through another (BRIDGED_CURRENCIES). */
+export type Bridge = {
+  readonly via: string;
+  /** Its factors, oldest first, the first from hour 0. */
+  readonly periods: readonly BridgePeriod[];
+  /**
+   * The first hour this app knows no factor of (Unix seconds, on an hour): it prices none from it.
+   * Null for a parity fixed by law, whose single factor applies to every hour.
+   */
+  readonly until: number | null;
+};
+
+/**
+ * The currencies CoinGecko does not quote (`supported_vs_currencies`), priced through one it
+ * quotes: the price of 1 BTC at an hour is `via`'s point of that hour times the factor of the
+ * period the hour falls in. RSD: the National Bank of Serbia manages the dinar's float against the
+ * euro, without a band; each factor is one of its official middle rates. XPF: the CFP franc's
+ * parity is fixed by law, 1000 XPF for 8.38 EUR (a decree, guaranteed by the French Republic), so
+ * it has one factor and no `until`.
+ *
+ * IRREVERSIBLE: a period is never edited nor removed. Every device of a business works out a
+ * sale's due hour by hour on its own (src/features/terminal/useSale.ts, the payer's page, the
+ * exports): two devices with two factors for one hour would tell one Lightning payment paid on one
+ * side, underpaid on the other, and a recorded rate (payment-rates.ts) would no longer be the one
+ * recomputed. So a new factor starts at `until`, the hour an app that does not know it stops
+ * pricing the currency, and the next `until` is a year later: a device whose app is older than a
+ * year prices nothing in the currency, never another amount. rates.test.ts fails from 120 days
+ * before `until`, so that the next period is released in time. A parity fixed by law changes only by
+ * law: its factor stays, whatever the market.
+ */
+export const BRIDGED_CURRENCIES: Readonly<Partial<Record<string, Bridge>>> = {
+  RSD: {
+    via: "EUR",
+    periods: [{ from: 0, factor: 117.6319 }],
+    // 2028-02-01 00:00:00 UTC.
+    until: 1_832_976_000
+  },
+  XPF: { via: "EUR", periods: [{ from: 0, factor: 1000 / 8.38 }], until: null }
+};
+
+/** The period of `bridge` that `hour` falls in; null from its `until` on. */
+export function bridgePeriodAt(bridge: Bridge, hour: number): BridgePeriod | null {
+  if (bridge.until !== null && hour >= bridge.until) return null;
+  let found: BridgePeriod | null = null;
+  for (const period of bridge.periods) if (period.from <= hour) found = period;
+  return found;
+}
 
 export type FetchOptions = {
   fetchImpl?: typeof fetch;
@@ -117,8 +175,10 @@ function isPrice(value: unknown): value is number {
 
 /**
  * Price of 1 BTC in `currency` (ISO 4217, uppercase) at `hour` (Unix seconds, on an hour), as
- * CoinGecko publishes it: the number exactly as its JSON gives it. Null while the point is not
- * published yet (the current hour's, in its first minutes). Rejects when CoinGecko fails or
+ * CoinGecko publishes it: the number exactly as its JSON gives it (for a bridged currency, its
+ * `via`'s times the factor of the hour, BRIDGED_CURRENCIES). Null while the point is not
+ * published yet (the current hour's, in its first minutes), and for a bridged currency from its
+ * `until` on, without asking CoinGecko. Rejects when CoinGecko fails or
  * answers anything else than its points, for anything but an uppercase fiat code, and for a time
  * that is not on an hour.
  */
@@ -140,6 +200,13 @@ export async function fetchHourPoint(
   }
   if (!Number.isInteger(hour) || hour % HOUR_SECONDS !== 0) {
     throw new Error(`Not an hour: ${hour}`);
+  }
+  const bridge = BRIDGED_CURRENCIES[currency];
+  if (bridge) {
+    const period = bridgePeriodAt(bridge, hour);
+    if (!period) return null;
+    const point = await fetchHourPoint(bridge.via, hour, now, { fetchImpl, timeoutMs, window });
+    return point === null ? null : point * period.factor;
   }
   const key = `${currency}|${hour}`;
   const known = points.get(key);
@@ -198,8 +265,8 @@ const HOURLY_SPAN_SECONDS = 89 * 24 * HOUR_SECONDS;
  * The points of every hour from `from` to `to` (Unix seconds, on hours) that CoinGecko published,
  * by hour: those already read, the others in as few requests as their span needs (one per 89 days
  * at most), oldest first. An hour without a point yet (the current one, in its first minutes) is
- * left out; so are hours older than the history CoinGecko keeps without key. Rejects as
- * fetchHourPoint.
+ * left out; so are hours older than the history CoinGecko keeps without key, and those of a
+ * bridged currency from its `until` on. Rejects as fetchHourPoint.
  */
 export async function fetchHourPoints(
   currency: string,
@@ -213,6 +280,18 @@ export async function fetchHourPoints(
   }
   if (![from, to].every((time) => Number.isInteger(time) && time % HOUR_SECONDS === 0)) {
     throw new Error(`Not hours: ${from}, ${to}`);
+  }
+  const bridge = BRIDGED_CURRENCIES[currency];
+  if (bridge) {
+    const last = bridge.until === null ? to : Math.min(to, bridge.until - HOUR_SECONDS);
+    const priced = new Map<number, number>();
+    if (last < from) return priced;
+    const points = await fetchHourPoints(bridge.via, from, last, now, { fetchImpl, timeoutMs });
+    for (const [hour, point] of points) {
+      const period = bridgePeriodAt(bridge, hour);
+      if (period) priced.set(hour, point * period.factor);
+    }
+    return priced;
   }
   const oldest = hourOf(now - (HISTORY_DAYS - 1) * 24 * HOUR_SECONDS);
   const found = new Map<number, number>();
