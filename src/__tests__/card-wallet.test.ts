@@ -84,7 +84,7 @@ function identityOf(cardId: string): string {
 
 beforeEach(async () => {
   process.env.EXPO_PUBLIC_BREEZ_API_KEY = "test-api-key";
-  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   // The account's backup finds no relay here: said in development, not this test's.
   jest.spyOn(console, "warn").mockImplementation(() => undefined);
   await openMerchantAccount();
@@ -229,7 +229,11 @@ describe('"Top up" a card', () => {
 
     signIn.mockRejectedValueOnce(new PasskeyError("cancelled", "Dismissed"));
     await expect(transfer.send()).rejects.toMatchObject({ code: "cancelled" });
-    signIn.mockResolvedValueOnce({ seed: testSeed(OTHER_TEST_MNEMONIC), credentialId: null });
+    signIn.mockResolvedValueOnce({
+      seed: testSeed(OTHER_TEST_MNEMONIC),
+      credentialId: null,
+      userHandle: null
+    });
     await expect(transfer.send()).rejects.toMatchObject({ name: "OtherAccountError" });
     expect(sdk.fakeWallet.balanceSats).toBe(50_000n);
 
@@ -595,7 +599,11 @@ describe("a card holder's card", () => {
 
   it("asks the account's passkey before a payment leaves the card: another account's sends nothing", async () => {
     const held = await lease();
-    signIn.mockResolvedValueOnce({ seed: testSeed(OTHER_TEST_MNEMONIC), credentialId: null });
+    signIn.mockResolvedValueOnce({
+      seed: testSeed(OTHER_TEST_MNEMONIC),
+      credentialId: null,
+      userHandle: null
+    });
     await expect(cardSendSource(held).confirm()).rejects.toMatchObject({
       name: "OtherAccountError"
     });

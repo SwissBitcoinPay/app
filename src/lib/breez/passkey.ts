@@ -1,4 +1,5 @@
 import type { PasskeyClient } from "@breeztech/breez-sdk-spark-react-native";
+import { bytesToHex } from "@noble/hashes/utils.js";
 
 import { withSystemUi } from "@/lib/system-ui";
 
@@ -10,8 +11,16 @@ import type { WalletSeed } from "./types";
 type BreezSdk = typeof import("@breeztech/breez-sdk-spark-react-native");
 type PasskeyModule = typeof import("@breeztech/breez-sdk-spark-react-native/passkey-prf-provider");
 
-/** A wallet derived from a passkey. The seed lives in memory only, never stored. */
-export type PasskeyWallet = { seed: WalletSeed; credentialId: ArrayBuffer | null };
+/**
+ * A wallet derived from a passkey. The seed lives in memory only, never stored. `userHandle`: the
+ * passkey's user handle in lowercase hex, known only for a passkey created just now (a login's
+ * assertion does not give it), else null.
+ */
+export type PasskeyWallet = {
+  seed: WalletSeed;
+  credentialId: ArrayBuffer | null;
+  userHandle: string | null;
+};
 
 /** Required lazily, like in wallet.ts: a missing native library must not crash at import time. */
 function loadSdk(): { sdk: BreezSdk; passkeys: PasskeyModule } {
@@ -53,9 +62,10 @@ export function passkeysReady(): boolean {
 export function createPasskeyWallet(now: Date = new Date()): Promise<PasskeyWallet> {
   // The system's prompt over the app: coming back from it is not leaving (system-ui.ts).
   return withSystemUi(() =>
-    withPasskeyClient(passkeyUserName(now), (client, provider) => {
+    withPasskeyClient(passkeyUserName(now), async (client, provider) => {
       provider.expectCreation();
-      return signIn(client);
+      const wallet = await signIn(client);
+      return { ...wallet, userHandle: userHandleOf(provider.createdUserHandle) };
     })
   );
 }
@@ -77,8 +87,14 @@ async function signIn(client: PasskeyClient, credentialId?: ArrayBuffer): Promis
   });
   return {
     seed: response.wallet.seed as unknown as WalletSeed,
-    credentialId: response.credential?.credentialId ?? null
+    credentialId: response.credential?.credentialId ?? null,
+    userHandle: null
   };
+}
+
+/** A user handle as the app keeps it (PasskeyWallet.userHandle). */
+function userHandleOf(bytes: ArrayBuffer | null): string | null {
+  return bytes && bytes.byteLength > 0 ? bytesToHex(new Uint8Array(bytes)) : null;
 }
 
 /** Runs `flow` with a passkey client for the RP of this build, once passkeys are available. */
@@ -110,7 +126,7 @@ async function withPasskeyClient<T>(
     await ensureAvailable(sdk, client);
     return await flow(client, provider);
   } catch (error) {
-    throw toPasskeyError(sdk, error, provider.createdCredentialId);
+    throw toPasskeyError(sdk, error, provider.createdCredentialId, provider.createdUserHandle);
   } finally {
     client.uniffiDestroy();
   }
@@ -132,7 +148,8 @@ async function ensureAvailable(sdk: BreezSdk, client: PasskeyClient): Promise<vo
 function toPasskeyError(
   sdk: BreezSdk,
   error: unknown,
-  createdCredentialId: ArrayBuffer | null
+  createdCredentialId: ArrayBuffer | null,
+  createdUserHandle: ArrayBuffer | null = null
 ): PasskeyError {
   if (error instanceof PasskeyError) return error;
   const message = error instanceof Error ? error.message : String(error);
@@ -143,7 +160,8 @@ function toPasskeyError(
   if (createdCredentialId && code !== "prfUnsupported") {
     return new PasskeyError("createdNotDerived", message, {
       cause: error,
-      credentialId: createdCredentialId
+      credentialId: createdCredentialId,
+      userHandle: userHandleOf(createdUserHandle)
     });
   }
   return new PasskeyError(code, message, { cause: error });

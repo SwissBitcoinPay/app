@@ -22,6 +22,7 @@ import {
   NewerSettingsFormatError,
   businessName,
   initialSettings,
+  isPasskeyUserHandle,
   newestSettings,
   touchSettings,
   unixSeconds,
@@ -382,6 +383,11 @@ export type OpenAccountOptions = {
    */
   credentialId?: ArrayBuffer | null;
   /**
+   * The user handle of the passkey just created (`created`), in lowercase hex: kept in the new
+   * account's settings (MerchantSettings.passkeyUserHandle). Absent or null when not known.
+   */
+  passkeyUserHandle?: string | null;
+  /**
    * The id of that wallet (getWalletId): the connected wallet's at sign-up and login, the point of
    * sale's profile's at unlock, where the wallet is not connected (lock.ts).
    */
@@ -415,6 +421,7 @@ export async function openAccount({
   seed,
   openedBy = "passkey",
   credentialId = null,
+  passkeyUserHandle = null,
   walletId,
   backupKey,
   created,
@@ -422,7 +429,7 @@ export async function openAccount({
   businessNameWord
 }: OpenAccountOptions): Promise<MerchantSettings> {
   // A recovery phrase never creates an account, nor names a passkey (OpenAccountOptions.openedBy).
-  if (openedBy === "words" && (created || credentialId)) {
+  if (openedBy === "words" && (created || credentialId || passkeyUserHandle)) {
     throw new Error("An account opened with its words is neither created nor a passkey's");
   }
   closeAccount();
@@ -437,6 +444,10 @@ export async function openAccount({
       initialSettings({
         businessName: businessName(businessNameWord, walletId),
         relays: currentRelays(),
+        // Only the passkey that created the wallet: a login (an account deleted) has none. One the
+        // settings could not keep (longer than WebAuthn's 64 bytes) never stops the sign-up.
+        passkeyUserHandle:
+          created && isPasskeyUserHandle(passkeyUserHandle) ? passkeyUserHandle : null,
         ...(await detect())
       });
     const local = await loadLocalSettings(walletId);

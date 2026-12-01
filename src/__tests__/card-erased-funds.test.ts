@@ -97,7 +97,7 @@ function sendBack(wallet: CardWalletOf = DELETED) {
 
 beforeEach(async () => {
   process.env.EXPO_PUBLIC_BREEZ_API_KEY = "test-api-key";
-  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   // The account's backup finds no relay here: said in development, not this test's.
   jest.spyOn(console, "warn").mockImplementation(() => undefined);
   await openMerchantAccount();

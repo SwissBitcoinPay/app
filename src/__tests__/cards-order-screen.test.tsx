@@ -156,7 +156,7 @@ jest.setTimeout(30_000);
 beforeEach(async () => {
   closeAccount();
   process.env.EXPO_PUBLIC_BREEZ_API_KEY = "test-api-key";
-  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   nostr.resetRelays();
   fileSystem.resetFileSystem();
   nfc.resetNfcManager();

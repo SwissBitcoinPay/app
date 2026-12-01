@@ -59,16 +59,22 @@ export class PasskeyError extends Error {
   readonly code: PasskeyErrorCode;
   /** The passkey to sign in with, set with `createdNotDerived`. */
   readonly credentialId: ArrayBuffer | null;
+  /**
+   * With `createdNotDerived`, the user handle of that passkey in lowercase hex
+   * (PasskeyWallet.userHandle): a login with it does not give it again. Null when not known.
+   */
+  readonly userHandle: string | null;
 
   constructor(
     code: PasskeyErrorCode,
     message: string,
-    options?: { cause?: unknown; credentialId?: ArrayBuffer }
+    options?: { cause?: unknown; credentialId?: ArrayBuffer; userHandle?: string | null }
   ) {
     super(message);
     this.name = "PasskeyError";
     this.code = code;
     this.credentialId = options?.credentialId ?? null;
+    this.userHandle = options?.userHandle ?? null;
     // By hand, like WalletError.
     if (options && "cause" in options) this.cause = options.cause;
   }

@@ -86,7 +86,8 @@ const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const mailComposer = jest.requireMock<typeof MailComposerFake>("expo-mail-composer");
 
 const settings: MerchantSettings = {
-  version: 18,
+  version: 19,
+  passkeyUserHandle: null,
   recoveryCheck: { verifiedAt: null, dueSince: null },
   bitcoinNode: null,
   productLookup: true,
@@ -219,7 +220,9 @@ describe("an invoice's details", () => {
     mockDesktop.mockReturnValue(false);
     jest.spyOn(console, "warn").mockImplementation(() => undefined);
     jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
-    signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+    signIn
+      .mockReset()
+      .mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
     await saveMerchantSettings(TEST_WALLET_ID, settings);
   });
 

@@ -1,0 +1,24 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'me.sattle.passkeysignal'
+version = '1.0.0'
+
+android {
+  namespace "me.sattle.passkeysignal"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // The Signal API (SignalCurrentUserDetailsRequest) is in androidx.credentials from 1.6.0. The
+  // Breez SDK's passkey module asks for 1.3.0: Gradle resolves the app to this version, the one its
+  // passkeys then run with too. No Play services of its own: its Gradle module metadata aligns
+  // credentials-play-services-auth on 1.6.0 where a build has it (the Breez SDK's), whose provider
+  // carries the signals on the devices without the framework's Credential Manager.
+  implementation "androidx.credentials:credentials:1.6.0"
+}

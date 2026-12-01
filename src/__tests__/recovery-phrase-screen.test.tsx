@@ -110,7 +110,7 @@ jest.setTimeout(30_000);
 beforeEach(async () => {
   closeAccount();
   mockDesktop.mockReturnValue(false);
-  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   appStateListeners.clear();
   jest.spyOn(AppState, "addEventListener").mockImplementation((type, listener) => {
     if (type !== "change") return { remove: () => undefined };
@@ -211,7 +211,7 @@ describe('"Recovery phrase"', () => {
       for (const listener of [...appStateListeners]) listener("inactive");
       for (const listener of [...appStateListeners]) listener("background");
       for (const listener of [...appStateListeners]) listener("active");
-      return { seed: testSeed(), credentialId: null };
+      return { seed: testSeed(), credentialId: null, userHandle: null };
     });
     await reveal();
     await waitFor(() => expect(shownWords()).toEqual(WORDS));
@@ -232,7 +232,11 @@ describe('"Recovery phrase"', () => {
 
   it("shows nothing for the passkey of another account, and nothing said for a dismissed one", async () => {
     await open("/settings/recovery");
-    signIn.mockResolvedValueOnce({ seed: testSeed(OTHER_TEST_MNEMONIC), credentialId: null });
+    signIn.mockResolvedValueOnce({
+      seed: testSeed(OTHER_TEST_MNEMONIC),
+      credentialId: null,
+      userHandle: null
+    });
     await reveal();
     expect(await screen.findByTestId("recovery-failure")).toHaveTextContent(
       "This passkey opens another account than this device's.",
@@ -257,7 +261,7 @@ describe('"Recovery phrase"', () => {
       "@/features/account/session"
     );
     jest.spyOn(session, "isAccountSeed").mockReturnValue(true);
-    signIn.mockResolvedValueOnce({ seed: entropy, credentialId: null });
+    signIn.mockResolvedValueOnce({ seed: entropy, credentialId: null, userHandle: null });
     await open("/settings/recovery");
     await reveal();
     expect(await screen.findByTestId("recovery-failure")).toHaveTextContent(

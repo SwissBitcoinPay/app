@@ -82,6 +82,7 @@ import { BRANDING_RECORD_KEY, type SavedTerminalProfile } from "@/lib/terminal/m
 import { loadTerminalProfile, saveTerminalProfile } from "@/lib/terminal/profile";
 
 import { TEST_WALLET_ID, openTestAccount, testSeed } from "../../jest/account";
+import { passkeySignals } from "../../jest/passkey-signal";
 import { taprootAddress } from "../../jest/bitcoin";
 import { makeInvoice } from "../../jest/lightning";
 import { rosterOn } from "../../jest/roster";
@@ -267,6 +268,16 @@ describe("the owner's settings, saved live", () => {
     await changeOnchainPayments(false);
     expect(getAccountSettings()?.onchainPayments).toBe(false);
     await expect(loadOnchainPayments(profile)).resolves.toBe(false);
+  });
+
+  it("send no rename for an account that does not know its passkey's handle", async () => {
+    await ownerDevice();
+    expect(getAccountSettings()?.passkeyUserHandle).toBeNull();
+
+    await changeBusinessName("Fine Bakery");
+
+    expect(getAccountSettings()?.businessName).toBe("Fine Bakery");
+    expect(passkeySignals()).toEqual([]);
   });
 
   it("change the business's address one line at a time, in the account's country at first", async () => {

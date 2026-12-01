@@ -25,7 +25,8 @@ const SETTINGS_DIR =
   "file:///data/user/0/ch.swissbitcoinpay.checkout.staging/files/merchant-settings";
 
 const allBitcoin: MerchantSettings = {
-  version: 18,
+  version: 19,
+  passkeyUserHandle: null,
   recoveryCheck: { verifiedAt: null, dueSince: null },
   bitcoinNode: null,
   productLookup: true,
@@ -81,13 +82,16 @@ const BANK_17 = {
  * read back, the details are dropped and the account is to choose again (`expected`).
  */
 function before18(settings: MerchantSettings): {
-  value: Omit<MerchantSettings, "payoutAccountId" | "version"> & { version: number; bank: unknown };
+  value: Omit<MerchantSettings, "payoutAccountId" | "passkeyUserHandle" | "version"> & {
+    version: number;
+    bank: unknown;
+  };
   expected: MerchantSettings;
 } {
-  const { payoutAccountId: _id, ...rest } = settings;
+  const { payoutAccountId: _id, passkeyUserHandle: _handle, ...rest } = settings;
   return {
     value: { ...rest, bank: settings.bitcoinPercent < 100 ? BANK_17 : null },
-    expected: { ...settings, payoutAccountId: null }
+    expected: { ...settings, payoutAccountId: null, passkeyUserHandle: null }
   };
 }
 
@@ -116,12 +120,14 @@ describe("isMerchantSettings", () => {
         businessName: "Merchant 9EE5",
         payoutCurrency: "CHF",
         detectedCountry: null,
-        relays: ["wss://relay.example.ch"]
+        relays: ["wss://relay.example.ch"],
+        passkeyUserHandle: null
       },
       1790000000123
     );
     expect(created).toEqual({
-      version: 18,
+      version: 19,
+      passkeyUserHandle: null,
       recoveryCheck: { verifiedAt: null, dueSince: null },
       bitcoinNode: null,
       productLookup: true,
@@ -225,7 +231,7 @@ describe("parseMerchantSettings", () => {
     const { formerAddressMetadata: _former, ...v11 } = { ...halfFiat, version: 11 };
     expect(parseMerchantSettings(v11)).toBeNull();
     // A newer one still throws: it is never replaced.
-    expect(() => parseMerchantSettings({ ...v11, version: 19 })).toThrow(NewerSettingsFormatError);
+    expect(() => parseMerchantSettings({ ...v11, version: 20 })).toThrow(NewerSettingsFormatError);
   });
 
   it("keeps the former metadata of the address only as the payee's metadata, each once", () => {
@@ -299,9 +305,49 @@ describe("parseMerchantSettings", () => {
   });
 
   it("refuses settings of a newer format", () => {
-    expect(() => parseMerchantSettings({ ...halfFiat, version: 19 })).toThrow(
+    expect(() => parseMerchantSettings({ ...halfFiat, version: 20 })).toThrow(
       NewerSettingsFormatError
     );
+  });
+
+  it("keeps the passkey's user handle as 1 to 64 bytes in lowercase hex, or nothing", () => {
+    // Fictitious handles: the Breez SDK draws 16 random bytes.
+    for (const passkeyUserHandle of [
+      null,
+      "00",
+      "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "ab".repeat(64)
+    ]) {
+      expect(parseMerchantSettings({ ...halfFiat, passkeyUserHandle })).toEqual({
+        ...halfFiat,
+        passkeyUserHandle
+      });
+    }
+    for (const passkeyUserHandle of [
+      undefined,
+      "",
+      "0",
+      "0F1E",
+      "0g",
+      " 00",
+      "ab".repeat(65),
+      42,
+      [0, 1]
+    ]) {
+      expect(isMerchantSettings({ ...halfFiat, passkeyUserHandle })).toBe(false);
+    }
+    const { passkeyUserHandle: _handle, ...without } = halfFiat;
+    expect(isMerchantSettings(without)).toBe(false);
+  });
+
+  it("reads format 18: the passkey's user handle not known", () => {
+    const { passkeyUserHandle: _handle, ...v18 } = { ...halfFiat, version: 18 };
+    expect(parseMerchantSettings(v18)).toEqual({ ...halfFiat, passkeyUserHandle: null });
+    // Its date kept: the newest copy still wins (and a backup's date is its event's).
+    expect(parseMerchantSettings(v18)?.updatedAt).toBe(halfFiat.updatedAt);
+    // Format 18 holding a field of format 19: not a file format 18 ever wrote, refused.
+    expect(parseMerchantSettings({ ...v18, passkeyUserHandle: null })).toBeNull();
+    expect(parseMerchantSettings({ ...v18, passkeyUserHandle: "00ff" })).toBeNull();
   });
 
   it("keeps the Bitcoin node only in its one spelling, and the product lookup as saved", () => {
@@ -348,7 +394,13 @@ describe("parseMerchantSettings", () => {
 
   it("counts the split from the account's creation, then from each change of its share", () => {
     const created = initialSettings(
-      { businessName: "Merchant 9EE5", payoutCurrency: "CHF", detectedCountry: "CH", relays: [] },
+      {
+        businessName: "Merchant 9EE5",
+        payoutCurrency: "CHF",
+        detectedCountry: "CH",
+        relays: [],
+        passkeyUserHandle: null
+      },
       1_790_000_000_000
     );
     expect(created).toMatchObject({ splitSince: 1_790_000_000, legacyTransfers: [] });

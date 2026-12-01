@@ -4513,6 +4513,19 @@ const fi: Translations = {
     relaysSavedTitle: "Releet tallennettu",
     relaysSavedBody: "Yrityksen laitteet ottavat ne käyttöön seuraavalla yhteydellään.",
     nameSavedTitle: "Nimi tallennettu",
+    passkeyRenameTitle: "Nimetäänkö myös pääsyavaimesi uudelleen?",
+    passkeyRenameBody:
+      "Salasanojen hallintasovelluksesi voi antaa tämän nimen myös pääsyavaimellesi: ”{{name}}”. Vahvista pääsyavaimellasi, vain tämän kerran.",
+    passkeyRenameConfirm: "Vahvista pääsyavaimellani",
+    passkeyRenameLater: "Myöhemmin",
+    passkeyRenameSentTitle: "Uusi nimi lähetetty",
+    passkeyRenameSentBody:
+      "Salasanojen hallintasovelluksesi nimeää pääsyavaimesi uudelleen, jos se sen sallii.",
+    passkeyRenameUnsupportedTitle:
+      "Salasanojen hallintasovelluksesi ei voi nimetä pääsyavainta uudelleen",
+    passkeyRenameFailedTitle: "Pääsyavainta ei voitu nimetä uudelleen",
+    passkeyRenameFailedBody:
+      "Yrityksen nimi on tallennettu. Yritä uudelleen, kun seuraavan kerran vaihdat nimeä.",
     currencySavedTitle: "Viitevaluutta tallennettu",
     onchainSavedTitle: "Onchain-maksut tallennettu",
     onchainSavedOn: "Hyväksytään kassalla Lightningin lisäksi",

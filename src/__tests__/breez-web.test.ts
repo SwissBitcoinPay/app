@@ -87,6 +87,8 @@ describe("passkeys on the web", () => {
     expect(fake.platform.createPasskey).toHaveBeenCalledWith([], SALTS);
     expect(fake.platform.deriveSeeds).not.toHaveBeenCalled();
     expect(bytes(wallet.credentialId)).toEqual([1, 2, 3, 4]);
+    // The user handle the provider drew for the passkey: a login never gives it.
+    expect(wallet.userHandle).toBe("0909");
     const [client] = fake.PasskeyClient.instances;
     // No Breez API key: nothing may reach the Nostr label store.
     expect(client.breezApiKey).toBeUndefined();
@@ -100,6 +102,7 @@ describe("passkeys on the web", () => {
     const signedIn = await signInWithPasskey();
 
     expect(signedIn.seed).toEqual(created.seed);
+    expect(signedIn.userHandle).toBeNull();
     expect(fake.platform.deriveSeeds).toHaveBeenCalledWith(SALTS, {});
   });
 
@@ -115,11 +118,13 @@ describe("passkeys on the web", () => {
       seeds: null
     }));
 
-    await createPasskeyWallet();
+    const wallet = await createPasskeyWallet();
 
     expect(fake.platform.deriveSeeds).toHaveBeenCalledWith(SALTS, {
       allowCredentials: [new Uint8Array([7, 7])]
     });
+    // The handle of the creation, not of the assertion that followed it.
+    expect(wallet.userHandle).toBe("09");
   });
 
   it("signs in with the given passkey", async () => {
@@ -207,6 +212,8 @@ describe("passkeys on the web", () => {
 
     expect(error).toMatchObject({ name: "PasskeyError", code: "createdNotDerived" });
     expect(bytes((error as { credentialId: ArrayBuffer }).credentialId)).toEqual([7, 7]);
+    // Its user handle too: signing in with it later does not give it.
+    expect(error).toMatchObject({ userHandle: "09" });
   });
 
   it("says so when the created passkey gives no PRF output", async () => {

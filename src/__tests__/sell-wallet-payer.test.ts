@@ -76,7 +76,7 @@ const sends = () =>
 beforeEach(() => {
   closeAccount();
   jest.spyOn(console, "warn").mockImplementation(() => undefined);
-  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null });
+  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   sdk.fakeWallet.balanceSats = BigInt(20_000);
 });
 
@@ -163,7 +163,11 @@ describe("Mt Pelerin's invoices paid from the account's wallet (wallet-payer.ts)
     await payer.quote(invoice());
     signIn.mockRejectedValueOnce(new PasskeyError("cancelled", "Dismissed"));
     await expect(payer.confirm()).resolves.toBe(false);
-    signIn.mockResolvedValueOnce({ seed: testSeed(OTHER_TEST_MNEMONIC), credentialId: null });
+    signIn.mockResolvedValueOnce({
+      seed: testSeed(OTHER_TEST_MNEMONIC),
+      credentialId: null,
+      userHandle: null
+    });
     await expect(payer.confirm()).rejects.toMatchObject({ name: "OtherAccountError" });
     expect(sends()).toHaveLength(0);
   });
