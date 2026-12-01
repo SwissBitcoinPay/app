@@ -32,7 +32,7 @@ Builds:
       - rustup@1.28.2
     prebuild:
       - export APP_VARIANT=production APP_DISTRIBUTION=fdroid FDROID_ABI=armeabi-v7a EXPO_NO_TELEMETRY=1
-        EXPO_PUBLIC_SKIP_POSTINSTALL=1 WIX_PLUGIN_TAG=v1.0.0 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
+        EXPO_PUBLIC_SKIP_POSTINSTALL=1 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
         HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
         EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
       - npm ci --no-audit --no-fund
@@ -56,7 +56,7 @@ Builds:
       - (cd $$breez-spark-sdk$$ && cargo install cargo-ndk --version 3.5.4 --locked)
       - scripts/fdroid-build-breez.sh $$breez-spark-sdk$$ armeabi-v7a
       - export APP_VARIANT=production APP_DISTRIBUTION=fdroid FDROID_ABI=armeabi-v7a EXPO_NO_TELEMETRY=1
-        EXPO_PUBLIC_SKIP_POSTINSTALL=1 WIX_PLUGIN_TAG=v1.0.0 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
+        EXPO_PUBLIC_SKIP_POSTINSTALL=1 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
         HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
         EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
       - cd android
@@ -87,7 +87,7 @@ Builds:
       - rustup@1.28.2
     prebuild:
       - export APP_VARIANT=production APP_DISTRIBUTION=fdroid FDROID_ABI=x86 EXPO_NO_TELEMETRY=1
-        EXPO_PUBLIC_SKIP_POSTINSTALL=1 WIX_PLUGIN_TAG=v1.0.0 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
+        EXPO_PUBLIC_SKIP_POSTINSTALL=1 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
         HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
         EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
       - npm ci --no-audit --no-fund
@@ -111,7 +111,7 @@ Builds:
       - (cd $$breez-spark-sdk$$ && cargo install cargo-ndk --version 3.5.4 --locked)
       - scripts/fdroid-build-breez.sh $$breez-spark-sdk$$ x86
       - export APP_VARIANT=production APP_DISTRIBUTION=fdroid FDROID_ABI=x86 EXPO_NO_TELEMETRY=1
-        EXPO_PUBLIC_SKIP_POSTINSTALL=1 WIX_PLUGIN_TAG=v1.0.0 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
+        EXPO_PUBLIC_SKIP_POSTINSTALL=1 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
         HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
         EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
       - cd android
@@ -142,7 +142,7 @@ Builds:
       - rustup@1.28.2
     prebuild:
       - export APP_VARIANT=production APP_DISTRIBUTION=fdroid FDROID_ABI=arm64-v8a EXPO_NO_TELEMETRY=1
-        EXPO_PUBLIC_SKIP_POSTINSTALL=1 WIX_PLUGIN_TAG=v1.0.0 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
+        EXPO_PUBLIC_SKIP_POSTINSTALL=1 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
         HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
         EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
       - npm ci --no-audit --no-fund
@@ -166,7 +166,7 @@ Builds:
       - (cd $$breez-spark-sdk$$ && cargo install cargo-ndk --version 3.5.4 --locked)
       - scripts/fdroid-build-breez.sh $$breez-spark-sdk$$ arm64-v8a
       - export APP_VARIANT=production APP_DISTRIBUTION=fdroid FDROID_ABI=arm64-v8a EXPO_NO_TELEMETRY=1
-        EXPO_PUBLIC_SKIP_POSTINSTALL=1 WIX_PLUGIN_TAG=v1.0.0 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
+        EXPO_PUBLIC_SKIP_POSTINSTALL=1 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
         HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
         EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
       - cd android
@@ -197,7 +197,7 @@ Builds:
       - rustup@1.28.2
     prebuild:
       - export APP_VARIANT=production APP_DISTRIBUTION=fdroid FDROID_ABI=x86_64 EXPO_NO_TELEMETRY=1
-        EXPO_PUBLIC_SKIP_POSTINSTALL=1 WIX_PLUGIN_TAG=v1.0.0 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
+        EXPO_PUBLIC_SKIP_POSTINSTALL=1 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
         HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
         EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
       - npm ci --no-audit --no-fund
@@ -221,7 +221,7 @@ Builds:
       - (cd $$breez-spark-sdk$$ && cargo install cargo-ndk --version 3.5.4 --locked)
       - scripts/fdroid-build-breez.sh $$breez-spark-sdk$$ x86_64
       - export APP_VARIANT=production APP_DISTRIBUTION=fdroid FDROID_ABI=x86_64 EXPO_NO_TELEMETRY=1
-        EXPO_PUBLIC_SKIP_POSTINSTALL=1 WIX_PLUGIN_TAG=v1.0.0 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
+        EXPO_PUBLIC_SKIP_POSTINSTALL=1 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
         HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
         EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
       - cd android

@@ -130,16 +130,17 @@ describe("the extension's engine", () => {
         const output = join(directory, "engine.js");
         // In a Node process of its own, as the extension's plugin runs it at prebuild: Metro does
         // not run inside Jest's environment. The engine holds none of the Wix plugin's files: the
-        // app's Metro config fetches none for it (scripts/wix-plugin.js, withoutWixPlugin). Asked
-        // for a release that cannot exist, a fetch would fail the bundle, online or not, whatever
-        // files were fetched earlier.
+        // app's Metro config fetches none for it (scripts/wix-plugin.js, withoutWixPlugin). A fetch
+        // would fail the bundle (jest/no-wix-plugin-fetch.js), online or not, whatever files were
+        // fetched earlier.
         const env = Object.fromEntries(
           Object.entries(process.env).filter(([name]) => name !== "SATTLEME_WIX_PLUGIN_FETCHED")
         );
+        const noFetch = `--require=${join(ROOT, "jest", "no-wix-plugin-fetch.js")}`;
         execFileSync(process.execPath, ["scripts/extension-engine.js", output], {
           cwd: ROOT,
           stdio: "ignore",
-          env: { ...env, WIX_PLUGIN_TAG: "no-release" }
+          env: { ...env, NODE_OPTIONS: [env.NODE_OPTIONS, noFetch].filter(Boolean).join(" ") }
         });
         script = fs.readFileSync(output, "utf8");
       } finally {

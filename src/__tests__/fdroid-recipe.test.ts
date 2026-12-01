@@ -94,8 +94,9 @@ describe("the F-Droid recipe", () => {
       for (const name of EXPORTED) expect(exports[0]).toContain(`${name}='@${name}@'`);
       expect(exports[0]).toContain("APP_DISTRIBUTION=fdroid");
       expect(exports[0]).toContain("EXPO_PUBLIC_SKIP_POSTINSTALL=1");
-      // The Wix plugin's release, the same wherever and whenever the recipe is built.
-      expect(exports[0]).toMatch(/WIX_PLUGIN_TAG=v\d+\.\d+\.\d+ /);
+      // The Wix plugin's release is the commit's (scripts/wix-plugin-release.json), the same
+      // wherever and whenever it is built: the recipe names none, which F-Droid's copy would keep.
+      expect(exports[0]).not.toContain("WIX_PLUGIN");
       expect(exports[0]).toContain("EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse\n        HEAD)");
     }
   });

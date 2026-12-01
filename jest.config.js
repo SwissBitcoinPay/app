@@ -28,7 +28,7 @@ module.exports = {
   resolver: "<rootDir>/jest/resolver.js",
   setupFiles: ["<rootDir>/jest.setup.ts"],
   // The Wix plugin's files are fetched when the app is bundled (scripts/wix-plugin.js), never in a
-  // test: Jest reads a copy of a release instead.
+  // test: Jest reads a copy of the pinned release instead, which the script's `pin` command writes.
   moduleNameMapper: { "^(?:.*/)?assets/plugins/wix/(.*)$": "<rootDir>/jest/wix-plugin/$1" },
   setupFilesAfterEnv: ["<rootDir>/jest.after-env.ts"],
   // Jest's 5 s by default: on a busy CI machine, the first test of animated-amount.test.tsx
