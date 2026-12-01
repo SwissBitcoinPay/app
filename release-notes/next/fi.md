@@ -1,11 +1,16 @@
 ### Uutta
 
+- sattle.me on saatavilla **F-Droidissa**.
 - Androidissa voit luoda tilisi ja kirjautua **suojausavaimella** (YubiKey tai mikä tahansa FIDO2-avain), USB:llä liitettynä tai puhelinta vasten pidettynä. Ilman Googlen palveluita liitä se ennen kuin kosketat **Luo tili** tai **Kirjaudu**.
 
 ### 💱 Bitcoin ja valuutat
 
 - **Serbian dinaari (RSD)** voidaan valita **Viitevaluutaksi**: sen summat seuraavat bitcoinin euromääräistä hintaa muunnettuna kiinteällä, vuosittain tarkistettavalla kurssilla (nyt 117,6319 dinaaria euroa kohden).
 - Myös **CFP-frangi (XPF)** voidaan valita **Viitevaluutaksi**, kiinteällä pariteetillaan euroon (1000 frangia = 8,38 euroa).
+
+### Parannettu
+
+- QR-koodien ja viivakoodien lukija toimii myös puhelimissa ilman Googlen palveluita.
 
 ### Korjattu
 

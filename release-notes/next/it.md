@@ -1,11 +1,16 @@
 ### Novità
 
+- sattle.me è disponibile su **F-Droid**.
 - Su Android, crea il tuo conto e accedi con una **chiave di sicurezza** (YubiKey o qualsiasi chiave FIDO2), collegata via USB o tenuta contro il telefono. Senza i servizi Google, collegala prima di toccare **Crea il mio conto** o **Accesso**.
 
 ### 💱 Bitcoin e valute
 
 - Il **dinaro serbo (RSD)** può essere scelto come **Valuta di riferimento**: i suoi importi seguono il prezzo del bitcoin in euro, convertito a un tasso fisso rivisto ogni anno (attualmente 117,6319 dinari per 1 euro).
 - Anche il **franco CFP (XPF)** può essere scelto come **Valuta di riferimento**, alla sua parità fissa con l'euro (1000 franchi per 8,38 euro).
+
+### Migliorato
+
+- Il lettore di codici QR e codici a barre funziona anche sui telefoni senza i servizi Google.
 
 ### Corretto
 
