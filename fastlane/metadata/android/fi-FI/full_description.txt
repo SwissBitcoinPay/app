@@ -1,18 +1,49 @@
-Yksinkertaisin Bitcoin-maksuratkaisu ravintoloille, baareille ja muille yrityksille.
+Kassajärjestelmä, laskut ja NFC-kortit bitcoin-maksujen vastaanottoon Lightningilla tai onchainissa.
 
-Todella yksinkertainen käyttää:
-1. Syötä veloitettava summa paikallisessa valuutassa.
-2. Asiakas maksaa joko Bitcoin-lähimaksukortilla tai QR-koodin lukemalla.
-3. Veloitus on valmis.
+Käytitkö F-Droidista asennettua Swiss Bitcoin Payta?
+sattle.me korvaa sen, mutta Android ei voi asentaa sitä sen päälle: poista Swiss Bitcoin Pay, asenna sitten sattle.me ja napauta ”Tuo tili Swiss Bitcoin Pay”. Varmista ennen poistamista, että sinulla on:
+• 12 sanaa, jotka kirjoitit muistiin onchain-lompakkoa luodessasi, jos sinulla on sellainen: ilman niitä sen varat menetetään;
+• tilisi sähköpostiosoite ja salasana, jotta saat Swiss Bitcoin Pay -saldosi takaisin ennen palvelun päättymistä 31. joulukuuta 2026.
 
-Paras yhteensopivuus:
-Kaikki maksutavat veloitetaan samasta näkymästä:
+🛒 Maksujen vastaanotto
+• Kolme syöttötapaa Kassassa: Summa, Tuotteet tai Skannaa, joka lisää tuotteesi ostoskoriin viivakoodin perusteella.
+• Yksi QR-koodi maksuihin Lightningilla tai onchain.
+• Asiakkaasi voi myös näyttää BoltCard-korttiaan, tai maksaa puhelimellaan maksupyynnön, jonka jaat hänelle.
+• Jokaista myyntiä seurataan reaaliajassa: vahvistetaan, maksettu, osittain maksettu ja maksamatta oleva osuus, tai vanhentunut.
+• Kassatila: 5 minuutin toimettomuuden jälkeen sovellus palaa Kassaan ja lukitsee muun tilisi.
 
-Bitcoin On-chain
-Bitcoin Lightning
-Bitcoin-lähimaksukortit
+🔑 Sinun varasi, sinun avaimesi
+• Ei säilytyspalvelua: sattle.me ei koskaan säilytä varojasi eikä avaimiasi.
+• Tilisi avautuu pääsyavaimella (passkey), joka kysytään ennen jokaista lähetystä.
+• Androidissa voit luoda tilisi ja kirjautua suojausavaimella (YubiKey tai mikä tahansa FIDO2-avain), USB:llä liitettynä tai puhelinta vasten pidettynä. Ilman Googlen palveluita liitä se ennen kuin kosketat Luo tili tai Kirjaudu.
+• 12 palautussanaa ja pelastustila, joka avaa tilisi pelkillä niillä, jotta voit siirtää varasi turvaan.
+• Lähetä Lightning-osoitteeseen, Lightning-laskulle, LNURL-linkkiin, Bitcoin-osoitteeseen tai Spark-osoitteeseen, ja kulut näytetään ennen lähetystä.
 
-Varat pysyvät omasäilössä:
-Kun asiakkaan maksusuoritus on saapunut, tilitetään varat omasäilyksessä olevaan Bitcoin-lompakkoonne tai pankkiinne.
+💱 Bitcoin ja valuutat
+• Valitse Jako-asetuksessa, kuinka suuri osa tuloistasi muunnetaan: sovellus ehdottaa sen myymistä, ja Mt Pelerin maksaa summan pankkitilillesi.
 
-Veloitat 100€, saat 100€.
+🧾 Laskut ja maksulinkit
+• Laskut arvonlisäverolla, juoksevalla numeroinnilla ja PDF:nä seitsemällä kielellä, lähetettävissä ja muistutettavissa sähköpostilla.
+• Jokaisella laskulla on oma maksulinkkinsä: asiakkaasi avaa sen selaimessaan ja maksaa omalla lompakollaan.
+
+👥 Tuotteet ja tiimi
+• Tuotteesi kuvineen ja hintoineen, päästä päähän salattuina.
+• Kutsu työntekijäsi linkillä tai QR-koodilla: he ottavat maksuja vastaan ja näkevät omat myyntinsä, ilman pääsyä varoihisi.
+
+📊 Seuranta ja kirjanpito
+• Lompakossa: saldosi, Seurattavat ja kaikki tapahtumasi sekä työntekijä, joka otti kunkin myynnin vastaan.
+• Vie tapahtumasi PDF- tai CSV-muodossa.
+
+🤖 Verkossa ja tekoälyllä
+• Lisäosat ja ohjeet WooCommerceen, PrestaShopiin, Magentoon, Wixiin, pretixiin ja muihin verkkokauppoihin sekä kirjastot kehittäjille.
+• Tekoälyavustajasi (Claude, ChatGPT…) tekee laskusi ja vie tapahtumasi sen mukaan, mitä sallit sille. Voit poistaa sen milloin tahansa, eikä se koskaan käytä rahaa.
+
+💳 NFC-kortit
+• Ohjelmoi BoltCard-kortteja puhelimellasi, rajoineen ja valiten kauppiaat, joille maksetaan ilman vahvistusta.
+• Missä maksaa kortillasi: kartta kaupoista, jotka hyväksyvät Lightning-lähimaksut.
+
+🔒 Yksityisyys ja mukavuus
+• Asetukset, tuotteet, tiimi ja myynnit päästä päähän salattuina Nostr-releillä, jotka voit korvata omillasi.
+• Biometrinen lukitus, vaalea tai tumma teema, seitsemän kieltä.
+• Kaatumisraportteja ei lähetetä ilman suostumustasi.
+• QR-koodien ja viivakoodien lukija toimii myös puhelimissa ilman Googlen palveluita.

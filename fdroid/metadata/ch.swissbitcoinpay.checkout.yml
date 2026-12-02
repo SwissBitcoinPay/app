@@ -1,16 +1,26 @@
+AntiFeatures:
+  NonFreeNet:
+    en-US: The wallet uses the Spark and Lightning services of the Breez SDK, amounts are priced
+      with CoinGecko's exchange rates, and selling bitcoin goes through Mt Pelerin.
 Categories:
   - Wallet
 License: AGPL-3.0-only
+AuthorName: Swiss Bitcoin Pay Sàrl
+AuthorEmail: support@sattle.me
+WebSite: https://sattle.me
 SourceCode: https://github.com/SwissBitcoinPay/app
 IssueTracker: https://github.com/SwissBitcoinPay/app/issues
 
+AutoName: sattle.me
+
 RepoType: git
 Repo: https://github.com/SwissBitcoinPay/app.git
+Binaries: https://github.com/SwissBitcoinPay/app/releases/download/v%v/ch.swissbitcoinpay.checkout_%c.apk
 
 Builds:
-  - versionName: 3.0.0
-    versionCode: 30000001
-    commit: v3.0.0
+  - versionName: 3.0.1
+    versionCode: 30000011
+    commit: v3.0.1
     timeout: 14400
     sudo:
       - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list
@@ -63,9 +73,9 @@ Builds:
       - gradle :app:assembleRelease --no-daemon
     ndk: r27d
 
-  - versionName: 3.0.0
-    versionCode: 30000002
-    commit: v3.0.0
+  - versionName: 3.0.1
+    versionCode: 30000012
+    commit: v3.0.1
     timeout: 14400
     sudo:
       - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list
@@ -118,9 +128,9 @@ Builds:
       - gradle :app:assembleRelease --no-daemon
     ndk: r27d
 
-  - versionName: 3.0.0
-    versionCode: 30000003
-    commit: v3.0.0
+  - versionName: 3.0.1
+    versionCode: 30000013
+    commit: v3.0.1
     timeout: 14400
     sudo:
       - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list
@@ -173,9 +183,9 @@ Builds:
       - gradle :app:assembleRelease --no-daemon
     ndk: r27d
 
-  - versionName: 3.0.0
-    versionCode: 30000004
-    commit: v3.0.0
+  - versionName: 3.0.1
+    versionCode: 30000014
+    commit: v3.0.1
     timeout: 14400
     sudo:
       - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list
@@ -230,4 +240,13 @@ Builds:
 
 AllowedAPKSigningKeys: "@FDROID_SIGNING_CERT_SHA256@"
 
-Binaries: https://github.com/SwissBitcoinPay/app/releases/download/v%v/ch.swissbitcoinpay.checkout_%c.apk
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
+VercodeOperation:
+  - "%c"
+  - "%c + 1"
+  - "%c + 2"
+  - "%c + 3"
+UpdateCheckData: fdroid/metadata/ch.swissbitcoinpay.checkout.yml|versionCode:\s(\d+)|.|versionName:\s(\S+)
+CurrentVersion: 3.0.1
+CurrentVersionCode: 30000014

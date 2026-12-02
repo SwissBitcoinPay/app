@@ -1,0 +1,2 @@
+Swiss Bitcoin Pay se convierte en sattle.me, una app reconstruida desde cero: punto de venta, facturas, tarjetas NFC y un monedero sin custodia que se abre con una passkey.
+¿Usabas Swiss Bitcoin Pay desde F-Droid? Desinstálalo y luego instala sattle.me. Antes, guarda las 12 palabras de tu monedero onchain si tienes uno (sin ellas, sus fondos se pierden), y el correo y la contraseña de tu cuenta. Detalles en la descripción.

@@ -130,6 +130,46 @@ describe("the F-Droid recipe", () => {
     );
   });
 
+  // F-Droid finds a new version by itself (fdroidserver's checkupdates, UpdateCheckMode Tags): at
+  // each release tag, it reads this file as the tag has it (UpdateCheckData: the first match of
+  // each expression, group 1), makes the versionCodes of the VercodeOperation from it, and copies
+  // its last builds, in order, for the new codes, sorted (fdroid/README.md).
+  it("tells F-Droid each new version and its versionCodes, from this file at the release tag", () => {
+    const fieldOf = (name: string) => new RegExp(`^${name}: (.*)$`, "m").exec(recipe)?.[1];
+    const [file, codeExpression, versionFile, versionExpression] =
+      fieldOf("UpdateCheckData")!.split("|");
+    expect(file).toBe("fdroid/metadata/ch.swissbitcoinpay.checkout.yml");
+    // ".": the versionName from the same file.
+    expect(versionFile).toBe(".");
+    const code = new RegExp(codeExpression).exec(recipe)?.[1];
+    expect(new RegExp(versionExpression).exec(recipe)?.[1]).toBe(version);
+
+    const operations = [...recipe.matchAll(/^ {2}- "(%c(?: \+ \d+)?)"$/gm)].map(
+      (match) => match[1]
+    );
+    expect(recipe).toContain(
+      `\nVercodeOperation:\n${operations.map((op) => `  - "${op}"\n`).join("")}`
+    );
+    // fdroidserver's own check of an operation (VERCODE_OPERATION_RE).
+    for (const operation of operations) expect(operation).toMatch(/^([ 0-9/*+-]|%c)+$/);
+    const codes = operations
+      .map((operation) => {
+        const [, add] = /^%c(?: \+ (\d+))?$/.exec(operation)!;
+        return Number(code) + Number(add ?? 0);
+      })
+      .sort((a, b) => a - b)
+      .map(String);
+    expect(codes).toEqual(recipeScript.versionCodes(recipe));
+
+    expect(fieldOf("AutoUpdateMode")).toBe("Version");
+    const [mode, pattern] = fieldOf("UpdateCheckMode")!.split(" ");
+    expect(mode).toBe("Tags");
+    expect(new RegExp(pattern).test(`v${version}`)).toBe(true);
+    expect(new RegExp(pattern).test(`v${version}-rc.1`)).toBe(false);
+    expect(fieldOf("CurrentVersion")).toBe(version);
+    expect(fieldOf("CurrentVersionCode")).toBe(codes[codes.length - 1]);
+  });
+
   // fdroiddata holds rustup's already: its copy here is for the release's build (fdroid/README.md).
   it("has each source library it uses", () => {
     const named = [...builds[0].matchAll(/^ {6}- ([\w-]+)@/gm)].map((match) => match[1]);
