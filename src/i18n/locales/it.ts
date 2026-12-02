@@ -496,7 +496,7 @@ const it: Translations = {
         limits: {
           title: "Niente più limiti",
           caption:
-            "Grazie all'aggiornamento sattle.me 3.0.1, non ci sono più limiti né restrizioni legati alla verifica dell'identità."
+            "Grazie all'aggiornamento sattle.me 3.0.0, non ci sono più limiti né restrizioni legati alla verifica dell'identità."
         },
         money: {
           title: "Il tuo denaro ti segue",

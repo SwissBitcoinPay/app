@@ -486,7 +486,7 @@ const fi: Translations = {
         limits: {
           title: "Ei enää rajoja",
           caption:
-            "sattle.me 3.0.1 -päivityksen ansiosta henkilöllisyyden vahvistamiseen liittyviä rajoja tai rajoituksia ei enää ole."
+            "sattle.me 3.0.0 -päivityksen ansiosta henkilöllisyyden vahvistamiseen liittyviä rajoja tai rajoituksia ei enää ole."
         },
         money: {
           title: "Rahasi seuraavat sinua",

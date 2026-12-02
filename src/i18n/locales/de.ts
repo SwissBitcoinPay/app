@@ -509,7 +509,7 @@ const de: Translations = {
         limits: {
           title: "Keine Limits mehr",
           caption:
-            "Dank dem Update auf sattle.me 3.0.1 gibt es keine Limits und Einschränkungen mehr, die an die Identitätsprüfung gebunden sind."
+            "Dank dem Update auf sattle.me 3.0.0 gibt es keine Limits und Einschränkungen mehr, die an die Identitätsprüfung gebunden sind."
         },
         money: {
           title: "Ihr Geld kommt mit",

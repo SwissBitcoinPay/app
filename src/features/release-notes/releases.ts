@@ -15,7 +15,7 @@ import { NOTES } from "./notes.generated";
  */
 
 /** The first version released with notes: it and every later one have them. */
-export const NOTES_FROM = "3.0.1";
+export const NOTES_FROM = "3.0.0";
 
 /** The key of the notes of the version being made. */
 export const NEXT = "next";
@@ -24,7 +24,10 @@ export const NEXT = "next";
 export type Release = { version: string; date: string };
 
 /** The versions released with notes, the latest first. Each has its notes in every language. */
-export const RELEASES: readonly Release[] = [{ version: "3.0.1", date: "2026-12-02" }];
+export const RELEASES: readonly Release[] = [
+  { version: "3.0.1", date: "2026-12-02" },
+  { version: "3.0.0", date: "2026-11-26" }
+];
 
 /** One version's notes as the app shows them: `version` null for the version being made. */
 export type ShownRelease = { key: string; version: string | null; date: string | null };

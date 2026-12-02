@@ -18,13 +18,13 @@ jest.mock("../lib/app-info", () => ({
   getAppInfo: jest.fn()
 }));
 
-// The released 3.0.1's notes, whatever release-notes/ holds today.
+// The released 3.0.0's notes, whatever release-notes/ holds today.
 jest.mock("../features/release-notes/releases", () => {
   const actual = jest.requireActual("../features/release-notes/releases");
   return {
     ...actual,
     shownReleases: jest.fn((info: Pick<AppInfo, "variant" | "version">) =>
-      actual.shownReleases(info, [{ version: "3.0.1", date: "2026-12-02" }], false)
+      actual.shownReleases(info, [{ version: "3.0.0", date: "2026-12-02" }], false)
     )
   };
 });
@@ -48,8 +48,8 @@ beforeEach(() => {
 });
 
 describe('"What\'s new" opened by itself', () => {
-  it("is 3.0.1's, the new app's first release", () => {
-    expect(OPENS_ON_ARRIVAL).toBe("3.0.1");
+  it("is 3.0.0's, the new app's", () => {
+    expect(OPENS_ON_ARRIVAL).toBe("3.0.0");
   });
 
   it("opens on the arrival at the point of sale, its notes marked new, then remembered", async () => {
@@ -59,9 +59,9 @@ describe('"What\'s new" opened by itself', () => {
     );
     expect(result.current.visible).toBe(false);
     await rerender({ arrived: true });
-    expect(result.current).toMatchObject({ visible: true, fresh: "3.0.1", holding: true });
+    expect(result.current).toMatchObject({ visible: true, fresh: "3.0.0", holding: true });
     await act(async () => undefined);
-    expect(stored()).toBe("3.0.1");
+    expect(stored()).toBe("3.0.0");
 
     await act(async () => result.current.close());
     expect(result.current).toMatchObject({ visible: false, holding: false });
@@ -72,19 +72,19 @@ describe('"What\'s new" opened by itself', () => {
   });
 
   it("opens only the first time: never once opened on this device, from the label too", async () => {
-    markReleaseNotesSeen("3.0.1");
+    markReleaseNotesSeen("3.0.0");
     const { result } = await renderHook(() => useWhatsNewOnArrival(true));
     expect(result.current).toMatchObject({ visible: false, holding: false });
   });
 
-  it("opens for 3.0.1's notes even when older notes were opened", async () => {
+  it("opens for 3.0.0's notes even when older notes were opened", async () => {
     markReleaseNotesSeen("2.9.0");
     const { result } = await renderHook(() => useWhatsNewOnArrival(true));
     expect(result.current.visible).toBe(true);
   });
 
   it("never opens in another version, its dot alone telling the new notes", async () => {
-    for (const version of ["3.0.0", "3.0.2", "3.1.0", "2.9.0"]) {
+    for (const version of ["3.0.1", "3.1.0", "2.9.0"]) {
       appVersion(version);
       const { result, unmount } = await renderHook(() => useWhatsNewOnArrival(true));
       expect({ version, ...result.current }).toMatchObject({
@@ -106,7 +106,7 @@ describe('"What\'s new" opened by itself', () => {
     expect(here.result.current.holding).toBe(true);
   });
 
-  it("opens the next version's notes in a staging app of 3.0.1", async () => {
+  it("opens the next version's notes in a staging app of 3.0.0", async () => {
     appVersion(OPENS_ON_ARRIVAL, "staging");
     jest
       .mocked(shownReleases)

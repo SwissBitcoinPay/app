@@ -164,8 +164,8 @@ jest.mock("../lib/app-info", () => ({
   ...jest.requireActual("../lib/app-info"),
   getAppInfo: () => ({
     variant: "staging",
-    version: "3.0.1",
-    buildNumber: "3000001",
+    version: "3.0.0",
+    buildNumber: "3000000",
     commit: "f82ecab",
     updates: null
   })
@@ -2268,14 +2268,14 @@ describe("Contact support", () => {
     expect(mail.subject).toBe("sattle.me support");
     expect(mail.body).toBe(
       "Hello,\n\nYour question or problem:\n\n\n\n--\n" +
-        "sattle.me v3.0.1 · f82ecab · staging\nios"
+        "sattle.me v3.0.0 · f82ecab · staging\nios"
     );
     expect(mail.attachments).toEqual([COPY]);
     const { text, report } = attachedReport();
     expect(report).toMatchObject({
       report: "sattleme-app-log",
       version: 1,
-      app: { variant: "staging", version: "3.0.1", buildNumber: "3000001", commit: "f82ecab" },
+      app: { variant: "staging", version: "3.0.0", buildNumber: "3000000", commit: "f82ecab" },
       device: { os: "ios" },
       leftOut: []
     });
@@ -2558,7 +2558,7 @@ describe("Contact support, the journal deposited", () => {
     const reference = referenceOf(mail.body);
     expect(mail.body).toBe(
       "Hello,\n\nYour question or problem:\n\n\n\n" +
-        `${DEPOSITED}\n\n--\nsattle.me v3.0.1 · f82ecab · staging\nios\n` +
+        `${DEPOSITED}\n\n--\nsattle.me v3.0.0 · f82ecab · staging\nios\n` +
         `Logs: ${reference}`
     );
     const journal = depositedJournal(mail.body);
