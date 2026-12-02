@@ -210,9 +210,7 @@ beforeEach(async () => {
   jest
     .requireActual<typeof import("@/features/invoices/rows")>("./src/features/invoices/rows")
     .resetOwnerRows();
-  // A test file may replace the camera with its own mock, without `resetCamera`
-  // (wallet-screen.test.tsx).
-  jest.requireMock<Partial<typeof CameraFake>>("expo-camera").resetCamera?.();
+  jest.requireMock<typeof CameraFake>("expo-camera").resetCamera();
   jest.requireMock<typeof AudioFake>("expo-audio").resetAudio();
   jest.requireMock<typeof WebViewFake>("react-native-webview").resetWebView();
   jest

@@ -1,5 +1,6 @@
 ### Neu
 
+- sattle.me ist auf **F-Droid** verfügbar.
 - Auf Android erstellen Sie Ihr Konto und melden sich mit einem **Sicherheitsschlüssel** an (YubiKey oder jeder FIDO2-Schlüssel), per USB eingesteckt oder ans Telefon gehalten. Ohne Google-Dienste stecken Sie ihn ein, bevor Sie **Mein Konto erstellen** oder **Anmelden** berühren.
 - Eine Änderung unter **Name des Geschäfts** benennt auch Ihren Passkey in Ihrem Passwort-Manager um, sofern er es zulässt, wie die App Passwörter von Apple oder der Google Passwortmanager. Bei einem Konto, das vor dieser Version erstellt wurde, bittet die App Sie ein einziges Mal, mit Ihrem Passkey zu bestätigen.
 
@@ -7,6 +8,10 @@
 
 - Der **serbische Dinar (RSD)** kann als **Referenzwährung** gewählt werden: Seine Beträge folgen dem Bitcoin-Kurs in Euro, umgerechnet zu einem jährlich überprüften festen Kurs (derzeit 117,6319 Dinar je Euro).
 - Auch der **CFP-Franc (XPF)** kann als **Referenzwährung** gewählt werden, zu seiner festen Parität mit dem Euro (1000 Franc für 8,38 Euro).
+
+### Verbessert
+
+- Der Leser für QR-Codes und Barcodes funktioniert auch auf Telefonen ohne Google-Dienste.
 
 ### Behoben
 

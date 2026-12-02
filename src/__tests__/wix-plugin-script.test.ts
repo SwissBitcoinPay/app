@@ -1,5 +1,8 @@
-// scripts/wix-plugin.js: the Wix plugin's files fetched from its latest release when the app is
-// bundled (metro.config.js), checked against the hashes its notes list. GitHub is a fake here.
+// scripts/wix-plugin.js: the Wix plugin's files of the release its pin holds
+// (scripts/wix-plugin-release.json), fetched when the app is bundled (metro.config.js) unless they
+// are there already, each checked against the pin, never through GitHub's API: every bundle of a
+// commit holds the same files (the F-Droid build gives the same bytes as ours). Its `pin` command
+// takes a release through GitHub's API, checked against its notes. GitHub is a fake here.
 import { WIX_PLUGIN } from "@/features/integrations/wix-plugin";
 
 // Node's types are not loaded (tsconfig `types` only lists jest): only what this test needs.
@@ -20,12 +23,23 @@ type FakeFetch = (
   url: string,
   init?: { headers?: Record<string, string> }
 ) => Promise<FakeResponse>;
+type Release = Omit<Fetched, "bytes">;
 type WixScript = {
+  PIN_FILE: string;
   WIX_PLUGIN_NAMES: string[];
   releaseHashes(notes: string): Map<string, string>;
-  fetchRelease(options: { fetch: FakeFetch; tag?: string; token?: string }): Promise<Fetched>;
+  fetchRelease(options: { fetch: FakeFetch; tag: string; token?: string }): Promise<Fetched>;
   writeRelease(release: Fetched, directory: string): void;
-  readRelease(directory: string): { tag: string } | null;
+  readRelease(directory: string): Release | null;
+  checkedPin(release: unknown): Release;
+  readPin(file?: string): Release;
+  fetchPinned(pin: Release, options: { fetch: FakeFetch }): Promise<Fetched>;
+  isPinned(earlier: Release | null, pin: Release): boolean;
+  bundle(options: { fetch: FakeFetch; pinFile?: string; directory: string }): Promise<boolean>;
+  pinRelease(
+    tag: string | undefined,
+    options: { fetch: FakeFetch; token?: string; pinFile: string; jestCopy: string }
+  ): Promise<void>;
 };
 const { join } = jest.requireActual<{ join(...segments: string[]): string }>("path");
 const fs = jest.requireActual<{
@@ -105,9 +119,9 @@ describe("scripts/wix-plugin.js", () => {
     expect(script.releaseHashes("| `a.js` | `x` | `abc` |\n`b.js` 0000").size).toBe(0);
   });
 
-  it("takes the latest release, each file checked, its token for GitHub's API only", async () => {
+  it("takes the release a tag names, each file checked, its token for GitHub's API only", async () => {
     const { fetch, calls } = github();
-    const release = await script.fetchRelease({ fetch, token: "ghs_test" });
+    const release = await script.fetchRelease({ fetch, tag: copied.tag, token: "ghs_test" });
     expect([release.version, release.tag, release.files]).toEqual([
       copied.tag.slice(1),
       copied.tag,
@@ -117,7 +131,7 @@ describe("scripts/wix-plugin.js", () => {
       expect([name, release.bytes.get(name)]).toEqual([name, bytesOf(name)]);
     }
     expect(calls[0]).toEqual({
-      url: "https://api.github.com/repos/sattleme/checkout-wix/releases/latest",
+      url: `https://api.github.com/repos/sattleme/checkout-wix/releases/tags/${copied.tag}`,
       headers: { Accept: "application/vnd.github+json", Authorization: "Bearer ghs_test" }
     });
     expect(calls.slice(1).map((call) => [call.url, call.headers])).toEqual(
@@ -125,7 +139,7 @@ describe("scripts/wix-plugin.js", () => {
     );
   });
 
-  it("takes the release WIX_PLUGIN_TAG names, without a token when there is none", async () => {
+  it("asks GitHub's API without a token when there is none", async () => {
     const { fetch, calls } = github();
     await script.fetchRelease({ fetch, tag: copied.tag });
     expect(calls[0]).toEqual({
@@ -140,6 +154,8 @@ describe("scripts/wix-plugin.js", () => {
     const cases: [ReturnType<typeof github>, string][] = [
       [github({}, new Map([["events.js", changed]])), "events.js of v1.0.0 does not match"],
       [github({ tag_name: "latest" }), "Unexpected release tag: latest"],
+      // Another release than the one asked.
+      [github({ tag_name: "v9.9.9" }), "Unexpected release tag: v9.9.9"],
       [github({ body: notes(copied.files.slice(1)) }), "lists other files than the guide's"],
       [
         github({ body: notes([...copied.files, { name: "extra.js", sha256: "0".repeat(64) }]) }),
@@ -148,7 +164,7 @@ describe("scripts/wix-plugin.js", () => {
       [github({ assets: [] }), "has no file sattleme-plugin.js"]
     ];
     for (const [{ fetch }, message] of cases) {
-      await expect(script.fetchRelease({ fetch })).rejects.toThrow(message);
+      await expect(script.fetchRelease({ fetch, tag: copied.tag })).rejects.toThrow(message);
     }
     const down: FakeFetch = async () => ({
       ok: false,
@@ -156,14 +172,16 @@ describe("scripts/wix-plugin.js", () => {
       json: async () => ({}),
       arrayBuffer: async () => new ArrayBuffer(0)
     });
-    await expect(script.fetchRelease({ fetch: down })).rejects.toThrow("GitHub answered 403");
+    await expect(script.fetchRelease({ fetch: down, tag: copied.tag })).rejects.toThrow(
+      "GitHub answered 403"
+    );
   });
 
   it("writes the files, then release.json, which then reads back; altered files read as none", async () => {
     const directory = fs.mkdtempSync(join(tmpdir(), "wix-plugin-"));
     try {
       expect(script.readRelease(directory)).toBeNull();
-      const release = await script.fetchRelease({ fetch: github().fetch });
+      const release = await script.fetchRelease({ fetch: github().fetch, tag: copied.tag });
       script.writeRelease(release, directory);
       expect(fs.readdirSync(directory).sort()).toEqual(
         [...copied.files.map(({ name }) => `${name}.txt`), "release.json"].sort()
@@ -178,6 +196,118 @@ describe("scripts/wix-plugin.js", () => {
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }
+  });
+});
+
+/** A folder of its own for `run`, removed after it. */
+async function inTemporary<T>(run: (directory: string) => Promise<T>): Promise<T> {
+  const directory = fs.mkdtempSync(join(tmpdir(), "wix-plugin-"));
+  try {
+    return await run(directory);
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+describe("scripts/wix-plugin.js: the pinned release", () => {
+  const pin = script.readPin();
+
+  // What Jest reads is what the app bundles: the guide's tests check the files it copies.
+  it("is the release of Jest's copy, its six files in the guide's order", () => {
+    expect(pin).toEqual({ version: copied.tag.slice(1), tag: copied.tag, files: copied.files });
+    expect(pin.files.map((file) => file.name)).toEqual(script.WIX_PLUGIN_NAMES);
+  });
+
+  it("refuses a pin that is not a release of the guide's files", () => {
+    const refused = [
+      null,
+      { ...pin, tag: "latest" },
+      { ...pin, version: "9.9.9" },
+      { ...pin, files: pin.files.slice(1) },
+      { ...pin, files: [...pin.files].reverse() },
+      { ...pin, files: [{ ...pin.files[0], sha256: "ABC" }, ...pin.files.slice(1)] }
+    ];
+    for (const release of refused) {
+      expect(() => script.checkedPin(release)).toThrow("is not a release of the guide's files");
+    }
+  });
+
+  it("downloads each file from the release, never through GitHub's API, checked", async () => {
+    const { fetch, calls } = github();
+    const fetched = await script.fetchPinned(pin, { fetch });
+    expect(calls).toEqual(
+      pin.files.map(({ name }) => ({ url: `${DOWNLOAD}/${pin.tag}/${name}`, headers: undefined }))
+    );
+    for (const { name } of pin.files) {
+      expect([name, fetched.bytes.get(name)]).toEqual([name, bytesOf(name)]);
+    }
+    const changed = bytesOf("jobs.config");
+    changed[0] = changed[0]! ^ 1;
+    await expect(
+      script.fetchPinned(pin, { fetch: github({}, new Map([["jobs.config", changed]])).fetch })
+    ).rejects.toThrow("jobs.config of v1.0.0 does not match its pinned SHA-256");
+    const down: FakeFetch = async () => ({
+      ok: false,
+      status: 404,
+      json: async () => ({}),
+      arrayBuffer: async () => new ArrayBuffer(0)
+    });
+    await expect(script.fetchPinned(pin, { fetch: down })).rejects.toThrow("GitHub answered 404");
+  });
+
+  it("keeps the files already there when they are the pin's, with no network", async () => {
+    await inTemporary(async (directory) => {
+      const first = github();
+      expect(await script.bundle({ fetch: first.fetch, directory })).toBe(true);
+      expect(script.isPinned(script.readRelease(directory), pin)).toBe(true);
+      const again = github();
+      expect(await script.bundle({ fetch: again.fetch, directory })).toBe(false);
+      expect(again.calls).toEqual([]);
+      // An altered file, or files of another release: the pin's are downloaded again.
+      fs.writeFileSync(join(directory, "events.js.txt"), "altered\n");
+      const altered = github();
+      expect(await script.bundle({ fetch: altered.fetch, directory })).toBe(true);
+      expect(altered.calls).toHaveLength(pin.files.length);
+      const other = { ...pin, version: "1.0.1", tag: "v1.0.1" };
+      expect(script.isPinned(script.readRelease(directory), other)).toBe(false);
+      expect(script.isPinned(null, pin)).toBe(false);
+    });
+  });
+
+  it("writes nothing when a file cannot be checked", async () => {
+    await inTemporary(async (directory) => {
+      const changed = bytesOf("events.js");
+      changed[0] = changed[0]! ^ 1;
+      const { fetch } = github({}, new Map([["events.js", changed]]));
+      await expect(script.bundle({ fetch, directory })).rejects.toThrow("does not match");
+      expect(fs.readdirSync(directory)).toEqual([]);
+    });
+  });
+
+  it("is written by the pin command, with Jest's copy, from a release checked against its notes", async () => {
+    await inTemporary(async (directory) => {
+      const pinFile = join(directory, "wix-plugin-release.json");
+      const jestCopy = join(directory, "jest");
+      const { fetch, calls } = github();
+      await script.pinRelease(copied.tag, { fetch, token: "ghs_test", pinFile, jestCopy });
+      expect(calls[0]!.url).toBe(
+        `https://api.github.com/repos/sattleme/checkout-wix/releases/tags/${copied.tag}`
+      );
+      expect(script.readPin(pinFile)).toEqual(pin);
+      expect(fs.readFileSync(pinFile)).toEqual(fs.readFileSync(script.PIN_FILE));
+      expect(script.readRelease(jestCopy)).toEqual(pin);
+      for (const { name } of pin.files) {
+        expect([name, Uint8Array.from(fs.readFileSync(join(jestCopy, `${name}.txt`)))]).toEqual([
+          name,
+          bytesOf(name)
+        ]);
+      }
+      for (const tag of [undefined, "latest", "1.0.0"]) {
+        await expect(script.pinRelease(tag, { fetch, pinFile, jestCopy })).rejects.toThrow(
+          "Usage: node scripts/wix-plugin.js pin v1.2.3"
+        );
+      }
+    });
   });
 });
 

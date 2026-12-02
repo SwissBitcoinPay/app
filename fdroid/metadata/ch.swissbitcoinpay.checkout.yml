@@ -1,0 +1,233 @@
+Categories:
+  - Wallet
+License: AGPL-3.0-only
+SourceCode: https://github.com/SwissBitcoinPay/app
+IssueTracker: https://github.com/SwissBitcoinPay/app/issues
+
+RepoType: git
+Repo: https://github.com/SwissBitcoinPay/app.git
+
+Builds:
+  - versionName: 3.0.0
+    versionCode: 30000001
+    commit: v3.0.0
+    timeout: 14400
+    sudo:
+      - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list
+      - apt-get update
+      - apt-get install -y --no-install-recommends gcc libc6-dev xz-utils
+      - apt-get install -y --no-install-recommends -t bookworm openjdk-17-jdk-headless
+      - curl -Lo node.tar.xz https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-x64.tar.xz
+      - echo "cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8 node.tar.xz"
+        | sha256sum -c -
+      - tar xJf node.tar.xz --strip-components=1 -C /usr/local/
+      - curl -Lo protoc.zip https://github.com/protocolbuffers/protobuf/releases/download/v30.2/protoc-30.2-linux-x86_64.zip
+      - echo "327e9397c6fb3ea2a542513a3221334c6f76f7aa524a7d2561142b67b312a01f protoc.zip"
+        | sha256sum -c -
+      - unzip -o protoc.zip bin/protoc 'include/*' -d /usr/local/
+      - rm node.tar.xz protoc.zip
+    output: android/app/build/outputs/apk/release/app-release-unsigned.apk
+    srclibs:
+      - breez-spark-sdk@a273276885f94cdc52366b9c85993648cd1d7445
+      - rustup@1.28.2
+    prebuild:
+      - export APP_VARIANT=production APP_DISTRIBUTION=fdroid FDROID_ABI=armeabi-v7a EXPO_NO_TELEMETRY=1
+        EXPO_PUBLIC_SKIP_POSTINSTALL=1 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
+        HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
+        EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
+      - npm ci --no-audit --no-fund
+      - node scripts/fdroid-prepare.js
+      - npx expo prebuild --platform android --no-install
+    scanignore:
+      - node_modules/@react-native-masked-view/masked-view/android/build.gradle
+      - node_modules/expo-modules-core/android/ExpoModulesCorePlugin.gradle
+      - node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
+      - node_modules/react-native-keyboard-controller/android/build.gradle
+      - node_modules/react-native-safe-area-context/android/build.gradle
+      - node_modules/react-native-screens/android/build.gradle
+      - node_modules/react-native-svg/android/build.gradle
+      - node_modules/react-native-webview/android/build.gradle
+      - node_modules/react-native/ReactAndroid/publish.gradle
+    scandelete:
+      - node_modules
+    build:
+      - $$rustup$$/rustup-init.sh -y --default-toolchain none --profile minimal --no-modify-path
+      - . "$HOME/.cargo/env"
+      - (cd $$breez-spark-sdk$$ && cargo install cargo-ndk --version 3.5.4 --locked)
+      - scripts/fdroid-build-breez.sh $$breez-spark-sdk$$ armeabi-v7a
+      - export APP_VARIANT=production APP_DISTRIBUTION=fdroid FDROID_ABI=armeabi-v7a EXPO_NO_TELEMETRY=1
+        EXPO_PUBLIC_SKIP_POSTINSTALL=1 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
+        HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
+        EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
+      - cd android
+      - gradle :app:assembleRelease --no-daemon
+    ndk: r27d
+
+  - versionName: 3.0.0
+    versionCode: 30000002
+    commit: v3.0.0
+    timeout: 14400
+    sudo:
+      - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list
+      - apt-get update
+      - apt-get install -y --no-install-recommends gcc libc6-dev xz-utils
+      - apt-get install -y --no-install-recommends -t bookworm openjdk-17-jdk-headless
+      - curl -Lo node.tar.xz https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-x64.tar.xz
+      - echo "cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8 node.tar.xz"
+        | sha256sum -c -
+      - tar xJf node.tar.xz --strip-components=1 -C /usr/local/
+      - curl -Lo protoc.zip https://github.com/protocolbuffers/protobuf/releases/download/v30.2/protoc-30.2-linux-x86_64.zip
+      - echo "327e9397c6fb3ea2a542513a3221334c6f76f7aa524a7d2561142b67b312a01f protoc.zip"
+        | sha256sum -c -
+      - unzip -o protoc.zip bin/protoc 'include/*' -d /usr/local/
+      - rm node.tar.xz protoc.zip
+    output: android/app/build/outputs/apk/release/app-release-unsigned.apk
+    srclibs:
+      - breez-spark-sdk@a273276885f94cdc52366b9c85993648cd1d7445
+      - rustup@1.28.2
+    prebuild:
+      - export APP_VARIANT=production APP_DISTRIBUTION=fdroid FDROID_ABI=x86 EXPO_NO_TELEMETRY=1
+        EXPO_PUBLIC_SKIP_POSTINSTALL=1 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
+        HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
+        EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
+      - npm ci --no-audit --no-fund
+      - node scripts/fdroid-prepare.js
+      - npx expo prebuild --platform android --no-install
+    scanignore:
+      - node_modules/@react-native-masked-view/masked-view/android/build.gradle
+      - node_modules/expo-modules-core/android/ExpoModulesCorePlugin.gradle
+      - node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
+      - node_modules/react-native-keyboard-controller/android/build.gradle
+      - node_modules/react-native-safe-area-context/android/build.gradle
+      - node_modules/react-native-screens/android/build.gradle
+      - node_modules/react-native-svg/android/build.gradle
+      - node_modules/react-native-webview/android/build.gradle
+      - node_modules/react-native/ReactAndroid/publish.gradle
+    scandelete:
+      - node_modules
+    build:
+      - $$rustup$$/rustup-init.sh -y --default-toolchain none --profile minimal --no-modify-path
+      - . "$HOME/.cargo/env"
+      - (cd $$breez-spark-sdk$$ && cargo install cargo-ndk --version 3.5.4 --locked)
+      - scripts/fdroid-build-breez.sh $$breez-spark-sdk$$ x86
+      - export APP_VARIANT=production APP_DISTRIBUTION=fdroid FDROID_ABI=x86 EXPO_NO_TELEMETRY=1
+        EXPO_PUBLIC_SKIP_POSTINSTALL=1 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
+        HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
+        EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
+      - cd android
+      - gradle :app:assembleRelease --no-daemon
+    ndk: r27d
+
+  - versionName: 3.0.0
+    versionCode: 30000003
+    commit: v3.0.0
+    timeout: 14400
+    sudo:
+      - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list
+      - apt-get update
+      - apt-get install -y --no-install-recommends gcc libc6-dev xz-utils
+      - apt-get install -y --no-install-recommends -t bookworm openjdk-17-jdk-headless
+      - curl -Lo node.tar.xz https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-x64.tar.xz
+      - echo "cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8 node.tar.xz"
+        | sha256sum -c -
+      - tar xJf node.tar.xz --strip-components=1 -C /usr/local/
+      - curl -Lo protoc.zip https://github.com/protocolbuffers/protobuf/releases/download/v30.2/protoc-30.2-linux-x86_64.zip
+      - echo "327e9397c6fb3ea2a542513a3221334c6f76f7aa524a7d2561142b67b312a01f protoc.zip"
+        | sha256sum -c -
+      - unzip -o protoc.zip bin/protoc 'include/*' -d /usr/local/
+      - rm node.tar.xz protoc.zip
+    output: android/app/build/outputs/apk/release/app-release-unsigned.apk
+    srclibs:
+      - breez-spark-sdk@a273276885f94cdc52366b9c85993648cd1d7445
+      - rustup@1.28.2
+    prebuild:
+      - export APP_VARIANT=production APP_DISTRIBUTION=fdroid FDROID_ABI=arm64-v8a EXPO_NO_TELEMETRY=1
+        EXPO_PUBLIC_SKIP_POSTINSTALL=1 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
+        HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
+        EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
+      - npm ci --no-audit --no-fund
+      - node scripts/fdroid-prepare.js
+      - npx expo prebuild --platform android --no-install
+    scanignore:
+      - node_modules/@react-native-masked-view/masked-view/android/build.gradle
+      - node_modules/expo-modules-core/android/ExpoModulesCorePlugin.gradle
+      - node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
+      - node_modules/react-native-keyboard-controller/android/build.gradle
+      - node_modules/react-native-safe-area-context/android/build.gradle
+      - node_modules/react-native-screens/android/build.gradle
+      - node_modules/react-native-svg/android/build.gradle
+      - node_modules/react-native-webview/android/build.gradle
+      - node_modules/react-native/ReactAndroid/publish.gradle
+    scandelete:
+      - node_modules
+    build:
+      - $$rustup$$/rustup-init.sh -y --default-toolchain none --profile minimal --no-modify-path
+      - . "$HOME/.cargo/env"
+      - (cd $$breez-spark-sdk$$ && cargo install cargo-ndk --version 3.5.4 --locked)
+      - scripts/fdroid-build-breez.sh $$breez-spark-sdk$$ arm64-v8a
+      - export APP_VARIANT=production APP_DISTRIBUTION=fdroid FDROID_ABI=arm64-v8a EXPO_NO_TELEMETRY=1
+        EXPO_PUBLIC_SKIP_POSTINSTALL=1 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
+        HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
+        EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
+      - cd android
+      - gradle :app:assembleRelease --no-daemon
+    ndk: r27d
+
+  - versionName: 3.0.0
+    versionCode: 30000004
+    commit: v3.0.0
+    timeout: 14400
+    sudo:
+      - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list
+      - apt-get update
+      - apt-get install -y --no-install-recommends gcc libc6-dev xz-utils
+      - apt-get install -y --no-install-recommends -t bookworm openjdk-17-jdk-headless
+      - curl -Lo node.tar.xz https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-x64.tar.xz
+      - echo "cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8 node.tar.xz"
+        | sha256sum -c -
+      - tar xJf node.tar.xz --strip-components=1 -C /usr/local/
+      - curl -Lo protoc.zip https://github.com/protocolbuffers/protobuf/releases/download/v30.2/protoc-30.2-linux-x86_64.zip
+      - echo "327e9397c6fb3ea2a542513a3221334c6f76f7aa524a7d2561142b67b312a01f protoc.zip"
+        | sha256sum -c -
+      - unzip -o protoc.zip bin/protoc 'include/*' -d /usr/local/
+      - rm node.tar.xz protoc.zip
+    output: android/app/build/outputs/apk/release/app-release-unsigned.apk
+    srclibs:
+      - breez-spark-sdk@a273276885f94cdc52366b9c85993648cd1d7445
+      - rustup@1.28.2
+    prebuild:
+      - export APP_VARIANT=production APP_DISTRIBUTION=fdroid FDROID_ABI=x86_64 EXPO_NO_TELEMETRY=1
+        EXPO_PUBLIC_SKIP_POSTINSTALL=1 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
+        HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
+        EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
+      - npm ci --no-audit --no-fund
+      - node scripts/fdroid-prepare.js
+      - npx expo prebuild --platform android --no-install
+    scanignore:
+      - node_modules/@react-native-masked-view/masked-view/android/build.gradle
+      - node_modules/expo-modules-core/android/ExpoModulesCorePlugin.gradle
+      - node_modules/hermes-compiler/hermesc/linux64-bin/hermesc
+      - node_modules/react-native-keyboard-controller/android/build.gradle
+      - node_modules/react-native-safe-area-context/android/build.gradle
+      - node_modules/react-native-screens/android/build.gradle
+      - node_modules/react-native-svg/android/build.gradle
+      - node_modules/react-native-webview/android/build.gradle
+      - node_modules/react-native/ReactAndroid/publish.gradle
+    scandelete:
+      - node_modules
+    build:
+      - $$rustup$$/rustup-init.sh -y --default-toolchain none --profile minimal --no-modify-path
+      - . "$HOME/.cargo/env"
+      - (cd $$breez-spark-sdk$$ && cargo install cargo-ndk --version 3.5.4 --locked)
+      - scripts/fdroid-build-breez.sh $$breez-spark-sdk$$ x86_64
+      - export APP_VARIANT=production APP_DISTRIBUTION=fdroid FDROID_ABI=x86_64 EXPO_NO_TELEMETRY=1
+        EXPO_PUBLIC_SKIP_POSTINSTALL=1 EXPO_PUBLIC_GIT_COMMIT=$(git rev-parse
+        HEAD) EXPO_PUBLIC_BREEZ_API_KEY='@EXPO_PUBLIC_BREEZ_API_KEY@'
+        EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL='@EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL@' PASSKEY_RP_ID='@PASSKEY_RP_ID@'
+      - cd android
+      - gradle :app:assembleRelease --no-daemon
+    ndk: r27d
+
+AllowedAPKSigningKeys: "@FDROID_SIGNING_CERT_SHA256@"
+
+Binaries: https://github.com/SwissBitcoinPay/app/releases/download/v%v/ch.swissbitcoinpay.checkout_%c.apk

@@ -1,13 +1,14 @@
 /**
  * The Wix plugin whose files the guide copies (github.com/sattleme/checkout-wix). Wix has no plugin
  * to install: the merchant creates six files in the site's backend and pastes each one's content.
- * The app bundles them as the latest release published them, fetched when the app is bundled
- * (scripts/wix-plugin.js, run by metro.config.js) into assets/plugins/wix/, which git ignores:
- * each file as `<name>.txt` (Metro's text assets), and release.json, the release's version and each
- * file's SHA-256 from its notes. A browser cannot read them from GitHub (its release downloads send
- * no CORS header), and the app reaches no other site for them. Each is checked against its SHA-256
- * again before it can be copied (plugin-files.ts). Jest reads a copy of a release instead
- * (jest/wix-plugin/, jest.config.js).
+ * The app bundles them as the release that scripts/wix-plugin-release.json pins published them,
+ * fetched when the app is bundled (scripts/wix-plugin.js, run by metro.config.js) into
+ * assets/plugins/wix/, which git ignores: each file as `<name>.txt` (Metro's text assets), and
+ * release.json, a copy of the pin: the release's version and each file's SHA-256. A browser cannot
+ * read them from GitHub (its release downloads send no CORS header), and the app reaches no other
+ * site for them. Each is checked against its SHA-256 again before it can be copied
+ * (plugin-files.ts). Jest reads a copy of the pinned release instead (jest/wix-plugin/,
+ * jest.config.js).
  */
 
 /**
@@ -26,7 +27,7 @@ export type WixPluginFile = {
   name: string;
   /** The bundled file, as Metro gives an asset: its module id in the apps, its URL on the web. */
   source: number | string;
-  /** SHA-256 of its bytes, hex, as the release's notes list it. */
+  /** SHA-256 of its bytes, hex, as the pin holds it (the release's notes list it). */
   sha256: string;
   place: WixFilePlace;
   /**

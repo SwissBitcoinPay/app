@@ -89,6 +89,7 @@ import { taprootAddress } from "../../jest/bitcoin";
 import { encodeLnurl, makeInvoice, preimagePair } from "../../jest/lightning";
 import { publishIntegration, publishMember, publishRemoved } from "../../jest/roster";
 import type * as BreezFake from "../../jest/breez-sdk";
+import type * as CameraFake from "../../jest/expo-camera";
 import type * as MempoolFake from "../../jest/mempool";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as RelaysFake from "../../jest/nostr-relays";
@@ -142,21 +143,6 @@ jest.mock("../config/payment-links", () => ({
   ...jest.requireActual("../config/payment-links"),
   getPaymentLinkOrigin: () => "https://web.example"
 }));
-// The camera: a view that hands the test's QR code over as soon as it is shown.
-let mockScanned = "";
-jest.mock("expo-camera", () => {
-  const { useEffect } = jest.requireActual<typeof import("react")>("react");
-  return {
-    useCameraPermissions: () => [{ granted: true, canAskAgain: true }, jest.fn()],
-    CameraView: ({ onBarcodeScanned }: { onBarcodeScanned: (r: { data: string }) => void }) => {
-      useEffect(() => {
-        onBarcodeScanned({ data: mockScanned });
-        onBarcodeScanned({ data: mockScanned });
-      }, [onBarcodeScanned]);
-      return null;
-    }
-  };
-});
 const mockDesktop = jest.fn(() => false);
 jest.mock("@/components/layout/useIsDesktop", () => ({
   ...jest.requireActual("@/components/layout/useIsDesktop"),
@@ -167,6 +153,7 @@ const signIn = jest.mocked(signInWithPasskey);
 const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const sdk = jest.requireMock<typeof BreezFake>("@breeztech/breez-sdk-spark-react-native");
 const mempool = jest.requireMock<typeof MempoolFake>("../lib/onchain/esplora");
+const camera = jest.requireMock<typeof CameraFake>("expo-camera");
 const secureStore = jest.requireMock<typeof SecureStoreFake>("expo-secure-store");
 /** "Discreet" as saved on the device (discreet-store.ts). */
 const storedDiscreet = () => parseStoredDiscreet(secureStore.items.get(DISCREET_STORE_KEY) ?? null);
@@ -4016,10 +4003,15 @@ describe('"Send"', () => {
 
   it("reads a scanned code, and withdraws to a Bitcoin address at the speed chosen", async () => {
     sdk.fakeSend.sentStatus = sdk.PaymentStatus.Pending;
-    mockScanned = `bitcoin:${BTC_ADDRESS}`;
-    sdk.fakeSend.inputs.set(mockScanned, sdk.fakeSend.inputs.get(BTC_ADDRESS)!);
+    const scanned = `bitcoin:${BTC_ADDRESS}`;
+    sdk.fakeSend.inputs.set(scanned, sdk.fakeSend.inputs.get(BTC_ADDRESS)!);
     await openSend();
     await fireEvent.press(screen.getByTestId("send-scan"));
+    // The camera reports a code at every frame it sees it: only the first counts.
+    await act(async () => {
+      camera.scan(scanned);
+      camera.scan(scanned);
+    });
     expect(await screen.findByText("Bitcoin address")).toBeTruthy();
     expect(screen.queryByTestId("send-scanner")).toBeNull();
 

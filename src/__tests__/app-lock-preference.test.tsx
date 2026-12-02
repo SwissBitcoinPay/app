@@ -9,6 +9,7 @@ import {
 } from "@/features/app-lock/preference-format";
 import { loadAppLock, saveAppLock, useAppLockChoice } from "@/features/app-lock/preference";
 import { useCameraAsked } from "@/features/media/camera-permission";
+import { useCameraAsked as useWebCameraAsked } from "@/features/media/camera-permission.web";
 import { wipeDevice } from "@/features/settings/device-wipe";
 import {
   leavingForSystemUi,
@@ -23,6 +24,7 @@ import type { MerchantSettings } from "@/lib/settings/merchant";
 import { saveMerchantSettings } from "@/lib/settings/store";
 
 import type * as CameraFake from "../../jest/expo-camera";
+import type * as VisionCameraFake from "../../jest/vision-camera";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 
@@ -226,6 +228,123 @@ describe("what the app opens over itself (system-ui.ts)", () => {
   });
 
   it("is the camera's permission prompt, asked as a scanner shows and by its button", async () => {
+    const camera = jest.requireMock<typeof VisionCameraFake>("react-native-vision-camera");
+    const during: SystemUiDeparture[] = [];
+    // Never asked yet: the scanner asks as it shows, then by its button.
+    const hook = jest.spyOn(camera, "useCameraPermission").mockImplementation(() => ({
+      status: "not-determined",
+      requestPermission: async () => {
+        during.push(leavingForSystemUi());
+        return false;
+      },
+      hasPermission: false,
+      canRequestPermission: true
+    }));
+    try {
+      await onAndroid(async () => {
+        const { result } = await renderHook(() => useCameraAsked());
+        await act(async () => undefined);
+        expect(during).toEqual(["trip"]);
+        expect(leavingForSystemUi()).toBeNull();
+        // Refused once, and the system can still ask: its button asks again.
+        expect(result.current[0]).toEqual({ granted: false, canAskAgain: true });
+        await act(async () => result.current[1]());
+        expect(during).toEqual(["trip", "trip"]);
+        expect(leavingForSystemUi()).toBeNull();
+      });
+    } finally {
+      hook.mockRestore();
+    }
+  });
+
+  it("waits for the first prompt before it tells a camera not allowed", async () => {
+    const camera = jest.requireMock<typeof VisionCameraFake>("react-native-vision-camera");
+    let answer: (granted: boolean) => void = () => undefined;
+    const hook = jest.spyOn(camera, "useCameraPermission").mockImplementation(() => ({
+      status: "not-determined",
+      requestPermission: () => new Promise<boolean>((resolve) => (answer = resolve)),
+      hasPermission: false,
+      canRequestPermission: true
+    }));
+    try {
+      const { result } = await renderHook(() => useCameraAsked());
+      await act(async () => undefined);
+      expect(result.current[0]).toBeNull();
+      await act(async () => answer(false));
+      expect(result.current[0]).toEqual({ granted: false, canAskAgain: true });
+    } finally {
+      hook.mockRestore();
+    }
+  });
+
+  // VisionCamera reads the status again as the app comes back: one that becomes askable after the
+  // scanner showed gets its button, never a wait for a prompt nobody asks.
+  it("shows the button of a permission that becomes askable after the scanner showed", async () => {
+    const camera = jest.requireMock<typeof VisionCameraFake>("react-native-vision-camera");
+    const requestPermission = jest.fn(async () => true);
+    let status: "authorized" | "not-determined" = "authorized";
+    const hook = jest.spyOn(camera, "useCameraPermission").mockImplementation(() => ({
+      status,
+      requestPermission,
+      hasPermission: status === "authorized",
+      canRequestPermission: status === "not-determined"
+    }));
+    try {
+      const { result, rerender } = await renderHook(() => useCameraAsked());
+      await act(async () => undefined);
+      expect(result.current[0]).toEqual({ granted: true, canAskAgain: false });
+      status = "not-determined";
+      await rerender({});
+      expect(result.current[0]).toEqual({ granted: false, canAskAgain: true });
+      expect(requestPermission).not.toHaveBeenCalled();
+    } finally {
+      hook.mockRestore();
+    }
+  });
+
+  it("asks nothing of a camera refused for good, and says where to allow it", async () => {
+    const camera = jest.requireMock<typeof VisionCameraFake>("react-native-vision-camera");
+    const requestPermission = jest.fn(async () => false);
+    const hook = jest.spyOn(camera, "useCameraPermission").mockImplementation(() => ({
+      status: "denied",
+      requestPermission,
+      hasPermission: false,
+      canRequestPermission: false
+    }));
+    try {
+      const { result } = await renderHook(() => useCameraAsked());
+      await act(async () => undefined);
+      expect(requestPermission).not.toHaveBeenCalled();
+      expect(result.current[0]).toEqual({ granted: false, canAskAgain: false });
+    } finally {
+      hook.mockRestore();
+    }
+  });
+
+  it("logs a camera prompt that failed", async () => {
+    // Expected: logFailure writes it to the console in development too.
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    const camera = jest.requireMock<typeof VisionCameraFake>("react-native-vision-camera");
+    const hook = jest.spyOn(camera, "useCameraPermission").mockImplementation(() => ({
+      status: "not-determined",
+      requestPermission: () => Promise.reject(new Error("No activity")),
+      hasPermission: false,
+      canRequestPermission: true
+    }));
+    try {
+      await renderHook(() => useCameraAsked());
+      await act(async () => undefined);
+      expect(readLog().entries.map((entry) => entry.event)).toContain(
+        "Asking for the camera failed"
+      );
+      expect(leavingForSystemUi()).toBeNull();
+    } finally {
+      hook.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  it("is the browser's camera prompt too, asked as a scanner shows and by its button", async () => {
     const camera = jest.requireMock<typeof CameraFake>("expo-camera");
     const during: SystemUiDeparture[] = [];
     const hook = jest.spyOn(camera, "useCameraPermissions").mockImplementation(
@@ -240,8 +359,9 @@ describe("what the app opens over itself (system-ui.ts)", () => {
         ] as const
     );
     try {
+      // Its prompt goes through withSystemUi as the apps' does: seen where it tells a trip, Android.
       await onAndroid(async () => {
-        const { result } = await renderHook(() => useCameraAsked());
+        const { result } = await renderHook(() => useWebCameraAsked());
         await act(async () => undefined);
         // Never asked by expo-camera itself, outside the trip.
         expect(hook).toHaveBeenCalledWith({ get: false });
@@ -253,33 +373,6 @@ describe("what the app opens over itself (system-ui.ts)", () => {
       });
     } finally {
       hook.mockRestore();
-    }
-  });
-
-  it("logs a camera prompt that failed", async () => {
-    // Expected: logFailure writes it to the console in development too.
-    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
-    const camera = jest.requireMock<typeof CameraFake>("expo-camera");
-    const hook = jest
-      .spyOn(camera, "useCameraPermissions")
-      .mockImplementation(
-        () =>
-          [
-            null,
-            () => Promise.reject(new Error("No activity")),
-            async () => ({ ...camera.permission })
-          ] as unknown as ReturnType<typeof camera.useCameraPermissions>
-      );
-    try {
-      await renderHook(() => useCameraAsked());
-      await act(async () => undefined);
-      expect(readLog().entries.map((entry) => entry.event)).toContain(
-        "Asking for the camera failed"
-      );
-      expect(leavingForSystemUi()).toBeNull();
-    } finally {
-      hook.mockRestore();
-      warn.mockRestore();
     }
   });
 });

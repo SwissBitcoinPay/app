@@ -72,7 +72,9 @@ system · `src/features/` screen logic · `src/lib/` non-UI code · `src/config/
 4. **No secrets in git**: API keys, keystores, mnemonics, passkey association data.
    `EXPO_PUBLIC_*` variables are inlined in the bundle: not secret.
 5. **Never create or edit `android/` or `ios/`** (generated): use `app.config.ts` or `plugins/`.
-6. Keep iPad support and the minimum OS versions (iOS 18.0, Android 9): passkeys need PRF.
+6. Keep iPad support and the minimum OS versions (iOS 18.0, Android 9): passkeys need PRF. The
+   F-Droid build starts at Android 14 (`FDROID_ANDROID_MIN_SDK`): without Google Play services,
+   Credential Manager reaches a passkey provider from there only.
 7. Randomness from `secureRandomBytes` (`src/lib/random.ts`) only; native code (`modules/`) uses
    the platform's own (`SecureRandom`, `SecRandomCopyBytes`). UI with `StyleSheet` and
    `src/theme/` tokens; every modal is `OverlayModal`, every field `TextField`, every text `Text`
@@ -97,7 +99,11 @@ Each is marked at its definition and most are locked by a test.
 
 ## CI and releases
 
-- Production builds are made by EAS from a human-pushed tag; staging follows `main`.
+- Production builds are made by EAS from a human-pushed tag; staging follows `main`. The same
+  release builds the F-Droid APKs from the F-Droid recipe (`fdroid/`) in F-Droid's buildserver
+  image, without any secret; only `fdroid-sign` holds the F-Droid key, after a reviewer's approval
+  (environment `fdroid`). F-Droid publishes our signed APKs when its build of the recipe is the
+  same, so every build of the recipe must give the same bytes.
 - No job that holds a secret runs the project's packages (`npm ci`, `npm run`, `npx`):
   `deploy-workflows.test.ts`. Every job runs on GitHub's hosted runners, which start clean: a pull
   request's code never runs where the deploys' secrets were (`ci-runners.test.ts`).

@@ -51,9 +51,14 @@ jest.mock("expo-mail-composer", () => require("./jest/expo-mail-composer"));
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous
 jest.mock("@react-native-community/datetimepicker", () => require("./jest/datetimepicker"));
 
-// The camera of the invitation scanner (src/features/team/InviteScanner.tsx).
+// The scanners' camera (src/features/media/CodeCamera.tsx): VisionCamera read by zxing-cpp in the
+// apps, expo-camera on the web, both fakes over one camera (jest/camera-state.ts).
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous
 jest.mock("expo-camera", () => require("./jest/expo-camera"));
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous
+jest.mock("react-native-vision-camera", () => require("./jest/vision-camera"));
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous
+jest.mock("react-native-nitro-zxing", () => require("./jest/nitro-zxing"));
 
 // "Where to pay with your card"'s map (src/features/card/MerchantMap.tsx): a plain view whose page
 // tests play.

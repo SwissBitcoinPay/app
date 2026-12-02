@@ -1,7 +1,6 @@
-import { CameraView, type BarcodeScanningResult } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/ui/Button";
@@ -10,9 +9,9 @@ import { OverlayModal } from "@/components/ui/overlay";
 import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
 import { useCameraAsked } from "@/features/media/camera-permission";
+import { CodeCamera } from "@/features/media/CodeCamera";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
 import { productBarcode } from "@/lib/catalog/open-food-facts";
-import { logFailure } from "@/lib/log/log";
 import { openSystemSettings } from "@/lib/system-ui";
 import {
   gutter,
@@ -142,8 +141,8 @@ export function BarcodeCamera({
   // the scanner closes (this camera unmounts with it).
   const busy = useRef(false);
 
-  const scanned = ({ data }: BarcodeScanningResult) => {
-    const barcode = data ? productBarcode(data) : null;
+  const scanned = (data: string) => {
+    const barcode = productBarcode(data);
     if (busy.current || !barcode) return;
     if (once) busy.current = true;
     onScanned(barcode);
@@ -205,16 +204,7 @@ export function BarcodeCamera({
   }
   return (
     <>
-      <CameraView
-        style={StyleSheet.absoluteFill}
-        facing="back"
-        barcodeScannerSettings={{ barcodeTypes: ["ean13", "ean8", "upc_a"] }}
-        onBarcodeScanned={scanned}
-        onMountError={() => {
-          logFailure("Starting the camera failed");
-          setUnavailable(true);
-        }}
-      />
+      <CodeCamera kind="product" onCode={scanned} onUnavailable={() => setUnavailable(true)} />
       <View style={styles.center}>
         <View style={styles.window}>
           <View style={styles.line} />

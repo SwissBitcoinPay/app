@@ -16,6 +16,17 @@ name: Release production
 #    for that run (follow it on expo.dev, link in the job summary). One run at a time on EAS, in
 #    the order they were started (its `concurrency`).
 #
+# 5. The F-Droid APKs, beside the stores' release, which neither waits for:
+#    - fdroid-recipe: the F-Droid recipe (fdroid/) with config's public values written in;
+#    - fdroid-build, one job per ABI: the unsigned APK, built as F-Droid builds it (its buildserver
+#      image, fdroidserver's `fdroid build`: scripts/fdroid-build-apk.sh), without any secret;
+#    - fdroid-sign, once a reviewer approved it (environment fdroid): those APKs signed with the
+#      F-Droid key, which only this job holds; it runs nothing of the repository;
+#    - fdroid-verify: our signature checked as F-Droid checks it before publishing our APK in place
+#      of its own build of the recipe (scripts/fdroid-verify-apk.sh);
+#    - fdroid-publish: the signed APKs attached to the tag's GitHub release, where the recipe's
+#      `Binaries` reads them. F-Droid publishes them once its own build of the recipe is the same.
+#
 # No job runs the project's packages where the Expo token is: config and release run the token,
 # EAS CLI and this repository's own scripts only, export-web runs `npm ci` and the export without
 # any token. Two approvals: each job that uses the token's environment waits for one, and reading
@@ -216,3 +227,203 @@ jobs:
           url="$(node -p 'require(process.argv[1]).url' "$RUNNER_TEMP/eas-workflow-run.json")"
           echo "EAS workflow run: $url"
           echo "EAS workflow run (production, $GITHUB_REF_NAME): $url" >> "$GITHUB_STEP_SUMMARY"
+
+  # The recipe F-Droid builds from, with config's public values written in (they are in F-Droid's
+  # public recipe too): Node.js and this repository's script only, no package, no secret.
+  fdroid-recipe:
+    name: Write the F-Droid recipe
+    needs: config
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      EXPO_PUBLIC_BREEZ_API_KEY: ${{ needs.config.outputs.EXPO_PUBLIC_BREEZ_API_KEY }}
+      EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL: ${{ needs.config.outputs.EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL }}
+      PASSKEY_RP_ID: ${{ needs.config.outputs.PASSKEY_RP_ID }}
+      # The SHA-256 of the F-Droid signing certificate, a repository variable: public. It must be
+      # among the certificates the passkeys' association file lists (scripts/fdroid-recipe.js).
+      FDROID_SIGNING_CERT_SHA256: ${{ vars.FDROID_SIGNING_CERT_SHA256 }}
+      PASSKEY_ANDROID_CERT_SHA256: ${{ needs.config.outputs.PASSKEY_ANDROID_CERT_SHA256 }}
+    outputs:
+      version-codes: ${{ steps.recipe.outputs.version-codes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Write the recipe
+        id: recipe
+        run: node scripts/fdroid-recipe.js "$RUNNER_TEMP/fdroid"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fdroid-recipe
+          path: ${{ runner.temp }}/fdroid/
+          if-no-files-found: error
+          retention-days: 30
+
+  # One unsigned APK per ABI, without any secret: fdroidserver builds the recipe in F-Droid's
+  # buildserver image, at its paths, as F-Droid builds it; the tag's sources from GitHub.
+  fdroid-build:
+    name: Build the F-Droid APK ${{ matrix.version-code }}
+    needs: fdroid-recipe
+    runs-on: ubuntu-24.04
+    # The recipe allows a build 4 hours (`timeout`), the image's setup and the sources' fetch come
+    # first.
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        version-code: ${{ fromJSON(needs.fdroid-recipe.outputs.version-codes) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fdroid-recipe
+          path: ${{ runner.temp }}/fdroid
+      # The build needs more disk than the runner leaves free: the runner's own toolchains, which
+      # it does not use, go.
+      - name: Free the runner's disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL
+          df -h /
+      # F-Droid's buildserver image, by its digest: the same tools as F-Droid's build.
+      - name: Build the APK
+        env:
+          VERSION_CODE: ${{ matrix.version-code }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/unsigned"
+          docker run --rm \
+            -v "$PWD:/source:ro" -v "$RUNNER_TEMP/fdroid:/recipe:ro" -v "$RUNNER_TEMP/unsigned:/out" \
+            registry.gitlab.com/fdroid/fdroidserver@sha256:1ea8bef1820bff06c2974e31b4fc4c79c364cd24231b86e71fa4b926797e0dac \
+            /source/scripts/fdroid-build-apk.sh /recipe "$VERSION_CODE" \
+            "/out/ch.swissbitcoinpay.checkout_$VERSION_CODE.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fdroid-unsigned-${{ matrix.version-code }}
+          path: ${{ runner.temp }}/unsigned/
+          if-no-files-found: error
+          retention-days: 30
+
+  # The F-Droid key and Android's apksigner only: no checkout, nothing of the repository runs here.
+  fdroid-sign:
+    name: Sign the F-Droid APKs
+    needs: fdroid-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Required reviewers on this environment, restricted to the tags v*; it alone holds the key.
+    environment: fdroid
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: fdroid-unsigned-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/unsigned
+      # apksigner of build-tools 34: F-Droid copies our signature onto its own build
+      # (apksigcopier), which the APKs of a newer apksigner fail (F-Droid's Reproducible Builds
+      # documentation). Installed before the key is in any step's environment.
+      - name: Install apksigner 34
+        run: |
+          if [ ! -x "$ANDROID_HOME/build-tools/34.0.0/apksigner" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0"
+          fi
+      # The keystore (PKCS#12, base64, its key's alias "fdroid") is written in the job's temporary
+      # directory and removed, whatever happens.
+      - name: Sign the APKs
+        env:
+          FDROID_KEYSTORE: ${{ secrets.FDROID_KEYSTORE }}
+          FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+          FDROID_SIGNING_CERT_SHA256: ${{ vars.FDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          keystore="$RUNNER_TEMP/fdroid.p12"
+          trap 'rm -f "$keystore"' EXIT
+          apksigner="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          test -x "$apksigner"
+          printf '%s' "$FDROID_KEYSTORE" | base64 --decode > "$keystore"
+          mkdir -p "$RUNNER_TEMP/signed"
+          for apk in "$RUNNER_TEMP"/unsigned/*.apk; do
+            signed="$RUNNER_TEMP/signed/$(basename "$apk")"
+            "$apksigner" sign --ks "$keystore" --ks-pass env:FDROID_KEYSTORE_PASSWORD \
+              --ks-key-alias fdroid --out "$signed" "$apk"
+            "$apksigner" verify --print-certs "$signed" \
+              | grep -qx "Signer #1 certificate SHA-256 digest: $FDROID_SIGNING_CERT_SHA256"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fdroid-signed
+          path: ${{ runner.temp }}/signed/
+          if-no-files-found: error
+          retention-days: 30
+
+  # Our signature, checked as F-Droid checks it: without any secret, in F-Droid's image.
+  fdroid-verify:
+    name: Verify the F-Droid APKs
+    needs: [fdroid-build, fdroid-sign]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: fdroid-unsigned-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/unsigned
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fdroid-signed
+          path: ${{ runner.temp }}/signed
+      - name: Verify the signatures
+        env:
+          FDROID_SIGNING_CERT_SHA256: ${{ vars.FDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          docker run --rm \
+            -v "$PWD:/source:ro" -v "$RUNNER_TEMP/signed:/signed:ro" \
+            -v "$RUNNER_TEMP/unsigned:/unsigned:ro" \
+            registry.gitlab.com/fdroid/fdroidserver@sha256:1ea8bef1820bff06c2974e31b4fc4c79c364cd24231b86e71fa4b926797e0dac \
+            /source/scripts/fdroid-verify-apk.sh /signed /unsigned "$FDROID_SIGNING_CERT_SHA256"
+
+  # The signed APKs, on the tag's GitHub release (created if missing), where F-Droid downloads them
+  # (the recipe's Binaries). An APK already there is never replaced, F-Droid may have read it: one
+  # with the same bytes is left as it is, so that a run again completes an interrupted upload, and
+  # one with other bytes fails the job.
+  fdroid-publish:
+    name: Publish the F-Droid APKs
+    needs: fdroid-verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fdroid-signed
+          path: ${{ runner.temp }}/signed
+      - name: Attach the APKs to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+              --notes "The F-Droid APKs of $GITHUB_REF_NAME, one per ABI, signed with the F-Droid key."
+          fi
+          attached="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')"
+          mkdir -p "$RUNNER_TEMP/attached"
+          for apk in "$RUNNER_TEMP"/signed/*.apk; do
+            name="$(basename "$apk")"
+            if grep -qxF "$name" <<< "$attached"; then
+              gh release download "$GITHUB_REF_NAME" --pattern "$name" --dir "$RUNNER_TEMP/attached"
+              if ! cmp -s "$apk" "$RUNNER_TEMP/attached/$name"; then
+                echo "::error::$name is on the release already, with other bytes."
+                exit 1
+              fi
+              echo "$name is on the release already."
+            else
+              gh release upload "$GITHUB_REF_NAME" "$apk"
+            fi
+          done

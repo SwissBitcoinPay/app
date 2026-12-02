@@ -3,6 +3,7 @@ import type { Props as SplashScreenProps } from "expo-splash-screen/plugin";
 
 import appConfig, {
   cardNotificationExtension,
+  FDROID_ABIS,
   getBuildNumber,
   parsePasskeyRpId
 } from "../../app.config";
@@ -64,10 +65,24 @@ function resolve(
   staticConfig: StaticConfig = {},
   env: Record<string, string | undefined> = {}
 ): ExpoConfig {
-  return withEnv({ APP_VARIANT: variant, EAS_BUILD: undefined, ...env }, () =>
-    appConfig({ config: staticConfig } as Parameters<typeof appConfig>[0])
+  return withEnv(
+    {
+      APP_VARIANT: variant,
+      APP_DISTRIBUTION: undefined,
+      FDROID_ABI: undefined,
+      EAS_BUILD: undefined,
+      ...env
+    },
+    () => appConfig({ config: staticConfig } as Parameters<typeof appConfig>[0])
   );
 }
+
+/** What the F-Droid recipe sets for every build (fdroid/), but its ABI. */
+const FDROID = {
+  APP_DISTRIBUTION: "fdroid",
+  PASSKEY_RP_ID: "pay.example.com",
+  EXPO_PUBLIC_BREEZ_API_KEY: "breez-key"
+};
 
 /**
  * Options of the expo-splash-screen plugin, for one variant. Typed with the plugin's own props, so
@@ -544,6 +559,105 @@ describe("app.config", () => {
         expect.objectContaining({ android: expect.objectContaining({ minSdkVersion: 28 }) })
       ]);
     }
+  });
+
+  // Without Google Play services, Android's Credential Manager reaches a passkey provider from
+  // Android 14 (API 34) only: the F-Droid build, which holds no Google code, is offered from there.
+  it("offers the F-Droid build from the Android version whose system serves passkeys", () => {
+    for (const variant of ["staging", "production"]) {
+      const config = resolve(variant, {}, { ...FDROID, FDROID_ABI: "arm64-v8a" });
+
+      expect(config.plugins).toContainEqual([
+        "expo-build-properties",
+        expect.objectContaining({ android: expect.objectContaining({ minSdkVersion: 34 }) })
+      ]);
+      // Nothing else changes but the versionCode: the stores' build and F-Droid's are the same app.
+      const stores = resolve(variant, {}, { PASSKEY_RP_ID: FDROID.PASSKEY_RP_ID });
+      const withoutBuild = (c: ExpoConfig) => ({
+        ...c,
+        plugins: undefined,
+        android: { ...c.android, versionCode: undefined }
+      });
+      expect(withoutBuild(config)).toEqual(withoutBuild(stores));
+    }
+  });
+
+  // One APK per ABI, as v2's F-Droid builds (1000 * build + 1 to 4): its own versionCode, above
+  // v2's, and the 64-bit one above the 32-bit one, which F-Droid installs on a device of both.
+  it("builds one F-Droid APK per ABI, each with its own versionCode", () => {
+    const codes = Object.entries(FDROID_ABIS).map(([abi, digit]) => {
+      const config = resolve("production", {}, { ...FDROID, FDROID_ABI: abi });
+      expect(config.plugins).toContainEqual([
+        "expo-build-properties",
+        expect.objectContaining({ android: expect.objectContaining({ buildArchs: [abi] }) })
+      ]);
+      expect(config.android?.versionCode).toBe(getBuildNumber(version) * 10 + digit);
+      return { abi, code: config.android?.versionCode ?? 0 };
+    });
+    const code = (abi: string) => codes.find((entry) => entry.abi === abi)?.code ?? 0;
+    expect(code("armeabi-v7a")).toBeLessThan(code("arm64-v8a"));
+    expect(code("x86")).toBeLessThan(code("x86_64"));
+    // v2's last F-Droid build (2.7.6, x86_64) was 486004.
+    expect(Math.min(...codes.map((entry) => entry.code))).toBeGreaterThan(486004);
+    // F-Droid's highest versionCode.
+    expect(getBuildNumber("209.999.999") * 10 + 4).toBeLessThanOrEqual(2_100_000_000);
+
+    // The stores' build: one AAB with every ABI, the build number as is.
+    const stores = resolve("production");
+    expect(stores.android?.versionCode).toBe(getBuildNumber(version));
+    expect(JSON.stringify(stores.plugins)).not.toContain("buildArchs");
+  });
+
+  // Made from its recipe, never on EAS: an F-Droid app without them could use no passkey, or no
+  // wallet.
+  it("refuses an F-Droid build without its passkeys' RP ID or its Breez API key", () => {
+    const build = { ...FDROID, FDROID_ABI: "arm64-v8a" };
+    expect(() => resolve("production", {}, { ...build, PASSKEY_RP_ID: undefined })).toThrow(
+      /PASSKEY_RP_ID is not set/
+    );
+    expect(() => resolve("production", {}, { ...build, EXPO_PUBLIC_BREEZ_API_KEY: " " })).toThrow(
+      /EXPO_PUBLIC_BREEZ_API_KEY is not set/
+    );
+    expect(() => resolve("production", {}, build)).not.toThrow();
+  });
+
+  it("refuses an F-Droid build without a known ABI, and an ABI for the stores", () => {
+    expect(() => resolve("production", {}, FDROID)).toThrow(/Invalid FDROID_ABI/);
+    expect(() => resolve("production", {}, { ...FDROID, FDROID_ABI: "mips" })).toThrow(
+      /Invalid FDROID_ABI/
+    );
+    expect(() => resolve("production", {}, { ...FDROID, FDROID_ABI: "toString" })).toThrow(
+      /Invalid FDROID_ABI/
+    );
+    expect(() => resolve("production", {}, { FDROID_ABI: "arm64-v8a" })).toThrow(
+      /APP_DISTRIBUTION=fdroid only/
+    );
+  });
+
+  // The Breez SDK's plugin downloads the library built elsewhere whenever iOS' is missing, over the
+  // one F-Droid builds from source; the F-Droid build's native project has its own changes
+  // (plugins/fdroid, fdroid-plugin.test.ts).
+  it("keeps the F-Droid build's own Breez library, and changes its native project", () => {
+    for (const variant of ["staging", "production"]) {
+      const fdroid = resolve(variant, {}, { ...FDROID, FDROID_ABI: "x86_64" }).plugins ?? [];
+      expect(fdroid).toContainEqual([
+        "@breeztech/breez-sdk-spark-react-native",
+        { skipBinaryDownload: true }
+      ]);
+      expect(fdroid).not.toContain("@breeztech/breez-sdk-spark-react-native");
+      expect(fdroid).toContain("./plugins/fdroid/app.plugin");
+
+      const stores = resolve(variant).plugins ?? [];
+      expect(stores).toContain("@breeztech/breez-sdk-spark-react-native");
+      expect(JSON.stringify(stores)).not.toContain("skipBinaryDownload");
+      expect(stores).not.toContain("./plugins/fdroid/app.plugin");
+    }
+  });
+
+  it("rejects unknown distributions", () => {
+    expect(() => resolve("production", {}, { APP_DISTRIBUTION: "play" })).toThrow(
+      /Invalid APP_DISTRIBUTION/
+    );
   });
 
   // Without it, EAS CLI asks and writes the answer with its own @expo/config, which cannot load the

@@ -1,16 +1,16 @@
-import { CameraView, type BarcodeScanningResult } from "expo-camera";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
+import { View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
 import { useCameraAsked } from "@/features/media/camera-permission";
+import { CodeCamera } from "@/features/media/CodeCamera";
 import { openSystemSettings } from "@/lib/system-ui";
 import { makeStyles, palette, radius, sans, type } from "@/theme";
 
-/** The apps scan with the camera (expo-camera); the web does not (Scanner.web.tsx). */
+/** The apps scan with the camera (CodeCamera); the web does not (Scanner.web.tsx). */
 export const canScan = true;
 
 /** The viewfinder's corner marks: orange, 3 px, rounded. */
@@ -33,8 +33,8 @@ export function Scanner({
   // The camera reports a code at every frame it sees it: only the first counts.
   const done = useRef(false);
 
-  const scanned = ({ data }: BarcodeScanningResult) => {
-    if (done.current || !data) return;
+  const scanned = (data: string) => {
+    if (done.current) return;
     done.current = true;
     onScanned(data);
   };
@@ -65,12 +65,7 @@ export function Scanner({
   } else {
     body = (
       <>
-        <CameraView
-          style={StyleSheet.absoluteFill}
-          facing="back"
-          barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-          onBarcodeScanned={scanned}
-        />
+        <CodeCamera kind="qr" onCode={scanned} />
         <View style={styles.finder}>
           <View style={[styles.corner, styles.topLeft]} />
           <View style={[styles.corner, styles.topRight]} />

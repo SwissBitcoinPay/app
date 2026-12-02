@@ -1,0 +1,4 @@
+Swiss Bitcoin Pay diventa sattle.me: una nuova app, ricostruita da zero. Il tuo account ti segue in pochi passaggi, con i tuoi fondi, le tue impostazioni e la tua cronologia: apri l'app e lasciati guidare.
+- Punto vendita, fatture e carte NFC.
+- Portafoglio non custodial: sattle.me non detiene mai i tuoi fondi né le tue chiavi.
+- Il tuo account si apre con una passkey, richiesta prima di ogni invio.

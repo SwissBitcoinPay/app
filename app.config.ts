@@ -171,6 +171,51 @@ function getAppVariant(): AppVariant {
 }
 
 /**
+ * Where the Android app is distributed: the stores (Google Play, built by EAS), or F-Droid, which
+ * builds it from source with no Google code (scripts/fdroid-prepare.js removes it from the
+ * dependencies first). Without Google Play services, Android's Credential Manager reaches a passkey
+ * provider from Android 14 (API 34) only: the F-Droid build is offered from there.
+ */
+const DISTRIBUTIONS = ["stores", "fdroid"] as const;
+type Distribution = (typeof DISTRIBUTIONS)[number];
+
+/** Lowest Android version of the F-Droid build (see DISTRIBUTIONS). */
+export const FDROID_ANDROID_MIN_SDK = 34;
+
+/**
+ * The F-Droid build makes one APK per ABI (FDROID_ABI), as v2's F-Droid builds did: its
+ * versionCode is the build number times 10 plus this digit, the order of v2's (1000 * build + the
+ * digit), so that F-Droid installs the APK of a device's main ABI over its 32-bit one.
+ */
+export const FDROID_ABIS = { "armeabi-v7a": 1, x86: 2, "arm64-v8a": 3, x86_64: 4 } as const;
+export type FdroidAbi = keyof typeof FDROID_ABIS;
+
+/** The F-Droid build's ABI: required for it, refused for the stores' (one AAB, every ABI). */
+function getFdroidAbi(distribution: Distribution): FdroidAbi | null {
+  const value = process.env.FDROID_ABI;
+  if (distribution !== "fdroid") {
+    if (value !== undefined) throw new Error("FDROID_ABI is for APP_DISTRIBUTION=fdroid only.");
+    return null;
+  }
+  if (value === undefined || !Object.hasOwn(FDROID_ABIS, value)) {
+    throw new Error(
+      `Invalid FDROID_ABI "${value ?? ""}". Expected one of: ${Object.keys(FDROID_ABIS).join(", ")}.`
+    );
+  }
+  return value as FdroidAbi;
+}
+
+function getDistribution(): Distribution {
+  const value = process.env.APP_DISTRIBUTION ?? "stores";
+  if (!(DISTRIBUTIONS as readonly string[]).includes(value)) {
+    throw new Error(
+      `Invalid APP_DISTRIBUTION "${value}". Expected one of: ${DISTRIBUTIONS.join(", ")}.`
+    );
+  }
+  return value as Distribution;
+}
+
+/**
  * Android versionCode / iOS buildNumber derived from the semver version:
  * MAJOR * 1_000_000 + MINOR * 1_000 + PATCH (3.0.0 -> 3000000).
  *
@@ -256,12 +301,20 @@ export function parsePasskeyRpId(value: string | undefined): string | undefined 
  * Unset, the app starts but refuses passkeys (`notConfigured`), like a build without a Breez API
  * key: local development, CI. Never on EAS Build, where a build without it would be useless.
  */
-function getPasskeyRpId(): string | undefined {
+function getPasskeyRpId(distribution: Distribution): string | undefined {
   const rpId = parsePasskeyRpId(process.env.PASSKEY_RP_ID);
   // EAS_BUILD=true on EAS Build workers, local builds included (Expo docs, "Built-in environment
   // variables"). Any value counts: this is a safety check.
   if (!rpId && process.env.EAS_BUILD) {
     throw new Error("PASSKEY_RP_ID is not set: add it to the EAS environment of this build.");
+  }
+  // The F-Droid build is made from its recipe, never on EAS: without its RP ID, the app it makes
+  // could use no passkey, and without the Breez API key, no wallet (src/lib/breez/config.ts).
+  if (distribution === "fdroid") {
+    if (!rpId) throw new Error("PASSKEY_RP_ID is not set: the F-Droid recipe sets it.");
+    if (!process.env.EXPO_PUBLIC_BREEZ_API_KEY?.trim()) {
+      throw new Error("EXPO_PUBLIC_BREEZ_API_KEY is not set: the F-Droid recipe sets it.");
+    }
   }
   return rpId;
 }
@@ -327,9 +380,11 @@ const VARIANTS: Record<AppVariant, VariantConfig> = {
 
 export default ({ config }: ConfigContext): ExpoConfig => {
   const variant = getAppVariant();
+  const distribution = getDistribution();
+  const fdroidAbi = getFdroidAbi(distribution);
   const v = VARIANTS[variant];
   const buildNumber = getBuildNumber(version);
-  const passkeyRpId = getPasskeyRpId();
+  const passkeyRpId = getPasskeyRpId(distribution);
   // Every variant's web app is served on the host of its passkeys' RP ID (staging: the project's
   // EAS Hosting domain, set on expo.dev, never written in the repository; production: its custom
   // domain): no other origin to declare for its passkeys. Its links open in the app itself, every
@@ -384,7 +439,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     android: {
       package: v.appId,
-      versionCode: buildNumber,
+      versionCode: fdroidAbi ? buildNumber * 10 + FDROID_ABIS[fdroidAbi] : buildNumber,
       adaptiveIcon: {
         foregroundImage: v.adaptiveIconForeground,
         backgroundColor: v.adaptiveIconBackground
@@ -473,13 +528,19 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         }
       ],
       // No `enablePasskey` option: it only adds the Breez shared RP (keys.breez.technology),
-      // this app uses its own (`ios.associatedDomains` above).
-      "@breeztech/breez-sdk-spark-react-native",
+      // this app uses its own (`ios.associatedDomains` above). The F-Droid build has the SDK's
+      // library built from source (scripts/fdroid-build-breez.sh): the plugin's download, which
+      // overwrites it with the one built elsewhere whenever iOS' is missing, is left out.
+      distribution === "fdroid"
+        ? ["@breeztech/breez-sdk-spark-react-native", { skipBinaryDownload: true }]
+        : "@breeztech/breez-sdk-spark-react-native",
       [
         "expo-build-properties",
         {
           android: {
-            minSdkVersion: ANDROID_MIN_SDK,
+            minSdkVersion: distribution === "fdroid" ? FDROID_ANDROID_MIN_SDK : ANDROID_MIN_SDK,
+            // The F-Droid build: its ABI's native code only (FDROID_ABIS).
+            ...(fdroidAbi ? { buildArchs: [fdroidAbi] } : {}),
             // R8, on by default in release builds since Expo SDK 58: off, as before, until a release
             // build with it is tried on devices. Some
             // classes are loaded by their name at run time (the card socket's task consumer, which
@@ -507,7 +568,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // ("Send" of the wallet, src/features/wallet/send/), team invitations
       // (src/features/team/InviteScanner.tsx) and the articles' barcodes
       // (src/features/catalog/BarcodeScanner.tsx). Images only, never sound: no microphone usage
-      // description on iOS (`false` removes the key) and no RECORD_AUDIO on Android.
+      // description on iOS (`false` removes the key) and no RECORD_AUDIO on Android. The apps' camera
+      // is VisionCamera's, read by zxing-cpp (src/features/media/CodeCamera.tsx): expo-camera is the
+      // web app's only, not linked into the apps (package.json `expo.autolinking`, which keeps its
+      // Google ML Kit out of them); its plugin still writes the camera's usage description and
+      // Android's CAMERA permission, which VisionCamera's camera needs.
       [
         "expo-camera",
         {
@@ -580,6 +645,12 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // expo-task-manager, for the card socket's task, is linked on Android only (package.json):
       // the `fetch` background mode its own plugin adds to iOS is taken out again.
       "./plugins/no-ios-background-fetch/app.plugin",
+      // Google's libraries that the app does not use replaced by their stubs: by their plugin, or
+      // for the F-Droid build, whose scanner refuses a build file that names them, by
+      // scripts/fdroid-prepare.js.
+      distribution === "fdroid"
+        ? "./plugins/fdroid/app.plugin"
+        : "./plugins/google-stubs/app.plugin",
       ...(cardExtension
         ? [
             ["./plugins/card-notification-extension/app.plugin", cardExtension] satisfies [

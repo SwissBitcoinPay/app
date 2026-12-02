@@ -64,6 +64,6 @@ coverage/
 # Claude Code: personal, machine-local settings (the shared ones are committed)
 .claude/settings.local.json
 
-# The Wix plugin's files that the app's Wix guide copies, fetched from its latest release when the
+# The Wix plugin's files that the app's Wix guide copies, fetched from the pinned release when the
 # app is bundled (scripts/wix-plugin.js, run by metro.config.js). Jest reads jest/wix-plugin/.
 /assets/plugins/wix/

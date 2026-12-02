@@ -1,0 +1,15 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'me.sattle.installreferrerstub'
+version = '1.0.0'
+
+android {
+  namespace "me.sattle.installreferrerstub"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}

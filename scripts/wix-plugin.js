@@ -1,15 +1,23 @@
 /**
  * The Wix plugin's files that the app's Wix guide copies (src/features/integrations/wix-plugin.ts),
- * fetched from the latest release of sattleme/checkout-wix (or the release WIX_PLUGIN_TAG names,
- * `v1.2.3`) into assets/plugins/wix/, which git ignores: each file as `<name>.txt` (Metro's text
- * assets), then release.json, the release's version and each file's SHA-256 as its notes list them.
- * Every download is checked against its listed hash before anything is written. metro.config.js
- * runs it before each bundle (dev server, web export, native builds, updates), once per process
- * tree, except for the iOS extension's engine, which holds none of them (withoutWixPlugin).
- * Offline, files fetched earlier stay, with a warning; without any, the bundle fails.
+ * those of the release of sattleme/checkout-wix that wix-plugin-release.json pins by each file's
+ * SHA-256: every bundle of a commit holds the same files, wherever and whenever it is made (the
+ * F-Droid build must give the same bytes as ours, scripts/fdroid-recipe.js). Written into
+ * assets/plugins/wix/, which git ignores: each file as `<name>.txt` (Metro's text assets), then
+ * release.json, a copy of the pin. Files already there that match the pin are kept, with no
+ * network; otherwise each is downloaded from the release, never through GitHub's API (which limits
+ * the requests of an address without a token), and checked against the pin before anything is
+ * written. metro.config.js runs it before each bundle (dev server, web export, native builds,
+ * updates), once per process tree, except for the iOS extension's engine, which holds none of them
+ * (withoutWixPlugin). Without the files, the bundle fails.
  *
- * GitHub's API answers 60 requests an hour per address without a token: GITHUB_TOKEN or GH_TOKEN,
- * when set, goes to api.github.com only, never to the downloads.
+ * A new release of the plugin reaches the app through a commit of its pin:
+ *
+ *   node scripts/wix-plugin.js pin v1.2.3
+ *
+ * fetches that release through GitHub's API (GITHUB_TOKEN or GH_TOKEN, when set, goes to
+ * api.github.com only, never to the downloads), checks each file against the SHA-256 its notes
+ * list, and writes the pin and Jest's copy of the release (jest/wix-plugin/).
  */
 const { spawnSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
@@ -30,6 +38,12 @@ const WIX_PLUGIN_NAMES = [
 
 const DIRECTORY = path.join(__dirname, "..", "assets", "plugins", "wix");
 
+/** The release the app bundles, as release.json: `{ version, tag, files: [{ name, sha256 }] }`. */
+const PIN = path.join(__dirname, "wix-plugin-release.json");
+
+/** Jest's copy of the release (jest.config.js): its files and release.json. */
+const JEST_COPY = path.join(__dirname, "..", "jest", "wix-plugin");
+
 /** Set once the files are fetched: Metro's workers and Expo's child processes fetch nothing. */
 const FETCHED = "SATTLEME_WIX_PLUGIN_FETCHED";
 
@@ -49,20 +63,21 @@ function releaseHashes(notes) {
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 /**
- * Fetches the release's files and checks them: `{ version, tag, files: [{ name, sha256 }] }`,
- * the files' bytes in `bytes`, nothing written. Throws on anything unexpected.
+ * Fetches a release's files through GitHub's API and checks them against its notes (the pin
+ * command): `{ version, tag, files: [{ name, sha256 }] }`, the files' bytes in `bytes`, nothing
+ * written. Throws on anything unexpected.
  */
-async function fetchRelease({ fetch: get = fetch, tag, token } = {}) {
-  const api = `https://api.github.com/repos/${REPOSITORY}/releases/${
-    tag ? `tags/${encodeURIComponent(tag)}` : "latest"
-  }`;
+async function fetchRelease({ fetch: get = fetch, tag, token }) {
+  const api = `https://api.github.com/repos/${REPOSITORY}/releases/tags/${encodeURIComponent(tag)}`;
   const headers = { Accept: "application/vnd.github+json" };
   if (token) headers.Authorization = `Bearer ${token}`;
   const answer = await get(api, { headers });
   if (!answer.ok) throw new Error(`GitHub answered ${answer.status} for ${api}`);
   const release = await answer.json();
   const version = /^v(\d+\.\d+\.\d+)$/.exec(release.tag_name ?? "")?.[1];
-  if (!version) throw new Error(`Unexpected release tag: ${release.tag_name}`);
+  if (!version || release.tag_name !== tag) {
+    throw new Error(`Unexpected release tag: ${release.tag_name}`);
+  }
   const hashes = releaseHashes(release.body);
   const assets = new Map((release.assets ?? []).map((asset) => [asset.name, asset]));
   const listed = [...hashes.keys()].sort().join(", ");
@@ -123,22 +138,95 @@ function readRelease(directory = DIRECTORY) {
   }
 }
 
-/** The command: fetches and writes the release, or keeps the files fetched earlier when offline. */
-async function main() {
-  const tag = process.env.WIX_PLUGIN_TAG || undefined;
-  try {
-    const release = await fetchRelease({
-      tag,
-      token: process.env.GITHUB_TOKEN || process.env.GH_TOKEN || undefined
-    });
-    writeRelease(release);
-    console.log(`Wix plugin ${release.tag}: ${release.files.length} files fetched and checked.`);
-  } catch (error) {
-    const earlier = readRelease();
-    if (earlier && (!tag || earlier.tag === tag)) {
-      console.warn(`Wix plugin: ${error.message}. Keeping ${earlier.tag}, fetched earlier.`);
-      return;
+/** `release` as a pin, `{ version, tag, files }` of the guide's six files; throws otherwise. */
+function checkedPin(release) {
+  const version = /^v(\d+\.\d+\.\d+)$/.exec(release?.tag ?? "")?.[1];
+  const files = Array.isArray(release?.files) ? release.files : [];
+  if (
+    !version ||
+    release.version !== version ||
+    files.map((file) => file?.name).join("\n") !== WIX_PLUGIN_NAMES.join("\n") ||
+    !files.every((file) => /^[0-9a-f]{64}$/.test(file.sha256 ?? ""))
+  ) {
+    throw new Error("scripts/wix-plugin-release.json is not a release of the guide's files");
+  }
+  return { version, tag: release.tag, files: files.map(({ name, sha256 }) => ({ name, sha256 })) };
+}
+
+/** The pinned release (wix-plugin-release.json). */
+function readPin(file = PIN) {
+  return checkedPin(JSON.parse(fs.readFileSync(file, "utf8")));
+}
+
+/**
+ * Downloads the pinned release's files, each checked against the pin: the pin with the files'
+ * bytes in `bytes`, nothing written. Throws on anything unexpected.
+ */
+async function fetchPinned(pin, { fetch: get = fetch } = {}) {
+  const bytes = new Map();
+  for (const { name, sha256: expected } of pin.files) {
+    const url = `https://github.com/${REPOSITORY}/releases/download/${encodeURIComponent(
+      pin.tag
+    )}/${encodeURIComponent(name)}`;
+    const download = await get(url);
+    if (!download.ok) throw new Error(`GitHub answered ${download.status} for ${name}`);
+    const content = new Uint8Array(await download.arrayBuffer());
+    if (sha256(content) !== expected) {
+      throw new Error(`${name} of ${pin.tag} does not match its pinned SHA-256`);
     }
+    bytes.set(name, content);
+  }
+  return { ...pin, bytes };
+}
+
+/** Whether `earlier` (readRelease: files that match their release.json) is the pinned release. */
+const isPinned = (earlier, pin) =>
+  earlier !== null &&
+  earlier.version === pin.version &&
+  earlier.tag === pin.tag &&
+  JSON.stringify(earlier.files.map(({ name, sha256 }) => [name, sha256])) ===
+    JSON.stringify(pin.files.map(({ name, sha256 }) => [name, sha256]));
+
+/**
+ * The files of the pinned release in `directory`: kept when they are there, else downloaded.
+ * Whether they were downloaded.
+ */
+async function bundle({ fetch: get = fetch, pinFile = PIN, directory = DIRECTORY } = {}) {
+  const pin = readPin(pinFile);
+  if (isPinned(readRelease(directory), pin)) return false;
+  writeRelease(await fetchPinned(pin, { fetch: get }), directory);
+  return true;
+}
+
+/** The pin command: `tag`'s release, checked against its notes, as the pin and Jest's copy. */
+async function pinRelease(
+  tag,
+  { fetch: get = fetch, token, pinFile = PIN, jestCopy = JEST_COPY } = {}
+) {
+  if (!/^v\d+\.\d+\.\d+$/.test(tag ?? "")) {
+    throw new Error("Usage: node scripts/wix-plugin.js pin v1.2.3");
+  }
+  const release = await fetchRelease({ fetch: get, tag, token });
+  const { version, files } = release;
+  writeRelease(release, jestCopy);
+  fs.writeFileSync(pinFile, `${JSON.stringify({ version, tag: release.tag, files }, null, 2)}\n`);
+}
+
+/** The command: the bundle's files, or, with `pin <tag>`, a new pin. */
+async function main([command, tag] = process.argv.slice(2)) {
+  try {
+    if (command === "pin") {
+      await pinRelease(tag, {
+        token: process.env.GITHUB_TOKEN || process.env.GH_TOKEN || undefined
+      });
+      console.log(`Wix plugin ${tag} pinned: commit scripts/wix-plugin-release.json and jest/.`);
+    } else if (command === undefined) {
+      const fetched = await bundle();
+      if (fetched) console.log("Wix plugin: the pinned release's files fetched and checked.");
+    } else {
+      throw new Error("Usage: node scripts/wix-plugin.js [pin v1.2.3]");
+    }
+  } catch (error) {
     console.error(`Wix plugin: ${error.message}.`);
     process.exitCode = 1;
   }
@@ -189,9 +277,16 @@ function fetchWixPluginSync() {
 if (require.main === module) main();
 
 module.exports = {
+  PIN_FILE: PIN,
   WIX_PLUGIN_NAMES,
+  bundle,
+  checkedPin,
+  fetchPinned,
   fetchRelease,
   fetchWixPluginSync,
+  isPinned,
+  pinRelease,
+  readPin,
   readRelease,
   releaseHashes,
   withoutWixPlugin,

@@ -92,9 +92,10 @@ config.cacheVersion = [config.cacheVersion, ...cacheKeys].join("+");
 config.resolver.assetExts.push("wasm");
 
 // The Wix plugin's files that the Wix guide copies (src/features/integrations/wix-plugin.ts),
-// fetched from the plugin's latest release before every bundle (dev server, web export, native
-// builds, updates), into assets/plugins/wix/: text the guide copies, bundled as assets, read when
-// the guide shows them, never parsed as code. A bundle fails without them.
+// those of the release scripts/wix-plugin-release.json pins, fetched before every bundle (dev
+// server, web export, native builds, updates) unless they are there already, into
+// assets/plugins/wix/: text the guide copies, bundled as assets, read when the guide shows them,
+// never parsed as code. A bundle fails without them.
 fetchWixPluginSync();
 config.resolver.assetExts.push("txt");
 
