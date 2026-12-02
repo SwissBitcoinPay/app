@@ -898,8 +898,9 @@ describe('"New integration"', () => {
     ).toBeTruthy();
     expect(within(catalog).getByText("Online shops")).toBeTruthy();
 
-    // Their guide written, WooCommerce, Wix, be-BOP, pretix, accessing.app, GrandNode, nopCommerce, Smartstore and PrestaShop are tiles of the
-    // shops' grid, in the catalogue's order, each a button, its logo above its name.
+    // Their guide written, WooCommerce, Wix, be-BOP, pretix, accessing.app, GrandNode, nopCommerce,
+    // Smartstore and PrestaShop are tiles of the shops' grid, in the catalogue's order, each a
+    // button, its logo above its name.
     expect(
       within(screen.getByTestId("integration-shops-grid"))
         .getAllByTestId(/^integration-option-/)
@@ -1034,8 +1035,8 @@ describe('"New integration"', () => {
     await fireEvent.press(await screen.findByTestId("create-integration"));
 
     const catalog = screen.getByTestId("integration-catalog");
-    // WooCommerce (this test's guide), Wix, be-BOP, pretix, accessing.app, GrandNode, nopCommerce, Smartstore,
-    // PrestaShop and Magento, tiles in the catalogue's order, and no "Coming soon".
+    // WooCommerce (this test's guide), Wix, be-BOP, pretix, accessing.app, GrandNode, nopCommerce,
+    // Smartstore, PrestaShop and Magento, tiles in the catalogue's order, and no "Coming soon".
     expect(
       within(catalog)
         .getAllByRole("button")

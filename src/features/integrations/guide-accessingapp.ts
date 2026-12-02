@@ -15,7 +15,7 @@ import type { GuideStep } from "./guides";
  * field, unsaved (accessing.app draws it as dots); the check, the key saved for that point of sale.
  * The checkout stops at the payment step, before "Order and pay".
  */
-export function accessingGuide(t: TFunction): readonly GuideStep[] {
+export function accessingappGuide(t: TFunction): readonly GuideStep[] {
   return [
     {
       kind: "text",
