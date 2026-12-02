@@ -3,6 +3,7 @@
 - sattle.me ist auf **F-Droid** verfügbar.
 - Auf Android erstellen Sie Ihr Konto und melden sich mit einem **Sicherheitsschlüssel** an (YubiKey oder jeder FIDO2-Schlüssel), per USB eingesteckt oder ans Telefon gehalten. Ohne Google-Dienste stecken Sie ihn ein, bevor Sie **Mein Konto erstellen** oder **Anmelden** berühren.
 - Eine Änderung unter **Name des Geschäfts** benennt auch Ihren Passkey in Ihrem Passwort-Manager um, sofern er es zulässt, wie die App Passwörter von Apple oder der Google Passwortmanager. Bei einem Konto, das vor dieser Version erstellt wurde, bittet die App Sie ein einziges Mal, mit Ihrem Passkey zu bestätigen.
+- Eine Anleitung, um in Ihrem **accessing.app**-Shop Bitcoin anzunehmen: Wählen Sie ihn unter **Neue Integration**.
 
 ### 💱 Bitcoin und Währungen
 

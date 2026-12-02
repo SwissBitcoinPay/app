@@ -2903,6 +2903,38 @@ const pt: Translations = {
           image: "Captura de ecrã de uma loja pretix: «Bitcoin» no passo do pagamento"
         }
       },
+      accessingapp: {
+        open: {
+          title: "Abrir os prestadores de pagamento",
+          body: "No backoffice do accessing.app, abra o seu ponto de venda e, no menu (☰), «Prestadores de serviços de pagamento».",
+          image:
+            "Captura de ecrã do accessing.app: o menu do ponto de venda, «Payment service providers» enquadrado"
+        },
+        provider: {
+          title: "Abrir o Sattle.me",
+          body: "Clique em «Sattle.me». Se não estiver na lista, o seu accessing.app ainda não o disponibiliza.",
+          image:
+            "Captura de ecrã do accessing.app: os prestadores de serviços de pagamento, «Sattle.me» enquadrado"
+        },
+        save: {
+          title: "Colar a chave e guardar",
+          body: "Ative «Fornecedor ativo», cole a chave em «Chave API» e, depois, clique em «Registe-se».",
+          image:
+            "Captura de ecrã do accessing.app: as definições do Sattle.me, o interruptor «Active provider», o campo «API key» e o botão «Register» enquadrados"
+        },
+        check: {
+          title: "Verificar a configuração",
+          body: "Depois de guardar a chave, clique em «Verificar a configuração» (abra novamente «Sattle.me» se a janela se fechou): aparece um ✓ quando a configuração funciona. Caso contrário, verifique a chave, guarde-a de novo e verifique outra vez.",
+          image:
+            "Captura de ecrã do accessing.app: as definições do Sattle.me, «Check configuration» enquadrado com o seu ✓"
+        },
+        checkout: {
+          title: "Verificar a sua loja",
+          body: "No passo do pagamento, os seus clientes podem agora escolher «Sattle.me» e, depois, clicar em «Pagar a encomenda».",
+          image:
+            "Captura de ecrã de uma loja accessing.app: «Sattle.me» escolhido no passo do pagamento"
+        }
+      },
       nopcommerce: {
         download: {
           title: "Transferir o plugin",

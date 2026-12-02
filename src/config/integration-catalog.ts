@@ -18,6 +18,9 @@ export const SHOP_PLATFORMS = [
   // repository of sattle.me's.
   { id: "bebop", name: "be-BOP", repository: null },
   { id: "pretix", name: "pretix", repository: "sattleme/checkout-pretix" },
+  // accessing.app's sattle.me provider is part of accessing.app itself, not of a repository of
+  // sattle.me's.
+  { id: "accessingapp", name: "accessing.app", repository: null },
   { id: "grandnode", name: "GrandNode", repository: "sattleme/checkout-grandnode" },
   { id: "nopcommerce", name: "nopCommerce", repository: "sattleme/checkout-nopcommerce" },
   { id: "smartstore", name: "Smartstore", repository: "sattleme/checkout-smartstore" },

@@ -3,6 +3,7 @@
 - sattle.me is available on **F-Droid**.
 - On Android, create your account and log in with a **security key** (YubiKey or any FIDO2 key), plugged in over USB or held against the phone. Without Google services, plug it in before tapping **Create my account** or **Log in**.
 - Changing the **Business name** also renames your passkey in your password manager, where it allows it, such as Apple's Passwords app or Google Password Manager. On an account created before this version, the app asks you once to confirm with your passkey.
+- A guide to take bitcoin on your **accessing.app** shop: choose it in **New integration**.
 
 ### 💱 Bitcoin and currencies
 

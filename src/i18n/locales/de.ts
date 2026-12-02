@@ -2974,6 +2974,36 @@ const de: Translations = {
           image: "Screenshot eines pretix-Shops: „Bitcoin“ im Zahlungsschritt"
         }
       },
+      accessingapp: {
+        open: {
+          title: "Die Zahlungsanbieter öffnen",
+          body: "Öffnen Sie im Backoffice von accessing.app Ihre Verkaufsstelle, dann im Menü (☰) „Anbieter von Zahlungsdiensten“.",
+          image:
+            "Screenshot von accessing.app: das Menü der Verkaufsstelle, „Payment service providers“ umrahmt"
+        },
+        provider: {
+          title: "Sattle.me öffnen",
+          body: "Klicken Sie auf „Sattle.me“. Steht es nicht in der Liste, bietet Ihr accessing.app es noch nicht an.",
+          image: "Screenshot von accessing.app: die Zahlungsanbieter, „Sattle.me“ umrahmt"
+        },
+        save: {
+          title: "Den Schlüssel einfügen und speichern",
+          body: "Schalten Sie „Aktiver Anbieter“ ein, fügen Sie den Schlüssel in „API-Schlüssel“ ein und klicken Sie dann auf „Register“.",
+          image:
+            "Screenshot von accessing.app: die Einstellungen von Sattle.me, der Schalter „Active provider“, das Feld „API key“ und die Schaltfläche „Register“ umrahmt"
+        },
+        check: {
+          title: "Die Konfiguration prüfen",
+          body: "Sobald der Schlüssel gespeichert ist, klicken Sie auf „Konfiguration prüfen“ (öffnen Sie „Sattle.me“ erneut, falls sich das Fenster geschlossen hat): Ein ✓ erscheint, wenn die Konfiguration funktioniert. Sonst prüfen Sie den Schlüssel, speichern ihn erneut und prüfen dann noch einmal.",
+          image:
+            "Screenshot von accessing.app: die Einstellungen von Sattle.me, „Check configuration“ mit seinem ✓ umrahmt"
+        },
+        checkout: {
+          title: "Ihren Shop prüfen",
+          body: "Im Zahlungsschritt können Ihre Kunden jetzt „Sattle.me“ wählen und dann auf „Bestellen und bezahlen“ klicken.",
+          image: "Screenshot eines accessing.app-Shops: „Sattle.me“ im Zahlungsschritt gewählt"
+        }
+      },
       nopcommerce: {
         download: {
           title: "Das Plugin herunterladen",
