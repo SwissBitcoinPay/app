@@ -1,4 +1,2 @@
-Aus Swiss Bitcoin Pay wird sattle.me: eine neue, von Grund auf neu entwickelte App. Ihr Konto zieht in wenigen Schritten um, mit Ihrem Geld, Ihren Einstellungen und Ihrem Verlauf: Öffnen Sie die App und folgen Sie der Anleitung.
-- Kassensystem, Rechnungen und NFC-Karten.
-- Wallet ohne Verwahrung: sattle.me verwahrt nie Ihr Geld oder Ihre Schlüssel.
-- Ihr Konto öffnet sich mit einem Passkey, der vor jeder Zahlung abgefragt wird, die Sie senden.
+Aus Swiss Bitcoin Pay wird sattle.me, eine von Grund auf neu entwickelte App: Kassensystem, Rechnungen, NFC-Karten und eine Wallet ohne Verwahrung, die sich mit einem Passkey öffnet.
+Swiss Bitcoin Pay aus F-Droid? Deinstallieren, dann sattle.me installieren. Vorher die 12 Wörter Ihrer Onchain-Wallet aufbewahren, falls vorhanden (sonst ist ihr Guthaben verloren), sowie E-Mail und Passwort Ihres Kontos. Details in der Beschreibung.

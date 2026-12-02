@@ -58,3 +58,28 @@ describe("the fastlane changelogs", () => {
     }
   );
 });
+
+/*
+ * The listing F-Droid shows, from the same folders: its limits (fdroidserver's `char_limits`, which
+ * its lint enforces: `name` 50, `summary` 80, `description` 4000 characters). Plain text.
+ */
+const LISTING_LIMITS = {
+  "title.txt": 50,
+  "short_description.txt": 80,
+  "full_description.txt": 4000
+} as const;
+
+describe("the F-Droid listing", () => {
+  it.each(Object.values(STORE_LOCALES))(
+    "is sattle.me's in %s, within F-Droid's limits",
+    (locale) => {
+      for (const [file, limit] of Object.entries(LISTING_LIMITS)) {
+        const text = readFileSync(join(METADATA, locale, file), "utf8").trim();
+        expect({ file, empty: text.length === 0 }).toEqual({ file, empty: false });
+        expect({ file, length: [...text].length <= limit }).toEqual({ file, length: true });
+        expect(text).not.toMatch(/\*\*|^#/m);
+      }
+      expect(readFileSync(join(METADATA, locale, "title.txt"), "utf8").trim()).toBe("sattle.me");
+    }
+  );
+});

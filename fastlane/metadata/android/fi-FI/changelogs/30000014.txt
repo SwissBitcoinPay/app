@@ -1,4 +1,2 @@
-Swiss Bitcoin Pay on nyt sattle.me: uusi, alusta asti uudelleen rakennettu sovellus. Tilisi siirtyy muutamalla vaiheella varoineen, asetuksineen ja historioineen: avaa sovellus ja seuraa ohjeita.
-- Kassajärjestelmä, laskut ja NFC-kortit.
-- Ei säilytyspalvelua: sattle.me ei koskaan säilytä varojasi eikä avaimiasi.
-- Tilisi avautuu pääsyavaimella (passkey), joka kysytään ennen jokaista lähetystä.
+Swiss Bitcoin Paysta tulee sattle.me, alusta asti uudelleen rakennettu sovellus: kassajärjestelmä, laskut, NFC-kortit ja säilyttämätön lompakko, joka avautuu pääsyavaimella.
+Käytitkö Swiss Bitcoin Payta F-Droidista? Poista se ja asenna sitten sattle.me. Säilytä sitä ennen onchain-lompakkosi 12 sanaa, jos sinulla on sellainen (ilman niitä sen varat menetetään), sekä tilisi sähköpostiosoite ja salasana. Lisätietoja kuvauksessa.

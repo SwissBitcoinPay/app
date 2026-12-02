@@ -1,18 +1,49 @@
-The simplest way to accept Bitcoin payments in your Business, restaurant, bar, and others.
+Point of sale, invoices and NFC cards to get paid in bitcoin, over Lightning or onchain.
 
-So simple to use:
-1. Type the amount in your local currency.
-2. Client scan the QR or tap a Lightning NFC Card.
-3. Paid.
+Were you using Swiss Bitcoin Pay installed from F-Droid?
+sattle.me replaces it, but Android cannot install it over it: uninstall Swiss Bitcoin Pay, then install sattle.me and tap “Migrate from Swiss Bitcoin Pay”. Before uninstalling, make sure you have:
+• the 12 words you wrote down when you created your onchain wallet, if you have one: without them, its funds are lost;
+• your account's e-mail and password, to recover your Swiss Bitcoin Pay balance before the service ends on 31 December 2026.
 
-Maximum compatibility:
-Through the same screen, receive in:
+🛒 Get paid
+• Three entry modes at the Point of Sale: Amount, Items or Scan, which adds your items to the basket by their barcode.
+• One QR code to be paid over Lightning or on-chain.
+• Your customer can also tap their BoltCard, or pay on their phone the payment request you share with them.
+• Every sale followed live: confirming, paid, underpaid with what is left to pay, or expired.
+• Till mode: after 5 minutes without activity, the app goes back to the Point of Sale and locks the rest of your account.
 
-Bitcoin On-chain
-Lightning
-Lightning-NFC cards
+🔑 Your funds, your keys
+• Non-custodial wallet: sattle.me never holds your funds or your keys.
+• Your account opens with a passkey, asked for before every payment you send.
+• On Android, create your account and log in with a security key (YubiKey or any FIDO2 key), plugged in over USB or held against the phone. Without Google services, plug it in before tapping Create my account or Log in.
+• 12 recovery words, and a rescue mode that opens your account with them alone to move your funds to safety.
+• Send to a Lightning address, a Lightning invoice, an LNURL link, a bitcoin address or a Spark address, with the fees shown before sending.
 
-Non-custodial:
-After clients have paid through Onchain and/or Lightning, the Lightning-BTC will be converted to Onchain-BTC (free of charge) and will all be sent to your private wallet (free of charge), as configured in your account.
+💱 Bitcoin and currencies
+• Choose in Split the share of your takings to convert: the app offers to sell it, and Mt Pelerin pays the amount into your bank account.
 
-You charge 100$, you receive 100$.
+🧾 Invoices and payment links
+• Invoices with VAT, numbered in sequence, PDF in seven languages, to send and remind by email.
+• Every invoice has its payment link: your customer opens it in their browser and pays with their wallet.
+
+👥 Items and team
+• Your items with photo and price, end-to-end encrypted.
+• Invite your employees with a link or a QR code: they take payments and see their sales, with no access to your funds.
+
+📊 Tracking and accounting
+• In Wallet: your balance, what is To follow up and all your transactions, with the employee who took each sale.
+• Export your transactions as PDF or CSV.
+
+🤖 Online and with AI
+• Plugins and guides for WooCommerce, PrestaShop, Magento, Wix, pretix and other online shops, and libraries for developers.
+• Your AI assistant (Claude, ChatGPT…) makes your invoices and exports your transactions, as far as you allow it. You remove it whenever you like, and it never spends anything.
+
+💳 NFC cards
+• Program BoltCards with your phone, with limits and a choice of the merchants paid without confirmation.
+• Where to pay with your card: the map of shops that accept Lightning contactless payments.
+
+🔒 Privacy and comfort
+• Settings, items, team and sales end-to-end encrypted on Nostr relays, which you can replace with your own.
+• Biometric lock, light or dark theme, seven languages.
+• No crash report sent without your consent.
+• The QR code and barcode reader also works on phones without Google services.
