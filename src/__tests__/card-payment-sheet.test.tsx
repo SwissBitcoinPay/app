@@ -889,7 +889,7 @@ describe("open-app mode", () => {
 });
 
 describe("notificationTimeMs", () => {
-  it("reads iOS's seconds and Android's milliseconds", () => {
+  it("reads milliseconds, and seconds as older iOS builds of expo-notifications gave", () => {
     expect(notificationTimeMs(1_792_000_000)).toBe(1_792_000_000_000);
     expect(notificationTimeMs(1_792_000_000_123)).toBe(1_792_000_000_123);
     expect(notificationTimeMs(undefined)).toBeNaN();

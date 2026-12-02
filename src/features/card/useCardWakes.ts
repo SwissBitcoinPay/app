@@ -50,7 +50,10 @@ async function socketListens(walletId: string): Promise<boolean> {
   return cards.length > 0 && cards.every((card) => open.has(card.relayHost));
 }
 
-/** A notification's time in ms: iOS gives seconds (`timeIntervalSince1970`), Android ms. */
+/**
+ * A notification's time in ms. expo-notifications gives ms on both platforms from 58.1.11 on; on
+ * iOS, earlier versions gave seconds (`timeIntervalSince1970`), which are still read as seconds.
+ */
 export function notificationTimeMs(date: unknown): number {
   if (typeof date !== "number" || !Number.isFinite(date)) return Number.NaN;
   // Any time in seconds of the next three thousand years is below 1e11; in ms, after 1973.
