@@ -2869,6 +2869,36 @@ const en: Translations = {
           image: "Screenshot of a pretix shop: “Bitcoin” at the payment step"
         }
       },
+      accessingapp: {
+        open: {
+          title: "Open the payment providers",
+          body: "In accessing.app's back office, open your point of sale, then, in the menu (☰), “Payment service providers”.",
+          image:
+            "Screenshot of accessing.app: the point of sale's menu, “Payment service providers” framed"
+        },
+        provider: {
+          title: "Open Sattle.me",
+          body: "Click “Sattle.me”. If it is not in the list, your accessing.app does not offer it yet.",
+          image: "Screenshot of accessing.app: the payment service providers, “Sattle.me” framed"
+        },
+        save: {
+          title: "Paste the key and save",
+          body: "Turn on “Active provider”, paste the key into “API key”, then click “Register”.",
+          image:
+            "Screenshot of accessing.app: the settings of Sattle.me, the “Active provider” switch, the “API key” field and the “Register” button framed"
+        },
+        check: {
+          title: "Check the configuration",
+          body: "Once the key is saved, click “Check configuration” (open “Sattle.me” again if its window closed): a ✓ shows when the configuration works. Otherwise, check the key, save it again, then check again.",
+          image:
+            "Screenshot of accessing.app: the settings of Sattle.me, “Check configuration” framed with its ✓"
+        },
+        checkout: {
+          title: "Check your shop",
+          body: "At the payment step, your customers can now choose “Sattle.me”, then click “Order and pay”.",
+          image: "Screenshot of an accessing.app shop: “Sattle.me” chosen at the payment step"
+        }
+      },
       nopcommerce: {
         download: {
           title: "Download the plugin",

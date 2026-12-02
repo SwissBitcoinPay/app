@@ -54,6 +54,17 @@ jest.mock("../../assets/images/guides/pretix/payment.png", () => "pretix/payment
 jest.mock("../../assets/images/guides/pretix/key.png", () => "pretix/key.png");
 jest.mock("../../assets/images/guides/pretix/channels.png", () => "pretix/channels.png");
 jest.mock("../../assets/images/guides/pretix/checkout.png", () => "pretix/checkout.png");
+jest.mock("../../assets/images/guides/accessingapp/menu.png", () => "accessingapp/menu.png");
+jest.mock(
+  "../../assets/images/guides/accessingapp/providers.png",
+  () => "accessingapp/providers.png"
+);
+jest.mock("../../assets/images/guides/accessingapp/key.png", () => "accessingapp/key.png");
+jest.mock("../../assets/images/guides/accessingapp/check.png", () => "accessingapp/check.png");
+jest.mock(
+  "../../assets/images/guides/accessingapp/checkout.png",
+  () => "accessingapp/checkout.png"
+);
 jest.mock("../../assets/images/guides/nopcommerce/menu.png", () => "nopcommerce/menu.png");
 jest.mock("../../assets/images/guides/nopcommerce/upload.png", () => "nopcommerce/upload.png");
 jest.mock("../../assets/images/guides/nopcommerce/restart.png", () => "nopcommerce/restart.png");
@@ -155,6 +166,7 @@ describe('the "New integration" catalogue', () => {
       "Wix",
       "be-BOP",
       "pretix",
+      "accessing.app",
       "GrandNode",
       "nopCommerce",
       "Smartstore",
@@ -179,6 +191,7 @@ describe('the "New integration" catalogue', () => {
       "wix",
       "bebop",
       "pretix",
+      "accessingapp",
       "grandnode",
       "nopcommerce",
       "smartstore",
@@ -304,6 +317,8 @@ describe('the "New integration" catalogue', () => {
       // Its processor is part of be-BOP itself.
       bebop: null,
       pretix: "https://github.com/sattleme/checkout-pretix",
+      // Its provider is part of accessing.app itself.
+      accessingapp: null,
       grandnode: "https://github.com/sattleme/checkout-grandnode",
       nopcommerce: "https://github.com/sattleme/checkout-nopcommerce",
       smartstore: "https://github.com/sattleme/checkout-smartstore",
@@ -478,6 +493,46 @@ describe('the "New integration" catalogue', () => {
       "bebop/test.png",
       "bebop/preferences.png",
       "bebop/checkout.png"
+    ]);
+  });
+
+  it("guides accessing.app's setup from its back office: sattle.me is one of its providers", () => {
+    const steps = GUIDES.accessingapp!(i18n.getFixedT("en"));
+    expect(steps.map((step) => (step.kind === "key" ? "key" : step.title))).toEqual([
+      "Open the payment providers",
+      "Open Sattle.me",
+      "key",
+      "Paste the key and save",
+      "Check the configuration",
+      "Check your shop"
+    ]);
+    // sattle.me comes with accessing.app itself: nothing to type, nothing to download, in any
+    // language.
+    for (const language of LANGUAGES) {
+      for (const step of GUIDES.accessingapp!(i18n.getFixedT(language))) {
+        if (step.kind !== "text") continue;
+        expect([language, step.title, step.code, step.link]).toEqual([
+          language,
+          step.title,
+          undefined,
+          undefined
+        ]);
+      }
+    }
+    // accessing.app checks a configuration once it is saved: the key saved, then checked.
+    expect(steps[3]).toMatchObject({
+      body: "Turn on “Active provider”, paste the key into “API key”, then click “Register”."
+    });
+    // Each step in accessing.app's back office or shop shows accessing.app's screen.
+    expect(
+      steps.map((step) => (step.kind === "text" && step.image ? step.image.source : null))
+    ).toEqual([
+      "accessingapp/menu.png",
+      "accessingapp/providers.png",
+      null,
+      "accessingapp/key.png",
+      "accessingapp/check.png",
+      "accessingapp/checkout.png"
     ]);
   });
 
