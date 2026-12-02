@@ -12,12 +12,16 @@ Swiss Bitcoin Pay diventa **sattle.me**: una nuova app, ricostruita da zero. Il 
 
 - Portafoglio **non custodial**: sattle.me non detiene mai i tuoi fondi né le tue chiavi.
 - Il tuo account si apre con una **passkey**, richiesta prima di ogni invio.
+- Su Android, crea il tuo conto e accedi con una **chiave di sicurezza** (YubiKey o qualsiasi chiave FIDO2), collegata via USB o tenuta contro il telefono. Senza i servizi Google, collegala prima di toccare **Crea il mio conto** o **Accesso**.
+- Cambiare il **Nome dell'attività** rinomina anche la tua passkey nel tuo gestore delle password, se lo consente, come l'app Password di Apple o il Gestore delle password di Google.
 - **12 parole di recupero**, e una **modalità di soccorso** che apre il tuo account con esse sole per mettere al sicuro i tuoi fondi.
 - Invia a un indirizzo lightning, una fattura lightning, un link LNURL, un indirizzo bitcoin o un indirizzo Spark, con le commissioni mostrate prima dell'invio.
 
 ### 💱 Bitcoin e valute
 
 - Scegli in **Ripartizione** la quota dei tuoi incassi da convertire: l'app ti propone di venderla, e Mt Pelerin versa l'importo sul tuo conto bancario.
+- Il **dinaro serbo (RSD)** può essere scelto come **Valuta di riferimento**: i suoi importi seguono il prezzo del bitcoin in euro, convertito a un tasso fisso rivisto ogni anno (attualmente 117,6319 dinari per 1 euro).
+- Anche il **franco CFP (XPF)** può essere scelto come **Valuta di riferimento**, alla sua parità fissa con l'euro (1000 franchi per 8,38 euro).
 
 ### 🧾 Fatture e link di pagamento
 
@@ -49,3 +53,5 @@ Swiss Bitcoin Pay diventa **sattle.me**: una nuova app, ricostruita da zero. Il 
 - Impostazioni, articoli, team e vendite cifrati end-to-end su relay Nostr, che puoi sostituire con i tuoi.
 - Blocco con biometria, tema chiaro o scuro, sette lingue.
 - Nessun rapporto di arresto anomalo inviato senza il tuo consenso.
+- sattle.me è disponibile su **F-Droid**.
+- Il lettore di codici QR e codici a barre funziona anche sui telefoni senza i servizi Google.

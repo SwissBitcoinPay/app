@@ -147,15 +147,15 @@ jest.mock("../lib/app-info", () => ({
   ...jest.requireActual("../lib/app-info"),
   getAppInfo: () => ({
     variant: "staging",
-    version: "3.0.0",
-    buildNumber: "3000000",
+    version: "3.0.1",
+    buildNumber: "3000001",
     commit: "f82ecab",
     updates: null
   })
 }));
-// The notes this staging app of 3.0.0 shows first: the next version's while release-notes/next/
+// The notes this staging app of 3.0.1 shows first: the next version's while release-notes/next/
 // exists, else the latest released.
-const LATEST_NOTES = `whats-new-${shownReleases({ variant: "staging", version: "3.0.0" })[0]!.key}`;
+const LATEST_NOTES = `whats-new-${shownReleases({ variant: "staging", version: "3.0.1" })[0]!.key}`;
 const mockDesktop = jest.fn(() => false);
 jest.mock("@/components/layout/useIsDesktop", () => ({
   ...jest.requireActual("@/components/layout/useIsDesktop"),
@@ -1584,7 +1584,7 @@ describe("navigation", () => {
       await fireEvent.press(screen.getByTestId("dock-unlock"));
       await waitFor(() => expect(getAccountWalletId()).toBe(WALLET));
       expect(await screen.findByLabelText("Wallet")).toBeTruthy();
-      // An app of 3.0.0 at the point of sale opens "What's new" by itself: closed first, gone.
+      // An app of 3.0.1 at the point of sale opens "What's new" by itself: closed first, gone.
       expect(await screen.findByTestId(LATEST_NOTES)).toBeTruthy();
       await fireEvent.press(screen.getAllByLabelText("Close")[0]!);
       await waitFor(() =>
@@ -2256,10 +2256,10 @@ describe("navigation", () => {
       const line = screen.getByTestId("sidebar-version");
       // The commit alone in staging, the whole build for screen readers.
       expect(versionParts(line)).toEqual(["f82ecab"]);
-      // It opens "What's new", which an app of 3.0.0 opened by itself at the point of sale, in till
+      // It opens "What's new", which an app of 3.0.1 opened by itself at the point of sale, in till
       // mode too: no dot left.
       expect(await screen.findByTestId(LATEST_NOTES)).toBeTruthy();
-      expect(line.props.accessibilityLabel).toBe("What's new, Version 3.0.0 · f82ecab · staging");
+      expect(line.props.accessibilityLabel).toBe("What's new, Version 3.0.1 · f82ecab · staging");
       expect(screen.queryByTestId("sidebar-version-unread")).toBeNull();
       // The build at the top, then the terms and the privacy policy above the business card,
       // "Switch to till mode" at its end (faded out in till mode): nothing moves when the account
@@ -2495,7 +2495,7 @@ describe("navigation", () => {
     it("is offered once the app is unlocked, never in till mode, and asks the system", async () => {
       await openApp();
       await act(async () => undefined);
-      // An app of 3.0.0 opens "What's new" by itself at the point of sale, in till mode too
+      // An app of 3.0.1 opens "What's new" by itself at the point of sale, in till mode too
       // (useWhatsNewOnArrival.ts); "Stay informed" never in till mode, before a customer.
       expect(await screen.findByTestId(LATEST_NOTES)).toBeTruthy();
       expect(screen.queryByText("Stay informed")).toBeNull();

@@ -12,12 +12,16 @@ Aus Swiss Bitcoin Pay wird **sattle.me**: eine neue, von Grund auf neu entwickel
 
 - Wallet **ohne Verwahrung**: sattle.me verwahrt nie Ihr Geld oder Ihre Schlüssel.
 - Ihr Konto öffnet sich mit einem **Passkey**, der vor jeder Zahlung abgefragt wird, die Sie senden.
+- Auf Android erstellen Sie Ihr Konto und melden sich mit einem **Sicherheitsschlüssel** an (YubiKey oder jeder FIDO2-Schlüssel), per USB eingesteckt oder ans Telefon gehalten. Ohne Google-Dienste stecken Sie ihn ein, bevor Sie **Mein Konto erstellen** oder **Anmelden** berühren.
+- Eine Änderung unter **Name des Geschäfts** benennt auch Ihren Passkey in Ihrem Passwort-Manager um, sofern er es zulässt, wie die App Passwörter von Apple oder der Google Passwortmanager.
 - **12 Wiederherstellungswörter** und ein **Notfallmodus**, der Ihr Konto allein damit öffnet, um Ihr Geld in Sicherheit zu bringen.
 - Senden an eine Lightning-Adresse, eine Lightning-Rechnung, einen LNURL-Link, eine Bitcoin-Adresse oder eine Spark-Adresse, die Gebühren werden vor dem Senden angezeigt.
 
 ### 💱 Bitcoin und Währungen
 
 - Wählen Sie unter **Aufteilung** den Anteil Ihrer Einnahmen, der umgewandelt wird: Die App schlägt Ihnen den Verkauf vor, und Mt Pelerin überweist den Betrag auf Ihr Bankkonto.
+- Der **serbische Dinar (RSD)** kann als **Referenzwährung** gewählt werden: Seine Beträge folgen dem Bitcoin-Kurs in Euro, umgerechnet zu einem jährlich überprüften festen Kurs (derzeit 117,6319 Dinar je Euro).
+- Auch der **CFP-Franc (XPF)** kann als **Referenzwährung** gewählt werden, zu seiner festen Parität mit dem Euro (1000 Franc für 8,38 Euro).
 
 ### 🧾 Rechnungen und Zahlungslinks
 
@@ -49,3 +53,5 @@ Aus Swiss Bitcoin Pay wird **sattle.me**: eine neue, von Grund auf neu entwickel
 - Einstellungen, Artikel, Team und Verkäufe Ende-zu-Ende-verschlüsselt auf Nostr-Relais, die Sie durch Ihre eigenen ersetzen können.
 - Sperre per Biometrie, helles oder dunkles Erscheinungsbild, sieben Sprachen.
 - Kein Absturzbericht ohne Ihre Zustimmung.
+- sattle.me ist auf **F-Droid** verfügbar.
+- Der Leser für QR-Codes und Barcodes funktioniert auch auf Telefonen ohne Google-Dienste.

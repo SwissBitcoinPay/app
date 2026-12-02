@@ -8,9 +8,9 @@ RepoType: git
 Repo: https://github.com/SwissBitcoinPay/app.git
 
 Builds:
-  - versionName: 3.0.0
-    versionCode: 30000001
-    commit: v3.0.0
+  - versionName: 3.0.1
+    versionCode: 30000011
+    commit: v3.0.1
     timeout: 14400
     sudo:
       - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list
@@ -63,9 +63,9 @@ Builds:
       - gradle :app:assembleRelease --no-daemon
     ndk: r27d
 
-  - versionName: 3.0.0
-    versionCode: 30000002
-    commit: v3.0.0
+  - versionName: 3.0.1
+    versionCode: 30000012
+    commit: v3.0.1
     timeout: 14400
     sudo:
       - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list
@@ -118,9 +118,9 @@ Builds:
       - gradle :app:assembleRelease --no-daemon
     ndk: r27d
 
-  - versionName: 3.0.0
-    versionCode: 30000003
-    commit: v3.0.0
+  - versionName: 3.0.1
+    versionCode: 30000013
+    commit: v3.0.1
     timeout: 14400
     sudo:
       - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list
@@ -173,9 +173,9 @@ Builds:
       - gradle :app:assembleRelease --no-daemon
     ndk: r27d
 
-  - versionName: 3.0.0
-    versionCode: 30000004
-    commit: v3.0.0
+  - versionName: 3.0.1
+    versionCode: 30000014
+    commit: v3.0.1
     timeout: 14400
     sudo:
       - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list

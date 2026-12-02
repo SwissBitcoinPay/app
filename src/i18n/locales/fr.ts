@@ -518,7 +518,7 @@ const fr = {
         limits: {
           title: "Plus de limites",
           caption:
-            "Grâce à la mise à jour sattle.me 3.0.0, plus aucune limite ni restriction liée à la vérification d'identité."
+            "Grâce à la mise à jour sattle.me 3.0.1, plus aucune limite ni restriction liée à la vérification d'identité."
         },
         money: {
           title: "Votre argent vous suit",

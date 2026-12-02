@@ -9,7 +9,7 @@ import { markReleaseNotesSeen, useSeenReleaseNotes } from "./seen";
  * The version whose app opens "What's new" by itself: its first, with the new app's notes. Any
  * other version only marks its label with a dot (useWhatsNew.ts).
  */
-export const OPENS_ON_ARRIVAL = "3.0.0";
+export const OPENS_ON_ARRIVAL = "3.0.1";
 
 /**
  * "What's new" opened by itself on a merchant's device's arrival at the point of sale (`arrived`:

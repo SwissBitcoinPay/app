@@ -12,12 +12,16 @@ Swiss Bitcoin Pay devient **sattle.me** : une nouvelle app, entièrement reconst
 
 - Portefeuille **non dépositaire** : sattle.me ne détient jamais vos fonds ni vos clés.
 - Votre compte s'ouvre avec une **passkey**, demandée avant chaque envoi.
+- Sur Android, créez votre compte et connectez-vous avec une **clé de sécurité** (YubiKey ou toute clé FIDO2), branchée en USB ou tenue contre le téléphone. Sans les services Google, branchez-la avant de toucher **Créer mon compte** ou **Connexion**.
+- Changer le **Nom du commerce** renomme aussi votre passkey dans votre gestionnaire de mots de passe, s'il le permet, comme l'app Mots de passe d'Apple ou le Gestionnaire de mots de passe de Google.
 - **12 mots de récupération**, et un **mode secours** qui ouvre votre compte avec eux seuls pour mettre vos fonds à l'abri.
 - Envoyez vers une adresse lightning, une facture lightning, un lien LNURL, une adresse bitcoin ou une adresse Spark, frais affichés avant l'envoi.
 
 ### 💱 Bitcoin et devises
 
 - Choisissez dans **Répartition** la part de vos encaissements à convertir : l'app vous propose de la vendre, et Mt Pelerin vire le montant sur votre compte bancaire.
+- Le **dinar serbe (RSD)** peut être choisi comme **Devise de référence** : ses montants suivent le cours du bitcoin en euros, converti à un cours fixe revu chaque année (actuellement 117,6319 dinars pour 1 euro).
+- Le **franc CFP (XPF)** peut aussi être choisi comme **Devise de référence**, à sa parité fixe avec l'euro (1000 francs pour 8,38 euros).
 
 ### 🧾 Factures et liens de paiement
 
@@ -49,3 +53,5 @@ Swiss Bitcoin Pay devient **sattle.me** : une nouvelle app, entièrement reconst
 - Réglages, articles, équipe et ventes chiffrés de bout en bout sur des relais Nostr, que vous pouvez remplacer par les vôtres.
 - Verrouillage par biométrie, thème clair ou sombre, sept langues.
 - Aucun rapport de plantage envoyé sans votre accord.
+- sattle.me est disponible sur **F-Droid**.
+- Le lecteur de QR codes et de codes-barres fonctionne aussi sur les téléphones sans services Google.

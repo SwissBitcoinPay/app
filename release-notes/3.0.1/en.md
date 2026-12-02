@@ -12,12 +12,16 @@ Swiss Bitcoin Pay becomes **sattle.me**: a new app, rebuilt from the ground up. 
 
 - **Non-custodial** wallet: sattle.me never holds your funds or your keys.
 - Your account opens with a **passkey**, asked for before every payment you send.
+- On Android, create your account and log in with a **security key** (YubiKey or any FIDO2 key), plugged in over USB or held against the phone. Without Google services, plug it in before tapping **Create my account** or **Log in**.
+- Changing the **Business name** also renames your passkey in your password manager, where it allows it, such as Apple's Passwords app or Google Password Manager.
 - **12 recovery words**, and a **rescue mode** that opens your account with them alone to move your funds to safety.
 - Send to a Lightning address, a Lightning invoice, an LNURL link, a bitcoin address or a Spark address, with the fees shown before sending.
 
 ### 💱 Bitcoin and currencies
 
 - Choose in **Split** the share of your takings to convert: the app offers to sell it, and Mt Pelerin pays the amount into your bank account.
+- The **Serbian dinar (RSD)** can be chosen as **Reference currency**: its amounts follow the bitcoin price in euros, converted at a fixed rate reviewed every year (currently 117.6319 dinars to the euro).
+- The **CFP franc (XPF)** can be chosen as **Reference currency** too, at its fixed parity with the euro (1000 francs to 8.38 euros).
 
 ### 🧾 Invoices and payment links
 
@@ -49,3 +53,5 @@ Swiss Bitcoin Pay becomes **sattle.me**: a new app, rebuilt from the ground up. 
 - Settings, items, team and sales end-to-end encrypted on Nostr relays, which you can replace with your own.
 - Biometric lock, light or dark theme, seven languages.
 - No crash report sent without your consent.
+- sattle.me is available on **F-Droid**.
+- The QR code and barcode reader also works on phones without Google services.

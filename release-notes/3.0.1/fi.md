@@ -12,12 +12,16 @@ Swiss Bitcoin Pay on nyt **sattle.me**: uusi, alusta asti uudelleen rakennettu s
 
 - **Ei säilytyspalvelua**: sattle.me ei koskaan säilytä varojasi eikä avaimiasi.
 - Tilisi avautuu **pääsyavaimella** (passkey), joka kysytään ennen jokaista lähetystä.
+- Androidissa voit luoda tilisi ja kirjautua **suojausavaimella** (YubiKey tai mikä tahansa FIDO2-avain), USB:llä liitettynä tai puhelinta vasten pidettynä. Ilman Googlen palveluita liitä se ennen kuin kosketat **Luo tili** tai **Kirjaudu**.
+- **Yrityksen nimi** -kentän muuttaminen nimeää myös pääsyavaimesi uudelleen salasanojen hallintasovelluksessasi, jos se sen sallii, kuten Applen Salasanat-appissa tai Googlen salasanojen ylläpidossa.
 - **12 palautussanaa** ja **pelastustila**, joka avaa tilisi pelkillä niillä, jotta voit siirtää varasi turvaan.
 - Lähetä Lightning-osoitteeseen, Lightning-laskulle, LNURL-linkkiin, Bitcoin-osoitteeseen tai Spark-osoitteeseen, ja kulut näytetään ennen lähetystä.
 
 ### 💱 Bitcoin ja valuutat
 
 - Valitse **Jako**-asetuksessa, kuinka suuri osa tuloistasi muunnetaan: sovellus ehdottaa sen myymistä, ja Mt Pelerin maksaa summan pankkitilillesi.
+- **Serbian dinaari (RSD)** voidaan valita **Viitevaluutaksi**: sen summat seuraavat bitcoinin euromääräistä hintaa muunnettuna kiinteällä, vuosittain tarkistettavalla kurssilla (nyt 117,6319 dinaaria euroa kohden).
+- Myös **CFP-frangi (XPF)** voidaan valita **Viitevaluutaksi**, kiinteällä pariteetillaan euroon (1000 frangia = 8,38 euroa).
 
 ### 🧾 Laskut ja maksulinkit
 
@@ -49,3 +53,5 @@ Swiss Bitcoin Pay on nyt **sattle.me**: uusi, alusta asti uudelleen rakennettu s
 - Asetukset, tuotteet, tiimi ja myynnit päästä päähän salattuina Nostr-releillä, jotka voit korvata omillasi.
 - Biometrinen lukitus, vaalea tai tumma teema, seitsemän kieltä.
 - Kaatumisraportteja ei lähetetä ilman suostumustasi.
+- sattle.me on saatavilla **F-Droidissa**.
+- QR-koodien ja viivakoodien lukija toimii myös puhelimissa ilman Googlen palveluita.
