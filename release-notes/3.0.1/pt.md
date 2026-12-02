@@ -1,8 +1,8 @@
 ### Novidades
 
-- O sattle.me está disponível no **F-Droid**.
 - No Android, crie a sua conta e inicie sessão com uma **chave de segurança** (YubiKey ou qualquer chave FIDO2), ligada por USB ou encostada ao telefone. Sem os serviços Google, ligue-a antes de tocar em **Criar a minha conta** ou **Iniciar sessão**.
 - Alterar o **Nome do comércio** também muda o nome da sua passkey no seu gestor de palavras-passe, se este o permitir, como a app Palavras-passe da Apple ou o Gestor de Palavras-passe da Google. Numa conta criada antes desta versão, a app pede-lhe uma única vez que confirme com a sua passkey.
+- Um guia para receber em bitcoin na sua loja **accessing.app**: escolha-a em **Nova integração**.
 
 ### 💱 Bitcoin e moedas
 

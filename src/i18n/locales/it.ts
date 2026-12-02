@@ -2933,6 +2933,38 @@ const it: Translations = {
           image: "Screenshot di un negozio pretix: «Bitcoin» al passaggio del pagamento"
         }
       },
+      accessingapp: {
+        open: {
+          title: "Apri i fornitori di pagamento",
+          body: "Nel backoffice di accessing.app, apri il tuo punto vendita, poi, nel menu (☰), «Fornitori di servizi di pagamento».",
+          image:
+            "Screenshot di accessing.app: il menu del punto vendita, «Payment service providers» incorniciato"
+        },
+        provider: {
+          title: "Apri Sattle.me",
+          body: "Clicca su «Sattle.me». Se non è nell'elenco, il tuo accessing.app non lo offre ancora.",
+          image:
+            "Screenshot di accessing.app: i fornitori di servizi di pagamento, «Sattle.me» incorniciato"
+        },
+        save: {
+          title: "Incolla la chiave e salva",
+          body: "Attiva «Provider attivo», incolla la chiave in «Chiave API», poi clicca su «Registra».",
+          image:
+            "Screenshot di accessing.app: le impostazioni di Sattle.me, l'interruttore «Active provider», il campo «API key» e il pulsante «Register» incorniciati"
+        },
+        check: {
+          title: "Verifica la configurazione",
+          body: "Una volta salvata la chiave, clicca su «Controllare la configurazione» (riapri «Sattle.me» se la sua finestra si è chiusa): compare un ✓ quando la configurazione funziona. Altrimenti, verifica la chiave, salvala di nuovo, poi controlla ancora.",
+          image:
+            "Screenshot di accessing.app: le impostazioni di Sattle.me, «Check configuration» incorniciato con il suo ✓"
+        },
+        checkout: {
+          title: "Verifica il tuo negozio",
+          body: "Al passaggio del pagamento, i tuoi clienti possono ora scegliere «Sattle.me», poi cliccare su «Pagare l'ordine».",
+          image:
+            "Screenshot di un negozio accessing.app: «Sattle.me» scelto al passaggio del pagamento"
+        }
+      },
       nopcommerce: {
         download: {
           title: "Scarica il plugin",
