@@ -2878,6 +2878,36 @@ const fi: Translations = {
           image: "Kuvakaappaus pretix-kaupasta: ”Bitcoin” maksuvaiheessa"
         }
       },
+      accessingapp: {
+        open: {
+          title: "Avaa maksupalveluntarjoajat",
+          body: "Avaa accessing.appin hallinnassa (back office) myyntipisteesi ja sitten valikosta (☰) ”Payment service providers”.",
+          image:
+            "Kuvakaappaus accessing.appista: myyntipisteen valikko, ”Payment service providers” kehystettynä"
+        },
+        provider: {
+          title: "Avaa Sattle.me",
+          body: "Napsauta ”Sattle.me”. Jos sitä ei ole luettelossa, accessing.appisi ei vielä tarjoa sitä.",
+          image: "Kuvakaappaus accessing.appista: maksupalveluntarjoajat, ”Sattle.me” kehystettynä"
+        },
+        save: {
+          title: "Liitä avain ja tallenna",
+          body: "Kytke ”Active provider” päälle, liitä avain kenttään ”API key” ja napsauta sitten ”Register”.",
+          image:
+            "Kuvakaappaus accessing.appista: Sattle.me:n asetukset, kytkin ”Active provider”, kenttä ”API key” ja painike ”Register” kehystettyinä"
+        },
+        check: {
+          title: "Tarkista asetukset",
+          body: "Kun avain on tallennettu, napsauta ”Check configuration” (avaa ”Sattle.me” uudelleen, jos sen ikkuna sulkeutui): ✓ tulee näkyviin, kun asetukset toimivat. Muussa tapauksessa tarkista avain, tallenna se uudelleen ja tarkista sitten uudestaan.",
+          image:
+            "Kuvakaappaus accessing.appista: Sattle.me:n asetukset, ”Check configuration” ✓-merkkeineen kehystettynä"
+        },
+        checkout: {
+          title: "Tarkista kauppasi",
+          body: "Maksuvaiheessa asiakkaasi voivat nyt valita ”Sattle.me” ja napsauttaa sitten ”Order and pay”.",
+          image: "Kuvakaappaus accessing.app-kaupasta: ”Sattle.me” valittuna maksuvaiheessa"
+        }
+      },
       nopcommerce: {
         download: {
           title: "Lataa lisäosa",

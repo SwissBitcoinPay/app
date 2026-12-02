@@ -898,7 +898,7 @@ describe('"New integration"', () => {
     ).toBeTruthy();
     expect(within(catalog).getByText("Online shops")).toBeTruthy();
 
-    // Their guide written, WooCommerce, Wix, be-BOP, pretix, GrandNode, nopCommerce, Smartstore and PrestaShop are tiles of the
+    // Their guide written, WooCommerce, Wix, be-BOP, pretix, accessing.app, GrandNode, nopCommerce, Smartstore and PrestaShop are tiles of the
     // shops' grid, in the catalogue's order, each a button, its logo above its name.
     expect(
       within(screen.getByTestId("integration-shops-grid"))
@@ -909,6 +909,7 @@ describe('"New integration"', () => {
       "integration-option-wix",
       "integration-option-bebop",
       "integration-option-pretix",
+      "integration-option-accessingapp",
       "integration-option-grandnode",
       "integration-option-nopcommerce",
       "integration-option-smartstore",
@@ -973,6 +974,7 @@ describe('"New integration"', () => {
         shop.id !== "wix" &&
         shop.id !== "bebop" &&
         shop.id !== "pretix" &&
+        shop.id !== "accessingapp" &&
         shop.id !== "grandnode" &&
         shop.id !== "nopcommerce" &&
         shop.id !== "smartstore" &&
@@ -1032,7 +1034,7 @@ describe('"New integration"', () => {
     await fireEvent.press(await screen.findByTestId("create-integration"));
 
     const catalog = screen.getByTestId("integration-catalog");
-    // WooCommerce (this test's guide), Wix, be-BOP, pretix, GrandNode, nopCommerce, Smartstore,
+    // WooCommerce (this test's guide), Wix, be-BOP, pretix, accessing.app, GrandNode, nopCommerce, Smartstore,
     // PrestaShop and Magento, tiles in the catalogue's order, and no "Coming soon".
     expect(
       within(catalog)
@@ -1044,6 +1046,7 @@ describe('"New integration"', () => {
       "integration-option-wix",
       "integration-option-bebop",
       "integration-option-pretix",
+      "integration-option-accessingapp",
       "integration-option-grandnode",
       "integration-option-nopcommerce",
       "integration-option-smartstore",
@@ -1283,6 +1286,8 @@ describe('"New integration"', () => {
       // be-BOP's processor is part of be-BOP itself: no repository of sattle.me's.
       bebop: null,
       pretix: "https://github.com/sattleme/checkout-pretix",
+      // accessing.app's provider is part of accessing.app itself.
+      accessingapp: null,
       grandnode: "https://github.com/sattleme/checkout-grandnode",
       nopcommerce: "https://github.com/sattleme/checkout-nopcommerce",
       smartstore: "https://github.com/sattleme/checkout-smartstore",

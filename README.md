@@ -110,8 +110,9 @@ scanning an unknown barcode can prefill its name and photo from
 
 Online shops and servers take payments for the merchant with a revocable secret key
 (`sattleme_ck_…`), on the integrator's own server. Plugins and guides for **WooCommerce, Wix,
-be-BOP, pretix, GrandNode, nopCommerce, Smartstore, PrestaShop and Magento**, and server packages
-for **Node.js** ([sattleme/checkout-node](https://github.com/sattleme/checkout-node)), **Python**
+be-BOP, pretix, accessing.app, GrandNode, nopCommerce, Smartstore, PrestaShop and Magento**, and
+server packages for **Node.js**
+([sattleme/checkout-node](https://github.com/sattleme/checkout-node)), **Python**
 ([sattleme/checkout-python](https://github.com/sattleme/checkout-python)), **PHP**
 ([sattleme/checkout-php](https://github.com/sattleme/checkout-php)), **Rust**
 ([sattleme/checkout-rust](https://github.com/sattleme/checkout-rust)), **Java**

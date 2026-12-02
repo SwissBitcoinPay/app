@@ -4,6 +4,7 @@ import type { ImageSourcePropType } from "react-native";
 import type { ShopPlatformId } from "@/config/integration-catalog";
 import type { ReleaseFile } from "@/lib/github/latest-release";
 
+import { accessingGuide } from "./guide-accessingapp";
 import { bebopGuide } from "./guide-bebop";
 import { grandnodeGuide } from "./guide-grandnode";
 import { magentoGuide } from "./guide-magento";
@@ -105,6 +106,7 @@ export const GUIDES: Record<ShopPlatformId, Guide | null> = {
   wix: WIX_PLUGIN && wixGuide(WIX_PLUGIN),
   bebop: bebopGuide,
   pretix: pretixGuide,
+  accessingapp: accessingGuide,
   grandnode: grandnodeGuide,
   nopcommerce: nopcommerceGuide,
   smartstore: smartstoreGuide,

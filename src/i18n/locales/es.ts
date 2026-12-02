@@ -2912,6 +2912,38 @@ const es: Translations = {
           image: "Captura de pantalla de una tienda pretix: «Bitcoin» en el paso del pago"
         }
       },
+      accessingapp: {
+        open: {
+          title: "Abrir los proveedores de pago",
+          body: "En el backoffice de accessing.app, abre tu punto de venta y, en el menú (☰), «Proveedores de servicios de pago».",
+          image:
+            "Captura de pantalla de accessing.app: el menú del punto de venta, «Payment service providers» enmarcado"
+        },
+        provider: {
+          title: "Abrir Sattle.me",
+          body: "Haz clic en «Sattle.me». Si no está en la lista, tu accessing.app aún no lo ofrece.",
+          image:
+            "Captura de pantalla de accessing.app: los proveedores de servicios de pago, «Sattle.me» enmarcado"
+        },
+        save: {
+          title: "Pegar la clave y guardar",
+          body: "Activa «Proveedor activo», pega la clave en «Clave API» y haz clic en «Registro».",
+          image:
+            "Captura de pantalla de accessing.app: los ajustes de Sattle.me, el interruptor «Active provider», el campo «API key» y el botón «Register» enmarcados"
+        },
+        check: {
+          title: "Comprobar la configuración",
+          body: "Una vez guardada la clave, haz clic en «Comprobar configuración» (vuelve a abrir «Sattle.me» si su ventana se cerró): aparece un ✓ cuando la configuración funciona. Si no, revisa la clave, guárdala de nuevo y vuelve a comprobar.",
+          image:
+            "Captura de pantalla de accessing.app: los ajustes de Sattle.me, «Check configuration» enmarcado con su ✓"
+        },
+        checkout: {
+          title: "Comprobar tu tienda",
+          body: "En el paso del pago, tus clientes ya pueden elegir «Sattle.me» y hacer clic en «Pagar el pedido».",
+          image:
+            "Captura de pantalla de una tienda accessing.app: «Sattle.me» elegido en el paso del pago"
+        }
+      },
       nopcommerce: {
         download: {
           title: "Descargar el plugin",

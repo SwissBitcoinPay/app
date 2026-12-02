@@ -3,6 +3,7 @@
 - sattle.me est disponible sur **F-Droid**.
 - Sur Android, créez votre compte et connectez-vous avec une **clé de sécurité** (YubiKey ou toute clé FIDO2), branchée en USB ou tenue contre le téléphone. Sans les services Google, branchez-la avant de toucher **Créer mon compte** ou **Connexion**.
 - Changer le **Nom du commerce** renomme aussi votre passkey dans votre gestionnaire de mots de passe, s'il le permet, comme l'app Mots de passe d'Apple ou le Gestionnaire de mots de passe de Google. Sur un compte créé avant cette version, l'app vous demande une seule fois de confirmer avec votre passkey.
+- Un guide pour encaisser en bitcoin sur votre boutique **accessing.app** : choisissez-la dans **Nouvelle intégration**.
 
 ### 💱 Bitcoin et devises
 
