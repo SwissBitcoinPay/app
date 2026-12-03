@@ -2701,6 +2701,51 @@ const fi: Translations = {
         "Saman kaupan palvelimet jakavat sen avaimen, kaksi kauppaa ei koskaan: niiden tilaukset sekoittuisivat, ja toisen tilaus voisi näyttää maksetulta toisen maksulla. Luo toiselle kaupalle oma integraatio.",
       namePlaceholder: "Verkkokauppa"
     },
+    agent: {
+      row: "Lisää bitcoin-maksut sovellukseeni tai palveluuni",
+      rowDetail: "Valmis kopioitava kehote tekoälyagentillesi",
+      badge: "Uusi",
+      title: "Sovellus tai palvelu",
+      lead: "Anna tämä kehote tekoälyagentillesi (Claude Code, Cursor, Codex…): se lisää bitcoin-maksut sovellukseesi tai palveluusi, palvelimellesi.",
+      promptStep: {
+        title: "Kopioi kehote",
+        copy: "Kopioi kehote",
+        copied: "Kehote kopioitu",
+        copyFailed: "Kehotetta ei voitu kopioida",
+        showAll: "Näytä koko kehote",
+        showLess: "Näytä vähemmän"
+      },
+      keyStep: {
+        title: "Luo salainen avain",
+        lead: "Agenttisi kertoo, mihin se laitetaan: palvelimesi ympäristömuuttujaan {{envVar}}. Se näytetään vain kerran.",
+        namePlaceholder: "Oma sovellus"
+      },
+      keySheet: {
+        paste:
+          "Laita se palvelimesi ympäristömuuttujaan {{envVar}} (gitin ohittama .env-tiedosto, palveluntarjoajasi salaisuudet). Älä liitä sitä keskusteluun tekoälyagenttisi kanssa."
+      },
+      prompt: [
+        "Lisää tähän projektiin bitcoin-maksut (Lightning ja on-chain) sattle.me:n avulla.",
+        "",
+        "Näin se toimii",
+        "- sattle.me:llä ei ole integraatioille rajapintaa (API) eikä palvelinta: kaikki tapahtuu tämän projektin palvelimella virallisella ”sattle.me checkout” -SDK:lla. Maksut tulevat suoraan sattle.me-lompakkooni.",
+        "- SDK tarvitsee vain integraationi salaisen avaimen (sattleme_ck_…), jonka luon itse sattle.me-sovelluksessa.",
+        "",
+        "Mitä pyydän sinulta",
+        "1. Selvitä tämän projektin palvelimen ohjelmointikieli ja asenna sitä vastaava SDK:",
+        "{{sdks}}",
+        "   Lue SDK:n README ennen kuin kirjoitat koodia, ja noudata sitä: se on ensisijainen lähde.",
+        "2. Lue avain ympäristömuuttujasta {{envVar}}, vain palvelimella. Älä koskaan kirjoita sitä koodiin, repositorioon, lokiin, verkkosivulle tai mobiilisovellukseen. Älä pyydä minua liittämään sitä tähän keskusteluun: kerro, mihin asetan sen (gitin ohittama .env-tiedosto, palveluntarjoajan salaisuudet).",
+        "3. Kun asiakas maksaa, luo hänen tilauksensa lasku palvelimella: yksilöllinen viite tilausta kohden, palvelimen luomana, ja tarkka summa (satseina tai jossakin valuutassa) numeromerkkijonona, ei koskaan liukulukuna. Tallenna lasku tilauksen yhteyteen: tilauksella on vain yksi lasku kerrallaan.",
+        "4. Näytä lasku asiakkaalle: sen ”paymentUri”-arvon QR-koodi, linkki ”Avaa lompakossa” ja jäljellä oleva aika. Tai ohjaa hänet sattle.me:n ylläpitämälle maksusivulle (”checkout link”), jos se on saatavilla.",
+        "5. Tarkista maksu palvelimella tilauksen yhteyteen tallennetun laskun perusteella, ei koskaan selaimen lähettämän laskun perusteella. Webhookia ei ole: palvelin kysyy tilaa itse. Merkitse tilaus maksetuksi vasta, kun tila on ”paid”; käsittele myös ”unconfirmed” (on-chain-maksu nähty, ei vielä vahvistettu) ja ”expired” (tilaukselle voi luoda uuden laskun).",
+        "6. Kirjoita testit sille, mitä lisäät. Testiverkkoa ei ole: kerro, miten kokeilen sitä pienellä oikealla summalla.",
+        "",
+        "Jos projektilla ei ole palvelinta tai mikään SDK ei vastaa sen kieltä, pysähdy ja ehdota minulle ratkaisua (esimerkiksi pientä erillistä palvelua jollakin näistä kielistä): avain ei saa koskaan päätyä selaimeen tai mobiilisovellukseen. Protokolla on kuvattu täällä: {{spec}}",
+        "",
+        "Kysy minulta ensin tarpeelliset kysymykset (missä kohtaa projektia maksetaan, missä valuutassa hinnat ovat, mitä tehdään, kun tilaus on maksettu), ja ehdota sitten suunnitelmaa ennen kuin alat koodata."
+      ].join("\n")
+    },
     sdk: {
       lead: "{{name}}-SDK luo palvelimellasi jokaisen tilauksen laskun ja tarkistaa sen maksun.",
       package: "Paketti",

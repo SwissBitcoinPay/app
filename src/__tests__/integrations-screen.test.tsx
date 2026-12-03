@@ -1,8 +1,8 @@
-import "@/i18n";
+import i18n from "@/i18n";
 
 import * as Clipboard from "expo-clipboard";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
-import { Dimensions, Linking, StyleSheet } from "react-native";
+import { Dimensions, Linking, ScrollView, StyleSheet } from "react-native";
 
 import AppLayout from "@/app/(app)/_layout";
 import IntegrationsRoute from "@/app/(app)/integrations";
@@ -12,6 +12,7 @@ import LaunchScreen from "@/app/index";
 import { SDK_LANGUAGES, SHOP_PLATFORMS } from "@/config/integration-catalog";
 import { DEFAULT_RELAYS } from "@/config/relays";
 import { MAX_INTEGRATIONS } from "@/config/team";
+import { agentPrompt } from "@/features/integrations/agent-prompt";
 import type { Guide } from "@/features/integrations/guides";
 import { resetCheckedFiles } from "@/features/integrations/PluginFiles";
 import {
@@ -20,6 +21,7 @@ import {
   getAccountSettings,
   getAccountTeamKeys
 } from "@/features/account/session";
+import * as integrationAddresses from "@/features/team/integration-addresses";
 import * as owner from "@/features/team/owner";
 import { createIntegration } from "@/features/team/owner";
 import { resetTerminalProfileCache } from "@/features/terminal/profile-cache";
@@ -44,6 +46,7 @@ import { sealRecord } from "@/lib/nostr/record";
 import { leaseEvent, withdrawalEvent } from "@/lib/registry/onchain";
 import { saleRegistry } from "@/lib/registry/registry";
 import { readLog } from "@/lib/log/log";
+import { lightColors } from "@/theme";
 
 import { openTestAccount } from "../../jest/account";
 import { taprootAddress } from "../../jest/bitcoin";
@@ -893,7 +896,7 @@ describe('"Integrations"', () => {
 });
 
 describe('"New integration"', () => {
-  it("opens on what to do: one door each for the online shops, invoices with an AI and the SDKs", async () => {
+  it("opens on what to do: a door each for the online shops, an app, invoices with an AI and the SDKs", async () => {
     // Magento without its guide, as a shop before its plugin's first release.
     mockGuides.mockReturnValue({ magento: null });
     await ownerDevice();
@@ -906,11 +909,13 @@ describe('"New integration"', () => {
     const doors = within(catalog).getAllByRole("button");
     expect(doors.map((door) => door.props.testID)).toEqual([
       "integration-shops-door",
+      "integration-agent",
       "integration-assistant",
       "integration-developers"
     ]);
     expect(doors.map((door) => door.props.accessibilityLabel)).toEqual([
       "Take payments on my online shop",
+      "Add bitcoin payments to my app or service",
       "Make my invoices with an AI",
       "For developers"
     ]);
@@ -951,9 +956,12 @@ describe('"New integration"', () => {
     expect(
       within(logos).getByTestId("integration-shops-door-more", { includeHiddenElements: true })
     ).toHaveTextContent("+4");
-    // Only the shops' door has logos, none a badge yet.
-    expect(within(assistant).queryByTestId(/-logos$/, { includeHiddenElements: true })).toBeNull();
-    expect(within(catalog).queryAllByTestId(/-badge$/)).toEqual([]);
+    // Only the shops' door has logos.
+    expect(
+      within(catalog)
+        .queryAllByTestId(/-logos$/, { includeHiddenElements: true })
+        .map((logos) => logos.props.testID)
+    ).toEqual(["integration-shops-door-logos"]);
 
     // The shops' door: their grid, on a page of its own.
     await fireEvent.press(shopsDoor);
@@ -2620,5 +2628,331 @@ describe('"New integration"', () => {
     } finally {
       mockReadBundledFile.mockImplementation(async (source) => wixFile(String(source)));
     }
+  });
+});
+
+describe('"Add bitcoin payments to my app or service"', () => {
+  /** The prompt, as the app shows it in English. */
+  const PROMPT = () => agentPrompt(i18n.getFixedT("en"));
+
+  /** "Create an integration", then the door of "App or service". */
+  async function openAgent(): Promise<void> {
+    await fireEvent.press(await screen.findByTestId("create-integration"));
+    await fireEvent.press(screen.getByTestId("integration-agent"));
+  }
+
+  /** The journal's entries for a prompt that could not be copied. */
+  const copyFailures = () =>
+    readLog().entries.filter(({ event }) => event === "Copying the agent's prompt failed");
+
+  beforeEach(() => {
+    jest.mocked(ScrollView.prototype.scrollToEnd).mockClear();
+  });
+
+  it("is the home's second door, put forward with its badge", async () => {
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await fireEvent.press(await screen.findByTestId("create-integration"));
+    const catalog = screen.getByTestId("integration-catalog");
+    expect(
+      within(catalog)
+        .getAllByRole("button")
+        .map((door) => door.props.testID)
+    ).toEqual([
+      "integration-shops-door",
+      "integration-agent",
+      "integration-assistant",
+      "integration-developers"
+    ]);
+    const door = screen.getByTestId("integration-agent");
+    expect(door.props.accessibilityLabel).toBe("Add bitcoin payments to my app or service");
+    expect(within(door).getByText("Add bitcoin payments to my app or service")).toBeTruthy();
+    expect(within(door).getByText("A ready-to-copy prompt for your AI agent")).toBeTruthy();
+    expect(within(door).getByTestId("integration-agent-badge")).toHaveTextContent("New");
+    // Put forward: the accent's tints, where the other doors are white.
+    expect(StyleSheet.flatten(door.props.style)).toMatchObject({
+      backgroundColor: lightColors.background.accentSubtle,
+      borderColor: lightColors.border.accent
+    });
+    expect(
+      StyleSheet.flatten(screen.getByTestId("integration-shops-door").props.style)
+    ).toMatchObject({
+      backgroundColor: lightColors.background.surface,
+      borderColor: lightColors.border.subtle
+    });
+    expect(screen.queryAllByTestId(/-badge$/).map((badge) => badge.props.testID)).toEqual([
+      "integration-agent-badge"
+    ]);
+  });
+
+  it("shows its prompt folded, and no key before it is copied", async () => {
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    const sheet = screen.getByTestId("integration-create-sheet");
+    expect(within(sheet).getByText("App or service")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Give this prompt to your AI agent (Claude Code, Cursor, Codex…): it adds bitcoin payments to your app or service, on your server."
+      )
+    ).toBeTruthy();
+    // The whole prompt, selectable, folded to its first lines.
+    const prompt = screen.getByTestId("agent-prompt");
+    expect(prompt.props.children).toBe(PROMPT());
+    expect(prompt.props.selectable).toBe(true);
+    expect(prompt.props.numberOfLines).toBe(6);
+    // Neither the key's step nor a source code link.
+    expect(screen.queryByTestId("integration-key-step")).toBeNull();
+    expect(screen.queryByTestId("agent-key")).toBeNull();
+    expect(screen.queryByTestId("integration-source")).toBeNull();
+
+    // Shown whole, then folded again.
+    const toggle = screen.getByTestId("agent-prompt-toggle");
+    expect(toggle).toHaveTextContent("Show the whole prompt");
+    await fireEvent.press(toggle);
+    expect(screen.getByTestId("agent-prompt").props.numberOfLines).toBeUndefined();
+    expect(screen.getByTestId("agent-prompt-toggle")).toHaveTextContent("Show less");
+    await fireEvent.press(screen.getByTestId("agent-prompt-toggle"));
+    expect(screen.getByTestId("agent-prompt").props.numberOfLines).toBe(6);
+    expect(screen.queryByTestId("integration-key-step")).toBeNull();
+
+    // Back: the home.
+    await fireEvent.press(screen.getByTestId("sheet-back"));
+    expect(screen.getByTestId("integration-catalog")).toBeTruthy();
+    expect(await integrations()).toEqual([]);
+  });
+
+  it("copies the whole prompt, folded, then opens the key's step under it, scrolled to", async () => {
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    // The prompt whole, not as a secret (no options): it holds none.
+    expect(jest.mocked(Clipboard.setStringAsync).mock.calls).toEqual([[PROMPT()]]);
+    expect(await screen.findByText("Prompt copied")).toBeTruthy();
+    // The key's step, under the prompt's.
+    const step = screen.getByTestId("integration-key-step");
+    expect(within(screen.getByTestId("agent-key")).getByTestId("integration-key-step")).toBe(step);
+    const drawn = JSON.stringify(screen.toJSON());
+    expect(drawn.indexOf('"agent-key"')).toBeGreaterThan(drawn.indexOf('"agent-copy-prompt"'));
+    expect(within(screen.getByTestId("agent-key")).getByText("Create the secret key")).toBeTruthy();
+    // Scrolled to once it is laid out, once only.
+    await fireEvent(screen.getByTestId("agent-key"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 600, width: 320, height: 400 } }
+    });
+    expect(ScrollView.prototype.scrollToEnd).toHaveBeenCalledTimes(1);
+    expect(ScrollView.prototype.scrollToEnd).toHaveBeenLastCalledWith({ animated: true });
+    await fireEvent(screen.getByTestId("agent-key"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 600, width: 320, height: 480 } }
+    });
+    expect(ScrollView.prototype.scrollToEnd).toHaveBeenCalledTimes(1);
+
+    // It stays; pressed again, the prompt is copied again.
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    expect(jest.mocked(Clipboard.setStringAsync).mock.calls).toEqual([[PROMPT()], [PROMPT()]]);
+    expect(screen.getByTestId("integration-key-step")).toBeTruthy();
+
+    // Back, then the page again: the prompt to copy first.
+    await fireEvent.press(screen.getByTestId("sheet-back"));
+    await fireEvent.press(screen.getByTestId("integration-agent"));
+    expect(screen.getByTestId("agent-prompt")).toBeTruthy();
+    expect(screen.queryByTestId("integration-key-step")).toBeNull();
+    expect(await integrations()).toEqual([]);
+  });
+
+  it("opens the key's step all the same when the prompt is not copied, and says so", async () => {
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    // Refused.
+    jest.mocked(Clipboard.setStringAsync).mockRejectedValueOnce(new Error("permission denied"));
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    expect(await screen.findByText("The prompt could not be copied")).toBeTruthy();
+    expect(screen.queryByText("Prompt copied")).toBeNull();
+    expect(screen.getByTestId("integration-key-step")).toBeTruthy();
+    // Its text left to select by hand.
+    expect(screen.getByTestId("agent-prompt").props.selectable).toBe(true);
+    // Journaled, its kind only: never the plain words of the error nor the prompt.
+    expect(copyFailures()).toEqual([
+      expect.objectContaining({ error: { kind: "Error", code: null, message: null, cause: null } })
+    ]);
+
+    // Not copied without an error (the web's legacy copy), on the page opened again.
+    await fireEvent.press(screen.getByTestId("sheet-back"));
+    await fireEvent.press(screen.getByTestId("integration-agent"));
+    expect(screen.queryByTestId("integration-key-step")).toBeNull();
+    jest.mocked(Clipboard.setStringAsync).mockResolvedValueOnce(false);
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    await waitFor(() => expect(copyFailures()).toHaveLength(2));
+    expect(copyFailures()[1]).toMatchObject({ error: null });
+    expect(screen.getByTestId("integration-key-step")).toBeTruthy();
+    expect(JSON.stringify(readLog())).not.toContain(PROMPT().split("\n")[0]!);
+  });
+
+  it("creates an integration of its own platform, then says where its key goes", async () => {
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    const step = screen.getByTestId("integration-key-step");
+    expect(
+      within(step).getByText(
+        "Your agent will tell you where to put it: in your server's SATTLEME_INTEGRATION_KEY environment variable. It will be shown only once."
+      )
+    ).toBeTruthy();
+    expect(within(step).getByText("Name of the site or tool")).toBeTruthy();
+    expect(within(step).getByTestId("integration-name").props.placeholder).toBe("My app");
+    expect(within(step).getByText("It shows next to its sales in your wallet.")).toBeTruthy();
+    expect(within(step).getByTestId("integration-one-shop")).toBeTruthy();
+    expect(within(step).getByTestId("integration-create")).toBeDisabled();
+    await fireEvent.changeText(within(step).getByTestId("integration-name"), "  Bakery app ");
+    await fireEvent.press(within(step).getByTestId("integration-create"));
+
+    // An ordinary integration's key, its record naming the platform of this option.
+    const secretKey = String((await screen.findByTestId("integration-key")).props.children);
+    const [integration] = await integrations();
+    expect(integration).toMatchObject({ name: "Bakery app", platform: "custom" });
+    expect(parseIntegrationKey(secretKey)).toEqual({
+      teamPublicKey: getAccountTeamKeys()!.publicKey,
+      key: integrationSecretKey(getAccountTeamKeys()!, integration.id),
+      relays: DEFAULT_RELAYS
+    });
+    expect(screen.getByText("Key for Bakery app")).toBeTruthy();
+    expect(screen.getByTestId("integration-key-once").props.children).toMatch(
+      /^It is shown only once: copy it now\./
+    );
+    expect(
+      screen.getByText(
+        /^Keep it secret, on that shop's servers only: never in a web page, in an app nor for another shop\./
+      )
+    ).toBeTruthy();
+    expect(screen.queryByTestId("integration-unpublished")).toBeNull();
+    // Where it goes, after what every key says: never into the conversation with the agent.
+    expect(screen.getByTestId("agent-paste")).toHaveTextContent(
+      "Put it in your server's SATTLEME_INTEGRATION_KEY environment variable (a .env file ignored by git, your host's secrets). Do not paste it into the conversation with your AI agent."
+    );
+    const drawn = JSON.stringify(screen.toJSON());
+    expect(drawn.indexOf('"agent-paste"')).toBeGreaterThan(drawn.indexOf("Keep it secret"));
+    // Copied as a secret, as every key.
+    await fireEvent.press(screen.getByTestId("integration-copy"));
+    expect(jest.mocked(Clipboard.setStringAsync)).toHaveBeenLastCalledWith(secretKey, SECRET_COPY);
+    // Closed by "Done" only.
+    const sheet = screen.getByTestId("integration-create-sheet");
+    expect(within(sheet).getByLabelText("Close")).toBeDisabled();
+    expect(within(sheet).getByTestId("sheet-back")).toBeDisabled();
+    await expect(channelOf(integration.id)).resolves.toMatchObject({
+      status: "found",
+      channel: { status: "active", role: "integration" }
+    });
+
+    await fireEvent.press(screen.getByTestId("integration-done"));
+    await waitFor(() => expect(screen.queryByTestId("integration-create-sheet")).toBeNull());
+    // Listed with the code icon, no logo, and the day it was created.
+    const row = await screen.findByTestId(`integration-${integration.id}`);
+    expect(within(row).getByText("Bakery app")).toBeTruthy();
+    expect(within(row).getByText(/^Created on /)).toBeTruthy();
+    expect(
+      within(row)
+        .getAllByTestId(/^integration-avatar/, { includeHiddenElements: true })
+        .map((avatar) => avatar.props.testID)
+    ).toEqual(["integration-avatar"]);
+    expect(screen.queryByTestId("integration-key")).toBeNull();
+
+    // Removed as any other.
+    await fireEvent.press(screen.getByTestId(`remove-${integration.id}`));
+    await fireEvent.press(await screen.findByTestId("confirm-remove-integration"));
+    expect(await screen.findByText("Integration removed")).toBeTruthy();
+    expect(await integrations()).toEqual([]);
+  });
+
+  it("fills the new integration's lot of on-chain addresses at once", async () => {
+    await ownerDevice();
+    const sync = jest.spyOn(integrationAddresses, "syncIntegrationAddresses");
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    await fireEvent.changeText(screen.getByTestId("integration-name"), "Bakery app");
+    sync.mockClear();
+    await fireEvent.press(screen.getByTestId("integration-create"));
+    await screen.findByTestId("integration-key");
+    expect(sync).toHaveBeenCalledWith({ again: true });
+    sync.mockRestore();
+  });
+
+  it('creates one integration for two taps in a row on "Create the key"', async () => {
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    await fireEvent.changeText(screen.getByTestId("integration-name"), "Bakery app");
+    const create = screen.getByTestId("integration-create");
+    await act(async () => {
+      fireEvent.press(create);
+      fireEvent.press(create);
+    });
+    const shown = String((await screen.findByTestId("integration-key")).props.children);
+    const created = await integrations();
+    expect(created).toHaveLength(1);
+    expect(parseIntegrationKey(shown)?.key).toEqual(
+      integrationSecretKey(getAccountTeamKeys()!, created[0]!.id)
+    );
+  });
+
+  it("says when the account has too many integrations", async () => {
+    await ownerDevice();
+    for (let index = 0; index < MAX_INTEGRATIONS; index += 1) {
+      await publishIntegration(getAccountTeamKeys()!, {
+        id: index.toString(16).padStart(32, "0"),
+        name: `Integration ${index}`,
+        createdAt: 1790000000,
+        platform: "node"
+      });
+    }
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    await fireEvent.changeText(screen.getByTestId("integration-name"), "Bakery app");
+    await fireEvent.press(screen.getByTestId("integration-create"));
+    expect(
+      await screen.findByText(
+        "Your account already has 20 integrations. Remove one to create another."
+      )
+    ).toBeTruthy();
+    expect(await integrations()).toHaveLength(MAX_INTEGRATIONS);
+  });
+
+  it("creates nothing while no majority of the relays takes its record, and says so", async () => {
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    await fireEvent.changeText(screen.getByTestId("integration-name"), "Bakery app");
+    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    await fireEvent.press(screen.getByTestId("integration-create"));
+    expect(
+      await screen.findByText(
+        /^The integration could not be published\. Check your internet connection/
+      )
+    ).toBeTruthy();
+    // Still on the page, the name kept: creating again makes one integration.
+    expect(screen.getByTestId("integration-name").props.value).toBe("Bakery app");
+    relays.readOnly.clear();
+    expect(await integrations()).toEqual([]);
+  });
+
+  it("shows the same steps in the desktop's dialog", async () => {
+    mockDesktop.mockReturnValue(true);
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    expect(screen.getByTestId("agent-prompt").props.numberOfLines).toBe(6);
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    await fireEvent.changeText(screen.getByTestId("integration-name"), "Bakery app");
+    await fireEvent.press(screen.getByTestId("integration-create"));
+    expect(await screen.findByTestId("integration-key")).toBeTruthy();
+    expect(screen.getByTestId("agent-paste")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("integration-done"));
+    expect(await screen.findByText("Bakery app")).toBeTruthy();
+    expect(await integrations()).toEqual([expect.objectContaining({ platform: "custom" })]);
   });
 });

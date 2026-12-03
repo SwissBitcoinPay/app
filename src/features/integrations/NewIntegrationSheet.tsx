@@ -9,8 +9,10 @@ import {
   StyleSheet,
   View,
   useWindowDimensions,
-  type LayoutChangeEvent
+  type LayoutChangeEvent,
+  type ScrollViewInstance
 } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
@@ -20,6 +22,7 @@ import { ExternalLink } from "@/components/ui/ExternalLink";
 import { externalLinkProps, openExternal } from "@/components/ui/external-link";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { ListRow } from "@/components/ui/ListRow";
+import { QuietAction } from "@/components/ui/QuietAction";
 import { outOfReach } from "@/components/ui/reach";
 import { SHEET_TITLE_FONT, Sheet, useSheetInset } from "@/components/ui/Sheet";
 import { Switch } from "@/components/ui/Switch";
@@ -27,6 +30,8 @@ import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { useHover } from "@/components/ui/useHover";
 import {
+  CUSTOM_PLATFORM,
+  INTEGRATION_KEY_ENV,
   SDK_LANGUAGES,
   SHOP_PLATFORMS,
   type IntegrationOptionId,
@@ -68,6 +73,7 @@ import {
   useTheme
 } from "@/theme";
 
+import { agentPrompt } from "./agent-prompt";
 import { codeOf, type Failure } from "./failures";
 import { GUIDES, type Guide, type GuideImage } from "./guides";
 import { IntegrationLogo } from "./IntegrationLogo";
@@ -80,13 +86,15 @@ import { PluginFiles } from "./PluginFiles";
 type AssistantVia = "hosted" | "desktop" | "selfHosted";
 
 /**
- * What the sheet shows: its home (four doors), the grid of the online shops or of the SDKs' languages,
- * or what one of its options asks.
+ * What the sheet shows: its home (four doors), the grid of the online shops or of the SDKs'
+ * languages, or what one of its options asks ("agent": "Add bitcoin payments to my app or
+ * service").
  */
 type Screen =
   | { kind: "catalog" }
   | { kind: "shops" }
   | { kind: "sdks" }
+  | { kind: "agent" }
   | { kind: "shop"; id: ShopPlatformId; name: string; guide: Guide }
   | { kind: "sdk"; language: SdkLanguage; package: SdkPackage }
   /** "AI assistant": which way it connects (null: to choose), then its steps. */
@@ -157,6 +165,7 @@ const WAY_ICONS: Record<AssistantVia, IconName> = {
 const CATALOG: Screen = { kind: "catalog" };
 const SHOPS: Screen = { kind: "shops" };
 const SDKS: Screen = { kind: "sdks" };
+const AGENT: Screen = { kind: "agent" };
 
 /** A row of a list (the ways of "AI assistant"), above the 44 px touch floor. */
 const ROW = 48;
@@ -171,7 +180,7 @@ const ROW_TWO_LINES = 64;
 /** The tile of a door's icon and of the ways of "AI assistant". */
 const LOGO = 32;
 
-/** The shops' door shows the logos of the first shops that can be chosen, then counts the others. */
+/** The shops' door shows the logos of the first shops that can be chosen, then counts the rest. */
 const DOOR_LOGOS = 5;
 const DOOR_LOGO = 20;
 
@@ -193,6 +202,9 @@ const TILE_HALF_GAP = 5;
 /** A logo in the "Coming soon" strip, beside its name. */
 const SOON_LOGO = 16;
 
+/** The agent's prompt, folded: its first lines, until shown whole. */
+const AGENT_PROMPT_LINES = 6;
+
 /** The SDK row's detail names the first languages, then counts the others. */
 const NAMED_LANGUAGES = 3;
 
@@ -209,20 +221,21 @@ const SOURCE_FIXED = 32 + 32 + 4 + 4 + 6 + 6 + SOURCE_MARK + 6;
 /**
  * "New integration": its home asks what the merchant wants to do, four doors of the same shape (an
  * icon's tile, a title, a detail, a chevron) in a column, on a phone and in the desktop's dialog
- * alike: take payments on an online shop, make invoices with an AI, or, for developers, an SDK. The
- * shops' door and the developers' each open a page of their own: a grid of what can be chosen,
- * a white tile its logo above its name (the logos recognised at a glance, the shops three by three),
- * each opening its plugin's installation guide or its package's page and the key; then, under
- * "Coming soon", a sand chip, its logo and name, for what is not released yet and that nothing
- * happens on: a shop until its guide is written (guides.ts), a language until its package is
- * published (integration-catalog.ts). Not tiles: eight "Coming soon" tiles for one released shop
- * would draw the eye to what cannot be chosen (their sand fill looks like buttons, the released
- * one's white like the exception). The key is created where it is used: at the guide's step where
- * the plugin's field for it is open, or next to the package. Once created it shows this once
- * (createIntegration), and the sheet then closes by "Done" only: neither its close button, nor a
- * tap beside it, nor the system's back, nor a step back. Back goes from a guide to the shops' grid,
- * from a package to the languages', from a grid or "AI assistant" to the home. Bottom sheet on
- * mobile, dialog on desktop.
+ * alike: take payments on an online shop, add bitcoin payments to an app or a service with an AI
+ * coding agent (put forward, its prompt to copy, then the key: AgentSteps), make invoices with an
+ * AI, or, for developers, an SDK. The shops' door and the developers' each open a page of their
+ * own: a grid of what can be chosen, a white tile its logo above its name (the logos recognised at
+ * a glance, the shops three by three), each opening its plugin's installation guide or its
+ * package's page and the key; then, under "Coming soon", a sand chip, its logo and name, for what
+ * is not released yet and that nothing happens on: a shop until its guide is written (guides.ts), a
+ * language until its package is published (integration-catalog.ts). Not tiles: eight "Coming soon"
+ * tiles for one released shop would draw the eye to what cannot be chosen (their sand fill looks
+ * like buttons, the released one's white like the exception). The key is created where it is used:
+ * at the guide's step where the plugin's field for it is open, or next to the package. Once created
+ * it shows this once (createIntegration), and the sheet then closes by "Done" only: neither its
+ * close button, nor a tap beside it, nor the system's back, nor a step back. Back goes from a guide
+ * to the shops' grid, from a package to the languages', from a grid, the agent's prompt or "AI
+ * assistant" to the home. Bottom sheet on mobile, dialog on desktop.
  */
 export function NewIntegrationSheet({
   visible,
@@ -276,11 +289,13 @@ export function NewIntegrationSheet({
         ? t("integrations.createSheet.shops")
         : screen.kind === "sdks"
           ? t("integrations.createSheet.developers")
-          : screen.kind === "shop"
-            ? screen.name
-            : screen.kind === "assistant"
-              ? t("integrations.assistant.title")
-              : screen.language.name;
+          : screen.kind === "agent"
+            ? t("integrations.agent.title")
+            : screen.kind === "shop"
+              ? screen.name
+              : screen.kind === "assistant"
+                ? t("integrations.assistant.title")
+                : screen.language.name;
   // A guide goes back to the shops' grid, a package to the languages'; an assistant's steps to the
   // choice of its way when there is one to make; the rest to the home.
   const backTo: Screen =
@@ -319,7 +334,10 @@ export function NewIntegrationSheet({
       // Wide enough for the list's lead on one line.
       dialogWidth={600}
       page={
-        screen.kind === "catalog" || screen.kind === "shops" || screen.kind === "sdks"
+        screen.kind === "catalog" ||
+        screen.kind === "shops" ||
+        screen.kind === "sdks" ||
+        screen.kind === "agent"
           ? screen.kind
           : screen.kind === "shop"
             ? `shop:${screen.id}`
@@ -361,7 +379,7 @@ export function NewIntegrationSheet({
   );
 }
 
-/** The shops that can be chosen (their guide written), in the catalogue's order; then the others. */
+/** The shops that can be chosen (their guide written), in the catalogue's order; then the rest. */
 function shopOptions() {
   const shops = SHOP_PLATFORMS.map((platform) => ({ ...platform, guide: GUIDES[platform.id] }));
   return {
@@ -372,8 +390,9 @@ function shopOptions() {
 
 /**
  * The home: what the merchant wants to do, then a door for each, in this order: the online shops
- * (the logos of the first ones that can be chosen, then how many others), invoices made with an
- * AI, and the developers' SDKs. Scrolls when the doors are taller than the panel (long titles, a
+ * (the logos of the first ones that can be chosen, then how many others), an app or a service of
+ * one's own with an AI coding agent (the new one, put forward with its badge), invoices made with
+ * an AI, and the developers' SDKs. Scrolls when the doors are taller than the panel (long titles, a
  * larger system text).
  */
 function Catalog({
@@ -408,6 +427,15 @@ function Catalog({
           }
           onPress={() => onPick(SHOPS)}
           testID="integration-shops-door"
+        />
+        <Door
+          icon="wand-magic-sparkles"
+          title={t("integrations.agent.row")}
+          detail={t("integrations.agent.rowDetail")}
+          featured
+          badge={t("integrations.agent.badge")}
+          onPress={() => onPick(AGENT)}
+          testID="integration-agent"
         />
         <Door
           icon="file-invoice"
@@ -719,8 +747,8 @@ function Upcoming({
 }
 
 /**
- * A shop's guide, a language's package or an assistant's steps, each with its key; "Done" once the
- * key shows.
+ * A shop's guide, a language's package, the agent's prompt or an assistant's steps, each with its
+ * key; "Done" once the key shows.
  */
 function OptionContent({
   screen,
@@ -731,7 +759,7 @@ function OptionContent({
   onCreated,
   onDone
 }: {
-  screen: Exclude<Screen, { kind: "catalog" }>;
+  screen: Exclude<Screen, { kind: "catalog" | "shops" | "sdks" }>;
   /** An assistant's ways released (assistantWays). */
   ways: readonly { via: AssistantVia; url: string }[];
   shown: ShownKey | null;
@@ -743,6 +771,8 @@ function OptionContent({
   const styles = useStyles();
   const { t } = useTranslation();
   const desktop = useIsDesktop();
+  const reduceMotion = useReducedMotion();
+  const scroll = useRef<ScrollViewInstance>(null);
   const key = (context: KeyContext) => (
     <KeyCard context={context} shown={shown} busy={busy} onBusy={onBusy} onCreated={onCreated} />
   );
@@ -751,6 +781,7 @@ function OptionContent({
   return (
     <>
       <ScrollView
+        ref={scroll}
         style={styles.scroll}
         contentContainerStyle={styles.option}
         keyboardShouldPersistTaps="handled"
@@ -766,6 +797,11 @@ function OptionContent({
             language={screen.language}
             published={screen.package}
             keyStep={key({ kind: "sdk", option: screen.language.id })}
+          />
+        ) : screen.kind === "agent" ? (
+          <AgentSteps
+            keyStep={key({ kind: "agent" })}
+            onKeyStep={() => scroll.current?.scrollToEnd({ animated: !reduceMotion })}
           />
         ) : way ? (
           <AssistantSteps
@@ -1043,6 +1079,106 @@ function AssistantSteps({
         <Step marker={<KeyMarker />} title={t("integrations.assistant.keyStep.title")} last>
           {keyStep}
         </Step>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * "Add bitcoin payments to my app or service": the prompt for the merchant's coding agent (Claude
+ * Code, Cursor, Codex…), then the key its code reads. The prompt (agentPrompt) in the commands'
+ * font, selectable, folded to its first lines until shown whole. "Copy the prompt" copies it whole,
+ * folded or not, within the press (the web copies only within a user's gesture), then opens the
+ * key's step under it, scrolled to (`onKeyStep`), which stays open; pressed again, it copies again.
+ * A copy refused, or not made (the web's `false`), says so and opens the key's step all the same:
+ * the prompt can still be selected. Each opening of the page starts without the key's step.
+ */
+function AgentSteps({ keyStep, onKeyStep }: { keyStep: ReactNode; onKeyStep: () => void }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const { notify } = useNotifications();
+  const prompt = agentPrompt(t);
+  const [unfolded, setUnfolded] = useState(false);
+  const [copied, setCopied] = useState(false);
+  // Scrolled to once, when it first shows: not again as it grows (its key, an error).
+  const scrolled = useRef(false);
+  const copy = () => {
+    // Journaled without the prompt (no secret in it, but none of the app's values either).
+    const failed = (error?: unknown) => {
+      logFailure("Copying the agent's prompt failed", error, false);
+      notify({
+        tone: "error",
+        title: t("integrations.agent.promptStep.copyFailed"),
+        key: "integrations"
+      });
+    };
+    Clipboard.setStringAsync(prompt).then(
+      (ok) =>
+        ok
+          ? notify({
+              tone: "success",
+              title: t("integrations.agent.promptStep.copied"),
+              key: "integrations"
+            })
+          : failed(),
+      failed
+    );
+    setCopied(true);
+  };
+  return (
+    <View style={styles.sdk} testID="agent-steps">
+      <Text style={styles.lead}>{t("integrations.agent.lead")}</Text>
+      <View>
+        <Step
+          marker={<NumberMarker number={1} />}
+          title={t("integrations.agent.promptStep.title")}
+          last={!copied}
+        >
+          <Text
+            selectable
+            numberOfLines={unfolded ? undefined : AGENT_PROMPT_LINES}
+            style={styles.code}
+            testID="agent-prompt"
+          >
+            {prompt}
+          </Text>
+          <QuietAction
+            label={t(
+              unfolded
+                ? "integrations.agent.promptStep.showLess"
+                : "integrations.agent.promptStep.showAll"
+            )}
+            onPress={() => setUnfolded((shown) => !shown)}
+            style={styles.unfold}
+            testID="agent-prompt-toggle"
+          />
+          <View style={styles.actions}>
+            <Button
+              variant={copied ? "secondary" : "primary"}
+              icon="copy"
+              size="sm"
+              fullWidth={false}
+              onPress={copy}
+              testID="agent-copy-prompt"
+            >
+              {t("integrations.agent.promptStep.copy")}
+            </Button>
+          </View>
+        </Step>
+        {copied ? (
+          <View
+            onLayout={() => {
+              if (scrolled.current) return;
+              scrolled.current = true;
+              onKeyStep();
+            }}
+            testID="agent-key"
+          >
+            <Step marker={<KeyMarker />} title={t("integrations.agent.keyStep.title")} last>
+              {keyStep}
+            </Step>
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -1379,6 +1515,8 @@ function ReleaseLink({
 type KeyContext =
   | { kind: "shop"; platform: string; option: IntegrationOptionId }
   | { kind: "sdk"; option: IntegrationOptionId }
+  /** "Add bitcoin payments to my app or service": its record's platform is CUSTOM_PLATFORM. */
+  | { kind: "agent" }
   | { kind: "assistant"; via: AssistantVia };
 
 /** What a failure says, for an integration's key or an assistant's (`tooMany`: its own limit). */
@@ -1432,7 +1570,11 @@ function KeyCard({
   if (shown) {
     return (
       <View style={styles.keyCard}>
-        <SecretKey shown={shown} via={assistant ? context.via : null} />
+        <SecretKey
+          shown={shown}
+          via={assistant ? context.via : null}
+          agent={context.kind === "agent"}
+        />
       </View>
     );
   }
@@ -1473,13 +1615,15 @@ function KeyCard({
               };
             }
           )
-        : createIntegration(name, context.option).then(({ integration, secretKey, published }) => {
-            // Its lot of on-chain addresses, empty until now, fills in the background at once, not
-            // at the next login or unlock: its server takes on-chain payments as soon as the first
-            // copy is published (integration-addresses.ts).
-            void syncIntegrationAddresses({ again: true });
-            return { kind: "integration", name: integration.name, secretKey, published };
-          });
+        : createIntegration(name, context.kind === "agent" ? CUSTOM_PLATFORM : context.option).then(
+            ({ integration, secretKey, published }) => {
+              // Its lot of on-chain addresses, empty until now, fills in the background at once,
+              // not at the next login or unlock: its server takes on-chain payments as soon as the
+              // first copy is published (integration-addresses.ts).
+              void syncIntegrationAddresses({ again: true });
+              return { kind: "integration", name: integration.name, secretKey, published };
+            }
+          );
     made.then(
       (next) => {
         creating.current = false;
@@ -1502,13 +1646,15 @@ function KeyCard({
           ? t("integrations.keyStep.leadShop", { platform: context.platform })
           : context.kind === "sdk"
             ? t("integrations.keyStep.leadSdk")
-            : t(KEY_LEAD[context.via])}
+            : context.kind === "agent"
+              ? t("integrations.agent.keyStep.lead", { envVar: INTEGRATION_KEY_ENV })
+              : t(KEY_LEAD[context.via])}
       </Text>
       <TextField
         label={
           context.kind === "shop"
             ? t("integrations.keyStep.shopName")
-            : context.kind === "sdk"
+            : context.kind === "sdk" || context.kind === "agent"
               ? t("integrations.keyStep.siteName")
               : t("integrations.assistant.keyStep.name")
         }
@@ -1520,7 +1666,9 @@ function KeyCard({
         placeholder={
           assistant
             ? t("integrations.assistant.keyStep.namePlaceholder")
-            : t("integrations.createSheet.namePlaceholder")
+            : context.kind === "agent"
+              ? t("integrations.agent.keyStep.namePlaceholder")
+              : t("integrations.createSheet.namePlaceholder")
         }
         error={failure ? failureText(t, failure, assistant) : null}
         testID="integration-name"
@@ -1622,9 +1770,18 @@ function KeyCard({
 /**
  * The secret key, whole, and how to keep it: shown this once, which it says; and when no majority
  * of the relays took its channel yet, that its server does not find it until the next unlock
- * publishes it. An assistant's says where it is pasted (`via`).
+ * publishes it. An assistant's says where it is pasted (`via`); the agent's (`agent`), the
+ * environment variable it goes in, never the conversation with the agent.
  */
-function SecretKey({ shown, via }: { shown: ShownKey; via: AssistantVia | null }) {
+function SecretKey({
+  shown,
+  via,
+  agent
+}: {
+  shown: ShownKey;
+  via: AssistantVia | null;
+  agent: boolean;
+}) {
   const styles = useStyles();
   const { t } = useTranslation();
   const { notify } = useNotifications();
@@ -1685,6 +1842,11 @@ function SecretKey({ shown, via }: { shown: ShownKey; via: AssistantVia | null }
         // Its first request, for example: an invoice, or the export for one that makes none.
         <Text style={styles.stepBody} testID="assistant-paste">
           {t(shown.invoicing === false ? KEY_PASTE_EXPORT[via] : KEY_PASTE[via])}
+        </Text>
+      ) : null}
+      {agent ? (
+        <Text style={styles.stepBody} testID="agent-paste">
+          {t("integrations.agent.keySheet.paste", { envVar: INTEGRATION_KEY_ENV })}
         </Text>
       ) : null}
     </>
@@ -1914,6 +2076,8 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   // Claude's way, then the other AI apps': apart, as two paragraphs.
   stepBodySpaced: { marginTop: space[3] },
+  // "Show the whole prompt": its label in line with the prompt's edge, its touch area around it.
+  unfold: { alignSelf: "flex-start", marginHorizontal: -space[5], marginVertical: -space[3] },
   // Buttons side by side, the next line when they do not fit.
   actions: { flexDirection: "row", flexWrap: "wrap", gap: space[3] },
   // Commands as they are typed, on the key's sand: a line too long for the panel wraps.

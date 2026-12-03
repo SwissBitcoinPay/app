@@ -2735,6 +2735,51 @@ const es: Translations = {
         "Los servidores de una misma tienda comparten su clave; dos tiendas, nunca: sus pedidos se mezclarían, y uno podría pasar por pagado con el pago del otro. Para otra tienda, crea otra integración.",
       namePlaceholder: "Tienda en línea"
     },
+    agent: {
+      row: "Añadir pagos en bitcoin a mi app o servicio",
+      rowDetail: "Un prompt listo para copiar para tu agente de IA",
+      badge: "Nuevo",
+      title: "App o servicio",
+      lead: "Dale este prompt a tu agente de IA (Claude Code, Cursor, Codex…): añade los pagos en bitcoin a tu app o servicio, en tu servidor.",
+      promptStep: {
+        title: "Copiar el prompt",
+        copy: "Copiar el prompt",
+        copied: "Prompt copiado",
+        copyFailed: "No se pudo copiar el prompt",
+        showAll: "Mostrar todo el prompt",
+        showLess: "Mostrar menos"
+      },
+      keyStep: {
+        title: "Crear la clave secreta",
+        lead: "Tu agente te dirá dónde ponerla: en la variable de entorno {{envVar}} de tu servidor. Solo se mostrará una vez.",
+        namePlaceholder: "Mi app"
+      },
+      keySheet: {
+        paste:
+          "Ponla en la variable de entorno {{envVar}} de tu servidor (archivo .env ignorado por git, secretos de tu proveedor de alojamiento). No la pegues en la conversación con tu agente de IA."
+      },
+      prompt: [
+        "Añade los pagos en bitcoin (Lightning y on-chain) a este proyecto con sattle.me.",
+        "",
+        "Cómo funciona",
+        "- sattle.me no tiene API ni servidor para las integraciones: todo ocurre en el servidor de este proyecto, con el SDK oficial «sattle.me checkout». Los pagos llegan directamente a mi monedero sattle.me.",
+        "- El SDK solo necesita la clave secreta de mi integración (sattleme_ck_…), que creo yo mismo en la app sattle.me.",
+        "",
+        "Lo que te pido",
+        "1. Identifica el lenguaje del servidor de este proyecto e instala el SDK que le corresponde:",
+        "{{sdks}}",
+        "   Antes de escribir código, lee el README del SDK y síguelo: es la referencia.",
+        "2. Lee la clave de la variable de entorno {{envVar}}, solo en el servidor. Nunca la escribas en el código, en un repositorio, en un registro, en una página web ni en una app móvil. No me pidas que la pegue en esta conversación: dime dónde definirla (archivo .env ignorado por git, secretos del proveedor de alojamiento).",
+        "3. Cuando un cliente pague, crea la factura de su pedido en el servidor: una referencia única por pedido, generada por el servidor, y un importe exacto (en sats o en una moneda), escrito como una cadena de dígitos, nunca como un número de coma flotante. Guarda la factura con el pedido: un pedido solo tiene una factura a la vez.",
+        "4. Muestra la factura al cliente: el código QR de su «paymentUri», un enlace «Abrir en el monedero» y el tiempo restante. O envíalo a la página de pago alojada por sattle.me («checkout link»), si está disponible.",
+        "5. Verifica el pago en el servidor, a partir de la factura guardada con el pedido, nunca de una factura enviada por el navegador. No hay webhook: es el servidor el que consulta el estado. Marca el pedido como pagado solo cuando el estado sea «paid»; gestiona también «unconfirmed» (pago on-chain visto, aún no confirmado) y «expired» (el pedido puede recibir una nueva factura).",
+        "6. Escribe las pruebas de lo que añadas. No hay red de pruebas: explícame cómo probarlo con un pequeño importe real.",
+        "",
+        "Si este proyecto no tiene servidor, o si ningún SDK corresponde a su lenguaje, detente y proponme una solución (por ejemplo, un pequeño servicio aparte, en uno de estos lenguajes): la clave nunca debe acabar en un navegador ni en una app móvil. El protocolo se describe aquí: {{spec}}",
+        "",
+        "Empieza haciéndome las preguntas útiles (dónde se paga en este proyecto, en qué moneda están los precios, qué hacer una vez pagado el pedido) y luego proponme un plan antes de programar."
+      ].join("\n")
+    },
     sdk: {
       lead: "El SDK de {{name}} crea en tu servidor la factura de cada pedido y comprueba su pago.",
       package: "El paquete",

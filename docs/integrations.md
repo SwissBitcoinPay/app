@@ -11,7 +11,10 @@ reference; this page only gives the overview.
 
 1. In the app, the merchant opens **Integrations › Create an integration**, picks a shop platform
    or a language, and gets a **secret key** (`sattleme_ck_…`), shown once. They give it to the
-   integrator.
+   integrator. With **Add bitcoin payments to my app or service**, they first copy a prompt for
+   their coding agent (Claude Code, Cursor, Codex…), which has it use the SDK of their server's
+   language, then create an ordinary integration key (platform `custom`) that their server reads
+   from `SATTLEME_INTEGRATION_KEY`, never pasted into the conversation with the agent.
 2. With that key alone, the integrator's server:
    - reads the integration's channel on the merchant's Nostr relays (the Lightning address, the
      payment registry, the relays);
