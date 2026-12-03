@@ -15,6 +15,15 @@ name: Deploy staging
 # EAS run, the runner would stay busy for its whole length: follow it on expo.dev (link in the
 # job summary).
 # CI is not re-run before deploying: it runs on pull requests only.
+#
+# A pull request's web app, by hand, before its merge: Actions → Deploy staging → Run workflow, from
+# main, with the pull request's number (`pr`). The staging web app then serves that pull request's
+# head commit, on the same host, so with the same passkeys. `target` reads that commit through
+# GitHub's API (an open pull request whose branch is in this repository: never a fork's); only
+# `export-web`, which holds no token, checks it out and runs it. `config` and `deploy-web` run
+# main's code, `deploy-web` deploys the export only; `app` does not run: the staging app keeps
+# following main. A new push to the pull request deploys nothing: run it again. To put main back,
+# run the workflow from main with the field left empty (or merge to main).
 on:
   push:
     branches: [main]
@@ -45,20 +54,56 @@ on:
       - ".prettierrc"
       - ".prettierignore"
   workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request to put on the staging web app (its number). Empty: main, web app and app."
+        type: string
+        required: false
 
 permissions:
   contents: read
 
-# Per ref: a workflow_dispatch on another branch (never deploys) must not take the single pending
-# slot of the group and cancel a queued main deploy.
+# Per ref, and apart for a pull request: a workflow_dispatch on another branch (never deploys) or
+# of a pull request must not take the single pending slot of the group and cancel a queued main
+# deploy, nor the other way round.
 concurrency:
-  group: deploy-staging-${{ github.ref }}
+  group: deploy-staging-${{ github.ref }}${{ inputs.pr && '-pr' || '' }}
   cancel-in-progress: false
 
 jobs:
-  # The token, EAS CLI and this repository's own scripts only: no `npm ci`.
+  # The commit `export-web` exports: main's, or the head of the pull request `pr` names. No `if`:
+  # run from another branch, it fails and says how to deploy a pull request. No environment and no
+  # secret: the workflow's own token, read-only, and this repository's script with Node only. The
+  # input reaches the script through its environment only, never the script's text.
+  target:
+    name: Find the commit to deploy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      sha: ${{ steps.target.outputs.sha }}
+    steps:
+      - name: Use the runner's own temporary directory
+        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: Find the commit to deploy
+        id: target
+        env:
+          PULL_REQUEST: ${{ inputs.pr }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/staging-deploy-target.js
+
+  # The token, EAS CLI and this repository's own scripts only: no `npm ci`. main's code: no `ref`.
   config:
     name: Read the staging web app's config
+    needs: target
     # workflow_dispatch can target any branch: only main ever ships to staging.
     # The "staging" environment must also be restricted to main (repository settings).
     if: github.ref == 'refs/heads/main'
@@ -105,10 +150,10 @@ jobs:
           node scripts/eas-public-env.js "$RUNNER_TEMP/eas.env"
           rm -f "$RUNNER_TEMP/eas.env"
 
-  # The project's packages, without any token.
+  # The project's packages, without any token: the only job that checks out a pull request's commit.
   export-web:
     name: Export the staging web app
-    needs: config
+    needs: [target, config]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -124,8 +169,10 @@ jobs:
     steps:
       - name: Use the runner's own temporary directory
         run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      # main's commit, or the pull request's: the commit the app's build info shows (metro.config.js).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.target.outputs.sha }}
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -192,10 +239,11 @@ jobs:
           test -f dist/.well-known/assetlinks.json
           eas deploy --alias staging --export-dir dist --non-interactive < /dev/null
 
-  # The token and EAS CLI only: no `npm ci`.
+  # The token and EAS CLI only: no `npm ci`. Never for a pull request: EAS would build or publish
+  # its code, not reviewed yet, with the staging app's signing credentials.
   app:
     name: Start EAS workflow (staging)
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && !inputs.pr
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: staging

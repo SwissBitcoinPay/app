@@ -66,6 +66,9 @@ const eas = JSON.parse(read("eas.json")) as {
 /** The app's two platforms: each one has the same jobs on EAS, on its own. */
 const PLATFORMS = ["android", "ios"] as const;
 
+/** `text` matched as is in a regular expression. */
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /** What runs the project's packages (or their scripts) in a job. */
 const RUNS_PACKAGES = /\bnpm (ci|install|i|run|exec|test)\b|\bnpx\b|\byarn\b|\bpnpm\b|\bbunx?\b/;
 
@@ -146,6 +149,7 @@ function expectWebDeploy(
     easEnvironment,
     variant,
     artifact,
+    exportNeeds,
     deployJob,
     deployCommand
   }: Record<string, string>
@@ -159,7 +163,7 @@ function expectWebDeploy(
 
   // export-web: no secret, no environment; the packages, then the export with its files.
   const exportJob = jobs["export-web"];
-  expect(exportJob).toContain("needs: config");
+  expect(exportJob).toContain(`needs: ${exportNeeds}\n`);
   expect(exportJob).not.toMatch(HOLDS_A_SECRET);
   expect(exportJob).not.toContain("environment:");
   expect(exportJob).toContain(`APP_VARIANT: ${variant}`);
@@ -192,10 +196,19 @@ function expectWebDeploy(
 
 describe("the staging deploy (GitHub)", () => {
   it("deploys the web app beside the app's update, from main only", () => {
-    expect(Object.keys(stagingJob)).toEqual(["config", "export-web", "deploy-web", "app"]);
+    expect(Object.keys(stagingJob)).toEqual([
+      "target",
+      "config",
+      "export-web",
+      "deploy-web",
+      "app"
+    ]);
     for (const id of ["config", "app"]) {
       expect(stagingJob[id]).toContain("if: github.ref == 'refs/heads/main'");
     }
+    expect(stagingJob.config).toContain("needs: target\n");
+    // A pull request's code is never built nor published on EAS with the staging app's credentials.
+    expect(stagingJob.app).toContain("if: github.ref == 'refs/heads/main' && !inputs.pr\n");
     // The app's update does not wait for the web app, nor the other way round.
     expect(stagingJob.app).not.toContain("needs:");
     expect(stagingJob.app).toContain("environment: staging");
@@ -210,9 +223,78 @@ describe("the staging deploy (GitHub)", () => {
       easEnvironment: "preview",
       variant: "staging",
       artifact: "web-staging",
+      exportNeeds: "[target, config]",
       deployJob: "deploy-web",
       deployCommand: "eas deploy --alias staging"
     });
+  });
+
+  // A pull request's web app, run by hand from main: its commit reaches the export alone, which holds
+  // no token; the jobs that hold the Expo token run main's code and keep their guards.
+  it("checks a pull request's commit out where no token is, only there", () => {
+    const sha = "ref: ${{ needs.target.outputs.sha }}";
+    expect(code(staging).split(sha)).toHaveLength(2);
+    expect(stagingJob["export-web"]).toMatch(
+      new RegExp(`uses: actions/checkout@.+\\n {8}with:\\n {10}${escape(sha)}\\n`)
+    );
+    const withToken = Object.keys(stagingJob).filter((id) =>
+      stagingJob[id].includes("secrets.EXPO_TOKEN")
+    );
+    expect(withToken).toEqual(["config", "deploy-web", "app"]);
+    for (const id of withToken) {
+      expect({ id, ref: /^ +ref:/m.test(stagingJob[id]) }).toEqual({ id, ref: false });
+      expect(stagingJob[id]).toContain("environment: staging\n");
+    }
+    expect(stagingJob["deploy-web"]).toContain("needs: export-web\n");
+  });
+
+  // The job that reads the pull request holds the workflow's token only, read-only, and runs
+  // nothing but this repository's script with Node.
+  it("finds the commit to deploy with a read-only token, in every run", () => {
+    const target = stagingJob.target;
+    expect(target).not.toContain("if:");
+    expect(target).not.toContain("needs:");
+    expect(target).not.toContain("environment:");
+    expect(target).not.toContain("secrets.");
+    expect(target).not.toMatch(RUNS_PACKAGES);
+    expect(target).toMatch(
+      /\n {4}permissions:\n {6}contents: read\n {6}pull-requests: read\n {4}outputs:\n/
+    );
+    expect(target).not.toMatch(/: write\b/);
+    expect(target).toContain("GITHUB_TOKEN: ${{ github.token }}\n");
+    expect(target).toContain("run: node scripts/staging-deploy-target.js\n");
+    expect(target).toContain("sha: ${{ steps.target.outputs.sha }}\n");
+  });
+
+  // The input is text anyone with write access types: it reaches the script through its
+  // environment only, where the script checks it, never a `run:` script's text.
+  it("hands the pull request's number to the script through its environment only", () => {
+    expect(staging).toMatch(
+      /\n {2}workflow_dispatch:\n {4}inputs:\n {6}pr:\n {8}description: .+\n {8}type: string\n {8}required: false\n/
+    );
+    const uses = code(staging)
+      .split("\n")
+      .filter((line) => line.includes("inputs."))
+      .map((line) => line.trim());
+    expect(uses).toEqual([
+      "group: deploy-staging-${{ github.ref }}${{ inputs.pr && '-pr' || '' }}",
+      "PULL_REQUEST: ${{ inputs.pr }}",
+      "if: github.ref == 'refs/heads/main' && !inputs.pr"
+    ]);
+    expect(stagingJob.target).toMatch(
+      /\n {8}env:\n {10}PULL_REQUEST: \$\{\{ inputs\.pr \}\}\n {10}GITHUB_TOKEN: \$\{\{ github\.token \}\}\n {8}run: node scripts\/staging-deploy-target\.js\n/
+    );
+  });
+
+  // A push to main, or a run by hand: no event that a pull request, a comment or another workflow
+  // starts.
+  it("runs on a push to main or by hand only", () => {
+    const triggers = /\non:\n((?: {2}.*\n|\n)*)/.exec(code(staging))?.[1] ?? "";
+    expect([...triggers.matchAll(/^ {2}([a-z_]+):/gm)].map((match) => match[1])).toEqual([
+      "push",
+      "workflow_dispatch"
+    ]);
+    expect(triggers).toMatch(/^ {4}branches: \[main\]\n/m);
   });
 
   // Only staging's own changes deploy staging.
@@ -262,6 +344,7 @@ describe("the production release (GitHub)", () => {
       easEnvironment: "production",
       variant: "production",
       artifact: "web-production",
+      exportNeeds: "config",
       deployJob: "release",
       deployCommand: "eas deploy --prod"
     });
