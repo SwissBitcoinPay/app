@@ -1,8 +1,9 @@
 /**
- * Google Play Developer API v3 (edits) and App Store Connect API, as scripts/store-release.js uses
- * them, each with its own sign-in: tokens and signed assertions are checked as the stores check
- * them (signature, issuer, audience, lifetime). The state is plain data that a test sets and reads;
- * `failNext` makes the next matching request fail (an HTTP status or no answer at all), once.
+ * Google Play Developer API v3 (edits), App Store Connect API and Claude's Messages API, as
+ * scripts/store-release.js uses them, each with its own sign-in: tokens and signed assertions are
+ * checked as the stores check them (signature, issuer, audience, lifetime), the API key and headers
+ * as Anthropic does. The state is plain data that a test sets and reads; `failNext` makes the next
+ * matching request fail (an HTTP status or no answer at all), once.
  */
 
 // Node's modules, typed here: the app's TypeScript has no Node types.
@@ -549,3 +550,83 @@ type AnyData = {
   attributes?: Record<string, unknown>;
   relationships?: Record<string, { data?: { id?: string } }>;
 };
+
+// --- Claude (Messages API) ----------------------------------------------------------------------
+
+const CLAUDE_HOST = "api.anthropic.com";
+
+/** The answer of the Messages API whose JSON text is `answer`, stopped for `stopReason`. */
+export function claudeMessage(answer: unknown, stopReason = "end_turn"): unknown {
+  return {
+    id: "msg_test",
+    type: "message",
+    role: "assistant",
+    model: "test-model",
+    stop_reason: stopReason,
+    content: [
+      { type: "thinking", thinking: "", signature: "test-signature" },
+      { type: "text", text: typeof answer === "string" ? answer : JSON.stringify(answer) }
+    ],
+    usage: { input_tokens: 1000, output_tokens: 500 }
+  };
+}
+
+/** The request body the fake reads. */
+export type ClaudeRequest = {
+  model: string;
+  max_tokens: number;
+  fallbacks?: unknown;
+  system: string;
+  messages: { role: string; content: string }[];
+  output_config?: { format?: { type?: string; schema?: unknown } };
+};
+
+export class FakeClaude extends FakeApi {
+  /** The answers to give, in order: each one a Messages API answer (claudeMessage). */
+  answers: unknown[] = [];
+  /** The bodies of the requests answered. */
+  readonly bodies: ClaudeRequest[] = [];
+
+  constructor(private readonly apiKey: string) {
+    super();
+  }
+
+  readonly fetch: FakeFetch = (url, init) =>
+    this.answer(url, init, (method, parsed, body) => {
+      const headers = init?.headers ?? {};
+      const error = (status: number, type: string, message: string) =>
+        json({ type: "error", error: { type, message } }, status);
+      if (parsed.host !== CLAUDE_HOST || parsed.pathname !== "/v1/messages" || method !== "POST") {
+        return error(404, "not_found_error", "Not found.");
+      }
+      if (headers["x-api-key"] !== this.apiKey) {
+        return error(401, "authentication_error", "invalid x-api-key");
+      }
+      if (headers["anthropic-version"] !== "2026-10-21") {
+        return error(400, "invalid_request_error", "anthropic-version: unknown version");
+      }
+      if (headers["Content-Type"] !== "application/json") {
+        return error(400, "invalid_request_error", "Content-Type: expected application/json");
+      }
+      const request = JSON.parse(body) as ClaudeRequest;
+      if (
+        request.fallbacks !== undefined &&
+        headers["anthropic-beta"] !== "server-side-fallback-2026-07-01"
+      ) {
+        return error(400, "invalid_request_error", "fallbacks: requires its beta header");
+      }
+      if (
+        typeof request.model !== "string" ||
+        typeof request.max_tokens !== "number" ||
+        !Array.isArray(request.messages) ||
+        request.messages.length === 0 ||
+        request.messages.at(-1)?.role !== "user"
+      ) {
+        return error(400, "invalid_request_error", "Invalid request.");
+      }
+      this.bodies.push(request);
+      const answer = this.answers.shift();
+      if (answer === undefined) throw new Error("FakeClaude: no answer left for this request.");
+      return json(answer);
+    });
+}

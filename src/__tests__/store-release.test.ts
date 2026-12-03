@@ -2,7 +2,9 @@ import appConfig from "../../app.config";
 import { withEnv } from "../../jest/env";
 import {
   FakeAppStoreConnect,
+  FakeClaude,
   FakeGooglePlay,
+  claudeMessage,
   type FakeFetch,
   type PlayRelease
 } from "../../jest/store-apis";
@@ -18,6 +20,7 @@ const crypto = jest.requireActual<{
 }>("crypto");
 const fs = jest.requireActual<{
   writeFileSync(path: string, text: string): void;
+  mkdirSync(path: string): void;
   mkdtempSync(prefix: string): string;
   rmSync(path: string, options?: { recursive?: boolean; force?: boolean }): void;
 }>("fs");
@@ -31,16 +34,27 @@ type Env = {
   log(line: string): void;
   googleKey?: unknown;
   appleKey?: unknown;
+  claude?: { apiKey: string; model: string };
 };
 type Outcome = "submitted" | "unchanged";
 
 // scripts/store-release.js: a version released on each store, sent for review.
 const script = jest.requireActual<{
   BUILD_PROCESSING_TIMEOUT_MS: number;
+  CLAUDE_API: string;
   PACKAGE_NAME: string;
   appStoreAppId(): string;
   checkRelease(version: string, buildNumber: string, packageVersion: string): void;
-  main(args: string[], environment: Record<string, string>, fetchImpl: FakeFetch): Promise<Outcome>;
+  draftStoreNotes(
+    env: Env,
+    release: { store: string; version: string; releaseNotes: Record<string, string> }
+  ): Promise<Record<string, string>>;
+  main(
+    args: string[],
+    environment: Record<string, string>,
+    fetchImpl: FakeFetch,
+    notesDir?: string
+  ): Promise<Outcome>;
   readAppleKey(text: string, keyId: string, issuerId: string): unknown;
   readGoogleKey(text: string): unknown;
   releaseOnGooglePlay(
@@ -62,6 +76,20 @@ const NOTES = {
   pt: "Novidades\n• Uma coisa.",
   fi: "Uutta\n• Asia."
 };
+
+/** A version's release notes, which Claude writes the stores' notes from. */
+const RELEASE_NOTES = {
+  fr: "### Nouveau\n\n- Une chose.",
+  en: "### New\n\n- A thing.",
+  de: "### Neu\n\n- Eine Sache.",
+  it: "### Novità\n\n- Una cosa.",
+  es: "### Novedades\n\n- Una cosa.",
+  pt: "### Novidades\n\n- Uma coisa.",
+  fi: "### Uutta\n\n- Asia."
+};
+
+const ANTHROPIC_API_KEY = "sk-ant-api03-test";
+const CLAUDE = { apiKey: ANTHROPIC_API_KEY, model: "test-model" };
 
 const SERVICE_ACCOUNT = "release@sattle-example.iam.gserviceaccount.com";
 const KEY_ID = "ABCDE12345";
@@ -89,7 +117,8 @@ function environment(fetch: FakeFetch) {
     now: () => clock,
     log: (line) => lines.push(line),
     googleKey: script.readGoogleKey(GOOGLE_KEY_JSON),
-    appleKey: script.readAppleKey(APPLE_KEY_PEM, KEY_ID, ISSUER_ID)
+    appleKey: script.readAppleKey(APPLE_KEY_PEM, KEY_ID, ISSUER_ID),
+    claude: CLAUDE
   };
   return { env, lines, elapsed: () => clock - Date.UTC(2026, 11, 3, 12) };
 }
@@ -436,11 +465,81 @@ describe("the App Store release", () => {
   });
 });
 
+describe("the stores' notes Claude writes", () => {
+  let claude: FakeClaude;
+  const release = { store: "google-play", version: "3.0.1", releaseNotes: RELEASE_NOTES };
+
+  beforeEach(() => {
+    claude = new FakeClaude(ANTHROPIC_API_KEY);
+  });
+
+  it("are the checked texts of Claude's answer, written to the log", async () => {
+    claude.answers = [claudeMessage(NOTES)];
+    const { env, lines } = environment(claude.fetch);
+    await expect(script.draftStoreNotes(env, release)).resolves.toEqual(NOTES);
+    expect(claude.requests).toEqual(["POST /v1/messages"]);
+    expect(claude.bodies[0].model).toBe("test-model");
+    expect(claude.bodies[0].messages[0].content).toContain(RELEASE_NOTES.fi);
+    expect(lines).toEqual([
+      "What's new on Google Play, version 3.0.1:",
+      ...Object.entries(NOTES).map(([language, text]) => `--- ${language}\n${text}`)
+    ]);
+    expect(lines.join("\n")).not.toContain(ANTHROPIC_API_KEY);
+  });
+
+  it("are asked again once, with the faults of a refused answer", async () => {
+    claude.answers = [
+      claudeMessage({ ...NOTES, fi: "Uutta\n• iPhone-sovellus." }),
+      claudeMessage(NOTES)
+    ];
+    const { env, lines } = environment(claude.fetch);
+    await expect(script.draftStoreNotes(env, release)).resolves.toEqual(NOTES);
+    expect(claude.bodies).toHaveLength(2);
+    expect(claude.bodies[0].messages[0].content).not.toContain("refused");
+    expect(claude.bodies[1].messages[0].content).toContain(
+      '- fi: names "iPhone", another platform\'s'
+    );
+    expect(lines[0]).toBe(
+      "What's new, answer 1 refused: fi: names \"iPhone\", another platform's."
+    );
+  });
+
+  it("stop the release when the second answer is refused too", async () => {
+    claude.answers = [claudeMessage(NOTES, "refusal"), claudeMessage({ ...NOTES, de: "" })];
+    const { env } = environment(claude.fetch);
+    await expect(script.draftStoreNotes(env, release)).rejects.toThrow(
+      "What's new on Google Play: no answer within its rules after 2 tries (de: empty)."
+    );
+    expect(claude.bodies[1].messages[0].content).toContain("- the request was declined");
+  });
+
+  it("are asked again after a failure that gave no answer", async () => {
+    claude.answers = [claudeMessage(NOTES)];
+    claude.failNext("POST", /^\/v1\/messages$/, 529);
+    claude.failNext("POST", /^\/v1\/messages$/, null);
+    claude.failNext("POST", /^\/v1\/messages$/, 429);
+    const { env, elapsed } = environment(claude.fetch);
+    await expect(script.draftStoreNotes(env, release)).resolves.toEqual(NOTES);
+    expect(claude.requests).toHaveLength(4);
+    expect(elapsed()).toBe(42_000);
+  });
+
+  it("are refused to a key Anthropic does not know, without writing the key", async () => {
+    const { env } = environment(claude.fetch);
+    env.claude = { apiKey: "sk-ant-api03-other", model: "test-model" };
+    const draft = script.draftStoreNotes(env, release);
+    await expect(draft).rejects.toThrow("POST /v1/messages: HTTP 401, invalid x-api-key");
+    await expect(draft).rejects.not.toThrow("sk-ant");
+    expect(claude.bodies).toEqual([]);
+  });
+});
+
 describe("the store release's command line", () => {
   let dir: string;
   const fail: FakeFetch = () => {
     throw new Error("No request expected");
   };
+  const claudeEnv = { ANTHROPIC_API_KEY, STORE_NOTES_MODEL: "test-model" };
 
   beforeEach(() => {
     dir = fs.mkdtempSync(join(tmpdir(), "store-release-"));
@@ -450,7 +549,7 @@ describe("the store release's command line", () => {
   afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
   it("is refused for a wrong store, version or build number, before any request", async () => {
-    const env = { GOOGLE_PLAY_SERVICE_ACCOUNT_KEY: join(dir, "play.json") };
+    const env = { ...claudeEnv, GOOGLE_PLAY_SERVICE_ACCOUNT_KEY: join(dir, "play.json") };
     const run = (args: string[]) => script.main(args, env, fail);
     await expect(run(["huawei", packageJson.version, "1"])).rejects.toThrow("Usage:");
     await expect(run(["google-play", packageJson.version])).rejects.toThrow("Usage:");
@@ -466,9 +565,40 @@ describe("the store release's command line", () => {
     );
   });
 
+  it("is refused for a version without release notes, before any request", async () => {
+    fs.mkdirSync(join(dir, "notes"));
+    await expect(
+      script.main(
+        ["google-play", packageJson.version, "3000001"],
+        { ...claudeEnv, GOOGLE_PLAY_SERVICE_ACCOUNT_KEY: join(dir, "play.json") },
+        fail,
+        join(dir, "notes")
+      )
+    ).rejects.toThrow(`release-notes/${packageJson.version}: missing.`);
+  });
+
+  it("is refused without Claude's key and model, before any request", async () => {
+    const run = (env: Record<string, string>) =>
+      script.main(
+        ["google-play", packageJson.version, "3000001"],
+        { GOOGLE_PLAY_SERVICE_ACCOUNT_KEY: join(dir, "play.json"), ...env },
+        fail
+      );
+    await expect(run({ STORE_NOTES_MODEL: "test-model" })).rejects.toThrow(
+      "ANTHROPIC_API_KEY is not set."
+    );
+    await expect(
+      run({ ANTHROPIC_API_KEY: "sk-ant key", STORE_NOTES_MODEL: "test-model" })
+    ).rejects.toThrow("ANTHROPIC_API_KEY: not an API key.");
+    await expect(run({ ANTHROPIC_API_KEY })).rejects.toThrow("STORE_NOTES_MODEL is not set.");
+    await expect(run({ ANTHROPIC_API_KEY, STORE_NOTES_MODEL: "Test Model" })).rejects.toThrow(
+      'STORE_NOTES_MODEL: "Test Model" is not a model id.'
+    );
+  });
+
   it("is refused without each store's key, or with a key of another kind", async () => {
     const run = (store: string, env: Record<string, string>) =>
-      script.main([store, packageJson.version, "3000001"], env, fail);
+      script.main([store, packageJson.version, "3000001"], { ...claudeEnv, ...env }, fail);
     await expect(run("google-play", {})).rejects.toThrow(
       "GOOGLE_PLAY_SERVICE_ACCOUNT_KEY is not set."
     );
@@ -495,22 +625,52 @@ describe("the store release's command line", () => {
     ).rejects.toThrow("APP_STORE_CONNECT_API_KEY: not an App Store Connect key (P-256).");
   });
 
-  it("releases on Google Play with the key the job gives", async () => {
-    const play = new FakeGooglePlay(script.PACKAGE_NAME, SERVICE_ACCOUNT, rsa.publicKey as never);
-    play.bundles = [3000001];
-    const log = jest.spyOn(console, "log").mockImplementation(() => undefined);
-    try {
-      await expect(
-        script.main(
-          ["google-play", packageJson.version, "3000001"],
-          { GOOGLE_PLAY_SERVICE_ACCOUNT_KEY: join(dir, "play.json") },
-          play.fetch
-        )
-      ).resolves.toBe("submitted");
-    } finally {
-      log.mockRestore();
-    }
-    expect(play.production).toMatchObject([{ versionCodes: ["3000001"], status: "completed" }]);
+  describe("on Google Play", () => {
+    let play: FakeGooglePlay;
+    let claude: FakeClaude;
+    let log: jest.SpyInstance;
+    const fetch: FakeFetch = (url, init) =>
+      url.startsWith(script.CLAUDE_API) ? claude.fetch(url, init) : play.fetch(url, init);
+    const run = () =>
+      script.main(
+        ["google-play", packageJson.version, "3000001"],
+        { ...claudeEnv, GOOGLE_PLAY_SERVICE_ACCOUNT_KEY: join(dir, "play.json") },
+        fetch
+      );
+
+    beforeEach(() => {
+      play = new FakeGooglePlay(script.PACKAGE_NAME, SERVICE_ACCOUNT, rsa.publicKey as never);
+      play.bundles = [3000001];
+      claude = new FakeClaude(ANTHROPIC_API_KEY);
+      log = jest.spyOn(console, "log").mockImplementation(() => undefined);
+    });
+    afterEach(() => log.mockRestore());
+
+    it("releases the version with the notes Claude wrote from its release notes", async () => {
+      claude.answers = [claudeMessage(NOTES)];
+      await expect(run()).resolves.toBe("submitted");
+      expect(claude.bodies[0].model).toBe("test-model");
+      expect(claude.bodies[0].messages[0].content).toContain(
+        `The release notes of version ${packageJson.version}`
+      );
+      expect(play.production).toMatchObject([
+        {
+          versionCodes: ["3000001"],
+          status: "completed",
+          releaseNotes: [{ language: "en-US", text: NOTES.en }]
+        }
+      ]);
+      expect(log).toHaveBeenCalledWith(`--- en\n${NOTES.en}`);
+    });
+
+    it("sends nothing to the store without notes within its rules", async () => {
+      const faulty = claudeMessage({ ...NOTES, en: "New\n• On the App Store too." });
+      claude.answers = [faulty, faulty];
+      await expect(run()).rejects.toThrow(
+        "What's new on Google Play: no answer within its rules after 2 tries (en: names \"App Store\", another platform's)."
+      );
+      expect(play.requests).toEqual([]);
+    });
   });
 
   it("releases the production app, on the App Store app EAS Submit uploads to", () => {

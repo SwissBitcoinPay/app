@@ -8,10 +8,11 @@
 #    build submitted (eas.json `submit.production`): to Google Play's internal track, to App Store
 #    Connect (TestFlight). The store's app never comes without the web app that serves its
 #    passkeys' files;
-# 3. release: the version prepared on its store with its "What's new" in every language
-#    (release-notes/<version>/google-play/, app-store/), released to every user once the store
-#    approves it, and sent for review (scripts/store-release.js): Google Play's production track,
-#    the App Store version. Approved by the GitHub release's reviewer, nothing is left to do in the
+# 3. release: the version prepared on its store with its "What's new" in every language, which
+#    Claude writes from the version's release notes (release-notes/<version>/) within the store's
+#    rules, checked, then shown in the job's log; released to every user once the store approves
+#    it, and sent for review (scripts/store-release.js): Google Play's production track, the App
+#    Store version. Approved by the GitHub release's reviewer, nothing is left to do in the
 #    consoles but answer a store's reviewer.
 # One after the other: each step goes on only once the one before succeeded.
 #
@@ -113,10 +114,13 @@ jobs:
         - name: Check the passkey association files the web app serves
           run: node scripts/passkey-association.js --check
 
-  # The release jobs: the store APIs' keys are EAS environment variables (production, secret),
-  # which the production build jobs could read too: they already hold the app's signing keys. Run
-  # a job again after any failure (Expo dashboard, "Re-run from failed jobs"): the script does only
-  # what is missing. Node's built-in modules only, no `npm ci`: no package runs next to the keys.
+  # The release jobs: the store APIs' and Claude's keys are EAS environment variables
+  # (production, secret), which the production build jobs could read too: they already hold the
+  # app's signing keys. Run a job again after any failure (Expo dashboard, "Re-run from failed
+  # jobs"): the script does only what is missing. Node's built-in modules only, no `npm ci`: no
+  # package runs next to the keys.
+  #   ANTHROPIC_API_KEY                 a Claude API key, which writes the "What's new"
+  #   STORE_NOTES_MODEL                 the Claude model id that writes it (not secret)
   #   GOOGLE_PLAY_SERVICE_ACCOUNT_KEY   a file: the JSON key of a service account that the Play
   #                                     Console allows to release the app
   #   APP_STORE_CONNECT_API_KEY         a file: an App Store Connect API key (.p8), role App Manager

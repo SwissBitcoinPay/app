@@ -1,7 +1,12 @@
 // The production release of a version on a store, once EAS Build built it and EAS Submit uploaded
 // it (.eas/workflows/release-production.yml): the version prepared with its "What's new" in every
-// language (scripts/store-notes.js), released to every user once the store approves it, and sent
-// for review.
+// language, released to every user once the store approves it, and sent for review.
+//
+// The "What's new" first, before any request to the store: Claude (Messages API) writes it from the
+// version's release notes (release-notes/<version>/), within the store's rules, and each text is
+// checked (scripts/store-notes.js). An answer refused by the checks is asked again once, with its
+// faults; a second refusal stops the release before the store. The texts are written to the job's
+// output.
 //
 //   node scripts/store-release.js google-play <version> <versionCode>
 //   node scripts/store-release.js app-store <version> <buildNumber>
@@ -19,9 +24,12 @@
 // Run again after any failure: each step reads the store first and does only what is missing, and
 // a version already sent for review is left as it is. A request that changes nothing on the store
 // (GET, PUT, PATCH, DELETE) is tried again after a network failure, HTTP 429 or 5xx; one that
-// creates something (POST) never is: running the script again finds what it created.
+// creates something (POST) never is: running the script again finds what it created. Each run asks
+// Claude for the notes again: a version still being prepared gets the new run's texts.
 //
 // The keys, from the job's environment (EAS environment variables, production, secret):
+// - ANTHROPIC_API_KEY: a Claude API key; STORE_NOTES_MODEL (not secret): the model that writes the
+//   notes, a Claude model id;
 // - GOOGLE_PLAY_SERVICE_ACCOUNT_KEY: the path of the JSON key of a Google Cloud service account
 //   that the Play Console allows to release the app;
 // - APP_STORE_CONNECT_API_KEY: the path of an App Store Connect API key (.p8), whose role can
@@ -33,7 +41,13 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const { noteLanguageOf, readStoreNotes } = require("./store-notes");
+const { readReleaseNotes } = require("./release-notes");
+const {
+  STORES,
+  noteLanguageOf,
+  readStoreNotesAnswer,
+  storeNotesRequest
+} = require("./store-notes");
 
 const PROJECT_ROOT = path.join(__dirname, "..");
 
@@ -56,6 +70,18 @@ const APPLE_TOKEN_LIFETIME_S = 15 * 60;
 
 /** A request without an answer within this time fails (or is tried again, see `call`). */
 const REQUEST_TIMEOUT_MS = 30_000;
+
+const CLAUDE_API = "https://api.anthropic.com/v1/messages";
+const CLAUDE_API_VERSION = "2026-10-21";
+/** The beta of the request's `fallbacks: "default"` (scripts/store-notes.js). */
+const CLAUDE_BETA = "server-side-fallback-2026-07-01";
+/** Claude writes the texts of 7 languages in a minute or two: the wait for its answer. */
+const CLAUDE_TIMEOUT_MS = 10 * 60_000;
+/** The answers asked of Claude, the second one with the faults of the first. */
+const STORE_NOTES_ATTEMPTS = 2;
+
+/** A Claude model id, as STORE_NOTES_MODEL gives it. */
+const MODEL_ID = /^[a-z0-9][a-z0-9.-]{0,99}$/;
 
 /** The waits before each new try of a request that changes nothing on the store. */
 const RETRY_DELAYS_MS = [2_000, 10_000, 30_000];
@@ -139,14 +165,18 @@ function failureText(text) {
 /**
  * The JSON answer of a request (`{}` for an empty one), or null for HTTP 404 when `notFound` is
  * "null". `token` is called for each try, so that a token is never older than its lifetime.
- * `retry` tries again a request that creates nothing although its method is POST (a token).
+ * `retry` tries again a request that creates nothing although its method is POST (a token, a
+ * Claude answer). `headers`: the request's own; `timeoutMs`: its wait when not REQUEST_TIMEOUT_MS.
  */
-async function call(env, { method, url, token, body, form, notFound, retry }) {
+async function call(
+  env,
+  { method, url, token, body, form, notFound, retry, headers: extraHeaders, timeoutMs }
+) {
   const retried = retry === true || RETRIED_METHODS.has(method);
   const where = `${method} ${new URL(url).pathname}`;
   for (let attempt = 0; ; attempt++) {
     const last = !retried || attempt >= RETRY_DELAYS_MS.length;
-    const headers = { Accept: "application/json" };
+    const headers = { Accept: "application/json", ...extraHeaders };
     if (token) headers.Authorization = `Bearer ${await token()}`;
     let payload;
     if (form) {
@@ -162,7 +192,7 @@ async function call(env, { method, url, token, body, form, notFound, retry }) {
         method,
         headers,
         body: payload,
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+        signal: AbortSignal.timeout(timeoutMs ?? REQUEST_TIMEOUT_MS)
       });
     } catch (error) {
       if (!last) {
@@ -285,6 +315,51 @@ function appleToken(env, key) {
       aud: "appstoreconnect-v1"
     },
     key.privateKey
+  );
+}
+
+// --- The "What's new" -------------------------------------------------------------------------
+
+/**
+ * `store`'s notes of `version` (by note language), written by Claude from the version's release
+ * notes `releaseNotes` (by language) and checked: an answer that fails the checks is asked again
+ * once, with its faults. Writes them to the log. Throws when no answer passes.
+ */
+async function draftStoreNotes(env, { store, version, releaseNotes }) {
+  let faults = [];
+  for (let attempt = 1; attempt <= STORE_NOTES_ATTEMPTS; attempt++) {
+    const message = await call(env, {
+      method: "POST",
+      url: CLAUDE_API,
+      retry: true,
+      timeoutMs: CLAUDE_TIMEOUT_MS,
+      headers: {
+        "x-api-key": env.claude.apiKey,
+        "anthropic-version": CLAUDE_API_VERSION,
+        "anthropic-beta": CLAUDE_BETA
+      },
+      body: storeNotesRequest({
+        store,
+        version,
+        notes: releaseNotes,
+        model: env.claude.model,
+        faults
+      })
+    });
+    const answer = readStoreNotesAnswer(store, message);
+    if (answer.notes) {
+      env.log(`What's new on ${STORES[store].name}, version ${version}:`);
+      for (const [language, text] of Object.entries(answer.notes)) {
+        env.log(`--- ${language}\n${text}`);
+      }
+      return answer.notes;
+    }
+    faults = answer.faults;
+    env.log(`What's new, answer ${attempt} refused: ${faults.join("; ")}.`);
+  }
+  throw new Error(
+    `What's new on ${STORES[store].name}: no answer within its rules after ` +
+      `${STORE_NOTES_ATTEMPTS} tries (${faults.join("; ")}).`
   );
 }
 
@@ -646,42 +721,69 @@ function readKeyFile(variable, environment) {
   }
 }
 
-/** Runs the command line `args` (store, version, build number). */
-async function main(args, environment = process.env, fetchImpl = globalThis.fetch) {
+/** The Claude API key and model the job gives (ANTHROPIC_API_KEY, STORE_NOTES_MODEL). */
+function readClaudeConfig(environment) {
+  const apiKey = environment.ANTHROPIC_API_KEY;
+  if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set.");
+  if (!/^[\x21-\x7e]+$/.test(apiKey)) throw new Error("ANTHROPIC_API_KEY: not an API key.");
+  const model = environment.STORE_NOTES_MODEL;
+  if (!model) throw new Error("STORE_NOTES_MODEL is not set.");
+  if (!MODEL_ID.test(model)) throw new Error(`STORE_NOTES_MODEL: "${model}" is not a model id.`);
+  return { apiKey, model };
+}
+
+/**
+ * Runs the command line `args` (store, version, build number). Everything the job gives is
+ * checked before any request; then the notes, before any request to the store.
+ */
+async function main(
+  args,
+  environment = process.env,
+  fetchImpl = globalThis.fetch,
+  notesDir = undefined
+) {
   const [store, version, buildNumber] = args;
   if (args.length !== 3 || (store !== "google-play" && store !== "app-store")) {
     throw new Error("Usage: store-release.js google-play|app-store <version> <build number>");
   }
   const packageJson = JSON.parse(fs.readFileSync(path.join(PROJECT_ROOT, "package.json"), "utf8"));
   checkRelease(version, buildNumber, packageJson.version);
-  // The notes first: a version without valid notes reaches no store.
-  const notes = readStoreNotes(version, store);
+  const releaseNotes = readReleaseNotes(notesDir)[version];
+  if (!releaseNotes) throw new Error(`release-notes/${version}: missing.`);
   const env = {
     fetch: fetchImpl,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     now: () => Date.now(),
-    log: (line) => console.log(line)
+    log: (line) => console.log(line),
+    claude: readClaudeConfig(environment)
   };
   if (store === "google-play") {
     env.googleKey = readGoogleKey(readKeyFile("GOOGLE_PLAY_SERVICE_ACCOUNT_KEY", environment));
+  } else {
+    env.appleKey = readAppleKey(
+      readKeyFile("APP_STORE_CONNECT_API_KEY", environment),
+      environment.APP_STORE_CONNECT_API_KEY_ID,
+      environment.APP_STORE_CONNECT_API_ISSUER_ID
+    );
+  }
+  // A version without valid notes reaches no store.
+  const notes = await draftStoreNotes(env, { store, version, releaseNotes });
+  if (store === "google-play") {
     return releaseOnGooglePlay(env, { version, versionCode: buildNumber, notes });
   }
-  env.appleKey = readAppleKey(
-    readKeyFile("APP_STORE_CONNECT_API_KEY", environment),
-    environment.APP_STORE_CONNECT_API_KEY_ID,
-    environment.APP_STORE_CONNECT_API_ISSUER_ID
-  );
   return releaseOnAppStore(env, { version, buildNumber, notes, appId: appStoreAppId() });
 }
 
 module.exports = {
   APPLE_API,
   BUILD_PROCESSING_TIMEOUT_MS,
+  CLAUDE_API,
   GOOGLE_API,
   GOOGLE_TOKEN_URL,
   PACKAGE_NAME,
   appStoreAppId,
   checkRelease,
+  draftStoreNotes,
   main,
   readAppleKey,
   readGoogleKey,
