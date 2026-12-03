@@ -92,11 +92,14 @@ async function resolveDeployTarget(env, fetchImpl = fetch) {
   return { sha, pullRequest: number };
 }
 
-/** The run's summary: what staging serves, and for a pull request, how to put main back. */
+/**
+ * The run's summary, written before the export: what the run deploys to staging, and for a pull
+ * request, how to put main back. A failed export or deploy leaves staging as it was (the run fails).
+ */
 function deploySummary({ sha, pullRequest }) {
-  if (pullRequest === null) return `Staging: main, commit ${sha}.`;
+  if (pullRequest === null) return `Deploying to staging: main, commit ${sha}.`;
   return (
-    `Staging web app: pull request #${pullRequest}, commit ${sha}. ` +
+    `Deploying to the staging web app: pull request #${pullRequest}, commit ${sha}. ` +
     "The Android and iOS apps keep following main. " +
     "To put main back on staging, run this workflow from main with the field left empty."
   );

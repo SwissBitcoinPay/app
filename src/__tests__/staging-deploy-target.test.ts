@@ -198,13 +198,13 @@ describe("the staging deploy's target", () => {
 });
 
 describe("the staging deploy's summary", () => {
-  it("says what staging serves, and for a pull request how to put main back", () => {
+  it("says what the run deploys, and for a pull request how to put main back", () => {
     expect(deploySummary({ sha: MAIN_SHA, pullRequest: null })).toBe(
-      `Staging: main, commit ${MAIN_SHA}.`
+      `Deploying to staging: main, commit ${MAIN_SHA}.`
     );
     expect(deploySummary({ sha: HEAD_SHA, pullRequest: 42 })).toBe(
-      `Staging web app: pull request #42, commit ${HEAD_SHA}. The Android and iOS apps keep ` +
-        "following main. To put main back on staging, run this workflow from main with the field left empty."
+      `Deploying to the staging web app: pull request #42, commit ${HEAD_SHA}. The Android and ` +
+        "iOS apps keep following main. To put main back on staging, run this workflow from main with the field left empty."
     );
   });
 
@@ -238,7 +238,7 @@ describe("the staging deploy's target step", () => {
     const result = run(env(""));
     expect(result.status).toBe(0);
     expect(result.output).toBe(`sha=${MAIN_SHA}\n`);
-    expect(result.summary).toBe(`Staging: main, commit ${MAIN_SHA}.\n`);
+    expect(result.summary).toBe(`Deploying to staging: main, commit ${MAIN_SHA}.\n`);
     expect(result.stdout + result.stderr).not.toContain("ghs_test");
   });
 
