@@ -17,8 +17,9 @@ const { join } = jest.requireActual<{ join(...segments: string[]): string }>("pa
  * commit it builds; a version's changelog is changelogs/<versionCode>.txt, of the version's
  * CurrentVersionCode: the highest versionCode of its builds, one per ABI (app.config.ts,
  * FDROID_ABIS; fdroidserver's checkupdates and update). F-Droid cuts it at 500
- * characters (fdroidserver's `char_limits.whatsNew`), Google Play refuses more: a longer text would
- * reach the store cut. Plain text: neither renders Markdown.
+ * characters (fdroidserver's `char_limits.whatsNew`): a longer text would reach the store cut.
+ * Plain text: F-Droid does not render Markdown. Google Play gets none of this listing (the
+ * release's Android submission leaves it out, deploy-workflows.test.ts).
  */
 const METADATA = join(__dirname, "..", "..", "fastlane", "metadata", "android");
 const MAX_CHANGELOG_CHARS = 500;

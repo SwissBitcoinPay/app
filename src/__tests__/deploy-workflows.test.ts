@@ -408,6 +408,20 @@ describe("the EAS workflows", () => {
     expect(easStaging).not.toContain("refresh_ad_hoc_provisioning_profile");
   });
 
+  // fastlane supply, which submits the Android build, uploads every store listing it finds in
+  // fastlane/metadata/android/ or metadata/ (its default `metadata_path`). The repository's is
+  // F-Droid's (fastlane-changelogs.test.ts), which Google Play must not get: the submission takes
+  // both folders away first, after the passkey check, and uploads the build alone.
+  it("submit the Android build without F-Droid's store listing", () => {
+    expect(fs.existsSync("fastlane/metadata/android")).toBe(true);
+    expect(easReleaseJob.submit_android).toMatch(
+      /run: node scripts\/passkey-association\.js --check\n {8}- name: Leave Google Play's store listing as it is\n {10}run: rm -rf fastlane\/metadata\/android metadata\n/
+    );
+    // Only the Android submission runs supply; iOS has no fastlane listing to upload.
+    expect(easReleaseJob.submit_ios).not.toContain("fastlane");
+    expect(fs.existsSync("fastlane/metadata/ios")).toBe(false);
+  });
+
   // The stores' app is built, signed and submitted through EAS only; the F-Droid APKs only by the
   // release's F-Droid jobs, with the F-Droid key (the F-Droid release, below). No other file
   // builds, signs nor submits.
