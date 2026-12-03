@@ -2706,7 +2706,7 @@ const fi: Translations = {
       rowDetail: "Valmis kopioitava kehote tekoälyagentillesi",
       badge: "Uusi",
       title: "Sovellus tai palvelu",
-      lead: "Anna tämä kehote tekoälyagentillesi (Claude Code, Cursor, Codex…): se lisää bitcoin-maksut sovellukseesi tai palveluusi, palvelimellesi.",
+      lead: "Anna tämä kehote tekoälyagentillesi (Claude Code, Cursor, Codex…): se lisää bitcoin-maksut sovellukseesi tai palveluusi.",
       promptStep: {
         title: "Kopioi kehote",
         copy: "Kopioi kehote",
@@ -2717,12 +2717,12 @@ const fi: Translations = {
       },
       keyStep: {
         title: "Luo salainen avain",
-        lead: "Agenttisi kertoo, mihin se laitetaan: palvelimesi ympäristömuuttujaan {{envVar}}. Se näytetään vain kerran.",
+        lead: "Tekoälyagenttisi kertoo, mihin se laitetaan. Se näytetään vain kerran.",
         namePlaceholder: "Oma sovellus"
       },
       keySheet: {
         paste:
-          "Laita se palvelimesi ympäristömuuttujaan {{envVar}} (gitin ohittama .env-tiedosto, palveluntarjoajasi salaisuudet). Älä liitä sitä keskusteluun tekoälyagenttisi kanssa."
+          "Laita se sinne, minne tekoälyagenttisi neuvoo, mutta älä koskaan liitä sitä keskusteluun sen kanssa."
       },
       prompt: [
         "Lisää tähän projektiin bitcoin-maksut (Lightning ja on-chain) sattle.me:n avulla.",

@@ -31,7 +31,6 @@ import { TextField } from "@/components/ui/TextField";
 import { useHover } from "@/components/ui/useHover";
 import {
   CUSTOM_PLATFORM,
-  INTEGRATION_KEY_ENV,
   SDK_LANGUAGES,
   SHOP_PLATFORMS,
   type IntegrationOptionId,
@@ -801,6 +800,7 @@ function OptionContent({
         ) : screen.kind === "agent" ? (
           <AgentSteps
             keyStep={key({ kind: "agent" })}
+            keyShown={shown !== null}
             onKeyStep={() => scroll.current?.scrollToEnd({ animated: !reduceMotion })}
           />
         ) : way ? (
@@ -1091,9 +1091,19 @@ function AssistantSteps({
  * folded or not, within the press (the web copies only within a user's gesture), then opens the
  * key's step under it, scrolled to (`onKeyStep`), which stays open; pressed again, it copies again.
  * A copy refused, or not made (the web's `false`), says so and opens the key's step all the same:
- * the prompt can still be selected. Each opening of the page starts without the key's step.
+ * the prompt can still be selected. Once the key shows, the prompt's text gives it the room, its
+ * button left to copy it again. Each opening of the page starts without the key's step.
  */
-function AgentSteps({ keyStep, onKeyStep }: { keyStep: ReactNode; onKeyStep: () => void }) {
+function AgentSteps({
+  keyStep,
+  keyShown,
+  onKeyStep
+}: {
+  keyStep: ReactNode;
+  /** The key was created and shows (KeyCard). */
+  keyShown: boolean;
+  onKeyStep: () => void;
+}) {
   const styles = useStyles();
   const { t } = useTranslation();
   const { notify } = useNotifications();
@@ -1134,24 +1144,28 @@ function AgentSteps({ keyStep, onKeyStep }: { keyStep: ReactNode; onKeyStep: () 
           title={t("integrations.agent.promptStep.title")}
           last={!copied}
         >
-          <Text
-            selectable
-            numberOfLines={unfolded ? undefined : AGENT_PROMPT_LINES}
-            style={styles.code}
-            testID="agent-prompt"
-          >
-            {prompt}
-          </Text>
-          <QuietAction
-            label={t(
-              unfolded
-                ? "integrations.agent.promptStep.showLess"
-                : "integrations.agent.promptStep.showAll"
-            )}
-            onPress={() => setUnfolded((shown) => !shown)}
-            style={styles.unfold}
-            testID="agent-prompt-toggle"
-          />
+          {keyShown ? null : (
+            <>
+              <Text
+                selectable
+                numberOfLines={unfolded ? undefined : AGENT_PROMPT_LINES}
+                style={styles.code}
+                testID="agent-prompt"
+              >
+                {prompt}
+              </Text>
+              <QuietAction
+                label={t(
+                  unfolded
+                    ? "integrations.agent.promptStep.showLess"
+                    : "integrations.agent.promptStep.showAll"
+                )}
+                onPress={() => setUnfolded((shown) => !shown)}
+                style={styles.unfold}
+                testID="agent-prompt-toggle"
+              />
+            </>
+          )}
           <View style={styles.actions}>
             <Button
               variant={copied ? "secondary" : "primary"}
@@ -1647,7 +1661,7 @@ function KeyCard({
           : context.kind === "sdk"
             ? t("integrations.keyStep.leadSdk")
             : context.kind === "agent"
-              ? t("integrations.agent.keyStep.lead", { envVar: INTEGRATION_KEY_ENV })
+              ? t("integrations.agent.keyStep.lead")
               : t(KEY_LEAD[context.via])}
       </Text>
       <TextField
@@ -1770,8 +1784,9 @@ function KeyCard({
 /**
  * The secret key, whole, and how to keep it: shown this once, which it says; and when no majority
  * of the relays took its channel yet, that its server does not find it until the next unlock
- * publishes it. An assistant's says where it is pasted (`via`); the agent's (`agent`), the
- * environment variable it goes in, never the conversation with the agent.
+ * publishes it. An assistant's says where it is pasted (`via`); the agent's (`agent`), where the
+ * agent says, never into the conversation with it (the prompt has it read from the server's
+ * environment).
  */
 function SecretKey({
   shown,
@@ -1846,7 +1861,7 @@ function SecretKey({
       ) : null}
       {agent ? (
         <Text style={styles.stepBody} testID="agent-paste">
-          {t("integrations.agent.keySheet.paste", { envVar: INTEGRATION_KEY_ENV })}
+          {t("integrations.agent.keySheet.paste")}
         </Text>
       ) : null}
     </>

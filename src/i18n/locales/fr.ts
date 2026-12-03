@@ -2872,7 +2872,7 @@ const fr = {
       rowDetail: "Un prompt prêt à copier pour votre agent IA",
       badge: "Nouveau",
       title: "App ou service",
-      lead: "Donnez ce prompt à votre agent IA (Claude Code, Cursor, Codex…) : il ajoute les paiements bitcoin à votre app ou service, sur votre serveur.",
+      lead: "Donnez ce prompt à votre agent IA (Claude Code, Cursor, Codex…) : il ajoute les paiements bitcoin à votre app ou service.",
       promptStep: {
         title: "Copier le prompt",
         copy: "Copier le prompt",
@@ -2883,12 +2883,12 @@ const fr = {
       },
       keyStep: {
         title: "Créer la clé secrète",
-        lead: "Votre agent vous dira où la mettre : dans la variable d'environnement {{envVar}} de votre serveur. Elle ne s'affichera qu'une fois.",
+        lead: "Votre agent IA vous dira où la mettre. Elle ne s'affichera qu'une fois.",
         namePlaceholder: "Mon app"
       },
       keySheet: {
         paste:
-          "Mettez-la dans la variable d'environnement {{envVar}} de votre serveur (fichier .env ignoré par git, secrets de votre hébergeur). Ne la collez pas dans la conversation avec votre agent IA."
+          "Mettez-la là où votre agent IA vous l'indique, mais ne la collez jamais dans la conversation avec lui."
       },
       // Copied as it shows, one line after the other: {{sdks}} is a line for each published SDK,
       // {{envVar}} the key's environment variable, {{spec}} the protocol's address. Its technical

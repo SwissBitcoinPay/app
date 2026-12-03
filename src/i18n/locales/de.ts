@@ -2800,7 +2800,7 @@ const de: Translations = {
       rowDetail: "Ein kopierfertiger Prompt für Ihren KI-Agenten",
       badge: "Neu",
       title: "App oder Dienst",
-      lead: "Geben Sie diesen Prompt Ihrem KI-Agenten (Claude Code, Cursor, Codex…): Er fügt Ihrer App oder Ihrem Dienst Bitcoin-Zahlungen hinzu, auf Ihrem Server.",
+      lead: "Geben Sie diesen Prompt Ihrem KI-Agenten (Claude Code, Cursor, Codex…): Er fügt Ihrer App oder Ihrem Dienst Bitcoin-Zahlungen hinzu.",
       promptStep: {
         title: "Prompt kopieren",
         copy: "Prompt kopieren",
@@ -2811,12 +2811,12 @@ const de: Translations = {
       },
       keyStep: {
         title: "Geheimen Schlüssel erstellen",
-        lead: "Ihr Agent sagt Ihnen, wohin er gehört: in die Umgebungsvariable {{envVar}} Ihres Servers. Er wird nur einmal angezeigt.",
+        lead: "Ihr KI-Agent sagt Ihnen, wo er hingehört. Er wird nur einmal angezeigt.",
         namePlaceholder: "Meine App"
       },
       keySheet: {
         paste:
-          "Legen Sie ihn in der Umgebungsvariable {{envVar}} Ihres Servers ab (eine von git ignorierte .env-Datei, die Secrets Ihres Hosters). Fügen Sie ihn nicht in die Unterhaltung mit Ihrem KI-Agenten ein."
+          "Legen Sie ihn dort ab, wo Ihr KI-Agent es Ihnen sagt, aber fügen Sie ihn nie in die Unterhaltung mit ihm ein."
       },
       prompt: [
         "Füge diesem Projekt mit sattle.me Bitcoin-Zahlungen (Lightning und On-Chain) hinzu.",

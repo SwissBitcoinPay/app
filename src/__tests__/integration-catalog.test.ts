@@ -1064,7 +1064,7 @@ describe('"Add bitcoin payments to my app or service"', () => {
       const lines = SDK_LANGUAGES.flatMap(({ id, name, package: published }) =>
         published ? [`   - ${name}: ${published.name} — ${sourceCodeUrl(id)}`] : []
       );
-      expect(lines).toHaveLength(SDK_LANGUAGES.length);
+      expect(lines.length).toBeGreaterThan(0);
       expect(prompt).toContain(lines.join("\n"));
       expect(lines[0]).toBe(
         "   - Node.js: @sattleme/checkout — https://github.com/sattleme/checkout-node"

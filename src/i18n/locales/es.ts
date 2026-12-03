@@ -2740,7 +2740,7 @@ const es: Translations = {
       rowDetail: "Un prompt listo para copiar para tu agente de IA",
       badge: "Nuevo",
       title: "App o servicio",
-      lead: "Dale este prompt a tu agente de IA (Claude Code, Cursor, Codex…): añade los pagos en bitcoin a tu app o servicio, en tu servidor.",
+      lead: "Dale este prompt a tu agente de IA (Claude Code, Cursor, Codex…): añade los pagos en bitcoin a tu app o servicio.",
       promptStep: {
         title: "Copiar el prompt",
         copy: "Copiar el prompt",
@@ -2751,12 +2751,12 @@ const es: Translations = {
       },
       keyStep: {
         title: "Crear la clave secreta",
-        lead: "Tu agente te dirá dónde ponerla: en la variable de entorno {{envVar}} de tu servidor. Solo se mostrará una vez.",
+        lead: "Tu agente de IA te dirá dónde ponerla. Solo se mostrará una vez.",
         namePlaceholder: "Mi app"
       },
       keySheet: {
         paste:
-          "Ponla en la variable de entorno {{envVar}} de tu servidor (archivo .env ignorado por git, secretos de tu proveedor de alojamiento). No la pegues en la conversación con tu agente de IA."
+          "Ponla donde te indique tu agente de IA, pero nunca la pegues en la conversación con él."
       },
       prompt: [
         "Añade los pagos en bitcoin (Lightning y on-chain) a este proyecto con sattle.me.",

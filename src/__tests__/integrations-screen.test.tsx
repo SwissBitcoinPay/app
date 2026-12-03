@@ -2693,7 +2693,7 @@ describe('"Add bitcoin payments to my app or service"', () => {
     expect(within(sheet).getByText("App or service")).toBeTruthy();
     expect(
       screen.getByText(
-        "Give this prompt to your AI agent (Claude Code, Cursor, Codex…): it adds bitcoin payments to your app or service, on your server."
+        "Give this prompt to your AI agent (Claude Code, Cursor, Codex…): it adds bitcoin payments to your app or service."
       )
     ).toBeTruthy();
     // The whole prompt, selectable, folded to its first lines.
@@ -2797,7 +2797,7 @@ describe('"Add bitcoin payments to my app or service"', () => {
     const step = screen.getByTestId("integration-key-step");
     expect(
       within(step).getByText(
-        "Your agent will tell you where to put it: in your server's SATTLEME_INTEGRATION_KEY environment variable. It will be shown only once."
+        "Your AI agent will tell you where to put it. It will be shown only once."
       )
     ).toBeTruthy();
     expect(within(step).getByText("Name of the site or tool")).toBeTruthy();
@@ -2829,10 +2829,15 @@ describe('"Add bitcoin payments to my app or service"', () => {
     expect(screen.queryByTestId("integration-unpublished")).toBeNull();
     // Where it goes, after what every key says: never into the conversation with the agent.
     expect(screen.getByTestId("agent-paste")).toHaveTextContent(
-      "Put it in your server's SATTLEME_INTEGRATION_KEY environment variable (a .env file ignored by git, your host's secrets). Do not paste it into the conversation with your AI agent."
+      "Put it where your AI agent tells you, but never paste it into the conversation with it."
     );
     const drawn = JSON.stringify(screen.toJSON());
     expect(drawn.indexOf('"agent-paste"')).toBeGreaterThan(drawn.indexOf("Keep it secret"));
+    // The prompt gives the key the room; its button stays, to copy it again.
+    expect(screen.queryByTestId("agent-prompt")).toBeNull();
+    expect(screen.queryByTestId("agent-prompt-toggle")).toBeNull();
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    expect(jest.mocked(Clipboard.setStringAsync)).toHaveBeenLastCalledWith(PROMPT());
     // Copied as a secret, as every key.
     await fireEvent.press(screen.getByTestId("integration-copy"));
     expect(jest.mocked(Clipboard.setStringAsync)).toHaveBeenLastCalledWith(secretKey, SECRET_COPY);

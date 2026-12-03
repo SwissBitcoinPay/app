@@ -2698,7 +2698,7 @@ const en: Translations = {
       rowDetail: "A ready-to-copy prompt for your AI agent",
       badge: "New",
       title: "App or service",
-      lead: "Give this prompt to your AI agent (Claude Code, Cursor, Codex…): it adds bitcoin payments to your app or service, on your server.",
+      lead: "Give this prompt to your AI agent (Claude Code, Cursor, Codex…): it adds bitcoin payments to your app or service.",
       promptStep: {
         title: "Copy the prompt",
         copy: "Copy the prompt",
@@ -2709,12 +2709,12 @@ const en: Translations = {
       },
       keyStep: {
         title: "Create the secret key",
-        lead: "Your agent will tell you where to put it: in your server's {{envVar}} environment variable. It will be shown only once.",
+        lead: "Your AI agent will tell you where to put it. It will be shown only once.",
         namePlaceholder: "My app"
       },
       keySheet: {
         paste:
-          "Put it in your server's {{envVar}} environment variable (a .env file ignored by git, your host's secrets). Do not paste it into the conversation with your AI agent."
+          "Put it where your AI agent tells you, but never paste it into the conversation with it."
       },
       prompt: [
         "Add bitcoin payments (Lightning and on-chain) to this project with sattle.me.",
