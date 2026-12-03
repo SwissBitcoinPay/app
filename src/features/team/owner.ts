@@ -17,7 +17,7 @@ import {
   MEMBER_NAME_MAX_LENGTH,
   getInviteOrigin
 } from "@/config/team";
-import type { IntegrationOptionId } from "@/config/integration-catalog";
+import type { IntegrationPlatformId } from "@/config/integration-catalog";
 import {
   getAccountSettings,
   getAccountTeamKeys,
@@ -656,7 +656,8 @@ export type ShownIntegration = {
 
 /**
  * Creates an integration (docs/integrations.md) for `platform`, the shop or the language picked in
- * "New integration", whose logo its record keeps: counted on the
+ * "New integration" (CUSTOM_PLATFORM for "Add bitcoin payments to my app or service"), whose logo
+ * its record keeps: counted on the
  * roster a majority of the relays gave (MAX_INTEGRATIONS), its record on a majority of them (else
  * TeamError "unreachable": nothing is created), then its channel, of role `integration`. Gives
  * its secret key, the only time it is ever made (never shown again, not
@@ -670,7 +671,7 @@ export type ShownIntegration = {
  */
 export async function createIntegration(
   name: string,
-  platform: IntegrationOptionId
+  platform: IntegrationPlatformId
 ): Promise<ShownIntegration> {
   openTeam();
   const normalized = normalizeMemberName(name);

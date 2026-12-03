@@ -2778,9 +2778,11 @@ const de: Translations = {
     },
     createSheet: {
       title: "Neue Integration",
-      lead: "Schreiben Sie Ihre Rechnungen mit einer KI, kassieren Sie in Ihrem Onlineshop oder auf Ihrer eigenen Website.",
-      invoices: "Rechnungen",
+      lead: "Was möchten Sie tun?",
       shops: "Onlineshops",
+      shopsDoor: "In meinem Onlineshop kassieren",
+      shopsDoorDetail: "Ein Plugin, Schritt für Schritt erklärt",
+      moreLogos: "+{{count}}",
       developers: "Für Entwicklungsteams",
       developersDetail_one: "SDK: {{names}} und {{count}} weitere",
       developersDetail_other: "SDK: {{names}} und {{count}} weitere",
@@ -2792,6 +2794,51 @@ const de: Translations = {
       oneShop:
         "Die Server eines Shops teilen seinen Schlüssel, zwei Shops nie: Ihre Bestellungen würden sich vermischen, und eine könnte durch die Zahlung der anderen als bezahlt gelten. Erstellen Sie für einen anderen Shop eine weitere Integration.",
       namePlaceholder: "Onlineshop"
+    },
+    agent: {
+      row: "Bitcoin-Zahlungen zu meiner App oder meinem Dienst hinzufügen",
+      rowDetail: "Ein kopierfertiger Prompt für Ihren KI-Agenten",
+      badge: "Neu",
+      title: "App oder Dienst",
+      lead: "Geben Sie diesen Prompt Ihrem KI-Agenten (Claude Code, Cursor, Codex…): Er fügt Ihrer App oder Ihrem Dienst Bitcoin-Zahlungen hinzu.",
+      promptStep: {
+        title: "Prompt kopieren",
+        copy: "Prompt kopieren",
+        copied: "Prompt kopiert",
+        copyFailed: "Der Prompt konnte nicht kopiert werden",
+        showAll: "Ganzen Prompt anzeigen",
+        showLess: "Weniger anzeigen"
+      },
+      keyStep: {
+        title: "Geheimen Schlüssel erstellen",
+        lead: "Ihr KI-Agent sagt Ihnen, wo er hingehört. Er wird nur einmal angezeigt.",
+        namePlaceholder: "Meine App"
+      },
+      keySheet: {
+        paste:
+          "Legen Sie ihn dort ab, wo Ihr KI-Agent es Ihnen sagt, aber fügen Sie ihn nie in die Unterhaltung mit ihm ein."
+      },
+      prompt: [
+        "Füge diesem Projekt mit sattle.me Bitcoin-Zahlungen (Lightning und On-Chain) hinzu.",
+        "",
+        "So funktioniert es",
+        "- sattle.me hat weder eine API noch einen Server für Integrationen: Alles läuft auf dem Server dieses Projekts, mit dem offiziellen SDK „sattle.me checkout“. Die Zahlungen gehen direkt in mein sattle.me-Wallet.",
+        "- Das SDK braucht nur den geheimen Schlüssel meiner Integration (sattleme_ck_…), den ich selbst in der App sattle.me erstelle.",
+        "",
+        "Worum ich dich bitte",
+        "1. Finde die Sprache des Servers dieses Projekts heraus und installiere das passende SDK:",
+        "{{sdks}}",
+        "   Lies vor dem ersten Code die README des SDK und halte dich daran: Sie ist maßgeblich.",
+        "2. Lies den Schlüssel aus der Umgebungsvariable {{envVar}}, nur auf dem Server. Schreib ihn nie in den Code, ein Repository, ein Log, eine Webseite oder eine mobile App. Bitte mich nicht, ihn in diese Unterhaltung einzufügen: Sag mir, wo ich ihn festlege (eine von git ignorierte .env-Datei, die Secrets des Hosters).",
+        "3. Wenn ein Kunde bezahlt, erstelle die Rechnung seiner Bestellung auf dem Server: eine eindeutige Referenz pro Bestellung, vom Server erzeugt, und einen exakten Betrag (in Sats oder in einer Währung), als Ziffernfolge geschrieben, nie als Gleitkommazahl. Speichere die Rechnung mit der Bestellung: Eine Bestellung hat immer nur eine Rechnung.",
+        "4. Zeig dem Kunden die Rechnung: den QR-Code ihrer „paymentUri“, einen Link „Im Wallet öffnen“ und die verbleibende Zeit. Oder leite ihn auf die von sattle.me gehostete Zahlungsseite weiter („checkout link“), falls sie verfügbar ist.",
+        "5. Prüfe die Zahlung auf dem Server, anhand der mit der Bestellung gespeicherten Rechnung, nie anhand einer vom Browser gesendeten Rechnung. Es gibt keinen Webhook: Der Server fragt den Status ab. Markiere die Bestellung erst als bezahlt, wenn der Status „paid“ ist; behandle auch „unconfirmed“ (On-Chain-Zahlung gesehen, noch nicht bestätigt) und „expired“ (die Bestellung kann eine neue Rechnung erhalten).",
+        "6. Schreib Tests für das, was du hinzufügst. Es gibt kein Testnetz: Erklär mir, wie ich es mit einem kleinen echten Betrag ausprobiere.",
+        "",
+        "Wenn dieses Projekt keinen Server hat oder kein SDK zu seiner Sprache passt, hör auf und schlag mir eine Lösung vor (zum Beispiel einen kleinen separaten Dienst in einer dieser Sprachen): Der Schlüssel darf nie in einem Browser oder einer mobilen App landen. Das Protokoll ist hier beschrieben: {{spec}}",
+        "",
+        "Stell mir zuerst die nötigen Fragen (wo in diesem Projekt bezahlt wird, in welcher Währung die Preise sind, was nach der Bezahlung der Bestellung passieren soll), und schlag mir dann einen Plan vor, bevor du programmierst."
+      ].join("\n")
     },
     sdk: {
       lead: "Das {{name}}-SDK erstellt auf Ihrem Server die Rechnung jeder Bestellung und prüft ihre Zahlung.",
@@ -3272,7 +3319,7 @@ const de: Translations = {
       }
     },
     assistant: {
-      row: "KI-Assistent",
+      row: "Meine Rechnungen mit einer KI schreiben",
       rowDetail: "Claude, ChatGPT… schreiben Ihre Rechnungen",
       title: "KI-Assistent",
       lead: "Ihr KI-Assistent schreibt die Rechnungen Ihres Geschäfts, in derselben Nummernfolge wie Ihre eigenen, mit Zahlungslink und PDF, und sagt Ihnen, wann sie bezahlt sind. Er gibt nie etwas aus.",

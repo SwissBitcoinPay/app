@@ -161,6 +161,23 @@ export function sourceCodeUrl(id: IntegrationOptionId): string | null {
 }
 
 /**
+ * The platform written in the record of an integration created from "Add bitcoin payments to my
+ * app or service" (a coding agent writes its server's code, in any language of the SDKs): not an
+ * option of the catalogue, without a logo nor a repository, so its avatar is the code icon
+ * (isIntegrationOptionId is false for it). Never change nor reuse it, as the options' ids.
+ */
+export const CUSTOM_PLATFORM = "custom";
+
+/** What an integration's record names as its platform when this build creates it. */
+export type IntegrationPlatformId = IntegrationOptionId | typeof CUSTOM_PLATFORM;
+
+/** The environment variable the SDKs' READMEs read the integration's secret key from. */
+export const INTEGRATION_KEY_ENV = "SATTLEME_INTEGRATION_KEY";
+
+/** The protocol the SDKs implement, and an integration's server with them. */
+export const CHECKOUT_SPEC_URL = "https://github.com/sattleme/checkout-spec";
+
+/**
  * Whether an integration's platform, as its record names it, is an option of this build: not one
  * of a newer app's catalogue.
  */

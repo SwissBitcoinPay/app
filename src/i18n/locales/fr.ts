@@ -2848,9 +2848,11 @@ const fr = {
     // package, with its key.
     createSheet: {
       title: "Nouvelle intégration",
-      lead: "Faites vos factures avec une IA, encaissez sur votre boutique en ligne ou depuis votre propre site.",
-      invoices: "Factures",
+      lead: "Que voulez-vous faire ?",
       shops: "Boutiques en ligne",
+      shopsDoor: "Encaisser sur ma boutique en ligne",
+      shopsDoorDetail: "Un plugin, guidé pas à pas",
+      moreLogos: "+{{count}}",
       developers: "Pour les développeurs",
       developersDetail_one: "SDK : {{names}} et {{count}} autre",
       developersDetail_other: "SDK : {{names}} et {{count}} autres",
@@ -2862,6 +2864,56 @@ const fr = {
       oneShop:
         "Les serveurs d'une même boutique partagent sa clé ; deux boutiques, jamais : leurs commandes se mélangeraient, et l'une pourrait passer pour payée par le paiement de l'autre. Pour une autre boutique, créez une autre intégration.",
       namePlaceholder: "Boutique en ligne"
+    },
+    // "Add bitcoin payments to my app or service": a prompt for the merchant's coding agent, then
+    // an integration's key, created from it (src/features/integrations/agent-prompt.ts).
+    agent: {
+      row: "Ajouter les paiements bitcoin à mon app ou service",
+      rowDetail: "Un prompt prêt à copier pour votre agent IA",
+      badge: "Nouveau",
+      title: "App ou service",
+      lead: "Donnez ce prompt à votre agent IA (Claude Code, Cursor, Codex…) : il ajoute les paiements bitcoin à votre app ou service.",
+      promptStep: {
+        title: "Copier le prompt",
+        copy: "Copier le prompt",
+        copied: "Prompt copié",
+        copyFailed: "Le prompt n'a pas pu être copié",
+        showAll: "Afficher tout le prompt",
+        showLess: "Réduire"
+      },
+      keyStep: {
+        title: "Créer la clé secrète",
+        lead: "Votre agent IA vous dira où la mettre. Elle ne s'affichera qu'une fois.",
+        namePlaceholder: "Mon app"
+      },
+      keySheet: {
+        paste:
+          "Mettez-la là où votre agent IA vous l'indique, mais ne la collez jamais dans la conversation avec lui."
+      },
+      // Copied as it shows, one line after the other: {{sdks}} is a line for each published SDK,
+      // {{envVar}} the key's environment variable, {{spec}} the protocol's address. Its technical
+      // words (paymentUri, checkout link, paid, unconfirmed, expired, .env) are never translated.
+      prompt: [
+        "Ajoute les paiements en bitcoin (Lightning et on-chain) à ce projet avec sattle.me.",
+        "",
+        "Comment ça marche",
+        "- sattle.me n'a ni API ni serveur pour les intégrations : tout se passe sur le serveur de ce projet, avec le SDK officiel « sattle.me checkout ». Les paiements arrivent directement dans mon portefeuille sattle.me.",
+        "- Le SDK n'a besoin que de la clé secrète de mon intégration (sattleme_ck_…), que je crée moi-même dans l'app sattle.me.",
+        "",
+        "Ce que je te demande",
+        "1. Repère le langage du serveur de ce projet et installe le SDK qui lui correspond :",
+        "{{sdks}}",
+        "   Avant d'écrire du code, lis le README du SDK et suis-le : c'est lui qui fait foi.",
+        "2. Lis la clé dans la variable d'environnement {{envVar}}, sur le serveur uniquement. Ne l'écris jamais dans le code, un dépôt, un journal, une page web ou une app mobile. Ne me demande pas de la coller dans cette conversation : dis-moi où la définir (fichier .env ignoré par git, secrets de l'hébergeur).",
+        "3. Quand un client paie, crée la facture de sa commande sur le serveur : une référence unique par commande, générée par le serveur, et un montant exact (en sats ou dans une devise), écrit comme une chaîne de chiffres, jamais comme un nombre à virgule flottante. Enregistre la facture avec la commande : une commande n'a qu'une facture à la fois.",
+        "4. Montre la facture au client : le QR code de son « paymentUri », un lien « Ouvrir dans le portefeuille » et le temps restant. Ou envoie-le sur la page de paiement hébergée par sattle.me (« checkout link »), si elle est disponible.",
+        "5. Vérifie le paiement sur le serveur, à partir de la facture enregistrée avec la commande, jamais d'une facture envoyée par le navigateur. Il n'y a pas de webhook : c'est le serveur qui interroge le statut. Marque la commande payée seulement quand le statut est « paid » ; gère aussi « unconfirmed » (paiement on-chain vu, pas encore confirmé) et « expired » (la commande peut recevoir une nouvelle facture).",
+        "6. Écris les tests de ce que tu ajoutes. Il n'y a pas de réseau de test : explique-moi comment essayer avec un petit montant réel.",
+        "",
+        "Si ce projet n'a pas de serveur, ou si aucun SDK ne correspond à son langage, arrête-toi et propose-moi une solution (par exemple un petit service à part, dans l'un de ces langages) : la clé ne doit jamais se retrouver dans un navigateur ou une app mobile. Le protocole est décrit ici : {{spec}}",
+        "",
+        "Commence par me poser les questions utiles (où le paiement se fait dans ce projet, dans quelle devise sont les prix, que faire une fois la commande payée), puis propose-moi un plan avant de coder."
+      ].join("\n")
     },
     sdk: {
       lead: "Le SDK {{name}} crée sur votre serveur la facture de chaque commande et vérifie son paiement.",
@@ -2898,7 +2950,7 @@ const fr = {
     // "AI assistant": an AI app making the business's invoices with an assistant's key
     // (sattleme/mcp-server).
     assistant: {
-      row: "Assistant IA",
+      row: "Faire mes factures avec une IA",
       rowDetail: "Claude, ChatGPT… font vos factures",
       title: "Assistant IA",
       lead: "Votre assistant IA fait les factures de votre commerce, numérotées avec les vôtres, avec leur lien de paiement et leur PDF, et vous dit quand elles sont payées. Il ne dépense jamais rien.",
