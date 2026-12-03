@@ -41,9 +41,15 @@ describe(".claude/settings.json", () => {
     expect(script).toContain("EXPO_PUBLIC_SKIP_POSTINSTALL=1 npm install");
   });
 
-  it("keeps the deny rules of releases and secrets", () => {
+  // A deploy workflow run by hand ships a branch's code to staging: never from an agent session.
+  it("keeps the deny rules of releases, deploys and secrets", () => {
     const deny = settings.permissions?.deny ?? [];
-    for (const rule of ["Bash(eas *)", "Bash(npm publish*)", "Bash(gh release create *)"]) {
+    for (const rule of [
+      "Bash(eas *)",
+      "Bash(npm publish*)",
+      "Bash(gh release create *)",
+      "Bash(gh workflow run *)"
+    ]) {
       expect(deny).toContain(rule);
     }
     expect(deny).toContain("Read(.env*)");

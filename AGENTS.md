@@ -64,8 +64,9 @@ system · `src/features/` screen logic · `src/lib/` non-UI code · `src/config/
 
 1. **Never enable expo-updates for production** (`app.config.ts`, `production`): no update URL nor
    runtime version there.
-2. **Never publish, build or submit from an agent session**: no EAS CLI, no tags, no releases.
-   `.claude/settings.json` denies them; never work around a denied command.
+2. **Never publish, build, deploy or submit from an agent session**: no EAS CLI, no tags, no
+   releases, no deploy workflow run (`gh workflow run`). `.claude/settings.json` denies them; never
+   work around a denied command.
 3. **Money is exact**: integer sats (`bigint`) and integer fiat minor units end to end, formatted at
    the display edge only. Never floating-point arithmetic on amounts, never silent rounding. Rates
    are floats: convert with `fiatToSats`, rounded up to the next sat.
@@ -104,6 +105,12 @@ Each is marked at its definition and most are locked by a test.
   image, without any secret; only `fdroid-sign` holds the F-Droid key, after a reviewer's approval
   (environment `fdroid`). F-Droid publishes our signed APKs when its build of the recipe is the
   same, so every build of the recipe must give the same bytes.
+- A maintainer can put an open pull request's web app on staging by hand (Deploy staging, run from
+  `main` with its number): its code is exported without any token, and the staging apps keep
+  following `main` only (`deploy-staging.yml`). That code can write to `main`'s Actions cache, which
+  pull requests and release tags read too: no job that holds a secret restores a cache (setup-node
+  with `package-manager-cache: false`, expo-github-action with `eas-cache: false`), and the CI keeps
+  a restored cache only when its own pull request saved it (`deploy-workflows.test.ts`).
 - No job that holds a secret runs the project's packages (`npm ci`, `npm run`, `npx`):
   `deploy-workflows.test.ts`. Every job runs on GitHub's hosted runners, which start clean: a pull
   request's code never runs where the deploys' secrets were (`ci-runners.test.ts`).
