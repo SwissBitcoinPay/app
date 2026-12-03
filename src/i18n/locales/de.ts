@@ -3904,7 +3904,14 @@ const de: Translations = {
       copyAddress: "Adresse kopieren",
       share: "Teilen",
       copied: "Adresse kopiert",
-      copyFailed: "Kopieren fehlgeschlagen"
+      copyFailed: "Kopieren fehlgeschlagen",
+      network: "Netzwerk",
+      lightning: "Lightning",
+      onchain: "Onchain",
+      onchainNote:
+        "Ihre Bitcoin-Adresse für eine einzige Zahlung: Sobald sie bezahlt ist, ersetzt sie eine neue. Der Betrag kommt nach 1 bis 3 Bestätigungen in Ihrer Wallet an, abzüglich höchstens {{fee}} Gebühren.",
+      onchainFailed:
+        "Die Bitcoin-Adresse konnte nicht vorbereitet werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut."
     },
     sendSheet: {
       intro:

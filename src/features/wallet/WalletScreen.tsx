@@ -1,4 +1,4 @@
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
@@ -47,6 +47,7 @@ import { makeStyles, palette, sans, space, tracked, type, useTheme } from "@/the
 
 import { ExportSheet } from "./export/ExportSheet";
 import { LIST_LIMIT, pendingBalanceSats } from "./model";
+import { refreshReceiveOnchain } from "./receive/onchain-receive";
 import { ReceiveSheet } from "./receive/ReceiveSheet";
 import { SendSheet } from "./send/SendSheet";
 import { useDiscreetChoice } from "./useDiscreet";
@@ -68,9 +69,10 @@ import type { WalletData } from "./useWalletData";
  * merchant types and checks an amount. Remembered on the device (useDiscreetChoice), for this
  * screen only. The QR icon before "Balance" (on a desktop, before "Discreet") opens ReceiveSheet
  * (src/features/wallet/receive/): the owner's Lightning address as this device's point of sale
- * holds it, its code, "Copy" and "Share"; never masked by "Discreet". Only with an owner's
- * profile (ownerProfile): an employee's or a card holder's device has neither. "Export" opens
- * ExportSheet (src/features/wallet/export/):
+ * holds it, or its bitcoin address (taken at the first arrival here, a new one at an arrival
+ * after it was paid, its payments listed: onchain-receive.ts), its code, "Copy" and "Share";
+ * never masked by "Discreet". Only with an owner's profile (ownerProfile): an employee's or a
+ * card holder's device has neither. "Export" opens ExportSheet (src/features/wallet/export/):
  * the transactions done of a period, as a PDF or a CSV, once the wallet synced with the network;
  * "Discreet" leaves the file alone, which the merchant asks for. While it shows the wallet, it
  * records the price of bitcoin at each of its payments done (usePaymentRates), which the export
@@ -161,8 +163,16 @@ export function WalletScreen() {
   const [sending, setSending] = useState(false);
   // "Receive": the owner's Lightning address, the one the point of sale's payments go to. Read on
   // the device: no network asked.
-  const address = ownerProfile(profile)?.lightningAddress ?? null;
+  const owner = ownerProfile(profile);
+  const address = owner?.lightningAddress ?? null;
   const [receiving, setReceiving] = useState(false);
+  // At each arrival on the wallet (its data shown): "Receive"'s bitcoin address taken the first
+  // time, read again the next ones, a new one once it was paid (onchain-receive.ts).
+  const focused = useIsFocused();
+  const arrivedWallet = focused && data !== null && owner ? owner.walletId : null;
+  useEffect(() => {
+    if (arrivedWallet !== null) void refreshReceiveOnchain(arrivedWallet);
+  }, [arrivedWallet]);
   const discreet = useDiscreetChoice();
   const mode = { hidden: discreet.hidden, label: t("wallet.hiddenAmount") };
   const discreetToggle = <DiscreetToggle {...discreet} overhang={!desktop} />;
@@ -222,11 +232,12 @@ export function WalletScreen() {
         balanceSats={data?.balanceSats ?? 0n}
         onSent={wallet.refresh}
       />
-      {address !== null ? (
+      {owner ? (
         <ReceiveSheet
           visible={receiving && data !== null}
           onClose={() => setReceiving(false)}
-          address={address}
+          address={owner.lightningAddress}
+          walletId={owner.walletId}
         />
       ) : null}
       <ExportSheet

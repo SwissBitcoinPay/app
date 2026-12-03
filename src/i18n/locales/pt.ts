@@ -3829,7 +3829,14 @@ const pt: Translations = {
       copyAddress: "Copiar o endereço",
       share: "Partilhar",
       copied: "Endereço copiado",
-      copyFailed: "Não foi possível copiar"
+      copyFailed: "Não foi possível copiar",
+      network: "Rede",
+      lightning: "Lightning",
+      onchain: "Onchain",
+      onchainNote:
+        "O seu endereço bitcoin, para um único pagamento: depois de pago, um novo substitui-o. O montante chega à sua carteira após 1 a 3 confirmações, menos {{fee}} de taxa no máximo.",
+      onchainFailed:
+        "Não foi possível preparar o endereço bitcoin. Verifique a ligação à internet e tente novamente."
     },
     sendSheet: {
       intro:

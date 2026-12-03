@@ -3867,7 +3867,14 @@ const it: Translations = {
       copyAddress: "Copia l'indirizzo",
       share: "Condividi",
       copied: "Indirizzo copiato",
-      copyFailed: "Copia non riuscita"
+      copyFailed: "Copia non riuscita",
+      network: "Rete",
+      lightning: "Lightning",
+      onchain: "Onchain",
+      onchainNote:
+        "Il tuo indirizzo bitcoin, per un solo pagamento: una volta pagato, uno nuovo lo sostituisce. L'importo arriva nel tuo portafoglio dopo da 1 a 3 conferme, meno {{fee}} di commissioni al massimo.",
+      onchainFailed:
+        "Non è stato possibile preparare l'indirizzo bitcoin. Verifica la connessione a internet, poi riprova."
     },
     sendSheet: {
       intro:

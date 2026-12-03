@@ -3785,7 +3785,14 @@ const fi: Translations = {
       copyAddress: "Kopioi osoite",
       share: "Jaa",
       copied: "Osoite kopioitu",
-      copyFailed: "Kopiointi epäonnistui"
+      copyFailed: "Kopiointi epäonnistui",
+      network: "Verkko",
+      lightning: "Lightning",
+      onchain: "Onchain",
+      onchainNote:
+        "Bitcoin-osoitteesi yhtä maksua varten: kun se on maksettu, uusi korvaa sen. Summa saapuu lompakkoosi 1–3 vahvistuksen jälkeen, enintään {{fee}} kuluja vähennettynä.",
+      onchainFailed:
+        "Bitcoin-osoitetta ei voitu valmistella. Tarkista internetyhteys ja yritä uudelleen."
     },
     sendSheet: {
       intro:

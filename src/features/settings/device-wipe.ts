@@ -11,6 +11,7 @@ import { resetAppLock } from "@/features/app-lock/preference";
 import { APP_LOCK_KEY } from "@/features/app-lock/preference-format";
 import { POS_MODE_STORE_KEY } from "@/features/terminal/pos-mode-format";
 import { DISCREET_STORE_KEY } from "@/features/wallet/discreet-format";
+import { RECEIVE_ONCHAIN_KEY } from "@/features/wallet/receive/onchain-receive-format";
 import { CARD_WALLETS_NAME } from "@/lib/breez/card-wallet-names";
 import { APP_FRONT_DIR_NAME } from "@/lib/card/app-front";
 import { EXTENSION_DIR_NAME, forgetSharedCardDirectories } from "@/lib/card/card-files";
@@ -90,6 +91,7 @@ const SECURE_KEYS = [
   DOCK_STORE_KEY,
   APP_LOCK_KEY,
   DISCREET_STORE_KEY,
+  RECEIVE_ONCHAIN_KEY,
   AMOUNT_UNIT_KEY,
   THEME_KEY,
   COUNTRY_DETECTION_KEY,

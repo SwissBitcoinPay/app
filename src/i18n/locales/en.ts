@@ -3777,7 +3777,14 @@ const en: Translations = {
       copyAddress: "Copy the address",
       share: "Share",
       copied: "Address copied",
-      copyFailed: "Copying failed"
+      copyFailed: "Copying failed",
+      network: "Network",
+      lightning: "Lightning",
+      onchain: "On-chain",
+      onchainNote:
+        "Your bitcoin address, for one payment: once paid, a new one replaces it. The amount arrives in your wallet after 1 to 3 confirmations, less {{fee}} of fees at most.",
+      onchainFailed:
+        "The bitcoin address could not be prepared. Check your internet connection, then try again."
     },
     sendSheet: {
       intro:

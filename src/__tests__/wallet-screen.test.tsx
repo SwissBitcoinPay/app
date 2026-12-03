@@ -75,7 +75,7 @@ import {
   type MemberSale
 } from "@/lib/team/member-records";
 import type { TeamMember } from "@/lib/team/roster";
-import { saveTerminalProfile } from "@/lib/terminal/profile";
+import { loadOnchainPool, saveTerminalProfile } from "@/lib/terminal/profile";
 import { witnessEvent } from "@/lib/integrations/onchain-witness";
 import { publishToRelays } from "@/lib/nostr/pool";
 import { leaseEvent } from "@/lib/registry/onchain";
@@ -1172,14 +1172,12 @@ describe("wallet screen", () => {
         );
         await fireEvent.press(panel.getByTestId("wallet-receive-share"));
         await act(async () => undefined);
-        expect(logged()).not.toContain("Sharing the wallet's Lightning address failed");
+        expect(logged()).not.toContain("Sharing the wallet's address failed");
 
         // Any other failure: logged.
         shared.mockRejectedValueOnce(new Error("No share sheet"));
         await fireEvent.press(panel.getByTestId("wallet-receive-share"));
-        await waitFor(() =>
-          expect(logged()).toContain("Sharing the wallet's Lightning address failed")
-        );
+        await waitFor(() => expect(logged()).toContain("Sharing the wallet's address failed"));
         expect(shared).toHaveBeenCalledTimes(3);
       } finally {
         shared.mockRestore();
@@ -1218,6 +1216,65 @@ describe("wallet screen", () => {
       await fireEvent.press(await screen.findByLabelText("Wallet"));
       expect(await screen.findByTestId("wallet-receive-open")).toBeTruthy();
       expect(screen.queryByTestId("wallet-receive")).toBeNull();
+    });
+
+    it("offers Lightning alone on a build without on-chain payments", async () => {
+      await openWalletScreen();
+      const panel = await openReceive();
+      expect(panel.getByTestId("wallet-receive-address")).toHaveTextContent(ADDRESS);
+      expect(panel.queryByTestId("wallet-receive-network-onchain")).toBeNull();
+    });
+
+    it("shows a bitcoin address of its own, then a new one once paid, the payment listed at once", async () => {
+      mockNetwork.mockReturnValue("mainnet");
+      await openWalletScreen();
+      expect(await screen.findByText("Till B")).toBeTruthy();
+      const copied = jest.mocked(Clipboard.setStringAsync);
+      let panel = await openReceive();
+      // Lightning first.
+      expect(panel.getByTestId("wallet-receive-address")).toHaveTextContent(ADDRESS);
+      await fireEvent.press(panel.getByTestId("wallet-receive-network-onchain"));
+      const shown = await panel.findByTestId(
+        "wallet-receive-onchain-address",
+        {},
+        { timeout: 5000 }
+      );
+      const address = shown.props.accessibilityLabel as string;
+      expect(address).toMatch(/^bc1p[02-9ac-hj-np-z]{58}$/);
+      // In two halves on a phone; its code shown; what it is for, its claim's fee at most.
+      expect(shown.props.children).toBe(`${address.slice(0, 31)}\n${address.slice(31)}`);
+      expect(
+        within(panel.getByTestId("wallet-receive-onchain-code")).getByTestId("qr-code")
+      ).toBeTruthy();
+      expect(
+        panel.getByText(/^Your bitcoin address, for one payment: .* less 300 sats/)
+      ).toBeTruthy();
+      expect(panel.queryByTestId("wallet-receive-address")).toBeNull();
+      // Reserved: out of the point of sale's pool, no sale nor invoice ever shows it.
+      expect((await loadOnchainPool("mainnet"))?.addresses ?? []).not.toContain(address);
+      await fireEvent.press(panel.getByTestId("wallet-receive-copy"));
+      await waitFor(() => expect(copied).toHaveBeenLastCalledWith(address));
+
+      // Paid while the merchant is away: at their return, the payment is in the list at once,
+      // "Confirming" (its sats not in the balance yet), and the address is never shown again.
+      const txid = mempool.pay(address, 50_000n);
+      await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(screen.queryByTestId("wallet-receive")).toBeNull());
+      await act(() => router.push("/pos"));
+      await act(() => router.push("/wallet"));
+      const row = await screen.findByTestId(`activity-row-receipt:${txid}`, {}, { timeout: 5000 });
+      expect(within(row).getByText("Deposit")).toBeTruthy();
+      expect(within(row).getByText(/ · Confirming$/)).toBeTruthy();
+      expect(within(row).getByText("not in balance yet")).toBeTruthy();
+      panel = await openReceive();
+      await fireEvent.press(panel.getByTestId("wallet-receive-network-onchain"));
+      const next = await panel.findByTestId(
+        "wallet-receive-onchain-address",
+        {},
+        { timeout: 5000 }
+      );
+      expect(next.props.accessibilityLabel).toMatch(/^bc1p/);
+      expect(next.props.accessibilityLabel).not.toBe(address);
     });
 
     it('puts its icon just before "Discreet" on desktop, its dialog with "Copy the address" alone', async () => {

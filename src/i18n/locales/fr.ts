@@ -4031,8 +4031,9 @@ const fr = {
       addressCopied: "Adresse copiée",
       close: "Fermer"
     },
-    // "Receive", from the balance: the owner's Lightning address, its code, "Copy" and "Share"
-    // (copyAddress alone on a desktop).
+    // "Receive", from the balance: the owner's Lightning address or bitcoin address (`network`:
+    // the selector's name for screen readers), its code, "Copy" and "Share" (copyAddress alone on
+    // a desktop). `onchainNote`'s fee: MAX_DEPOSIT_CLAIM_FEE_SATS ("300 sats").
     receive: {
       title: "Recevoir",
       close: "Fermer",
@@ -4041,7 +4042,14 @@ const fr = {
       copyAddress: "Copier l'adresse",
       share: "Partager",
       copied: "Adresse copiée",
-      copyFailed: "La copie a échoué"
+      copyFailed: "La copie a échoué",
+      network: "Réseau",
+      lightning: "Lightning",
+      onchain: "Onchain",
+      onchainNote:
+        "Votre adresse bitcoin, pour un seul paiement : une fois payée, une nouvelle la remplace. Le montant arrive dans votre portefeuille après 1 à 3 confirmations, moins {{fee}} de frais au plus.",
+      onchainFailed:
+        "L'adresse bitcoin n'a pas pu être préparée. Vérifiez votre connexion à internet, puis réessayez."
     },
     // "Send".
     sendSheet: {

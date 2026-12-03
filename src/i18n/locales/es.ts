@@ -3842,7 +3842,14 @@ const es: Translations = {
       copyAddress: "Copiar la dirección",
       share: "Compartir",
       copied: "Dirección copiada",
-      copyFailed: "No se pudo copiar"
+      copyFailed: "No se pudo copiar",
+      network: "Red",
+      lightning: "Lightning",
+      onchain: "Onchain",
+      onchainNote:
+        "Tu dirección bitcoin, para un solo pago: una vez pagada, una nueva la sustituye. El importe llega a tu monedero tras 1 a 3 confirmaciones, menos {{fee}} de comisión como máximo.",
+      onchainFailed:
+        "No se pudo preparar la dirección bitcoin. Revisa tu conexión a internet y vuelve a intentarlo."
     },
     sendSheet: {
       intro:

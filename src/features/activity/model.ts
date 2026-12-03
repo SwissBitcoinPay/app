@@ -34,6 +34,9 @@
  *   transactions the sale's device saw paying its address (its records, `team-sale-tx`) tie its
  *   deposits to it. Its state is its records' verdict, "Confirming" while a payment seen is not
  *   judged yet (unjudged).
+ * - A payment to a bitcoin address "Receive" showed (the owner's, src/features/wallet/receive/):
+ *   the owner's device saw it on the explorer and recorded it; "Confirming" until the wallet
+ *   credits it, then the wallet's own row.
  */
 
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -721,6 +724,7 @@ export function ownerActivity({
   integrationOrders = [],
   recovered = new Map(),
   mtpSales = new Map(),
+  onchainReceipts = new Map(),
   now
 }: {
   payments: readonly WalletPayment[];
@@ -763,6 +767,14 @@ export function ownerActivity({
    * a sending that paid one, of its sats exactly, is its row.
    */
   mtpSales?: ReadonlyMap<string, MtpSaleRecord>;
+  /**
+   * The transactions this device saw paying the bitcoin addresses "Receive" showed
+   * (src/features/wallet/receive/onchain-receive.ts), by txid: what each paid to them, and when
+   * it was seen (Unix seconds). A row of their own until the wallet lists them. Only those seen
+   * since the wallet's list holds every payment (everyPaymentSince): one seen before may be
+   * credited beyond the list.
+   */
+  onchainReceipts?: ReadonlyMap<string, { sats: bigint; seenAt: number }>;
   now: number;
 }): ActivityItem[] {
   // An order counts as its sale's would: its integration's, or one removed since, for a payment
@@ -1107,6 +1119,53 @@ export function ownerActivity({
     if (!item) continue;
     items.push(item);
     recordedRows.add(author);
+  }
+  // The payments seen to "Receive"'s bitcoin addresses that the wallet lists none of yet: a row of
+  // their own, "Confirming", their sats not in the balance yet (as a sale's paid on-chain), until
+  // the wallet credits them: then its own row. The wallet's figure once it holds their deposit, else
+  // what the explorer read. Never a transaction a sale or a recovery names (those addresses are
+  // reserved: none should). Its caller passes those the wallet's list covers only (a payment seen
+  // before it may be credited beyond it).
+  for (const [txid, receipt] of onchainReceipts) {
+    if (listedTx.has(txid) || claims.has(txid) || onchainSales.has(txid) || recovered.has(txid)) {
+      continue;
+    }
+    const held = deposits.filter((deposit) => deposit.txid === txid);
+    const sats =
+      held.length > 0
+        ? held.reduce((total, { amountSats }) => total + amountSats, 0n)
+        : receipt.sats;
+    const waiting = held.filter((deposit) => deposit.mature && deposit.waitsForFees);
+    const price = waiting.length === 1 ? waiting[0]!.claimFeeSats : undefined;
+    items.push({
+      id: `receipt:${txid}`,
+      source: "receive",
+      timestamp: receipt.seenAt,
+      note: "",
+      fiat: null,
+      sats,
+      state: "unconfirmed",
+      rest: null,
+      by: null,
+      payments: [
+        {
+          id: `onchain:${txid}`,
+          direction: "receive",
+          status: "pending",
+          amountSats: sats,
+          feeSats: 0n,
+          timestamp: receipt.seenAt,
+          network: "bitcoin",
+          txId: txid
+        }
+      ],
+      link: null,
+      ...(waiting.length === 0
+        ? { pendingCredit: "other" as const }
+        : price === undefined
+          ? { pendingCredit: "fees" as const }
+          : { pendingCredit: "fees" as const, pendingCreditFeeSats: price })
+    });
   }
   for (const link of links) {
     if (linked.has(link.id)) continue;

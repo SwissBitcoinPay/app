@@ -646,6 +646,102 @@ describe("ownerActivity, funds recovered (funds-recovery.ts)", () => {
   });
 });
 
+describe('ownerActivity, payments to "Receive"\'s bitcoin addresses (onchain-receive.ts)', () => {
+  const TX = "cd".repeat(32);
+  const SEEN = NOW - 600;
+  const receipts = new Map([[TX, { sats: 42_000n, seenAt: SEEN }]]);
+  const rows = (over: Partial<Parameters<typeof ownerActivity>[0]> = {}) =>
+    ownerActivity({
+      payments: [],
+      declarations: new Map(),
+      links: [],
+      sales: [],
+      onchainReceipts: receipts,
+      now: NOW,
+      ...over
+    });
+  const pending = (over: Partial<PendingDeposit> = {}): PendingDeposit => ({
+    txid: TX,
+    vout: 1,
+    amountSats: 41_990n,
+    mature: false,
+    waitsForFees: false,
+    ...over
+  });
+
+  it('are a row of their own, "Confirming", their sats not in the balance yet, as soon as seen', () => {
+    expect(rows()).toEqual([
+      {
+        id: `receipt:${TX}`,
+        source: "receive",
+        timestamp: SEEN,
+        note: "",
+        fiat: null,
+        sats: 42_000n,
+        state: "unconfirmed",
+        rest: null,
+        by: null,
+        payments: [
+          {
+            id: `onchain:${TX}`,
+            direction: "receive",
+            status: "pending",
+            amountSats: 42_000n,
+            feeSats: 0n,
+            timestamp: SEEN,
+            network: "bitcoin",
+            txId: TX
+          }
+        ],
+        link: null,
+        pendingCredit: "other"
+      }
+    ]);
+  });
+
+  it("take the wallet's figure once it holds the deposit, and tell a claim waiting for fees", () => {
+    const [row] = rows({ deposits: [pending()] });
+    expect(row).toMatchObject({ sats: 41_990n, state: "unconfirmed", pendingCredit: "other" });
+    expect(row!.payments[0]!.amountSats).toBe(41_990n);
+    const [waiting] = rows({
+      deposits: [pending({ mature: true, waitsForFees: true, claimFeeSats: 900n })]
+    });
+    expect(waiting).toMatchObject({ pendingCredit: "fees", pendingCreditFeeSats: 900n });
+  });
+
+  it("leave their row to the wallet's once it lists their payment", () => {
+    const credited = payment({
+      id: "d1",
+      network: "bitcoin",
+      txId: TX,
+      paymentHash: undefined,
+      amountSats: 41_700n,
+      timestamp: NOW - 60
+    });
+    expect(rows({ payments: [credited] })).toEqual([
+      expect.objectContaining({ id: "payment:d1", source: "receive", state: null, sats: 41_700n })
+    ]);
+  });
+
+  it("never take a transaction a sale or a recovery names", () => {
+    const sale: DeclaredSale = {
+      author: "order-9",
+      fiat: CHF(150),
+      note: "Order 9",
+      taker: null,
+      paidAt: SEEN
+    };
+    expect(rows({ onchainSales: new Map([[TX, [sale]]]) })).toEqual([]);
+    expect(rows({ recovered: new Map([[TX, 42_000n]]) })).toEqual([]);
+    // A payment received after it, the wallet's list whole: both rows.
+    const newer = payment({ id: "p1", timestamp: SEEN + 1 });
+    expect(rows({ payments: [newer] }).map(({ id }) => id)).toEqual([
+      "payment:p1",
+      `receipt:${TX}`
+    ]);
+  });
+});
+
 describe("ownerActivity, sales to Mt Pelerin (sale-records.ts)", () => {
   const SALE_HASH = hash(77);
   const sent = payment({

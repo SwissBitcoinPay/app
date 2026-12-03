@@ -234,6 +234,12 @@ beforeEach(async () => {
     .requireActual<typeof import("@/lib/device-integrity")>("./src/lib/device-integrity")
     .forgetPhoneRiskSignals();
   jest.requireMock<typeof MempoolFake>("./src/lib/onchain/esplora").resetMempool();
+  // No bitcoin address of "Receive" read, none being taken (src/features/wallet/receive/).
+  jest
+    .requireActual<typeof import("@/features/wallet/receive/onchain-receive")>(
+      "./src/features/wallet/receive/onchain-receive"
+    )
+    .resetReceiveOnchain();
   // No explorer known to have failed (src/features/onchain/explorer.ts).
   jest
     .requireActual<typeof import("@/features/onchain/explorer")>("./src/features/onchain/explorer")
