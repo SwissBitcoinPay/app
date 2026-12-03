@@ -64,7 +64,11 @@ describe("NitroModules' Apple headers for the code scanner's iOS pod", () => {
 
   it("are given to that pod's target only, after its podspec's own search paths", () => {
     expect(POD_TARGET).toBe("VisionCameraZxing");
-    expect(POST_INSTALL).toContain(`next unless target.name == '${POD_TARGET}'`);
+    expect(POST_INSTALL).toContain(`.select { |target| target.name == '${POD_TARGET}' }`);
+    // Without that target, `pod install` stops: the change can never be left out unseen.
+    expect(POST_INSTALL).toContain(
+      `raise "No ${POD_TARGET} target in the Pods project" if nitro_zxing_targets.empty?`
+    );
     expect(POST_INSTALL).toContain(`['$(inherited)', "\\"#{nitro_modules_apple}/**\\""]`);
   });
 

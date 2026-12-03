@@ -9,7 +9,8 @@ import { withPodfile, type ConfigPlugin } from "expo/config-plugins";
  * fails ("'ArrayBufferHolder.hpp' file not found … could not build module 'NitroModules'"). This
  * adds that folder to the pod target's search paths, after the podspec's own (`$(inherited)`),
  * found with Node from the Podfile's folder, as the Podfile finds Expo and React Native; `pod
- * install` fails if the header is not there (another NitroModules layout).
+ * install` fails if the header is not there (another NitroModules layout) or if the Pods project
+ * has no such target, rather than leave Xcode to fail as before.
  */
 
 /** Marks the lines this plugin adds to the Podfile's `post_install`: added once. */
@@ -24,8 +25,9 @@ export const ANCHOR = "  post_install do |installer|\n";
 export const POST_INSTALL = `    ${MARK}
     nitro_modules_apple = File.join(File.dirname(\`node --print "require.resolve('react-native-nitro-modules/package.json')"\`.strip), 'apple')
     raise "NitroModules' Apple headers are not in #{nitro_modules_apple}" unless File.exist?(File.join(nitro_modules_apple, 'core', 'core', 'ArrayBufferHolder.hpp'))
-    installer.pods_project.targets.each do |target|
-      next unless target.name == '${POD_TARGET}'
+    nitro_zxing_targets = installer.pods_project.targets.select { |target| target.name == '${POD_TARGET}' }
+    raise "No ${POD_TARGET} target in the Pods project" if nitro_zxing_targets.empty?
+    nitro_zxing_targets.each do |target|
       target.build_configurations.each do |build_configuration|
         build_configuration.build_settings['HEADER_SEARCH_PATHS'] =
           ['$(inherited)', "\\"#{nitro_modules_apple}/**\\""]
