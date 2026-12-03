@@ -541,16 +541,19 @@ export default ({ config }: ConfigContext): ExpoConfig => {
             minSdkVersion: distribution === "fdroid" ? FDROID_ANDROID_MIN_SDK : ANDROID_MIN_SDK,
             // The F-Droid build: its ABI's native code only (FDROID_ABIS).
             ...(fdroidAbi ? { buildArchs: [fdroidAbi] } : {}),
-            // R8, on by default in release builds since Expo SDK 58: off, as before, until a release
-            // build with it is tried on devices. Some
-            // classes are loaded by their name at run time (the card socket's task consumer, which
-            // expo-task-manager starts again by its name, the app closed), which it may rename or
-            // drop; and Expo Observe cannot read a renamed stack yet (no upload of R8's mapping).
+            // R8 (Expo's template: `minifyEnabled`, proguard-android-optimize.txt, full mode)
+            // shrinks, optimizes and obfuscates the Java/Kotlin code of the stores' release builds:
+            // Google Play measures it on the bundle ("DEX code optimization", from R8's metadata).
+            // A class loaded by its name at run time keeps it by a rule of its own module
+            // (modules/card-socket/android/proguard-rules.pro). Native stacks are renamed: R8's
+            // mapping.txt is in the bundle for Google Play and kept with each EAS build (eas.json
+            // `buildArtifactPaths`); Expo Observe takes no mapping. Not the F-Droid build: every
+            // build of its recipe must give the same bytes, which no R8 build of it was compared for.
             // No `usesCleartextTraffic`: Android 9+ refuses every unencrypted request of the app's
             // Java/Kotlin stack (fetch, WebSocket, the WebView). The merchant's node is asked over
             // HTTPS only (src/lib/onchain/node.ts), where the
             // Breez SDK's own client, which this rule does not bind, is pointed too.
-            enableMinifyInReleaseBuilds: false
+            enableMinifyInReleaseBuilds: distribution === "stores"
           }
         }
       ],

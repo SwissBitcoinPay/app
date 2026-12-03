@@ -20,7 +20,8 @@ import java.util.Collections
  * receivedAt: <ms>, relay: <host>}`; expo-task-manager starts the app's JavaScript without any
  * screen when none runs (RNHeadlessAppLoader).
  *
- * IRREVERSIBLE: this class's name, which expo-task-manager keeps with the registered task.
+ * IRREVERSIBLE: this class's name, which expo-task-manager keeps with the registered task. R8
+ * keeps it, and the constructor expo-task-manager calls, by the module's proguard-rules.pro.
  */
 class CardSocketTaskConsumer(context: Context?, taskManagerUtils: TaskManagerUtilsInterface?) :
   TaskConsumer(context, taskManagerUtils),
