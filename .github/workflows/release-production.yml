@@ -290,15 +290,20 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup \
             /opt/hostedtoolcache/CodeQL
           df -h /
-      # F-Droid's buildserver image, by its digest: the same tools as F-Droid's build.
+      # F-Droid's buildserver image, by its tag, as fdroiddata's CI takes it: the tools of F-Droid's
+      # build as they are now. F-Droid publishes the image again under that tag and drops the one
+      # before, which a digest would name in vain; the digest of the one used goes to the log.
       - name: Build the APK
         env:
           VERSION_CODE: ${{ matrix.version-code }}
+          IMAGE: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie
         run: |
           mkdir -p "$RUNNER_TEMP/unsigned"
+          docker pull --quiet "$IMAGE"
+          echo "F-Droid's buildserver image: $(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")"
           docker run --rm \
             -v "$PWD:/source:ro" -v "$RUNNER_TEMP/fdroid:/recipe:ro" -v "$RUNNER_TEMP/unsigned:/out" \
-            registry.gitlab.com/fdroid/fdroidserver@sha256:1ea8bef1820bff06c2974e31b4fc4c79c364cd24231b86e71fa4b926797e0dac \
+            "$IMAGE" \
             /source/scripts/fdroid-build-apk.sh /recipe "$VERSION_CODE" \
             "/out/ch.swissbitcoinpay.checkout_$VERSION_CODE.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -380,11 +385,14 @@ jobs:
       - name: Verify the signatures
         env:
           FDROID_SIGNING_CERT_SHA256: ${{ vars.FDROID_SIGNING_CERT_SHA256 }}
+          IMAGE: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie
         run: |
+          docker pull --quiet "$IMAGE"
+          echo "F-Droid's buildserver image: $(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")"
           docker run --rm \
             -v "$PWD:/source:ro" -v "$RUNNER_TEMP/signed:/signed:ro" \
             -v "$RUNNER_TEMP/unsigned:/unsigned:ro" \
-            registry.gitlab.com/fdroid/fdroidserver@sha256:1ea8bef1820bff06c2974e31b4fc4c79c364cd24231b86e71fa4b926797e0dac \
+            "$IMAGE" \
             /source/scripts/fdroid-verify-apk.sh /signed /unsigned "$FDROID_SIGNING_CERT_SHA256"
 
   # The signed APKs, on the tag's GitHub release (created if missing), where F-Droid downloads them

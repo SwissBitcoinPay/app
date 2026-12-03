@@ -426,8 +426,14 @@ describe("the F-Droid release (GitHub)", () => {
     "fdroid-verify",
     "fdroid-publish"
   ];
-  /** F-Droid's buildserver image, by its digest. */
-  const IMAGE = /registry\.gitlab\.com\/fdroid\/fdroidserver@sha256:[0-9a-f]{64}\b/g;
+  /**
+   * F-Droid's buildserver image, by its tag, as fdroiddata's CI takes it: F-Droid publishes it again
+   * under that tag and drops the image before, which a digest would name in vain.
+   * The digest of the image used goes to the job's log.
+   */
+  const IMAGE = "IMAGE: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie\n";
+  const LOGGED_DIGEST =
+    'echo "F-Droid\'s buildserver image: $(docker image inspect --format \'{{index .RepoDigests 0}}\' "$IMAGE")"';
 
   it("builds, signs, verifies, then publishes, each after the one before", () => {
     expect(releaseJob["fdroid-recipe"]).toContain("needs: config\n");
@@ -440,7 +446,7 @@ describe("the F-Droid release (GitHub)", () => {
   });
 
   // The recipe's values are config's public outputs; the APKs are built without any secret.
-  it("builds the recipe in F-Droid's image, by its digest, without any secret", () => {
+  it("builds the recipe in F-Droid's image, its digest logged, without any secret", () => {
     for (const id of ["fdroid-recipe", "fdroid-build", "fdroid-verify"]) {
       expect({ id, secret: HOLDS_A_SECRET.test(releaseJob[id]) }).toEqual({ id, secret: false });
       expect(releaseJob[id]).not.toContain("environment:");
@@ -457,10 +463,22 @@ describe("the F-Droid release (GitHub)", () => {
     );
     expect(releaseJob["fdroid-build"]).toContain("/source/scripts/fdroid-build-apk.sh /recipe");
     expect(releaseJob["fdroid-verify"]).toContain("/source/scripts/fdroid-verify-apk.sh /signed");
-    const images = [...code(release).matchAll(IMAGE)].map((match) => match[0]);
-    expect(images).toHaveLength(2);
-    expect(new Set(images).size).toBe(1);
-    expect(code(release)).not.toMatch(/fdroidserver:buildserver/);
+    for (const id of ["fdroid-build", "fdroid-verify"]) {
+      const job = releaseJob[id];
+      expect({ id, image: job.includes(IMAGE) }).toEqual({ id, image: true });
+      // Pulled, its digest logged, then run: the image whose digest the log tells.
+      const pull = job.indexOf('docker pull --quiet "$IMAGE"');
+      const logged = job.indexOf(LOGGED_DIGEST);
+      const run = job.indexOf('"$IMAGE" \\\n');
+      expect({ id, order: pull !== -1 && pull < logged && logged < run }).toEqual({
+        id,
+        order: true
+      });
+    }
+    expect(code(release).match(/registry\.gitlab\.com\/fdroid\/fdroidserver\S*/g)).toEqual([
+      "registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie",
+      "registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie"
+    ]);
   });
 
   // The key: a reviewer's approval, and a job that runs nothing of the repository.

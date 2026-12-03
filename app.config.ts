@@ -645,6 +645,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // expo-task-manager, for the card socket's task, is linked on Android only (package.json):
       // the `fetch` background mode its own plugin adds to iOS is taken out again.
       "./plugins/no-ios-background-fetch/app.plugin",
+      // The code scanner's iOS pod finds NitroModules' Apple headers, which Xcode needs to build
+      // NitroModules' module for it.
+      "./plugins/nitro-zxing-headers/app.plugin",
       // Google's libraries that the app does not use replaced by their stubs: by their plugin, or
       // for the F-Droid build, whose scanner refuses a build file that names them, by
       // scripts/fdroid-prepare.js.
