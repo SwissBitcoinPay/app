@@ -9,6 +9,10 @@ name: security.txt
 #
 # GitHub disables a public repository's scheduled workflows after 60 days without activity, and
 # says so by email first: re-enable it then (Actions → security.txt → Enable workflow).
+#
+# No Actions cache: this workflow runs in main's cache scope, where a pull request's code deployed
+# on staging by hand can write (deploy-staging.yml). setup-node would restore npm's by itself
+# (package.json's devEngines names npm): `package-manager-cache: false`.
 on:
   schedule:
     - cron: "17 6 * * 1" # Mondays, 06:17 UTC
@@ -39,6 +43,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       - run: npm ci
       - run: npx jest --ci src/__tests__/security-txt.test.ts
 
@@ -55,6 +60,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
+          package-manager-cache: false
       - name: Open the issue, unless it is open already
         env:
           GITHUB_TOKEN: ${{ github.token }}

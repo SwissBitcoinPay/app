@@ -47,6 +47,7 @@
       "Bash(git push *refs/tags/*)",
       "Bash(git push * v*.*.*)",
       "Bash(gh release create *)",
+      "Bash(gh workflow run *)",
       "Bash(git push * checkout-v*)",
       "Bash(npm publish*)",
       "Bash(npx npm publish*)",
