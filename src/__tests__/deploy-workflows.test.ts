@@ -55,8 +55,9 @@ const easStagingJob = jobsOf(easStaging);
 const easReleaseJob = jobsOf(easRelease);
 type EasBuildProfile = {
   env?: Record<string, string>;
-  android?: { env?: Record<string, string>; resourceClass?: string };
+  android?: { env?: Record<string, string>; resourceClass?: string; buildArtifactPaths?: string[] };
   ios?: { env?: Record<string, string> };
+  buildArtifactPaths?: string[];
 };
 const eas = JSON.parse(read("eas.json")) as {
   build: Record<string, EasBuildProfile>;
@@ -301,6 +302,22 @@ describe("the EAS builds", () => {
       expect(build.android?.env?.GRADLE_OPTS).toBeUndefined();
     }
     expect(eas.build.base.ios).toBeUndefined();
+  });
+
+  // R8 renames the native code of the stores' Android builds (app.config.ts): its mapping.txt,
+  // which turns a native stack back into the code's names, is kept with every Android build. Only
+  // in Android's section: an iOS build has no such file.
+  it("keeps R8's mapping with every Android build", () => {
+    expect(eas.build.base.android?.buildArtifactPaths).toEqual([
+      "android/app/build/outputs/mapping/release/mapping.txt"
+    ]);
+    expect(eas.build.base.buildArtifactPaths).toBeUndefined();
+    for (const profile of ["staging", "production"]) {
+      const build = eas.build[profile];
+      expect(build).toMatchObject({ extends: "base" });
+      expect(build.buildArtifactPaths).toBeUndefined();
+      expect(build.android?.buildArtifactPaths).toBeUndefined();
+    }
   });
 });
 
