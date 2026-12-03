@@ -3769,6 +3769,16 @@ const en: Translations = {
       addressCopied: "Address copied",
       close: "Close"
     },
+    receive: {
+      title: "Receive",
+      close: "Close",
+      note: "Your permanent Lightning address: share it, the amount sent arrives in your wallet.",
+      copy: "Copy",
+      copyAddress: "Copy the address",
+      share: "Share",
+      copied: "Address copied",
+      copyFailed: "Copying failed"
+    },
     sendSheet: {
       intro:
         "Type, paste or scan a Lightning address, a Lightning invoice, a bitcoin address or a Spark address.",

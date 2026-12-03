@@ -4031,6 +4031,18 @@ const fr = {
       addressCopied: "Adresse copiée",
       close: "Fermer"
     },
+    // "Receive", from the balance: the owner's Lightning address, its code, "Copy" and "Share"
+    // (copyAddress alone on a desktop).
+    receive: {
+      title: "Recevoir",
+      close: "Fermer",
+      note: "Votre adresse Lightning, permanente : partagez-la, le montant envoyé arrive dans votre portefeuille.",
+      copy: "Copier",
+      copyAddress: "Copier l'adresse",
+      share: "Partager",
+      copied: "Adresse copiée",
+      copyFailed: "La copie a échoué"
+    },
     // "Send".
     sendSheet: {
       intro:

@@ -3896,6 +3896,16 @@ const de: Translations = {
       addressCopied: "Adresse kopiert",
       close: "Schließen"
     },
+    receive: {
+      title: "Empfangen",
+      close: "Schließen",
+      note: "Ihre dauerhafte Lightning-Adresse: Teilen Sie sie, der gesendete Betrag kommt in Ihrer Wallet an.",
+      copy: "Kopieren",
+      copyAddress: "Adresse kopieren",
+      share: "Teilen",
+      copied: "Adresse kopiert",
+      copyFailed: "Kopieren fehlgeschlagen"
+    },
     sendSheet: {
       intro:
         "Geben Sie eine Lightning-Adresse, eine Lightning-Rechnung, eine Bitcoin-Adresse oder eine Spark-Adresse ein, fügen Sie sie ein oder scannen Sie sie.",

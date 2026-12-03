@@ -3777,6 +3777,16 @@ const fi: Translations = {
       addressCopied: "Osoite kopioitu",
       close: "Sulje"
     },
+    receive: {
+      title: "Vastaanota",
+      close: "Sulje",
+      note: "Pysyvä Lightning-osoitteesi: jaa se, lähetetty summa saapuu lompakkoosi.",
+      copy: "Kopioi",
+      copyAddress: "Kopioi osoite",
+      share: "Jaa",
+      copied: "Osoite kopioitu",
+      copyFailed: "Kopiointi epäonnistui"
+    },
     sendSheet: {
       intro:
         "Kirjoita, liitä tai skannaa Lightning-osoite, Lightning-lasku, Bitcoin-osoite tai Spark-osoite.",

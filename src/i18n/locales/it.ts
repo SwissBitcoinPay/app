@@ -3859,6 +3859,16 @@ const it: Translations = {
       addressCopied: "Indirizzo copiato",
       close: "Chiudi"
     },
+    receive: {
+      title: "Ricevi",
+      close: "Chiudi",
+      note: "Il tuo indirizzo Lightning permanente: condividilo, l'importo inviato arriva nel tuo portafoglio.",
+      copy: "Copia",
+      copyAddress: "Copia l'indirizzo",
+      share: "Condividi",
+      copied: "Indirizzo copiato",
+      copyFailed: "Copia non riuscita"
+    },
     sendSheet: {
       intro:
         "Inserisci, incolla o scansiona un indirizzo lightning, una fattura lightning, un indirizzo bitcoin o un indirizzo Spark.",
