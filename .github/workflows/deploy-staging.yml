@@ -24,6 +24,12 @@ name: Deploy staging
 # main's code, `deploy-web` deploys the export only; `app` does not run: the staging app keeps
 # following main. A new push to the pull request deploys nothing: run it again. To put main back,
 # run the workflow from main with the field left empty (or merge to main).
+#
+# A pull request's code run here can write to main's Actions cache, which every pull request's CI
+# and a release tag's run read too: no job here restores a cache. setup-node would restore npm's by
+# itself (package.json's devEngines names npm): `package-manager-cache: false`; expo-github-action
+# would restore EAS CLI: `eas-cache: false`. The CI keeps a cache only when its pull request's own
+# runs saved it (ci.yml). Locked by deploy-workflows.test.ts.
 on:
   push:
     branches: [main]
@@ -93,6 +99,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       - name: Find the commit to deploy
         id: target
         env:
@@ -131,12 +138,15 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       # No `npm ci`: without node_modules, EAS CLI reads app.config.ts with its own @expo/config,
       # without plugins, which is enough to name the project.
       - uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # 9.0.2
         with:
           eas-version: 24.14.0
           packager: npm
+          # Installed from npm's registry, never restored from the Actions cache (header).
+          eas-cache: false
           # The inotify limit is for watchers (Metro), which no job here runs.
           patch-watchers: false
           token: ${{ secrets.EXPO_TOKEN }}
@@ -177,6 +187,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       - run: npm ci
       # The staging RP ID is this web app's host: it serves the passkey association files
       # (scripts/passkey-association.js), written into public/.well-known/ before the export copies
@@ -216,10 +227,13 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       - uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # 9.0.2
         with:
           eas-version: 24.14.0
           packager: npm
+          # Installed from npm's registry, never restored from the Actions cache (header).
+          eas-cache: false
           # The inotify limit is for watchers (Metro), which no job here runs.
           patch-watchers: false
           token: ${{ secrets.EXPO_TOKEN }}
@@ -256,12 +270,15 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       # No `npm ci`: without node_modules, EAS CLI reads app.config.ts with its own @expo/config,
       # without plugins (`eas workflow:run`), and the EAS jobs install the dependencies themselves.
       - uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # 9.0.2
         with:
           eas-version: 24.14.0
           packager: npm
+          # Installed from npm's registry, never restored from the Actions cache (header).
+          eas-cache: false
           # The inotify limit is for watchers (Metro), which no job here runs.
           patch-watchers: false
           token: ${{ secrets.EXPO_TOKEN }}

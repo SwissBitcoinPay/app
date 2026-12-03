@@ -44,6 +44,11 @@ function jobsOf(workflow: string): Record<string, string> {
   return result;
 }
 
+/** The steps of a job's text, each from its `- ` on (the job's keys before them left out). */
+function stepsOf(job: string): string[] {
+  return job.split(/\n {6}- /).slice(1);
+}
+
 const read = (path: string) => fs.readFileSync(path, "utf8");
 const staging = read(".github/workflows/deploy-staging.yml");
 const release = read(".github/workflows/release-production.yml");
@@ -125,6 +130,103 @@ describe("every GitHub workflow", () => {
       const off = text.match(/\n {10}patch-watchers: false\n/g)?.length ?? 0;
       expect({ file, off }).toEqual({ file, off: uses });
     }
+  });
+
+  // A pull request's code deployed on staging by hand runs in main's cache scope, which every pull
+  // request's CI and every release tag's run read too (deploy-staging.yml). setup-node restores
+  // npm's cache by itself (package.json's devEngines names npm), expo-github-action EAS CLI: a job
+  // that holds a secret would run what that code wrote there.
+  it("never restores a cache in a job that holds a secret, nor npm's anywhere", () => {
+    const seen = { setupNode: 0, expo: 0 };
+    for (const { file, jobs } of workflows) {
+      for (const [id, job] of Object.entries(jobs)) {
+        for (const step of stepsOf(job)) {
+          if (step.includes("uses: actions/setup-node@")) {
+            seen.setupNode += 1;
+            expect({
+              file,
+              id,
+              off: /^ {10}package-manager-cache: false$/m.test(step),
+              cache: /^ {10}cache:/m.test(step)
+            }).toEqual({ file, id, off: true, cache: false });
+          }
+          if (step.includes("uses: expo/expo-github-action@")) {
+            seen.expo += 1;
+            // expo-cache applies to an expo-version only, which no step installs.
+            expect({
+              file,
+              id,
+              off: /^ {10}eas-cache: false$/m.test(step),
+              expoCli: step.includes("expo-version")
+            }).toEqual({ file, id, off: true, expoCli: false });
+          }
+        }
+        if (HOLDS_A_SECRET.test(job)) {
+          expect({ file, id, cache: job.includes("uses: actions/cache") }).toEqual({
+            file,
+            id,
+            cache: false
+          });
+        }
+      }
+    }
+    expect(seen.setupNode).toBeGreaterThan(0);
+    expect(seen.expo).toBe(5);
+  });
+
+  // The CI restores a pull request's own caches, or else main's, which a pull request's code
+  // deployed on staging can write: Jest would run the transformed code it finds there. A restored
+  // cache is kept only when the run's own scope holds its key (own-caches, ci.yml).
+  it("keeps a restored cache only when the run's own scope saved it", () => {
+    let restores = 0;
+    for (const { file, jobs } of workflows) {
+      for (const [id, job] of Object.entries(jobs)) {
+        const steps = stepsOf(job);
+        steps.forEach((step, index) => {
+          if (!step.includes("uses: actions/cache/restore@")) return;
+          restores += 1;
+          const stepId = /^ {8}id: (\S+)$/m.exec(step)?.[1];
+          const path = /^ {10}path: \$\{\{ runner\.temp \}\}\/(\S+)$/m.exec(step)?.[1];
+          expect(stepId).toBeDefined();
+          expect(path).toBeDefined();
+          expect({ file, id, check: steps[index + 1] }).toEqual({
+            file,
+            id,
+            check: expect.stringContaining(
+              `if: steps.${stepId}.outputs.cache-matched-key != ''\n` +
+                "        env:\n" +
+                `          MATCHED: \${{ steps.${stepId}.outputs.cache-matched-key }}\n` +
+                "          OWN: ${{ needs.own-caches.outputs.keys }}\n" +
+                "        run: |\n" +
+                `          if ! printf '%s' "$OWN" | jq -e --arg key "$MATCHED" 'any(.[]; . == $key)' > /dev/null; then\n` +
+                `            echo "Not saved by this pull request, left out: $MATCHED"\n` +
+                `            rm -rf "$RUNNER_TEMP/${path}"\n` +
+                "          fi"
+            )
+          });
+          expect({
+            file,
+            id,
+            needs: /^ {4}needs: (own-caches|\[own-caches, .+\])$/m.test(job)
+          }).toEqual({ file, id, needs: true });
+        });
+      }
+    }
+    expect(restores).toBe(2);
+
+    // The workflow's token, read-only, and gh: nothing of the repository. The run's own scope only.
+    const own = jobsOf(read(".github/workflows/ci.yml"))["own-caches"];
+    expect(own).toMatch(/\n {4}permissions:\n {6}actions: read\n {4}outputs:\n/);
+    expect(own).toContain("GH_TOKEN: ${{ github.token }}\n");
+    expect(own).toContain('"repos/$GITHUB_REPOSITORY/actions/caches?ref=$GITHUB_REF&per_page=100"');
+    expect(own).not.toContain("actions/checkout");
+    expect(own).not.toMatch(RUNS_PACKAGES);
+    // An answer it cannot read lists nothing: every restored cache is then left out.
+    expect(own).toContain('keys="[]"');
+    // Called by the release, whose token it cannot get more of than the caller grants.
+    expect(releaseJob.checks).toMatch(
+      /\n {4}permissions:\n {6}contents: read\n {6}actions: read\n/
+    );
   });
 
   it("pins every action by commit", () => {

@@ -107,7 +107,10 @@ Each is marked at its definition and most are locked by a test.
   same, so every build of the recipe must give the same bytes.
 - A maintainer can put an open pull request's web app on staging by hand (Deploy staging, run from
   `main` with its number): its code is exported without any token, and the staging apps keep
-  following `main` only (`deploy-staging.yml`).
+  following `main` only (`deploy-staging.yml`). That code can write to `main`'s Actions cache, which
+  pull requests and release tags read too: no job that holds a secret restores a cache (setup-node
+  with `package-manager-cache: false`, expo-github-action with `eas-cache: false`), and the CI keeps
+  a restored cache only when its own pull request saved it (`deploy-workflows.test.ts`).
 - No job that holds a secret runs the project's packages (`npm ci`, `npm run`, `npx`):
   `deploy-workflows.test.ts`. Every job runs on GitHub's hosted runners, which start clean: a pull
   request's code never runs where the deploys' secrets were (`ci-runners.test.ts`).
