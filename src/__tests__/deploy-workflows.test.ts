@@ -327,7 +327,9 @@ describe("the EAS workflows", () => {
       "build_android",
       "submit_android",
       "build_ios",
-      "submit_ios"
+      "submit_ios",
+      "release_android",
+      "release_ios"
     ]);
     for (const platform of PLATFORMS) {
       const build = easReleaseJob[`build_${platform}`];
@@ -349,10 +351,9 @@ describe("the EAS workflows", () => {
     }
   });
 
-  // What the submissions do: neither reaches the stores' public. Android goes to the internal
-  // track, from which a human promotes it; iOS goes to App Store Connect (TestFlight), where a human
-  // submits it for review and releases it.
-  it("submit each app where only a human releases it", () => {
+  // What the submissions do: neither reaches the stores' public by itself. Android goes to the
+  // internal track, iOS to App Store Connect (TestFlight); each release job takes it from there.
+  it("submit each app where its release job takes it from", () => {
     expect(eas.submit.production.android).toEqual({
       track: "internal",
       releaseStatus: "completed"
@@ -406,6 +407,44 @@ describe("the EAS workflows", () => {
     // The refresh needs credentials managed by EAS (Expo, "Internal distribution"): the staging
     // iOS app's are local (staging-ios-credentials.js), its profile made again by hand.
     expect(easStaging).not.toContain("refresh_ad_hoc_provisioning_profile");
+  });
+
+  // Each version goes to its store's review once built and submitted, with its notes
+  // (scripts/store-release.js), on the build's own version and build number. The job holds the
+  // stores' keys: it runs the script alone, with Node's built-in modules, never a package.
+  it("send each app for review once submitted, running no package next to the stores' keys", () => {
+    const stores = { android: "google-play", ios: "app-store" };
+    for (const platform of PLATFORMS) {
+      const job = easReleaseJob[`release_${platform}`];
+      expect(job).toContain(`needs: [build_${platform}, submit_${platform}]`);
+      expect(job).toContain("environment: production");
+      expect(job).not.toMatch(/\btype:/);
+      expect(job).toContain(`RELEASE_VERSION: \${{ needs.build_${platform}.outputs.app_version }}`);
+      expect(job).toContain(
+        `RELEASE_BUILD_NUMBER: \${{ needs.build_${platform}.outputs.app_build_version }}`
+      );
+      const runs = [...job.matchAll(/^\s*(?:- )?(run|uses): (.*)$/gm)].map((line) => line[2]);
+      expect(runs).toEqual([
+        "eas/checkout",
+        `node scripts/store-release.js ${stores[platform]} "$RELEASE_VERSION" "$RELEASE_BUILD_NUMBER"`
+      ]);
+      expect(job).not.toMatch(RUNS_PACKAGES);
+      expect(job).not.toContain("install_node_modules");
+    }
+
+    // The script and the scripts it loads require Node's built-in modules, or one another.
+    const loaded = new Set<string>();
+    const load = (file: string) => {
+      if (loaded.has(file)) return;
+      loaded.add(file);
+      for (const [, name] of read(`scripts/${file}`).matchAll(/require\("([^"]+)"\)/g)) {
+        if (name.startsWith("node:")) continue;
+        expect(name).toMatch(/^\.\/[a-z-]+$/);
+        load(`${name.slice(2)}.js`);
+      }
+    };
+    load("store-release.js");
+    expect([...loaded].sort()).toEqual(["release-notes.js", "store-notes.js", "store-release.js"]);
   });
 
   // fastlane supply, which submits the Android build, uploads every store listing it finds in

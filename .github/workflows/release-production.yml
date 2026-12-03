@@ -11,10 +11,11 @@ name: Release production
 #    EAS Hosting's production alias (its custom domain, the production passkeys' host), then
 #    the EAS workflow .eas/workflows/release-production.yml started, which builds the Android and
 #    iOS apps on EAS Build (signed with the credentials EAS holds), checks that the web app serves
-#    the passkeys' association files, then submits each app: to Google Play's internal track, to
-#    App Store Connect (TestFlight); a human releases them in the consoles. This job does not wait
-#    for that run (follow it on expo.dev, link in the job summary). One run at a time on EAS, in
-#    the order they were started (its `concurrency`).
+#    the passkeys' association files, submits each app (Google Play's internal track, App Store
+#    Connect), then sends each version for review with its notes, released to every user once
+#    approved (scripts/store-release.js). This job does not wait for that run (follow it on
+#    expo.dev, link in the job summary). One run at a time on EAS, in the order they were started
+#    (its `concurrency`).
 #
 # 5. The F-Droid APKs, beside the stores' release, which neither waits for:
 #    - fdroid-recipe: the F-Droid recipe (fdroid/) with config's public values written in;

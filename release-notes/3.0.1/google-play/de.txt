@@ -1,0 +1,10 @@
+Neu
+• Anmelden per Sicherheitsschlüssel (YubiKey, FIDO2), über USB oder ans Telefon gehalten.
+• Name des Geschäfts ändern benennt auch Ihren Passkey um.
+• Anleitung für Bitcoin auf accessing.app.
+• Serbischer Dinar (RSD) und CFP-Franc (XPF) als Referenzwährung.
+• Der QR- und Barcode-Leser läuft ohne Google-Dienste.
+
+Behoben
+• Nach Swiss Bitcoin Pay öffnet „Ich habe bereits ein sattle.me-Konto“ Ihr Konto.
+• Forint, kolumbianische Pesos, Rupiah: ohne Dezimalstellen; serbische Dinar: zwei.

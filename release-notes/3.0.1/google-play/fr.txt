@@ -1,0 +1,10 @@
+Nouveau
+• Connexion par clé de sécurité (YubiKey, FIDO2), en USB ou contre le téléphone.
+• Changer le Nom du commerce renomme aussi votre passkey.
+• Guide pour encaisser en bitcoin sur accessing.app.
+• Dinar serbe (RSD) et franc CFP (XPF) en Devise de référence.
+• Le lecteur QR et codes-barres marche sans services Google.
+
+Corrigé
+• Après Swiss Bitcoin Pay, « J'ai déjà un compte sattle.me » ouvre votre compte.
+• Forints, pesos colombiens, roupies : sans décimales ; dinars serbes : deux.

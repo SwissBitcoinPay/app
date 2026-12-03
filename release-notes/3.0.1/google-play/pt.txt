@@ -1,0 +1,10 @@
+Novidades
+• Entrar com chave de segurança (YubiKey, FIDO2), por USB ou junto ao telefone.
+• Alterar o Nome do comércio também renomeia a sua passkey.
+• Guia para receber em bitcoin no accessing.app.
+• Dinar sérvio (RSD) e franco CFP (XPF) como Moeda de referência.
+• O leitor QR e de códigos de barras funciona sem serviços Google.
+
+Corrigido
+• Após o Swiss Bitcoin Pay, «Já tenho uma conta sattle.me» abre a sua conta.
+• Forints, pesos colombianos, rupias: sem decimais; dinares sérvios: duas.

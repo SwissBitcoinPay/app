@@ -2,7 +2,8 @@
 // language), written into src/features/release-notes/notes.generated.ts, which the app bundles.
 // The Markdown files are the source: edit them, then run `npm run release-notes`. A test fails while
 // the module and the files differ (src/__tests__/release-notes.test.ts), and when a language, a
-// folder or a file is not one of the expected ones.
+// folder or a file is not one of the expected ones. A version's google-play/ and app-store/ folders
+// are its stores' notes (scripts/store-notes.js), not the app's.
 //
 // Swiss Standard German has no file: the app writes German's in Swiss spelling
 // (src/features/release-notes/releases.ts).
@@ -35,6 +36,9 @@ const VERSION = /^\d+\.\d+\.\d+$/;
 /** Files of the folder that are not notes (its guide). */
 const IGNORED_FILES = new Set(["README.md"]);
 
+/** A version's folders of its stores' notes, which scripts/store-notes.js reads, not the app. */
+const STORE_FOLDERS = new Set(["google-play", "app-store"]);
+
 /**
  * The notes of `dir`, at their folders' names, then their languages. Throws for a folder that is
  * neither `next` nor a version, a language file missing or empty, or any other file.
@@ -49,7 +53,11 @@ function readReleaseNotes(dir = NOTES_DIR) {
     if (key !== NEXT && !VERSION.test(key)) {
       throw new Error(`release-notes/${key}: a folder is "${NEXT}" or a version (1.2.3)`);
     }
-    const files = fs.readdirSync(path.join(dir, key)).sort();
+    const files = fs
+      .readdirSync(path.join(dir, key), { withFileTypes: true })
+      .filter((file) => !(file.isDirectory() && STORE_FOLDERS.has(file.name)))
+      .map((file) => file.name)
+      .sort();
     const expected = NOTE_LANGUAGES.map((language) => `${language}.md`).sort();
     const missing = expected.filter((file) => !files.includes(file));
     const extra = files.filter((file) => !expected.includes(file));
@@ -104,6 +112,7 @@ module.exports = {
   NEXT,
   NOTES_DIR,
   NOTE_LANGUAGES,
+  STORE_FOLDERS,
   readReleaseNotes,
   releaseNotesModule
 };

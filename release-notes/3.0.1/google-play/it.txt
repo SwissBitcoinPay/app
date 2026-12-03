@@ -1,0 +1,10 @@
+Novità
+• Accesso con chiave di sicurezza (YubiKey, FIDO2), via USB o contro il telefono.
+• Cambiare il Nome dell'attività rinomina anche la tua passkey.
+• Guida per incassare in bitcoin su accessing.app.
+• Dinaro serbo (RSD) e franco CFP (XPF) come Valuta di riferimento.
+• Il lettore QR e di codici a barre funziona senza servizi Google.
+
+Corretto
+• Dopo Swiss Bitcoin Pay, «Ho già un conto sattle.me» apre il tuo conto.
+• Fiorini, pesos colombiani, rupie: senza decimali; dinari serbi: due.
