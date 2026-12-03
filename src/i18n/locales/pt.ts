@@ -2710,9 +2710,11 @@ const pt: Translations = {
     },
     createSheet: {
       title: "Nova integração",
-      lead: "Faça as suas faturas com uma IA, receba na sua loja online ou a partir do seu próprio site.",
-      invoices: "Faturas",
+      lead: "O que pretende fazer?",
       shops: "Lojas online",
+      shopsDoor: "Receber na minha loja online",
+      shopsDoorDetail: "Um plugin, guiado passo a passo",
+      moreLogos: "+{{count}}",
       developers: "Para programadores",
       developersDetail_one: "SDK: {{names}} e mais {{count}}",
       developersDetail_other: "SDK: {{names}} e mais {{count}}",
@@ -3207,7 +3209,7 @@ const pt: Translations = {
       }
     },
     assistant: {
-      row: "Assistente de IA",
+      row: "Fazer as minhas faturas com uma IA",
       rowDetail: "Claude, ChatGPT… fazem as suas faturas",
       title: "Assistente de IA",
       lead: "O seu assistente de IA faz as faturas do seu negócio, numeradas com as suas, com o link de pagamento e o PDF, e diz-lhe quando estão pagas. Nunca gasta nada.",

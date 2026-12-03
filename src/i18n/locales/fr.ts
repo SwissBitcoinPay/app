@@ -2848,9 +2848,11 @@ const fr = {
     // package, with its key.
     createSheet: {
       title: "Nouvelle intégration",
-      lead: "Faites vos factures avec une IA, encaissez sur votre boutique en ligne ou depuis votre propre site.",
-      invoices: "Factures",
+      lead: "Que voulez-vous faire ?",
       shops: "Boutiques en ligne",
+      shopsDoor: "Encaisser sur ma boutique en ligne",
+      shopsDoorDetail: "Un plugin, guidé pas à pas",
+      moreLogos: "+{{count}}",
       developers: "Pour les développeurs",
       developersDetail_one: "SDK : {{names}} et {{count}} autre",
       developersDetail_other: "SDK : {{names}} et {{count}} autres",
@@ -2898,7 +2900,7 @@ const fr = {
     // "AI assistant": an AI app making the business's invoices with an assistant's key
     // (sattleme/mcp-server).
     assistant: {
-      row: "Assistant IA",
+      row: "Faire mes factures avec une IA",
       rowDetail: "Claude, ChatGPT… font vos factures",
       title: "Assistant IA",
       lead: "Votre assistant IA fait les factures de votre commerce, numérotées avec les vôtres, avec leur lien de paiement et leur PDF, et vous dit quand elles sont payées. Il ne dépense jamais rien.",

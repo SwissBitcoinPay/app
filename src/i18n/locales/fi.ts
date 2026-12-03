@@ -2684,9 +2684,11 @@ const fi: Translations = {
     },
     createSheet: {
       title: "Uusi integraatio",
-      lead: "Tee laskusi tekoälyllä, ota maksuja verkkokaupassasi tai omalla sivustollasi.",
-      invoices: "Laskut",
+      lead: "Mitä haluat tehdä?",
       shops: "Verkkokaupat",
+      shopsDoor: "Ota maksuja verkkokaupassani",
+      shopsDoorDetail: "Lisäosa, vaihe vaiheelta opastettuna",
+      moreLogos: "+{{count}}",
       developers: "Kehittäjille",
       developersDetail_one: "SDK: {{names}} ja {{count}} muu",
       developersDetail_other: "SDK: {{names}} ja {{count}} muuta",
@@ -3175,7 +3177,7 @@ const fi: Translations = {
       }
     },
     assistant: {
-      row: "Tekoälyavustaja",
+      row: "Tee laskuni tekoälyllä",
       rowDetail: "Claude, ChatGPT… tekevät laskusi",
       title: "Tekoälyavustaja",
       lead: "Tekoälyavustajasi tekee yrityksesi laskut, numeroituina samaan sarjaan omiesi kanssa, maksulinkkeineen ja PDF-tiedostoineen, ja kertoo sinulle, kun ne on maksettu. Se ei koskaan käytä rahaa.",

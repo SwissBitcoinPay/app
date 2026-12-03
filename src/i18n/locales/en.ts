@@ -2676,9 +2676,11 @@ const en: Translations = {
     },
     createSheet: {
       title: "New integration",
-      lead: "Make your invoices with an AI, take payments on your online shop or from your own website.",
-      invoices: "Invoices",
+      lead: "What do you want to do?",
       shops: "Online shops",
+      shopsDoor: "Take payments on my online shop",
+      shopsDoorDetail: "A plugin, guided step by step",
+      moreLogos: "+{{count}}",
       developers: "For developers",
       developersDetail_one: "SDK: {{names}} and {{count}} other",
       developersDetail_other: "SDK: {{names}} and {{count}} others",
@@ -3163,7 +3165,7 @@ const en: Translations = {
       }
     },
     assistant: {
-      row: "AI assistant",
+      row: "Make my invoices with an AI",
       rowDetail: "Claude, ChatGPT… make your invoices",
       title: "AI assistant",
       lead: "Your AI assistant makes your business's invoices, numbered with yours, with their payment link and PDF, and tells you when they are paid. It never spends anything.",

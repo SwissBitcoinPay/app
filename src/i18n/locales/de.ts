@@ -2778,9 +2778,11 @@ const de: Translations = {
     },
     createSheet: {
       title: "Neue Integration",
-      lead: "Schreiben Sie Ihre Rechnungen mit einer KI, kassieren Sie in Ihrem Onlineshop oder auf Ihrer eigenen Website.",
-      invoices: "Rechnungen",
+      lead: "Was möchten Sie tun?",
       shops: "Onlineshops",
+      shopsDoor: "In meinem Onlineshop kassieren",
+      shopsDoorDetail: "Ein Plugin, Schritt für Schritt erklärt",
+      moreLogos: "+{{count}}",
       developers: "Für Entwicklungsteams",
       developersDetail_one: "SDK: {{names}} und {{count}} weitere",
       developersDetail_other: "SDK: {{names}} und {{count}} weitere",
@@ -3272,7 +3274,7 @@ const de: Translations = {
       }
     },
     assistant: {
-      row: "KI-Assistent",
+      row: "Meine Rechnungen mit einer KI schreiben",
       rowDetail: "Claude, ChatGPT… schreiben Ihre Rechnungen",
       title: "KI-Assistent",
       lead: "Ihr KI-Assistent schreibt die Rechnungen Ihres Geschäfts, in derselben Nummernfolge wie Ihre eigenen, mit Zahlungslink und PDF, und sagt Ihnen, wann sie bezahlt sind. Er gibt nie etwas aus.",

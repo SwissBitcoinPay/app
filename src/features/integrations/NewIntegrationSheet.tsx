@@ -79,9 +79,14 @@ import { PluginFiles } from "./PluginFiles";
  */
 type AssistantVia = "hosted" | "desktop" | "selfHosted";
 
-/** What the sheet shows: the list, or what one of its options asks. */
+/**
+ * What the sheet shows: its home (four doors), the grid of the online shops or of the SDKs' languages,
+ * or what one of its options asks.
+ */
 type Screen =
   | { kind: "catalog" }
+  | { kind: "shops" }
+  | { kind: "sdks" }
   | { kind: "shop"; id: ShopPlatformId; name: string; guide: Guide }
   | { kind: "sdk"; language: SdkLanguage; package: SdkPackage }
   /** "AI assistant": which way it connects (null: to choose), then its steps. */
@@ -150,19 +155,25 @@ const WAY_ICONS: Record<AssistantVia, IconName> = {
 };
 
 const CATALOG: Screen = { kind: "catalog" };
+const SHOPS: Screen = { kind: "shops" };
+const SDKS: Screen = { kind: "sdks" };
 
-/** A row of the list (the AI assistant's, the developers'), above the 44 px touch floor. */
+/** A row of a list (the ways of "AI assistant"), above the 44 px touch floor. */
 const ROW = 48;
 
 /**
  * A row on two lines (its title, then a detail): the height of the settings' rows with a caption,
- * room above and below its text (a 48 px row is tight). Its least:
- * a detail longer than a line (the ways of "AI assistant" in German or Finnish) grows it.
+ * room above and below its text (a 48 px row is tight). Its least, a door's too: a title or a
+ * detail longer than a line (German, Finnish, a larger system text) grows it.
  */
 const ROW_TWO_LINES = 64;
 
-/** The tile of the AI assistant's and the developers' rows. */
+/** The tile of a door's icon and of the ways of "AI assistant". */
 const LOGO = 32;
+
+/** The shops' door shows the logos of the first shops that can be chosen, then counts the others. */
+const DOOR_LOGOS = 5;
+const DOOR_LOGO = 20;
 
 /**
  * The grid of what can be chosen: three tiles a row, each its logo above its name; two a row when
@@ -196,18 +207,21 @@ const SOURCE_MARK = 13;
 const SOURCE_FIXED = 32 + 32 + 4 + 4 + 6 + 6 + SOURCE_MARK + 6;
 
 /**
- * "New integration": "AI assistant" first, then the online shops, each opening its plugin's
- * installation guide, then, folded under "For developers", the SDK of each language, opening its
- * package's page and the key. What can be chosen is a white tile of a grid, its logo above its name
- * (the logos recognised at a glance, the nine shops three by three); what is not released yet is a
- * sand chip under "Coming soon", its logo and name, that nothing happens on: a shop until its guide
- * is written (guides.ts), a language until its package is published (integration-catalog.ts). Not
- * tiles: eight "Coming soon" tiles for one released shop would draw the eye to what cannot be
- * chosen (their sand fill looks like buttons, the released one's white like the exception); one
- * layout on a phone and a desktop, tiles then chips. The key is created where it is used: at the
- * guide's step where the plugin's field for it is open, or next to the package. Once created it
- * shows this once (createIntegration), and the sheet then closes by "Done" only: neither its close
- * button, nor a tap beside it, nor the system's back, nor a step back to the list. Bottom sheet on
+ * "New integration": its home asks what the merchant wants to do, four doors of the same shape (an
+ * icon's tile, a title, a detail, a chevron) in a column, on a phone and in the desktop's dialog
+ * alike: take payments on an online shop, make invoices with an AI, or, for developers, an SDK. The
+ * shops' door and the developers' each open a page of their own: a grid of what can be chosen,
+ * a white tile its logo above its name (the logos recognised at a glance, the shops three by three),
+ * each opening its plugin's installation guide or its package's page and the key; then, under
+ * "Coming soon", a sand chip, its logo and name, for what is not released yet and that nothing
+ * happens on: a shop until its guide is written (guides.ts), a language until its package is
+ * published (integration-catalog.ts). Not tiles: eight "Coming soon" tiles for one released shop
+ * would draw the eye to what cannot be chosen (their sand fill looks like buttons, the released
+ * one's white like the exception). The key is created where it is used: at the guide's step where
+ * the plugin's field for it is open, or next to the package. Once created it shows this once
+ * (createIntegration), and the sheet then closes by "Done" only: neither its close button, nor a
+ * tap beside it, nor the system's back, nor a step back. Back goes from a guide to the shops' grid,
+ * from a package to the languages', from a grid or "AI assistant" to the home. Bottom sheet on
  * mobile, dialog on desktop.
  */
 export function NewIntegrationSheet({
@@ -221,7 +235,7 @@ export function NewIntegrationSheet({
   /** An integration was created (its key shows until "Done"): the list is read again. */
   onCreated: () => void;
   /**
-   * Where it opens: the list, or "AI assistant" straight away (from "New invoice"), whose way back
+   * Where it opens: its home, or "AI assistant" straight away (from "New invoice"), whose way back
    * then closes it.
    */
   start?: "catalog" | "assistant";
@@ -235,19 +249,17 @@ export function NewIntegrationSheet({
   };
   const home = start === "assistant" ? assistantStart : CATALOG;
   const [screen, setScreen] = useState<Screen>(home);
-  const [developersOpen, setDevelopersOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState<ShownKey | null>(null);
   /** "Done" pressed: the key is forgotten at once, the panel slides away empty. */
   const [finished, setFinished] = useState(false);
-  // Each opening starts from the list. Set while rendering, as React advises for state that
+  // Each opening starts from its home. Set while rendering, as React advises for state that
   // follows a prop: the sheet keeps what it showed while it slides away.
   const [opened, setOpened] = useState(visible);
   if (visible !== opened) {
     setOpened(visible);
     if (visible) {
       setScreen(home);
-      setDevelopersOpen(false);
       setBusy(false);
       setShown(null);
       setFinished(false);
@@ -260,16 +272,25 @@ export function NewIntegrationSheet({
   const title =
     screen.kind === "catalog"
       ? t("integrations.createSheet.title")
-      : screen.kind === "shop"
-        ? screen.name
-        : screen.kind === "assistant"
-          ? t("integrations.assistant.title")
-          : screen.language.name;
-  // An assistant's steps go back to the choice of its way when there is one to make.
+      : screen.kind === "shops"
+        ? t("integrations.createSheet.shops")
+        : screen.kind === "sdks"
+          ? t("integrations.createSheet.developers")
+          : screen.kind === "shop"
+            ? screen.name
+            : screen.kind === "assistant"
+              ? t("integrations.assistant.title")
+              : screen.language.name;
+  // A guide goes back to the shops' grid, a package to the languages'; an assistant's steps to the
+  // choice of its way when there is one to make; the rest to the home.
   const backTo: Screen =
-    screen.kind === "assistant" && screen.via !== null && ways.length > 1
-      ? { kind: "assistant", via: null }
-      : home;
+    screen.kind === "shop"
+      ? SHOPS
+      : screen.kind === "sdk"
+        ? SDKS
+        : screen.kind === "assistant" && screen.via !== null && ways.length > 1
+          ? { kind: "assistant", via: null }
+          : home;
   // A shop's or a language's source code, in the header.
   const option =
     screen.kind === "shop" ? screen.id : screen.kind === "sdk" ? screen.language.id : null;
@@ -298,8 +319,8 @@ export function NewIntegrationSheet({
       // Wide enough for the list's lead on one line.
       dialogWidth={600}
       page={
-        screen.kind === "catalog"
-          ? "catalog"
+        screen.kind === "catalog" || screen.kind === "shops" || screen.kind === "sdks"
+          ? screen.kind
           : screen.kind === "shop"
             ? `shop:${screen.id}`
             : screen.kind === "assistant"
@@ -309,12 +330,11 @@ export function NewIntegrationSheet({
       testID="integration-create-sheet"
     >
       {finished ? null : screen.kind === "catalog" ? (
-        <Catalog
-          developersOpen={developersOpen}
-          onToggleDevelopers={() => setDevelopersOpen((open) => !open)}
-          onPick={setScreen}
-          onAssistant={() => setScreen(assistantStart)}
-        />
+        <Catalog onPick={setScreen} onAssistant={() => setScreen(assistantStart)} />
+      ) : screen.kind === "shops" ? (
+        <ShopsGrid onPick={setScreen} />
+      ) : screen.kind === "sdks" ? (
+        <LanguagesGrid onPick={setScreen} />
       ) : screen.kind === "assistant" && screen.via === null ? (
         <AssistantChoice ways={ways} onPick={(via) => setScreen({ kind: "assistant", via })} />
       ) : (
@@ -341,54 +361,183 @@ export function NewIntegrationSheet({
   );
 }
 
+/** The shops that can be chosen (their guide written), in the catalogue's order; then the others. */
+function shopOptions() {
+  const shops = SHOP_PLATFORMS.map((platform) => ({ ...platform, guide: GUIDES[platform.id] }));
+  return {
+    released: shops.flatMap(({ id, name, guide }) => (guide ? [{ id, name, guide }] : [])),
+    upcoming: shops.filter(({ guide }) => !guide)
+  };
+}
+
+/**
+ * The home: what the merchant wants to do, then a door for each, in this order: the online shops
+ * (the logos of the first ones that can be chosen, then how many others), invoices made with an
+ * AI, and the developers' SDKs. Scrolls when the doors are taller than the panel (long titles, a
+ * larger system text).
+ */
 function Catalog({
-  developersOpen,
-  onToggleDevelopers,
   onPick,
   onAssistant
 }: {
-  developersOpen: boolean;
-  onToggleDevelopers: () => void;
   onPick: (screen: Screen) => void;
   /** "AI assistant". */
   onAssistant: () => void;
 }) {
-  const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
   const inset = useSheetInset();
   const padded = { paddingHorizontal: inset };
-  // A shop opens its guide once written; until then, "Coming soon".
-  const shops = SHOP_PLATFORMS.map((platform) => ({ ...platform, guide: GUIDES[platform.id] }));
-  const releasedShops = shops.flatMap(({ id, name, guide }) =>
-    guide ? [{ id, name, guide }] : []
-  );
-  const upcomingShops = shops.filter(({ guide }) => !guide);
-  const releasedLanguages = SDK_LANGUAGES.flatMap((language) =>
-    language.package ? [{ language, published: language.package }] : []
-  );
-  const upcomingLanguages = SDK_LANGUAGES.filter((language) => !language.package);
+  const { released } = shopOptions();
+  const logos = released.slice(0, DOOR_LOGOS).map(({ id }) => id);
   return (
     <ScrollView
-      // As wide as the panel: its rows are pressed up to its edges (ListRow).
+      // As wide as the panel, as its grids' pages: its scroll bar at the panel's edge.
       style={[styles.scroll, { marginHorizontal: -inset }]}
       contentContainerStyle={styles.catalog}
       testID="integration-catalog"
     >
       <Text style={[styles.lead, padded]}>{t("integrations.createSheet.lead")}</Text>
-      <View>
-        <Text accessibilityRole="header" style={[styles.groupLabel, padded]}>
-          {t("integrations.createSheet.invoices")}
-        </Text>
-        <AssistantRow inset={inset} onPress={onAssistant} />
+      <View style={[styles.doors, padded]}>
+        <Door
+          icon="store"
+          title={t("integrations.createSheet.shopsDoor")}
+          detail={t("integrations.createSheet.shopsDoorDetail")}
+          logos={
+            logos.length > 0 ? { ids: logos, more: released.length - logos.length } : undefined
+          }
+          onPress={() => onPick(SHOPS)}
+          testID="integration-shops-door"
+        />
+        <Door
+          icon="file-invoice"
+          title={t("integrations.assistant.row")}
+          detail={t("integrations.assistant.rowDetail")}
+          onPress={onAssistant}
+          testID="integration-assistant"
+        />
+        <Door
+          icon="code"
+          title={t("integrations.createSheet.developers")}
+          detail={t("integrations.createSheet.developersDetail", {
+            names: SDK_LANGUAGES.slice(0, NAMED_LANGUAGES)
+              .map((language) => language.name)
+              .join(", "),
+            count: SDK_LANGUAGES.length - NAMED_LANGUAGES
+          })}
+          onPress={() => onPick(SDKS)}
+          testID="integration-developers"
+        />
       </View>
+    </ScrollView>
+  );
+}
+
+/**
+ * A door of the home: its icon's tile, its title (on as many lines as it takes, never cut), its
+ * detail (two lines at most), what it adds under them (the shops' logos, a badge), and a chevron,
+ * framed as the grids' tiles. A button for a screen reader, named by its title. Pressed or under
+ * the pointer, it takes the hover tint, as the tiles. The one put forward (`featured`) on the
+ * accent's tints.
+ */
+function Door({
+  icon,
+  title,
+  detail,
+  onPress,
+  testID,
+  featured = false,
+  badge,
+  logos
+}: {
+  icon: IconName;
+  title: string;
+  detail: string;
+  onPress: () => void;
+  testID: string;
+  featured?: boolean;
+  /** A label under its detail ("New"). */
+  badge?: string;
+  /** Logos under its detail, then "+N" when `more` is above 0. Decorative. */
+  logos?: { ids: readonly IntegrationOptionId[]; more: number };
+}) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const { hovered, hoverProps } = useHover();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      onPress={onPress}
+      {...hoverProps}
+      style={[styles.door, featured && styles.doorFeatured]}
+      testID={testID}
+    >
+      {({ pressed }) => (
+        <>
+          <View style={[styles.codeTile, featured && styles.codeTileFeatured]}>
+            <Icon
+              name={icon}
+              size={14}
+              color={featured ? colors.text.onAccent : colors.text.primary}
+            />
+          </View>
+          <View style={styles.rowTexts}>
+            <Text style={styles.rowTitle}>{title}</Text>
+            <Text
+              numberOfLines={2}
+              style={[styles.rowDetail, featured && styles.doorDetailFeatured]}
+            >
+              {detail}
+            </Text>
+            {logos ? (
+              <View
+                aria-hidden
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                style={styles.doorLogos}
+                testID={`${testID}-logos`}
+              >
+                {logos.ids.map((id) => (
+                  <IntegrationLogo key={id} id={id} size={DOOR_LOGO} />
+                ))}
+                {logos.more > 0 ? (
+                  <Text style={styles.doorMore} testID={`${testID}-more`}>
+                    {t("integrations.createSheet.moreLogos", { count: logos.more })}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
+            {badge ? (
+              <Text numberOfLines={1} style={styles.doorBadge} testID={`${testID}-badge`}>
+                {badge}
+              </Text>
+            ) : null}
+          </View>
+          <Icon name="chevron-right" size={13} color={colors.text.secondary} />
+          {hovered || pressed ? <View style={styles.tileTint} /> : null}
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+/** "Online shops": the grid of those whose guide is written, then the others, "Coming soon". */
+function ShopsGrid({ onPick }: { onPick: (screen: Screen) => void }) {
+  const styles = useStyles();
+  const inset = useSheetInset();
+  const { released, upcoming } = shopOptions();
+  return (
+    <ScrollView
+      style={[styles.scroll, { marginHorizontal: -inset }]}
+      contentContainerStyle={styles.catalog}
+      testID="integration-shops-page"
+    >
       <View>
-        <Text accessibilityRole="header" style={[styles.groupLabel, padded]}>
-          {t("integrations.createSheet.shops")}
-        </Text>
         <OptionTiles
           inset={inset}
-          options={releasedShops.map((platform) => ({
+          options={released.map((platform) => ({
             id: platform.id,
             name: platform.name,
             onPress: () =>
@@ -397,63 +546,46 @@ function Catalog({
           testID="integration-shops"
         />
         <Upcoming
-          options={upcomingShops}
+          options={upcoming}
           inset={inset}
-          separated={releasedShops.length > 0}
+          separated={released.length > 0}
           testID="integration-shops-soon"
         />
       </View>
+    </ScrollView>
+  );
+}
+
+/** "For developers": the grid of the languages whose SDK is published, then the others. */
+function LanguagesGrid({ onPick }: { onPick: (screen: Screen) => void }) {
+  const styles = useStyles();
+  const inset = useSheetInset();
+  const released = SDK_LANGUAGES.flatMap((language) =>
+    language.package ? [{ language, published: language.package }] : []
+  );
+  const upcoming = SDK_LANGUAGES.filter((language) => !language.package);
+  return (
+    <ScrollView
+      style={[styles.scroll, { marginHorizontal: -inset }]}
+      contentContainerStyle={styles.catalog}
+      testID="integration-languages-page"
+    >
       <View>
-        <ListRow
+        <OptionTiles
           inset={inset}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: developersOpen }}
-          onPress={onToggleDevelopers}
-          style={[styles.row, styles.rowTwoLines, styles.rowSeparated]}
-          testID="integration-developers"
-        >
-          <View style={styles.codeTile}>
-            <Icon name="code" size={14} color={colors.text.primary} />
-          </View>
-          <View style={styles.rowTexts}>
-            <Text numberOfLines={1} style={styles.rowTitle}>
-              {t("integrations.createSheet.developers")}
-            </Text>
-            <Text numberOfLines={1} style={styles.rowDetail}>
-              {t("integrations.createSheet.developersDetail", {
-                names: SDK_LANGUAGES.slice(0, NAMED_LANGUAGES)
-                  .map((language) => language.name)
-                  .join(", "),
-                count: SDK_LANGUAGES.length - NAMED_LANGUAGES
-              })}
-            </Text>
-          </View>
-          <Icon
-            name={developersOpen ? "chevron-up" : "chevron-down"}
-            size={13}
-            color={colors.text.secondary}
-          />
-        </ListRow>
-        {developersOpen ? (
-          <>
-            <OptionTiles
-              inset={inset}
-              options={releasedLanguages.map(({ language, published }) => ({
-                id: language.id,
-                name: language.name,
-                onPress: () => onPick({ kind: "sdk", language, package: published })
-              }))}
-              spaced
-              testID="integration-languages"
-            />
-            <Upcoming
-              options={upcomingLanguages}
-              inset={inset}
-              separated
-              testID="integration-languages-soon"
-            />
-          </>
-        ) : null}
+          options={released.map(({ language, published }) => ({
+            id: language.id,
+            name: language.name,
+            onPress: () => onPick({ kind: "sdk", language, package: published })
+          }))}
+          testID="integration-languages"
+        />
+        <Upcoming
+          options={upcoming}
+          inset={inset}
+          separated={released.length > 0}
+          testID="integration-languages-soon"
+        />
       </View>
     </ScrollView>
   );
@@ -470,13 +602,10 @@ function Catalog({
 function OptionTiles({
   inset,
   options,
-  spaced = false,
   testID
 }: {
   inset: number;
   options: readonly { id: IntegrationOptionId; name: string; onPress: () => void }[];
-  /** Room above it: under the developers' row, not under a group's label. */
-  spaced?: boolean;
   testID: string;
 }) {
   const styles = useStyles();
@@ -488,7 +617,7 @@ function OptionTiles({
   const columns = width / TILE_COLUMNS < TILE_CELL_MIN ? TILE_COLUMNS_NARROW : TILE_COLUMNS;
   const cell = { width: `${100 / columns}%` as const, padding: TILE_HALF_GAP };
   return (
-    <View style={[{ paddingHorizontal: inset }, spaced && styles.tilesSpaced]} testID={testID}>
+    <View style={{ paddingHorizontal: inset }} testID={testID}>
       <View
         onLayout={(event: LayoutChangeEvent) => setMeasured(event.nativeEvent.layout.width)}
         style={styles.tiles}
@@ -661,46 +790,6 @@ function OptionContent({
         </View>
       ) : null}
     </>
-  );
-}
-
-/**
- * "AI assistant" in the list: an AI app (Claude, ChatGPT…) making the business's invoices: a row of
- * the list, its icon on the developers' tile. Always open, in every build.
- */
-function AssistantRow({ inset, onPress }: { inset: number; onPress: () => void }) {
-  const { colors } = useTheme();
-  const styles = useStyles();
-  const { t } = useTranslation();
-  const name = t("integrations.assistant.row");
-  const texts = (
-    <View style={styles.rowTexts}>
-      <Text numberOfLines={1} style={styles.rowTitle}>
-        {name}
-      </Text>
-      <Text numberOfLines={1} style={styles.rowDetail}>
-        {t("integrations.assistant.rowDetail")}
-      </Text>
-    </View>
-  );
-  const tile = (
-    <View style={styles.codeTile}>
-      <Icon name="wand-magic-sparkles" size={14} color={colors.text.primary} />
-    </View>
-  );
-  return (
-    <ListRow
-      inset={inset}
-      accessibilityRole="button"
-      accessibilityLabel={name}
-      onPress={onPress}
-      style={[styles.row, styles.rowTwoLines]}
-      testID="integration-assistant"
-    >
-      {tile}
-      {texts}
-      <Icon name="chevron-right" size={13} color={colors.text.secondary} />
-    </ListRow>
   );
 }
 
@@ -1678,7 +1767,6 @@ const useStyles = makeStyles(({ colors }) => ({
     marginVertical: -TILE_HALF_GAP,
     paddingBottom: space[4]
   },
-  tilesSpaced: { paddingTop: space[4] },
   tile: {
     height: TILE_HEIGHT,
     alignItems: "center",
@@ -1721,7 +1809,50 @@ const useStyles = makeStyles(({ colors }) => ({
     backgroundColor: colors.background.subtle
   },
   chipName: { ...sans(600), fontSize: type.caption, color: colors.text.secondary },
-  // The developers' row, as a logo's tile: the code icon of "Integrations".
+  // The home's doors, one under the other.
+  doors: { gap: space[4] },
+  door: {
+    minHeight: ROW_TWO_LINES,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space[5],
+    padding: space[6],
+    borderRadius: radius.lg,
+    borderWidth: stroke.control,
+    borderColor: colors.border.subtle,
+    backgroundColor: colors.background.surface,
+    // The hover tint stays inside the rounded corners.
+    overflow: "hidden"
+  },
+  doorFeatured: {
+    borderColor: colors.border.accent,
+    backgroundColor: colors.background.accentSubtle
+  },
+  doorDetailFeatured: { color: colors.text.accent },
+  // The shops' logos under the door's detail, then how many others, wrapped when too many.
+  doorLogos: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: space[2],
+    marginTop: space[2]
+  },
+  doorMore: { ...sans(600), fontSize: type.caption, color: colors.text.secondary },
+  // "New": the badge of the ways of "AI assistant", on the surface, in the accent's text.
+  doorBadge: {
+    ...sans(600),
+    alignSelf: "flex-start",
+    marginTop: space[2],
+    fontSize: type.caption,
+    color: colors.text.accent,
+    paddingHorizontal: space[3],
+    paddingVertical: space[1],
+    borderRadius: radius.pill,
+    backgroundColor: colors.background.surface,
+    overflow: "hidden"
+  },
+  // A door's icon, and the ways of "AI assistant"'s, as a logo's tile: the code icon of
+  // "Integrations".
   codeTile: {
     width: LOGO,
     height: LOGO,
@@ -1730,6 +1861,7 @@ const useStyles = makeStyles(({ colors }) => ({
     justifyContent: "center",
     backgroundColor: colors.background.subtle
   },
+  codeTileFeatured: { backgroundColor: colors.background.accent },
   fine: {
     ...sans(500),
     fontSize: type.caption,
