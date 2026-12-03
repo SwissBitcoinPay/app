@@ -61,6 +61,10 @@ grep -qx "Pkg.Revision = $NDK_REVISION" "${ANDROID_NDK_HOME:?ANDROID_NDK_HOME is
   exit 1
 }
 
+# Without the optional boltz-client, which this build does not compile and whose repository is not
+# public (scripts/fdroid-breez-detach-boltz.js).
+node "$ROOT/scripts/fdroid-breez-detach-boltz.js" "$SDK"
+
 # The package's own options (packages/react-native/ubrn.config.yaml): uniffi-bindgen-react-native's
 # default API level, its release profile, no server-side storage.
 API_LEVEL=23
