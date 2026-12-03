@@ -73,6 +73,13 @@ jobs:
       before_submit:
         - name: Check the passkey association files the web app serves
           run: node scripts/passkey-association.js --check
+        # The submission (fastlane supply) uploads, with the build, every store listing it finds in
+        # fastlane/metadata/android/ or metadata/ (supply's default `metadata_path`): texts,
+        # screenshots, icon, changelogs. fastlane/metadata/android/ is F-Droid's listing, not Google
+        # Play's (Google Play refuses its icon, and the submission with it). Without either folder,
+        # supply uploads the build alone; Google Play's listing is edited in the Play Console.
+        - name: Leave Google Play's store listing as it is
+          run: rm -rf fastlane/metadata/android metadata
 
   build_ios:
     name: Build iOS (production)
