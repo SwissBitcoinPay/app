@@ -154,12 +154,14 @@ export default function AmountScreen() {
     router.push("/pos/charge");
   };
 
-  // Desktop and web keyboards: digits, delete, Enter, for the keypad only.
+  // Desktop and web keyboards: digits, delete, Enter, for the keypad only (not while "Currency of
+  // the till" is open over it).
   useEffect(() => {
     if (
       Platform.OS !== "web" ||
       !focused ||
       editingNote ||
+      choosingCurrency ||
       mode !== "amount" ||
       typeof document === "undefined"
     ) {

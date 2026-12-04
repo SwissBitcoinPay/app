@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
 import { AmountBlock } from "@/components/ui/AmountBlock";
@@ -591,6 +592,42 @@ describe("AnimatedAmount in the device locale's order", () => {
     expect(getAnimatedStyle(screen.getByLabelText("$24.50")).transform).toEqual([
       { scale: 200 / natural }
     ]);
+  });
+
+  it("leaves a symbol's button before the figure to the touch: nothing over it takes it", async () => {
+    const onPress = jest.fn();
+    await render(
+      <AmountBlock
+        amount="24.50"
+        minor={2450}
+        glyphs="1,234,567,890.00"
+        currency="USD"
+        languageTag="en-US"
+        size="display"
+        currencyButton={{ label: "Change currency: USD", onPress, testID: "pos-currency" }}
+      />
+    );
+    await measure({ symbol: "$", separator: "." });
+    await advance(SETTLE);
+    const button = screen.getByTestId("pos-currency");
+    const inside = (node: Node | null): boolean =>
+      node !== null && (node === button || inside(node.parent as Node | null));
+    // Everything drawn out of the flow (the figure's text read by screen readers, the glyphs and
+    // their measures) lets touches through: on the web, the hidden text spans the whole row, drawn
+    // after the button, and a glyph's box overhangs the figure towards it.
+    const overlays = hostTexts().filter(
+      (node) =>
+        !inside(node) &&
+        (node.props["aria-hidden"] === true ||
+          StyleSheet.flatten(node.props.style)?.position === "absolute")
+    );
+    expect(overlays.length).toBeGreaterThan(5);
+    expect(overlays.filter((node) => textOf(node) === "24.50")).toHaveLength(1);
+    for (const node of overlays) expect(node.props.pointerEvents).toBe("none");
+    // The symbol's own text is the button's.
+    expect(inside(screen.getByText("$"))).toBe(true);
+    await fireEvent.press(button);
+    expect(onPress).toHaveBeenCalledTimes(1);
   });
 
   it("draws € after the figure in fr-FR, named with the locale's no-break space", async () => {

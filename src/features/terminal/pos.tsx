@@ -262,8 +262,9 @@ export function PosProvider({
   // The keypad's amount is in minor units of the till's unit, which the sale is charged in:
   // another reference currency ("Settings", an employee's channel) starts a fresh keypad and ends
   // the sale, whose screen gives way. Another unit chosen keeps the amount typed when it has as
-  // many decimals (up to its maximum), else starts it at 0, and ends the sale; the note and the
-  // basket stay. Adjusted while rendering: no screen ever renders a unit with another's amount.
+  // many decimals and is within its maximum, else starts it at 0 (never cut down to another
+  // amount), and ends the sale; the note and the basket stay. Adjusted while rendering: no screen
+  // ever renders a unit with another's amount.
   const [currency, setCurrency] = useState(profile.currency);
   const [counted, setCounted] = useState(unit.code);
   if (currency !== profile.currency) {
@@ -272,7 +273,7 @@ export function PosProvider({
     reset();
   } else if (counted !== unit.code) {
     setCounted(unit.code);
-    setMinor(posUnitOf(counted).digits === unit.digits ? Math.min(minor, unit.max) : 0);
+    setMinor(posUnitOf(counted).digits === unit.digits && minor <= unit.max ? minor : 0);
     setSale(null);
   }
 

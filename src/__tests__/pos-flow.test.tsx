@@ -1401,6 +1401,17 @@ describe("point of sale", () => {
       await chooseCurrency("BTC");
       await type("9", "9", "9", "9", "9", "9", "9", "9", "9", "9");
       expect(screen.getByLabelText("9.99999999 BTC")).toBeTruthy();
+      // As many decimals as yens, but past their 99 999: 0, never another amount.
+      await chooseCurrency("SAT");
+      await type("5", "0", "0", "0", "0", "0", "0");
+      expect(screen.getByLabelText("5'000'000 sats")).toBeTruthy();
+      await chooseCurrency("JPY");
+      expect(screen.getByLabelText("JP¥ 0")).toBeTruthy();
+      // Within it, kept.
+      await chooseCurrency("SAT");
+      await type("5", "0", "0");
+      await chooseCurrency("JPY");
+      expect(screen.getByLabelText("JP¥ 500")).toBeTruthy();
     });
   });
 

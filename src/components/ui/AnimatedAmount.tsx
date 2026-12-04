@@ -393,8 +393,13 @@ export function AnimatedAmount({
       : {};
   const shown = figure ? (
     <Fragment key="figure">
-      {/* Before the glyphs: screen readers on the web read the figure as a whole, in its place. */}
-      <Text numberOfLines={1} style={[figureStyle, styles.hidden, styles.spoken]}>
+      {/* Before the glyphs: screen readers on the web read the figure as a whole, in its place.
+          Across the whole row, invisible: touches go through it, to a symbol's button first. */}
+      <Text
+        numberOfLines={1}
+        pointerEvents="none"
+        style={[figureStyle, styles.hidden, styles.spoken]}
+      >
         {amount}
       </Text>
       <FigureView width={figure.width}>
@@ -435,6 +440,7 @@ export function AnimatedAmount({
           aria-hidden
           selectable={false}
           singleLine
+          pointerEvents="none"
           style={[figureStyle, styles.hidden]}
           onLayout={(event) =>
             keepSize(event, (width) =>
@@ -557,6 +563,8 @@ function GlyphView({ glyph, boxWidth, overhang, textStyle, rise, onGone }: Glyph
     <AnimatedText
       aria-hidden
       selectable={false}
+      // Its box overhangs the figure (`overhang`), over a symbol's button before it.
+      pointerEvents="none"
       style={[
         textStyle,
         box,
@@ -580,6 +588,7 @@ const styles = StyleSheet.create({
   // In the flow, invisible: the figure's baseline (the glyphs are placed freely over it).
   strut: { opacity: 0, flexShrink: 0 },
   glyph: { position: "absolute", top: 0, right: 0, flexShrink: 0, textAlign: "center" },
+  // Invisible, out of the flow, over the row's start: never in the way of a touch (pointerEvents).
   hidden: { position: "absolute", top: 0, left: 0, opacity: 0 },
   symbolButton: {
     flexDirection: "row",
