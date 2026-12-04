@@ -2,7 +2,7 @@ import type { ActivityItem } from "@/features/activity/model";
 import { satsToFiatMinor } from "@/features/wallet/model";
 import type { WalletPayment } from "@/lib/breez/types";
 import type { PaymentRate } from "@/lib/rates/payment-rates";
-import { currencyDigits } from "@/lib/terminal/amount";
+import { currencyDigits, rateToFraction } from "@/lib/terminal/amount";
 
 import type { TimeRange } from "./period";
 
@@ -12,8 +12,12 @@ import type { TimeRange } from "./period";
  * transfers), each as the list shows it; never "Funds recovered" (src/features/activity/model.ts).
  * Amounts stay integer sats (hard rule 3); a line's value in a currency (rowValue) is the sale's
  * own amount, else its sats at the price of bitcoin recorded at its payment, rounded to the nearest
- * minor unit: a value told, never an amount paid (unlike v2's amount invoiced).
+ * minor unit: a value told, never an amount paid (unlike v2's amount invoiced). Beside it, the price
+ * of bitcoin the line was valued at (shownRate): a sale's own price (its amount typed over the sats
+ * received), else the price recorded, written with just the decimals that make the value again.
  */
+
+const SATS_PER_BTC = 100_000_000n;
 
 /** What a line is, by its row's source: a sale paid, a transfer received, or one sent. */
 export type ExportKind = "paid" | "received" | "sent";
@@ -96,6 +100,69 @@ export function exportRows(items: readonly ActivityItem[], range: TimeRange): Ex
   );
 }
 
+/**
+ * A price of bitcoin as the export writes it: `scaled / 10^decimals` units of `currency` for 1 BTC
+ * (shownRate). An integer and its decimals, never a float: it is formatted at the display edge.
+ */
+export type ShownRate = { scaled: bigint; decimals: number; currency: string };
+
+/** A price of bitcoin exactly: `numerator / denominator` units of its currency for 1 BTC. */
+export type RateFraction = { numerator: bigint; denominator: bigint };
+
+/** Decimals a price may take beyond its currency's: always enough (shownRate). */
+const MAX_EXTRA_DECIMALS = 20;
+
+/** `dividend / divisor` rounded half up, for a dividend at least 0 and a divisor above 0. */
+function roundHalfUp(dividend: bigint, divisor: bigint): bigint {
+  return (2n * dividend + divisor) / (2n * divisor);
+}
+
+const abs = (value: bigint): bigint => (value < 0n ? -value : value);
+
+/**
+ * The price `exact` written so that a reader who multiplies the line's BTC by it, rounded half up to
+ * the minor unit, finds the line's amount again: with its currency's decimals (`digits`), and more
+ * only when those do not make `minor` again, the fewest that do. `sats` and `minor` are the line's,
+ * unsigned. Null without a price to tell: no sats, an amount of nothing. A sale's own price (its
+ * amount over its sats) needs more decimals only above 1 BTC, at most 8 more; a price recorded (a
+ * float's decimals, rateToFraction) only when the product falls near a half of the minor unit. With
+ * as many decimals as the price has, the product is the line's amount itself: never null for a
+ * price recorded.
+ */
+export function shownRate(
+  sats: bigint,
+  minor: bigint,
+  digits: number,
+  exact: RateFraction,
+  currency: string
+): ShownRate | null {
+  if (sats <= 0n || minor <= 0n) return null;
+  const minorScale = 10n ** BigInt(digits);
+  for (let decimals = digits; decimals <= digits + MAX_EXTRA_DECIMALS; decimals++) {
+    const scale = 10n ** BigInt(decimals);
+    const scaled = roundHalfUp(exact.numerator * scale, exact.denominator);
+    if (scaled > 0n && roundHalfUp(sats * scaled * minorScale, SATS_PER_BTC * scale) === minor) {
+      return { scaled, decimals, currency };
+    }
+  }
+  return null;
+}
+
+/**
+ * A sale's own price of bitcoin: the amount typed over the sats received (of a sale accepted short,
+ * the share received: applyAcceptances), in the currency it was typed in, with its decimals as
+ * recorded (shownRate). From the line alone, no rate read: null for a line without an amount typed.
+ */
+export function ownRate(row: ExportRow): ShownRate | null {
+  const { fiat } = row.item;
+  if (fiat === null) return null;
+  const sats = abs(row.sats);
+  const minor = abs(BigInt(fiat.minor));
+  if (sats === 0n) return null;
+  const exact = { numerator: minor * SATS_PER_BTC, denominator: sats * 10n ** BigInt(fiat.digits) };
+  return shownRate(sats, minor, fiat.digits, exact, fiat.currency);
+}
+
 /** What a line is worth in a currency (rowValue). */
 export type RowValue = {
   /** Minor units of `currency`, signed as `sats`. */
@@ -109,6 +176,11 @@ export type RowValue = {
   own: boolean;
   /** The rate recorded at the line's payment (its latest), null when none was. */
   rate: PaymentRate | null;
+  /**
+   * The price the line is valued at, as the export writes it (shownRate): a sale's own (ownRate),
+   * else `rate`'s; null without one to tell.
+   */
+  shown: ShownRate | null;
 };
 
 /**
@@ -131,9 +203,10 @@ export function rowRate(
 
 /**
  * `row`'s value (no CoinGecko for an export, a sale in its own currency): the sale's own amount, in
- * the currency it was typed in; else its sats at the rate recorded at its payment (rowRate), in
- * that rate's currency, rounded to the nearest minor unit (satsToFiatMinor, on integers); null
- * without either (the line tells bitcoin only). A sending's fees at the same rate.
+ * the currency it was typed in, at its own price (ownRate); else its sats at the rate recorded at
+ * its payment (rowRate), in that rate's currency, rounded to the nearest minor unit
+ * (satsToFiatMinor, on integers), at that rate; null without either (the line tells bitcoin only).
+ * A sending's fees at the same rate.
  */
 export function rowValue(row: ExportRow, rates: ReadonlyMap<string, PaymentRate>): RowValue | null {
   const rate = rowRate(row, rates);
@@ -145,19 +218,23 @@ export function rowValue(row: ExportRow, rates: ReadonlyMap<string, PaymentRate>
       digits: fiat.digits,
       feeMinor: null,
       own: true,
-      rate
+      rate,
+      shown: ownRate(row)
     };
   }
   if (rate === null) return null;
   const digits = currencyDigits(rate.currency);
   const negative = row.sats < 0n;
-  const minor = satsToFiatMinor(negative ? -row.sats : row.sats, digits, rate.rate);
+  const sats = abs(row.sats);
+  const minor = satsToFiatMinor(sats, digits, rate.rate);
   return {
     minor: negative ? -minor : minor,
     currency: rate.currency,
     digits,
     feeMinor: row.feeSats === null ? null : satsToFiatMinor(row.feeSats, digits, rate.rate),
     own: false,
-    rate
+    rate,
+    // The float recorded read as its decimal digits, never computed with as a float.
+    shown: shownRate(sats, minor, digits, rateToFraction(rate.rate), rate.currency)
   };
 }

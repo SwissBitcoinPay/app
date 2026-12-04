@@ -5,12 +5,13 @@ import { formatDate } from "@/lib/locale/date";
 import { decimalSeparator, formatInteger } from "@/lib/locale/format";
 import { splitFiat } from "@/lib/terminal/amount";
 
-import type { ExportRow } from "./rows";
+import type { ExportRow, ShownRate } from "./rows";
 
 /*
  * What a line of "Export" says of itself, in the app's language (labels) and the device's number
  * format (amounts), for the CSV (csv.ts) and the PDF (report-html.ts). Amounts are written from
- * integers (hard rule 3): sats as BTC with their 8 decimals, minor units with their currency's.
+ * integers (hard rule 3): sats as BTC with their 8 decimals, minor units with their currency's, a
+ * price of bitcoin with its own (ShownRate).
  */
 
 const SATS_PER_BTC = 100_000_000n;
@@ -121,6 +122,23 @@ export function btcText(sats: bigint, languageTag: string, signed: boolean): str
   const fraction = (abs % SATS_PER_BTC).toString().padStart(8, "0");
   const sign = negative ? "−" : signed && abs > 0n ? "+" : "";
   return `${sign}${whole}${decimalSeparator(languageTag)}${fraction} BTC`;
+}
+
+/** A price of bitcoin, plain (plainMinor): "46511,63", "94788,2700034". */
+export function plainRate(rate: ShownRate, separator: string): string {
+  return plainMinor(rate.scaled, rate.decimals, separator);
+}
+
+/**
+ * A price of bitcoin to read, its whole part grouped by the device locale, with all its decimals
+ * ("49 871,09", "94 788,2700034"), from the integer: never through a float.
+ */
+export function rateText(rate: ShownRate, languageTag: string): string {
+  const scale = 10n ** BigInt(rate.decimals);
+  const whole = formatInteger(rate.scaled / scale, languageTag);
+  if (rate.decimals === 0) return whole;
+  const fraction = (rate.scaled % scale).toString().padStart(rate.decimals, "0");
+  return `${whole}${decimalSeparator(languageTag)}${fraction}`;
 }
 
 /** Minor units to read, signed as the list ("+1,234.50 CHF", "−12.00 CHF"), grouped. */
