@@ -3,6 +3,7 @@
 - Ajoutez les paiements bitcoin à votre app ou service avec votre agent IA : dans **Nouvelle intégration**, copiez le prompt prêt à l'emploi, puis créez la clé.
 - Dans **Portefeuille**, touchez l'icône QR à côté de **Solde** pour recevoir : votre **adresse Lightning**, ou dans **Onchain** votre adresse bitcoin, avec QR code, copie et partage. Un paiement reçu pendant que le panneau est ouvert le ferme et s'annonce par une notification. Dès qu'un paiement onchain arrive, une nouvelle adresse remplace l'ancienne et le paiement s'affiche dans **Mouvements**.
 - Encaissez un bon ou un retrait Lightning : dans **Portefeuille**, touchez **Envoyer**, puis scannez son QR code ou collez son lien. Le service et le montant s'affichent avant de confirmer.
+- Dans **Encaisser**, touchez la devise à côté du montant pour encaisser dans une autre devise, en sats ou en BTC : votre choix reste sur cet appareil. Partout dans l'app, les montants s'affichent avec le symbole de leur devise (€, $…), comme les écrit votre téléphone.
 
 ### Amélioré
 

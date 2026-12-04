@@ -92,7 +92,8 @@ function countOf(article: Article) {
 // One hour's points: 47,500 CHF and 50,000 EUR per bitcoin (1 EUR = 0.95 CHF); no USD rate.
 
 const fileSystem = jest.requireMock<typeof FileSystemFake>("expo-file-system");
-const mockRates: Record<string, number> = { CHF: 47500, EUR: 50000 };
+// In sats, 100 000 000 at every hour (src/lib/rates/sources.ts).
+const mockRates: Record<string, number> = { CHF: 47500, EUR: 50000, SAT: 100_000_000 };
 jest.mock("../features/terminal/useRate", () => ({
   useRate: (currency: string | null) => {
     const rate = currency === null ? undefined : mockRates[currency];
@@ -141,6 +142,9 @@ function ChargeProbe() {
   return (
     <>
       <Text testID="charged">{sale ? `${sale.minor} ${sale.sats}` : "none"}</Text>
+      <Text testID="charged-in">
+        {sale ? `${sale.currency} ${sale.digits} ${sale.unit}` : "none"}
+      </Text>
       {/* What the invoice screen does once its basket's sale is paid (charge.tsx). */}
       <Pressable testID="charge-paid" onPress={() => setBasket([])} />
     </>
@@ -549,6 +553,62 @@ describe("point of sale's articles", () => {
     await fireEvent.press(screen.getByTestId(`article-${euro.id}`));
     await fireEvent.press(screen.getByTestId("charge"));
     await waitFor(() => expect(screen.getByTestId("charged")).toHaveTextContent(/^285 /));
+  });
+
+  it("prices the articles and the basket in the till's currency, at the same hour's rates", async () => {
+    const euro = makeArticle("Salted crisps", 300, { currency: "EUR" });
+    await tillWithCatalog(team, [water, euro]);
+    await open();
+    await waitFor(() => expect(screen.getByTestId("pos-mode-articles")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("pos-mode-articles"));
+    await fireEvent.press(screen.getByTestId(`article-${water.id}`));
+    await fireEvent.press(screen.getByTestId("pos-currency"));
+    await fireEvent.press(await screen.findByTestId("pos-currency-EUR"));
+    // 3.50 CHF at 47,500 CHF and 50,000 EUR per bitcoin: 3.68 EUR (3.684…); the euro's article
+    // as it is. The basket kept.
+    // The basket's total and the article's tile.
+    await waitFor(() => expect(screen.getByLabelText("€3.68")).toBeTruthy());
+    expect(screen.getAllByText("3.68")).toHaveLength(2);
+    expect(screen.getByText("3.00")).toBeTruthy();
+    expect(countOf(water)).toHaveTextContent("1", { exact: true });
+    await fireEvent.press(screen.getByTestId(`article-${euro.id}`));
+    expect(screen.getAllByText("€6.68").length).toBeGreaterThan(0);
+    await fireEvent.press(screen.getByTestId("charge"));
+    // 6.68 EUR at 50,000 EUR per bitcoin: 13,360 sats.
+    await waitFor(() => expect(screen.getByTestId("charged")).toHaveTextContent("668 13360"));
+    expect(screen.getByTestId("charged-in")).toHaveTextContent("EUR 2 EUR");
+  });
+
+  it("prices the basket in sats or in bitcoin, rounded to the nearest sat", async () => {
+    await tillWithCatalog(team, [water, croissant]);
+    await open();
+    await waitFor(() => expect(screen.getByTestId("pos-mode-articles")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("pos-mode-articles"));
+    await fireEvent.press(screen.getByTestId("pos-currency"));
+    await fireEvent.press(await screen.findByTestId("pos-currency-SAT"));
+    // 3.50 CHF at 47,500 CHF per bitcoin: 7,368.42… sats, 7,368; 2.60 CHF: 5,473.68…, 5,474.
+    await waitFor(() => expect(screen.getByText("7'368")).toBeTruthy());
+    expect(screen.getByText("5'474")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId(`article-${water.id}`));
+    await fireEvent.press(screen.getByTestId(`article-${croissant.id}`));
+    expect(screen.getAllByText("12'842 sats").length).toBeGreaterThan(0);
+    // In bitcoin: the same sats, 8 decimals.
+    await fireEvent.press(screen.getByTestId("pos-currency"));
+    await fireEvent.press(await screen.findByTestId("pos-currency-BTC"));
+    await waitFor(() => expect(screen.getByText("0.00007368")).toBeTruthy());
+    expect(screen.getAllByText("0.00012842 BTC").length).toBeGreaterThan(0);
+    await fireEvent.press(screen.getByTestId("charge"));
+    // Recorded in sats, never in BTC with 8 digits.
+    await waitFor(() => expect(screen.getByTestId("charged")).toHaveTextContent("12842 12842"));
+    expect(screen.getByTestId("charged-in")).toHaveTextContent("SAT 0 BTC");
+  });
+
+  it("changes the till's currency on an employee's device too", async () => {
+    await employeeDevice([water]);
+    await open();
+    await fireEvent.press(await screen.findByTestId("pos-currency"));
+    await fireEvent.press(await screen.findByTestId("pos-currency-EUR"));
+    await waitFor(() => expect(screen.getByLabelText("€0")).toBeTruthy());
   });
 
   it("charges nothing with an article of a currency without a rate in the basket", async () => {

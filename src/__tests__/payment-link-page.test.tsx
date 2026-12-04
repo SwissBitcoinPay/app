@@ -105,12 +105,16 @@ jest.mock("../features/terminal/useRate", () => {
       }, [hour]);
       // Read again when the clock is corrected, as the real useRate.
       useEffect(() => mockClock().subscribeClock(() => setTick((tick) => tick + 1)), []);
-      const known = currency !== null && !mockPointsDown;
+      // In sats (a sale typed in sats or BTC), the constant price of src/lib/rates/sources.ts,
+      // which asks nobody: known while CoinGecko is down too.
+      const sats = currency === "SAT";
+      const known = currency !== null && (sats || !mockPointsDown);
+      const priceAt = (at: number) => (sats ? mockSources().SATS_PER_BTC_PRICE : mockPointOf(at));
       return {
-        rate: known ? mockPointOf(hour) : undefined,
+        rate: known ? priceAt(hour) : undefined,
         hour: known ? hour : undefined,
         loading: false,
-        current: () => (known ? mockPointOf(mockHourNow()) : undefined)
+        current: () => (known ? priceAt(mockHourNow()) : undefined)
       };
     }
   };
@@ -118,11 +122,14 @@ jest.mock("../features/terminal/useRate", () => {
 // The points of past hours, for the payments made then and the hours since.
 jest.mock("../lib/rates/sources", () => ({
   ...jest.requireActual("../lib/rates/sources"),
-  fetchHourPoint: async (_currency: string, hour: number) => {
+  // In sats, the real answer: the constant price, without any request.
+  fetchHourPoint: async (currency: string, hour: number, now: number) => {
+    if (currency === "SAT") return mockSources().fetchHourPoint(currency, hour, now);
     if (mockPointsDown) throw new Error("CoinGecko: HTTP 429");
     return mockPointOf(hour);
   },
-  fetchHourPoints: async (_currency: string, from: number, to: number) => {
+  fetchHourPoints: async (currency: string, from: number, to: number, now: number) => {
+    if (currency === "SAT") return mockSources().fetchHourPoints(currency, from, to, now);
     if (mockPointsDown) throw new Error("CoinGecko: HTTP 429");
     const points = new Map<number, number>();
     for (let hour = from; hour <= to; hour += 3600) points.set(hour, mockPointOf(hour));
@@ -1053,6 +1060,40 @@ describe("payment link page", () => {
     refusal = null;
     await fireEvent.press(screen.getByTestId("retry"));
     expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+  });
+
+  it("shows a sale in sats alone, and asks an invoice of exactly its sats at every hour, CoinGecko down", async () => {
+    // The point of sale's sale typed in sats (or BTC): recorded in sats, without a currency.
+    mockPointsDown = true;
+    setClock(Date.UTC(2026, 9, 3, 14, 4));
+    const { link } = newLink(null, 600, { fiat: { minor: 46_918, digits: 0, currency: "SAT" } });
+    await publishPaymentLink(link);
+    await openLink();
+    expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+    expect(mockRateReads).toHaveBeenCalledWith("SAT");
+    // The sats as the figure, alone: no currency, no line of sats under it.
+    expect(screen.getByLabelText("46'918 sats")).toBeTruthy();
+    expect(screen.getByText("46'918")).toBeTruthy();
+    expect(screen.queryByText(/\bSAT\b/)).toBeNull();
+    expect(screen.queryByText("CHF")).toBeNull();
+    expect(asked[0].searchParams.get("amount")).toBe("46918000");
+
+    // The receipt's unit goes BTC, sats, then BTC again: no currency to go to.
+    const amount = () => screen.getByTestId("receipt-amount").props.children;
+    expect(amount()).toBe("0.00046918");
+    await fireEvent.press(screen.getByLabelText("Unit: BTC, switch to sats"));
+    expect(amount()).toBe("46'918");
+    await fireEvent.press(screen.getByTestId("copy-amount"));
+    expect(copyText).toHaveBeenLastCalledWith("46918");
+    await fireEvent.press(screen.getByLabelText("Unit: sats, switch to BTC"));
+    expect(amount()).toBe("0.00046918");
+
+    // 14:05: the next hour's invoice, of the same sats.
+    await act(async () => jest.advanceTimersByTimeAsync(PERIOD_END * 1000 + 1000 - Date.now()));
+    await waitFor(() => expect(asked).toHaveLength(2), WAIT);
+    expect(asked[1].searchParams.get("amount")).toBe("46918000");
+    expect(await screen.findByLabelText("46'918 sats", undefined, WAIT)).toBeTruthy();
+    expect(screen.queryByText(/\bSAT\b/)).toBeNull();
   });
 
   it("waits for the point of the hour before asking an invoice", async () => {

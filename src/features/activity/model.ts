@@ -405,6 +405,15 @@ function unjudged(outcome: RecordedOutcome): string[] {
   );
 }
 
+/**
+ * A sale's amount as its row shows it: null for one asked in sats alone (SATS_CURRENCY: an
+ * integration's, or the point of sale's typed in sats or BTC), whose sats are valued as a
+ * transfer's, at its payment's rate (format.ts), rather than as an amount in a currency of nobody's.
+ */
+export function saleFiatOf(fiat: Fiat): Fiat | null {
+  return fiat.currency === SATS_CURRENCY ? null : fiat;
+}
+
 /** An underpaid sale's state, its rest when its amount due is known (splitFiat, as the point of sale). */
 function underpaidOf(
   fiat: Fiat,
@@ -509,7 +518,7 @@ function recordedSaleItem(author: string, outcome: RecordedOutcome): ActivityIte
     source: "pos",
     timestamp: Math.max(outcome.underpaid?.at ?? record.createdAt, ...outcome.sightings.values()),
     note: record.note,
-    fiat: record.fiat,
+    fiat: saleFiatOf(record.fiat),
     ...state,
     by: record.by,
     payments: [],
@@ -620,8 +629,9 @@ function openSaleItems(
       source: "pos",
       timestamp: sale.createdAt,
       note: sale.note,
-      fiat: sale.fiat,
-      sats: null,
+      fiat: saleFiatOf(sale.fiat),
+      // In sats alone: what it asks, its amount.
+      sats: saleFiatOf(sale.fiat) === null ? BigInt(sale.fiat.minor) : null,
       state: "open",
       rest: null,
       by: sale.by,
@@ -691,7 +701,7 @@ function linkItem(
     source: "link",
     timestamp: payments[0]?.timestamp ?? link.createdAt,
     note: link.note,
-    fiat: link.fiat,
+    fiat: saleFiatOf(link.fiat),
     sats,
     state,
     rest,
@@ -1076,9 +1086,9 @@ export function ownerActivity({
         by?.kind === "integration" || sale.taker?.kind === "integration" ? "integration" : "pos",
       timestamp: paid[0]!.timestamp,
       note: sale.note,
-      // An integration's sale in sats alone (its declaration's amount in SATS_CURRENCY): its sats
-      // valued as a transfer's (format.ts), rather than an amount in a currency of nobody's.
-      fiat: sale.fiat.currency === SATS_CURRENCY ? null : sale.fiat,
+      // A sale in sats alone (an integration's, the point of sale's in sats or BTC): its sats
+      // valued as a transfer's (saleFiatOf).
+      fiat: saleFiatOf(sale.fiat),
       ...outcome,
       by,
       payments: paid,
@@ -1096,7 +1106,7 @@ export function ownerActivity({
       timestamp: order.at,
       note: order.note,
       // In sats alone: its sats valued as a transfer's, as an integration's sale above.
-      fiat: order.fiat.currency === SATS_CURRENCY ? null : order.fiat,
+      fiat: saleFiatOf(order.fiat),
       ...orderOf(order.fiat, order),
       by: byTaker(order.taker, members, integrations, removed),
       payments: [],
@@ -1231,7 +1241,7 @@ function paidOnchainItem(
     source: "pos",
     timestamp: Math.max(...outcome.sightings.values()),
     note: record.note,
-    fiat: record.fiat,
+    fiat: saleFiatOf(record.fiat),
     sats: null,
     // Its sats not in the balance.
     state: "unconfirmed",
@@ -1296,7 +1306,7 @@ export function memberActivity({
       source: "pos",
       timestamp: sale.paidAt,
       note: sale.note,
-      fiat: sale.fiat,
+      fiat: saleFiatOf(sale.fiat),
       sats: onchain ? null : sale.sats,
       state: null,
       rest: null,

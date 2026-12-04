@@ -994,8 +994,11 @@ function Underpaid({
   const size = desktop ? QR_DESKTOP : QR_MOBILE;
   const { fiat } = state.view;
   const sats = state.due;
-  // The rest's share of the fiat amount, as the point of sale shows it (rounded up).
-  const { restMinor } = splitFiat(fiat.minor, sats, sats - state.rest);
+  // The rest's share of the fiat amount, as the point of sale shows it (rounded up); none for a
+  // sale in sats alone, whose rest is its sats.
+  const restFiat = fiat
+    ? { ...fiat, minor: splitFiat(fiat.minor, sats, sats - state.rest).restMinor }
+    : null;
   const secondsLeft = Math.max(0, Math.min(INVOICE_EXPIRY_SECONDS, state.view.endsAt - now));
 
   return (
@@ -1029,7 +1032,7 @@ function Underpaid({
             invoice={state.restInvoice?.pr ?? null}
             address={address}
             sats={state.rest}
-            fiat={{ ...fiat, minor: restMinor }}
+            fiat={restFiat}
             amountLabel={t("pos.underpaid.restToPay")}
             withheld={state.checking !== undefined}
           />

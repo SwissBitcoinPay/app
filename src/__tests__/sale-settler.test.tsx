@@ -151,3 +151,45 @@ describe("SaleSettler, a sale that still lasts", () => {
     expect(done).toHaveLength(1);
   });
 });
+
+describe("SaleSettler, a point of sale's sale typed in sats or BTC", () => {
+  it("is settled with the price of 1 BTC in sats: its due is its sats, CoinGecko never asked", async () => {
+    // Recorded in sats alone (SATS_CURRENCY): 400,000 sats, the declared invoice's amount.
+    const sats = { minor: 400_000, digits: 0, currency: "SAT" };
+    const saleKey = new Uint8Array(32).fill(4);
+    const paid = invoice(4, NOW - 60);
+    const { preimage, paymentHash } = preimagePair(4);
+    await declareInvoice(saleRegistry(business, saleKey), paid, { fiat: sats, note: "Table 4" });
+    const asked: string[] = [];
+    const answer = jest.mocked(globalThis.fetch).getMockImplementation()!;
+    jest.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      const url = new URL(String(input));
+      asked.push(url.host);
+      if (url.pathname === `/verify/${paymentHash}`) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ status: "OK", settled: true, preimage, pr: paid.pr })
+        } as Response;
+      }
+      return answer(input, init);
+    });
+    const done = await follow(
+      { ...sale(), version: 3, fiat: sats, startsAt: NOW - 120, endsAt: NOW + 480 },
+      saleKey
+    );
+    await act(async () => jest.advanceTimersByTimeAsync(5_000));
+    expect(done).toEqual([
+      {
+        kind: "settled",
+        settlement: expect.objectContaining({
+          status: "paid",
+          received: 400_000n,
+          due: 400_000n,
+          point: { hour: expect.any(Number), rate: 100_000_000 }
+        })
+      }
+    ]);
+    expect(asked.some((host) => host.includes("coingecko"))).toBe(false);
+  });
+});

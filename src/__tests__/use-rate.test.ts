@@ -129,6 +129,27 @@ describe("useRate", () => {
     expect(result.current.hour).toBe(H);
   });
 
+  it("gives the price of 1 BTC in sats at once, without the network (a sale in sats or BTC)", async () => {
+    const { createRateStore } =
+      jest.requireActual<typeof import("@/lib/rates/snapshot")>("@/lib/rates/snapshot");
+    const store = createRateStore("SAT");
+    mockUpdate.mockImplementation(() => store.update());
+    const fetchMock = jest.mocked(globalThis.fetch);
+    fetchMock.mockClear();
+    const { result } = await renderHook(() => useRate("SAT"));
+    await waitFor(() => expect(result.current.rate).toBe(100_000_000));
+    expect(result.current.hour).toBe(H);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.current()).toBe(100_000_000);
+    // The next period's at HH:05, still without the network.
+    await act(async () => {
+      jest.advanceTimersByTime((pointEnd(H) - T0) * 1000);
+    });
+    await waitFor(() => expect(result.current.hour).toBe(H + HOUR_SECONDS));
+    expect(result.current.rate).toBe(100_000_000);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   describe("after the device slept", () => {
     // An Android device's timers stop while it sleeps, its clock does not: jest.setSystemTime moves
     // the clock on and leaves the timers as far from firing as they were.

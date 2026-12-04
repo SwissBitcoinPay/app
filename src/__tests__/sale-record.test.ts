@@ -100,6 +100,19 @@ describe("useSaleRecord", () => {
     expect(recordSale.mock.calls[0][1].fiat).toEqual({ minor: 2000, digits: 2, currency: "EUR" });
   });
 
+  it("records a sale typed in sats or BTC in sats, never in BTC with 8 digits", async () => {
+    const inBitcoin: Sale = { ...sale, minor: 10_000, currency: "SAT", digits: 0, unit: "BTC" };
+    await renderHook(
+      (state: ChargeState) => useSaleRecord({ state, sale: inBitcoin, profile, ...TERMS }),
+      { initialProps: open(invoice(8)) }
+    );
+    expect(recordSale).toHaveBeenCalledTimes(1);
+    expect(recordSale.mock.calls[0][1]).toMatchObject({
+      sats: "10000",
+      fiat: { minor: 10_000, digits: 0, currency: "SAT" }
+    });
+  });
+
   it("names the sale in its records, and records an underpayment as the sale sees it", async () => {
     const first = invoice(1);
     const { rerender } = await renderHook(

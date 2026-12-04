@@ -10,6 +10,8 @@
  * symbol can vary with their versions (format.ts).
  */
 
+import { SATS_CURRENCY } from "@/lib/sats";
+
 import { localeFormat } from "./format";
 
 export type CurrencyPattern = {
@@ -21,11 +23,15 @@ export type CurrencyPattern = {
   separator: string;
 };
 
-/** The currency recorded for a sale typed in sats or BTC (checkout-spec): shown as "sats". */
-const SATS_CODE = "SAT";
-
-/** The bitcoin units, written after the figure whatever the locale. */
-const UNITS: Readonly<Record<string, string>> = { [SATS_CODE]: "sats", sats: "sats", BTC: "BTC" };
+/**
+ * The bitcoin units, written after the figure whatever the locale. The currency recorded for a
+ * sale typed in sats or BTC (SATS_CURRENCY, checkout-spec) shows as "sats".
+ */
+const UNITS: Readonly<Record<string, string>> = {
+  [SATS_CURRENCY]: "sats",
+  sats: "sats",
+  BTC: "BTC"
+};
 
 /** An ISO 4217 code: three capital letters. Anything else is a unit of the app's ("sats"). */
 const ISO_CODE = /^[A-Z]{3}$/;
