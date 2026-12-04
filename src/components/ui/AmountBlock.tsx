@@ -31,7 +31,7 @@ import {
   useTheme
 } from "@/theme";
 
-import { AnimatedAmount, FIGURE_GAP } from "./AnimatedAmount";
+import { AnimatedAmount, FIGURE_GAP, type CurrencyButton } from "./AnimatedAmount";
 import { Masked, spokenAmount, useDiscreet } from "./Discreet";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
@@ -103,6 +103,11 @@ type AmountBlockProps = {
   /** With `minor`: every character the figure can show, measured ahead (AnimatedAmount). */
   glyphs?: string;
   /**
+   * With `minor`: the symbol as a button, with a chevron (the point of sale's "Currency of the
+   * till").
+   */
+  currencyButton?: CurrencyButton;
+  /**
    * The fiat figure in Bold instead of SemiBold: the point of sale's screens set it; the payment
    * page and the wallet keep SemiBold.
    */
@@ -126,6 +131,7 @@ export function AmountBlock({
   align = "center",
   minor,
   glyphs,
+  currencyButton,
   bold = false,
   style
 }: AmountBlockProps) {
@@ -162,6 +168,7 @@ export function AmountBlock({
           symbol={symbol}
           symbolFirst={position === "before"}
           label={label}
+          currencyButton={currencyButton}
           fontSize={fontSize}
           figureStyle={figureStyle}
           currencyStyle={currencyStyle}

@@ -214,9 +214,8 @@ function Charge({ sale }: { sale: Sale }) {
   const desktop = useIsDesktop();
   const {
     profile,
-    digits,
     languageTag,
-    rate,
+    unitRate,
     setSale,
     setMinor,
     setBasket,
@@ -224,6 +223,10 @@ function Charge({ sale }: { sale: Sale }) {
     setInvoiceWait,
     reset
   } = usePointOfSale();
+  // The sale's own currency and digits (Sale): the till's unit when it was charged, whose rate is
+  // `unitRate` (another unit or reference currency since ends the sale: pos.tsx).
+  const { digits, currency } = sale;
+  const rate = unitRate;
   const [attempt, setAttempt] = useState(0);
   const [rateMissing, setRateMissing] = useState(false);
   const business = useBusinessRegistry(profile);
@@ -272,7 +275,7 @@ function Charge({ sale }: { sale: Sale }) {
   const { state, reached, now, dueNow, settlement, lightningProofs } = useCharge({
     pool,
     lightningAddress: profile.lightningAddress,
-    fiat: { minor: sale.minor, digits, currency: profile.currency },
+    fiat: { minor: sale.minor, digits, currency },
     note: sale.note,
     attempt,
     tappedAt: sale.tappedAt,
@@ -405,7 +408,6 @@ function Charge({ sale }: { sale: Sale }) {
     offer,
     sale,
     profile,
-    digits,
     business: business ?? null,
     taker: registry?.taker ?? null,
     // The merchant's node, when the owner passes it on to the payers' pages.
@@ -418,7 +420,6 @@ function Charge({ sale }: { sale: Sale }) {
     state: reached,
     sale,
     profile,
-    digits,
     startsAt: startedAt,
     endsAt: startedAt + INVOICE_EXPIRY_SECONDS,
     tolerance,
@@ -450,7 +451,7 @@ function Charge({ sale }: { sale: Sale }) {
       kept={keptCode}
       desktop={desktop}
       amount={amount}
-      currency={profile.currency}
+      currency={currency}
       satsLine={formatSatsGrouped(waitingSats)}
       satsLabel={t("pos.satsLabel", { sats: formatInteger(waitingSats, languageTag) })}
       note={sale.note}
@@ -477,7 +478,7 @@ function Charge({ sale }: { sale: Sale }) {
           pill={t("pos.paid.pill")}
           pillOnDesktop
           amount={formatFiat(receivedMinor, digits, languageTag)}
-          currency={profile.currency}
+          currency={currency}
           note={sale.note}
           satsLine={formatSatsGrouped(state.received)}
           satsLabel={t("pos.satsLabel", { sats: formatInteger(state.received, languageTag) })}
@@ -533,7 +534,7 @@ function Charge({ sale }: { sale: Sale }) {
           icon="check"
           pill={t("pos.paid.pill")}
           amount={amount}
-          currency={profile.currency}
+          currency={currency}
           note={sale.note}
           satsLine={satsLine}
           satsLabel={satsLabel}
@@ -578,7 +579,7 @@ function Charge({ sale }: { sale: Sale }) {
             // Desktop too: its mined chain shows the wait.
             pillOnDesktop
             amount={amount}
-            currency={profile.currency}
+            currency={currency}
             note={sale.note}
             satsLine={satsLine}
             satsLabel={satsLabel}
@@ -624,7 +625,7 @@ function Charge({ sale }: { sale: Sale }) {
             digits={digits}
             languageTag={languageTag}
             amount={amount}
-            currency={profile.currency}
+            currency={currency}
             note={sale.note}
             chainNode={chainNode}
           />
@@ -642,7 +643,7 @@ function Charge({ sale }: { sale: Sale }) {
             icon="hourglass-end"
             pill={t("pos.expired.pill")}
             amount={amount}
-            currency={profile.currency}
+            currency={currency}
             note={sale.note}
             notice={t("pos.expired.notice")}
             error={rateMissing ? t("pos.rateUnavailable") : null}
@@ -666,7 +667,7 @@ function Charge({ sale }: { sale: Sale }) {
             pill={t("pos.underpaidEnded.pill")}
             pillOnDesktop
             amount={amount}
-            currency={profile.currency}
+            currency={currency}
             note={sale.note}
             satsLine={satsLine}
             satsLabel={satsLabel}
@@ -676,7 +677,7 @@ function Charge({ sale }: { sale: Sale }) {
                   received={state.received}
                   rest={state.due - state.received}
                   sats={state.due}
-                  fiat={{ minor: sale.minor, digits, currency: profile.currency }}
+                  fiat={{ minor: sale.minor, digits, currency }}
                   languageTag={languageTag}
                   ended
                   node={chainNode}
@@ -712,7 +713,7 @@ function Charge({ sale }: { sale: Sale }) {
             pill={t("pos.disputed.pill")}
             pillOnDesktop
             amount={amount}
-            currency={profile.currency}
+            currency={currency}
             note={sale.note}
             notice={t(
               isMemberProfile(profile) ? "pos.disputed.noticeMember" : "pos.disputed.notice"
@@ -732,7 +733,7 @@ function Charge({ sale }: { sale: Sale }) {
             state="canceled"
             icon="circle-exclamation"
             amount={amount}
-            currency={profile.currency}
+            currency={currency}
             note={sale.note}
             notice={failureNotice(
               state,

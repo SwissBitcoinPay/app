@@ -2206,6 +2206,16 @@ const fr = {
     satsLabel: "{{sats}} sats",
     rateLoading: "Chargement du cours du bitcoin…",
     rateUnavailable: "Cours du bitcoin indisponible. Vérifiez votre connexion à internet.",
+    // "Currency of the till" (PosCurrencySheet): what the point of sale counts in on this device.
+    currency: {
+      title: "Devise de la caisse",
+      change: "Changer de devise : {{currency}}",
+      reference: "Devise de référence",
+      recent: "Récentes",
+      others: "Autres devises",
+      sats: "Sats",
+      btc: "Bitcoin"
+    },
     share: "Partager la demande de paiement",
     shareLink: {
       button: "Partager",

@@ -2175,6 +2175,15 @@ const de: Translations = {
     satsLabel: "{{sats}} Sats",
     rateLoading: "Bitcoin-Kurs wird geladen…",
     rateUnavailable: "Bitcoin-Kurs nicht verfügbar. Prüfen Sie Ihre Internetverbindung.",
+    currency: {
+      title: "Kassenwährung",
+      change: "Währung wechseln: {{currency}}",
+      reference: "Referenzwährung",
+      recent: "Zuletzt gewählt",
+      others: "Weitere Währungen",
+      sats: "Sats",
+      btc: "Bitcoin"
+    },
     share: "Zahlungsanforderung teilen",
     shareLink: {
       button: "Teilen",

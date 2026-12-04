@@ -1,5 +1,12 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { StyleSheet, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  type LayoutChangeEvent,
+  type StyleProp,
+  type TextStyle
+} from "react-native";
 import Animated, {
   clamp,
   Easing,
@@ -12,8 +19,9 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { motion } from "@/theme";
+import { control, motion, useTheme } from "@/theme";
 
+import { Icon } from "./Icon";
 import { Text } from "./Text";
 import { useLineBox } from "./text-line-box";
 
@@ -49,6 +57,17 @@ const DIGIT = (() => {
     return /^[0-9]$/;
   }
 })();
+
+/**
+ * The currency's symbol as a button ("Currency of the till", the point of sale): its symbol and a
+ * chevron, a touch target of 44 px at least.
+ */
+export type CurrencyButton = {
+  /** What screen readers name it: "Change currency: CHF". */
+  label: string;
+  onPress: () => void;
+  testID?: string;
+};
 
 /** -1: up, 1: down, 0: in place. */
 type Lift = -1 | 0 | 1;
@@ -253,6 +272,8 @@ type AnimatedAmountProps = {
   symbolFirst?: boolean;
   /** The row's accessible name: the amount with its currency (withCurrency). */
   label: string;
+  /** The symbol as a button, with a chevron (CurrencyButton); a plain text without it. */
+  currencyButton?: CurrencyButton;
   fontSize: number;
   figureStyle: StyleProp<TextStyle>;
   currencyStyle: StyleProp<TextStyle>;
@@ -284,6 +305,7 @@ export function AnimatedAmount({
   symbol,
   symbolFirst = false,
   label,
+  currencyButton,
   fontSize,
   figureStyle,
   currencyStyle,
@@ -339,7 +361,15 @@ export function AnimatedAmount({
   const rowStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
 
   const pad = PAD * fontSize;
-  const unit = (
+  const unit = currencyButton ? (
+    <SymbolButton
+      key="symbol"
+      symbol={symbol}
+      textStyle={currencyStyle}
+      button={currencyButton}
+      onLayout={(event) => keepSize(event, setCurrencyWidth)}
+    />
+  ) : (
     <Text
       key="symbol"
       style={currencyStyle}
@@ -348,6 +378,19 @@ export function AnimatedAmount({
       {symbol}
     </Text>
   );
+  // A button in the row: on iOS and Android, an accessible row hides what it holds from screen
+  // readers, so the row itself acts as the button for them (its action, its hint). The web keeps
+  // the button inside, a button of its own (a role on the row would nest two buttons).
+  const native = Platform.OS !== "web";
+  const rowButton =
+    currencyButton && native
+      ? {
+          accessibilityRole: "button" as const,
+          accessibilityHint: currencyButton.label,
+          accessibilityActions: [{ name: "activate", label: currencyButton.label }],
+          onAccessibilityAction: () => currencyButton.onPress()
+        }
+      : {};
   const shown = figure ? (
     <Fragment key="figure">
       {/* Before the glyphs: screen readers on the web read the figure as a whole, in its place. */}
@@ -382,6 +425,7 @@ export function AnimatedAmount({
       onLayout={(event) => keepSize(event, setRowWidth)}
       accessible
       accessibilityLabel={label}
+      {...rowButton}
     >
       {symbolFirst ? [unit, shown] : [shown, unit]}
       {/* Kept for every glyph seen: a web font that loads late measures them again. */}
@@ -402,6 +446,37 @@ export function AnimatedAmount({
         </Text>
       ))}
     </Animated.View>
+  );
+}
+
+/**
+ * The symbol and a chevron, pressable: 44 px high and wide at least (react-native-web ignores
+ * `hitSlop`), its text on the row's baseline.
+ */
+function SymbolButton({
+  symbol,
+  textStyle,
+  button,
+  onLayout
+}: {
+  symbol: string;
+  textStyle: StyleProp<TextStyle>;
+  button: CurrencyButton;
+  onLayout: (event: LayoutChangeEvent) => void;
+}) {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={button.label}
+      onPress={button.onPress}
+      onLayout={onLayout}
+      style={({ pressed }) => [styles.symbolButton, pressed && styles.pressed]}
+      testID={button.testID}
+    >
+      <Text style={textStyle}>{symbol}</Text>
+      <Icon name="chevron-down" size={12} color={colors.text.secondary} />
+    </Pressable>
   );
 }
 
@@ -506,5 +581,14 @@ const styles = StyleSheet.create({
   strut: { opacity: 0, flexShrink: 0 },
   glyph: { position: "absolute", top: 0, right: 0, flexShrink: 0, textAlign: "center" },
   hidden: { position: "absolute", top: 0, left: 0, opacity: 0 },
+  symbolButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    minHeight: control.min,
+    minWidth: control.min,
+    justifyContent: "center"
+  },
+  pressed: { opacity: 0.6 },
   spoken: { right: 0 }
 });

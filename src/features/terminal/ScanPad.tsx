@@ -71,7 +71,7 @@ export function ScanPad({ wide }: { wide: boolean }) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
-  const { profile, languageTag, catalog, basket, changeBasket } = usePointOfSale();
+  const { profile, unit, languageTag, catalog, basket, changeBasket } = usePointOfSale();
   const { total, canCharge, charge, priceOf } = useBasketSale();
   const priceText = usePriceText();
   const beep = useScanBeep();
@@ -127,7 +127,7 @@ export function ScanPad({ wide }: { wide: boolean }) {
   const article =
     shown.kind === "article" ? catalog.articles.find(({ id }) => id === shown.id) : undefined;
   const quantity = article ? quantityOf(basket, article.id) : 0;
-  const converted = article !== undefined && article.price.currency !== profile.currency;
+  const converted = article !== undefined && article.price.currency !== unit.currency;
 
   const chargeBasket = () => {
     if (charge()) router.push("/pos/charge");
@@ -161,7 +161,7 @@ export function ScanPad({ wide }: { wide: boolean }) {
                 {article.name}
               </Text>
               <Text style={styles.price}>
-                {withCurrency(priceText(priceOf(article)), profile.currency, languageTag)}
+                {withCurrency(priceText(priceOf(article)), unit.code, languageTag)}
               </Text>
               {converted ? (
                 <Text style={styles.original}>
@@ -222,7 +222,7 @@ export function ScanPad({ wide }: { wide: boolean }) {
         disabled={!canCharge}
         amount={
           canCharge && total.status === "ok"
-            ? withCurrency(priceText(total.minor), profile.currency, languageTag)
+            ? withCurrency(priceText(total.minor), unit.code, languageTag)
             : undefined
         }
         testID="scan-charge"

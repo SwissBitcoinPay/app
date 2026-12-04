@@ -36,8 +36,9 @@ const PILL_INSET = 5;
 
 /** The price of one unit of an article as the point of sale shows it: "—" without a rate. */
 export function usePriceText(): (minor: number | undefined) => string {
-  const { digits, languageTag } = usePos();
-  return (minor) => (minor === undefined ? "—" : formatFiat(minor, digits, languageTag));
+  // The till's unit's decimals: 0 for sats, 8 for BTC, whose minor units are sats either way.
+  const { unit, languageTag } = usePos();
+  return (minor) => (minor === undefined ? "—" : formatFiat(minor, unit.digits, languageTag));
 }
 
 /**
