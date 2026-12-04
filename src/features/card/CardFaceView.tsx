@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Image, StyleSheet, View } from "react-native";
+import { Image, StyleSheet, View, type ImageSourcePropType } from "react-native";
 import Svg, { Path } from "react-native-svg";
 
 import { Icon } from "@/components/ui/Icon";
@@ -44,20 +44,21 @@ export type LegacyFace = {
 };
 
 /**
- * The face of a card: its colour of the palette, an image its holder imported, or a v2 card's
- * visual; its label (`label`: its name, or "Card 9D81") written on it, in the ink its face takes
- * (card-look.ts). Over a v2 card's visual, only a name its holder gave it (`card.name`), never
- * "Card 9D81": the visual is the card the holder has in hand; its name, once given, is what tells
- * it apart. A v2 card's printed number is never written on its visual: CardUnderFace puts it under
- * the face. An image not read yet (from the relays, images.ts) shows the sand of the app meanwhile,
- * the label over it in ink. `width` scales it all ("Customize": 240); `placeholder`, the label is
- * what shows without a name, faded. `legacy`: a v2 card's visual not kept yet, drawn as its
- * issuer's visual once kept (cardFace); its number over the card's colour when its image could not
- * be downloaded. `paused`: the card in a pause, its face crossed with stripes (PausedMarks),
- * wherever "Cards" shows it: the phone's carousel, the desktop's row of cards and the face beside
- * its balance. A pause badge over its lower right corner too, but for `pauseBadge` false: a desktop
- * says the pause beside the face instead, after the card's name in the row and in the "Paused" pill
- * beside the balance.
+ * The face of a card: its colour of the palette, an image its holder imported, a v2 card's visual,
+ * or the design printed on a card sattle.me sold; its label (`label`: its name, or "Card 9D81")
+ * written on it, in the ink its face takes (card-look.ts). Over a v2 card's visual or a design,
+ * only a name its holder gave it (`card.name`), never "Card 9D81": the visual is the card the
+ * holder has in hand; its name, once given, is what tells it apart. A design is in the bundle: it
+ * shows at once, never read. A v2 card's printed number is never written on its visual:
+ * CardUnderFace puts it under the face. An image not read yet (from the relays, images.ts) shows
+ * the sand of the app meanwhile, the label over it in ink. `width` scales it all ("Customize":
+ * 240); `placeholder`, the label is what shows without a name, faded. `legacy`: a v2 card's visual
+ * not kept yet, drawn as its issuer's visual once kept (cardFace); its number over the card's
+ * colour when its image could not be downloaded. `paused`: the card in a pause, its face crossed
+ * with stripes (PausedMarks), wherever "Cards" shows it: the phone's carousel, the desktop's row of
+ * cards and the face beside its balance. A pause badge over its lower right corner too, but for
+ * `pauseBadge` false: a desktop says the pause beside the face instead, after the card's name in
+ * the row and in the "Paused" pill beside the balance.
  */
 export function CardFaceView({
   card,
@@ -71,22 +72,24 @@ export function CardFaceView({
   pauseBadge = true,
   testID
 }: {
-  /** Its `name`, empty without one: over a v2 card's visual, only a name is written. */
-  card: Pick<CardState, "cardId" | "look" | "issuer" | "name">;
+  /**
+   * Its `name`, empty without one: over a v2 card's visual or a design, only a name is written.
+   */
+  card: Pick<CardState, "cardId" | "uid" | "look" | "issuer" | "name">;
   label: string;
   width?: number;
   placeholder?: boolean;
   legacy?: LegacyFace | null;
   /**
-   * A v2 card's visual drawn alone, its label not written over it once it shows, even a name its
-   * holder gave it (the stage where the card is held, HoldStage; "Swiss Bitcoin Pay card detected",
-   * LegacyCardFound). Any other face keeps its label.
+   * A v2 card's visual or a design drawn alone, its label not written over it once it shows, even a
+   * name its holder gave it (the stage where the card is held, HoldStage; "Swiss Bitcoin Pay card
+   * detected", LegacyCardFound). Any other face keeps its label.
    */
   bare?: boolean;
   /**
    * What the stage draws over the face (HoldStage: the waves while the phone waits for the card),
-   * under the same rule as its label: never over a v2 card's visual once it shows, so that a visual
-   * not read (offline, a relay down) keeps them.
+   * under the same rule as its label: never over a v2 card's visual or a design once it shows, so
+   * that a visual not read (offline, a relay down) keeps them.
    */
   mark?: ReactNode;
   paused?: boolean;
@@ -96,14 +99,17 @@ export function CardFaceView({
   const { colors } = useTheme();
   const styles = useStyles();
   const face = cardFace(card);
-  const kept = useImageUri(face.kind === "color" ? null : face.image);
-  const { uri, fill, ink } = drawing(face, kept, legacy, colors);
-  // A v2 card's visual showing: its holder's name only over it, and nothing with `bare`. While
-  // it is read (or could not be), its face is the sand or its colour: its label says the card.
-  const visual = uri !== null && (face.kind === "issuer" || legacy?.image.status === "shown");
+  const kept = useImageUri(face.kind === "color" || face.kind === "design" ? null : face.image);
+  const { source, fill, ink } = drawing(face, kept, legacy, colors);
+  // A v2 card's visual or a design showing: its holder's name only over it, and nothing with
+  // `bare`. While a v2 card's is read (or could not be), its face is the sand or its colour: its
+  // label says the card.
+  const visual =
+    source !== null &&
+    (face.kind === "issuer" || face.kind === "design" || legacy?.image.status === "shown");
   const written = !(visual && (bare || card.name === ""));
   // Never over a visual: only over the card's colour, its image not downloaded.
-  const number = legacy?.image.status === "none" ? legacy.number : null;
+  const number = legacy?.image.status === "none" && face.kind !== "design" ? legacy.number : null;
   const scale = width / CARD_FACE.width;
   const nameSize = CARD_FACE.nameSize * scale;
   const height = Math.round(width / CARD_ASPECT);
@@ -122,9 +128,9 @@ export function CardFaceView({
       ]}
       testID={testID}
     >
-      {uri ? (
+      {source ? (
         <Image
-          source={{ uri }}
+          source={source}
           resizeMode="cover"
           style={StyleSheet.absoluteFill}
           accessibilityIgnoresInvertColors
@@ -260,37 +266,53 @@ export function CardUnderFace({
 }
 
 /**
- * What a face draws: its image (`uri`, null without one or while it is read), the fill under it,
- * and the ink of what is written on it. An image being read shows the app's sand, written in its
- * ink (the theme's `colors`).
+ * What a face draws: its image (`source`, null without one or while it is read), the fill under
+ * it, and the ink of what is written on it. An image being read shows the app's sand, written in
+ * its ink (the theme's `colors`).
  */
 function drawing(
   face: CardFace,
   kept: string | null,
   legacy: LegacyFace | null,
   colors: ThemeColors
-): { uri: string | null; fill: string; ink: string } {
+): { source: ImageSourcePropType | null; fill: string; ink: string } {
   // A v2 card's visual not kept yet, written as cardFace writes on an issuer's visual. Without an
   // image to show, the card's own face.
   if (legacy && legacy.image.status !== "none") {
     if (legacy.image.status === "loading") {
-      return { uri: null, fill: colors.background.subtle, ink: colors.text.primary };
+      return { source: null, fill: colors.background.subtle, ink: colors.text.primary };
     }
-    return { uri: legacy.image.uri, fill: colors.background.subtle, ink: issuerInk(legacy.white) };
+    return {
+      source: { uri: legacy.image.uri },
+      fill: colors.background.subtle,
+      ink: issuerInk(legacy.white)
+    };
   }
-  if (face.kind === "color") return { uri: null, fill: face.fill, ink: face.ink };
-  return { uri: kept, fill: colors.background.subtle, ink: kept ? face.ink : colors.text.primary };
+  if (face.kind === "color") return { source: null, fill: face.fill, ink: face.ink };
+  if (face.kind === "design") {
+    return { source: face.source, fill: colors.background.subtle, ink: face.ink };
+  }
+  return {
+    source: kept ? { uri: kept } : null,
+    fill: colors.background.subtle,
+    ink: kept ? face.ink : colors.text.primary
+  };
 }
 
 /**
  * A card in miniature, its face without its name ("Confirm the top-up": before the card's name in a
  * row). Drawn only: its name says the card.
  */
-export function CardMini({ card }: { card: Pick<CardState, "cardId" | "look" | "issuer"> }) {
+export function CardMini({
+  card
+}: {
+  card: Pick<CardState, "cardId" | "uid" | "look" | "issuer">;
+}) {
   const { colors } = useTheme();
   const styles = useStyles();
   const face = cardFace(card);
-  const uri = useImageUri(face.kind === "color" ? null : face.image);
+  const uri = useImageUri(face.kind === "color" || face.kind === "design" ? null : face.image);
+  const source = face.kind === "design" ? face.source : uri ? { uri } : null;
   return (
     <View
       aria-hidden
@@ -302,12 +324,13 @@ export function CardMini({ card }: { card: Pick<CardState, "cardId" | "look" | "
       ]}
       testID="card-mini"
     >
-      {face.kind !== "color" && uri ? (
+      {source ? (
         <Image
-          source={{ uri }}
+          source={source}
           resizeMode="cover"
           style={StyleSheet.absoluteFill}
           accessibilityIgnoresInvertColors
+          testID="card-mini-image"
         />
       ) : null}
     </View>

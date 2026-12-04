@@ -490,6 +490,7 @@ export function AddCardSteps({
 /** A blank card: no record yet, nothing written on its face. */
 const BLANK = {
   cardId: "",
+  uid: "",
   name: "",
   look: { kind: "color", color: "ink" },
   issuer: null

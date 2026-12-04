@@ -76,6 +76,7 @@ export function LegacyCardFound({
           <CardFaceView
             card={{
               cardId: card.cardId,
+              uid: card.uid,
               name: "",
               look: { kind: "color", color: defaultCardColor(card.cardId) },
               issuer: null

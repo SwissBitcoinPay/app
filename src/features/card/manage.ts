@@ -29,6 +29,7 @@ import { logFailure } from "@/lib/log/log";
 import { NewerRecordError } from "@/lib/nostr/record";
 import { within } from "@/lib/within";
 
+import { hasPrintedVisual } from "./card-design";
 import { finishCardDeletion } from "./card-erasure";
 import {
   cardLightningAddress,
@@ -191,8 +192,8 @@ export function cardNameOf(text: string): string | null {
  * "Customize" (the name and the look, one write): what
  * the user changed of them, the card's name as typed (`name`) and its look (`look`), each only when
  * given: what is not given stays as this device knows it now, never written back from an older copy
- * (a rename made elsewhere meanwhile is kept). A card with its issuer's visual keeps it: its look is
- * never set.
+ * (a rename made elsewhere meanwhile is kept). A card with its issuer's visual or a design printed
+ * on it (card-design.ts) keeps it: its look is never set, the one its record holds left as it is.
  */
 export function customizeCard(
   cardId: string,
@@ -206,8 +207,8 @@ export function customizeCard(
   return inTurn(() =>
     run(async (access) => {
       const current = await readCard(access, cardId);
-      if (look !== undefined && current.issuer) {
-        throw new Error("A card's issuer visual is never replaced");
+      if (look !== undefined && hasPrintedVisual(current)) {
+        throw new Error("A card's printed visual is never replaced");
       }
       return writeCard(access, current, {
         ...(cleaned === undefined ? {} : { name: cleaned }),

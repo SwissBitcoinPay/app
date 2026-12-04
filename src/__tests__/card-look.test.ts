@@ -9,6 +9,13 @@ import {
 import { CARD_COLORS, defaultCardColor } from "@/lib/card/card-record";
 import { palette } from "@/theme";
 
+import { DESIGN_IMAGES, DESIGNED_UIDS } from "../../jest/card-designs";
+import type * as CardDesignsFake from "../../jest/card-designs";
+
+jest.mock("@/features/card/card-designs.generated", () =>
+  jest.requireActual<typeof CardDesignsFake>("../../jest/card-designs").fakeCardDesigns()
+);
+
 /** WCAG 2.x relative luminance of a #RRGGBB colour. */
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((at) => {
@@ -37,6 +44,8 @@ function over(bottom: string, top: string, opacity: number): string {
 }
 
 const CARD_ID = "30c19d9bfae333c1cb42a5ce6e20debb";
+/** A card of no design (the fake NTAG 424's UID). */
+const UID = "04996c6a926980";
 const IMAGE = { key: "11".repeat(32), hash: "22".repeat(32) };
 
 describe("the cards' palette", () => {
@@ -65,12 +74,16 @@ describe("the cards' palette", () => {
 describe("a card's face", () => {
   it("shows its issuer's visual first, its name in black over a light one", () => {
     const issuer = { image: IMAGE, number: "4821-0937-5530-1186", white: true };
-    expect(cardFace({ cardId: CARD_ID, look: { kind: "color", color: "plum" }, issuer })).toEqual({
+    expect(
+      cardFace({ cardId: CARD_ID, uid: UID, look: { kind: "color", color: "plum" }, issuer })
+    ).toEqual({
       kind: "issuer",
       image: IMAGE,
       ink: palette.ink
     });
-    expect(cardFace({ cardId: CARD_ID, look: null, issuer: { ...issuer, white: false } })).toEqual({
+    expect(
+      cardFace({ cardId: CARD_ID, uid: UID, look: null, issuer: { ...issuer, white: false } })
+    ).toEqual({
       kind: "issuer",
       image: IMAGE,
       ink: palette.white
@@ -81,6 +94,7 @@ describe("a card's face", () => {
     expect(
       cardFace({
         cardId: CARD_ID,
+        uid: UID,
         look: { kind: "image", image: IMAGE, ink: "dark" },
         issuer: null
       })
@@ -88,18 +102,59 @@ describe("a card's face", () => {
     expect(
       cardFace({
         cardId: CARD_ID,
+        uid: UID,
         look: { kind: "image", image: IMAGE, ink: "light" },
         issuer: null
       })
     ).toEqual({ kind: "image", image: IMAGE, ink: palette.white });
     expect(
-      cardFace({ cardId: CARD_ID, look: { kind: "color", color: "bitcoin" }, issuer: null })
+      cardFace({
+        cardId: CARD_ID,
+        uid: UID,
+        look: { kind: "color", color: "bitcoin" },
+        issuer: null
+      })
     ).toEqual({ kind: "color", color: "bitcoin", ...CARD_PALETTE.bitcoin });
-    expect(cardFace({ cardId: CARD_ID, look: null, issuer: null })).toEqual({
+    expect(cardFace({ cardId: CARD_ID, uid: UID, look: null, issuer: null })).toEqual({
       kind: "color",
       color: defaultCardColor(CARD_ID),
       ...CARD_PALETTE[defaultCardColor(CARD_ID)]
     });
+  });
+});
+
+describe("a card's printed design", () => {
+  const issuer = { image: IMAGE, number: "4821-0937-5530-1186", white: true };
+  const look = { kind: "image", image: IMAGE, ink: "dark" } as const;
+
+  it("shows over its look and colour, its name in white or in the app's ink as declared", () => {
+    for (const chosen of [look, { kind: "color", color: "plum" } as const, null]) {
+      expect(
+        cardFace({ cardId: CARD_ID, uid: DESIGNED_UIDS.alps, look: chosen, issuer: null })
+      ).toEqual({ kind: "design", source: DESIGN_IMAGES.alps, ink: palette.white });
+    }
+    expect(cardFace({ cardId: CARD_ID, uid: DESIGNED_UIDS.lake, look, issuer: null })).toEqual({
+      kind: "design",
+      source: DESIGN_IMAGES.lake,
+      ink: palette.ink
+    });
+  });
+
+  it("gives way to a v2 card's visual", () => {
+    expect(cardFace({ cardId: CARD_ID, uid: DESIGNED_UIDS.alps, look, issuer })).toMatchObject({
+      kind: "issuer",
+      image: IMAGE
+    });
+  });
+
+  it("leaves a card of no design, or of a UID out of shape, as it was", () => {
+    for (const uid of [UID, "", DESIGNED_UIDS.alps.slice(2)]) {
+      expect(cardFace({ cardId: CARD_ID, uid, look, issuer: null })).toEqual({
+        kind: "image",
+        image: IMAGE,
+        ink: palette.ink
+      });
+    }
   });
 });
 

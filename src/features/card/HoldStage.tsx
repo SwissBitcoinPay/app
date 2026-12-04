@@ -36,10 +36,10 @@ export function HoldStage({
   blank = false,
   legacy = null
 }: {
-  card: Pick<CardState, "cardId" | "look" | "issuer" | "name">;
-  /** The card's name, or "Card 9D81", written on its face (not over a v2 card's visual). */
+  card: Pick<CardState, "cardId" | "uid" | "look" | "issuer" | "name">;
+  /** The card's name, or "Card 9D81", written on its face (not over a v2 card's visual or design). */
   label: string;
-  /** The phone waits for the card: its waves on it, but over a v2 card's visual. */
+  /** The phone waits for the card: its waves on it, but over a v2 card's visual or a design. */
   waves: boolean;
   badge: "ok" | "fail" | null;
   /** The card blank again ("Delete the card"): a plain face, nothing written on it. */

@@ -215,7 +215,7 @@ export function CardWalletFlow({
   onBusy,
   onHeader
 }: {
-  card: Pick<CardState, "cardId" | "name" | "look" | "issuer">;
+  card: Pick<CardState, "cardId" | "uid" | "name" | "look" | "issuer">;
   label: string;
   lease: CardWalletLease;
   balanceSats: bigint;
@@ -1221,7 +1221,7 @@ function CardValue({
   card,
   label
 }: {
-  card: Pick<CardState, "cardId" | "look" | "issuer">;
+  card: Pick<CardState, "cardId" | "uid" | "look" | "issuer">;
   label: string;
 }) {
   const styles = useStyles();
@@ -1302,7 +1302,7 @@ function RechargeDesktop({
   onSend,
   onCancel
 }: {
-  card: Pick<CardState, "cardId" | "look" | "issuer">;
+  card: Pick<CardState, "cardId" | "uid" | "look" | "issuer">;
   label: string;
   main: bigint;
   entry: AmountEntry;
@@ -1420,7 +1420,7 @@ function ReturnDesktop({
   onSend,
   onCancel
 }: {
-  card: Pick<CardState, "cardId" | "look" | "issuer">;
+  card: Pick<CardState, "cardId" | "uid" | "look" | "issuer">;
   label: string;
   held: bigint;
   entry: AmountEntry;
@@ -2394,7 +2394,7 @@ function Confirmation({
   onSend,
   onCancel
 }: {
-  card: Pick<CardState, "cardId" | "look" | "issuer">;
+  card: Pick<CardState, "cardId" | "uid" | "look" | "issuer">;
   label: string;
   /**
    * A desktop, which shows it only to try again (a passkey dismissed, a network failed): its

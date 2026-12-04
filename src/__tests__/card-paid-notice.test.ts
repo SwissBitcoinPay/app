@@ -45,7 +45,13 @@ function invoice(amountSats: bigint): CardInvoice {
   };
 }
 
-const EVERYDAY: PaidCard = { cardId: "c".repeat(32), name: "Everyday", look: null, issuer: null };
+const EVERYDAY: PaidCard = {
+  cardId: "c".repeat(32),
+  uid: "04996c6a926980",
+  name: "Everyday",
+  look: null,
+  issuer: null
+};
 
 describe("the notice of a card payment that left", () => {
   it("tells the amount, then the amount and the merchant's declared name, never its status", () => {

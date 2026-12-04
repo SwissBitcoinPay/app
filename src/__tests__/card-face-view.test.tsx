@@ -1,10 +1,20 @@
 import { act, render, screen } from "@testing-library/react-native";
+import { View } from "react-native";
 
-import { CardFaceView, CardUnderFace } from "@/features/card/CardFaceView";
+import { CardFaceView, CardMini, CardUnderFace } from "@/features/card/CardFaceView";
 import { loadImage, rememberImage } from "@/features/media/images";
 import { lightColors as colors, palette } from "@/theme";
 
+import { DESIGN_IMAGES, DESIGNED_UIDS } from "../../jest/card-designs";
+import type * as CardDesignsFake from "../../jest/card-designs";
+
+jest.mock("@/features/card/card-designs.generated", () =>
+  jest.requireActual<typeof CardDesignsFake>("../../jest/card-designs").fakeCardDesigns()
+);
+
 const CARD_ID = "04a1b2c3d4e5f6";
+/** A card of no design (the fake NTAG 424's UID). */
+const UID = "04996c6a926980";
 const IMAGE = { key: "11".repeat(32), hash: "22".repeat(32) };
 const PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
 const ISSUER = { image: IMAGE, number: "4821-0937-5530-1186", white: false };
@@ -14,7 +24,7 @@ describe("a card's face", () => {
     rememberImage(IMAGE, PNG);
     await render(
       <CardFaceView
-        card={{ cardId: CARD_ID, name: "Everyday", look: null, issuer: ISSUER }}
+        card={{ cardId: CARD_ID, uid: UID, name: "Everyday", look: null, issuer: ISSUER }}
         label="Everyday"
         testID="face"
       />
@@ -29,7 +39,7 @@ describe("a card's face", () => {
     rememberImage(IMAGE, PNG);
     await render(
       <CardFaceView
-        card={{ cardId: CARD_ID, name: "", look: null, issuer: ISSUER }}
+        card={{ cardId: CARD_ID, uid: UID, name: "", look: null, issuer: ISSUER }}
         label="Card 0403"
         testID="face"
       />
@@ -43,7 +53,7 @@ describe("a card's face", () => {
     rememberImage(IMAGE, PNG);
     await render(
       <CardFaceView
-        card={{ cardId: CARD_ID, name: "Everyday", look: null, issuer: ISSUER }}
+        card={{ cardId: CARD_ID, uid: UID, name: "Everyday", look: null, issuer: ISSUER }}
         label="Everyday"
         bare
         testID="face"
@@ -57,7 +67,7 @@ describe("a card's face", () => {
   it("writes a v2 card's label while its visual is not read, even held, never its number", async () => {
     await render(
       <CardFaceView
-        card={{ cardId: CARD_ID, name: "", look: null, issuer: ISSUER }}
+        card={{ cardId: CARD_ID, uid: UID, name: "", look: null, issuer: ISSUER }}
         label="Card 0403"
         bare
         testID="face"
@@ -77,6 +87,7 @@ describe("a card's face", () => {
       <CardFaceView
         card={{
           cardId: CARD_ID,
+          uid: UID,
           name: "Everyday",
           look: { kind: "color", color: "plum" },
           issuer: null
@@ -94,6 +105,7 @@ describe("a card's face", () => {
       <CardFaceView
         card={{
           cardId: CARD_ID,
+          uid: UID,
           name: "Everyday",
           look: { kind: "image", image: IMAGE, ink: "dark" },
           issuer: null
@@ -113,6 +125,7 @@ describe("a card's face", () => {
       <CardFaceView
         card={{
           cardId: CARD_ID,
+          uid: UID,
           name: "Everyday",
           look: { kind: "image", image: IMAGE, ink: "dark" },
           issuer: null
@@ -130,6 +143,7 @@ describe("a card's face", () => {
   it("writes a v2 card found's label and number over its colour only, never over its visual", async () => {
     const card = {
       cardId: CARD_ID,
+      uid: UID,
       name: "",
       look: { kind: "color", color: "plum" } as const,
       issuer: null
@@ -175,6 +189,7 @@ describe("a card's face", () => {
       <CardFaceView
         card={{
           cardId: CARD_ID,
+          uid: UID,
           name: "Everyday",
           look: { kind: "color", color: "plum" },
           issuer: null
@@ -189,6 +204,101 @@ describe("a card's face", () => {
       />
     );
     expect(screen.getByTestId("face-label")).toHaveStyle({ color: palette.ink });
+  });
+});
+
+describe("a card's printed design", () => {
+  const designed = (name: string, uid: string = DESIGNED_UIDS.alps) => ({
+    cardId: CARD_ID,
+    uid,
+    name,
+    look: { kind: "color", color: "plum" } as const,
+    issuer: null
+  });
+
+  it("is drawn at once from the bundle, the name its holder gave it over it in its ink", async () => {
+    const light = await render(
+      <CardFaceView card={designed("Everyday")} label="Everyday" testID="face" />
+    );
+    expect(light.getByTestId("face-image").props.source).toBe(DESIGN_IMAGES.alps);
+    expect(light.getByTestId("face-label")).toHaveTextContent("Everyday");
+    expect(light.getByTestId("face-label")).toHaveStyle({ color: palette.white });
+    await light.unmount();
+
+    await render(
+      <CardFaceView
+        card={designed("Everyday", DESIGNED_UIDS.lake)}
+        label="Everyday"
+        testID="face"
+      />
+    );
+    expect(screen.getByTestId("face-image").props.source).toBe(DESIGN_IMAGES.lake);
+    expect(screen.getByTestId("face-label")).toHaveStyle({ color: palette.ink });
+  });
+
+  it('writes nothing over it without a name: never "Card 0403"', async () => {
+    await render(<CardFaceView card={designed("")} label="Card 0403" testID="face" />);
+    expect(screen.getByTestId("face-image")).toBeTruthy();
+    expect(screen.queryByTestId("face-label")).toBeNull();
+  });
+
+  it("draws it alone where the card is held: neither its name nor the stage's mark", async () => {
+    await render(
+      <CardFaceView
+        card={designed("Everyday")}
+        label="Everyday"
+        bare
+        mark={<View testID="mark" />}
+        testID="face"
+      />
+    );
+    expect(screen.getByTestId("face-image").props.source).toBe(DESIGN_IMAGES.alps);
+    expect(screen.queryByTestId("face-label")).toBeNull();
+    expect(screen.queryByTestId("mark")).toBeNull();
+  });
+
+  it("never writes a v2 card's number over it", async () => {
+    await render(
+      <CardFaceView
+        card={designed("")}
+        label="Card 0403"
+        legacy={{ number: ISSUER.number, white: true, image: { status: "none" } }}
+        bare
+        testID="face"
+      />
+    );
+    expect(screen.getByTestId("face-image").props.source).toBe(DESIGN_IMAGES.alps);
+    expect(screen.queryByText("4821-0937-5530-1186")).toBeNull();
+  });
+
+  it("gives way to a v2 card's visual, and a card of no design keeps its colour", async () => {
+    rememberImage(IMAGE, PNG);
+    const issuer = await render(
+      <CardFaceView
+        card={{ ...designed("Everyday"), issuer: ISSUER }}
+        label="Everyday"
+        testID="face"
+      />
+    );
+    expect(issuer.getByTestId("face-image").props.source).not.toBe(DESIGN_IMAGES.alps);
+    await issuer.unmount();
+
+    await render(
+      <CardFaceView card={designed("Everyday", UID)} label="Everyday" bare testID="face" />
+    );
+    expect(screen.queryByTestId("face-image")).toBeNull();
+    expect(screen.getByTestId("face-label")).toHaveTextContent("Everyday");
+  });
+
+  it("shows in miniature", async () => {
+    const HIDDEN = { includeHiddenElements: true };
+    const mini = await render(<CardMini card={designed("Everyday")} />);
+    expect(mini.getByTestId("card-mini-image", HIDDEN).props.source).toBe(DESIGN_IMAGES.alps);
+    await mini.unmount();
+
+    await render(<CardMini card={designed("Everyday", UID)} />);
+    expect(screen.getByTestId("card-mini", HIDDEN)).toBeTruthy();
+    expect(screen.queryByTestId("card-mini-image", HIDDEN)).toBeNull();
   });
 });
 

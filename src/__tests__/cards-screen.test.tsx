@@ -153,6 +153,8 @@ import {
 import type * as BreezFake from "../../jest/breez-sdk";
 import type * as MempoolFake from "../../jest/mempool";
 import { addRelay, posTap, type FakeCardRelay } from "../../jest/card-relay";
+import { DESIGN_IMAGES, DESIGNED_UIDS } from "../../jest/card-designs";
+import type * as CardDesignsFake from "../../jest/card-designs";
 import { expectOneLineBox } from "../../jest/line-box";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as NotificationsFake from "../../jest/expo-notifications";
@@ -172,6 +174,10 @@ import { setCoingeckoPrice } from "../../jest/coingecko";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous
 jest.mock("react-native-nfc-manager", () => require("../../jest/nfc-manager"));
+// The fake card's UID has no design; a card of DESIGNED_UIDS has one.
+jest.mock("@/features/card/card-designs.generated", () =>
+  jest.requireActual<typeof CardDesignsFake>("../../jest/card-designs").fakeCardDesigns()
+);
 jest.mock("expo-constants", () => ({
   __esModule: true,
   default: {
@@ -6076,6 +6082,49 @@ describe('"Customise": the card\'s name and look, one save', () => {
       look: null,
       issuer: { number: "4821-0937-5530-1186" }
     });
+  });
+
+  it('keeps the design printed on a card: its name only changes, no "Look"', async () => {
+    const plain = await pair();
+    const cardId = await pair(new FakeNtag424(DESIGNED_UIDS.alps));
+    await open("/cards");
+    await choose(plain);
+    await waitFor(
+      () => expect(screen.getByTestId("card-customize")).toHaveTextContent(/Name and look/),
+      SLOW
+    );
+    await choose(cardId);
+    // Its design drawn at once, from the app; without a name, nothing over it, no number under it.
+    const slot = screen.getByTestId(`card-slot-${cardId}`);
+    expect(within(slot).getByTestId("card-face-image").props.source).toBe(DESIGN_IMAGES.alps);
+    expect(within(slot).queryByTestId("card-face-label")).toBeNull();
+    expect(screen.queryByTestId("card-printed-number")).toBeNull();
+    await waitFor(
+      () =>
+        expect(screen.getByTestId("card-customize")).toHaveTextContent(/Name · issuer's visual/),
+      SLOW
+    );
+    const panel = await customizeOf(cardId);
+    expect(panel.queryByText("Look")).toBeNull();
+    expect(panel.queryByTestId("card-customize-kind")).toBeNull();
+    expect(panel.getByTestId("card-customize-save")).toBeDisabled();
+    expect(panel.getByTestId("card-customize-preview-image", HIDDEN).props.source).toBe(
+      DESIGN_IMAGES.alps
+    );
+    expect(panel.queryByTestId("card-customize-preview-label", HIDDEN)).toBeNull();
+    await fireEvent.changeText(panel.getByTestId("card-name-field"), "Everyday");
+    expect(panel.getByTestId("card-customize-preview", HIDDEN)).toHaveTextContent("Everyday");
+    await fireEvent.press(panel.getByTestId("card-customize-save"));
+    await waitFor(
+      () => expect(knownCardState(TEST_WALLET_ID, cardId)?.name).toBe("Everyday"),
+      SLOW
+    );
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId(`card-slot-${cardId}`)).getByTestId("card-face-label")
+      ).toHaveTextContent("Everyday")
+    );
+    expect(knownCardState(TEST_WALLET_ID, cardId)).toMatchObject({ look: null, issuer: null });
   });
 
   it("stays open while it saves", async () => {

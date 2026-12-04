@@ -71,6 +71,7 @@ import { CardOrderSheet } from "./CardOrderSheet";
 import { CardShop } from "./CardShop";
 import { CardFaceView, CardUnderFace } from "./CardFaceView";
 import { CardHistoryList } from "./CardHistoryScreen";
+import { hasPrintedVisual } from "./card-design";
 import { cardLabel, cardOfLabel } from "./card-label";
 import {
   AdvancedRow,
@@ -1331,7 +1332,9 @@ function CardHome({
       <Row
         icon="pen"
         title={t("cards.home.customize")}
-        caption={t(card.issuer ? "cards.home.customizeIssuer" : "cards.home.customizeCaption")}
+        caption={t(
+          hasPrintedVisual(card) ? "cards.home.customizeIssuer" : "cards.home.customizeCaption"
+        )}
         onPress={task("customize")}
         separated
         testID="card-customize"
