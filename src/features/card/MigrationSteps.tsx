@@ -122,8 +122,10 @@ export function MigrationSteps({
   // says what was kept.
   const visual = paired || record?.issuer ? null : migration.visual;
   const preview = useVisualPreview(visual);
-  const shownCard: Pick<CardState, "cardId" | "name" | "look" | "issuer"> = record ?? {
+  // Without a record, a v2 card: no design of sattle.me's printed on it (no UID).
+  const shownCard: Pick<CardState, "cardId" | "uid" | "name" | "look" | "issuer"> = record ?? {
     cardId,
+    uid: "",
     name: "",
     look: { kind: "color", color: defaultCardColor(cardId) },
     issuer: null

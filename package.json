@@ -30,6 +30,7 @@
     "export:web": "node scripts/web-manifest.js && expo export --platform web",
     "build:android:local": "scripts/build-android-local.sh",
     "release-notes": "node scripts/release-notes.js",
+    "card-designs": "node scripts/card-designs.js",
     "store-screenshots": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/store-screenshots/capture.mjs"
   },
   "dependencies": {

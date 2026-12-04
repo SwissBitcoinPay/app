@@ -52,6 +52,8 @@ import { publishToRelays, queryRelays } from "@/lib/nostr/pool";
 import { currentRelays } from "@/lib/relays/current";
 
 import { TEST_WALLET_ID, openTestAccount, testSeed } from "../../jest/account";
+import { DESIGNED_UIDS } from "../../jest/card-designs";
+import type * as CardDesignsFake from "../../jest/card-designs";
 import { addRelay, posTap, posWithdraw, type FakeCardRelay } from "../../jest/card-relay";
 import { deletedElsewhere } from "../../jest/card-states";
 import type * as BreezFake from "../../jest/breez-sdk";
@@ -62,6 +64,10 @@ import { FakeNtag424 } from "../../jest/ntag424";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous
 jest.mock("react-native-nfc-manager", () => require("../../jest/nfc-manager"));
+// The fake card's UID has no design; a card of DESIGNED_UIDS has one.
+jest.mock("@/features/card/card-designs.generated", () =>
+  jest.requireActual<typeof CardDesignsFake>("../../jest/card-designs").fakeCardDesigns()
+);
 jest.mock("expo-constants", () => ({
   __esModule: true,
   default: {
@@ -239,6 +245,42 @@ describe("a card's name and limits", () => {
       look: null,
       issuer: { number: "4821-0937-5530-1186" }
     });
+  });
+
+  it("keep the design printed on a card: its name changes, never its look", async () => {
+    nfc.holdCard(new FakeNtag424(DESIGNED_UIDS.alps));
+    const designed = (
+      await pairCard({ relayHost: HOST, channelName: "Payments", messages: MESSAGES })
+    ).state.cardId;
+    // A look chosen before its UID was listed: kept in its record, never written over.
+    const image = { key: "11".repeat(32), hash: "22".repeat(32) };
+    await withCardAccess(async (access) => {
+      const { updatedAt: _updatedAt, ...state } = knownCardState(TEST_WALLET_ID, designed)!;
+      await recordCardState(access, {
+        ...state,
+        look: { kind: "image", image, ink: "dark" },
+        settingsAt: state.settingsAt + 1
+      });
+    });
+    await expect(
+      customizeCard(designed, { name: "Other", look: { kind: "color", color: "plum" } })
+    ).rejects.toThrow();
+    await expect(customizeCard(designed, { name: "Everyday" })).resolves.toMatchObject({
+      name: "Everyday",
+      look: { kind: "image", image, ink: "dark" },
+      issuer: null
+    });
+    resetCardStates();
+    const { states } = await withCardAccess(refreshCardStates);
+    expect(states.find((state) => state.cardId === designed)).toMatchObject({
+      uid: DESIGNED_UIDS.alps,
+      name: "Everyday",
+      look: { kind: "image", image, ink: "dark" }
+    });
+    // A card of no design keeps the choice of its look.
+    await expect(
+      customizeCard(cardId, { look: { kind: "color", color: "plum" } })
+    ).resolves.toMatchObject({ look: { kind: "color", color: "plum" } });
   });
 
   it("refuse a name out of shape and a limit out of bounds", async () => {

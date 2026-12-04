@@ -177,7 +177,7 @@ export type CardPaymentFailure =
   | "failed";
 
 /** The tapped card as the payment shows it (its name and face), once its tap is checked. */
-export type PaidCard = Pick<CardState, "cardId" | "name" | "look" | "issuer">;
+export type PaidCard = Pick<CardState, "cardId" | "uid" | "name" | "look" | "issuer">;
 
 export type CardPaymentView =
   /** The relay's session opening, then waiting for the point of sale's invoice. */
@@ -891,7 +891,13 @@ export class CardPaymentCore {
   private paidCard(): PaidCard | null {
     const card = this.card;
     if (!card) return null;
-    return { cardId: card.cardId, name: card.name, look: card.look, issuer: card.issuer };
+    return {
+      cardId: card.cardId,
+      uid: card.uid,
+      name: card.name,
+      look: card.look,
+      issuer: card.issuer
+    };
   }
 
   /**

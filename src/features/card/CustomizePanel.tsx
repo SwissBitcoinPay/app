@@ -32,6 +32,7 @@ import type { NostrEvent } from "@/lib/nostr/event";
 import { currentRelays } from "@/lib/relays/current";
 import { makeStyles, palette, radius, sans, space, type, useTheme } from "@/theme";
 
+import { hasPrintedVisual } from "./card-design";
 import { CARD_PALETTE } from "./card-look";
 import { CardFaceView } from "./CardFaceView";
 import type { FramedImage } from "./CardImageFramer";
@@ -43,8 +44,9 @@ import { PairingError } from "./pairing";
  * name another card of the account shows already is said (they are told apart as they pay), never
  * refused. The look: a colour of the palette, or an image of the holder's, framed at the card's
  * shape (CardImageFramer.tsx); the colours' names are for screen readers only. A v2 card keeps its
- * issuer's visual: its name only changes, and no "Look" shows. The image is published (a majority
- * of the relays) only as the change is saved, with it.
+ * issuer's visual, a card sattle.me sold the design printed on it (card-design.ts): their name only
+ * changes, and no "Look" shows. The image is published (a majority of the relays) only as the
+ * change is saved, with it.
  */
 
 /** The preview's width (240 px). */
@@ -142,9 +144,9 @@ export function CustomizePanel({
   const fallback = t("cards.unnamed", { id: card.cardId.slice(-4).toUpperCase() });
   const taken =
     name !== null && name !== "" && others.some((other) => comparable(other) === comparable(name));
-  const issuer = card.issuer !== null;
+  const printed = hasPrintedVisual(card);
   const nameChanged = name !== null && name !== draft.opened.name;
-  const lookChanged = !issuer && !sameLook(card.cardId, draft.look, draft.opened.look);
+  const lookChanged = !printed && !sameLook(card.cardId, draft.look, draft.opened.look);
   const changed = name !== null && (nameChanged || lookChanged);
   const shownColor: CardColor | null =
     draft.look === null
@@ -221,8 +223,14 @@ export function CustomizePanel({
         importantForAccessibility="no-hide-descendants"
       >
         <CardFaceView
-          // The face as it will be saved: over a v2 card's visual, the name typed only.
-          card={{ cardId: card.cardId, name: name || "", look: draft.look, issuer: card.issuer }}
+          // The face as it will be saved: over a v2 card's visual or a design, the name typed only.
+          card={{
+            cardId: card.cardId,
+            uid: card.uid,
+            name: name || "",
+            look: draft.look,
+            issuer: card.issuer
+          }}
           label={name || fallback}
           placeholder={!name}
           width={PREVIEW_WIDTH}
@@ -256,7 +264,7 @@ export function CustomizePanel({
           </Callout>
         ) : null}
       </View>
-      {issuer ? null : (
+      {printed ? null : (
         <View style={styles.block}>
           <Text style={[styles.label, desktop && styles.labelDesktop]}>
             {t("cards.customize.look")}

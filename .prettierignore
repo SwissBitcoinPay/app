@@ -7,3 +7,5 @@ node_modules/
 package-lock.json
 # Written by scripts/release-notes.js, compared as written by its test.
 src/features/release-notes/notes.generated.ts
+# Written by scripts/card-designs.js, compared as written by its test.
+src/features/card/card-designs.generated.ts
