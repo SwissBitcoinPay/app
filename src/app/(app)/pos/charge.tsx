@@ -71,7 +71,7 @@ import { currentRelays } from "@/lib/relays/current";
 import { SATS_CURRENCY } from "@/lib/sats";
 import { fiatToSats, formatFiat, formatSatsGrouped, splitFiat } from "@/lib/terminal/amount";
 import { isMemberProfile } from "@/lib/terminal/model";
-import { posUnitOf, SATS_UNIT } from "@/lib/terminal/pos-unit";
+import { posUnitOf } from "@/lib/terminal/pos-unit";
 import {
   makeStyles,
   palette,
@@ -237,8 +237,8 @@ function Charge({ sale }: { sale: Sale }) {
   const currency = sale.unit;
   const bitcoin = sale.currency === SATS_CURRENCY;
   const shownDigits = bitcoin ? posUnitOf(sale.unit).digits : digits;
-  // Its sats under the amount, but for an amount already in sats.
-  const satsShown = sale.unit !== SATS_UNIT;
+  // Its sats under the amount, but for an amount already in bitcoin (sats or BTC).
+  const satsShown = !bitcoin;
   const [attempt, setAttempt] = useState(0);
   const [rateMissing, setRateMissing] = useState(false);
   const business = useBusinessRegistry(profile);
@@ -929,7 +929,7 @@ function Waiting({
   desktop: boolean;
   amount: string;
   currency: string;
-  /** The sats under the amount; none for an amount in sats. */
+  /** The sats under the amount; none for an amount in sats or BTC. */
   satsLine?: string;
   satsLabel?: string;
   /** The sale's note, under its amount (SaleNote); "" without one. */
