@@ -6,7 +6,7 @@ import {
   isAccountWalletOpen,
   openAccountWallet
 } from "@/features/account/wallet-access";
-import { deviceChainSources, readChain } from "@/features/onchain/explorer";
+import { isAddressUnused } from "@/features/onchain/explorer";
 import { releaseWallet } from "@/features/terminal/activate";
 import type { SendSource } from "@/features/wallet/send/useSend";
 import { WalletError } from "@/lib/breez/errors";
@@ -31,7 +31,6 @@ import { isPassOf, type CardPass } from "@/lib/card/card-pass";
 import { cardWalletPhrase, walletPhraseOf, type CardWalletOf } from "@/lib/card/keys";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import { logFailure } from "@/lib/log/log";
-import { fetchAddressTxs } from "@/lib/onchain/esplora";
 import { randomUuid } from "@/lib/random";
 import { within } from "@/lib/within";
 
@@ -569,31 +568,15 @@ export async function cardInvoicePayment(
  * proof within CARD_ADDRESS_CHECK_MS (no explorer in this build, none answering, an answer out of
  * shape), a new one too: an address paid once is never shown again. The SDK says neither which
  * address a deposit paid nor whether its current one was (spark-sdk 0.28.4); its addresses are the
- * Spark operators', the same on every device. A deposit is credited by its 3rd confirmation at the
- * latest, earlier when the provider's quote allows it (its SDK finds it in the mempool, wallet.ts),
- * its claim fee at most MAX_DEPOSIT_CLAIM_FEE_SATS (src/lib/breez/config.ts).
+ * Spark operators', the same on every device. A deposit is credited from its 1st confirmation to
+ * its 3rd, its claim fee at most MAX_DEPOSIT_CLAIM_FEE_SATS (src/lib/breez/config.ts), as the
+ * account's.
  */
 export async function cardDepositAddress(lease: CardWalletLease): Promise<string> {
   const current = await lease.wallet.currentDepositAddress(lease.walletId);
-  if ((await isUnpaidAddress(current)) === true) return current;
+  const unused = isOnchainAvailable()
+    ? await within(isAddressUnused(current), CARD_ADDRESS_CHECK_MS)
+    : null;
+  if (unused === true) return current;
   return lease.wallet.newDepositAddress(lease.walletId);
-}
-
-/**
- * Whether the device's explorer (src/features/onchain/explorer.ts) shows that nothing ever paid
- * `address`, within CARD_ADDRESS_CHECK_MS; null when it cannot tell.
- */
-async function isUnpaidAddress(address: string): Promise<boolean | null> {
-  if (!isOnchainAvailable()) return null;
-  try {
-    const sources = await deviceChainSources();
-    const txs = await within(
-      readChain(sources, (api) => fetchAddressTxs(api, address)),
-      CARD_ADDRESS_CHECK_MS
-    );
-    return txs === null ? null : txs.length === 0;
-  } catch (error) {
-    logFailure("Could not check a card's on-chain address before showing it again", error);
-    return null;
-  }
 }

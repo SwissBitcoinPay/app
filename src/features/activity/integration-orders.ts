@@ -24,7 +24,7 @@ import { NO_SEATS, takerResolver, type Seats } from "./takers";
  * The integrations' orders paid on-chain that are not final yet, for "Wallet": "Confirming" (paid
  * in time, not REQUIRED_CONFIRMATIONS deep yet) and "Underpaid" (less than the amount in time). The
  * wallet knows nothing of them before it claims a deposit, at REQUIRED_CONFIRMATIONS (wallet.ts,
- * chainServiceOf: the account's wallet does not watch its addresses), and nothing at all of an order underpaid whose deposits it never claimed:
+ * withoutAddressWatch), and nothing at all of an order underpaid whose deposits it never claimed:
  * as for "Remove the integration" (src/features/team/integration-pending.ts), the owner tells them
  * from the integrations' witnesses (which sale each transaction paid, as their servers judged it,
  * src/lib/integrations/onchain-witness.ts), the registry's leases (the order's price, note and who

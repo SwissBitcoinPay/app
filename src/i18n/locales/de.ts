@@ -1915,7 +1915,7 @@ const de: Translations = {
         "Sie wurde nicht vor dem {{date}} bezahlt: Niemand kann sie mehr bezahlen.",
       newInvoice: "Neue Rechnung",
       onchainConfirmations:
-        "Was Sie dorthin senden, wird dem Guthaben der Karte nach höchstens 3 Bestätigungen gutgeschrieben, innerhalb von etwa dreißig Minuten.",
+        "Was Sie dorthin senden, wird dem Guthaben der Karte nach 1 bis 3 Bestätigungen gutgeschrieben, innerhalb von etwa dreißig Minuten.",
       onchainFee:
         "Gebühr: höchstens {{fee}}, abgezogen. Verlangt das Netzwerk mehr, wartet die Gutschrift.",
       onchainOpen: "Die Gutschrift erfolgt, wenn Sie die Karte unter „Karten“ öffnen.",

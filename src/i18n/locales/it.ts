@@ -1883,7 +1883,7 @@ const it: Translations = {
       invoiceExpiredNote: "Non è stata pagata prima del {{date}}: nessuno può più pagarla.",
       newInvoice: "Nuova fattura",
       onchainConfirmations:
-        "Ciò che vi invii si aggiunge al saldo della carta entro 3 conferme al massimo, fino a una trentina di minuti.",
+        "Ciò che vi invii si aggiunge al saldo della carta dopo da 1 a 3 conferme, fino a una trentina di minuti.",
       onchainFee:
         "Commissione: al massimo {{fee}}, dedotta. Se la rete chiede di più, l'accredito attende.",
       onchainOpen: "L'accredito avviene quando apri la carta in « Carte ».",

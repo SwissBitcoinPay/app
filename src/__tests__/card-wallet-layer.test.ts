@@ -3,7 +3,6 @@ import { TEST_MNEMONIC, testSeed } from "../../jest/account";
 import { taprootAddress } from "../../jest/bitcoin";
 import { makeInvoice, preimagePair } from "../../jest/lightning";
 import { encodeWalletSecret } from "../lib/breez/secret";
-import type * as ChainNodeModule from "../lib/breez/chain-node";
 import type * as SeedModule from "../lib/breez/seed";
 import type * as WalletModule from "../lib/breez/wallet";
 import { decodeBolt11 } from "../lib/lightning/bolt11";
@@ -287,60 +286,20 @@ describe("the card wallets of the wallet layer", () => {
     }
   });
 
-  it("lets a card's SDK watch its deposit addresses in the mempool, never the account's", async () => {
+  it("never lets a card's SDK poll its deposit addresses, as the account's", async () => {
     const loaded = load();
-    await loaded.connectWallet(testSeed());
-    const account = loaded.sdk.SdkBuilder.last?.chainService as ReturnType<
-      typeof loaded.sdk.fakeChainService
-    >;
     await connectCard(loaded);
-    const card = loaded.sdk.SdkBuilder.last?.chainService as ReturnType<
+    const service = loaded.sdk.SdkBuilder.last?.chainService as ReturnType<
       typeof loaded.sdk.fakeChainService
     >;
-    const [accountInner, cardInner] = (await Promise.all(
+    const [inner] = (await Promise.all(
       loaded.sdk.newRestChainService.mock.results.map((result) => result.value as Promise<unknown>)
     )) as ReturnType<typeof loaded.sdk.fakeChainService>[];
-
-    // The account's: nothing found, nothing asked.
-    await expect(account.getAddressUtxos("bc1p…")).resolves.toEqual([]);
-    expect(accountInner!.getAddressUtxos).not.toHaveBeenCalled();
-    // The card's: what the explorer says.
-    await expect(card.getAddressUtxos("bc1p…", undefined)).resolves.toEqual([
-      { txid: "aa".repeat(32), vout: 0, value: BigInt(1000) }
-    ]);
-    expect(cardInner!.getAddressUtxos).toHaveBeenCalledWith("bc1p…", undefined);
-    // Everything else as the account's.
-    await card.tipHeight();
-    expect(cardInner!.tipHeight).toHaveBeenCalledTimes(1);
-  });
-
-  it("watches a card's addresses on the merchant's node, then mempool.space when it fails", async () => {
-    const loaded = load();
-    // eslint-disable-next-line @typescript-eslint/no-require-imports -- fresh module graph per test
-    const { setChainNodeSource } = require("../lib/breez/chain-node") as typeof ChainNodeModule;
-    setChainNodeSource(() => ({
-      url: "https://node.example.ch",
-      fallback: "mempool",
-      payers: false
-    }));
-    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
-    try {
-      await connectCard(loaded);
-      const service = loaded.sdk.SdkBuilder.last?.chainService as ReturnType<
-        typeof loaded.sdk.fakeChainService
-      >;
-      const [node, mempool] = (await Promise.all(
-        loaded.sdk.newRestChainService.mock.results.map(
-          (result) => result.value as Promise<unknown>
-        )
-      )) as ReturnType<typeof loaded.sdk.fakeChainService>[];
-      node!.getAddressUtxos.mockRejectedValueOnce(new Error("unreachable"));
-      await expect(service.getAddressUtxos("bc1p…")).resolves.toHaveLength(1);
-      expect(node!.getAddressUtxos).toHaveBeenCalledTimes(1);
-      expect(mempool!.getAddressUtxos).toHaveBeenCalledTimes(1);
-    } finally {
-      warn.mockRestore();
-    }
+    // Its top-up hears its address over the explorer's WebSocket instead (deposit-watch.ts).
+    await expect(service.getAddressUtxos("bc1p…")).resolves.toEqual([]);
+    expect(inner!.getAddressUtxos).not.toHaveBeenCalled();
+    await service.tipHeight();
+    expect(inner!.tipHeight).toHaveBeenCalledTimes(1);
   });
 
   it("gives a card's current deposit address, the same until a new one is asked", async () => {

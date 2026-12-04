@@ -54,7 +54,7 @@ type ChainMethods = {
 /**
  * `services` as one chain service: each call goes to the first, and to the next one when it fails.
  * With one service, that service as it is. Plain objects only, whose own keys are its methods (the
- * wallets' `chainServiceOf`): the SDK's own services keep theirs on their prototype.
+ * wallets' `withoutAddressWatch`): the SDK's own services keep theirs on their prototype.
  */
 export function firstAnswering<T extends object>(services: readonly T[]): T {
   const [first, ...rest] = services;

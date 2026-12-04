@@ -196,27 +196,18 @@ describe("the card wallets on the web", () => {
     ).rejects.toMatchObject({ name: "WalletError", code: "requestFailed" });
   });
 
-  it("lets a card's SDK watch its deposit addresses in the mempool, never the account's", async () => {
+  it("never lets a card's SDK poll its deposit addresses, as on native", async () => {
     const loaded = load();
-    await loaded.connectWallet(accountSeed);
-    const account = loaded.fake.SdkBuilder.last?.chainService as ReturnType<
-      typeof loaded.fake.fakeChainService
-    >;
     const card = loaded.cardWallet(CARD, 1);
     await card.connect(loaded.mnemonicSeed(cardWalletPhrase(ROOT, CARD, 1)));
-    const watched = loaded.fake.SdkBuilder.last?.chainService as ReturnType<
+    const service = loaded.fake.SdkBuilder.last?.chainService as ReturnType<
       typeof loaded.fake.fakeChainService
     >;
-    const [accountInner, cardInner] = (await Promise.all(
+    const [inner] = (await Promise.all(
       loaded.fake.newRestChainService.mock.results.map((result) => result.value as Promise<unknown>)
     )) as ReturnType<typeof loaded.fake.fakeChainService>[];
-
-    await expect(account.getAddressUtxos("bc1p…")).resolves.toEqual([]);
-    expect(accountInner!.getAddressUtxos).not.toHaveBeenCalled();
-    await expect(watched.getAddressUtxos("bc1p…")).resolves.toEqual([
-      { txid: "aa".repeat(32), vout: 0, value: 1000 }
-    ]);
-    expect(cardInner!.getAddressUtxos).toHaveBeenCalledWith("bc1p…");
+    await expect(service.getAddressUtxos("bc1p…")).resolves.toEqual([]);
+    expect(inner!.getAddressUtxos).not.toHaveBeenCalled();
   });
 
   it("gives a card's current deposit address as on native, the same until a new one", async () => {

@@ -1872,7 +1872,7 @@ const es: Translations = {
       invoiceExpiredNote: "No se pagó antes del {{date}}: ya nadie puede pagarla.",
       newInvoice: "Nueva factura",
       onchainConfirmations:
-        "Lo que envíes se suma al saldo de la tarjeta en 3 confirmaciones como máximo, hasta unos treinta minutos.",
+        "Lo que envíes se suma al saldo de la tarjeta tras 1 a 3 confirmaciones, hasta unos treinta minutos.",
       onchainFee: "Comisión: {{fee}} como máximo, descontada. Si la red pide más, el abono espera.",
       onchainOpen: "El abono se hace cuando abres la tarjeta en « Tarjetas ».",
       toMain: "A mi saldo principal",

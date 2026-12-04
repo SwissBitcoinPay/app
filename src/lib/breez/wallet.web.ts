@@ -121,13 +121,10 @@ function createConfig(
   };
 }
 
-/**
- * As in wallet.ts: `inner` as a plain object, with or without the watch of deposit addresses in the
- * mempool (`addressWatch`: a card's wallet, not the account's).
- */
-function chainServiceOf(inner: BitcoinChainService, addressWatch: boolean): BitcoinChainService {
+/** As in wallet.ts: `inner` without the watch of deposit addresses in the mempool. */
+function withoutAddressWatch(inner: BitcoinChainService): BitcoinChainService {
   return {
-    getAddressUtxos: addressWatch ? (address) => inner.getAddressUtxos(address) : async () => [],
+    getAddressUtxos: async () => [],
     getAddressTxos: (address) => inner.getAddressTxos(address),
     getTransactionStatus: (txid) => inner.getTransactionStatus(txid),
     tipHeight: () => inner.tipHeight(),
@@ -149,15 +146,14 @@ async function buildSdk(
   network: BreezNetwork,
   config: Config,
   seed: Seed,
-  storageName: string,
-  addressWatch: boolean
+  storageName: string
 ): Promise<BreezSdk> {
   // As in wallet.ts: the merchant's own node first when the account names one (chain-node.ts).
   const services: BitcoinChainService[] = [];
   if (network === "mainnet") {
     for (const url of chainServiceUrls()) {
       services.push(
-        chainServiceOf(await sdk.newRestChainService(url, "mainnet", "mempoolSpace"), addressWatch)
+        withoutAddressWatch(await sdk.newRestChainService(url, "mainnet", "mempoolSpace"))
       );
     }
   }
@@ -186,9 +182,9 @@ async function identityOf(sdk: BreezSdk): Promise<string> {
  * Same API and rules as wallet.ts, on the web build of the SDK (WebAssembly, IndexedDB storage
  * named `storageName`): one connection per wallet (connection.ts), whose `free` frees the SDK's
  * Rust object at once, where the browser's FinalizationRegistry frees it at an unknown time, if
- * ever. Only once no call borrows it (connection.ts). `addressWatch`: as in wallet.ts.
+ * ever. Only once no call borrows it (connection.ts).
  */
-function createWallet(storageName: string, { addressWatch }: { addressWatch: boolean }): Wallet {
+function createWallet(storageName: string): Wallet {
   const wallet = createWalletConnection<BreezSdk>((sdk) => sdk.free());
   const networkSync = createNetworkSync(wallet);
 
@@ -228,8 +224,7 @@ function createWallet(storageName: string, { addressWatch }: { addressWatch: boo
             walletConfig.network,
             config,
             seed as unknown as Seed,
-            storageName,
-            addressWatch
+            storageName
           );
         } catch (error) {
           throw new WalletError("connectFailed", "Could not connect the wallet", { cause: error });
@@ -957,22 +952,21 @@ function checkReceivedInvoice(
   }
 }
 
-/** The account's wallet: the functions below. Without the watch of its deposit addresses. */
-const account = createWallet(STORAGE_NAME, { addressWatch: false });
+/** The account's wallet: the functions below. */
+const account = createWallet(STORAGE_NAME);
 
 /** As in wallet.ts: one wallet, so one connection, per card's wallet. */
 const cardWallets = new Map<string, Wallet>();
 
 /**
  * Same as wallet.ts: the wallet a card pays from, on its own IndexedDB storage
- * (`breez-sdk-spark-cards/<card id>/<generation>`, card-wallet-names.ts), its deposit addresses
- * watched in the mempool.
+ * (`breez-sdk-spark-cards/<card id>/<generation>`, card-wallet-names.ts).
  */
 export function cardWallet(cardId: string, generation: number): Wallet {
   const path = cardWalletPath(cardId, generation);
   let found = cardWallets.get(path);
   if (!found) {
-    found = createWallet(`${CARD_WALLETS_NAME}/${path}`, { addressWatch: true });
+    found = createWallet(`${CARD_WALLETS_NAME}/${path}`);
     cardWallets.set(path, found);
   }
   return found;

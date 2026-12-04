@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 
 import { hasMainWallet } from "@/features/account/main-wallet";
 import { WALLET_REFRESH_MS } from "@/features/wallet/useWalletData";
-import type { PendingDeposit, WalletPayment } from "@/lib/breez/types";
+import type { WalletPayment } from "@/lib/breez/types";
 import { noteCardHeld } from "@/features/recovery-check/holdings";
 import { logFailure } from "@/lib/log/log";
 
@@ -66,16 +66,13 @@ type WalletHold = {
  * `received` (a notice for each deposit): the payments it received since it
  * was held, each told once: as its SDK tells it (its event's payment, before its balance is read),
  * else as a read finds it. Those it had when first read (synced) are not: they came while nothing
- * watched it, its balance says them. `arriving`: likewise, its on-chain deposits not credited yet
- * that a read finds (its SDK finds them in the mempool, wallet.ts), each told once; never those
- * of its first read.
+ * watched it, its balance says them.
  */
 function holdCardWallet(
   card: CardWalletOf,
   follow: boolean,
   show: (loaded: Loaded) => void,
-  received?: (payments: WalletPayment[]) => void,
-  arriving?: (deposits: PendingDeposit[]) => void
+  received?: (payments: WalletPayment[]) => void
 ): WalletHold {
   let stopped = false;
   let leased: { lease: CardWalletLease; numbered: number; shown: number } | null = null;
@@ -109,23 +106,6 @@ function holdCardWallet(
     if (!stopped && fresh.length > 0) received(fresh);
   };
 
-  // Its deposits on their way, by `txid:vout`, from its first read on: null until that read. Only
-  // grows: a deposit claimed then (gone from the list) is never told again, nor told twice by reads
-  // answering out of order.
-  let deposits: Set<string> | null = null;
-  const lookDeposits = (pending: readonly PendingDeposit[]) => {
-    if (!arriving) return;
-    const keyOf = (deposit: PendingDeposit) => `${deposit.txid}:${deposit.vout}`;
-    const seen = deposits;
-    if (seen === null) {
-      deposits = new Set(pending.map(keyOf));
-      return;
-    }
-    const fresh = pending.filter((deposit) => !seen.has(keyOf(deposit)));
-    for (const deposit of fresh) seen.add(keyOf(deposit));
-    if (!stopped && fresh.length > 0) arriving(fresh);
-  };
-
   // A payment its SDK says it received (its event): told at once, then known, never told again.
   // Before the first listing (`known` null), that listing has it: not told twice either.
   const tell = (payment: WalletPayment) => {
@@ -147,7 +127,6 @@ function holdCardWallet(
       held.shown = order;
       show({ status: "ready", lease: held.lease, view });
     }
-    lookDeposits(view.pending);
     // Its receipts looked for once its balance shows them; their failure is not its balance's.
     await look(held.lease).catch((error: unknown) =>
       failed("Reading a card's receipts failed", error)
@@ -300,15 +279,11 @@ type HeldWallets = {
 /** What a card's wallet received (holdCardWallet's `received`), told with its card. */
 export type CardReceived = (card: CardWalletOf, payments: WalletPayment[]) => void;
 
-/** A card's wallet's deposits found on their way (holdCardWallet's `arriving`), with its card. */
-export type CardArriving = (card: CardWalletOf, deposits: PendingDeposit[]) => void;
-
 /**
  * The wallets of useCardWallets, each held (holdCardWallet) while wanted, by key (its card, its
  * generation, its attempt): a store outside React (useSyncExternalStore). A wallet let go takes
  * what it showed with it, and nothing it reads later shows: held again, it shows "loading" until
- * its new lease answers. What a wallet held receives is told to `received`, and the deposits it
- * finds on their way to `arriving`, as last set.
+ * its new lease answers. What a wallet held receives is told to `received`, as last set.
  */
 function createHeldWallets() {
   const holds = new Map<string, WalletHold>();
@@ -316,7 +291,6 @@ function createHeldWallets() {
   const readingAgain = new Map<string, number>();
   const readingShown = new Map<string, number>();
   let received: CardReceived | null = null;
-  let arriving: CardArriving | null = null;
   let held: HeldWallets = { shown: new Map(), refreshing: new Set(), rereading: new Set() };
   const listeners = new Set<() => void>();
   const change = (next: Partial<HeldWallets>) => {
@@ -347,9 +321,6 @@ function createHeldWallets() {
           },
           (payments) => {
             if (holds.get(key) === hold) received?.(card, payments);
-          },
-          (deposits) => {
-            if (holds.get(key) === hold) arriving?.(card, deposits);
           }
         );
         holds.set(key, hold);
@@ -358,13 +329,9 @@ function createHeldWallets() {
         change({ shown: new Map([...held.shown].filter(([key]) => keys.has(key))) });
       }
     },
-    /**
-     * Tells what the wallets held receive to `onReceived`, and the deposits they find on their way
-     * to `onArriving` (null: to nothing).
-     */
-    tell(onReceived: CardReceived | null, onArriving: CardArriving | null): void {
-      received = onReceived;
-      arriving = onArriving;
+    /** Tells what the wallets held receive to `next` (null: to nothing). */
+    tell(next: CardReceived | null): void {
+      received = next;
     },
     /**
      * Reads the wallet `key` again, synced first; nothing before it is leased. `quiet`: its last
@@ -413,13 +380,11 @@ export type HeldCardWallet = {
  * own at once, its wallet neither connected nor read again for it. A card added or gone leases or
  * lets go its own wallet only: the others stay connected. All go once unmounted. Gives each card's
  * wallet ("loading" for a card not among them). What each receives
- * meanwhile is told to `onReceived` (holdCardWallet's `received`), the deposits each finds on their
- * way to `onArriving` (its `arriving`).
+ * meanwhile is told to `onReceived` (holdCardWallet's `received`).
  */
 export function useCardWallets(
   cards: readonly CardWalletOf[],
-  onReceived?: CardReceived,
-  onArriving?: CardArriving
+  onReceived?: CardReceived
 ): (card: CardWalletOf) => HeldCardWallet {
   const [wallets] = useState(createHeldWallets);
   const { shown, refreshing, rereading } = useSyncExternalStore(
@@ -441,9 +406,9 @@ export function useCardWallets(
   }, [wallets, list]);
   useEffect(() => () => wallets.hold([]), [wallets]);
   useEffect(() => {
-    wallets.tell(onReceived ?? null, onArriving ?? null);
-    return () => wallets.tell(null, null);
-  }, [wallets, onReceived, onArriving]);
+    wallets.tell(onReceived ?? null);
+    return () => wallets.tell(null);
+  }, [wallets, onReceived]);
 
   return (card) => {
     const key = keyOf(card);

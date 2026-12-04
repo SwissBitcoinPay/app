@@ -1840,7 +1840,7 @@ const fi: Translations = {
       invoiceExpiredNote: "Sitä ei maksettu ennen {{date}}: kukaan ei voi enää maksaa sitä.",
       newInvoice: "Uusi lasku",
       onchainConfirmations:
-        "Sinne lähettämäsi summa lisätään kortin saldoon viimeistään 3 vahvistuksen jälkeen, enintään noin puolessa tunnissa.",
+        "Sinne lähettämäsi summa lisätään kortin saldoon 1–3 vahvistuksen jälkeen, enintään noin puolessa tunnissa.",
       onchainFee:
         "Kulut: enintään {{fee}}, vähennetään. Jos verkko vaatii enemmän, lisäys odottaa.",
       onchainOpen: "Lisäys tehdään, kun avaat kortin kohdassa « Kortit ».",

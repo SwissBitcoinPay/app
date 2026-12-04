@@ -73,10 +73,7 @@ export type WalletPayment = {
  * `listUnclaimedDeposits` of spark-sdk 0.28.4): the SDK claims it as soon as the provider's fee fits
  * MAX_DEPOSIT_CLAIM_FEE_SATS, before its 3rd confirmation too, and tries again at each sync until
  * it does (src/lib/breez/config.ts). Until then its sats are not in the balance nor among the
- * payments. Deposits being refunded are left out: they never come to the wallet. A card's wallet
- * finds them in the mempool already (its SDK watches its addresses there, wallet.ts); the
- * account's, once confirmed. One replaced or dropped from the mempool leaves the list at a later
- * sync.
+ * payments. Deposits being refunded are left out: they never come to the wallet.
  */
 export type PendingDeposit = {
   /** The transaction id, in lowercase (as a deposit's `txId`, WalletPayment). */

@@ -3,8 +3,9 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
 import { majority } from "@/config/registry";
 import { getAccountTeamKeys } from "@/features/account/session";
+import { isAddressUnused } from "@/features/onchain/explorer";
 import { invoiceNetwork } from "@/features/terminal/invoice";
-import { isAddressUnused, releaseOnchainAddress } from "@/features/terminal/onchain-pool";
+import { releaseOnchainAddress } from "@/features/terminal/onchain-pool";
 import { FINAL_DELAY_SECONDS, type Settlement } from "@/features/terminal/useSale";
 import { logFailure } from "@/lib/log/log";
 import type { NostrEvent } from "@/lib/nostr/event";

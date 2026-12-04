@@ -1834,7 +1834,7 @@ const en: Translations = {
       invoiceExpiredNote: "It was not paid before {{date}}: no one can pay it any more.",
       newInvoice: "New invoice",
       onchainConfirmations:
-        "What you send to it is added to the card's balance within 3 confirmations at most, up to about thirty minutes.",
+        "What you send to it is added to the card's balance after 1 to 3 confirmations, up to about thirty minutes.",
       onchainFee: "Fee: {{fee}} at most, deducted. If the network asks for more, the credit waits.",
       onchainOpen: "The credit is made when you open the card in “Cards”.",
       toMain: "To my main balance",

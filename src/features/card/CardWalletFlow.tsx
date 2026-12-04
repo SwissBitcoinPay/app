@@ -23,7 +23,7 @@ import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { UnitSwitch } from "@/components/ui/UnitSwitch";
 import { useHover } from "@/components/ui/useHover";
-import { CARD_DEPOSIT_SYNC_MS, CARD_INVOICE_POLL_MS } from "@/config/card";
+import { CARD_INVOICE_POLL_MS } from "@/config/card";
 import { hasMainWallet } from "@/features/account/main-wallet";
 import { OtherAccountError } from "@/features/account/session";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
@@ -88,6 +88,8 @@ import {
   type CardWalletLease
 } from "./card-wallet";
 import { drainable } from "./useDrain";
+import { cardOfLabel } from "./card-label";
+import { watchCardDeposits, type DepositSeen } from "./deposit-watch";
 import { cardWithdrawalSource } from "./withdrawal-source";
 
 /*
@@ -101,8 +103,9 @@ import { cardWithdrawalSource } from "./withdrawal-source";
  * it by a notification (CardsScreen.tsx, `received`); never a payment received on another step. An
  * invoice is payable 24 hours, its own payment looked for besides (the panel closes as it is
  * found); "Invoice expired" once a read after its time found it unpaid, that time counted on this
- * device. While an on-chain address shows, the card's wallet syncs every CARD_DEPOSIT_SYNC_MS: its
- * SDK finds a deposit in the mempool at a sync (wallet.ts). "Withdraw"
+ * device. An on-chain address is watched over the explorer's WebSocket while it shows
+ * (deposit-watch.ts): a transaction paying it is told as not added yet, the card's wallet crediting
+ * it once confirmed. "Withdraw"
  * sends to any other wallet, as "Send" (SendForm), each withdrawal noted first
  * (withdrawal-source.ts), or the whole card to one ("Empty the card"); a merchant finds "To my main
  * balance" under it: an amount back, or the whole card ("Empty the card"), as "Delete the card"
@@ -211,7 +214,7 @@ export function CardWalletFlow({
   onBusy,
   onHeader
 }: {
-  card: Pick<CardState, "cardId" | "look" | "issuer">;
+  card: Pick<CardState, "cardId" | "name" | "look" | "issuer">;
   label: string;
   lease: CardWalletLease;
   balanceSats: bigint;
@@ -335,9 +338,10 @@ export function CardWalletFlow({
   };
 
   // A payment the card's wallet received while a code to pay it shows (its Lightning address, an
-  // invoice, an on-chain address), whatever paid it: the panel closes, its balance read again,
-  // "Cards" telling the payment (CardsScreen.tsx). Once: an invoice's own payment may be found by
-  // its page too. Never on another step, nor later for a payment received on one.
+  // invoice, an on-chain address), whatever paid it, or a transaction to its on-chain address seen
+  // in the mempool: the panel closes, its balance read again, a notification telling the payment
+  // ("Cards", CardsScreen.tsx; the transaction's, here). Once: an invoice's own payment may be
+  // found by its page too. Never on another step, nor later for a payment received on one.
   const closed = useRef(false);
   const closeOnPayment = (from: Step) => {
     if (closed.current || !alive.current || shown.current !== from) return;
@@ -665,7 +669,25 @@ export function CardWalletFlow({
       );
       break;
     case "bitcoin":
-      content = <BitcoinAddress lease={lease} desktop={desktop} />;
+      content = (
+        <BitcoinAddress
+          lease={lease}
+          desktop={desktop}
+          onDeposits={(deposits) => {
+            // Told as not added yet: the card's wallet credits it once confirmed ("received"
+            // then, CardsScreen.tsx).
+            for (const deposit of deposits) {
+              notify({
+                tone: "info",
+                title: t("cards.home.detected", { amount: formatSats(deposit.sats, languageTag) }),
+                body: t("cards.home.detectedBody", { card: cardOfLabel(card, t) }),
+                key: `card-detected-${card.cardId}-${deposit.txid}`
+              });
+            }
+            closeOnPayment(step);
+          }}
+        />
+      );
       break;
     case "returnAmount":
       content = desktop ? (
@@ -2126,11 +2148,18 @@ function InvoiceView({
 
 /**
  * "Bitcoin address": the card's wallet's address (unused, else a new one: cardDepositAddress), and
- * what a deposit implies. While it shows, the wallet synced every CARD_DEPOSIT_SYNC_MS: its SDK
- * looks for the deposits to its addresses in the mempool at each sync (wallet.ts), one found then
- * told by its events ("Cards" reads the wallet again: the panel closes). One sync at a time.
+ * what a deposit implies. While it shows, its payments are heard over the explorer's WebSocket
+ * (deposit-watch.ts): `onDeposits` with each, as it enters the mempool.
  */
-function BitcoinAddress({ lease, desktop }: { lease: CardWalletLease; desktop: boolean }) {
+function BitcoinAddress({
+  lease,
+  desktop,
+  onDeposits
+}: {
+  lease: CardWalletLease;
+  desktop: boolean;
+  onDeposits: (deposits: DepositSeen[]) => void;
+}) {
   const styles = useStyles();
   const { t } = useTranslation();
   const { languageTag } = usePos();
@@ -2153,27 +2182,11 @@ function BitcoinAddress({ lease, desktop }: { lease: CardWalletLease; desktop: b
   }, [lease, attempt]);
   // This attempt's: being made (undefined), failed (null), or the address.
   const address = made?.attempt === attempt ? made.address : undefined;
-  const shows = typeof address === "string";
+  const tellDeposits = useEffectEvent(onDeposits);
   useEffect(() => {
-    if (!shows) return;
-    let syncing = false;
-    let logged = false;
-    const timer = setInterval(() => {
-      if (syncing) return;
-      syncing = true;
-      lease.wallet
-        .sync()
-        .catch((error: unknown) => {
-          // Once: it is synced again every few seconds.
-          if (!logged) logFailure("Syncing a card's wallet for its deposit failed", error);
-          logged = true;
-        })
-        .finally(() => {
-          syncing = false;
-        });
-    }, CARD_DEPOSIT_SYNC_MS);
-    return () => clearInterval(timer);
-  }, [lease, shows]);
+    if (!address) return;
+    return watchCardDeposits(address, tellDeposits);
+  }, [address]);
   // In two lines: easier to check by halves. On one line on a desktop, in the phone's size rather
   // than its 15 px: the SDK's taproot address (62 characters)
   // stays on one line within the dialog.

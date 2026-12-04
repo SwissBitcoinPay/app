@@ -126,23 +126,17 @@ function createConfig(sdk: BreezSdk, { network, apiKey }: WalletConfig): Config 
 }
 
 /**
- * `inner` as a plain object, its methods its own keys (firstAnswering reads them), with or without
- * the watch of deposit addresses in the mempool (`addressWatch`). The SDK polls each address it
- * hands out at every sync (60 s, and each `syncWallet`) for 24 hours, one request per address, and
- * `getAddressUtxos` serves only that watch (`deposit_chain_syncer.rs`, spark-sdk 0.28.4): an
- * unconfirmed output found there becomes a deposit (`NewDeposits`, `listUnclaimedDeposits`), which
- * the SDK claims before its confirmations when that fits MAX_DEPOSIT_CLAIM_FEE_SATS (config.ts).
- * Answering "nothing" stops it: deposits are found once confirmed then, through the Spark operators.
- * The account's wallet goes without it: the point of sale hands out many addresses (a request per
- * address and per minute) and watches its own (src/lib/onchain/). A card's wallet keeps it: one
- * address in practice (cardDepositAddress), its top-up told as soon as it is sent. Fees,
- * transactions and broadcasts go to `inner` either way.
+ * `inner` without the watch of deposit addresses in the mempool. The SDK polls each address it
+ * hands out at every sync (60 s) for 24 hours, one
+ * request per address, and `getAddressUtxos` serves only that watch (`deposit_chain_syncer.rs`,
+ * spark-sdk 0.28.4): answering "nothing" stops it. Deposits are still found once confirmed, through
+ * the Spark operators, and claimed as soon as the claim fits MAX_DEPOSIT_CLAIM_FEE_SATS (config.ts);
+ * the point of sale and a card's top-up watch their own addresses over the explorer's WebSocket
+ * (src/lib/onchain/). Fees, transactions and broadcasts go to `inner` as before.
  */
-function chainServiceOf(inner: BitcoinChainService, addressWatch: boolean): BitcoinChainService {
+function withoutAddressWatch(inner: BitcoinChainService): BitcoinChainService {
   return {
-    getAddressUtxos: addressWatch
-      ? (address, options) => inner.getAddressUtxos(address, options)
-      : async () => [],
+    getAddressUtxos: async () => [],
     getAddressTxos: (address, options) => inner.getAddressTxos(address, options),
     getTransactionStatus: (txid, options) => inner.getTransactionStatus(txid, options),
     tipHeight: (options) => inner.tipHeight(options),
@@ -155,8 +149,7 @@ function chainServiceOf(inner: BitcoinChainService, addressWatch: boolean): Bitc
 
 /**
  * What `sdk.connect` does (`connect` in spark-sdk 0.28.4: the builder with the default storage),
- * with the wrapped chain service on mainnet (chainServiceOf: with the watch of its deposit addresses
- * when `addressWatch`), without the blockstream.info fallback the SDK's own
+ * with the wrapped chain service on mainnet, without the blockstream.info fallback the SDK's own
  * has since 0.27.2 (config.ts): mempool.space's, or the merchant's own node's then mempool.space's
  * when the owner allowed it (chain-node.ts). Regtest keeps the SDK's own: its hosted instance needs
  * credentials that only the SDK carries. The builder holds the seed in its Rust object: destroyed
@@ -168,8 +161,7 @@ async function buildSdk(
   network: BreezNetwork,
   config: Config,
   seed: Seed,
-  storageDir: string,
-  addressWatch: boolean
+  storageDir: string
 ): Promise<BreezSdkInterface> {
   const builder = new sdk.SdkBuilder(config, seed);
   try {
@@ -186,7 +178,7 @@ async function buildSdk(
           undefined,
           { proxy: undefined }
         );
-        services.push(chainServiceOf(service, addressWatch));
+        services.push(withoutAddressWatch(service));
       }
       await builder.withChainService(firstAnswering(services));
     }
@@ -222,13 +214,9 @@ async function identityOf(sdk: BreezSdkInterface): Promise<string> {
  * (connection.ts): `connect` gives a `BreezSdk`, typed as its interface, whose `uniffiDestroy`
  * frees its Rust object at once, where the garbage collector frees it at an unknown time ("as late
  * as when the Runtime is shut down", uniffi-bindgen-react-native's RustArcPtr.h). Calls already
- * running keep their own reference. `addressWatch`: its SDK watches the deposit addresses it hands
- * out in the mempool (chainServiceOf).
+ * running keep their own reference.
  */
-function createWallet(
-  storageDir: () => string,
-  { addressWatch }: { addressWatch: boolean }
-): Wallet {
+function createWallet(storageDir: () => string): Wallet {
   const wallet = createWalletConnection<BreezSdkInterface>((sdk) =>
     (sdk as SdkObject).uniffiDestroy()
   );
@@ -238,7 +226,6 @@ function createWallet(
    * A deposit address of the wallet `walletId` (checked: another wallet's would take this one's
    * payments), on this build's network: a new one (`newAddress`, `rotate_static_deposit_address`),
    * else its current one, made if it has none (`generate_static_deposit_address`, spark-sdk 0.28.4).
-   * Either way the SDK watches it 24 hours from then (chainServiceOf).
    */
   const depositAddress = (walletId: string, newAddress: boolean): Promise<string> =>
     wallet.use(async (sdk, current) => {
@@ -273,14 +260,7 @@ function createWallet(
         let built: BreezSdkInterface;
         try {
           // The native SDK seed, from passkey.ts or seed.ts (mnemonicSeed).
-          built = await buildSdk(
-            sdk,
-            walletConfig.network,
-            config,
-            seed as unknown as Seed,
-            dir,
-            addressWatch
-          );
+          built = await buildSdk(sdk, walletConfig.network, config, seed as unknown as Seed, dir);
         } catch (error) {
           throw new WalletError("connectFailed", "Could not connect the wallet", { cause: error });
         }
@@ -1093,11 +1073,8 @@ function checkReceivedInvoice(
   }
 }
 
-/**
- * The account's wallet: the functions below, as the app has always used them. Without the watch of
- * its deposit addresses (chainServiceOf).
- */
-const account = createWallet(getStorageDir, { addressWatch: false });
+/** The account's wallet: the functions below, as the app has always used them. */
+const account = createWallet(getStorageDir);
 
 /**
  * The card wallets made so far, by their path (card-wallet-names.ts): one wallet, so one
@@ -1108,16 +1085,13 @@ const cardWallets = new Map<string, Wallet>();
 /**
  * The wallet a card pays from (src/lib/card/keys.ts, cardWalletPhrase): its own SDK instance and
  * storage (`breez-sdk-spark-cards/<card id>/<generation>`), connected with the seed of its words
- * (seed.ts, mnemonicSeed). Never the account's wallet. Its SDK watches its deposit addresses in the
- * mempool (chainServiceOf).
+ * (seed.ts, mnemonicSeed). Never the account's wallet.
  */
 export function cardWallet(cardId: string, generation: number): Wallet {
   const path = cardWalletPath(cardId, generation);
   let found = cardWallets.get(path);
   if (!found) {
-    found = createWallet(() => getCardWalletStorageDir(cardId, generation), {
-      addressWatch: true
-    });
+    found = createWallet(() => getCardWalletStorageDir(cardId, generation));
     cardWallets.set(path, found);
   }
   return found;
