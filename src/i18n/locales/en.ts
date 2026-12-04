@@ -3813,6 +3813,9 @@ const en: Translations = {
         expired: "Ask for a new invoice",
         unreachable: "Check the Lightning address",
         lnurlUnreachable: "Try again: the LNURL link is not responding",
+        lnurlRefused: "LNURL link refused by its service",
+        withdraw: "This code is for receiving, not sending",
+        withdrawInvalid: "Withdrawal refused: inconsistent answer from the service",
         failed: "Check your internet connection",
         pasteEmpty: "Copy an address or an invoice first",
         pasteFailed: "Paste into the field with the keyboard"
@@ -3849,6 +3852,29 @@ const en: Translations = {
       recordFailed:
         "Your account's relays did not answer: nothing was sent. Check your internet connection, then try again.",
       noRate: "The bitcoin rate is unavailable: enter the amount in sats.",
+      withdraw: {
+        title: "Receive",
+        kind: "Lightning withdrawal (LNURL)",
+        service: "Service",
+        description: "Description",
+        quoted: "“{{text}}”",
+        bounds: "From {{min}} to {{max}}",
+        submit: "Receive {{amount}}",
+        requesting: "Requesting…",
+        received: "Payment received",
+        pendingTitle: "Request sent",
+        pendingBody:
+          "The payment has not arrived yet. It will show in Transactions as soon as it is received.",
+        errors: {
+          refusedTitle: "Refused by the service",
+          refused: "This code may already have been used or have expired.",
+          invalid: "The service's answer is inconsistent: nothing was requested.",
+          notSent:
+            "The request could not be prepared: nothing was asked of the service. Check your internet connection, then try again.",
+          uncertain:
+            "The service did not confirm the request. If it reached it, the payment will show in Transactions: check them before scanning again."
+        }
+      },
       result: {
         completedTitle: "Payment sent",
         onchainTitle: "Payment sent",

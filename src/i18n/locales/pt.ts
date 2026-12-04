@@ -3865,6 +3865,9 @@ const pt: Translations = {
         expired: "Peça uma nova fatura",
         unreachable: "Verifique o endereço lightning",
         lnurlUnreachable: "Tente novamente: o link LNURL não responde",
+        lnurlRefused: "Link LNURL recusado pelo seu serviço",
+        withdraw: "Este código serve para receber, não para enviar",
+        withdrawInvalid: "Levantamento recusado: resposta incoerente do serviço",
         failed: "Verifique a ligação à internet",
         pasteEmpty: "Copie primeiro um endereço ou uma fatura",
         pasteFailed: "Cole no campo com o teclado"
@@ -3901,6 +3904,29 @@ const pt: Translations = {
       recordFailed:
         "Os relés da sua conta não responderam: nada foi enviado. Verifique a sua ligação à internet e tente novamente.",
       noRate: "A cotação do bitcoin está indisponível: escreva o montante em sats.",
+      withdraw: {
+        title: "Receber",
+        kind: "Levantamento Lightning (LNURL)",
+        service: "Serviço",
+        description: "Descrição",
+        quoted: "«{{text}}»",
+        bounds: "De {{min}} a {{max}}",
+        submit: "Receber {{amount}}",
+        requesting: "A pedir…",
+        received: "Pagamento recebido",
+        pendingTitle: "Pedido enviado",
+        pendingBody:
+          "O pagamento ainda não chegou. Aparecerá em Movimentos assim que for recebido.",
+        errors: {
+          refusedTitle: "Recusado pelo serviço",
+          refused: "Este código pode já ter sido usado ou ter expirado.",
+          invalid: "A resposta do serviço é incoerente: nada foi pedido.",
+          notSent:
+            "Não foi possível preparar o pedido: nada foi pedido ao serviço. Verifique a ligação à internet e tente novamente.",
+          uncertain:
+            "O serviço não confirmou o pedido. Se lhe chegou, o pagamento aparecerá em Movimentos: verifique-os antes de digitalizar novamente."
+        }
+      },
       result: {
         completedTitle: "Envio efetuado",
         onchainTitle: "Pagamento enviado",

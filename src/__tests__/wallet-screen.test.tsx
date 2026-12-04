@@ -2883,13 +2883,20 @@ describe("wallet screen", () => {
     expect(screen.queryByLabelText("Amount")).toBeNull();
   });
 
-  it('disables "Send" while the balance is 0 sats', async () => {
+  it('opens "Send" while the balance is 0 sats, which refuses what it cannot pay', async () => {
     sdk.fakeWallet.balanceSats = BigInt(0);
+    addSendInputs();
     await openWalletScreen();
     await screen.findByText("Till B");
-    expect(screen.getByTestId("wallet-send")).toBeDisabled();
+    // Something to receive may be read there (an LNURL-withdraw).
+    expect(screen.getByTestId("wallet-send")).toBeEnabled();
     await fireEvent.press(screen.getByTestId("wallet-send"));
-    expect(screen.queryByTestId("send-sheet")).toBeNull();
+    expect(await screen.findByTestId("send-sheet")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Recipient"), ADDRESS);
+    expect(await screen.findByText("Lightning address", {}, { timeout: 4000 })).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Amount"), "1.00");
+    expect(await screen.findByText("Enter at most the available balance")).toBeTruthy();
+    expect(screen.getByTestId("send-confirm")).toBeDisabled();
   });
 
   it('grays "Sell" under 10 sats, "from 10 sats" in it', async () => {
@@ -3501,11 +3508,14 @@ describe("wallet screen", () => {
       expect(within(pending).getByText("not in balance yet")).toBeTruthy();
     });
 
-    it('disables "Send" while the balance is 0 sats', async () => {
+    it('opens "Send" while the balance is 0 sats', async () => {
       sdk.fakeWallet.balanceSats = BigInt(0);
       await openWalletScreen();
       await screen.findByTestId("activity-row-payment:p2");
-      expect(screen.getByTestId("wallet-send")).toBeDisabled();
+      expect(screen.getByTestId("wallet-send")).toBeEnabled();
+      await fireEvent.press(screen.getByTestId("wallet-send"));
+      expect(await screen.findByTestId("send-sheet")).toBeTruthy();
+      expect(screen.getByLabelText("Recipient")).toBeTruthy();
     });
 
     it('shows the balance in the header, "To follow up" in tiles and the movements in a table', async () => {
@@ -4541,5 +4551,357 @@ describe('"Send"', () => {
       await screen.findByText("Try again: the LNURL link is not responding", {}, { timeout: 4000 })
     ).toBeTruthy();
     expect(screen.queryByLabelText("Amount")).toBeNull();
+  });
+
+  describe("an LNURL-withdraw read", () => {
+    const SERVICE = "https://Vouchers.Example.COM/lnurlw/abc";
+    const LNURL = encodeLnurl(SERVICE);
+
+    /** The LNURL-withdraw `parse` reads in LNURL (jest/breez-sdk.ts). */
+    function addWithdraw(details: Record<string, unknown> = {}, text = LNURL) {
+      sdk.fakeSend.inputs.set(text, {
+        tag: sdk.InputType_Tags.LnurlWithdraw,
+        inner: [
+          {
+            callback: "https://vouchers.example.com/lnurlw/abc/callback",
+            k1: "k1-0123456789",
+            defaultDescription: "Christmas voucher",
+            minWithdrawable: BigInt(1_000_000),
+            maxWithdrawable: BigInt(21_000_000),
+            url: SERVICE,
+            ...details
+          }
+        ]
+      });
+    }
+
+    /** "Send", then the LNURL-withdraw typed in its field: its page. */
+    async function openWithdraw() {
+      const opened = await openSend();
+      await fireEvent.changeText(screen.getByLabelText("Recipient"), LNURL);
+      expect(await screen.findByTestId("withdraw-page", {}, { timeout: 4000 })).toBeTruthy();
+      return opened;
+    }
+
+    /** The notification shown, once; `timeout`: past the payment's next look (FOLLOW_INTERVAL_MS). */
+    async function notification(timeout = 4000) {
+      return within(await screen.findByTestId("notification", {}, { timeout }));
+    }
+
+    beforeEach(() => {
+      // The invoice the SDK gave the service is checked against the build's network.
+      mockNetwork.mockReturnValue("mainnet");
+      addWithdraw();
+    });
+
+    afterEach(() => {
+      mockNetwork.mockReset().mockImplementation(() => {
+        throw new Error("No network in the app config under Jest");
+      });
+    });
+
+    it("receives a scanned one with no passkey, from a balance of 0 sats", async () => {
+      sdk.fakeWallet.balanceSats = BigInt(0);
+      await openSend();
+      const sheet = within(screen.getByTestId("send-sheet"));
+      expect(sheet.getByText("Send")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("send-scan"));
+      await act(async () => camera.scan(`lightning:${LNURL}`));
+      const page = within(await screen.findByTestId("withdraw-page", {}, { timeout: 4000 }));
+      // The sheet receives: its title says so, the recipient's field is gone.
+      expect(sheet.getByText("Receive")).toBeTruthy();
+      expect(sheet.queryByText("Send")).toBeNull();
+      expect(screen.queryByLabelText("Recipient")).toBeNull();
+      expect(page.getByText("Lightning withdrawal (LNURL)")).toBeTruthy();
+      expect(page.getByText("Service")).toBeTruthy();
+      expect(page.getByTestId("withdraw-service")).toHaveTextContent("vouchers.example.com");
+      expect(page.getByText("Description")).toBeTruthy();
+      expect(page.getByTestId("withdraw-description")).toHaveTextContent("“Christmas voucher”");
+      // Its maximum first, in sats, its value in francs and the bounds under it.
+      expect(screen.getByLabelText("Amount")).toHaveDisplayValue("21000");
+      expect(page.getByText(chf(2100))).toBeTruthy();
+      expect(page.getByTestId("withdraw-bounds")).toHaveTextContent(
+        `From ${satsOf(1000)} to ${satsOf(21000)}`
+      );
+      expect(page.getByTestId("withdraw-submit")).toHaveTextContent(`Receive ${satsOf(21000)}`);
+      await fireEvent.press(page.getByTestId("withdraw-submit"));
+
+      const told = await notification();
+      expect(told.getByText("Payment received")).toBeTruthy();
+      expect(told.getByText(chf(2100))).toBeTruthy();
+      await waitFor(() => expect(screen.queryByTestId("send-sheet")).toBeNull());
+      // The unlock's passkey only: nothing left the wallet.
+      expect(signIn).toHaveBeenCalledTimes(1);
+      expect(sdk.fakeWithdraw.calls).toHaveLength(1);
+      expect(sdk.fakeWithdraw.calls[0]).toMatchObject({
+        amountSats: BigInt(21000),
+        completionTimeoutSecs: 20
+      });
+      // The wallet read again: its balance holds the payment.
+      expect(
+        await within(screen.getByTestId("wallet-balance")).findByText(
+          formatFiat(2100, 2, getDeviceLocale().languageTag)
+        )
+      ).toBeTruthy();
+    });
+
+    it("reads one pasted or typed, and the amount chosen within its bounds", async () => {
+      jest.mocked(Clipboard.getStringAsync).mockResolvedValue(` lightning:${LNURL} `);
+      await openSend();
+      await fireEvent.press(screen.getByTestId("send-paste"));
+      expect(await screen.findByTestId("withdraw-page", {}, { timeout: 4000 })).toBeTruthy();
+      const amount = screen.getByLabelText("Amount");
+      const submit = screen.getByTestId("withdraw-submit");
+      for (const [typed, said] of [
+        ["", "Enter a valid amount"],
+        ["0", "Enter a valid amount"],
+        ["12.5", "Enter a valid amount"],
+        ["999", `Enter at least ${satsOf(1000)}`],
+        ["21001", `Enter at most ${satsOf(21000)}`]
+      ]) {
+        await fireEvent.changeText(amount, typed);
+        expect(await screen.findByText(said)).toBeTruthy();
+        expect(submit).toBeDisabled();
+      }
+      await fireEvent.changeText(amount, "15000");
+      expect(submit).toBeEnabled();
+      expect(submit).toHaveTextContent(`Receive ${satsOf(15000)}`);
+      expect(screen.getByText(chf(1500))).toBeTruthy();
+      await fireEvent.press(submit);
+      expect((await notification()).getByText(chf(1500))).toBeTruthy();
+      expect(sdk.fakeWithdraw.calls.map((call) => call.amountSats)).toEqual([BigInt(15000)]);
+
+      // Typed: read after the pause, as any recipient.
+      await waitFor(() => expect(screen.queryByTestId("send-sheet")).toBeNull());
+      await fireEvent.press(screen.getByTestId("wallet-send"));
+      await fireEvent.changeText(await screen.findByLabelText("Recipient"), LNURL);
+      expect(await screen.findByTestId("withdraw-page", {}, { timeout: 4000 })).toBeTruthy();
+    });
+
+    it("shows the one amount a service asks, without a field, and no description it has none", async () => {
+      addWithdraw({
+        minWithdrawable: BigInt(5_000_000),
+        maxWithdrawable: BigInt(5_000_999),
+        defaultDescription: ""
+      });
+      await openWithdraw();
+      const fixed = within(screen.getByTestId("withdraw-fixed"));
+      expect(fixed.getByText(chf(500))).toBeTruthy();
+      expect(screen.queryByLabelText("Amount")).toBeNull();
+      expect(screen.queryByText("Description")).toBeNull();
+      expect(screen.getByTestId("withdraw-submit")).toHaveTextContent(`Receive ${satsOf(5000)}`);
+      await fireEvent.press(screen.getByTestId("withdraw-submit"));
+      expect((await notification()).getByText(chf(500))).toBeTruthy();
+    });
+
+    it('says "Payment received" without its amount in the discreet mode', async () => {
+      await saveDiscreet(true);
+      await openWithdraw();
+      await fireEvent.press(screen.getByTestId("withdraw-submit"));
+      const told = await notification();
+      expect(told.getByText("Payment received")).toBeTruthy();
+      expect(told.queryByText(chf(2100))).toBeNull();
+    });
+
+    it("says a request sent, then closes once its payment came", async () => {
+      jest.useFakeTimers({ advanceTimers: true });
+      try {
+        sdk.fakeWithdraw.outcome = "pending";
+        await openWithdraw();
+        await fireEvent.press(screen.getByTestId("withdraw-submit"));
+        const pending = within(await screen.findByTestId("withdraw-pending"));
+        expect(pending.getByText("Request sent")).toBeTruthy();
+        expect(
+          pending.getByText(
+            "The payment has not arrived yet. It will show in Transactions as soon as it is received."
+          )
+        ).toBeTruthy();
+        expect(pending.getByTestId("withdraw-following")).toBeTruthy();
+        expect(pending.getByTestId("withdraw-close")).toHaveTextContent("Close");
+        await act(() => jest.advanceTimersByTimeAsync(FOLLOW_INTERVAL_MS));
+        expect(screen.queryByTestId("notification")).toBeNull();
+
+        // The service pays later: found at the next look.
+        sdk.settleReceivedInvoice(sdk.fakeWithdraw.invoices[0]);
+        await act(() => jest.advanceTimersByTimeAsync(FOLLOW_INTERVAL_MS));
+        const told = await notification();
+        expect(told.getByText("Payment received")).toBeTruthy();
+        expect(told.getByText(chf(2100))).toBeTruthy();
+        await waitFor(() => expect(screen.queryByTestId("send-sheet")).toBeNull());
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("stops looking for the payment after a while, its note kept", async () => {
+      jest.useFakeTimers({ advanceTimers: true });
+      try {
+        sdk.fakeWithdraw.outcome = "pending";
+        await openWithdraw();
+        await fireEvent.press(screen.getByTestId("withdraw-submit"));
+        expect(await screen.findByTestId("withdraw-following")).toBeTruthy();
+        const instance = await walletInstance();
+        await act(() => jest.advanceTimersByTimeAsync(FOLLOW_FOR_MS - FOLLOW_INTERVAL_MS));
+        expect(screen.getByTestId("withdraw-following")).toBeTruthy();
+        await act(() => jest.advanceTimersByTimeAsync(2 * FOLLOW_INTERVAL_MS));
+        const pending = within(screen.getByTestId("withdraw-pending"));
+        expect(pending.queryByTestId("withdraw-following")).toBeNull();
+        expect(pending.getByText("Request sent")).toBeTruthy();
+        expect(
+          pending.getByText(
+            "The payment has not arrived yet. It will show in Transactions as soon as it is received."
+          )
+        ).toBeTruthy();
+        const reads = instance.listPayments.mock.calls.length;
+        await act(() => jest.advanceTimersByTimeAsync(5 * FOLLOW_INTERVAL_MS));
+        expect(instance.listPayments.mock.calls.length).toBe(reads);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("says the service's refusal, its reason cleaned, then only closes", async () => {
+      sdk.fakeWithdraw.error = sdk.sdkError("LnurlError", [
+        "endpoint error: \u202eWithdraw link\u200b\nalready used"
+      ]);
+      await openWithdraw();
+      await fireEvent.press(screen.getByTestId("withdraw-submit"));
+      const failure = within(await screen.findByTestId("withdraw-failure"));
+      expect(failure.getByText("Refused by the service")).toBeTruthy();
+      expect(failure.getByTestId("withdraw-reason")).toHaveTextContent(
+        /^Withdraw link already used$/
+      );
+      // Nothing asks it again: the code is scanned again.
+      expect(screen.queryByTestId("withdraw-submit")).toBeNull();
+      expect(screen.queryByLabelText("Amount")).toBeNull();
+      // What was read stays in view.
+      expect(screen.getByTestId("withdraw-service")).toHaveTextContent("vouchers.example.com");
+      expect(screen.queryByTestId("notification")).toBeNull();
+      await fireEvent.press(failure.getByTestId("withdraw-close"));
+      await waitFor(() => expect(screen.queryByTestId("send-sheet")).toBeNull());
+      expect(sdk.fakeWithdraw.calls).toHaveLength(1);
+    });
+
+    it("says a refusal without reason, a callback refused and an answer not known", async () => {
+      const cases: [Error, string][] = [
+        [
+          sdk.sdkError("LnurlError", ["endpoint error: "]),
+          "This code may already have been used or have expired."
+        ],
+        [
+          sdk.sdkError("LnurlError", ["lnurl has invalid uri: callback must use https"]),
+          "The service's answer is inconsistent: nothing was requested."
+        ],
+        [
+          sdk.sdkError("LnurlError", ["error calling lnurl endpoint: request timed out"]),
+          "The service did not confirm the request. If it reached it, the payment will show in Transactions: check them before scanning again."
+        ],
+        [
+          new Error("UnexpectedNullPointer"),
+          "The service did not confirm the request. If it reached it, the payment will show in Transactions: check them before scanning again."
+        ]
+      ];
+      await openSend();
+      for (const [error, said] of cases) {
+        sdk.fakeWithdraw.error = error;
+        await fireEvent.changeText(screen.getByLabelText("Recipient"), LNURL);
+        await fireEvent.press(await screen.findByTestId("withdraw-submit", {}, { timeout: 4000 }));
+        const failure = within(await screen.findByTestId("withdraw-failure"));
+        expect(failure.getByText(said)).toBeTruthy();
+        expect(screen.queryByTestId("withdraw-submit")).toBeNull();
+        await fireEvent.press(failure.getByTestId("withdraw-close"));
+        await waitFor(() => expect(screen.queryByTestId("send-sheet")).toBeNull());
+        await fireEvent.press(screen.getByTestId("wallet-send"));
+        await screen.findByTestId("send-sheet");
+      }
+    });
+
+    it("keeps the form when nothing was asked of the service, to try again", async () => {
+      sdk.fakeWithdraw.error = sdk.sdkError("SparkError", ["Service error: unavailable"]);
+      await openWithdraw();
+      await fireEvent.press(screen.getByTestId("withdraw-submit"));
+      expect(
+        await screen.findByText(
+          "The request could not be prepared: nothing was asked of the service. Check your internet connection, then try again."
+        )
+      ).toBeTruthy();
+      const submit = screen.getByTestId("withdraw-submit");
+      expect(submit).toBeEnabled();
+      sdk.fakeWithdraw.error = null;
+      await fireEvent.press(submit);
+      expect((await notification()).getByText("Payment received")).toBeTruthy();
+      expect(sdk.fakeWithdraw.calls).toHaveLength(2);
+    });
+
+    it("says under the field what the service refused or answered out of shape", async () => {
+      await openSend();
+      const recipient = screen.getByLabelText("Recipient");
+      sdk.fakeSend.parseErrors.set(
+        LNURL,
+        sdk.sdkError("InvalidInput", ["Lnurl error: endpoint error: Withdraw link already used"])
+      );
+      await fireEvent.changeText(recipient, LNURL);
+      expect(
+        await screen.findByText("LNURL link refused by its service", {}, { timeout: 4000 })
+      ).toBeTruthy();
+      sdk.fakeSend.parseErrors.clear();
+      const odd = encodeLnurl("https://odd.example.com/lnurlw/x");
+      addWithdraw({ minWithdrawable: BigInt(9000), maxWithdrawable: BigInt(1000) }, odd);
+      await fireEvent.changeText(recipient, odd);
+      expect(
+        await screen.findByText(
+          "Withdrawal refused: inconsistent answer from the service",
+          {},
+          { timeout: 4000 }
+        )
+      ).toBeTruthy();
+      await fireEvent.changeText(recipient, encodeLnurl("https://down.example.com/lnurlw/x"));
+      expect(
+        await screen.findByText(
+          "Try again: the LNURL link is not responding",
+          {},
+          { timeout: 4000 }
+        )
+      ).toBeTruthy();
+      expect(screen.queryByTestId("withdraw-page")).toBeNull();
+      // The title stays "Send".
+      expect(within(screen.getByTestId("send-sheet")).getByText("Send")).toBeTruthy();
+    });
+
+    it("locks the sheet while it asks, once for a double tap", async () => {
+      const release = sdk.holdWithdraws();
+      await openWithdraw();
+      expect(screen.getByRole("button", { name: "Close" })).toBeEnabled();
+      const submit = screen.getByTestId("withdraw-submit");
+      await fireEvent.press(submit);
+      await fireEvent.press(submit);
+      expect(await screen.findByText("Requesting…")).toBeTruthy();
+      expect(screen.getByTestId("withdraw-requesting")).toBeTruthy();
+      expect(screen.queryByTestId("withdraw-submit")).toBeNull();
+      expect(screen.getByLabelText("Amount")).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Close" })).toBeDisabled();
+      await act(async () => release());
+      expect((await notification()).getByText("Payment received")).toBeTruthy();
+      expect(sdk.fakeWithdraw.calls).toHaveLength(1);
+    });
+
+    it('puts "Cancel" on the left on desktop, which closes the panel', async () => {
+      mockDesktop.mockReturnValue(true);
+      await openWithdraw();
+      expect(screen.getByTestId("withdraw-cancel")).toHaveTextContent("Cancel");
+      await fireEvent.press(screen.getByTestId("withdraw-cancel"));
+      await waitFor(() => expect(screen.queryByTestId("send-sheet")).toBeNull());
+      expect(sdk.fakeWithdraw.calls).toHaveLength(0);
+    });
+
+    it("still reads and pays what it pays", async () => {
+      await openSend();
+      await fireEvent.changeText(screen.getByLabelText("Recipient"), ADDRESS);
+      expect(await screen.findByText("Lightning address", {}, { timeout: 4000 })).toBeTruthy();
+      await fireEvent.changeText(screen.getByLabelText("Amount"), "142.20");
+      await fireEvent.press(await quoted(`Send ${chf(14220)}`));
+      expect(await screen.findByTestId("send-result-completed")).toBeTruthy();
+      expect(screen.queryByTestId("withdraw-page")).toBeNull();
+    });
   });
 });

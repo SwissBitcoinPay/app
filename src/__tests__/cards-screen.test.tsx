@@ -6397,6 +6397,34 @@ describe('"Cards": the card\'s own wallet', () => {
     );
   });
 
+  it("refuses an LNURL-withdraw in its withdrawal: a code to receive, nothing to send to", async () => {
+    const cardId = await pair();
+    sdk.fakeCardWallet(cardId).balanceSats = 10_000n;
+    expect(await balanceOf(cardId)).toHaveTextContent(/^10.000 sats$/);
+    const voucher = "lnurlw://vouchers.example.com/lnurlw/abc";
+    sdk.fakeSend.inputs.set(voucher, {
+      tag: sdk.InputType_Tags.LnurlWithdraw,
+      inner: [
+        {
+          callback: "https://vouchers.example.com/lnurlw/abc/callback",
+          k1: "k1-0123456789",
+          defaultDescription: "Christmas voucher",
+          minWithdrawable: BigInt(1_000_000),
+          maxWithdrawable: BigInt(21_000_000),
+          url: "https://vouchers.example.com/lnurlw/abc"
+        }
+      ]
+    });
+    const panel = await openTask(cardId, "card-wallet-return");
+    await fireEvent.changeText(await panel.findByLabelText("Recipient", {}, SLOW), voucher);
+    expect(
+      await panel.findByText("This code is for receiving, not sending", {}, SLOW)
+    ).toBeTruthy();
+    expect(panel.queryByTestId("withdraw-page")).toBeNull();
+    expect(panel.queryByLabelText("Amount")).toBeNull();
+    expect(sdk.fakeWithdraw.calls).toEqual([]);
+  });
+
   it("sends nothing while the relays cannot note the withdrawal, then once when they can", async () => {
     const cardId = await pair();
     sdk.fakeCardWallet(cardId).balanceSats = 10_000n;

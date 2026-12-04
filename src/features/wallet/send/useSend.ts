@@ -11,9 +11,17 @@ import type {
   SendQuote,
   SentPayment,
   Wallet,
-  WalletPayment
+  WalletPayment,
+  WithdrawSource
 } from "@/lib/breez/types";
-import { getWalletPayment, parseSendInput, prepareSend, sendPrepared } from "@/lib/breez/wallet";
+import {
+  getWalletPayment,
+  listWalletPaymentsPage,
+  parseSendInput,
+  prepareSend,
+  sendPrepared,
+  withdrawLnurl
+} from "@/lib/breez/wallet";
 import { logFailure } from "@/lib/log/log";
 import { randomUuid } from "@/lib/random";
 import { currencyDigits, fiatToSats } from "@/lib/terminal/amount";
@@ -41,6 +49,11 @@ export type RecipientState =
   | { state: "reading" }
   /** `seq`: which read gave it, so that a quote is never taken for another read's. */
   | { state: "read"; destination: SendDestination; seq: number }
+  /**
+   * An LNURL-withdraw (a voucher, a service's withdrawal), read where the wallet can receive it
+   * (SendSource.withdrawLnurl): the sheet offers to receive it (useWithdraw), not to send.
+   */
+  | { state: "withdraw"; source: WithdrawSource; seq: number }
   | { state: "invalid"; code: SendErrorCode | "failed" };
 
 /** Why the amount cannot be sent as it is (an instruction under the field). */
@@ -87,6 +100,13 @@ export type SendSource = Pick<
    * (cardSendSource). Rejects when it could not be: nothing leaves then.
    */
   beforeSend?: (key: string, destination: SendDestination) => Promise<void>;
+  /**
+   * Receives from an LNURL-withdraw read (useWithdraw), with no passkey: nothing leaves. Without
+   * it (a card's wallet, rescue mode), an LNURL-withdraw is refused (`withdraw`).
+   */
+  withdrawLnurl?: Wallet["withdrawLnurl"];
+  /** Reads the newest payments, to follow a withdrawal's payment once requested (useWithdraw). */
+  listPaymentsPage?: Wallet["listPaymentsPage"];
 };
 
 /** The account's wallet (wallet-access.ts holds it open while "Wallet" shows). */
@@ -96,7 +116,9 @@ export const ACCOUNT_SEND_SOURCE: SendSource = {
   prepareDrain: () => Promise.reject(new Error("The account's wallet is never drained")),
   sendPrepared,
   getPayment: getWalletPayment,
-  confirm: () => confirmAccountPasskey()
+  confirm: () => confirmAccountPasskey(),
+  withdrawLnurl,
+  listPaymentsPage: listWalletPaymentsPage
 };
 
 /**
@@ -319,6 +341,16 @@ export function useSend({
         },
         (error: unknown) => {
           if (!alive.current || seq !== parseSeq.current) return;
+          // An LNURL-withdraw, to receive where this wallet can.
+          if (
+            error instanceof SendError &&
+            error.code === "withdraw" &&
+            error.withdraw !== null &&
+            wallet.withdrawLnurl
+          ) {
+            setRecipient({ state: "withdraw", source: error.withdraw, seq });
+            return;
+          }
           // Its messages may repeat what was typed: the error's kind and code only.
           logFailure("Reading the recipient failed", error, false);
           setRecipient({
@@ -531,6 +563,8 @@ export function useSend({
     readyQuote && feeSats !== null ? balanceSats - readyQuote.amountSats - feeSats : null;
 
   return {
+    /** The wallet of the sheet's opening (`source`). */
+    wallet,
     balanceSats,
     balanceAfterSats,
     recipientText,

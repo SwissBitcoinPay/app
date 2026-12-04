@@ -1,6 +1,6 @@
 import * as Clipboard from "expo-clipboard";
 import type { TFunction } from "i18next";
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, View } from "react-native";
 
@@ -11,40 +11,30 @@ import { formatClock } from "@/components/ui/Countdown";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
-import { SHEET_GAP, Sheet } from "@/components/ui/Sheet";
+import { NotificationAmount } from "@/components/ui/Notification";
+import { Sheet } from "@/components/ui/Sheet";
 import { SheetPages } from "@/components/ui/sheet-pages";
 import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { UnitSwitch } from "@/components/ui/UnitSwitch";
 import { unlockFailureMessage } from "@/features/account/usePasskeyAccount";
+import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { usePos } from "@/features/terminal/pos";
 import { holdActivity } from "@/lib/activity";
 import type { SendDestination } from "@/lib/breez/types";
 import { logFailure } from "@/lib/log/log";
 import { formatFiat, formatSatsGrouped } from "@/lib/terminal/amount";
-import {
-  AMOUNT_EM,
-  makeStyles,
-  mono,
-  proseLineHeight,
-  sans,
-  space,
-  tracked,
-  tracking,
-  type,
-  useTheme
-} from "@/theme";
+import { useTheme } from "@/theme";
 
 import { useWalletFormat, type WalletFormat } from "../format";
 import { fiatPlaceholder, formatSats } from "./amount";
+import { RESULT_DISC, RESULT_RING, Row, useSendStyles as useStyles } from "./layout";
 import { Scanner, canScan } from "./Scanner";
 import { SendWaiting } from "./SendWaiting";
 import { SpeedControl } from "./SpeedControl";
 import { useSend, type SendSource, type SendState } from "./useSend";
-
-/** Between the blocks of the sheet's content. */
-const CONTENT_GAP = 18;
+import { WithdrawPage } from "./WithdrawPage";
 
 /**
  * The field's glyph for the kind read: @ for an address, the bitcoin mark on-chain; a Spark
@@ -62,27 +52,50 @@ const KIND_ICONS: Record<SendDestination["kind"], IconName> = {
  * "Send" of the wallet screen: a bottom sheet on mobile, a centred dialog on desktop. The recipient
  * alone first; once read, the form adapts to its kind: amount and fees for a Lightning address, the
  * invoice's amount read for a Lightning invoice, the speed too for a Bitcoin address. The passkey
- * is asked at "Send", then the sheet stays until the payment's outcome.
+ * is asked at "Send", then the sheet stays until the payment's outcome. An LNURL-withdraw read (a
+ * voucher) is received instead (WithdrawPage), under the title "Receive": once its payment came,
+ * the sheet closes and "Payment received" tells its amount (none in the discreet mode, `hidden`).
  */
 export function SendSheet({
   visible,
   onClose,
   balanceSats,
-  onSent
+  onSent,
+  hidden
 }: {
   visible: boolean;
   onClose: () => void;
   balanceSats: bigint;
-  /** A payment left (or may have): the wallet's balance and list are read again. */
+  /** A payment left or came (or may have): the wallet's balance and list are read again. */
   onSent: () => void;
+  /** The wallet screen's amounts are masked ("Discreet"): so is a notification's. */
+  hidden: boolean;
 }) {
   const { t } = useTranslation();
   const desktop = useIsDesktop();
+  const { notify } = useNotifications();
+  const format = useWalletFormat();
+  const { languageTag } = usePos();
   // Kept here, not in the content: the sheet must not close while a payment is being sent.
   const [locked, setLocked] = useState(false);
+  // An LNURL-withdraw shows: the sheet receives.
+  const [receiving, setReceiving] = useState(false);
+  const received = (sats: bigint) => {
+    const amount = format.fiat(sats) ?? formatSats(sats, languageTag);
+    notify({
+      tone: "success",
+      title: t("wallet.sendSheet.withdraw.received"),
+      ...(hidden
+        ? {}
+        : { body: <NotificationAmount>{amount}</NotificationAmount>, bodyLabel: amount }),
+      key: "wallet-withdraw"
+    });
+    onSent();
+    onClose();
+  };
   return (
     <Sheet
-      title={t("wallet.send")}
+      title={receiving ? t("wallet.sendSheet.withdraw.title") : t("wallet.send")}
       closeLabel={t("wallet.sendSheet.close")}
       visible={visible}
       onClose={onClose}
@@ -96,6 +109,8 @@ export function SendSheet({
         onSent={onSent}
         onClose={onClose}
         onLock={setLocked}
+        onReceiving={setReceiving}
+        onReceived={received}
       />
     </Sheet>
   );
@@ -107,6 +122,8 @@ export function SendSheet({
  * my main balance"), and `readAside` under "Send" once one is read and the form is still being
  * filled ("Empty the card", to that recipient). `underTitle`: right under a sheet's title, its
  * intro as a subtitle. `initialRecipient`: the recipient of a form shown again, read at once.
+ * An LNURL-withdraw, where `source` can receive it (SendSource.withdrawLnurl): WithdrawPage, told
+ * by `onReceiving`; once its payment came, `onReceived` with what it credited.
  */
 export function SendForm({
   desktop,
@@ -118,7 +135,9 @@ export function SendForm({
   aside = null,
   readAside,
   underTitle = true,
-  initialRecipient
+  initialRecipient,
+  onReceiving,
+  onReceived
 }: {
   desktop: boolean;
   balanceSats: bigint;
@@ -131,6 +150,8 @@ export function SendForm({
   readAside?: (read: { destination: SendDestination; recipientText: string }) => ReactNode;
   underTitle?: boolean;
   initialRecipient?: string;
+  onReceiving?: (receiving: boolean) => void;
+  onReceived?: (sats: bigint) => void;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -149,6 +170,24 @@ export function SendForm({
     if (!busy) return;
     return holdActivity();
   }, [busy]);
+  const withdrawLnurl = send.wallet.withdrawLnurl;
+  const withdraw = send.recipient.state === "withdraw" && withdrawLnurl ? send.recipient : null;
+  const receiving = withdraw !== null;
+  useEffect(() => {
+    onReceiving?.(receiving);
+  }, [receiving, onReceiving]);
+  // Gone (the sheet closed): "Send" again at the next opening, from its first frame.
+  useEffect(() => () => onReceiving?.(false), [onReceiving]);
+  const received = useCallback(
+    (sats: bigint) => {
+      if (onReceived) onReceived(sats);
+      else {
+        onSent();
+        onClose();
+      }
+    },
+    [onClose, onReceived, onSent]
+  );
 
   const paste = async () => {
     setPasteError(null);
@@ -173,6 +212,25 @@ export function SendForm({
     return (
       <SheetPages page="result">
         <Result send={send} format={format} desktop={desktop} onClose={onClose} />
+      </SheetPages>
+    );
+  }
+
+  if (withdraw && withdrawLnurl) {
+    return (
+      <SheetPages page="withdraw">
+        <WithdrawPage
+          // Another code read: its own page, from the start.
+          key={withdraw.seq}
+          source={withdraw.source}
+          withdrawLnurl={withdrawLnurl}
+          listPaymentsPage={send.wallet.listPaymentsPage}
+          format={format}
+          desktop={desktop}
+          onClose={onClose}
+          onLock={onLock}
+          onReceived={received}
+        />
       </SheetPages>
     );
   }
@@ -502,16 +560,6 @@ function amountError(send: SendState, t: TFunction, languageTag: string): string
   }
 }
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  const styles = useStyles();
-  return (
-    <View style={styles.row}>
-      <Text style={styles.rowLabel}>{label}</Text>
-      {children}
-    </View>
-  );
-}
-
 /**
  * The amount as the form shows it: an invoice's in francs (else sats), the francs typed, or the
  * sats typed. Null while there is none.
@@ -610,11 +658,6 @@ function Actions({
     </View>
   );
 }
-
-/** The outcome's disc: the spinner's ring around a smaller disc while the payment is pending. */
-const RESULT_DISC = 84;
-const RESULT_RING = 3;
-const RESULT_INNER = 66;
 
 /**
  * The payment's outcome: a disc, the state, the amount and its recipient, then a note. The same
@@ -783,143 +826,3 @@ function recipientName(destination: SendDestination): string {
     }
   }
 }
-
-const useStyles = makeStyles(({ colors }) => ({
-  scroll: { flexGrow: 0, flexShrink: 1 },
-  // The intro, its first child, 2 px under the sheet's header (SHEET_GAP below it), as a subtitle
-  // of the title; the content's gap then comes before the field.
-  scrollUnderTitle: { marginTop: space[1] - SHEET_GAP },
-  content: { gap: CONTENT_GAP },
-  intro: {
-    ...sans(500),
-    fontSize: type.prose,
-    lineHeight: proseLineHeight,
-    color: colors.text.secondary
-  },
-  recipient: { gap: 8 },
-  // The last icon's 44 px target overhangs the field's padding, its glyph where the QR's was.
-  tools: { flexDirection: "row", alignItems: "center" },
-  toolLast: { marginRight: -12 },
-  status: { flexDirection: "row", alignItems: "center", gap: 7, paddingLeft: 4, minHeight: 18 },
-  statusRead: { ...sans(600), fontSize: type.fieldLabel, color: colors.success.fg },
-  statusReading: { ...sans(600), fontSize: type.fieldLabel, color: colors.text.secondary },
-  asideDesktop: { flexDirection: "row" },
-  form: { gap: CONTENT_GAP },
-  quoteFailed: { gap: 12, alignItems: "flex-start" },
-  amount: { gap: 8 },
-  amountSub: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    paddingHorizontal: 4,
-    minHeight: 18
-  },
-  caption: {
-    ...sans(500),
-    flexShrink: 1,
-    fontSize: type.caption,
-    color: colors.text.secondary,
-    fontVariant: ["tabular-nums"]
-  },
-  speed: { gap: 9 },
-  fieldLabel: { ...sans(600), fontSize: type.fieldLabel, color: colors.text.secondary },
-  invoice: { gap: 2 },
-  invoiceDescription: {
-    ...sans(600),
-    fontSize: 15,
-    color: colors.text.primary
-  },
-  invoiceFiat: {
-    ...sans(700),
-    marginTop: 14,
-    fontSize: 34,
-    letterSpacing: tracking(AMOUNT_EM, 34),
-    lineHeight: 34,
-    fontVariant: ["tabular-nums"],
-    color: colors.text.primary
-  },
-  invoiceFiatDesktop: { fontSize: 40, letterSpacing: tracking(AMOUNT_EM, 40), lineHeight: 40 },
-  invoiceSats: { marginTop: 9, flexDirection: "row" },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    minHeight: 48,
-    borderTopWidth: 1,
-    borderTopColor: colors.border.subtle
-  },
-  rowLabel: { ...sans(500), fontSize: 13.5, color: colors.text.secondary },
-  rowValue: {
-    ...sans(600),
-    fontSize: 14.5,
-    fontVariant: ["tabular-nums"],
-    color: colors.text.primary
-  },
-  rowPending: { ...sans(500), fontSize: 13.5, color: colors.text.secondary },
-  clock: { ...mono(700), fontSize: 14.5, color: colors.text.primary },
-  actions: { gap: 14 },
-  actionsDesktop: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 12 },
-  cancelDesktop: { minWidth: 150 },
-  sendDesktop: { minWidth: 250 },
-  // The disc 12 px under the header, then the text centred under it.
-  result: { alignItems: "center", paddingTop: 12, paddingHorizontal: 8 },
-  resultDisc: {
-    width: RESULT_DISC,
-    height: RESULT_DISC,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  resultFull: { borderRadius: RESULT_DISC / 2 },
-  resultRingBox: { position: "absolute", left: 0, top: 0 },
-  resultRing: {
-    position: "absolute",
-    left: 0,
-    top: 0,
-    width: RESULT_DISC,
-    height: RESULT_DISC,
-    borderRadius: RESULT_DISC / 2,
-    borderWidth: RESULT_RING
-  },
-  resultInner: {
-    width: RESULT_INNER,
-    height: RESULT_INNER,
-    borderRadius: RESULT_INNER / 2,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  resultText: { alignSelf: "stretch", alignItems: "center", marginTop: 20 },
-  resultTitle: {
-    ...sans(700),
-    fontSize: 17,
-    letterSpacing: tracked.label,
-    textAlign: "center"
-  },
-  resultAmount: {
-    ...sans(700),
-    marginTop: 10,
-    fontSize: 34,
-    letterSpacing: tracking(AMOUNT_EM, 34),
-    lineHeight: 34,
-    fontVariant: ["tabular-nums"],
-    textAlign: "center",
-    color: colors.text.primary
-  },
-  resultRecipient: {
-    ...sans(600),
-    marginTop: 10,
-    fontSize: 14.5,
-    textAlign: "center",
-    color: colors.text.secondary
-  },
-  resultNote: {
-    ...sans(500),
-    marginTop: 22,
-    maxWidth: 360,
-    fontSize: 13.5,
-    lineHeight: 13.5 * 1.5,
-    textAlign: "center",
-    color: colors.text.secondary
-  }
-}));

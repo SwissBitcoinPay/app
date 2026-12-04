@@ -3821,6 +3821,9 @@ const fi: Translations = {
         expired: "Pyydä uusi lasku",
         unreachable: "Tarkista Lightning-osoite",
         lnurlUnreachable: "Yritä uudelleen: LNURL-linkki ei vastaa",
+        lnurlRefused: "LNURL-linkin palvelu hylkäsi sen",
+        withdraw: "Tällä koodilla vastaanotetaan, ei lähetetä",
+        withdrawInvalid: "Nosto hylätty: palvelun vastaus on ristiriitainen",
         failed: "Tarkista internetyhteys",
         pasteEmpty: "Kopioi ensin osoite tai lasku",
         pasteFailed: "Liitä kenttään näppäimistöllä"
@@ -3856,6 +3859,29 @@ const fi: Translations = {
       recordFailed:
         "Tilisi releet eivät vastanneet: mitään ei lähetetty. Tarkista internetyhteytesi ja yritä uudelleen.",
       noRate: "Bitcoinin kurssi ei ole saatavilla: syötä summa satseina.",
+      withdraw: {
+        title: "Vastaanota",
+        kind: "Lightning-nosto (LNURL)",
+        service: "Palvelu",
+        description: "Kuvaus",
+        quoted: "”{{text}}”",
+        bounds: "{{min}}–{{max}}",
+        submit: "Vastaanota {{amount}}",
+        requesting: "Pyydetään…",
+        received: "Maksu vastaanotettu",
+        pendingTitle: "Pyyntö lähetetty",
+        pendingBody:
+          "Maksu ei ole vielä saapunut. Se näkyy Tapahtumat-näkymässä heti, kun se on vastaanotettu.",
+        errors: {
+          refusedTitle: "Palvelu hylkäsi pyynnön",
+          refused: "Koodi on ehkä jo käytetty tai se on vanhentunut.",
+          invalid: "Palvelun vastaus on ristiriitainen: mitään ei pyydetty.",
+          notSent:
+            "Pyyntöä ei voitu valmistella: palvelulta ei pyydetty mitään. Tarkista internetyhteys ja yritä sitten uudelleen.",
+          uncertain:
+            "Palvelu ei vahvistanut pyyntöä. Jos pyyntö tavoitti sen, maksu näkyy Tapahtumat-näkymässä: tarkista ne ennen kuin skannaat uudelleen."
+        }
+      },
       result: {
         completedTitle: "Maksu lähetetty",
         onchainTitle: "Maksu lähetetty",

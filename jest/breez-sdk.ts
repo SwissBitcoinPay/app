@@ -359,6 +359,7 @@ export enum InputType_Tags {
   Bolt12Offer = "Bolt12Offer",
   LightningAddress = "LightningAddress",
   LnurlPay = "LnurlPay",
+  LnurlWithdraw = "LnurlWithdraw",
   Bip21 = "Bip21",
   SparkAddress = "SparkAddress"
 }
@@ -569,6 +570,8 @@ export const fakeSend: {
   sparkFeeSats: bigint;
   /** The Lightning addresses `parse` asked cash.app for, from cashtags (cashAppAddress). */
   cashtagsAsked: string[];
+  /** What `parse` throws for a text (an LNURL service's error: sdkError), by the text parsed. */
+  parseErrors: Map<string, Error>;
 } = {
   inputs: new Map(),
   lightningFeeSats: BigInt(3),
@@ -582,8 +585,49 @@ export const fakeSend: {
   sendError: null,
   preimages: new Map(),
   sparkFeeSats: BigInt(0),
-  cashtagsAsked: []
+  cashtagsAsked: [],
+  parseErrors: new Map()
 };
+
+/**
+ * What `lnurlWithdraw` does (spark-sdk 0.28.4, sdk/lnurl/mod.rs): it makes the wallet's invoice,
+ * gives it to the service, then the service pays it at once (`settled`, settleReceivedInvoice
+ * before it returns: `payment` given) or later (`pending`: the test settles it, `invoices` keeps
+ * them). `error`: thrown instead, the shape of the SDK's (sdkError), before any invoice is made.
+ * `invoiceSats`: the invoice made asks this amount (an SDK bug). `calls`: what it was asked.
+ */
+export const fakeWithdraw: {
+  outcome: "settled" | "pending";
+  error: Error | null;
+  invoiceSats: bigint | null;
+  invoices: string[];
+  calls: {
+    amountSats: bigint;
+    withdrawRequest: Record<string, unknown>;
+    completionTimeoutSecs: number | undefined;
+  }[];
+} = { outcome: "settled", error: null, invoiceSats: null, invoices: [], calls: [] };
+
+/** Set while a test holds the withdrawals (holdWithdraws): each waits for it. */
+let withdrawsHeld: Promise<void> | null = null;
+const heldWithdraws: (() => void)[] = [];
+
+/**
+ * Holds every `lnurlWithdraw` until the function returned is called: a service slow to answer.
+ * Released by the next reset too.
+ */
+export function holdWithdraws(): () => void {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = () => {
+      if (withdrawsHeld === held) withdrawsHeld = null;
+      resolve();
+    };
+  });
+  withdrawsHeld = held;
+  heldWithdraws.push(release);
+  return release;
+}
 
 /** Set while a test holds the sends (holdSends): each send waits for it. */
 let sendsHeld: Promise<void> | null = null;
@@ -628,6 +672,14 @@ export function holdReceives(): () => void {
 }
 
 export function resetFakeSend(): void {
+  for (const release of heldWithdraws.splice(0)) release();
+  withdrawsHeld = null;
+  fakeWithdraw.outcome = "settled";
+  fakeWithdraw.error = null;
+  fakeWithdraw.invoiceSats = null;
+  fakeWithdraw.invoices = [];
+  fakeWithdraw.calls = [];
+  fakeSend.parseErrors = new Map();
   for (const release of heldSends.splice(0)) release();
   sendsHeld = null;
   for (const release of heldReceives.splice(0)) release();
@@ -770,6 +822,8 @@ function parseInput(input: string) {
   // address alice@cash.app, asked of cash.app (`cash_app_lightning_address`).
   const cashtag = cashAppAddress(input);
   if (cashtag !== null) fakeSend.cashtagsAsked.push(cashtag);
+  const refused = fakeSend.parseErrors.get(input);
+  if (refused) throw refused;
   const parsed = fakeSend.inputs.get(cashtag ?? input);
   if (!parsed) throw new Error("InvalidInput: not a payment request");
   return parsed;
@@ -1283,12 +1337,69 @@ export const connect = jest.fn(async (request?: unknown) => {
       await listener.onEvent({ tag: SdkEvent_Tags.Synced });
     }
   };
+  // An invoice of this wallet, as `receivePayment` makes it.
+  const makeBolt11 = (
+    amountSats: bigint | undefined,
+    description: string,
+    expirySecs: number | undefined
+  ): string => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- as depositAddress
+    const lightning = require("./lightning") as typeof import("./lightning");
+    const pair = lightning.preimagePair(invoicesMade.count++);
+    const invoice = lightning.makeInvoice({
+      amountMsat: amountSats === undefined ? undefined : amountSats * BigInt(1000),
+      paymentHash: pair.paymentHash,
+      description,
+      expirySeconds: expirySecs ?? card?.invoiceExpirySecs ?? undefined,
+      timestamp: Math.floor(Date.now() / 1000) - (card?.invoiceClockSkewSecs ?? 0)
+    });
+    card?.invoices.push(invoice);
+    // Kept so a test can settle this invoice as received (settleReceivedInvoice), as a Lightning
+    // payment of someone else would: the drain of a v2 card's balance waits for it.
+    madeInvoices.set(invoice, {
+      state,
+      amountSats: amountSats ?? BigInt(0),
+      paymentHash: pair.paymentHash,
+      preimage: pair.preimage,
+      description
+    });
+    return invoice;
+  };
   return sdkObject({
     disconnect: async () => {
       gone = true;
       listeners.clear();
       instances.delete(listeners);
       disconnected();
+    },
+    // See fakeWithdraw.
+    lnurlWithdraw: async (request: {
+      amountSats: bigint;
+      withdrawRequest: Record<string, unknown>;
+      completionTimeoutSecs: number | undefined;
+    }) => {
+      fakeWithdraw.calls.push(request);
+      if (withdrawsHeld) await withdrawsHeld;
+      if (fakeWithdraw.error) throw fakeWithdraw.error;
+      const { minWithdrawable, maxWithdrawable, defaultDescription } = request.withdrawRequest as {
+        minWithdrawable: bigint;
+        maxWithdrawable: bigint;
+        defaultDescription: string;
+      };
+      const msat = request.amountSats * BigInt(1000);
+      if (msat < minWithdrawable || msat > maxWithdrawable) {
+        throw sdkError("InvalidInput", ["Amount must be within min/max LNURL withdrawable limits"]);
+      }
+      const invoice = makeBolt11(
+        fakeWithdraw.invoiceSats ?? request.amountSats,
+        defaultDescription,
+        undefined
+      );
+      fakeWithdraw.invoices.push(invoice);
+      if (fakeWithdraw.outcome === "pending")
+        return { paymentRequest: invoice, payment: undefined };
+      settleReceivedInvoice(invoice);
+      return { paymentRequest: invoice, payment: state.payments[0] };
     },
     addEventListener: async (listener: FakeEventListener) => {
       const id = `listener-${++listenersMade}`;
@@ -1319,27 +1430,7 @@ export const connect = jest.fn(async (request?: unknown) => {
           description: string;
           expirySecs: number | undefined;
         };
-        // eslint-disable-next-line @typescript-eslint/no-require-imports -- as depositAddress
-        const lightning = require("./lightning") as typeof import("./lightning");
-        const pair = lightning.preimagePair(invoicesMade.count++);
-        const invoice = lightning.makeInvoice({
-          amountMsat: amountSats === undefined ? undefined : amountSats * BigInt(1000),
-          paymentHash: pair.paymentHash,
-          description,
-          expirySeconds: expirySecs ?? card?.invoiceExpirySecs ?? undefined,
-          timestamp: Math.floor(Date.now() / 1000) - (card?.invoiceClockSkewSecs ?? 0)
-        });
-        card?.invoices.push(invoice);
-        // Kept so a test can settle this invoice as received (settleReceivedInvoice), as a Lightning
-        // payment of someone else would: the drain of a v2 card's balance waits for it.
-        madeInvoices.set(invoice, {
-          state,
-          amountSats: amountSats ?? BigInt(0),
-          paymentHash: pair.paymentHash,
-          preimage: pair.preimage,
-          description
-        });
-        return { paymentRequest: invoice, fee: BigInt(0) };
+        return { paymentRequest: makeBolt11(amountSats, description, expirySecs), fee: BigInt(0) };
       }
       const { newAddress } = paymentMethod.inner as { newAddress: boolean | undefined };
       if (newAddress || depositAddresses.handedOut === 0) {

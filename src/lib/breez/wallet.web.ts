@@ -6,6 +6,8 @@ import type {
   DepositInfo,
   InputType,
   LnurlPayRequestDetails,
+  LnurlWithdrawRequestDetails,
+  LnurlWithdrawResponse,
   Payment,
   PrepareLnurlPayResponse,
   PrepareRecoverFundsResponse,
@@ -44,7 +46,7 @@ import {
   recoverySats,
   recoveryTransaction
 } from "./recovery";
-import { SendError, WalletError } from "./errors";
+import { SendError, WalletError, WithdrawError } from "./errors";
 import { ensureLightningAddress, keepAddressDescription } from "./lightning-address";
 import { createNetworkSync } from "./network-sync";
 import {
@@ -64,6 +66,7 @@ import {
 import type {
   DrainQuote,
   LnurlPayRequest,
+  LnurlWithdrawRequest,
   OnchainSpeed,
   PendingDeposit,
   PreparedRecovery,
@@ -80,9 +83,19 @@ import type {
   WalletPayment,
   WalletPaymentsPage,
   WalletPaymentsQuery,
-  WalletSeed
+  WalletSeed,
+  WithdrawRequested,
+  WithdrawSource
 } from "./types";
 import { loadBreezWeb, type BreezWeb } from "./web-sdk";
+import {
+  WITHDRAW_COMPLETION_TIMEOUT_SECS,
+  checkWithdrawInvoice,
+  isWithdrawReceipt,
+  webSdkFailure,
+  withdrawFailure,
+  withdrawSourceOf
+} from "./withdraw-input";
 
 /**
  * Name under which the web SDK keeps its IndexedDB databases, one per network and wallet (same
@@ -754,6 +767,32 @@ function createWallet(storageName: string): Wallet {
       });
     },
 
+    // As in wallet.ts, the amount as a number (0.28.4 typings).
+    withdrawLnurl(source, amountSats) {
+      return wallet.use(async (sdk) => {
+        const amount = Number(amountSats);
+        if (
+          amountSats < source.minSats ||
+          amountSats > source.maxSats ||
+          !Number.isSafeInteger(amount)
+        ) {
+          throw new WithdrawError("notSent", "The amount is out of the service's bounds");
+        }
+        let response: LnurlWithdrawResponse;
+        try {
+          response = await sdk.lnurlWithdraw({
+            amountSats: amount,
+            withdrawRequest: source.withdrawRequest as unknown as LnurlWithdrawRequestDetails,
+            completionTimeoutSecs: WITHDRAW_COMPLETION_TIMEOUT_SECS
+          });
+        } catch (error) {
+          const { variant, text } = webSdkFailure(error);
+          throw withdrawFailure(variant, text, error);
+        }
+        return withdrawRequested(response, amountSats);
+      });
+    },
+
     sync() {
       return wallet.use(async (sdk) => {
         try {
@@ -919,6 +958,17 @@ function eventPayment(payment: Payment): WalletPayment | null {
   } catch {
     return null;
   }
+}
+
+/** As in wallet.ts: what `lnurlWithdraw` returned, checked. */
+function withdrawRequested(response: LnurlWithdrawResponse, amountSats: bigint): WithdrawRequested {
+  const paymentHash = checkWithdrawInvoice(
+    response.paymentRequest,
+    amountSats,
+    addressHrp(getBreezNetwork())
+  );
+  const payment = response.payment ? eventPayment(response.payment) : null;
+  return { paymentHash, received: isWithdrawReceipt(payment, paymentHash) ? payment : null };
 }
 
 /** The SDK's events after which the wallet is read again (watchChanges, as wallet.ts). */
@@ -1200,6 +1250,14 @@ export function parseSendInput(text: string): Promise<SendDestination> {
   return account.parseSendInput(text);
 }
 
+/** Same as wallet.ts: receives from an LNURL-withdraw into the account's wallet. */
+export function withdrawLnurl(
+  source: WithdrawSource,
+  amountSats: bigint
+): Promise<WithdrawRequested> {
+  return account.withdrawLnurl(source, amountSats);
+}
+
 /** Same as wallet.ts, on the web build's shapes (millisats and times as numbers). */
 function readDestination(parsed: InputType, input: string): SendDestination {
   switch (parsed.type) {
@@ -1209,7 +1267,7 @@ function readDestination(parsed: InputType, input: string): SendDestination {
         request: input,
         address: parsed.address,
         minSats: minSendableSats(toBigInt(parsed.payRequest.minSendable, "minSendable")),
-        maxSats: maxSendableSats(maxSendableMsat(parsed.payRequest.maxSendable)),
+        maxSats: maxSendableSats(maxMsat(parsed.payRequest.maxSendable, "maxSendable")),
         payRequest: wrapPayRequest(parsed.payRequest)
       };
     case "lnurlPay":
@@ -1218,9 +1276,24 @@ function readDestination(parsed: InputType, input: string): SendDestination {
         request: input,
         domain: parsed.domain,
         minSats: minSendableSats(toBigInt(parsed.minSendable, "minSendable")),
-        maxSats: maxSendableSats(maxSendableMsat(parsed.maxSendable)),
+        maxSats: maxSendableSats(maxMsat(parsed.maxSendable, "maxSendable")),
         payRequest: wrapPayRequest(parsed)
       };
+    case "lnurlWithdraw": {
+      const withdraw = withdrawSourceOf(
+        {
+          callback: parsed.callback,
+          k1: parsed.k1,
+          defaultDescription: parsed.defaultDescription,
+          minWithdrawableMsat: toBigInt(parsed.minWithdrawable, "minWithdrawable"),
+          maxWithdrawableMsat: maxMsat(parsed.maxWithdrawable, "maxWithdrawable"),
+          url: parsed.url ?? ""
+        },
+        input,
+        wrapWithdrawRequest(parsed)
+      );
+      throw new SendError("withdraw", "An LNURL-withdraw pays the wallet", { withdraw });
+    }
     case "bolt11Invoice": {
       checkNetwork(parsed.network);
       const expiresAt = parsed.timestamp + parsed.expiry;
@@ -1269,20 +1342,24 @@ function readDestination(parsed: InputType, input: string): SendDestination {
 }
 
 /**
- * An LNURL-pay maximum (msat) from the web build, a `number`: past Number's exact range (a service
- * that sets no real limit, a `u64` the bindings could not give exactly) it is clamped down, never
- * refused: a maximum only ever lowered stays a bound the service accepts, and no wallet holds
- * that much (2^53 msat is about 90 000 BTC).
+ * An LNURL maximum (msat, LNURL-pay's `maxSendable`, LNURL-withdraw's `maxWithdrawable`) from the
+ * web build, a `number`: past Number's exact range (a service that sets no real limit, a `u64` the
+ * bindings could not give exactly) it is clamped down, never refused: a maximum only ever lowered
+ * stays a bound the service accepts, and no wallet holds or receives that much (2^53 msat is
+ * about 90 000 BTC).
  */
-function maxSendableMsat(value: number): bigint {
-  return value > Number.MAX_SAFE_INTEGER
-    ? BigInt(Number.MAX_SAFE_INTEGER)
-    : toBigInt(value, "maxSendable");
+function maxMsat(value: number, field: string): bigint {
+  return value > Number.MAX_SAFE_INTEGER ? BigInt(Number.MAX_SAFE_INTEGER) : toBigInt(value, field);
 }
 
 /** Same as wallet.ts: an LNURL's parameters, opaque outside this file. */
 function wrapPayRequest(payRequest: LnurlPayRequestDetails): LnurlPayRequest {
   return payRequest as unknown as LnurlPayRequest;
+}
+
+/** Same as wallet.ts: an LNURL-withdraw's parameters, opaque outside this file. */
+function wrapWithdrawRequest(details: LnurlWithdrawRequestDetails): LnurlWithdrawRequest {
+  return details as unknown as LnurlWithdrawRequest;
 }
 
 /** A Spark transfer's fee: a `bigint` since the web build of 0.27.2 (a string before). */

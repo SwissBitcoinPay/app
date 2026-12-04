@@ -682,6 +682,54 @@ export const connect = jest.fn(async (request?: unknown) => {
       return id;
     },
     removeEventListener: async (id: string) => listeners.delete(id),
+    // See fakeWithdraw.
+    lnurlWithdraw: async (request: {
+      amountSats: number;
+      withdrawRequest: Record<string, unknown>;
+      completionTimeoutSecs?: number;
+    }) => {
+      fakeWithdraw.calls.push(request);
+      if (fakeWithdraw.error) throw fakeWithdraw.error;
+      const { minWithdrawable, maxWithdrawable, defaultDescription } = request.withdrawRequest as {
+        minWithdrawable: number;
+        maxWithdrawable: number;
+        defaultDescription: string;
+      };
+      const msat = request.amountSats * 1000;
+      if (msat < minWithdrawable || msat > maxWithdrawable) {
+        throw new Error("Invalid input: Amount must be within min/max LNURL withdrawable limits");
+      }
+      // eslint-disable-next-line @typescript-eslint/no-require-imports -- as depositAddress
+      const lightning = require("./lightning") as typeof import("./lightning");
+      const amount = fakeWithdraw.invoiceSats ?? request.amountSats;
+      const pair = lightning.preimagePair(invoicesMade.count++);
+      const invoice = lightning.makeInvoice({
+        amountMsat: BigInt(amount) * BigInt(1000),
+        paymentHash: pair.paymentHash,
+        description: defaultDescription
+      });
+      fakeWithdraw.invoices.push(invoice);
+      if (fakeWithdraw.outcome === "pending") return { paymentRequest: invoice };
+      const payment = {
+        id: `received-ln-${pair.paymentHash.slice(0, 8)}`,
+        paymentType: "receive",
+        status: "completed",
+        amount: BigInt(amount),
+        fees: BigInt(0),
+        timestamp: Math.floor(Date.now() / 1000),
+        method: "lightning",
+        details: {
+          type: "lightning",
+          description: defaultDescription || undefined,
+          invoice,
+          destinationPubkey: identity,
+          htlcDetails: { paymentHash: pair.paymentHash, preimage: pair.preimage }
+        }
+      };
+      state.balanceSats += amount;
+      state.payments = [payment, ...state.payments];
+      return { paymentRequest: invoice, payment };
+    },
     receivePayment: async ({
       paymentMethod
     }: {
@@ -1115,13 +1163,34 @@ export const fakeSend: {
   cashtagsAsked: string[];
   /** Set: `sendPayment` throws it. */
   sendError: Error | null;
+  /** As in jest/breez-sdk.ts: what `parse` throws for a text, by the text parsed. */
+  parseErrors: Map<string, Error>;
 } = {
   inputs: new Map(),
   lightningFeeSats: 3,
   sparkFee: BigInt(0),
   cashtagsAsked: [],
-  sendError: null
+  sendError: null,
+  parseErrors: new Map()
 };
+
+/**
+ * As in jest/breez-sdk.ts, on the web build's shapes (`amountSats` a `number`, millisats as
+ * numbers): `settled`, the payment received at once and given; `pending`, none given; `error`
+ * thrown instead (an `SdkError` of the web build: a plain Error, its message the error's Display,
+ * "Lnurl error: …", "Invalid input: …").
+ */
+export const fakeWithdraw: {
+  outcome: "settled" | "pending";
+  error: Error | null;
+  invoiceSats: number | null;
+  invoices: string[];
+  calls: {
+    amountSats: number;
+    withdrawRequest: Record<string, unknown>;
+    completionTimeoutSecs?: number;
+  }[];
+} = { outcome: "settled", error: null, invoiceSats: null, invoices: [], calls: [] };
 
 /**
  * An `SdkError` as the web build throws it: a plain Error, its message the error's Display
@@ -1132,6 +1201,12 @@ export function sparkSdkError(text: string): Error {
 }
 
 export function resetFakeSend(): void {
+  fakeWithdraw.outcome = "settled";
+  fakeWithdraw.error = null;
+  fakeWithdraw.invoiceSats = null;
+  fakeWithdraw.invoices = [];
+  fakeWithdraw.calls = [];
+  fakeSend.parseErrors = new Map();
   fakeSend.inputs = new Map();
   fakeSend.lightningFeeSats = 3;
   fakeSend.sparkFee = BigInt(0);
@@ -1157,6 +1232,8 @@ function webInput(input: string): Record<string, unknown> & { type: string } {
   // As in jest/breez-sdk.ts: a cashtag is the Lightning address it names at cash.app.
   const cashtag = cashAppAddress(input);
   if (cashtag !== null) fakeSend.cashtagsAsked.push(cashtag);
+  const refused = fakeSend.parseErrors.get(input);
+  if (refused) throw refused;
   const parsed = fakeSend.inputs.get(cashtag ?? input);
   if (!parsed) throw new Error("InvalidInput: not a payment request");
   return parsed as Record<string, unknown> & { type: string };

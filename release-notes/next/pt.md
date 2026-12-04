@@ -2,6 +2,7 @@
 
 - Adicione pagamentos em bitcoin à sua app ou serviço com o seu agente de IA: em **Nova integração**, copie o prompt pronto a usar e depois crie a chave.
 - Em **Carteira**, toque no ícone QR ao lado de **Saldo** para receber: o seu **endereço Lightning** ou, em **Onchain**, o seu endereço bitcoin, com código QR, copiar e partilhar. Um pagamento recebido com o painel aberto fecha-o com uma notificação. Assim que chega um pagamento onchain, um novo endereço substitui o anterior e o pagamento aparece em **Movimentos**.
+- Receba um vale ou um levantamento Lightning: em **Carteira**, toque em **Enviar** e depois digitalize o seu código QR ou cole o seu link. O serviço e o montante aparecem antes de confirmar.
 
 ### Melhorado
 

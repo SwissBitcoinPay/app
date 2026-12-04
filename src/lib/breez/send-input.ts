@@ -2,6 +2,7 @@ import { decodeBech32 } from "@/lib/lightning/bech32";
 
 import { SendError, WalletError } from "./errors";
 import type { DrainQuote, SendDestination, SendQuote } from "./types";
+import { isLnurlRefusal } from "./withdraw-input";
 
 /**
  * What both wallet layers (wallet.ts, wallet.web.ts) do the same around the SDK's `parse` for
@@ -36,12 +37,16 @@ export function isCashtag(input: string): boolean {
 
 /**
  * The error for a text the SDK's `parse` refused. Parsing a Lightning address (LUD-16) or an
- * LNURL asks its server: one that did not answer, or answered with an error, is `unreachable`
- * (`lnurlUnreachable` for an LNURL); anything else `unrecognized`.
+ * LNURL asks its server: one that did not answer, or answered with an error, is `unreachable`;
+ * an LNURL is `lnurlRefused` when its service answered with an error (a used voucher…),
+ * `lnurlUnreachable` otherwise; anything else `unrecognized`.
  */
 export function parseFailure(input: string, cause: unknown): SendError {
   // The LNURL first: `lnurlp://user@host.tld/…` has an address's shape too.
   if (isLnurl(input)) {
+    if (isLnurlRefusal(cause)) {
+      return new SendError("lnurlRefused", "The LNURL service answered with an error", { cause });
+    }
     return new SendError("lnurlUnreachable", "The LNURL service could not be reached", { cause });
   }
   if (LIGHTNING_ADDRESS_SHAPE.test(input)) {

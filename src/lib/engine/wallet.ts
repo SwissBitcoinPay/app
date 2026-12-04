@@ -373,6 +373,7 @@ export function engineWallet(storage: string, breez: () => HostBreez = engineBre
     prepareTransfer: unavailable,
     sendTransfer: unavailable,
     receiveInvoice: unavailable,
+    withdrawLnurl: unavailable,
     sync: unavailable,
     getRecoverableFunds: unavailable,
     getHourFeeRate: unavailable,
