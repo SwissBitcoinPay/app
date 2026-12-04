@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 
 import { SPLIT_PAYOUT_THRESHOLD_CHF_MINOR } from "@/config/mtpelerin";
+import { withCurrency } from "@/lib/locale/currency";
 import { formatInteger } from "@/lib/locale/format";
 import { maskedIban } from "@/lib/mtpelerin/accounts";
 import { btcPriceOf, decimalToInteger, decimalToMinor } from "@/lib/mtpelerin/decimal";
@@ -36,9 +37,13 @@ export type MtpSaleLine = {
   masked: boolean;
 };
 
-/** "1,20 CHF": `minor` units of `currency`, the device's separators. */
+/** "1,20 CHF": `minor` units of `currency`, the device's separators and symbol. */
 function fiatOf(minor: number, currency: string, languageTag: string): string {
-  return `${formatFiat(minor, currencyDigits(currency), languageTag)} ${currency}`;
+  return withCurrency(
+    formatFiat(minor, currencyDigits(currency), languageTag),
+    currency,
+    languageTag
+  );
 }
 
 /**
@@ -67,7 +72,11 @@ export function mtpSaleLines(
       key: "rate",
       label: t("sell.quote.rate"),
       value: t("sell.quote.ratePrice", {
-        price: `${formatInteger(btcPriceOf(sale.rate), languageTag)} ${currency}`
+        price: withCurrency(
+          formatInteger(btcPriceOf(sale.rate), languageTag),
+          currency,
+          languageTag
+        )
       }),
       masked: false
     });

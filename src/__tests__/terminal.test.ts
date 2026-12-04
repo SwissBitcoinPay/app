@@ -77,6 +77,14 @@ describe("keypad amounts", () => {
     expect(pressKey(99_999, "00", 0)).toBe(99_999);
   });
 
+  it("takes an explicit maximum: 999 999 999 sats, typed in sats or in BTC", () => {
+    expect(pressKey(99_999_999, "9", 0, 999_999_999)).toBe(999_999_999);
+    expect(pressKey(999_999_999, "0", 0, 999_999_999)).toBe(999_999_999);
+    expect(pressKey(9_999_999, "00", 8, 999_999_999)).toBe(999_999_900);
+    expect(pressKey(10_000_000, "00", 8, 999_999_999)).toBe(10_000_000);
+    expect(pressKey(999_999_999, "del", 8, 999_999_999)).toBe(99_999_999);
+  });
+
   it("reads a rate exactly as its decimal digits", () => {
     expect(rateToFraction(52213.45)).toEqual({ numerator: 5221345n, denominator: 100n });
     expect(rateToFraction(95000)).toEqual({ numerator: 95000n, denominator: 1n });

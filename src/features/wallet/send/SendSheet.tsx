@@ -23,6 +23,7 @@ import { useNotifications } from "@/features/notifications/NotificationsProvider
 import { usePos } from "@/features/terminal/pos";
 import { holdActivity } from "@/lib/activity";
 import type { SendDestination } from "@/lib/breez/types";
+import { withCurrency } from "@/lib/locale/currency";
 import { logFailure } from "@/lib/log/log";
 import { formatFiat, formatSatsGrouped } from "@/lib/terminal/amount";
 import { useTheme } from "@/theme";
@@ -572,7 +573,8 @@ function useAmountWords(send: SendState, format: WalletFormat): string | null {
   }
   // In the currency they were typed in, whatever the display currency is now (useSend).
   if (send.unit === "fiat" && send.typedFiatMinor !== null && send.typedFiatMinor > 0) {
-    return `${formatFiat(send.typedFiatMinor, send.fiatDigits, languageTag)} ${send.fiatCurrency}`;
+    const figure = formatFiat(send.typedFiatMinor, send.fiatDigits, languageTag);
+    return withCurrency(figure, send.fiatCurrency, languageTag);
   }
   if (send.unit === "sats" && send.requestedSats !== null && send.requestedSats > 0n) {
     return formatSats(send.requestedSats, languageTag);

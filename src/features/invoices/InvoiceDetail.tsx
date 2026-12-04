@@ -32,6 +32,7 @@ import type { Language } from "@/i18n/languages";
 import { getCountryName } from "@/lib/countries";
 import { invoiceTotals } from "@/lib/invoice/amounts";
 import { formatInvoiceNumber, type Invoice } from "@/lib/invoice/record";
+import { currencyPattern, withCurrency } from "@/lib/locale/currency";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { logFailure } from "@/lib/log/log";
 import { ownerProfile } from "@/lib/terminal/model";
@@ -233,7 +234,8 @@ function Detail({
   const accept = useAcceptDialog(
     row,
     acceptanceTexts(
-      (fiat) => `${money(fiat.minor, fiat.digits, languageTag)} ${fiat.currency}`,
+      (fiat) =>
+        withCurrency(money(fiat.minor, fiat.digits, languageTag), fiat.currency, languageTag),
       languageTag
     )
   );
@@ -451,8 +453,14 @@ function Detail({
           value: dueDateLabel(invoice.dueDate, languageTag, "numeric")
         }
       : null;
+  // The symbol on the side the device locale writes it ("319.51 €", "$319.51").
+  const symbol = currencyPattern(currency.code, languageTag);
+  const symbolText = (
+    <Text style={[styles.currency, desktop && styles.currencyDesktop]}>{symbol.symbol}</Text>
+  );
   const amount = (
     <View style={styles.amountRow}>
+      {symbol.position === "before" ? symbolText : null}
       <Text
         singleLine
         style={[styles.amount, desktop && styles.amountDesktop]}
@@ -460,7 +468,7 @@ function Detail({
       >
         {money(accepted && row?.fiat ? row.fiat.minor : totalMinor, currency.digits, languageTag)}
       </Text>
-      <Text style={[styles.currency, desktop && styles.currencyDesktop]}>{currency.code}</Text>
+      {symbol.position === "after" ? symbolText : null}
     </View>
   );
   const amountLabel = (

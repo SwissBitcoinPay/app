@@ -92,7 +92,8 @@ function countOf(article: Article) {
 // One hour's points: 47,500 CHF and 50,000 EUR per bitcoin (1 EUR = 0.95 CHF); no USD rate.
 
 const fileSystem = jest.requireMock<typeof FileSystemFake>("expo-file-system");
-const mockRates: Record<string, number> = { CHF: 47500, EUR: 50000 };
+// In sats, 100 000 000 at every hour (src/lib/rates/sources.ts).
+const mockRates: Record<string, number> = { CHF: 47500, EUR: 50000, SAT: 100_000_000 };
 jest.mock("../features/terminal/useRate", () => ({
   useRate: (currency: string | null) => {
     const rate = currency === null ? undefined : mockRates[currency];
@@ -141,6 +142,9 @@ function ChargeProbe() {
   return (
     <>
       <Text testID="charged">{sale ? `${sale.minor} ${sale.sats}` : "none"}</Text>
+      <Text testID="charged-in">
+        {sale ? `${sale.currency} ${sale.digits} ${sale.unit}` : "none"}
+      </Text>
       {/* What the invoice screen does once its basket's sale is paid (charge.tsx). */}
       <Pressable testID="charge-paid" onPress={() => setBasket([])} />
     </>
@@ -435,7 +439,7 @@ describe("point of sale's articles", () => {
     expect(countOf(water)).toHaveTextContent("2", { exact: true });
     // 2 × 3.50 + 2.60 = 9.60 CHF: "Charge · 3 items".
     expect(screen.getByText("Charge · 3 items")).toBeTruthy();
-    expect(screen.getAllByText("9.60 CHF").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("CHF 9.60").length).toBeGreaterThan(0);
     await fireEvent.press(screen.getByTestId("charge"));
     // 9.60 CHF at 47,500 CHF per bitcoin: 20,210.5 sats, rounded up to 20,211.
     await waitFor(() => expect(screen.getByTestId("charged")).toHaveTextContent("960 20211"));
@@ -461,7 +465,7 @@ describe("point of sale's articles", () => {
     // One off, none added: 3.50 + 2.60 = 6.10 CHF.
     expect(countOf(water)).toHaveTextContent("1", { exact: true });
     expect(screen.getByText("Charge · 2 items")).toBeTruthy();
-    expect(screen.getAllByText("6.10 CHF").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("CHF 6.10").length).toBeGreaterThan(0);
 
     await fireEvent.press(screen.getByTestId(`article-${croissant.id}-less`));
     expect(countOf(croissant)).toBeNull();
@@ -551,6 +555,62 @@ describe("point of sale's articles", () => {
     await waitFor(() => expect(screen.getByTestId("charged")).toHaveTextContent(/^285 /));
   });
 
+  it("prices the articles and the basket in the till's currency, at the same hour's rates", async () => {
+    const euro = makeArticle("Salted crisps", 300, { currency: "EUR" });
+    await tillWithCatalog(team, [water, euro]);
+    await open();
+    await waitFor(() => expect(screen.getByTestId("pos-mode-articles")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("pos-mode-articles"));
+    await fireEvent.press(screen.getByTestId(`article-${water.id}`));
+    await fireEvent.press(screen.getByTestId("pos-currency"));
+    await fireEvent.press(await screen.findByTestId("pos-currency-EUR"));
+    // 3.50 CHF at 47,500 CHF and 50,000 EUR per bitcoin: 3.68 EUR (3.684…); the euro's article
+    // as it is. The basket kept.
+    // The basket's total and the article's tile.
+    await waitFor(() => expect(screen.getByLabelText("€3.68")).toBeTruthy());
+    expect(screen.getAllByText("3.68")).toHaveLength(2);
+    expect(screen.getByText("3.00")).toBeTruthy();
+    expect(countOf(water)).toHaveTextContent("1", { exact: true });
+    await fireEvent.press(screen.getByTestId(`article-${euro.id}`));
+    expect(screen.getAllByText("€6.68").length).toBeGreaterThan(0);
+    await fireEvent.press(screen.getByTestId("charge"));
+    // 6.68 EUR at 50,000 EUR per bitcoin: 13,360 sats.
+    await waitFor(() => expect(screen.getByTestId("charged")).toHaveTextContent("668 13360"));
+    expect(screen.getByTestId("charged-in")).toHaveTextContent("EUR 2 EUR");
+  });
+
+  it("prices the basket in sats or in bitcoin, rounded to the nearest sat", async () => {
+    await tillWithCatalog(team, [water, croissant]);
+    await open();
+    await waitFor(() => expect(screen.getByTestId("pos-mode-articles")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("pos-mode-articles"));
+    await fireEvent.press(screen.getByTestId("pos-currency"));
+    await fireEvent.press(await screen.findByTestId("pos-currency-SAT"));
+    // 3.50 CHF at 47,500 CHF per bitcoin: 7,368.42… sats, 7,368; 2.60 CHF: 5,473.68…, 5,474.
+    await waitFor(() => expect(screen.getByText("7'368")).toBeTruthy());
+    expect(screen.getByText("5'474")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId(`article-${water.id}`));
+    await fireEvent.press(screen.getByTestId(`article-${croissant.id}`));
+    expect(screen.getAllByText("12'842 sats").length).toBeGreaterThan(0);
+    // In bitcoin: the same sats, 8 decimals.
+    await fireEvent.press(screen.getByTestId("pos-currency"));
+    await fireEvent.press(await screen.findByTestId("pos-currency-BTC"));
+    await waitFor(() => expect(screen.getByText("0.00007368")).toBeTruthy());
+    expect(screen.getAllByText("0.00012842 BTC").length).toBeGreaterThan(0);
+    await fireEvent.press(screen.getByTestId("charge"));
+    // Recorded in sats, never in BTC with 8 digits.
+    await waitFor(() => expect(screen.getByTestId("charged")).toHaveTextContent("12842 12842"));
+    expect(screen.getByTestId("charged-in")).toHaveTextContent("SAT 0 BTC");
+  });
+
+  it("changes the till's currency on an employee's device too", async () => {
+    await employeeDevice([water]);
+    await open();
+    await fireEvent.press(await screen.findByTestId("pos-currency"));
+    await fireEvent.press(await screen.findByTestId("pos-currency-EUR"));
+    await waitFor(() => expect(screen.getByLabelText("€0")).toBeTruthy());
+  });
+
   it("charges nothing with an article of a currency without a rate in the basket", async () => {
     const dollar = makeArticle("Gum", 100, { currency: "USD" });
     await tillWithCatalog(team, [dollar, water]);
@@ -571,12 +631,12 @@ describe("point of sale's articles", () => {
     await fireEvent.press(screen.getByTestId(`article-${croissant.id}`));
     await fireEvent.press(screen.getByTestId("open-basket"));
     expect(router.getPathname()).toBe("/pos/basket");
-    expect(screen.getByTestId("basket-total")).toHaveTextContent("6.10 CHF");
+    expect(screen.getByTestId("basket-total")).toHaveTextContent("CHF 6.10");
     await fireEvent.press(screen.getByTestId(`basket-quantity-${water.id}-more`));
-    expect(screen.getByTestId("basket-total")).toHaveTextContent("9.60 CHF");
+    expect(screen.getByTestId("basket-total")).toHaveTextContent("CHF 9.60");
     await fireEvent.press(screen.getByTestId(`basket-quantity-${croissant.id}-less`));
     expect(screen.queryByTestId(`basket-line-${croissant.id}`)).toBeNull();
-    expect(screen.getByTestId("basket-total")).toHaveTextContent("7.00 CHF");
+    expect(screen.getByTestId("basket-total")).toHaveTextContent("CHF 7.00");
     await fireEvent.press(screen.getByTestId("add-note"));
     await fireEvent.changeText(screen.getByTestId("note-field"), "Table 4");
     await fireEvent(screen.getByTestId("note-field"), "submitEditing");
@@ -834,7 +894,7 @@ describe("point of sale's scan", () => {
     await fireEvent.press(screen.getByTestId("scan-basket"));
     await waitFor(() => expect(getAccountWalletId()).toBeNull());
     // 2 × 7.90 + 4.50 = 20.30 CHF.
-    expect(screen.getByTestId("basket-total")).toHaveTextContent("20.30 CHF");
+    expect(screen.getByTestId("basket-total")).toHaveTextContent("CHF 20.30");
     await fireEvent.press(screen.getByTestId("basket-charge"));
     await waitFor(() => expect(screen.getByTestId("charged")).toHaveTextContent(/^2030 /));
   });
@@ -1051,7 +1111,7 @@ describe("point of sale's scan", () => {
     await act(async () => camera.scan(WATER_CODE));
     await fireEvent.press(screen.getByTestId("scan-basket"));
     expect(router.getPathname()).toBe("/pos/basket");
-    expect(screen.getByTestId("basket-total")).toHaveTextContent("3.50 CHF");
+    expect(screen.getByTestId("basket-total")).toHaveTextContent("CHF 3.50");
     // The scan under the basket has no camera: nothing read meanwhile joins the basket.
     expect(() => camera.scan(WATER_CODE)).toThrow("No camera is scanning");
     await fireEvent.press(screen.getByTestId("basket-scan-more"));

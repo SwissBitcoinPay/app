@@ -1,5 +1,6 @@
 import { useIsFocused, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Platform, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -22,8 +23,11 @@ import {
 import { HEADER_HEIGHT, PosFrame, POS_COLUMN_WIDTH, posColumn } from "@/features/terminal/PosFrame";
 import { usePos } from "@/features/terminal/pos";
 import type { PosMode } from "@/features/terminal/pos-mode-format";
+import { PosCurrencySheet } from "@/features/terminal/PosCurrencySheet";
 import { ScanPad } from "@/features/terminal/ScanPad";
 import { useBasketSale } from "@/features/terminal/useBasketSale";
+import { formatSignedFiat, satsToFiatMinor } from "@/features/wallet/model";
+import { withCurrency } from "@/lib/locale/currency";
 import { formatInteger } from "@/lib/locale/format";
 import { secureRandomBytes } from "@/lib/random";
 import { currentRelays } from "@/lib/relays/current";
@@ -34,9 +38,17 @@ import {
   pressKey,
   type KeypadKey
 } from "@/lib/terminal/amount";
+import { BTC_UNIT, isBitcoinUnit, SATS_UNIT } from "@/lib/terminal/pos-unit";
 import { makeStyles, motion, sans, space, type, useTheme } from "@/theme";
 
 export { NOTE_MAX_LENGTH };
+
+/** A unit as a sentence names it: a currency's code ("CHF"), "sats", "Bitcoin". */
+function unitName(code: string, t: TFunction): string {
+  if (code === SATS_UNIT) return t("pos.currency.sats");
+  if (code === BTC_UNIT) return t("pos.currency.btc");
+  return code;
+}
 
 const KEYBOARD_KEYS: Record<string, KeypadKey> = {
   "0": "0",
@@ -73,12 +85,15 @@ export default function AmountScreen() {
   const router = useRouter();
   const desktop = useIsDesktop();
   const pos = usePos();
-  const { profile, digits, languageTag, rate, minor, setMinor, note, setNote, setSale } = pos;
+  const { profile, digits, languageTag, rate, unit, unitRate, setUnit, recentUnits } = pos;
+  const { minor, setMinor, note, setNote, setSale } = pos;
   const { catalog, mode, views, setMode, basket } = pos;
   const basketSale = useBasketSale();
   const articles = mode === "articles";
   const scanning = mode === "scan";
   const [editingNote, setEditingNote] = useState(false);
+  // "Currency of the till" (PosCurrencySheet): from the currency beside the amount.
+  const [choosingCurrency, setChoosingCurrency] = useState(false);
   const noteCaption = useRef<NoteCaptionHandle>(null);
   // Mobile: while the note is written, the keypad and "Charge" fade out, out of reach, for the
   // keyboard over them. The desktop layout keeps them: no keyboard over them there.
@@ -96,25 +111,39 @@ export default function AmountScreen() {
     if (focused) charging.current = false;
   }, [focused]);
 
-  const sats = rate.rate !== undefined && minor > 0 ? fiatToSats(minor, digits, rate.rate) : null;
+  // The keypad counts in the till's unit (pos.tsx): its sats at the unit's rate. In sats or BTC,
+  // the sats typed, without any rate.
+  const bitcoin = isBitcoinUnit(unit);
+  const sats =
+    minor <= 0
+      ? null
+      : bitcoin
+        ? BigInt(minor)
+        : unitRate.rate !== undefined
+          ? fiatToSats(minor, unit.saleDigits, unitRate.rate)
+          : null;
   const canCharge = sats !== null && sats > 0n;
   // Nothing typed yet: "0", without decimals (they come with the first key: 0,02).
   const amount =
-    minor === 0 ? formatInteger(0, languageTag) : formatFiat(minor, digits, languageTag);
+    minor === 0 ? formatInteger(0, languageTag) : formatFiat(minor, unit.digits, languageTag);
   // Every digit and both separators (12 345 678,90): the animated figure measures them ahead.
-  const glyphs = formatFiat(1234567890, digits, languageTag);
+  const glyphs = formatFiat(1234567890, unit.digits, languageTag);
 
-  const press = (key: KeypadKey) => setMinor(pressKey(minor, key, digits));
+  const press = (key: KeypadKey) => setMinor(pressKey(minor, key, unit.digits, unit.max));
   const charge = () => {
     if (!canCharge || sats === null || !focused || charging.current) return;
     // Never fixed from another hour's point (requireFreshRate): the shown one may have ended since.
-    if (rate.current() === undefined) return;
+    // An amount in sats is fixed without one.
+    if (!bitcoin && unitRate.current() === undefined) return;
     charging.current = true;
     // A note still being written goes with the sale, as written (a tablet's hardware keyboard:
     // "Charge" taken without "OK"), and its writing ends.
     const saleNote = noteCaption.current?.end() ?? note;
     setSale({
       minor,
+      currency: unit.currency,
+      digits: unit.saleDigits,
+      unit: unit.code,
       sats,
       note: saleNote,
       tappedAt: Date.now(),
@@ -125,12 +154,14 @@ export default function AmountScreen() {
     router.push("/pos/charge");
   };
 
-  // Desktop and web keyboards: digits, delete, Enter, for the keypad only.
+  // Desktop and web keyboards: digits, delete, Enter, for the keypad only (not while "Currency of
+  // the till" is open over it).
   useEffect(() => {
     if (
       Platform.OS !== "web" ||
       !focused ||
       editingNote ||
+      choosingCurrency ||
       mode !== "amount" ||
       typeof document === "undefined"
     ) {
@@ -158,9 +189,40 @@ export default function AmountScreen() {
     return () => document.removeEventListener("keydown", onKey);
   });
 
-  const satsLine = sats !== null ? formatSatsGrouped(sats) : undefined;
+  const satsLine = sats !== null && !bitcoin ? formatSatsGrouped(sats) : undefined;
   const rateMessage =
-    rate.rate === undefined ? t(rate.loading ? "pos.rateLoading" : "pos.rateUnavailable") : null;
+    unitRate.rate === undefined && !bitcoin
+      ? t(unitRate.loading ? "pos.rateLoading" : "pos.rateUnavailable")
+      : null;
+  // In sats or BTC, under the amount: about what it is worth in the reference currency, at its
+  // rate; nothing without it (it fixes nothing).
+  const worth = (value: bigint | null) =>
+    bitcoin && value !== null && rate.rate !== undefined
+      ? `≈ ${withCurrency(
+          formatSignedFiat(satsToFiatMinor(value, digits, rate.rate), digits, languageTag, ""),
+          profile.currency,
+          languageTag
+        )}`
+      : null;
+  // The currency beside the amount opens "Currency of the till".
+  const currencyButton = {
+    label: t("pos.currency.change", { currency: unitName(unit.code, t) }),
+    onPress: () => {
+      noteCaption.current?.end();
+      setChoosingCurrency(true);
+    },
+    testID: "pos-currency"
+  };
+  const currencySheet = (
+    <PosCurrencySheet
+      visible={choosingCurrency}
+      reference={profile.currency}
+      value={unit.code}
+      recent={recentUnits}
+      onSelect={setUnit}
+      onClose={() => setChoosingCurrency(false)}
+    />
+  );
 
   const amountBlock = (
     <View style={styles.amount}>
@@ -168,7 +230,9 @@ export default function AmountScreen() {
         amount={amount}
         minor={minor}
         glyphs={glyphs}
-        currency={profile.currency}
+        currency={unit.code}
+        languageTag={languageTag}
+        currencyButton={currencyButton}
         sats={satsLine}
         satsLabel={
           sats !== null ? t("pos.satsLabel", { sats: formatInteger(sats, languageTag) }) : undefined
@@ -180,7 +244,11 @@ export default function AmountScreen() {
         <Text style={styles.rateMessage} accessibilityLiveRegion="polite">
           {rateMessage}
         </Text>
-      ) : minor === 0 ? (
+      ) : worth(sats) !== null ? (
+        <Text style={styles.worth} testID="pos-worth">
+          {worth(sats)}
+        </Text>
+      ) : minor === 0 || bitcoin ? (
         // Keeps the sats line's height: nothing moves when the first key is pressed.
         <View style={styles.satsPlaceholder} />
       ) : null}
@@ -202,7 +270,7 @@ export default function AmountScreen() {
     <Button
       onPress={charge}
       disabled={!canCharge}
-      amount={canCharge ? `${amount} ${profile.currency}` : undefined}
+      amount={canCharge ? withCurrency(amount, unit.code, languageTag) : undefined}
       testID="charge"
     >
       {t("pos.charge")}
@@ -220,10 +288,10 @@ export default function AmountScreen() {
   const basketAmount =
     basketMinor === 0
       ? formatInteger(0, languageTag)
-      : formatFiat(basketMinor, digits, languageTag);
+      : formatFiat(basketMinor, unit.digits, languageTag);
   const basketMessage =
     total.status === "noRate"
-      ? t(rate.loading ? "pos.rateLoading" : "pos.rateUnavailable")
+      ? t(unitRate.loading ? "pos.rateLoading" : "pos.rateUnavailable")
       : total.status === "tooLarge"
         ? t("pos.basket.tooLarge")
         : rateMessage;
@@ -239,10 +307,12 @@ export default function AmountScreen() {
         amount={basketAmount}
         minor={basketMinor}
         glyphs={glyphs}
-        currency={profile.currency}
-        sats={basketSale.sats !== null ? formatSatsGrouped(basketSale.sats) : undefined}
+        currency={unit.code}
+        languageTag={languageTag}
+        currencyButton={currencyButton}
+        sats={basketSale.sats !== null && !bitcoin ? formatSatsGrouped(basketSale.sats) : undefined}
         satsLabel={
-          basketSale.sats !== null
+          basketSale.sats !== null && !bitcoin
             ? t("pos.satsLabel", { sats: formatInteger(basketSale.sats, languageTag) })
             : undefined
         }
@@ -253,7 +323,11 @@ export default function AmountScreen() {
         <Text style={styles.rateMessage} accessibilityLiveRegion="polite">
           {basketMessage}
         </Text>
-      ) : basketSale.sats === null ? (
+      ) : worth(basketSale.sats) !== null ? (
+        <Text style={styles.worth} testID="pos-worth">
+          {worth(basketSale.sats)}
+        </Text>
+      ) : basketSale.sats === null || bitcoin ? (
         <View style={styles.satsPlaceholder} />
       ) : null}
     </View>
@@ -276,7 +350,7 @@ export default function AmountScreen() {
     <Button
       onPress={chargeBasket}
       disabled={!basketSale.canCharge}
-      amount={basketSale.canCharge ? `${basketAmount} ${profile.currency}` : undefined}
+      amount={basketSale.canCharge ? withCurrency(basketAmount, unit.code, languageTag) : undefined}
       testID="charge"
     >
       {basketUnits > 0 ? t("pos.basket.charge", { count: basketUnits }) : t("pos.charge")}
@@ -324,6 +398,7 @@ export default function AmountScreen() {
       testID="note-outside"
     >
       {frame}
+      {currencySheet}
     </View>
   );
 
@@ -431,6 +506,15 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   // The sats line of AmountBlock: 11 px gap + an 18 px row.
   satsPlaceholder: { height: 29 },
+  // In its place, as tall.
+  worth: {
+    ...sans(500),
+    fontSize: type.caption,
+    lineHeight: 18,
+    color: colors.text.secondary,
+    marginTop: 11,
+    textAlign: "center"
+  },
   fitScroll: { flex: 1, minHeight: 0 },
   // At least the screen's height (flexGrow), its rows spread over it. Shorter, the keypad gives way
   // first (mobileKeypad); the gap keeps them apart once nothing is left to spread.

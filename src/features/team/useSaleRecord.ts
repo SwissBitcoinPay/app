@@ -111,7 +111,6 @@ export function useSaleRecord({
   state,
   sale,
   profile,
-  digits,
   startsAt,
   endsAt,
   tolerance,
@@ -122,7 +121,6 @@ export function useSaleRecord({
   state: ChargeState;
   sale: Sale;
   profile: PointOfSaleProfile;
-  digits: number;
   /** Unix seconds (src/lib/clock.ts): the sale's start and end. */
   startsAt: number;
   endsAt: number;
@@ -183,7 +181,7 @@ export function useSaleRecord({
     const { request } = record;
     const common = {
       sats: request.sats,
-      fiat: { minor: sale.minor, digits, currency: profile.currency },
+      fiat: { minor: sale.minor, digits: sale.digits, currency: sale.currency },
       note: sale.note.trim(),
       createdAt: request.createdAt,
       expiresAt: request.expiresAt,
@@ -262,7 +260,7 @@ export function useSaleRecord({
             saleKey,
             relays: sale.relays,
             lightningAddress: profile.lightningAddress,
-            fiat: { minor: sale.minor, digits, currency: profile.currency },
+            fiat: { minor: sale.minor, digits: sale.digits, currency: sale.currency },
             note: sale.note.trim(),
             startsAt,
             endsAt,

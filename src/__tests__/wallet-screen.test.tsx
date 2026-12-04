@@ -205,9 +205,12 @@ function satsOf(sats: number, sign = ""): string {
   return `${sign}${formatInteger(BigInt(sats), getDeviceLocale().languageTag)} sats`;
 }
 
-/** "1'234.50 CHF" in the test device's locale, from cents. */
+/**
+ * "CHF 1'234.50" in the test device's locale (en-CH writes the franc's code first), from cents,
+ * its sign first. The no-break space between them reads as " " in the queries' text.
+ */
 function chf(cents: number, sign = ""): string {
-  return `${sign}${formatFiat(cents, 2, getDeviceLocale().languageTag)} CHF`;
+  return `${sign}CHF ${formatFiat(cents, 2, getDeviceLocale().languageTag)}`;
 }
 
 /**
@@ -589,13 +592,13 @@ describe("wallet screen", () => {
     // What Mt Pelerin wires, its rate for 1 BTC, its fees in sats and at its rate, the account.
     expect(detail.getByText("You receive")).toBeTruthy();
     expect(detail.getByTestId("activity-sale-received")).toHaveTextContent(
-      `${formatFiat(14765, 2, languageTag)} CHF`
+      `CHF ${formatFiat(14765, 2, languageTag)}`
     );
     expect(detail.getByTestId("activity-sale-rate")).toHaveTextContent(
-      `1 BTC = ${formatInteger(99_000n, languageTag)} CHF`
+      `1 BTC = CHF ${formatInteger(99_000n, languageTag)}`
     );
     expect(detail.getByTestId("activity-sale-fee")).toHaveTextContent(
-      `${formatFiat(134, 2, languageTag)} CHF · ${formatInteger(1350n, languageTag)} sats`
+      `CHF ${formatFiat(134, 2, languageTag)} · ${formatInteger(1350n, languageTag)} sats`
     );
     // In its own section. A deferred sale names no account: it is wired later, to the account as
     // it is then.
@@ -605,7 +608,7 @@ describe("wallet screen", () => {
     // "Deferred", and what it means.
     expect(detail.getByTestId("activity-sale-transfer")).toHaveTextContent("Deferred");
     expect(detail.getByTestId("activity-sale-transfer-detail")).toHaveTextContent(
-      `In a grouped transfer with your other sales, from ${formatFiat(5_000, 2, languageTag)} CHF`
+      `In a grouped transfer with your other sales, from CHF ${formatFiat(5_000, 2, languageTag)}`
     );
     // "Sending fees" for what the wallet paid on top.
     expect(detail.getByText("Sending fees")).toBeTruthy();
@@ -2331,7 +2334,9 @@ describe("wallet screen", () => {
     expect(within(pending).getByText(chf(120, "+"))).toBeTruthy();
     expect(within(pending).getByText("not in balance yet")).toBeTruthy();
     expect(within(pending).getByText(CLOCK, { includeHiddenElements: true })).toBeTruthy();
-    expect(pending.props.accessibilityLabel).toBe(`at least ${chf(120, "+")} not in balance yet`);
+    expect(pending.props.accessibilityLabel).toBe(
+      `at least ${chf(120, "+").replace(" ", "\u00a0")} not in balance yet`
+    );
   });
 
   it("tells the price of a deposit's claim only once the first sync tried the claim again", async () => {
@@ -4299,7 +4304,7 @@ describe('"Send"', () => {
     await changeCurrency("EUR");
     expect(screen.getByLabelText("Amount").props.value).toBe("");
     await fireEvent.changeText(screen.getByLabelText("Amount"), "10");
-    await quoted(`Send ${formatFiat(1000, 2, getDeviceLocale().languageTag)} EUR`);
+    await quoted(`Send €${formatFiat(1000, 2, getDeviceLocale().languageTag)}`);
   });
 
   it("starts the amount again in sats when the rate goes: francs are never read as sats", async () => {

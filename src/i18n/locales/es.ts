@@ -2130,6 +2130,15 @@ const es: Translations = {
     satsLabel: "{{sats}} sats",
     rateLoading: "Cargando el precio del bitcoin…",
     rateUnavailable: "Precio del bitcoin no disponible. Comprueba tu conexión a internet.",
+    currency: {
+      title: "Moneda de la caja",
+      change: "Cambiar de moneda: {{currency}}",
+      reference: "Moneda de referencia",
+      recent: "Recientes",
+      others: "Otras monedas",
+      sats: "Sats",
+      btc: "Bitcoin"
+    },
     share: "Compartir la solicitud de pago",
     shareLink: {
       button: "Compartir",

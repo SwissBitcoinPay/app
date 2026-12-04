@@ -1,3 +1,4 @@
+import { withCurrency } from "@/lib/locale/currency";
 import { formatDate } from "@/lib/locale/date";
 import { formatPercent } from "@/lib/locale/format";
 import type { InvoiceLine } from "@/lib/invoice/amounts";
@@ -7,8 +8,9 @@ import { dateOf } from "./invoices";
 import { quantityText } from "./form";
 
 /*
- * How the invoices write their figures: amounts with the device's separators, the currency after
- * the total only ("319.51 CHF"), the VAT rate in percent ("2.6 %"), a line's quantity and price
+ * How the invoices write their figures: amounts with the device's separators, the currency with
+ * the total only (its symbol on screen, "CHF 319.51"; its code in the documents, "319.51 CHF"),
+ * the VAT rate in percent ("2.6 %"), a line's quantity and price
  * ("24 × 6.50"), dates of the device's locale. Display only: amounts stay integers
  * (src/lib/invoice/amounts.ts).
  */
@@ -18,8 +20,20 @@ export function money(minor: number, digits: number, languageTag: string): strin
   return formatFiat(minor, digits, languageTag);
 }
 
-/** "319.51 CHF": the currency after the amount. */
+/** "€319.51", "319,51 €": the amount with its currency's symbol, as the device writes it. */
 export function moneyWithCurrency(
+  minor: number,
+  currency: { code: string; digits: number },
+  languageTag: string
+): string {
+  return withCurrency(formatFiat(minor, currency.digits, languageTag), currency.code, languageTag);
+}
+
+/**
+ * "319.51 CHF": the currency's code after the amount, for what leaves the device (the invoice's
+ * document, its e-mail): read anywhere, whatever the reader's locale.
+ */
+export function moneyWithCode(
   minor: number,
   currency: { code: string; digits: number },
   languageTag: string

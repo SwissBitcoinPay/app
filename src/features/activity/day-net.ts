@@ -1,5 +1,6 @@
 import type { AmountUnit } from "@/features/settings/amount-unit-format";
 import { formatSignedFiat, type Sign } from "@/features/wallet/model";
+import { withCurrency } from "@/lib/locale/currency";
 import { formatInteger } from "@/lib/locale/format";
 import { rescaleMinor } from "@/lib/terminal/amount";
 
@@ -57,7 +58,8 @@ function signOf(amount: bigint): Sign {
 export function dayNetText(net: DayNet, languageTag: string): string {
   if (net.unit === "fiat") {
     const abs = net.minor < 0n ? -net.minor : net.minor;
-    return `${formatSignedFiat(abs, net.digits, languageTag, signOf(net.minor))} ${net.currency}`;
+    const figure = formatSignedFiat(abs, net.digits, languageTag, "");
+    return withCurrency(figure, net.currency, languageTag, signOf(net.minor));
   }
   const abs = net.sats < 0n ? -net.sats : net.sats;
   return `${signOf(net.sats)}${formatInteger(abs, languageTag)} sats`;

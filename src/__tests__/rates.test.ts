@@ -15,6 +15,7 @@ import {
   bridgePeriodAt,
   HOUR_SECONDS,
   POINT_DELAY_SECONDS,
+  SATS_PER_BTC_PRICE,
   fetchHourPoint,
   fetchHourPoints,
   hourOf,
@@ -460,6 +461,62 @@ describe("bridged currencies", () => {
     await expect(
       fetchHourPoints("RSD", H - HOUR_SECONDS, H, H + 400, { fetchImpl })
     ).rejects.toThrow("429");
+  });
+});
+
+describe("the price of 1 BTC in sats (a sale typed in sats or BTC)", () => {
+  it("is 100 000 000 at every hour up to now, asked of nobody", async () => {
+    const fetchImpl = coingecko({ points: {} });
+    expect(SATS_PER_BTC_PRICE).toBe(100_000_000);
+    await expect(fetchHourPoint("SAT", H, H + 1, { fetchImpl })).resolves.toBe(100_000_000);
+    // A year back, past CoinGecko's history: the same.
+    await expect(
+      fetchHourPoint("SAT", H - 365 * 24 * HOUR_SECONDS, H, { fetchImpl })
+    ).resolves.toBe(100_000_000);
+    // Never for an hour to come, nor for a time that is not on an hour.
+    await expect(fetchHourPoint("SAT", H + HOUR_SECONDS, H, { fetchImpl })).resolves.toBeNull();
+    await expect(fetchHourPoint("SAT", H + 1, H + 2, { fetchImpl })).rejects.toThrow(/Not an hour/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("is 100 000 000 for every hour of a span up to now, asked of nobody", async () => {
+    const fetchImpl = coingecko({ points: {} });
+    const points = await fetchHourPoints(
+      "SAT",
+      H - 3 * HOUR_SECONDS,
+      H + 2 * HOUR_SECONDS,
+      H + 400,
+      {
+        fetchImpl
+      }
+    );
+    expect([...points]).toEqual([
+      [H - 3 * HOUR_SECONDS, 100_000_000],
+      [H - 2 * HOUR_SECONDS, 100_000_000],
+      [H - HOUR_SECONDS, 100_000_000],
+      [H, 100_000_000]
+    ]);
+    await expect(fetchHourPoints("SAT", H, H + 1, H + 2, { fetchImpl })).rejects.toThrow(
+      /Not hours/
+    );
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("prices an amount in sats as itself, exactly: never converted", () => {
+    for (const sats of [1, 999, 46_918, 100_000_000, 999_999_999]) {
+      expect(fiatToSats(sats, 0, SATS_PER_BTC_PRICE)).toBe(BigInt(sats));
+    }
+  });
+
+  it("is the rate of the present, without CoinGecko", async () => {
+    const fetchImpl = coingecko({ points: {} });
+    await expect(fetchRate("SAT", { fetchImpl, now: () => H + 1234 })).resolves.toEqual({
+      hour: H,
+      currency: "SAT",
+      source: "coingecko",
+      rate: 100_000_000
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });
 

@@ -80,7 +80,7 @@ describe("the design system's letter-spacing", () => {
       await fireEvent(node, "layout", layout(textOf(node) === "." ? 15 : 40));
     }
     await fireEvent(screen.getByText("CHF"), "layout", layout(50));
-    await fireEvent(screen.getByLabelText("24.50 CHF"), "layout", layout(346));
+    await fireEvent(screen.getByLabelText("CHF 24.50"), "layout", layout(346));
 
     const figures = hostTexts().filter((node) => ["2", "4", ".", "5", "0"].includes(textOf(node)));
     expect(figures.length).toBeGreaterThan(5);

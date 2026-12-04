@@ -42,7 +42,6 @@ export function paymentLinkPayload(
   offer: Pick<PaymentOffer, "address" | "endsAt">,
   sale: Sale,
   profile: PointOfSaleProfile,
-  digits: number,
   business: BusinessRegistry,
   /** Who took the sale (takerTag): the page's declarations carry it. */
   taker: string | null = null,
@@ -53,7 +52,8 @@ export function paymentLinkPayload(
     version: PAYMENT_LINK_VERSION,
     businessName: profile.businessName,
     lightningAddress: profile.lightningAddress,
-    fiat: { minor: sale.minor, digits, currency: profile.currency },
+    // In the sale's own currency (another than the reference one, or SATS_CURRENCY in sats).
+    fiat: { minor: sale.minor, digits: sale.digits, currency: sale.currency },
     note: sale.note.trim(),
     onchainAddress: offer.address,
     endsAt: offer.endsAt,
@@ -133,7 +133,6 @@ export function usePaymentLink({
   offer,
   sale,
   profile,
-  digits,
   business,
   taker = null,
   payerNode = null,
@@ -144,7 +143,6 @@ export function usePaymentLink({
   offer: PaymentOffer | null;
   sale: Sale;
   profile: PointOfSaleProfile;
-  digits: number;
   /** The business's registry on this device: no payment link without it. */
   business: BusinessRegistry | null;
   /** Who took the sale (takerTag of the sale's registry): the link carries it to its page. */
@@ -248,7 +246,7 @@ export function usePaymentLink({
     const feedback = (next: PaymentLinkFeedback | null) => show(sale, next);
     let entry = current.current;
     if (entry?.sale !== sale) {
-      const payload = paymentLinkPayload(offer, sale, profile, digits, business, taker, payerNode);
+      const payload = paymentLinkPayload(offer, sale, profile, business, taker, payerNode);
       try {
         // The payer's page would refuse it (a business name too long…): never shared.
         if (!parsePaymentLinkPayload(payload, invoiceNetwork())) throw new Error("Invalid payload");

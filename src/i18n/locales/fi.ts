@@ -2098,6 +2098,15 @@ const fi: Translations = {
     satsLabel: "{{sats}} satsia",
     rateLoading: "Ladataan bitcoinin hintaa…",
     rateUnavailable: "Bitcoinin hinta ei ole saatavilla. Tarkista internetyhteys.",
+    currency: {
+      title: "Kassan valuutta",
+      change: "Vaihda valuutta: {{currency}}",
+      reference: "Viitevaluutta",
+      recent: "Viimeksi valitut",
+      others: "Muut valuutat",
+      sats: "Satsit",
+      btc: "Bitcoin"
+    },
     share: "Jaa maksupyyntö",
     shareLink: {
       button: "Jaa",

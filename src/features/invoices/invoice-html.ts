@@ -10,7 +10,7 @@ import { palette } from "@/theme";
 
 import { businessAddressLines, businessNumbers, type BusinessDetails } from "./business-details";
 import { quantityText } from "./form";
-import { dueDateLabel, money, moneyWithCurrency, vatLabel } from "./format";
+import { dueDateLabel, money, moneyWithCode, vatLabel } from "./format";
 import type { PageMargins } from "./pdf-page";
 
 /*
@@ -264,7 +264,7 @@ ${lines}
 <div class="sum"><table class="totals"><tbody>
   <tr><td>${text(t("invoices.lines.net"))}</td><td class="num">${text(money(totals.netMinor, digits, languageTag))}</td></tr>
 ${vatRows}
-  <tr class="total"><td>${text(t("invoices.lines.total"))}</td><td class="num">${text(moneyWithCurrency(totals.totalMinor, currency, languageTag))}</td></tr>
+  <tr class="total"><td>${text(t("invoices.lines.total"))}</td><td class="num">${text(moneyWithCode(totals.totalMinor, currency, languageTag))}</td></tr>
 </tbody></table></div>
 ${notices.length > 0 ? `<section class="notices">${notices.join("")}</section>` : ""}
 ${pay}

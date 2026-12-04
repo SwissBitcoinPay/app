@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { settingsHaveMainWallet } from "@/features/account/main-wallet";
 import { useCanScanBarcodes } from "@/features/catalog/camera-available";
@@ -15,8 +15,11 @@ import {
   type OwnerTerminalProfile,
   type TerminalProfile
 } from "@/lib/terminal/model";
+import { posUnitOf, type PosUnit } from "@/lib/terminal/pos-unit";
 
 import { usePosCatalog, type PosCatalog } from "./pos-catalog";
+import { choosePosUnit, NO_POS_CURRENCY, type PosCurrencyChoice } from "./pos-currency-format";
+import { loadPosCurrency, savePosCurrency } from "./pos-currency-store";
 import type { PosMode } from "./pos-mode-format";
 import { loadPosMode, savePosMode } from "./pos-mode-store";
 import { useRate, type RateState } from "./useRate";
@@ -30,8 +33,17 @@ export type InvoiceWait = "open" | "unconfirmed" | null;
 
 /** The sale being charged: fixed when "Charge" is tapped. */
 export type Sale = {
-  /** Fiat amount, in minor units of the profile's currency. */
+  /** The amount, in minor units of `currency` (sats for a sale typed in sats or BTC). */
   minor: number;
+  /**
+   * The currency the sale is recorded in: the point of sale's unit's (PosUnit.currency), the
+   * reference currency's or another one chosen on the device, SATS_CURRENCY for sats and BTC.
+   */
+  currency: string;
+  /** Decimal digits of `minor`: the currency's, 0 for sats and BTC. */
+  digits: number;
+  /** The keypad's unit it was typed in (PosUnit.code): its screens show its amount in it. */
+  unit: string;
   /**
    * The amount at the point of the hour it was charged in (fiatToSats): shown until the screen
    * knows the amount due now, which follows the hour (useSale.ts).
@@ -63,12 +75,30 @@ export type Sale = {
 
 type PosState = {
   profile: TerminalProfile;
-  /** Decimal digits of the currency's minor unit. */
+  /** Decimal digits of the reference currency's minor unit (the profile's). */
   digits: number;
   /** BCP 47 tag of the device, for numbers. */
   languageTag: string;
+  /** The rate of the reference currency (the profile's): the wallet's, the cards', the activity's. */
   rate: RateState;
-  /** The keypad's value, in minor units: kept while an invoice is shown, to create it again. */
+  /**
+   * What the keypad, the articles, the scan and the basket count in (pos-unit.ts): the reference
+   * currency unless another unit was chosen on this device ("Currency of the till").
+   */
+  unit: PosUnit;
+  /** The rate of `unit.currency`: `rate` itself in the reference currency. */
+  unitRate: RateState;
+  /**
+   * Counts in `code` (a reference currency, SATS_UNIT or BTC_UNIT), remembered on this device
+   * (pos-currency-format.ts): the reference currency's code follows it again.
+   */
+  setUnit: (code: string) => void;
+  /** The fiat currencies chosen last on this device, the newest first. */
+  recentUnits: readonly string[];
+  /**
+   * The keypad's value, in minor units of `unit` (sats for sats and BTC): kept while an invoice is
+   * shown, to create it again.
+   */
   minor: number;
   setMinor: (minor: number) => void;
   note: string;
@@ -107,8 +137,8 @@ type PosState = {
   setBasket: (basket: Basket) => void;
   clearBasket: () => void;
   /**
-   * The rate shown of a currency, the profile's or an article's (src/lib/terminal/basket.ts): the
-   * point of the last render. What an amount is fixed with is `currentRateOf`.
+   * The rate shown of a currency, the unit's or an article's (src/lib/terminal/basket.ts): the
+   * point of the last render, of the unit's hour. What an amount is fixed with is `currentRateOf`.
    */
   rateOf: RateOf;
   /** The rate of a currency at this instant (RateState.current): undefined when none is known. */
@@ -140,6 +170,8 @@ const InvoiceWaitContext = createContext<InvoiceWait>(null);
 /**
  * State shared by the point of sale's screens (keypad, invoice). Held around the navigation: another
  * account mounts it again (its key), another currency does not, the side bar and the screens stay.
+ * The unit chosen on the device is read once mounted: after a "Log out", which forgets it
+ * (device-wipe.ts), the next account mounts it again and reads none.
  */
 export function PosProvider({
   profile,
@@ -172,6 +204,31 @@ export function PosProvider({
       logFailure("Saving the point of sale's mode failed", error);
     });
   };
+  // The till's unit: the stored choice once read, unless one was made meanwhile.
+  const [choice, setChoice] = useState<PosCurrencyChoice>(NO_POS_CURRENCY);
+  const chose = useRef(false);
+  useEffect(() => {
+    let alive = true;
+    void loadPosCurrency().then((stored) => {
+      if (alive && stored && !chose.current) setChoice(stored);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const setUnit = (code: string) => {
+    chose.current = true;
+    const next = choosePosUnit(choice, code, profile.currency);
+    setChoice(next);
+    savePosCurrency(next).catch((error: unknown) => {
+      logFailure("Saving the point of sale's currency failed", error);
+    });
+  };
+  const unit = posUnitOf(choice.currency ?? profile.currency);
+  // Another currency's rate only while the till counts in it: the reference currency's is `rate`.
+  const ownRate = unit.currency === profile.currency;
+  const chosenRate = useRate(ownRate ? null : unit.currency);
+  const unitRate = ownRate ? rate : chosenRate;
   const canScan = useCanScanBarcodes();
   const views = posViewsOf(profile, catalog.articles.length, canScan);
   const [lines, setLines] = useState<Basket>([]);
@@ -186,11 +243,15 @@ export function PosProvider({
     ...new Set(
       catalog.articles
         .map(({ price }) => price.currency)
-        .filter((currency) => currency !== profile.currency)
+        .filter((currency) => currency !== unit.currency && currency !== profile.currency)
     )
   ].sort();
   const rateStateOf = (currency: string): RateState | undefined =>
-    currency === profile.currency ? rate : foreign[currency];
+    currency === unit.currency
+      ? unitRate
+      : currency === profile.currency
+        ? rate
+        : foreign[currency];
   /** A fresh keypad, without a sale: after a payment, or in another currency. */
   const reset = () => {
     setMinor(0);
@@ -198,14 +259,22 @@ export function PosProvider({
     setSale(null);
     setLines([]);
   };
-  // The keypad's amount and the sale are in minor units of the profile's currency, which the sale
-  // is charged in (its invoice screen reads the profile's): another one ("Settings", an employee's
-  // channel) starts a fresh keypad and ends the sale, whose screen gives way. Adjusted while
-  // rendering: no screen ever renders the new currency with the old amount.
+  // The keypad's amount is in minor units of the till's unit, which the sale is charged in:
+  // another reference currency ("Settings", an employee's channel) starts a fresh keypad and ends
+  // the sale, whose screen gives way. Another unit chosen keeps the amount typed when it has as
+  // many decimals and is within its maximum, else starts it at 0 (never cut down to another
+  // amount), and ends the sale; the note and the basket stay. Adjusted while rendering: no screen
+  // ever renders a unit with another's amount.
   const [currency, setCurrency] = useState(profile.currency);
+  const [counted, setCounted] = useState(unit.code);
   if (currency !== profile.currency) {
     setCurrency(profile.currency);
+    setCounted(unit.code);
     reset();
+  } else if (counted !== unit.code) {
+    setCounted(unit.code);
+    setMinor(posUnitOf(counted).digits === unit.digits && minor <= unit.max ? minor : 0);
+    setSale(null);
   }
 
   const value: PosState = {
@@ -213,6 +282,10 @@ export function PosProvider({
     digits,
     languageTag,
     rate,
+    unit,
+    unitRate,
+    setUnit,
+    recentUnits: choice.recent,
     minor,
     setMinor,
     note,
@@ -230,10 +303,12 @@ export function PosProvider({
     changeBasket,
     setBasket: setLines,
     clearBasket,
-    // Another currency's point only with the profile's of the same hour: never a price of two hours.
+    // Another currency's point only with the unit's of the same hour: never a price of two hours.
     rateOf: (currency) => {
       const state = rateStateOf(currency);
-      return state && state.hour !== undefined && state.hour === rate.hour ? state.rate : undefined;
+      return state && state.hour !== undefined && state.hour === unitRate.hour
+        ? state.rate
+        : undefined;
     },
     currentRateOf: (currency) => rateStateOf(currency)?.current()
   };
@@ -259,8 +334,8 @@ export function PosProvider({
 }
 
 /**
- * The rate of an article's currency other than the profile's (useRate), handed to the provider
- * whenever it changes, and taken back once no article needs it.
+ * The rate of an article's currency other than the unit's and the profile's (useRate), handed to
+ * the provider whenever it changes, and taken back once no article needs it.
  */
 function RateFeed({
   currency,

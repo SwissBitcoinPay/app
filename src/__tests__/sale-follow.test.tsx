@@ -1,3 +1,7 @@
+import {
+  POS_CURRENCY_STORE_KEY,
+  serializePosCurrency
+} from "@/features/terminal/pos-currency-format";
 import "@/i18n";
 
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
@@ -52,6 +56,7 @@ import { saveOwnerDeviceRecord } from "@/lib/team/owner-device-store";
 
 import { taprootAddress } from "../../jest/bitcoin";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
+import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as MempoolFake from "../../jest/mempool";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
@@ -62,9 +67,20 @@ import type * as RelaysFake from "../../jest/nostr-relays";
  * screen left with "Back to the Point of Sale", is in pos-flow.test.tsx.
  */
 
-// 69 400 CHF per bitcoin at every hour: 2.00 CHF is 2 882 sats.
+// 69 400 CHF per bitcoin at every hour: 2.00 CHF is 2 882 sats. In sats (a sale typed in sats or
+// BTC), the constant price of src/lib/rates/sources.ts.
+const mockPriceIn = (currency: string | null) =>
+  currency === "SAT"
+    ? jest.requireActual<typeof import("../lib/rates/sources")>("../lib/rates/sources")
+        .SATS_PER_BTC_PRICE
+    : 69_400;
 jest.mock("../features/terminal/useRate", () => ({
-  useRate: () => ({ rate: 69_400, hour: mockHour(), loading: false, current: () => 69_400 })
+  useRate: (currency: string | null) => ({
+    rate: mockPriceIn(currency),
+    hour: mockHour(),
+    loading: false,
+    current: () => mockPriceIn(currency)
+  })
 }));
 const mockHour = () =>
   jest
@@ -72,10 +88,10 @@ const mockHour = () =>
     .pointHourOf(Math.floor(Date.now() / 1000));
 jest.mock("../lib/rates/sources", () => ({
   ...jest.requireActual("../lib/rates/sources"),
-  fetchHourPoint: async () => 69_400,
-  fetchHourPoints: async (_currency: string, from: number, to: number) => {
+  fetchHourPoint: async (currency: string) => mockPriceIn(currency),
+  fetchHourPoints: async (currency: string, from: number, to: number) => {
     const points = new Map<number, number>();
-    for (let hour = from; hour <= to; hour += 3600) points.set(hour, 69_400);
+    for (let hour = from; hour <= to; hour += 3600) points.set(hour, mockPriceIn(currency));
     return points;
   }
 }));
@@ -95,6 +111,7 @@ jest.mock("../lib/nfc/boltcard", () => ({
 
 const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const mempool = jest.requireMock<typeof MempoolFake>("../lib/onchain/esplora");
+const secureStore = jest.requireMock<typeof SecureStoreFake>("expo-secure-store");
 
 const WALLET = "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5";
 const ADDRESS = "sattleme02c6047f94@breez.tips";
@@ -587,6 +604,46 @@ describe("a sale followed once its screen is gone", () => {
         fiat: { minor: 200, digits: 2, currency: "CHF" },
         taker: expect.stringMatching(/^[0-9a-f]{32}$/)
       })
+    ]);
+  });
+
+  it("follows a sale typed in sats at the price of 1 BTC in sats, its due its sats, and records it in sats", async () => {
+    // The till counts in sats on this device (pos-currency-format.ts).
+    secureStore.items.set(
+      POS_CURRENCY_STORE_KEY,
+      serializePosCurrency({ currency: "SAT", recent: [] })
+    );
+    lnurlService();
+    const router = await renderRouter(routes, { initialUrl: "/" });
+    await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+    await waitFor(() => expect(screen.getByLabelText("0 sats")).toBeTruthy());
+    for (const key of ["2", "8", "8", "2"]) {
+      await fireEvent.press(screen.getByTestId(`key-${key}`));
+    }
+    await fireEvent.press(screen.getByTestId("charge"));
+    expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("charge-back"));
+    await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+    // Kept in sats alone: its invoice of exactly the sats typed.
+    expect(await loadFollowedSales()).toEqual([
+      expect.objectContaining({
+        fiat: { minor: 2882, digits: 0, currency: "SAT" },
+        invoice: expect.objectContaining({ sats: "2882" })
+      })
+    ]);
+
+    await act(async () => {
+      mempool.pay(taprootAddress(1), 2_882n);
+    });
+    await act(async () => mempool.mine(3));
+    await act(async () => jest.advanceTimersByTimeAsync(SALES_FOLLOW_INTERVAL_MS));
+    for (let second = 0; (await loadFollowedSales()).length > 0 && second < 60; second += 1) {
+      await act(async () => jest.advanceTimersByTimeAsync(1000));
+    }
+    expect(await loadFollowedSales()).toEqual([]);
+    const sales = (await fetchSales(DEVICE_KEYS, 0, DEFAULT_RELAYS)) ?? [];
+    expect(sales.filter((sale) => sale.paidAt !== null)).toEqual([
+      expect.objectContaining({ fiat: { minor: 2882, digits: 0, currency: "SAT" } })
     ]);
   });
 

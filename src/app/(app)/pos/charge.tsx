@@ -67,8 +67,10 @@ import { payerNodeOf, type BitcoinNode } from "@/lib/onchain/node";
 import { saleRegistry, takerTag } from "@/lib/registry/registry";
 import { secureRandomBytes } from "@/lib/random";
 import { currentRelays } from "@/lib/relays/current";
+import { SATS_CURRENCY } from "@/lib/sats";
 import { fiatToSats, formatFiat, formatSatsGrouped, splitFiat } from "@/lib/terminal/amount";
 import { isMemberProfile } from "@/lib/terminal/model";
+import { posUnitOf, SATS_UNIT } from "@/lib/terminal/pos-unit";
 import {
   makeStyles,
   palette,
@@ -214,9 +216,8 @@ function Charge({ sale }: { sale: Sale }) {
   const desktop = useIsDesktop();
   const {
     profile,
-    digits,
     languageTag,
-    rate,
+    unitRate,
     setSale,
     setMinor,
     setBasket,
@@ -224,6 +225,19 @@ function Charge({ sale }: { sale: Sale }) {
     setInvoiceWait,
     reset
   } = usePointOfSale();
+  // The sale's own currency and digits (Sale): the till's unit when it was charged, whose rate is
+  // `unitRate` (another unit or reference currency since ends the sale: pos.tsx). A sale typed in
+  // sats or BTC is recorded in sats, at the constant price of 1 BTC in sats (src/lib/rates/): its
+  // amount due is the sats typed, at every hour.
+  const { digits } = sale;
+  const saleFiat = { minor: sale.minor, digits, currency: sale.currency };
+  const rate = unitRate;
+  // Shown in the unit it was typed in: "1 000 sats", "0.00001 BTC", "24.50 CHF".
+  const currency = sale.unit;
+  const bitcoin = sale.currency === SATS_CURRENCY;
+  const shownDigits = bitcoin ? posUnitOf(sale.unit).digits : digits;
+  // Its sats under the amount, but for an amount already in sats.
+  const satsShown = sale.unit !== SATS_UNIT;
   const [attempt, setAttempt] = useState(0);
   const [rateMissing, setRateMissing] = useState(false);
   const business = useBusinessRegistry(profile);
@@ -272,7 +286,7 @@ function Charge({ sale }: { sale: Sale }) {
   const { state, reached, now, dueNow, settlement, lightningProofs } = useCharge({
     pool,
     lightningAddress: profile.lightningAddress,
-    fiat: { minor: sale.minor, digits, currency: profile.currency },
+    fiat: saleFiat,
     note: sale.note,
     attempt,
     tappedAt: sale.tappedAt,
@@ -363,9 +377,11 @@ function Charge({ sale }: { sale: Sale }) {
   }, [wait, setInvoiceWait]);
   useEffect(() => () => setInvoiceWait(null), [setInvoiceWait]);
 
-  const amount = formatFiat(sale.minor, digits, languageTag);
-  const satsLine = formatSatsGrouped(sats);
-  const satsLabel = t("pos.satsLabel", { sats: formatInteger(sats, languageTag) });
+  const amount = formatFiat(sale.minor, shownDigits, languageTag);
+  const satsLine = satsShown ? formatSatsGrouped(sats) : undefined;
+  const satsLabel = satsShown
+    ? t("pos.satsLabel", { sats: formatInteger(sats, languageTag) })
+    : undefined;
   // To the keypad, past the scan and the basket the sale may have been charged from.
   const backToKeypad = () =>
     router.canGoBack() ? router.dismissTo("/pos") : router.replace("/pos");
@@ -405,7 +421,6 @@ function Charge({ sale }: { sale: Sale }) {
     offer,
     sale,
     profile,
-    digits,
     business: business ?? null,
     taker: registry?.taker ?? null,
     // The merchant's node, when the owner passes it on to the payers' pages.
@@ -418,7 +433,6 @@ function Charge({ sale }: { sale: Sale }) {
     state: reached,
     sale,
     profile,
-    digits,
     startsAt: startedAt,
     endsAt: startedAt + INVOICE_EXPIRY_SECONDS,
     tolerance,
@@ -450,9 +464,13 @@ function Charge({ sale }: { sale: Sale }) {
       kept={keptCode}
       desktop={desktop}
       amount={amount}
-      currency={profile.currency}
-      satsLine={formatSatsGrouped(waitingSats)}
-      satsLabel={t("pos.satsLabel", { sats: formatInteger(waitingSats, languageTag) })}
+      currency={currency}
+      satsLine={satsShown ? formatSatsGrouped(waitingSats) : undefined}
+      satsLabel={
+        satsShown
+          ? t("pos.satsLabel", { sats: formatInteger(waitingSats, languageTag) })
+          : undefined
+      }
       note={sale.note}
       member={isMemberProfile(profile)}
       explorer={explorerName(chainNode)}
@@ -464,7 +482,10 @@ function Charge({ sale }: { sale: Sale }) {
   // Paid short, and the owner accepted what it received: paid, at
   // that, while it still reaches what the sale had received when accepted.
   if (accepted && (state.phase === "underpaid" || state.phase === "underpaidEnded")) {
-    const receivedMinor = splitFiat(sale.minor, acceptance.due, state.received).receivedMinor;
+    // In sats, what was received itself; in fiat, its share of the amount (splitFiat).
+    const receivedMinor = bitcoin
+      ? Number(state.received)
+      : splitFiat(sale.minor, acceptance.due, state.received).receivedMinor;
     return (
       <ChargeFrame
         subtitle={subtitle}
@@ -476,11 +497,15 @@ function Charge({ sale }: { sale: Sale }) {
           icon="check"
           pill={t("pos.paid.pill")}
           pillOnDesktop
-          amount={formatFiat(receivedMinor, digits, languageTag)}
-          currency={profile.currency}
+          amount={formatFiat(receivedMinor, shownDigits, languageTag)}
+          currency={currency}
           note={sale.note}
-          satsLine={formatSatsGrouped(state.received)}
-          satsLabel={t("pos.satsLabel", { sats: formatInteger(state.received, languageTag) })}
+          satsLine={satsShown ? formatSatsGrouped(state.received) : undefined}
+          satsLabel={
+            satsShown
+              ? t("pos.satsLabel", { sats: formatInteger(state.received, languageTag) })
+              : undefined
+          }
           notice={t("pos.accepted.notice")}
           // Paid: the sale ends, as after a payment (its basket emptied).
           actions={[{ label: t("pos.backToPos"), onPress: afterPayment, primary: true }]}
@@ -533,7 +558,7 @@ function Charge({ sale }: { sale: Sale }) {
           icon="check"
           pill={t("pos.paid.pill")}
           amount={amount}
-          currency={profile.currency}
+          currency={currency}
           note={sale.note}
           satsLine={satsLine}
           satsLabel={satsLabel}
@@ -578,7 +603,7 @@ function Charge({ sale }: { sale: Sale }) {
             // Desktop too: its mined chain shows the wait.
             pillOnDesktop
             amount={amount}
-            currency={profile.currency}
+            currency={currency}
             note={sale.note}
             satsLine={satsLine}
             satsLabel={satsLabel}
@@ -619,12 +644,11 @@ function Charge({ sale }: { sale: Sale }) {
             now={now}
             endsAt={startedAt + INVOICE_EXPIRY_SECONDS}
             desktop={desktop}
-            minor={sale.minor}
+            fiat={bitcoin ? null : saleFiat}
             sats={dueNow}
-            digits={digits}
             languageTag={languageTag}
             amount={amount}
-            currency={profile.currency}
+            currency={currency}
             note={sale.note}
             chainNode={chainNode}
           />
@@ -642,7 +666,7 @@ function Charge({ sale }: { sale: Sale }) {
             icon="hourglass-end"
             pill={t("pos.expired.pill")}
             amount={amount}
-            currency={profile.currency}
+            currency={currency}
             note={sale.note}
             notice={t("pos.expired.notice")}
             error={rateMissing ? t("pos.rateUnavailable") : null}
@@ -666,7 +690,7 @@ function Charge({ sale }: { sale: Sale }) {
             pill={t("pos.underpaidEnded.pill")}
             pillOnDesktop
             amount={amount}
-            currency={profile.currency}
+            currency={currency}
             note={sale.note}
             satsLine={satsLine}
             satsLabel={satsLabel}
@@ -676,7 +700,7 @@ function Charge({ sale }: { sale: Sale }) {
                   received={state.received}
                   rest={state.due - state.received}
                   sats={state.due}
-                  fiat={{ minor: sale.minor, digits, currency: profile.currency }}
+                  fiat={bitcoin ? null : saleFiat}
                   languageTag={languageTag}
                   ended
                   node={chainNode}
@@ -712,7 +736,7 @@ function Charge({ sale }: { sale: Sale }) {
             pill={t("pos.disputed.pill")}
             pillOnDesktop
             amount={amount}
-            currency={profile.currency}
+            currency={currency}
             note={sale.note}
             notice={t(
               isMemberProfile(profile) ? "pos.disputed.noticeMember" : "pos.disputed.notice"
@@ -732,7 +756,7 @@ function Charge({ sale }: { sale: Sale }) {
             state="canceled"
             icon="circle-exclamation"
             amount={amount}
-            currency={profile.currency}
+            currency={currency}
             note={sale.note}
             notice={failureNotice(
               state,
@@ -877,8 +901,9 @@ function Waiting({
   desktop: boolean;
   amount: string;
   currency: string;
-  satsLine: string;
-  satsLabel: string;
+  /** The sats under the amount; none for an amount in sats. */
+  satsLine?: string;
+  satsLabel?: string;
   /** The sale's note, under its amount (SaleNote); "" without one. */
   note: string;
   /** An employee's device: its addresses come from the lot the owner gives it. */
@@ -1351,9 +1376,8 @@ function Underpaid({
   now,
   endsAt,
   desktop,
-  minor,
+  fiat,
   sats,
-  digits,
   languageTag,
   amount,
   currency,
@@ -1365,10 +1389,10 @@ function Underpaid({
   /** Unix seconds: the end of the sale, which ends its rest too. */
   endsAt: number;
   desktop: boolean;
-  minor: number;
+  /** The sale's fiat amount, whose shares its received steps show; null for a sale in sats. */
+  fiat: { minor: number; digits: number; currency: string } | null;
   /** The amount due at the point of the hour, null until it is known. */
   sats: bigint | null;
-  digits: number;
   languageTag: string;
   amount: string;
   currency: string;
@@ -1425,7 +1449,7 @@ function Underpaid({
         received={state.received}
         rest={rest}
         sats={sats}
-        fiat={{ minor, digits, currency }}
+        fiat={fiat}
         languageTag={languageTag}
         receipts={state.receipts}
         now={now}

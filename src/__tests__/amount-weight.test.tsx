@@ -44,7 +44,7 @@ describe("weight of the point of sale's figures", () => {
       await fireEvent(node, "layout", layout(textOf(node) === "," ? 15 : 40));
     }
     await fireEvent(screen.getByText("CHF"), "layout", layout(50));
-    await fireEvent(screen.getByLabelText("24,50 CHF"), "layout", layout(346));
+    await fireEvent(screen.getByLabelText("CHF 24,50"), "layout", layout(346));
 
     // The measuring texts, the strut, each glyph drawn and the spoken figure: all of them, else
     // the glyphs' places would be measured in another weight than the one drawn.

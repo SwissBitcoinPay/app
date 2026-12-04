@@ -35,6 +35,7 @@ import { fiatPlaceholder, parseFiatMinor } from "@/features/wallet/send/amount";
 import { getAppInfo } from "@/lib/app-info";
 import { isRemoval, type Article } from "@/lib/catalog/article";
 import { lookUpProduct, openFoodFactsUserAgent } from "@/lib/catalog/open-food-facts";
+import { currencySymbol } from "@/lib/locale/currency";
 import { logFailure } from "@/lib/log/log";
 import {
   control as controlSize,
@@ -529,7 +530,7 @@ export function ArticleSheet({
       keyboardType="decimal-pad"
       inputMode="decimal"
       autoFocus={draft.focus === "price"}
-      trailing={<Text style={styles.unit}>{currency}</Text>}
+      trailing={<Text style={styles.unit}>{currencySymbol(currency, languageTag)}</Text>}
       error={priceInvalid ? t("articles.form.priceInvalid") : null}
       disabled={busy}
       style={desktop ? styles.desktopPrice : undefined}

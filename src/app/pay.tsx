@@ -40,6 +40,7 @@ import { INVOICE_EXPIRY_SECONDS } from "@/features/terminal/invoice";
 import type { PaymentMethod } from "@/features/terminal/useSale";
 import { EndedRequest, LateCountdown } from "@/features/terminal/LateCheck";
 import { SaleNote } from "@/features/terminal/SaleNote";
+import { currencySymbol } from "@/lib/locale/currency";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatDate } from "@/lib/locale/date";
 import { formatInteger } from "@/lib/locale/format";
@@ -993,8 +994,11 @@ function Underpaid({
   const size = desktop ? QR_DESKTOP : QR_MOBILE;
   const { fiat } = state.view;
   const sats = state.due;
-  // The rest's share of the fiat amount, as the point of sale shows it (rounded up).
-  const { restMinor } = splitFiat(fiat.minor, sats, sats - state.rest);
+  // The rest's share of the fiat amount, as the point of sale shows it (rounded up); none for a
+  // sale in sats alone, whose rest is its sats.
+  const restFiat = fiat
+    ? { ...fiat, minor: splitFiat(fiat.minor, sats, sats - state.rest).restMinor }
+    : null;
   const secondsLeft = Math.max(0, Math.min(INVOICE_EXPIRY_SECONDS, state.view.endsAt - now));
 
   return (
@@ -1028,7 +1032,7 @@ function Underpaid({
             invoice={state.restInvoice?.pr ?? null}
             address={address}
             sats={state.rest}
-            fiat={{ ...fiat, minor: restMinor }}
+            fiat={restFiat}
             amountLabel={t("pos.underpaid.restToPay")}
             withheld={state.checking !== undefined}
           />
@@ -1371,7 +1375,10 @@ function CopyButton({
   );
 }
 
-/** The amount's unit, in umber: a tap goes to the next one. */
+/**
+ * The amount's unit, in umber: a tap goes to the next one. A currency shows as its symbol in the
+ * device locale ("€", "CHF": currencySymbol); "BTC" and "sats" as they are.
+ */
 function UnitButton({
   unit,
   label,
@@ -1383,6 +1390,7 @@ function UnitButton({
 }) {
   const { colors } = useTheme();
   const styles = useStyles();
+  const [languageTag] = useState(() => getDeviceLocale().languageTag);
   return (
     <Pressable
       accessibilityRole="button"
@@ -1391,7 +1399,7 @@ function UnitButton({
       style={({ pressed }) => [styles.unit, pressed && styles.unitPressed]}
       testID="amount-unit"
     >
-      <Text style={styles.unitLabel}>{unit}</Text>
+      <Text style={styles.unitLabel}>{currencySymbol(unit, languageTag)}</Text>
       {/* Two opposite arrows, upright: a swap mark. */}
       <Icon
         name="arrow-right-arrow-left"

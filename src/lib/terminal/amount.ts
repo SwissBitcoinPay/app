@@ -83,12 +83,18 @@ export type KeypadKey = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9
 
 /**
  * The keypad's next value, in minor units. Digits shift in from the right ("cash register" entry,
- * as in the design: 2, 4, 5, 0 → 24,50). A key that would pass the maximum is ignored.
+ * as in the design: 2, 4, 5, 0 → 24,50). A key that would pass the maximum (`max`, minor units:
+ * maxMinorUnits of the digits by default) is ignored.
  */
-export function pressKey(minor: number, key: KeypadKey, digits: number): number {
+export function pressKey(
+  minor: number,
+  key: KeypadKey,
+  digits: number,
+  max: number = maxMinorUnits(digits)
+): number {
   if (key === "del") return Math.floor(minor / 10);
   const next = key === "00" ? minor * 100 : minor * 10 + Number(key);
-  return next > maxMinorUnits(digits) ? minor : next;
+  return next > max ? minor : next;
 }
 
 /**

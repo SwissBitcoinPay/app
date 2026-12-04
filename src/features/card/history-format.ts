@@ -8,6 +8,7 @@ import { MAX_DEPOSIT_CLAIM_FEE_SATS } from "@/lib/breez/config";
 import { cleanDescription } from "@/lib/card/card-invoice";
 import type { MovementValue } from "@/lib/card/movement-value";
 import type { CardPaymentEntry } from "@/lib/card/payment-entry";
+import { withCurrency } from "@/lib/locale/currency";
 import { decimalSeparator, formatInteger } from "@/lib/locale/format";
 import type { ThemeColors } from "@/theme";
 
@@ -65,7 +66,8 @@ export type KeptValue = Pick<MovementValue, "minor" | "digits" | "currency">;
 
 /** "CHF 2.89": a value as it was kept, in its own currency. */
 export function valueText(value: KeptValue, languageTag: string): string {
-  return `${formatSignedFiat(BigInt(value.minor), value.digits, languageTag, "")} ${value.currency}`;
+  const figure = formatSignedFiat(BigInt(value.minor), value.digits, languageTag, "");
+  return withCurrency(figure, value.currency, languageTag);
 }
 
 /** The name the merchant declared (a node's: its alias), cleaned; null when none was read. */

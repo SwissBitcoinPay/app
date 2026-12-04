@@ -5,6 +5,7 @@ import { Keypad } from "@/components/ui/Keypad";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Text } from "@/components/ui/Text";
 import { usePos } from "@/features/terminal/pos";
+import { currencyPattern, withCurrency } from "@/lib/locale/currency";
 import { formatInteger } from "@/lib/locale/format";
 import { formatFiat, type KeypadKey } from "@/lib/terminal/amount";
 import { AMOUNT_EM, makeStyles, sans, space, tracked, tracking, type, useTheme } from "@/theme";
@@ -48,6 +49,9 @@ export function AmountEntryView({
       ? formatInteger(entry.sats, languageTag)
       : formatFiat(entry.minor, digits, languageTag);
   const unit = entry.unit === "sats" ? "sats" : profile.currency;
+  // The currency's symbol on the side the device locale writes it ("€12.50", "12,50 €").
+  const { symbol, position } = currencyPattern(unit, languageTag);
+  const unitText = <Text style={styles.unit}>{symbol}</Text>;
   const color = warned ? colors.danger.fg : colors.text.primary;
   return (
     <View style={styles.root}>
@@ -55,15 +59,16 @@ export function AmountEntryView({
         <View
           accessible
           accessibilityRole="text"
-          accessibilityLabel={`${figure} ${unit}`}
+          accessibilityLabel={withCurrency(figure, unit, languageTag)}
           accessibilityLiveRegion="polite"
           style={styles.figureLine}
           testID="card-amount"
         >
+          {position === "before" ? unitText : null}
           <Text singleLine style={[styles.figure, { color }]}>
             {figure}
           </Text>
-          <Text style={styles.unit}>{unit}</Text>
+          {position === "after" ? unitText : null}
         </View>
         <Text style={[styles.sub, warned && { color }]} testID="card-amount-sub">
           {sub}

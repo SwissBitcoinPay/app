@@ -193,9 +193,10 @@ export type DeclaredSale = {
 
 /**
  * The currency of a sale asked in sats alone, without digits (an integration's server, when its
- * integrator gives no price: docs/integrations.md): its `minor` is the sats.
+ * integrator gives no price: docs/integrations.md; the point of sale's sale typed in sats or BTC):
+ * its `minor` is the sats.
  */
-export const SATS_CURRENCY = "SAT";
+export { SATS_CURRENCY } from "@/lib/sats";
 
 const declarationKeys = new WeakMap<Registry, Uint8Array>();
 

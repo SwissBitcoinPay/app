@@ -8,6 +8,7 @@ import {
   nextEnd,
   ownerActivity,
   removedKey,
+  saleFiatOf,
   type DeclaredSale,
   type LinkInfo,
   type RecordedSale
@@ -1551,5 +1552,94 @@ describe("a point of sale's sale paid on-chain", () => {
     expect(
       rows(recent, { payments: [deposit(TX1, 2_882n)] }).filter((item) => item.source === "pos")
     ).toEqual([]);
+  });
+});
+
+describe("a point of sale's sale typed in sats or BTC", () => {
+  // Recorded in sats alone (SATS_CURRENCY), as an integration's order priced in sats.
+  const SATS = { minor: 46_918, digits: 0, currency: "SAT" };
+  const recorded = (over: Partial<RecordedSale> = {}): RecordedSale => ({
+    paymentHash: hash(7),
+    fiat: SATS,
+    note: "Table 4",
+    sats: 46_918n,
+    createdAt: NOW - 500,
+    expiresAt: NOW + 100,
+    paidAt: null,
+    sale: "s7",
+    underpaid: null,
+    by: ERIN,
+    ...over
+  });
+
+  it('is shown without an amount in a currency: never one of a currency "SAT"', () => {
+    expect(saleFiatOf(SATS)).toBeNull();
+    expect(saleFiatOf(CHF(1746))).toEqual(CHF(1746));
+    expect(saleFiatOf({ minor: 2000, digits: 2, currency: "EUR" })).toEqual({
+      minor: 2000,
+      digits: 2,
+      currency: "EUR"
+    });
+  });
+
+  it("shows its sats once paid, for the owner and the employee, valued as a transfer", () => {
+    const sale: DeclaredSale = { author: "s7", fiat: SATS, note: "Table 4" };
+    const paid = recorded({ paidAt: NOW - 200 });
+    const owner = ownerActivity({
+      payments: [
+        payment({ id: "p7", paymentHash: hash(7), amountSats: 46_918n, timestamp: NOW - 200 })
+      ],
+      declarations: new Map([[hash(7), [sale]]]),
+      links: [],
+      sales: [paid],
+      now: NOW
+    });
+    expect(owner).toHaveLength(1);
+    expect(owner[0]).toMatchObject({
+      id: "sale:s7",
+      source: "pos",
+      fiat: null,
+      sats: 46_918n,
+      note: "Table 4",
+      by: ERIN,
+      state: null
+    });
+    // "My activity", on the employee's device.
+    const member = memberActivity({ sales: [{ ...paid, by: null }], links: [], now: NOW });
+    expect(member).toEqual([
+      expect.objectContaining({
+        id: `sale:${hash(7)}`,
+        source: "pos",
+        fiat: null,
+        sats: 46_918n,
+        state: null
+      })
+    ]);
+  });
+
+  it("weighs its sats in the sales to follow while its invoice is open", () => {
+    const owner = ownerActivity({
+      payments: [],
+      declarations: new Map(),
+      links: [],
+      sales: [recorded()],
+      now: NOW
+    });
+    expect(owner).toEqual([expect.objectContaining({ state: "open", fiat: null, sats: 46_918n })]);
+    expect(followUpAmount(owner[0]!)).toEqual({ sats: 46_918n });
+    const member = memberActivity({ sales: [{ ...recorded(), by: null }], links: [], now: NOW });
+    expect(followUpsOf(member).open.map(followUpAmount)).toEqual([{ sats: 46_918n }]);
+  });
+
+  it("shows a link of such a sale in sats too", () => {
+    const shared = link({ id: "l7", fiat: SATS, endsAt: NOW + 540 });
+    const owner = ownerActivity({
+      payments: [],
+      declarations: new Map(),
+      links: [shared],
+      sales: [],
+      now: NOW
+    });
+    expect(owner).toEqual([expect.objectContaining({ id: "link:l7", state: "open", fiat: null })]);
   });
 });
