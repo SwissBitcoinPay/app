@@ -1,4 +1,9 @@
+import { WalletError } from "@/lib/breez/errors";
 import { LEFT_OUT_MESSAGE, MAX_FRAMES, safeErrorCopy } from "@/lib/log/safe-error";
+
+import type * as BreezFake from "../../jest/breez-sdk";
+
+const breez = jest.requireMock<typeof BreezFake>("@breeztech/breez-sdk-spark-react-native");
 
 // Values of the app that must never leave the device (clearly fake ones, as app-log.test.tsx's).
 const INVOICE =
@@ -95,6 +100,21 @@ describe("safeErrorCopy", () => {
     expect(copy.name).toBe("WalletError");
     expect(copy.message).toBe("requestFailed: request failed (caused by Error: Generic)");
     expect(sent(copy)).not.toContain(INVOICE);
+  });
+
+  it("keeps what the journal keeps of the Breez SDK's text: its chain, the operators' status", () => {
+    const sdk = breez.sdkError("SparkError", [
+      `Service error: request error: status: FailedPrecondition, message: "leaf is locked", details: [], metadata: MetadataMap { headers: {"content-type": "application/grpc"} }`
+    ]);
+    const copy = safeErrorCopy(
+      new WalletError("requestFailed", "Could not send the payment", { cause: sdk })
+    );
+
+    expect(copy.name).toBe("WalletError");
+    expect(copy.message).toBe(
+      "requestFailed: Could not send the payment (caused by Error: SparkError: Service error: request error (caused by GrpcStatus: FailedPrecondition: leaf is locked))"
+    );
+    expect(sent(copy)).not.toMatch(/metadata|application/);
   });
 
   it("carries nothing else of the error: React's component stack, its own properties", () => {

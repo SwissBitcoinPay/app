@@ -5,7 +5,14 @@ import { AppState, Platform, Text } from "react-native";
 import { LogRenderErrors } from "@/components/LogRenderErrors";
 import { wipeDevice } from "@/features/settings/device-wipe";
 import { logUnhandledRejections } from "@/lib/log/crashes";
-import { describeError, parseLogEntry, safeText, type LogEntry } from "@/lib/log/entry";
+import { WalletError } from "@/lib/breez/errors";
+import {
+  describeError,
+  MAX_TEXT_LENGTH,
+  parseLogEntry,
+  safeText,
+  type LogEntry
+} from "@/lib/log/entry";
 import {
   APP_LOG_DIR_NAME,
   LOG_RETENTION_MS,
@@ -23,6 +30,8 @@ import {
   resetLog
 } from "@/lib/log/log";
 
+import type * as BreezFake from "../../jest/breez-sdk";
+import { sparkSdkError } from "../../jest/breez-sdk-web";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 
 /*
@@ -43,6 +52,7 @@ const fs = jest.requireActual<{
 const { join } = jest.requireActual<{ join(...segments: string[]): string }>("path");
 
 const fileSystem = jest.requireMock<typeof FileSystemFake>("expo-file-system");
+const breez = jest.requireMock<typeof BreezFake>("@breeztech/breez-sdk-spark-react-native");
 const CACHE = "file:///data/user/0/ch.swissbitcoinpay.checkout.staging/cache";
 const DIRECTORY = `${CACHE}/${APP_LOG_DIR_NAME}`;
 const JOURNAL = `${DIRECTORY}/journal.jsonl`;
@@ -83,6 +93,7 @@ const LEGACY_ADDRESS = "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2";
 const KEY = "7f".repeat(32);
 const ID = "c0ffee00c0ffee00c0ffee00c0ffee00";
 const TOKEN = "eyJhbGciOiJIUzI1NiJ9AbCdEfGhIjKlMnOpQrStUvWxYz";
+const SPARK_ADDRESS = "spark1pgssyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqcdef";
 
 beforeEach(() => {
   fileSystem.resetFileSystem();
@@ -246,6 +257,270 @@ describe("describeError", () => {
       depth += 1;
     }
     expect(depth).toBe(3);
+  });
+});
+
+describe("describeError, of the Breez SDK", () => {
+  /** A SparkError as the native bindings throw it, its text in `inner[0]`. */
+  const native = (text: string) => breez.sdkError("SparkError", [text]);
+  /** tonic's Status (0.12.3), as the Spark operators' refusals end the SDK's text. */
+  const status = (code: string, message: string, metadata = "{}") =>
+    `status: ${code}, message: "${message}", details: [], metadata: MetadataMap { headers: ${metadata} }`;
+  const LOCKED = `Service error: request error: ${status(
+    "FailedPrecondition",
+    "leaf is locked",
+    '{"content-type": "application/grpc"}'
+  )}`;
+  const grpc = (code: string, message: string | null) => ({
+    kind: "GrpcStatus",
+    code,
+    message,
+    cause: null
+  });
+
+  /** What the journal keeps of a SparkError of `text`, and the same of the web build's. */
+  function described(text: string, messages = true) {
+    const ofNative = describeError(native(text), messages);
+    expect(describeError(sparkSdkError(text), messages)).toEqual(ofNative);
+    return ofNative;
+  }
+
+  it("reads the SDK's text, not its message, and keeps its kind and its code", () => {
+    const error = native("Tree service error: insufficient funds");
+    expect(error).toMatchObject({ name: "Error", message: "SdkError.SparkError" });
+    expect(describeError(error)).toEqual({
+      kind: "Error",
+      code: "SparkError",
+      message: "Tree service error: insufficient funds",
+      cause: null
+    });
+    // Any variant of one text.
+    expect(describeError(breez.sdkError("NetworkError", ["Request timed out"]))).toEqual({
+      kind: "Error",
+      code: "NetworkError",
+      message: "Request timed out",
+      cause: null
+    });
+  });
+
+  it("keeps the start of its chain, up to its first part that is not plain words", () => {
+    for (const [text, message] of [
+      ["Tree service error: insufficient funds", "Tree service error: insufficient funds"],
+      ["Service error: Max retries exceeded", "Service error: max retries exceeded"],
+      [
+        "Operator RPC error: Transport error: error trying to connect: tcp connect error: Connection refused (os error 111)",
+        "Operator RPC error: transport error: error trying to connect: tcp connect error"
+      ],
+      [
+        "SSP error: graphql error: Something went wrong",
+        "SSP error: graphql error: something went wrong"
+      ],
+      [`Validation error: Invalid address: ${SPARK_ADDRESS}`, "Validation error: invalid address"],
+      // Nothing after a part left out, even plain words.
+      [`Invalid invoice: ${INVOICE}: Expired`, "Invalid invoice"],
+      ["Validation error: Invalid address: ", "Validation error: invalid address"],
+      [INVOICE, null],
+      [ADDRESS, null],
+      [SPARK_ADDRESS, null],
+      [ID, null],
+      ["", null]
+    ] as const) {
+      expect([text, described(text)]).toEqual([
+        text,
+        { kind: "Error", code: "SparkError", message, cause: null }
+      ]);
+    }
+  });
+
+  it("keeps only a chain that reads back as plain words, MAX_TEXT_LENGTH at most", () => {
+    const long = Array.from({ length: 20 }, () => "Service error").join(": ");
+    const kept = described(long)?.message ?? "";
+    expect(kept.length).toBeLessThanOrEqual(MAX_TEXT_LENGTH);
+    expect(kept.startsWith("Service error: service error")).toBe(true);
+    expect(safeText(kept, "elsewhere")).toBe(kept);
+    // Each part is checked as a text of its own: a name inside it leaves it out.
+    expect(described("Lnurl error: Unknown user Alice")?.message).toBe("Lnurl error");
+  });
+
+  it("keeps the code of the operators' refusal, and its message when plain words", () => {
+    expect(described(LOCKED)).toEqual({
+      kind: "Error",
+      code: "SparkError",
+      message: "Service error: request error",
+      cause: grpc("FailedPrecondition", "leaf is locked")
+    });
+    expect(
+      described(
+        `Service error: request error: ${status(
+          "FailedPrecondition",
+          "transfer 0195c2f4-7a1b-7cc3-8f6e-2b9d4e1a6c77 not found"
+        )}`
+      )
+    ).toEqual({
+      kind: "Error",
+      code: "SparkError",
+      message: "Service error: request error",
+      cause: grpc("FailedPrecondition", null)
+    });
+    expect(
+      described(
+        `Tree service error: Service error: service connection error: Connection error: ${status("Unavailable", "")}`
+      )
+    ).toEqual({
+      kind: "Error",
+      code: "SparkError",
+      message: "Tree service error: service error: service connection error: connection error",
+      cause: grpc("Unavailable", null)
+    });
+    expect(described(status("Internal", "boom"))).toEqual({
+      kind: "Error",
+      code: "SparkError",
+      message: null,
+      cause: grpc("Internal", "boom")
+    });
+  });
+
+  it("reads the first status only, of a code of gRPC's, and no message with an escape", () => {
+    expect(described(`Service error: ${status("Aborted", 'say \\"no\\"')}`)?.cause).toEqual(
+      grpc("Aborted", null)
+    );
+    expect(
+      described(`Service error: ${status("Internal", "first")}: ${status("Aborted", "second")}`)
+        ?.cause
+    ).toEqual(grpc("Internal", "first"));
+    // A status after ": " or at the start only, not inside a part.
+    expect(described(`Bad status: ${status("Internal", "boom")}`)).toMatchObject({
+      message: "Bad status",
+      cause: grpc("Internal", "boom")
+    });
+    expect(described(`Wrong status: Internal, message: "boom"`)?.cause).toBeNull();
+    // A code that is not gRPC's: no status, the whole text read as a chain.
+    expect(described(`Service error: ${status("Exploded", "boom")}`)).toEqual({
+      kind: "Error",
+      code: "SparkError",
+      message: 'Service error: status: exploded, message: "boom", details',
+      cause: null
+    });
+  });
+
+  it("never keeps a value of the app's, in its chain nor in the operators' message", () => {
+    for (const value of [INVOICE, ADDRESS, LEGACY_ADDRESS, SPARK_ADDRESS, KEY, ID, TOKEN]) {
+      for (const text of [
+        `Service error: Invalid request ${value}: Retry later`,
+        `Service error: ${value}: Retry later`,
+        `Service error: request error: ${status("NotFound", `no leaf ${value}`)}`,
+        `Service error: ${value}: ${status("NotFound", value)}`
+      ]) {
+        const kept = JSON.stringify(described(text));
+        expect([text, kept.includes(value)]).toEqual([text, false]);
+      }
+    }
+  });
+
+  it("keeps no text at all without messages, but each kind and code", () => {
+    expect(described(LOCKED, false)).toEqual({
+      kind: "Error",
+      code: "SparkError",
+      message: null,
+      cause: grpc("FailedPrecondition", null)
+    });
+    expect(described("Tree service error: insufficient funds", false)).toEqual({
+      kind: "Error",
+      code: "SparkError",
+      message: null,
+      cause: null
+    });
+  });
+
+  it("counts the operators' status as a level of causes", () => {
+    let error: unknown = native(LOCKED);
+    for (let level = 0; level < 2; level += 1) error = new Error("Above", { cause: error });
+    expect(describeError(error)?.cause?.cause?.cause).toEqual(
+      grpc("FailedPrecondition", "leaf is locked")
+    );
+    error = new Error("Above", { cause: error });
+    expect(describeError(error)?.cause?.cause?.cause).toMatchObject({
+      code: "SparkError",
+      cause: null
+    });
+  });
+
+  it("describes as before what holds no text of the SDK", () => {
+    // A variant with fields, an `inner` of no text, an error that reads one but has no `tag`.
+    expect(
+      describeError(breez.sdkError("InsufficientFunds", { tokenIdentifier: undefined }))
+    ).toEqual({ kind: "Error", code: "InsufficientFunds", message: null, cause: null });
+    const prf = new breez.PasskeyError.Prf(new breez.PrfProviderError.UserCancelled());
+    expect(describeError(prf)).toEqual({ kind: "Error", code: "Prf", message: null, cause: null });
+    expect(describeError(breez.sdkError("Generic", [42]))).toMatchObject({ message: null });
+    expect(
+      describeError(Object.assign(new Error("Request timed out"), { inner: ["Alice"] }))
+    ).toMatchObject({ code: null, message: "Request timed out" });
+    // A web error that has a code of its own, or a tag: not the SDK's SparkError.
+    expect(
+      describeError(Object.assign(sparkSdkError("Service error"), { code: "ERR_NETWORK" }))
+    ).toMatchObject({ code: "ERR_NETWORK", message: null });
+    // Never throws for an `inner` that does.
+    const throwing = Object.defineProperty(new Error("Request timed out"), "inner", {
+      get() {
+        throw new Error("No");
+      }
+    });
+    Object.assign(throwing, { tag: "SparkError" });
+    expect(describeError(throwing)).toMatchObject({
+      code: "SparkError",
+      message: "Request timed out"
+    });
+    const revoked = Proxy.revocable([], {});
+    revoked.revoke();
+    expect(
+      describeError(Object.assign(new Error("x"), { tag: "SparkError", inner: revoked.proxy }))
+    ).toMatchObject({ code: "SparkError" });
+  });
+
+  it("writes what the journal reads back as it is", () => {
+    const texts = [
+      "Tree service error: insufficient funds",
+      "Service error: Max retries exceeded",
+      "Operator RPC error: Transport error: error trying to connect: tcp connect error: Connection refused (os error 111)",
+      "SSP error: graphql error: Something went wrong",
+      `Validation error: Invalid address: ${SPARK_ADDRESS}`,
+      INVOICE,
+      LOCKED,
+      `Tree service error: Service error: service connection error: Connection error: ${status("Unavailable", "")}`,
+      status("Internal", "boom")
+    ];
+    for (const text of texts) {
+      for (const messages of [true, false]) {
+        const entry: LogEntry = {
+          at: 1_760_000_000_000,
+          level: "warning",
+          event: "Sending the payment failed",
+          error: describeError(native(text), messages),
+          build: null,
+          skipped: 0
+        };
+        expect(parseLogEntry(JSON.parse(JSON.stringify(entry)))).toEqual(entry);
+      }
+    }
+  });
+
+  it("is in the journal of a failed send, below the WalletError", () => {
+    logFailure(
+      "Sending the payment failed",
+      new WalletError("requestFailed", "Could not send the payment", { cause: native(LOCKED) })
+    );
+    expect(readLog().entries.at(-1)?.error).toEqual({
+      kind: "WalletError",
+      code: "requestFailed",
+      message: "Could not send the payment",
+      cause: {
+        kind: "Error",
+        code: "SparkError",
+        message: "Service error: request error",
+        cause: grpc("FailedPrecondition", "leaf is locked")
+      }
+    });
   });
 });
 

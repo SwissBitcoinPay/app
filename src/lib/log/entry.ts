@@ -4,7 +4,10 @@
  * only: the code's own texts, the kinds and codes of errors, their messages when they are plain
  * words. Never an amount, an address, an invoice, a key, a link nor a host; names and identifiers
  * kept out as far as their words show them (safeText). A text that could hold one is left out
- * whole, never cut or masked. Pure.
+ * whole, never cut or masked. The one exception, an error of the Breez SDK: its text is a chain
+ * of causes ("Service error: request error: status: …"), of which the journal keeps the start, up
+ * to its first part that is not plain words, and the code of a refusal of the Spark operators
+ * (sdkDetail). Pure.
  */
 
 export type LogLevel = "info" | "warning" | "error";
@@ -14,9 +17,17 @@ export type LoggedError = {
   kind: string;
   /** Its own code ("requestFailed"), when it has one. */
   code: string | null;
-  /** Its message when it is plain words (safeText, from elsewhere), else null. */
+  /**
+   * Its message when it is plain words (safeText, from elsewhere), else null. Of an error of the
+   * Breez SDK, the start of the chain of causes its text tells, its parts each plain words
+   * (sdkChain): the part after one that is not may be a value (an address, an invoice, an id).
+   */
   message: string | null;
-  /** What caused it (`cause`), described the same way, MAX_CAUSES levels at most. */
+  /**
+   * What caused it (`cause`), described the same way, MAX_CAUSES levels at most. Of an error of
+   * the Breez SDK that the Spark operators refused, their gRPC status instead (kind GrpcStatus,
+   * its code, its message when plain words), told by its text only.
+   */
   cause: LoggedError | null;
 };
 
@@ -113,9 +124,129 @@ function isNumericCode(value: unknown): value is string {
   return typeof value === "string" && /^-?[0-9]{1,3}$/.test(value);
 }
 
+/*
+ * The Breez SDK (0.28.4) tells a failure of the Spark wallet in a text. On iOS and Android its
+ * uniffi bindings throw an `SdkError` whose message is its type and variant only
+ * ("SdkError.SparkError", which safeText refuses), its variant in `tag` and the text in
+ * `inner[0]` (a frozen array; an object for the variants with fields). On the web the SDK throws
+ * a plain Error whose message is that text after SPARK_SDK_ERROR_PREFIX (`SdkError`'s Display,
+ * crates/breez-sdk/wasm/src/error.rs), without `tag`. The text is Rust's Display of the error: its
+ * causes, each after ": " ("Service error: ", "Tree service error: ", "Operator RPC error: "…),
+ * and for a refusal of the Spark operators tonic's Status (tonic 0.12.3): `status: <Code>,
+ * message: "<text>", details: […], metadata: MetadataMap { … }`. Both to read again on each
+ * update of the SDK: tonic 0.13 and later write `code: '…'`, and the status is then not read (the
+ * chain before it still is).
+ */
+const SPARK_SDK_ERROR_PREFIX = "SparkSdkError: ";
+/** The code of an error of the web SDK read by its prefix, the variant the bindings would name. */
+const SPARK_ERROR_CODE = "SparkError";
+/** gRPC's status codes, as tonic's `Code` names them (its Debug). */
+const GRPC_CODES: readonly string[] = [
+  "Ok",
+  "Cancelled",
+  "Unknown",
+  "InvalidArgument",
+  "DeadlineExceeded",
+  "NotFound",
+  "AlreadyExists",
+  "PermissionDenied",
+  "ResourceExhausted",
+  "FailedPrecondition",
+  "Aborted",
+  "OutOfRange",
+  "Unimplemented",
+  "Internal",
+  "Unavailable",
+  "DataLoss",
+  "Unauthenticated"
+];
+/**
+ * tonic's Status, at the start of the text or after ": ": its code, then its message (Rust's
+ * Debug of a str: quoted, a quote or a backslash inside escaped) up to the first quote or
+ * backslash, and which of them ends it.
+ */
+const GRPC_STATUS = /(?:^|: )status: ([A-Za-z]{1,20}), message: "([^"\\]*)(["\\])/;
+/** The kind of the status of a refusal of the Spark operators, below the SDK's error. */
+const GRPC_STATUS_KIND = "GrpcStatus";
+const FIRST_LETTER = new RegExp(`[${LETTER}]`);
+
+/**
+ * The text of an error of the Breez SDK (see above): its `inner[0]` when `tag` names a variant
+ * and `inner` is an array that starts with a text. Never throws: `inner` may be a getter or a
+ * proxy that does.
+ */
+function nativeSdkText(error: object): string | null {
+  try {
+    const { inner } = error as { inner?: unknown };
+    if (!Array.isArray(inner)) return null;
+    const text: unknown = inner[0];
+    return typeof text === "string" ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A part of the chain after the first, as it reads inside a text: its first letter in lower case,
+ * but in an acronym ("SSP", "RPC": 2 to 5 capitals), which plainCase lets through anywhere.
+ */
+function inChain(part: string): string {
+  const space = part.indexOf(" ");
+  const first = space === -1 ? part : part.slice(0, space);
+  const letters = first.replace(NOT_LETTER, "");
+  if (letters.length >= 2 && letters.length <= 5 && letters === letters.toUpperCase()) return part;
+  return first.replace(FIRST_LETTER, (letter) => letter.toLowerCase()) + part.slice(first.length);
+}
+
+/**
+ * The start of a chain of causes ("Operator RPC error: Transport error: error trying to connect:
+ * tcp connect error: Connection refused (os error 111)"): its parts, split at ": ", up to the
+ * first that is not plain words (safeText, from elsewhere), never one after it, joined by ": " as
+ * one text that safeText keeps as it is (parseLogEntry checks it so): "Operator RPC error:
+ * transport error: error trying to connect: tcp connect error". Null when its first part is not.
+ */
+function sdkChain(text: string): string | null {
+  let chain: string | null = null;
+  for (const part of text.split(": ")) {
+    const plain = safeText(part, "elsewhere");
+    if (plain === null) break;
+    const longer: string = chain === null ? plain : `${chain}: ${inChain(plain)}`;
+    if (safeText(longer, "elsewhere") !== longer) break;
+    chain = longer;
+  }
+  return chain;
+}
+
+/**
+ * What the journal keeps of the text of an error of the Breez SDK (see above): the start of its
+ * chain of causes (sdkChain), before the operators' status if there is one; and that status, its
+ * first one only, when its code is one of gRPC's: its message when plain words and unescaped.
+ */
+function sdkDetail(
+  text: string,
+  messages: boolean
+): { chain: string | null; status: LoggedError | null } {
+  const spaced = text.replace(/\s+/g, " ").trimStart();
+  const found = GRPC_STATUS.exec(spaced);
+  if (!found || !GRPC_CODES.includes(found[1]!)) {
+    return { chain: messages ? sdkChain(spaced) : null, status: null };
+  }
+  const unescaped = found[3] === '"';
+  return {
+    chain: messages ? sdkChain(spaced.slice(0, found.index)) : null,
+    status: {
+      kind: GRPC_STATUS_KIND,
+      code: found[1]!,
+      message: messages && unescaped ? safeText(found[2], "elsewhere") : null,
+      cause: null
+    }
+  };
+}
+
 /**
  * What the journal keeps of `error`: its kind, its code, its message when plain (`messages` false:
- * none, an error that may repeat what someone typed), its causes.
+ * none, an error that may repeat what someone typed), its causes. Of an error of the Breez SDK,
+ * the start of its chain and the operators' status (sdkDetail).
  */
 export function describeError(error: unknown, messages = true, depth = 0): LoggedError | null {
   if (error === undefined || error === null) return null;
@@ -134,11 +265,22 @@ export function describeError(error: unknown, messages = true, depth = 0): Logge
   else if (typeof code === "number" && isNumericCode(String(code))) ownCode = String(code);
   // The Breez SDK's errors (uniffi) name their variant `tag`.
   else if (isName(tag)) ownCode = tag;
+  let sdkText = isName(tag) ? nativeSdkText(error) : null;
+  if (
+    ownCode === null &&
+    typeof message === "string" &&
+    message.startsWith(SPARK_SDK_ERROR_PREFIX)
+  ) {
+    ownCode = SPARK_ERROR_CODE;
+    sdkText = message.slice(SPARK_SDK_ERROR_PREFIX.length);
+  }
+  const sdk = sdkText === null ? null : sdkDetail(sdkText, messages);
   return {
     kind: isName(name) ? name : "Error",
     code: ownCode,
-    message: messages ? safeText(message, "elsewhere") : null,
-    cause: depth < MAX_CAUSES ? describeError(cause, messages, depth + 1) : null
+    message: sdk ? sdk.chain : messages ? safeText(message, "elsewhere") : null,
+    // The operators' status counts as a level of causes.
+    cause: depth < MAX_CAUSES ? (sdk?.status ?? describeError(cause, messages, depth + 1)) : null
   };
 }
 
