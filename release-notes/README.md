@@ -29,6 +29,13 @@ the tests:
 Then run `npm run release-notes`: it writes the notes into the app
 (`src/features/release-notes/notes.generated.ts`). A test fails until it is run.
 
+## The stores' notes
+
+Google Play's and the App Store's "What's new" are never written by hand: the production release
+has Claude write them from the version's notes, in the same 7 languages, within each store's rules,
+then checks them (length, no Markdown, no other platform's name) before sending the version for
+review (`scripts/store-notes.js`, `scripts/store-release.js`). The release job's log shows them.
+
 ## Releasing a version
 
 1. Rename `next/` after the version (`3.0.0/`).

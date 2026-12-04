@@ -6,10 +6,15 @@
 # 2. submit: the passkey association files checked where Apple and Android read them, on the
 #    production web app's host (the production passkeys' RP ID), then the
 #    build submitted (eas.json `submit.production`): to Google Play's internal track, to App Store
-#    Connect (TestFlight). Neither reaches the public: a human promotes the Android release
-#    and submits the iOS build for App Review, then releases both, in the consoles. The store's app
-#    never comes without the web app that serves its passkeys' files.
-# One after the other: the submission goes on only once the build succeeded.
+#    Connect (TestFlight). The store's app never comes without the web app that serves its
+#    passkeys' files;
+# 3. release: the version prepared on its store with its "What's new" in every language, which
+#    Claude writes from the version's release notes (release-notes/<version>/) within the store's
+#    rules, checked, then shown in the job's log; released to every user once the store approves
+#    it, and sent for review (scripts/store-release.js): Google Play's production track, the App
+#    Store version. Approved by the GitHub release's reviewer, nothing is left to do in the
+#    consoles but answer a store's reviewer.
+# One after the other: each step goes on only once the one before succeeded.
 #
 # Started by the `release` job of .github/workflows/release-production.yml for a release tag, once
 # a reviewer approved it, right after that job deployed the production web app, which it exported
@@ -108,3 +113,42 @@ jobs:
       before_submit:
         - name: Check the passkey association files the web app serves
           run: node scripts/passkey-association.js --check
+
+  # The release jobs: the store APIs' and Claude's keys are EAS environment variables
+  # (production, secret), which the production build jobs could read too: they already hold the
+  # app's signing keys. Run a job again after any failure (Expo dashboard, "Re-run from failed
+  # jobs"): the script does only what is missing. Node's built-in modules only, no `npm ci`: no
+  # package runs next to the keys.
+  #   ANTHROPIC_API_KEY                 a Claude API key, which writes the "What's new"
+  #   STORE_NOTES_MODEL                 the Claude model id that writes it (not secret)
+  #   GOOGLE_PLAY_SERVICE_ACCOUNT_KEY   a file: the JSON key of a service account that the Play
+  #                                     Console allows to release the app
+  #   APP_STORE_CONNECT_API_KEY         a file: an App Store Connect API key (.p8), role App Manager
+  #   APP_STORE_CONNECT_API_KEY_ID      its key ID
+  #   APP_STORE_CONNECT_API_ISSUER_ID   the team's issuer ID
+  # The version and build number are the build's own, passed through the environment: the script
+  # checks them before any use.
+  release_android:
+    name: Send for review on Google Play
+    needs: [build_android, submit_android]
+    environment: production
+    env:
+      RELEASE_VERSION: ${{ needs.build_android.outputs.app_version }}
+      RELEASE_BUILD_NUMBER: ${{ needs.build_android.outputs.app_build_version }}
+    steps:
+      - uses: eas/checkout
+      - name: Release the version on Google Play, with its release notes
+        run: node scripts/store-release.js google-play "$RELEASE_VERSION" "$RELEASE_BUILD_NUMBER"
+
+  # Waits for Apple to process the uploaded build (an hour at most) before preparing the version.
+  release_ios:
+    name: Send for review on the App Store
+    needs: [build_ios, submit_ios]
+    environment: production
+    env:
+      RELEASE_VERSION: ${{ needs.build_ios.outputs.app_version }}
+      RELEASE_BUILD_NUMBER: ${{ needs.build_ios.outputs.app_build_version }}
+    steps:
+      - uses: eas/checkout
+      - name: Release the version on the App Store, with its What's New
+        run: node scripts/store-release.js app-store "$RELEASE_VERSION" "$RELEASE_BUILD_NUMBER"
