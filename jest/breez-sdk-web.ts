@@ -910,6 +910,7 @@ export const connect = jest.fn(async (request?: unknown) => {
       options?: { type: string; confirmationSpeed?: "fast" | "medium" | "slow" };
       idempotencyKey?: string;
     }) => {
+      if (fakeSend.sendError) throw fakeSend.sendError;
       if (prepareResponse.paymentMethod.type === "sparkAddress") {
         const { address, fee } = prepareResponse.paymentMethod as unknown as {
           address: string;
@@ -1112,18 +1113,30 @@ export const fakeSend: {
   sparkFee: bigint;
   /** As in jest/breez-sdk.ts: the Lightning addresses `parse` asked cash.app for. */
   cashtagsAsked: string[];
+  /** Set: `sendPayment` throws it. */
+  sendError: Error | null;
 } = {
   inputs: new Map(),
   lightningFeeSats: 3,
   sparkFee: BigInt(0),
-  cashtagsAsked: []
+  cashtagsAsked: [],
+  sendError: null
 };
+
+/**
+ * An `SdkError` as the web build throws it: a plain Error, its message the error's Display
+ * (crates/breez-sdk/wasm/src/error.rs), "SparkSdkError: <text>" for a SparkError; no `tag`.
+ */
+export function sparkSdkError(text: string): Error {
+  return new Error(`SparkSdkError: ${text}`);
+}
 
 export function resetFakeSend(): void {
   fakeSend.inputs = new Map();
   fakeSend.lightningFeeSats = 3;
   fakeSend.sparkFee = BigInt(0);
   fakeSend.cashtagsAsked = [];
+  fakeSend.sendError = null;
   sentByKey.clear();
   invoicesMade.count = 1;
 }
