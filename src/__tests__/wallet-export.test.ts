@@ -850,7 +850,7 @@ describe("the CSV", () => {
     ).toBe("1500,00;");
   });
 
-  it("ticks v2's own columns by default", () => {
+  it("ticks v2's columns, the fees and the price of bitcoin by default", () => {
     const csv = exportCsv([], null, {
       columns: DEFAULT_COLUMNS,
       currency: "EUR",
@@ -859,8 +859,8 @@ describe("the CSV", () => {
       t
     });
     expect(csv).toBe(
-      "﻿Date and time;Description;Source;Reference;Amount in BTC;Amount in EUR;" +
-        "Bitcoin price in EUR;Remark\r\n"
+      "﻿Date and time;Description;Source;Reference;Amount in BTC;Fees in BTC;Amount in EUR;" +
+        "Fees in EUR;Bitcoin price in EUR;Remark\r\n"
     );
     // The price needs the lines' values; "Price in the currency entered" is the line's own.
     expect(needsValues(DEFAULT_COLUMNS)).toBe(true);

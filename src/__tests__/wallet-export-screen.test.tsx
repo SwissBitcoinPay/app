@@ -331,13 +331,13 @@ describe('"Export" of "Wallet"', () => {
     expect(sharedText()).toBe(
       "﻿" +
         [
-          // The price of bitcoin of each value and "Remark" ticked too, the remark empty for lines
-          // with nothing to say. The sale at its own price (17.46 CHF for 18,420 sats), the
-          // transfers at the price recorded at their payments.
-          "Date and time,Description,Source,By,Amount in BTC,Amount in CHF,Bitcoin price in CHF,Remark",
-          `"${csvDate(SALE_AT)}",Table 12,Point of sale,You,0.00018420,17.46,94788.27,`,
-          `"${csvDate(TIP_AT)}",Tip,Received,,0.00005000,5.00,100000.00,`,
-          `"${csvDate(SENT_AT)}",bakehouse@wallet.example,Sent,,-0.00150000,-150.00,100000.00,`,
+          // The fees, the price of bitcoin of each value and "Remark" ticked too: the fees of a
+          // sending only, the remark empty for lines with nothing to say. The sale at its own price
+          // (17.46 CHF for 18,420 sats), the transfers at the price recorded at their payments.
+          "Date and time,Description,Source,By,Amount in BTC,Fees in BTC,Amount in CHF,Fees in CHF,Bitcoin price in CHF,Remark",
+          `"${csvDate(SALE_AT)}",Table 12,Point of sale,You,0.00018420,,17.46,,94788.27,`,
+          `"${csvDate(TIP_AT)}",Tip,Received,,0.00005000,,5.00,,100000.00,`,
+          `"${csvDate(SENT_AT)}",bakehouse@wallet.example,Sent,,-0.00150000,0.00000012,-150.00,0.01,100000.00,`,
           ""
         ].join("\r\n")
     );
@@ -540,13 +540,14 @@ describe('"Export" of "Wallet"', () => {
     expect(coingecko.requests).toHaveLength(asked);
     await waitFor(() => expect(screen.queryByTestId("wallet-export")).toBeNull());
 
-    // A CSV in francs: their cells stay empty for those lines, the price of bitcoin too.
+    // A CSV in francs: their cells stay empty for those lines, their fees and the price of bitcoin
+    // too.
     sheet = await openExport();
     await fireEvent.press(sheet.getByTestId("wallet-export-format-csv"));
     await fireEvent.press(sheet.getByTestId("wallet-export-submit"));
     await waitFor(() => expect(sharing.shared).toHaveLength(2));
     expect(sharedText()).toContain(`"${csvDate(SALE_AT)}",Table 12,Point of sale,`);
-    expect(sharedText()).toContain(",0.00005000,,,\r\n");
+    expect(sharedText()).toContain(",0.00005000,,,,,\r\n");
     expect(coingecko.requests).toHaveLength(asked);
   });
 
@@ -583,15 +584,15 @@ describe('"Export" of "Wallet"', () => {
     expect(sheet.getByTestId("wallet-export-period-thisMonth")).not.toBeChecked();
     expect(sheet.getByTestId("wallet-export-days")).toHaveTextContent(spanText("lastMonth"));
 
-    // "Detailed (CSV)": v2's six columns, the price of bitcoin and "Remark", of fifteen, the count
-    // following each tick.
+    // "Detailed (CSV)": v2's six columns, the two of the fees, the price of bitcoin and "Remark", of
+    // fifteen, the count following each tick.
     await fireEvent.press(sheet.getByTestId("wallet-export-format-csv"));
-    expect(sheet.getByTestId("wallet-export-columns-ticked")).toHaveTextContent("8 of 15");
+    expect(sheet.getByTestId("wallet-export-columns-ticked")).toHaveTextContent("10 of 15");
     expect(sheet.getByTestId("wallet-export-column-bitcoinPrice")).toBeChecked();
     expect(sheet.getByTestId("wallet-export-column-originalPrice")).not.toBeChecked();
     expect(sheet.getByText("Price in the currency entered")).toBeTruthy();
     await fireEvent.press(sheet.getByTestId("wallet-export-column-by"));
-    expect(sheet.getByTestId("wallet-export-columns-ticked")).toHaveTextContent("9 of 15");
+    expect(sheet.getByTestId("wallet-export-columns-ticked")).toHaveTextContent("11 of 15");
   });
 
   it("exports the days chosen, each picker kept within the other's day", async () => {

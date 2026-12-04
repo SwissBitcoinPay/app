@@ -60,8 +60,8 @@ export const EXPORT_COLUMNS = [
 export type ExportColumn = (typeof EXPORT_COLUMNS)[number];
 
 /**
- * Ticked when "Export" opens: v2's own choice among the columns v3 has, and the price of bitcoin
- * each line's value was made with, which an accountant reads beside it.
+ * Ticked when "Export" opens: v2's columns that v3 has, plus the fees and the price of bitcoin each
+ * line's value was made with, which an accountant reads beside each amount.
  */
 export const DEFAULT_COLUMNS: readonly ExportColumn[] = [
   "dateAndTime",
@@ -69,7 +69,9 @@ export const DEFAULT_COLUMNS: readonly ExportColumn[] = [
   "source",
   "reference",
   "bitcoinAmount",
+  "bitcoinFees",
   "fiatAmount",
+  "fiatFees",
   "bitcoinPrice",
   // A line's difference accepted by the owner: the statement would not tell it otherwise.
   "remark"
