@@ -8,3 +8,4 @@
 - **Nueva integración** se abre con cuatro opciones: tienda en línea, app o servicio, facturas con una IA, desarrolladores.
 - **Tarjetas**: durante una recarga, el panel se cierra en cuanto llega el pago, y una notificación confirma el importe.
 - **Tarjetas**: la dirección Bitcoin de una tarjeta sigue siendo la misma mientras no haya recibido nada, y una recarga on-chain se detecta en cuanto se envía.
+- **Exportar**: el informe **Simple (PDF)** indica para cada transacción su importe en BTC, su valor en tu moneda y el precio del bitcoin, con los totales en BTC y en tu moneda; la **Detallada (CSV)** incluye el precio del bitcoin por defecto.

@@ -4346,11 +4346,6 @@ const de: Translations = {
       pdf: "Einfach (PDF)",
       csv: "Ausführlich (CSV)"
     },
-    amounts: "Beträge",
-    units: {
-      fiat: "In {{currency}}",
-      btc: "In BTC"
-    },
     columnsTitle: "Spalten",
     columnsTicked: "{{ticked}} von {{total}}",
     columns: {
@@ -4366,6 +4361,7 @@ const de: Translations = {
       fiatFees: "Gebühren in {{currency}}",
       originalAmount: "Erfasster Betrag",
       originalCurrency: "Erfasste Währung",
+      originalPrice: "Kurs in der erfassten Währung",
       bitcoinPrice: "Bitcoin-Kurs in {{currency}}",
       remark: "Bemerkung"
     },
@@ -4400,12 +4396,14 @@ const de: Translations = {
       lines: "Transaktionen im Detail",
       none: "Keine abgeschlossene Transaktion in diesem Zeitraum.",
       amount: "Betrag ({{unit}})",
-      amountMixed: "Betrag",
+      amountMixed: "Betrag (Währung)",
+      // The price of bitcoin a line's value was made with, under it (ShownRate).
+      rate: "1 BTC = {{rate}} {{currency}}",
       valuesNote:
-        "Ein Verkauf zählt mit dem erfassten Betrag, in seiner Währung; jede andere Transaktion mit dem Wert ihrer Bitcoin zum bei der Zahlung festgehaltenen Kurs (Quelle: CoinGecko). Eine Transaktion ohne festgehaltenen Kurs zählt in BTC.",
+        "Ein Verkauf zählt mit dem erfassten Betrag, in seiner Währung; sein Kurs ist dieser Betrag geteilt durch die erhaltenen Bitcoin. Jede andere Transaktion zählt mit dem Wert ihrer Bitcoin zum bei ihrer Zahlung festgehaltenen Kurs (Quelle: CoinGecko). Eine Transaktion ohne festgehaltenen Kurs hat keinen Wert in einer Währung: Sie zählt nur in den Summen in BTC.",
       // Rows copied from a v2 account among them (src/features/activity/legacy-history.ts).
       valuesNoteImported:
-        "Ein Verkauf zählt mit dem eingegebenen Betrag in seiner Währung; jede andere Transaktion mit dem Wert ihrer Bitcoins zum bei ihrer Zahlung notierten Kurs (Quelle: CoinGecko; für den von Ihrem früheren Zahlungsdienst übernommenen Verlauf der dort erfasste Kurs). Eine Transaktion ohne notierten Kurs zählt in BTC.",
+        "Ein Verkauf zählt mit dem erfassten Betrag, in seiner Währung; sein Kurs ist dieser Betrag geteilt durch die erhaltenen Bitcoin. Jede andere Transaktion zählt mit dem Wert ihrer Bitcoin zum bei ihrer Zahlung festgehaltenen Kurs (Quelle: CoinGecko; für den von Ihrem früheren Zahlungsdienst übernommenen Verlauf der dort erfasste Kurs). Eine Transaktion ohne festgehaltenen Kurs hat keinen Wert in einer Währung: Sie zählt nur in den Summen in BTC.",
       bridgedNote:
         "Kurse in {{currency}}: jene von CoinGecko in {{via}}, umgerechnet zu einem jährlich überprüften festen Kurs: {{factors}}.",
       bridgedFactor: "{{factor}} {{currency}} je 1 {{via}}",

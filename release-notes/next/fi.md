@@ -8,3 +8,4 @@
 - **Uusi integraatio** alkaa neljällä vaihtoehdolla: verkkokauppa, sovellus tai palvelu, laskut tekoälyllä, kehittäjät.
 - **Kortit**: latauksen aikana paneeli sulkeutuu heti, kun maksu saapuu, ja ilmoitus vahvistaa summan.
 - **Kortit**: kortin Bitcoin-osoite pysyy samana, kunnes siihen on vastaanotettu jotain, ja on-chain-lataus havaitaan heti, kun se on lähetetty.
+- **Vie**: **Yksinkertainen (PDF)** -raportti näyttää jokaisen tapahtuman summan bitcoineina (BTC), sen arvon valuuttanasi ja bitcoinin kurssin sekä summat bitcoineina ja valuuttanasi; **Yksityiskohtainen (CSV)** sisältää bitcoinin kurssin oletuksena.
