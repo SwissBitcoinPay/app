@@ -9,3 +9,7 @@
 - **Cards**: during a top-up, the panel closes as soon as the payment arrives, and a notification confirms the amount.
 - **Cards**: a card's Bitcoin address stays the same until it receives something, and an on-chain top-up is spotted as soon as it is sent.
 - **Export**: the **Simple (PDF)** report gives each transaction's amount in BTC, its value in your currency and the bitcoin price, with totals in BTC and in your currency; the **Detailed (CSV)** includes the bitcoin price by default.
+
+### Fixed
+
+- On Android, after the phone has been asleep, the till gets the bitcoin price back right away: no more "Bitcoin price unavailable" while the connection works.

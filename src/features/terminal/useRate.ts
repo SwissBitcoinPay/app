@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { AppState } from "react-native";
 
 import { subscribeClock } from "@/lib/clock";
 import { logFailure } from "@/lib/log/log";
@@ -34,8 +35,9 @@ export type RateState = {
  * The BTC rate of `currency` for the point of sale (src/lib/rates/): the CoinGecko point that
  * prices the present (the hour that began 5 minutes ago), read now, again as soon as its period
  * ends (HH:05), and while the next point is not published, every 15 s for 10 minutes, then every
- * minute (every minute after a failure). Without it no amount may be fixed: `rate` is undefined
- * and "Charge" stays disabled.
+ * minute (every minute after a failure). Read again too when the app comes back to the front, and
+ * when the scheduled read is late on the clock: an Android device's timers stop while it sleeps.
+ * Without it no amount may be fixed: `rate` is undefined and "Charge" stays disabled.
  */
 export function useRate(currency: string | null): RateState {
   // A currency known later (the payer's page reads it from its link): a store for it then.
@@ -58,10 +60,21 @@ export function useRate(currency: string | null): RateState {
     const source = store;
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // One read at a time: coming back to the front or a tick during a read starts none.
+    let reading = false;
+    // When the scheduled read is due (Unix seconds, on nowUnix): a timer late on it is caught up.
+    let dueAt = Number.POSITIVE_INFINITY;
     const schedule = (seconds: number) => {
-      timer = setTimeout(read, Math.max(1, seconds) * 1000);
+      const delay = Math.max(1, seconds);
+      clearTimeout(timer);
+      dueAt = nowUnix() + delay;
+      timer = setTimeout(read, delay * 1000);
     };
     function read() {
+      if (reading) return;
+      reading = true;
+      clearTimeout(timer);
+      dueAt = Number.POSITIVE_INFINITY;
       source
         .update()
         .then((next) => {
@@ -82,15 +95,25 @@ export function useRate(currency: string | null): RateState {
           if (alive) schedule(rateRetryDelaySec(nowUnix(), true));
         })
         .finally(() => {
+          reading = false;
           if (alive) setAnswered(source);
         });
     }
     read();
-    const tickTimer = setInterval(() => setNow(nowUnix()), FRESHNESS_TICK_MS);
+    const tickTimer = setInterval(() => {
+      const time = nowUnix();
+      setNow(time);
+      if (time >= dueAt) read();
+    }, FRESHNESS_TICK_MS);
+    // Back to the front: no network while the rate held is still valid (the store gives it back).
+    const appState = AppState.addEventListener("change", (state) => {
+      if (state === "active") read();
+    });
     return () => {
       alive = false;
       clearTimeout(timer);
       clearInterval(tickTimer);
+      appState.remove();
     };
     // Read again on a clock corrected (`clockChanges`).
   }, [store, currency, clockChanges]);

@@ -9,3 +9,7 @@
 - **Kortit**: latauksen aikana paneeli sulkeutuu heti, kun maksu saapuu, ja ilmoitus vahvistaa summan.
 - **Kortit**: kortin Bitcoin-osoite pysyy samana, kunnes siihen on vastaanotettu jotain, ja on-chain-lataus havaitaan heti, kun se on lähetetty.
 - **Vie**: **Yksinkertainen (PDF)** -raportti näyttää jokaisen tapahtuman summan bitcoineina (BTC), sen arvon valuuttanasi ja bitcoinin kurssin sekä summat bitcoineina ja valuuttanasi; **Yksityiskohtainen (CSV)** sisältää bitcoinin kurssin oletuksena.
+
+### Korjattu
+
+- Androidissa kassa saa bitcoinin hinnan heti takaisin puhelimen lepotilan jälkeen: ilmoitusta ”Bitcoinin hinta ei ole saatavilla” ei enää näy, kun yhteys toimii.
