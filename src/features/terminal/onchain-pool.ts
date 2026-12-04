@@ -7,13 +7,12 @@ import {
 import { MEMBER_LOT_SIZE } from "@/config/team";
 import { withAccountWallet } from "@/features/account/background-wallet";
 import { getAccountWalletId, whenAccountSynced } from "@/features/account/session";
-import { deviceChainSources, readChain } from "@/features/onchain/explorer";
+import { isAddressUnused } from "@/features/onchain/explorer";
 import { readEmptyLot } from "@/features/team/member";
 import { lotAddresses, returnToLot, takeFromLot } from "@/features/team/member-addresses";
 import { getBreezNetwork } from "@/lib/breez/config";
 import { newDepositAddress } from "@/lib/breez/wallet";
 import { logFailure } from "@/lib/log/log";
-import { fetchAddressTxs } from "@/lib/onchain/esplora";
 import {
   ONCHAIN_POOL_VERSION,
   isMemberProfile,
@@ -254,21 +253,6 @@ export function releaseOnchainAddress(pool: AddressPool, address: string): Promi
   }).catch((error: unknown) => {
     logFailure("Could not put an on-chain address back", error);
   });
-}
-
-/**
- * Whether the explorer shows that nothing ever paid `address` (its mempool included): a payment
- * sent meanwhile would otherwise show on the next sale. Null when it cannot tell. The device's
- * explorer (src/features/onchain/explorer.ts): the one the sale's address is watched on.
- */
-export async function isAddressUnused(address: string): Promise<boolean | null> {
-  try {
-    const sources = await deviceChainSources();
-    return (await readChain(sources, (api) => fetchAddressTxs(api, address))).length === 0;
-  } catch (error) {
-    logFailure("Could not check an on-chain address before reusing it", error);
-    return null;
-  }
 }
 
 /**

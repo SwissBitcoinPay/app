@@ -556,9 +556,11 @@ function CardsHome({
   // card chosen shows its balance at once, its wallet neither connected nor read again for it. Only
   // while the screen shows, as "Wallet"'s: it stays mounted under another destination (AppShell),
   // which needs no card's wallet. Each payment a card's wallet receives meanwhile told, as its
-  // balance follows it: its amount, exact, and the card it reached.
+  // balance follows it: its amount, exact, and the card it reached; counted when the card's panel is
+  // open (`received`): its top-up's code closes on it (CardWalletFlow.tsx).
   const { notify } = useNotifications();
   const { languageTag } = usePos();
+  const [received, setReceived] = useState(0);
   const walletOf = useCardWallets(
     focused && view.phase === "ready" ? view.cards : NO_CARDS,
     (wallet, payments) => {
@@ -575,6 +577,7 @@ function CardsHome({
           key: `card-received-${card.cardId}-${payment.id}`
         });
       }
+      if (panel?.cardId === card.cardId) setReceived((count) => count + 1);
     }
   );
   // The card's mode read again under "Advanced settings" once its panel closed.
@@ -768,6 +771,7 @@ function CardsHome({
         task={panel?.task ?? "limits"}
         sync={panel ? syncs.get(panel.cardId) : undefined}
         limits={limits}
+        received={received}
         others={cards
           .filter((card) => card.cardId !== panel?.cardId)
           .map((card) => cardLabel(card, t))}

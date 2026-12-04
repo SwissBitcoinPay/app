@@ -1,10 +1,12 @@
-import { CARD_INVOICE_EXPIRY_SECS } from "@/config/card";
+import { CARD_ADDRESS_CHECK_MS, CARD_INVOICE_EXPIRY_SECS } from "@/config/card";
+import { isOnchainAvailable } from "@/config/onchain";
 import { getAccountWalletId } from "@/features/account/session";
 import {
   confirmAccountPasskey,
   isAccountWalletOpen,
   openAccountWallet
 } from "@/features/account/wallet-access";
+import { isAddressUnused } from "@/features/onchain/explorer";
 import { releaseWallet } from "@/features/terminal/activate";
 import type { SendSource } from "@/features/wallet/send/useSend";
 import { WalletError } from "@/lib/breez/errors";
@@ -536,7 +538,7 @@ const INVOICE_PAYMENTS_PAGE = 50;
  * The payment that settled `invoice`, once the card's wallet received it (completed, of its payment
  * hash): its sats; null until then. Read from the wallet's storage, among the payments made since
  * the invoice (a minute before, for a clock set back), page by page. Never another payment that
- * came meanwhile: "Invoice paid" is said of that invoice only.
+ * came meanwhile: the invoice is found paid by its own payment only.
  */
 export async function cardInvoicePayment(
   lease: CardWalletLease,
@@ -561,10 +563,20 @@ export async function cardInvoicePayment(
 }
 
 /**
- * A new on-chain address of the card's wallet: a deposit is credited from its 1st confirmation to
+ * The on-chain address of the card's wallet to show: its current one while the explorer proves that
+ * nothing ever paid it (its mempool included), else a new one, never shown before. Without that
+ * proof within CARD_ADDRESS_CHECK_MS (no explorer in this build, none answering, an answer out of
+ * shape), a new one too: an address paid once is never shown again. The SDK says neither which
+ * address a deposit paid nor whether its current one was (spark-sdk 0.28.4); its addresses are the
+ * Spark operators', the same on every device. A deposit is credited from its 1st confirmation to
  * its 3rd, its claim fee at most MAX_DEPOSIT_CLAIM_FEE_SATS (src/lib/breez/config.ts), as the
  * account's.
  */
-export function cardDepositAddress(lease: CardWalletLease): Promise<string> {
+export async function cardDepositAddress(lease: CardWalletLease): Promise<string> {
+  const current = await lease.wallet.currentDepositAddress(lease.walletId);
+  const unused = isOnchainAvailable()
+    ? await within(isAddressUnused(current), CARD_ADDRESS_CHECK_MS)
+    : null;
+  if (unused === true) return current;
   return lease.wallet.newDepositAddress(lease.walletId);
 }

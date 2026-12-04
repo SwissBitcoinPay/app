@@ -131,7 +131,7 @@ function createConfig(sdk: BreezSdk, { network, apiKey }: WalletConfig): Config 
  * request per address, and `getAddressUtxos` serves only that watch (`deposit_chain_syncer.rs`,
  * spark-sdk 0.28.4): answering "nothing" stops it. Deposits are still found once confirmed, through
  * the Spark operators, and claimed as soon as the claim fits MAX_DEPOSIT_CLAIM_FEE_SATS (config.ts);
- * the point of sale watches its own addresses
+ * the point of sale and a card's top-up watch their own addresses over the explorer's WebSocket
  * (src/lib/onchain/). Fees, transactions and broadcasts go to `inner` as before.
  */
 function withoutAddressWatch(inner: BitcoinChainService): BitcoinChainService {
@@ -221,6 +221,34 @@ function createWallet(storageDir: () => string): Wallet {
     (sdk as SdkObject).uniffiDestroy()
   );
   const networkSync = createNetworkSync(wallet);
+
+  /**
+   * A deposit address of the wallet `walletId` (checked: another wallet's would take this one's
+   * payments), on this build's network: a new one (`newAddress`, `rotate_static_deposit_address`),
+   * else its current one, made if it has none (`generate_static_deposit_address`, spark-sdk 0.28.4).
+   */
+  const depositAddress = (walletId: string, newAddress: boolean): Promise<string> =>
+    wallet.use(async (sdk, current) => {
+      // As for the Lightning address: another wallet's address would take this wallet's payments.
+      if ((await identityOf(sdk)).toLowerCase() !== walletId.toLowerCase()) {
+        throw new WalletError("notConnected", "Another wallet is connected");
+      }
+      const { ReceivePaymentMethod } = loadSdk();
+      let paymentRequest: string;
+      try {
+        ({ paymentRequest } = await sdk.receivePayment({
+          paymentMethod: new ReceivePaymentMethod.BitcoinAddress({ newAddress })
+        }));
+      } catch (error) {
+        throw new WalletError("requestFailed", "Could not get a deposit address", {
+          cause: error
+        });
+      }
+      const address = parseDepositAddress(paymentRequest, getBreezNetwork());
+      if (!address) throw new WalletError("requestFailed", "Unexpected deposit address");
+      if (!current()) throw new WalletError("notConnected", "The wallet was disconnected");
+      return address;
+    });
 
   return {
     connect(seed) {
@@ -414,29 +442,9 @@ function createWallet(storageDir: () => string): Wallet {
       });
     },
 
-    newDepositAddress(walletId) {
-      return wallet.use(async (sdk, current) => {
-        // As for the Lightning address: another wallet's address would take this wallet's payments.
-        if ((await identityOf(sdk)).toLowerCase() !== walletId.toLowerCase()) {
-          throw new WalletError("notConnected", "Another wallet is connected");
-        }
-        const { ReceivePaymentMethod } = loadSdk();
-        let paymentRequest: string;
-        try {
-          ({ paymentRequest } = await sdk.receivePayment({
-            paymentMethod: new ReceivePaymentMethod.BitcoinAddress({ newAddress: true })
-          }));
-        } catch (error) {
-          throw new WalletError("requestFailed", "Could not get a deposit address", {
-            cause: error
-          });
-        }
-        const address = parseDepositAddress(paymentRequest, getBreezNetwork());
-        if (!address) throw new WalletError("requestFailed", "Unexpected deposit address");
-        if (!current()) throw new WalletError("notConnected", "The wallet was disconnected");
-        return address;
-      });
-    },
+    newDepositAddress: (walletId) => depositAddress(walletId, true),
+
+    currentDepositAddress: (walletId) => depositAddress(walletId, false),
 
     parseSendInput(text) {
       return wallet.use(async (sdk, current) => {

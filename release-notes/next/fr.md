@@ -6,3 +6,5 @@
 ### Amélioré
 
 - **Nouvelle intégration** s'ouvre sur quatre choix : boutique en ligne, app ou service, factures avec une IA, développeurs.
+- **Cartes** : pendant une recharge, le panneau se ferme dès que le paiement arrive, et une notification confirme le montant.
+- **Cartes** : l'adresse Bitcoin d'une carte reste la même tant qu'elle n'a rien reçu, et une recharge on-chain est repérée dès son envoi.

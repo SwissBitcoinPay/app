@@ -272,6 +272,12 @@ export const CARD_INVOICE_EXPIRY_SECS = 24 * 3600;
  */
 export const CARD_INVOICE_POLL_MS = 2_000;
 
+/**
+ * How long "Bitcoin address" waits for the explorer to tell whether the card's current address was
+ * ever paid (src/features/card/card-wallet.ts, cardDepositAddress): past it, a new address.
+ */
+export const CARD_ADDRESS_CHECK_MS = 5_000;
+
 /** "Add a card" in the app (src/app/(app)/cards/pair.tsx). */
 export const CARD_ADDING_PATH = "/cards/pair";
 

@@ -188,6 +188,28 @@ function createWallet(storageName: string): Wallet {
   const wallet = createWalletConnection<BreezSdk>((sdk) => sdk.free());
   const networkSync = createNetworkSync(wallet);
 
+  /** As in wallet.ts: a new deposit address of `walletId` (`newAddress`), else its current one. */
+  const depositAddress = (walletId: string, newAddress: boolean): Promise<string> =>
+    wallet.use(async (sdk, current) => {
+      if ((await identityOf(sdk)).toLowerCase() !== walletId.toLowerCase()) {
+        throw new WalletError("notConnected", "Another wallet is connected");
+      }
+      let paymentRequest: string;
+      try {
+        ({ paymentRequest } = await sdk.receivePayment({
+          paymentMethod: { type: "bitcoinAddress", newAddress }
+        }));
+      } catch (error) {
+        throw new WalletError("requestFailed", "Could not get a deposit address", {
+          cause: error
+        });
+      }
+      const address = parseDepositAddress(paymentRequest, getBreezNetwork());
+      if (!address) throw new WalletError("requestFailed", "Unexpected deposit address");
+      if (!current()) throw new WalletError("notConnected", "The wallet was disconnected");
+      return address;
+    });
+
   return {
     connect(seed) {
       return wallet.open(async () => {
@@ -374,27 +396,9 @@ function createWallet(storageName: string): Wallet {
       });
     },
 
-    newDepositAddress(walletId) {
-      return wallet.use(async (sdk, current) => {
-        if ((await identityOf(sdk)).toLowerCase() !== walletId.toLowerCase()) {
-          throw new WalletError("notConnected", "Another wallet is connected");
-        }
-        let paymentRequest: string;
-        try {
-          ({ paymentRequest } = await sdk.receivePayment({
-            paymentMethod: { type: "bitcoinAddress", newAddress: true }
-          }));
-        } catch (error) {
-          throw new WalletError("requestFailed", "Could not get a deposit address", {
-            cause: error
-          });
-        }
-        const address = parseDepositAddress(paymentRequest, getBreezNetwork());
-        if (!address) throw new WalletError("requestFailed", "Unexpected deposit address");
-        if (!current()) throw new WalletError("notConnected", "The wallet was disconnected");
-        return address;
-      });
-    },
+    newDepositAddress: (walletId) => depositAddress(walletId, true),
+
+    currentDepositAddress: (walletId) => depositAddress(walletId, false),
 
     parseSendInput(text) {
       return wallet.use(async (sdk, current) => {

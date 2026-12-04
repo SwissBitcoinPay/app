@@ -376,7 +376,14 @@ export type Wallet = {
   listPendingDeposits(): Promise<PendingDeposit[]>;
   deleteLightningAddress(walletId: string): Promise<boolean>;
   listPaymentsPage(query?: WalletPaymentsQuery): Promise<WalletPaymentsPage>;
+  /** A new on-chain deposit address of the wallet `walletId` (its identity checked), never shown. */
   newDepositAddress(walletId: string): Promise<string>;
+  /**
+   * The current on-chain deposit address of the wallet `walletId` (its identity checked), made if
+   * it has none: the same until newDepositAddress. Nothing tells whether it was paid (spark-sdk
+   * 0.28.4): the chain does.
+   */
+  currentDepositAddress(walletId: string): Promise<string>;
   parseSendInput(text: string): Promise<SendDestination>;
   prepareSend(destination: SendDestination, amountSats: bigint | null): Promise<SendQuote>;
   /** The whole of `totalSats` (the wallet's balance) to `destination`, fees taken from it. */

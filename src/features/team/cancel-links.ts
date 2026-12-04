@@ -12,8 +12,8 @@ import {
   type LinkHolder,
   type OwnerFinalJob
 } from "@/features/payment-link/owner-finals";
+import { isAddressUnused } from "@/features/onchain/explorer";
 import { invoiceNetwork } from "@/features/terminal/invoice";
-import { isAddressUnused } from "@/features/terminal/onchain-pool";
 import type { Settlement } from "@/features/terminal/useSale";
 import { LnurlError, fetchPayRequest, paidPreimage, type PayRequest } from "@/lib/lightning/lnurl";
 import { logFailure } from "@/lib/log/log";

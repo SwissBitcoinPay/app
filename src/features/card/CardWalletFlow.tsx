@@ -9,7 +9,7 @@ import {
   type SetStateAction
 } from "react";
 import { useTranslation } from "react-i18next";
-import { AccessibilityInfo, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
@@ -51,7 +51,6 @@ import {
   sans,
   space,
   stroke,
-  TITLE_EM,
   tracked,
   tracking,
   type,
@@ -89,6 +88,8 @@ import {
   type CardWalletLease
 } from "./card-wallet";
 import { drainable } from "./useDrain";
+import { cardOfLabel } from "./card-label";
+import { watchCardDeposits, type DepositSeen } from "./deposit-watch";
 import { cardWithdrawalSource } from "./withdrawal-source";
 
 /*
@@ -97,9 +98,14 @@ import { cardWithdrawalSource } from "./withdrawal-source";
  * wallet (the card's Lightning address first, an invoice, an on-chain address), never saying the
  * main balance is empty; unread (offline, too slow), the means with "From my main balance" on top,
  * which reads it again, and the keypad as soon as a read too slow for its wait ends with sats. The
- * account's wallet stays connected while the main balance's path shows. An invoice is payable 24
- * hours, its payment said as soon as the card's wallet has it, of that invoice only; "Invoice
- * expired" once a read after its time found it unpaid, that time counted on this device. "Withdraw"
+ * account's wallet stays connected while the main balance's path shows. While one of those codes
+ * shows, any payment the card's wallet receives closes the panel, whatever paid it: "Cards" tells
+ * it by a notification (CardsScreen.tsx, `received`); never a payment received on another step. An
+ * invoice is payable 24 hours, its own payment looked for besides (the panel closes as it is
+ * found); "Invoice expired" once a read after its time found it unpaid, that time counted on this
+ * device. An on-chain address is watched over the explorer's WebSocket while it shows
+ * (deposit-watch.ts): a transaction paying it is told as not added yet, the card's wallet crediting
+ * it once confirmed. "Withdraw"
  * sends to any other wallet, as "Send" (SendForm), each withdrawal noted first
  * (withdrawal-source.ts), or the whole card to one ("Empty the card"); a merchant finds "To my main
  * balance" under it: an amount back, or the whole card ("Empty the card"), as "Delete the card"
@@ -152,8 +158,8 @@ type Step =
   | { kind: "other"; back: Step | null; unread: boolean; failed: boolean }
   /** "Lightning invoice": its amount. */
   | { kind: "invoiceAmount"; back: Step }
-  /** "Lightning invoice": the invoice, its payment awaited (`paid`: said). */
-  | { kind: "invoice"; invoice: CardInvoice; back: Step; paid?: true }
+  /** "Lightning invoice": the invoice, its payment awaited. */
+  | { kind: "invoice"; invoice: CardInvoice; back: Step }
   /** "Bitcoin address". */
   | { kind: "bitcoin"; back: Step }
   /**
@@ -192,7 +198,9 @@ type Step =
  * closes, the balance read again when it may have changed. `onEnded`: a transfer ended (sent, left,
  * or nothing to send), its notification shown: the panel closes, the balance read again, never
  * shown as it was meanwhile (its sats moved). `onBusy`: a transfer is being sent, the panel must not
- * close. `onHeader`: the panel's title and way back for the step shown.
+ * close. `onHeader`: the panel's title and way back for the step shown. `received`: counts the
+ * payments the card's wallet received while the panel showed ("Cards" tells each): one counted
+ * while a code to pay the card shows closes the panel.
  */
 export function CardWalletFlow({
   card,
@@ -200,16 +208,18 @@ export function CardWalletFlow({
   lease,
   balanceSats,
   start,
+  received,
   onDone,
   onEnded,
   onBusy,
   onHeader
 }: {
-  card: Pick<CardState, "cardId" | "look" | "issuer">;
+  card: Pick<CardState, "cardId" | "name" | "look" | "issuer">;
   label: string;
   lease: CardWalletLease;
   balanceSats: bigint;
   start: Action | "drain";
+  received: number;
   onDone: (changed: boolean) => void;
   onEnded: () => void;
   onBusy: (busy: boolean) => void;
@@ -327,6 +337,26 @@ export function CardWalletFlow({
     onEnded();
   };
 
+  // A payment the card's wallet received while a code to pay it shows (its Lightning address, an
+  // invoice, an on-chain address), whatever paid it, or a transaction to its on-chain address seen
+  // in the mempool: the panel closes, its balance read again, a notification telling the payment
+  // ("Cards", CardsScreen.tsx; the transaction's, here). Once: an invoice's own payment may be
+  // found by its page too. Never on another step, nor later for a payment received on one.
+  const closed = useRef(false);
+  const closeOnPayment = (from: Step) => {
+    if (closed.current || !alive.current || shown.current !== from) return;
+    if (!SHOWS_CODE.has(from.kind)) return;
+    closed.current = true;
+    onDone(true);
+  };
+  const receivedSeen = useRef(received);
+  const receivedNow = useEffectEvent(() => closeOnPayment(shown.current));
+  useEffect(() => {
+    if (received === receivedSeen.current) return;
+    receivedSeen.current = received;
+    receivedNow();
+  }, [received]);
+
   // The panel's header follows the step.
   const headerOf = (of: Step): WalletHeader => {
     const back = (to: Step) => () => {
@@ -339,11 +369,7 @@ export function CardWalletFlow({
       case "invoiceAmount":
         return { title: t("cards.wallet.invoice"), back: back(of.back) };
       case "invoice":
-        // Paid, a desktop's dialog has no way back.
-        return {
-          title: t("cards.wallet.invoice"),
-          back: desktop && of.paid ? null : back(of.back)
-        };
+        return { title: t("cards.wallet.invoice"), back: back(of.back) };
       case "bitcoin":
         return { title: t("cards.wallet.onchain"), back: back(of.back) };
       case "send":
@@ -637,14 +663,31 @@ export function CardWalletFlow({
           lease={lease}
           desktop={desktop}
           invoice={step.invoice}
-          onPaid={() => goFrom(step, { ...step, paid: true })}
+          onPaid={() => closeOnPayment(step)}
           onNew={() => go(step.back)}
-          onDone={() => onDone(true)}
         />
       );
       break;
     case "bitcoin":
-      content = <BitcoinAddress lease={lease} desktop={desktop} />;
+      content = (
+        <BitcoinAddress
+          lease={lease}
+          desktop={desktop}
+          onDeposits={(deposits) => {
+            // Told as not added yet: the card's wallet credits it once confirmed ("received"
+            // then, CardsScreen.tsx).
+            for (const deposit of deposits) {
+              notify({
+                tone: "info",
+                title: t("cards.home.detected", { amount: formatSats(deposit.sats, languageTag) }),
+                body: t("cards.home.detectedBody", { card: cardOfLabel(card, t) }),
+                key: `card-detected-${card.cardId}-${deposit.txid}`
+              });
+            }
+            closeOnPayment(step);
+          }}
+        />
+      );
       break;
     case "returnAmount":
       content = desktop ? (
@@ -739,9 +782,12 @@ export function CardWalletFlow({
   );
 }
 
+/** The steps that show a code to pay the card: a payment it receives closes the panel. */
+const SHOWS_CODE: ReadonlySet<Step["kind"]> = new Set(["other", "invoice", "bitcoin"]);
+
 /**
  * The page of `step`, for the fade from one to the next: the main balance read is the keypad's
- * wait; an invoice paid, a new balance on the keypad stay on their page.
+ * wait; a new balance on the keypad stays on its page.
  */
 function pageOf(step: Step): string {
   return step.kind === "reading" ? "amount" : step.kind;
@@ -1895,21 +1941,9 @@ function shortened(invoice: string): string {
   return invoice.length > 25 ? `${invoice.slice(0, 17)}…${invoice.slice(-7)}` : invoice;
 }
 
-/**
- * A figure and its unit (the amount of an invoice, of a transfer, of a payment); `tone` success: a
- * payment received, on a desktop.
- */
-function Figure({
-  value,
-  size,
-  tone = "plain"
-}: {
-  value: string;
-  size: "large" | "beside" | "medium";
-  tone?: "plain" | "success";
-}) {
+/** A figure and its unit (the amount of an invoice, of a transfer). */
+function Figure({ value, size }: { value: string; size: "large" | "beside" | "medium" }) {
   const styles = useStyles();
-  const success = tone === "success" ? styles.figureSuccess : null;
   return (
     <View
       accessible
@@ -1917,23 +1951,23 @@ function Figure({
       accessibilityLabel={`${value} sats`}
       style={[styles.figureLine, FIGURE_SIZES[size].line]}
     >
-      <Text style={[styles.figure, FIGURE_SIZES[size].figure, success]}>{value}</Text>
-      <Text style={[styles.figureUnit, FIGURE_SIZES[size].unit, success]}>sats</Text>
+      <Text style={[styles.figure, FIGURE_SIZES[size].figure]}>{value}</Text>
+      <Text style={[styles.figureUnit, FIGURE_SIZES[size].unit]}>sats</Text>
     </View>
   );
 }
 
 /**
- * "Lightning invoice": the invoice, its payment awaited, the card's wallet connected, and said as
- * soon as the wallet has it ("Invoice paid"); past its time, "Invoice expired".
+ * "Lightning invoice": the invoice, its payment awaited, the card's wallet connected; `onPaid` as
+ * soon as the wallet has it (the panel closes, "Cards" telling the payment); past its time,
+ * "Invoice expired".
  */
 function InvoiceView({
   lease,
   desktop,
   invoice,
   onPaid,
-  onNew,
-  onDone
+  onNew
 }: {
   lease: CardWalletLease;
   /** A desktop: the code beside its amount. */
@@ -1942,25 +1976,22 @@ function InvoiceView({
   /** Its payment seen. */
   onPaid: () => void;
   onNew: () => void;
-  onDone: () => void;
 }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
   const { languageTag } = usePos();
   const format = useWalletFormat();
-  const [paid, setPaid] = useState<bigint | null>(null);
   // Past its time by this device's clock (its deadline: counted from when the wallet gave it), and
   // read since without its payment: never said on the time alone.
-  const [lapsed, setLapsed] = useState(false);
-  const expired = paid === null && lapsed;
+  const [expired, setExpired] = useState(false);
   const tellPaid = useEffectEvent(onPaid);
   // Its payment looked for until it comes, also once expired (one on its way at the end).
   useEffect(() => {
-    if (paid !== null) return;
     let current = true;
     let reading = false;
     let logged = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
     const look = () => {
       if (reading) return;
       reading = true;
@@ -1970,10 +2001,12 @@ function InvoiceView({
           (payment) => {
             if (!current) return;
             if (payment) {
-              setPaid(payment.amountSats);
+              // Found: looked for no more.
+              current = false;
+              clearInterval(timer);
               tellPaid();
             } else if (startedAt >= invoice.deadline) {
-              setLapsed(true);
+              setExpired(true);
             }
           },
           (error: unknown) => {
@@ -1987,50 +2020,13 @@ function InvoiceView({
         });
     };
     look();
-    const timer = setInterval(look, CARD_INVOICE_POLL_MS);
+    timer = setInterval(look, CARD_INVOICE_POLL_MS);
     return () => {
       current = false;
       clearInterval(timer);
     };
-  }, [lease, invoice, paid]);
-  // Said to screen readers as it comes (the web: the live region below).
-  const paidText = paid === null ? null : t("cards.wallet.invoicePaid");
-  useEffect(() => {
-    if (paidText !== null && Platform.OS !== "web") {
-      AccessibilityInfo.announceForAccessibility(paidText);
-    }
-  }, [paidText]);
+  }, [lease, invoice]);
 
-  if (paid !== null) {
-    return (
-      <View style={desktop ? styles.paidContent : styles.content} testID="card-wallet-invoice-paid">
-        {/* On a desktop, smaller, its amount in the success's colour. */}
-        <View accessibilityLiveRegion="polite" style={[styles.paid, desktop && styles.paidDesktop]}>
-          <View style={[styles.paidIcon, desktop && styles.paidIconDesktop]}>
-            <Icon name="check" size={desktop ? 26 : 30} color={colors.success.fg} />
-          </View>
-          <Text style={[styles.paidTitle, desktop && styles.paidTitleDesktop]}>{paidText}</Text>
-          <Figure
-            value={`+${formatInteger(paid, languageTag)}`}
-            size={desktop ? "beside" : "medium"}
-            tone={desktop ? "success" : "plain"}
-          />
-          <Text style={styles.paidCaption}>{t("cards.wallet.invoiceAdded")}</Text>
-        </View>
-        <View style={desktop ? styles.dialogActions : null}>
-          <Button
-            size={desktop ? "md" : "lg"}
-            fullWidth={!desktop}
-            style={desktop ? styles.dialogGo : undefined}
-            onPress={onDone}
-            testID="card-wallet-finish"
-          >
-            {t("cards.wallet.finish")}
-          </Button>
-        </View>
-      </View>
-    );
-  }
   const fiat = format.fiat(invoice.amountSats);
   const amount = (
     <View style={desktop ? styles.summaryStart : styles.summarySmall}>
@@ -2150,8 +2146,20 @@ function InvoiceView({
   );
 }
 
-/** "Bitcoin address": a new address of the card's wallet, and what a deposit implies. */
-function BitcoinAddress({ lease, desktop }: { lease: CardWalletLease; desktop: boolean }) {
+/**
+ * "Bitcoin address": the card's wallet's address (unused, else a new one: cardDepositAddress), and
+ * what a deposit implies. While it shows, its payments are heard over the explorer's WebSocket
+ * (deposit-watch.ts): `onDeposits` with each, as it enters the mempool.
+ */
+function BitcoinAddress({
+  lease,
+  desktop,
+  onDeposits
+}: {
+  lease: CardWalletLease;
+  desktop: boolean;
+  onDeposits: (deposits: DepositSeen[]) => void;
+}) {
   const styles = useStyles();
   const { t } = useTranslation();
   const { languageTag } = usePos();
@@ -2174,6 +2182,11 @@ function BitcoinAddress({ lease, desktop }: { lease: CardWalletLease; desktop: b
   }, [lease, attempt]);
   // This attempt's: being made (undefined), failed (null), or the address.
   const address = made?.attempt === attempt ? made.address : undefined;
+  const tellDeposits = useEffectEvent(onDeposits);
+  useEffect(() => {
+    if (!address) return;
+    return watchCardDeposits(address, tellDeposits);
+  }, [address]);
   // In two lines: easier to check by halves. On one line on a desktop, in the phone's size rather
   // than its 15 px: the SDK's taproot address (62 characters)
   // stays on one line within the dialog.
@@ -2671,7 +2684,6 @@ const useStyles = makeStyles(({ colors }) => ({
   figureLine: { flexDirection: "row", alignItems: "baseline" },
   figure: { ...sans(700), fontVariant: ["tabular-nums"], color: colors.text.primary },
   figureUnit: { ...sans(600), color: colors.text.secondary },
-  figureSuccess: { color: colors.success.fg },
   fiat: {
     ...sans(500),
     fontSize: type.prose,
@@ -2703,26 +2715,6 @@ const useStyles = makeStyles(({ colors }) => ({
     color: colors.text.primary
   },
   cardValue: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
-  paid: { alignItems: "center", gap: 10, paddingTop: 34, paddingBottom: space[7] },
-  paidContent: { gap: 18 },
-  paidDesktop: { paddingTop: 18, paddingBottom: 8 },
-  paidIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: radius.pill,
-    backgroundColor: colors.success.bg,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  paidTitle: {
-    ...sans(700),
-    fontSize: 22,
-    letterSpacing: tracking(TITLE_EM, 22),
-    color: colors.text.primary
-  },
-  paidIconDesktop: { width: 64, height: 64 },
-  paidTitleDesktop: { fontSize: 19, letterSpacing: tracking(TITLE_EM, 19) },
-  paidCaption: { ...sans(500), fontSize: type.prose, color: colors.text.secondary },
   faded: { opacity: 0.18 },
   expiredLayer: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
   expiredPill: {

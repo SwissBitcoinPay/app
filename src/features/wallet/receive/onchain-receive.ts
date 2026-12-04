@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 
 import { ONCHAIN_CHECK_FRESH_MS, isOnchainAvailable } from "@/config/onchain";
-import { deviceChainSources, readChain } from "@/features/onchain/explorer";
-import { isAddressUnused, takeOnchainAddress, walletPool } from "@/features/terminal/onchain-pool";
+import { deviceChainSources, isAddressUnused, readChain } from "@/features/onchain/explorer";
+import { takeOnchainAddress, walletPool } from "@/features/terminal/onchain-pool";
 import { getBreezNetwork } from "@/lib/breez/config";
 import { newDepositAddress } from "@/lib/breez/wallet";
 import { logFailure } from "@/lib/log/log";

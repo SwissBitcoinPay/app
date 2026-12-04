@@ -6,3 +6,5 @@
 ### Parannettu
 
 - **Uusi integraatio** alkaa neljällä vaihtoehdolla: verkkokauppa, sovellus tai palvelu, laskut tekoälyllä, kehittäjät.
+- **Kortit**: latauksen aikana paneeli sulkeutuu heti, kun maksu saapuu, ja ilmoitus vahvistaa summan.
+- **Kortit**: kortin Bitcoin-osoite pysyy samana, kunnes siihen on vastaanotettu jotain, ja on-chain-lataus havaitaan heti, kun se on lähetetty.

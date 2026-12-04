@@ -6,3 +6,5 @@
 ### Migliorato
 
 - **Nuova integrazione** si apre su quattro scelte: negozio online, app o servizio, fatture con un'IA, sviluppatori.
+- **Carte**: durante una ricarica, il pannello si chiude appena arriva il pagamento, e una notifica conferma l'importo.
+- **Carte**: l'indirizzo Bitcoin di una carta resta lo stesso finché non ha ricevuto nulla, e una ricarica on-chain viene rilevata appena inviata.

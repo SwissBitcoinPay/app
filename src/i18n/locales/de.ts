@@ -1226,6 +1226,8 @@ const de: Translations = {
       },
       reading: "Guthaben wird gelesen…",
       received: "{{amount}} erhalten",
+      detected: "{{amount}} auf einer Bitcoin-Adresse erkannt",
+      detectedBody: "{{card}} · noch nicht gutgeschrieben",
       balanceA11y: "Guthaben der Karte: {{amount}} sats",
       withdraw: "Auszahlen",
       withdrawA11y: "Von der Karte auszahlen",
@@ -1908,9 +1910,6 @@ const de: Translations = {
       orAnyWallet: "oder von einer beliebigen Wallet",
       share: "Teilen",
       invoiceWaiting: "Warten auf die Zahlung…",
-      invoicePaid: "Rechnung bezahlt",
-      invoiceAdded: "dem Guthaben der Karte gutgeschrieben",
-      finish: "Fertig",
       invoiceExpired: "Rechnung abgelaufen",
       invoiceExpiredNote:
         "Sie wurde nicht vor dem {{date}} bezahlt: Niemand kann sie mehr bezahlen.",

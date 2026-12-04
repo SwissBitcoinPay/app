@@ -1,5 +1,6 @@
 import type * as SdkFake from "../../jest/breez-sdk";
 import { TEST_MNEMONIC, testSeed } from "../../jest/account";
+import { taprootAddress } from "../../jest/bitcoin";
 import { makeInvoice, preimagePair } from "../../jest/lightning";
 import { encodeWalletSecret } from "../lib/breez/secret";
 import type * as SeedModule from "../lib/breez/seed";
@@ -283,6 +284,57 @@ describe("the card wallets of the wallet layer", () => {
         code: "requestFailed"
       });
     }
+  });
+
+  it("never lets a card's SDK poll its deposit addresses, as the account's", async () => {
+    const loaded = load();
+    await connectCard(loaded);
+    const service = loaded.sdk.SdkBuilder.last?.chainService as ReturnType<
+      typeof loaded.sdk.fakeChainService
+    >;
+    const [inner] = (await Promise.all(
+      loaded.sdk.newRestChainService.mock.results.map((result) => result.value as Promise<unknown>)
+    )) as ReturnType<typeof loaded.sdk.fakeChainService>[];
+    // Its top-up hears its address over the explorer's WebSocket instead (deposit-watch.ts).
+    await expect(service.getAddressUtxos("bc1p…")).resolves.toEqual([]);
+    expect(inner!.getAddressUtxos).not.toHaveBeenCalled();
+    await service.tipHeight();
+    expect(inner!.tipHeight).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives a card's current deposit address, the same until a new one is asked", async () => {
+    const loaded = load();
+    const card = await connectCard(loaded);
+    const cardId = await card.getId();
+    const [instance] = (await Promise.all(
+      loaded.sdk.connect.mock.results.map((result) => result.value as Promise<unknown>)
+    )) as { receivePayment: jest.Mock }[];
+
+    const current = await card.currentDepositAddress(cardId);
+    expect(instance!.receivePayment).toHaveBeenLastCalledWith({
+      paymentMethod: new loaded.sdk.ReceivePaymentMethod.BitcoinAddress({ newAddress: false })
+    });
+    await expect(card.currentDepositAddress(cardId)).resolves.toBe(current);
+    const fresh = await card.newDepositAddress(cardId);
+    expect(fresh).not.toBe(current);
+    await expect(card.currentDepositAddress(cardId)).resolves.toBe(fresh);
+
+    // Never another wallet's, nor an address out of shape, of another network, or none at all.
+    await expect(card.currentDepositAddress(loaded.sdk.FAKE_IDENTITY_PUBKEY)).rejects.toMatchObject(
+      { code: "notConnected" }
+    );
+    instance!.receivePayment
+      .mockResolvedValueOnce({ paymentRequest: taprootAddress(7, "bcrt"), fee: BigInt(0) })
+      .mockRejectedValueOnce(new Error("Service connection failed"));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await expect(card.currentDepositAddress(cardId)).rejects.toMatchObject({
+        code: "requestFailed"
+      });
+    }
+    await card.disconnect();
+    await expect(card.currentDepositAddress(cardId)).rejects.toMatchObject({
+      code: "notConnected"
+    });
   });
 
   it("registers a card's own Lightning address, without describing it", async () => {

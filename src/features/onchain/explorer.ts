@@ -3,6 +3,7 @@ import { getAccountSettings } from "@/features/account/session";
 import { loadPosOptions } from "@/features/terminal/options";
 import { getTerminalProfile } from "@/features/terminal/profile-cache";
 import { logFailure } from "@/lib/log/log";
+import { fetchAddressTxs } from "@/lib/onchain/esplora";
 import { nodeApiUrl, nodeSocketUrl, type BitcoinNode } from "@/lib/onchain/node";
 
 /*
@@ -119,4 +120,19 @@ export async function readChain<T>(
     }
   }
   throw failure;
+}
+
+/**
+ * Whether the device's explorer (deviceChainSources) shows that nothing ever paid `address`, its
+ * mempool included: an address shown again (the point of sale's next sale, a card's top-up) would
+ * otherwise take a second payment. Null when it cannot tell.
+ */
+export async function isAddressUnused(address: string): Promise<boolean | null> {
+  try {
+    const sources = await deviceChainSources();
+    return (await readChain(sources, (api) => fetchAddressTxs(api, address))).length === 0;
+  } catch (error) {
+    logFailure("Could not check an on-chain address before reusing it", error);
+    return null;
+  }
 }
