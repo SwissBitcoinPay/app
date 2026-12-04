@@ -82,6 +82,15 @@ describe("the extension's engine", () => {
     expect(files).toContain(engine.ENGINE_ENTRY);
   });
 
+  // The list of the cards' printed designs (card-design.ts) holds their images and up to a
+  // megabyte of UIDs: the app's only, never the extension's, which draws no card.
+  it("leaves out the cards' printed designs and their list", () => {
+    const { files } = engine.engineFiles();
+    expect(files).not.toContain("src/features/card/card-design.ts");
+    expect(files).not.toContain("src/features/card/card-designs.generated.ts");
+    expect(files).not.toContain("src/features/card/card-look.ts");
+  });
+
   // A staging build bundles the engine; an update leaves it as it is. The fingerprint holds the
   // script that bundles it (build tooling), not the app's TypeScript it bundles, but where the card
   // items and files are: a change that must reach the extension raises STAGING_NATIVE_BUILD
