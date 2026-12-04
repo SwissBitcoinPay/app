@@ -82,13 +82,24 @@ describe("the extension's engine", () => {
     expect(files).toContain(engine.ENGINE_ENTRY);
   });
 
-  it("is in the native fingerprint, file by file: the extension takes no update", () => {
+  // A staging build bundles the engine; an update leaves it as it is. The fingerprint holds the
+  // script that bundles it (build tooling), not the app's TypeScript it bundles, but where the card
+  // items and files are: a change that must reach the extension raises STAGING_NATIVE_BUILD
+  // (fingerprint.config.js).
+  it("is in the native fingerprint by its script only, not by the app's files it bundles", () => {
     const { extraSources } = jest.requireActual<{
-      extraSources: { type: string; filePath: string }[];
+      extraSources: { type: string; filePath?: string; reasons: string[] }[];
     }>("../../fingerprint.config.js");
-    const fingerprinted = extraSources.map(({ filePath }) => filePath);
+    const fingerprinted = extraSources.flatMap(({ filePath }) => filePath ?? []);
     expect(fingerprinted).toContain("scripts/extension-engine.js");
-    for (const file of engine.engineFiles().files) expect(fingerprinted).toContain(file);
+    const shared = new Set(
+      extraSources
+        .filter(({ reasons }) => reasons.includes("card shared storage"))
+        .flatMap(({ filePath }) => filePath ?? [])
+    );
+    for (const file of engine.engineFiles().files) {
+      if (!shared.has(file)) expect(fingerprinted).not.toContain(file);
+    }
   });
 
   it("runs the card payment's steps on the app's code, each recorded", () => {
