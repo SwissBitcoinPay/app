@@ -1257,6 +1257,23 @@ describe("the PDF statement", () => {
       );
     });
 
+    it("tells the factor of the price in dinars of a sale typed in euros", () => {
+      const euros = row({
+        id: "sale:e",
+        fiat: { minor: 2000, digits: 2, currency: "EUR" },
+        sats: 30_000n,
+        timestamp: NOW - 5400
+      });
+      const value = rowValue(euros, rates)!;
+      const html = reportHtml(
+        [euros],
+        [{ ...value, rate: { ...value.rate!, currency: "RSD", hour: HOUR } }],
+        rsd
+      );
+      expect(html).toContain('<div class="rate">1 BTC = 100&#39;000.00 RSD</div>');
+      expect(html).toContain("117.6319 RSD to 1 EUR.</p>");
+    });
+
     it("tells none without a rate in it", () => {
       const html = reportHtml(rows, [null, null, null], rsd);
       expect(html).not.toContain("fixed rate");
@@ -1358,11 +1375,16 @@ describe("the PDF statement", () => {
     );
     expect(total(html, "Total sent")).toEqual(["−0.00150000 BTC", "−150.00 CHF"]);
     // Each value says its currency: the header does not name one. The sale in euros at its own
-    // price in euros (20.00 EUR for 30,000 sats).
+    // price in euros (20.00 EUR for 30,000 sats), then at the price in francs recorded at its
+    // payment.
     expect(html).toContain('<th class="num">Amount (currency)</th>');
     expect(line(html, euros.item.timestamp)).toContain(
-      '<div class="fiat">+20.00 EUR</div><div class="rate">1 BTC = 66&#39;666.67 EUR</div>'
+      '<td class="num"><div class="fiat">+20.00 EUR</div><div class="rate">1 BTC = 66&#39;666.67 EUR</div><div class="rate">1 BTC = 100&#39;000.00 CHF</div></td>'
     );
+    // A sale in francs tells its own price only; without a rate recorded, the sale in euros too.
+    expect(line(html, sale.item.timestamp)?.match(/class="rate"/g)).toHaveLength(1);
+    const unpriced = reportHtml([euros], [rowValue(euros, new Map())], options);
+    expect(line(unpriced, euros.item.timestamp)?.match(/class="rate"/g)).toHaveLength(1);
   });
 
   it("says when the period has no transaction, and adds up nothing sent", () => {

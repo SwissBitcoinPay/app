@@ -13,7 +13,7 @@ import { palette } from "@/theme";
 
 import { btcText, fiatText, rateText, rowLabel, rowRemark, rowSource } from "./describe";
 import type { DayRange } from "./period";
-import type { ExportRow, RowValue } from "./rows";
+import { merchantRate, type ExportRow, type RowValue, type ShownRate } from "./rows";
 
 /*
  * "Simple (PDF)" of "Export" (as v2's, of the dashboard's activity: its summary, then the list of
@@ -23,7 +23,9 @@ import type { ExportRow, RowValue } from "./rows";
  * the merchant's own wallet. Each line tells its amount in BTC, its value in a currency (rowValue:
  * a sale's own amount in the currency it was typed in, else its sats at the rate recorded at its
  * payment) and, under it, the price of bitcoin it was valued at (ShownRate: BTC times it makes the
- * value again, to the minor unit); a line without a rate recorded tells BTC only. Its label, then
+ * value again, to the minor unit), then for a value in another currency than the merchant's, the
+ * price in the merchant's recorded at its payment (merchantRate); a line without a rate recorded
+ * tells BTC only. Its label, then
  * its source under it ("Point of sale", "Received"...): a sale and a mere transfer told apart. The
  * summary counts the lines by source and adds up what came in, what went out and what sending cost,
  * in BTC (every line) and in the currency (the values, one total per currency), so that each column
@@ -198,20 +200,25 @@ export function reportHtml(
       const remark = remarks
         ? `\n  <td class="remark">${escapeHtml(rowRemark(row, t, languageTag))}</td>`
         : "";
-      // The value, then the price of bitcoin it was made with under it; "—" without a value.
+      // The value, then the price of bitcoin it was made with under it, and for a value in another
+      // currency than the merchant's, the price in the merchant's recorded at its payment; "—"
+      // without a value.
       const value = valueOf(index);
-      const shown = value?.shown;
-      const worth = value
-        ? `<div class="fiat">${escapeHtml(fiat(value, true))}</div>${
-            shown
-              ? `<div class="rate">${escapeHtml(
+      const prices = [value?.shown ?? null, merchantRate(row, value, currency)].flatMap(
+        (price: ShownRate | null) =>
+          price
+            ? [
+                `<div class="rate">${escapeHtml(
                   t("walletExport.pdf.rate", {
-                    rate: rateText(shown, languageTag),
-                    currency: shown.currency
+                    rate: rateText(price, languageTag),
+                    currency: price.currency
                   })
                 )}</div>`
-              : ""
-          }`
+              ]
+            : []
+      );
+      const worth = value
+        ? `<div class="fiat">${escapeHtml(fiat(value, true))}</div>${prices.join("")}`
         : '<div class="fiat">—</div>';
       return `<tr>
   <td class="date">${escapeHtml(date)}</td>
@@ -234,8 +241,10 @@ export function reportHtml(
   // copied from the v2 account has the v2 server's price, not a bridged one.
   const periodsUsed = new Map<string, Set<BridgePeriod>>();
   for (const [index, value] of values.entries()) {
-    const imported = rows[index]?.item.imported;
-    const rate = value && !value.own && !imported ? value.rate : null;
+    const row = rows[index];
+    // The rates the statement shows: a transfer's value's, a sale's in the merchant's currency.
+    const shown = value && row && (!value.own || merchantRate(row, value, currency) !== null);
+    const rate = shown && !row.item.imported ? value.rate : null;
     const bridge = rate ? BRIDGED_CURRENCIES[rate.currency] : undefined;
     const period = rate && bridge ? bridgePeriodAt(bridge, rate.hour) : null;
     if (!rate || !period) continue;
@@ -315,7 +324,7 @@ export function reportHtml(
   .remark { font-size: 8pt; color: ${STONE}; }
   /* A line's source under its label, the price of bitcoin under its value: as small as a remark. */
   .source, .rate { font-size: 8pt; color: ${STONE}; }
-  .label + .source, .fiat + .rate { margin-top: 0.5mm; }
+  .label + .source, .fiat + .rate, .rate + .rate { margin-top: 0.5mm; }
   .empty { margin-top: 3mm; color: ${STONE}; }
   .notes { margin: 6mm 0 0; font-size: 8pt; line-height: 1.5; color: ${STONE}; }
   .foot { margin-top: 12mm; text-align: center; page-break-inside: avoid; }

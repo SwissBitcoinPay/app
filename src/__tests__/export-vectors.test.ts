@@ -1388,6 +1388,9 @@ describe("the export's vectors (src/__tests__/fixtures/mcp-server/export.json)",
     expect(all.csv).toContain(",95058.892,95058.892,");
     // A sale typed in euros: its own price in euros, the rate recorded in francs beside it.
     expect(all.csv).toContain(",24.50,EUR,94961.24,94900.00,");
+    expect(all.html).toContain(
+      '<div class="fiat">+24.50 EUR</div><div class="rate">1 BTC = 94,961.24 EUR</div><div class="rate">1 BTC = 94,900.00 CHF</div>'
+    );
     expect(all.html).toContain('<div class="fiat">—</div>');
     expect(cases.find(({ name }) => name.includes("nothing"))!.html).toContain(
       "No completed transaction in this period."

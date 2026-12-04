@@ -175,6 +175,21 @@ export function recordedRate(sats: bigint, rate: PaymentRate): ShownRate | null 
   return shownRate(sats, minor, digits, rateToFraction(rate.rate), rate.currency);
 }
 
+/**
+ * The price of bitcoin in the merchant's `currency` of a line whose value is in another (a sale
+ * typed in euros in a shop in francs): the rate recorded at its payment, in that currency
+ * (recordedRate), which converts its BTC; null for a value in `currency` (its own price tells it)
+ * and without a rate recorded in `currency`.
+ */
+export function merchantRate(
+  row: ExportRow,
+  value: RowValue | null,
+  currency: string
+): ShownRate | null {
+  if (!value || value.currency === currency || value.rate?.currency !== currency) return null;
+  return recordedRate(abs(row.sats), value.rate);
+}
+
 /** What a line is worth in a currency (rowValue). */
 export type RowValue = {
   /** Minor units of `currency`, signed as `sats`. */

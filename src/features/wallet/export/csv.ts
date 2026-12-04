@@ -15,7 +15,7 @@ import {
   rowRemark,
   rowSource
 } from "./describe";
-import { ownRate, recordedRate, type ExportRow, type RowValue } from "./rows";
+import { merchantRate, ownRate, type ExportRow, type RowValue } from "./rows";
 
 /*
  * "Detailed (CSV)" of "Export" (as v2's detailed Excel CSV of the dashboard's activity): one line
@@ -144,11 +144,7 @@ export function exportCsv(
     const found = values?.[index] ?? null;
     const value = found?.currency === currency ? inDigits(found, digits) : null;
     const price =
-      found?.shown?.currency === currency
-        ? found.shown
-        : found?.rate?.currency === currency
-          ? recordedRate(row.sats < 0n ? -row.sats : row.sats, found.rate)
-          : null;
+      found?.shown?.currency === currency ? found.shown : merchantRate(row, found, currency);
     const { fiat } = row.item;
     const cell = (column: ExportColumn): string => {
       switch (column) {
