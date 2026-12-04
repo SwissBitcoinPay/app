@@ -14,7 +14,7 @@ import WalletLayout from "@/app/(app)/wallet/_layout";
 import LaunchScreen from "@/app/index";
 import PaymentLinkScreen from "@/app/pay";
 import * as Clipboard from "expo-clipboard";
-import { StyleSheet } from "react-native";
+import { Share, StyleSheet } from "react-native";
 
 import { bytesToHex } from "@noble/hashes/utils.js";
 
@@ -27,6 +27,7 @@ import { FOLLOW_FOR_MS, FOLLOW_INTERVAL_MS } from "@/features/wallet/send/useSen
 import { WALLET_SYNC_LATE_MS } from "@/features/wallet/useWalletData";
 import { getTerminalProfile, publishTerminalProfile } from "@/features/terminal/profile-cache";
 import { idleMs } from "@/lib/activity";
+import { readLog } from "@/lib/log/log";
 import { PasskeyError } from "@/lib/breez/errors";
 import { walletSecret } from "@/lib/breez/seed";
 import { deriveIntegrationKeys } from "@/lib/integrations/keys";
@@ -74,7 +75,7 @@ import {
   type MemberSale
 } from "@/lib/team/member-records";
 import type { TeamMember } from "@/lib/team/roster";
-import { saveTerminalProfile } from "@/lib/terminal/profile";
+import { loadOnchainPool, saveTerminalProfile } from "@/lib/terminal/profile";
 import { witnessEvent } from "@/lib/integrations/onchain-witness";
 import { publishToRelays } from "@/lib/nostr/pool";
 import { leaseEvent } from "@/lib/registry/onchain";
@@ -1085,6 +1086,319 @@ describe("wallet screen", () => {
       await act(async () => saveAmountUnit("fiat"));
       expect(await balance.findByText(chf(128453))).toBeTruthy();
       expect(balance.getByTestId("wallet-balance-second")).toHaveTextContent(satsOf(1284530));
+    });
+  });
+
+  describe('"Receive"', () => {
+    const ADDRESS = "sattleme02c6047f94@breez.tips";
+    /** Opens "Receive" from the balance: its panel. */
+    const openReceive = async () => {
+      await fireEvent.press(await screen.findByTestId("wallet-receive-open"));
+      return within(await screen.findByTestId("wallet-receive"));
+    };
+    const logged = () => readLog().entries.map((entry) => entry.event);
+
+    it('puts its QR icon on the left edge of "Balance", the title still centred', async () => {
+      await openWalletScreen();
+      const balance = within(await screen.findByTestId("wallet-balance"));
+      const open = balance.getByTestId("wallet-receive-open");
+      // Its icon alone: a button named "Receive" for screen readers, no text on screen.
+      expect(open).toBe(balance.getByRole("button", { name: "Receive" }));
+      expect(screen.queryByText("Receive")).toBeNull();
+      // Out of the flow, "Discreet"'s mirror: it does not push the title off the centre.
+      expect(open.parent).toHaveStyle({ position: "absolute", left: 0 });
+      expect(balance.getByRole("header", { name: "Balance" }).parent).toHaveStyle({
+        alignItems: "center"
+      });
+      // Read first, then "Balance", then "Discreet".
+      expect(
+        balance.getAllByTestId(/^wallet-(receive-open|discreet)$/).map((node) => node.props.testID)
+      ).toEqual(["wallet-receive-open", "wallet-discreet"]);
+    });
+
+    it("shows the owner's Lightning address, its code and what it is for", async () => {
+      await openWalletScreen();
+      const panel = await openReceive();
+      expect(panel.getByRole("header")).toHaveTextContent("Receive");
+      const address = panel.getByTestId("wallet-receive-address");
+      expect(address).toHaveTextContent(ADDRESS);
+      expect(address.props.selectable).toBe(true);
+      expect(within(panel.getByTestId("wallet-receive-code")).getByTestId("qr-code")).toBeTruthy();
+      expect(
+        panel.getByText(
+          "Your permanent Lightning address: share it, the amount sent arrives in your wallet."
+        )
+      ).toBeTruthy();
+      expect(panel.getByTestId("wallet-receive-copy")).toHaveTextContent(/Copy$/);
+      expect(panel.getByTestId("wallet-receive-share")).toHaveTextContent(/Share$/);
+    });
+
+    it("copies the address exactly, and says when copying failed", async () => {
+      const copied = jest.mocked(Clipboard.setStringAsync);
+      await openWalletScreen();
+      const panel = await openReceive();
+      await fireEvent.press(panel.getByTestId("wallet-receive-copy"));
+      await waitFor(() => expect(copied).toHaveBeenLastCalledWith(ADDRESS));
+      expect(await screen.findByText("Address copied")).toBeTruthy();
+
+      // Refused by the system: an error, not "Address copied".
+      copied.mockResolvedValueOnce(false);
+      await fireEvent.press(panel.getByTestId("wallet-receive-copy"));
+      expect(await screen.findByText("Copying failed")).toBeTruthy();
+      expect(screen.queryByText("Address copied")).toBeNull();
+
+      await fireEvent.press(panel.getByTestId("wallet-receive-copy"));
+      expect(await screen.findByText("Address copied")).toBeTruthy();
+      // Failed outright: said the same way.
+      copied.mockRejectedValueOnce(new Error("Clipboard unavailable"));
+      await fireEvent.press(panel.getByTestId("wallet-receive-copy"));
+      expect(await screen.findByText("Copying failed")).toBeTruthy();
+      expect(copied).toHaveBeenCalledTimes(4);
+    });
+
+    it("shares the address alone, saying nothing when the share sheet is dismissed", async () => {
+      const shared = jest
+        .spyOn(Share, "share")
+        .mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+      try {
+        await openWalletScreen();
+        const panel = await openReceive();
+        await fireEvent.press(panel.getByTestId("wallet-receive-share"));
+        expect(shared).toHaveBeenCalledWith({ message: ADDRESS });
+
+        // Dismissed in a browser: nothing logged.
+        shared.mockRejectedValueOnce(
+          Object.assign(new Error("Share canceled"), { name: "AbortError" })
+        );
+        await fireEvent.press(panel.getByTestId("wallet-receive-share"));
+        await act(async () => undefined);
+        expect(logged()).not.toContain("Sharing the wallet's address failed");
+
+        // Any other failure: logged.
+        shared.mockRejectedValueOnce(new Error("No share sheet"));
+        await fireEvent.press(panel.getByTestId("wallet-receive-share"));
+        await waitFor(() => expect(logged()).toContain("Sharing the wallet's address failed"));
+        expect(shared).toHaveBeenCalledTimes(3);
+      } finally {
+        shared.mockRestore();
+      }
+    });
+
+    it('leaves the address and its code shown with "Discreet" on', async () => {
+      await openWalletScreen();
+      expect(await screen.findByText("Till B")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("wallet-discreet"));
+      expect(screen.getByTestId("wallet-discreet")).toBeChecked();
+      const panel = await openReceive();
+      expect(panel.getByText(ADDRESS)).toBeTruthy();
+      expect(within(panel.getByTestId("wallet-receive-code")).getByTestId("qr-code")).toBeTruthy();
+      expect(panel.queryByLabelText("Amount hidden")).toBeNull();
+    });
+
+    it("closes with its close button", async () => {
+      await openWalletScreen();
+      await openReceive();
+      await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(screen.queryByTestId("wallet-receive")).toBeNull());
+      expect(screen.getByTestId("wallet-receive-open")).toBeTruthy();
+    });
+
+    it("closes with the wallet, and does not open again by itself", async () => {
+      const { router } = await openWalletScreen();
+      await openReceive();
+      // The account closed (auto-lock): back to the point of sale, the panel gone with the wallet.
+      await act(async () => closeAccount());
+      await waitFor(() => expect(screen.queryByTestId("wallet-receive")).toBeNull());
+      // Unlocked again, back on the wallet: its balance, without the panel.
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+      await fireEvent.press(await screen.findByTestId("dock-unlock"));
+      await waitFor(() => expect(getAccountWalletId()).toBe(TEST_WALLET_ID));
+      await fireEvent.press(await screen.findByLabelText("Wallet"));
+      expect(await screen.findByTestId("wallet-receive-open")).toBeTruthy();
+      expect(screen.queryByTestId("wallet-receive")).toBeNull();
+    });
+
+    it("offers Lightning alone on a build without on-chain payments", async () => {
+      await openWalletScreen();
+      const panel = await openReceive();
+      expect(panel.getByTestId("wallet-receive-address")).toHaveTextContent(ADDRESS);
+      expect(panel.queryByTestId("wallet-receive-network-onchain")).toBeNull();
+    });
+
+    it("shows a bitcoin address of its own, then a new one once paid, the payment listed at once", async () => {
+      mockNetwork.mockReturnValue("mainnet");
+      await openWalletScreen();
+      expect(await screen.findByText("Till B")).toBeTruthy();
+      const copied = jest.mocked(Clipboard.setStringAsync);
+      let panel = await openReceive();
+      // Lightning first.
+      expect(panel.getByTestId("wallet-receive-address")).toHaveTextContent(ADDRESS);
+      await fireEvent.press(panel.getByTestId("wallet-receive-network-onchain"));
+      const shown = await panel.findByTestId(
+        "wallet-receive-onchain-address",
+        {},
+        { timeout: 5000 }
+      );
+      const address = shown.props.accessibilityLabel as string;
+      expect(address).toMatch(/^bc1p[02-9ac-hj-np-z]{58}$/);
+      // In two halves; its code shown; what it is for, its claim's fee at most.
+      expect(shown.props.children).toBe(`${address.slice(0, 31)}\n${address.slice(31)}`);
+      expect(
+        within(panel.getByTestId("wallet-receive-onchain-code")).getByTestId("qr-code")
+      ).toBeTruthy();
+      expect(
+        panel.getByText(
+          /^Your bitcoin address, valid for life\. .* less 300 sats .* a new address replaces it here\.$/
+        )
+      ).toBeTruthy();
+      expect(panel.queryByTestId("wallet-receive-address")).toBeNull();
+      // Reserved: out of the point of sale's pool, no sale nor invoice ever shows it.
+      expect((await loadOnchainPool("mainnet"))?.addresses ?? []).not.toContain(address);
+      await fireEvent.press(panel.getByTestId("wallet-receive-copy"));
+      await waitFor(() => expect(copied).toHaveBeenLastCalledWith(address));
+
+      // Paid while the merchant is away: at their return, the payment is in the list at once,
+      // "Confirming" (its sats not in the balance yet), and the address is never shown again.
+      await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(screen.queryByTestId("wallet-receive")).toBeNull());
+      await act(() => router.push("/pos"));
+      const txid = mempool.pay(address, 50_000n);
+      await act(() => router.push("/wallet"));
+      const row = await screen.findByTestId(`activity-row-receipt:${txid}`, {}, { timeout: 5000 });
+      expect(within(row).getByText("Deposit")).toBeTruthy();
+      expect(within(row).getByText(/ · Confirming$/)).toBeTruthy();
+      expect(within(row).getByText("not in balance yet")).toBeTruthy();
+      panel = await openReceive();
+      await fireEvent.press(panel.getByTestId("wallet-receive-network-onchain"));
+      const next = await panel.findByTestId(
+        "wallet-receive-onchain-address",
+        {},
+        { timeout: 5000 }
+      );
+      expect(next.props.accessibilityLabel).toMatch(/^bc1p/);
+      expect(next.props.accessibilityLabel).not.toBe(address);
+    });
+
+    /** A payment received over Lightning, as the SDK stores and tells it. */
+    const receiveOverLightning = async (sats: bigint, id = "p-received") => {
+      const received = {
+        ...sdk.fakeWallet.payments[0]!,
+        id,
+        amount: sats,
+        timestamp: BigInt(Math.floor(Date.now() / 1000)),
+        details: {
+          tag: sdk.PaymentDetails_Tags.Lightning,
+          inner: {
+            description: "",
+            invoice: "lnbc7",
+            destinationPubkey: "02ef",
+            htlcDetails: { paymentHash: `${id}-hash` }
+          }
+        }
+      };
+      sdk.fakeWallet.payments = [received, ...sdk.fakeWallet.payments];
+      sdk.fakeWallet.balanceSats += sats;
+      await act(() =>
+        sdk.emitSdkEvent(sdk.fakeWallet, sdk.SdkEvent_Tags.PaymentSucceeded, received)
+      );
+    };
+
+    it("closes once a payment is received over Lightning, said by a notification", async () => {
+      await openWalletScreen();
+      expect(await screen.findByText("Till B")).toBeTruthy();
+      await openReceive();
+      // The panel listens to the wallet while it shows (besides the screen's own listener).
+      await waitFor(() => expect(sdk.sdkListenerCount(sdk.fakeWallet)).toBe(2));
+
+      // 25 000 sats at 100 000 CHF = 25.00 CHF.
+      await receiveOverLightning(25_000n);
+      await waitFor(() => expect(screen.queryByTestId("wallet-receive")).toBeNull());
+      const said = within(await screen.findByTestId("notification"));
+      expect(said.getByText("Payment received")).toBeTruthy();
+      expect(said.getByText(chf(2500))).toBeTruthy();
+      // No more listening once closed.
+      await waitFor(() => expect(sdk.sdkListenerCount(sdk.fakeWallet)).toBe(1));
+    });
+
+    it('says a payment received without its amount while "Discreet" is on', async () => {
+      await openWalletScreen();
+      expect(await screen.findByText("Till B")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("wallet-discreet"));
+      await openReceive();
+      await waitFor(() => expect(sdk.sdkListenerCount(sdk.fakeWallet)).toBe(2));
+
+      await receiveOverLightning(25_000n);
+      const said = within(await screen.findByTestId("notification"));
+      expect(said.getByText("Payment received")).toBeTruthy();
+      expect(said.queryByText(chf(2500), { includeHiddenElements: true })).toBeNull();
+      expect(said.queryByText(/CHF|sats/, { includeHiddenElements: true })).toBeNull();
+    });
+
+    it("stays open for a payment sent", async () => {
+      await openWalletScreen();
+      expect(await screen.findByText("Till B")).toBeTruthy();
+      await openReceive();
+      await waitFor(() => expect(sdk.sdkListenerCount(sdk.fakeWallet)).toBe(2));
+      const sent = sdk.fakeWallet.payments.find(
+        (payment) => (payment as { paymentType?: unknown }).paymentType === sdk.PaymentType.Send
+      )!;
+      await act(() => sdk.emitSdkEvent(sdk.fakeWallet, sdk.SdkEvent_Tags.PaymentSucceeded, sent));
+      expect(screen.getByTestId("wallet-receive")).toBeTruthy();
+      expect(screen.queryByText("Payment received")).toBeNull();
+    });
+
+    it("closes once a payment pays its bitcoin address, which it then never shows again", async () => {
+      mockNetwork.mockReturnValue("mainnet");
+      await openWalletScreen();
+      expect(await screen.findByText("Till B")).toBeTruthy();
+      let panel = await openReceive();
+      await fireEvent.press(panel.getByTestId("wallet-receive-network-onchain"));
+      const shown = await panel.findByTestId(
+        "wallet-receive-onchain-address",
+        {},
+        { timeout: 5000 }
+      );
+      const address = shown.props.accessibilityLabel as string;
+
+      // Pushed by the explorer while the panel shows: closed, said, listed at once.
+      const txid = mempool.pay(address, 50_000n);
+      await waitFor(() => expect(screen.queryByTestId("wallet-receive")).toBeNull());
+      const said = within(await screen.findByTestId("notification"));
+      expect(said.getByText("On-chain payment received, confirming")).toBeTruthy();
+      expect(said.getByText(chf(5000))).toBeTruthy();
+      const row = await screen.findByTestId(`activity-row-receipt:${txid}`, {}, { timeout: 5000 });
+      expect(within(row).getByText(/ · Confirming$/)).toBeTruthy();
+      // The next address, at once.
+      panel = await openReceive();
+      await fireEvent.press(panel.getByTestId("wallet-receive-network-onchain"));
+      const next = await panel.findByTestId(
+        "wallet-receive-onchain-address",
+        {},
+        { timeout: 5000 }
+      );
+      expect(next.props.accessibilityLabel).toMatch(/^bc1p/);
+      expect(next.props.accessibilityLabel).not.toBe(address);
+      expect(screen.getByTestId("wallet-receive")).toBeTruthy();
+    });
+
+    it('puts its icon just before "Discreet" on desktop, its dialog with "Copy the address" alone', async () => {
+      mockDesktop.mockReturnValue(true);
+      await openWalletScreen();
+      const open = await screen.findByTestId("wallet-receive-open");
+      const discreet = screen.getByTestId("wallet-discreet");
+      // Side by side, in one row, "Receive" first.
+      expect(open.parent).toBe(discreet.parent);
+      expect(open.parent).toHaveStyle({ flexDirection: "row" });
+      expect(
+        screen.getAllByTestId(/^wallet-(receive-open|discreet)$/).map((node) => node.props.testID)
+      ).toEqual(["wallet-receive-open", "wallet-discreet"]);
+      expect(open).toBe(screen.getByRole("button", { name: "Receive" }));
+
+      const panel = await openReceive();
+      expect(panel.getByTestId("wallet-receive-address")).toHaveTextContent(ADDRESS);
+      expect(panel.getByTestId("wallet-receive-copy")).toHaveTextContent(/Copy the address$/);
+      expect(panel.queryByTestId("wallet-receive-share")).toBeNull();
+      expect(panel.queryByText("Share")).toBeNull();
     });
   });
 

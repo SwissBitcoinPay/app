@@ -3859,6 +3859,25 @@ const it: Translations = {
       addressCopied: "Indirizzo copiato",
       close: "Chiudi"
     },
+    receive: {
+      title: "Ricevi",
+      close: "Chiudi",
+      note: "Il tuo indirizzo Lightning permanente: condividilo, l'importo inviato arriva nel tuo portafoglio.",
+      copy: "Copia",
+      copyAddress: "Copia l'indirizzo",
+      share: "Condividi",
+      copied: "Indirizzo copiato",
+      copyFailed: "Copia non riuscita",
+      network: "Rete",
+      lightning: "Lightning",
+      onchain: "Onchain",
+      onchainNote:
+        "Il tuo indirizzo bitcoin, valido per sempre. L'importo inviato arriva nel tuo portafoglio dopo da 1 a 3 conferme, meno {{fee}} di commissioni al massimo. Appena arriva un pagamento, qui lo sostituisce un nuovo indirizzo.",
+      onchainFailed:
+        "Non è stato possibile preparare l'indirizzo bitcoin. Verifica la connessione a internet, poi riprova.",
+      received: "Pagamento ricevuto",
+      receivedOnchain: "Pagamento onchain ricevuto, in conferma"
+    },
     sendSheet: {
       intro:
         "Inserisci, incolla o scansiona un indirizzo lightning, una fattura lightning, un indirizzo bitcoin o un indirizzo Spark.",

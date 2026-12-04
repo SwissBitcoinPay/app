@@ -3777,6 +3777,25 @@ const fi: Translations = {
       addressCopied: "Osoite kopioitu",
       close: "Sulje"
     },
+    receive: {
+      title: "Vastaanota",
+      close: "Sulje",
+      note: "Pysyvä Lightning-osoitteesi: jaa se, lähetetty summa saapuu lompakkoosi.",
+      copy: "Kopioi",
+      copyAddress: "Kopioi osoite",
+      share: "Jaa",
+      copied: "Osoite kopioitu",
+      copyFailed: "Kopiointi epäonnistui",
+      network: "Verkko",
+      lightning: "Lightning",
+      onchain: "Onchain",
+      onchainNote:
+        "Bitcoin-osoitteesi, voimassa pysyvästi. Lähetetty summa saapuu lompakkoosi 1–3 vahvistuksen jälkeen, enintään {{fee}} kuluja vähennettynä. Heti kun maksu saapuu, uusi osoite korvaa sen tässä.",
+      onchainFailed:
+        "Bitcoin-osoitetta ei voitu valmistella. Tarkista internetyhteys ja yritä uudelleen.",
+      received: "Maksu vastaanotettu",
+      receivedOnchain: "Onchain-maksu vastaanotettu, vahvistetaan"
+    },
     sendSheet: {
       intro:
         "Kirjoita, liitä tai skannaa Lightning-osoite, Lightning-lasku, Bitcoin-osoite tai Spark-osoite.",

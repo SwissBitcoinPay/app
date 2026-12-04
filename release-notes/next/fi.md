@@ -1,6 +1,7 @@
 ### Uutta
 
 - Lisää bitcoin-maksut sovellukseesi tai palveluusi tekoälyagenttisi avulla: kopioi valmis kehote kohdassa **Uusi integraatio** ja luo sitten avain.
+- Kosketa **Lompakko**-näkymässä **Saldo**-kohdan vieressä olevaa QR-kuvaketta vastaanottaaksesi: **Lightning-osoitteesi** tai **Onchain**-kohdassa bitcoin-osoitteesi, QR-koodin, kopioinnin ja jakamisen kera. Paneelin ollessa auki saapuva maksu sulkee sen ja näkyy ilmoituksena. Heti kun onchain-maksu saapuu, uusi osoite korvaa vanhan ja maksu näkyy **Tapahtumat**-kohdassa.
 
 ### Parannettu
 

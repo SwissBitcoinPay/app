@@ -13,6 +13,7 @@ import { readMtpSales } from "@/features/sell/sale-records";
 import { usePointOfSale, usePos } from "@/features/terminal/pos";
 import { useBusinessRegistry } from "@/features/terminal/registry-key";
 import { everyPaymentSince, LIST_LIMIT } from "@/features/wallet/model";
+import { useReceiveOnchain } from "@/features/wallet/receive/onchain-receive";
 import { useWalletData } from "@/features/wallet/useWalletData";
 import type { PendingDeposit, WalletPayment } from "@/lib/breez/types";
 import { nowUnix } from "@/lib/clock";
@@ -406,6 +407,9 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
   const [recovered, setRecovered] = useState<ReadonlyMap<string, bigint>>(new Map());
   const account = usePos().profile;
   const walletId = wallet.connected && !isMemberProfile(account) ? account.walletId : null;
+  // The payments this device saw to "Receive"'s bitcoin addresses (onchain-receive.ts): their rows
+  // until the wallet credits them.
+  const receiveOnchain = useReceiveOnchain(walletId);
   const unnamedDepositsKey = [
     ...receivedDeposits(data?.payments ?? [], data?.deposits ?? []).keys()
   ]
@@ -573,6 +577,13 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
       [...receivedDeposits(payments ?? [], data.deposits ?? []).keys()].every((txid) =>
         onchainSales.has(txid)
       ));
+  // The payments seen to "Receive"'s bitcoin addresses since the wallet's list holds every payment:
+  // one seen before may be credited beyond it (ownerActivity).
+  const listedSince = everyPaymentSince(payments ?? [], listedAll);
+  const onchainReceipts = useMemo(
+    () => new Map([...receiveOnchain.receipts].filter(([, { seenAt }]) => seenAt >= listedSince)),
+    [receiveOnchain.receipts, listedSince]
+  );
   // Built again only when what it is built from changes (useMemo): the rows' identity tells the
   // acceptances' read (useAcceptances) and an invoice's details (rows.ts) that nothing changed.
   const deposits = data?.deposits;
@@ -590,6 +601,7 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
             integrationOrders: orders,
             recovered,
             mtpSales,
+            onchainReceipts,
             now
           })
         : null,
@@ -605,6 +617,7 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
       orders,
       recovered,
       mtpSales,
+      onchainReceipts,
       now
     ]
   );

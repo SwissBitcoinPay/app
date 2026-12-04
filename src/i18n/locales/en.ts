@@ -3769,6 +3769,25 @@ const en: Translations = {
       addressCopied: "Address copied",
       close: "Close"
     },
+    receive: {
+      title: "Receive",
+      close: "Close",
+      note: "Your permanent Lightning address: share it, the amount sent arrives in your wallet.",
+      copy: "Copy",
+      copyAddress: "Copy the address",
+      share: "Share",
+      copied: "Address copied",
+      copyFailed: "Copying failed",
+      network: "Network",
+      lightning: "Lightning",
+      onchain: "On-chain",
+      onchainNote:
+        "Your bitcoin address, valid for life. The amount sent arrives in your wallet after 1 to 3 confirmations, less {{fee}} of fees at most. As soon as a payment is received, a new address replaces it here.",
+      onchainFailed:
+        "The bitcoin address could not be prepared. Check your internet connection, then try again.",
+      received: "Payment received",
+      receivedOnchain: "On-chain payment received, confirming"
+    },
     sendSheet: {
       intro:
         "Type, paste or scan a Lightning address, a Lightning invoice, a bitcoin address or a Spark address.",
