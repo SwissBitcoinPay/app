@@ -16,4 +16,5 @@
 
 ### Corrigé
 
+- **Cartes** : les toutes premières cartes Swiss Bitcoin Pay sont reconnues à leur tour : posez-en une sur le téléphone pour la passer sur sattle.me, son solde transféré sur votre compte.
 - Sur Android, après une mise en veille du téléphone, la caisse retrouve tout de suite le cours du bitcoin : plus de message « Cours du bitcoin indisponible » alors que la connexion fonctionne.

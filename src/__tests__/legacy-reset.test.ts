@@ -50,6 +50,19 @@ describe("the v2 card reset client", () => {
     expect(sent[1].body).toEqual({ p: "AA".repeat(16), c: "BB".repeat(8), uid: "04aabbccddeeff" });
   });
 
+  it("sends the fixed id of a first series card's URL, for the server to find its card", async () => {
+    const { sent, options } = server(200, { session: SESSION });
+    await startCardReset(
+      { p: "AA".repeat(16), c: "BB".repeat(8), fixedId: "TESTFIXEDID00000000001" },
+      options
+    );
+    expect(sent[0].body).toEqual({
+      p: "AA".repeat(16),
+      c: "BB".repeat(8),
+      fixed_id: "TESTFIXEDID00000000001"
+    });
+  });
+
   it("relays the card's bytes as hex, and reads the server's back as bytes", async () => {
     const challenge = server(200, { answer: "01".repeat(32) });
     await expect(

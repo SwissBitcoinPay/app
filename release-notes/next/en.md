@@ -16,4 +16,5 @@
 
 ### Fixed
 
+- **Cards**: the very first Swiss Bitcoin Pay cards are recognized too: hold one to the phone to move it to sattle.me, its balance transferred to your account.
 - On Android, after the phone has been asleep, the till gets the bitcoin price back right away: no more "Bitcoin price unavailable" while the connection works.

@@ -16,4 +16,5 @@
 
 ### Behoben
 
+- **Karten**: Auch die allerersten Swiss Bitcoin Pay Karten werden erkannt: Halten Sie eine ans Telefon, um sie auf sattle.me zu übertragen, ihr Guthaben geht auf Ihr Konto.
 - Auf Android hat die Kasse nach dem Standby des Telefons den Bitcoin-Kurs sofort wieder: keine Meldung „Bitcoin-Kurs nicht verfügbar“ mehr, obwohl die Verbindung funktioniert.

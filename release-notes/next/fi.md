@@ -16,4 +16,5 @@
 
 ### Korjattu
 
+- **Kortit**: myös aivan ensimmäiset Swiss Bitcoin Pay -kortit tunnistetaan: vie kortti puhelimen lähelle siirtääksesi sen sattle.me-palveluun, ja sen saldo siirtyy tilillesi.
 - Androidissa kassa saa bitcoinin hinnan heti takaisin puhelimen lepotilan jälkeen: ilmoitusta ”Bitcoinin hinta ei ole saatavilla” ei enää näy, kun yhteys toimii.

@@ -120,14 +120,24 @@ function invalid(step: string): CardResetError {
   return new CardResetError("invalidResponse", `card-reset ${step}: answer out of shape`);
 }
 
-/** Opens a session from the card's tap; `uid` (7 bytes, hex), the card the app expects. */
+/**
+ * Opens a session from the card's tap; `uid` (7 bytes, hex), the card the app expects; `fixedId`,
+ * the fixed id a card of the first series carries in its URL's path (FIXED_CARD_ID_PATH), which
+ * the server needs to tell which card the tap's chip belongs to: those cards are known to it by
+ * that id alone until their chip is first seen.
+ */
 export async function startCardReset(
-  tap: { p: string; c: string; uid?: string },
+  tap: { p: string; c: string; uid?: string; fixedId?: string },
   options: LegacyServerOptions = {}
 ): Promise<string> {
   const body = await post(
     "start",
-    { p: tap.p, c: tap.c, ...(tap.uid !== undefined ? { uid: tap.uid } : {}) },
+    {
+      p: tap.p,
+      c: tap.c,
+      ...(tap.uid !== undefined ? { uid: tap.uid } : {}),
+      ...(tap.fixedId !== undefined ? { fixed_id: tap.fixedId } : {})
+    },
     options
   );
   const session = isObject(body) ? hexOf(body.session, 32) : null;

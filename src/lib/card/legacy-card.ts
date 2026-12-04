@@ -86,8 +86,18 @@ async function readLegacyState(card: Ntag424): Promise<LegacyState> {
   return { versions, nlen: (file[0] << 8) | file[1], url: ndefUrlOf(file) };
 }
 
-/** The tap a v2 card mirrors: its URL, `p` and `c` as uppercase hex, and both as bytes. */
-type LegacyTap = { url: string; p: string; c: string; sun: SunParams };
+/**
+ * The path of a card of the v2 service's first series: `/card/` and a fixed id of 22 letters and
+ * digits, the same on every tap. The server knows those cards by that id, not by their chip's UID,
+ * until their chip is first seen: the reset's start sends it (startCardReset).
+ */
+const FIXED_CARD_ID_PATH = /^\/card\/([0-9A-Za-z]{22})$/;
+
+/**
+ * The tap a v2 card mirrors: its URL, `p` and `c` as uppercase hex, both as bytes, and the fixed
+ * id of its URL's path for a card of the first series (FIXED_CARD_ID_PATH).
+ */
+type LegacyTap = { url: string; p: string; c: string; sun: SunParams; fixedId?: string };
 
 /** The tap the card mirrors under the v2 service's URL (LEGACY_CARD_HOST); null without. */
 function legacyTapOf(state: LegacyState): LegacyTap | null {
@@ -98,7 +108,14 @@ function legacyTapOf(state: LegacyState): LegacyTap | null {
   const c = parsed.searchParams.get("c");
   const sun = parseSunParams(p, c);
   if (!p || !c || !sun) return null;
-  return { url: state.url, p: p.toUpperCase(), c: c.toUpperCase(), sun };
+  const fixedId = FIXED_CARD_ID_PATH.exec(parsed.pathname)?.[1];
+  return {
+    url: state.url,
+    p: p.toUpperCase(),
+    c: c.toUpperCase(),
+    sun,
+    ...(fixedId !== undefined ? { fixedId } : {})
+  };
 }
 
 /** The UID of a tap its blank keys 1 and 2 verify (an erase's, SDM still on); null otherwise. */
@@ -121,11 +138,16 @@ function namesLegacyHost(state: LegacyState): boolean {
  */
 async function throughServer<T>(
   card: Ntag424,
-  tap: { p: string; c: string },
+  tap: { p: string; c: string; fixedId?: string },
   uid: string | undefined,
   finish: (session: string, response: Uint8Array) => Promise<T>
 ): Promise<T> {
-  const session = await startCardReset({ ...tap, ...(uid !== undefined ? { uid } : {}) });
+  const session = await startCardReset({
+    p: tap.p,
+    c: tap.c,
+    ...(uid !== undefined ? { uid } : {}),
+    ...(tap.fixedId !== undefined ? { fixedId: tap.fixedId } : {})
+  });
   const challenge = await card.beginRelayedAuthentication(0);
   const answer = await answerCardChallenge(session, challenge);
   const cardAnswer = await card.completeRelayedAuthentication(answer);

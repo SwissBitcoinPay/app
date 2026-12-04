@@ -16,4 +16,5 @@
 
 ### Corrigido
 
+- **Cartões**: os primeiros cartões Swiss Bitcoin Pay também são reconhecidos: aproxime um do telefone para o passar para o sattle.me, com o saldo transferido para a sua conta.
 - No Android, depois de o telemóvel ter estado em suspensão, a caixa recupera logo o preço do bitcoin: já não aparece «Preço do bitcoin indisponível» quando a ligação funciona.

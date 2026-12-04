@@ -202,6 +202,63 @@ describe("recognizing a v2 card", () => {
     expect(/^[0-9A-F]{16}$/.test(legacy!.c)).toBe(true);
   });
 
+  it("recognizes a card of the first series by the fixed id of its URL, which binds its chip", async () => {
+    // The server knows such a card by the fixed id of its URL alone until its chip is first seen.
+    const fixedId = "TESTFIXEDID00000000001";
+    server.unknown.add(UID.toUpperCase());
+    server.fixedIds.set(fixedId, null);
+    const card = legacyNtag424({
+      uid: UID,
+      host: V2_HOST,
+      path: `/card/${fixedId}`,
+      master: hexToBytes(MASTER),
+      meta: hexToBytes(META),
+      file: hexToBytes(FILE)
+    });
+    const legacy = await detectLegacyCard(new Ntag424(card.transceive), root);
+    expect(legacy).not.toBeNull();
+    expect(legacy!.uid).toBe(UID);
+    expect(legacy!.url).toContain(`${V2_HOST}/card/${fixedId}?p=`);
+    expect(server.resetCalls[0]).toMatchObject({ step: "start", body: { fixed_id: fixedId } });
+    expect(server.fixedIds.get(fixedId)).toBe(UID.toUpperCase());
+
+    // Its balance is read from its own URL, as any v2 card's.
+    server.balanceMsat = BigInt(7_000_000);
+    expect((await readLegacyBalance(legacy!)).sats).toBe(BigInt(7_000));
+    expect(new URL(server.calls[0].url).pathname).toBe(`/card/${fixedId}`);
+  });
+
+  it("sends no fixed id for a card whose URL carries none", async () => {
+    for (const path of ["/cards", `/card/${UID.toUpperCase()}`, "/card/TESTFIXEDID0000000000-"]) {
+      server.resetCalls.length = 0;
+      const card = legacyNtag424({
+        uid: UID,
+        host: V2_HOST,
+        path,
+        master: hexToBytes(MASTER),
+        meta: hexToBytes(META),
+        file: hexToBytes(FILE)
+      });
+      await detectLegacyCard(new Ntag424(card.transceive), root);
+      expect(server.resetCalls[0].step).toBe("start");
+      expect(server.resetCalls[0].body).not.toHaveProperty("fixed_id");
+    }
+  });
+
+  it("does not recognize a card of the first series whose fixed id the server does not bind", async () => {
+    // Another card's chip already holds that card, or the id is no card's: the server knows none.
+    server.unknown.add(UID.toUpperCase());
+    const card = legacyNtag424({
+      uid: UID,
+      host: V2_HOST,
+      path: "/card/TESTFIXEDID00000000001",
+      master: hexToBytes(MASTER),
+      meta: hexToBytes(META),
+      file: hexToBytes(FILE)
+    });
+    expect(await detectLegacyCard(new Ntag424(card.transceive), root)).toBeNull();
+  });
+
   it("does not recognize a blank card", async () => {
     const card = new FakeNtag424();
     expect(await detectLegacyCard(new Ntag424(card.transceive), root)).toBeNull();

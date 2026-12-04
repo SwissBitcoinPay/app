@@ -706,18 +706,21 @@ export class FakeNtag424 {
 export function legacyNtag424({
   uid,
   host,
+  path = "/cards",
   master,
   meta,
   file
 }: {
   uid: string;
   host: string;
+  /** The URL's path: `/cards`, or a first series card's `/card/<fixed id>`. */
+  path?: string;
   master: Uint8Array;
   meta: Uint8Array;
   file: Uint8Array;
 }): FakeNtag424 {
   const card = new FakeNtag424(uid);
-  const url = `lnurlw://${host}/cards?p=${"0".repeat(32)}&c=${"0".repeat(16)}`;
+  const url = `lnurlw://${host}${path}?p=${"0".repeat(32)}&c=${"0".repeat(16)}`;
   const payload = [0x00, ...Array.from(url, (c) => c.charCodeAt(0))];
   const record = [0xd1, 0x01, payload.length, 0x55, ...payload];
   const bytes = [record.length >> 8, record.length & 0xff, ...record];
