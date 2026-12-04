@@ -1,4 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react-native";
+import { AppState, type AppStateStatus } from "react-native";
 
 import { useRate } from "@/features/terminal/useRate";
 import {
@@ -11,6 +12,8 @@ import { HOUR_SECONDS, pointEnd } from "@/lib/rates/sources";
 /** 2026-10-03 16:00:00 UTC, and 16:10, in the period of its point (16:05 to 17:05). */
 const H = 1_791_043_200;
 const T0 = H + 600;
+/** useRate's freshness tick. */
+const TICK_MS = 30_000;
 
 const point = (hour: number, rate: number, currency = "CHF"): RateSnapshot => ({
   hour,
@@ -124,5 +127,140 @@ describe("useRate", () => {
     await waitFor(() => expect(result.current.rate).toBe(46000));
     expect(result.current.loading).toBe(false);
     expect(result.current.hour).toBe(H);
+  });
+
+  describe("after the device slept", () => {
+    // An Android device's timers stop while it sleeps, its clock does not: jest.setSystemTime moves
+    // the clock on and leaves the timers as far from firing as they were.
+    const listeners = new Set<(state: AppStateStatus) => void>();
+    let addEventListener: jest.SpyInstance;
+    const comeBack = async () => {
+      await act(async () => {
+        for (const listener of listeners) listener("active");
+      });
+    };
+    const advance = async (ms: number) => {
+      await act(async () => {
+        jest.advanceTimersByTime(ms);
+      });
+    };
+
+    beforeEach(() => {
+      listeners.clear();
+      addEventListener = jest
+        .spyOn(AppState, "addEventListener")
+        .mockImplementation((type, listener) => {
+          if (type !== "change") return { remove: () => undefined };
+          const changed = listener as (state: AppStateStatus) => void;
+          listeners.add(changed);
+          return { remove: () => listeners.delete(changed) };
+        });
+    });
+
+    afterEach(() => {
+      addEventListener.mockRestore();
+    });
+
+    it("reads the point of the new period at once when the app comes back to the front", async () => {
+      mockUpdate
+        .mockResolvedValueOnce(point(H, 50000))
+        .mockResolvedValueOnce(point(H + HOUR_SECONDS, 51000))
+        .mockResolvedValue(null);
+      const { result } = await renderHook(() => useRate("CHF"));
+      await waitFor(() => expect(result.current.rate).toBe(50000));
+
+      // Asleep past 17:05: its read at 17:05 has not run.
+      const wokenAt = pointEnd(H) + 60;
+      jest.setSystemTime(wokenAt * 1000);
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+
+      await comeBack();
+      expect(mockUpdate).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(result.current.rate).toBe(51000));
+      expect(result.current.hour).toBe(H + HOUR_SECONDS);
+      expect(result.current.current()).toBe(51000);
+
+      // The read of the former period is gone: the next one at the end of the new period only.
+      await advance((pointEnd(H + HOUR_SECONDS) - wokenAt - 1) * 1000);
+      expect(mockUpdate).toHaveBeenCalledTimes(2);
+      await advance(1000);
+      expect(mockUpdate).toHaveBeenCalledTimes(3);
+    });
+
+    it("keeps the rate when the app comes back to the front during its period, read again at its end only", async () => {
+      // The store gives the point it holds back, without the network, while its period lasts.
+      mockUpdate.mockResolvedValue(point(H, 50000));
+      const { result } = await renderHook(() => useRate("CHF"));
+      await waitFor(() => expect(result.current.rate).toBe(50000));
+
+      await comeBack();
+      expect(mockUpdate).toHaveBeenCalledTimes(2);
+      expect(result.current.rate).toBe(50000);
+      expect(result.current.hour).toBe(H);
+
+      // Its read rescheduled at the end of its period, none before.
+      await advance((pointEnd(H) - T0 - 1) * 1000);
+      expect(mockUpdate).toHaveBeenCalledTimes(2);
+      await advance(1000);
+      expect(mockUpdate).toHaveBeenCalledTimes(3);
+    });
+
+    it("reads at the next freshness tick once the clock passed the scheduled read, without coming back to the front", async () => {
+      mockUpdate
+        .mockResolvedValueOnce(point(H, 50000))
+        .mockResolvedValueOnce(point(H + HOUR_SECONDS, 51000))
+        .mockResolvedValue(null);
+      const { result } = await renderHook(() => useRate("CHF"));
+      await waitFor(() => expect(result.current.rate).toBe(50000));
+
+      jest.setSystemTime(pointEnd(H) * 1000);
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+      await advance(TICK_MS);
+      expect(mockUpdate).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(result.current.rate).toBe(51000));
+      expect(result.current.hour).toBe(H + HOUR_SECONDS);
+    });
+
+    it("starts no second read while one runs, and schedules a single one after it", async () => {
+      let answer: (snapshot: RateSnapshot) => void = () => undefined;
+      mockUpdate
+        .mockReturnValueOnce(
+          new Promise<RateSnapshot>((resolve) => {
+            answer = resolve;
+          })
+        )
+        .mockResolvedValue(point(H, 50000));
+      const { result } = await renderHook(() => useRate("CHF"));
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+
+      // Neither coming back to the front nor the freshness tick starts another.
+      await comeBack();
+      await advance(TICK_MS);
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+
+      await act(async () => answer(point(H, 50000)));
+      await waitFor(() => expect(result.current.rate).toBe(50000));
+      await advance(pointEnd(H) * 1000 - Date.now() - 1000);
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+      await advance(1000);
+      expect(mockUpdate).toHaveBeenCalledTimes(2);
+    });
+
+    it("stops listening to the app's state with its reads", async () => {
+      mockUpdate.mockResolvedValue(point(H, 50000));
+      const { result, rerender, unmount } = await renderHook(
+        ({ currency }: { currency: string }) => useRate(currency),
+        { initialProps: { currency: "CHF" } }
+      );
+      await waitFor(() => expect(result.current.rate).toBe(50000));
+      expect(listeners.size).toBe(1);
+
+      // Another currency: the listener of the former one's reads is removed.
+      await rerender({ currency: "EUR" });
+      expect(listeners.size).toBe(1);
+
+      await unmount();
+      expect(listeners.size).toBe(0);
+    });
   });
 });

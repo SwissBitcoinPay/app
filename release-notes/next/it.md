@@ -9,3 +9,7 @@
 - **Carte**: durante una ricarica, il pannello si chiude appena arriva il pagamento, e una notifica conferma l'importo.
 - **Carte**: l'indirizzo Bitcoin di una carta resta lo stesso finché non ha ricevuto nulla, e una ricarica on-chain viene rilevata appena inviata.
 - **Esporta**: il rapporto **Semplice (PDF)** indica per ogni transazione il suo importo in BTC, il suo valore nella tua valuta e il prezzo del bitcoin, con i totali in BTC e nella tua valuta; la **Dettagliata (CSV)** include il prezzo del bitcoin per impostazione predefinita.
+
+### Corretto
+
+- Su Android, dopo lo standby del telefono, la cassa ritrova subito il prezzo del bitcoin: niente più messaggio «Prezzo del bitcoin non disponibile» quando la connessione funziona.

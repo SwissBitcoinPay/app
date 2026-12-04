@@ -9,3 +9,7 @@
 - **Cartões**: durante um carregamento, o painel fecha-se assim que o pagamento chega, e uma notificação confirma o montante.
 - **Cartões**: o endereço Bitcoin de um cartão mantém-se o mesmo enquanto não tiver recebido nada, e um carregamento on-chain é detetado assim que é enviado.
 - **Exportar**: o relatório **Simples (PDF)** indica para cada transação o seu montante em BTC, o seu valor na sua moeda e o preço do bitcoin, com os totais em BTC e na sua moeda; a **Detalhada (CSV)** inclui o preço do bitcoin por predefinição.
+
+### Corrigido
+
+- No Android, depois de o telemóvel ter estado em suspensão, a caixa recupera logo o preço do bitcoin: já não aparece «Preço do bitcoin indisponível» quando a ligação funciona.
