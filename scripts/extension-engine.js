@@ -5,9 +5,12 @@
 // `*.engine.ts` (random.engine.ts) stands for its React Native one. Run at prebuild by the
 // extension's config plugin, its output copied into the extension (never committed).
 //
-// The files it is made of (engineFiles) are in the native fingerprint (fingerprint.config.js): the
-// extension cannot take an update, so a change to one of them starts a native build. Its only
-// packages are @noble/* (pinned, pure JavaScript; src/__tests__/extension-engine.test.ts).
+// The engine is bundled at each native build, and the extension takes no update: on staging, an
+// update changes the app's JavaScript, never the engine's. Of the files it is made of
+// (engineFiles), the native fingerprint (fingerprint.config.js) holds only where the card items and
+// files are ("card shared storage"): a change to any other starts no build, and raising its
+// STAGING_NATIVE_BUILD starts a staging build. Its only packages are @noble/* (pinned, pure JavaScript;
+// src/__tests__/extension-engine.test.ts).
 //
 // Run by hand: node scripts/extension-engine.js <output file>
 const fs = require("node:fs");

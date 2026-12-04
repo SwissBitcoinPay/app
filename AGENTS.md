@@ -114,6 +114,11 @@ Each is marked at its definition and most are locked by a test.
 - No job that holds a secret runs the project's packages (`npm ci`, `npm run`, `npx`):
   `deploy-workflows.test.ts`. Every job runs on GitHub's hosted runners, which start clean: a pull
   request's code never runs where the deploys' secrets were (`ci-runners.test.ts`).
+- Staging builds are billed one by one. The native fingerprint (`fingerprint.config.js`), their
+  runtime version, holds only what an update cannot carry, never the app's TypeScript
+  (`native-fingerprint.test.ts`). The iOS card extension's JavaScript reaches devices with a native
+  build only: a pull request whose change must reach it on staging devices (the extension's
+  behaviour to test, or a format the app and the extension share) raises `STAGING_NATIVE_BUILD`.
 - The web app is installable with no service worker; its manifest's `id` stays `/`.
 
 ## Wallet and payments
