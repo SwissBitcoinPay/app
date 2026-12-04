@@ -2106,6 +2106,15 @@ const fi: Translations = {
       owner: "Maksujen vastaanotto keskeytetty: tarkista 12 sanaasi",
       member: "Maksujen vastaanotto keskeytetty: tilin haltijan on tarkistettava 12 sanansa"
     },
+    currency: {
+      title: "Kassan valuutta",
+      change: "Vaihda valuutta: {{currency}}",
+      reference: "Viitevaluutta",
+      recent: "Viimeksi valitut",
+      others: "Muut valuutat",
+      sats: "Satsit",
+      btc: "Bitcoin"
+    },
     share: "Jaa maksupyyntö",
     shareLink: {
       button: "Jaa",

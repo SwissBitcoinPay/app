@@ -15,6 +15,7 @@ import {
 } from "@/features/wallet/model";
 import { followPaymentRates, knownPaymentRates } from "@/features/wallet/payment-rates";
 import { MAX_DEPOSIT_CLAIM_FEE_SATS } from "@/lib/breez/config";
+import { withCurrency } from "@/lib/locale/currency";
 import { formatDate } from "@/lib/locale/date";
 import { formatInteger } from "@/lib/locale/format";
 import type { PaymentRate } from "@/lib/rates/payment-rates";
@@ -166,11 +167,21 @@ export function useActivityFormat() {
   const rates = useSyncExternalStore(followPaymentRates, knownPaymentRates);
 
   const fiatText = (fiat: Fiat, sign: Sign = ""): string =>
-    `${formatSignedFiat(BigInt(fiat.minor), fiat.digits, languageTag, sign)} ${fiat.currency}`;
+    withCurrency(
+      formatSignedFiat(BigInt(fiat.minor), fiat.digits, languageTag, ""),
+      fiat.currency,
+      languageTag,
+      sign
+    );
 
-  /** "17,46 CHF", signed `sign`. */
+  /** "17,46 CHF", signed `sign`, with the currency's symbol (withCurrency). */
   const valueText = (value: RowValue, sign: Sign = ""): string =>
-    `${formatSignedFiat(value.minor, value.digits, languageTag, sign)} ${value.currency}`;
+    withCurrency(
+      formatSignedFiat(value.minor, value.digits, languageTag, ""),
+      value.currency,
+      languageTag,
+      sign
+    );
 
   /**
    * What was sent is signed "−"; what came in is not signed: its amount is green once received

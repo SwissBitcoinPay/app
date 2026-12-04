@@ -327,7 +327,8 @@ describe("a sale's record", () => {
 describe("a sale in its row's details (sale-detail.ts)", () => {
   const tag = "en-CH";
   const t = i18n.getFixedT("en");
-  const chf = (minor: number) => `${formatFiat(minor, 2, tag)} CHF`;
+  // en-CH writes the franc's symbol first, a no-break space before the figure.
+  const chf = (minor: number) => `CHF\u00a0${formatFiat(minor, 2, tag)}`;
 
   it("says what the merchant receives once the transfer fee is taken, and that fee", () => {
     expect(
@@ -341,7 +342,7 @@ describe("a sale in its row's details (sale-detail.ts)", () => {
     ).toEqual([
       // 1.20 CHF wired less 1 CHF of transfer fee.
       ["received", "You receive", chf(20), null, true],
-      ["rate", "Rate", `1 BTC = ${formatInteger(54_231n, tag)} CHF`, null, false],
+      ["rate", "Rate", `1 BTC = CHF\u00a0${formatInteger(54_231n, tag)}`, null, false],
       // 29 sats of fees, and their francs at the sale's rate, rounded up.
       ["fee", "Sale fees", `${chf(2)} · 29 sats`, null, true],
       ["transferFee", "Transfer fee", chf(100), null, true],
@@ -374,7 +375,7 @@ describe("a sale in its row's details (sale-detail.ts)", () => {
     expect(lines).toEqual([
       ["received", chf(120), null],
       ["rate", expect.any(String), null],
-      // "None", as the wallet's own fees (not "0.00 CHF · 0 sats"); no transfer fee line.
+      // "None", as the wallet's own fees (not "CHF 0.00 · 0 sats"); no transfer fee line.
       ["fee", "None", null],
       // No account: wired later, to the account as it is then; a record of format 1, which still
       // holds one, included.

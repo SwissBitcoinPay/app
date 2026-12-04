@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { relativeDayLabel } from "@/features/table/period-label";
 import { usePos } from "@/features/terminal/pos";
 import type { WalletPayment } from "@/lib/breez/types";
+import { withCurrency } from "@/lib/locale/currency";
 import { formatDate, formatDateCapitalized, withYear } from "@/lib/locale/date";
 
 import {
@@ -38,7 +39,17 @@ export function useWalletFormat() {
   ): string | null =>
     current === undefined
       ? null
-      : `${formatSignedFiat(satsToFiatMinor(sats, digits, current, rounding), digits, languageTag, sign)} ${currency}`;
+      : withCurrency(
+          formatSignedFiat(
+            satsToFiatMinor(sats, digits, current, rounding),
+            digits,
+            languageTag,
+            ""
+          ),
+          currency,
+          languageTag,
+          sign
+        );
 
   /** The figure alone ("1 217,74"), for AmountBlock. */
   const fiatFigure = (sats: bigint): string | null =>

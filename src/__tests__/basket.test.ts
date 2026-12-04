@@ -142,6 +142,29 @@ describe("basket", () => {
     });
   });
 
+  it("totals in another currency, or in sats, at the same hour's points, up to the unit's maximum", () => {
+    // 3.50 CHF at 47 500 CHF and 50 000 EUR per bitcoin: 3.68 EUR (3.684…, to the nearest cent).
+    const a = article("a", 350);
+    const EUR = { currency: "EUR", digits: 2 };
+    expect(basketTotal([{ id: a.id, quantity: 2 }], [a], EUR, rateOf)).toEqual({
+      status: "ok",
+      minor: 736,
+      units: 2
+    });
+    // In sats (1 BTC is 100 000 000 sats at every hour): 3.50 CHF is 7 368.42… sats, 7 368.
+    const SATS = { currency: "SAT", digits: 0 };
+    const satsRateOf: RateOf = (currency) => (currency === "SAT" ? 100_000_000 : rates[currency]);
+    expect(unitPrice(a, SATS, satsRateOf)).toBe(7_368);
+    expect(basketTotal([{ id: a.id, quantity: 3 }], [a], SATS, satsRateOf, 22_104)).toEqual({
+      status: "ok",
+      minor: 22_104,
+      units: 3
+    });
+    expect(basketTotal([{ id: a.id, quantity: 3 }], [a], SATS, satsRateOf, 22_103)).toEqual({
+      status: "tooLarge"
+    });
+  });
+
   it("finds the article of a barcode", () => {
     const a = article("a", 350, { barcode: "7610097111072" });
     const b = article("b", 290);

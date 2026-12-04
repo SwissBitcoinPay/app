@@ -23,6 +23,7 @@ import {
 import { getAccountSettings } from "@/features/account/session";
 import { usePos } from "@/features/terminal/pos";
 import { fiatPlaceholder, parseFiatMinor, parseSats } from "@/features/wallet/send/amount";
+import { withCurrency } from "@/lib/locale/currency";
 import { formatInteger } from "@/lib/locale/format";
 import { logFailure } from "@/lib/log/log";
 import { maskedIban, ownerNameText } from "@/lib/mtpelerin/accounts";
@@ -821,7 +822,9 @@ export function QuotePage({ quote }: { quote: SaleQuote }) {
       )
     : null;
   const price =
-    rate === null ? null : `${formatInteger(btcPriceOf(rate), languageTag)} ${currency}`;
+    rate === null
+      ? null
+      : withCurrency(formatInteger(btcPriceOf(rate), languageTag), currency, languageTag);
   const worth = (value: bigint, rounding: "down" | "up") =>
     rate === null ? null : satsAtRate(value, rate, currency, languageTag, rounding);
 

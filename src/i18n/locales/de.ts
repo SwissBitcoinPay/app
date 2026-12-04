@@ -2181,6 +2181,15 @@ const de: Translations = {
       owner: "Zahlungseingänge ausgesetzt: Prüfen Sie Ihre 12 Wörter",
       member: "Zahlungseingänge ausgesetzt: Der Kontoinhaber muss seine 12 Wörter prüfen"
     },
+    currency: {
+      title: "Kassenwährung",
+      change: "Währung wechseln: {{currency}}",
+      reference: "Referenzwährung",
+      recent: "Zuletzt gewählt",
+      others: "Weitere Währungen",
+      sats: "Sats",
+      btc: "Bitcoin"
+    },
     share: "Zahlungsanforderung teilen",
     shareLink: {
       button: "Teilen",

@@ -362,7 +362,7 @@ describe("Items, mobile", () => {
     expect(saved?.image).not.toBeNull();
     // Listed with its price in the device's format.
     expect(await screen.findByTestId(`article-${saved!.id}`)).toHaveTextContent(
-      /Chocolate croissant.*Two bars.*2[.,]20 CHF/
+      /Chocolate croissant.*Two bars.*CHF 2[.,]20/
     );
   });
 
@@ -1091,7 +1091,8 @@ describe("Items, changing and removing", () => {
     expect(await screen.findByText("Edit the item")).toBeTruthy();
     expect(screen.getByTestId("article-name")).toHaveDisplayValue("Espresso");
     expect(screen.getByTestId("article-price")).toHaveDisplayValue(/^3[.,]60$/);
-    expect(screen.getByText("EUR")).toBeTruthy();
+    // Its field's unit: the euro's symbol (en-CH).
+    expect(screen.getByText("€")).toBeTruthy();
     // Nothing changed yet: the same price written otherwise neither.
     expect(screen.getByTestId("article-save")).toBeDisabled();
     await fireEvent.changeText(screen.getByTestId("article-price"), "3,6");
@@ -1111,7 +1112,7 @@ describe("Items, changing and removing", () => {
     });
     expect(saved!.updatedAt).toBeGreaterThan(espresso.updatedAt);
     expect(await screen.findByTestId(`article-${espresso.id}`)).toHaveTextContent(
-      /Double espresso.*3[.,]80 EUR/
+      /Double espresso.*€3[.,]80/
     );
   });
 

@@ -32,6 +32,7 @@ import {
 } from "@/lib/payment-link/payload";
 import { saleRegistry, type Registry } from "@/lib/registry/registry";
 import { currentRelays } from "@/lib/relays/current";
+import { SATS_CURRENCY } from "@/lib/sats";
 
 /**
  * A link not found at once is looked up once more after this: the merchant's share sheet opens
@@ -355,7 +356,8 @@ export function useSharedInvoice(fragment: string): {
     const view = (sats: bigint | null): SharedView => ({
       businessName: sale.businessName,
       lightningAddress: sale.lightningAddress,
-      fiat: sale.fiat,
+      // A sale in sats alone (SATS_CURRENCY): its sats are its amount, without a currency.
+      fiat: sale.fiat.currency === SATS_CURRENCY ? null : sale.fiat,
       note: sale.note,
       onchainAddress: sale.onchainAddress,
       endsAt: sale.endsAt,

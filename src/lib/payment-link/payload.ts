@@ -151,7 +151,11 @@ export type SharedSale = {
 export type SharedView = {
   businessName: string;
   lightningAddress: string;
-  fiat: LinkFiat;
+  /**
+   * The amount asked, in its currency; null for a sale asked in sats alone (its fiat in
+   * SATS_CURRENCY: the point of sale's sale typed in sats or BTC), whose amount is its sats.
+   */
+  fiat: LinkFiat | null;
   note: string;
   /** Lowercase, a taproot address of the build's network; null for a Lightning only sale. */
   onchainAddress: string | null;

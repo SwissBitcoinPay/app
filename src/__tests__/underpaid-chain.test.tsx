@@ -152,10 +152,10 @@ describe("UnderpaidChain", () => {
 
   it("splits the received fiat between the payments, adding up to it", async () => {
     const steps = await renderChain([onchain(TX1, 3_000n, AT_1432), onchain(TX2, 1_000n, AT_1436)]);
-    expect(steps[0].getByText("1.50 CHF")).toBeTruthy();
-    expect(steps[1].getByText("0.50 CHF")).toBeTruthy();
+    expect(steps[0].getByText("CHF 1.50")).toBeTruthy();
+    expect(steps[1].getByText("CHF 0.50")).toBeTruthy();
     expect(screen.getByText("Left to pay")).toBeTruthy();
-    expect(screen.getByText("3.00 CHF")).toBeTruthy();
+    expect(screen.getByText("CHF 3.00")).toBeTruthy();
   });
 
   it("opens a transaction on mempool.space", async () => {
@@ -229,7 +229,7 @@ describe("UnderpaidChain", () => {
     const steps = await renderChain([onchain(TX1, 3_000n, AT_1432)], { received: 4_000n });
     expect(steps).toHaveLength(1);
     expect(steps[0].getByLabelText("4'000 sats")).toBeTruthy();
-    expect(steps[0].getByText("2.00 CHF")).toBeTruthy();
+    expect(steps[0].getByText("CHF 2.00")).toBeTruthy();
     expect(screen.queryByTestId("tx-link")).toBeNull();
   });
 
@@ -237,7 +237,7 @@ describe("UnderpaidChain", () => {
     const steps = await renderChain(undefined);
     expect(steps).toHaveLength(1);
     expect(steps[0].getByLabelText("4'000 sats")).toBeTruthy();
-    expect(steps[0].getByText("2.00 CHF")).toBeTruthy();
+    expect(steps[0].getByText("CHF 2.00")).toBeTruthy();
   });
 
   it("leaves out a transaction that pays nothing", async () => {

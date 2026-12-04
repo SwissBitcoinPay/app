@@ -2135,6 +2135,15 @@ const es: Translations = {
       owner: "Cobros suspendidos: verifica tus 12 palabras",
       member: "Cobros suspendidos: el titular de la cuenta debe verificar sus 12 palabras"
     },
+    currency: {
+      title: "Moneda de la caja",
+      change: "Cambiar de moneda: {{currency}}",
+      reference: "Moneda de referencia",
+      recent: "Recientes",
+      others: "Otras monedas",
+      sats: "Sats",
+      btc: "Bitcoin"
+    },
     share: "Compartir la solicitud de pago",
     shareLink: {
       button: "Compartir",

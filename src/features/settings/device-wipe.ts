@@ -9,6 +9,7 @@ import { DOCK_STORE_KEY } from "@/features/navigation/dock-format";
 import { NOTIFICATIONS_OFFER_KEY } from "@/features/notification-offer/offer-format";
 import { resetAppLock } from "@/features/app-lock/preference";
 import { APP_LOCK_KEY } from "@/features/app-lock/preference-format";
+import { POS_CURRENCY_STORE_KEY } from "@/features/terminal/pos-currency-format";
 import { POS_MODE_STORE_KEY } from "@/features/terminal/pos-mode-format";
 import { DISCREET_STORE_KEY } from "@/features/wallet/discreet-format";
 import { RECEIVE_ONCHAIN_KEY } from "@/features/wallet/receive/onchain-receive-format";
@@ -96,6 +97,7 @@ const SECURE_KEYS = [
   THEME_KEY,
   COUNTRY_DETECTION_KEY,
   POS_MODE_STORE_KEY,
+  POS_CURRENCY_STORE_KEY,
   RELAYS_KEY,
   MEMBERSHIP_KEY,
   MEMBER_LOT_KEY,

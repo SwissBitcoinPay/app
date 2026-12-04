@@ -1,3 +1,8 @@
+import {
+  POS_CURRENCY_STORE_KEY,
+  parseStoredPosCurrency,
+  serializePosCurrency
+} from "@/features/terminal/pos-currency-format";
 import "@/i18n";
 
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
@@ -107,6 +112,7 @@ import { taprootAddress } from "../../jest/bitcoin";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
 import { posScreens } from "../../jest/router";
 import type * as CameraFake from "../../jest/expo-camera";
+import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as MempoolFake from "../../jest/mempool";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
@@ -114,6 +120,12 @@ import type * as RelaysFake from "../../jest/nostr-relays";
 // test sets another. A point prices from 5 minutes after its hour, for an hour (pointHourOf).
 const mockPoints = new Map<number, number>();
 const mockPointOf = (hour: number) => mockPoints.get(hour) ?? 50000;
+// Another currency's price of 1 BTC (the francs' otherwise), and the currencies without a rate. In
+// sats, 100 000 000 at every hour, as src/lib/rates/sources.ts answers it.
+const mockCurrencyPoints = new Map<string, number>();
+const mockOutages = new Set<string>();
+const mockPointIn = (currency: string, hour: number) =>
+  currency === "SAT" ? 100_000_000 : (mockCurrencyPoints.get(currency) ?? mockPointOf(hour));
 const mockSources = () =>
   jest.requireActual<typeof import("../lib/rates/sources")>("../lib/rates/sources");
 // The app's clock, corrected by the invoices' dates (src/lib/clock.ts), as the real useRate reads it.
@@ -125,7 +137,7 @@ jest.mock("../features/terminal/useRate", () => {
   /* eslint-enable @typescript-eslint/no-require-imports */
   return {
     // The point that prices the present, on the test's clock: read again when its period ends.
-    useRate: () => {
+    useRate: (currency: string | null) => {
       const [, setTick] = useState(0);
       const hour = mockHourNow();
       useEffect(() => {
@@ -137,11 +149,17 @@ jest.mock("../features/terminal/useRate", () => {
       }, [hour]);
       // Read again when the clock is corrected, as the real useRate.
       useEffect(() => mockClock().subscribeClock(() => setTick((tick) => tick + 1)), []);
+      if (currency === null) {
+        return { rate: undefined, hour: undefined, loading: true, current: () => undefined };
+      }
+      if (mockOutages.has(currency)) {
+        return { rate: undefined, hour: undefined, loading: false, current: () => undefined };
+      }
       return {
-        rate: mockPointOf(hour),
+        rate: mockPointIn(currency, hour),
         hour,
         loading: false,
-        current: () => mockPointOf(mockHourNow())
+        current: () => mockPointIn(currency, mockHourNow())
       };
     }
   };
@@ -149,10 +167,10 @@ jest.mock("../features/terminal/useRate", () => {
 // The points of past hours, for the payments made then and the hours since.
 jest.mock("../lib/rates/sources", () => ({
   ...jest.requireActual("../lib/rates/sources"),
-  fetchHourPoint: async (_currency: string, hour: number) => mockPointOf(hour),
-  fetchHourPoints: async (_currency: string, from: number, to: number) => {
+  fetchHourPoint: async (currency: string, hour: number) => mockPointIn(currency, hour),
+  fetchHourPoints: async (currency: string, from: number, to: number) => {
     const points = new Map<number, number>();
-    for (let hour = from; hour <= to; hour += 3600) points.set(hour, mockPointOf(hour));
+    for (let hour = from; hour <= to; hour += 3600) points.set(hour, mockPointIn(currency, hour));
     return points;
   }
 }));
@@ -202,6 +220,7 @@ afterEach(() => {
 const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const mempool = jest.requireMock<typeof MempoolFake>("../lib/onchain/esplora");
 const camera = jest.requireMock<typeof CameraFake>("expo-camera");
+const secureStore = jest.requireMock<typeof SecureStoreFake>("expo-secure-store");
 
 const WALLET = "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5";
 const ADDRESS = "sattleme02c6047f94@breez.tips";
@@ -528,6 +547,8 @@ async function scanArticles(...codes: string[]) {
 describe("point of sale", () => {
   beforeEach(() => {
     mockPoints.clear();
+    mockCurrencyPoints.clear();
+    mockOutages.clear();
     closeAccount();
     resetPayRequests();
     // The addresses a shared sale kept are this session's (onchain-pool.ts).
@@ -545,12 +566,12 @@ describe("point of sale", () => {
       checked: true
     });
     // Nothing typed: "0", without decimals.
-    expect(screen.getByLabelText("0 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0")).toBeTruthy();
     expect(screen.queryByText("0.00")).toBeNull();
     expect(screen.getByTestId("charge").props.accessibilityState.disabled).toBe(true);
 
     await type("2");
-    expect(screen.getByLabelText("0.02 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0.02")).toBeTruthy();
     await type("4", "5", "0");
 
     expect(screen.getByText("24.50")).toBeTruthy();
@@ -561,10 +582,10 @@ describe("point of sale", () => {
     // Grouped as the device locale writes numbers (fr-CH: a narrow no-break space).
     expect(screen.getByLabelText("49'000 sats")).toBeTruthy();
     expect(screen.getByTestId("charge").props.accessibilityState.disabled).toBe(false);
-    expect(screen.getByLabelText("Charge 24.50 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("Charge CHF 24.50")).toBeTruthy();
 
     await type("del", "del", "del", "del");
-    expect(screen.getByLabelText("0 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0")).toBeTruthy();
   });
 
   it("shows the invoice, sees its payment, then goes back to a fresh keypad", async () => {
@@ -596,7 +617,7 @@ describe("point of sale", () => {
 
     await fireEvent.press(screen.getByTestId("back-to-pos"));
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
-    expect(screen.getByLabelText("0 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0")).toBeTruthy();
     expect(screen.getByTestId("add-note")).toBeTruthy();
   });
 
@@ -707,7 +728,7 @@ describe("point of sale", () => {
     // The system's back (Android button, iOS swipe), not the screen's own button.
     await act(() => expoRouter.back());
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
-    expect(screen.getByLabelText("0 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0")).toBeTruthy();
   });
 
   it("sees the payment of a sale whose note has a line break", async () => {
@@ -1027,7 +1048,7 @@ describe("point of sale", () => {
     await act(() => expoRouter.back());
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
     expect(screen.queryByText("Waiting for the payment")).toBeNull();
-    expect(screen.getByLabelText("Charge 5.00 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("Charge CHF 5.00")).toBeTruthy();
   });
 
   it('puts a dot on "Charge" seen from another screen while the invoice waits', async () => {
@@ -1086,9 +1107,312 @@ describe("point of sale", () => {
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
     expect(posScreens(router)).toEqual(["index"]);
     expect(screen.queryByText("Waiting for the payment")).toBeNull();
-    expect(screen.getByLabelText("0 EUR")).toBeTruthy();
+    expect(screen.getByLabelText("€0")).toBeTruthy();
     await type("5", "0", "0");
-    expect(screen.getByLabelText("Charge 5.00 EUR")).toBeTruthy();
+    expect(screen.getByLabelText("Charge €5.00")).toBeTruthy();
+  });
+
+  describe("the till's currency", () => {
+    /** The sheet opened from the currency beside the amount, `code` chosen there. */
+    async function chooseCurrency(code: string) {
+      await fireEvent.press(screen.getByTestId("pos-currency"));
+      await fireEvent.press(await screen.findByTestId(`pos-currency-${code}`));
+      await waitFor(() => expect(screen.queryByTestId("pos-currency-sheet")).toBeNull());
+    }
+
+    it("counts in another currency in one tap, at its rate, and charges in it", async () => {
+      // 40 000 EUR per bitcoin, 50 000 CHF.
+      mockCurrencyPoints.set("EUR", 40000);
+      const service = lnurlService();
+      const share = mockShare();
+      await openPos();
+      await type("2", "0", "0", "0");
+      const button = screen.getByTestId("pos-currency");
+      expect(button.props.accessibilityLabel).toBe("Change currency: CHF");
+      await fireEvent.press(button);
+      expect(await screen.findByTestId("pos-currency-sheet")).toBeTruthy();
+      expect(screen.getByText("Till currency")).toBeTruthy();
+      // The reference currency first, checked; no currency chosen before.
+      const rows = screen.getAllByTestId(/^pos-currency-[A-Z]{3}$/);
+      expect(rows[0].props.testID).toBe("pos-currency-CHF");
+      expect(screen.getByTestId("pos-currency-CHF").props.accessibilityState).toEqual({
+        checked: true
+      });
+      expect(screen.queryByText("Recent")).toBeNull();
+      // Every other reference currency, in alphabetical order.
+      const others = rows
+        .map(({ props }) => props.testID as string)
+        .filter(
+          (id) =>
+            id !== "pos-currency-CHF" && id !== "pos-currency-SAT" && id !== "pos-currency-BTC"
+        );
+      expect(others).toEqual([...others].sort());
+      expect(others).toContain("pos-currency-EUR");
+      expect(others).toContain("pos-currency-XPF");
+
+      await fireEvent.press(screen.getByTestId("pos-currency-EUR"));
+      await waitFor(() => expect(screen.queryByTestId("pos-currency-sheet")).toBeNull());
+      // As many decimals: the amount typed stays, in euros, at the euro's rate (50 000 sats).
+      expect(screen.getByLabelText("€20.00")).toBeTruthy();
+      expect(screen.getByLabelText("50'000 sats")).toBeTruthy();
+      expect(screen.getByLabelText("Charge €20.00")).toBeTruthy();
+      expect(screen.getByTestId("pos-currency").props.accessibilityLabel).toBe(
+        "Change currency: EUR"
+      );
+
+      await writeNote("Table 3");
+      await fireEvent.press(screen.getByTestId("charge"));
+      expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+      expect(screen.getByLabelText("€20.00")).toBeTruthy();
+      expect(service.asked[0].searchParams.get("amount")).toBe("50000000");
+      // Its link names the sale in euros: the payer's page asks its invoices at the euro's rate.
+      await fireEvent.press(screen.getByTestId("share"));
+      const { ref } = sharedLink(share);
+      await waitFor(() => expect(publications()).toHaveLength(PAYMENT_LINK_RELAYS.length));
+      const lookup = await fetchPaymentLink(ref, "bc");
+      expect(
+        lookup.status === "found" && lookup.value.kind === "sale" && lookup.value.sale
+      ).toMatchObject({
+        fiat: { minor: 2000, digits: 2, currency: "EUR" },
+        note: "Table 3"
+      });
+
+      service.settled.add(lastPaymentHash(service));
+      expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("back-to-pos"));
+      // A fresh keypad, still in euros.
+      await waitFor(() => expect(screen.getByLabelText("€0")).toBeTruthy());
+    });
+
+    it("starts the amount at 0 in a currency of other decimals, the note kept", async () => {
+      await openPos();
+      await type("2", "4", "5", "0");
+      await writeNote("Table 12");
+      await chooseCurrency("JPY");
+      expect(screen.getByLabelText("JP¥ 0")).toBeTruthy();
+      expect(screen.getByTestId("charge").props.accessibilityState.disabled).toBe(true);
+      expect(screen.getByText("Table 12")).toBeTruthy();
+      await type("5", "0", "0");
+      expect(screen.getByLabelText("Charge JP¥ 500")).toBeTruthy();
+      // Back to francs: other decimals again, 0.
+      await chooseCurrency("CHF");
+      expect(screen.getByLabelText("CHF 0")).toBeTruthy();
+    });
+
+    it("is remembered on the device, with the currencies chosen last, and follows the reference currency once it is chosen again", async () => {
+      await openPos();
+      await chooseCurrency("EUR");
+      await chooseCurrency("USD");
+      expect(parseStoredPosCurrency(secureStore.items.get(POS_CURRENCY_STORE_KEY) ?? null)).toEqual(
+        {
+          currency: "USD",
+          recent: ["USD", "EUR"]
+        }
+      );
+      // "Recent": the currencies chosen last, the newest first, the one counted in checked.
+      await fireEvent.press(screen.getByTestId("pos-currency"));
+      expect(await screen.findByText("Recent")).toBeTruthy();
+      const rows = screen
+        .getAllByTestId(/^pos-currency-[A-Z]{3}$/)
+        .map(({ props }) => props.testID as string);
+      expect(rows.indexOf("pos-currency-USD")).toBeLessThan(rows.indexOf("pos-currency-EUR"));
+      expect(rows.indexOf("pos-currency-EUR")).toBeLessThan(rows.indexOf("pos-currency-AUD"));
+      expect(rows.filter((id) => id === "pos-currency-EUR")).toHaveLength(1);
+      expect(screen.getByTestId("pos-currency-USD").props.accessibilityState).toEqual({
+        checked: true
+      });
+      await fireEvent.press(screen.getByTestId("pos-currency-CHF"));
+      await waitFor(() => expect(screen.queryByTestId("pos-currency-sheet")).toBeNull());
+      expect(parseStoredPosCurrency(secureStore.items.get(POS_CURRENCY_STORE_KEY) ?? null)).toEqual(
+        {
+          currency: null,
+          recent: ["USD", "EUR"]
+        }
+      );
+      // The reference currency changed in "Settings": the till follows it.
+      await act(async () =>
+        publishTerminalProfile({
+          version: 2,
+          walletId: WALLET,
+          backupKey: BACKUP_KEY,
+          lightningAddress: ADDRESS,
+          businessName: "Fine Bakery",
+          currency: "GBP"
+        })
+      );
+      await waitFor(() => expect(screen.getByLabelText("£ 0")).toBeTruthy());
+    });
+
+    it("opens in the currency chosen before the app was launched again", async () => {
+      secureStore.items.set(
+        POS_CURRENCY_STORE_KEY,
+        serializePosCurrency({ currency: "EUR", recent: ["EUR"] })
+      );
+      await openPos();
+      await waitFor(() => expect(screen.getByLabelText("€0")).toBeTruthy());
+      await type("5", "0", "0");
+      expect(screen.getByLabelText("Charge €5.00")).toBeTruthy();
+    });
+
+    it("reads a choice of a newer app as none, without writing over it", async () => {
+      const newer = JSON.stringify({ version: 2, currency: "EUR", unit: "mBTC" });
+      secureStore.items.set(POS_CURRENCY_STORE_KEY, newer);
+      await openPos();
+      expect(screen.getByLabelText("CHF 0")).toBeTruthy();
+      expect(secureStore.items.get(POS_CURRENCY_STORE_KEY)).toBe(newer);
+    });
+
+    it("charges in the currency chosen while the reference currency's rate is out, and waits for its own", async () => {
+      mockOutages.add("CHF");
+      mockCurrencyPoints.set("EUR", 40000);
+      lnurlService();
+      await openPos();
+      expect(
+        screen.getByText("Bitcoin price unavailable. Check your internet connection.")
+      ).toBeTruthy();
+      await chooseCurrency("EUR");
+      await type("1", "0", "0", "0");
+      expect(
+        screen.queryByText("Bitcoin price unavailable. Check your internet connection.")
+      ).toBeNull();
+      expect(screen.getByTestId("charge").props.accessibilityState.disabled).toBe(false);
+      // The euro's rate out: nothing charged, as in the reference currency.
+      mockOutages.delete("CHF");
+      mockOutages.add("EUR");
+      await chooseCurrency("USD");
+      await chooseCurrency("EUR");
+      expect(
+        screen.getByText("Bitcoin price unavailable. Check your internet connection.")
+      ).toBeTruthy();
+      expect(screen.getByTestId("charge").props.accessibilityState.disabled).toBe(true);
+    });
+
+    it("offers sats and bitcoin right after the reference currency, said so", async () => {
+      await openPos();
+      await fireEvent.press(screen.getByTestId("pos-currency"));
+      await screen.findByTestId("pos-currency-sheet");
+      const rows = screen.getAllByTestId(/^pos-currency-[A-Z]{3}$/);
+      expect(rows.slice(0, 3).map(({ props }) => props.testID)).toEqual([
+        "pos-currency-CHF",
+        "pos-currency-SAT",
+        "pos-currency-BTC"
+      ]);
+      expect(screen.getByTestId("pos-currency-CHF").props.accessibilityLabel).toBe(
+        "CHF, Swiss francs, Reference currency"
+      );
+      expect(screen.getByTestId("pos-currency-SAT").props.accessibilityLabel).toBe("Sats");
+      expect(screen.getByTestId("pos-currency-BTC").props.accessibilityLabel).toBe("Bitcoin");
+      // "SAT" is a code of the records, never a text of the screen.
+      expect(screen.queryByText(/\bSAT\b/)).toBeNull();
+    });
+
+    it("charges in sats without any rate: the amount due is the sats typed", async () => {
+      // No rate at all: neither the francs' nor any other.
+      mockOutages.add("CHF");
+      const service = lnurlService();
+      const share = mockShare();
+      await openPos();
+      await chooseCurrency("SAT");
+      expect(screen.getByTestId("pos-currency").props.accessibilityLabel).toBe(
+        "Change currency: Sats"
+      );
+      expect(screen.getByLabelText("0 sats")).toBeTruthy();
+      expect(
+        screen.queryByText("Bitcoin price unavailable. Check your internet connection.")
+      ).toBeNull();
+      await type("1", "2", "3", "4", "5");
+      expect(screen.getByLabelText("12'345 sats")).toBeTruthy();
+      // No value in francs without their rate; nothing waits for one.
+      expect(screen.queryByTestId("pos-worth")).toBeNull();
+      expect(screen.getByLabelText("Charge 12'345 sats")).toBeTruthy();
+      expect(screen.queryByText(/\bSAT\b/)).toBeNull();
+      await fireEvent.press(screen.getByTestId("charge"));
+      expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+      expect(service.asked[0].searchParams.get("amount")).toBe("12345000");
+      // In sats, without a second line of sats.
+      expect(screen.getByLabelText("12'345 sats")).toBeTruthy();
+      expect(screen.queryByText(/012/)).toBeNull();
+      expect(screen.queryByText(/\bSAT\b/)).toBeNull();
+      // Its link: the sale in sats alone (checkout-spec's SAT, 0 digits).
+      await fireEvent.press(screen.getByTestId("share"));
+      const { ref } = sharedLink(share);
+      await waitFor(() => expect(publications()).toHaveLength(PAYMENT_LINK_RELAYS.length));
+      const lookup = await fetchPaymentLink(ref, "bc");
+      expect(
+        lookup.status === "found" && lookup.value.kind === "sale" && lookup.value.sale.fiat
+      ).toEqual({
+        minor: 12345,
+        digits: 0,
+        currency: "SAT"
+      });
+      service.settled.add(lastPaymentHash(service));
+      expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+      expect(screen.getByLabelText("12'345 sats")).toBeTruthy();
+    });
+
+    it("asks the same sats again once the request expired, whatever the francs' price", async () => {
+      const service = lnurlService();
+      service.expiry = 1;
+      await openPos();
+      await chooseCurrency("SAT");
+      await type("2", "1", "0", "0", "0");
+      await fireEvent.press(screen.getByTestId("charge"));
+      expect(await screen.findByText("Request expired", undefined, WAIT)).toBeTruthy();
+      await pastGrace();
+      expect(await screen.findByText("Expired", undefined, WAIT)).toBeTruthy();
+      // The francs' price changed meanwhile: the sats do not.
+      mockPoints.set(HOUR_END - 3600, 60000);
+      service.expiry = undefined;
+      await fireEvent.press(screen.getByText("Create the request again"));
+      expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+      expect(service.asked.map((url) => url.searchParams.get("amount"))).toEqual([
+        "21000000",
+        "21000000"
+      ]);
+    });
+
+    it("types bitcoin with 8 decimals, up to 9.99999999 BTC, its value in francs under it", async () => {
+      const service = lnurlService();
+      await openPos();
+      await chooseCurrency("BTC");
+      expect(screen.getByTestId("pos-currency").props.accessibilityLabel).toBe(
+        "Change currency: Bitcoin"
+      );
+      await type("1");
+      expect(screen.getByLabelText("0.00000001 BTC")).toBeTruthy();
+      await type("0", "0", "0", "0", "0");
+      expect(screen.getByLabelText("0.00100000 BTC")).toBeTruthy();
+      // 100 000 sats at 50 000 CHF per bitcoin.
+      expect(screen.getByTestId("pos-worth")).toHaveTextContent("≈ CHF 50.00");
+      await fireEvent.press(screen.getByTestId("charge"));
+      expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+      expect(service.asked[0].searchParams.get("amount")).toBe("100000000");
+      // Shown in bitcoin, its sats under it.
+      expect(screen.getByLabelText("0.00100000 BTC")).toBeTruthy();
+      expect(screen.getByLabelText("100'000 sats")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("charge-back"));
+      await waitFor(() => expect(screen.getByTestId("pos-currency")).toBeTruthy());
+
+      // Sats have other decimals: the amount starts at 0. Up to 999 999 999 sats.
+      await chooseCurrency("SAT");
+      expect(screen.getByLabelText("0 sats")).toBeTruthy();
+      await type("9", "9", "9", "9", "9", "9", "9", "9", "9", "9", "00");
+      expect(screen.getByLabelText("999'999'999 sats")).toBeTruthy();
+      await chooseCurrency("BTC");
+      await type("9", "9", "9", "9", "9", "9", "9", "9", "9", "9");
+      expect(screen.getByLabelText("9.99999999 BTC")).toBeTruthy();
+      // As many decimals as yens, but past their 99 999: 0, never another amount.
+      await chooseCurrency("SAT");
+      await type("5", "0", "0", "0", "0", "0", "0");
+      expect(screen.getByLabelText("5'000'000 sats")).toBeTruthy();
+      await chooseCurrency("JPY");
+      expect(screen.getByLabelText("JP¥ 0")).toBeTruthy();
+      // Within it, kept.
+      await chooseCurrency("SAT");
+      await type("5", "0", "0");
+      await chooseCurrency("JPY");
+      expect(screen.getByLabelText("JP¥ 500")).toBeTruthy();
+    });
   });
 
   it("keeps the note under the amount once the invoice expired", async () => {
@@ -2202,7 +2526,7 @@ describe("point of sale", () => {
       await fireEvent.press(screen.getByTestId("charge-back"));
       await waitFor(() => expect(router.getPathname()).toBe("/pos/basket"));
       expect(posScreens(router)).toEqual(["index", "basket"]);
-      expect(screen.getByTestId("basket-total")).toHaveTextContent("3.50 CHF");
+      expect(screen.getByTestId("basket-total")).toHaveTextContent("CHF 3.50");
       // Opened from the scan, it still leads back to it.
       await fireEvent.press(screen.getByTestId("basket-scan-more"));
       expect(router.getPathname()).toBe("/pos");
@@ -2871,7 +3195,7 @@ describe("point of sale, on-chain", () => {
 
     await fireEvent.press(screen.getByTestId("back-to-pos"));
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
-    expect(screen.getByLabelText("0 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0")).toBeTruthy();
   });
 
   it('turns the dot of "Charge" teal while the payment confirms, none once paid', async () => {
@@ -2952,7 +3276,7 @@ describe("point of sale, on-chain", () => {
     expect(await screen.findByText("Left to pay")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("charge-back"));
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
-    expect(screen.getByLabelText("0 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0")).toBeTruthy();
   });
 
   it("shows each payment of an underpaid sale, its transaction linked to mempool.space", async () => {
@@ -2976,11 +3300,11 @@ describe("point of sale, on-chain", () => {
     await waitFor(() => expect(chain.getAllByTestId("underpaid-received")).toHaveLength(2));
     const [one, two] = chain.getAllByTestId("underpaid-received").map((step) => within(step));
     expect(one.getByLabelText("3'000 sats")).toBeTruthy();
-    expect(one.getByText("1.50 CHF")).toBeTruthy();
+    expect(one.getByText("CHF 1.50")).toBeTruthy();
     expect(two.getByLabelText("1'000 sats")).toBeTruthy();
-    expect(two.getByText("0.50 CHF")).toBeTruthy();
+    expect(two.getByText("CHF 0.50")).toBeTruthy();
     expect(chain.getByLabelText("6'000 sats")).toBeTruthy();
-    expect(chain.getByText("3.00 CHF")).toBeTruthy();
+    expect(chain.getByText("CHF 3.00")).toBeTruthy();
     // Each with when BlockCypher received it.
     await waitFor(() => expect(chain.getAllByText(/ ·$/)).toHaveLength(2));
     const label = (txid: string) =>
@@ -3446,8 +3770,8 @@ describe("point of sale, on-chain", () => {
     // The sale's own time left, not a day more.
     expect(screen.getByText("Expires in")).toBeTruthy();
     // 4 000 of 10 000 sats: 2.00 of the 5.00 CHF.
-    expect(screen.getByText("2.00 CHF")).toBeTruthy();
-    expect(screen.getByText("3.00 CHF")).toBeTruthy();
+    expect(screen.getByText("CHF 2.00")).toBeTruthy();
+    expect(screen.getByText("CHF 3.00")).toBeTruthy();
     expect(screen.getAllByLabelText("6'000 sats").length).toBeGreaterThan(0);
     expect(screen.queryByText("Cancel the transaction")).toBeNull();
 
@@ -3686,7 +4010,7 @@ describe("point of sale, on-chain", () => {
     // Its whole amount charged again would charge the customer too much.
     await fireEvent.press(screen.getByText("Back to the Point of Sale"));
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
-    expect(screen.getByLabelText("0 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0")).toBeTruthy();
   });
 
   it("never counts an hour past an underpaid sale's end", async () => {

@@ -2149,6 +2149,15 @@ const it: Translations = {
       owner: "Incassi sospesi: verifica le tue 12 parole",
       member: "Incassi sospesi: il titolare del conto deve verificare le sue 12 parole"
     },
+    currency: {
+      title: "Valuta della cassa",
+      change: "Cambia valuta: {{currency}}",
+      reference: "Valuta di riferimento",
+      recent: "Recenti",
+      others: "Altre valute",
+      sats: "Sats",
+      btc: "Bitcoin"
+    },
     share: "Condividi la richiesta di pagamento",
     shareLink: {
       button: "Condividi",

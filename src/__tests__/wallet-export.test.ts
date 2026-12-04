@@ -1,7 +1,12 @@
 import i18n from "@/i18n";
 
 import { legacyHistoryItems } from "@/features/activity/legacy-history";
-import type { ActivityItem } from "@/features/activity/model";
+import {
+  ownerActivity,
+  type ActivityItem,
+  type DeclaredSale,
+  type RecordedSale
+} from "@/features/activity/model";
 import {
   DEFAULT_COLUMNS,
   EXPORT_COLUMNS,
@@ -436,6 +441,62 @@ describe("the values", () => {
       own: true,
       rate: recorded
     });
+  });
+
+  it("values a sale typed in sats or BTC as a transfer: its sats at its payment's rate, never in SAT", () => {
+    // Its row as the activity makes it (saleFiatOf): its sats alone, its amount in SATS_CURRENCY.
+    const fiat = { minor: 12_345, digits: 0, currency: "SAT" };
+    const paid = payment({ amountSats: 12_345n });
+    const declared: DeclaredSale = { author: "s1", fiat, note: "Table 4" };
+    const recorded: RecordedSale = {
+      paymentHash: paid.paymentHash!,
+      fiat,
+      note: "Table 4",
+      sats: 12_345n,
+      createdAt: paid.timestamp - 60,
+      expiresAt: paid.timestamp + 540,
+      paidAt: paid.timestamp,
+      sale: "s1",
+      underpaid: null,
+      by: null
+    };
+    const [made] = ownerActivity({
+      payments: [paid],
+      declarations: new Map([[paid.paymentHash!, [declared]]]),
+      links: [],
+      sales: [recorded],
+      now: NOW
+    });
+    expect(made).toMatchObject({ source: "pos", fiat: null, sats: 12_345n });
+    const [line] = exportRows([made!], { start: 0, end: NOW });
+    // 12,345 sats at 69,400 CHF: 8.567... CHF, as a transfer's (not its own amount).
+    const recordedRate = rateOf(paid, 69_400);
+    const value = rowValue(line!, new Map([["p", recordedRate]]));
+    expect(value).toEqual({
+      minor: 857n,
+      currency: "CHF",
+      digits: 2,
+      feeMinor: null,
+      own: false,
+      rate: recordedRate,
+      shown: { scaled: 6_940_000n, decimals: 2, currency: "CHF" }
+    });
+    // Neither an amount nor a currency entered: no "SAT" anywhere.
+    const csv = exportCsv([line!], [value], {
+      columns: [
+        "bitcoinAmount",
+        "fiatAmount",
+        "originalAmount",
+        "originalCurrency",
+        "originalPrice"
+      ],
+      currency: "CHF",
+      digits: 2,
+      languageTag: "fr-CH",
+      t
+    });
+    expect(csv.slice(1).split("\r\n")[1]).toBe("0,00012345;8,57;;;");
+    expect(csv).not.toMatch(/\bSAT\b/);
   });
 
   it("signs a sending negative, its fees at the same rate", () => {

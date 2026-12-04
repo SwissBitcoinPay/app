@@ -14,7 +14,7 @@ import { getDeviceLocale } from "@/lib/locale/device";
 import { logFailure } from "@/lib/log/log";
 import { canCopyText, copyText, shareUrl } from "@/lib/payment-link/device";
 
-import { dueDateLabel, moneyWithCurrency } from "./format";
+import { dueDateLabel, moneyWithCode } from "./format";
 import { INVOICE_MARGINS, invoiceFileName, invoiceHtml } from "./invoice-html";
 import { openInvoiceMail } from "./invoice-mail";
 import { sharePdf } from "./pdf";
@@ -41,7 +41,7 @@ export function invoiceMailText(
     body: t("invoices.mail.body", {
       number,
       business: businessName,
-      amount: moneyWithCurrency(totalMinor, invoice.currency, languageTag),
+      amount: moneyWithCode(totalMinor, invoice.currency, languageTag),
       date: invoice.dueDate ? dueDateLabel(invoice.dueDate, languageTag, "long") : "",
       url: invoice.sent?.link.url ?? ""
     })

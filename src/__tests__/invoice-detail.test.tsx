@@ -251,7 +251,7 @@ describe("an invoice's details", () => {
     expect(screen.getByText("Bastion Coffee LLC")).toBeTruthy();
     expect(screen.getByText("Butter croissants")).toBeTruthy();
     expect(
-      within(screen.getByTestId("invoice-detail-lines-totals")).getByText("319.51 CHF")
+      within(screen.getByTestId("invoice-detail-lines-totals")).getByText("CHF 319.51")
     ).toBeTruthy();
     // No dock over it.
     expect(screen.queryByLabelText("Wallet")).toBeNull();
@@ -545,7 +545,7 @@ describe("an invoice's details", () => {
     await layout(TABLE_MIN_WIDTH - 1);
     expect([table(), stacked()]).toEqual([false, true]);
     expect(
-      within(screen.getByTestId("invoice-detail-lines-totals")).getByText("319.51 CHF")
+      within(screen.getByTestId("invoice-detail-lines-totals")).getByText("CHF 319.51")
     ).toBeTruthy();
   });
 

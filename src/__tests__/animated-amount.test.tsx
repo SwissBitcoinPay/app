@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
 import { AmountBlock } from "@/components/ui/AmountBlock";
-import { motion, type } from "@/theme";
+import { CHEVRON_SIZE } from "@/components/ui/AnimatedAmount";
+import { lightColors, motion, type } from "@/theme";
 
 import { getAnimatedStyle } from "../../jest/animated-style";
 import { expectOneLineBox } from "../../jest/line-box";
@@ -40,13 +42,27 @@ const layout = (width: number) => ({
 const hostTexts = () => screen.container.queryAll((node) => node.type === "Text");
 const textOf = (node: Node) => node.children.join("");
 
-/** Reports every hidden measuring text's width, the row's and the currency code's. */
-async function measure({ row = ROW }: { row?: number } = {}) {
+/** The figure's row: the one view screen readers read the amount from. */
+const rowOf = () => {
+  const [row] = screen.container.queryAll((node) => node.props.accessibilityLabel !== undefined);
+  if (!row) throw new Error("No amount row");
+  return row;
+};
+
+/**
+ * Reports every hidden measuring text's width, the row's and the currency symbol's: "CHF" by
+ * default, which en-CH, the tests' device locale (jest.setup.ts), writes before the figure.
+ */
+async function measure({
+  row = ROW,
+  symbol = "CHF",
+  separator = ","
+}: { row?: number; symbol?: string; separator?: string } = {}) {
   for (const node of hostTexts().filter((n) => n.props["aria-hidden"] && n.props.onLayout)) {
-    await fireEvent(node, "layout", layout(textOf(node) === "," ? COMMA : DIGIT));
+    await fireEvent(node, "layout", layout(textOf(node) === separator ? COMMA : DIGIT));
   }
-  await fireEvent(screen.getByText("CHF"), "layout", layout(CURRENCY));
-  await fireEvent(screen.getByLabelText(/ CHF$/), "layout", layout(row));
+  await fireEvent(screen.getByText(symbol), "layout", layout(CURRENCY));
+  await fireEvent(rowOf(), "layout", layout(row));
 }
 
 type Shown = { char: string; right: number; lift: number; opacity: number };
@@ -117,7 +133,7 @@ describe("AnimatedAmount (AmountBlock with minor)", () => {
     ]);
     expect(figureWidth()).toBe(135);
     // Screen readers still get the whole amount.
-    expect(screen.getByLabelText("2,45 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 2,45")).toBeTruthy();
     expect(screen.getByText("2,45")).toBeTruthy();
   });
 
@@ -307,7 +323,7 @@ describe("AnimatedAmount (AmountBlock with minor)", () => {
 
     await advance(SETTLE);
     expect(glyphs()).toEqual([{ char: "0", right: 0, lift: 0, opacity: 1 }]);
-    expect(screen.getByLabelText("0 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0")).toBeTruthy();
   });
 
   it("slides two places for 00, both zeros rising one after the other", async () => {
@@ -392,13 +408,13 @@ describe("AnimatedAmount (AmountBlock with minor)", () => {
     const view = await render(block("0", 0));
     await measure({ row: 200 });
     await advance(SETTLE);
-    expect(getAnimatedStyle(screen.getByLabelText("0 CHF")).transform).toEqual([{ scale: 1 }]);
+    expect(getAnimatedStyle(screen.getByLabelText("CHF 0")).transform).toEqual([{ scale: 1 }]);
 
     await view.rerender(block("24,50", 2450));
     await measure({ row: 200 });
     await advance(SETTLE);
     const natural = 4 * DIGIT + COMMA + 8 + CURRENCY;
-    expect(getAnimatedStyle(screen.getByLabelText("24,50 CHF")).transform).toEqual([
+    expect(getAnimatedStyle(screen.getByLabelText("CHF 24,50")).transform).toEqual([
       { scale: 200 / natural }
     ]);
   });
@@ -409,7 +425,7 @@ describe("AnimatedAmount (AmountBlock with minor)", () => {
     // One frame: already there, not on its way.
     await advance(16);
     const natural = 4 * DIGIT + COMMA + 8 + CURRENCY;
-    expect(getAnimatedStyle(screen.getByLabelText("24,50 CHF")).transform).toEqual([
+    expect(getAnimatedStyle(screen.getByLabelText("CHF 24,50")).transform).toEqual([
       { scale: 200 / natural }
     ]);
   });
@@ -423,7 +439,7 @@ describe("AnimatedAmount (AmountBlock with minor)", () => {
     for (const node of hostTexts().filter((n) => n.props.onLayout)) {
       await fireEvent(node, "layout", layout(0));
     }
-    await fireEvent(screen.getByLabelText("24,50 CHF"), "layout", layout(0));
+    await fireEvent(screen.getByLabelText("CHF 24,50"), "layout", layout(0));
     await advance(SETTLE);
     expect(glyphs()).toEqual(settled);
     expect(figureWidth()).toBe(175);
@@ -496,5 +512,156 @@ describe("AnimatedAmount (AmountBlock with minor)", () => {
 
     await advance(SETTLE);
     expect(shown()).toBe("24,50");
+  });
+});
+
+describe("AnimatedAmount in the device locale's order", () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.mocked(useReducedMotion).mockReturnValue(false);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  /** en-US: "$24.50", the symbol first. */
+  const dollars = (amount: string, minor: number) => (
+    <AmountBlock
+      amount={amount}
+      minor={minor}
+      glyphs="1,234,567,890.00"
+      currency="USD"
+      languageTag="en-US"
+      size="display"
+    />
+  );
+  /** fr-FR: "24,50 €", the symbol after. */
+  const euros = (amount: string, minor: number) => (
+    <AmountBlock
+      amount={amount}
+      minor={minor}
+      glyphs={"1 234 567 890,00"}
+      currency="EUR"
+      languageTag="fr-FR"
+      size="display"
+    />
+  );
+
+  /** Where the row draws `text` among its own children (the symbol, the figure's text). */
+  const placeOf = (text: string) =>
+    (rowOf().children as Node[]).findIndex(
+      (child) => child.type === "Text" && textOf(child) === text
+    );
+
+  it("draws $ before the figure in en-US, before and after its glyphs are measured", async () => {
+    await render(dollars("2.45", 245));
+    expect(screen.getByLabelText("$2.45")).toBeTruthy();
+    expect(placeOf("$")).toBe(0);
+    expect(placeOf("2.45")).toBe(1);
+
+    await measure({ symbol: "$", separator: "." });
+    // The glyphs are placed from the figure's right edge, as with the code after it.
+    expect(glyphs()).toEqual([
+      { char: "2", right: 95, lift: 0, opacity: 1 },
+      { char: ".", right: 80, lift: 0, opacity: 1 },
+      { char: "4", right: 40, lift: 0, opacity: 1 },
+      { char: "5", right: 0, lift: 0, opacity: 1 }
+    ]);
+    expect(placeOf("$")).toBe(0);
+    // The figure's hidden text, read whole by screen readers on the web, comes after the symbol.
+    expect(placeOf("2.45")).toBe(1);
+  });
+
+  it("slides the digits as keys are typed, the symbol first", async () => {
+    const view = await render(dollars("2.45", 245));
+    await measure({ symbol: "$", separator: "." });
+
+    await view.rerender(dollars("24.50", 2450));
+    await advance(SETTLE);
+    expect(shown()).toBe("24.50");
+    expect(figureWidth()).toBe(4 * DIGIT + COMMA);
+    expect(screen.getByLabelText("$24.50")).toBeTruthy();
+    expect(placeOf("$")).toBe(0);
+  });
+
+  it("scales the row down as a whole with the symbol first", async () => {
+    await render(dollars("24.50", 2450));
+    await measure({ row: 200, symbol: "$", separator: "." });
+    await advance(16);
+    const natural = 4 * DIGIT + COMMA + 8 + CURRENCY;
+    expect(getAnimatedStyle(screen.getByLabelText("$24.50")).transform).toEqual([
+      { scale: 200 / natural }
+    ]);
+  });
+
+  it("leaves a symbol's button before the figure to the touch: nothing over it takes it", async () => {
+    const onPress = jest.fn();
+    await render(
+      <AmountBlock
+        amount="24.50"
+        minor={2450}
+        glyphs="1,234,567,890.00"
+        currency="USD"
+        languageTag="en-US"
+        size="display"
+        currencyButton={{ label: "Change currency: USD", onPress, testID: "pos-currency" }}
+      />
+    );
+    await measure({ symbol: "$", separator: "." });
+    await advance(SETTLE);
+    const button = screen.getByTestId("pos-currency");
+    const inside = (node: Node | null): boolean =>
+      node !== null && (node === button || inside(node.parent as Node | null));
+    // Everything drawn out of the flow (the figure's text read by screen readers, the glyphs and
+    // their measures) lets touches through: on the web, the hidden text spans the whole row, drawn
+    // after the button, and a glyph's box overhangs the figure towards it.
+    const overlays = hostTexts().filter(
+      (node) =>
+        !inside(node) &&
+        (node.props["aria-hidden"] === true ||
+          StyleSheet.flatten(node.props.style)?.position === "absolute")
+    );
+    expect(overlays.length).toBeGreaterThan(5);
+    expect(overlays.filter((node) => textOf(node) === "24.50")).toHaveLength(1);
+    for (const node of overlays) expect(node.props.pointerEvents).toBe("none");
+    // The symbol's own text is the button's, then a small chevron in the rows' quiet grey.
+    expect(inside(screen.getByText("$"))).toBe(true);
+    const chevron = hostTexts().find(
+      (node) => inside(node) && textOf(node) === String.fromCodePoint(0xf078)
+    );
+    expect(StyleSheet.flatten(chevron?.props.style)).toMatchObject({
+      fontSize: CHEVRON_SIZE,
+      color: lightColors.text.tertiary
+    });
+    expect(CHEVRON_SIZE).toBeLessThan(12);
+    await fireEvent.press(button);
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws € after the figure in fr-FR, named with the locale's no-break space", async () => {
+    await render(euros("24,50", 2450));
+    await measure({ symbol: "€" });
+    expect(rowOf().props.accessibilityLabel).toBe("24,50 €");
+    expect(placeOf("24,50")).toBe(0);
+    expect(placeOf("€")).toBeGreaterThan(placeOf("24,50"));
+    expect(shown()).toBe("24,50");
+  });
+
+  it("only fades with Reduce Motion, the symbol first too", async () => {
+    jest.mocked(useReducedMotion).mockReturnValue(true);
+    const view = await render(dollars("2.45", 245));
+    await measure({ symbol: "$", separator: "." });
+
+    await view.rerender(dollars("24.50", 2450));
+    await advance(motion.amountEnterDelay + motion.amountEnter / 2);
+    const zero = glyphs().find((g) => g.char === "0")!;
+    expect(Math.abs(zero.lift)).toBe(0);
+    expect(zero.opacity).toBeGreaterThan(0);
+    expect(zero.opacity).toBeLessThan(1);
+
+    await advance(SETTLE);
+    expect(shown()).toBe("24.50");
+    expect(placeOf("$")).toBe(0);
   });
 });

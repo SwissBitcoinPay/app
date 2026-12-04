@@ -13,6 +13,7 @@ import { PosFrame, POS_COLUMN_WIDTH, posColumn } from "@/features/terminal/PosFr
 import { usePos } from "@/features/terminal/pos";
 import { TakingsSuspendedCallout } from "@/features/terminal/suspension";
 import { useBasketSale } from "@/features/terminal/useBasketSale";
+import { withCurrency } from "@/lib/locale/currency";
 import { formatInteger } from "@/lib/locale/format";
 import { gutter, makeStyles, mono, radius, sans, space, type } from "@/theme";
 
@@ -29,7 +30,7 @@ export default function BasketScreen() {
   const router = useRouter();
   const desktop = useIsDesktop();
   const { from } = useLocalSearchParams<{ from?: string }>();
-  const { profile, catalog, basket, changeBasket, note, setNote, languageTag } = usePos();
+  const { profile, unit, catalog, basket, changeBasket, note, setNote, languageTag } = usePos();
   const { total, canCharge, suspended, charge, priceOf } = useBasketSale();
   const priceText = usePriceText();
   const units = total.status === "ok" ? total.units : 0;
@@ -102,7 +103,7 @@ export default function BasketScreen() {
               <Text style={styles.totalLabel}>{t("pos.basket.total")}</Text>
               <Text style={styles.totalAmount} testID="basket-total">
                 {total.status === "ok"
-                  ? `${priceText(total.minor)} ${profile.currency}`
+                  ? withCurrency(priceText(total.minor), unit.code, languageTag)
                   : total.status === "tooLarge"
                     ? t("pos.basket.tooLarge")
                     : t("pos.rateUnavailable")}
@@ -124,7 +125,7 @@ export default function BasketScreen() {
             disabled={!canCharge}
             amount={
               canCharge && total.status === "ok"
-                ? `${priceText(total.minor)} ${profile.currency}`
+                ? withCurrency(priceText(total.minor), unit.code, languageTag)
                 : undefined
             }
             testID="basket-charge"

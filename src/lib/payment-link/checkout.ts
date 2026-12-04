@@ -17,7 +17,7 @@ import { NewerRecordError, RECORD_KIND, openRecord } from "@/lib/nostr/record";
 import { parseTaprootAddress } from "@/lib/onchain/address";
 import { parsePayerNode, type PayerNode } from "@/lib/onchain/node";
 import { decodeRelayList } from "@/lib/relays/list";
-import { isSatsNumber } from "@/lib/sats";
+import { isSatsNumber, SATS_CURRENCY } from "@/lib/sats";
 import { hasLoneSurrogate } from "@/lib/text";
 
 import { PAYMENT_LINK_TIMEOUT_MS } from "./link";
@@ -82,7 +82,6 @@ const KEY_LENGTH = 32;
 const MAX_BUSINESS_NAME_LENGTH = 200;
 const MAX_NOTE_LENGTH = 100;
 const MAX_DIGITS = 8;
-const SATS_CURRENCY = "SAT";
 
 /**
  * A host as in a relay address (SPEC.md §9, src/lib/relays/list.ts): lower case, a top-level label

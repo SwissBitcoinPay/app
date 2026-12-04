@@ -1,4 +1,5 @@
 import { getWithTimeout } from "@/lib/http";
+import { SATS_CURRENCY } from "@/lib/sats";
 
 /*
  * Where the app reads BTC→fiat rates: CoinGecko's hourly points, for every currency, without
@@ -174,11 +175,19 @@ function isPrice(value: unknown): value is number {
 }
 
 /**
+ * The price of 1 BTC in sats (SATS_CURRENCY): 100 000 000 at every hour, asked of nobody. A sale in
+ * sats is priced as any other (fiatToSats of its minor units at this price is its sats, exactly):
+ * whatever reads a rate (useRate, a sale's invoices, its settling) works for it unchanged.
+ */
+export const SATS_PER_BTC_PRICE = 100_000_000;
+
+/**
  * Price of 1 BTC in `currency` (ISO 4217, uppercase) at `hour` (Unix seconds, on an hour), as
  * CoinGecko publishes it: the number exactly as its JSON gives it (for a bridged currency, its
  * `via`'s times the factor of the hour, BRIDGED_CURRENCIES). Null while the point is not
  * published yet (the current hour's, in its first minutes), and for a bridged currency from its
- * `until` on, without asking CoinGecko. Rejects when CoinGecko fails or
+ * `until` on, without asking CoinGecko. In SATS_CURRENCY, SATS_PER_BTC_PRICE for every hour up to
+ * now, without asking anyone. Rejects when CoinGecko fails or
  * answers anything else than its points, for anything but an uppercase fiat code, and for a time
  * that is not on an hour.
  */
@@ -201,6 +210,7 @@ export async function fetchHourPoint(
   if (!Number.isInteger(hour) || hour % HOUR_SECONDS !== 0) {
     throw new Error(`Not an hour: ${hour}`);
   }
+  if (currency === SATS_CURRENCY) return hour > now ? null : SATS_PER_BTC_PRICE;
   const bridge = BRIDGED_CURRENCIES[currency];
   if (bridge) {
     const period = bridgePeriodAt(bridge, hour);
@@ -266,7 +276,8 @@ const HOURLY_SPAN_SECONDS = 89 * 24 * HOUR_SECONDS;
  * by hour: those already read, the others in as few requests as their span needs (one per 89 days
  * at most), oldest first. An hour without a point yet (the current one, in its first minutes) is
  * left out; so are hours older than the history CoinGecko keeps without key, and those of a
- * bridged currency from its `until` on. Rejects as fetchHourPoint.
+ * bridged currency from its `until` on. In SATS_CURRENCY, SATS_PER_BTC_PRICE for every hour up to
+ * now, without asking anyone. Rejects as fetchHourPoint.
  */
 export async function fetchHourPoints(
   currency: string,
@@ -280,6 +291,13 @@ export async function fetchHourPoints(
   }
   if (![from, to].every((time) => Number.isInteger(time) && time % HOUR_SECONDS === 0)) {
     throw new Error(`Not hours: ${from}, ${to}`);
+  }
+  if (currency === SATS_CURRENCY) {
+    const constant = new Map<number, number>();
+    for (let hour = from; hour <= Math.min(to, now); hour += HOUR_SECONDS) {
+      constant.set(hour, SATS_PER_BTC_PRICE);
+    }
+    return constant;
   }
   const bridge = BRIDGED_CURRENCIES[currency];
   if (bridge) {

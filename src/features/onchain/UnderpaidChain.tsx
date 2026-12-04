@@ -5,6 +5,7 @@ import { SatsAmount } from "@/components/ui/AmountBlock";
 import { Icon } from "@/components/ui/Icon";
 import { Text } from "@/components/ui/Text";
 import type { SaleReceipt } from "@/features/terminal/useSale";
+import { withCurrency } from "@/lib/locale/currency";
 import type { PayerNode } from "@/lib/onchain/node";
 import { formatDate } from "@/lib/locale/date";
 import { formatInteger } from "@/lib/locale/format";
@@ -120,7 +121,9 @@ export function UnderpaidChain({
   const satsLabel = (value: bigint) =>
     t("pos.satsLabel", { sats: formatInteger(value, languageTag) });
   const fiatText = (minor: number) =>
-    fiat ? `${formatFiat(minor, fiat.digits, languageTag)} ${fiat.currency}` : null;
+    fiat
+      ? withCurrency(formatFiat(minor, fiat.digits, languageTag), fiat.currency, languageTag)
+      : null;
   return (
     <View style={styles.chain} testID="underpaid-chain">
       {steps.map((step, index) => (

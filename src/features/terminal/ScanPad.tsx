@@ -19,6 +19,7 @@ import { usePointOfSale } from "@/features/terminal/pos";
 import { TakingsSuspendedCallout } from "@/features/terminal/suspension";
 import { useBasketSale } from "@/features/terminal/useBasketSale";
 import type { Article } from "@/lib/catalog/article";
+import { withCurrency } from "@/lib/locale/currency";
 import { formatFiat } from "@/lib/terminal/amount";
 import { articleOfBarcode, quantityOf } from "@/lib/terminal/basket";
 import { isMemberProfile } from "@/lib/terminal/model";
@@ -71,7 +72,7 @@ export function ScanPad({ wide }: { wide: boolean }) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const router = useRouter();
-  const { profile, languageTag, catalog, basket, changeBasket } = usePointOfSale();
+  const { profile, unit, languageTag, catalog, basket, changeBasket } = usePointOfSale();
   const { total, canCharge, suspended, charge, priceOf } = useBasketSale();
   const priceText = usePriceText();
   const beep = useScanBeep();
@@ -127,7 +128,7 @@ export function ScanPad({ wide }: { wide: boolean }) {
   const article =
     shown.kind === "article" ? catalog.articles.find(({ id }) => id === shown.id) : undefined;
   const quantity = article ? quantityOf(basket, article.id) : 0;
-  const converted = article !== undefined && article.price.currency !== profile.currency;
+  const converted = article !== undefined && article.price.currency !== unit.currency;
 
   const chargeBasket = () => {
     if (charge()) router.push("/pos/charge");
@@ -161,12 +162,16 @@ export function ScanPad({ wide }: { wide: boolean }) {
                 {article.name}
               </Text>
               <Text style={styles.price}>
-                {`${priceText(priceOf(article))} ${profile.currency}`}
+                {withCurrency(priceText(priceOf(article)), unit.code, languageTag)}
               </Text>
               {converted ? (
                 <Text style={styles.original}>
                   {t("pos.scan.converted", {
-                    price: `${formatFiat(article.price.minor, article.price.digits, languageTag)} ${article.price.currency}`
+                    price: withCurrency(
+                      formatFiat(article.price.minor, article.price.digits, languageTag),
+                      article.price.currency,
+                      languageTag
+                    )
                   })}
                 </Text>
               ) : null}
@@ -219,7 +224,7 @@ export function ScanPad({ wide }: { wide: boolean }) {
         disabled={!canCharge}
         amount={
           canCharge && total.status === "ok"
-            ? `${priceText(total.minor)} ${profile.currency}`
+            ? withCurrency(priceText(total.minor), unit.code, languageTag)
             : undefined
         }
         testID="scan-charge"

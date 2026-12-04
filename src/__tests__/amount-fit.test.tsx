@@ -15,7 +15,8 @@ jest.mock("react-native-reanimated", () => ({
 }));
 
 const LONG = "12 345 678,90";
-const LABEL = `${LONG} CHF`;
+/** en-CH, the tests' device locale (jest.setup.ts), writes the franc's code before the figure. */
+const LABEL = `CHF ${LONG}`;
 /** The figure and the code at their full size, with the 8-point gap between them. */
 const FIGURE = 400;
 const CODE = 40;
@@ -160,6 +161,83 @@ describe("fixed amount fitted to its space", () => {
       await fireEvent(row(), "layout", layout(300));
       await advance(16);
       expect(scale()).toBe(300 / NATURAL);
+    });
+  });
+});
+
+describe("fixed amount in the device locale's order", () => {
+  const US = "12,345,678.90";
+  const FR = "12 345 678,90";
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.mocked(useReducedMotion).mockReturnValue(false);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  /** The row's own texts, left to right. */
+  const texts = (label: string) =>
+    (screen.getByLabelText(label).children as Node[]).map((child) => child.children.join(""));
+
+  it("writes the symbol before the figure where the locale does: $ in en-US", async () => {
+    await render(<AmountBlock amount={US} currency="USD" languageTag="en-US" />);
+    expect(texts(`$${US}`)).toEqual(["$", US]);
+  });
+
+  it("writes the symbol after the figure where the locale does: € in fr-FR", async () => {
+    await render(<AmountBlock amount={FR} currency="EUR" languageTag="fr-FR" />);
+    expect(texts("12 345 678,90 €")).toEqual([FR, "€"]);
+    // Named as the locale writes it, its no-break space included (withCurrency).
+    expect(screen.getByLabelText("12 345 678,90 €").props.accessibilityLabel).toBe(`${FR} €`);
+  });
+
+  it("writes sats after the figure whatever the locale", async () => {
+    await render(<AmountBlock amount="84,230" currency="sats" languageTag="en-US" />);
+    expect(texts("84,230 sats")).toEqual(["84,230", "sats"]);
+  });
+
+  describe("on the web", () => {
+    beforeEach(() => {
+      jest.replaceProperty(Platform, "OS", "web");
+    });
+
+    const usRow = () => screen.getByLabelText(`$${US}`);
+    const usScale = () => (getAnimatedStyle(usRow()).transform as [{ scale: number }])[0].scale;
+
+    /** Reports the row's width, then the figure's and the symbol's at their full size. */
+    async function reportUs(room: number) {
+      await fireEvent(usRow(), "layout", layout(room));
+      await fireEvent(screen.getByText(US), "layout", layout(FIGURE));
+      await fireEvent(screen.getByText("$"), "layout", layout(CODE));
+    }
+
+    it("fits the row as a whole with the symbol first, as with the code after", async () => {
+      await render(<AmountBlock amount={US} currency="USD" languageTag="en-US" />);
+      expect(texts(`$${US}`)).toEqual(["$", US]);
+      await reportUs(300);
+      await advance(16);
+      expect(usScale()).toBe(300 / NATURAL);
+
+      await fireEvent(usRow(), "layout", layout(600));
+      await advance(motion.amountSlide / 2);
+      expect(usScale()).toBeGreaterThan(300 / NATURAL);
+      expect(usScale()).toBeLessThan(1);
+      await advance(motion.amountSlide);
+      expect(usScale()).toBe(1);
+    });
+
+    it("drops the movement with Reduce Motion, the symbol first too", async () => {
+      jest.mocked(useReducedMotion).mockReturnValue(true);
+      await render(<AmountBlock amount={US} currency="USD" languageTag="en-US" />);
+      await reportUs(NATURAL);
+      await advance(16);
+      await fireEvent(usRow(), "layout", layout(300));
+      await advance(16);
+      expect(usScale()).toBe(300 / NATURAL);
     });
   });
 });

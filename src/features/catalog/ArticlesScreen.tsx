@@ -25,6 +25,7 @@ import { useNotifications } from "@/features/notifications/NotificationsProvider
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { usePos } from "@/features/terminal/pos";
 import type { Article } from "@/lib/catalog/article";
+import { withCurrency } from "@/lib/locale/currency";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatFiat, formatFiatPlain } from "@/lib/terminal/amount";
 import {
@@ -260,7 +261,11 @@ export function ArticlesScreen() {
   ) : null;
 
   const price = (article: Article) =>
-    `${formatFiat(article.price.minor, article.price.digits, languageTag)} ${article.price.currency}`;
+    withCurrency(
+      formatFiat(article.price.minor, article.price.digits, languageTag),
+      article.price.currency,
+      languageTag
+    );
 
   return (
     <>

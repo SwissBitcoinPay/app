@@ -47,7 +47,10 @@ function roundHalfUp(numerator: bigint, denominator: bigint): bigint {
 /** A rate (price of 1 BTC) per currency, of one hour's point: undefined when none is known. */
 export type RateOf = (currency: string) => number | undefined;
 
-/** The point of sale's currency: its code and the digits of its minor unit. */
+/**
+ * The currency the point of sale counts in: its code and the digits of its minor unit
+ * (SATS_CURRENCY with 0 for sats and BTC, src/lib/terminal/pos-unit.ts).
+ */
 export type SaleCurrency = { currency: string; digits: number };
 
 /**
@@ -80,18 +83,21 @@ export type BasketTotal =
   | { status: "ok"; minor: number; units: number }
   /** An article's currency has no rate now: no amount can be fixed. */
   | { status: "noRate" }
-  /** Past the largest amount the point of sale charges (maxMinorUnits). */
+  /** Past the largest amount the point of sale charges (`max`). */
   | { status: "tooLarge" };
 
 /**
  * The basket's total in `to`'s minor units: each line its unit price (unitPrice) times its
- * quantity. Lines whose article left the catalogue count for nothing (the screens drop them).
+ * quantity, up to `max` (minor units: maxMinorUnits of `to`'s digits by default, the keypad's
+ * maximum in sats for sats and BTC). Lines whose article left the catalogue count for nothing (the
+ * screens drop them).
  */
 export function basketTotal(
   basket: Basket,
   articles: readonly Article[],
   to: SaleCurrency,
-  rateOf: RateOf
+  rateOf: RateOf,
+  max: number = maxMinorUnits(to.digits)
 ): BasketTotal {
   let minor = 0;
   let units = 0;
@@ -102,7 +108,7 @@ export function basketTotal(
     if (unit === undefined) return { status: "noRate" };
     minor += unit * line.quantity;
     units += line.quantity;
-    if (minor > maxMinorUnits(to.digits)) return { status: "tooLarge" };
+    if (minor > max) return { status: "tooLarge" };
   }
   return { status: "ok", minor, units };
 }

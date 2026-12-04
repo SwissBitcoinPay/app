@@ -2098,6 +2098,15 @@ const en: Translations = {
       owner: "Incoming payments suspended: check your 12 words",
       member: "Incoming payments suspended: the account owner must check their 12 words"
     },
+    currency: {
+      title: "Till currency",
+      change: "Change currency: {{currency}}",
+      reference: "Reference currency",
+      recent: "Recent",
+      others: "Other currencies",
+      sats: "Sats",
+      btc: "Bitcoin"
+    },
     share: "Share the payment request",
     shareLink: {
       button: "Share",

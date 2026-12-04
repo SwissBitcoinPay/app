@@ -2212,6 +2212,16 @@ const fr = {
       owner: "Encaissements suspendus : vérifiez vos 12 mots",
       member: "Encaissements suspendus : le propriétaire doit vérifier ses 12 mots"
     },
+    // "Currency of the till" (PosCurrencySheet): what the point of sale counts in on this device.
+    currency: {
+      title: "Devise de la caisse",
+      change: "Changer de devise : {{currency}}",
+      reference: "Devise de référence",
+      recent: "Récentes",
+      others: "Autres devises",
+      sats: "Sats",
+      btc: "Bitcoin"
+    },
     share: "Partager la demande de paiement",
     shareLink: {
       button: "Partager",
