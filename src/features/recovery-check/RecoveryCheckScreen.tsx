@@ -12,6 +12,7 @@ import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
 import { getAccountSeed, updateAccount } from "@/features/account/session";
+import { followAccountSettings } from "@/features/settings/account-settings";
 import { shieldScreen, unshieldScreen } from "@/features/settings/screen-shield";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { BIP39_ENGLISH } from "@/lib/breez/bip39-english";
@@ -24,7 +25,6 @@ import { gutter, makeStyles, mono, radius, sans, space, type, useTheme } from "@
 
 import { daysLeft, verifiedCheck } from "./policy";
 import { useRecoveryCheckState } from "./RecoveryCheckBanner";
-import { spreadRecoveryCheck } from "./spread";
 
 /** Words of the app's recovery phrase. */
 const WORDS = 12;
@@ -49,8 +49,8 @@ type Phase =
  * a mistake is not said word by word, the sheet is what is checked. Right, the check is saved with
  * the account's settings (policy.ts verifiedCheck): the banner goes, and the takings suspended
  * past the deadline resume, on this device at once, on the employees' devices and the
- * integrations as they read their channels again (spread.ts), on the owner's other devices at
- * their next unlock. "I no longer have them" opens "Recovery phrase" (the
+ * integrations as they read their channels again (followAccountSettings of
+ * src/features/settings/account-settings.ts), on the owner's other devices at their next unlock. "I no longer have them" opens "Recovery phrase" (the
  * passkey asked), to note them again, then come back here. Screen capture blocked while it shows,
  * the words forgotten once checked or the screen left.
  */
@@ -98,7 +98,7 @@ export function RecoveryCheckScreen() {
       }));
       setPhase({ name: "done" });
       // This device's point of sale and the members' channels: the next deadline.
-      void spreadRecoveryCheck();
+      void followAccountSettings();
     } catch (error) {
       logFailure("Saving the check of the recovery phrase failed", error);
       setPhase({ name: "saveFailed" });

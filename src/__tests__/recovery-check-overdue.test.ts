@@ -7,8 +7,7 @@ import {
   RECOVERY_CHECK_WINDOW,
   verifiedCheck
 } from "@/features/recovery-check/policy";
-import { spreadRecoveryCheck } from "@/features/recovery-check/spread";
-import { applyToThisDevice } from "@/features/settings/account-settings";
+import { applyToThisDevice, followAccountSettings } from "@/features/settings/account-settings";
 import { signInWithPasskey } from "@/lib/breez/passkey";
 import { nowUnix } from "@/lib/clock";
 import { loadTerminalOptions } from "@/lib/terminal/profile";
@@ -101,7 +100,7 @@ describe("the owner's device", () => {
     await updateAccount((settings) => ({
       recoveryCheck: verifiedCheck(settings.recoveryCheck, at)
     }));
-    await spreadRecoveryCheck();
+    await followAccountSettings();
 
     expect(await deviceDeadline()).toBe(at + RECOVERY_CHECK_INTERVAL);
   });

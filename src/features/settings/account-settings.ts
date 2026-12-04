@@ -122,11 +122,12 @@ export async function applyToThisDevice(settings: MerchantSettings): Promise<voi
 }
 
 /**
- * After a change saved or cancelled: this device follows the account's settings as they are now,
- * not the copy the change saved (another change, saved after it, may have been cancelled since),
- * then the employees' channels in the background.
+ * After a change of the open account's settings, saved or cancelled (here, or the check of its 12
+ * words: src/features/recovery-check/): this device follows the settings as they are now, not
+ * the copy the change saved (another change, saved after it, may have been cancelled since), then
+ * the members' channels in the background (syncTeamChannels). Never rejects.
  */
-async function applied(): Promise<void> {
+export async function followAccountSettings(): Promise<void> {
   const settings = getAccountSettings();
   if (settings) await applyToThisDevice(settings);
   void syncTeamChannels();
@@ -157,7 +158,7 @@ async function save(
     if (outcome !== "closed") await undo(walletId, saved, replaced);
     throw unpublishedError(outcome);
   }
-  await applied();
+  await followAccountSettings();
   return saved;
 }
 
@@ -189,7 +190,7 @@ async function undo(
         Object.fromEntries(asSaved(latest).map((key) => [key, replaced[key]])) as SettingsPatch
     );
   }
-  await applied();
+  await followAccountSettings();
 }
 
 /** Why a change whose backup no majority of the relays took is not saved (save, changeRelays). */
@@ -602,7 +603,7 @@ async function moveRelays(
         await moveTeam(settings.relays);
       } catch (error) {
         // The new list stays: the devices and the logo follow it, as after a change taken.
-        await applied();
+        await followAccountSettings();
         const now = getAccountSettings();
         if (now && !sameRelayList(now.relays, before.relays)) {
           if (now.logo) void copyImageTo(now.logo, now.relays, left);
@@ -617,11 +618,11 @@ async function moveRelays(
         }
         throw error;
       }
-      await applied();
+      await followAccountSettings();
     }
     throw unpublishedError(outcome);
   }
-  await applied();
+  await followAccountSettings();
   if (moved.logo) void copyImageTo(moved.logo, moved.relays, left);
   // The articles follow, as the logo ("Items").
   void copyCatalog(team, left, moved.relays);

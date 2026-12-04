@@ -13,12 +13,12 @@ import {
   RECOVERY_CHECK_WINDOW,
   verifiedCheck
 } from "@/features/recovery-check/policy";
-import { spreadRecoveryCheck } from "@/features/recovery-check/spread";
 import {
   changeBusinessName,
   changeBitcoinNode,
   changeOnchainTolerance,
-  changeRelays
+  changeRelays,
+  followAccountSettings
 } from "@/features/settings/account-settings";
 import {
   addArticle,
@@ -311,7 +311,7 @@ describe("integrations", () => {
     await updateAccount({
       recoveryCheck: { verifiedAt: null, dueSince, aboveThresholdAt: dueSince }
     });
-    await spreadRecoveryCheck();
+    await followAccountSettings();
     await syncTeamChannels();
     const due = await channelOf(integration, DEFAULT_RELAYS);
     expect(due).toMatchObject({
@@ -327,7 +327,7 @@ describe("integrations", () => {
     await updateAccount((settings) => ({
       recoveryCheck: verifiedCheck(settings.recoveryCheck, at)
     }));
-    await spreadRecoveryCheck();
+    await followAccountSettings();
     await syncTeamChannels();
     await expect(channelOf(integration, DEFAULT_RELAYS)).resolves.toMatchObject({
       status: "found",

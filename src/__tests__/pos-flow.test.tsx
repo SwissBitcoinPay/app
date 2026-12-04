@@ -2266,13 +2266,19 @@ describe("point of sale, takings suspended", () => {
   });
 
   /** The deadline of the owner's check of the 12 words, as this device holds it (options.ts). */
-  async function deadline(account: string, suspendedFrom: number | null) {
+  async function deadline(account: string, suspendedFrom: number | null, onchain = false) {
     await savePosOptions(account, {
-      onchain: false,
+      onchain,
       onchainTolerance: 0,
       bitcoinNode: null,
       suspendedFrom
     });
+  }
+
+  /** The owner's on-chain addresses on this device: taprootAddress(1) to (3). */
+  const POOL = [taprootAddress(1), taprootAddress(2), taprootAddress(3)];
+  async function fillPool() {
+    await saveOnchainPool({ version: 1, walletId: WALLET, addresses: POOL });
   }
 
   const chargeDisabled = () => screen.getByTestId("charge").props.accessibilityState.disabled;
@@ -2334,9 +2340,10 @@ describe("point of sale, takings suspended", () => {
     expect(service.asked).toHaveLength(0);
   });
 
-  it("refuses a sale charged once the deadline passed, before the keypad saw it: nothing asked", async () => {
+  it("refuses a sale charged once the deadline passed, before the keypad saw it: nothing asked, no address taken", async () => {
     const service = lnurlService();
-    await deadline(WALLET, NOW + 30);
+    await fillPool();
+    await deadline(WALLET, NOW + 30, true);
     const { router } = await openPos();
     await type("5", "0", "0");
     // 40 s later: the keypad reads the clock again each minute only.
@@ -2349,16 +2356,21 @@ describe("point of sale, takings suspended", () => {
     ).toBeTruthy();
     expect(service.asked).toHaveLength(0);
     expect(declarations()).toHaveLength(0);
+    // The device's on-chain addresses all left free for the next sale.
+    expect((await loadOnchainPool("mainnet"))?.addresses).toEqual(POOL);
   });
 
   it("lets a sale opened before the deadline go on to its payment", async () => {
     const service = lnurlService();
-    await deadline(WALLET, NOW + 30);
+    await fillPool();
+    await deadline(WALLET, NOW + 30, true);
     await openPos();
     await type("5", "0", "0");
     await fireEvent.press(screen.getByTestId("charge"));
     expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
     expect(service.asked).toHaveLength(1);
+    // Its address taken, as for any sale: the refused one above takes none.
+    expect((await loadOnchainPool("mainnet"))?.addresses).toEqual(POOL.slice(1));
 
     // The deadline passes while it shows: it stays payable.
     await act(async () => jest.advanceTimersByTime(60_000));

@@ -5,6 +5,7 @@ import {
   updateAccount,
   whenAccountSynced
 } from "@/features/account/session";
+import { followAccountSettings } from "@/features/settings/account-settings";
 import type { CardWalletOf } from "@/lib/card/keys";
 import { nowUnix } from "@/lib/clock";
 import { logFailure } from "@/lib/log/log";
@@ -13,7 +14,6 @@ import { hourOf } from "@/lib/rates/sources";
 import { fiatToSats } from "@/lib/terminal/amount";
 
 import { RECOVERY_CHECK_THRESHOLD_CHF_MINOR, seenAboveThreshold } from "./policy";
-import { spreadRecoveryCheck } from "./spread";
 
 /*
  * What the open account keeps, as its screens read it: its own
@@ -23,8 +23,9 @@ import { spreadRecoveryCheck } from "./spread";
  * keeps more than 100 CHF (all balances count up, so a part above it proves the whole is), the
  * account is marked and gets the deadline of its check of the words (policy.ts
  * seenAboveThreshold), saved with the account's settings for all its devices, then given to this
- * device's point of sale and to the members' channels (spread.ts). Never for an account opened
- * with its words ("Open with my 12 words"), nor during its sign-up.
+ * device's point of sale and to the members' channels (followAccountSettings of
+ * src/features/settings/account-settings.ts). Never for an account opened with its words ("Open
+ * with my 12 words"), nor during its sign-up.
  */
 
 type Held = {
@@ -145,7 +146,7 @@ async function evaluateOnce(walletId: string): Promise<void> {
     return seen ? { recoveryCheck: seen } : {};
   });
   // A deadline now: this device's point of sale and the members' channels carry it.
-  if (changed) await spreadRecoveryCheck();
+  if (changed) await followAccountSettings();
 }
 
 /**
