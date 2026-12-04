@@ -1120,6 +1120,9 @@ describe("point of sale", () => {
       await waitFor(() => expect(screen.queryByTestId("pos-currency-sheet")).toBeNull());
     }
 
+    /** Queries reaching the keypad too, hidden under the charge screen. */
+    const HIDDEN = { includeHiddenElements: true };
+
     it("counts in another currency in one tap, at its rate, and charges in it", async () => {
       // 40 000 EUR per bitcoin, 50 000 CHF.
       mockCurrencyPoints.set("EUR", 40000);
@@ -1371,6 +1374,67 @@ describe("point of sale", () => {
       ]);
     });
 
+    it("shows a sale charged in bitcoin without its sats under it, waiting and paid", async () => {
+      const service = lnurlService();
+      await openPos();
+      await chooseCurrency("BTC");
+      await type("7", "2", "2");
+      await fireEvent.press(screen.getByTestId("charge"));
+      expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+      expect(service.asked[0].searchParams.get("amount")).toBe("722000");
+      // The amount in bitcoin alone: no line of sats under it, nor its label for a screen reader.
+      expect(screen.getByLabelText("0.00000722 BTC")).toBeTruthy();
+      expect(screen.queryByLabelText("722 sats", HIDDEN)).toBeNull();
+      expect(screen.queryByText(/000 722/, HIDDEN)).toBeNull();
+
+      service.settled.add(lastPaymentHash(service));
+      expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+      expect(screen.getByLabelText("0.00000722 BTC")).toBeTruthy();
+      expect(screen.queryByLabelText("722 sats", HIDDEN)).toBeNull();
+      expect(screen.queryByText(/000 722/, HIDDEN)).toBeNull();
+    });
+
+    it("shows a sale charged in bitcoin without its sats under it on desktop too", async () => {
+      const service = lnurlService();
+      mockDesktop.mockReturnValue(true);
+      await openPos();
+      await chooseCurrency("BTC");
+      await type("7", "2", "2");
+      await fireEvent.press(screen.getByTestId("charge"));
+      expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+      expect(screen.getByLabelText("0.00000722 BTC")).toBeTruthy();
+      expect(screen.queryByLabelText("722 sats", HIDDEN)).toBeNull();
+      expect(screen.queryByText(/000 722/, HIDDEN)).toBeNull();
+
+      service.settled.add(lastPaymentHash(service));
+      expect(await screen.findByText(/^Lightning · /, undefined, WAIT)).toBeTruthy();
+      expect(screen.getByLabelText("0.00000722 BTC")).toBeTruthy();
+      expect(screen.queryByLabelText("722 sats", HIDDEN)).toBeNull();
+      expect(screen.queryByText(/000 722/, HIDDEN)).toBeNull();
+    });
+
+    it("keeps the sats under a sale charged in another currency, waiting and paid", async () => {
+      mockCurrencyPoints.set("EUR", 40000);
+      const service = lnurlService();
+      await openPos();
+      await chooseCurrency("EUR");
+      await type("2", "0", "0", "0");
+      // 20.00 EUR at 40 000 EUR per bitcoin: 50 000 sats.
+      const satsLines = () => screen.queryAllByLabelText("50'000 sats");
+      const withKeypad = () => screen.queryAllByLabelText("50'000 sats", HIDDEN);
+      await fireEvent.press(screen.getByTestId("charge"));
+      expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+      expect(screen.getByLabelText("€20.00")).toBeTruthy();
+      // Under the charge screen's amount, the keypad's own hidden under the screen.
+      expect(satsLines()).toHaveLength(1);
+      expect(withKeypad()).toHaveLength(2);
+
+      service.settled.add(lastPaymentHash(service));
+      expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+      expect(satsLines()).toHaveLength(1);
+      expect(withKeypad()).toHaveLength(2);
+    });
+
     it("types bitcoin with 8 decimals, up to 9.99999999 BTC, its value in francs under it", async () => {
       const service = lnurlService();
       await openPos();
@@ -1387,9 +1451,10 @@ describe("point of sale", () => {
       await fireEvent.press(screen.getByTestId("charge"));
       expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
       expect(service.asked[0].searchParams.get("amount")).toBe("100000000");
-      // Shown in bitcoin, its sats under it.
+      // Shown in bitcoin alone: no line of sats under it.
       expect(screen.getByLabelText("0.00100000 BTC")).toBeTruthy();
-      expect(screen.getByLabelText("100'000 sats")).toBeTruthy();
+      expect(screen.queryByLabelText("100'000 sats", HIDDEN)).toBeNull();
+      expect(screen.queryByText(/100 000/, HIDDEN)).toBeNull();
       await fireEvent.press(screen.getByTestId("charge-back"));
       await waitFor(() => expect(screen.getByTestId("pos-currency")).toBeTruthy());
 
@@ -3146,6 +3211,45 @@ describe("point of sale, on-chain", () => {
     expect(await screen.findByText("Left to pay")).toBeTruthy();
     expect(screen.getAllByText("Table 12")).toHaveLength(1);
     expect(screen.getByTestId("sale-note")).toHaveTextContent("Table 12");
+  });
+
+  it("shows what is left of a sale charged in bitcoin in sats, never sats under its amount", async () => {
+    lnurlService();
+    await fillPool();
+    await openPos();
+    await fireEvent.press(screen.getByTestId("pos-currency"));
+    await fireEvent.press(await screen.findByTestId("pos-currency-BTC"));
+    await waitFor(() => expect(screen.queryByTestId("pos-currency-sheet")).toBeNull());
+    await type("1", "0", "0", "0", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+    expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+    const hidden = { includeHiddenElements: true };
+    const noSatsLine = () => {
+      expect(screen.getByLabelText("0.00010000 BTC")).toBeTruthy();
+      expect(screen.queryByLabelText("10'000 sats", hidden)).toBeNull();
+    };
+    noSatsLine();
+
+    await act(async () => {
+      mempool.pay(FIRST, 4_000n);
+    });
+    expect(await screen.findByText("Left to pay")).toBeTruthy();
+    // What is left, in sats beside "Left" and at the end of the chain: not the amount again.
+    expect(screen.getByText("Left")).toBeTruthy();
+    expect(screen.getAllByLabelText("6'000 sats")).toHaveLength(2);
+    const chain = within(screen.getByTestId("underpaid-chain"));
+    expect(chain.getByLabelText("4'000 sats")).toBeTruthy();
+    expect(chain.getByLabelText("6'000 sats")).toBeTruthy();
+    noSatsLine();
+
+    await act(async () => {
+      mempool.pay(FIRST, 6_000n);
+    });
+    expect(await screen.findByText("Confirming", undefined, WAIT)).toBeTruthy();
+    noSatsLine();
+    await act(async () => mempool.mine(3));
+    expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+    noSatsLine();
   });
 
   it("judges a sale with the tolerance of its start, a change meanwhile for the next sales", async () => {
