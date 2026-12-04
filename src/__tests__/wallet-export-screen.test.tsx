@@ -331,11 +331,13 @@ describe('"Export" of "Wallet"', () => {
     expect(sharedText()).toBe(
       "﻿" +
         [
-          // "Remark" ticked too, empty for lines with nothing to say.
-          "Date and time,Description,Source,By,Amount in BTC,Amount in CHF,Remark",
-          `"${csvDate(SALE_AT)}",Table 12,Point of sale,You,0.00018420,17.46,`,
-          `"${csvDate(TIP_AT)}",Tip,Received,,0.00005000,5.00,`,
-          `"${csvDate(SENT_AT)}",bakehouse@wallet.example,Sent,,-0.00150000,-150.00,`,
+          // The price of bitcoin of each value and "Remark" ticked too, the remark empty for lines
+          // with nothing to say. The sale at its own price (17.46 CHF for 18,420 sats), the
+          // transfers at the price recorded at their payments.
+          "Date and time,Description,Source,By,Amount in BTC,Amount in CHF,Bitcoin price in CHF,Remark",
+          `"${csvDate(SALE_AT)}",Table 12,Point of sale,You,0.00018420,17.46,94788.27,`,
+          `"${csvDate(TIP_AT)}",Tip,Received,,0.00005000,5.00,100000.00,`,
+          `"${csvDate(SENT_AT)}",bakehouse@wallet.example,Sent,,-0.00150000,-150.00,100000.00,`,
           ""
         ].join("\r\n")
     );
@@ -343,14 +345,15 @@ describe('"Export" of "Wallet"', () => {
     await waitFor(() => expect(screen.queryByTestId("wallet-export")).toBeNull());
   });
 
-  it("makes the PDF statement in francs, its totals the sums of its lines, then in BTC", async () => {
+  it("makes one PDF statement, in BTC and in francs, its totals the sums of its lines", async () => {
     await fillWallet();
     priceTheLastDays();
     await openWalletScreen();
-    let sheet = await openExport();
-    // "Simple (PDF)" in francs when it opens.
+    const sheet = await openExport();
+    // "Simple (PDF)" when it opens, "Export" right under it: no choice of the amounts any more.
     expect(sheet.getByTestId("wallet-export-format-pdf")).toBeChecked();
-    expect(sheet.getByTestId("wallet-export-unit-fiat")).toBeChecked();
+    expect(sheet.queryByTestId("wallet-export-unit")).toBeNull();
+    expect(sheet.queryByText("Amounts")).toBeNull();
     // The rates come from what "Wallet" recorded at each payment done (the sale, the tip,
     // the sending), never from CoinGecko.
     await waitFor(() => expect(ratesRecorded()).toBe(3));
@@ -362,30 +365,30 @@ describe('"Export" of "Wallet"', () => {
     const html = print.files[0]!.html;
     expect(html).toContain("Fine Bakery");
     expect(html).toContain("Transactions report");
-    const cell = (label: string) =>
-      new RegExp(`<td>${label}</td><td class="num">([^<]*)</td>`).exec(html)?.[1];
-    expect(cell("Number of transactions")).toBe("3");
-    expect(cell("of which point of sale")).toBe("1");
-    expect(cell("of which received")).toBe("1");
-    expect(cell("of which sent")).toBe("1");
+    const cell = (label: string) => {
+      const found = new RegExp(
+        `<td>${label}</td><td class="num">([^<]*)</td><td class="num">([^<]*)</td>`
+      ).exec(html);
+      return found ? [found[1], found[2]] : undefined;
+    };
+    expect(cell("Number of transactions")).toEqual(["", "3"]);
+    expect(cell("of which point of sale")).toEqual(["", "1"]);
+    expect(cell("of which received")).toEqual(["", "1"]);
+    expect(cell("of which sent")).toEqual(["", "1"]);
     // 17.46 CHF typed + 5 000 sats at 100 000 CHF; 150 000 sats sent, 12 sats of fees (0.012 CHF).
-    expect(cell("Total received")).toBe("+22.46 CHF");
-    expect(cell("Total sent")).toBe("−150.00 CHF");
-    expect(cell("Sending fees")).toBe("−0.01 CHF");
+    expect(cell("Total received")).toEqual(["+0.00023420 BTC", "+22.46 CHF"]);
+    expect(cell("Total sent")).toEqual(["−0.00150000 BTC", "−150.00 CHF"]);
+    expect(cell("Sending fees")).toEqual(["−0.00000012 BTC", "−0.01 CHF"]);
+    // Each line in BTC and in francs, the price of bitcoin under its value.
+    expect(html).toContain('<td class="num">+0.00018420 BTC</td>');
+    expect(html).toContain(
+      '<td class="num"><div class="fiat">+17.46 CHF</div><div class="rate">1 BTC = 94&#39;788.27 CHF</div></td>'
+    );
     expect(html).toContain("Table 12");
     expect(html).not.toContain("Old");
     await waitFor(() => expect(sharing.shared).toHaveLength(1));
     expect(sharing.shared[0]!.url).toMatch(/\/Fine-Bakery_[\d-]+_[\d-]+\.pdf$/);
     await waitFor(() => expect(screen.queryByTestId("wallet-export")).toBeNull());
-
-    sheet = await openExport();
-    await fireEvent.press(sheet.getByTestId("wallet-export-unit-btc"));
-    await fireEvent.press(sheet.getByTestId("wallet-export-submit"));
-    await waitFor(() => expect(print.files).toHaveLength(2));
-    const btc = print.files[1]!.html;
-    expect(btc).toContain("+0.00023420 BTC");
-    expect(btc).toContain("−0.00150000 BTC");
-    expect(btc).not.toContain("CoinGecko");
   });
 
   it('writes the file in the language picked beside "Export", the app\'s at first', async () => {
@@ -508,7 +511,7 @@ describe('"Export" of "Wallet"', () => {
     await waitFor(() => expect(sharing.shared).toHaveLength(1));
   });
 
-  it("never asks CoinGecko: a line without a rate recorded tells bitcoin", async () => {
+  it("never asks CoinGecko: a line without a rate recorded tells bitcoin only", async () => {
     await fillWallet();
     // CoinGecko out of reach while "Wallet" showed: no rate was recorded.
     coingecko.down = true;
@@ -519,21 +522,31 @@ describe('"Export" of "Wallet"', () => {
     await fireEvent.press(sheet.getByTestId("wallet-export-submit"));
     await waitFor(() => expect(print.files).toHaveLength(1));
     const html = print.files[0]!.html;
-    // The sale in the francs typed; the tip and the sending in bitcoin, each total apart.
-    expect(html).toContain('<td class="num">+17.46 CHF</td>');
-    expect(html).toContain('<td class="num">+0.00005000 BTC</td>');
-    expect(html).toContain('<tr class="lead"><td></td><td class="num">+0.00005000 BTC</td></tr>');
-    expect(html).toContain('<th class="num">Amount</th>');
+    // The sale in the francs typed, at its own price; the tip and the sending in bitcoin only, in
+    // the totals in BTC only.
+    expect(html).toContain(
+      '<div class="fiat">+17.46 CHF</div><div class="rate">1 BTC = 94&#39;788.27 CHF</div>'
+    );
+    expect(html).toContain(
+      '<td class="num">+0.00005000 BTC</td>\n  <td class="num"><div class="fiat">—</div></td>'
+    );
+    expect(html).toContain(
+      '<tr class="lead"><td>Total received</td><td class="num">+0.00023420 BTC</td><td class="num">+17.46 CHF</td></tr>'
+    );
+    expect(html).toContain(
+      '<tr class="lead"><td>Total sent</td><td class="num">−0.00150000 BTC</td><td class="num">—</td></tr>'
+    );
+    expect(html).toContain('<th class="num">Amount (CHF)</th>');
     expect(coingecko.requests).toHaveLength(asked);
     await waitFor(() => expect(screen.queryByTestId("wallet-export")).toBeNull());
 
-    // A CSV in francs: their cells stay empty for those lines.
+    // A CSV in francs: their cells stay empty for those lines, the price of bitcoin too.
     sheet = await openExport();
     await fireEvent.press(sheet.getByTestId("wallet-export-format-csv"));
     await fireEvent.press(sheet.getByTestId("wallet-export-submit"));
     await waitFor(() => expect(sharing.shared).toHaveLength(2));
     expect(sharedText()).toContain(`"${csvDate(SALE_AT)}",Table 12,Point of sale,`);
-    expect(sharedText()).toContain(",0.00005000,,\r\n");
+    expect(sharedText()).toContain(",0.00005000,,,\r\n");
     expect(coingecko.requests).toHaveLength(asked);
   });
 
@@ -570,12 +583,15 @@ describe('"Export" of "Wallet"', () => {
     expect(sheet.getByTestId("wallet-export-period-thisMonth")).not.toBeChecked();
     expect(sheet.getByTestId("wallet-export-days")).toHaveTextContent(spanText("lastMonth"));
 
-    // "Detailed (CSV)": v2's six columns and "Remark", of fourteen, the count following each
-    // tick.
+    // "Detailed (CSV)": v2's six columns, the price of bitcoin and "Remark", of fifteen, the count
+    // following each tick.
     await fireEvent.press(sheet.getByTestId("wallet-export-format-csv"));
-    expect(sheet.getByTestId("wallet-export-columns-ticked")).toHaveTextContent("7 of 14");
+    expect(sheet.getByTestId("wallet-export-columns-ticked")).toHaveTextContent("8 of 15");
+    expect(sheet.getByTestId("wallet-export-column-bitcoinPrice")).toBeChecked();
+    expect(sheet.getByTestId("wallet-export-column-originalPrice")).not.toBeChecked();
+    expect(sheet.getByText("Price in the currency entered")).toBeTruthy();
     await fireEvent.press(sheet.getByTestId("wallet-export-column-by"));
-    expect(sheet.getByTestId("wallet-export-columns-ticked")).toHaveTextContent("8 of 14");
+    expect(sheet.getByTestId("wallet-export-columns-ticked")).toHaveTextContent("9 of 15");
   });
 
   it("exports the days chosen, each picker kept within the other's day", async () => {

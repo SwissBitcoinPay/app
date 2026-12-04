@@ -6,9 +6,17 @@ import {
   DEFAULT_COLUMNS,
   EXPORT_COLUMNS,
   exportCsv,
+  needsValues,
   type ExportColumn
 } from "@/features/wallet/export/csv";
-import { btcText, plainMinor, rowLabel, rowRemark } from "@/features/wallet/export/describe";
+import {
+  btcText,
+  plainMinor,
+  plainRate,
+  rateText,
+  rowLabel,
+  rowRemark
+} from "@/features/wallet/export/describe";
 import { SALE_SPAN_SECONDS, exportWindow, loadExportRows } from "@/features/wallet/export/load";
 import { glyphSize } from "@/features/wallet/export/PeriodChoice";
 import {
@@ -24,19 +32,26 @@ import type * as WebReportFonts from "@/features/wallet/export/report-fonts.web"
 import { reportHtml } from "@/features/wallet/export/report-html";
 import {
   exportRows,
+  ownRate,
   rowRate,
   rowValue,
+  shownRate,
   type ExportRow,
-  type RowValue
+  type RateFraction,
+  type RowValue,
+  type ShownRate
 } from "@/features/wallet/export/rows";
 import { exportFileName, valuesOf } from "@/features/wallet/export/run";
+import * as paymentRates from "@/features/wallet/payment-rates";
 import { PAYMENTS_PAGE_SIZE, readWalletPayments } from "@/features/wallet/payments-history";
 import type { Roster } from "@/features/team/roster";
 import type { WalletPayment } from "@/lib/breez/types";
 import { listWalletPaymentsPage } from "@/lib/breez/wallet";
 import { legacyRowRef } from "@/lib/legacy-v2/history";
+import { formatDate } from "@/lib/locale/date";
 import type { PaymentRate } from "@/lib/rates/payment-rates";
 import { BRIDGED_CURRENCIES, pointHourOf } from "@/lib/rates/sources";
+import { rateToFraction } from "@/lib/terminal/amount";
 import { fontAssets } from "@/theme/fonts";
 
 import type * as FileSystemFake from "../../jest/expo-file-system";
@@ -315,7 +330,9 @@ describe("the values", () => {
       digits: 2,
       feeMinor: null,
       own: true,
-      rate: null
+      rate: null,
+      // Its own price: 17.46 CHF for 17,460 sats.
+      shown: { scaled: 10_000_000n, decimals: 2, currency: "CHF" }
     });
     const recorded = rateOf(line.item.payments[0]!, 69_400);
     expect(rowValue(line, new Map([["p", recorded]]))).toMatchObject({
@@ -334,7 +351,8 @@ describe("the values", () => {
       digits: 2,
       feeMinor: null,
       own: false,
-      rate: recorded
+      rate: recorded,
+      shown: { scaled: 6_940_000n, decimals: 2, currency: "CHF" }
     });
     // Another payment's rate is not its own: bitcoin only.
     expect(rowValue(line, new Map([["other", { ...recorded, payment: "other" }]]))).toBeNull();
@@ -392,6 +410,225 @@ describe("the values", () => {
   });
 });
 
+describe("the price written beside a value", () => {
+  const SATS_PER_BTC = 100_000_000n;
+  /** `a / b` rounded half up (a ≥ 0, b > 0). */
+  const halfUp = (a: bigint, b: bigint) => (2n * a + b) / (2n * b);
+  /** What a reader makes of `sats` at `price`: minor units, rounded half up. */
+  const product = (sats: bigint, price: ShownRate, digits: number) =>
+    halfUp(
+      sats * price.scaled * 10n ** BigInt(digits),
+      SATS_PER_BTC * 10n ** BigInt(price.decimals)
+    );
+  const sale = (minor: number, digits: number, currency: string, sats: bigint) =>
+    row({ fiat: { minor, digits, currency }, sats });
+
+  it("takes a sale's own price, its amount over its sats, with its currency's decimals", () => {
+    // 50.00 CHF for 100,263 sats: 49,868.84 CHF, which makes 50.00 again.
+    expect(ownRate(sale(5000, 2, "CHF", 100_263n))).toEqual({
+      scaled: 4_986_884n,
+      decimals: 2,
+      currency: "CHF"
+    });
+    // A sale typed in euros: its price in euros.
+    expect(ownRate(sale(5000, 2, "EUR", 107_500n))).toEqual({
+      scaled: 4_651_163n,
+      decimals: 2,
+      currency: "EUR"
+    });
+    // Without decimals (JPY), and with three (KWD).
+    expect(ownRate(sale(1500, 0, "JPY", 9_999n))).toEqual({
+      scaled: 15_001_500n,
+      decimals: 0,
+      currency: "JPY"
+    });
+    expect(ownRate(sale(15_250, 3, "KWD", 50_000n))).toEqual({
+      scaled: 30_500_000n,
+      decimals: 3,
+      currency: "KWD"
+    });
+    // A line without an amount typed has none of its own.
+    expect(ownRate(row({ source: "receive", fiat: null }))).toBeNull();
+  });
+
+  it("adds a decimal above 1 BTC only when its currency's do not make the amount again", () => {
+    // 296,912.34 CHF for 3.12345678 BTC: 95,058.89 makes 296,912.33, 95,058.892 the amount.
+    const big = ownRate(sale(29_691_234, 2, "CHF", 312_345_678n))!;
+    expect(big).toEqual({ scaled: 95_058_892n, decimals: 3, currency: "CHF" });
+    expect(product(312_345_678n, big, 2)).toBe(29_691_234n);
+    expect(product(312_345_678n, { ...big, scaled: 9_505_889n, decimals: 2 }, 2)).toBe(29_691_233n);
+    // 1.25 BTC for 118,765.43 CHF: its two decimals are enough.
+    expect(ownRate(sale(11_876_543, 2, "CHF", 125_000_000n))).toMatchObject({ decimals: 2 });
+  });
+
+  it("takes the share received of a sale accepted short", () => {
+    // 3.06 of its 5.00 CHF, for the 30,000 sats received (applyAcceptances).
+    const accepted = row({
+      fiat: { minor: 306, digits: 2, currency: "CHF" },
+      sats: 30_000n,
+      acceptance: {
+        status: "accepted",
+        received: 30_000n,
+        due: 49_000n,
+        at: NOW - 1800,
+        fiat: { minor: 500, digits: 2, currency: "CHF" }
+      }
+    });
+    expect(rowValue(accepted, new Map())?.shown).toEqual({
+      scaled: 1_020_000n,
+      decimals: 2,
+      currency: "CHF"
+    });
+  });
+
+  it("tells none without sats or without an amount", () => {
+    expect(ownRate(sale(0, 2, "CHF", 1000n))).toBeNull();
+    expect(ownRate(sale(1000, 2, "CHF", 0n))).toBeNull();
+    expect(shownRate(0n, 100n, 2, { numerator: 1n, denominator: 1n }, "CHF")).toBeNull();
+    expect(shownRate(100n, 0n, 2, { numerator: 1n, denominator: 1n }, "CHF")).toBeNull();
+  });
+
+  it("writes a price recorded with its currency's decimals, more only when needed", () => {
+    // 12,345 sats at 69,400.123 CHF: 8.57 CHF, which 69,400.12 makes again.
+    const transfer = row({ source: "receive", fiat: null, sats: 12_345n });
+    const at = (rate: number, currency = "CHF") =>
+      rowValue(
+        transfer,
+        new Map([["p", { ...rateOf(transfer.item.payments[0]!, rate), currency }]])
+      );
+    expect(at(69_400.123)?.shown).toEqual({ scaled: 6_940_012n, decimals: 2, currency: "CHF" });
+    // In yen: no decimals.
+    expect(at(10_000_000.4, "JPY")?.shown).toEqual({
+      scaled: 10_000_000n,
+      decimals: 0,
+      currency: "JPY"
+    });
+    // A product near a half of a cent needs more: 0.01 BTC at 71,011.4951 CHF is 710.114951 CHF,
+    // 710.11, where 71,011.50 would make 710.115, 710.12 (half up): 71,011.495 makes 710.11.
+    const near = row({ source: "receive", fiat: null, sats: 1_000_000n });
+    const value = rowValue(near, new Map([["p", rateOf(near.item.payments[0]!, 71_011.4951)]]))!;
+    expect(value.minor).toBe(71_011n);
+    expect(value.shown).toEqual({ scaled: 71_011_495n, decimals: 3, currency: "CHF" });
+    expect(product(1_000_000n, value.shown!, 2)).toBe(71_011n);
+    // A sending's price: its sats unsigned.
+    const sending = row({
+      source: "send",
+      fiat: null,
+      sats: 150_000n,
+      payments: [payment({ direction: "send", amountSats: 150_000n })]
+    });
+    expect(
+      rowValue(sending, new Map([["p", rateOf(sending.item.payments[0]!, 100_000)]]))?.shown
+    ).toEqual({ scaled: 10_000_000n, decimals: 2, currency: "CHF" });
+    // Without a rate recorded: no value, no price.
+    expect(rowValue(transfer, new Map())).toBeNull();
+    // A value of nothing (1 sat at 100 CHF): no price told.
+    const dust = row({ source: "receive", fiat: null, sats: 1n });
+    expect(rowValue(dust, new Map([["p", rateOf(dust.item.payments[0]!, 100)]]))).toMatchObject({
+      minor: 0n,
+      shown: null
+    });
+  });
+
+  it("always makes the amount again, with the fewest decimals that do", () => {
+    // A fixed sequence of draws (xorshift): the same every run.
+    let state = 0x2545f4914f6cdd1dn;
+    const next = (below: bigint) => {
+      state ^= (state << 13n) & 0xffffffffffffffffn;
+      state ^= state >> 7n;
+      state ^= (state << 17n) & 0xffffffffffffffffn;
+      return state % below;
+    };
+    const fewest = (
+      sats: bigint,
+      minor: bigint,
+      digits: number,
+      exact: RateFraction,
+      price: ShownRate
+    ) => {
+      expect(product(sats, price, digits)).toBe(minor);
+      if (price.decimals === digits) return;
+      // A decimal fewer would not make it.
+      const scale = 10n ** BigInt(price.decimals - 1);
+      const fewer = {
+        ...price,
+        scaled: halfUp(exact.numerator * scale, exact.denominator),
+        decimals: price.decimals - 1
+      };
+      expect(product(sats, fewer, digits)).not.toBe(minor);
+    };
+    for (let draw = 0; draw < 3000; draw++) {
+      const digits = [0, 2, 3][Number(next(3n))]!;
+      // Up to 21 million BTC, a third of the draws below 1 BTC.
+      const sats = 1n + (draw % 3 === 0 ? next(SATS_PER_BTC) : next(2_100_000_000_000_000n));
+      // A sale's own price: an amount near what its sats were worth (1,000 to 200,000 a BTC).
+      const price = 1_000n + next(199_000n);
+      const minor = 1n + (sats * price * 10n ** BigInt(digits)) / SATS_PER_BTC;
+      const own = { numerator: minor * SATS_PER_BTC, denominator: sats * 10n ** BigInt(digits) };
+      const shown = shownRate(sats, minor, digits, own, "XXX");
+      expect(shown).not.toBeNull();
+      fewest(sats, minor, digits, own, shown!);
+      // Below 1 BTC: never a decimal more; above, at most 8.
+      if (sats < SATS_PER_BTC) expect(shown!.decimals).toBe(digits);
+      expect(shown!.decimals).toBeLessThanOrEqual(digits + 8);
+      // A price recorded, a float of up to 8 decimals read as its digits.
+      const rate = Number(price) + Number(next(100_000_000n)) / 1e8;
+      const exact = rateToFraction(rate);
+      const valued = halfUp(
+        sats * exact.numerator * 10n ** BigInt(digits),
+        SATS_PER_BTC * exact.denominator
+      );
+      if (valued === 0n) continue;
+      const recorded = shownRate(sats, valued, digits, exact, "XXX");
+      expect(recorded).not.toBeNull();
+      fewest(sats, valued, digits, exact, recorded!);
+    }
+  });
+
+  it("gives the v2 history its own prices: a sale's, else the v2 server's", async () => {
+    const read = jest.spyOn(paymentRates, "readPaymentRates");
+    const items = legacyHistoryItems([
+      {
+        ref: legacyRowRef("sale-1"),
+        kind: "sale",
+        channel: "pos",
+        at: NOW - 600,
+        sats: 52_000n,
+        fiat: { minor: 5000, digits: 2, currency: "CHF" },
+        note: "",
+        rate: { price: 96_000, currency: "CHF" }
+      },
+      {
+        ref: legacyRowRef("payout-1"),
+        kind: "withdraw",
+        channel: null,
+        at: NOW - 300,
+        sats: 250_000n,
+        fiat: null,
+        note: "",
+        rate: { price: 95_432.1, currency: "CHF" }
+      }
+    ]);
+    const lines = exportRows(items, { start: 0, end: NOW });
+    // No payment of the wallet among them: values all the same, without reading any relay.
+    const values = await valuesOf(lines);
+    expect(read).not.toHaveBeenCalled();
+    expect(values).toEqual([
+      expect.objectContaining({
+        minor: 5000n,
+        own: true,
+        shown: { scaled: 9_615_385n, decimals: 2, currency: "CHF" }
+      }),
+      expect.objectContaining({
+        minor: -23_858n,
+        own: false,
+        shown: { scaled: 9_543_210n, decimals: 2, currency: "CHF" }
+      })
+    ]);
+    read.mockRestore();
+  });
+});
+
 describe("the amounts written", () => {
   it("writes minor units and sats exactly, never through a float", () => {
     expect(plainMinor(123_456n, 2, ",")).toBe("1234,56");
@@ -402,6 +639,17 @@ describe("the amounts written", () => {
     expect(btcText(150_000n, "fr-CH", true)).toBe("+0,00150000 BTC");
     expect(btcText(-123_456_789n, "en-US", true)).toBe("−1.23456789 BTC");
     expect(btcText(0n, "en-US", true)).toBe("0.00000000 BTC");
+    // A price: its whole part grouped to read, plain for a spreadsheet, every decimal kept.
+    const price = { scaled: 9_505_889_200_000_001n, decimals: 11, currency: "CHF" };
+    expect(rateText(price, "en-US")).toBe("95,058.89200000001");
+    expect(rateText({ scaled: 4_986_884n, decimals: 2, currency: "CHF" }, "en-US")).toBe(
+      "49,868.84"
+    );
+    expect(rateText({ scaled: 15_001_500n, decimals: 0, currency: "JPY" }, "en-US")).toBe(
+      "15,001,500"
+    );
+    expect(plainRate(price, ",")).toBe("95058,89200000001");
+    expect(plainRate({ scaled: 15_001_500n, decimals: 0, currency: "JPY" }, ".")).toBe("15001500");
   });
 
   it("names a line by its invoice, its note, or what the wallet tells of a transfer", () => {
@@ -471,7 +719,8 @@ describe("the CSV", () => {
     digits: 2,
     feeMinor,
     own: feeMinor === null,
-    rate: rateOf(at.item.payments[0]!, 69_400.123)
+    rate: rateOf(at.item.payments[0]!, 69_400.123),
+    shown: { scaled: 6_940_012n, decimals: 2, currency: "CHF" }
   });
   const values: RowValue[] = [chf(1746n, sale, null), chf(-10_410n, sent, 1n)];
 
@@ -489,16 +738,17 @@ describe("the CSV", () => {
     expect(lines).toHaveLength(4);
     expect(lines[0]).toBe(
       "Date and time;Description;Source;By;Payment type;Reference;Amount in BTC;Fees in BTC;" +
-        "Amount in CHF;Fees in CHF;Amount entered;Currency entered;Bitcoin price in CHF;Remark"
+        "Amount in CHF;Fees in CHF;Amount entered;Currency entered;Price in the currency entered;" +
+        "Bitcoin price in CHF;Remark"
     );
     // A note that starts as a formula stays text, quoted for its quote marks.
     expect(lines[1]).toBe(
       `24.10.2026 13:32;"'=HYPERLINK(""https://evil"")";Point of sale;You;Lightning;${"aa".repeat(32)};` +
-        "0,00017460;;17,46;;17,46;CHF;69400,12;"
+        "0,00017460;;17,46;;17,46;CHF;100000,00;69400,12;"
     );
     // Negative amounts stay numbers: never made inert.
     expect(lines[2]).toBe(
-      "24.10.2026 14:31;Withdrawal;Sent;;Bitcoin;8e2d6b3a;-0,00150000;0,00000012;-104,10;0,01;;;69400,12;"
+      "24.10.2026 14:31;Withdrawal;Sent;;Bitcoin;8e2d6b3a;-0,00150000;0,00000012;-104,10;0,01;;;;69400,12;"
     );
     expect(lines[3]).toBe("");
   });
@@ -531,6 +781,7 @@ describe("the CSV", () => {
       "fiatFees",
       "originalAmount",
       "originalCurrency",
+      "originalPrice",
       "bitcoinPrice"
     ];
     const options = {
@@ -540,18 +791,19 @@ describe("the CSV", () => {
       languageTag: "fr-CH",
       t
     };
-    // A sale typed in euros: its amount where it was typed, the price of its payment in francs.
+    // A sale typed in euros: its amount where it was typed, its own price in euros beside it
+    // (20.00 EUR for 17,460 sats), none in francs (the price of its payment is not its value's).
     const euros = row({ fiat: { minor: 2000, digits: 2, currency: "EUR" } });
     const typed = rowValue(euros, new Map([["p", rateOf(euros.item.payments[0]!, 69_400)]]));
     expect(exportCsv([euros], [typed], options).slice(1).split("\r\n")[1]).toBe(
-      ";;20,00;EUR;69400,00"
+      ";;20,00;EUR;114547,54;"
     );
     // A transfer whose rate was recorded in euros (the account's currency then): nothing in francs.
     const transfer = row({ source: "receive", fiat: null, sats: 10_000n });
     const inEuros = { ...rateOf(transfer.item.payments[0]!, 60_000), currency: "EUR" };
     const value = rowValue(transfer, new Map([["p", inEuros]]));
     expect(value).toMatchObject({ minor: 600n, currency: "EUR" });
-    expect(exportCsv([transfer], [value], options).slice(1).split("\r\n")[1]).toBe(";;;;");
+    expect(exportCsv([transfer], [value], options).slice(1).split("\r\n")[1]).toBe(";;;;;");
   });
 
   it("writes a value recorded with other decimals in the currency's own when exact, else its own", () => {
@@ -568,7 +820,8 @@ describe("the CSV", () => {
       digits,
       feeMinor,
       own: false,
-      rate: null
+      rate: null,
+      shown: null
     });
     const line = (value: RowValue) => exportCsv([sale], [value], options).slice(1).split("\r\n")[1];
     // Recorded with 2 decimals (before HUF had none): 1 500,00 HUF is 1 500 HUF.
@@ -592,8 +845,63 @@ describe("the CSV", () => {
       t
     });
     expect(csv).toBe(
-      "﻿Date and time;Description;Source;Reference;Amount in BTC;Amount in EUR;Remark\r\n"
+      "﻿Date and time;Description;Source;Reference;Amount in BTC;Amount in EUR;" +
+        "Bitcoin price in EUR;Remark\r\n"
     );
+    // The price needs the lines' values; "Price in the currency entered" is the line's own.
+    expect(needsValues(DEFAULT_COLUMNS)).toBe(true);
+    expect(needsValues(["originalAmount", "originalCurrency", "originalPrice"])).toBe(false);
+  });
+
+  it("writes the price each value was made with, plain, in the merchant's currency only", () => {
+    // 12,345 sats received at 69,400.123 CHF: 8.57 CHF, at 69,400.12 CHF.
+    const transfer = row({ source: "receive", fiat: null, sats: 12_345n });
+    const value = rowValue(
+      transfer,
+      new Map([["p", rateOf(transfer.item.payments[0]!, 69_400.123)]])
+    );
+    const big = row({
+      fiat: { minor: 29_691_234, digits: 2, currency: "CHF" },
+      sats: 312_345_678n
+    });
+    const lines = (languageTag: string, currency = "CHF") =>
+      exportCsv([transfer, big], [value, rowValue(big, new Map())], {
+        columns: ["bitcoinPrice"],
+        currency,
+        digits: 2,
+        languageTag,
+        t
+      })
+        .slice(1)
+        .split("\r\n");
+    // No grouping, the locale's decimal separator, a decimal more where the value needs it.
+    expect(lines("fr-CH")).toEqual(["Bitcoin price in CHF", "69400,12", "95058,892", ""]);
+    expect(lines("de-CH")).toEqual(["Bitcoin price in CHF", "69400.12", "95058.892", ""]);
+    // Prices in francs have no place in the column of euros.
+    expect(lines("fr-CH", "EUR")).toEqual(["Bitcoin price in EUR", "", "", ""]);
+  });
+
+  it("writes a sale's own price in the currency entered, from the line alone", () => {
+    const options = {
+      columns: ["originalAmount", "originalCurrency", "originalPrice"] as ExportColumn[],
+      currency: "CHF",
+      digits: 2,
+      languageTag: "fr-CH",
+      t
+    };
+    // 50.00 EUR for 107,500 sats, a sale of a shop in francs: 46,511.63 EUR for 1 BTC.
+    const euros = row({ fiat: { minor: 5000, digits: 2, currency: "EUR" }, sats: 107_500n });
+    // 17.46 CHF for 17,460 sats.
+    const francs = row();
+    const transfer = row({ source: "receive", fiat: null, sats: 10_000n });
+    // No values read (no column in francs): the price is the line's own all the same.
+    expect(exportCsv([euros, francs, transfer], null, options).slice(1).split("\r\n")).toEqual([
+      "Amount entered;Currency entered;Price in the currency entered",
+      "50,00;EUR;46511,63",
+      "17,46;CHF;100000,00",
+      ";;",
+      ""
+    ]);
   });
 });
 
@@ -665,8 +973,7 @@ describe('the remark ("Remark")', () => {
       language: "en",
       languageTag: "fr-CH",
       t,
-      madeAt: new Date(NOW * 1000),
-      unit: "fiat" as const
+      madeAt: new Date(NOW * 1000)
     };
     const plain = row({ id: "sale:2" });
     const without = reportHtml([plain], [rowValue(plain, new Map())], options);
@@ -719,8 +1026,26 @@ describe("the PDF statement", () => {
     })
   );
   const values = rows.map((line) => rowValue(line, rates));
-  const cell = (html: string, label: string) =>
-    new RegExp(`<td>${label}</td><td class="num">([^<]*)</td>`).exec(html)?.[1];
+  /** A line of the summary: its BTC and its value in the currency. */
+  const total = (html: string, label: string) => {
+    const found = new RegExp(
+      `<td>${label}</td><td class="num">([^<]*)</td><td class="num">([^<]*)</td>`
+    ).exec(html);
+    return found ? [found[1], found[2]] : undefined;
+  };
+  /** A line of the list, by its date. */
+  const line = (html: string, at: number) => {
+    const date = formatDate(new Date(at * 1000), "en-CH", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+    return new RegExp(`<tr>\\n  <td class="date">${date}</td>\\n([\\s\\S]*?)\\n</tr>`).exec(
+      html
+    )?.[1];
+  };
 
   it("adds up values of one currency recorded with other decimals, exactly, with the most", () => {
     const huf = (minor: bigint, digits: number): RowValue => ({
@@ -729,33 +1054,36 @@ describe("the PDF statement", () => {
       digits,
       feeMinor: null,
       own: false,
-      rate: null
+      rate: null,
+      shown: null
     });
     // 1 500,37 HUF recorded with 2 decimals (before HUF had none) and 1 500 HUF with 0.
     const html = reportHtml([sale, received], [huf(150_037n, 2), huf(1500n, 0)], {
       ...options,
-      unit: "fiat",
       currency: "HUF",
       digits: 0
     });
-    expect(cell(html, "Total received")).toBe("+3&#39;000.37 HUF");
+    expect(total(html, "Total received")).toEqual(["+0.00022460 BTC", "+3&#39;000.37 HUF"]);
   });
 
-  it("adds up the lines it lists, by source, in the currency", () => {
-    const html = reportHtml(rows, values, { ...options, unit: "fiat" });
-    expect(cell(html, "Number of transactions")).toBe("3");
-    expect(cell(html, "of which point of sale")).toBe("1");
-    expect(cell(html, "of which received")).toBe("1");
-    expect(cell(html, "of which sent")).toBe("1");
+  it("adds up the lines it lists, by source, in BTC and in the currency", () => {
+    const html = reportHtml(rows, values, options);
+    expect(total(html, "Number of transactions")).toEqual(["", "3"]);
+    expect(total(html, "of which point of sale")).toEqual(["", "1"]);
+    expect(total(html, "of which received")).toEqual(["", "1"]);
+    expect(total(html, "of which sent")).toEqual(["", "1"]);
     // No line of a source without any.
     expect(html).not.toContain("of which invoices");
     expect(html).not.toContain("of which integrations");
-    expect(cell(html, "Total received")).toBe("+22.46 CHF");
-    expect(cell(html, "Total sent")).toBe("−150.00 CHF");
-    expect(cell(html, "Sending fees")).toBe("−0.01 CHF");
+    // 17.46 CHF typed + 5 000 sats at 100 000 CHF; 150 000 sats sent, 12 sats of fees (0.012 CHF).
+    expect(total(html, "Total received")).toEqual(["+0.00022460 BTC", "+22.46 CHF"]);
+    expect(total(html, "Total sent")).toEqual(["−0.00150000 BTC", "−150.00 CHF"]);
+    expect(total(html, "Sending fees")).toEqual(["−0.00000012 BTC", "−0.01 CHF"]);
     expect(html).toContain("From 1 October 2026 to 24 October 2026");
     expect(html).toContain("Issued on 24 October 2026");
-    expect(html).toContain("at the price recorded when it was paid (source: CoinGecko)");
+    expect(html).toContain(
+      '<p class="notes">A sale counts at the amount entered, in its currency; its price is that amount divided by the bitcoin received. Any other transaction counts at the value of its bitcoin at the price recorded when it was paid (source: CoinGecko). A transaction without a recorded price has no value in a currency: it counts in the BTC totals only.</p>'
+    );
     // CoinGecko quotes the franc: no conversion to tell.
     expect(html).not.toContain("fixed rate");
     // v2's layout: the sattle.me logo at its head and foot, no company named as its issuer, the
@@ -763,14 +1091,93 @@ describe("the PDF statement", () => {
     expect(html.match(/<svg class="logo"[^>]*aria-label="sattle\.me"/g)).toHaveLength(2);
     expect(html).toContain('<div class="band">From 1 October 2026 to 24 October 2026</div>');
     expect(html).toContain("<h1>Transactions report</h1>");
-    // The amounts' header on their right edge, as the amounts.
-    expect(html).toContain('<th class="num">Amount (CHF)</th>');
-    expect(html).toContain(".list th.num { text-align: right; }");
     expect(html).not.toMatch(/Swiss Bitcoin Pay|ARIF|FINMA|@font-face/);
     // Everything typed escaped.
     expect(html).toContain("Fine &lt;Bakery&gt;");
     expect(html).toContain("&lt;b&gt;Table&lt;/b&gt;");
     expect(html).not.toContain("<b>Table");
+  });
+
+  it("lists each line in BTC and in the currency, its source under its label, its price under its value", () => {
+    const unnamed = row({ id: "sale:b", note: "", timestamp: NOW - 5400 });
+    const html = reportHtml(
+      [sale, unnamed, received, sent],
+      [values[0]!, rowValue(unnamed, rates), values[1]!, values[2]!],
+      options
+    );
+    // Date, description, BTC, value: no "Source" nor "By" any more; the amounts on their right edge.
+    expect(html).toContain(
+      [
+        "  <thead><tr>",
+        "    <th>Date and time</th>",
+        "    <th>Description</th>",
+        '    <th class="num">Amount (BTC)</th>',
+        '    <th class="num">Amount (CHF)</th>',
+        "  </tr></thead>"
+      ].join("\n")
+    );
+    expect(html).toContain(".list th.num { text-align: right; }");
+    expect(line(html, sale.item.timestamp)).toBe(
+      [
+        '  <td><div class="label">&lt;b&gt;Table&lt;/b&gt;</div><div class="source">Point of sale</div></td>',
+        '  <td class="num">+0.00017460 BTC</td>',
+        '  <td class="num"><div class="fiat">+17.46 CHF</div><div class="rate">1 BTC = 100&#39;000.00 CHF</div></td>'
+      ].join("\n")
+    );
+    // Without a label: its source alone, in the same small style.
+    expect(line(html, unnamed.item.timestamp)).toContain(
+      '<td><div class="source">Point of sale</div></td>'
+    );
+    // A transfer: valued at the price recorded at its payment.
+    expect(line(html, received.item.timestamp)).toContain(
+      '<td class="num"><div class="fiat">+5.00 CHF</div><div class="rate">1 BTC = 100&#39;000.00 CHF</div></td>'
+    );
+    expect(line(html, sent.item.timestamp)).toBe(
+      [
+        '  <td><div class="label">Table 12</div><div class="source">Sent</div></td>',
+        '  <td class="num">−0.00150000 BTC</td>',
+        '  <td class="num"><div class="fiat">−150.00 CHF</div><div class="rate">1 BTC = 100&#39;000.00 CHF</div></td>'
+      ].join("\n")
+    );
+    // A source is escaped as any text.
+    const plain = t as unknown as (key: string, values?: object) => string;
+    const tricky = ((key: string, values?: object) =>
+      key === "activity.sources.pos" ? "<i>POS</i>" : plain(key, values)) as unknown as typeof t;
+    const escaped = reportHtml([unnamed], [rowValue(unnamed, rates)], { ...options, t: tricky });
+    expect(escaped).toContain('<div class="source">&lt;i&gt;POS&lt;/i&gt;</div>');
+  });
+
+  it("writes a price with the decimals that make the value again", () => {
+    // 296,912.34 CHF for 3.12345678 BTC: 95,058.89 would make 296,912.33.
+    const big = row({
+      id: "sale:big",
+      fiat: { minor: 29_691_234, digits: 2, currency: "CHF" },
+      sats: 312_345_678n
+    });
+    const html = reportHtml([big], [rowValue(big, new Map())], options);
+    expect(line(html, big.item.timestamp)).toContain(
+      '<td class="num"><div class="fiat">+296&#39;912.34 CHF</div><div class="rate">1 BTC = 95&#39;058.892 CHF</div></td>'
+    );
+  });
+
+  it("tells a line without a value in BTC only, out of the totals in the currency", () => {
+    // The reception's rate was never recorded (a payment over a year old when first seen).
+    const html = reportHtml(rows, [values[0]!, null, values[2]!], options);
+    expect(line(html, received.item.timestamp)).toContain(
+      '<td class="num">+0.00005000 BTC</td>\n  <td class="num"><div class="fiat">—</div></td>'
+    );
+    expect(total(html, "Total received")).toEqual(["+0.00022460 BTC", "+17.46 CHF"]);
+  });
+
+  it("tells no total in the currency of lines none of which has a value, never 0", () => {
+    const html = reportHtml(rows, [null, null, null], options);
+    expect(total(html, "Total received")).toEqual(["+0.00022460 BTC", "—"]);
+    expect(total(html, "Total sent")).toEqual(["−0.00150000 BTC", "—"]);
+    expect(total(html, "Sending fees")).toEqual(["−0.00000012 BTC", "—"]);
+    // The values' header names the merchant's currency; the note is there all the same.
+    expect(html).toContain('<th class="num">Amount (CHF)</th>');
+    expect(html).toContain("it counts in the BTC totals only.</p>");
+    expect(html).not.toContain('<div class="rate">');
   });
 
   describe("in a currency CoinGecko does not quote, priced through another", () => {
@@ -790,7 +1197,7 @@ describe("the PDF statement", () => {
           }
         : null
     );
-    const rsd = { ...options, currency: "RSD", digits: 2, unit: "fiat" as const };
+    const rsd = { ...options, currency: "RSD", digits: 2 };
 
     afterEach(() => {
       jest.restoreAllMocks();
@@ -799,7 +1206,7 @@ describe("the PDF statement", () => {
     it("tells the fixed factor its lines' rates used", () => {
       const html = reportHtml(rows, dinars, rsd);
       expect(html).toContain(
-        "(source: CoinGecko). A transaction without a recorded price counts in BTC. Prices in RSD: CoinGecko&#39;s in EUR, converted at a fixed rate reviewed every year: 117.6319 RSD to 1 EUR.</p>"
+        "(source: CoinGecko). A transaction without a recorded price has no value in a currency: it counts in the BTC totals only. Prices in RSD: CoinGecko&#39;s in EUR, converted at a fixed rate reviewed every year: 117.6319 RSD to 1 EUR.</p>"
       );
     });
 
@@ -837,7 +1244,7 @@ describe("the PDF statement", () => {
     });
 
     it("tells none without a rate in it", () => {
-      const html = reportHtml(rows, null, rsd);
+      const html = reportHtml(rows, [null, null, null], rsd);
       expect(html).not.toContain("fixed rate");
     });
 
@@ -856,7 +1263,7 @@ describe("the PDF statement", () => {
 
   it("draws it in Plus Jakarta Sans when its weights are given", () => {
     const fontFaces = fontFace(500, "data:font/ttf;base64,AAAA");
-    const html = reportHtml(rows, values, { ...options, unit: "fiat", fontFaces });
+    const html = reportHtml(rows, values, { ...options, fontFaces });
     expect(html).toContain(
       '@font-face{font-family:"Plus Jakarta Sans";font-weight:500;font-style:normal;src:url("data:font/ttf;base64,AAAA") format("truetype")}'
     );
@@ -884,14 +1291,6 @@ describe("the PDF statement", () => {
     ]);
   });
 
-  it("writes it in bitcoin, exact, without any rate", () => {
-    const html = reportHtml(rows, null, { ...options, unit: "btc" });
-    expect(cell(html, "Total received")).toBe("+0.00022460 BTC");
-    expect(cell(html, "Total sent")).toBe("−0.00150000 BTC");
-    expect(cell(html, "Sending fees")).toBe("−0.00000012 BTC");
-    expect(html).not.toContain("CoinGecko");
-  });
-
   it("gives no total of the fees a payout copied from the v2 account does not tell", () => {
     const [payout] = exportRows(
       legacyHistoryItems([
@@ -899,7 +1298,7 @@ describe("the PDF statement", () => {
           ref: legacyRowRef("id-1"),
           kind: "withdraw",
           channel: null,
-          at: NOW - 30,
+          at: NOW - 600,
           sats: 40_000n,
           fiat: null,
           note: "",
@@ -909,23 +1308,21 @@ describe("the PDF statement", () => {
       { start: NOW - 86_400, end: NOW + 60 }
     );
     const lines = [...rows, payout!];
-    const html = reportHtml(lines, [...values, rowValue(payout!, rates)], {
-      ...options,
-      unit: "fiat"
-    });
+    const html = reportHtml(lines, [...values, rowValue(payout!, rates)], options);
     // 150.00 CHF sent with its fees, 24.00 CHF of the payout without: no total of the fees.
-    expect(cell(html, "Total sent")).toBe("−174.00 CHF");
-    expect(cell(html, "Sending fees")).toBeUndefined();
+    expect(total(html, "Total sent")).toEqual(["−0.00190000 BTC", "−174.00 CHF"]);
+    expect(total(html, "Sending fees")).toBeUndefined();
     // Its value at the price the former service recorded, said without naming it.
-    expect(html).toContain("the rate it had recorded");
+    expect(line(html, NOW - 600)).toContain('<div class="rate">1 BTC = 60&#39;000.00 CHF</div>');
+    expect(html).toContain("the price it had recorded");
     expect(html).not.toMatch(/Swiss Bitcoin Pay/);
     // Without it: the total of the fees, and the usual note.
-    const own = reportHtml(rows, values, { ...options, unit: "fiat" });
-    expect(cell(own, "Sending fees")).toBe("−0.01 CHF");
+    const own = reportHtml(rows, values, options);
+    expect(total(own, "Sending fees")).toEqual(["−0.00000012 BTC", "−0.01 CHF"]);
     expect(own).not.toContain("it had recorded");
   });
 
-  it("adds up each currency apart, a line without a rate in bitcoin", () => {
+  it("adds up each currency apart, the merchant's first", () => {
     const euros = row({
       id: "sale:e",
       fiat: { minor: 2000, digits: 2, currency: "EUR" },
@@ -933,32 +1330,34 @@ describe("the PDF statement", () => {
       timestamp: NOW - 5400
     });
     const lines = [sale, euros, received, sent];
-    // The reception's rate was never recorded (a payment over a year old when first seen).
-    const html = reportHtml(lines, [values[0]!, rowValue(euros, rates), null, values[2]!], {
-      ...options,
-      unit: "fiat"
-    });
+    const html = reportHtml(
+      lines,
+      [values[0]!, rowValue(euros, rates), values[1]!, values[2]!],
+      options
+    );
     const summary = html.slice(html.indexOf('<table class="summary">'), html.indexOf("</table>"));
     expect(summary).toContain(
       [
-        '<tr class="lead"><td>Total received</td><td class="num">+17.46 CHF</td></tr>',
-        '<tr class="lead"><td></td><td class="num">+20.00 EUR</td></tr>',
-        '<tr class="lead"><td></td><td class="num">+0.00005000 BTC</td></tr>'
+        '<tr class="lead"><td>Total received</td><td class="num">+0.00052460 BTC</td><td class="num">+22.46 CHF</td></tr>',
+        '<tr class="lead"><td></td><td class="num"></td><td class="num">+20.00 EUR</td></tr>'
       ].join("\n")
     );
-    expect(cell(html, "Total sent")).toBe("−150.00 CHF");
-    // Each amount says its currency: the header does not.
-    expect(html).toContain('<th class="num">Amount</th>');
-    expect(html).toContain('<td class="num">+20.00 EUR</td>');
-    expect(html).toContain('<td class="num">+0.00005000 BTC</td>');
+    expect(total(html, "Total sent")).toEqual(["−0.00150000 BTC", "−150.00 CHF"]);
+    // Each value says its currency: the header does not name one. The sale in euros at its own
+    // price in euros (20.00 EUR for 30,000 sats).
+    expect(html).toContain('<th class="num">Amount (currency)</th>');
+    expect(line(html, euros.item.timestamp)).toContain(
+      '<div class="fiat">+20.00 EUR</div><div class="rate">1 BTC = 66&#39;666.67 EUR</div>'
+    );
   });
 
   it("says when the period has no transaction, and adds up nothing sent", () => {
-    const html = reportHtml([], [], { ...options, unit: "fiat" });
-    expect(cell(html, "Number of transactions")).toBe("0");
-    expect(cell(html, "Total received")).toBe("0.00 CHF");
+    const html = reportHtml([], [], options);
+    expect(total(html, "Number of transactions")).toEqual(["", "0"]);
+    expect(total(html, "Total received")).toEqual(["0.00000000 BTC", "0.00 CHF"]);
     expect(html).not.toContain("Total sent");
     expect(html).toContain("No completed transaction in this period.");
+    expect(html).toContain('<p class="notes">');
   });
 });
 

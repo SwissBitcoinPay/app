@@ -2,7 +2,7 @@ import i18n from "@/i18n";
 import type { Language } from "@/i18n/languages";
 import type { ActivityItem } from "@/features/activity/model";
 import { EXPORT_COLUMNS, exportCsv, type ExportColumn } from "@/features/wallet/export/csv";
-import { reportHtml, type ReportUnit } from "@/features/wallet/export/report-html";
+import { reportHtml } from "@/features/wallet/export/report-html";
 import { exportRows, rowValue, type ExportRow, type RowValue } from "@/features/wallet/export/rows";
 import { exportFileName } from "@/features/wallet/export/run";
 import { exportKeysOf } from "@/features/team/export-grants";
@@ -70,8 +70,8 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
  * transactions' export of an assistant as "Wallet › Export" writes it, and is tested against the
  * app's own output: src/__tests__/fixtures/mcp-server/export.json.
  * Each case gives lines as the server builds them (a line: what a row of "Wallet" holds that
- * the export reads), the options of an export (language, locale, time zone, currency, columns,
- * unit), and what the app's code makes of them: the CSV, the report's HTML (without its fonts,
+ * the export reads), the options of an export (language, locale, time zone, currency, columns),
+ * and what the app's code makes of them: the CSV, the report's HTML (without its fonts,
  * which the server embeds its own way) and the files' names. The app reads its rows, the server its
  * lines: this file checks that the app still writes exactly these files from them. Made again on
  * purpose only: WRITE_EXPORT_VECTORS=1 npx jest src/__tests__/export-vectors.test.ts
@@ -146,7 +146,6 @@ type VectorOptions = {
   /** The merchant's currency. */
   currency: string;
   columns: readonly ExportColumn[];
-  unit: ReportUnit;
   /** The period's days, and its first and last seconds in the time zone. */
   days: { first: string; last: string };
   range: { start: number; end: number };
@@ -404,6 +403,52 @@ const LINES: VectorLine[] = [
     acceptance: null
   },
   {
+    // Above 1 BTC: its own price needs a decimal more to make its amount again.
+    id: "sale:pos-big",
+    source: "pos",
+    at: T + 12_000,
+    note: "Car",
+    invoice: null,
+    by: { kind: "you" },
+    payments: [
+      payment("p-11", {
+        direction: "receive",
+        amountSats: "312345678",
+        timestamp: T + 12_000,
+        network: "bitcoin",
+        txId: TXID(11)
+      })
+    ],
+    sats: "312345678",
+    fiat: { minor: 29_691_234, digits: 2, currency: "CHF" },
+    rate: { currency: "CHF", rate: 95_100 },
+    imported: false,
+    acceptance: null
+  },
+  {
+    // A transfer received whose rate was never recorded: bitcoin only.
+    id: "p-12",
+    source: "receive",
+    at: T + 12_600,
+    note: "",
+    invoice: null,
+    by: null,
+    payments: [
+      payment("p-12", {
+        direction: "receive",
+        amountSats: "7000",
+        timestamp: T + 12_600,
+        paymentHash: HASH(12),
+        description: "Refund"
+      })
+    ],
+    sats: "7000",
+    fiat: null,
+    rate: null,
+    imported: false,
+    acceptance: null
+  },
+  {
     id: "legacy:2026-10:1",
     source: "pos",
     at: T - 86_400,
@@ -430,6 +475,21 @@ const LINES: VectorLine[] = [
     rate: null,
     imported: true,
     acceptance: null
+  },
+  {
+    // A payout of the v2 history: at the v2 server's price.
+    id: "legacy:2026-10:3",
+    source: "send",
+    at: T - 70_000,
+    note: "",
+    invoice: null,
+    by: null,
+    payments: [],
+    sats: "250000",
+    fiat: null,
+    rate: { currency: "CHF", rate: 95_432.1 },
+    imported: true,
+    acceptance: null
   }
 ];
 
@@ -446,6 +506,7 @@ const DEFAULT: ExportColumn[] = [
   "reference",
   "bitcoinAmount",
   "fiatAmount",
+  "bitcoinPrice",
   "remark"
 ];
 
@@ -453,7 +514,7 @@ const ids = (lines: VectorLine[]) => lines.map(({ id }) => id);
 
 const CASES: Omit<VectorCase, "csv" | "html" | "fileNames">[] = [
   {
-    name: "fr-CH, CHF, every column, in CHF",
+    name: "fr-CH, CHF, every column",
     options: {
       language: "fr",
       locale: "fr-CH",
@@ -461,7 +522,6 @@ const CASES: Omit<VectorCase, "csv" | "html" | "fileNames">[] = [
       businessName: "Café Zürich-Basel",
       currency: "CHF",
       columns: ALL,
-      unit: "fiat",
       days: OCTOBER,
       range: OCTOBER_UTC,
       madeAt: MADE_AT
@@ -469,7 +529,7 @@ const CASES: Omit<VectorCase, "csv" | "html" | "fileNames">[] = [
     lines: ids(LINES)
   },
   {
-    name: "de-CH, CHF, default columns, in BTC",
+    name: "de-CH, CHF, default columns",
     options: {
       language: "de-CH",
       locale: "de-CH",
@@ -477,7 +537,6 @@ const CASES: Omit<VectorCase, "csv" | "html" | "fileNames">[] = [
       businessName: "Bäckerei Müller",
       currency: "CHF",
       columns: DEFAULT,
-      unit: "btc",
       days: OCTOBER,
       range: OCTOBER_UTC,
       madeAt: MADE_AT
@@ -485,7 +544,7 @@ const CASES: Omit<VectorCase, "csv" | "html" | "fileNames">[] = [
     lines: ids(LINES)
   },
   {
-    name: "de-DE, EUR, every column, in EUR",
+    name: "de-DE, EUR, every column",
     options: {
       language: "de",
       locale: "de-DE",
@@ -493,7 +552,6 @@ const CASES: Omit<VectorCase, "csv" | "html" | "fileNames">[] = [
       businessName: "Bäckerei Groß",
       currency: "EUR",
       columns: ALL,
-      unit: "fiat",
       days: OCTOBER,
       range: OCTOBER_UTC,
       madeAt: MADE_AT
@@ -509,7 +567,6 @@ const CASES: Omit<VectorCase, "csv" | "html" | "fileNames">[] = [
       businessName: "Corner Shop",
       currency: "CHF",
       columns: ALL,
-      unit: "fiat",
       days: OCTOBER,
       range: OCTOBER_UTC,
       madeAt: MADE_AT
@@ -525,7 +582,6 @@ const CASES: Omit<VectorCase, "csv" | "html" | "fileNames">[] = [
       businessName: "Kahvila",
       currency: "EUR",
       columns: ALL,
-      unit: "fiat",
       days: OCTOBER,
       range: OCTOBER_UTC,
       madeAt: MADE_AT
@@ -541,7 +597,6 @@ const CASES: Omit<VectorCase, "csv" | "html" | "fileNames">[] = [
       businessName: "Panadería",
       currency: "CHF",
       columns: ALL,
-      unit: "fiat",
       days: OCTOBER,
       range: OCTOBER_UTC,
       madeAt: MADE_AT
@@ -549,7 +604,7 @@ const CASES: Omit<VectorCase, "csv" | "html" | "fileNames">[] = [
     lines: ids(LINES)
   },
   {
-    name: "pt-PT, CHF, every column, in BTC",
+    name: "pt-PT, CHF, every column",
     options: {
       language: "pt",
       locale: "pt-PT",
@@ -557,7 +612,6 @@ const CASES: Omit<VectorCase, "csv" | "html" | "fileNames">[] = [
       businessName: "Pastelaria",
       currency: "CHF",
       columns: ALL,
-      unit: "btc",
       days: OCTOBER,
       range: OCTOBER_UTC,
       madeAt: MADE_AT
@@ -573,7 +627,6 @@ const CASES: Omit<VectorCase, "csv" | "html" | "fileNames">[] = [
       businessName: "Trattoria",
       currency: "JPY",
       columns: ALL,
-      unit: "fiat",
       days: OCTOBER,
       range: OCTOBER_UTC,
       madeAt: MADE_AT
@@ -589,7 +642,6 @@ const CASES: Omit<VectorCase, "csv" | "html" | "fileNames">[] = [
       businessName: "Café",
       currency: "CHF",
       columns: DEFAULT,
-      unit: "fiat",
       days: { first: "2026-09-01", last: "2026-09-30" },
       range: { start: 1_788_220_800, end: 1_790_812_799 },
       madeAt: MADE_AT
@@ -597,7 +649,7 @@ const CASES: Omit<VectorCase, "csv" | "html" | "fileNames">[] = [
     lines: ids(LINES)
   },
   {
-    name: "fr-CH, the v2 history only (no payment of the wallet: no value told)",
+    name: "fr-CH, the v2 history only (no payment of the wallet: the v2 server's rates, no relay read)",
     options: {
       language: "fr",
       locale: "fr-CH",
@@ -605,12 +657,11 @@ const CASES: Omit<VectorCase, "csv" | "html" | "fileNames">[] = [
       businessName: "Café",
       currency: "CHF",
       columns: ALL,
-      unit: "fiat",
       days: OCTOBER,
       range: OCTOBER_UTC,
       madeAt: MADE_AT
     },
-    lines: ["legacy:2026-10:1", "legacy:2026-10:2"]
+    lines: ["legacy:2026-10:1", "legacy:2026-10:2", "legacy:2026-10:3"]
   }
 ];
 
@@ -694,7 +745,8 @@ function itemOf(line: VectorLine): ActivityItem {
 
 /**
  * Each row's value (rowValue), with the rates the lines name, as "Export" reads them
- * (run.ts, valuesOf): none at all when no line has a completed payment of the wallet.
+ * (run.ts, valuesOf): a row of the v2 history at the v2 server's rate, whether or not a line has a
+ * completed payment of the wallet.
  */
 function valuesOf(rows: readonly ExportRow[], lines: readonly VectorLine[]): (RowValue | null)[] {
   const rates = new Map<string, PaymentRate>();
@@ -704,10 +756,7 @@ function valuesOf(rows: readonly ExportRow[], lines: readonly VectorLine[]): (Ro
       rates.set(latest.id, rateOf(latest.id, latest.timestamp, line.rate) as PaymentRate);
     }
   }
-  const completed = rows.some((row) =>
-    row.item.payments.some(({ status }) => status === "completed")
-  );
-  return rows.map((row) => (completed ? rowValue(row, rates) : null));
+  return rows.map((row) => rowValue(row, rates));
 }
 
 /** What the app writes for `spec`, in its time zone. */
@@ -732,7 +781,6 @@ function made(spec: Omit<VectorCase, "csv" | "html" | "fileNames">): VectorCase 
     const html = reportHtml(rows, values, {
       businessName: options.businessName,
       days: options.days,
-      unit: options.unit,
       currency: options.currency,
       digits,
       language: options.language,
@@ -1335,6 +1383,10 @@ describe("the export's vectors (src/__tests__/fixtures/mcp-server/export.json)",
     expect(all.csv).toContain("'=HYPERLINK");
     expect(all.csv).toContain("accepted by the owner");
     expect(all.csv).toContain("Difference of 0.00000100 BTC");
+    // A price with a decimal more (a sale above 1 BTC), a line without a value (no rate recorded).
+    expect(all.html).toContain("1 BTC = 95,058.892 CHF");
+    expect(all.csv).toContain(",95058.892,95058.892,");
+    expect(all.html).toContain('<div class="fiat">—</div>');
     expect(cases.find(({ name }) => name.includes("nothing"))!.html).toContain(
       "No completed transaction in this period."
     );
@@ -1443,7 +1495,7 @@ describe("the export's source vectors", () => {
       );
     const csvOf = (items: ActivityItem[]) => {
       const rows = exportRows(items, HISTORY_RANGE);
-      // The values "Export" gives: none, without a completed payment of the wallet (valuesOf).
+      // The values "Export" gives without a completed payment of the wallet: the v2 server's rates.
       return exportCsv(rows, valuesOf(rows, []), {
         columns: options.columns,
         currency: options.currency,
