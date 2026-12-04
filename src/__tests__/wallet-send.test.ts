@@ -12,6 +12,9 @@ const ADDRESS = "bakehouse@wallet.example";
 const INVOICE = "lnbc237u1pfake";
 const BTC_ADDRESS = "bc1qm4tz8s0xk7v9yfh3e5c2nq6wjr8ad2wz9";
 const KEY = "4b5d0c1e-2f3a-4b6c-8d7e-9f0a1b2c3d4e";
+/** A refusal of the Spark operators, as the SDK tells it (tonic's Status). */
+const SPARK_REFUSAL =
+  'Service error: request error: status: FailedPrecondition, message: "leaf is locked", details: [], metadata: MetadataMap { headers: {} }';
 
 /** Unix seconds from now. */
 const inSeconds = (seconds: number) => Math.floor(Date.now() / 1000) + seconds;
@@ -466,12 +469,16 @@ describe("prepareSend and sendPrepared (native)", () => {
     });
   });
 
-  it("wraps a failed send", async () => {
+  it("wraps a failed send, the SDK's error as its cause", async () => {
     const { fake, parseSendInput, prepareSend, sendPrepared } = await connected();
     const quote = await prepareSend(await parseSendInput(ADDRESS), BigInt(1000));
-    fake.fakeSend.sendError = new Error("NetworkError");
+    const sdkError = fake.sdkError("SparkError", [SPARK_REFUSAL]);
+    fake.fakeSend.sendError = sdkError;
     const failure = sendPrepared(quote, { speed: "medium", idempotencyKey: KEY });
     await expect(failure).rejects.toMatchObject({ name: "WalletError", code: "requestFailed" });
+    const error = await failure.catch((reason: unknown) => reason);
+    expect((error as Error).cause).toBe(sdkError);
+    expect(sdkError).toMatchObject({ tag: "SparkError", inner: [SPARK_REFUSAL] });
   });
 });
 
@@ -549,6 +556,27 @@ describe("send (web)", () => {
       onchain: true,
       bySpeed: { fast: BigInt(1840), medium: BigInt(1240), slow: BigInt(740) }
     });
+    await disconnectWallet();
+  });
+
+  it("wraps a failed send, the SDK's error as its cause", async () => {
+    const { fake, connectWallet, parseSendInput, prepareSend, sendPrepared, disconnectWallet } =
+      loadWeb();
+    fake.fakeWallet.balanceSats = 1_000_000;
+    fake.fakeSend.inputs.set(BTC_ADDRESS, {
+      type: "bitcoinAddress",
+      address: BTC_ADDRESS,
+      network: "bitcoin"
+    });
+    await connectWallet(seed);
+    const quote = await prepareSend(await parseSendInput(BTC_ADDRESS), BigInt(400_000));
+    const sdkError = fake.sparkSdkError(SPARK_REFUSAL);
+    fake.fakeSend.sendError = sdkError;
+    const failure = sendPrepared(quote, { speed: "medium", idempotencyKey: KEY });
+    await expect(failure).rejects.toMatchObject({ name: "WalletError", code: "requestFailed" });
+    const error = await failure.catch((reason: unknown) => reason);
+    expect((error as Error).cause).toBe(sdkError);
+    expect(sdkError.message).toBe(`SparkSdkError: ${SPARK_REFUSAL}`);
     await disconnectWallet();
   });
 

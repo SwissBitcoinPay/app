@@ -1742,6 +1742,16 @@ class FakeUniffiError extends Error {
   }
 }
 
+/**
+ * An `SdkError` as the 0.28.4 bindings throw it (`SdkError.<Variant>`): its message the type and
+ * variant only ("SdkError.SparkError"), its name "Error", the variant in `tag`, its value in
+ * `inner`, frozen: `[text]` for SparkError and the other variants of one text (the Rust error's
+ * Display), an object for those with fields (InsufficientFunds: `{ tokenIdentifier }`).
+ */
+export function sdkError(tag: string, inner: readonly unknown[] | Record<string, unknown>): Error {
+  return new FakeUniffiError("SdkError", tag, Object.freeze(inner));
+}
+
 export enum PrfProviderError_Tags {
   PrfNotSupported = "PrfNotSupported",
   UserCancelled = "UserCancelled",
