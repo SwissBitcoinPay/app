@@ -3,7 +3,8 @@ import { StyleSheet } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
 import { AmountBlock } from "@/components/ui/AmountBlock";
-import { motion, type } from "@/theme";
+import { CHEVRON_SIZE } from "@/components/ui/AnimatedAmount";
+import { lightColors, motion, type } from "@/theme";
 
 import { getAnimatedStyle } from "../../jest/animated-style";
 import { expectOneLineBox } from "../../jest/line-box";
@@ -624,8 +625,16 @@ describe("AnimatedAmount in the device locale's order", () => {
     expect(overlays.length).toBeGreaterThan(5);
     expect(overlays.filter((node) => textOf(node) === "24.50")).toHaveLength(1);
     for (const node of overlays) expect(node.props.pointerEvents).toBe("none");
-    // The symbol's own text is the button's.
+    // The symbol's own text is the button's, then a small chevron in the rows' quiet grey.
     expect(inside(screen.getByText("$"))).toBe(true);
+    const chevron = hostTexts().find(
+      (node) => inside(node) && textOf(node) === String.fromCodePoint(0xf078)
+    );
+    expect(StyleSheet.flatten(chevron?.props.style)).toMatchObject({
+      fontSize: CHEVRON_SIZE,
+      color: lightColors.text.tertiary
+    });
+    expect(CHEVRON_SIZE).toBeLessThan(12);
     await fireEvent.press(button);
     expect(onPress).toHaveBeenCalledTimes(1);
   });

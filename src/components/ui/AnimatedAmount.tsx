@@ -69,6 +69,9 @@ export type CurrencyButton = {
   testID?: string;
 };
 
+/** The chevron after a symbol's button (CurrencyButton). */
+export const CHEVRON_SIZE = 10;
+
 /** -1: up, 1: down, 0: in place. */
 type Lift = -1 | 0 | 1;
 
@@ -481,7 +484,8 @@ function SymbolButton({
       testID={button.testID}
     >
       <Text style={textStyle}>{symbol}</Text>
-      <Icon name="chevron-down" size={12} color={colors.text.secondary} />
+      {/* Small and quiet, as a row's chevron: the symbol stays what is read. */}
+      <Icon name="chevron-down" size={CHEVRON_SIZE} color={colors.text.tertiary} />
     </Pressable>
   );
 }
