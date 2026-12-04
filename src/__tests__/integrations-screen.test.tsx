@@ -1,8 +1,8 @@
-import "@/i18n";
+import i18n from "@/i18n";
 
 import * as Clipboard from "expo-clipboard";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
-import { Dimensions, Linking, StyleSheet } from "react-native";
+import { Dimensions, Linking, ScrollView, StyleSheet } from "react-native";
 
 import AppLayout from "@/app/(app)/_layout";
 import IntegrationsRoute from "@/app/(app)/integrations";
@@ -12,6 +12,7 @@ import LaunchScreen from "@/app/index";
 import { SDK_LANGUAGES, SHOP_PLATFORMS } from "@/config/integration-catalog";
 import { DEFAULT_RELAYS } from "@/config/relays";
 import { MAX_INTEGRATIONS } from "@/config/team";
+import { agentPrompt } from "@/features/integrations/agent-prompt";
 import type { Guide } from "@/features/integrations/guides";
 import { resetCheckedFiles } from "@/features/integrations/PluginFiles";
 import {
@@ -20,6 +21,7 @@ import {
   getAccountSettings,
   getAccountTeamKeys
 } from "@/features/account/session";
+import * as integrationAddresses from "@/features/team/integration-addresses";
 import * as owner from "@/features/team/owner";
 import { createIntegration } from "@/features/team/owner";
 import { resetTerminalProfileCache } from "@/features/terminal/profile-cache";
@@ -44,6 +46,7 @@ import { sealRecord } from "@/lib/nostr/record";
 import { leaseEvent, withdrawalEvent } from "@/lib/registry/onchain";
 import { saleRegistry } from "@/lib/registry/registry";
 import { readLog } from "@/lib/log/log";
+import { lightColors } from "@/theme";
 
 import { openTestAccount } from "../../jest/account";
 import { taprootAddress } from "../../jest/bitcoin";
@@ -192,11 +195,20 @@ function channelOf(id: string) {
   );
 }
 
-/** "Create an integration", then the SDK of Node.js (the one published): its key's step. */
+/**
+ * "Create an integration", then "For developers" and the SDK of Node.js (the one published): its
+ * key's step.
+ */
 async function openKeyStep(): Promise<void> {
   await fireEvent.press(await screen.findByTestId("create-integration"));
   await fireEvent.press(screen.getByTestId("integration-developers"));
   await fireEvent.press(screen.getByTestId("integration-option-node"));
+}
+
+/** "Create an integration", then the online shops' door: their grid. */
+async function openShops(): Promise<void> {
+  await fireEvent.press(await screen.findByTestId("create-integration"));
+  await fireEvent.press(screen.getByTestId("integration-shops-door"));
 }
 
 /** The header's "Source code": its title and label as measured off screen, in px. */
@@ -884,19 +896,79 @@ describe('"Integrations"', () => {
 });
 
 describe('"New integration"', () => {
-  it('lists the online shops, "Coming soon" until their guide, then the SDKs, folded', async () => {
+  it("opens on what to do: a door each for the online shops, an app, invoices with an AI and the SDKs", async () => {
     // Magento without its guide, as a shop before its plugin's first release.
     mockGuides.mockReturnValue({ magento: null });
     await ownerDevice();
     await renderRouter(routes, { initialUrl: "/integrations" });
     await fireEvent.press(await screen.findByTestId("create-integration"));
     const catalog = screen.getByTestId("integration-catalog");
+    expect(within(catalog).getByText("What do you want to do?")).toBeTruthy();
+
+    // Its doors in their order, each a button named by its title; no grid, nothing folded.
+    const doors = within(catalog).getAllByRole("button");
+    expect(doors.map((door) => door.props.testID)).toEqual([
+      "integration-shops-door",
+      "integration-agent",
+      "integration-assistant",
+      "integration-developers"
+    ]);
+    expect(doors.map((door) => door.props.accessibilityLabel)).toEqual([
+      "Take payments on my online shop",
+      "Add bitcoin payments to my app or service",
+      "Make my invoices with an AI",
+      "For developers"
+    ]);
+    for (const door of doors) expect(door.props.accessibilityState?.expanded).toBeUndefined();
+    expect(within(catalog).queryAllByTestId(/^integration-option-/)).toEqual([]);
+    expect(within(catalog).queryByTestId("integration-shops")).toBeNull();
+    expect(within(catalog).queryByTestId("integration-languages")).toBeNull();
+    const shopsDoor = screen.getByTestId("integration-shops-door");
+    expect(within(shopsDoor).getByText("Take payments on my online shop")).toBeTruthy();
+    expect(within(shopsDoor).getByText("A plugin, guided step by step")).toBeTruthy();
+    const assistant = screen.getByTestId("integration-assistant");
+    expect(within(assistant).getByText("Make my invoices with an AI")).toBeTruthy();
+    expect(within(assistant).getByText("Claude, ChatGPT… make your invoices")).toBeTruthy();
+    const developers = screen.getByTestId("integration-developers");
+    expect(within(developers).getByText("For developers")).toBeTruthy();
+    expect(within(developers).getByText("SDK: Node.js, Python, PHP and 5 others")).toBeTruthy();
+    // A title is never cut: on as many lines as it takes.
+    expect(within(shopsDoor).getByText("Take payments on my online shop").props.numberOfLines).toBe(
+      undefined
+    );
+    // The logos of the first five shops that can be chosen, in the catalogue's order, then how many
+    // others (nine with a guide): drawn, never read.
+    const logos = within(shopsDoor).getByTestId("integration-shops-door-logos", {
+      includeHiddenElements: true
+    });
+    expect(logos.props["aria-hidden"]).toBe(true);
     expect(
-      within(catalog).getByText(
-        "Make your invoices with an AI, take payments on your online shop or from your own website."
-      )
-    ).toBeTruthy();
-    expect(within(catalog).getByText("Online shops")).toBeTruthy();
+      within(logos)
+        .getAllByTestId(/^integration-logo-/, { includeHiddenElements: true })
+        .map((logo) => logo.props.testID)
+    ).toEqual([
+      "integration-logo-woocommerce",
+      "integration-logo-wix",
+      "integration-logo-bebop",
+      "integration-logo-pretix",
+      "integration-logo-accessingapp"
+    ]);
+    expect(
+      within(logos).getByTestId("integration-shops-door-more", { includeHiddenElements: true })
+    ).toHaveTextContent("+4");
+    // Only the shops' door has logos.
+    expect(
+      within(catalog)
+        .queryAllByTestId(/-logos$/, { includeHiddenElements: true })
+        .map((logos) => logos.props.testID)
+    ).toEqual(["integration-shops-door-logos"]);
+
+    // The shops' door: their grid, on a page of its own.
+    await fireEvent.press(shopsDoor);
+    const sheet = screen.getByTestId("integration-create-sheet");
+    expect(within(sheet).getByText("Online shops")).toBeTruthy();
+    expect(screen.queryByTestId("integration-catalog")).toBeNull();
+    const shops = screen.getByTestId("integration-shops-page");
 
     // Their guide written, WooCommerce, Wix, be-BOP, pretix, accessing.app, GrandNode, nopCommerce,
     // Smartstore and PrestaShop are tiles of the shops' grid, in the catalogue's order, each a
@@ -916,7 +988,7 @@ describe('"New integration"', () => {
       "integration-option-smartstore",
       "integration-option-prestashop"
     ]);
-    const woocommerce = within(catalog).getByTestId("integration-option-woocommerce");
+    const woocommerce = within(shops).getByTestId("integration-option-woocommerce");
     expect(woocommerce.props.accessibilityRole).toBe("button");
     expect(woocommerce.props.accessibilityLabel).toBe("WooCommerce");
     expect(within(woocommerce).getByText("WooCommerce")).toBeTruthy();
@@ -926,7 +998,7 @@ describe('"New integration"', () => {
         includeHiddenElements: true
       })
     ).toBeTruthy();
-    const grandnode = within(catalog).getByTestId("integration-option-grandnode");
+    const grandnode = within(shops).getByTestId("integration-option-grandnode");
     expect(grandnode.props.accessibilityRole).toBe("button");
     expect(grandnode.props.accessibilityLabel).toBe("GrandNode");
     expect(within(grandnode).getByText("GrandNode")).toBeTruthy();
@@ -934,7 +1006,7 @@ describe('"New integration"', () => {
     expect(
       within(grandnode).getByTestId("integration-logo-grandnode", { includeHiddenElements: true })
     ).toBeTruthy();
-    const bebop = within(catalog).getByTestId("integration-option-bebop");
+    const bebop = within(shops).getByTestId("integration-option-bebop");
     expect(bebop.props.accessibilityRole).toBe("button");
     expect(bebop.props.accessibilityLabel).toBe("be-BOP");
     expect(within(bebop).getByText("be-BOP")).toBeTruthy();
@@ -942,7 +1014,7 @@ describe('"New integration"', () => {
     expect(
       within(bebop).getByTestId("integration-logo-bebop", { includeHiddenElements: true })
     ).toBeTruthy();
-    const nopcommerce = within(catalog).getByTestId("integration-option-nopcommerce");
+    const nopcommerce = within(shops).getByTestId("integration-option-nopcommerce");
     expect(nopcommerce.props.accessibilityRole).toBe("button");
     expect(nopcommerce.props.accessibilityLabel).toBe("nopCommerce");
     expect(within(nopcommerce).getByText("nopCommerce")).toBeTruthy();
@@ -952,7 +1024,7 @@ describe('"New integration"', () => {
         includeHiddenElements: true
       })
     ).toBeTruthy();
-    const pretix = within(catalog).getByTestId("integration-option-pretix");
+    const pretix = within(shops).getByTestId("integration-option-pretix");
     expect(
       within(screen.getByTestId("integration-shops-grid")).getByTestId("integration-option-pretix")
     ).toBe(pretix);
@@ -966,7 +1038,7 @@ describe('"New integration"', () => {
 
     // Without a guide yet, the other shops are chips under one "Coming soon", in the catalogue's
     // order, each its logo and name, and a press opens nothing.
-    const soon = within(catalog).getByTestId("integration-shops-soon");
+    const soon = within(shops).getByTestId("integration-shops-soon");
     expect(within(soon).getByText("Coming soon")).toBeTruthy();
     expect(within(pretix).queryByTestId("integration-shops-soon")).toBeNull();
     const upcoming = SHOP_PLATFORMS.filter(
@@ -997,22 +1069,23 @@ describe('"New integration"', () => {
       expect(chip.props.accessibilityRole).toBeUndefined();
       await fireEvent.press(chip);
     }
-    expect(screen.getByText("New integration")).toBeTruthy();
+    expect(within(sheet).getByText("Online shops")).toBeTruthy();
     expect(screen.queryByTestId("integration-option")).toBeNull();
+    expect(screen.queryByTestId("integration-languages")).toBeNull();
 
-    // The SDKs, under one row until it is opened.
-    const developers = screen.getByTestId("integration-developers");
-    expect(within(developers).getByText("SDK: Node.js, Python, PHP and 5 others")).toBeTruthy();
-    expect(developers.props.accessibilityState).toMatchObject({ expanded: false });
-    expect(screen.queryByTestId("integration-option-node")).toBeNull();
-    expect(screen.queryByTestId("integration-languages-soon")).toBeNull();
-    await fireEvent.press(developers);
-    expect(screen.getByTestId("integration-developers").props.accessibilityState).toMatchObject({
-      expanded: true
-    });
-    // Every language is published: each a tile of the languages' grid (its registry on its page),
-    // and no "Coming soon" under them (the shops' one above shows how an unpublished option is
-    // drawn).
+    // Back: the home again.
+    await fireEvent.press(screen.getByTestId("sheet-back"));
+    expect(screen.getByTestId("integration-catalog")).toBeTruthy();
+    expect(within(sheet).getByText("New integration")).toBeTruthy();
+    expect(screen.queryByTestId("sheet-back")).toBeNull();
+
+    // The developers' door: the languages' grid, on a page of its own. Every language is
+    // published: each a tile of the languages' grid (its registry on its page), and no "Coming
+    // soon" under them (the shops' one shows how an unpublished option is drawn).
+    await fireEvent.press(screen.getByTestId("integration-developers"));
+    expect(within(sheet).getByText("For developers")).toBeTruthy();
+    expect(screen.queryByTestId("integration-catalog")).toBeNull();
+    expect(screen.queryByTestId("integration-shops")).toBeNull();
     const languagesGrid = screen.getByTestId("integration-languages-grid");
     expect(screen.queryByTestId("integration-languages-soon")).toBeNull();
     for (const language of SDK_LANGUAGES) {
@@ -1023,8 +1096,62 @@ describe('"New integration"', () => {
       expect(option.props.accessibilityLabel).toBe(language.name);
       expect(within(languagesGrid).getByTestId(`integration-option-${language.id}`)).toBe(option);
     }
-    await fireEvent.press(screen.getByTestId("integration-developers"));
+    await fireEvent.press(screen.getByTestId("sheet-back"));
+    expect(screen.getByTestId("integration-catalog")).toBeTruthy();
     expect(screen.queryByTestId("integration-option-node")).toBeNull();
+  });
+
+  it("draws on the shops' door only the logos of shops that can be chosen, none without any", async () => {
+    // None with a guide: no logos; every shop under "Coming soon".
+    mockGuides.mockReturnValue(
+      Object.fromEntries(SHOP_PLATFORMS.map((platform) => [platform.id, null]))
+    );
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await fireEvent.press(await screen.findByTestId("create-integration"));
+    const door = screen.getByTestId("integration-shops-door");
+    expect(
+      within(door).queryByTestId("integration-shops-door-logos", { includeHiddenElements: true })
+    ).toBeNull();
+    await fireEvent.press(door);
+    expect(screen.queryByTestId("integration-shops")).toBeNull();
+    expect(
+      within(screen.getByTestId("integration-shops-soon"))
+        .getAllByTestId(/^integration-option-/)
+        .map((chip) => chip.props.testID)
+    ).toEqual(SHOP_PLATFORMS.map(({ id }) => `integration-option-${id}`));
+    await fireEvent.press(
+      within(screen.getByTestId("integration-create-sheet")).getByLabelText("Close")
+    );
+    await waitFor(() => expect(screen.queryByTestId("integration-create-sheet")).toBeNull());
+
+    // Three with a guide (Wix's without its plugin, as a build without it): their three logos,
+    // nothing counted.
+    mockGuides.mockReturnValue(
+      Object.fromEntries(
+        SHOP_PLATFORMS.map((platform) => [
+          platform.id,
+          ["woocommerce", "pretix", "magento"].includes(platform.id) ? GUIDE : null
+        ])
+      )
+    );
+    await fireEvent.press(screen.getByTestId("create-integration"));
+    const logos = within(await screen.findByTestId("integration-shops-door")).getByTestId(
+      "integration-shops-door-logos",
+      { includeHiddenElements: true }
+    );
+    expect(
+      within(logos)
+        .getAllByTestId(/^integration-logo-/, { includeHiddenElements: true })
+        .map((logo) => logo.props.testID)
+    ).toEqual([
+      "integration-logo-woocommerce",
+      "integration-logo-pretix",
+      "integration-logo-magento"
+    ]);
+    expect(
+      within(logos).queryByTestId("integration-shops-door-more", { includeHiddenElements: true })
+    ).toBeNull();
   });
 
   it("shows the same grid on desktop: what can be chosen in tiles, in the catalogue's order", async () => {
@@ -1032,13 +1159,13 @@ describe('"New integration"', () => {
     mockGuides.mockReturnValue({ woocommerce: GUIDE });
     await ownerDevice();
     await renderRouter(routes, { initialUrl: "/integrations" });
-    await fireEvent.press(await screen.findByTestId("create-integration"));
+    await openShops();
 
-    const catalog = screen.getByTestId("integration-catalog");
+    const shops = screen.getByTestId("integration-shops-page");
     // WooCommerce (this test's guide), Wix, be-BOP, pretix, accessing.app, GrandNode, nopCommerce,
     // Smartstore, PrestaShop and Magento, tiles in the catalogue's order, and no "Coming soon".
     expect(
-      within(catalog)
+      within(shops)
         .getAllByRole("button")
         .map((row) => row.props.testID)
         .filter((id: string) => /^integration-option-/.test(id))
@@ -1054,11 +1181,14 @@ describe('"New integration"', () => {
       "integration-option-prestashop",
       "integration-option-magento"
     ]);
-    expect(within(catalog).queryByTestId("integration-shops-soon")).toBeNull();
+    expect(within(shops).queryByTestId("integration-shops-soon")).toBeNull();
 
-    // A tile opens its guide; back, the list again.
+    // A tile opens its guide; back, the shops' grid again, then the home.
     await fireEvent.press(screen.getByTestId("integration-option-woocommerce"));
     expect(screen.getByTestId("integration-guide")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("sheet-back"));
+    expect(screen.getByTestId("integration-shops-page")).toBeTruthy();
+    expect(screen.getByText("Online shops")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("sheet-back"));
     expect(screen.getByTestId("integration-catalog")).toBeTruthy();
   });
@@ -1069,7 +1199,7 @@ describe('"New integration"', () => {
     );
     await ownerDevice();
     await renderRouter(routes, { initialUrl: "/integrations" });
-    await fireEvent.press(await screen.findByTestId("create-integration"));
+    await openShops();
     const widths = () =>
       SHOP_PLATFORMS.map(
         ({ id }) =>
@@ -1103,7 +1233,7 @@ describe('"New integration"', () => {
     try {
       await ownerDevice();
       await renderRouter(routes, { initialUrl: "/integrations" });
-      await fireEvent.press(await screen.findByTestId("create-integration"));
+      await openShops();
       expect(
         StyleSheet.flatten(screen.getByTestId("integration-cell-woocommerce").props.style).width
       ).toBe("50%");
@@ -1118,7 +1248,7 @@ describe('"New integration"', () => {
     );
     await ownerDevice();
     await renderRouter(routes, { initialUrl: "/integrations" });
-    await fireEvent.press(await screen.findByTestId("create-integration"));
+    await openShops();
     expect(screen.queryByTestId("integration-shops-soon")).toBeNull();
     for (const platform of SHOP_PLATFORMS) {
       expect(screen.getByTestId(`integration-option-${platform.id}`).props.accessibilityRole).toBe(
@@ -1127,7 +1257,7 @@ describe('"New integration"', () => {
     }
   });
 
-  it("opens a published SDK's page on its registry, and goes back to the list", async () => {
+  it("opens a published SDK's page on its registry, and goes back to the languages, then the home", async () => {
     await ownerDevice();
     jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     await renderRouter(routes, { initialUrl: "/integrations" });
@@ -1154,10 +1284,10 @@ describe('"New integration"', () => {
     ).toBeTruthy();
     expect(screen.getByText("Name of the site or tool")).toBeTruthy();
 
-    // Back to the list: nothing was created.
+    // Back to the languages' grid: nothing was created.
     await fireEvent.press(screen.getByTestId("sheet-back"));
-    expect(screen.getByTestId("integration-catalog")).toBeTruthy();
-    expect(screen.getByText("New integration")).toBeTruthy();
+    expect(screen.getByTestId("integration-languages-page")).toBeTruthy();
+    expect(screen.getByText("For developers")).toBeTruthy();
     expect(screen.queryByTestId("integration-name")).toBeNull();
     expect(await integrations()).toEqual([]);
 
@@ -1270,6 +1400,13 @@ describe('"New integration"', () => {
     expect(java.props.accessibilityLabel).toBe("Open me.sattle:checkout on maven.sattle.me");
     await fireEvent.press(java);
     expect(Linking.openURL).toHaveBeenLastCalledWith("https://maven.sattle.me/");
+
+    // Back to the languages, then the home.
+    await fireEvent.press(screen.getByTestId("sheet-back"));
+    expect(screen.getByTestId("integration-languages-page")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("sheet-back"));
+    expect(screen.getByTestId("integration-catalog")).toBeTruthy();
+    expect(screen.getByText("New integration")).toBeTruthy();
     expect(await integrations()).toEqual([]);
   });
 
@@ -1278,7 +1415,7 @@ describe('"New integration"', () => {
     jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     await renderRouter(routes, { initialUrl: "/integrations" });
     await fireEvent.press(await screen.findByTestId("create-integration"));
-    // Not on the list.
+    // Not on the home, nor on the grids.
     expect(screen.queryByTestId("integration-source")).toBeNull();
 
     const shops = {
@@ -1318,20 +1455,27 @@ describe('"New integration"', () => {
       await fireEvent.press(source);
       expect([name, jest.mocked(Linking.openURL).mock.lastCall]).toEqual([name, [url]]);
     };
+    await fireEvent.press(screen.getByTestId("integration-shops-door"));
+    expect(screen.queryByTestId("integration-source")).toBeNull();
     for (const { id, name } of SHOP_PLATFORMS) {
       await fireEvent.press(screen.getByTestId(`integration-option-${id}`));
       expect(screen.getByText(name)).toBeTruthy();
       await check(name, shops[id]);
       await fireEvent.press(screen.getByTestId("sheet-back"));
+      expect([name, screen.queryByTestId("integration-source")]).toEqual([name, null]);
     }
+    await fireEvent.press(screen.getByTestId("sheet-back"));
     await fireEvent.press(screen.getByTestId("integration-developers"));
+    expect(screen.queryByTestId("integration-source")).toBeNull();
     for (const { id, name } of SDK_LANGUAGES) {
       await fireEvent.press(screen.getByTestId(`integration-option-${id}`));
       expect(screen.getByTestId("integration-sdk")).toBeTruthy();
       await check(name, languages[id]);
       await fireEvent.press(screen.getByTestId("sheet-back"));
+      expect([name, screen.queryByTestId("integration-source")]).toEqual([name, null]);
     }
-    // Back on the list: none.
+    await fireEvent.press(screen.getByTestId("sheet-back"));
+    // Back on the home: none.
     expect(screen.getByTestId("integration-catalog")).toBeTruthy();
     expect(screen.queryByTestId("integration-source")).toBeNull();
 
@@ -1360,7 +1504,7 @@ describe('"New integration"', () => {
     try {
       await ownerDevice();
       await renderRouter(routes, { initialUrl: "/integrations" });
-      await fireEvent.press(await screen.findByTestId("create-integration"));
+      await openShops();
       await fireEvent.press(screen.getByTestId("integration-option-woocommerce"));
       // Not measured yet: the mark alone, never a title cut for a frame.
       expect(labelled()).toBe(false);
@@ -1399,20 +1543,32 @@ describe('"New integration"', () => {
     }
   });
 
-  it("starts from the list at each opening", async () => {
+  it("starts from its home at each opening", async () => {
     await ownerDevice();
     await renderRouter(routes, { initialUrl: "/integrations" });
     await openKeyStep();
     await fireEvent.changeText(screen.getByTestId("integration-name"), "Shop");
-    await fireEvent.press(
-      within(screen.getByTestId("integration-create-sheet")).getByLabelText("Close")
-    );
-    await waitFor(() => expect(screen.queryByTestId("integration-create-sheet")).toBeNull());
+    const close = async () => {
+      await fireEvent.press(
+        within(screen.getByTestId("integration-create-sheet")).getByLabelText("Close")
+      );
+      await waitFor(() => expect(screen.queryByTestId("integration-create-sheet")).toBeNull());
+    };
+    await close();
 
     await fireEvent.press(screen.getByTestId("create-integration"));
     expect(await screen.findByTestId("integration-catalog")).toBeTruthy();
     expect(screen.queryByTestId("integration-option-node")).toBeNull();
     expect(screen.queryByTestId("integration-name")).toBeNull();
+    expect(screen.queryByTestId("sheet-back")).toBeNull();
+
+    // Closed on a grid: its home again too.
+    await fireEvent.press(screen.getByTestId("integration-shops-door"));
+    expect(screen.getByTestId("integration-shops-page")).toBeTruthy();
+    await close();
+    await fireEvent.press(screen.getByTestId("create-integration"));
+    expect(await screen.findByTestId("integration-catalog")).toBeTruthy();
+    expect(screen.queryByTestId("integration-shops-page")).toBeNull();
     expect(await integrations()).toEqual([]);
   });
 
@@ -1421,7 +1577,7 @@ describe('"New integration"', () => {
     await ownerDevice();
     jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     await renderRouter(routes, { initialUrl: "/integrations" });
-    await fireEvent.press(await screen.findByTestId("create-integration"));
+    await openShops();
 
     // Its guide written: WooCommerce can be chosen, as every shop now.
     const row = screen.getByTestId("integration-option-woocommerce");
@@ -1492,7 +1648,7 @@ describe('"New integration"', () => {
   it("opens pretix's guide: pretix's backend, its screenshots, then the key", async () => {
     await ownerDevice();
     await renderRouter(routes, { initialUrl: "/integrations" });
-    await fireEvent.press(await screen.findByTestId("create-integration"));
+    await openShops();
     await fireEvent.press(screen.getByTestId("integration-option-pretix"));
 
     expect(within(screen.getByTestId("integration-create-sheet")).getByText("pretix")).toBeTruthy();
@@ -1595,7 +1751,7 @@ describe('"New integration"', () => {
   it("opens nopCommerce's guide: the plugin's download, nopCommerce's screens, then the key", async () => {
     await ownerDevice();
     await renderRouter(routes, { initialUrl: "/integrations" });
-    await fireEvent.press(await screen.findByTestId("create-integration"));
+    await openShops();
     await fireEvent.press(screen.getByTestId("integration-option-nopcommerce"));
 
     expect(
@@ -1701,7 +1857,7 @@ describe('"New integration"', () => {
   it("opens be-BOP's guide: sattle.me's settings in be-BOP, the key, then be-BOP's screens", async () => {
     await ownerDevice();
     await renderRouter(routes, { initialUrl: "/integrations" });
-    await fireEvent.press(await screen.findByTestId("create-integration"));
+    await openShops();
     await fireEvent.press(screen.getByTestId("integration-option-bebop"));
 
     expect(within(screen.getByTestId("integration-create-sheet")).getByText("be-BOP")).toBeTruthy();
@@ -1798,7 +1954,7 @@ describe('"New integration"', () => {
   it("opens GrandNode's guide: the plugin's download, GrandNode's screens, then the key", async () => {
     await ownerDevice();
     await renderRouter(routes, { initialUrl: "/integrations" });
-    await fireEvent.press(await screen.findByTestId("create-integration"));
+    await openShops();
     await fireEvent.press(screen.getByTestId("integration-option-grandnode"));
 
     expect(
@@ -1913,7 +2069,7 @@ describe('"New integration"', () => {
     try {
       await ownerDevice();
       await renderRouter(routes, { initialUrl: "/integrations" });
-      await fireEvent.press(await screen.findByTestId("create-integration"));
+      await openShops();
       await fireEvent.press(screen.getByTestId("integration-option-grandnode"));
       const guide = screen.getByTestId("integration-guide");
       // Until GitHub answers: the release's page.
@@ -1961,7 +2117,7 @@ describe('"New integration"', () => {
     try {
       await ownerDevice();
       await renderRouter(routes, { initialUrl: "/integrations" });
-      await fireEvent.press(await screen.findByTestId("create-integration"));
+      await openShops();
       await fireEvent.press(screen.getByTestId("integration-option-grandnode"));
       await waitFor(() => expect(answered).toBe(true));
       await waitFor(() =>
@@ -1994,7 +2150,7 @@ describe('"New integration"', () => {
     try {
       await ownerDevice();
       await renderRouter(routes, { initialUrl: "/integrations" });
-      await fireEvent.press(await screen.findByTestId("create-integration"));
+      await openShops();
       await fireEvent.press(screen.getByTestId("integration-option-nopcommerce"));
       const guide = screen.getByTestId("integration-guide");
       const page = within(guide).getByTestId("integration-guide-release-0-page");
@@ -2023,7 +2179,7 @@ describe('"New integration"', () => {
   it("opens Smartstore's guide: the plugin's download, Smartstore's screens, then the key", async () => {
     await ownerDevice();
     await renderRouter(routes, { initialUrl: "/integrations" });
-    await fireEvent.press(await screen.findByTestId("create-integration"));
+    await openShops();
     await fireEvent.press(screen.getByTestId("integration-option-smartstore"));
 
     expect(
@@ -2142,7 +2298,7 @@ describe('"New integration"', () => {
   it("opens PrestaShop's guide: the module's download, PrestaShop's screens, its cron, then the key", async () => {
     await ownerDevice();
     await renderRouter(routes, { initialUrl: "/integrations" });
-    await fireEvent.press(await screen.findByTestId("create-integration"));
+    await openShops();
     await fireEvent.press(screen.getByTestId("integration-option-prestashop"));
 
     expect(
@@ -2246,7 +2402,7 @@ describe('"New integration"', () => {
   it("opens WooCommerce's guide: the plugin's download, WordPress's screens, then the key", async () => {
     await ownerDevice();
     await renderRouter(routes, { initialUrl: "/integrations" });
-    await fireEvent.press(await screen.findByTestId("create-integration"));
+    await openShops();
     await fireEvent.press(screen.getByTestId("integration-option-woocommerce"));
 
     expect(
@@ -2343,7 +2499,7 @@ describe('"New integration"', () => {
   it("opens Wix's guide: each file's name and content copied from the app, checked off once pasted", async () => {
     await ownerDevice();
     await renderRouter(routes, { initialUrl: "/integrations" });
-    await fireEvent.press(await screen.findByTestId("create-integration"));
+    await openShops();
     await fireEvent.press(screen.getByTestId("integration-option-wix"));
     const guide = screen.getByTestId("integration-guide");
     // Each step shows Wix's screen, but the key's (the app's own); no page outside the app.
@@ -2441,7 +2597,7 @@ describe('"New integration"', () => {
     try {
       await ownerDevice();
       await renderRouter(routes, { initialUrl: "/integrations" });
-      await fireEvent.press(await screen.findByTestId("create-integration"));
+      await openShops();
       await fireEvent.press(screen.getByTestId("integration-option-wix"));
       const files = screen.getByTestId("integration-files");
       for (const index of [2, 3]) {
@@ -2472,5 +2628,336 @@ describe('"New integration"', () => {
     } finally {
       mockReadBundledFile.mockImplementation(async (source) => wixFile(String(source)));
     }
+  });
+});
+
+describe('"Add bitcoin payments to my app or service"', () => {
+  /** The prompt, as the app shows it in English. */
+  const PROMPT = () => agentPrompt(i18n.getFixedT("en"));
+
+  /** "Create an integration", then the door of "App or service". */
+  async function openAgent(): Promise<void> {
+    await fireEvent.press(await screen.findByTestId("create-integration"));
+    await fireEvent.press(screen.getByTestId("integration-agent"));
+  }
+
+  /** The journal's entries for a prompt that could not be copied. */
+  const copyFailures = () =>
+    readLog().entries.filter(({ event }) => event === "Copying the agent's prompt failed");
+
+  beforeEach(() => {
+    jest.mocked(ScrollView.prototype.scrollToEnd).mockClear();
+  });
+
+  it("is the home's second door, put forward with its badge", async () => {
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await fireEvent.press(await screen.findByTestId("create-integration"));
+    const catalog = screen.getByTestId("integration-catalog");
+    expect(
+      within(catalog)
+        .getAllByRole("button")
+        .map((door) => door.props.testID)
+    ).toEqual([
+      "integration-shops-door",
+      "integration-agent",
+      "integration-assistant",
+      "integration-developers"
+    ]);
+    const door = screen.getByTestId("integration-agent");
+    expect(door.props.accessibilityLabel).toBe("Add bitcoin payments to my app or service");
+    expect(within(door).getByText("Add bitcoin payments to my app or service")).toBeTruthy();
+    expect(within(door).getByText("A ready-to-copy prompt for your AI agent")).toBeTruthy();
+    expect(within(door).getByTestId("integration-agent-badge")).toHaveTextContent("New");
+    // Put forward: the accent's tints, where the other doors are white.
+    expect(StyleSheet.flatten(door.props.style)).toMatchObject({
+      backgroundColor: lightColors.background.accentSubtle,
+      borderColor: lightColors.border.accent
+    });
+    expect(
+      StyleSheet.flatten(screen.getByTestId("integration-shops-door").props.style)
+    ).toMatchObject({
+      backgroundColor: lightColors.background.surface,
+      borderColor: lightColors.border.subtle
+    });
+    expect(screen.queryAllByTestId(/-badge$/).map((badge) => badge.props.testID)).toEqual([
+      "integration-agent-badge"
+    ]);
+  });
+
+  it("shows its prompt folded, and no key before it is copied", async () => {
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    const sheet = screen.getByTestId("integration-create-sheet");
+    expect(within(sheet).getByText("App or service")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Give this prompt to your AI agent (Claude Code, Cursor, Codex…): it adds bitcoin payments to your app or service."
+      )
+    ).toBeTruthy();
+    // The whole prompt, selectable, folded to its first lines.
+    const prompt = screen.getByTestId("agent-prompt");
+    expect(prompt.props.children).toBe(PROMPT());
+    expect(prompt.props.selectable).toBe(true);
+    expect(prompt.props.numberOfLines).toBe(6);
+    // Neither the key's step nor a source code link.
+    expect(screen.queryByTestId("integration-key-step")).toBeNull();
+    expect(screen.queryByTestId("agent-key")).toBeNull();
+    expect(screen.queryByTestId("integration-source")).toBeNull();
+
+    // Shown whole, then folded again.
+    const toggle = screen.getByTestId("agent-prompt-toggle");
+    expect(toggle).toHaveTextContent("Show the whole prompt");
+    await fireEvent.press(toggle);
+    expect(screen.getByTestId("agent-prompt").props.numberOfLines).toBeUndefined();
+    expect(screen.getByTestId("agent-prompt-toggle")).toHaveTextContent("Show less");
+    await fireEvent.press(screen.getByTestId("agent-prompt-toggle"));
+    expect(screen.getByTestId("agent-prompt").props.numberOfLines).toBe(6);
+    expect(screen.queryByTestId("integration-key-step")).toBeNull();
+
+    // Back: the home.
+    await fireEvent.press(screen.getByTestId("sheet-back"));
+    expect(screen.getByTestId("integration-catalog")).toBeTruthy();
+    expect(await integrations()).toEqual([]);
+  });
+
+  it("copies the whole prompt, folded, then opens the key's step under it, scrolled to", async () => {
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    // The prompt whole, not as a secret (no options): it holds none.
+    expect(jest.mocked(Clipboard.setStringAsync).mock.calls).toEqual([[PROMPT()]]);
+    expect(await screen.findByText("Prompt copied")).toBeTruthy();
+    // The key's step, under the prompt's.
+    const step = screen.getByTestId("integration-key-step");
+    expect(within(screen.getByTestId("agent-key")).getByTestId("integration-key-step")).toBe(step);
+    const drawn = JSON.stringify(screen.toJSON());
+    expect(drawn.indexOf('"agent-key"')).toBeGreaterThan(drawn.indexOf('"agent-copy-prompt"'));
+    expect(within(screen.getByTestId("agent-key")).getByText("Create the secret key")).toBeTruthy();
+    // Scrolled to once it is laid out, once only.
+    await fireEvent(screen.getByTestId("agent-key"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 600, width: 320, height: 400 } }
+    });
+    expect(ScrollView.prototype.scrollToEnd).toHaveBeenCalledTimes(1);
+    expect(ScrollView.prototype.scrollToEnd).toHaveBeenLastCalledWith({ animated: true });
+    await fireEvent(screen.getByTestId("agent-key"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 600, width: 320, height: 480 } }
+    });
+    expect(ScrollView.prototype.scrollToEnd).toHaveBeenCalledTimes(1);
+
+    // It stays; pressed again, the prompt is copied again.
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    expect(jest.mocked(Clipboard.setStringAsync).mock.calls).toEqual([[PROMPT()], [PROMPT()]]);
+    expect(screen.getByTestId("integration-key-step")).toBeTruthy();
+
+    // Back, then the page again: the prompt to copy first.
+    await fireEvent.press(screen.getByTestId("sheet-back"));
+    await fireEvent.press(screen.getByTestId("integration-agent"));
+    expect(screen.getByTestId("agent-prompt")).toBeTruthy();
+    expect(screen.queryByTestId("integration-key-step")).toBeNull();
+    expect(await integrations()).toEqual([]);
+  });
+
+  it("opens the key's step all the same when the prompt is not copied, and says so", async () => {
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    // Refused.
+    jest.mocked(Clipboard.setStringAsync).mockRejectedValueOnce(new Error("permission denied"));
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    expect(await screen.findByText("The prompt could not be copied")).toBeTruthy();
+    expect(screen.queryByText("Prompt copied")).toBeNull();
+    expect(screen.getByTestId("integration-key-step")).toBeTruthy();
+    // Its text left to select by hand.
+    expect(screen.getByTestId("agent-prompt").props.selectable).toBe(true);
+    // Journaled, its kind only: never the plain words of the error nor the prompt.
+    expect(copyFailures()).toEqual([
+      expect.objectContaining({ error: { kind: "Error", code: null, message: null, cause: null } })
+    ]);
+
+    // Not copied without an error (the web's legacy copy), on the page opened again.
+    await fireEvent.press(screen.getByTestId("sheet-back"));
+    await fireEvent.press(screen.getByTestId("integration-agent"));
+    expect(screen.queryByTestId("integration-key-step")).toBeNull();
+    jest.mocked(Clipboard.setStringAsync).mockResolvedValueOnce(false);
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    await waitFor(() => expect(copyFailures()).toHaveLength(2));
+    expect(copyFailures()[1]).toMatchObject({ error: null });
+    expect(screen.getByTestId("integration-key-step")).toBeTruthy();
+    expect(JSON.stringify(readLog())).not.toContain(PROMPT().split("\n")[0]!);
+  });
+
+  it("creates an integration of its own platform, then says where its key goes", async () => {
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    const step = screen.getByTestId("integration-key-step");
+    expect(
+      within(step).getByText(
+        "Your AI agent will tell you where to put it. It will be shown only once."
+      )
+    ).toBeTruthy();
+    expect(within(step).getByText("Name of the site or tool")).toBeTruthy();
+    expect(within(step).getByTestId("integration-name").props.placeholder).toBe("My app");
+    expect(within(step).getByText("It shows next to its sales in your wallet.")).toBeTruthy();
+    expect(within(step).getByTestId("integration-one-shop")).toBeTruthy();
+    expect(within(step).getByTestId("integration-create")).toBeDisabled();
+    await fireEvent.changeText(within(step).getByTestId("integration-name"), "  Bakery app ");
+    await fireEvent.press(within(step).getByTestId("integration-create"));
+
+    // An ordinary integration's key, its record naming the platform of this option.
+    const secretKey = String((await screen.findByTestId("integration-key")).props.children);
+    const [integration] = await integrations();
+    expect(integration).toMatchObject({ name: "Bakery app", platform: "custom" });
+    expect(parseIntegrationKey(secretKey)).toEqual({
+      teamPublicKey: getAccountTeamKeys()!.publicKey,
+      key: integrationSecretKey(getAccountTeamKeys()!, integration.id),
+      relays: DEFAULT_RELAYS
+    });
+    expect(screen.getByText("Key for Bakery app")).toBeTruthy();
+    expect(screen.getByTestId("integration-key-once").props.children).toMatch(
+      /^It is shown only once: copy it now\./
+    );
+    expect(
+      screen.getByText(
+        /^Keep it secret, on that shop's servers only: never in a web page, in an app nor for another shop\./
+      )
+    ).toBeTruthy();
+    expect(screen.queryByTestId("integration-unpublished")).toBeNull();
+    // Where it goes, after what every key says: never into the conversation with the agent.
+    expect(screen.getByTestId("agent-paste")).toHaveTextContent(
+      "Put it where your AI agent tells you, but never paste it into the conversation with it."
+    );
+    const drawn = JSON.stringify(screen.toJSON());
+    expect(drawn.indexOf('"agent-paste"')).toBeGreaterThan(drawn.indexOf("Keep it secret"));
+    // The prompt gives the key the room; its button stays, to copy it again.
+    expect(screen.queryByTestId("agent-prompt")).toBeNull();
+    expect(screen.queryByTestId("agent-prompt-toggle")).toBeNull();
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    expect(jest.mocked(Clipboard.setStringAsync)).toHaveBeenLastCalledWith(PROMPT());
+    // Copied as a secret, as every key.
+    await fireEvent.press(screen.getByTestId("integration-copy"));
+    expect(jest.mocked(Clipboard.setStringAsync)).toHaveBeenLastCalledWith(secretKey, SECRET_COPY);
+    // Closed by "Done" only.
+    const sheet = screen.getByTestId("integration-create-sheet");
+    expect(within(sheet).getByLabelText("Close")).toBeDisabled();
+    expect(within(sheet).getByTestId("sheet-back")).toBeDisabled();
+    await expect(channelOf(integration.id)).resolves.toMatchObject({
+      status: "found",
+      channel: { status: "active", role: "integration" }
+    });
+
+    await fireEvent.press(screen.getByTestId("integration-done"));
+    await waitFor(() => expect(screen.queryByTestId("integration-create-sheet")).toBeNull());
+    // Listed with the code icon, no logo, and the day it was created.
+    const row = await screen.findByTestId(`integration-${integration.id}`);
+    expect(within(row).getByText("Bakery app")).toBeTruthy();
+    expect(within(row).getByText(/^Created on /)).toBeTruthy();
+    expect(
+      within(row)
+        .getAllByTestId(/^integration-avatar/, { includeHiddenElements: true })
+        .map((avatar) => avatar.props.testID)
+    ).toEqual(["integration-avatar"]);
+    expect(screen.queryByTestId("integration-key")).toBeNull();
+
+    // Removed as any other.
+    await fireEvent.press(screen.getByTestId(`remove-${integration.id}`));
+    await fireEvent.press(await screen.findByTestId("confirm-remove-integration"));
+    expect(await screen.findByText("Integration removed")).toBeTruthy();
+    expect(await integrations()).toEqual([]);
+  });
+
+  it("fills the new integration's lot of on-chain addresses at once", async () => {
+    await ownerDevice();
+    const sync = jest.spyOn(integrationAddresses, "syncIntegrationAddresses");
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    await fireEvent.changeText(screen.getByTestId("integration-name"), "Bakery app");
+    sync.mockClear();
+    await fireEvent.press(screen.getByTestId("integration-create"));
+    await screen.findByTestId("integration-key");
+    expect(sync).toHaveBeenCalledWith({ again: true });
+    sync.mockRestore();
+  });
+
+  it('creates one integration for two taps in a row on "Create the key"', async () => {
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    await fireEvent.changeText(screen.getByTestId("integration-name"), "Bakery app");
+    const create = screen.getByTestId("integration-create");
+    await act(async () => {
+      fireEvent.press(create);
+      fireEvent.press(create);
+    });
+    const shown = String((await screen.findByTestId("integration-key")).props.children);
+    const created = await integrations();
+    expect(created).toHaveLength(1);
+    expect(parseIntegrationKey(shown)?.key).toEqual(
+      integrationSecretKey(getAccountTeamKeys()!, created[0]!.id)
+    );
+  });
+
+  it("says when the account has too many integrations", async () => {
+    await ownerDevice();
+    for (let index = 0; index < MAX_INTEGRATIONS; index += 1) {
+      await publishIntegration(getAccountTeamKeys()!, {
+        id: index.toString(16).padStart(32, "0"),
+        name: `Integration ${index}`,
+        createdAt: 1790000000,
+        platform: "node"
+      });
+    }
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    await fireEvent.changeText(screen.getByTestId("integration-name"), "Bakery app");
+    await fireEvent.press(screen.getByTestId("integration-create"));
+    expect(
+      await screen.findByText(
+        "Your account already has 20 integrations. Remove one to create another."
+      )
+    ).toBeTruthy();
+    expect(await integrations()).toHaveLength(MAX_INTEGRATIONS);
+  });
+
+  it("creates nothing while no majority of the relays takes its record, and says so", async () => {
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    await fireEvent.changeText(screen.getByTestId("integration-name"), "Bakery app");
+    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    await fireEvent.press(screen.getByTestId("integration-create"));
+    expect(
+      await screen.findByText(
+        /^The integration could not be published\. Check your internet connection/
+      )
+    ).toBeTruthy();
+    // Still on the page, the name kept: creating again makes one integration.
+    expect(screen.getByTestId("integration-name").props.value).toBe("Bakery app");
+    relays.readOnly.clear();
+    expect(await integrations()).toEqual([]);
+  });
+
+  it("shows the same steps in the desktop's dialog", async () => {
+    mockDesktop.mockReturnValue(true);
+    await ownerDevice();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await openAgent();
+    expect(screen.getByTestId("agent-prompt").props.numberOfLines).toBe(6);
+    await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
+    await fireEvent.changeText(screen.getByTestId("integration-name"), "Bakery app");
+    await fireEvent.press(screen.getByTestId("integration-create"));
+    expect(await screen.findByTestId("integration-key")).toBeTruthy();
+    expect(screen.getByTestId("agent-paste")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("integration-done"));
+    expect(await screen.findByText("Bakery app")).toBeTruthy();
+    expect(await integrations()).toEqual([expect.objectContaining({ platform: "custom" })]);
   });
 });

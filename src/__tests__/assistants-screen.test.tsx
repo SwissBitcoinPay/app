@@ -178,7 +178,7 @@ async function grantOf(id: string) {
   return grantedKeys(exportGrantOf(answers, team.publicKey, keys));
 }
 
-/** "Create an integration", then "AI assistant". */
+/** "Create an integration", then the door of "AI assistant". */
 async function openAssistant(): Promise<void> {
   await fireEvent.press(await screen.findByTestId("create-integration"));
   await fireEvent.press(screen.getByTestId("integration-assistant"));
@@ -210,8 +210,9 @@ describe('"AI assistant" in "New integration"', () => {
     await ownerDevice();
     await renderRouter(routes, { initialUrl: "/integrations" });
     await fireEvent.press(await screen.findByTestId("create-integration"));
+    // Its door on the home, named by its title; its page is "AI assistant".
     const row = screen.getByTestId("integration-assistant");
-    expect(row.props.accessibilityLabel).toBe("AI assistant");
+    expect(row.props.accessibilityLabel).toBe("Make my invoices with an AI");
     expect(within(row).queryByText("Coming soon")).toBeNull();
     await fireEvent.press(row);
     expect(screen.getByTestId("assistant-steps-hosted")).toBeTruthy();

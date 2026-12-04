@@ -33,6 +33,11 @@ name: Release production
 # any token. Two approvals: each job that uses the token's environment waits for one, and reading
 # the production values takes the token (protected environment variables, Release Manager).
 #
+# No job restores an Actions cache: a tag's run also reads main's, where a pull request's code
+# deployed on staging by hand can write (deploy-staging.yml). setup-node would restore npm's by
+# itself (package.json's devEngines names npm): `package-manager-cache: false`; expo-github-action
+# would restore EAS CLI: `eas-cache: false`. EAS CLI is installed from npm's registry each time.
+#
 # Production binaries have expo-updates disabled: there is no OTA path to production users (see
 # app.config.ts).
 on:
@@ -52,6 +57,11 @@ concurrency:
 jobs:
   checks:
     uses: ./.github/workflows/ci.yml
+    # A called workflow's token has no more than its caller grants: ci.yml's own-caches lists the
+    # run's caches.
+    permissions:
+      contents: read
+      actions: read
 
   # Runs before the environment gate, so reviewers are only asked to approve
   # tags that are valid releases.
@@ -108,12 +118,15 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       # No `npm ci`, as for staging: without node_modules, EAS CLI reads app.config.ts with its own
       # @expo/config, without plugins, which is enough to name the project.
       - uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # 9.0.2
         with:
           eas-version: 24.14.0
           packager: npm
+          # Installed from npm's registry, never restored from the Actions cache (header).
+          eas-cache: false
           # The inotify limit is for watchers (Metro), which no job here runs.
           patch-watchers: false
           token: ${{ secrets.EXPO_TOKEN }}
@@ -152,6 +165,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       - run: npm ci
       # The production RP ID is this web app's host: it serves the passkey association files
       # (scripts/passkey-association.js), written into public/.well-known/ before the export copies
@@ -193,11 +207,14 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       # No `npm ci`, as above: the EAS jobs install the dependencies themselves.
       - uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # 9.0.2
         with:
           eas-version: 24.14.0
           packager: npm
+          # Installed from npm's registry, never restored from the Actions cache (header).
+          eas-cache: false
           # The inotify limit is for watchers (Metro), which no job here runs.
           patch-watchers: false
           token: ${{ secrets.EXPO_TOKEN }}
@@ -253,6 +270,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
       - name: Write the recipe
         id: recipe
         run: node scripts/fdroid-recipe.js "$RUNNER_TEMP/fdroid"

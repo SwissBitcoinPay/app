@@ -754,25 +754,10 @@ describe("the native module's names (modules/card-socket)", () => {
   const { readFileSync } = jest.requireActual<{
     readFileSync(path: string, encoding: string): string;
   }>("fs");
+  const android = (...path: string[]) =>
+    readFileSync(join(__dirname, "..", "..", "modules", "card-socket", "android", ...path), "utf8");
   const source = (file: string) =>
-    readFileSync(
-      join(
-        __dirname,
-        "..",
-        "..",
-        "modules",
-        "card-socket",
-        "android",
-        "src",
-        "main",
-        "java",
-        "me",
-        "sattle",
-        "cardsocket",
-        file
-      ),
-      "utf8"
-    );
+    android("src", "main", "java", "me", "sattle", "cardsocket", file);
 
   it("never change: installed phones keep their state, key, channel and task under them", () => {
     // Renamed, every phone's socket would turn off and leave its former state behind.
@@ -786,5 +771,22 @@ describe("the native module's names (modules/card-socket)", () => {
     expect(source("CardSocketTaskConsumer.kt")).toMatch(
       /^package me\.sattle\.cardsocket\n[\s\S]*\nclass CardSocketTaskConsumer\(/
     );
+    // R8 (the stores' release builds) keeps that name, and the constructor expo-task-manager
+    // calls by reflection, by the module's consumer rule, which the app's build applies.
+    expect(android("build.gradle")).toMatch(
+      /\n {2}defaultConfig \{\n[^}]*\n {4}consumerProguardFiles 'proguard-rules\.pro'\n/
+    );
+    const rules = android("proguard-rules.pro")
+      .split("\n")
+      .filter((line) => !line.trimStart().startsWith("#"))
+      .join("\n");
+    expect(rules).toContain(
+      "-keep class me.sattle.cardsocket.CardSocketTaskConsumer {\n" +
+        "  <init>(android.content.Context, " +
+        "expo.modules.interfaces.taskManager.TaskManagerUtilsInterface);\n" +
+        "}"
+    );
+    // Nothing that weakens R8 for the whole app, nor keeps more than this class.
+    expect(rules).not.toMatch(/-dont|\*\*/);
   });
 });

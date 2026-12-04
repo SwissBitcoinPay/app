@@ -2710,9 +2710,11 @@ const pt: Translations = {
     },
     createSheet: {
       title: "Nova integração",
-      lead: "Faça as suas faturas com uma IA, receba na sua loja online ou a partir do seu próprio site.",
-      invoices: "Faturas",
+      lead: "O que pretende fazer?",
       shops: "Lojas online",
+      shopsDoor: "Receber na minha loja online",
+      shopsDoorDetail: "Um plugin, guiado passo a passo",
+      moreLogos: "+{{count}}",
       developers: "Para programadores",
       developersDetail_one: "SDK: {{names}} e mais {{count}}",
       developersDetail_other: "SDK: {{names}} e mais {{count}}",
@@ -2724,6 +2726,51 @@ const pt: Translations = {
       oneShop:
         "Os servidores de uma mesma loja partilham a sua chave; duas lojas, nunca: as suas encomendas misturar-se-iam, e uma poderia passar por paga com o pagamento da outra. Para outra loja, crie outra integração.",
       namePlaceholder: "Loja online"
+    },
+    agent: {
+      row: "Adicionar pagamentos em bitcoin à minha app ou serviço",
+      rowDetail: "Um prompt pronto a copiar para o seu agente de IA",
+      badge: "Novo",
+      title: "App ou serviço",
+      lead: "Dê este prompt ao seu agente de IA (Claude Code, Cursor, Codex…): ele adiciona os pagamentos em bitcoin à sua app ou serviço.",
+      promptStep: {
+        title: "Copiar o prompt",
+        copy: "Copiar o prompt",
+        copied: "Prompt copiado",
+        copyFailed: "Não foi possível copiar o prompt",
+        showAll: "Mostrar o prompt completo",
+        showLess: "Mostrar menos"
+      },
+      keyStep: {
+        title: "Criar a chave secreta",
+        lead: "O seu agente de IA dir-lhe-á onde a colocar. Só será mostrada uma vez.",
+        namePlaceholder: "A minha app"
+      },
+      keySheet: {
+        paste:
+          "Coloque-a onde o seu agente de IA lhe indicar, mas nunca a cole na conversa com ele."
+      },
+      prompt: [
+        "Adiciona pagamentos em bitcoin (Lightning e on-chain) a este projeto com sattle.me.",
+        "",
+        "Como funciona",
+        "- A sattle.me não tem API nem servidor para as integrações: tudo acontece no servidor deste projeto, com o SDK oficial «sattle.me checkout». Os pagamentos chegam diretamente à minha carteira sattle.me.",
+        "- O SDK só precisa da chave secreta da minha integração (sattleme_ck_…), que eu próprio crio na app sattle.me.",
+        "",
+        "O que te peço",
+        "1. Identifica a linguagem do servidor deste projeto e instala o SDK correspondente:",
+        "{{sdks}}",
+        "   Antes de escrever código, lê o README do SDK e segue-o: é ele a referência.",
+        "2. Lê a chave da variável de ambiente {{envVar}}, apenas no servidor. Nunca a escrevas no código, num repositório, num registo, numa página web ou numa app móvel. Não me peças para a colar nesta conversa: diz-me onde a definir (ficheiro .env ignorado pelo git, segredos do alojamento).",
+        "3. Quando um cliente paga, cria a fatura da sua encomenda no servidor: uma referência única por encomenda, gerada pelo servidor, e um montante exato (em sats ou numa moeda), escrito como uma cadeia de dígitos, nunca como um número de vírgula flutuante. Guarda a fatura com a encomenda: uma encomenda só tem uma fatura de cada vez.",
+        "4. Mostra a fatura ao cliente: o código QR do seu «paymentUri», uma ligação «Abrir na carteira» e o tempo restante. Ou envia-o para a página de pagamento alojada pela sattle.me («checkout link»), se estiver disponível.",
+        "5. Verifica o pagamento no servidor, a partir da fatura guardada com a encomenda, nunca de uma fatura enviada pelo navegador. Não há webhook: é o servidor que consulta o estado. Marca a encomenda como paga apenas quando o estado for «paid»; trata também «unconfirmed» (pagamento on-chain visto, ainda não confirmado) e «expired» (a encomenda pode receber uma nova fatura).",
+        "6. Escreve os testes do que adicionares. Não há rede de testes: explica-me como experimentar com um pequeno montante real.",
+        "",
+        "Se este projeto não tiver servidor, ou se nenhum SDK corresponder à sua linguagem, para e propõe-me uma solução (por exemplo, um pequeno serviço à parte, numa destas linguagens): a chave nunca deve acabar num navegador ou numa app móvel. O protocolo está descrito aqui: {{spec}}",
+        "",
+        "Começa por me fazer as perguntas úteis (onde se paga neste projeto, em que moeda estão os preços, o que fazer depois de a encomenda ser paga) e depois propõe-me um plano antes de programar."
+      ].join("\n")
     },
     sdk: {
       lead: "O SDK {{name}} cria no seu servidor a fatura de cada encomenda e verifica o seu pagamento.",
@@ -3207,7 +3254,7 @@ const pt: Translations = {
       }
     },
     assistant: {
-      row: "Assistente de IA",
+      row: "Fazer as minhas faturas com uma IA",
       rowDetail: "Claude, ChatGPT… fazem as suas faturas",
       title: "Assistente de IA",
       lead: "O seu assistente de IA faz as faturas do seu negócio, numeradas com as suas, com o link de pagamento e o PDF, e diz-lhe quando estão pagas. Nunca gasta nada.",

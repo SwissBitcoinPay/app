@@ -2,11 +2,16 @@ import i18n from "@/i18n";
 import { LANGUAGES } from "@/i18n/languages";
 
 import {
+  CHECKOUT_SPEC_URL,
+  CUSTOM_PLATFORM,
+  INTEGRATION_KEY_ENV,
   SDK_LANGUAGES,
   SHOP_PLATFORMS,
   isIntegrationOptionId,
   sourceCodeUrl
 } from "@/config/integration-catalog";
+import { agentPrompt } from "@/features/integrations/agent-prompt";
+import { swissSpelling } from "@/i18n/swiss-spelling";
 import {
   GRANDNODE_PLUGIN_ARCHIVE,
   GRANDNODE_PLUGIN_URL
@@ -1035,5 +1040,106 @@ describe('the "New integration" catalogue', () => {
     changed[0] = changed[0]! ^ 1;
     expect(checkedFile(changed, events!.sha256)).toBeNull();
     expect(checkedFile(new Uint8Array(), events!.sha256)).toBeNull();
+  });
+});
+
+describe('"Add bitcoin payments to my app or service"', () => {
+  /** The prompt as a language's translation writes it, its variables not filled in. */
+  const written = (language: string): string =>
+    i18n.getResource(language, "translation", "integrations.agent.prompt") as string;
+
+  it("names its integrations' platform in their record: never an option, so the code icon", () => {
+    expect(CUSTOM_PLATFORM).toBe("custom");
+    expect(isPlatform(CUSTOM_PLATFORM)).toBe(true);
+    expect(isIntegrationOptionId(CUSTOM_PLATFORM)).toBe(false);
+    expect(OPTIONS.map(({ id }) => id)).not.toContain(CUSTOM_PLATFORM);
+  });
+
+  it.each([...LANGUAGES])(
+    "gives the agent every published SDK, the key's variable and the protocol, in %s",
+    (language) => {
+      const prompt = agentPrompt(i18n.getFixedT(language));
+      // Each published SDK on a line of its own, the same in every language, in the catalogue's
+      // order.
+      const lines = SDK_LANGUAGES.flatMap(({ id, name, package: published }) =>
+        published ? [`   - ${name}: ${published.name} — ${sourceCodeUrl(id)}`] : []
+      );
+      expect(lines.length).toBeGreaterThan(0);
+      expect(prompt).toContain(lines.join("\n"));
+      expect(lines[0]).toBe(
+        "   - Node.js: @sattleme/checkout — https://github.com/sattleme/checkout-node"
+      );
+      expect(INTEGRATION_KEY_ENV).toBe("SATTLEME_INTEGRATION_KEY");
+      expect(prompt).toContain("SATTLEME_INTEGRATION_KEY");
+      expect(CHECKOUT_SPEC_URL).toBe("https://github.com/sattleme/checkout-spec");
+      expect(prompt).toContain(CHECKOUT_SPEC_URL);
+      // Its technical words as the SDKs write them, never translated (nor by Swiss spelling).
+      for (const word of [
+        "paid",
+        "unconfirmed",
+        "expired",
+        "paymentUri",
+        "checkout link",
+        ".env"
+      ]) {
+        expect([language, word, prompt.includes(word)]).toEqual([language, word, true]);
+      }
+      // Every variable filled in.
+      expect(prompt).not.toMatch(/\{\{|\}\}/);
+      // Never a key: only the shape of one, for the agent to recognise it.
+      expect(prompt.match(/sattleme_ck_.?/g)).toEqual(["sattleme_ck_…"]);
+    }
+  );
+
+  it("leaves out a language whose SDK is not published yet", () => {
+    jest.isolateModules(() => {
+      jest.doMock("../config/integration-catalog", () => {
+        const actual = jest.requireActual<typeof import("../config/integration-catalog")>(
+          "../config/integration-catalog"
+        );
+        return {
+          ...actual,
+          SDK_LANGUAGES: actual.SDK_LANGUAGES.map((language) =>
+            language.id === "rust" ? { ...language, package: null } : language
+          )
+        };
+      });
+      const { agentPrompt: withoutRust } = jest.requireActual<
+        typeof import("../features/integrations/agent-prompt")
+      >("../features/integrations/agent-prompt");
+      const prompt = withoutRust(i18n.getFixedT("en"));
+      expect(prompt).not.toContain("Rust");
+      expect(prompt).not.toContain("checkout-rust");
+      expect(prompt).toContain(
+        "   - PHP: sattleme/checkout — https://github.com/sattleme/checkout-php\n   - Java:"
+      );
+    });
+  });
+
+  it("is written in each language, line for line as the French source", () => {
+    const french = written("fr");
+    // Its variables apart, every language's own text.
+    const text = (prompt: string) => prompt.replace(/\{\{\w+\}\}/g, "");
+    for (const language of LANGUAGES) {
+      const prompt = written(language);
+      expect([language, prompt.split("\n").length]).toEqual([language, french.split("\n").length]);
+      // The SDKs' lines go in where a line of its own says so.
+      expect([language, prompt.split("\n").filter((line) => line === "{{sdks}}")]).toEqual([
+        language,
+        ["{{sdks}}"]
+      ]);
+      expect([language, prompt.match(/\{\{\w+\}\}/g)?.sort()]).toEqual([
+        language,
+        ["{{envVar}}", "{{sdks}}", "{{spec}}"]
+      ]);
+      if (language === "fr") continue;
+      // Swiss German is German, as Switzerland writes it.
+      if (language === "de-CH") {
+        expect(prompt).toBe(swissSpelling(written("de")));
+        expect(prompt).not.toBe(written("de"));
+        continue;
+      }
+      expect([language, text(prompt) === text(french)]).toEqual([language, false]);
+    }
   });
 });

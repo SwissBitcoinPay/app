@@ -719,19 +719,31 @@ describe("app.config", () => {
     }
   });
 
-  // R8, Expo SDK 58's default for release builds, stays off until tried on devices: it renames
-  // classes that are loaded by their name (the card socket's task consumer) and the stacks Expo
-  // Observe reads.
-  it("builds its Android releases without R8", () => {
-    for (const variant of ["staging", "production"]) {
-      const options = resolve(variant).plugins?.find(
-        (plugin) => Array.isArray(plugin) && plugin[0] === "expo-build-properties"
-      ) as [string, { android: Record<string, unknown> }] | undefined;
+  // R8 shrinks, optimizes and obfuscates the stores' release builds with Expo's template rules
+  // (Google Play's "DEX code optimization"): the exact options, so that nothing weakens it
+  // (extraProguardRules) nor drops resources loaded by their name (shrinkResources). A class loaded
+  // by its name keeps it by its module's own rule (card-socket.test.ts). Not the F-Droid build,
+  // whose every build must give the same bytes.
+  it("builds the stores' Android releases with R8, and F-Droid's without", () => {
+    const buildProperties = (config: ExpoConfig) =>
+      (
+        config.plugins?.find(
+          (plugin) => Array.isArray(plugin) && plugin[0] === "expo-build-properties"
+        ) as [string, { android: Record<string, unknown> }] | undefined
+      )?.[1].android;
 
-      expect(options?.[1].android).toEqual({
+    for (const variant of ["staging", "production"]) {
+      expect(buildProperties(resolve(variant))).toEqual({
         minSdkVersion: 28,
-        enableMinifyInReleaseBuilds: false
+        enableMinifyInReleaseBuilds: true
       });
+      expect(buildProperties(resolve(variant, {}, { ...FDROID, FDROID_ABI: "arm64-v8a" }))).toEqual(
+        {
+          minSdkVersion: 34,
+          buildArchs: ["arm64-v8a"],
+          enableMinifyInReleaseBuilds: false
+        }
+      );
     }
   });
 
