@@ -6,3 +6,5 @@
 ### Melhorado
 
 - **Nova integração** abre com quatro opções: loja online, app ou serviço, faturas com uma IA, programadores.
+- **Cartões**: durante um carregamento, o painel fecha-se assim que o pagamento chega, e uma notificação confirma o montante.
+- **Cartões**: o endereço Bitcoin de um cartão mantém-se o mesmo enquanto não tiver recebido nada, e um carregamento on-chain é detetado assim que é enviado.
