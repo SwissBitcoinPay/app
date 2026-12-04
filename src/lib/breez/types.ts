@@ -73,7 +73,10 @@ export type WalletPayment = {
  * `listUnclaimedDeposits` of spark-sdk 0.28.4): the SDK claims it as soon as the provider's fee fits
  * MAX_DEPOSIT_CLAIM_FEE_SATS, before its 3rd confirmation too, and tries again at each sync until
  * it does (src/lib/breez/config.ts). Until then its sats are not in the balance nor among the
- * payments. Deposits being refunded are left out: they never come to the wallet.
+ * payments. Deposits being refunded are left out: they never come to the wallet. A card's wallet
+ * finds them in the mempool already (its SDK watches its addresses there, wallet.ts); the
+ * account's, once confirmed. One replaced or dropped from the mempool leaves the list at a later
+ * sync.
  */
 export type PendingDeposit = {
   /** The transaction id, in lowercase (as a deposit's `txId`, WalletPayment). */
@@ -376,7 +379,14 @@ export type Wallet = {
   listPendingDeposits(): Promise<PendingDeposit[]>;
   deleteLightningAddress(walletId: string): Promise<boolean>;
   listPaymentsPage(query?: WalletPaymentsQuery): Promise<WalletPaymentsPage>;
+  /** A new on-chain deposit address of the wallet `walletId` (its identity checked), never shown. */
   newDepositAddress(walletId: string): Promise<string>;
+  /**
+   * The current on-chain deposit address of the wallet `walletId` (its identity checked), made if
+   * it has none: the same until newDepositAddress. Nothing tells whether it was paid (spark-sdk
+   * 0.28.4): the chain does.
+   */
+  currentDepositAddress(walletId: string): Promise<string>;
   parseSendInput(text: string): Promise<SendDestination>;
   prepareSend(destination: SendDestination, amountSats: bigint | null): Promise<SendQuote>;
   /** The whole of `totalSats` (the wallet's balance) to `destination`, fees taken from it. */

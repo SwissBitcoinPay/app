@@ -556,16 +556,19 @@ function CardsHome({
   // card chosen shows its balance at once, its wallet neither connected nor read again for it. Only
   // while the screen shows, as "Wallet"'s: it stays mounted under another destination (AppShell),
   // which needs no card's wallet. Each payment a card's wallet receives meanwhile told, as its
-  // balance follows it: its amount, exact, and the card it reached.
+  // balance follows it: its amount, exact, and the card it reached; each deposit it finds on its
+  // way (its SDK watches its addresses in the mempool, wallet.ts) told too, as not added yet. Either
+  // counted when the card's panel is open (`received`): its top-up's code closes on it
+  // (CardWalletFlow.tsx).
   const { notify } = useNotifications();
   const { languageTag } = usePos();
+  const [received, setReceived] = useState(0);
+  const cardOf = (wallet: CardWalletOf) =>
+    view.phase === "ready" ? view.cards.find((each) => sameCardWallet(each, wallet)) : undefined;
   const walletOf = useCardWallets(
     focused && view.phase === "ready" ? view.cards : NO_CARDS,
     (wallet, payments) => {
-      const card =
-        view.phase === "ready"
-          ? view.cards.find((each) => sameCardWallet(each, wallet))
-          : undefined;
+      const card = cardOf(wallet);
       if (!card) return;
       for (const payment of payments) {
         notify({
@@ -575,6 +578,20 @@ function CardsHome({
           key: `card-received-${card.cardId}-${payment.id}`
         });
       }
+      if (panel?.cardId === card.cardId) setReceived((count) => count + 1);
+    },
+    (wallet, deposits) => {
+      const card = cardOf(wallet);
+      if (!card) return;
+      for (const deposit of deposits) {
+        notify({
+          tone: "info",
+          title: t("cards.home.detected", { amount: formatSats(deposit.amountSats, languageTag) }),
+          body: t("cards.home.detectedBody", { card: cardOfLabel(card, t) }),
+          key: `card-detected-${card.cardId}-${deposit.txid}:${deposit.vout}`
+        });
+      }
+      if (panel?.cardId === card.cardId) setReceived((count) => count + 1);
     }
   );
   // The card's mode read again under "Advanced settings" once its panel closed.
@@ -768,6 +785,7 @@ function CardsHome({
         task={panel?.task ?? "limits"}
         sync={panel ? syncs.get(panel.cardId) : undefined}
         limits={limits}
+        received={received}
         others={cards
           .filter((card) => card.cardId !== panel?.cardId)
           .map((card) => cardLabel(card, t))}

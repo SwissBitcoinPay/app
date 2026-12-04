@@ -138,12 +138,18 @@ export function CardSheet({
   sync,
   others = [],
   limits,
+  received = 0,
   onWalletChange,
   onWriting,
   onClose
 }: {
   card: CardState | null;
   task: CardTask;
+  /**
+   * Counts the payments the card's wallet received while "Cards" listened to it (CardsScreen.tsx):
+   * one counted while its top-up shows a code to pay it closes the panel (CardWalletFlow.tsx).
+   */
+  received?: number;
   /**
    * The card's payments as "Cards" read them for its "Limits" (useCardLimitLog): its limits' panel
    * counts the same, read once for both.
@@ -474,6 +480,7 @@ export function CardSheet({
           relay={relay}
           sync={sync}
           limits={limits}
+          received={received}
         />
       ) : null}
     </Sheet>
@@ -495,7 +502,8 @@ function CardPanel({
   onFrame,
   relay,
   sync,
-  limits
+  limits,
+  received
 }: {
   card: CardState;
   task: CardTask;
@@ -514,6 +522,8 @@ function CardPanel({
   relay: ReturnType<typeof useRelayMove>;
   sync: ChannelSync | undefined;
   limits: CardLimitRead;
+  /** What the card's wallet received, counted (CardSheet's `received`). */
+  received: number;
 }) {
   const { t } = useTranslation();
   const reads = useReadsCards() !== false;
@@ -678,6 +688,7 @@ function CardPanel({
             lease={wallet.loaded.lease}
             balanceSats={wallet.loaded.view.balanceSats}
             start={mode.start}
+            received={received}
             onBusy={setWalletBusy}
             onHeader={onWalletHeader}
             // What its transfers moved was told as each ended (above); what reached it meanwhile is

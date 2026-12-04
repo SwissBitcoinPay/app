@@ -199,8 +199,8 @@ export const SWISS_WORDINGS: SwissWordings<Translations> = {
     },
     wallet: {
       onchainConfirmations: [
-        "Was Sie dorthin senden, wird dem Guthaben der Karte nach 1 bis 3 Bestätigungen gutgeschrieben, innerhalb von etwa dreißig Minuten.",
-        "Was Sie dorthin senden, wird dem Guthaben der Karte nach 1 bis 3 Bestätigungen gutgeschrieben, innert etwa dreissig Minuten."
+        "Was Sie dorthin senden, wird dem Guthaben der Karte nach höchstens 3 Bestätigungen gutgeschrieben, innerhalb von etwa dreißig Minuten.",
+        "Was Sie dorthin senden, wird dem Guthaben der Karte nach höchstens 3 Bestätigungen gutgeschrieben, innert etwa dreissig Minuten."
       ]
     },
     payees: {

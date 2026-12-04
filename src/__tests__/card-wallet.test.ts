@@ -28,6 +28,7 @@ import { signInWithPasskey } from "@/lib/breez/passkey";
 import { walletSecret } from "@/lib/breez/seed";
 import { cardWallet, isWalletConnected } from "@/lib/breez/wallet";
 import { cardWalletPhrase, deriveCardRoot } from "@/lib/card/keys";
+import { CARD_ADDRESS_CHECK_MS } from "@/config/card";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import { parseDepositAddress } from "@/lib/onchain/address";
 
@@ -39,6 +40,7 @@ import {
   testSeed
 } from "../../jest/account";
 import type * as BreezFake from "../../jest/breez-sdk";
+import type * as MempoolFake from "../../jest/mempool";
 
 /*
  * Each card's own wallet (card-wallet.ts): leased and shared, recharged
@@ -58,12 +60,30 @@ jest.mock("../lib/breez/passkey", () => ({
   signInWithPasskey: jest.fn()
 }));
 
+// The build reads the chain (mainnet), unless a test says it does not (read through `?.`: the
+// app's modules load it before this file sets `mockOnchain`).
+const mockOnchain = { available: true };
+jest.mock("@/config/onchain", () => ({
+  ...jest.requireActual<Record<string, unknown>>("@/config/onchain"),
+  isOnchainAvailable: () => mockOnchain?.available ?? true
+}));
+
 const sdk = jest.requireMock<typeof BreezFake>("@breeztech/breez-sdk-spark-react-native");
+const mempool = jest.requireMock<typeof MempoolFake>("../lib/onchain/esplora");
 const signIn = jest.mocked(signInWithPasskey);
 const apiKey = process.env.EXPO_PUBLIC_BREEZ_API_KEY;
 
 const CARD = "30c19d9bfae333c1cb42a5ce6e20debb";
 const OTHER_CARD = "0123456789abcdef0123456789abcdef";
+
+/** The fake SDK object of the last connection of `cardId`'s wallet: its methods are mocks. */
+async function cardSdk(cardId: string = CARD): Promise<Record<string, jest.Mock>> {
+  const storages = sdk.connect.mock.calls.map(
+    (call) => (call[0] as { storageDir?: string } | undefined)?.storageDir ?? ""
+  );
+  const at = storages.findLastIndex((dir) => dir.includes(`/breez-sdk-spark-cards/${cardId}/`));
+  return (await sdk.connect.mock.results[at]!.value) as Record<string, jest.Mock>;
+}
 
 /** Waits until the account's wallet is no longer connected. */
 async function waitForDisconnected(): Promise<void> {
@@ -318,6 +338,93 @@ describe('"Top up" a card', () => {
 
     const address = await cardDepositAddress(held);
     expect(parseDepositAddress(address, "mainnet")).toBe(address);
+    await held.release();
+  });
+});
+
+describe('"Bitcoin address" of a card', () => {
+  const MEMPOOL = "https://mempool.space/api";
+
+  it("is its current one while the explorer shows nothing ever paid it, then a new one", async () => {
+    const held = await lease();
+    const wallet = await cardSdk();
+
+    const first = await cardDepositAddress(held);
+    expect(parseDepositAddress(first, "mainnet")).toBe(first);
+    // Unpaid: the same at each opening, asked of the wallet as its current one.
+    await expect(cardDepositAddress(held)).resolves.toBe(first);
+    expect(wallet.receivePayment).toHaveBeenCalledWith({
+      paymentMethod: new sdk.ReceivePaymentMethod.BitcoinAddress({ newAddress: false })
+    });
+    expect(mempool.chain.calls.filter(({ path }) => path === `/address/${first}/txs`)).toHaveLength(
+      2
+    );
+
+    // Paid, in the mempool: a new one, never shown before.
+    mempool.pay(first, 10_000n);
+    const second = await cardDepositAddress(held);
+    expect(second).not.toBe(first);
+    expect(wallet.receivePayment).toHaveBeenLastCalledWith({
+      paymentMethod: new sdk.ReceivePaymentMethod.BitcoinAddress({ newAddress: true })
+    });
+    await expect(cardDepositAddress(held)).resolves.toBe(second);
+
+    // Paid and confirmed: a new one too.
+    mempool.pay(second, 5_000n);
+    mempool.mine();
+    const third = await cardDepositAddress(held);
+    expect([first, second]).not.toContain(third);
+    await held.release();
+  });
+
+  it("is a new one whenever the explorer cannot tell: down, out of shape, or too slow", async () => {
+    const held = await lease();
+    const shown = [await cardDepositAddress(held)];
+    const next = async () => {
+      const address = await cardDepositAddress(held);
+      expect(shown).not.toContain(address);
+      shown.push(address);
+    };
+
+    mempool.chain.down.add(MEMPOOL);
+    await next();
+    mempool.chain.down.clear();
+
+    // Refused (HTTP 429), as an answer out of shape would be.
+    mempool.chain.refusedAddresses.add(shown.at(-1)!);
+    await next();
+
+    jest.useFakeTimers({ advanceTimers: true });
+    try {
+      mempool.chain.slow.set(MEMPOOL, CARD_ADDRESS_CHECK_MS + 1_000);
+      const late = cardDepositAddress(held);
+      await jest.advanceTimersByTimeAsync(CARD_ADDRESS_CHECK_MS + 10);
+      const address = await late;
+      expect(shown).not.toContain(address);
+    } finally {
+      jest.useRealTimers();
+    }
+    await held.release();
+  });
+
+  it("is a new one in a build that reads no chain (no explorer to prove it unpaid)", async () => {
+    const held = await lease();
+    const first = await cardDepositAddress(held);
+    mockOnchain.available = false;
+    try {
+      await expect(cardDepositAddress(held)).resolves.not.toBe(first);
+      expect(mempool.chain.calls).toHaveLength(1);
+    } finally {
+      mockOnchain.available = true;
+      await held.release();
+    }
+  });
+
+  it("says its failure as the wallet's: no address", async () => {
+    const held = await lease();
+    const wallet = await cardSdk();
+    wallet.receivePayment.mockRejectedValueOnce(new Error("Service unavailable"));
+    await expect(cardDepositAddress(held)).rejects.toMatchObject({ code: "requestFailed" });
     await held.release();
   });
 });

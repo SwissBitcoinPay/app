@@ -196,6 +196,54 @@ describe("the card wallets on the web", () => {
     ).rejects.toMatchObject({ name: "WalletError", code: "requestFailed" });
   });
 
+  it("lets a card's SDK watch its deposit addresses in the mempool, never the account's", async () => {
+    const loaded = load();
+    await loaded.connectWallet(accountSeed);
+    const account = loaded.fake.SdkBuilder.last?.chainService as ReturnType<
+      typeof loaded.fake.fakeChainService
+    >;
+    const card = loaded.cardWallet(CARD, 1);
+    await card.connect(loaded.mnemonicSeed(cardWalletPhrase(ROOT, CARD, 1)));
+    const watched = loaded.fake.SdkBuilder.last?.chainService as ReturnType<
+      typeof loaded.fake.fakeChainService
+    >;
+    const [accountInner, cardInner] = (await Promise.all(
+      loaded.fake.newRestChainService.mock.results.map((result) => result.value as Promise<unknown>)
+    )) as ReturnType<typeof loaded.fake.fakeChainService>[];
+
+    await expect(account.getAddressUtxos("bc1p…")).resolves.toEqual([]);
+    expect(accountInner!.getAddressUtxos).not.toHaveBeenCalled();
+    await expect(watched.getAddressUtxos("bc1p…")).resolves.toEqual([
+      { txid: "aa".repeat(32), vout: 0, value: 1000 }
+    ]);
+    expect(cardInner!.getAddressUtxos).toHaveBeenCalledWith("bc1p…");
+  });
+
+  it("gives a card's current deposit address as on native, the same until a new one", async () => {
+    const loaded = load();
+    const connect = jest.spyOn(loaded.fake, "connect");
+    const card = loaded.cardWallet(CARD, 1);
+    await card.connect(loaded.mnemonicSeed(cardWalletPhrase(ROOT, CARD, 1)));
+    const cardId = await card.getId();
+    const instance = (await connect.mock.results[0]!.value) as { receivePayment: jest.Mock };
+
+    const current = await card.currentDepositAddress(cardId);
+    expect(instance.receivePayment).toHaveBeenLastCalledWith({
+      paymentMethod: { type: "bitcoinAddress", newAddress: false }
+    });
+    await expect(card.currentDepositAddress(cardId)).resolves.toBe(current);
+    const fresh = await card.newDepositAddress(cardId);
+    expect(fresh).not.toBe(current);
+    await expect(card.currentDepositAddress(cardId)).resolves.toBe(fresh);
+    await expect(card.currentDepositAddress("02cd")).rejects.toMatchObject({
+      code: "notConnected"
+    });
+    instance.receivePayment.mockRejectedValueOnce(new Error("Service connection failed"));
+    await expect(card.currentDepositAddress(cardId)).rejects.toMatchObject({
+      code: "requestFailed"
+    });
+  });
+
   it("makes an invoice of exactly the amount asked, given to the web build as a number", async () => {
     const loaded = load();
     const card = loaded.cardWallet(CARD, 1);

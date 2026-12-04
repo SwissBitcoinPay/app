@@ -1,10 +1,12 @@
-import { CARD_INVOICE_EXPIRY_SECS } from "@/config/card";
+import { CARD_ADDRESS_CHECK_MS, CARD_INVOICE_EXPIRY_SECS } from "@/config/card";
+import { isOnchainAvailable } from "@/config/onchain";
 import { getAccountWalletId } from "@/features/account/session";
 import {
   confirmAccountPasskey,
   isAccountWalletOpen,
   openAccountWallet
 } from "@/features/account/wallet-access";
+import { deviceChainSources, readChain } from "@/features/onchain/explorer";
 import { releaseWallet } from "@/features/terminal/activate";
 import type { SendSource } from "@/features/wallet/send/useSend";
 import { WalletError } from "@/lib/breez/errors";
@@ -29,6 +31,7 @@ import { isPassOf, type CardPass } from "@/lib/card/card-pass";
 import { cardWalletPhrase, walletPhraseOf, type CardWalletOf } from "@/lib/card/keys";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import { logFailure } from "@/lib/log/log";
+import { fetchAddressTxs } from "@/lib/onchain/esplora";
 import { randomUuid } from "@/lib/random";
 import { within } from "@/lib/within";
 
@@ -536,7 +539,7 @@ const INVOICE_PAYMENTS_PAGE = 50;
  * The payment that settled `invoice`, once the card's wallet received it (completed, of its payment
  * hash): its sats; null until then. Read from the wallet's storage, among the payments made since
  * the invoice (a minute before, for a clock set back), page by page. Never another payment that
- * came meanwhile: "Invoice paid" is said of that invoice only.
+ * came meanwhile: the invoice is found paid by its own payment only.
  */
 export async function cardInvoicePayment(
   lease: CardWalletLease,
@@ -561,10 +564,36 @@ export async function cardInvoicePayment(
 }
 
 /**
- * A new on-chain address of the card's wallet: a deposit is credited from its 1st confirmation to
- * its 3rd, its claim fee at most MAX_DEPOSIT_CLAIM_FEE_SATS (src/lib/breez/config.ts), as the
- * account's.
+ * The on-chain address of the card's wallet to show: its current one while the explorer proves that
+ * nothing ever paid it (its mempool included), else a new one, never shown before. Without that
+ * proof within CARD_ADDRESS_CHECK_MS (no explorer in this build, none answering, an answer out of
+ * shape), a new one too: an address paid once is never shown again. The SDK says neither which
+ * address a deposit paid nor whether its current one was (spark-sdk 0.28.4); its addresses are the
+ * Spark operators', the same on every device. A deposit is credited by its 3rd confirmation at the
+ * latest, earlier when the provider's quote allows it (its SDK finds it in the mempool, wallet.ts),
+ * its claim fee at most MAX_DEPOSIT_CLAIM_FEE_SATS (src/lib/breez/config.ts).
  */
-export function cardDepositAddress(lease: CardWalletLease): Promise<string> {
+export async function cardDepositAddress(lease: CardWalletLease): Promise<string> {
+  const current = await lease.wallet.currentDepositAddress(lease.walletId);
+  if ((await isUnpaidAddress(current)) === true) return current;
   return lease.wallet.newDepositAddress(lease.walletId);
+}
+
+/**
+ * Whether the device's explorer (src/features/onchain/explorer.ts) shows that nothing ever paid
+ * `address`, within CARD_ADDRESS_CHECK_MS; null when it cannot tell.
+ */
+async function isUnpaidAddress(address: string): Promise<boolean | null> {
+  if (!isOnchainAvailable()) return null;
+  try {
+    const sources = await deviceChainSources();
+    const txs = await within(
+      readChain(sources, (api) => fetchAddressTxs(api, address)),
+      CARD_ADDRESS_CHECK_MS
+    );
+    return txs === null ? null : txs.length === 0;
+  } catch (error) {
+    logFailure("Could not check a card's on-chain address before showing it again", error);
+    return null;
+  }
 }

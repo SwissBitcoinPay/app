@@ -272,6 +272,20 @@ export const CARD_INVOICE_EXPIRY_SECS = 24 * 3600;
  */
 export const CARD_INVOICE_POLL_MS = 2_000;
 
+/**
+ * While a card's on-chain address shows ("Top up" by "Bitcoin address"), how often its wallet is
+ * synced on top of the SDK's own sync (60 s): each sync looks for deposits to its addresses in the
+ * mempool (src/lib/breez/wallet.ts), the panel closing as one is found. One request to the explorer
+ * per address handed out within 24 hours, at each sync.
+ */
+export const CARD_DEPOSIT_SYNC_MS = 15_000;
+
+/**
+ * How long "Bitcoin address" waits for the explorer to tell whether the card's current address was
+ * ever paid (src/features/card/card-wallet.ts, cardDepositAddress): past it, a new address.
+ */
+export const CARD_ADDRESS_CHECK_MS = 5_000;
+
 /** "Add a card" in the app (src/app/(app)/cards/pair.tsx). */
 export const CARD_ADDING_PATH = "/cards/pair";
 

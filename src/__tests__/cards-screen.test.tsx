@@ -33,6 +33,8 @@ import LaunchScreen from "@/app/index";
 import { ANDROID_APP_URL, IOS_APP_URL } from "@/config/app-stores";
 import {
   CARD_ADDED_READ_MS,
+  CARD_ADDRESS_CHECK_MS,
+  CARD_DEPOSIT_SYNC_MS,
   CARD_INVOICE_POLL_MS,
   CARD_MIGRATION_INVOICE_DESCRIPTION,
   DEFAULT_CARD_DAY_SATS,
@@ -150,6 +152,7 @@ import {
   testSeed
 } from "../../jest/account";
 import type * as BreezFake from "../../jest/breez-sdk";
+import type * as MempoolFake from "../../jest/mempool";
 import { addRelay, posTap, type FakeCardRelay } from "../../jest/card-relay";
 import { expectOneLineBox } from "../../jest/line-box";
 import type * as FileSystemFake from "../../jest/expo-file-system";
@@ -287,6 +290,7 @@ const nostr = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const fileSystem = jest.requireMock<typeof FileSystemFake>("expo-file-system");
 const secureStore = jest.requireMock<typeof SecureStoreFake>("expo-secure-store");
 const sdk = jest.requireMock<typeof BreezFake>("@breeztech/breez-sdk-spark-react-native");
+const mempool = jest.requireMock<typeof MempoolFake>("../lib/onchain/esplora");
 const signIn = jest.mocked(signInWithPasskey);
 const apiKey = process.env.EXPO_PUBLIC_BREEZ_API_KEY;
 
@@ -616,6 +620,49 @@ function leftWallet(entry: CardPaymentEntry): Record<string, unknown> {
       }
     }
   };
+}
+
+/** A Lightning payment of `amount` the card's wallet received, completed, as the bindings give it. */
+function receipt(id: string, amount: bigint): Record<string, unknown> {
+  return {
+    id,
+    paymentType: sdk.PaymentType.Receive,
+    status: sdk.PaymentStatus.Completed,
+    amount,
+    fees: 0n,
+    timestamp: BigInt(Math.floor(Date.now() / 1000)),
+    method: sdk.PaymentMethod.Lightning,
+    details: {
+      tag: sdk.PaymentDetails_Tags.Lightning,
+      inner: {
+        description: undefined,
+        invoice: "lnbc1fake",
+        htlcDetails: { paymentHash: "e".repeat(64), preimage: undefined }
+      }
+    }
+  };
+}
+
+/** The notifications shown. */
+function notices() {
+  return screen.queryAllByTestId("notification");
+}
+
+/**
+ * The card `cardId`'s wallet received `amount` (`id`), its SDK telling it: its balance and its
+ * payments as the SDK stores them before it says so.
+ */
+async function cardReceives(cardId: string, id: string, amount: bigint) {
+  const wallet = sdk.fakeCardWallet(cardId);
+  const paid = receipt(id, amount);
+  wallet.balanceSats += amount;
+  wallet.payments = [paid, ...wallet.payments];
+  await sdkSays(cardId, paid);
+}
+
+/** The card's panel closed (its sheet gone). */
+async function panelClosed() {
+  await waitFor(() => expect(screen.queryByTestId("card-sheet")).toBeNull(), SLOW);
 }
 
 /** An on-chain deposit of `sats` the card's wallet has not claimed yet. */
@@ -6921,7 +6968,7 @@ describe('"Cards": the card\'s own wallet', () => {
     expect(panel.queryByTestId("sheet-back")).toBeNull();
   });
 
-  it("makes an invoice payable 24 hours, and says its payment as soon as the card has it", async () => {
+  it("makes an invoice payable 24 hours, the panel closing as soon as the card has its payment", async () => {
     setMockRate(100_000);
     const cardId = await pair();
     await open("/cards");
@@ -6946,17 +6993,184 @@ describe('"Cards": the card\'s own wallet', () => {
     expect(panel.getByText("Waiting for the payment…")).toBeTruthy();
     expect(panel.getByText(/^Payable once, from any Lightning wallet, until .+\.$/)).toBeTruthy();
 
-    // Paid from another wallet: said at the card wallet's next look, of this very invoice.
+    // Paid from another wallet (its SDK telling nothing): found at the card wallet's next look, of
+    // this very invoice. The panel closes, no page of its own: a notification says it once, the
+    // balance read again.
     expect(sdk.settleReceivedInvoice(invoice!)).toBe(true);
-    const paid = await panel.findByTestId("card-wallet-invoice-paid", {}, SLOW);
-    expect(paid).toHaveTextContent(/Invoice paid/);
-    expect(within(paid).getByLabelText(/^\+25.000 sats$/)).toBeTruthy();
-    expect(paid).toHaveTextContent(/added to the card's balance/);
-    await fireEvent.press(panel.getByTestId("card-wallet-finish"));
+    await panelClosed();
     await waitFor(
       () => expect(screen.getByTestId("card-balance-sats")).toHaveTextContent(/^25.000 sats$/),
       SLOW
     );
+    await waitFor(() => expect(notices()).toHaveLength(1), SLOW);
+    expect(notices()[0]).toHaveTextContent(new RegExp(`25.000 sats received${unnamed(cardId)}$`));
+    expect(screen.queryByTestId("card-wallet-invoice-paid")).toBeNull();
+    expect(screen.queryByTestId("card-wallet-finish")).toBeNull();
+  });
+
+  it("closes the top-up as soon as the card receives a payment, told by one notification", async () => {
+    const cardId = await pair();
+    await open("/cards");
+    const panel = await rechargeOf(cardId);
+    // The main balance empty: the card's Lightning address.
+    expect(await panel.findByTestId("card-wallet-code-text", {}, SLOW)).toBeTruthy();
+
+    await cardReceives(cardId, "paid", 4_000n);
+    await panelClosed();
+    await waitFor(
+      () => expect(screen.getByTestId("card-balance-sats")).toHaveTextContent(/^4.000 sats$/),
+      SLOW
+    );
+    // Once, still shown with the panel gone.
+    expect(notices()).toHaveLength(1);
+    expect(notices()[0]).toHaveTextContent(new RegExp(`4.000 sats received${unnamed(cardId)}$`));
+  });
+
+  it("closes the top-up's code whatever paid the card: an invoice shown, its Lightning address paid", async () => {
+    const cardId = await pair();
+    await open("/cards");
+    const panel = await rechargeOf(cardId);
+    await fireEvent.press(await panel.findByTestId("card-wallet-invoice", {}, SLOW));
+    await typeOn(panel, "5000");
+    await fireEvent.press(panel.getByTestId("card-wallet-invoice-create"));
+    expect(await panel.findByTestId("card-wallet-invoice-code", {}, SLOW)).toBeTruthy();
+
+    // Not the invoice's: the amount it brought, said.
+    await cardReceives(cardId, "address", 1_234n);
+    await panelClosed();
+    expect(notices()).toHaveLength(1);
+    expect(notices()[0]).toHaveTextContent(new RegExp(`1.234 sats received${unnamed(cardId)}$`));
+  });
+
+  it("never closes the top-up for a payment another card receives", async () => {
+    const [first, second] = await twoCards();
+    await open("/cards");
+    await walletRead(second);
+    const panel = await rechargeOf(first);
+    expect(await panel.findByTestId("card-wallet-code-text", {}, SLOW)).toBeTruthy();
+
+    await cardReceives(second, "other", 1_500n);
+    await waitFor(() => expect(notices()).toHaveLength(1), SLOW);
+    expect(notices()[0]).toHaveTextContent(new RegExp(`1.500 sats received${unnamed(second)}$`));
+    await act(async () => {
+      for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+    });
+    expect(screen.getByTestId("card-sheet")).toBeTruthy();
+    expect(panel.getByTestId("card-wallet-other")).toBeTruthy();
+  });
+
+  it("never closes on a keypad, nor later on a code, for a payment received there", async () => {
+    const cardId = await pair();
+    await open("/cards");
+    const panel = await rechargeOf(cardId);
+    await fireEvent.press(await panel.findByTestId("card-wallet-invoice", {}, SLOW));
+    expect(await panel.findByTestId("card-wallet-amount-invoice")).toBeTruthy();
+
+    await cardReceives(cardId, "keypad", 700n);
+    await waitFor(() => expect(notices()).toHaveLength(1), SLOW);
+    expect(panel.getByTestId("card-wallet-amount-invoice")).toBeTruthy();
+    // Back to the card's Lightning address: still open.
+    await fireEvent.press(panel.getByTestId("sheet-back"));
+    expect(await panel.findByTestId("card-wallet-other")).toBeTruthy();
+    await act(async () => {
+      for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+    });
+    expect(screen.getByTestId("card-sheet")).toBeTruthy();
+    // The next one, while the code shows, closes it.
+    await cardReceives(cardId, "code", 800n);
+    await panelClosed();
+  });
+
+  it("closes the top-up as soon as a deposit to the card is found in the mempool, said as not added", async () => {
+    const cardId = await pair();
+    await open("/cards");
+    const panel = await rechargeOf(cardId);
+    await fireEvent.press(await panel.findByTestId("card-wallet-onchain", {}, SLOW));
+    expect(await panel.findByTestId("card-wallet-code-text", {}, SLOW)).toBeTruthy();
+
+    // Its SDK found it at a sync (its address watched in the mempool), then says so.
+    const wallet = sdk.fakeCardWallet(cardId);
+    wallet.unclaimedDeposits = [arriving(10_000n)];
+    await act(async () => {
+      await sdk.emitSdkEvent(wallet, sdk.SdkEvent_Tags.NewDeposits);
+    });
+    await panelClosed();
+    await waitFor(() => expect(notices()).toHaveLength(1), SLOW);
+    expect(notices()[0]).toHaveTextContent(
+      new RegExp(
+        `10.000 sats detected on a Bitcoin address${unnamed(cardId)} · not added to the balance yet$`
+      )
+    );
+    expect(notices()[0]!.props.role).toBe("status");
+    await waitFor(
+      () =>
+        expect(screen.getByTestId("card-balance-pending")).toHaveTextContent(
+          /^10.000 sats received on a Bitcoin address, not added to the balance yet$/
+        ),
+      SLOW
+    );
+    // Told once: read again, nothing anew.
+    await sdkSays(cardId);
+    expect(notices()).toHaveLength(1);
+  });
+
+  it('never tells nor closes for a deposit the card\'s wallet held before "Cards" read it', async () => {
+    const cardId = await pair();
+    sdk.fakeCardWallet(cardId).unclaimedDeposits = [arriving(10_000n)];
+    await open("/cards");
+    const panel = await rechargeOf(cardId);
+    await fireEvent.press(await panel.findByTestId("card-wallet-onchain", {}, SLOW));
+    expect(await panel.findByTestId("card-wallet-code-text", {}, SLOW)).toBeTruthy();
+    await sdkSays(cardId);
+    await act(async () => {
+      for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+    });
+    expect(notices()).toHaveLength(0);
+    expect(screen.getByTestId("card-sheet")).toBeTruthy();
+    expect(screen.getByTestId("card-balance-pending")).toHaveTextContent(/^10.000 sats received/);
+  });
+
+  it("syncs the card's wallet every 15 s while its Bitcoin address shows, never after", async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    try {
+      const cardId = await pair();
+      await open("/cards");
+      const panel = await rechargeOf(cardId);
+      await fireEvent.press(await panel.findByTestId("card-wallet-onchain", {}, SLOW));
+      expect(await panel.findByTestId("card-wallet-code-text", {}, SLOW)).toBeTruthy();
+      const wallet = await sdkOf(cardId);
+      const syncs = () => wallet.syncWallet!.mock.calls.length;
+      const before = syncs();
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(CARD_DEPOSIT_SYNC_MS - 100);
+      });
+      expect(syncs()).toBe(before);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(100);
+      });
+      await waitFor(() => expect(syncs()).toBe(before + 1));
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(CARD_DEPOSIT_SYNC_MS);
+      });
+      await waitFor(() => expect(syncs()).toBe(before + 2));
+
+      // Left (its page gone once faded out): no sync of its own any more.
+      await fireEvent.press(panel.getByTestId("sheet-back"));
+      expect(await panel.findByTestId("card-wallet-other")).toBeTruthy();
+      await waitFor(() =>
+        expect(
+          panel.queryByTestId("card-wallet-onchain-code", { includeHiddenElements: true })
+        ).toBeNull()
+      );
+      const left = syncs();
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(3 * CARD_DEPOSIT_SYNC_MS);
+      });
+      expect(syncs()).toBe(left);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("says when an invoice expired: nobody can pay it any more, a new one is a tap away", async () => {
@@ -7008,25 +7222,82 @@ describe('"Cards": the card\'s own wallet', () => {
     }
   });
 
-  it("gives a new Bitcoin address of the card, and what a deposit to it implies", async () => {
+  /** The card's Bitcoin address its top-up shows, opened from the means of another wallet. */
+  async function bitcoinAddressOf(panel: ReturnType<typeof within>): Promise<string> {
+    await fireEvent.press(await panel.findByTestId("card-wallet-onchain", {}, SLOW));
+    const text = await panel.findByTestId("card-wallet-code-text", {}, SLOW);
+    return text.props.accessibilityLabel as string;
+  }
+
+  /** Back from "Bitcoin address" to the means of another wallet. */
+  async function backToOther(panel: ReturnType<typeof within>) {
+    await fireEvent.press(panel.getByTestId("sheet-back"));
+    expect(await panel.findByTestId("card-wallet-other")).toBeTruthy();
+  }
+
+  it("gives the card's Bitcoin address, the same until something paid it, and what a deposit implies", async () => {
     const cardId = await pair();
     await open("/cards");
     const panel = await rechargeOf(cardId);
-    await fireEvent.press(await panel.findByTestId("card-wallet-onchain", {}, SLOW));
+    const address = await bitcoinAddressOf(panel);
     expect(panel.getByRole("header")).toHaveTextContent("Bitcoin address");
-    const text = await panel.findByTestId("card-wallet-code-text", {}, SLOW);
-    const address = text.props.accessibilityLabel as string;
     expect(address).toMatch(/^bc1p/);
     // In two lines, to be checked by halves.
+    const text = panel.getByTestId("card-wallet-code-text");
     const half = Math.ceil(address.length / 2);
     expect(text.props.children).toBe(`${address.slice(0, half)}\n${address.slice(half)}`);
     const facts = panel.getByTestId("card-wallet-onchain-code");
-    expect(facts).toHaveTextContent(/after 1 to 3 confirmations, up to about thirty minutes/);
+    expect(facts).toHaveTextContent(/within 3 confirmations at most, up to about thirty minutes/);
     expect(facts).toHaveTextContent(/Fee: 300 sats at most, deducted\./);
     expect(facts).toHaveTextContent(/when you open the card in “Cards”/);
-    await fireEvent.press(panel.getByTestId("sheet-back"));
-    expect(await panel.findByTestId("card-wallet-other")).toBeTruthy();
+    await backToOther(panel);
     expect(signIn).not.toHaveBeenCalled();
+
+    // Nothing paid it, as the explorer shows: the same at the next opening.
+    await expect(bitcoinAddressOf(panel)).resolves.toBe(address);
+    await backToOther(panel);
+    // Paid, in the mempool: a new one, never shown before.
+    mempool.pay(address, 10_000n);
+    const second = await bitcoinAddressOf(panel);
+    expect(second).not.toBe(address);
+    await backToOther(panel);
+    await expect(bitcoinAddressOf(panel)).resolves.toBe(second);
+    await backToOther(panel);
+    // Paid and confirmed: a new one.
+    mempool.pay(second, 5_000n);
+    mempool.mine();
+    const third = await bitcoinAddressOf(panel);
+    expect([address, second]).not.toContain(third);
+  });
+
+  it("gives a new Bitcoin address whenever the explorer cannot tell it was never paid", async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    try {
+      const cardId = await pair();
+      await open("/cards");
+      const panel = await rechargeOf(cardId);
+      const shown = [await bitcoinAddressOf(panel)];
+      await backToOther(panel);
+
+      // Out of reach.
+      mempool.chain.down.add("https://mempool.space/api");
+      const unreached = await bitcoinAddressOf(panel);
+      expect(shown).not.toContain(unreached);
+      shown.push(unreached);
+      await backToOther(panel);
+      mempool.chain.down.clear();
+
+      // Too slow: past its wait, a new one, said as soon as it is made.
+      mempool.chain.slow.set("https://mempool.space/api", 2 * CARD_ADDRESS_CHECK_MS);
+      await fireEvent.press(await panel.findByTestId("card-wallet-onchain", {}, SLOW));
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(CARD_ADDRESS_CHECK_MS);
+      });
+      const text = await panel.findByTestId("card-wallet-code-text", {}, SLOW);
+      expect(shown).not.toContain(text.props.accessibilityLabel);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("never shows an answer that comes once its step was left", async () => {
@@ -7157,32 +7428,6 @@ describe('"Cards": the card\'s own wallet', () => {
     );
     expect(screen.queryByTestId("card-balance-reading")).toBeNull();
   });
-
-  /** A Lightning payment of `amount` the card's wallet received, completed, as the bindings give it. */
-  function receipt(id: string, amount: bigint): Record<string, unknown> {
-    return {
-      id,
-      paymentType: sdk.PaymentType.Receive,
-      status: sdk.PaymentStatus.Completed,
-      amount,
-      fees: 0n,
-      timestamp: BigInt(Math.floor(Date.now() / 1000)),
-      method: sdk.PaymentMethod.Lightning,
-      details: {
-        tag: sdk.PaymentDetails_Tags.Lightning,
-        inner: {
-          description: undefined,
-          invoice: "lnbc1fake",
-          htlcDetails: { paymentHash: "e".repeat(64), preimage: undefined }
-        }
-      }
-    };
-  }
-
-  /** The notifications shown. */
-  function notices() {
-    return screen.queryAllByTestId("notification");
-  }
 
   it('tells each payment a card receives while "Cards" shows it, once', async () => {
     jest.useFakeTimers({ advanceTimers: true });
@@ -8065,7 +8310,7 @@ describe('"Cards": the card\'s own wallet', () => {
       expect(sdk.fakeCardWallet(cardId).balanceSats).toBe(0n);
     });
 
-    it("gives the card's address to copy, then an invoice beside its code, its payment said", async () => {
+    it("gives the card's address to copy, then an invoice beside its code, closed once paid", async () => {
       setMockRate(100_000);
       const cardId = await pair();
       await open("/cards");
@@ -8103,18 +8348,17 @@ describe('"Cards": the card\'s own wallet', () => {
       await fireEvent.press(panel.getByTestId("card-wallet-copy"));
       await waitFor(() => expect(copied).toHaveBeenLastCalledWith(invoice));
 
-      // Paid from another wallet: said, with no way back to it; "Finish" closes, the balance read
+      // Paid from another wallet: the dialog closes, a notification says it, the balance read
       // again.
       expect(sdk.settleReceivedInvoice(invoice!)).toBe(true);
-      const paid = await panel.findByTestId("card-wallet-invoice-paid", {}, SLOW);
-      expect(within(paid).getByLabelText(/^\+50.000 sats$/)).toBeTruthy();
-      await waitFor(() => expect(panel.queryByTestId("sheet-back")).toBeNull());
-      expect(panel.getByRole("header")).toHaveTextContent("Lightning invoice");
-      await fireEvent.press(panel.getByTestId("card-wallet-finish"));
+      await panelClosed();
       await waitFor(
         () => expect(screen.getByTestId("card-balance-sats")).toHaveTextContent(/^50.000 sats$/),
         SLOW
       );
+      await waitFor(() => expect(notices()).toHaveLength(1), SLOW);
+      expect(notices()[0]).toHaveTextContent(new RegExp(`50.000 sats received${unnamed(cardId)}$`));
+      expect(screen.queryByTestId("card-wallet-invoice-paid")).toBeNull();
       expect(signIn).not.toHaveBeenCalled();
     });
 
@@ -8151,7 +8395,7 @@ describe('"Cards": the card\'s own wallet', () => {
       }
     });
 
-    it("gives a new Bitcoin address on one line, to copy, and where its deposit is added", async () => {
+    it("gives the card's Bitcoin address on one line, to copy, and where its deposit is added", async () => {
       const cardId = await pair();
       await open("/cards");
       const copied = jest.mocked(Clipboard.setStringAsync);
@@ -8161,6 +8405,9 @@ describe('"Cards": the card\'s own wallet', () => {
       const text = await panel.findByTestId("card-wallet-code-text", {}, SLOW);
       const address = text.props.accessibilityLabel as string;
       expect(address).toMatch(/^bc1p/);
+      expect(panel.getByTestId("card-wallet-onchain-code")).toHaveTextContent(
+        /within 3 confirmations at most/
+      );
       // On one line.
       expect(text.props.children).toBe(address);
       expect(panel.getByTestId("card-wallet-copy")).toHaveTextContent(/Copy the address$/);
@@ -8171,6 +8418,21 @@ describe('"Cards": the card\'s own wallet', () => {
         /The credit is made when the card is open in “Cards”, here or on your phone\./
       );
       expect(signIn).not.toHaveBeenCalled();
+
+      // Paid (in the mempool): the dialog closes as its SDK finds the deposit, a new address at
+      // the next top-up.
+      mempool.pay(address, 20_000n);
+      const wallet = sdk.fakeCardWallet(cardId);
+      wallet.unclaimedDeposits = [arriving(20_000n)];
+      await act(async () => {
+        await sdk.emitSdkEvent(wallet, sdk.SdkEvent_Tags.NewDeposits);
+      });
+      await panelClosed();
+      expect(notices()[0]).toHaveTextContent(/20.000 sats detected on a Bitcoin address/);
+      const next = await rechargeOf(cardId);
+      await fireEvent.press(await next.findByTestId("card-wallet-onchain", {}, SLOW));
+      const again = await next.findByTestId("card-wallet-code-text", {}, SLOW);
+      expect(again.props.accessibilityLabel).not.toBe(address);
     });
   });
 });
@@ -10536,6 +10798,21 @@ describe("a card holder's cards (no main wallet)", () => {
     // Not even asked, as "Cards" shows a card to recharge (useHeldAccountWallet).
     expect(readLog().entries.map((entry) => entry.event)).not.toContain(
       "Holding the main wallet failed"
+    );
+  });
+
+  it("closes its top-up as soon as the card receives a payment, as a merchant's", async () => {
+    const cardId = await pair();
+    expect(await balanceOf(cardId)).toHaveTextContent(/^0 sats$/);
+    const panel = await openTask(cardId, "card-wallet-recharge");
+    expect(await panel.findByTestId("card-wallet-code-text", {}, SLOW)).toBeTruthy();
+    await cardReceives(cardId, "paid", 2_500n);
+    await panelClosed();
+    expect(notices()).toHaveLength(1);
+    expect(notices()[0]).toHaveTextContent(new RegExp(`2.500 sats received${unnamed(cardId)}$`));
+    await waitFor(
+      () => expect(screen.getByTestId("card-balance-sats")).toHaveTextContent(/^2.500 sats$/),
+      SLOW
     );
   });
 

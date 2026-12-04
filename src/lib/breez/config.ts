@@ -42,9 +42,10 @@ export function toSdkNetwork(Network: SdkNetwork, network: BreezNetwork) {
  * What the SDK compares with it is the Spark provider's quote (deposit value less its credit), not
  * the network's fee rate: a nearly empty mempool does not guarantee a claim within it. It also
  * caps the provider's spread for crediting a deposit before its third confirmation: such an early
- * claim is made whenever it fits, whatever the number of confirmations,
- * from the first, when the Spark operators report the deposit (the SDK does not watch addresses in
- * the mempool, wallet.ts). Unset would disable claiming, not allow any fee.
+ * claim is made whenever it fits, whatever the number of confirmations: from the first, when the
+ * Spark operators report the deposit, for the account's wallet; from the mempool for a card's,
+ * whose SDK watches its addresses there (wallet.ts, chainServiceOf). Unset would disable claiming,
+ * not allow any fee.
  */
 export const MAX_DEPOSIT_CLAIM_FEE_SATS = 300n;
 

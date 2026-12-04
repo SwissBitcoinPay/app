@@ -1226,6 +1226,8 @@ const de: Translations = {
       },
       reading: "Guthaben wird gelesen…",
       received: "{{amount}} erhalten",
+      detected: "{{amount}} auf einer Bitcoin-Adresse erkannt",
+      detectedBody: "{{card}} · noch nicht gutgeschrieben",
       balanceA11y: "Guthaben der Karte: {{amount}} sats",
       withdraw: "Auszahlen",
       withdrawA11y: "Von der Karte auszahlen",
@@ -1908,15 +1910,12 @@ const de: Translations = {
       orAnyWallet: "oder von einer beliebigen Wallet",
       share: "Teilen",
       invoiceWaiting: "Warten auf die Zahlung…",
-      invoicePaid: "Rechnung bezahlt",
-      invoiceAdded: "dem Guthaben der Karte gutgeschrieben",
-      finish: "Fertig",
       invoiceExpired: "Rechnung abgelaufen",
       invoiceExpiredNote:
         "Sie wurde nicht vor dem {{date}} bezahlt: Niemand kann sie mehr bezahlen.",
       newInvoice: "Neue Rechnung",
       onchainConfirmations:
-        "Was Sie dorthin senden, wird dem Guthaben der Karte nach 1 bis 3 Bestätigungen gutgeschrieben, innerhalb von etwa dreißig Minuten.",
+        "Was Sie dorthin senden, wird dem Guthaben der Karte nach höchstens 3 Bestätigungen gutgeschrieben, innerhalb von etwa dreißig Minuten.",
       onchainFee:
         "Gebühr: höchstens {{fee}}, abgezogen. Verlangt das Netzwerk mehr, wartet die Gutschrift.",
       onchainOpen: "Die Gutschrift erfolgt, wenn Sie die Karte unter „Karten“ öffnen.",

@@ -1247,6 +1247,10 @@ const fr = {
       reading: "Lecture du solde…",
       // A payment the card received while "Cards" shows it: the notice's title, the card under it.
       received: "{{amount}} reçus",
+      // An on-chain deposit the card's wallet found on its way, not added to its balance yet: the
+      // notice's title, the card and what remains under it.
+      detected: "{{amount}} détectés sur une adresse Bitcoin",
+      detectedBody: "{{card}} · pas encore ajoutés au solde",
       balanceA11y: "Solde de la carte : {{amount}} sats",
       withdraw: "Retirer",
       withdrawA11y: "Retirer de la carte",
@@ -1936,15 +1940,12 @@ const fr = {
       orAnyWallet: "ou depuis n'importe quel portefeuille",
       share: "Partager",
       invoiceWaiting: "En attente du paiement…",
-      invoicePaid: "Facture payée",
-      invoiceAdded: "ajoutés au solde de la carte",
-      finish: "Terminer",
       invoiceExpired: "Facture expirée",
       invoiceExpiredNote:
         "Elle n'a pas été payée avant le {{date}} : plus personne ne peut la payer.",
       newInvoice: "Nouvelle facture",
       onchainConfirmations:
-        "Ce que vous y envoyez s'ajoute au solde de la carte après 1 à 3 confirmations, jusqu'à une trentaine de minutes.",
+        "Ce que vous y envoyez s'ajoute au solde de la carte en 3 confirmations au plus, jusqu'à une trentaine de minutes.",
       onchainFee: "Frais : {{fee}} au plus, déduits. Si le réseau demande plus, l'ajout attend.",
       onchainOpen: "L'ajout se fait quand vous ouvrez la carte dans « Cartes ».",
       toMain: "Vers mon solde principal",
