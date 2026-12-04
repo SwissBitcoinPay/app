@@ -9,7 +9,8 @@
 - **New integration** opens on four choices: online shop, app or service, invoices with an AI, developers.
 - **Cards**: during a top-up, the panel closes as soon as the payment arrives, and a notification confirms the amount.
 - **Cards**: a card's Bitcoin address stays the same until it receives something, and an on-chain top-up is spotted as soon as it is sent.
-- **Export**: the **Simple (PDF)** report gives each transaction's amount in BTC, its value in your currency and the bitcoin price, with totals in BTC and in your currency; the **Detailed (CSV)** includes the bitcoin price by default.
+- **Export**: the **Simple (PDF)** report gives each transaction's amount in BTC, its value in your currency and the bitcoin price, with totals in BTC and in your currency; the **Detailed (CSV)** includes the bitcoin price and the fees by default.
+- **Export**: a sale to Mt Pelerin counts at the amount of its transfer, in its currency, with the transfer fee included in the fees; it is no longer estimated at the bitcoin price.
 
 ### Fixed
 

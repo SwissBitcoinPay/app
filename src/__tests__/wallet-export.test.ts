@@ -17,7 +17,12 @@ import {
   rowLabel,
   rowRemark
 } from "@/features/wallet/export/describe";
-import { SALE_SPAN_SECONDS, exportWindow, loadExportRows } from "@/features/wallet/export/load";
+import {
+  SALE_SPAN_SECONDS,
+  exportWindow,
+  loadExportRows,
+  saleHashesOf
+} from "@/features/wallet/export/load";
 import { glyphSize } from "@/features/wallet/export/PeriodChoice";
 import {
   EXPORT_FIRST_DAY,
@@ -32,7 +37,9 @@ import type * as WebReportFonts from "@/features/wallet/export/report-fonts.web"
 import { reportHtml } from "@/features/wallet/export/report-html";
 import {
   exportRows,
+  mtpSaleAmount,
   ownRate,
+  recordedRate,
   rowRate,
   rowValue,
   shownRate,
@@ -49,6 +56,8 @@ import type { WalletPayment } from "@/lib/breez/types";
 import { listWalletPaymentsPage } from "@/lib/breez/wallet";
 import { legacyRowRef } from "@/lib/legacy-v2/history";
 import { formatDate } from "@/lib/locale/date";
+import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
+import { receivedMinor } from "@/lib/mtpelerin/transfer-fee";
 import type { PaymentRate } from "@/lib/rates/payment-rates";
 import { BRIDGED_CURRENCIES, pointHourOf } from "@/lib/rates/sources";
 import { rateToFraction } from "@/lib/terminal/amount";
@@ -130,6 +139,59 @@ function row(overrides: Partial<ActivityItem> = {}): ExportRow {
   const [first] = exportRows([item(overrides)], { start: 0, end: NOW });
   if (!first) throw new Error("Not a line");
   return first;
+}
+
+/** The payment hash of the sending that paid a sale to Mt Pelerin. */
+const SALE_HASH = "77".repeat(32);
+
+/**
+ * A sale to Mt Pelerin (sale-record.ts) of 2,213 sats wired at once: an order of 1.20 CHF, 1.00 CHF
+ * of transfer fee taken from it (src/__tests__/activity-model.test.ts).
+ */
+const MTP_SALE: MtpSaleRecord = {
+  paymentHash: SALE_HASH,
+  at: NOW - 1802,
+  orderId: "64a0c0de0000000000000006",
+  shortId: "X7K2P9",
+  sats: 2213n,
+  received: { amount: { units: 120n, scale: 2 }, currency: "CHF" },
+  rate: { units: 54231n, scale: 8 },
+  fees: null,
+  transferFeeMinor: 100,
+  deferred: false,
+  reference: "SALE SATTLE 16-11",
+  oid: "o",
+  account: { id: "a", iban: "CH9300762011623852957", currency: "CHF", label: null, holder: "J" }
+};
+
+/** The sending that paid it: its 2,213 sats and 10 sats of network fees. */
+const SALE_PAYMENT = payment({
+  id: "m",
+  direction: "send",
+  paymentHash: SALE_HASH,
+  amountSats: 2213n,
+  feeSats: 10n,
+  timestamp: NOW - 1800,
+  description: "1.2 CHF for 64a0c0de0000000000000006"
+});
+
+/** The line of a sending that paid `sale` (as ownerActivity tells it), none without one. */
+function soldRow(
+  sale: MtpSaleRecord | null = MTP_SALE,
+  overrides: Partial<ActivityItem> = {}
+): ExportRow {
+  return row({
+    id: `payment:${SALE_PAYMENT.id}`,
+    source: "send",
+    note: "",
+    fiat: null,
+    sats: SALE_PAYMENT.amountSats,
+    by: null,
+    timestamp: SALE_PAYMENT.timestamp,
+    payments: [SALE_PAYMENT],
+    ...(sale ? { mtpSale: sale } : {}),
+    ...overrides
+  });
 }
 
 beforeEach(async () => {
@@ -1397,6 +1459,333 @@ describe("the PDF statement", () => {
   });
 });
 
+describe("a sending that paid a sale to Mt Pelerin", () => {
+  /** The rate recorded at the sending's payment: 1 BTC = 69,400 CHF. */
+  const RATE = rateOf(SALE_PAYMENT, 69_400);
+  const rates = new Map([[SALE_PAYMENT.id, RATE]]);
+  /** 1.20 CHF for 2,213 sats: 54,225.03 CHF for 1 BTC. */
+  const PRICE: ShownRate = { scaled: 5_422_503n, decimals: 2, currency: "CHF" };
+  /** The same sale wired in euros: 1.25 EUR, 1.00 EUR of transfer fee, 56,484.41 EUR for 1 BTC. */
+  const EUROS: MtpSaleRecord = {
+    ...MTP_SALE,
+    shortId: "E4R0S1",
+    received: { amount: { units: 125n, scale: 2 }, currency: "EUR" },
+    account: { ...MTP_SALE.account, currency: "EUR" }
+  };
+  /** Its line valued as any other sending: its sats and fees at the rate recorded. */
+  const plain = (line: ExportRow): RowValue => ({
+    minor: -154n,
+    currency: "CHF",
+    digits: 2,
+    feeMinor: 1n,
+    own: false,
+    rate: RATE,
+    shown: recordedRate(2213n, RATE)
+  });
+
+  describe("its value", () => {
+    it("is its order's amount, its fees its transfer fee and its network fees at its price", () => {
+      const line = soldRow();
+      expect(mtpSaleAmount(line)).toEqual({ minor: 120n, digits: 2, currency: "CHF" });
+      // 1.20 CHF sent, at 54,225.03 CHF (BTC times it makes 1.20 CHF again); 1.00 CHF of transfer
+      // fee and 10 sats at that price (0.0054 CHF, rounded half up): 1.01 CHF.
+      expect(rowValue(line, rates)).toEqual({
+        minor: -120n,
+        currency: "CHF",
+        digits: 2,
+        feeMinor: 101n,
+        own: true,
+        rate: RATE,
+        shown: PRICE
+      });
+      expect(ownRate(line)).toEqual(PRICE);
+      // Without a rate recorded: the same, from its record alone.
+      expect(rowValue(line, new Map())).toEqual({
+        minor: -120n,
+        currency: "CHF",
+        digits: 2,
+        feeMinor: 101n,
+        own: true,
+        rate: null,
+        shown: PRICE
+      });
+    });
+
+    it("counts no transfer fee for a deferred sale, its network fees only", () => {
+      const deferred = soldRow({ ...MTP_SALE, deferred: true, transferFeeMinor: 0 });
+      expect(rowValue(deferred, rates)).toMatchObject({ minor: -120n, feeMinor: 1n, own: true });
+    });
+
+    it("rounds an order's amount down to its currency's decimals, as its details do", () => {
+      // 1.20999 CHF: 1.20 CHF, what its details tell received (0.20 CHF) and its transfer fee.
+      const amount = { units: 120_999n, scale: 5 };
+      const line = soldRow({ ...MTP_SALE, received: { amount, currency: "CHF" } });
+      const value = rowValue(line, rates);
+      expect(value).toMatchObject({ minor: -120n, feeMinor: 101n, shown: PRICE });
+      expect(-value!.minor).toBe(BigInt(receivedMinor(amount, "CHF", 100)! + 100));
+    });
+
+    it("keeps the currency it wires, never converted", () => {
+      // 1.25 EUR, 10 sats at 56,484.41 EUR (0.0056 EUR): 1.01 EUR of fees.
+      expect(rowValue(soldRow(EUROS), rates)).toEqual({
+        minor: -125n,
+        currency: "EUR",
+        digits: 2,
+        feeMinor: 101n,
+        own: true,
+        rate: RATE,
+        shown: { scaled: 5_648_441n, decimals: 2, currency: "EUR" }
+      });
+    });
+
+    it("is any sending's without its record, or with an order of nothing or past a number", () => {
+      // No record found (a majority of the relays answered): the sending it is, as before.
+      const without = soldRow(null);
+      expect(mtpSaleAmount(without)).toBeNull();
+      expect(rowValue(without, rates)).toEqual(plain(without));
+      expect(rowRemark(without, t, "fr-CH")).toBe("");
+      for (const amount of [
+        { units: 0n, scale: 2 },
+        { units: 10n ** 17n, scale: 0 }
+      ]) {
+        const line = soldRow({ ...MTP_SALE, received: { amount, currency: "CHF" } });
+        expect(mtpSaleAmount(line)).toBeNull();
+        expect(rowValue(line, rates)).toEqual(plain(line));
+        expect(rowRemark(line, t, "fr-CH")).toBe("");
+      }
+      // A reception never paid one.
+      const received = soldRow(MTP_SALE, { source: "receive" });
+      expect(mtpSaleAmount(received)).toBeNull();
+      expect(rowValue(received, rates)).toMatchObject({ minor: 154n, own: false });
+    });
+  });
+
+  describe("its remark", () => {
+    it("tells its order, what is left for the bank account, and the transfer fee taken", () => {
+      expect(rowRemark(soldRow(), t, "fr-CH")).toBe(
+        "Sale to Mt Pelerin, order X7K2P9: 0,20 CHF for your bank account, after a transfer fee of 1,00 CHF"
+      );
+      // A deferred sale: no transfer fee to tell.
+      expect(rowRemark(soldRow({ ...MTP_SALE, transferFeeMinor: 0 }), t, "fr-CH")).toBe(
+        "Sale to Mt Pelerin, order X7K2P9: 1,20 CHF for your bank account"
+      );
+      // In the currency it wires.
+      expect(rowRemark(soldRow(EUROS), t, "fr-CH")).toBe(
+        "Sale to Mt Pelerin, order E4R0S1: 0,25 EUR for your bank account, after a transfer fee of 1,00 EUR"
+      );
+      // A transfer fee above the order: nothing left, never a negative amount.
+      expect(rowRemark(soldRow({ ...MTP_SALE, transferFeeMinor: 150 }), t, "fr-CH")).toBe(
+        "Sale to Mt Pelerin, order X7K2P9: 0,00 CHF for your bank account, after a transfer fee of 1,50 CHF"
+      );
+    });
+  });
+
+  describe("in the CSV", () => {
+    const columns: ExportColumn[] = [
+      "bitcoinAmount",
+      "bitcoinFees",
+      "fiatAmount",
+      "fiatFees",
+      "originalAmount",
+      "originalCurrency",
+      "originalPrice",
+      "bitcoinPrice",
+      "remark"
+    ];
+    const csvLine = (line: ExportRow, value: RowValue | null, languageTag = "fr-CH") =>
+      exportCsv([line], [value], { columns, currency: "CHF", digits: 2, languageTag, t })
+        .slice(1)
+        .split("\r\n")[1];
+
+    it("writes a sale wired in the merchant's currency at its order's amount, with its fees", () => {
+      const line = soldRow();
+      expect(csvLine(line, rowValue(line, rates))).toBe(
+        "-0,00002213;0,00000010;-1,20;1,01;-1,20;CHF;54225,03;54225,03;" +
+          "Sale to Mt Pelerin, order X7K2P9: 0,20 CHF for your bank account, after a transfer fee of 1,00 CHF"
+      );
+    });
+
+    it("writes the example line of the default columns, in French", async () => {
+      await i18n.changeLanguage("fr");
+      const line = soldRow();
+      const csv = exportCsv([line], [rowValue(line, rates)], {
+        columns: DEFAULT_COLUMNS,
+        currency: "CHF",
+        digits: 2,
+        languageTag: "fr-CH",
+        t
+      });
+      expect(csv.slice(1).split("\r\n")).toEqual([
+        "Date et heure;Libellé;Source;Référence;Montant en BTC;Frais en BTC;Montant en CHF;" +
+          "Frais en CHF;Cours du bitcoin en CHF;Remarque",
+        `24.10.2026 14:02;1.2 CHF for 64a0c0de0000000000000006;Envoi;${SALE_HASH};-0,00002213;` +
+          "0,00000010;-1,20;1,01;54225,03;Vente à Mt Pelerin, ordre X7K2P9 : 0,20 CHF pour votre " +
+          "compte bancaire, après 1,00 CHF de frais de virement",
+        ""
+      ]);
+    });
+
+    it("leaves the merchant's currency's columns empty for a sale wired in another", () => {
+      // Its amount, currency and price where an amount entered goes; the price of bitcoin in francs
+      // recorded at its payment, which converts its BTC.
+      const line = soldRow(EUROS);
+      expect(csvLine(line, rowValue(line, rates))).toBe(
+        "-0,00002213;0,00000010;;;-1,25;EUR;56484,41;69400,00;" +
+          "Sale to Mt Pelerin, order E4R0S1: 0,25 EUR for your bank account, after a transfer fee of 1,00 EUR"
+      );
+      // Without a rate recorded: no price in francs.
+      expect(csvLine(line, rowValue(line, new Map()))).toBe(
+        "-0,00002213;0,00000010;;;-1,25;EUR;56484,41;;" +
+          "Sale to Mt Pelerin, order E4R0S1: 0,25 EUR for your bank account, after a transfer fee of 1,00 EUR"
+      );
+    });
+
+    it("writes its order where an amount entered goes, without any column in the currency", () => {
+      const options = {
+        columns: ["originalAmount", "originalCurrency", "originalPrice"] as ExportColumn[],
+        currency: "CHF",
+        digits: 2,
+        languageTag: "fr-CH",
+        t
+      };
+      expect(needsValues(options.columns)).toBe(false);
+      expect(
+        exportCsv([soldRow(), soldRow(EUROS)], null, options)
+          .slice(1)
+          .split("\r\n")
+      ).toEqual([
+        "Amount entered;Currency entered;Price in the currency entered",
+        "-1,20;CHF;54225,03",
+        "-1,25;EUR;56484,41",
+        ""
+      ]);
+    });
+
+    it("quotes its remark as any field, and makes it inert", () => {
+      const line = soldRow({ ...MTP_SALE, shortId: 'X7"K2,P9' });
+      // Where "," separates the columns: the remark quoted, its quote doubled.
+      expect(csvLine(line, rowValue(line, rates), "de-CH")).toBe(
+        "-0.00002213,0.00000010,-1.20,1.01,-1.20,CHF,54225.03,54225.03," +
+          '"Sale to Mt Pelerin, order X7""K2,P9: 0.20 CHF for your bank account, after a transfer fee of 1.00 CHF"'
+      );
+      // A translation that would start as a formula stays text.
+      const plainT = t as unknown as (key: string, values?: object) => string;
+      const formula = ((key: string, values?: object) =>
+        key === "walletExport.remarks.mtpSaleFee"
+          ? `=${plainT(key, values)}`
+          : plainT(key, values)) as unknown as typeof t;
+      const csv = exportCsv([soldRow()], null, {
+        columns: ["remark"],
+        currency: "CHF",
+        digits: 2,
+        languageTag: "fr-CH",
+        t: formula
+      });
+      expect(csv.slice(1).split("\r\n")[1]).toBe(
+        "'=Sale to Mt Pelerin, order X7K2P9: 0,20 CHF for your bank account, after a transfer fee of 1,00 CHF"
+      );
+    });
+  });
+
+  describe("in the PDF statement", () => {
+    const options = {
+      businessName: "Fine Bakery",
+      days: { first: "2026-10-01", last: "2026-10-24" },
+      currency: "CHF",
+      digits: 2,
+      language: "en",
+      languageTag: "en-CH",
+      t,
+      madeAt: new Date(NOW * 1000)
+    };
+    /** Another sending of the period: 150,000 sats, 12 sats of fees, at 100,000 CHF. */
+    const sent = row({
+      id: "payment:s",
+      source: "send",
+      note: "",
+      fiat: null,
+      sats: 150_000n,
+      by: null,
+      timestamp: NOW - 60,
+      payments: [payment({ id: "s", direction: "send", amountSats: 150_000n, feeSats: 12n })]
+    });
+    const sentRates = new Map([...rates, ["s", rateOf(sent.item.payments[0]!, 100_000)]]);
+    /** A total of the summary: its line, then the lines of its other currencies. */
+    const total = (html: string, label: string) => {
+      const lines = [
+        ...html.matchAll(
+          /<tr class="(?:lead|sub)"><td>([^<]*)<\/td><td class="num">([^<]*)<\/td><td class="num">([^<]*)<\/td><\/tr>/g
+        )
+      ].map(([, name, btc, value]) => ({ name, sums: [btc, value] }));
+      const at = lines.findIndex(({ name }) => name === label);
+      const next = lines.findIndex(({ name }, index) => index > at && name !== "");
+      return lines.slice(at, next === -1 ? undefined : next).map(({ sums }) => sums);
+    };
+    const NOTE =
+      "A sale to Mt Pelerin counts at the amount of its order, in the currency of the transfer, before Mt Pelerin's transfer fee; its price is that amount divided by the bitcoin sold. Its transfer fee is counted in the sending fees, in the currency.";
+
+    it("lists it at its order's amount and price, its remark beside, and says how it counts", () => {
+      const lines = [soldRow(), sent];
+      const html = reportHtml(
+        lines,
+        lines.map((line) => rowValue(line, sentRates)),
+        options
+      );
+      expect(html).toContain(
+        '<td class="num">−0.00002213 BTC</td>\n  <td class="num"><div class="fiat">−1.20 CHF</div><div class="rate">1 BTC = 54&#39;225.03 CHF</div></td>'
+      );
+      expect(html).toContain("<th>Remark</th>");
+      expect(html).toContain(
+        '<td class="remark">Sale to Mt Pelerin, order X7K2P9: 0.20 CHF for your bank account, after a transfer fee of 1.00 CHF</td>'
+      );
+      expect(html).toContain('<th class="num">Amount (CHF)</th>');
+      // 150.00 CHF + 1.20 CHF sent; 0.012 CHF of fees + 1.01 CHF (its transfer fee and 10 sats at
+      // its price): each column adds up to the last sat and the last cent.
+      expect(total(html, "Total sent")[0]).toEqual(["−0.00152213 BTC", "−151.20 CHF"]);
+      expect(total(html, "Sending fees")[0]).toEqual(["−0.00000022 BTC", "−1.02 CHF"]);
+      // Its sentence after the one of the values, before any of a currency priced through another.
+      expect(html).toContain(
+        `<p class="notes">A sale counts at the amount entered, in its currency; its price is that amount divided by the bitcoin received. Any other transaction counts at the value of its bitcoin at the price recorded when it was paid (source: CoinGecko). A transaction without a recorded price has no value in a currency: it counts in the BTC totals only. ${NOTE.replaceAll("'", "&#39;")}</p>`
+      );
+    });
+
+    it("adds up each currency it wires apart, a total of the fees in each", () => {
+      const lines = [soldRow(), soldRow(EUROS, { id: "payment:e", timestamp: NOW - 1500 }), sent];
+      const html = reportHtml(
+        lines,
+        lines.map((line) => rowValue(line, sentRates)),
+        options
+      );
+      expect(html).toContain('<th class="num">Amount (currency)</th>');
+      expect(total(html, "Total sent")).toEqual([
+        ["−0.00154426 BTC", "−151.20 CHF"],
+        ["", "−1.25 EUR"]
+      ]);
+      // In BTC its network fees only; in each currency its transfer fee too.
+      expect(total(html, "Sending fees")).toEqual([
+        ["−0.00000032 BTC", "−1.02 CHF"],
+        ["", "−1.01 EUR"]
+      ]);
+      // In euros at its own price, then at the price in francs recorded at its payment.
+      expect(html).toContain(
+        '<div class="fiat">−1.25 EUR</div><div class="rate">1 BTC = 56&#39;484.41 EUR</div><div class="rate">1 BTC = 69&#39;400.00 CHF</div>'
+      );
+    });
+
+    it("says nothing of Mt Pelerin without such a line", () => {
+      const lines = [soldRow(null), sent];
+      const html = reportHtml(
+        lines,
+        lines.map((line) => rowValue(line, sentRates)),
+        options
+      );
+      expect(html).not.toContain("Mt Pelerin");
+      expect(html).not.toContain("Remark");
+      expect(total(html, "Sending fees")[0]).toEqual(["−0.00000022 BTC", "−0.02 CHF"]);
+    });
+  });
+});
+
 describe("the statement's font on the web", () => {
   // The frame's document is not at the page's address (srcdoc): the font files by their whole URL.
   const saved = Object.getOwnPropertyDescriptor(globalThis, "document");
@@ -1479,6 +1868,32 @@ describe("the read", () => {
       start: range.start - SALE_SPAN_SECONDS,
       end: range.end + SALE_SPAN_SECONDS
     });
+  });
+
+  it("reads the sales to Mt Pelerin of the period's sendings done only, each once", () => {
+    const range = { start: NOW - 86_400, end: NOW };
+    const sent = (overrides: Partial<WalletPayment>) =>
+      payment({ direction: "send", paymentHash: SALE_HASH, ...overrides });
+    expect(
+      saleHashesOf(
+        [
+          sent({ id: "a" }),
+          // Another payment of the same invoice: its hash once.
+          sent({ id: "b" }),
+          sent({ id: "c", paymentHash: "88".repeat(32), timestamp: range.start }),
+          // A reception, a sending not done, one without a hash, one out of the period.
+          payment({ id: "d", paymentHash: "99".repeat(32) }),
+          sent({ id: "e", paymentHash: "aa".repeat(32), status: "pending" }),
+          sent({ id: "f", paymentHash: "bb".repeat(32), status: "failed" }),
+          sent({ id: "g", paymentHash: undefined, txId: "8e2d6b3a" }),
+          sent({ id: "h", paymentHash: "cc".repeat(32), timestamp: range.start - 1 }),
+          sent({ id: "i", paymentHash: "dd".repeat(32), timestamp: range.end + 1 })
+        ],
+        range
+      )
+    ).toEqual([SALE_HASH, "88".repeat(32)]);
+    // None to read: no relay asked (loadExportRows).
+    expect(saleHashesOf([payment({ id: "r" })], range)).toEqual([]);
   });
 
   it("reads every page of the wallet, a payment shifted by a newer one kept once", async () => {

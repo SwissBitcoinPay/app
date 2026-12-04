@@ -4393,7 +4393,11 @@ const de: Translations = {
     },
     remarks: {
       accepted: "Differenz von {{fiat}} / {{btc}}, vom Inhaber akzeptiert am {{date}} um {{time}}",
-      acceptedSats: "Differenz von {{btc}}, vom Inhaber akzeptiert am {{date}} um {{time}}"
+      acceptedSats: "Differenz von {{btc}}, vom Inhaber akzeptiert am {{date}} um {{time}}",
+      // A sending that paid a sale to Mt Pelerin (its order's amount, less the transfer fee).
+      mtpSale: "Verkauf an Mt Pelerin, Auftrag {{order}}: {{amount}} für Ihr Bankkonto",
+      mtpSaleFee:
+        "Verkauf an Mt Pelerin, Auftrag {{order}}: {{amount}} für Ihr Bankkonto, nach {{fee}} Überweisungsgebühr"
     },
     submit: "Exportieren",
     errors: {
@@ -4430,6 +4434,9 @@ const de: Translations = {
       // Rows copied from a v2 account among them (src/features/activity/legacy-history.ts).
       valuesNoteImported:
         "Ein Verkauf zählt mit dem erfassten Betrag, in seiner Währung; sein Kurs ist dieser Betrag geteilt durch die erhaltenen Bitcoin. Jede andere Transaktion zählt mit dem Wert ihrer Bitcoin zum bei ihrer Zahlung festgehaltenen Kurs (Quelle: CoinGecko; für den von Ihrem früheren Zahlungsdienst übernommenen Verlauf der dort erfasste Kurs). Eine Transaktion ohne festgehaltenen Kurs hat keinen Wert in einer Währung: Sie zählt nur in den Summen in BTC.",
+      // A sale to Mt Pelerin among the lines (rowValue).
+      mtpSaleNote:
+        "Ein Verkauf an Mt Pelerin zählt mit dem Betrag seines Auftrags, in der Währung der Überweisung, vor der Überweisungsgebühr von Mt Pelerin; sein Kurs ist dieser Betrag geteilt durch die verkauften Bitcoin. Seine Überweisungsgebühr zählt in den Sendegebühren, in der Währung.",
       bridgedNote:
         "Kurse in {{currency}}: jene von CoinGecko in {{via}}, umgerechnet zu einem jährlich überprüften festen Kurs: {{factors}}.",
       bridgedFactor: "{{factor}} {{currency}} je 1 {{via}}",

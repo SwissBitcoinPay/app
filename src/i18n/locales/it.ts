@@ -4352,7 +4352,11 @@ const it: Translations = {
     remarks: {
       accepted:
         "Differenza di {{fiat}} / {{btc}}, accettata dal titolare il {{date}} alle {{time}}",
-      acceptedSats: "Differenza di {{btc}}, accettata dal titolare il {{date}} alle {{time}}"
+      acceptedSats: "Differenza di {{btc}}, accettata dal titolare il {{date}} alle {{time}}",
+      // A sending that paid a sale to Mt Pelerin (its order's amount, less the transfer fee).
+      mtpSale: "Vendita a Mt Pelerin, ordine {{order}}: {{amount}} per il tuo conto bancario",
+      mtpSaleFee:
+        "Vendita a Mt Pelerin, ordine {{order}}: {{amount}} per il tuo conto bancario, dopo {{fee}} di spese di bonifico"
     },
     submit: "Esporta",
     errors: {
@@ -4389,6 +4393,9 @@ const it: Translations = {
       // Rows copied from a v2 account among them (src/features/activity/legacy-history.ts).
       valuesNoteImported:
         "Una vendita conta per l'importo inserito, nella sua valuta; il suo prezzo è questo importo diviso per i bitcoin ricevuti. Ogni altra transazione conta per il valore dei suoi bitcoin al prezzo registrato al momento del pagamento (fonte: CoinGecko; per la cronologia ripresa dal tuo precedente servizio di pagamento, il prezzo da esso registrato). Una transazione senza prezzo registrato non ha valore in valuta: conta solo nei totali in BTC.",
+      // A sale to Mt Pelerin among the lines (rowValue).
+      mtpSaleNote:
+        "Una vendita a Mt Pelerin conta per l'importo del suo ordine, nella valuta del bonifico, prima delle spese di bonifico di Mt Pelerin; il suo prezzo è questo importo diviso per i bitcoin venduti. Le sue spese di bonifico sono contate nelle commissioni d'invio, in valuta.",
       bridgedNote:
         "Tassi in {{currency}}: quelli di CoinGecko in {{via}}, convertiti a un tasso fisso rivisto ogni anno: {{factors}}.",
       bridgedFactor: "{{factor}} {{currency}} per 1 {{via}}",

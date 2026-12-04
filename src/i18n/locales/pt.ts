@@ -4314,7 +4314,11 @@ const pt: Translations = {
     },
     remarks: {
       accepted: "Diferença de {{fiat}} / {{btc}}, aceite pelo proprietário em {{date}} às {{time}}",
-      acceptedSats: "Diferença de {{btc}}, aceite pelo proprietário em {{date}} às {{time}}"
+      acceptedSats: "Diferença de {{btc}}, aceite pelo proprietário em {{date}} às {{time}}",
+      // A sending that paid a sale to Mt Pelerin (its order's amount, less the transfer fee).
+      mtpSale: "Venda à Mt Pelerin, ordem {{order}}: {{amount}} para a sua conta bancária",
+      mtpSaleFee:
+        "Venda à Mt Pelerin, ordem {{order}}: {{amount}} para a sua conta bancária, após {{fee}} de taxa de transferência"
     },
     submit: "Exportar",
     errors: {
@@ -4351,6 +4355,9 @@ const pt: Translations = {
       // Rows copied from a v2 account among them (src/features/activity/legacy-history.ts).
       valuesNoteImported:
         "Uma venda conta pelo montante introduzido, na sua moeda; o seu preço é esse montante dividido pelos bitcoins recebidos. Qualquer outra transação conta pelo valor dos seus bitcoins ao preço registado no seu pagamento (fonte: CoinGecko; para o histórico recuperado do seu anterior serviço de pagamento, o preço que este registou). Uma transação sem preço registado não tem valor em moeda: conta apenas nos totais em BTC.",
+      // A sale to Mt Pelerin among the lines (rowValue).
+      mtpSaleNote:
+        "Uma venda à Mt Pelerin conta pelo montante da sua ordem, na moeda da transferência, antes da taxa de transferência da Mt Pelerin; o seu preço é esse montante dividido pelos bitcoins vendidos. A sua taxa de transferência é contada nas comissões de envio, em moeda.",
       bridgedNote:
         "Taxas em {{currency}}: as da CoinGecko em {{via}}, convertidas a uma taxa fixa revista todos os anos: {{factors}}.",
       bridgedFactor: "{{factor}} {{currency}} por 1 {{via}}",

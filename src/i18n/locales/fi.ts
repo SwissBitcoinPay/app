@@ -4262,7 +4262,11 @@ const fi: Translations = {
     },
     remarks: {
       accepted: "Erotus {{fiat}} / {{btc}}, omistaja hyväksyi {{date}} klo {{time}}",
-      acceptedSats: "Erotus {{btc}}, omistaja hyväksyi {{date}} klo {{time}}"
+      acceptedSats: "Erotus {{btc}}, omistaja hyväksyi {{date}} klo {{time}}",
+      // A sending that paid a sale to Mt Pelerin (its order's amount, less the transfer fee).
+      mtpSale: "Myynti Mt Pelerinille, toimeksianto {{order}}: {{amount}} pankkitilillesi",
+      mtpSaleFee:
+        "Myynti Mt Pelerinille, toimeksianto {{order}}: {{amount}} pankkitilillesi, tilisiirtokulun {{fee}} jälkeen"
     },
     submit: "Vie",
     errors: {
@@ -4298,6 +4302,9 @@ const fi: Translations = {
       // Rows copied from a v2 account among them (src/features/activity/legacy-history.ts).
       valuesNoteImported:
         "Myynti lasketaan syötetyllä summalla, omassa valuutassaan; sen kurssi on tämä summa jaettuna vastaanotetuilla bitcoineilla. Muut tapahtumat lasketaan bitcoiniensa arvolla maksuhetkellä tallennetulla kurssilla (lähde: CoinGecko; aiemmasta maksupalvelustasi siirretyn historian osalta sen tallentama kurssi). Tapahtumalla ilman tallennettua kurssia ei ole arvoa valuuttana: se lasketaan vain BTC-summiin.",
+      // A sale to Mt Pelerin among the lines (rowValue).
+      mtpSaleNote:
+        "Myynti Mt Pelerinille lasketaan toimeksiantonsa summalla, tilisiirron valuutassa, ennen Mt Pelerinin tilisiirtokulua; sen kurssi on tämä summa jaettuna myydyillä bitcoineilla. Sen tilisiirtokulu lasketaan lähetyskuluihin, valuuttana.",
       bridgedNote:
         "{{currency}}-kurssit: CoinGeckon {{via}}-kurssit muunnettuina kiinteällä, vuosittain tarkistettavalla kurssilla: {{factors}}.",
       bridgedFactor: "{{factor}} {{currency}} = 1 {{via}}",

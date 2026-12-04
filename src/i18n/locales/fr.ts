@@ -4545,7 +4545,11 @@ const fr = {
     remarks: {
       accepted:
         "Différence de {{fiat}} / {{btc}}, accepté par le propriétaire le {{date}} à {{time}}",
-      acceptedSats: "Différence de {{btc}}, accepté par le propriétaire le {{date}} à {{time}}"
+      acceptedSats: "Différence de {{btc}}, accepté par le propriétaire le {{date}} à {{time}}",
+      // A sending that paid a sale to Mt Pelerin (its order's amount, less the transfer fee).
+      mtpSale: "Vente à Mt Pelerin, ordre {{order}} : {{amount}} pour votre compte bancaire",
+      mtpSaleFee:
+        "Vente à Mt Pelerin, ordre {{order}} : {{amount}} pour votre compte bancaire, après {{fee}} de frais de virement"
     },
     submit: "Exporter",
     errors: {
@@ -4582,6 +4586,9 @@ const fr = {
       // Rows copied from a v2 account among them (src/features/activity/legacy-history.ts).
       valuesNoteImported:
         "Une vente compte pour le montant saisi, dans sa devise ; son cours est ce montant divisé par les bitcoins reçus. Toute autre transaction compte pour la valeur de ses bitcoins au cours noté lors de son paiement (source : CoinGecko ; pour l'historique repris de votre ancien service de paiement, le cours qu'il avait enregistré). Une transaction sans cours noté n'a pas de valeur en devise : elle ne compte que dans les totaux en BTC.",
+      // A sale to Mt Pelerin among the lines (rowValue).
+      mtpSaleNote:
+        "Une vente à Mt Pelerin compte pour le montant de son ordre, dans la devise du virement, avant les frais de virement de Mt Pelerin ; son cours est ce montant divisé par les bitcoins vendus. Ses frais de virement sont comptés dans les frais d'envoi, en devise.",
       // A currency CoinGecko does not quote, priced through another (BRIDGED_CURRENCIES).
       bridgedNote:
         "Cours en {{currency}} : celui de CoinGecko en {{via}}, converti à un cours fixe revu chaque année : {{factors}}.",

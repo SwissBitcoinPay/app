@@ -19,10 +19,13 @@ import {
 } from "@/features/activity/useActivity";
 import { withInvoices } from "@/features/invoices/activity";
 import { legacyHistoryItems } from "@/features/activity/legacy-history";
+import { readMtpSales } from "@/features/sell/sale-records";
 import { openTeam } from "@/features/team/owner";
 import { readLegacyHistory } from "@/features/migration/history-import";
+import type { WalletPayment } from "@/lib/breez/types";
 import { listPendingDeposits } from "@/lib/breez/wallet";
 import { nowUnix } from "@/lib/clock";
+import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
 import { deriveLinkOwner } from "@/lib/team/keys";
 
 import { readWalletPayments } from "../payments-history";
@@ -41,9 +44,10 @@ import { ExportError, exportRows, type ExportRow } from "./rows";
  * sale of each link the list knows that the period may hold. The payments after the window are read
  * too (the wallet's own storage), without their sales: a row one of them joins (a link's, a
  * transaction the point of sale saw) is dated after the period, and a deposit claimed late is not
- * told unknown. The deposits of "Funds recovered" are read too, to be left out (rows.ts). Never a
- * partial statement: a read of the relays without a majority's answer fails (ExportError "unread"),
- * as "Wallet" waits.
+ * told unknown. The deposits of "Funds recovered" are read too, to be left out (rows.ts), and the
+ * records of the sales to Mt Pelerin the period's sendings paid (sale-records.ts), which value them
+ * at their orders' amounts (rowValue). Never a partial statement: a read of the relays without a
+ * majority's answer fails (ExportError "unread"), as "Wallet" waits.
  */
 
 /**
@@ -76,12 +80,41 @@ export function exportWindow(
 }
 
 /**
+ * The payment hashes of the sendings done within `range` (a sending's line is dated by its
+ * payment), each once: those that may have paid a sale to Mt Pelerin, whose records the export
+ * reads (readMtpSales).
+ */
+export function saleHashesOf(payments: readonly WalletPayment[], range: TimeRange): string[] {
+  const hashes = new Set<string>();
+  for (const { direction, status, paymentHash, timestamp } of payments) {
+    if (direction !== "send" || status !== "completed" || !paymentHash) continue;
+    if (timestamp < range.start || timestamp > range.end) continue;
+    hashes.add(paymentHash);
+  }
+  return [...hashes];
+}
+
+/**
+ * The records of the sales to Mt Pelerin `hashes` paid, by payment hash; none read without a hash.
+ * Null without a majority of the relays' answer: a sending without its record found would be told
+ * at its sats' value rather than at its order's amount.
+ */
+async function loadMtpSales(
+  hashes: readonly string[]
+): Promise<ReadonlyMap<string, MtpSaleRecord> | null> {
+  if (hashes.length === 0) return new Map();
+  const { sales, complete } = await readMtpSales(hashes);
+  return complete ? sales : null;
+}
+
+/**
  * The lines of `range` (rows.ts), from the open account's wallet (connected, synced with the
  * network: "Export" waits for it, useWalletData) and `sources`, what "Wallet"'s list was built
- * from, and the history copied from the v2 account (legacy-history.ts, every row of the range).
- * Rejects with ExportError "unread" when the roster, a holder's records or the invoices were not
- * read, or a read of the relays had no majority's answer, "receiving" (exportRows); with the
- * wallet's errors when it failed or closed.
+ * from, the records of the sales to Mt Pelerin its sendings of the range paid, and the history
+ * copied from the v2 account (legacy-history.ts, every row of the range). Rejects with ExportError
+ * "unread" when the roster, a holder's records or the invoices were not read, or a read of the
+ * relays (the sales to Mt Pelerin's included) had no majority's answer, "receiving" (exportRows);
+ * with the wallet's errors when it failed or closed, TeamError "noAccount" when the account closed.
  */
 export async function loadExportRows(
   range: TimeRange,
@@ -101,8 +134,9 @@ export async function loadExportRows(
   const deposits = await listPendingDeposits();
   // The sales of the window's payments only: later ones are dated after the period anyway.
   const inWindow = payments.filter((payment) => payment.timestamp <= window.end);
-  // Both at once, as "Wallet" reads them: they share their roster's and archive's reads.
-  const [declarations, onchain] = await Promise.all([
+  // Both at once, as "Wallet" reads them: they share their roster's and archive's reads. The sales
+  // to Mt Pelerin meanwhile, from the account's relays.
+  const [declarations, onchain, mtpSales] = await Promise.all([
     loadDeclarations(
       [...receivedPayments(inWindow)].map(([hash, at]) => ({ hash, at })),
       now
@@ -110,10 +144,12 @@ export async function loadExportRows(
     loadOnchainSales(
       [...receivedDeposits(inWindow, deposits)].map(([txid, at]) => ({ txid, at })),
       now
-    )
+    ),
+    loadMtpSales(saleHashesOf(payments, range))
   ]);
   if (declarations === null) throw new ExportError("unread");
   if (onchain === null || onchain.retry.length > 0) throw new ExportError("unread");
+  if (mtpSales === null) throw new ExportError("unread");
   // The deposits that brought the merchant's funds back ("Funds recovered"): never a line, but
   // unread, one would be told a reception. From a majority of the relays.
   const walletId = getAccountWalletId();
@@ -130,6 +166,7 @@ export async function loadExportRows(
     ...activityPeople(records),
     integrationOrders: orders,
     recovered,
+    mtpSales,
     now
   });
   // The owner's acceptances of its sales "Underpaid" (acceptance.ts): an accepted sale is a line,
