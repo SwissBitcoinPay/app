@@ -1,7 +1,7 @@
-// The staging native fingerprint (fingerprint.config.js), the staging builds' runtime version: each
-// change to it starts a staging build of both platforms, billed per build. It holds only what an
-// update cannot carry, never the app's own TypeScript. Computed here as the deploy's fingerprint
-// job computes it, for each platform.
+// The staging native fingerprint (fingerprint.config.js), the staging builds' runtime version, one
+// per platform: a change to a platform's fingerprint starts a staging build of that platform,
+// billed per build. It holds only what an update cannot carry, never the app's own TypeScript.
+// Computed here as the deploy's fingerprint job computes it, for each platform.
 
 // Node's types are not loaded (tsconfig `types` only lists jest): only what this test needs.
 declare const __dirname: string;

@@ -1,7 +1,9 @@
 // https://docs.expo.dev/versions/v58.0.0/sdk/fingerprint/
-// The staging runtime version is this fingerprint (app.config.ts): every change to it starts a new
-// EAS staging build of both platforms, billed per build, and installed staging apps stop receiving
-// updates until testers reinstall. It holds only what an update cannot carry (native code, native
+// The staging runtime version is this fingerprint (app.config.ts), computed for each platform: a
+// change to a platform's fingerprint starts a new EAS staging build of that platform, billed per
+// build, and its installed staging apps stop receiving updates until testers reinstall. Most
+// sources count for both platforms (the Expo config, the extra sources below); a platform's own
+// native code (modules/*/android, modules/*/ios) counts for that platform only. It holds only what an update cannot carry (native code, native
 // packages' versions, the resolved Expo config, the staging build profile), never the app's own
 // TypeScript: src/__tests__/native-fingerprint.test.ts computes it and checks that.
 const { SourceSkips } = require("expo/fingerprint");
