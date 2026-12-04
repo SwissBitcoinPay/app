@@ -3782,9 +3782,11 @@ const en: Translations = {
       lightning: "Lightning",
       onchain: "On-chain",
       onchainNote:
-        "Your bitcoin address, for one payment: once paid, a new one replaces it. The amount arrives in your wallet after 1 to 3 confirmations, less {{fee}} of fees at most.",
+        "Your bitcoin address, valid for life. The amount sent arrives in your wallet after 1 to 3 confirmations, less {{fee}} of fees at most. As soon as a payment is received, a new address replaces it here.",
       onchainFailed:
-        "The bitcoin address could not be prepared. Check your internet connection, then try again."
+        "The bitcoin address could not be prepared. Check your internet connection, then try again.",
+      received: "Payment received",
+      receivedOnchain: "On-chain payment received, confirming"
     },
     sendSheet: {
       intro:

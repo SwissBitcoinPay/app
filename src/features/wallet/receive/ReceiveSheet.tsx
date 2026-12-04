@@ -1,5 +1,5 @@
 import * as Clipboard from "expo-clipboard";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, View } from "react-native";
 
@@ -9,12 +9,16 @@ import { Callout } from "@/components/ui/Callout";
 import { CodePlate } from "@/components/ui/CodePlate";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Sheet } from "@/components/ui/Sheet";
+import { NotificationAmount } from "@/components/ui/Notification";
 import { Text } from "@/components/ui/Text";
 import { isOnchainAvailable } from "@/config/onchain";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
+import { useOnchainWatch } from "@/features/onchain/useOnchainPayment";
 import { usePos } from "@/features/terminal/pos";
+import { useWalletFormat } from "@/features/wallet/format";
 import { formatSats } from "@/features/wallet/send/amount";
 import { MAX_DEPOSIT_CLAIM_FEE_SATS } from "@/lib/breez/config";
+import { watchWalletChanges } from "@/lib/breez/wallet";
 import { logFailure } from "@/lib/log/log";
 import { shareWithSystem } from "@/lib/system-ui";
 import { makeStyles, mono, sans, space, type } from "@/theme";
@@ -28,21 +32,28 @@ const DESKTOP_CODE_SIZE = 168;
 
 type Network = "lightning" | "onchain";
 
+/** A payment that reached one of the panel's addresses while it showed. */
+type Received = { network: Network; sats: bigint };
+
 /**
  * "Receive", from the wallet's balance: "Lightning" first, the owner's Lightning address as this
  * device's point of sale holds it (no network: offline and while syncing too), its code (the
  * address alone, as a card's), the address in full, selectable, and what it is for. "On-chain" (a
  * build that takes on-chain payments, isOnchainAvailable): the owner's bitcoin address of this
- * device, one payment's (onchain-receive.ts), its code (`bitcoin:` and the address, as a card's),
- * the address in two halves on a phone. On a phone, "Copy" and "Share" side by side, "Copy" alone
- * in a browser without a share sheet; on a desktop, "Copy the address" alone. "Discreet" leaves it
- * shown: an address, no amount.
+ * device, valid for life but replaced once paid (onchain-receive.ts), its code (`bitcoin:` and the address, as a card's),
+ * the address in two halves. On a phone, "Copy" and "Share" side by side, "Copy" alone in a browser
+ * without a share sheet; on a desktop, "Copy the address" alone. "Discreet" leaves it shown: an
+ * address, no amount. While it shows, a payment received at either address (the wallet's, over
+ * Lightning; the explorer's watch of the bitcoin address) closes it, said by a notification, its
+ * amount masked by "Discreet"; on-chain, the payment is recorded and the next address taken
+ * (onchain-receive.ts).
  */
 export function ReceiveSheet({
   visible,
   onClose,
   address,
-  walletId
+  walletId,
+  hidden
 }: {
   visible: boolean;
   onClose: () => void;
@@ -50,6 +61,8 @@ export function ReceiveSheet({
   address: string;
   /** The owner's wallet, whose bitcoin address "On-chain" shows. */
   walletId: string;
+  /** "Discreet" on: a payment received is said without its amount. */
+  hidden: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -60,17 +73,44 @@ export function ReceiveSheet({
       onClose={onClose}
       testID="wallet-receive"
     >
-      <ReceiveContent address={address} walletId={walletId} />
+      <ReceiveContent address={address} walletId={walletId} hidden={hidden} onClose={onClose} />
     </Sheet>
   );
 }
 
-function ReceiveContent({ address, walletId }: { address: string; walletId: string }) {
+function ReceiveContent({
+  address,
+  walletId,
+  hidden,
+  onClose
+}: {
+  address: string;
+  walletId: string;
+  hidden: boolean;
+  onClose: () => void;
+}) {
   const styles = useStyles();
   const { t } = useTranslation();
   const desktop = useIsDesktop();
+  const { notify } = useNotifications();
+  const { languageTag } = usePos();
+  const format = useWalletFormat();
   // Lightning at each opening (the sheet's content is mounted afresh).
   const [network, setNetwork] = useState<Network>("lightning");
+  useReceivedWhileShown(walletId, ({ network: way, sats }) => {
+    const amount = format.fiat(sats) ?? formatSats(sats, languageTag);
+    notify({
+      tone: "success",
+      title: t(way === "onchain" ? "wallet.receive.receivedOnchain" : "wallet.receive.received"),
+      ...(hidden
+        ? {}
+        : { body: <NotificationAmount>{amount}</NotificationAmount>, bodyLabel: amount }),
+      key: "wallet-receive"
+    });
+    // Paid: recorded, never shown again, the next address taken.
+    if (way === "onchain") void refreshReceiveOnchain(walletId, { again: true });
+    onClose();
+  });
   return (
     <View style={[styles.content, !desktop && styles.contentMobile]}>
       {isOnchainAvailable() ? (
@@ -121,6 +161,63 @@ function LightningAddress({ address, desktop }: { address: string; desktop: bool
 }
 
 /**
+ * Calls `onReceived` once, at the first payment received while the panel shows: over Lightning,
+ * told by the wallet (a payment received succeeded); on-chain, a transaction paying the bitcoin
+ * address the panel holds, pushed or read by the device's explorer (useOnchainWatch), whichever
+ * tab shows.
+ */
+function useReceivedWhileShown(walletId: string, onReceived: (received: Received) => void): void {
+  const latest = useRef(onReceived);
+  const told = useRef(false);
+  useEffect(() => {
+    latest.current = onReceived;
+  });
+  const tell = (received: Received) => {
+    if (told.current) return;
+    told.current = true;
+    latest.current(received);
+  };
+  useEffect(() => {
+    let alive = true;
+    let stop: (() => Promise<void>) | null = null;
+    watchWalletChanges((succeeded) => {
+      if (
+        alive &&
+        succeeded?.direction === "receive" &&
+        succeeded.status === "completed" &&
+        succeeded.network === "lightning"
+      ) {
+        tell({ network: "lightning", sats: succeeded.amountSats });
+      }
+    }).then(
+      (unsubscribe) => {
+        if (alive) stop = unsubscribe;
+        else void unsubscribe();
+      },
+      (error: unknown) => {
+        logFailure("Listening to the wallet's payments received failed", error);
+      }
+    );
+    return () => {
+      alive = false;
+      void stop?.();
+    };
+  }, []);
+  const { address } = useReceiveOnchain(walletId);
+  const { listed } = useOnchainWatch({
+    address,
+    expected: 1n,
+    active: address !== null,
+    explorer: "device"
+  });
+  const paying = listed && listed.length > 0 ? listed : null;
+  useEffect(() => {
+    if (!paying) return;
+    tell({ network: "onchain", sats: paying.reduce((total, tx) => total + tx.sats, 0n) });
+  }, [paying]);
+}
+
+/**
  * The bitcoin address, read again as it shows (an address paid since is never shown: the next
  * one comes); a spinner in the code's place meanwhile, "Copy" and "Share" disabled. None could be
  * taken (no address left yet, the explorer silent, offline): said, with "Try again".
@@ -151,7 +248,8 @@ function OnchainAddress({ walletId, desktop }: { walletId: string; desktop: bool
       </>
     );
   }
-  // In two lines on a phone: easier to check by halves (the SDK's taproot address, 62 characters).
+  // In two lines: easier to check by halves, and the SDK's taproot address (62 characters) fits the
+  // panel's width, a desktop's dialog's too.
   const half = address ? Math.ceil(address.length / 2) : 0;
   return (
     <>
@@ -168,7 +266,7 @@ function OnchainAddress({ walletId, desktop }: { walletId: string; desktop: bool
             style={styles.bitcoin}
             testID="wallet-receive-onchain-address"
           >
-            {desktop ? address : `${address.slice(0, half)}\n${address.slice(half)}`}
+            {`${address.slice(0, half)}\n${address.slice(half)}`}
           </Text>
         ) : null}
         <Text style={[styles.note, desktop && styles.noteDesktop]}>

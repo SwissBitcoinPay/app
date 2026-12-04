@@ -3790,9 +3790,11 @@ const fi: Translations = {
       lightning: "Lightning",
       onchain: "Onchain",
       onchainNote:
-        "Bitcoin-osoitteesi yhtä maksua varten: kun se on maksettu, uusi korvaa sen. Summa saapuu lompakkoosi 1–3 vahvistuksen jälkeen, enintään {{fee}} kuluja vähennettynä.",
+        "Bitcoin-osoitteesi, voimassa pysyvästi. Lähetetty summa saapuu lompakkoosi 1–3 vahvistuksen jälkeen, enintään {{fee}} kuluja vähennettynä. Heti kun maksu saapuu, uusi osoite korvaa sen tässä.",
       onchainFailed:
-        "Bitcoin-osoitetta ei voitu valmistella. Tarkista internetyhteys ja yritä uudelleen."
+        "Bitcoin-osoitetta ei voitu valmistella. Tarkista internetyhteys ja yritä uudelleen.",
+      received: "Maksu vastaanotettu",
+      receivedOnchain: "Onchain-maksu vastaanotettu, vahvistetaan"
     },
     sendSheet: {
       intro:

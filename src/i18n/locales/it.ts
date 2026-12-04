@@ -3872,9 +3872,11 @@ const it: Translations = {
       lightning: "Lightning",
       onchain: "Onchain",
       onchainNote:
-        "Il tuo indirizzo bitcoin, per un solo pagamento: una volta pagato, uno nuovo lo sostituisce. L'importo arriva nel tuo portafoglio dopo da 1 a 3 conferme, meno {{fee}} di commissioni al massimo.",
+        "Il tuo indirizzo bitcoin, valido per sempre. L'importo inviato arriva nel tuo portafoglio dopo da 1 a 3 conferme, meno {{fee}} di commissioni al massimo. Appena arriva un pagamento, qui lo sostituisce un nuovo indirizzo.",
       onchainFailed:
-        "Non è stato possibile preparare l'indirizzo bitcoin. Verifica la connessione a internet, poi riprova."
+        "Non è stato possibile preparare l'indirizzo bitcoin. Verifica la connessione a internet, poi riprova.",
+      received: "Pagamento ricevuto",
+      receivedOnchain: "Pagamento onchain ricevuto, in conferma"
     },
     sendSheet: {
       intro:

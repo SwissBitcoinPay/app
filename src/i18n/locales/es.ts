@@ -3847,9 +3847,11 @@ const es: Translations = {
       lightning: "Lightning",
       onchain: "Onchain",
       onchainNote:
-        "Tu dirección bitcoin, para un solo pago: una vez pagada, una nueva la sustituye. El importe llega a tu monedero tras 1 a 3 confirmaciones, menos {{fee}} de comisión como máximo.",
+        "Tu dirección bitcoin, válida para siempre. El importe enviado llega a tu monedero tras 1 a 3 confirmaciones, menos {{fee}} de comisión como máximo. En cuanto llega un pago, aquí la sustituye una nueva dirección.",
       onchainFailed:
-        "No se pudo preparar la dirección bitcoin. Revisa tu conexión a internet y vuelve a intentarlo."
+        "No se pudo preparar la dirección bitcoin. Revisa tu conexión a internet y vuelve a intentarlo.",
+      received: "Pago recibido",
+      receivedOnchain: "Pago onchain recibido, en confirmación"
     },
     sendSheet: {
       intro:

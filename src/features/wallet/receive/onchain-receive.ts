@@ -135,16 +135,17 @@ let unusedAt: { address: string; at: number } | null = null;
 /**
  * Reads the record of `walletId` (its payments shown at once), the explorer, and takes a new
  * address when the one shown was paid or none is (see above). `recheck` false ("On-chain" shown):
- * an address read unused within ONCHAIN_CHECK_FRESH_MS is not read again. Never rejects; a call
- * while one runs shares it.
+ * an address read unused within ONCHAIN_CHECK_FRESH_MS is not read again. A call while one runs
+ * shares it, unless `again` (a payment just seen: the read running may predate it), which runs
+ * once more after it. Never rejects.
  */
 export function refreshReceiveOnchain(
   walletId: string,
-  { recheck = true }: { recheck?: boolean } = {}
+  { recheck = true, again = false }: { recheck?: boolean; again?: boolean } = {}
 ): Promise<void> {
   const key = walletId.toLowerCase();
   const known = running.get(key);
-  if (known) return known;
+  if (known) return again ? known.then(() => refreshReceiveOnchain(walletId)) : known;
   const run = refresh(walletId, recheck).finally(() => running.delete(key));
   running.set(key, run);
   return run;

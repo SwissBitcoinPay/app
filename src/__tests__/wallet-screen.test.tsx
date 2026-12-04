@@ -1241,13 +1241,15 @@ describe("wallet screen", () => {
       );
       const address = shown.props.accessibilityLabel as string;
       expect(address).toMatch(/^bc1p[02-9ac-hj-np-z]{58}$/);
-      // In two halves on a phone; its code shown; what it is for, its claim's fee at most.
+      // In two halves; its code shown; what it is for, its claim's fee at most.
       expect(shown.props.children).toBe(`${address.slice(0, 31)}\n${address.slice(31)}`);
       expect(
         within(panel.getByTestId("wallet-receive-onchain-code")).getByTestId("qr-code")
       ).toBeTruthy();
       expect(
-        panel.getByText(/^Your bitcoin address, for one payment: .* less 300 sats/)
+        panel.getByText(
+          /^Your bitcoin address, valid for life\. .* less 300 sats .* a new address replaces it here\.$/
+        )
       ).toBeTruthy();
       expect(panel.queryByTestId("wallet-receive-address")).toBeNull();
       // Reserved: out of the point of sale's pool, no sale nor invoice ever shows it.
@@ -1257,10 +1259,10 @@ describe("wallet screen", () => {
 
       // Paid while the merchant is away: at their return, the payment is in the list at once,
       // "Confirming" (its sats not in the balance yet), and the address is never shown again.
-      const txid = mempool.pay(address, 50_000n);
       await fireEvent.press(screen.getByRole("button", { name: "Close" }));
       await waitFor(() => expect(screen.queryByTestId("wallet-receive")).toBeNull());
       await act(() => router.push("/pos"));
+      const txid = mempool.pay(address, 50_000n);
       await act(() => router.push("/wallet"));
       const row = await screen.findByTestId(`activity-row-receipt:${txid}`, {}, { timeout: 5000 });
       expect(within(row).getByText("Deposit")).toBeTruthy();
@@ -1275,6 +1277,108 @@ describe("wallet screen", () => {
       );
       expect(next.props.accessibilityLabel).toMatch(/^bc1p/);
       expect(next.props.accessibilityLabel).not.toBe(address);
+    });
+
+    /** A payment received over Lightning, as the SDK stores and tells it. */
+    const receiveOverLightning = async (sats: bigint, id = "p-received") => {
+      const received = {
+        ...sdk.fakeWallet.payments[0]!,
+        id,
+        amount: sats,
+        timestamp: BigInt(Math.floor(Date.now() / 1000)),
+        details: {
+          tag: sdk.PaymentDetails_Tags.Lightning,
+          inner: {
+            description: "",
+            invoice: "lnbc7",
+            destinationPubkey: "02ef",
+            htlcDetails: { paymentHash: `${id}-hash` }
+          }
+        }
+      };
+      sdk.fakeWallet.payments = [received, ...sdk.fakeWallet.payments];
+      sdk.fakeWallet.balanceSats += sats;
+      await act(() =>
+        sdk.emitSdkEvent(sdk.fakeWallet, sdk.SdkEvent_Tags.PaymentSucceeded, received)
+      );
+    };
+
+    it("closes once a payment is received over Lightning, said by a notification", async () => {
+      await openWalletScreen();
+      expect(await screen.findByText("Till B")).toBeTruthy();
+      await openReceive();
+      // The panel listens to the wallet while it shows (besides the screen's own listener).
+      await waitFor(() => expect(sdk.sdkListenerCount(sdk.fakeWallet)).toBe(2));
+
+      // 25 000 sats at 100 000 CHF = 25.00 CHF.
+      await receiveOverLightning(25_000n);
+      await waitFor(() => expect(screen.queryByTestId("wallet-receive")).toBeNull());
+      const said = within(await screen.findByTestId("notification"));
+      expect(said.getByText("Payment received")).toBeTruthy();
+      expect(said.getByText(chf(2500))).toBeTruthy();
+      // No more listening once closed.
+      await waitFor(() => expect(sdk.sdkListenerCount(sdk.fakeWallet)).toBe(1));
+    });
+
+    it('says a payment received without its amount while "Discreet" is on', async () => {
+      await openWalletScreen();
+      expect(await screen.findByText("Till B")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("wallet-discreet"));
+      await openReceive();
+      await waitFor(() => expect(sdk.sdkListenerCount(sdk.fakeWallet)).toBe(2));
+
+      await receiveOverLightning(25_000n);
+      const said = within(await screen.findByTestId("notification"));
+      expect(said.getByText("Payment received")).toBeTruthy();
+      expect(said.queryByText(chf(2500), { includeHiddenElements: true })).toBeNull();
+      expect(said.queryByText(/CHF|sats/, { includeHiddenElements: true })).toBeNull();
+    });
+
+    it("stays open for a payment sent", async () => {
+      await openWalletScreen();
+      expect(await screen.findByText("Till B")).toBeTruthy();
+      await openReceive();
+      await waitFor(() => expect(sdk.sdkListenerCount(sdk.fakeWallet)).toBe(2));
+      const sent = sdk.fakeWallet.payments.find(
+        (payment) => (payment as { paymentType?: unknown }).paymentType === sdk.PaymentType.Send
+      )!;
+      await act(() => sdk.emitSdkEvent(sdk.fakeWallet, sdk.SdkEvent_Tags.PaymentSucceeded, sent));
+      expect(screen.getByTestId("wallet-receive")).toBeTruthy();
+      expect(screen.queryByText("Payment received")).toBeNull();
+    });
+
+    it("closes once a payment pays its bitcoin address, which it then never shows again", async () => {
+      mockNetwork.mockReturnValue("mainnet");
+      await openWalletScreen();
+      expect(await screen.findByText("Till B")).toBeTruthy();
+      let panel = await openReceive();
+      await fireEvent.press(panel.getByTestId("wallet-receive-network-onchain"));
+      const shown = await panel.findByTestId(
+        "wallet-receive-onchain-address",
+        {},
+        { timeout: 5000 }
+      );
+      const address = shown.props.accessibilityLabel as string;
+
+      // Pushed by the explorer while the panel shows: closed, said, listed at once.
+      const txid = mempool.pay(address, 50_000n);
+      await waitFor(() => expect(screen.queryByTestId("wallet-receive")).toBeNull());
+      const said = within(await screen.findByTestId("notification"));
+      expect(said.getByText("On-chain payment received, confirming")).toBeTruthy();
+      expect(said.getByText(chf(5000))).toBeTruthy();
+      const row = await screen.findByTestId(`activity-row-receipt:${txid}`, {}, { timeout: 5000 });
+      expect(within(row).getByText(/ · Confirming$/)).toBeTruthy();
+      // The next address, at once.
+      panel = await openReceive();
+      await fireEvent.press(panel.getByTestId("wallet-receive-network-onchain"));
+      const next = await panel.findByTestId(
+        "wallet-receive-onchain-address",
+        {},
+        { timeout: 5000 }
+      );
+      expect(next.props.accessibilityLabel).toMatch(/^bc1p/);
+      expect(next.props.accessibilityLabel).not.toBe(address);
+      expect(screen.getByTestId("wallet-receive")).toBeTruthy();
     });
 
     it('puts its icon just before "Discreet" on desktop, its dialog with "Copy the address" alone', async () => {

@@ -144,6 +144,19 @@ describe('"Receive"\'s bitcoin address', () => {
     expect(receiveOnchainOf(WALLET).address).toBe(taprootAddress(8));
   });
 
+  it("shares a read running, and reads once more after it for a payment just seen", async () => {
+    await saveOnchainPool({ version: 1, walletId: WALLET, addresses: fills(18, 19) });
+    await refreshReceiveOnchain(WALLET);
+    const reads = readsOf(taprootAddress(18));
+
+    const running = refreshReceiveOnchain(WALLET);
+    const shared = refreshReceiveOnchain(WALLET);
+    // A payment seen meanwhile (the panel's watch): the read running may predate it.
+    const again = refreshReceiveOnchain(WALLET, { again: true });
+    await Promise.all([running, shared, again]);
+    expect(readsOf(taprootAddress(18))).toBe(reads + 2);
+  });
+
   it("keeps its address when the explorer cannot tell, recording nothing", async () => {
     await saveOnchainPool({ version: 1, walletId: WALLET, addresses: fills(10, 11) });
     await refreshReceiveOnchain(WALLET);

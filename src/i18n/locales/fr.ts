@@ -4033,7 +4033,8 @@ const fr = {
     },
     // "Receive", from the balance: the owner's Lightning address or bitcoin address (`network`:
     // the selector's name for screen readers), its code, "Copy" and "Share" (copyAddress alone on
-    // a desktop). `onchainNote`'s fee: MAX_DEPOSIT_CLAIM_FEE_SATS ("300 sats").
+    // a desktop). `onchainNote`'s fee: MAX_DEPOSIT_CLAIM_FEE_SATS ("300 sats"). `received`,
+    // `receivedOnchain`: the notification of a payment received while the panel shows, which closes.
     receive: {
       title: "Recevoir",
       close: "Fermer",
@@ -4047,9 +4048,11 @@ const fr = {
       lightning: "Lightning",
       onchain: "Onchain",
       onchainNote:
-        "Votre adresse bitcoin, pour un seul paiement : une fois payée, une nouvelle la remplace. Le montant arrive dans votre portefeuille après 1 à 3 confirmations, moins {{fee}} de frais au plus.",
+        "Votre adresse bitcoin, valable à vie. Le montant envoyé arrive dans votre portefeuille après 1 à 3 confirmations, moins {{fee}} de frais au plus. Dès qu'un paiement est reçu, une nouvelle adresse la remplace ici.",
       onchainFailed:
-        "L'adresse bitcoin n'a pas pu être préparée. Vérifiez votre connexion à internet, puis réessayez."
+        "L'adresse bitcoin n'a pas pu être préparée. Vérifiez votre connexion à internet, puis réessayez.",
+      received: "Paiement reçu",
+      receivedOnchain: "Paiement onchain reçu, en confirmation"
     },
     // "Send".
     sendSheet: {

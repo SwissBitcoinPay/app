@@ -3909,9 +3909,11 @@ const de: Translations = {
       lightning: "Lightning",
       onchain: "Onchain",
       onchainNote:
-        "Ihre Bitcoin-Adresse für eine einzige Zahlung: Sobald sie bezahlt ist, ersetzt sie eine neue. Der Betrag kommt nach 1 bis 3 Bestätigungen in Ihrer Wallet an, abzüglich höchstens {{fee}} Gebühren.",
+        "Ihre Bitcoin-Adresse, unbegrenzt gültig. Der gesendete Betrag kommt nach 1 bis 3 Bestätigungen in Ihrer Wallet an, abzüglich höchstens {{fee}} Gebühren. Sobald eine Zahlung eingeht, ersetzt sie hier eine neue Adresse.",
       onchainFailed:
-        "Die Bitcoin-Adresse konnte nicht vorbereitet werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut."
+        "Die Bitcoin-Adresse konnte nicht vorbereitet werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
+      received: "Zahlung erhalten",
+      receivedOnchain: "Onchain-Zahlung erhalten, wird bestätigt"
     },
     sendSheet: {
       intro:

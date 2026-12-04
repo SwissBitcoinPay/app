@@ -238,6 +238,7 @@ export function WalletScreen() {
           onClose={() => setReceiving(false)}
           address={owner.lightningAddress}
           walletId={owner.walletId}
+          hidden={discreet.hidden}
         />
       ) : null}
       <ExportSheet
