@@ -60,7 +60,8 @@ relay push (cr, mutableContent) ──► NotificationService.swift
 - **One implementation of the rules.** The extension runs the app's own TypeScript, bundled
   without React Native (scripts/extension-engine.js), not a Swift copy: no second implementation
   of money rules to keep equal, no new native dependency (Nostr's secp256k1 comes from @noble, as
-  in the app). Swift does only input and output.
+  in the app). Swift does only input and output. On staging, the extension runs the engine of the
+  installed native build: updates change the app's JavaScript only.
 - **The payment's rules are a core** (src/features/card/payment-core.ts) that receives as ports
   what differs between the app and the extension (CardPaymentPorts): the storage, whose writers
   differ (section 6), the card's wallet, the texts, and the account and passkey, which only the app
