@@ -1,3 +1,5 @@
+import type { WithdrawSource } from "./types";
+
 export type WalletErrorCode =
   /** The SDK cannot run here: web build, or native library missing from the binary. */
   | "unavailable"
@@ -83,7 +85,7 @@ export class PasskeyError extends Error {
 export type SendErrorCode =
   /** Neither a Lightning address, a Lightning invoice, an LNURL nor a Bitcoin address. */
   | "unrecognized"
-  /** Recognized, but not something "Send" pays (BOLT12, Spark invoice, LNURL-withdraw…). */
+  /** Recognized, but not something "Send" pays (BOLT12, Spark invoice, LNURL-auth…). */
   | "unsupported"
   /** An address or invoice of another Bitcoin network than this build's. */
   | "otherNetwork"
@@ -91,17 +93,66 @@ export type SendErrorCode =
   | "expired"
   /** A Lightning address whose server could not be reached (or that it does not know). */
   | "unreachable"
-  /** An LNURL whose service could not be reached, or answered with an error. */
-  | "lnurlUnreachable";
+  /** An LNURL whose service could not be reached. */
+  | "lnurlUnreachable"
+  /** An LNURL whose service answered with an error (LUD-06): a used or empty voucher… */
+  | "lnurlRefused"
+  /**
+   * A valid LNURL-withdraw (LUD-03): nothing to pay, something to receive. `withdraw` holds what
+   * was read; "Send" of the account's wallet offers to receive it, every other form refuses it.
+   */
+  | "withdraw"
+  /** An LNURL-withdraw whose service answered out of shape (bounds, callback, k1, URL). */
+  | "withdrawInvalid";
 
 /** Error of `parseSendInput`, with a code the send sheet maps to an instruction. */
 export class SendError extends Error {
   readonly code: SendErrorCode;
+  /** With `withdraw`: the LNURL-withdraw read, checked. Null otherwise. */
+  readonly withdraw: WithdrawSource | null;
 
-  constructor(code: SendErrorCode, message: string, options?: { cause?: unknown }) {
+  constructor(
+    code: SendErrorCode,
+    message: string,
+    options?: { cause?: unknown; withdraw?: WithdrawSource }
+  ) {
     super(message);
     this.name = "SendError";
     this.code = code;
+    this.withdraw = options?.withdraw ?? null;
+    // By hand, like WalletError.
+    if (options && "cause" in options) this.cause = options.cause;
+  }
+}
+
+export type WithdrawErrorCode =
+  /** The service answered the request with an error (LUD-03): `reason` is its own, cleaned. */
+  | "refused"
+  /** The SDK refused the service's callback before calling it (not https, a private host). */
+  | "invalid"
+  /** Nothing was asked of the service: the invoice could not be made, the wallet failed… */
+  | "notSent"
+  /**
+   * The request may have reached the service, whose answer is not known (no answer, an error of
+   * an unknown kind, an invoice out of shape): its payment may still come.
+   */
+  | "uncertain";
+
+/** Error of `withdrawLnurl`, with a code the send sheet maps to what it says. */
+export class WithdrawError extends Error {
+  readonly code: WithdrawErrorCode;
+  /** With `refused`: the service's reason, cleaned (cleanServiceReason); null without one. */
+  readonly reason: string | null;
+
+  constructor(
+    code: WithdrawErrorCode,
+    message: string,
+    options?: { cause?: unknown; reason?: string | null }
+  ) {
+    super(message);
+    this.name = "WithdrawError";
+    this.code = code;
+    this.reason = options?.reason ?? null;
     // By hand, like WalletError.
     if (options && "cause" in options) this.cause = options.cause;
   }

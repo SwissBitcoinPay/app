@@ -3903,6 +3903,9 @@ const it: Translations = {
         expired: "Chiedi una nuova fattura",
         unreachable: "Verifica l'indirizzo lightning",
         lnurlUnreachable: "Riprova: il link LNURL non risponde",
+        lnurlRefused: "Link LNURL rifiutato dal suo servizio",
+        withdraw: "Questo codice serve a ricevere, non a inviare",
+        withdrawInvalid: "Prelievo rifiutato: risposta incoerente del servizio",
         failed: "Verifica la connessione a internet",
         pasteEmpty: "Copia prima un indirizzo o una fattura",
         pasteFailed: "Incolla nel campo con la tastiera"
@@ -3939,6 +3942,28 @@ const it: Translations = {
       recordFailed:
         "I relay del tuo account non hanno risposto: non è partito nulla. Controlla la connessione a internet, poi riprova.",
       noRate: "Il cambio del bitcoin non è disponibile: inserisci l'importo in sats.",
+      withdraw: {
+        title: "Ricevi",
+        kind: "Prelievo Lightning (LNURL)",
+        service: "Servizio",
+        description: "Descrizione",
+        quoted: "«{{text}}»",
+        bounds: "Da {{min}} a {{max}}",
+        submit: "Ricevi {{amount}}",
+        requesting: "Richiesta in corso…",
+        received: "Pagamento ricevuto",
+        pendingTitle: "Richiesta inviata",
+        pendingBody: "Il pagamento non è ancora arrivato. Apparirà in Movimenti appena ricevuto.",
+        errors: {
+          refusedTitle: "Rifiutato dal servizio",
+          refused: "Questo codice potrebbe essere già stato usato o essere scaduto.",
+          invalid: "La risposta del servizio è incoerente: non è stato richiesto nulla.",
+          notSent:
+            "Non è stato possibile preparare la richiesta: non è stato chiesto nulla al servizio. Verifica la connessione a internet, poi riprova.",
+          uncertain:
+            "Il servizio non ha confermato la richiesta. Se l'ha ricevuta, il pagamento apparirà in Movimenti: controllali prima di scansionare di nuovo."
+        }
+      },
       result: {
         completedTitle: "Invio effettuato",
         onchainTitle: "Pagamento inviato",

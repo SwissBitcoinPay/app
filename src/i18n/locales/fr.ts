@@ -4083,6 +4083,10 @@ const fr = {
         expired: "Demandez une nouvelle facture",
         unreachable: "Vérifiez l'adresse lightning",
         lnurlUnreachable: "Réessayez : le lien LNURL ne répond pas",
+        lnurlRefused: "Lien LNURL refusé par son service",
+        // A valid LNURL-withdraw read where nothing can be received (a card's forms, rescue mode).
+        withdraw: "Ce code sert à recevoir, pas à envoyer",
+        withdrawInvalid: "Retrait refusé : réponse du service incohérente",
         failed: "Vérifiez votre connexion à internet",
         pasteEmpty: "Copiez d'abord une adresse ou une facture",
         pasteFailed: "Collez dans le champ avec le clavier"
@@ -4115,6 +4119,31 @@ const fr = {
       recordFailed:
         "Les relais de votre compte n'ont pas répondu : rien n'est parti. Vérifiez votre connexion à internet, puis réessayez.",
       noRate: "Le cours du bitcoin est indisponible : saisissez le montant en sats.",
+      // An LNURL-withdraw read in "Send" (a voucher…): the sheet receives it instead.
+      withdraw: {
+        title: "Recevoir",
+        kind: "Retrait Lightning (LNURL)",
+        service: "Service",
+        description: "Description",
+        // The service's description, quoted.
+        quoted: "« {{text}} »",
+        bounds: "De {{min}} à {{max}}",
+        submit: "Recevoir {{amount}}",
+        requesting: "Demande en cours…",
+        received: "Paiement reçu",
+        pendingTitle: "Demande envoyée",
+        pendingBody:
+          "Le paiement n'est pas encore arrivé. Il s'affichera dans Mouvements dès sa réception.",
+        errors: {
+          refusedTitle: "Refusé par le service",
+          refused: "Ce code a peut-être déjà été utilisé ou a expiré.",
+          invalid: "La réponse du service est incohérente : rien n'a été demandé.",
+          notSent:
+            "La demande n'a pas pu être préparée : rien n'a été demandé au service. Vérifiez votre connexion à internet, puis réessayez.",
+          uncertain:
+            "Le service n'a pas confirmé la demande. Si elle lui est parvenue, le paiement s'affichera dans Mouvements : vérifiez-les avant de scanner à nouveau."
+        }
+      },
       result: {
         completedTitle: "Envoi effectué",
         onchainTitle: "Paiement envoyé",

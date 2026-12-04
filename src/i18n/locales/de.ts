@@ -3940,6 +3940,9 @@ const de: Translations = {
         expired: "Neue Rechnung anfordern",
         unreachable: "Lightning-Adresse prüfen",
         lnurlUnreachable: "Erneut versuchen: LNURL-Link reagiert nicht",
+        lnurlRefused: "LNURL-Link von seinem Dienst abgelehnt",
+        withdraw: "Dieser Code dient zum Empfangen, nicht zum Senden",
+        withdrawInvalid: "Auszahlung abgelehnt: widersprüchliche Antwort des Dienstes",
         failed: "Internetverbindung prüfen",
         pasteEmpty: "Zuerst Adresse oder Rechnung kopieren",
         pasteFailed: "Mit der Tastatur ins Feld einfügen"
@@ -3976,6 +3979,29 @@ const de: Translations = {
       recordFailed:
         "Die Relais Ihres Kontos haben nicht geantwortet: Es wurde nichts gesendet. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
       noRate: "Der Bitcoin-Kurs ist nicht verfügbar: Geben Sie den Betrag in Sats ein.",
+      withdraw: {
+        title: "Empfangen",
+        kind: "Lightning-Auszahlung (LNURL)",
+        service: "Dienst",
+        description: "Beschreibung",
+        quoted: "„{{text}}“",
+        bounds: "Von {{min}} bis {{max}}",
+        submit: "{{amount}} empfangen",
+        requesting: "Wird angefragt…",
+        received: "Zahlung erhalten",
+        pendingTitle: "Anfrage gesendet",
+        pendingBody:
+          "Die Zahlung ist noch nicht eingegangen. Sie erscheint unter Bewegungen, sobald sie eingeht.",
+        errors: {
+          refusedTitle: "Vom Dienst abgelehnt",
+          refused: "Dieser Code wurde vielleicht schon verwendet oder ist abgelaufen.",
+          invalid: "Die Antwort des Dienstes ist widersprüchlich: Es wurde nichts angefragt.",
+          notSent:
+            "Die Anfrage konnte nicht vorbereitet werden: Beim Dienst wurde nichts angefragt. Prüfen Sie Ihre Internetverbindung und versuchen Sie es dann erneut.",
+          uncertain:
+            "Der Dienst hat die Anfrage nicht bestätigt. Falls sie ihn erreicht hat, erscheint die Zahlung unter Bewegungen: Prüfen Sie diese, bevor Sie erneut scannen."
+        }
+      },
       result: {
         completedTitle: "Zahlung gesendet",
         onchainTitle: "Zahlung gesendet",

@@ -192,6 +192,37 @@ declare const lnurlPayRequest: unique symbol;
  */
 export type LnurlPayRequest = { readonly [lnurlPayRequest]: true };
 
+declare const lnurlWithdrawRequest: unique symbol;
+
+/**
+ * The LNURL-withdraw parameters the SDK's `parse` read from the service (LUD-03), opaque to the
+ * app, as LnurlPayRequest: only the wallet layer reads them back (`withdrawLnurl`), so that the
+ * request asks the service once (its callback), never `parse` again.
+ */
+export type LnurlWithdrawRequest = { readonly [lnurlWithdrawRequest]: true };
+
+/**
+ * An LNURL-withdraw read in "Send" (a voucher, a withdrawal of a service): what the wallet may
+ * receive from it, checked (withdrawSourceOf, withdraw-input.ts). `domain`: the host of the LNURL
+ * service's URL, lowercase; `description`: the service's own, cleaned, maybe empty (untrusted).
+ * Whole sats, the service's millisat bounds rounded inwards; `minSats` ≤ `maxSats`.
+ */
+export type WithdrawSource = {
+  request: string;
+  domain: string;
+  description: string;
+  minSats: bigint;
+  maxSats: bigint;
+  readonly withdrawRequest: LnurlWithdrawRequest;
+};
+
+/**
+ * What `withdrawLnurl` gives back once the service took the request: the payment hash of the
+ * wallet's invoice it was given, and the payment received for it when it came in time (a completed
+ * Lightning receipt, nothing less), else null: its arrival is not proven yet.
+ */
+export type WithdrawRequested = { paymentHash: string; received: WalletPayment | null };
+
 /**
  * Where "Send" sends, as read from what the merchant typed, pasted or scanned
  * (`parseSendInput`, src/lib/breez/wallet.ts): the same on native and on the web. Amounts in sats
@@ -408,6 +439,14 @@ export type Wallet = {
    * is the invoice's.
    */
   receiveInvoice(amountSats: bigint, description: string, expirySecs?: number): Promise<string>;
+  /**
+   * Asks the LNURL-withdraw service of `source` (parseSendInput's, SendError `withdraw`) to pay
+   * `amountSats` to this wallet (LUD-03): the SDK makes the invoice (checked: this network's, that
+   * very amount), gives it to the service's callback and waits a while for its payment. Throws
+   * WithdrawError (errors.ts) when the service refused or did not confirm, or when nothing was
+   * asked of it; `notConnected` as elsewhere.
+   */
+  withdrawLnurl(source: WithdrawSource, amountSats: bigint): Promise<WithdrawRequested>;
   /**
    * Syncs with the network now: what was sent to it meanwhile is claimed (`syncWallet`). Resolves
    * offline too, nothing claimed: no proof that the network was read (getBalance).

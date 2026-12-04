@@ -3878,6 +3878,9 @@ const es: Translations = {
         expired: "Pide una nueva factura",
         unreachable: "Revisa la dirección lightning",
         lnurlUnreachable: "Reinténtalo: el enlace LNURL no responde",
+        lnurlRefused: "Enlace LNURL rechazado por su servicio",
+        withdraw: "Este código sirve para recibir, no para enviar",
+        withdrawInvalid: "Retiro rechazado: respuesta incoherente del servicio",
         failed: "Revisa tu conexión a internet",
         pasteEmpty: "Copia primero una dirección o una factura",
         pasteFailed: "Pega en el campo con el teclado"
@@ -3914,6 +3917,28 @@ const es: Translations = {
       recordFailed:
         "Los relés de tu cuenta no han respondido: no se ha enviado nada. Comprueba tu conexión a internet y vuelve a intentarlo.",
       noRate: "La cotización del bitcoin no está disponible: escribe el importe en sats.",
+      withdraw: {
+        title: "Recibir",
+        kind: "Retiro Lightning (LNURL)",
+        service: "Servicio",
+        description: "Descripción",
+        quoted: "«{{text}}»",
+        bounds: "De {{min}} a {{max}}",
+        submit: "Recibir {{amount}}",
+        requesting: "Solicitando…",
+        received: "Pago recibido",
+        pendingTitle: "Solicitud enviada",
+        pendingBody: "El pago aún no ha llegado. Aparecerá en Movimientos en cuanto se reciba.",
+        errors: {
+          refusedTitle: "Rechazado por el servicio",
+          refused: "Puede que este código ya se haya usado o haya caducado.",
+          invalid: "La respuesta del servicio es incoherente: no se ha solicitado nada.",
+          notSent:
+            "No se pudo preparar la solicitud: no se ha pedido nada al servicio. Revisa tu conexión a internet y vuelve a intentarlo.",
+          uncertain:
+            "El servicio no ha confirmado la solicitud. Si le llegó, el pago aparecerá en Movimientos: revísalos antes de volver a escanear."
+        }
+      },
       result: {
         completedTitle: "Envío realizado",
         onchainTitle: "Pago enviado",

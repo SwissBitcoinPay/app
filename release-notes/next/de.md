@@ -2,6 +2,7 @@
 
 - Fügen Sie Ihrer App oder Ihrem Dienst mit Ihrem KI-Agenten Bitcoin-Zahlungen hinzu: Kopieren Sie unter **Neue Integration** den fertigen Prompt und erstellen Sie dann den Schlüssel.
 - Berühren Sie in **Wallet** das QR-Symbol neben **Saldo**, um zu empfangen: Ihre **Lightning-Adresse** oder unter **Onchain** Ihre Bitcoin-Adresse, mit QR-Code, Kopieren und Teilen. Eine Zahlung, die bei geöffnetem Fenster eingeht, schließt es und wird mit einer Mitteilung angezeigt. Sobald eine Onchain-Zahlung eingeht, ersetzt eine neue Adresse die alte, und die Zahlung erscheint in **Bewegungen**.
+- Lösen Sie einen Gutschein oder eine Lightning-Auszahlung ein: Tippen Sie in **Wallet** auf **Senden** und scannen Sie dann den QR-Code oder fügen Sie den Link ein. Dienst und Betrag werden vor der Bestätigung angezeigt.
 
 ### Verbessert
 

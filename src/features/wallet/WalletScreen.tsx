@@ -61,15 +61,17 @@ import type { WalletData } from "./useWalletData";
  * and moved: the point of sale's sales and its payment links, by whom, and the wallet's transfers
  * (src/features/activity/), by day as a card's history (each day's net). A state of "To follow up"
  * chosen keeps the list to its rows. Francs first, sats second, unless this device chose the sats
- * first ("Currency shown first"). "Send" opens SendSheet. Until the wallet synced with the network
+ * first ("Currency shown first"). "Send" opens SendSheet, at a balance of 0 sats too: an
+ * LNURL-withdraw read there is received (a voucher). Until the wallet synced with the network
  * (useWalletData), the screen says it is syncing (SyncStatus) over this device's copy of the
  * wallet, and past a minute that it may be incomplete (SyncLateNotice).
  * "Discreet" masks the screen's amounts (Masked), in francs and in sats:
  * the balance, "To follow up" and the movements, their details included; not "Send", where the
- * merchant types and checks an amount. Remembered on the device (useDiscreetChoice), for this
- * screen only. The QR icon before "Balance" (on a desktop, before "Discreet") opens ReceiveSheet
- * (src/features/wallet/receive/): the owner's Lightning address as this device's point of sale
- * holds it, or its bitcoin address (taken at the first arrival here, a new one at an arrival
+ * merchant types and checks an amount, but for the amount of "Payment received" once a withdrawal
+ * it read came (a notification, over any screen). Remembered on the device (useDiscreetChoice),
+ * for this screen only. The QR icon before "Balance" (on a desktop, before "Discreet") opens
+ * ReceiveSheet (src/features/wallet/receive/): the owner's Lightning address as this device's point
+ * of sale holds it, or its bitcoin address (taken at the first arrival here, a new one at an arrival
  * after it was paid, its payments listed: onchain-receive.ts), its code, "Copy" and "Share";
  * never masked by "Discreet". Only with an owner's profile (ownerProfile): an employee's or a
  * card holder's device has neither. "Export" opens ExportSheet (src/features/wallet/export/):
@@ -231,6 +233,7 @@ export function WalletScreen() {
         onClose={() => setSending(false)}
         balanceSats={data?.balanceSats ?? 0n}
         onSent={wallet.refresh}
+        hidden={discreet.hidden}
       />
       {owner ? (
         <ReceiveSheet
@@ -463,12 +466,7 @@ export function WalletScreen() {
                       {t("wallet.sell")}
                     </Button>
                   </View>
-                  <Button
-                    icon="paper-plane"
-                    disabled={!canSend(data)}
-                    onPress={openSend}
-                    testID="wallet-send"
-                  >
+                  <Button icon="paper-plane" onPress={openSend} testID="wallet-send">
                     {t("wallet.send")}
                   </Button>
                 </View>
@@ -533,11 +531,6 @@ function WalletGuide({ desktop }: { desktop: boolean }) {
       testID="wallet-empty"
     />
   );
-}
-
-/** "Send" is disabled while the balance is 0 sats: nothing could be sent. */
-function canSend(data: WalletData): boolean {
-  return data.balanceSats > 0n;
 }
 
 /**
@@ -726,7 +719,6 @@ function DesktopBalance({
         icon="paper-plane"
         fullWidth={false}
         style={styles.send}
-        disabled={!canSend(data)}
         onPress={onSend}
         testID="wallet-send"
       >

@@ -7,6 +7,8 @@ import type {
   ExternalSigners,
   InputType,
   LnurlPayRequestDetails,
+  LnurlWithdrawRequestDetails,
+  LnurlWithdrawResponse,
   Payment,
   PrepareLnurlPayResponse,
   PrepareRecoverFundsResponse,
@@ -43,7 +45,7 @@ import {
   recoverySats,
   recoveryTransaction
 } from "./recovery";
-import { SendError, WalletError } from "./errors";
+import { SendError, WalletError, WithdrawError } from "./errors";
 import {
   bolt11Destination,
   checkSdkNetwork,
@@ -70,6 +72,7 @@ import { getCardWalletStorageDir, getStorageDir } from "./storage";
 import type {
   DrainQuote,
   LnurlPayRequest,
+  LnurlWithdrawRequest,
   OnchainSpeed,
   PendingDeposit,
   PreparedRecovery,
@@ -85,8 +88,18 @@ import type {
   WalletPayment,
   WalletPaymentsPage,
   WalletPaymentsQuery,
-  WalletSeed
+  WalletSeed,
+  WithdrawRequested,
+  WithdrawSource
 } from "./types";
+import {
+  WITHDRAW_COMPLETION_TIMEOUT_SECS,
+  checkWithdrawInvoice,
+  isWithdrawReceipt,
+  nativeSdkFailure,
+  withdrawFailure,
+  withdrawSourceOf
+} from "./withdraw-input";
 
 type BreezSdk = typeof import("@breeztech/breez-sdk-spark-react-native");
 type WalletConfig = ReturnType<typeof getWalletConfig>;
@@ -835,6 +848,30 @@ function createWallet(storageDir: () => string): Wallet {
       });
     },
 
+    withdrawLnurl(source, amountSats) {
+      return wallet.use(async (sdk) => {
+        // The SDK refuses it too (`InvalidInput`): never asked.
+        if (amountSats < source.minSats || amountSats > source.maxSats) {
+          throw new WithdrawError("notSent", "The amount is out of the service's bounds");
+        }
+        let response: LnurlWithdrawResponse;
+        try {
+          response = await sdk.lnurlWithdraw({
+            amountSats,
+            // As `parse` read them (parseSendInput): the service is not asked again.
+            withdrawRequest: source.withdrawRequest as unknown as LnurlWithdrawRequestDetails,
+            completionTimeoutSecs: WITHDRAW_COMPLETION_TIMEOUT_SECS
+          });
+        } catch (error) {
+          const { variant, text } = nativeSdkFailure(error);
+          throw withdrawFailure(variant, text, error);
+        }
+        // Whatever happens to the connection now, the service has the invoice: what it did is
+        // reported.
+        return withdrawRequested(response, amountSats);
+      });
+    },
+
     sync() {
       return wallet.use(async (sdk) => {
         try {
@@ -1049,6 +1086,21 @@ function eventPayment(payment: Payment): WalletPayment | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * What `lnurlWithdraw` returned, checked: the invoice the SDK gave the service (this network's,
+ * that very amount), and the payment it waited for, only when it is that invoice's, received and
+ * completed (isWithdrawReceipt).
+ */
+function withdrawRequested(response: LnurlWithdrawResponse, amountSats: bigint): WithdrawRequested {
+  const paymentHash = checkWithdrawInvoice(
+    response.paymentRequest,
+    amountSats,
+    addressHrp(getBreezNetwork())
+  );
+  const payment = response.payment ? eventPayment(response.payment) : null;
+  return { paymentHash, received: isWithdrawReceipt(payment, paymentHash) ? payment : null };
 }
 
 /**
@@ -1365,10 +1417,19 @@ export function newDepositAddress(walletId: string): Promise<string> {
  * What `text` (typed, pasted or scanned in "Send") pays: a Lightning address, an LNURL-pay,
  * a Lightning invoice, a Bitcoin address or a Spark address, read by the SDK's `parse` (a BIP-21 URI gives its
  * Lightning invoice, else its address). Throws `SendError` for anything else, for another
- * network's address or invoice, and for an expired invoice; `WalletError` when not connected.
+ * network's address or invoice, and for an expired invoice; `WalletError` when not connected. An
+ * LNURL-withdraw, which pays the wallet, is `SendError` `withdraw` with what was read.
  */
 export function parseSendInput(text: string): Promise<SendDestination> {
   return account.parseSendInput(text);
+}
+
+/** Receives from the LNURL-withdraw `source` into the account's wallet (Wallet.withdrawLnurl). */
+export function withdrawLnurl(
+  source: WithdrawSource,
+  amountSats: bigint
+): Promise<WithdrawRequested> {
+  return account.withdrawLnurl(source, amountSats);
 }
 
 /** `parsed` as a destination of "Send" (see parseSendInput). */
@@ -1396,6 +1457,22 @@ function readDestination(parsed: InputType, input: string): SendDestination {
         maxSats: maxSendableSats(payRequest.maxSendable),
         payRequest: wrapPayRequest(payRequest)
       };
+    }
+    case InputType_Tags.LnurlWithdraw: {
+      const details = parsed.inner[0];
+      const withdraw = withdrawSourceOf(
+        {
+          callback: details.callback,
+          k1: details.k1,
+          defaultDescription: details.defaultDescription,
+          minWithdrawableMsat: details.minWithdrawable,
+          maxWithdrawableMsat: details.maxWithdrawable,
+          url: details.url
+        },
+        input,
+        wrapWithdrawRequest(details)
+      );
+      throw new SendError("withdraw", "An LNURL-withdraw pays the wallet", { withdraw });
     }
     case InputType_Tags.Bolt11Invoice: {
       const details = parsed.inner[0];
@@ -1449,6 +1526,11 @@ function readDestination(parsed: InputType, input: string): SendDestination {
 /** An LNURL's parameters, wrapped for the app (LnurlPayRequest is opaque outside this file). */
 function wrapPayRequest(payRequest: LnurlPayRequestDetails): LnurlPayRequest {
   return payRequest as unknown as LnurlPayRequest;
+}
+
+/** An LNURL-withdraw's parameters, wrapped as LnurlPayRequest's. */
+function wrapWithdrawRequest(details: LnurlWithdrawRequestDetails): LnurlWithdrawRequest {
+  return details as unknown as LnurlWithdrawRequest;
 }
 
 /**
