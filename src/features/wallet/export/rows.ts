@@ -1,6 +1,7 @@
 import type { ActivityItem } from "@/features/activity/model";
 import { satsToFiatMinor } from "@/features/wallet/model";
 import type { WalletPayment } from "@/lib/breez/types";
+import { decimalToMinor } from "@/lib/mtpelerin/decimal";
 import type { PaymentRate } from "@/lib/rates/payment-rates";
 import { currencyDigits, rateToFraction } from "@/lib/terminal/amount";
 
@@ -10,11 +11,15 @@ import type { TimeRange } from "./period";
  * The lines of "Export" (everything done): the rows of "Wallet" whose state is final, "Paid" (a
  * sale of the point of sale, an invoice, an integration's), "Received" and "Sent" (the wallet's own
  * transfers), each as the list shows it; never "Funds recovered" (src/features/activity/model.ts).
- * Amounts stay integer sats (hard rule 3); a line's value in a currency (rowValue) is the sale's
- * own amount, else its sats at the price of bitcoin recorded at its payment, rounded to the nearest
- * minor unit: a value told, never an amount paid (unlike v2's amount invoiced). Beside it, the price
- * of bitcoin the line was valued at (shownRate): a sale's own price (its amount typed over the sats
- * received), else the price recorded, written with just the decimals that make the value again.
+ * Amounts stay integer sats (hard rule 3); a line's value in a currency (rowValue) is its own
+ * amount (ownAmount: a sale's amount typed, a sending's sale to Mt Pelerin's order), else its sats
+ * at the price of bitcoin recorded at its payment, rounded to the nearest minor unit: a value told,
+ * never an amount paid (unlike v2's amount invoiced). Beside it, the price of bitcoin the line was
+ * valued at (shownRate): its own price (its own amount over its sats), else the price recorded,
+ * written with just the decimals that make the value again. A sale to Mt Pelerin counts at its
+ * order's amount (`dest_amount`, before Mt Pelerin's transfer fee), in the currency it wires,
+ * never converted: its record, written before its payment left, tells what was sold, never that
+ * the transfer was made.
  */
 
 const SATS_PER_BTC = 100_000_000n;
@@ -148,19 +153,52 @@ export function shownRate(
   return null;
 }
 
+/** An amount of a line in a currency, unsigned: minor units of `digits` decimals. */
+export type OwnAmount = { minor: bigint; digits: number; currency: string };
+
 /**
- * A sale's own price of bitcoin: the amount typed over the sats received (of a sale accepted short,
- * the share received: applyAcceptances), in the currency it was typed in, with its decimals as
- * recorded (shownRate). From the line alone, no rate read: null for a line without an amount typed.
+ * The order's amount of the sale to Mt Pelerin a sending paid (`item.mtpSale`, sale-record.ts):
+ * `dest_amount`, what the order wires before Mt Pelerin's transfer fee, in minor units of its
+ * currency rounded down (never more than Mt Pelerin wires), unsigned. Null for any other line, and
+ * for an amount past what a number holds or of nothing: such a sending is valued as any other.
+ */
+export function mtpSaleAmount(row: ExportRow): OwnAmount | null {
+  const sale = row.item.mtpSale;
+  if (row.kind !== "sent" || !sale || row.sats === 0n) return null;
+  const { currency } = sale.received;
+  const digits = currencyDigits(currency);
+  const minor = decimalToMinor(sale.received.amount, digits, "down");
+  return minor === null || minor <= 0 ? null : { minor: BigInt(minor), digits, currency };
+}
+
+/**
+ * A line's own amount, unsigned, from the line alone (no rate read): a sale's amount typed (of a
+ * sale accepted short, the share received: applyAcceptances), in the currency it was typed in, with
+ * its decimals as recorded; a sending's sale to Mt Pelerin's order (mtpSaleAmount); else null.
+ */
+export function ownAmount(row: ExportRow): OwnAmount | null {
+  const { fiat } = row.item;
+  if (fiat !== null) {
+    return { minor: abs(BigInt(fiat.minor)), digits: fiat.digits, currency: fiat.currency };
+  }
+  return mtpSaleAmount(row);
+}
+
+/**
+ * A line's own price of bitcoin: its own amount (ownAmount) over its sats, in its currency, with
+ * its decimals (shownRate). From the line alone, no rate read: null for a line without an own
+ * amount.
  */
 export function ownRate(row: ExportRow): ShownRate | null {
-  const { fiat } = row.item;
-  if (fiat === null) return null;
+  const own = ownAmount(row);
+  if (own === null) return null;
   const sats = abs(row.sats);
-  const minor = abs(BigInt(fiat.minor));
   if (sats === 0n) return null;
-  const exact = { numerator: minor * SATS_PER_BTC, denominator: sats * 10n ** BigInt(fiat.digits) };
-  return shownRate(sats, minor, fiat.digits, exact, fiat.currency);
+  const exact = {
+    numerator: own.minor * SATS_PER_BTC,
+    denominator: sats * 10n ** BigInt(own.digits)
+  };
+  return shownRate(sats, own.minor, own.digits, exact, own.currency);
 }
 
 /**
@@ -177,9 +215,9 @@ export function recordedRate(sats: bigint, rate: PaymentRate): ShownRate | null 
 
 /**
  * The price of bitcoin in the merchant's `currency` of a line whose value is in another (a sale
- * typed in euros in a shop in francs): the rate recorded at its payment, in that currency
- * (recordedRate), which converts its BTC; null for a value in `currency` (its own price tells it)
- * and without a rate recorded in `currency`.
+ * typed in euros in a shop in francs, a sale to Mt Pelerin wired in euros): the rate recorded at
+ * its payment, in that currency (recordedRate), which converts its BTC; null for a value in
+ * `currency` (its own price tells it) and without a rate recorded in `currency`.
  */
 export function merchantRate(
   row: ExportRow,
@@ -197,15 +235,21 @@ export type RowValue = {
   /** ISO 4217, uppercase, and its decimals. */
   currency: string;
   digits: number;
-  /** A sending's fees, minor units of `currency`; null when none are told (rows.ts). */
+  /**
+   * A sending's fees, minor units of `currency`; null when none are told (rows.ts). A sale to Mt
+   * Pelerin's: its transfer fee and its network fees at its own price (rowValue).
+   */
   feeMinor: bigint | null;
-  /** Whether `minor` is the sale's own amount, as it was typed; else the line's sats at `rate`. */
+  /**
+   * Whether `minor` is the line's own amount (ownAmount: a sale's as it was typed, a sale to Mt
+   * Pelerin's order's); else the line's sats at `rate`.
+   */
   own: boolean;
   /** The rate recorded at the line's payment (its latest), null when none was. */
   rate: PaymentRate | null;
   /**
-   * The price the line is valued at, as the export writes it (shownRate): a sale's own (ownRate),
-   * else `rate`'s; null without one to tell.
+   * The price the line is valued at, as the export writes it (shownRate): its own (ownRate), else
+   * `rate`'s; null without one to tell.
    */
   shown: ShownRate | null;
 };
@@ -230,20 +274,41 @@ export function rowRate(
 
 /**
  * `row`'s value (no CoinGecko for an export, a sale in its own currency): the sale's own amount, in
- * the currency it was typed in, at its own price (ownRate); else its sats at the rate recorded at
- * its payment (rowRate), in that rate's currency, rounded to the nearest minor unit
- * (satsToFiatMinor, on integers), at that rate; null without either (the line tells bitcoin only).
- * A sending's fees at the same rate.
+ * the currency it was typed in, at its own price (ownRate); a sending that paid a sale to Mt
+ * Pelerin, its order's amount (mtpSaleAmount), negative, in the currency it wires, at its own
+ * price, its fees in that currency its transfer fee and its network fees at that price (rounded
+ * half up), whether a rate was recorded or not; else its sats at the rate recorded at its payment
+ * (rowRate), in that rate's currency, rounded to the nearest minor unit (satsToFiatMinor, on
+ * integers), at that rate; null without either (the line tells bitcoin only). A sending's fees at
+ * the same rate.
  */
 export function rowValue(row: ExportRow, rates: ReadonlyMap<string, PaymentRate>): RowValue | null {
   const rate = rowRate(row, rates);
-  const { fiat } = row.item;
+  const { fiat, mtpSale } = row.item;
   if (fiat !== null) {
     return {
       minor: BigInt(fiat.minor),
       currency: fiat.currency,
       digits: fiat.digits,
       feeMinor: null,
+      own: true,
+      rate,
+      shown: ownRate(row)
+    };
+  }
+  const sold = mtpSaleAmount(row);
+  if (sold !== null && mtpSale) {
+    // Mt Pelerin's transfer fee: minor units of its currency's digits of now (sale-record.ts), as
+    // `sold`'s.
+    const feeMinor =
+      row.feeSats === null
+        ? null
+        : BigInt(mtpSale.transferFeeMinor) + roundHalfUp(row.feeSats * sold.minor, abs(row.sats));
+    return {
+      minor: -sold.minor,
+      currency: sold.currency,
+      digits: sold.digits,
+      feeMinor,
       own: true,
       rate,
       shown: ownRate(row)

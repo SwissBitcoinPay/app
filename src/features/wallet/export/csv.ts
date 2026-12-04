@@ -15,7 +15,7 @@ import {
   rowRemark,
   rowSource
 } from "./describe";
-import { merchantRate, ownRate, type ExportRow, type RowValue } from "./rows";
+import { merchantRate, ownAmount, ownRate, type ExportRow, type RowValue } from "./rows";
 
 /*
  * "Detailed (CSV)" of "Export" (as v2's detailed Excel CSV of the dashboard's activity): one line
@@ -25,8 +25,12 @@ import { merchantRate, ownRate, type ExportRow, type RowValue } from "./rows";
  * in the merchant's currency hold a line's value in it only (rowValue): a sale typed in another
  * currency tells its amount in "Amount entered" and "Currency entered", and its own price of bitcoin
  * in "Price in the currency entered" (ownRate), a line without a rate recorded tells bitcoin only.
+ * A sending that paid a sale to Mt Pelerin tells there its order's amount, negative as the line, in
+ * the currency it wires (ownAmount), whatever the merchant's: never converted, its columns in the
+ * merchant's currency stay empty when it wires another; its fees in the currency are its transfer
+ * fee and its network fees at its own price, and "Remark" says what reaches the bank account.
  * "Bitcoin price in" the merchant's currency is the price a line's value was made with, else (a
- * sale typed in another currency) the rate recorded at its payment in the merchant's currency: an
+ * value in another currency) the rate recorded at its payment in the merchant's currency: an
  * accountant converts its BTC with it. A price of bitcoin is written with the decimals that make
  * the value at it again (ShownRate).
  * Read by spreadsheets in the device's locale, as v2's: its decimal separator, and ";" between
@@ -50,7 +54,8 @@ export const EXPORT_COLUMNS = [
   "fiatFees",
   "originalAmount",
   "originalCurrency",
-  // A sale's own price of bitcoin, in the currency typed (ownRate): the line's alone, no rate read.
+  // A line's own price of bitcoin, in its own amount's currency (ownRate): the line's alone, no rate
+  // read.
   "originalPrice",
   "bitcoinPrice",
   // "Remark": what a line says besides (rowRemark).
@@ -60,8 +65,8 @@ export const EXPORT_COLUMNS = [
 export type ExportColumn = (typeof EXPORT_COLUMNS)[number];
 
 /**
- * Ticked when "Export" opens: v2's own choice among the columns v3 has, and the price of bitcoin
- * each line's value was made with, which an accountant reads beside it.
+ * Ticked when "Export" opens: v2's columns that v3 has, plus the fees and the price of bitcoin each
+ * line's value was made with, which an accountant reads beside each amount.
  */
 export const DEFAULT_COLUMNS: readonly ExportColumn[] = [
   "dateAndTime",
@@ -69,9 +74,12 @@ export const DEFAULT_COLUMNS: readonly ExportColumn[] = [
   "source",
   "reference",
   "bitcoinAmount",
+  "bitcoinFees",
   "fiatAmount",
+  "fiatFees",
   "bitcoinPrice",
-  // A line's difference accepted by the owner: the statement would not tell it otherwise.
+  // A line's difference accepted by the owner, a sale to Mt Pelerin's order and what reaches the
+  // bank account: the statement would not tell them otherwise.
   "remark"
 ];
 
@@ -145,7 +153,9 @@ export function exportCsv(
     const value = found?.currency === currency ? inDigits(found, digits) : null;
     const price =
       found?.shown?.currency === currency ? found.shown : merchantRate(row, found, currency);
-    const { fiat } = row.item;
+    // The line's own amount (a sale's as it was typed, a sale to Mt Pelerin's order's): from the
+    // line alone, no rate read.
+    const own = ownAmount(row);
     const cell = (column: ExportColumn): string => {
       switch (column) {
         case "dateAndTime":
@@ -177,13 +187,14 @@ export function exportCsv(
           return value === null || value.feeMinor === null
             ? ""
             : plainMinor(value.feeMinor, value.digits, decimal);
+        // Signed as the line: a sale to Mt Pelerin's order negative.
         case "originalAmount":
-          return fiat ? plainMinor(BigInt(fiat.minor), fiat.digits, decimal) : "";
+          return own ? plainMinor(row.sats < 0n ? -own.minor : own.minor, own.digits, decimal) : "";
         case "originalCurrency":
-          return fiat?.currency ?? "";
+          return own?.currency ?? "";
         case "originalPrice": {
-          const own = ownRate(row);
-          return own === null ? "" : plainRate(own, decimal);
+          const ownPrice = ownRate(row);
+          return ownPrice === null ? "" : plainRate(ownPrice, decimal);
         }
         // In the merchant's currency only: its value's price, else the rate recorded at its payment.
         case "bitcoinPrice":

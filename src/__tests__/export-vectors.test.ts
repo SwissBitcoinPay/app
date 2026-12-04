@@ -505,7 +505,9 @@ const DEFAULT: ExportColumn[] = [
   "source",
   "reference",
   "bitcoinAmount",
+  "bitcoinFees",
   "fiatAmount",
+  "fiatFees",
   "bitcoinPrice",
   "remark"
 ];

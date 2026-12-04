@@ -9,7 +9,8 @@
 - **Nouvelle intégration** s'ouvre sur quatre choix : boutique en ligne, app ou service, factures avec une IA, développeurs.
 - **Cartes** : pendant une recharge, le panneau se ferme dès que le paiement arrive, et une notification confirme le montant.
 - **Cartes** : l'adresse Bitcoin d'une carte reste la même tant qu'elle n'a rien reçu, et une recharge on-chain est repérée dès son envoi.
-- **Exporter** : le rapport **Simple (PDF)** donne pour chaque transaction son montant en BTC, sa valeur en devise et le cours du bitcoin, avec les totaux en BTC et en devise ; le **Détaillé (CSV)** inclut le cours du bitcoin par défaut.
+- **Exporter** : le rapport **Simple (PDF)** donne pour chaque transaction son montant en BTC, sa valeur en devise et le cours du bitcoin, avec les totaux en BTC et en devise ; le **Détaillé (CSV)** inclut le cours du bitcoin et les frais par défaut.
+- **Exporter** : une vente à Mt Pelerin compte pour le montant de son virement, dans sa devise, frais de virement compris dans les frais ; elle n'est plus estimée au cours du bitcoin.
 
 ### Corrigé
 

@@ -13,7 +13,7 @@ import { palette } from "@/theme";
 
 import { btcText, fiatText, rateText, rowLabel, rowRemark, rowSource } from "./describe";
 import type { DayRange } from "./period";
-import { merchantRate, type ExportRow, type RowValue, type ShownRate } from "./rows";
+import { merchantRate, mtpSaleAmount, type ExportRow, type RowValue, type ShownRate } from "./rows";
 
 /*
  * "Simple (PDF)" of "Export" (as v2's, of the dashboard's activity: its summary, then the list of
@@ -21,11 +21,12 @@ import { merchantRate, type ExportRow, type RowValue, type ShownRate } from "./r
  * PDF on the device and the browser prints on the web (src/features/invoices/pdf.ts). v2's was
  * Swiss Bitcoin Pay's, with its commissions and its bank transfers: v3 has neither, the sats are in
  * the merchant's own wallet. Each line tells its amount in BTC, its value in a currency (rowValue:
- * a sale's own amount in the currency it was typed in, else its sats at the rate recorded at its
- * payment) and, under it, the price of bitcoin it was valued at (ShownRate: BTC times it makes the
- * value again, to the minor unit), then for a value in another currency than the merchant's, the
- * price in the merchant's recorded at its payment (merchantRate); a line without a rate recorded
- * tells BTC only. Its label, then
+ * a sale's own amount in the currency it was typed in, a sale to Mt Pelerin's order's amount in the
+ * currency it wires, else its sats at the rate recorded at its payment) and, under it, the price of
+ * bitcoin it was valued at (ShownRate: BTC times it makes the value again, to the minor unit), then
+ * for a value in another currency than the merchant's, the price in the merchant's recorded at its
+ * payment (merchantRate); a line without a rate recorded tells BTC only. A sale to Mt Pelerin's
+ * fees in the currency hold its transfer fee: the note says so. Its label, then
  * its source under it ("Point of sale", "Received"...): a sale and a mere transfer told apart. The
  * summary counts the lines by source and adds up what came in, what went out and what sending cost,
  * in BTC (every line) and in the currency (the values, one total per currency), so that each column
@@ -286,6 +287,11 @@ export function reportHtml(
           ? "walletExport.pdf.valuesNoteImported"
           : "walletExport.pdf.valuesNote"
       ),
+      // A sale to Mt Pelerin at its order's amount (rowValue): its fees in the currency are not its
+      // BTC's any more.
+      ...(rows.some((row) => mtpSaleAmount(row) !== null)
+        ? [t("walletExport.pdf.mtpSaleNote")]
+        : []),
       ...bridged
     ].join(" ")
   )}</p>`;

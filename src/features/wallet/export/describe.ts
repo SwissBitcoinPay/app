@@ -5,7 +5,7 @@ import { formatDate } from "@/lib/locale/date";
 import { decimalSeparator, formatInteger } from "@/lib/locale/format";
 import { splitFiat } from "@/lib/terminal/amount";
 
-import type { ExportRow, ShownRate } from "./rows";
+import { mtpSaleAmount, type ExportRow, type ShownRate } from "./rows";
 
 /*
  * What a line of "Export" says of itself, in the app's language (labels) and the device's number
@@ -73,9 +73,23 @@ export function rowReferences(row: ExportRow): string {
  * accepted what it received (acceptance.ts, its line's amount what it received): "Difference of
  * 20.00 CHF / 0.00020000 BTC, accepted by the owner on 11/1/2026 at 2:32 PM", the difference as the
  * point of sale splits the sale's amount (splitFiat), in BTC from its sats, the date and time in
- * the device's locale.
+ * the device's locale. A sending that paid a sale to Mt Pelerin (its line at its order's amount,
+ * mtpSaleAmount; never accepted, a sending): its order, and what is left for the bank account once
+ * the transfer fee is taken, as its details' "You receive" (receivedMinor), with that fee.
  */
 export function rowRemark(row: ExportRow, t: TFunction, languageTag: string): string {
+  const sold = mtpSaleAmount(row);
+  const sale = row.item.mtpSale;
+  if (sold !== null && sale) {
+    const fee = BigInt(sale.transferFeeMinor);
+    const fiat = (minor: bigint) => fiatText(minor, sold.digits, sold.currency, languageTag, false);
+    const values = {
+      order: sale.shortId,
+      amount: fiat(sold.minor > fee ? sold.minor - fee : 0n),
+      fee: fiat(fee)
+    };
+    return t(fee > 0n ? "walletExport.remarks.mtpSaleFee" : "walletExport.remarks.mtpSale", values);
+  }
   const acceptance = row.item.acceptance;
   if (acceptance?.status !== "accepted") return "";
   const received = row.item.sats ?? acceptance.received;

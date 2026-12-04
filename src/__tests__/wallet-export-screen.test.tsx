@@ -18,6 +18,7 @@ import { walletSecret } from "@/lib/breez/seed";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatDate } from "@/lib/locale/date";
+import { mtpSaleEvent, type MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
 import { publishToRelays } from "@/lib/nostr/pool";
 import { paymentRatesOf } from "@/lib/rates/payment-rates";
 import { fundsRecoveriesEvent } from "@/lib/recovery/record";
@@ -28,6 +29,7 @@ import { saveMerchantSettings } from "@/lib/settings/store";
 import {
   deriveBusinessRegistry,
   deriveFundsRecoveryKeys,
+  deriveMtpSaleKeys,
   derivePaymentRateKeys,
   deriveTeamKeys,
   ownerDevicesSecret,
@@ -237,6 +239,75 @@ async function fillWallet() {
   return { sale };
 }
 
+const MTP_SALE_AT = minutesAgo(5);
+const MTP_SALE_HASH = "f".repeat(64);
+
+/**
+ * A sending of 2 213 sats (10 sats of fees) that paid a sale to Mt Pelerin: an order of 1.20 CHF,
+ * 1.00 CHF of transfer fee taken from it. With `recorded`, its record on the account's relays
+ * (sale-records.ts), as "Sell" writes it before the payment leaves.
+ */
+async function sellToMtPelerin(recorded: boolean) {
+  sdk.fakeWallet.payments = [
+    ...sdk.fakeWallet.payments.slice(0, -1),
+    {
+      id: "mtp-sale",
+      paymentType: sdk.PaymentType.Send,
+      status: sdk.PaymentStatus.Completed,
+      amount: BigInt(2213),
+      fees: BigInt(10),
+      timestamp: BigInt(MTP_SALE_AT),
+      method: sdk.PaymentMethod.Lightning,
+      details: {
+        tag: sdk.PaymentDetails_Tags.Lightning,
+        inner: {
+          invoice: "lnbc2",
+          destinationPubkey: "02ab",
+          htlcDetails: { paymentHash: MTP_SALE_HASH },
+          description: "1.2 CHF for 64a0c0de0000000000000006"
+        }
+      }
+    },
+    ...sdk.fakeWallet.payments.slice(-1)
+  ];
+  const keys = deriveMtpSaleKeys(deriveTeamKeys(walletSecret(testSeed())));
+  if (!recorded) return keys;
+  const sale: MtpSaleRecord = {
+    paymentHash: MTP_SALE_HASH,
+    at: MTP_SALE_AT - 2,
+    orderId: "64a0c0de0000000000000006",
+    shortId: "X7K2P9",
+    sats: 2213n,
+    received: { amount: { units: 120n, scale: 2 }, currency: "CHF" },
+    rate: { units: 54231n, scale: 8 },
+    fees: null,
+    transferFeeMinor: 100,
+    deferred: false,
+    reference: "SALE SATTLE 16-11",
+    oid: "o",
+    account: {
+      id: "acc-1",
+      iban: "CH9300762011623852957",
+      currency: "CHF",
+      label: null,
+      holder: "Fine Bakery LLC"
+    }
+  };
+  await publishToRelays(mtpSaleEvent(keys, sale), {
+    relays: DEFAULT_RELAYS,
+    channel: "account",
+    timeoutMs: 1000,
+    authKey: keys.nostr.secretKey
+  });
+  return keys;
+}
+
+/** The CSV's line of the sending that paid the sale to Mt Pelerin. */
+const mtpSaleLine = () =>
+  sharedText()
+    .split("\r\n")
+    .find((line) => line.includes(MTP_SALE_HASH));
+
 /** 1 BTC = 100 000 CHF at each hour of the last two days, as CoinGecko publishes it. */
 function priceTheLastDays() {
   const last = pointHourOf(Math.floor(Date.now() / 1000));
@@ -331,13 +402,13 @@ describe('"Export" of "Wallet"', () => {
     expect(sharedText()).toBe(
       "﻿" +
         [
-          // The price of bitcoin of each value and "Remark" ticked too, the remark empty for lines
-          // with nothing to say. The sale at its own price (17.46 CHF for 18,420 sats), the
-          // transfers at the price recorded at their payments.
-          "Date and time,Description,Source,By,Amount in BTC,Amount in CHF,Bitcoin price in CHF,Remark",
-          `"${csvDate(SALE_AT)}",Table 12,Point of sale,You,0.00018420,17.46,94788.27,`,
-          `"${csvDate(TIP_AT)}",Tip,Received,,0.00005000,5.00,100000.00,`,
-          `"${csvDate(SENT_AT)}",bakehouse@wallet.example,Sent,,-0.00150000,-150.00,100000.00,`,
+          // The fees, the price of bitcoin of each value and "Remark" ticked too: the fees of a
+          // sending only, the remark empty for lines with nothing to say. The sale at its own price
+          // (17.46 CHF for 18,420 sats), the transfers at the price recorded at their payments.
+          "Date and time,Description,Source,By,Amount in BTC,Fees in BTC,Amount in CHF,Fees in CHF,Bitcoin price in CHF,Remark",
+          `"${csvDate(SALE_AT)}",Table 12,Point of sale,You,0.00018420,,17.46,,94788.27,`,
+          `"${csvDate(TIP_AT)}",Tip,Received,,0.00005000,,5.00,,100000.00,`,
+          `"${csvDate(SENT_AT)}",bakehouse@wallet.example,Sent,,-0.00150000,0.00000012,-150.00,0.01,100000.00,`,
           ""
         ].join("\r\n")
     );
@@ -490,6 +561,59 @@ describe('"Export" of "Wallet"', () => {
     expect(sharedText()).not.toContain("0.00049000");
   });
 
+  it("writes a sending that paid a sale to Mt Pelerin at its order's amount, read from a majority first", async () => {
+    await fillWallet();
+    priceTheLastDays();
+    const keys = await sellToMtPelerin(true);
+    await openWalletScreen();
+    const sheet = await openExport();
+    await fireEvent.press(sheet.getByTestId("wallet-export-format-csv"));
+    // Without a majority's read of the sales' records, the sending could be told at its sats'
+    // value: no statement.
+    const answers = relays.queryEvents;
+    const spy = jest
+      .spyOn(relays, "queryEvents")
+      .mockImplementation(async (url, filter, options) => {
+        if (filter.authors?.includes(keys.nostr.publicKey) && url !== DEFAULT_RELAYS[0]) {
+          throw new Error(`${url}: no answer in time`);
+        }
+        return answers(url, filter, options);
+      });
+    await fireEvent.press(sheet.getByTestId("wallet-export-submit"));
+    expect(
+      await sheet.findByText(
+        "Your sales could not be read. Check your internet connection, then try again."
+      )
+    ).toBeTruthy();
+    expect(sharing.shared).toHaveLength(0);
+    spy.mockRestore();
+    await fireEvent.press(sheet.getByTestId("wallet-export-submit"));
+    await waitFor(() => expect(sharing.shared).toHaveLength(1));
+    // Mt Pelerin's invoice as its description; 1.20 CHF sent, 1.00 CHF of transfer fee and its 10
+    // sats at its own price (54,225.03 CHF) as its fees, what reaches the bank account in "Remark".
+    expect(mtpSaleLine()).toBe(
+      `"${csvDate(MTP_SALE_AT)}",1.2 CHF for 64a0c0de0000000000000006,Sent,${MTP_SALE_HASH},` +
+        "-0.00002213,0.00000010,-1.20,1.01,54225.03," +
+        '"Sale to Mt Pelerin, order X7K2P9: 0.20 CHF for your bank account, after a transfer fee of 1.00 CHF"'
+    );
+  });
+
+  it("writes a sending without a sale's record found as any sending", async () => {
+    await fillWallet();
+    priceTheLastDays();
+    await sellToMtPelerin(false);
+    await openWalletScreen();
+    const sheet = await openExport();
+    await fireEvent.press(sheet.getByTestId("wallet-export-format-csv"));
+    await fireEvent.press(sheet.getByTestId("wallet-export-submit"));
+    await waitFor(() => expect(sharing.shared).toHaveLength(1));
+    // Its sats and fees at the price recorded at its payment (2.213 CHF, 0.0001 CHF), no remark.
+    expect(mtpSaleLine()).toBe(
+      `"${csvDate(MTP_SALE_AT)}",1.2 CHF for 64a0c0de0000000000000006,Sent,${MTP_SALE_HASH},` +
+        "-0.00002213,0.00000010,-2.21,0.01,100000.00,"
+    );
+  });
+
   it("says why when the relays do not answer, and exports once they do", async () => {
     await fillWallet();
     priceTheLastDays();
@@ -540,13 +664,14 @@ describe('"Export" of "Wallet"', () => {
     expect(coingecko.requests).toHaveLength(asked);
     await waitFor(() => expect(screen.queryByTestId("wallet-export")).toBeNull());
 
-    // A CSV in francs: their cells stay empty for those lines, the price of bitcoin too.
+    // A CSV in francs: their cells stay empty for those lines, their fees and the price of bitcoin
+    // too.
     sheet = await openExport();
     await fireEvent.press(sheet.getByTestId("wallet-export-format-csv"));
     await fireEvent.press(sheet.getByTestId("wallet-export-submit"));
     await waitFor(() => expect(sharing.shared).toHaveLength(2));
     expect(sharedText()).toContain(`"${csvDate(SALE_AT)}",Table 12,Point of sale,`);
-    expect(sharedText()).toContain(",0.00005000,,,\r\n");
+    expect(sharedText()).toContain(",0.00005000,,,,,\r\n");
     expect(coingecko.requests).toHaveLength(asked);
   });
 
@@ -583,15 +708,15 @@ describe('"Export" of "Wallet"', () => {
     expect(sheet.getByTestId("wallet-export-period-thisMonth")).not.toBeChecked();
     expect(sheet.getByTestId("wallet-export-days")).toHaveTextContent(spanText("lastMonth"));
 
-    // "Detailed (CSV)": v2's six columns, the price of bitcoin and "Remark", of fifteen, the count
-    // following each tick.
+    // "Detailed (CSV)": v2's six columns, the two of the fees, the price of bitcoin and "Remark", of
+    // fifteen, the count following each tick.
     await fireEvent.press(sheet.getByTestId("wallet-export-format-csv"));
-    expect(sheet.getByTestId("wallet-export-columns-ticked")).toHaveTextContent("8 of 15");
+    expect(sheet.getByTestId("wallet-export-columns-ticked")).toHaveTextContent("10 of 15");
     expect(sheet.getByTestId("wallet-export-column-bitcoinPrice")).toBeChecked();
     expect(sheet.getByTestId("wallet-export-column-originalPrice")).not.toBeChecked();
     expect(sheet.getByText("Price in the currency entered")).toBeTruthy();
     await fireEvent.press(sheet.getByTestId("wallet-export-column-by"));
-    expect(sheet.getByTestId("wallet-export-columns-ticked")).toHaveTextContent("9 of 15");
+    expect(sheet.getByTestId("wallet-export-columns-ticked")).toHaveTextContent("11 of 15");
   });
 
   it("exports the days chosen, each picker kept within the other's day", async () => {

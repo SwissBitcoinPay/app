@@ -9,7 +9,8 @@
 - **Nuova integrazione** si apre su quattro scelte: negozio online, app o servizio, fatture con un'IA, sviluppatori.
 - **Carte**: durante una ricarica, il pannello si chiude appena arriva il pagamento, e una notifica conferma l'importo.
 - **Carte**: l'indirizzo Bitcoin di una carta resta lo stesso finché non ha ricevuto nulla, e una ricarica on-chain viene rilevata appena inviata.
-- **Esporta**: il rapporto **Semplice (PDF)** indica per ogni transazione il suo importo in BTC, il suo valore nella tua valuta e il prezzo del bitcoin, con i totali in BTC e nella tua valuta; la **Dettagliata (CSV)** include il prezzo del bitcoin per impostazione predefinita.
+- **Esporta**: il rapporto **Semplice (PDF)** indica per ogni transazione il suo importo in BTC, il suo valore nella tua valuta e il prezzo del bitcoin, con i totali in BTC e nella tua valuta; la **Dettagliata (CSV)** include il prezzo del bitcoin e le commissioni per impostazione predefinita.
+- **Esporta**: una vendita a Mt Pelerin conta per l'importo del suo bonifico, nella sua valuta, con le spese di bonifico incluse nelle commissioni; non è più stimata al prezzo del bitcoin.
 
 ### Corretto
 
