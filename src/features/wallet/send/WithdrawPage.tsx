@@ -3,7 +3,6 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, View } from "react-native";
 
-import { SatsAmount } from "@/components/ui/AmountBlock";
 import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Icon } from "@/components/ui/Icon";
@@ -13,7 +12,6 @@ import { TextField } from "@/components/ui/TextField";
 import { usePos } from "@/features/terminal/pos";
 import { holdActivity } from "@/lib/activity";
 import type { Wallet, WithdrawSource } from "@/lib/breez/types";
-import { formatSatsGrouped } from "@/lib/terminal/amount";
 import { control, makeStyles, proseLineHeight, sans, tracked, type, useTheme } from "@/theme";
 
 import type { WalletFormat } from "../format";
@@ -24,12 +22,13 @@ import { useWithdraw, type WithdrawState } from "./useWithdraw";
 /**
  * "Send" once an LNURL-withdraw is read (a voucher, a service's withdrawal): what the sheet
  * receives instead of sending, under the title "Receive" (SendSheet). The kind read, the service
- * (its URL's host) and its description, then the amount (its field in sats, the service's maximum
- * first; shown only when the service asks one amount), "Receive …". While the request runs, the
- * field and the sheet are locked and the auto-lock waits (`onLock`). Then: the payment came, the
- * sheet closes (`onReceived`); the service took the request, its payment not yet received, "Request
- * sent" while it is looked for; the service refused, its callback was refused, or its answer is not
- * known, said in place of the form, "Close" only: the code is scanned again for another try.
+ * (its URL's host) and its description, then the amount: a line under them when the service asks
+ * one amount only, else its field in sats, the service's maximum first; "Receive …". While the
+ * request runs, the field and the sheet are locked and the auto-lock waits (`onLock`). Then: the
+ * payment came, the sheet closes (`onReceived`); the service took the request, its payment not yet
+ * received, "Request sent" while it is looked for; the service refused, its callback was refused,
+ * or its answer is not known, said in place of the form, "Close" only: the code is scanned again
+ * for another try.
  */
 export function WithdrawPage({
   source,
@@ -78,7 +77,7 @@ export function WithdrawPage({
       showsVerticalScrollIndicator={false}
       testID="withdraw-page"
     >
-      <About source={source} />
+      <About source={source} fixed={withdraw.fixed} format={format} />
       {withdraw.state.phase === "failed" ? (
         <Failure state={withdraw.state} desktop={desktop} onClose={onClose} />
       ) : (
@@ -91,12 +90,26 @@ export function WithdrawPage({
   );
 }
 
-/** The kind read, as "Send" tells it under its field, then the service and its description. */
-function About({ source }: { source: WithdrawSource }) {
+/**
+ * The kind read, as "Send" tells it under its field, then the service, its description and, when
+ * it asks one amount only (`fixed`), that amount: in sats, then in the display currency when there
+ * is a rate.
+ */
+function About({
+  source,
+  fixed,
+  format
+}: {
+  source: WithdrawSource;
+  fixed: boolean;
+  format: WalletFormat;
+}) {
   const { colors } = useTheme();
   const styles = useSendStyles();
   const own = useStyles();
   const { t } = useTranslation();
+  const { languageTag } = usePos();
+  const fiat = fixed ? format.fiat(source.maxSats) : null;
   return (
     <View style={own.about}>
       <View style={styles.status} testID="withdraw-kind">
@@ -117,28 +130,29 @@ function About({ source }: { source: WithdrawSource }) {
             </Text>
           </Row>
         ) : null}
+        {fixed ? (
+          <Row label={t("wallet.sendSheet.amount")} testID="withdraw-fixed">
+            <Text style={[styles.rowValue, own.value]}>
+              {formatSats(source.maxSats, languageTag)}
+              {fiat !== null ? <Text style={own.fiat}>{` · ${fiat}`}</Text> : null}
+            </Text>
+          </Row>
+        ) : null}
       </View>
     </View>
   );
 }
 
-/** The amount: shown when the service asks one only, else its field in sats and its bounds. */
+/**
+ * The amount's field, in sats, and its bounds under it. None when the service asks one amount
+ * only: that amount is a line of About.
+ */
 function Amount({ withdraw, format }: { withdraw: WithdrawState; format: WalletFormat }) {
   const styles = useSendStyles();
   const { t } = useTranslation();
   const { languageTag } = usePos();
   const { source } = withdraw;
-  if (withdraw.fixed) {
-    const fiat = format.fiat(source.maxSats);
-    return (
-      <View style={styles.invoice} testID="withdraw-fixed">
-        {fiat !== null ? <Text style={styles.invoiceFiat}>{fiat}</Text> : null}
-        <View style={styles.invoiceSats}>
-          <SatsAmount value={formatSatsGrouped(source.maxSats)} size={16} />
-        </View>
-      </View>
-    );
-  }
+  if (withdraw.fixed) return null;
   const fiat = withdraw.amountSats !== null ? format.fiat(withdraw.amountSats) : null;
   return (
     <View style={styles.amount}>
@@ -365,6 +379,8 @@ const useStyles = makeStyles(({ colors }) => ({
   about: { gap: 10 },
   // A long description wraps on the right, its label kept whole.
   value: { flexShrink: 1, textAlign: "right", paddingVertical: 12 },
+  // After the sats of a fixed amount: their value, secondary.
+  fiat: { ...sans(500), color: colors.text.secondary },
   // As SendWaiting: as tall as the button, so the panel keeps its height.
   waiting: {
     minHeight: control.lg,

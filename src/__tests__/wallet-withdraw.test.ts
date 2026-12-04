@@ -408,6 +408,14 @@ describe("LNURL-withdraw (web)", () => {
         maxSats: BigInt(Number.MAX_SAFE_INTEGER) / BigInt(1000)
       }
     });
+    // The same minimum and maximum: one amount, as on native.
+    fake.fakeSend.inputs.set(
+      LNURL,
+      webDetails({ minWithdrawable: 21_000_000, maxWithdrawable: 21_000_000 })
+    );
+    await expect(readAs(parseSendInput, LNURL)).resolves.toMatchObject({
+      withdraw: { minSats: BigInt(21_000), maxSats: BigInt(21_000) }
+    });
     fake.fakeSend.inputs.set(LNURL, webDetails({ callback: "http://vouchers.example.com/cb" }));
     await expect(readAs(parseSendInput, LNURL)).resolves.toMatchObject({
       code: "withdrawInvalid"

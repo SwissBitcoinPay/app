@@ -4678,20 +4678,41 @@ describe('"Send"', () => {
       expect(await screen.findByTestId("withdraw-page", {}, { timeout: 4000 })).toBeTruthy();
     });
 
-    it("shows the one amount a service asks, without a field, and no description it has none", async () => {
-      addWithdraw({
-        minWithdrawable: BigInt(5_000_000),
-        maxWithdrawable: BigInt(5_000_999),
-        defaultDescription: ""
-      });
+    it("shows the one amount a service asks as a line under the service, no field nor bounds", async () => {
+      // 5 000 000 to 5 000 999 msat: 5 000 sats both, rounded inwards.
+      addWithdraw({ minWithdrawable: BigInt(5_000_000), maxWithdrawable: BigInt(5_000_999) });
       await openWithdraw();
+      const page = within(screen.getByTestId("withdraw-page"));
+      // "Amount" as "Service" and "Description" are, right under them.
+      expect(
+        page.getAllByText(/^(Service|Description|Amount)$/).map((node) => node.props.children)
+      ).toEqual(["Service", "Description", "Amount"]);
       const fixed = within(screen.getByTestId("withdraw-fixed"));
-      expect(fixed.getByText(chf(500))).toBeTruthy();
+      expect(fixed.getByText("Amount")).toBeTruthy();
+      // Its sats, then its francs, secondary.
+      expect(screen.getByTestId("withdraw-fixed")).toHaveTextContent(
+        `Amount${satsOf(5000)} · ${chf(500)}`
+      );
+      expect(fixed.getByText(` · ${chf(500)}`)).toHaveStyle({ color: colors.text.secondary });
       expect(screen.queryByLabelText("Amount")).toBeNull();
-      expect(screen.queryByText("Description")).toBeNull();
+      expect(screen.queryByTestId("withdraw-bounds")).toBeNull();
       expect(screen.getByTestId("withdraw-submit")).toHaveTextContent(`Receive ${satsOf(5000)}`);
       await fireEvent.press(screen.getByTestId("withdraw-submit"));
       expect((await notification()).getByText(chf(500))).toBeTruthy();
+      expect(sdk.fakeWithdraw.calls.map((call) => call.amountSats)).toEqual([BigInt(5000)]);
+    });
+
+    it("shows a fixed amount in sats alone without a rate, and no description it has none", async () => {
+      mockRate = undefined;
+      addWithdraw({
+        minWithdrawable: BigInt(5_000_000),
+        maxWithdrawable: BigInt(5_000_000),
+        defaultDescription: ""
+      });
+      await openWithdraw();
+      expect(screen.getByTestId("withdraw-fixed")).toHaveTextContent(`Amount${satsOf(5000)}`);
+      expect(screen.queryByText("Description")).toBeNull();
+      expect(screen.queryByLabelText("Amount")).toBeNull();
     });
 
     it('says "Payment received" without its amount in the discreet mode', async () => {
