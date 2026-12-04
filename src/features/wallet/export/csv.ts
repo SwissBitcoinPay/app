@@ -7,6 +7,7 @@ import { rescaleMinor } from "@/lib/terminal/amount";
 import {
   plainBtc,
   plainMinor,
+  plainRate,
   rowBy,
   rowLabel,
   rowNetworks,
@@ -14,7 +15,7 @@ import {
   rowRemark,
   rowSource
 } from "./describe";
-import type { ExportRow, RowValue } from "./rows";
+import { ownRate, type ExportRow, type RowValue } from "./rows";
 
 /*
  * "Detailed (CSV)" of "Export" (as v2's detailed Excel CSV of the dashboard's activity): one line
@@ -22,8 +23,9 @@ import type { ExportRow, RowValue } from "./rows";
  * in its order: its split between bitcoin and francs and its fees (Swiss Bitcoin Pay's conversion)
  * have none here; "By", "Payment type" and the fees of what the wallet sent are v3's. The columns
  * in the merchant's currency hold a line's value in it only (rowValue): a sale typed in another
- * currency tells its amount in "Amount entered" and "Currency entered", a line without a rate
- * recorded tells bitcoin only.
+ * currency tells its amount in "Amount entered" and "Currency entered", and its own price of bitcoin
+ * in "Price in the currency entered" (ownRate), a line without a rate recorded tells bitcoin only.
+ * A price of bitcoin is written with the decimals that make the line's value again (ShownRate).
  * Read by spreadsheets in the device's locale, as v2's: its decimal separator, and ";" between
  * columns where that separator is a comma; ASCII digits without grouping; dates and times as the
  * device writes them. UTF-8 with its byte order mark (Excel reads accents only with it), lines
@@ -45,6 +47,8 @@ export const EXPORT_COLUMNS = [
   "fiatFees",
   "originalAmount",
   "originalCurrency",
+  // A sale's own price of bitcoin, in the currency typed (ownRate): the line's alone, no rate read.
+  "originalPrice",
   "bitcoinPrice",
   // "Remark": what a line says besides (rowRemark).
   "remark"
@@ -52,7 +56,10 @@ export const EXPORT_COLUMNS = [
 
 export type ExportColumn = (typeof EXPORT_COLUMNS)[number];
 
-/** Ticked when "Export" opens: v2's own choice among the columns v3 has. */
+/**
+ * Ticked when "Export" opens: v2's own choice among the columns v3 has, and the price of bitcoin
+ * each line's value was made with, which an accountant reads beside it.
+ */
 export const DEFAULT_COLUMNS: readonly ExportColumn[] = [
   "dateAndTime",
   "label",
@@ -60,6 +67,7 @@ export const DEFAULT_COLUMNS: readonly ExportColumn[] = [
   "reference",
   "bitcoinAmount",
   "fiatAmount",
+  "bitcoinPrice",
   // A line's difference accepted by the owner: the statement would not tell it otherwise.
   "remark"
 ];
@@ -132,7 +140,7 @@ export function exportCsv(
     // In the merchant's currency only: another's has no place in its columns.
     const found = values?.[index] ?? null;
     const value = found?.currency === currency ? inDigits(found, digits) : null;
-    const rate = found?.rate?.currency === currency ? found.rate.rate : null;
+    const price = found?.shown?.currency === currency ? found.shown : null;
     const { fiat } = row.item;
     const cell = (column: ExportColumn): string => {
       switch (column) {
@@ -169,9 +177,13 @@ export function exportCsv(
           return fiat ? plainMinor(BigInt(fiat.minor), fiat.digits, decimal) : "";
         case "originalCurrency":
           return fiat?.currency ?? "";
-        // A rate, never an amount: written to its currency's minor unit, as v2.
+        case "originalPrice": {
+          const own = ownRate(row);
+          return own === null ? "" : plainRate(own, decimal);
+        }
+        // The price the line's value was made with (ShownRate), in the merchant's currency only.
         case "bitcoinPrice":
-          return rate === null ? "" : rate.toFixed(digits).replace(".", decimal);
+          return price === null ? "" : plainRate(price, decimal);
         case "remark":
           return rowRemark(row, t, languageTag);
       }
