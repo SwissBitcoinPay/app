@@ -8,3 +8,4 @@
 - **Neue Integration** beginnt mit vier Möglichkeiten: Onlineshop, App oder Dienst, Rechnungen mit einer KI, Entwicklungsteams.
 - **Karten**: Beim Aufladen schließt sich das Fenster, sobald die Zahlung eintrifft, und eine Benachrichtigung bestätigt den Betrag.
 - **Karten**: Die Bitcoin-Adresse einer Karte bleibt dieselbe, solange sie nichts erhalten hat, und eine On-Chain-Aufladung wird erkannt, sobald sie gesendet ist.
+- **Exportieren**: Der Bericht **Einfach (PDF)** zeigt für jede Transaktion ihren Betrag in BTC, ihren Wert in Ihrer Währung und den Bitcoin-Kurs, mit Summen in BTC und in Ihrer Währung; **Ausführlich (CSV)** enthält den Bitcoin-Kurs standardmäßig.

@@ -4492,11 +4492,6 @@ const fr = {
       pdf: "Simple (PDF)",
       csv: "Détaillé (CSV)"
     },
-    amounts: "Montants",
-    units: {
-      fiat: "En {{currency}}",
-      btc: "En BTC"
-    },
     columnsTitle: "Colonnes",
     columnsTicked: "{{ticked}} sur {{total}}",
     columns: {
@@ -4512,6 +4507,7 @@ const fr = {
       fiatFees: "Frais en {{currency}}",
       originalAmount: "Montant saisi",
       originalCurrency: "Devise saisie",
+      originalPrice: "Cours dans la devise saisie",
       bitcoinPrice: "Cours du bitcoin en {{currency}}",
       remark: "Remarque"
     },
@@ -4549,12 +4545,14 @@ const fr = {
       lines: "Détail des transactions",
       none: "Aucune transaction terminée sur cette période.",
       amount: "Montant ({{unit}})",
-      amountMixed: "Montant",
+      amountMixed: "Montant (devise)",
+      // The price of bitcoin a line's value was made with, under it (ShownRate).
+      rate: "1 BTC = {{rate}} {{currency}}",
       valuesNote:
-        "Une vente compte pour le montant saisi, dans sa devise ; toute autre transaction, pour la valeur de ses bitcoins au cours noté lors de son paiement (source : CoinGecko). Une transaction sans cours noté compte en BTC.",
+        "Une vente compte pour le montant saisi, dans sa devise ; son cours est ce montant divisé par les bitcoins reçus. Toute autre transaction compte pour la valeur de ses bitcoins au cours noté lors de son paiement (source : CoinGecko). Une transaction sans cours noté n'a pas de valeur en devise : elle ne compte que dans les totaux en BTC.",
       // Rows copied from a v2 account among them (src/features/activity/legacy-history.ts).
       valuesNoteImported:
-        "Une vente compte pour le montant saisi, dans sa devise ; toute autre transaction, pour la valeur de ses bitcoins au cours noté lors de son paiement (source : CoinGecko ; pour l'historique repris de votre ancien service de paiement, le cours qu'il avait enregistré). Une transaction sans cours noté compte en BTC.",
+        "Une vente compte pour le montant saisi, dans sa devise ; son cours est ce montant divisé par les bitcoins reçus. Toute autre transaction compte pour la valeur de ses bitcoins au cours noté lors de son paiement (source : CoinGecko ; pour l'historique repris de votre ancien service de paiement, le cours qu'il avait enregistré). Une transaction sans cours noté n'a pas de valeur en devise : elle ne compte que dans les totaux en BTC.",
       // A currency CoinGecko does not quote, priced through another (BRIDGED_CURRENCIES).
       bridgedNote:
         "Cours en {{currency}} : celui de CoinGecko en {{via}}, converti à un cours fixe revu chaque année : {{factors}}.",

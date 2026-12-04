@@ -4215,11 +4215,6 @@ const fi: Translations = {
       pdf: "Yksinkertainen (PDF)",
       csv: "Yksityiskohtainen (CSV)"
     },
-    amounts: "Summat",
-    units: {
-      fiat: "Valuutassa {{currency}}",
-      btc: "Bitcoineina (BTC)"
-    },
     columnsTitle: "Sarakkeet",
     columnsTicked: "{{ticked}}/{{total}}",
     columns: {
@@ -4235,6 +4230,7 @@ const fi: Translations = {
       fiatFees: "Kulut ({{currency}})",
       originalAmount: "Syötetty summa",
       originalCurrency: "Syötetty valuutta",
+      originalPrice: "Kurssi syötetyssä valuutassa",
       bitcoinPrice: "Bitcoinin kurssi ({{currency}})",
       remark: "Huomautus"
     },
@@ -4268,12 +4264,14 @@ const fi: Translations = {
       lines: "Tapahtumat eriteltyinä",
       none: "Ei päättyneitä tapahtumia tällä aikavälillä.",
       amount: "Summa ({{unit}})",
-      amountMixed: "Summa",
+      amountMixed: "Summa (valuutta)",
+      // The price of bitcoin a line's value was made with, under it (ShownRate).
+      rate: "1 BTC = {{rate}} {{currency}}",
       valuesNote:
-        "Myynti lasketaan syötetyllä summalla, omassa valuutassaan; muut tapahtumat bitcoiniensa arvolla maksuhetkellä tallennetulla kurssilla (lähde: CoinGecko). Tapahtuma ilman tallennettua kurssia lasketaan bitcoineina (BTC).",
+        "Myynti lasketaan syötetyllä summalla, omassa valuutassaan; sen kurssi on tämä summa jaettuna vastaanotetuilla bitcoineilla. Muut tapahtumat lasketaan bitcoiniensa arvolla maksuhetkellä tallennetulla kurssilla (lähde: CoinGecko). Tapahtumalla ilman tallennettua kurssia ei ole arvoa valuuttana: se lasketaan vain BTC-summiin.",
       // Rows copied from a v2 account among them (src/features/activity/legacy-history.ts).
       valuesNoteImported:
-        "Myynti lasketaan syötetyn summan mukaan sen valuutassa; muut tapahtumat bitcoiniensa arvon mukaan maksuhetkellä kirjatulla kurssilla (lähde: CoinGecko; aiemmasta maksupalvelustasi siirretyn historian osalta sen kirjaama kurssi). Tapahtuma ilman kirjattua kurssia lasketaan BTC:nä.",
+        "Myynti lasketaan syötetyllä summalla, omassa valuutassaan; sen kurssi on tämä summa jaettuna vastaanotetuilla bitcoineilla. Muut tapahtumat lasketaan bitcoiniensa arvolla maksuhetkellä tallennetulla kurssilla (lähde: CoinGecko; aiemmasta maksupalvelustasi siirretyn historian osalta sen tallentama kurssi). Tapahtumalla ilman tallennettua kurssia ei ole arvoa valuuttana: se lasketaan vain BTC-summiin.",
       bridgedNote:
         "{{currency}}-kurssit: CoinGeckon {{via}}-kurssit muunnettuina kiinteällä, vuosittain tarkistettavalla kurssilla: {{factors}}.",
       bridgedFactor: "{{factor}} {{currency}} = 1 {{via}}",

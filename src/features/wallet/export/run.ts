@@ -9,14 +9,15 @@ import { exportCsv, needsValues, type ExportColumn } from "./csv";
 import { loadExportRows } from "./load";
 import { timeRange, type DayRange } from "./period";
 import { reportFontFaces } from "./report-fonts";
-import { REPORT_MARGINS, reportHtml, type ReportUnit } from "./report-html";
+import { REPORT_MARGINS, reportHtml } from "./report-html";
 import { ExportError, rowValue, type ExportRow, type RowValue } from "./rows";
 import { shareCsv } from "./share";
 
 /*
- * "Export" end to end: the lines of the period (load.ts), their values when the file shows any
- * (valuesOf: the rates recorded at their payments), then the file, which the share sheet sends (the
- * browser downloads the CSV, prints the PDF).
+ * "Export" end to end: the lines of the period (load.ts), their values (valuesOf: the rates recorded
+ * at their payments) for the PDF, which shows each line in BTC and in the currency, and for a CSV
+ * whose columns need them, then the file, which the share sheet sends (the browser downloads the
+ * CSV, prints the PDF).
  */
 
 /** The two files of v2's "Export type": "Simple (PDF)" and "Detailed (CSV)". */
@@ -25,8 +26,6 @@ export type ExportFormat = "pdf" | "csv";
 export type ExportRequest = {
   days: DayRange;
   format: ExportFormat;
-  /** "Simple (PDF)": its amounts in the currency or in bitcoin. */
-  unit: ReportUnit;
   /** "Detailed (CSV)": its columns. */
   columns: readonly ExportColumn[];
 };
@@ -53,7 +52,9 @@ export type ExportContext = {
  * The value of each of `rows` (rowValue), from the rates recorded at their payments
  * (src/features/wallet/payment-rates.ts), never from CoinGecko:
  * those being written first, then those of the lines' payments, read from a majority of the
- * relays. Rejects with ExportError "unread" without that majority.
+ * relays. Rejects with ExportError "unread" without that majority. Lines none of which has a
+ * completed payment of the wallet (the v2 history alone) read no relay: their values are their own
+ * amounts and the v2 server's rates (rowRate).
  */
 export async function valuesOf(rows: readonly ExportRow[]): Promise<(RowValue | null)[]> {
   // A loop, not Math.min(...): a year of a busy shop's payments is more than a call takes.
@@ -66,7 +67,7 @@ export async function valuesOf(rows: readonly ExportRow[]): Promise<(RowValue | 
       until = Math.max(until, timestamp);
     }
   }
-  if (since > until) return rows.map(() => null);
+  if (since > until) return rows.map((row) => rowValue(row, new Map()));
   await paymentRatesWritten();
   const rates = await readPaymentRates(since, until);
   if (rates === null) throw new ExportError("unread");
@@ -97,7 +98,7 @@ export async function runExport(
   context: ExportContext,
   wanted: () => boolean = () => true
 ): Promise<void> {
-  const { days, format, unit, columns } = request;
+  const { days, format, columns } = request;
   const { sources, businessName, currency, digits, language, languageTag, t, shareTitle } = context;
   const now = nowUnix();
   const rows = await loadExportRows(timeRange(days), sources, now);
@@ -108,11 +109,9 @@ export async function runExport(
     if (wanted()) await shareCsv(csv, fileName, shareTitle);
     return;
   }
-  const values = unit === "fiat" ? await valuesOf(rows) : null;
-  const html = reportHtml(rows, values, {
+  const html = reportHtml(rows, await valuesOf(rows), {
     businessName,
     days,
-    unit,
     currency,
     digits,
     language,

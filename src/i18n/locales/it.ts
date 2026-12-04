@@ -4305,11 +4305,6 @@ const it: Translations = {
       pdf: "Semplice (PDF)",
       csv: "Dettagliata (CSV)"
     },
-    amounts: "Importi",
-    units: {
-      fiat: "In {{currency}}",
-      btc: "In BTC"
-    },
     columnsTitle: "Colonne",
     columnsTicked: "{{ticked}} su {{total}}",
     columns: {
@@ -4325,6 +4320,7 @@ const it: Translations = {
       fiatFees: "Commissioni in {{currency}}",
       originalAmount: "Importo inserito",
       originalCurrency: "Valuta inserita",
+      originalPrice: "Prezzo nella valuta inserita",
       bitcoinPrice: "Prezzo del bitcoin in {{currency}}",
       remark: "Osservazione"
     },
@@ -4360,12 +4356,14 @@ const it: Translations = {
       lines: "Dettaglio delle transazioni",
       none: "Nessuna transazione conclusa in questo periodo.",
       amount: "Importo ({{unit}})",
-      amountMixed: "Importo",
+      amountMixed: "Importo (valuta)",
+      // The price of bitcoin a line's value was made with, under it (ShownRate).
+      rate: "1 BTC = {{rate}} {{currency}}",
       valuesNote:
-        "Una vendita conta per l'importo inserito, nella sua valuta; ogni altra transazione, per il valore dei suoi bitcoin al prezzo registrato al momento del pagamento (fonte: CoinGecko). Una transazione senza prezzo registrato conta in BTC.",
+        "Una vendita conta per l'importo inserito, nella sua valuta; il suo prezzo è questo importo diviso per i bitcoin ricevuti. Ogni altra transazione conta per il valore dei suoi bitcoin al prezzo registrato al momento del pagamento (fonte: CoinGecko). Una transazione senza prezzo registrato non ha valore in valuta: conta solo nei totali in BTC.",
       // Rows copied from a v2 account among them (src/features/activity/legacy-history.ts).
       valuesNoteImported:
-        "Una vendita conta per l'importo inserito, nella sua valuta; ogni altra transazione, per il valore dei suoi bitcoin al cambio registrato al momento del pagamento (fonte: CoinGecko; per la cronologia ripresa dal tuo precedente servizio di pagamento, il cambio da esso registrato). Una transazione senza cambio registrato conta in BTC.",
+        "Una vendita conta per l'importo inserito, nella sua valuta; il suo prezzo è questo importo diviso per i bitcoin ricevuti. Ogni altra transazione conta per il valore dei suoi bitcoin al prezzo registrato al momento del pagamento (fonte: CoinGecko; per la cronologia ripresa dal tuo precedente servizio di pagamento, il prezzo da esso registrato). Una transazione senza prezzo registrato non ha valore in valuta: conta solo nei totali in BTC.",
       bridgedNote:
         "Tassi in {{currency}}: quelli di CoinGecko in {{via}}, convertiti a un tasso fisso rivisto ogni anno: {{factors}}.",
       bridgedFactor: "{{factor}} {{currency}} per 1 {{via}}",

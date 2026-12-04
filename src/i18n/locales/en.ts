@@ -4210,11 +4210,6 @@ const en: Translations = {
       pdf: "Simple (PDF)",
       csv: "Detailed (CSV)"
     },
-    amounts: "Amounts",
-    units: {
-      fiat: "In {{currency}}",
-      btc: "In BTC"
-    },
     columnsTitle: "Columns",
     columnsTicked: "{{ticked}} of {{total}}",
     columns: {
@@ -4230,6 +4225,7 @@ const en: Translations = {
       fiatFees: "Fees in {{currency}}",
       originalAmount: "Amount entered",
       originalCurrency: "Currency entered",
+      originalPrice: "Price in the currency entered",
       bitcoinPrice: "Bitcoin price in {{currency}}",
       remark: "Remark"
     },
@@ -4263,12 +4259,14 @@ const en: Translations = {
       lines: "Transaction details",
       none: "No completed transaction in this period.",
       amount: "Amount ({{unit}})",
-      amountMixed: "Amount",
+      amountMixed: "Amount (currency)",
+      // The price of bitcoin a line's value was made with, under it (ShownRate).
+      rate: "1 BTC = {{rate}} {{currency}}",
       valuesNote:
-        "A sale counts at the amount entered, in its currency; any other transaction, at the value of its bitcoin at the price recorded when it was paid (source: CoinGecko). A transaction without a recorded price counts in BTC.",
+        "A sale counts at the amount entered, in its currency; its price is that amount divided by the bitcoin received. Any other transaction counts at the value of its bitcoin at the price recorded when it was paid (source: CoinGecko). A transaction without a recorded price has no value in a currency: it counts in the BTC totals only.",
       // Rows copied from a v2 account among them (src/features/activity/legacy-history.ts).
       valuesNoteImported:
-        "A sale counts for the amount typed, in its currency; any other transaction, for the value of its bitcoin at the rate recorded at its payment (source: CoinGecko; for the history taken over from your former payment service, the rate it had recorded). A transaction without a recorded rate counts in BTC.",
+        "A sale counts at the amount entered, in its currency; its price is that amount divided by the bitcoin received. Any other transaction counts at the value of its bitcoin at the price recorded when it was paid (source: CoinGecko; for the history taken over from your former payment service, the price it had recorded). A transaction without a recorded price has no value in a currency: it counts in the BTC totals only.",
       bridgedNote:
         "Prices in {{currency}}: CoinGecko's in {{via}}, converted at a fixed rate reviewed every year: {{factors}}.",
       bridgedFactor: "{{factor}} {{currency}} to 1 {{via}}",
