@@ -104,6 +104,15 @@ describe("an assistant's channel", () => {
     });
   });
 
+  it("carries the deadline of the check of the 12 words, its format unchanged", async () => {
+    const deadline = { ...active, suspendedFrom: 1_792_592_000 } as TeamChannel;
+    await publish(deadline);
+    await expect(fetchChannel(team.publicKey, keys, 1000, RELAYS)).resolves.toEqual({
+      status: "found",
+      channel: deadline
+    });
+  });
+
   it("says when it was removed, nothing else", async () => {
     await publish({ version: 1, status: "removed", updatedAt: 1790000060 });
     await expect(fetchChannel(team.publicKey, keys, 1000, RELAYS)).resolves.toEqual({

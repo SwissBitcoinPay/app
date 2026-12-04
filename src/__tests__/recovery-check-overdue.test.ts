@@ -21,7 +21,7 @@ import type * as RelaysFake from "../../jest/nostr-relays";
  * Past the deadline of the check of the 12 words, the account's takings are suspended, never what
  * it sends: a payment that asks the passkey asks it as ever. The owner's device keeps the deadline
  * with its point of sale's options (till mode too), and a check of the words moves it at once.
- * The point of sale itself: pos-flow.test.tsx; the employees' devices: membership-sync.test.ts;
+ * The point of sale itself: pos-flow.test.tsx; the employees' devices: team-flow.test.tsx;
  * invoices: invoices-service.test.ts.
  */
 

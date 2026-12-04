@@ -2349,17 +2349,45 @@ describe("navigation", () => {
       expect(screen.getByTestId("recovery-check-banner-days")).toHaveTextContent("D−29");
     });
 
-    it("shows nothing 31 days before a yearly deadline", async () => {
+    it("shows no banner 31 days before a yearly deadline, its screen saying when it is", async () => {
       const verifiedAt = nowUnix() - 334 * DAY;
       await saveMerchantSettings(WALLET, {
         ...settings,
         recoveryCheck: { verifiedAt, dueSince: null, aboveThresholdAt: verifiedAt }
       });
-      await openApp();
+      const { router } = await openApp();
       await unlock();
 
       await waitFor(() => expect(getAccountSettings()).not.toBeNull());
       expect(screen.queryByTestId("recovery-check-banner")).toBeNull();
+
+      await act(async () => appRouter().push("/settings/recovery-check"));
+      await waitFor(() => expect(router.getPathname()).toBe("/settings/recovery-check"));
+      // The deadline and what a check now does, never "it blocks nothing".
+      expect(await screen.findByTestId("recovery-check-scheduled")).toBeTruthy();
+      const deadline = new Date((verifiedAt + 365 * DAY) * 1000);
+      expect(
+        screen.getByText(
+          new RegExp(
+            `^To do before .*${deadline.getUTCFullYear()}.* to keep taking payments\\. Done today, the next deadline will be in a year\\.$`
+          )
+        )
+      ).toBeTruthy();
+      expect(screen.queryByTestId("recovery-check-optional")).toBeNull();
+    });
+
+    it("says the check is good practice only for an account never seen above the threshold", async () => {
+      await saveMerchantSettings(WALLET, {
+        ...settings,
+        recoveryCheck: { verifiedAt: nowUnix() - 400 * DAY, dueSince: null }
+      });
+      const { router } = await openApp();
+      await unlock();
+      await act(async () => appRouter().push("/settings/recovery-check"));
+      await waitFor(() => expect(router.getPathname()).toBe("/settings/recovery-check"));
+
+      expect(await screen.findByTestId("recovery-check-optional")).toBeTruthy();
+      expect(screen.queryByTestId("recovery-check-scheduled")).toBeNull();
     });
 
     it("shows nothing when no check is due", async () => {

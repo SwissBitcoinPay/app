@@ -9,7 +9,7 @@ import type { RecoveryCheck } from "@/lib/settings/merchant";
  * (takingsSuspendedFrom): 30 days from the moment it was first seen so for words never checked, a
  * year after the last check otherwise, never fewer than 30 days ahead. From the deadline on, the
  * account takes no new payment (its points of sale, its employees' devices, its invoices, its
- * integrations: src/features/terminal/suspension.ts), until its owner types the words back;
+ * integrations: src/features/terminal/suspension.tsx), until its owner types the words back;
  * payments sent are never refused. The deadline is published ahead in the members' channels
  * (src/features/team/owner.ts), so that each of them stops on its own at that time. An account
  * never seen above the threshold has no deadline: never suspended. Pure: the times are the

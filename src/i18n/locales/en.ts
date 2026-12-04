@@ -179,6 +179,8 @@ const en: Translations = {
       overdue:
         "Your incoming payments are suspended until this check. You can still send payments.",
       optional: "Nothing is due for now: this check is good practice, it blocks nothing.",
+      scheduled:
+        "To do before {{date}} to keep taking payments. Done today, the next deadline will be in a year.",
       start: "Start"
     },
     word: {

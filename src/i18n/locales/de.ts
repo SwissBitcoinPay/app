@@ -194,6 +194,8 @@ const de: Translations = {
         "Ihre Zahlungseingänge sind bis zu dieser Prüfung ausgesetzt. Zahlungen senden können Sie weiterhin.",
       optional:
         "Derzeit ist nichts fällig: Diese Prüfung ist eine gute Gewohnheit und sperrt nichts.",
+      scheduled:
+        "Vor dem {{date}} zu erledigen, um weiter kassieren zu können. Heute erledigt, ist die nächste Frist in einem Jahr.",
       start: "Beginnen"
     },
     word: {

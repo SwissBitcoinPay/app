@@ -206,6 +206,8 @@ const fr = {
         "Vos encaissements sont suspendus jusqu'à cette vérification. Vos envois restent possibles.",
       optional:
         "Rien n'est dû pour l'instant : cette vérification est une bonne pratique, elle ne bloque rien.",
+      scheduled:
+        "À faire avant le {{date}} pour continuer à encaisser. Faite aujourd'hui, la prochaine échéance sera dans un an.",
       start: "Commencer"
     },
     word: {

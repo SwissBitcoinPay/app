@@ -186,6 +186,8 @@ const pt: Translations = {
       overdue:
         "Os seus recebimentos estão suspensos até esta verificação. Pode continuar a enviar pagamentos.",
       optional: "Por agora nada é devido: esta verificação é uma boa prática, não bloqueia nada.",
+      scheduled:
+        "A fazer antes de {{date}} para continuar a receber pagamentos. Feita hoje, o próximo prazo será daqui a um ano.",
       start: "Começar"
     },
     word: {

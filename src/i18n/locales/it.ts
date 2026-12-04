@@ -187,6 +187,8 @@ const it: Translations = {
         "I tuoi incassi sono sospesi fino a questa verifica. Puoi comunque inviare pagamenti.",
       optional:
         "Per ora non è dovuto nulla: questa verifica è una buona pratica, non blocca nulla.",
+      scheduled:
+        "Da fare entro il {{date}} per continuare a incassare. Fatta oggi, la prossima scadenza sarà tra un anno.",
       start: "Inizia"
     },
     word: {

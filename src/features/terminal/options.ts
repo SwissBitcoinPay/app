@@ -14,7 +14,7 @@ import {
  * whether its invoices also offer an on-chain address, the tolerance of on-chain underpayments
  * its sales are judged with (src/lib/onchain/tolerance.ts), the merchant's own Bitcoin node it
  * reads the chain on (src/lib/onchain/node.ts), and when the account takes no new payment any
- * more (suspension.ts). The owner's device saves them from the account's settings once the
+ * more (suspension.tsx). The owner's device saves them from the account's settings once the
  * account is open (account-settings.ts), an employee's from its channel (member.ts). Until then,
  * or for another account, the defaults apply: on-chain payments accepted, as before the choice
  * existed, without tolerance, on mempool.space, never suspended.
@@ -26,7 +26,7 @@ export type PosOptions = {
   onchainTolerance: number;
   /** The merchant's own Bitcoin node; null for mempool.space (src/features/onchain/explorer.ts). */
   bitcoinNode: BitcoinNode | null;
-  /** Unix seconds: from then on, no new sale (suspension.ts); null for never. */
+  /** Unix seconds: from then on, no new sale (suspension.tsx); null for never. */
   suspendedFrom: number | null;
 };
 

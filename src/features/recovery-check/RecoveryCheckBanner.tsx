@@ -21,8 +21,15 @@ import {
 /** How often the banner reads the clock again: its days, its 30 days' start and the deadline. */
 const TICK_MS = 60_000;
 
-/** The check of the open account's words now, read again each minute while it has a deadline. */
-export function useRecoveryCheckState(): { state: RecoveryCheckState; now: number } {
+/**
+ * The check of the open account's words now, read again each minute while it has a deadline, and
+ * that deadline (policy.ts takingsSuspendedFrom; null without one).
+ */
+export function useRecoveryCheckState(): {
+  state: RecoveryCheckState;
+  now: number;
+  deadline: number | null;
+} {
   const settings = useAccountSettings();
   const deadline = settings ? takingsSuspendedFrom(settings.recoveryCheck) : null;
   // The clock read again as the deadline comes or moves (here, or from another device): the time
@@ -36,14 +43,15 @@ export function useRecoveryCheckState(): { state: RecoveryCheckState; now: numbe
     return () => clearInterval(timer);
   }, [deadline]);
   // Its sign-up not done: nothing is due yet (holdings.ts starts none before).
-  if (!settings || settings.signUp !== "done") return { state: { kind: "none" }, now };
-  return { state: recoveryCheckState(settings.recoveryCheck, now), now };
+  if (!settings || settings.signUp !== "done")
+    return { state: { kind: "none" }, now, deadline: null };
+  return { state: recoveryCheckState(settings.recoveryCheck, now), now, deadline };
 }
 
 /**
  * The banner over the app's screens from 30 days before the deadline of the check of the 12 words:
  * "Your spare key is not checked", the days left and "Check my 12 words"; past the deadline, red,
- * the takings suspended (src/features/terminal/suspension.ts). On top of the screens, in the status bar's room: the screens under it get a
+ * the takings suspended (src/features/terminal/suspension.tsx). On top of the screens, in the status bar's room: the screens under it get a
  * safe area without its top (a panel takes the window's back: WindowInsetsContext). Shown by
  * AppShell to the owner only, the app unlocked: never in till mode, before a customer, nor on an
  * employee's device. In the dark theme its ink turns cream, as the ink buttons.

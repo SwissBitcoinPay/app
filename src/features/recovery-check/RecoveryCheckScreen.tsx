@@ -17,6 +17,8 @@ import { PosFrame } from "@/features/terminal/PosFrame";
 import { BIP39_ENGLISH } from "@/lib/breez/bip39-english";
 import { recoveryPhraseOf } from "@/lib/breez/seed";
 import { nowUnix } from "@/lib/clock";
+import { formatDate } from "@/lib/locale/date";
+import { getDeviceLocale } from "@/lib/locale/device";
 import { logFailure } from "@/lib/log/log";
 import { gutter, makeStyles, mono, radius, sans, space, type, useTheme } from "@/theme";
 
@@ -58,7 +60,7 @@ export function RecoveryCheckScreen() {
   const router = useRouter();
   const desktop = useIsDesktop();
   const focused = useIsFocused();
-  const { state, now } = useRecoveryCheckState();
+  const { state, now, deadline } = useRecoveryCheckState();
   const [phase, setPhase] = useState<Phase>({ name: "intro" });
   const [words, setWords] = useState<string[]>(() => Array<string>(WORDS).fill(""));
   // A ref: a double tap checks once.
@@ -199,9 +201,17 @@ export function RecoveryCheckScreen() {
           <Callout tone="warning" icon="clock-regular" testID="recovery-check-due">
             {t("recoveryCheck.intro.due", { count: daysLeft(state.endsAt, now) })}
           </Callout>
+        ) : deadline !== null ? (
+          // More than 30 days before the deadline: when it is, and that a check now moves it.
+          <Callout tone="success" icon="clock-regular" testID="recovery-check-scheduled">
+            {t("recoveryCheck.intro.scheduled", {
+              date: formatDate(new Date(deadline * 1000), getDeviceLocale().languageTag, {
+                dateStyle: "long"
+              })
+            })}
+          </Callout>
         ) : (
-          // Nothing due (no deadline, or more than 30 days before it; its invitation tapped): good
-          // practice only.
+          // No deadline (never seen above the threshold): good practice only.
           <Callout tone="success" testID="recovery-check-optional">
             {t("recoveryCheck.intro.optional")}
           </Callout>

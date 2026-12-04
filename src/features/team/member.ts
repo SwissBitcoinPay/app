@@ -826,7 +826,7 @@ async function syncChannel(): Promise<MembershipSync> {
     // Whether its invoices offer an on-chain address ("On-chain payments" of the owner), the
     // tolerance of on-chain underpayments its new sales hold, the
     // merchant's own Bitcoin node, and when the business takes no new payment any more (its point
-    // of sale stops at that time on its own: src/features/terminal/suspension.ts).
+    // of sale stops at that time on its own: src/features/terminal/suspension.tsx).
     const { onchain, logo, ...details } = channel.profile;
     await savePosOptions(membership.team, {
       onchain,

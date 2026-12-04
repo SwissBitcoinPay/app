@@ -187,6 +187,8 @@ const es: Translations = {
         "Tus cobros están suspendidos hasta esta verificación. Puedes seguir enviando pagos.",
       optional:
         "Por ahora no hay nada pendiente: esta verificación es una buena práctica, no bloquea nada.",
+      scheduled:
+        "Hazla antes del {{date}} para seguir cobrando. Si la haces hoy, el próximo plazo será dentro de un año.",
       start: "Empezar"
     },
     word: {

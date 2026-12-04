@@ -182,6 +182,8 @@ const fi: Translations = {
       overdue:
         "Maksujen vastaanottosi on keskeytetty, kunnes tämä tarkistus on tehty. Voit edelleen lähettää maksuja.",
       optional: "Mitään ei ole nyt erääntynyt: tämä tarkistus on hyvä käytäntö eikä estä mitään.",
+      scheduled:
+        "Tee tarkistus ennen {{date}}, jotta voit jatkaa maksujen vastaanottamista. Jos teet sen tänään, seuraava määräaika on vuoden päästä.",
       start: "Aloita"
     },
     word: {
