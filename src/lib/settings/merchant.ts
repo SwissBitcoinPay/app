@@ -177,10 +177,10 @@ export type MerchantSettings = {
    */
   legacyTransfers: string[];
   /**
-   * The yearly check of the recovery phrase (src/features/recovery-check/): its owner has 30 days
-   * to type the 12 words back once the account
-   * keeps more than 1000 CHF, then each year while it still does. Format 17, nothing done nor due
-   * for an account of before.
+   * The yearly check of the recovery phrase (src/features/recovery-check/): once the owner's app
+   * has seen the account keep more than its threshold, its owner types the 12 words back every
+   * year, or the account takes no new payment. Format 17, nothing done nor due for an account of
+   * before.
    */
   recoveryCheck: RecoveryCheck;
   /**
@@ -208,17 +208,15 @@ export type RecoveryCheck = {
   /** When its owner last typed the 12 words back right, null never. */
   verifiedAt: number | null;
   /**
-   * Since when a check is due (the account seen keeping more than the threshold, a year after the
-   * last check or never checked), null when none is due: the 30 days count from it.
+   * Since when a check is due (the account first seen keeping more than the threshold, its words
+   * never checked or their year ending within 30 days), null when none is due: its 30 days count
+   * from it.
    */
   dueSince: number | null;
   /**
-   * When the account was seen keeping more than the threshold, for the invitation to check the
-   * words a year after their last check (each time the account is seen above it, one invitation
-   * at most; one always under it never gets any). After
-   * `verifiedAt` (or the words never checked): first seen so since. Equal to `verifiedAt`: seen so
-   * before that check, carried by it once (policy.ts verifiedCheck). Absent, or before
-   * `verifiedAt`: not seen since.
+   * Present once the owner's app has seen the account keep more than the threshold: the yearly
+   * check applies from then on, whatever the account keeps afterwards (policy.ts
+   * takingsSuspendedFrom). Every write keeps it once set. Absent: never seen so, no deadline.
    */
   aboveThresholdAt?: number;
 };

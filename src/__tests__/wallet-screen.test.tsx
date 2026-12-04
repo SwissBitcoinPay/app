@@ -18,7 +18,7 @@ import { Share, StyleSheet } from "react-native";
 
 import { bytesToHex } from "@noble/hashes/utils.js";
 
-import { closeAccount, getAccountWalletId } from "@/features/account/session";
+import { closeAccount, getAccountWalletId, updateAccount } from "@/features/account/session";
 import { rememberImage } from "@/features/media/images";
 import { AUTO_LOCK_AFTER_MS } from "@/features/navigation/auto-lock";
 import { DISCREET_STORE_KEY, parseStoredDiscreet } from "@/features/wallet/discreet-format";
@@ -1131,6 +1131,21 @@ describe("wallet screen", () => {
       ).toBeTruthy();
       expect(panel.getByTestId("wallet-receive-copy")).toHaveTextContent(/Copy$/);
       expect(panel.getByTestId("wallet-receive-share")).toHaveTextContent(/Share$/);
+    });
+
+    it("shows no address past the deadline of the check of the 12 words, saying why", async () => {
+      await openWalletScreen();
+      const dueSince = Math.floor(Date.now() / 1000) - 31 * 86_400;
+      await act(() =>
+        updateAccount({ recoveryCheck: { verifiedAt: null, dueSince, aboveThresholdAt: dueSince } })
+      );
+      const panel = await openReceive();
+
+      expect(panel.getByTestId("wallet-receive-suspended")).toBeTruthy();
+      expect(panel.getByText("Incoming payments suspended: check your 12 words.")).toBeTruthy();
+      expect(panel.queryByTestId("wallet-receive-address")).toBeNull();
+      expect(panel.queryByTestId("wallet-receive-code")).toBeNull();
+      expect(panel.queryByTestId("wallet-receive-network")).toBeNull();
     });
 
     it("copies the address exactly, and says when copying failed", async () => {
@@ -4643,6 +4658,21 @@ describe('"Send"', () => {
           formatFiat(2100, 2, getDeviceLocale().languageTag)
         )
       ).toBeTruthy();
+    });
+
+    it("requests nothing past the deadline of the check of the 12 words, saying why", async () => {
+      const dueSince = Math.floor(Date.now() / 1000) - 31 * 86_400;
+      await openSend();
+      await act(() =>
+        updateAccount({ recoveryCheck: { verifiedAt: null, dueSince, aboveThresholdAt: dueSince } })
+      );
+      await fireEvent.changeText(await screen.findByLabelText("Recipient"), LNURL);
+      const page = within(await screen.findByTestId("withdraw-page", {}, { timeout: 4000 }));
+
+      expect(await page.findByTestId("withdraw-suspended")).toBeTruthy();
+      expect(page.getByText("Incoming payments suspended: check your 12 words.")).toBeTruthy();
+      expect(page.queryByTestId("withdraw-submit")).toBeNull();
+      expect(sdk.fakeWithdraw.calls).toHaveLength(0);
     });
 
     it("reads one pasted or typed, and the amount chosen within its bounds", async () => {

@@ -60,7 +60,7 @@ const en: Translations = {
       body: "Tap the button again to retry."
     },
     errors: {
-      recoveryOverdue: "Your payments are blocked: first check your 12 recovery words.",
+      recoveryOverdue: "Incoming payments suspended: check your 12 words.",
       rescueClosed: "Rescue mode closed: nothing was sent. Open it again with your 12 words.",
       unsupported:
         "This device or browser cannot use a sattle.me passkey. Use a recent browser, or the app on iPhone, iPad or Android.",
@@ -151,20 +151,19 @@ const en: Translations = {
     reminders: {
       channel: "Recovery phrase",
       startTitle: "Time to check your 12 words",
-      startBody:
-        "A year has passed: type them back in sattle.me to make sure your sheet is still right.",
-      weekTitle: "Your payments will be blocked in 7 days",
-      eveTitle: "Your payments will be blocked tomorrow",
-      soonBody: "Check your 12 words in sattle.me to keep paying.",
-      dayTitle: "Your payments are blocked",
-      dayBody: "Check your 12 words in sattle.me to pay again."
+      startBody: "Type them back in sattle.me within 30 days to keep taking payments.",
+      weekTitle: "Your incoming payments will be suspended in 7 days",
+      eveTitle: "Your incoming payments will be suspended tomorrow",
+      soonBody: "Check your 12 words in sattle.me to keep taking payments.",
+      dayTitle: "Your incoming payments are suspended",
+      dayBody: "Check your 12 words in sattle.me to take payments again."
     },
     banner: {
       due: "Your spare key is not checked",
       daysLeft: "D−{{count}}",
       daysLeftLabel_one: "{{count}} day left",
       daysLeftLabel_other: "{{count}} days left",
-      overdue: "Payments blocked: check your 12 words",
+      overdue: "Incoming payments suspended: check your 12 words",
       action: "Check my 12 words"
     },
     title: "Check your 12 words",
@@ -177,7 +176,8 @@ const en: Translations = {
       key: "The passkey is your everyday key. The 12 words are the spare one, kept at home: type them back from your sheet.",
       due_one: "{{count}} day left to do it.",
       due_other: "{{count}} days left to do it.",
-      overdue: "Your payments are blocked until this check.",
+      overdue:
+        "Your incoming payments are suspended until this check. You can still send payments.",
       optional: "Nothing is due for now: this check is good practice, it blocks nothing.",
       start: "Start"
     },
@@ -194,7 +194,7 @@ const en: Translations = {
     checking: "Checking…",
     done: {
       title: "Your 12 words are checked",
-      lead: "Keep your sheet somewhere safe. The next check will come in a year, if your account still keeps more than CHF 1,000.",
+      lead: "Keep your sheet somewhere safe. The next check will come in a year if your account has already gone above CHF 100.",
       finish: "Done"
     },
     wrong: {
@@ -2092,6 +2092,10 @@ const en: Translations = {
     satsLabel: "{{sats}} sats",
     rateLoading: "Loading the bitcoin price…",
     rateUnavailable: "Bitcoin price unavailable. Check your internet connection.",
+    suspended: {
+      owner: "Incoming payments suspended: check your 12 words",
+      member: "Incoming payments suspended: the account owner must check their 12 words"
+    },
     share: "Share the payment request",
     shareLink: {
       button: "Share",

@@ -15,6 +15,7 @@ import { copyCardMonths, copyCardRecords } from "@/features/card/relays-move";
 import { copyCatalog } from "@/features/catalog/catalog";
 import { copyInvoices, copyLateInvoices } from "@/features/invoices/invoices";
 import { settlingHolders } from "@/features/payment-link/owner-finals";
+import { takingsSuspendedFrom } from "@/features/recovery-check/policy";
 import { noteRelaysMove } from "@/features/settings/declarations-copy";
 import { findIntegrationPending } from "@/features/team/integration-pending";
 import { moveTeam, relayCall, syncTeamChannels } from "@/features/team/owner";
@@ -100,8 +101,8 @@ function openSettings(): MerchantSettings {
 
 /**
  * Brings this device's point of sale in step with the account's settings: its profile (business
- * name and currency), its options (on-chain payments, their tolerance, the Bitcoin node) and its
- * branding (the logo). Never rejects.
+ * name and currency), its options (on-chain payments, their tolerance, the Bitcoin node, the
+ * deadline of the check of the 12 words) and its branding (the logo). Never rejects.
  */
 export async function applyToThisDevice(settings: MerchantSettings): Promise<void> {
   const walletId = getAccountWalletId();
@@ -111,7 +112,8 @@ export async function applyToThisDevice(settings: MerchantSettings): Promise<voi
     await savePosOptions(walletId, {
       onchain: settings.onchainPayments,
       onchainTolerance: settings.onchainTolerance,
-      bitcoinNode: settings.bitcoinNode
+      bitcoinNode: settings.bitcoinNode,
+      suspendedFrom: takingsSuspendedFrom(settings.recoveryCheck)
     });
     await saveBranding(walletId, { logo: settings.logo, avatar: null });
   } catch (error) {

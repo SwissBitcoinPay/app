@@ -31,6 +31,7 @@ import { copyArchive } from "@/features/activity/archive";
 import { sealCatalogAgain } from "@/features/catalog/catalog";
 import { copyAssistantInvoices } from "@/features/invoices/assistant-copies";
 import { HOLDERS_AT_ONCE, linkHolders } from "@/features/payment-link/owner-finals";
+import { takingsSuspendedFrom } from "@/features/recovery-check/policy";
 import { saveCatalogKeys } from "@/features/terminal/catalog-key";
 import { getTerminalProfile } from "@/features/terminal/profile-cache";
 import { copyFundsRecoveries } from "@/features/wallet/funds-recovery";
@@ -264,13 +265,18 @@ export function openTeam(): OpenTeam {
 
 /**
  * What a member's channel carries of the business: its profile, the tolerance of on-chain
- * underpayments (src/lib/onchain/tolerance.ts) and the merchant's own Bitcoin node
- * (src/lib/onchain/node.ts), in the channel beside the profile, never in it (the profile is what
- * the point of sale shows).
+ * underpayments (src/lib/onchain/tolerance.ts), the merchant's own Bitcoin node
+ * (src/lib/onchain/node.ts) and the deadline of its check of the 12 words, in the channel beside
+ * the profile, never in it (the profile is what the point of sale shows).
  */
 type ChannelProfile = TeamProfile & {
   onchainTolerance: number;
   bitcoinNode: BitcoinNode | null;
+  /**
+   * When the account takes no new payment any more, null for never (src/features/recovery-check/
+   * policy.ts takingsSuspendedFrom).
+   */
+  suspendedFrom: number | null;
   /** What an assistant's channel copies of the settings (its invoices, invoicingBaseOf). */
   invoicing: InvoicingBase;
 };
@@ -296,6 +302,7 @@ async function teamProfile(settings: MerchantSettings): Promise<ChannelProfile |
     logo: settings.logo,
     onchainTolerance: settings.onchainTolerance,
     bitcoinNode: settings.bitcoinNode,
+    suspendedFrom: takingsSuspendedFrom(settings.recoveryCheck),
     invoicing: invoicingBaseOf(settings)
   };
 }
@@ -352,7 +359,7 @@ function invoicingOfChannel(
 function activeChannel(
   team: TeamKeys,
   member: Pick<Seat, "name" | "role" | "id" | "invoicing">,
-  { onchainTolerance, bitcoinNode, invoicing, ...profile }: ChannelProfile,
+  { onchainTolerance, bitcoinNode, suspendedFrom, invoicing, ...profile }: ChannelProfile,
   relays: readonly string[],
   updatedAt: number,
   /** For an assistant: the roster its writers of numbers come from, else the one known. */
@@ -397,6 +404,8 @@ function activeChannel(
     ...(bitcoinNode ? { bitcoinNode } : {}),
     // An assistant's invoices: what they print, their web app and the shared counter.
     ...(invoices ? invoicingOfChannel(team, member.id, invoicing, updatedAt, roster) : {}),
+    // Every role stops taking payments on its own from then on: its point of sale, its server.
+    ...(suspendedFrom !== null ? { suspendedFrom } : {}),
     updatedAt
   };
 }
@@ -2029,6 +2038,8 @@ function sameChannel(a: TeamChannel, b: TeamChannel): boolean {
     // An assistant's invoicing: the settings it copies, the writers of numbers.
     JSON.stringify(a.invoicing ?? null) === JSON.stringify(b.invoicing ?? null) &&
     // An employee's export epoch, raised.
-    JSON.stringify(a.exportEpoch ?? null) === JSON.stringify(b.exportEpoch ?? null)
+    JSON.stringify(a.exportEpoch ?? null) === JSON.stringify(b.exportEpoch ?? null) &&
+    // The deadline of the check of the 12 words, set or moved by a check.
+    (a.suspendedFrom ?? null) === (b.suspendedFrom ?? null)
   );
 }

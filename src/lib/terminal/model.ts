@@ -5,6 +5,7 @@ import { parseOptionalImageRef, type ImageRef } from "@/lib/media/image";
 import { parseDepositAddress } from "@/lib/onchain/address";
 import { parseBitcoinNode, type BitcoinNode } from "@/lib/onchain/node";
 import { toleranceOf } from "@/lib/onchain/tolerance";
+import { isUnixSeconds } from "@/lib/team/shared";
 
 /**
  * What this device needs to take payments without opening the wallet: the merchant's Lightning
@@ -307,6 +308,15 @@ export type TerminalOptions = {
    * mempool.space; an app before it ignores it and reads mempool.space.
    */
   bitcoinNode?: BitcoinNode;
+  /**
+   * When the business's account takes no new payment any more (Unix seconds): the deadline of its
+   * owner's check of the 12 words (src/features/recovery-check/policy.ts takingsSuspendedFrom),
+   * from the account's settings on the owner's device, from its channel on an employee's
+   * (src/lib/team/channel.ts). Kept on the device, so that its point of sale stops at that time on
+   * its own, till mode included. Optional, the format unchanged: absent when there is none, and
+   * from the records of apps before it, read as none; an app before it ignores it.
+   */
+  suspendedFrom?: number;
 };
 
 export const TERMINAL_OPTIONS_VERSION = 1;
@@ -326,12 +336,15 @@ export function parseTerminalOptions(value: unknown): TerminalOptions | null {
   const onchainTolerance = toleranceOf(o.onchainTolerance);
   // Absent, or not a node in its one spelling: mempool.space.
   const bitcoinNode = parseBitcoinNode(o.bitcoinNode);
+  // Absent, or not Unix seconds: none.
+  const suspendedFrom = isUnixSeconds(o.suspendedFrom) ? o.suspendedFrom : null;
   return {
     version: TERMINAL_OPTIONS_VERSION,
     account: o.account,
     onchain: o.onchain,
     ...(onchainTolerance > 0 ? { onchainTolerance } : {}),
-    ...(bitcoinNode ? { bitcoinNode } : {})
+    ...(bitcoinNode ? { bitcoinNode } : {}),
+    ...(suspendedFrom !== null ? { suspendedFrom } : {})
   };
 }
 

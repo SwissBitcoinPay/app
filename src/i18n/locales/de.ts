@@ -60,8 +60,7 @@ const de: Translations = {
       body: "Tippen Sie erneut auf die Schaltfläche, um es nochmals zu versuchen."
     },
     errors: {
-      recoveryOverdue:
-        "Ihre Zahlungen sind gesperrt: Prüfen Sie zuerst Ihre 12 Wiederherstellungswörter.",
+      recoveryOverdue: "Zahlungseingänge ausgesetzt: Prüfen Sie Ihre 12 Wörter.",
       rescueClosed:
         "Der Notfallmodus wurde geschlossen: Es wurde nichts gesendet. Öffnen Sie ihn mit Ihren 12 Wörtern erneut.",
       unsupported:
@@ -166,19 +165,19 @@ const de: Translations = {
       channel: "Wiederherstellungsphrase",
       startTitle: "Zeit, Ihre 12 Wörter zu prüfen",
       startBody:
-        "Ein Jahr ist vergangen: Geben Sie sie in sattle.me erneut ein, um sicherzugehen, dass Ihr Blatt noch stimmt.",
-      weekTitle: "Ihre Zahlungen werden in 7 Tagen gesperrt",
-      eveTitle: "Ihre Zahlungen werden morgen gesperrt",
-      soonBody: "Prüfen Sie Ihre 12 Wörter in sattle.me, um weiter zahlen zu können.",
-      dayTitle: "Ihre Zahlungen sind gesperrt",
-      dayBody: "Prüfen Sie Ihre 12 Wörter in sattle.me, um wieder zahlen zu können."
+        "Geben Sie sie innerhalb von 30 Tagen in sattle.me erneut ein, um weiter kassieren zu können.",
+      weekTitle: "Ihre Zahlungseingänge werden in 7 Tagen ausgesetzt",
+      eveTitle: "Ihre Zahlungseingänge werden morgen ausgesetzt",
+      soonBody: "Prüfen Sie Ihre 12 Wörter in sattle.me, um weiter kassieren zu können.",
+      dayTitle: "Ihre Zahlungseingänge sind ausgesetzt",
+      dayBody: "Prüfen Sie Ihre 12 Wörter in sattle.me, um wieder kassieren zu können."
     },
     banner: {
       due: "Ihr Zweitschlüssel ist nicht geprüft",
       daysLeft: "T−{{count}}",
       daysLeftLabel_one: "Noch {{count}} Tag",
       daysLeftLabel_other: "Noch {{count}} Tage",
-      overdue: "Zahlungen gesperrt: Prüfen Sie Ihre 12 Wörter",
+      overdue: "Zahlungseingänge ausgesetzt: Prüfen Sie Ihre 12 Wörter",
       action: "Meine 12 Wörter prüfen"
     },
     title: "Ihre 12 Wörter prüfen",
@@ -191,7 +190,8 @@ const de: Translations = {
       key: "Der Passkey ist Ihr Schlüssel für jeden Tag. Die 12 Wörter sind der Zweitschlüssel, zu Hause aufbewahrt: Geben Sie sie von Ihrem Blatt ab ein.",
       due_one: "Noch {{count}} Tag dafür.",
       due_other: "Noch {{count}} Tage dafür.",
-      overdue: "Ihre Zahlungen sind bis zu dieser Prüfung gesperrt.",
+      overdue:
+        "Ihre Zahlungseingänge sind bis zu dieser Prüfung ausgesetzt. Zahlungen senden können Sie weiterhin.",
       optional:
         "Derzeit ist nichts fällig: Diese Prüfung ist eine gute Gewohnheit und sperrt nichts.",
       start: "Beginnen"
@@ -209,7 +209,7 @@ const de: Translations = {
     checking: "Wird geprüft…",
     done: {
       title: "Ihre 12 Wörter sind geprüft",
-      lead: "Bewahren Sie Ihr Blatt sicher auf. Die nächste Prüfung folgt in einem Jahr, wenn Ihr Konto dann noch mehr als 1000 CHF hält.",
+      lead: "Bewahren Sie Ihr Blatt sicher auf. Die nächste Prüfung folgt in einem Jahr, wenn Ihr Konto bereits mehr als 100 CHF gehalten hat.",
       finish: "Fertig"
     },
     wrong: {
@@ -2175,6 +2175,10 @@ const de: Translations = {
     satsLabel: "{{sats}} Sats",
     rateLoading: "Bitcoin-Kurs wird geladen…",
     rateUnavailable: "Bitcoin-Kurs nicht verfügbar. Prüfen Sie Ihre Internetverbindung.",
+    suspended: {
+      owner: "Zahlungseingänge ausgesetzt: Prüfen Sie Ihre 12 Wörter",
+      member: "Zahlungseingänge ausgesetzt: Der Kontoinhaber muss seine 12 Wörter prüfen"
+    },
     share: "Zahlungsanforderung teilen",
     shareLink: {
       button: "Teilen",

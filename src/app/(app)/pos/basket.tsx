@@ -11,6 +11,7 @@ import { QuantityStepper, usePriceText } from "@/features/terminal/ArticlesPad";
 import { NOTE_MAX_LENGTH, NoteCaption } from "@/features/terminal/NoteCaption";
 import { PosFrame, POS_COLUMN_WIDTH, posColumn } from "@/features/terminal/PosFrame";
 import { usePos } from "@/features/terminal/pos";
+import { TakingsSuspendedCallout } from "@/features/terminal/suspension";
 import { useBasketSale } from "@/features/terminal/useBasketSale";
 import { formatInteger } from "@/lib/locale/format";
 import { gutter, makeStyles, mono, radius, sans, space, type } from "@/theme";
@@ -29,7 +30,7 @@ export default function BasketScreen() {
   const desktop = useIsDesktop();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const { profile, catalog, basket, changeBasket, note, setNote, languageTag } = usePos();
-  const { total, canCharge, charge, priceOf } = useBasketSale();
+  const { total, canCharge, suspended, charge, priceOf } = useBasketSale();
   const priceText = usePriceText();
   const units = total.status === "ok" ? total.units : 0;
   const back = () => (router.canGoBack() ? router.back() : router.replace("/pos"));
@@ -117,6 +118,7 @@ export default function BasketScreen() {
           onEditingChange={() => undefined}
         />
         <View style={styles.actions}>
+          <TakingsSuspendedCallout profile={profile} suspended={suspended} />
           <Button
             onPress={encaisser}
             disabled={!canCharge}

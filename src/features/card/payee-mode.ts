@@ -1,8 +1,6 @@
 import { confirmAccountPasskey } from "@/features/account/wallet-access";
-import { RecoveryCheckOverdueError, openAccountOverdue } from "@/features/recovery-check/overdue";
 import type { CardWalletOf } from "@/lib/card/keys";
 import {
-  LooserCardPayeeModeError,
   removeCardPayee,
   setCardPayeeMode,
   type CardPayeeMode,
@@ -21,23 +19,15 @@ import {
  * Chooses `mode` for the card's wallet `card` once the open account's passkey confirms it (the
  * card's wallet need not be open). A dismissed prompt rejects with the passkey's `cancelled`
  * (toUnlockFailure gives null), nothing changed; another account's passkey with
- * OtherAccountError. NewerCardPayeesError as the books. Past the check of the 12 words, a stricter
- * mode only (overdue.ts): a looser one, which the books refuse as
- * they do without the passkey, rejects with RecoveryCheckOverdueError.
+ * OtherAccountError. NewerCardPayeesError as the books.
  */
 export async function chooseCardPayeeMode(
   walletId: string,
   card: CardWalletOf,
   mode: CardPayeeMode
 ): Promise<CardPayees> {
-  const overdue = openAccountOverdue();
-  await confirmAccountPasskey({ accountWallet: false, payment: false });
-  try {
-    return await setCardPayeeMode(walletId, card, mode, { passkeyConfirmed: !overdue });
-  } catch (error) {
-    if (overdue && error instanceof LooserCardPayeeModeError) throw new RecoveryCheckOverdueError();
-    throw error;
-  }
+  await confirmAccountPasskey({ accountWallet: false });
+  return setCardPayeeMode(walletId, card, mode, { passkeyConfirmed: true });
 }
 
 /**
@@ -50,6 +40,6 @@ export async function removeApprovedPayee(
   card: CardWalletOf,
   id: string
 ): Promise<CardPayees> {
-  await confirmAccountPasskey({ accountWallet: false, payment: false });
+  await confirmAccountPasskey({ accountWallet: false });
   return removeCardPayee(walletId, card, id);
 }

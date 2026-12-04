@@ -9,10 +9,9 @@ import { plannedReminders, type RecoveryReminder } from "./policy";
 
 /*
  * The check of the 12 words told by the phone itself, the app closed too: local notifications at
- * the dates the check gives (policy.ts plannedReminders), an
- * invitation when the next check may start (neutral: under the threshold by then, nothing is due),
- * then 7 days before its end, the day before and its end; tapped, each leads to "Check your 12
- * words" (subscribeReminderTaps). Whenever the
+ * the dates its deadline gives (policy.ts plannedReminders): 30 days before it for the yearly
+ * check, then 7 days before it, the day before and at the deadline, when the takings are
+ * suspended; tapped, each leads to "Check your 12 words" (subscribeReminderTaps). Whenever the
  * check changes on this device (a check due, the words checked here or on another of the owner's
  * devices once this one reads the account), they are all taken back and planned again: checked,
  * none of the others comes. Planned only where notifications are allowed: the permission is asked

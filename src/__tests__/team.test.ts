@@ -660,6 +660,39 @@ describe("channel", () => {
     }
   });
 
+  it("carries the deadline of the check of the 12 words, and leaves out an invalid one", async () => {
+    const deadline = NOW + 30 * 86_400;
+    const withDeadline = { ...active, suspendedFrom: deadline, updatedAt: NOW + 1 } as TeamChannel;
+    await publish(channelEvent(team, keys, withDeadline));
+    await expect(fetchChannel(team.publicKey, keys)).resolves.toEqual({
+      status: "found",
+      channel: withDeadline
+    });
+    // Invalid: none (never suspended), and the channel stays valid (SPEC.md §14).
+    for (const [at, value] of [
+      [NOW + 2, -1],
+      [NOW + 3, 1.5],
+      [NOW + 4, String(deadline)],
+      [NOW + 5, null],
+      [NOW + 6, 2 ** 53]
+    ] as const) {
+      await publish(
+        sealRecord({
+          type: "team-channel",
+          value: { ...active, suspendedFrom: value, updatedAt: at },
+          signer: team.secretKey,
+          encryptionKey: keys.channel.encryptionKey,
+          address: keys.channel.address,
+          createdAt: at
+        })
+      );
+      await expect(fetchChannel(team.publicKey, keys)).resolves.toEqual({
+        status: "found",
+        channel: { ...active, updatedAt: at }
+      });
+    }
+  });
+
   it("flags a channel of a newer format", async () => {
     const newer = sealRecord({
       type: "team-channel",

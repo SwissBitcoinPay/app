@@ -29,6 +29,7 @@ import { OtherAccountError } from "@/features/account/session";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { useCardHolder, usePos } from "@/features/terminal/pos";
+import { useAccountTakingsSuspended } from "@/features/terminal/suspension";
 import { useWalletFormat } from "@/features/wallet/format";
 import { fiatPlaceholder, formatSats } from "@/features/wallet/send/amount";
 import { SendForm } from "@/features/wallet/send/SendSheet";
@@ -230,6 +231,8 @@ export function CardWalletFlow({
   const { notify } = useNotifications();
   const { languageTag } = usePos();
   const desktop = useIsDesktop();
+  // The account's takings suspended: no top-up from another wallet (OtherWallet).
+  const suspended = useAccountTakingsSuspended();
   // A card holder's account has no main balance (main-wallet.ts): "Top up" opens on the means of
   // any other wallet, nothing of the account's wallet read, and "Withdraw" never offers it.
   // "Withdraw" opens on any other wallet, a merchant's with "To my main balance" under it; "Delete
@@ -624,6 +627,7 @@ export function CardWalletFlow({
         <OtherWallet
           lease={lease}
           desktop={desktop}
+          suspended={suspended}
           unread={step.unread}
           failed={step.failed}
           onFromMain={() => go({ kind: "reading", again: true })}
@@ -1754,11 +1758,14 @@ function RechargeAmount({
 
 /**
  * "Top up" from any other wallet: the card's Lightning address first, then an invoice or an
- * on-chain address; with "From my main balance" on top when that was not read.
+ * on-chain address; with "From my main balance" on top when that was not read. While the account's
+ * takings are suspended (src/features/terminal/suspension.tsx), why, in place of all three: a
+ * payment from elsewhere is one the account takes; "From my main balance" stays.
  */
 function OtherWallet({
   lease,
   desktop,
+  suspended,
   unread,
   failed,
   onFromMain,
@@ -1768,6 +1775,8 @@ function OtherWallet({
   lease: CardWalletLease;
   /** A desktop: "Copy the address" alone. */
   desktop: boolean;
+  /** The account's takings suspended: no means of paying the card from elsewhere. */
+  suspended: boolean;
   unread: boolean;
   failed: boolean;
   onFromMain: () => void;
@@ -1779,6 +1788,7 @@ function OtherWallet({
   const [attempt, setAttempt] = useState(0);
   const [read, setRead] = useState<{ attempt: number; address: string | null } | null>(null);
   useEffect(() => {
+    if (suspended) return;
     let current = true;
     cardLightningAddress(lease).then(
       (address) => {
@@ -1792,7 +1802,7 @@ function OtherWallet({
     return () => {
       current = false;
     };
-  }, [lease, attempt]);
+  }, [lease, attempt, suspended]);
   // This attempt's: being read (undefined), failed (null), or the address.
   const address = read?.attempt === attempt ? read.address : undefined;
   return (
@@ -1815,7 +1825,11 @@ function OtherWallet({
           </View>
         </>
       ) : null}
-      {address === null ? (
+      {suspended ? (
+        <Callout tone="error" testID="card-wallet-suspended">
+          {t("account.errors.recoveryOverdue")}
+        </Callout>
+      ) : address === null ? (
         <>
           <Callout tone="error" testID="card-wallet-address-failed">
             {t("cards.wallet.receiveFailed")}
@@ -1857,20 +1871,22 @@ function OtherWallet({
           )}
         </>
       )}
-      <View style={styles.links}>
-        <MeansLink
-          icon="bolt"
-          label={t("cards.wallet.invoice")}
-          onPress={onInvoice}
-          testID="card-wallet-invoice"
-        />
-        <MeansLink
-          icon="bitcoin-sign"
-          label={t("cards.wallet.onchain")}
-          onPress={onBitcoin}
-          testID="card-wallet-onchain"
-        />
-      </View>
+      {suspended ? null : (
+        <View style={styles.links}>
+          <MeansLink
+            icon="bolt"
+            label={t("cards.wallet.invoice")}
+            onPress={onInvoice}
+            testID="card-wallet-invoice"
+          />
+          <MeansLink
+            icon="bitcoin-sign"
+            label={t("cards.wallet.onchain")}
+            onPress={onBitcoin}
+            testID="card-wallet-onchain"
+          />
+        </View>
+      )}
     </View>
   );
 }

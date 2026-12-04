@@ -4,8 +4,8 @@ import { t } from "i18next";
 import { Platform } from "react-native";
 
 import {
+  RECOVERY_CHECK_INTERVAL,
   RECOVERY_CHECK_WINDOW,
-  nextCheckStart,
   verifiedCheck
 } from "@/features/recovery-check/policy";
 import {
@@ -19,7 +19,8 @@ import { wipeDevice } from "@/features/settings/device-wipe";
 import type * as NotificationsFake from "../../jest/expo-notifications";
 
 /*
- * The phone's notifications of the check of the 12 words (reminders.ts): planned at the check's dates, all taken back and planned again as it changes.
+ * The phone's notifications of the check of the 12 words (reminders.ts): planned at the dates its
+ * deadline gives, all taken back and planned again as it changes.
  */
 
 const notifications =
@@ -47,49 +48,64 @@ describe("the check's notifications", () => {
   it("are 7 days before its end, the day before and its end, once a check is due", async () => {
     const end = T + RECOVERY_CHECK_WINDOW;
 
-    await planRecoveryReminders({ verifiedAt: null, dueSince: T }, T, t);
+    await planRecoveryReminders({ verifiedAt: null, dueSince: T, aboveThresholdAt: T }, T, t);
 
     expect(planned()).toEqual([
       {
         id: "recovery-check-week",
         at: (end - 7 * DAY) * 1000,
-        title: "Your payments will be blocked in 7 days"
+        title: "Your incoming payments will be suspended in 7 days"
       },
       {
         id: "recovery-check-eve",
         at: (end - DAY) * 1000,
-        title: "Your payments will be blocked tomorrow"
+        title: "Your incoming payments will be suspended tomorrow"
       },
-      { id: "recovery-check-day", at: end * 1000, title: "Your payments are blocked" }
+      { id: "recovery-check-day", at: end * 1000, title: "Your incoming payments are suspended" }
     ]);
     expect(notifications.scheduled[0]!.trigger).toMatchObject({ type: "date" });
   });
 
-  it("are taken back once the words are checked, the next check's start planned alone", async () => {
+  it("are planned again once the words are checked: 30, 7 and 1 day before the next deadline, and at it", async () => {
     const due = { verifiedAt: null, dueSince: T, aboveThresholdAt: T };
     await planRecoveryReminders(due, T, t);
 
-    // Checked at once, the next day.
+    // Checked the next day: the next deadline a year from then.
     await planRecoveryReminders(verifiedCheck(due, T + DAY), T + DAY, t);
 
+    const deadline = T + DAY + RECOVERY_CHECK_INTERVAL;
     expect(planned()).toEqual([
       {
         id: "recovery-check-start",
-        at: nextCheckStart(T + DAY) * 1000,
+        at: (deadline - RECOVERY_CHECK_WINDOW) * 1000,
         title: "Time to check your 12 words"
+      },
+      {
+        id: "recovery-check-week",
+        at: (deadline - 7 * DAY) * 1000,
+        title: "Your incoming payments will be suspended in 7 days"
+      },
+      {
+        id: "recovery-check-eve",
+        at: (deadline - DAY) * 1000,
+        title: "Your incoming payments will be suspended tomorrow"
+      },
+      {
+        id: "recovery-check-day",
+        at: deadline * 1000,
+        title: "Your incoming payments are suspended"
       }
     ]);
-    // Neutral: under the threshold by then, nothing is due nor blocked.
     expect(notifications.scheduled[0]!.content.body).toBe(
-      "A year has passed: type them back in sattle.me to make sure your sheet is still right."
+      "Type them back in sattle.me within 30 days to keep taking payments."
     );
   });
 
   it("plan nothing where notifications are not allowed, and take back what was planned", async () => {
-    await planRecoveryReminders({ verifiedAt: null, dueSince: T }, T, t);
+    await planRecoveryReminders({ verifiedAt: null, dueSince: T, aboveThresholdAt: T }, T, t);
     notifications.permission = "denied";
 
-    await planRecoveryReminders({ verifiedAt: null, dueSince: T }, T + DAY, t);
+    await planRecoveryReminders({ verifiedAt: null, dueSince: T, aboveThresholdAt: T }, T + DAY, t);
 
     expect(planned()).toEqual([]);
     expect(notifications.requests).toBe(0);
@@ -101,7 +117,7 @@ describe("the check's notifications", () => {
       content: { title: "Card payment" },
       trigger: null
     });
-    await planRecoveryReminders({ verifiedAt: null, dueSince: T }, T, t);
+    await planRecoveryReminders({ verifiedAt: null, dueSince: T, aboveThresholdAt: T }, T, t);
 
     await cancelRecoveryReminders();
 
@@ -112,7 +128,7 @@ describe("the check's notifications", () => {
   it("go in a channel of their own on Android", async () => {
     const android = jest.replaceProperty(Platform, "OS", "android");
     try {
-      await planRecoveryReminders({ verifiedAt: null, dueSince: T }, T, t);
+      await planRecoveryReminders({ verifiedAt: null, dueSince: T, aboveThresholdAt: T }, T, t);
     } finally {
       android.restore();
     }
@@ -127,14 +143,14 @@ describe("the check's notifications", () => {
 
   it('are taken back at "Log out", with everything else of the device', async () => {
     await planRecoveryReminders({ verifiedAt: T, dueSince: null, aboveThresholdAt: T }, T, t);
-    expect(planned()).toHaveLength(1);
+    expect(planned()).toHaveLength(4);
 
     await wipeDevice();
 
     expect(planned()).toEqual([]);
   });
 
-  it("plan no invitation for an account never seen above the threshold", async () => {
+  it("plan nothing for an account never seen above the threshold", async () => {
     // The words checked of its owner's own accord ("Settings › Security").
     await planRecoveryReminders({ verifiedAt: T, dueSince: null }, T, t);
 

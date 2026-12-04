@@ -2322,15 +2322,44 @@ describe("navigation", () => {
       await waitFor(() => expect(screen.queryByTestId("recovery-check-banner")).toBeNull());
     });
 
-    it("turns red past its 30 days, the payments blocked", async () => {
+    it("turns red past its deadline, the takings suspended", async () => {
       await dueSince(31);
       await openApp();
       await unlock();
 
       expect(await screen.findByTestId("recovery-check-banner-text")).toHaveTextContent(
-        /Payments blocked/
+        "Incoming payments suspended: check your 12 words"
       );
       expect(screen.queryByTestId("recovery-check-banner-days")).toBeNull();
+    });
+
+    it("shows its banner from 30 days before a yearly deadline, never earlier", async () => {
+      // Checked a year less 29 days ago, the account marked: 29 days left.
+      const verifiedAt = nowUnix() - 336 * DAY;
+      await saveMerchantSettings(WALLET, {
+        ...settings,
+        recoveryCheck: { verifiedAt, dueSince: null, aboveThresholdAt: verifiedAt }
+      });
+      await openApp();
+      await unlock();
+
+      expect(await screen.findByTestId("recovery-check-banner-text")).toHaveTextContent(
+        "Your spare key is not checked"
+      );
+      expect(screen.getByTestId("recovery-check-banner-days")).toHaveTextContent("D−29");
+    });
+
+    it("shows nothing 31 days before a yearly deadline", async () => {
+      const verifiedAt = nowUnix() - 334 * DAY;
+      await saveMerchantSettings(WALLET, {
+        ...settings,
+        recoveryCheck: { verifiedAt, dueSince: null, aboveThresholdAt: verifiedAt }
+      });
+      await openApp();
+      await unlock();
+
+      await waitFor(() => expect(getAccountSettings()).not.toBeNull());
+      expect(screen.queryByTestId("recovery-check-banner")).toBeNull();
     });
 
     it("shows nothing when no check is due", async () => {
@@ -2362,14 +2391,19 @@ describe("navigation", () => {
       await typeWords(WORDS);
 
       expect(await screen.findByTestId("recovery-check-done")).toBeTruthy();
-      // The phone's notifications of this check taken back: the next one's start alone.
+      // The phone's notifications of this check taken back: the next deadline's, a year later.
       await waitFor(() =>
         expect(
           jest
             .requireMock<typeof NotificationsFake>("expo-notifications")
             .notifications.scheduled.map((request) => request.identifier)
             .filter((id) => id?.startsWith("recovery-check-"))
-        ).toEqual(["recovery-check-start"])
+        ).toEqual([
+          "recovery-check-start",
+          "recovery-check-week",
+          "recovery-check-eve",
+          "recovery-check-day"
+        ])
       );
       const check = getAccountSettings()!.recoveryCheck;
       expect(check.dueSince).toBeNull();

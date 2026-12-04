@@ -22,7 +22,6 @@ import { usePos } from "@/features/terminal/pos";
 import { useRate } from "@/features/terminal/useRate";
 import { useWalletFormat } from "@/features/wallet/format";
 import { formatSignedFiat, satsToFiatMinor } from "@/features/wallet/model";
-import { RecoveryCheckOverdueError } from "@/features/recovery-check/overdue";
 import { PasskeyError } from "@/lib/breez/errors";
 import type { CardMovement, UnidentifiedMovement } from "@/lib/card/card-movement";
 import type { CardWalletOf } from "@/lib/card/keys";
@@ -410,8 +409,6 @@ function Approval({ entry }: { entry: CardPaymentEntry }) {
   const approve = () => {
     setError(null);
     setState({ phase: "approving", payee });
-    // A merchant approved pays without asking: refused past the check of the 12 words, before the
-    // passkey (overdue.ts).
     confirmAccountPasskey({ accountWallet: false })
       .then(() => approveCardPayee(walletId, { cardId, walletGeneration }, payee, Date.now()))
       .then(
@@ -434,11 +431,7 @@ function Approval({ entry }: { entry: CardPaymentEntry }) {
         (reason: unknown) => {
           setState({ phase: "offered", payee });
           // The passkey's own failures say so; a dismissed prompt says nothing.
-          if (
-            reason instanceof PasskeyError ||
-            reason instanceof OtherAccountError ||
-            reason instanceof RecoveryCheckOverdueError
-          ) {
+          if (reason instanceof PasskeyError || reason instanceof OtherAccountError) {
             const unlock = toUnlockFailure(reason);
             if (unlock) logFailure("The passkey for approving a merchant failed", reason);
             setError(unlock ? unlockFailureMessage(unlock, t) : null);

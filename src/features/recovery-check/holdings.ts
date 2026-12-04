@@ -13,15 +13,18 @@ import { hourOf } from "@/lib/rates/sources";
 import { fiatToSats } from "@/lib/terminal/amount";
 
 import { RECOVERY_CHECK_THRESHOLD_CHF_MINOR, seenAboveThreshold } from "./policy";
+import { spreadRecoveryCheck } from "./spread";
 
 /*
  * What the open account keeps, as its screens read it: its own
  * wallet's balance less the split's share still to sell ("Wallet", WalletScreen.tsx), and
  * each of its cards' wallets' balances ("Cards", CardWalletPanel.tsx). Nothing is connected for
  * it: a balance counts once a screen read it, in this run of the app. Once what is known already
- * keeps more than 1000 CHF (all balances count up, so a part above it proves the whole is), the
- * check of the words starts (policy.ts), saved with the account's settings for all its devices.
- * Never for an account opened with its words ("Open with my 12 words"), nor during its sign-up.
+ * keeps more than 100 CHF (all balances count up, so a part above it proves the whole is), the
+ * account is marked and gets the deadline of its check of the words (policy.ts
+ * seenAboveThreshold), saved with the account's settings for all its devices, then given to this
+ * device's point of sale and to the members' channels (spread.ts). Never for an account opened
+ * with its words ("Open with my 12 words"), nor during its sign-up.
  */
 
 type Held = {
@@ -88,7 +91,7 @@ function keptSats(walletId: string): bigint {
   return sum;
 }
 
-/** 1000 CHF in sats at the hour's point (fiatToSats: rounded up), read once an hour. */
+/** 100 CHF in sats at the hour's point (fiatToSats: rounded up), read once an hour. */
 let threshold: { hour: number; sats: bigint } | null = null;
 
 async function thresholdSats(now: number): Promise<bigint | null> {
@@ -125,8 +128,7 @@ function evaluate(walletId: string): void {
 }
 
 async function evaluateOnce(walletId: string): Promise<void> {
-  // Nothing could change (one due already or checked within the year, the account marked): no
-  // rate asked.
+  // Nothing could change (one due already, or the account checked and marked): no rate asked.
   if (!mayStart(walletId)) return;
   const now = nowUnix();
   const limit = await thresholdSats(now);
@@ -136,15 +138,19 @@ async function evaluateOnce(walletId: string): Promise<void> {
   // of this device, written now, would be newer than a check done on another device, and lose it.
   await whenAccountSynced();
   if (!mayStart(walletId)) return;
+  let changed = false;
   await updateAccount((settings) => {
     const seen = seenAboveThreshold(settings.recoveryCheck, nowUnix());
+    changed = seen !== null;
     return seen ? { recoveryCheck: seen } : {};
   });
+  // A deadline now: this device's point of sale and the members' channels carry it.
+  if (changed) await spreadRecoveryCheck();
 }
 
 /**
  * Whether the account `walletId`, open, seen above the threshold now, changes its check (policy.ts
- * seenAboveThreshold): one starts, or the account is marked.
+ * seenAboveThreshold): the account is marked, a check due or not.
  */
 function mayStart(walletId: string): boolean {
   if (getAccountWalletId() !== walletId || isAccountOpenedByWords()) return false;

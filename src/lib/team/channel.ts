@@ -153,6 +153,17 @@ export type TeamChannel =
        * epochs), no new version; an invalid one reads as none.
        */
       exportEpoch?: ChannelEpoch;
+      /**
+       * Every role's: when the business's account takes no new payment any more (Unix seconds),
+       * once its owner did not check the recovery phrase in time (src/features/recovery-check/
+       * policy.ts takingsSuspendedFrom): the member's point of sale, or the integration's server
+       * (checkout-spec SPEC.md §14, `suspendedFrom`), creates no sale from then on, on its own,
+       * until a newer channel gives a later one. Set ahead (a year after the last check), so that
+       * no write of the owner is needed at that time. Absent when there is none, and from the
+       * channels of apps before then; an absent or invalid one reads as none. An optional field:
+       * apps and servers before then ignore it (they take payments still), no new version.
+       */
+      suspendedFrom?: number;
       /** Unix seconds, strictly increasing: the record's `created_at`. */
       updatedAt: number;
     }
@@ -247,6 +258,8 @@ function parseChannel(value: unknown, event: NostrEvent): TeamChannel | null {
   if (v.role === "assistant" && !noInvoicing && invoicing === null) return null;
   // An employee's only; absent or invalid: none, and the channel stays valid.
   const exportEpoch = v.role === "employee" ? parseChannelEpoch(v.exportEpoch) : null;
+  // Absent or invalid: none, and the channel stays valid (SPEC.md §14).
+  const suspendedFrom = isUnixSeconds(v.suspendedFrom) ? v.suspendedFrom : null;
   return {
     version: noInvoicing ? NO_INVOICING_CHANNEL_VERSION : CHANNEL_VERSION,
     status: "active",
@@ -264,6 +277,7 @@ function parseChannel(value: unknown, event: NostrEvent): TeamChannel | null {
     ...(bitcoinNode ? { bitcoinNode } : {}),
     ...(invoicing ? { invoicing } : {}),
     ...(exportEpoch ? { exportEpoch } : {}),
+    ...(suspendedFrom !== null ? { suspendedFrom } : {}),
     updatedAt: v.updatedAt
   };
 }

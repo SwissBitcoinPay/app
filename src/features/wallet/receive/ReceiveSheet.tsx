@@ -15,6 +15,7 @@ import { isOnchainAvailable } from "@/config/onchain";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { useOnchainWatch } from "@/features/onchain/useOnchainPayment";
 import { usePos } from "@/features/terminal/pos";
+import { useAccountTakingsSuspended } from "@/features/terminal/suspension";
 import { useWalletFormat } from "@/features/wallet/format";
 import { formatSats } from "@/features/wallet/send/amount";
 import { MAX_DEPOSIT_CLAIM_FEE_SATS } from "@/lib/breez/config";
@@ -46,7 +47,8 @@ type Received = { network: Network; sats: bigint };
  * address, no amount. While it shows, a payment received at either address (the wallet's, over
  * Lightning; the explorer's watch of the bitcoin address) closes it, said by a notification, its
  * amount masked by "Discreet"; on-chain, the payment is recorded and the next address taken
- * (onchain-receive.ts).
+ * (onchain-receive.ts). While the account's takings are suspended (src/features/terminal/
+ * suspension.tsx), why, in place of both: no address shown, none taken.
  */
 export function ReceiveSheet({
   visible,
@@ -65,6 +67,7 @@ export function ReceiveSheet({
   hidden: boolean;
 }) {
   const { t } = useTranslation();
+  const suspended = useAccountTakingsSuspended();
   return (
     <Sheet
       title={t("wallet.receive.title")}
@@ -73,8 +76,26 @@ export function ReceiveSheet({
       onClose={onClose}
       testID="wallet-receive"
     >
-      <ReceiveContent address={address} walletId={walletId} hidden={hidden} onClose={onClose} />
+      {suspended ? (
+        <ReceiveSuspended />
+      ) : (
+        <ReceiveContent address={address} walletId={walletId} hidden={hidden} onClose={onClose} />
+      )}
     </Sheet>
+  );
+}
+
+/** The takings suspended: why, without any address. */
+function ReceiveSuspended() {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const desktop = useIsDesktop();
+  return (
+    <View style={[styles.content, !desktop && styles.contentMobile]}>
+      <Callout tone="error" testID="wallet-receive-suspended">
+        {t("account.errors.recoveryOverdue")}
+      </Callout>
+    </View>
   );
 }
 

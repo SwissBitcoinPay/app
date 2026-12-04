@@ -71,7 +71,7 @@ const fr = {
       body: "Touchez à nouveau le bouton pour réessayer."
     },
     errors: {
-      recoveryOverdue: "Vos paiements sont bloqués : vérifiez d'abord vos 12 mots de récupération.",
+      recoveryOverdue: "Encaissements suspendus : vérifiez vos 12 mots.",
       rescueClosed:
         "Le mode secours s'est fermé : rien n'a été envoyé. Rouvrez-le avec vos 12 mots.",
       unsupported:
@@ -177,20 +177,19 @@ const fr = {
     reminders: {
       channel: "Phrase de récupération",
       startTitle: "C'est le moment de vérifier vos 12 mots",
-      startBody:
-        "Un an s'est écoulé : retapez-les dans sattle.me pour vous assurer que votre feuille est toujours juste.",
-      weekTitle: "Vos paiements seront bloqués dans 7 jours",
-      eveTitle: "Vos paiements seront bloqués demain",
-      soonBody: "Vérifiez vos 12 mots dans sattle.me pour continuer à payer.",
-      dayTitle: "Vos paiements sont bloqués",
-      dayBody: "Vérifiez vos 12 mots dans sattle.me pour payer à nouveau."
+      startBody: "Retapez-les dans sattle.me d'ici 30 jours pour continuer à encaisser.",
+      weekTitle: "Vos encaissements seront suspendus dans 7 jours",
+      eveTitle: "Vos encaissements seront suspendus demain",
+      soonBody: "Vérifiez vos 12 mots dans sattle.me pour continuer à encaisser.",
+      dayTitle: "Vos encaissements sont suspendus",
+      dayBody: "Vérifiez vos 12 mots dans sattle.me pour encaisser à nouveau."
     },
     banner: {
       due: "Votre double de clé n'est pas vérifié",
       daysLeft: "J−{{count}}",
       daysLeftLabel_one: "Encore {{count}} jour",
       daysLeftLabel_other: "Encore {{count}} jours",
-      overdue: "Paiements bloqués : vérifiez vos 12 mots",
+      overdue: "Encaissements suspendus : vérifiez vos 12 mots",
       action: "Vérifier mes 12 mots"
     },
     title: "Vérifier vos 12 mots",
@@ -203,7 +202,8 @@ const fr = {
       key: "La passkey est votre clé de tous les jours. Les 12 mots sont le double, rangé chez vous : retapez-les depuis votre feuille.",
       due_one: "Encore {{count}} jour pour le faire.",
       due_other: "Encore {{count}} jours pour le faire.",
-      overdue: "Vos paiements sont bloqués jusqu'à cette vérification.",
+      overdue:
+        "Vos encaissements sont suspendus jusqu'à cette vérification. Vos envois restent possibles.",
       optional:
         "Rien n'est dû pour l'instant : cette vérification est une bonne pratique, elle ne bloque rien.",
       start: "Commencer"
@@ -221,7 +221,7 @@ const fr = {
     checking: "Vérification…",
     done: {
       title: "Vos 12 mots sont vérifiés",
-      lead: "Rangez votre feuille en lieu sûr. La prochaine vérification aura lieu dans un an, si votre compte garde encore plus de 1 000 CHF.",
+      lead: "Rangez votre feuille en lieu sûr. La prochaine vérification aura lieu dans un an si votre compte a déjà dépassé 100 CHF.",
       finish: "Terminé"
     },
     wrong: {
@@ -2206,6 +2206,10 @@ const fr = {
     satsLabel: "{{sats}} sats",
     rateLoading: "Chargement du cours du bitcoin…",
     rateUnavailable: "Cours du bitcoin indisponible. Vérifiez votre connexion à internet.",
+    suspended: {
+      owner: "Encaissements suspendus : vérifiez vos 12 mots",
+      member: "Encaissements suspendus : le propriétaire doit vérifier ses 12 mots"
+    },
     share: "Partager la demande de paiement",
     shareLink: {
       button: "Partager",

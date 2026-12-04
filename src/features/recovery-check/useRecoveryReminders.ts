@@ -8,9 +8,9 @@ import { planRecoveryReminders } from "./reminders";
 
 /**
  * Plans the phone's notifications of the check of the 12 words (reminders.ts) while the owner's
- * account is open (`open`: the app unlocked, AppShell.tsx), again whenever its check changes: due
- * here, the account seen above the threshold, or checked here or on another of the owner's devices (the account's settings, read from the
- * relays as it opens). Nothing during the sign-up, nor while the account is closed (till mode keeps
+ * account is open (`open`: the app unlocked, AppShell.tsx), again whenever its check changes: the
+ * account seen above the threshold here, or checked here or on another of the owner's devices (the
+ * account's settings, read from the relays as it opens). Nothing during the sign-up, nor while the account is closed (till mode keeps
  * what was planned).
  */
 export function useRecoveryReminders(open: boolean): void {

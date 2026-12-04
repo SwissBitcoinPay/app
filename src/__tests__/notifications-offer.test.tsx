@@ -9,7 +9,7 @@ import { recordCardState, resetCardStates, withCardAccess } from "@/features/car
 import { NotificationsOffer } from "@/features/notification-offer/NotificationsOffer";
 import * as webOffer from "@/features/notification-offer/offer.web";
 import { NOTIFICATIONS_OFFER_KEY } from "@/features/notification-offer/offer-format";
-import { nextCheckStart } from "@/features/recovery-check/policy";
+import { RECOVERY_CHECK_INTERVAL, RECOVERY_CHECK_WINDOW } from "@/features/recovery-check/policy";
 import { RECOVERY_REMINDERS_CHANNEL } from "@/features/recovery-check/reminders";
 import { wipeDevice } from "@/features/settings/device-wipe";
 import { cardIdOf } from "@/lib/card/keys";
@@ -175,10 +175,13 @@ describe('"Stay informed"', () => {
     await press("notifications-offer-allow");
 
     expect(notifications.scheduled.map((request) => request.identifier)).toEqual([
-      "recovery-check-start"
+      "recovery-check-start",
+      "recovery-check-week",
+      "recovery-check-eve",
+      "recovery-check-day"
     ]);
     expect(notifications.scheduled[0]!.trigger).toMatchObject({
-      date: nextCheckStart(verifiedAt) * 1000
+      date: (verifiedAt + RECOVERY_CHECK_INTERVAL - RECOVERY_CHECK_WINDOW) * 1000
     });
   });
 

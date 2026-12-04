@@ -56,6 +56,7 @@ import { INVOICE_EXPIRY_SECONDS } from "@/features/terminal/invoice";
 import { EndedRequest, LateCountdown, SettlingPayment } from "@/features/terminal/LateCheck";
 import { addressPoolOf, type OnchainUnavailable } from "@/features/terminal/onchain-pool";
 import { usePosOptions, type PosOptions } from "@/features/terminal/options";
+import { isTakingsSuspended } from "@/features/recovery-check/policy";
 import { useCharge, type ChargeState, type PaymentMethod } from "@/features/terminal/useCharge";
 import { usePaymentLink, type PaymentOffer } from "@/features/terminal/usePaymentLink";
 import { formatDate } from "@/lib/locale/date";
@@ -257,6 +258,12 @@ function Charge({ sale }: { sale: Sale }) {
     setOptionsHeld({ sale: saleId, options: optionsNow });
   }
   const options = optionsHeld?.sale === saleId ? optionsHeld.options : optionsNow;
+  // Started past the deadline of the owner's check of the 12 words (its options held), the sale is
+  // not created (suspension.tsx): no invoice asked, no address taken, nothing declared. "Charge"
+  // is off then; this holds for a deadline that came meanwhile. One started before goes on to its
+  // end. Undefined while the options are read: nothing asked either.
+  const refused =
+    options === undefined ? undefined : isTakingsSuspended(options.suspendedFrom, startedAt);
   const onchain = options?.onchain;
   const tolerance = options?.onchainTolerance ?? 0;
   // The merchant's node this device reads the chain on (null: mempool.space), held with the sale's
@@ -266,8 +273,8 @@ function Charge({ sale }: { sale: Sale }) {
   // none when the business accepts Lightning only, nor while its choice is read: the explorer is
   // not even asked about the pool's next address (useCharge).
   const pool = useMemo(
-    () => (onchain === true ? addressPoolOf(profile) : null),
-    [onchain, profile]
+    () => (onchain === true && refused === false ? addressPoolOf(profile) : null),
+    [onchain, refused, profile]
   );
   const { state, reached, now, dueNow, settlement, lightningProofs } = useCharge({
     pool,
@@ -282,8 +289,8 @@ function Charge({ sale }: { sale: Sale }) {
         ? { hour: rate.hour, rate: rate.rate }
         : null,
     // Nothing asked before the business's choice of on-chain payments is read either: the first
-    // invoice would take an address of the pool meanwhile.
-    registry: onchain === undefined ? undefined : registry,
+    // invoice would take an address of the pool meanwhile. Nor ever for a sale refused.
+    registry: onchain === undefined || refused !== false ? undefined : registry,
     tolerance
   });
   // What the screen asks for, and what "Share" shares (offerOf).
@@ -357,7 +364,8 @@ function Charge({ sale }: { sale: Sale }) {
     state.received >= acceptance.received;
   // What its sale still waits for: the navigation's dot on "Charge", seen from another
   // destination (an invoice left open there shows again as it was); nothing once accepted.
-  const wait = accepted ? null : invoiceWaitOf(state.phase);
+  // A sale refused (suspended) waits for nothing.
+  const wait = accepted || refused === true ? null : invoiceWaitOf(state.phase);
   useEffect(() => {
     setInvoiceWait(wait);
   }, [wait, setInvoiceWait]);
@@ -460,6 +468,26 @@ function Charge({ sale }: { sale: Sale }) {
       leaving={arrival.waiting}
     />
   );
+
+  if (refused === true) {
+    return (
+      <ChargeFrame
+        subtitle={subtitle}
+        leading={{ icon: "arrow-left", label: t("common.back"), onPress: leave }}
+      >
+        <Outcome
+          desktop={desktop}
+          state="canceled"
+          icon="circle-exclamation"
+          amount={amount}
+          currency={profile.currency}
+          note={sale.note}
+          notice={t(isMemberProfile(profile) ? "pos.suspended.member" : "pos.suspended.owner")}
+          actions={[{ label: t("pos.backToPos"), onPress: backToKeypad, primary: true }]}
+        />
+      </ChargeFrame>
+    );
+  }
 
   // Paid short, and the owner accepted what it received: paid, at
   // that, while it still reaches what the sale had received when accepted.

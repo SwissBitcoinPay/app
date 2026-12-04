@@ -11,6 +11,7 @@
 - **Carte**: l'indirizzo Bitcoin di una carta resta lo stesso finché non ha ricevuto nulla, e una ricarica on-chain viene rilevata appena inviata.
 - **Esporta**: il rapporto **Semplice (PDF)** indica per ogni transazione il suo importo in BTC, il suo valore nella tua valuta e il prezzo del bitcoin, con i totali in BTC e nella tua valuta; la **Dettagliata (CSV)** include il prezzo del bitcoin e le commissioni per impostazione predefinita.
 - **Esporta**: una vendita a Mt Pelerin conta per l'importo del suo bonifico, nella sua valuta, con le spese di bonifico incluse nelle commissioni; non è più stimata al prezzo del bitcoin.
+- **Verifica delle 12 parole**: viene richiesta appena il conto supera 100 CHF, poi una volta all'anno. Se non viene fatta in tempo, puoi comunque inviare pagamenti; sono i tuoi nuovi incassi (cassa, dipendenti, fatture, negozi online) a essere sospesi fino alla verifica.
 
 ### Corretto
 

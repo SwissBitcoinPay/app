@@ -1874,7 +1874,7 @@ describe('"Cards"', () => {
     );
   });
 
-  it("approves no merchant past the check of the 12 words, the passkey never asked", async () => {
+  it("approves a merchant past the deadline of the check of the 12 words, as ever", async () => {
     const cardId = await pair();
     await logCardPayment({
       ...payment(cardId, "a1", Date.now() - 3600_000),
@@ -1883,9 +1883,11 @@ describe('"Cards"', () => {
       reason: "payee_not_approved",
       ...payee("Station Kiosk", "sattleme07@breez.tips", "new")
     });
-    // The check started 31 days ago, the words never typed back.
+    // The check started 31 days ago, the words never typed back: the takings suspended, never
+    // what the cards pay.
+    const dueSince = nowUnix() - 31 * 86_400;
     await updateAccount({
-      recoveryCheck: { verifiedAt: null, dueSince: nowUnix() - 31 * 86_400 }
+      recoveryCheck: { verifiedAt: null, dueSince, aboveThresholdAt: dueSince }
     });
     await open("/cards");
     await openHistory(cardId);
@@ -1896,14 +1898,12 @@ describe('"Cards"', () => {
 
     await fireEvent.press(await detail.findByTestId("card-history-approve", {}, SLOW));
 
-    expect(await detail.findByTestId("card-history-approve-error", {}, SLOW)).toBeTruthy();
-    expect(
-      detail.getByText("Your payments are blocked: first check your 12 recovery words.")
-    ).toBeTruthy();
-    expect(signIn).not.toHaveBeenCalled();
+    expect(await detail.findByTestId("card-history-approved", {}, SLOW)).toBeTruthy();
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(detail.queryByTestId("card-history-approve-error")).toBeNull();
     expect(
       (await loadCardPayees(TEST_WALLET_ID, { cardId, walletGeneration: 1 })).approved
-    ).toEqual([]);
+    ).toMatchObject([{ id: "sattleme07@breez.tips" }]);
   });
 
   it("offers to approve a refused merchant its node names, saying what approving it means", async () => {
@@ -6883,6 +6883,28 @@ describe('"Cards": the card\'s own wallet', () => {
     expect(signIn).not.toHaveBeenCalled();
     expect(sdk.fakeWallet.balanceSats).toBe(50_000n);
     expect(sdk.fakeCardWallet(cardId).balanceSats).toBe(9_000n);
+  });
+
+  it("offers no means of paying the card from another wallet past the deadline of the check of the 12 words", async () => {
+    const cardId = await pair();
+    const dueSince = nowUnix() - 31 * 86_400;
+    await updateAccount({
+      recoveryCheck: { verifiedAt: null, dueSince, aboveThresholdAt: dueSince }
+    });
+    await open("/cards");
+    await choose(cardId);
+    await waitFor(() => expect(screen.getByTestId("card-wallet-recharge")).toBeEnabled(), SLOW);
+    const card = await sdkOf(cardId);
+    card.getLightningAddress!.mockClear();
+    await fireEvent.press(screen.getByTestId("card-wallet-recharge"));
+    const panel = within(await screen.findByTestId("card-sheet"));
+
+    expect(await panel.findByTestId("card-wallet-suspended", {}, SLOW)).toBeTruthy();
+    expect(panel.getByText("Incoming payments suspended: check your 12 words.")).toBeTruthy();
+    expect(panel.queryByTestId("card-wallet-code")).toBeNull();
+    expect(panel.queryByTestId("card-wallet-invoice")).toBeNull();
+    expect(panel.queryByTestId("card-wallet-onchain")).toBeNull();
+    expect(card.getLightningAddress).not.toHaveBeenCalled();
   });
 
   it("says when the card's Lightning address could not be read, then reads it again", async () => {

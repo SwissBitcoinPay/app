@@ -15,7 +15,6 @@ import { OtherAccountError } from "@/features/account/session";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
 import { usePos } from "@/features/terminal/pos";
 import { useWalletFormat } from "@/features/wallet/format";
-import { RecoveryCheckOverdueError, openAccountOverdue } from "@/features/recovery-check/overdue";
 import { PasskeyError } from "@/lib/breez/errors";
 import { cardLimitUsage, type CardLimitUsage } from "@/lib/card/card-limits";
 import type { CardState } from "@/lib/card/card-record";
@@ -827,11 +826,6 @@ export function LimitEditor({
 
   const save = () => {
     if (value === null || value === current) return;
-    // Past the check of the 12 words, no raise (changeCardLimit): said before the passkey is asked.
-    if (value > current && openAccountOverdue()) {
-      setError(t("account.errors.recoveryOverdue"));
-      return;
-    }
     setSaving(true);
     setError(null);
     const saved =
@@ -841,11 +835,7 @@ export function LimitEditor({
     saved.then(onDone, (failure: unknown) => {
       setSaving(false);
       // The passkey's own failures say so; a dismissed prompt says nothing.
-      if (
-        failure instanceof PasskeyError ||
-        failure instanceof OtherAccountError ||
-        failure instanceof RecoveryCheckOverdueError
-      ) {
+      if (failure instanceof PasskeyError || failure instanceof OtherAccountError) {
         const unlock = toUnlockFailure(failure);
         if (unlock) logFailure("The passkey for a card's limit failed", failure);
         setError(unlock ? unlockFailureMessage(unlock, t) : null);

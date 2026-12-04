@@ -14,7 +14,6 @@ import { FOLLOW_FOR_MS, FOLLOW_INTERVAL_MS } from "@/config/wallet";
 import type { getAccountWalletId } from "@/features/account/session";
 import type { toUnlockFailure, UnlockFailure } from "@/features/account/usePasskeyAccount";
 import type { confirmAccountPasskey } from "@/features/account/wallet-access";
-import type { refuseOverduePaymentOf } from "@/features/recovery-check/overdue";
 import { holdActivity } from "@/lib/activity";
 import { getBreezNetwork } from "@/lib/breez/config";
 import { SendError, WalletError } from "@/lib/breez/errors";
@@ -403,8 +402,6 @@ export type CardAccountPort = {
   approvePayee: typeof approveCardPayee;
   /** The passkey confirms a payment, the account open (wallet-access.ts). */
   confirmPasskey: typeof confirmAccountPasskey;
-  /** Past the check of the 12 words, no payment (overdue.ts). */
-  refuseOverduePayment: typeof refuseOverduePaymentOf;
   /** The app locked: the passkey this device saved for the card's account, else any. */
   signIn(walletId: string): Promise<{ seed: WalletSeed }>;
   /** Throws OtherAccountError unless `seed` is the account of `walletId` on this device. */
@@ -1285,8 +1282,6 @@ export class CardPaymentCore {
         this.show({ phase: "paying", invoice, payee, card: this.paidCard(), automatic: false });
         lease = await this.cardLease();
       } else {
-        // Past the 30 days of the check of the 12 words, no payment: refused before the prompt.
-        await account.refuseOverduePayment(this.context.walletId);
         // The passkey this device saved for the card's account only (device-passkey.ts), else any:
         // unlockFor checks its seed is that account's all the same.
         ({ seed } = await account.signIn(this.context.walletId));

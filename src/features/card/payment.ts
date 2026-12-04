@@ -6,7 +6,6 @@ import {
 } from "@/features/account/session";
 import { toUnlockFailure } from "@/features/account/usePasskeyAccount";
 import { confirmAccountPasskey } from "@/features/account/wallet-access";
-import { refuseOverduePaymentOf } from "@/features/recovery-check/overdue";
 import { getTerminalProfile } from "@/features/terminal/profile-cache";
 import i18n from "@/i18n";
 import { signInWithPasskey } from "@/lib/breez/passkey";
@@ -89,7 +88,6 @@ export const CARD_PAYMENT_PORTS: CardPaymentPorts = {
     recordState: (access, state, now, options) => recordCardState(access, state, now, options),
     approvePayee: (walletId, card, payee, now) => approveCardPayee(walletId, card, payee, now),
     confirmPasskey: (options) => confirmAccountPasskey(options),
-    refuseOverduePayment: (walletId) => refuseOverduePaymentOf(walletId),
     signIn: async (walletId) => signInWithPasskey(await devicePasskeyOf(walletId)),
     checkSeed: async (seed, walletId) => {
       const profile = accountProfile(await getTerminalProfile());

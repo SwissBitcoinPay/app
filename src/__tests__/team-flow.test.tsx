@@ -50,6 +50,12 @@ import {
   syncTeamChannels
 } from "@/features/team/owner";
 import { loadOnchainPayments, loadPosOptions } from "@/features/terminal/options";
+import {
+  RECOVERY_CHECK_INTERVAL,
+  RECOVERY_CHECK_WINDOW,
+  isTakingsSuspended,
+  verifiedCheck
+} from "@/features/recovery-check/policy";
 import { initialsOf } from "@/features/team/EmployeesScreen";
 import { formatDate } from "@/lib/locale/date";
 import { getDeviceLocale } from "@/lib/locale/device";
@@ -2436,7 +2442,8 @@ describe("team", () => {
     await expect(loadPosOptions(joined)).resolves.toEqual({
       onchain: true,
       onchainTolerance: 500,
-      bitcoinNode: null
+      bitcoinNode: null,
+      suspendedFrom: null
     });
     expect(await loadTerminalProfile()).not.toHaveProperty("onchainTolerance");
 
@@ -2463,8 +2470,68 @@ describe("team", () => {
     await expect(loadPosOptions(joined)).resolves.toEqual({
       onchain: true,
       onchainTolerance: 0,
-      bitcoinNode: null
+      bitcoinNode: null,
+      suspendedFrom: null
     });
+  });
+
+  it("stops an employee's device at the deadline of the check of the 12 words on its own, then takes payments again with the next one", async () => {
+    const ownerProfile = await ownerDevice();
+    const { updateAccount } = jest.requireActual<typeof import("@/features/account/session")>(
+      "@/features/account/session"
+    );
+    // A first check due for 29 days: its deadline is tomorrow.
+    const dueSince = Math.floor(Date.now() / 1000) - 29 * 86_400;
+    const deadline = dueSince + RECOVERY_CHECK_WINDOW;
+    await updateAccount({
+      recoveryCheck: { verifiedAt: null, dueSince, aboveThresholdAt: dueSince }
+    });
+    const { url, member } = await inviteEmployee("Alice");
+    const team = getAccountTeamKeys()!;
+    const keys = deriveMemberKeys(memberSecret(team, member.id));
+    const found = await fetchChannel(team.publicKey, keys);
+    if (found.status !== "found" || found.channel.status !== "active") {
+      throw new Error("No channel");
+    }
+    expect(found.channel.suspendedFrom).toBe(deadline);
+    expect(found.channel.profile).not.toHaveProperty("suspendedFrom");
+
+    secureStore.resetSecureStore();
+    resetTerminalProfileCache();
+    const joined = await joinTeam(await previewInvite(inviteLinkOf(url)!));
+    // Kept on the device: it takes payments until the deadline, none from then on, without
+    // anything new from the owner (who may never open the app again).
+    const held = await loadPosOptions(joined);
+    expect(held.suspendedFrom).toBe(deadline);
+    expect(isTakingsSuspended(held.suspendedFrom, deadline - 1)).toBe(false);
+    expect(isTakingsSuspended(held.suspendedFrom, deadline)).toBe(true);
+    // Its channel read again, the same: the same deadline.
+    await expect(syncMembership()).resolves.toBe("active");
+    expect((await loadPosOptions(joined)).suspendedFrom).toBe(deadline);
+
+    // The owner checks the words: the channel carries the next deadline, a year later.
+    await saveTerminalProfile(ownerProfile);
+    resetTerminalProfileCache();
+    const at = Math.floor(Date.now() / 1000);
+    await updateAccount((settings) => ({
+      recoveryCheck: verifiedCheck(settings.recoveryCheck, at)
+    }));
+    await syncTeamChannels();
+
+    // Alice's device reads it at its next read of the channel, and takes payments again.
+    await saveTerminalProfile({
+      version: 3,
+      team: team.publicKey,
+      memberName: "Alice",
+      lightningAddress: ADDRESS,
+      businessName: ownerProfile.businessName,
+      currency: "CHF"
+    });
+    resetTerminalProfileCache();
+    await expect(syncMembership()).resolves.toBe("active");
+    const next = await loadPosOptions(joined);
+    expect(next.suspendedFrom).toBe(at + RECOVERY_CHECK_INTERVAL);
+    expect(isTakingsSuspended(next.suspendedFrom, deadline + 86_400)).toBe(false);
   });
 
   it("carries the merchant's own Bitcoin node to its employees' devices, beside the profile", async () => {
@@ -2491,7 +2558,8 @@ describe("team", () => {
     await expect(loadPosOptions(joined)).resolves.toEqual({
       onchain: true,
       onchainTolerance: 0,
-      bitcoinNode: node
+      bitcoinNode: node,
+      suspendedFrom: null
     });
     expect(await loadTerminalProfile()).not.toHaveProperty("bitcoinNode");
 
@@ -2518,7 +2586,8 @@ describe("team", () => {
     await expect(loadPosOptions(joined)).resolves.toEqual({
       onchain: true,
       onchainTolerance: 0,
-      bitcoinNode: null
+      bitcoinNode: null,
+      suspendedFrom: null
     });
   });
 

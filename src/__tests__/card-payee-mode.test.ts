@@ -2,7 +2,6 @@ import { closeAccount, OtherAccountError, updateAccount } from "@/features/accou
 import { chooseCardPayeeMode, removeApprovedPayee } from "@/features/card/payee-mode";
 import { syncCardPayees } from "@/features/card/payees-sync";
 import { withCardAccess } from "@/features/card/states";
-import { RecoveryCheckOverdueError } from "@/features/recovery-check/overdue";
 import { PasskeyError } from "@/lib/breez/errors";
 import { signInWithPasskey } from "@/lib/breez/passkey";
 import { derivePayeeRecordKeys, payeeModeEvent } from "@/lib/card/payee-records";
@@ -191,11 +190,15 @@ describe("an approved merchant, removed by the card's holder", () => {
   });
 });
 
-describe("a card's mode past the check of the 12 words", () => {
+describe("a card's mode past the deadline of the check of the 12 words", () => {
   beforeEach(async () => {
-    // The check started 31 days ago, the words never typed back.
+    // The check started 31 days ago, the words never typed back: the takings suspended.
     await updateAccount({
-      recoveryCheck: { verifiedAt: null, dueSince: nowUnix() - 31 * 86_400 }
+      recoveryCheck: {
+        verifiedAt: null,
+        dueSince: nowUnix() - 31 * 86_400,
+        aboveThresholdAt: nowUnix() - 31 * 86_400
+      }
     });
   });
 
@@ -206,10 +209,11 @@ describe("a card's mode past the check of the 12 words", () => {
     expect(signIn).toHaveBeenCalledTimes(1);
   });
 
-  it("is never looser, the passkey confirming it or not: nothing changed", async () => {
-    await expect(chooseCardPayeeMode(TEST_WALLET_ID, CARD, "automatic")).rejects.toBeInstanceOf(
-      RecoveryCheckOverdueError
-    );
-    expect((await loadCardPayees(TEST_WALLET_ID, CARD)).mode).toBe("approved");
+  it("is looser as ever, once the account's passkey confirms it", async () => {
+    await expect(chooseCardPayeeMode(TEST_WALLET_ID, CARD, "automatic")).resolves.toMatchObject({
+      mode: "automatic"
+    });
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect((await loadCardPayees(TEST_WALLET_ID, CARD)).mode).toBe("automatic");
   });
 });
