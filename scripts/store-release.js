@@ -721,12 +721,15 @@ function readKeyFile(variable, environment) {
   }
 }
 
-/** The Claude API key and model the job gives (ANTHROPIC_API_KEY, STORE_NOTES_MODEL). */
+/**
+ * The Claude API key and model the job gives (ANTHROPIC_API_KEY, STORE_NOTES_MODEL), without the
+ * blanks around them that a value pasted in the EAS dashboard can keep.
+ */
 function readClaudeConfig(environment) {
-  const apiKey = environment.ANTHROPIC_API_KEY;
+  const apiKey = (environment.ANTHROPIC_API_KEY ?? "").trim();
   if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set.");
   if (!/^[\x21-\x7e]+$/.test(apiKey)) throw new Error("ANTHROPIC_API_KEY: not an API key.");
-  const model = environment.STORE_NOTES_MODEL;
+  const model = (environment.STORE_NOTES_MODEL ?? "").trim();
   if (!model) throw new Error("STORE_NOTES_MODEL is not set.");
   if (!MODEL_ID.test(model)) throw new Error(`STORE_NOTES_MODEL: "${model}" is not a model id.`);
   return { apiKey, model };

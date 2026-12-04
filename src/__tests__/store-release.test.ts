@@ -590,6 +590,9 @@ describe("the store release's command line", () => {
     await expect(
       run({ ANTHROPIC_API_KEY: "sk-ant key", STORE_NOTES_MODEL: "test-model" })
     ).rejects.toThrow("ANTHROPIC_API_KEY: not an API key.");
+    await expect(run({ ANTHROPIC_API_KEY, STORE_NOTES_MODEL: " " })).rejects.toThrow(
+      "STORE_NOTES_MODEL is not set."
+    );
     await expect(run({ ANTHROPIC_API_KEY })).rejects.toThrow("STORE_NOTES_MODEL is not set.");
     await expect(run({ ANTHROPIC_API_KEY, STORE_NOTES_MODEL: "Test Model" })).rejects.toThrow(
       'STORE_NOTES_MODEL: "Test Model" is not a model id.'
@@ -671,6 +674,50 @@ describe("the store release's command line", () => {
       );
       expect(play.requests).toEqual([]);
     });
+  });
+
+  it("releases on the App Store with the notes Claude wrote for it", async () => {
+    const asc = new FakeAppStoreConnect(APP_ID, KEY_ID, ISSUER_ID, ec.publicKey as never);
+    asc.locales = ["en-US", "fr-FR"];
+    asc.builds = [
+      {
+        id: "build-1",
+        version: "3000001",
+        preReleaseVersion: packageJson.version,
+        processingState: "VALID"
+      }
+    ];
+    const claude = new FakeClaude(ANTHROPIC_API_KEY);
+    claude.answers = [claudeMessage(NOTES)];
+    const fetch: FakeFetch = (url, init) =>
+      url.startsWith(script.CLAUDE_API) ? claude.fetch(url, init) : asc.fetch(url, init);
+    const log = jest.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      await expect(
+        script.main(
+          ["app-store", packageJson.version, "3000001"],
+          {
+            ANTHROPIC_API_KEY: `${ANTHROPIC_API_KEY}\n`,
+            STORE_NOTES_MODEL: "test-model",
+            APP_STORE_CONNECT_API_KEY: join(dir, "asc.p8"),
+            APP_STORE_CONNECT_API_KEY_ID: KEY_ID,
+            APP_STORE_CONNECT_API_ISSUER_ID: ISSUER_ID
+          },
+          fetch
+        )
+      ).resolves.toBe("submitted");
+      expect(log).toHaveBeenCalledWith(
+        `What's new on the App Store, version ${packageJson.version}:`
+      );
+    } finally {
+      log.mockRestore();
+    }
+    expect(claude.bodies[0].system).toContain("the iPhone and iPad app");
+    const version = asc.versions.find((item) => item.versionString === packageJson.version)!;
+    expect(version).toMatchObject({ state: "WAITING_FOR_REVIEW", buildId: "build-1" });
+    expect(
+      Object.fromEntries(version.localizations.map((item) => [item.locale, item.whatsNew]))
+    ).toEqual({ "en-US": NOTES.en, "fr-FR": NOTES.fr });
   });
 
   it("releases the production app, on the App Store app EAS Submit uploads to", () => {
