@@ -1386,6 +1386,8 @@ describe("the export's vectors (src/__tests__/fixtures/mcp-server/export.json)",
     // A price with a decimal more (a sale above 1 BTC), a line without a value (no rate recorded).
     expect(all.html).toContain("1 BTC = 95,058.892 CHF");
     expect(all.csv).toContain(",95058.892,95058.892,");
+    // A sale typed in euros: its own price in euros, the rate recorded in francs beside it.
+    expect(all.csv).toContain(",24.50,EUR,94961.24,94900.00,");
     expect(all.html).toContain('<div class="fiat">—</div>');
     expect(cases.find(({ name }) => name.includes("nothing"))!.html).toContain(
       "No completed transaction in this period."

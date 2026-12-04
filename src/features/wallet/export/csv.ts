@@ -15,7 +15,7 @@ import {
   rowRemark,
   rowSource
 } from "./describe";
-import { ownRate, type ExportRow, type RowValue } from "./rows";
+import { ownRate, recordedRate, type ExportRow, type RowValue } from "./rows";
 
 /*
  * "Detailed (CSV)" of "Export" (as v2's detailed Excel CSV of the dashboard's activity): one line
@@ -25,7 +25,10 @@ import { ownRate, type ExportRow, type RowValue } from "./rows";
  * in the merchant's currency hold a line's value in it only (rowValue): a sale typed in another
  * currency tells its amount in "Amount entered" and "Currency entered", and its own price of bitcoin
  * in "Price in the currency entered" (ownRate), a line without a rate recorded tells bitcoin only.
- * A price of bitcoin is written with the decimals that make the line's value again (ShownRate).
+ * "Bitcoin price in" the merchant's currency is the price a line's value was made with, else (a
+ * sale typed in another currency) the rate recorded at its payment in the merchant's currency: an
+ * accountant converts its BTC with it. A price of bitcoin is written with the decimals that make
+ * the value at it again (ShownRate).
  * Read by spreadsheets in the device's locale, as v2's: its decimal separator, and ";" between
  * columns where that separator is a comma; ASCII digits without grouping; dates and times as the
  * device writes them. UTF-8 with its byte order mark (Excel reads accents only with it), lines
@@ -140,7 +143,12 @@ export function exportCsv(
     // In the merchant's currency only: another's has no place in its columns.
     const found = values?.[index] ?? null;
     const value = found?.currency === currency ? inDigits(found, digits) : null;
-    const price = found?.shown?.currency === currency ? found.shown : null;
+    const price =
+      found?.shown?.currency === currency
+        ? found.shown
+        : found?.rate?.currency === currency
+          ? recordedRate(row.sats < 0n ? -row.sats : row.sats, found.rate)
+          : null;
     const { fiat } = row.item;
     const cell = (column: ExportColumn): string => {
       switch (column) {
@@ -181,7 +189,7 @@ export function exportCsv(
           const own = ownRate(row);
           return own === null ? "" : plainRate(own, decimal);
         }
-        // The price the line's value was made with (ShownRate), in the merchant's currency only.
+        // In the merchant's currency only: its value's price, else the rate recorded at its payment.
         case "bitcoinPrice":
           return price === null ? "" : plainRate(price, decimal);
         case "remark":

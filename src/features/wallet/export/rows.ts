@@ -163,6 +163,18 @@ export function ownRate(row: ExportRow): ShownRate | null {
   return shownRate(sats, minor, fiat.digits, exact, fiat.currency);
 }
 
+/**
+ * A price recorded (a payment's rate, a float) as the export writes it for `sats` (unsigned): with
+ * the decimals that make again their value at it, in its currency (satsToFiatMinor, shownRate).
+ * Null for a value of nothing.
+ */
+export function recordedRate(sats: bigint, rate: PaymentRate): ShownRate | null {
+  const digits = currencyDigits(rate.currency);
+  const minor = satsToFiatMinor(sats, digits, rate.rate);
+  // The float recorded read as its decimal digits, never computed with as a float.
+  return shownRate(sats, minor, digits, rateToFraction(rate.rate), rate.currency);
+}
+
 /** What a line is worth in a currency (rowValue). */
 export type RowValue = {
   /** Minor units of `currency`, signed as `sats`. */
@@ -234,7 +246,6 @@ export function rowValue(row: ExportRow, rates: ReadonlyMap<string, PaymentRate>
     feeMinor: row.feeSats === null ? null : satsToFiatMinor(row.feeSats, digits, rate.rate),
     own: false,
     rate,
-    // The float recorded read as its decimal digits, never computed with as a float.
-    shown: shownRate(sats, minor, digits, rateToFraction(rate.rate), rate.currency)
+    shown: recordedRate(sats, rate)
   };
 }

@@ -792,12 +792,26 @@ describe("the CSV", () => {
       t
     };
     // A sale typed in euros: its amount where it was typed, its own price in euros beside it
-    // (20.00 EUR for 17,460 sats), none in francs (the price of its payment is not its value's).
+    // (20.00 EUR for 17,460 sats); no value in francs, but the price of bitcoin in francs recorded
+    // at its payment, which converts its BTC.
     const euros = row({ fiat: { minor: 2000, digits: 2, currency: "EUR" } });
     const typed = rowValue(euros, new Map([["p", rateOf(euros.item.payments[0]!, 69_400)]]));
     expect(exportCsv([euros], [typed], options).slice(1).split("\r\n")[1]).toBe(
-      ";;20,00;EUR;114547,54;"
+      ";;20,00;EUR;114547,54;69400,00"
     );
+    // Its rate recorded with more decimals than francs have: the fewest that make its sats' value
+    // in francs again (0.01 BTC at 71,011.4951 CHF: 710.11 CHF, at 71,011.495).
+    const big = row({ fiat: { minor: 70_000, digits: 2, currency: "EUR" }, sats: 1_000_000n });
+    const near = rowValue(big, new Map([["p", rateOf(big.item.payments[0]!, 71_011.4951)]]));
+    expect(exportCsv([big], [near], options).slice(1).split("\r\n")[1]).toBe(
+      ";;700,00;EUR;70000,00;71011,495"
+    );
+    // Without a rate recorded: none in francs.
+    expect(
+      exportCsv([euros], [rowValue(euros, new Map())], options)
+        .slice(1)
+        .split("\r\n")[1]
+    ).toBe(";;20,00;EUR;114547,54;");
     // A transfer whose rate was recorded in euros (the account's currency then): nothing in francs.
     const transfer = row({ source: "receive", fiat: null, sats: 10_000n });
     const inEuros = { ...rateOf(transfer.item.payments[0]!, 60_000), currency: "EUR" };
