@@ -30,14 +30,13 @@ import {
   type DayRange,
   type ExportPeriod
 } from "./period";
-import type { ReportUnit } from "./report-html";
 import { ExportError, type ExportFailure } from "./rows";
 import { runExport, type ExportFormat } from "./run";
 
 /*
  * "Export" of "Wallet" (as v2's manual export of the dashboard's activity; no recurring export,
- * which needs a server): the period (v2's presets, or two days), the file ("Simple (PDF)", its
- * amounts in the currency or in BTC; "Detailed (CSV)", its columns), then "Export", which reads the
+ * which needs a server): the period (v2's presets, or two days), the file ("Simple (PDF)", each
+ * line in BTC and in the currency; "Detailed (CSV)", its columns), then "Export", which reads the
  * period's transactions done and opens the share sheet with the file (the browser downloads the
  * CSV, prints the PDF). A sheet of the design system, as "Send":
  * what it exports under the title, the presets as calendar pages and the period's days once, under
@@ -90,7 +89,6 @@ function ExportForm({ sources, onDone }: { sources: ExportSources | null; onDone
   const [period, setPeriod] = useState<ExportPeriod>("thisMonth");
   const [custom, setCustom] = useState<DayRange>(() => thisMonth(today));
   const [format, setFormat] = useState<ExportFormat>("pdf");
-  const [unit, setUnit] = useState<ReportUnit>("fiat");
   const [columns, setColumns] = useState<readonly ExportColumn[]>(DEFAULT_COLUMNS);
   // The file's language: the app's until the merchant picks another.
   const [language, setLanguage] = useState<Language>(() => toLanguage(i18n.language));
@@ -121,7 +119,7 @@ function ExportForm({ sources, onDone }: { sources: ExportSources | null; onDone
     setRunning(true);
     setFailure(null);
     runExport(
-      { days, format, unit, columns },
+      { days, format, columns },
       {
         sources,
         businessName: profile.businessName,
@@ -247,23 +245,7 @@ function ExportForm({ sources, onDone }: { sources: ExportSources | null; onDone
           />
         </View>
 
-        {format === "pdf" ? (
-          <View style={styles.field}>
-            <Text style={styles.fieldLabel}>{t("walletExport.amounts")}</Text>
-            <SegmentedControl
-              label={t("walletExport.amounts")}
-              options={(["fiat", "btc"] as const).map((value) => ({
-                value,
-                label: t(`walletExport.units.${value}`, { currency: profile.currency })
-              }))}
-              value={unit}
-              onChange={setUnit}
-              stretch
-              disabled={running}
-              testID="wallet-export-unit"
-            />
-          </View>
-        ) : (
+        {format === "csv" ? (
           <View style={styles.field}>
             <View style={styles.fieldHead}>
               <Text style={styles.fieldLabel}>{t("walletExport.columnsTitle")}</Text>
@@ -287,7 +269,7 @@ function ExportForm({ sources, onDone }: { sources: ExportSources | null; onDone
               ))}
             </View>
           </View>
-        )}
+        ) : null}
       </ScrollView>
 
       {failure ? (

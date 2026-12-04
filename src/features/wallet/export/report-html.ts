@@ -11,7 +11,7 @@ import { BRIDGED_CURRENCIES, bridgePeriodAt, type BridgePeriod } from "@/lib/rat
 import { sumMinor } from "@/lib/terminal/amount";
 import { palette } from "@/theme";
 
-import { btcText, fiatText, rowBy, rowLabel, rowRemark, rowSource } from "./describe";
+import { btcText, fiatText, rateText, rowLabel, rowRemark, rowSource } from "./describe";
 import type { DayRange } from "./period";
 import type { ExportRow, RowValue } from "./rows";
 
@@ -20,26 +20,27 @@ import type { ExportRow, RowValue } from "./rows";
  * the lines): a statement of the business, as one HTML document of A4 that expo-print turns into a
  * PDF on the device and the browser prints on the web (src/features/invoices/pdf.ts). v2's was
  * Swiss Bitcoin Pay's, with its commissions and its bank transfers: v3 has neither, the sats are in
- * the merchant's own wallet. The summary counts the lines by source and adds up what came in, what
- * went out and what sending cost, in the merchant's currency or in bitcoin (v2's "Amounts"): each
- * line's value as the CSV tells it (rowValue: a sale in the currency it was typed in; a line
- * without a rate recorded, in bitcoin), the totals the sums of the values shown, one per currency,
- * so that the lines add up to them to the last cent. Everything typed is escaped. Laid out as v2's
- * statement (the logo, the business on the right, the title, the period on a band, the summary's
- * blocks), in Plus Jakarta Sans, the brand's font, with the sattle.me logo alone at its head and
- * foot (no company named as its issuer, the business's own statement), then its lines.
+ * the merchant's own wallet. Each line tells its amount in BTC, its value in a currency (rowValue:
+ * a sale's own amount in the currency it was typed in, else its sats at the rate recorded at its
+ * payment) and, under it, the price of bitcoin it was valued at (ShownRate: BTC times it makes the
+ * value again, to the minor unit); a line without a rate recorded tells BTC only. Its label, then
+ * its source under it ("Point of sale", "Received"...): a sale and a mere transfer told apart. The
+ * summary counts the lines by source and adds up what came in, what went out and what sending cost,
+ * in BTC (every line) and in the currency (the values, one total per currency), so that each column
+ * adds up to the last sat and to the last cent. A note says what the values are. Everything typed
+ * is escaped. Laid out as v2's statement (the logo, the business on the right, the title, the
+ * period on a band, the summary's blocks), in Plus Jakarta Sans, the brand's font, with the
+ * sattle.me logo alone at its head and foot (no company named as its issuer, the business's own
+ * statement), then its lines. Each text in its own element and class: the MCP server's tests read
+ * them back (sattleme/mcp-server, test/export-format.test.ts).
  */
 
 /** The statement's page margins: A4 (src/features/invoices/pdf-page.ts). */
 export const REPORT_MARGINS: PageMargins = { top: 16, right: 18, bottom: 16, left: 18 };
 
-/** The amounts of the statement: in the merchant's currency, or in bitcoin. */
-export type ReportUnit = "fiat" | "btc";
-
 export type ReportOptions = {
   businessName: string;
   days: DayRange;
-  unit: ReportUnit;
   currency: string;
   digits: number;
   /** The app's language, for the document's `lang`. */
@@ -65,69 +66,60 @@ const SOURCES: readonly Exclude<ActivitySource, "recovered">[] = [
   "send"
 ];
 
-/** An amount of a currency (minor units), or of bitcoin (sats: `currency` "BTC"). */
+/** An amount of a currency, in its minor units. */
 type Money = { minor: bigint; currency: string; digits: number };
 
-/** Sums of amounts, one per currency. */
-class Totals {
+/** A total of the summary: of the sats of its lines, and of their values, one sum per currency. */
+class Total {
+  sats = 0n;
+  private lines = 0;
   private readonly sums = new Map<string, Money>();
 
-  /** `money` added to its currency's sum, with the most digits of the two (rescaled up: exact). */
-  add(money: Money): void {
-    const known = this.sums.get(money.currency);
-    if (!known) {
-      this.sums.set(money.currency, money);
-      return;
-    }
-    this.sums.set(money.currency, { ...known, ...sumMinor([known, money]) });
+  /** A line's sats, and its value (null without one: in the BTC total only). */
+  add(sats: bigint, value: Money | null): void {
+    this.sats += sats;
+    this.lines += 1;
+    if (!value) return;
+    const known = this.sums.get(value.currency);
+    // With the most digits of the two (rescaled up: exact).
+    this.sums.set(value.currency, known ? { ...known, ...sumMinor([known, value]) } : value);
   }
 
   /**
-   * The sums, the currency of `none` first, then the others by code, bitcoin last; `none` (a zero)
-   * when there is none.
+   * The sums of the values, the currency of `none` first, then the others by code; `none` (a
+   * zero) without any line; none for lines none of which has a value (the total is not known).
    */
-  list(none: Money): Money[] {
-    const rank = ({ currency }: Money) =>
-      currency === none.currency ? 0 : currency === "BTC" ? 2 : 1;
-    const sums = [...this.sums.values()].sort(
-      (a, b) => rank(a) - rank(b) || (a.currency < b.currency ? -1 : 1)
+  values(none: Money): Money[] {
+    if (this.lines === 0) return [none];
+    return [...this.sums.values()].sort(
+      (a, b) =>
+        Number(b.currency === none.currency) - Number(a.currency === none.currency) ||
+        (a.currency < b.currency ? -1 : 1)
     );
-    return sums.length > 0 ? sums : [none];
   }
 }
 
 export function reportHtml(
   rows: readonly ExportRow[],
-  /** rowValue of each of `rows`, in their order, for a statement in the currency; else null. */
-  values: readonly (RowValue | null)[] | null,
+  /** rowValue of each of `rows`, in their order (null: a line without a value). */
+  values: readonly (RowValue | null)[],
   options: ReportOptions
 ): string {
-  const { businessName, days, unit, currency, digits, language, languageTag, t, madeAt } = options;
+  const { businessName, days, currency, digits, language, languageTag, t, madeAt } = options;
   const fontFaces = options.fontFaces ?? "";
-  const btc = (sats: bigint): Money => ({ minor: sats, currency: "BTC", digits: 8 });
-  // The line's own amount, signed (sent negative), and a sending's fees: in its value's currency
-  // in a statement in the currency, else (and without a value) in sats.
-  const valueOf = (index: number): RowValue | null =>
-    unit === "fiat" ? (values?.[index] ?? null) : null;
-  const amountOf = (index: number): Money => {
+  const valueOf = (index: number): RowValue | null => values[index] ?? null;
+  // A sending's fees in its value's currency, when its value tells them.
+  const feeOf = (index: number): Money | null => {
     const value = valueOf(index);
-    return value ? value : btc(rows[index]!.sats);
+    return value && value.feeMinor !== null ? { ...value, minor: value.feeMinor } : null;
   };
-  const feeOf = (index: number): Money => {
-    const value = valueOf(index);
-    return value && value.feeMinor !== null
-      ? { ...value, minor: value.feeMinor }
-      : btc(rows[index]!.feeSats ?? 0n);
-  };
-  const money = ({ minor, currency: code, digits: decimals }: Money, signed: boolean): string =>
-    code === "BTC"
-      ? btcText(minor, languageTag, signed)
-      : fiatText(minor, decimals, code, languageTag, signed);
-  const zero: Money = unit === "fiat" ? { minor: 0n, currency, digits } : btc(0n);
+  const fiat = ({ minor, currency: code, digits: decimals }: Money, signed: boolean): string =>
+    fiatText(minor, decimals, code, languageTag, signed);
+  const zero: Money = { minor: 0n, currency, digits };
 
-  const received = new Totals();
-  const sent = new Totals();
-  const fees = new Totals();
+  const received = new Total();
+  const sent = new Total();
+  const fees = new Total();
   const counts = new Map<ActivitySource, number>();
   // A sending whose fees are not told (a payout copied from the v2 account): no total of the fees
   // then, which would tell less than was paid (never "0").
@@ -135,9 +127,9 @@ export function reportHtml(
   rows.forEach((row, index) => {
     counts.set(row.item.source, (counts.get(row.item.source) ?? 0) + 1);
     if (row.kind === "sent") {
-      sent.add(amountOf(index));
-      if (row.feeSats !== null) fees.add(feeOf(index));
-    } else received.add(amountOf(index));
+      sent.add(row.sats, valueOf(index));
+      if (row.feeSats !== null) fees.add(row.feeSats, feeOf(index));
+    } else received.add(row.sats, valueOf(index));
   });
 
   const day = (value: string) =>
@@ -145,30 +137,34 @@ export function reportHtml(
   const period = t("walletExport.pdf.period", { first: day(days.first), last: day(days.last) });
   const made = formatDate(madeAt, languageTag, { day: "numeric", month: "long", year: "numeric" });
 
-  // v2's blocks: what was counted, what came in, what went out (with what sending cost). A total
-  // of several currencies: one line each, the label on the first.
-  const line = (kind: "lead" | "sub", label: string, value: string) =>
-    `<tr class="${kind}"><td>${escapeHtml(label)}</td><td class="num">${escapeHtml(value)}</td></tr>`;
-  const lead = (label: string, value: string) => line("lead", label, value);
-  const sub = (label: string, value: string) => line("sub", label, value);
-  const amounts = (kind: "lead" | "sub", label: string, totals: Totals, negate: boolean) =>
-    totals
-      .list(zero)
-      .map((total, index) =>
-        line(
-          kind,
-          index === 0 ? label : "",
-          money(negate ? { ...total, minor: -total.minor } : total, true)
-        )
-      );
+  // v2's blocks: what was counted, what came in, what went out (with what sending cost). Each line
+  // of three cells: its label, in BTC, in the currency. A total of several currencies: one line
+  // each, the label and the BTC on the first.
+  const line = (kind: "lead" | "sub", label: string, btc: string, value: string) =>
+    `<tr class="${kind}"><td>${escapeHtml(label)}</td><td class="num">${escapeHtml(btc)}</td><td class="num">${escapeHtml(value)}</td></tr>`;
+  const count = (kind: "lead" | "sub", label: string, n: number) =>
+    line(kind, label, "", formatInteger(n, languageTag));
+  const amounts = (kind: "lead" | "sub", label: string, total: Total, negate: boolean) => {
+    const sign = (minor: bigint) => (negate ? -minor : minor);
+    const btc = btcText(sign(total.sats), languageTag, true);
+    const sums = total.values(zero);
+    // Lines none of which has a value: no total in the currency, never "0".
+    if (sums.length === 0) return [line(kind, label, btc, "—")];
+    return sums.map((sum, index) =>
+      line(
+        kind,
+        index === 0 ? label : "",
+        index === 0 ? btc : "",
+        fiat({ ...sum, minor: sign(sum.minor) }, true)
+      )
+    );
+  };
   const blocks = [
     [
-      lead(t("walletExport.pdf.count"), formatInteger(rows.length, languageTag)),
+      count("lead", t("walletExport.pdf.count"), rows.length),
       ...SOURCES.flatMap((source) => {
         const n = counts.get(source) ?? 0;
-        return n === 0
-          ? []
-          : [sub(t(`walletExport.pdf.countOf.${source}`), formatInteger(n, languageTag))];
+        return n === 0 ? [] : [count("sub", t(`walletExport.pdf.countOf.${source}`), n)];
       })
     ],
     amounts("lead", t("walletExport.pdf.received"), received, false),
@@ -196,33 +192,48 @@ export function reportHtml(
         hour: "2-digit",
         minute: "2-digit"
       });
-      const label = rowLabel(row, t) || "—";
-      const by = rowBy(row, t) || "—";
+      // The label, then its source under it; the source alone without a label.
+      const label = rowLabel(row, t);
+      const described = `${label === "" ? "" : `<div class="label">${escapeHtml(label)}</div>`}<div class="source">${escapeHtml(rowSource(row, t))}</div>`;
       const remark = remarks
         ? `\n  <td class="remark">${escapeHtml(rowRemark(row, t, languageTag))}</td>`
         : "";
+      // The value, then the price of bitcoin it was made with under it; "—" without a value.
+      const value = valueOf(index);
+      const shown = value?.shown;
+      const worth = value
+        ? `<div class="fiat">${escapeHtml(fiat(value, true))}</div>${
+            shown
+              ? `<div class="rate">${escapeHtml(
+                  t("walletExport.pdf.rate", {
+                    rate: rateText(shown, languageTag),
+                    currency: shown.currency
+                  })
+                )}</div>`
+              : ""
+          }`
+        : '<div class="fiat">—</div>';
       return `<tr>
   <td class="date">${escapeHtml(date)}</td>
-  <td>${escapeHtml(label)}</td>
-  <td>${escapeHtml(rowSource(row, t))}</td>
-  <td>${escapeHtml(by)}</td>${remark}
-  <td class="num">${escapeHtml(money(amountOf(index), true))}</td>
+  <td>${described}</td>${remark}
+  <td class="num">${escapeHtml(btcText(row.sats, languageTag, true))}</td>
+  <td class="num">${worth}</td>
 </tr>`;
     })
     .join("\n");
 
-  // The amounts' unit in their header when they all share it; else each says its own.
-  const units = new Set(rows.map((_, index) => amountOf(index).currency));
-  const unitName = units.size === 0 ? zero.currency : units.size === 1 ? [...units][0]! : null;
-  const amountHeader =
-    unitName === null
+  // The values' currency in their header when they all share it (the merchant's when no line has
+  // a value); else each says its own.
+  const currencies = new Set(values.flatMap((value) => (value ? [value.currency] : [])));
+  const valueHeader =
+    currencies.size > 1
       ? t("walletExport.pdf.amountMixed")
-      : t("walletExport.pdf.amount", { unit: unitName });
+      : t("walletExport.pdf.amount", { unit: [...currencies][0] ?? currency });
   // A currency CoinGecko does not quote: its rates are another currency's times a fixed factor,
   // one per period (BRIDGED_CURRENCIES), and the statement says each factor its lines used. A line
   // copied from the v2 account has the v2 server's price, not a bridged one.
   const periodsUsed = new Map<string, Set<BridgePeriod>>();
-  for (const [index, value] of (values ?? []).entries()) {
+  for (const [index, value] of values.entries()) {
     const imported = rows[index]?.item.imported;
     const rate = value && !value.own && !imported ? value.rate : null;
     const bridge = rate ? BRIDGED_CURRENCIES[rate.currency] : undefined;
@@ -258,20 +269,17 @@ export function reportHtml(
       );
     return t("walletExport.pdf.bridgedNote", { currency: code, via, factors: factors.join("; ") });
   });
-  const notes =
-    unit === "fiat"
-      ? `<p class="notes">${escapeHtml(
-          [
-            // The history copied from a v2 account: its prices are the v2 server's, not CoinGecko's.
-            t(
-              rows.some(({ item }) => item.imported)
-                ? "walletExport.pdf.valuesNoteImported"
-                : "walletExport.pdf.valuesNote"
-            ),
-            ...bridged
-          ].join(" ")
-        )}</p>`
-      : "";
+  const notes = `<p class="notes">${escapeHtml(
+    [
+      // The history copied from a v2 account: its prices are the v2 server's, not CoinGecko's.
+      t(
+        rows.some(({ item }) => item.imported)
+          ? "walletExport.pdf.valuesNoteImported"
+          : "walletExport.pdf.valuesNote"
+      ),
+      ...bridged
+    ].join(" ")
+  )}</p>`;
   return `<!doctype html>
 <html lang="${escapeHtml(language)}">
 <head>
@@ -305,6 +313,9 @@ export function reportHtml(
   .list tr { page-break-inside: avoid; }
   .date { white-space: nowrap; }
   .remark { font-size: 8pt; color: ${STONE}; }
+  /* A line's source under its label, the price of bitcoin under its value: as small as a remark. */
+  .source, .rate { font-size: 8pt; color: ${STONE}; }
+  .label + .source, .fiat + .rate { margin-top: 0.5mm; }
   .empty { margin-top: 3mm; color: ${STONE}; }
   .notes { margin: 6mm 0 0; font-size: 8pt; line-height: 1.5; color: ${STONE}; }
   .foot { margin-top: 12mm; text-align: center; page-break-inside: avoid; }
@@ -330,12 +341,11 @@ ${
     : `<table class="list">
   <thead><tr>
     <th>${escapeHtml(t("walletExport.columns.dateAndTime"))}</th>
-    <th>${escapeHtml(t("walletExport.columns.label"))}</th>
-    <th>${escapeHtml(t("walletExport.columns.source"))}</th>
-    <th>${escapeHtml(t("walletExport.columns.by"))}</th>${
+    <th>${escapeHtml(t("walletExport.columns.label"))}</th>${
       remarks ? `\n    <th>${escapeHtml(t("walletExport.columns.remark"))}</th>` : ""
     }
-    <th class="num">${escapeHtml(amountHeader)}</th>
+    <th class="num">${escapeHtml(t("walletExport.pdf.amount", { unit: "BTC" }))}</th>
+    <th class="num">${escapeHtml(valueHeader)}</th>
   </tr></thead>
   <tbody>
 ${list}
