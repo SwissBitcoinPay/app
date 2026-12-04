@@ -12,6 +12,7 @@
 - **Kortit**: kortin Bitcoin-osoite pysyy samana, kunnes siihen on vastaanotettu jotain, ja on-chain-lataus havaitaan heti, kun se on lähetetty.
 - **Vie**: **Yksinkertainen (PDF)** -raportti näyttää jokaisen tapahtuman summan bitcoineina (BTC), sen arvon valuuttanasi ja bitcoinin kurssin sekä summat bitcoineina ja valuuttanasi; **Yksityiskohtainen (CSV)** sisältää bitcoinin kurssin ja kulut oletuksena.
 - **Vie**: myynti Mt Pelerinille lasketaan tilisiirtonsa summalla, sen valuutassa, tilisiirtokulu mukana kuluissa; sitä ei enää arvioida bitcoinin kurssilla.
+- **12 sanan tarkistus**: sitä pyydetään heti, kun tilillä on yli 100 CHF, ja sen jälkeen kerran vuodessa. Jos sitä ei tehdä ajoissa, voit edelleen lähettää maksuja; uusien maksujen vastaanotto (kassa, työntekijät, laskut, verkkokaupat) keskeytetään tarkistukseen asti.
 
 ### Korjattu
 

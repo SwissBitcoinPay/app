@@ -18,8 +18,7 @@ import { TextField } from "@/components/ui/TextField";
 import { OtherAccountError, getAccountWalletId } from "@/features/account/session";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
 import { usePos } from "@/features/terminal/pos";
-import { RecoveryCheckOverdueError, openAccountOverdue } from "@/features/recovery-check/overdue";
-import { isLooserMode, bookOf, payeesView } from "@/lib/card/payee-book";
+import { bookOf, payeesView } from "@/lib/card/payee-book";
 import { PasskeyError } from "@/lib/breez/errors";
 import { cleanDescription } from "@/lib/card/card-invoice";
 import type { CardState } from "@/lib/card/card-record";
@@ -296,11 +295,7 @@ export function PayeesPanel({
       (reason: unknown) => {
         done();
         // The passkey's own failures say so; a dismissed prompt says nothing.
-        if (
-          reason instanceof PasskeyError ||
-          reason instanceof OtherAccountError ||
-          reason instanceof RecoveryCheckOverdueError
-        ) {
+        if (reason instanceof PasskeyError || reason instanceof OtherAccountError) {
           const unlock = toUnlockFailure(reason);
           if (unlock) logFailure("The passkey for a card's mode failed", reason);
           setError(unlock ? unlockFailureMessage(unlock, t) : null);
@@ -392,12 +387,6 @@ export function PayeesPanel({
             busy={busy}
             onCancel={() => onPanel({ kind: "list" })}
             onSave={(mode) => {
-              // Past the check of the 12 words, no looser mode (chooseCardPayeeMode): said before
-              // the passkey is asked.
-              if (isLooserMode(mode, payees.mode) && openAccountOverdue()) {
-                setError(t("account.errors.recoveryOverdue"));
-                return;
-              }
               change(
                 () => chooseCardPayeeMode(walletId, wallet, mode),
                 () => onPanel({ kind: "list" })

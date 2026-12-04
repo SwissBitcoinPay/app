@@ -12,11 +12,12 @@ import {
 /*
  * The business's choices that change what this device's point of sale offers ("Settings"):
  * whether its invoices also offer an on-chain address, the tolerance of on-chain underpayments
- * its sales are judged with (src/lib/onchain/tolerance.ts), and the merchant's own Bitcoin node it
- * reads the chain on (src/lib/onchain/node.ts). The owner's device saves them from the account's
- * settings once the account is open (account-settings.ts), an employee's from its channel
- * (member.ts). Until then, or for another account, the defaults apply: on-chain payments accepted,
- * as before the choice existed, without tolerance, on mempool.space.
+ * its sales are judged with (src/lib/onchain/tolerance.ts), the merchant's own Bitcoin node it
+ * reads the chain on (src/lib/onchain/node.ts), and when the account takes no new payment any
+ * more (suspension.tsx). The owner's device saves them from the account's settings once the
+ * account is open (account-settings.ts), an employee's from its channel (member.ts). Until then,
+ * or for another account, the defaults apply: on-chain payments accepted, as before the choice
+ * existed, without tolerance, on mempool.space, never suspended.
  */
 
 export type PosOptions = {
@@ -25,10 +26,20 @@ export type PosOptions = {
   onchainTolerance: number;
   /** The merchant's own Bitcoin node; null for mempool.space (src/features/onchain/explorer.ts). */
   bitcoinNode: BitcoinNode | null;
+  /** Unix seconds: from then on, no new sale (suspension.tsx); null for never. */
+  suspendedFrom: number | null;
 };
 
-/** Without saved options: on-chain payments accepted, the whole amount asked, mempool.space. */
-const DEFAULT_OPTIONS: PosOptions = { onchain: true, onchainTolerance: 0, bitcoinNode: null };
+/**
+ * Without saved options: on-chain payments accepted, the whole amount asked, mempool.space, never
+ * suspended.
+ */
+const DEFAULT_OPTIONS: PosOptions = {
+  onchain: true,
+  onchainTolerance: 0,
+  bitcoinNode: null,
+  suspendedFrom: null
+};
 
 const options = accountRecord<PosOptions>({
   read: async () => {
@@ -39,7 +50,8 @@ const options = accountRecord<PosOptions>({
           value: {
             onchain: saved.onchain,
             onchainTolerance: saved.onchainTolerance ?? 0,
-            bitcoinNode: saved.bitcoinNode ?? null
+            bitcoinNode: saved.bitcoinNode ?? null,
+            suspendedFrom: saved.suspendedFrom ?? null
           }
         }
       : null;
@@ -50,12 +62,14 @@ const options = accountRecord<PosOptions>({
       account,
       onchain: value.onchain,
       ...(value.onchainTolerance > 0 ? { onchainTolerance: value.onchainTolerance } : {}),
-      ...(value.bitcoinNode ? { bitcoinNode: value.bitcoinNode } : {})
+      ...(value.bitcoinNode ? { bitcoinNode: value.bitcoinNode } : {}),
+      ...(value.suspendedFrom !== null ? { suspendedFrom: value.suspendedFrom } : {})
     }),
   same: (a, b) =>
     a.onchain === b.onchain &&
     a.onchainTolerance === b.onchainTolerance &&
-    sameBitcoinNode(a.bitcoinNode, b.bitcoinNode)
+    sameBitcoinNode(a.bitcoinNode, b.bitcoinNode) &&
+    a.suspendedFrom === b.suspendedFrom
 });
 
 /** Saves the options of `account` (profileAccount), unless they are the ones saved. */

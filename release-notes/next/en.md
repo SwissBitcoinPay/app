@@ -12,6 +12,7 @@
 - **Cards**: a card's Bitcoin address stays the same until it receives something, and an on-chain top-up is spotted as soon as it is sent.
 - **Export**: the **Simple (PDF)** report gives each transaction's amount in BTC, its value in your currency and the bitcoin price, with totals in BTC and in your currency; the **Detailed (CSV)** includes the bitcoin price and the fees by default.
 - **Export**: a sale to Mt Pelerin counts at the amount of its transfer, in its currency, with the transfer fee included in the fees; it is no longer estimated at the bitcoin price.
+- **Check of the 12 words**: it is asked as soon as the account goes above CHF 100, then once a year. If it is not done in time, you can still send payments; it is your new incoming payments (Point of Sale, employees, invoices, online shops) that are suspended until the check.
 
 ### Fixed
 

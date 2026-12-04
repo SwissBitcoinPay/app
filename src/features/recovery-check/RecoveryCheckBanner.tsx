@@ -11,34 +11,47 @@ import { useAccountSettings } from "@/features/settings/useAccountSettings";
 import { nowUnix } from "@/lib/clock";
 import { gutter, makeStyles, mono, sans, type, useTheme } from "@/theme";
 
-import { daysLeft, recoveryCheckState, type RecoveryCheckState } from "./policy";
+import {
+  daysLeft,
+  recoveryCheckState,
+  takingsSuspendedFrom,
+  type RecoveryCheckState
+} from "./policy";
 
-/** How often the banner reads the clock again: its days, and the end of its 30 days. */
+/** How often the banner reads the clock again: its days, its 30 days' start and the deadline. */
 const TICK_MS = 60_000;
 
-/** The check of the open account's words now, read again each minute while one is due. */
-export function useRecoveryCheckState(): { state: RecoveryCheckState; now: number } {
+/**
+ * The check of the open account's words now, read again each minute while it has a deadline, and
+ * that deadline (policy.ts takingsSuspendedFrom; null without one).
+ */
+export function useRecoveryCheckState(): {
+  state: RecoveryCheckState;
+  now: number;
+  deadline: number | null;
+} {
   const settings = useAccountSettings();
-  const due = settings?.recoveryCheck.dueSince ?? null;
-  // The clock read again as a check starts or changes (here, or from another device): the time read
-  // when none was due would say a day more than 30 left, or "due" for one already over.
-  const [clock, setClock] = useState(() => ({ due, now: nowUnix() }));
-  if (clock.due !== due) setClock({ due, now: nowUnix() });
+  const deadline = settings ? takingsSuspendedFrom(settings.recoveryCheck) : null;
+  // The clock read again as the deadline comes or moves (here, or from another device): the time
+  // read before would say a day more than 30 left, or "due" for a check already done.
+  const [clock, setClock] = useState(() => ({ deadline, now: nowUnix() }));
+  if (clock.deadline !== deadline) setClock({ deadline, now: nowUnix() });
   const { now } = clock;
   useEffect(() => {
-    if (due === null) return;
-    const timer = setInterval(() => setClock({ due, now: nowUnix() }), TICK_MS);
+    if (deadline === null) return;
+    const timer = setInterval(() => setClock({ deadline, now: nowUnix() }), TICK_MS);
     return () => clearInterval(timer);
-  }, [due]);
+  }, [deadline]);
   // Its sign-up not done: nothing is due yet (holdings.ts starts none before).
-  if (!settings || settings.signUp !== "done") return { state: { kind: "none" }, now };
-  return { state: recoveryCheckState(settings.recoveryCheck, now), now };
+  if (!settings || settings.signUp !== "done")
+    return { state: { kind: "none" }, now, deadline: null };
+  return { state: recoveryCheckState(settings.recoveryCheck, now), now, deadline };
 }
 
 /**
- * The banner over the app's screens while a check of the 12 words is due: "Your spare key is not
- * checked", the days left and "Check my 12 words"; past the 30 days, red, the payments
- * blocked (overdue.ts). On top of the screens, in the status bar's room: the screens under it get a
+ * The banner over the app's screens from 30 days before the deadline of the check of the 12 words:
+ * "Your spare key is not checked", the days left and "Check my 12 words"; past the deadline, red,
+ * the takings suspended (src/features/terminal/suspension.tsx). On top of the screens, in the status bar's room: the screens under it get a
  * safe area without its top (a panel takes the window's back: WindowInsetsContext). Shown by
  * AppShell to the owner only, the app unlocked: never in till mode, before a customer, nor on an
  * employee's device. In the dark theme its ink turns cream, as the ink buttons.

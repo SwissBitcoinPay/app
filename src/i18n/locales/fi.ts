@@ -60,7 +60,7 @@ const fi: Translations = {
       body: "Yritä uudelleen napauttamalla painiketta."
     },
     errors: {
-      recoveryOverdue: "Maksusi on estetty: tarkista ensin 12 palautussanaasi.",
+      recoveryOverdue: "Maksujen vastaanotto keskeytetty: tarkista 12 sanaasi.",
       rescueClosed: "Pelastustila sulkeutui: mitään ei lähetetty. Avaa se uudelleen 12 sanallasi.",
       unsupported:
         "Tällä laitteella tai selaimella ei voi käyttää sattle.me-pääsyavainta. Käytä uutta selainta tai sovellusta iPhonella, iPadilla tai Androidilla.",
@@ -153,19 +153,20 @@ const fi: Translations = {
       channel: "Palautuslause",
       startTitle: "Aika tarkistaa 12 sanaasi",
       startBody:
-        "Vuosi on kulunut: kirjoita ne uudelleen sattle.me-sovellukseen varmistaaksesi, että paperisi on yhä oikein.",
-      weekTitle: "Maksusi estetään 7 päivän kuluttua",
-      eveTitle: "Maksusi estetään huomenna",
-      soonBody: "Tarkista 12 sanaasi sattle.me-sovelluksessa, jotta voit jatkaa maksamista.",
-      dayTitle: "Maksusi on estetty",
-      dayBody: "Tarkista 12 sanaasi sattle.me-sovelluksessa, jotta voit taas maksaa."
+        "Kirjoita ne uudelleen sattle.me-sovellukseen 30 päivän kuluessa, jotta voit jatkaa maksujen vastaanottamista.",
+      weekTitle: "Maksujen vastaanottosi keskeytetään 7 päivän kuluttua",
+      eveTitle: "Maksujen vastaanottosi keskeytetään huomenna",
+      soonBody:
+        "Tarkista 12 sanaasi sattle.me-sovelluksessa, jotta voit jatkaa maksujen vastaanottamista.",
+      dayTitle: "Maksujen vastaanottosi on keskeytetty",
+      dayBody: "Tarkista 12 sanaasi sattle.me-sovelluksessa, jotta voit taas ottaa vastaan maksuja."
     },
     banner: {
       due: "Vara-avaintasi ei ole tarkistettu",
       daysLeft: "P−{{count}}",
       daysLeftLabel_one: "{{count}} päivä jäljellä",
       daysLeftLabel_other: "{{count}} päivää jäljellä",
-      overdue: "Maksut estetty: tarkista 12 sanaasi",
+      overdue: "Maksujen vastaanotto keskeytetty: tarkista 12 sanaasi",
       action: "Tarkista 12 sanaani"
     },
     title: "Tarkista 12 sanaasi",
@@ -178,8 +179,11 @@ const fi: Translations = {
       key: "Pääsyavain on jokapäiväinen avaimesi. 12 sanaa ovat vara-avain, kotona tallessa: kirjoita ne uudelleen paperiltasi.",
       due_one: "{{count}} päivä aikaa tehdä se.",
       due_other: "{{count}} päivää aikaa tehdä se.",
-      overdue: "Maksusi on estetty, kunnes tämä tarkistus on tehty.",
+      overdue:
+        "Maksujen vastaanottosi on keskeytetty, kunnes tämä tarkistus on tehty. Voit edelleen lähettää maksuja.",
       optional: "Mitään ei ole nyt erääntynyt: tämä tarkistus on hyvä käytäntö eikä estä mitään.",
+      scheduled:
+        "Tee tarkistus ennen {{date}}, jotta voit jatkaa maksujen vastaanottamista. Jos teet sen tänään, seuraava määräaika on vuoden päästä.",
       start: "Aloita"
     },
     word: {
@@ -195,7 +199,7 @@ const fi: Translations = {
     checking: "Tarkistetaan…",
     done: {
       title: "12 sanaasi on tarkistettu",
-      lead: "Säilytä paperisi turvallisessa paikassa. Seuraava tarkistus on vuoden kuluttua, jos tililläsi on silloin yhä yli 1000 CHF.",
+      lead: "Säilytä paperisi turvallisessa paikassa. Seuraava tarkistus on vuoden kuluttua, jos tililläsi on jo ollut yli 100 CHF.",
       finish: "Valmis"
     },
     wrong: {
@@ -2098,6 +2102,10 @@ const fi: Translations = {
     satsLabel: "{{sats}} satsia",
     rateLoading: "Ladataan bitcoinin hintaa…",
     rateUnavailable: "Bitcoinin hinta ei ole saatavilla. Tarkista internetyhteys.",
+    suspended: {
+      owner: "Maksujen vastaanotto keskeytetty: tarkista 12 sanaasi",
+      member: "Maksujen vastaanotto keskeytetty: tilin haltijan on tarkistettava 12 sanansa"
+    },
     currency: {
       title: "Kassan valuutta",
       change: "Vaihda valuutta: {{currency}}",

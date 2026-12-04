@@ -9,7 +9,6 @@ import {
   resetCardStates,
   withCardAccess
 } from "@/features/card/states";
-import { RecoveryCheckOverdueError } from "@/features/recovery-check/overdue";
 import { PasskeyError } from "@/lib/breez/errors";
 import { signInWithPasskey } from "@/lib/breez/passkey";
 import { cardIdOf } from "@/lib/card/keys";
@@ -161,32 +160,37 @@ describe("a card's limit, changed by its holder", () => {
   });
 });
 
-describe("a card's limit past the check of the 12 words", () => {
+describe("a card's limit past the deadline of the check of the 12 words", () => {
   beforeEach(async () => {
-    // The check started 31 days ago, the words never typed back.
+    // The check started 31 days ago, the words never typed back: the takings suspended.
     await updateAccount({
-      recoveryCheck: { verifiedAt: null, dueSince: nowUnix() - 31 * 86_400 }
+      recoveryCheck: {
+        verifiedAt: null,
+        dueSince: nowUnix() - 31 * 86_400,
+        aboveThresholdAt: nowUnix() - 31 * 86_400
+      }
     });
   });
 
-  it("is lowered still, once the account's passkey confirms it", async () => {
+  it("is lowered, once the account's passkey confirms it", async () => {
     await expect(changeCardLimit(cardId, "maxPaymentSats", 5_000n)).resolves.toMatchObject({
       maxPaymentSats: 5_000n
     });
     expect(signIn).toHaveBeenCalledTimes(1);
   });
 
-  it("is never raised, the passkey confirming it or not: nothing written", async () => {
-    await expect(changeCardLimit(cardId, "maxPaymentSats", 30_000n)).rejects.toBeInstanceOf(
-      RecoveryCheckOverdueError
-    );
-    await expect(changeCardLimit(cardId, "maxPaymentsPerHour", 6)).rejects.toBeInstanceOf(
-      RecoveryCheckOverdueError
-    );
+  it("is raised as ever: the check suspends the takings, never what the cards pay", async () => {
+    await expect(changeCardLimit(cardId, "maxPaymentSats", 30_000n)).resolves.toMatchObject({
+      maxPaymentSats: 30_000n
+    });
+    await expect(changeCardLimit(cardId, "maxPaymentsPerHour", 6)).resolves.toMatchObject({
+      maxPaymentsPerHour: 6
+    });
+    expect(signIn).toHaveBeenCalledTimes(2);
     expect(await onRelays()).toEqual({
-      maxPaymentSats: 20_000n,
+      maxPaymentSats: 30_000n,
       maxDaySats: 50_000n,
-      maxPaymentsPerHour: 5
+      maxPaymentsPerHour: 6
     });
   });
 });

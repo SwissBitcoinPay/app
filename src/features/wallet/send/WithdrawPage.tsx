@@ -10,6 +10,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { usePos } from "@/features/terminal/pos";
+import { useAccountTakingsSuspended } from "@/features/terminal/suspension";
 import { holdActivity } from "@/lib/activity";
 import type { Wallet, WithdrawSource } from "@/lib/breez/types";
 import { control, makeStyles, proseLineHeight, sans, tracked, type, useTheme } from "@/theme";
@@ -28,7 +29,8 @@ import { useWithdraw, type WithdrawState } from "./useWithdraw";
  * payment came, the sheet closes (`onReceived`); the service took the request, its payment not yet
  * received, "Request sent" while it is looked for; the service refused, its callback was refused,
  * or its answer is not known, said in place of the form, "Close" only: the code is scanned again
- * for another try.
+ * for another try. While the account's takings are suspended (src/features/terminal/
+ * suspension.tsx), why, in place of the form: nothing is requested, as in "Receive".
  */
 export function WithdrawPage({
   source,
@@ -53,6 +55,8 @@ export function WithdrawPage({
   const styles = useSendStyles();
   const withdraw = useWithdraw({ source, withdrawLnurl, listPaymentsPage, onReceived });
   const requesting = withdraw.state.phase === "requesting";
+  // Before a request only: one sent goes on to its answer.
+  const suspended = useAccountTakingsSuspended() && withdraw.state.phase === "confirm";
   // The sheet cannot be closed while the request runs, nor can the auto-lock close it: its answer
   // would be lost.
   useEffect(() => {
@@ -78,7 +82,9 @@ export function WithdrawPage({
       testID="withdraw-page"
     >
       <About source={source} fixed={withdraw.fixed} format={format} />
-      {withdraw.state.phase === "failed" ? (
+      {suspended ? (
+        <Suspended desktop={desktop} onClose={onClose} />
+      ) : withdraw.state.phase === "failed" ? (
         <Failure state={withdraw.state} desktop={desktop} onClose={onClose} />
       ) : (
         <>
@@ -302,6 +308,28 @@ function Failure({
         ) : (
           <ErrorMessage>{t(`wallet.sendSheet.withdraw.errors.${state.code}`)}</ErrorMessage>
         )}
+      </View>
+      <Button
+        variant="secondary"
+        size={desktop ? "md" : "lg"}
+        fullWidth
+        onPress={onClose}
+        testID="withdraw-close"
+      >
+        {t("wallet.sendSheet.close")}
+      </Button>
+    </View>
+  );
+}
+
+/** The account's takings suspended: why, "Close" only. */
+function Suspended({ desktop, onClose }: { desktop: boolean; onClose: () => void }) {
+  const own = useStyles();
+  const { t } = useTranslation();
+  return (
+    <View style={own.failure} testID="withdraw-suspended">
+      <View style={own.failureText} accessibilityLiveRegion="polite">
+        <ErrorMessage>{t("account.errors.recoveryOverdue")}</ErrorMessage>
       </View>
       <Button
         variant="secondary"

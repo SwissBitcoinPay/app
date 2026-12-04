@@ -60,8 +60,7 @@ const it: Translations = {
       body: "Tocca di nuovo il pulsante per riprovare."
     },
     errors: {
-      recoveryOverdue:
-        "I tuoi pagamenti sono bloccati: verifica prima le tue 12 parole di recupero.",
+      recoveryOverdue: "Incassi sospesi: verifica le tue 12 parole.",
       rescueClosed:
         "La modalità di soccorso si è chiusa: non è stato inviato nulla. Riaprila con le tue 12 parole.",
       unsupported:
@@ -159,20 +158,19 @@ const it: Translations = {
     reminders: {
       channel: "Frase di recupero",
       startTitle: "È il momento di verificare le tue 12 parole",
-      startBody:
-        "È passato un anno: ridigitale in sattle.me per assicurarti che il tuo foglio sia ancora corretto.",
-      weekTitle: "I tuoi pagamenti saranno bloccati tra 7 giorni",
-      eveTitle: "I tuoi pagamenti saranno bloccati domani",
-      soonBody: "Verifica le tue 12 parole in sattle.me per continuare a pagare.",
-      dayTitle: "I tuoi pagamenti sono bloccati",
-      dayBody: "Verifica le tue 12 parole in sattle.me per pagare di nuovo."
+      startBody: "Ridigitale in sattle.me entro 30 giorni per continuare a incassare.",
+      weekTitle: "I tuoi incassi saranno sospesi tra 7 giorni",
+      eveTitle: "I tuoi incassi saranno sospesi domani",
+      soonBody: "Verifica le tue 12 parole in sattle.me per continuare a incassare.",
+      dayTitle: "I tuoi incassi sono sospesi",
+      dayBody: "Verifica le tue 12 parole in sattle.me per incassare di nuovo."
     },
     banner: {
       due: "La tua chiave di riserva non è verificata",
       daysLeft: "G−{{count}}",
       daysLeftLabel_one: "Ancora {{count}} giorno",
       daysLeftLabel_other: "Ancora {{count}} giorni",
-      overdue: "Pagamenti bloccati: verifica le tue 12 parole",
+      overdue: "Incassi sospesi: verifica le tue 12 parole",
       action: "Verifica le mie 12 parole"
     },
     title: "Verifica le tue 12 parole",
@@ -185,9 +183,12 @@ const it: Translations = {
       key: "La passkey è la tua chiave di tutti i giorni. Le 12 parole sono la chiave di riserva, conservata a casa: ridigitale dal tuo foglio.",
       due_one: "Ancora {{count}} giorno per farlo.",
       due_other: "Ancora {{count}} giorni per farlo.",
-      overdue: "I tuoi pagamenti sono bloccati fino a questa verifica.",
+      overdue:
+        "I tuoi incassi sono sospesi fino a questa verifica. Puoi comunque inviare pagamenti.",
       optional:
         "Per ora non è dovuto nulla: questa verifica è una buona pratica, non blocca nulla.",
+      scheduled:
+        "Da fare entro il {{date}} per continuare a incassare. Fatta oggi, la prossima scadenza sarà tra un anno.",
       start: "Inizia"
     },
     word: {
@@ -203,7 +204,7 @@ const it: Translations = {
     checking: "Verifica in corso…",
     done: {
       title: "Le tue 12 parole sono verificate",
-      lead: "Conserva il tuo foglio in un luogo sicuro. La prossima verifica avverrà tra un anno, se il tuo account custodisce ancora più di 1000 CHF.",
+      lead: "Conserva il tuo foglio in un luogo sicuro. La prossima verifica avverrà tra un anno se il tuo account ha già superato 100 CHF.",
       finish: "Fatto"
     },
     wrong: {
@@ -2144,6 +2145,10 @@ const it: Translations = {
     satsLabel: "{{sats}} sats",
     rateLoading: "Caricamento del prezzo del bitcoin…",
     rateUnavailable: "Prezzo del bitcoin non disponibile. Verifica la connessione a internet.",
+    suspended: {
+      owner: "Incassi sospesi: verifica le tue 12 parole",
+      member: "Incassi sospesi: il titolare del conto deve verificare le sue 12 parole"
+    },
     currency: {
       title: "Valuta della cassa",
       change: "Cambia valuta: {{currency}}",

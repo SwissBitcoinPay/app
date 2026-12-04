@@ -14,8 +14,9 @@ import {
   resetRecoveryHoldings,
   walletKept
 } from "@/features/recovery-check/holdings";
-import { RECOVERY_CHECK_INTERVAL } from "@/features/recovery-check/policy";
+import { RECOVERY_CHECK_INTERVAL, RECOVERY_CHECK_WINDOW } from "@/features/recovery-check/policy";
 import { nowUnix } from "@/lib/clock";
+import { loadTerminalOptions } from "@/lib/terminal/profile";
 
 import {
   OTHER_TEST_MNEMONIC,
@@ -30,8 +31,9 @@ import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 /*
- * What the account keeps, as its screens read it (holdings.ts): once it keeps more than 1000 CHF,
- * the check of its 12 words starts, saved with its settings.
+ * What the account keeps, as its screens read it (holdings.ts): once it keeps more than 100 CHF,
+ * the account is marked and its check of the 12 words gets a deadline, saved with its settings
+ * and given to this device's point of sale.
  */
 
 const fileSystem = jest.requireMock<typeof FileSystemFake>("expo-file-system");
@@ -40,8 +42,8 @@ const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 /** Another wallet's id: the public key of the private key 3. */
 const OTHER_WALLET = "02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9";
 
-/** 1000 CHF at 50 000 CHF a bitcoin: 2 000 000 sats. */
-const THRESHOLD = 2_000_000n;
+/** 100 CHF at 50 000 CHF a bitcoin: 200 000 sats. */
+const THRESHOLD = 200_000n;
 const CARD = { cardId: "30c19d9bfae333c1cb42a5ce6e20debb", walletGeneration: 1 };
 const OTHER_CARD = { cardId: "0123456789abcdef0123456789abcdef", walletGeneration: 1 };
 
@@ -84,7 +86,7 @@ describe("what the account's wallet keeps", () => {
 });
 
 describe("a check starting", () => {
-  it("starts once the wallet keeps 1000 CHF", async () => {
+  it("starts once the wallet keeps 100 CHF", async () => {
     await openMerchantAccount();
 
     noteWalletKept(THRESHOLD - 1n);
@@ -95,7 +97,18 @@ describe("a check starting", () => {
     noteWalletKept(THRESHOLD);
     await waitFor(() => expect(check()?.dueSince).not.toBeNull());
     expect(check()!.dueSince!).toBeGreaterThanOrEqual(before);
+    expect(check()!.aboveThresholdAt).toBe(check()!.dueSince);
     expect(check()!.verifiedAt).toBeNull();
+  });
+
+  it("gives the deadline to this device's point of sale", async () => {
+    await openMerchantAccount();
+
+    noteWalletKept(THRESHOLD);
+    await waitFor(() => expect(check()?.dueSince).not.toBeNull());
+
+    const deadline = check()!.dueSince! + RECOVERY_CHECK_WINDOW;
+    await waitFor(async () => expect((await loadTerminalOptions())?.suspendedFrom).toBe(deadline));
   });
 
   it("counts the cards' wallets with the account's", async () => {
@@ -133,13 +146,13 @@ describe("a check starting", () => {
     expect(check()?.dueSince).toBeNull();
   });
 
-  it("starts nothing within a year of the last check, then starts again", async () => {
+  it("marks words checked within the year, and gives 30 days to words checked a year ago", async () => {
     await openMerchantAccount();
     const now = nowUnix();
     await updateAccount({ recoveryCheck: { verifiedAt: now - 10, dueSince: null } });
 
     noteWalletKept(THRESHOLD);
-    // Nothing due: the account marked only (its invitation a year after the check).
+    // Nothing due: the account marked only (its deadline a year after the check).
     await waitFor(() =>
       expect(check()).toEqual({
         verifiedAt: now - 10,
@@ -172,15 +185,23 @@ describe("a check starting", () => {
     await waitFor(() => expect(check()?.dueSince).not.toBeNull());
   });
 
-  it("never moves a check due already", async () => {
+  it("never moves a check due already, nor the deadline of an account checked and marked", async () => {
     await openMerchantAccount();
     const dueSince = nowUnix() - 5 * 86_400;
-    await updateAccount({ recoveryCheck: { verifiedAt: null, dueSince } });
+    const due = { verifiedAt: null, dueSince, aboveThresholdAt: dueSince };
+    await updateAccount({ recoveryCheck: due });
 
     noteWalletKept(THRESHOLD * 2n);
-    await waitFor(() => expect(check()?.aboveThresholdAt).toBeGreaterThan(dueSince));
+    await settle();
+    expect(check()).toEqual(due);
 
-    expect(check()?.dueSince).toBe(dueSince);
+    // Within its last 30 days: its deadline stays.
+    const verifiedAt = nowUnix() - RECOVERY_CHECK_INTERVAL + 86_400;
+    const marked = { verifiedAt, dueSince: null, aboveThresholdAt: verifiedAt };
+    await updateAccount({ recoveryCheck: marked });
+    noteWalletKept(THRESHOLD * 3n);
+    await settle();
+    expect(check()).toEqual(marked);
   });
 
   it("never marks an account kept under the threshold", async () => {

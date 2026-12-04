@@ -18,6 +18,11 @@ import { takeOwnerNumber } from "@/features/team/numbering";
 import { recordLink, takerKeyOf } from "@/features/team/member";
 import { knownRoster, readRoster, type Roster } from "@/features/team/roster";
 import { cancelLink, type CancelOutcome } from "@/features/team/cancel-links";
+import {
+  TakingsSuspendedError,
+  isTakingsSuspended,
+  takingsSuspendedFrom
+} from "@/features/recovery-check/policy";
 import { invoiceNetwork, payRequestOf } from "@/features/terminal/invoice";
 import {
   addressPoolOf,
@@ -812,6 +817,12 @@ export async function sendInvoice({
   note: LinkNote;
 }): Promise<Invoice> {
   const open = openInvoices();
+  // Past the deadline of the check of the 12 words, no invoice sent (src/features/terminal/
+  // suspension.tsx): refused before its number, an address or its link is taken, and before
+  // anything is published, a link prepared by an earlier attempt included.
+  if (isTakingsSuspended(takingsSuspendedFrom(open.settings.recoveryCheck), nowUnix())) {
+    throw new TakingsSuspendedError();
+  }
   const values = trimmed(form);
   if (
     !isRecipientComplete(values.recipient) ||

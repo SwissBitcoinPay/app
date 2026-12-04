@@ -25,7 +25,7 @@ import { askNotifications, markNotificationsOffered, shouldOfferNotifications } 
  * "Stay informed": once the app is set up, the first time the
  * owner's app opens on this device (a sign-up done, an account opened on a new device, an app
  * updated), a panel says what the phone's notifications are for, the important information only:
- * the check of the 12 words before payments are blocked (src/features/recovery-check/), the card
+ * the check of the 12 words before the takings are suspended (src/features/recovery-check/), the card
  * payments that ask for an answer (an account with a card only: cardsShown); never advertising.
  * "Allow notifications" asks the system, "Not now" (the scrim, the system's back too) leaves it:
  * either way never offered again on this device (offer.ts), "Log out" aside (device-wipe.ts). Not

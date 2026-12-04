@@ -1,7 +1,8 @@
 import { waitFor } from "@testing-library/react-native";
 
 import { DEFAULT_RELAYS } from "@/config/relays";
-import { closeAccount } from "@/features/account/session";
+import { closeAccount, updateAccount } from "@/features/account/session";
+import { TakingsSuspendedError } from "@/features/recovery-check/policy";
 import { loadOwnerRecords } from "@/features/activity/load";
 import { ownerActivity } from "@/features/activity/model";
 import { sentLinks } from "@/features/invoices/activity";
@@ -225,7 +226,8 @@ describe("sending", () => {
     await savePosOptions(TEST_WALLET_ID, {
       onchain: true,
       onchainTolerance: 250,
-      bitcoinNode: null
+      bitcoinNode: null,
+      suspendedFrom: null
     });
     let prepared: PreparedInvoice | null = null;
     const sent = await sendInvoice({
@@ -251,7 +253,8 @@ describe("sending", () => {
       await savePosOptions(TEST_WALLET_ID, {
         onchain: true,
         onchainTolerance: 0,
-        bitcoinNode: { ...node, payers }
+        bitcoinNode: { ...node, payers },
+        suspendedFrom: null
       });
       const sent = await sendInvoice({
         form: form(),
@@ -319,6 +322,36 @@ describe("sending", () => {
     expect(relays.calls.filter(({ operation }) => operation === "publish")).toEqual([]);
   });
 
+  it("sends nothing past the deadline of the check of the 12 words: nothing numbered, taken nor published", async () => {
+    const dueSince = nowUnix() - 31 * 86_400;
+    await updateAccount({
+      recoveryCheck: { verifiedAt: null, dueSince, aboveThresholdAt: dueSince }
+    });
+    const pool = await loadOnchainPool("mainnet");
+    relays.calls.length = 0;
+    const made = jest.fn();
+
+    await expect(
+      sendInvoice({
+        form: form(),
+        saved: null,
+        known: [],
+        profile,
+        prepared: null,
+        onPrepared: made,
+        note
+      })
+    ).rejects.toBeInstanceOf(TakingsSuspendedError);
+
+    expect(made).not.toHaveBeenCalled();
+    expect(relays.calls.filter(({ operation }) => operation === "publish")).toEqual([]);
+    expect(await loadOnchainPool("mainnet")).toEqual(pool);
+    // A draft is still saved.
+    await expect(saveDraft(form(), null, [], null)).resolves.toMatchObject({ status: "draft" });
+    // The account's check as the other tests have it.
+    await updateAccount({ recoveryCheck: { verifiedAt: null, dueSince: null } });
+  });
+
   describe("above the most the Lightning address accepts", () => {
     // 60,000.00 CHF: 1.2 BTC at 50,000 CHF per bitcoin, above breez.tips' 1 BTC.
     const large = () =>
@@ -346,7 +379,8 @@ describe("sending", () => {
       await savePosOptions(TEST_WALLET_ID, {
         onchain: false,
         onchainTolerance: 0,
-        bitcoinNode: null
+        bitcoinNode: null,
+        suspendedFrom: null
       });
       // 20 % below breez.tips' 1 BTC (INVOICE_LIGHTNING_MARGIN_PERCENT).
       await expect(send()).rejects.toMatchObject({ code: "noAddress", max: 80_000_000n });
@@ -379,7 +413,8 @@ describe("sending", () => {
       await savePosOptions(TEST_WALLET_ID, {
         onchain: false,
         onchainTolerance: 0,
-        bitcoinNode: null
+        bitcoinNode: null,
+        suspendedFrom: null
       });
       await saveOnchainPool({
         version: 1,

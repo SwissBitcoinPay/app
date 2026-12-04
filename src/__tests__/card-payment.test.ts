@@ -44,6 +44,7 @@ import { identifiedPayeeOf } from "@/lib/card/payment-entry";
 import { programCard } from "@/lib/card/program";
 import { walletSecret } from "@/lib/breez/seed";
 import { saveTerminalProfile } from "@/lib/terminal/profile";
+import { loadMerchantSettings, saveMerchantSettings } from "@/lib/settings/store";
 
 import {
   OTHER_TEST_MNEMONIC,
@@ -1027,6 +1028,24 @@ describe("a card payment, the app locked", () => {
     expect(getAccountWalletId()).toBeNull();
     // The wallet connected for this payment only.
     expect(cardWalletConnected()).toBe(false);
+  });
+
+  it("pays past the deadline of the check of the 12 words: the takings suspended, never the cards", async () => {
+    const saved = (await loadMerchantSettings(TEST_WALLET_ID))!;
+    const dueSince = Math.floor(Date.now() / 1000) - 31 * 86_400;
+    await saveMerchantSettings(TEST_WALLET_ID, {
+      ...saved,
+      recoveryCheck: { verifiedAt: null, dueSince, aboveThresholdAt: dueSince }
+    });
+    const { request, packet } = await tap();
+    const payment = await wake(packet);
+    const answer = posCallback(request, posInvoice(2_000n));
+    await until(payment, "ready");
+
+    await payment.pay();
+
+    await expect(answer).resolves.toEqual({ status: "OK" });
+    expect(payment.getView()).toMatchObject({ phase: "sent", status: "completed" });
   });
 
   it("asks for the passkey this device saved for the card's account only", async () => {

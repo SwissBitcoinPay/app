@@ -13,7 +13,6 @@ import {
   isWalletConnected,
   subscribeWallet
 } from "@/lib/breez/wallet";
-import { refuseOverduePayment } from "@/features/recovery-check/overdue";
 import { logFailure } from "@/lib/log/log";
 
 import { requireMainWallet } from "./main-wallet";
@@ -135,20 +134,15 @@ export function signInWithAccountPasskey(): Promise<PasskeyWallet> {
  * A dismissed prompt rejects with the passkey's `cancelled` (toUnlockFailure gives null for it).
  * The account's wallet must be open, unless the payment leaves a card's wallet (`accountWallet:
  * false`, src/features/card/payment.ts): the account must be open then, its wallet need not.
- * Refused with RecoveryCheckOverdueError, before the prompt, past the 30 days of the check of the
- * 12 words, unless it confirms no payment (`payment: false`).
+ * Never refused for the check of the 12 words (src/features/recovery-check/): it suspends the
+ * account's takings, never what it sends.
  */
 export async function confirmAccountPasskey({
-  accountWallet = true,
-  payment = true
-}: { accountWallet?: boolean; payment?: boolean } = {}): Promise<void> {
+  accountWallet = true
+}: { accountWallet?: boolean } = {}): Promise<void> {
   const walletId = getAccountWalletId();
   const open = () => getAccountWalletId() === walletId && (!accountWallet || isAccountWalletOpen());
   if (!walletId || !open()) throw new WalletClosedError();
-  // Past the 30 days of the check of the 12 words, no payment (src/features/recovery-check/):
-  // refused before the passkey is asked. `payment: false` for what keeps a card safe (its limits,
-  // the merchants it pays without asking).
-  if (payment) refuseOverduePayment();
   const { seed } = await signInWithAccountPasskey();
   // Till mode, or the wallet closed, during the prompt: nothing is sent.
   if (!open()) throw new WalletClosedError();

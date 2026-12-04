@@ -151,8 +151,9 @@ Desktop bundle, or self-hosted. **An assistant never pays.**
 ### Account, safety and comfort
 
 - **Recovery phrase**: the wallet's 12 words, shown after the passkey, never stored nor offered to
-  copy; screen capture is blocked while they show. A **yearly check** of the 12 words keeps payments
-  open.
+  copy; screen capture is blocked while they show. Once the account went above 100 CHF, a **yearly
+  check** of the 12 words keeps the takings open (Point of Sale, employees, invoices, integrations);
+  payments sent are never blocked.
 - **Rescue mode**: open the account with the 12 words alone (if the passkey or its domain is lost)
   to see every wallet, empty it to another address and export the history.
 - **Nostr relays**: five public relays by default, replaceable by the merchant's own (up to ten),

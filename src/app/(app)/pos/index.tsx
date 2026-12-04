@@ -25,6 +25,7 @@ import { usePos } from "@/features/terminal/pos";
 import type { PosMode } from "@/features/terminal/pos-mode-format";
 import { PosCurrencySheet } from "@/features/terminal/PosCurrencySheet";
 import { ScanPad } from "@/features/terminal/ScanPad";
+import { TakingsSuspendedCallout, useTakingsSuspended } from "@/features/terminal/suspension";
 import { useBasketSale } from "@/features/terminal/useBasketSale";
 import { formatSignedFiat, satsToFiatMinor } from "@/features/wallet/model";
 import { withCurrency } from "@/lib/locale/currency";
@@ -122,7 +123,10 @@ export default function AmountScreen() {
         : unitRate.rate !== undefined
           ? fiatToSats(minor, unit.saleDigits, unitRate.rate)
           : null;
-  const canCharge = sats !== null && sats > 0n;
+  // Past the deadline of the owner's check of the 12 words, no new sale (suspension.tsx); nor while
+  // that is read.
+  const suspended = useTakingsSuspended(profile);
+  const canCharge = sats !== null && sats > 0n && suspended === false;
   // Nothing typed yet: "0", without decimals (they come with the first key: 0,02).
   const amount =
     minor === 0 ? formatInteger(0, languageTag) : formatFiat(minor, unit.digits, languageTag);
@@ -265,6 +269,9 @@ export default function AmountScreen() {
       onEditingChange={setEditingNote}
     />
   );
+
+  // Why "Charge" is off: the takings suspended (suspension.tsx).
+  const suspendedCallout = <TakingsSuspendedCallout profile={profile} suspended={suspended} />;
 
   const chargeButton = (
     <Button
@@ -420,6 +427,7 @@ export default function AmountScreen() {
             <View style={styles.desktopPad}>
               <ArticlesPad priceOf={basketSale.priceOf} columns={4} />
             </View>
+            {suspendedCallout}
             {articlesChargeButton}
           </View>
         </PosFrame>
@@ -431,6 +439,7 @@ export default function AmountScreen() {
           {amountBlock}
           {noteAction}
           {keypad(false)}
+          {suspendedCallout}
           {chargeButton}
           {Platform.OS === "web" ? (
             <View style={styles.keyboardHint}>
@@ -467,6 +476,7 @@ export default function AmountScreen() {
         <View style={styles.mobileAmount}>{articlesAmount}</View>
         {basketRow}
         <ArticlesPad priceOf={basketSale.priceOf} columns={3} />
+        {suspendedCallout}
         {articlesChargeButton}
       </PosFrame>
     );
@@ -488,7 +498,12 @@ export default function AmountScreen() {
         <View style={styles.mobileAmount}>{amountBlock}</View>
         {noteAction}
         {givingWay(keypad(true), styles.mobileKeypad)}
-        {givingWay(chargeButton)}
+        {givingWay(
+          <View style={styles.chargeRow}>
+            {suspendedCallout}
+            {chargeButton}
+          </View>
+        )}
       </ScrollView>
     </PosFrame>
   );
@@ -535,6 +550,7 @@ const useStyles = makeStyles(({ colors }) => ({
     color: colors.text.secondary,
     textAlign: "center"
   },
+  chargeRow: { gap: space[2] },
   desktopColumn: { width: POS_COLUMN_WIDTH, maxWidth: "100%", gap: 18 },
   desktopPad: { height: 360 },
   keyboardHint: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9 },

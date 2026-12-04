@@ -60,8 +60,7 @@ const pt: Translations = {
       body: "Toque novamente no botão para tentar outra vez."
     },
     errors: {
-      recoveryOverdue:
-        "Os seus pagamentos estão bloqueados: verifique primeiro as suas 12 palavras de recuperação.",
+      recoveryOverdue: "Recebimentos suspensos: verifique as suas 12 palavras.",
       rescueClosed:
         "O modo de socorro fechou-se: nada foi enviado. Abra-o novamente com as suas 12 palavras.",
       unsupported:
@@ -159,19 +158,19 @@ const pt: Translations = {
       channel: "Frase de recuperação",
       startTitle: "É altura de verificar as suas 12 palavras",
       startBody:
-        "Passou um ano: volte a escrevê-las na sattle.me para confirmar que a sua folha continua correta.",
-      weekTitle: "Os seus pagamentos serão bloqueados dentro de 7 dias",
-      eveTitle: "Os seus pagamentos serão bloqueados amanhã",
-      soonBody: "Verifique as suas 12 palavras na sattle.me para continuar a pagar.",
-      dayTitle: "Os seus pagamentos estão bloqueados",
-      dayBody: "Verifique as suas 12 palavras na sattle.me para voltar a pagar."
+        "Volte a escrevê-las na sattle.me nos próximos 30 dias para continuar a receber pagamentos.",
+      weekTitle: "Os seus recebimentos serão suspensos dentro de 7 dias",
+      eveTitle: "Os seus recebimentos serão suspensos amanhã",
+      soonBody: "Verifique as suas 12 palavras na sattle.me para continuar a receber pagamentos.",
+      dayTitle: "Os seus recebimentos estão suspensos",
+      dayBody: "Verifique as suas 12 palavras na sattle.me para voltar a receber pagamentos."
     },
     banner: {
       due: "A sua chave de reserva não está verificada",
       daysLeft: "D−{{count}}",
       daysLeftLabel_one: "Falta {{count}} dia",
       daysLeftLabel_other: "Faltam {{count}} dias",
-      overdue: "Pagamentos bloqueados: verifique as suas 12 palavras",
+      overdue: "Recebimentos suspensos: verifique as suas 12 palavras",
       action: "Verificar as minhas 12 palavras"
     },
     title: "Verificar as suas 12 palavras",
@@ -184,8 +183,11 @@ const pt: Translations = {
       key: "A passkey é a sua chave de todos os dias. As 12 palavras são a chave de reserva, guardada em casa: volte a escrevê-las a partir da sua folha.",
       due_one: "Falta {{count}} dia para o fazer.",
       due_other: "Faltam {{count}} dias para o fazer.",
-      overdue: "Os seus pagamentos estão bloqueados até esta verificação.",
+      overdue:
+        "Os seus recebimentos estão suspensos até esta verificação. Pode continuar a enviar pagamentos.",
       optional: "Por agora nada é devido: esta verificação é uma boa prática, não bloqueia nada.",
+      scheduled:
+        "A fazer antes de {{date}} para continuar a receber pagamentos. Feita hoje, o próximo prazo será daqui a um ano.",
       start: "Começar"
     },
     word: {
@@ -201,7 +203,7 @@ const pt: Translations = {
     checking: "A verificar…",
     done: {
       title: "As suas 12 palavras estão verificadas",
-      lead: "Guarde a sua folha num local seguro. A próxima verificação será daqui a um ano, se a sua conta ainda guardar mais de 1000 CHF.",
+      lead: "Guarde a sua folha num local seguro. A próxima verificação será daqui a um ano se a sua conta já tiver ultrapassado 100 CHF.",
       finish: "Concluído"
     },
     wrong: {
@@ -2123,6 +2125,10 @@ const pt: Translations = {
     satsLabel: "{{sats}} sats",
     rateLoading: "A carregar o preço do bitcoin…",
     rateUnavailable: "Preço do bitcoin indisponível. Verifique a sua ligação à internet.",
+    suspended: {
+      owner: "Recebimentos suspensos: verifique as suas 12 palavras",
+      member: "Recebimentos suspensos: o titular da conta tem de verificar as suas 12 palavras"
+    },
     currency: {
       title: "Moeda da caixa",
       change: "Mudar de moeda: {{currency}}",

@@ -2,12 +2,23 @@ import * as paymentLinks from "@/config/payment-links";
 import * as teamConfig from "@/config/team";
 import { DEFAULT_RELAYS } from "@/config/relays";
 import { MAX_INTEGRATIONS } from "@/config/team";
-import { closeAccount, getAccountBackupKey, getAccountSettings } from "@/features/account/session";
+import {
+  closeAccount,
+  getAccountBackupKey,
+  getAccountSettings,
+  updateAccount
+} from "@/features/account/session";
+import {
+  RECOVERY_CHECK_INTERVAL,
+  RECOVERY_CHECK_WINDOW,
+  verifiedCheck
+} from "@/features/recovery-check/policy";
 import {
   changeBusinessName,
   changeBitcoinNode,
   changeOnchainTolerance,
-  changeRelays
+  changeRelays,
+  followAccountSettings
 } from "@/features/settings/account-settings";
 import {
   addArticle,
@@ -286,6 +297,42 @@ describe("integrations", () => {
     expect(
       after.status === "found" && after.channel.status === "active" && after.channel.profile
     ).not.toHaveProperty("onchainTolerance");
+  });
+
+  it("carry the deadline of the check of the 12 words in their channel, moved by each check", async () => {
+    await ownerDevice();
+    const { integration } = await createIntegration("Shopify Store", "node");
+    const before = await channelOf(integration, DEFAULT_RELAYS);
+    // Never seen above the threshold: no deadline, absent (SPEC.md §14).
+    expect(before.status === "found" && before.channel).not.toHaveProperty("suspendedFrom");
+
+    // A first check due: its server stops 30 days later, on its own.
+    const dueSince = Math.floor(Date.now() / 1000) - 86_400;
+    await updateAccount({
+      recoveryCheck: { verifiedAt: null, dueSince, aboveThresholdAt: dueSince }
+    });
+    await followAccountSettings();
+    await syncTeamChannels();
+    const due = await channelOf(integration, DEFAULT_RELAYS);
+    expect(due).toMatchObject({
+      status: "found",
+      channel: { role: "integration", suspendedFrom: dueSince + RECOVERY_CHECK_WINDOW }
+    });
+    expect(
+      due.status === "found" && due.channel.status === "active" && due.channel.profile
+    ).not.toHaveProperty("suspendedFrom");
+
+    // The words checked: the next deadline a year later.
+    const at = Math.floor(Date.now() / 1000);
+    await updateAccount((settings) => ({
+      recoveryCheck: verifiedCheck(settings.recoveryCheck, at)
+    }));
+    await followAccountSettings();
+    await syncTeamChannels();
+    await expect(channelOf(integration, DEFAULT_RELAYS)).resolves.toMatchObject({
+      status: "found",
+      channel: { suspendedFrom: at + RECOVERY_CHECK_INTERVAL }
+    });
   });
 
   it("carry the merchant's own Bitcoin node in their channel, which their server reads", async () => {

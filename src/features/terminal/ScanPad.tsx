@@ -16,6 +16,7 @@ import {
   type NewScannedArticleHandle
 } from "@/features/terminal/NewScannedArticle";
 import { usePointOfSale } from "@/features/terminal/pos";
+import { TakingsSuspendedCallout } from "@/features/terminal/suspension";
 import { useBasketSale } from "@/features/terminal/useBasketSale";
 import type { Article } from "@/lib/catalog/article";
 import { withCurrency } from "@/lib/locale/currency";
@@ -72,7 +73,7 @@ export function ScanPad({ wide }: { wide: boolean }) {
   const { t } = useTranslation();
   const router = useRouter();
   const { profile, unit, languageTag, catalog, basket, changeBasket } = usePointOfSale();
-  const { total, canCharge, charge, priceOf } = useBasketSale();
+  const { total, canCharge, suspended, charge, priceOf } = useBasketSale();
   const priceText = usePriceText();
   const beep = useScanBeep();
   const [shown, setShown] = useState<Shown>({ kind: "aim" });
@@ -217,6 +218,7 @@ export function ScanPad({ wide }: { wide: boolean }) {
           </Button>
         ) : null}
       </View>
+      <TakingsSuspendedCallout profile={profile} suspended={suspended} />
       <Button
         onPress={chargeBasket}
         disabled={!canCharge}

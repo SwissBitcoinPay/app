@@ -10,6 +10,7 @@ import { INVOICE_LIGHTNING_MARGIN_PERCENT } from "@/config/invoices";
 import { getAccountSettings } from "@/features/account/session";
 import { Failed, Waiting } from "@/features/activity/parts";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
+import { TakingsSuspendedError } from "@/features/recovery-check/policy";
 import { NewIntegrationSheet } from "@/features/integrations/NewIntegrationSheet";
 import { usePos } from "@/features/terminal/pos";
 import type { Invoice } from "@/lib/invoice/record";
@@ -127,6 +128,11 @@ function Wizard({ source, copy }: { source: Invoice | null; copy: boolean }) {
   const update = (patch: Partial<WizardState>) => setState((last) => ({ ...last, ...patch }));
 
   const fail = (error: unknown) => {
+    // Past the deadline of the check of the 12 words: nothing sent, and why.
+    if (error instanceof TakingsSuspendedError) {
+      notify({ tone: "error", title: t("account.errors.recoveryOverdue"), key: "invoice-action" });
+      return;
+    }
     const code: InvoiceErrorCode = error instanceof InvoiceError ? error.code : "unreachable";
     if (!(error instanceof InvoiceError)) logFailure("An invoice action failed", error);
     // Above Lightning's bounds less their margin, without an address: the most it may ask, in sats.

@@ -12,6 +12,7 @@
 - **Cartões**: o endereço Bitcoin de um cartão mantém-se o mesmo enquanto não tiver recebido nada, e um carregamento on-chain é detetado assim que é enviado.
 - **Exportar**: o relatório **Simples (PDF)** indica para cada transação o seu montante em BTC, o seu valor na sua moeda e o preço do bitcoin, com os totais em BTC e na sua moeda; a **Detalhada (CSV)** inclui o preço do bitcoin e as comissões por predefinição.
 - **Exportar**: uma venda à Mt Pelerin conta pelo montante da sua transferência, na sua moeda, com a taxa de transferência incluída nas comissões; já não é estimada ao preço do bitcoin.
+- **Verificação das 12 palavras**: é pedida assim que a conta ultrapassa 100 CHF e depois uma vez por ano. Se não for feita a tempo, pode continuar a enviar pagamentos; são os seus novos recebimentos (caixa, funcionários, faturas, lojas online) que ficam suspensos até à verificação.
 
 ### Corrigido
 

@@ -1,27 +1,27 @@
 import "@/i18n";
 
-import { t } from "i18next";
-
-import { closeAccount, updateAccount } from "@/features/account/session";
-import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
+import { closeAccount, getAccountSettings, updateAccount } from "@/features/account/session";
 import { confirmAccountPasskey } from "@/features/account/wallet-access";
 import {
-  RecoveryCheckOverdueError,
-  refuseOverduePaymentOf
-} from "@/features/recovery-check/overdue";
-import { RECOVERY_CHECK_WINDOW } from "@/features/recovery-check/policy";
+  RECOVERY_CHECK_INTERVAL,
+  RECOVERY_CHECK_WINDOW,
+  verifiedCheck
+} from "@/features/recovery-check/policy";
+import { applyToThisDevice, followAccountSettings } from "@/features/settings/account-settings";
 import { signInWithPasskey } from "@/lib/breez/passkey";
 import { nowUnix } from "@/lib/clock";
+import { loadTerminalOptions } from "@/lib/terminal/profile";
 
 import { TEST_WALLET_ID, openMerchantAccount, testSeed } from "../../jest/account";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 /*
- * Past the 30 days of the check of the 12 words, every payment
- * that asks the passkey is refused before the passkey is asked, and so is approving a merchant a
- * card pays without asking; what makes a card safer is not (card-limit-change.test.ts,
- * card-payee-mode.test.ts: no raise, no looser mode).
+ * Past the deadline of the check of the 12 words, the account's takings are suspended, never what
+ * it sends: a payment that asks the passkey asks it as ever. The owner's device keeps the deadline
+ * with its point of sale's options (till mode too), and a check of the words moves it at once.
+ * The point of sale itself: pos-flow.test.tsx; the employees' devices: team-flow.test.tsx;
+ * invoices: invoices-service.test.ts.
  */
 
 jest.mock("../lib/breez/passkey", () => ({
@@ -35,9 +35,17 @@ const fileSystem = jest.requireMock<typeof FileSystemFake>("expo-file-system");
 const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const signIn = jest.mocked(signInWithPasskey);
 
-/** A check that started `days` days ago, never done. */
+const DAY = 86_400;
+
+/** A first check that became due `days` days ago, never done. */
 function dueFor(days: number) {
-  return { recoveryCheck: { verifiedAt: null, dueSince: nowUnix() - days * 86_400 } };
+  const since = nowUnix() - days * DAY;
+  return { recoveryCheck: { verifiedAt: null, dueSince: since, aboveThresholdAt: since } };
+}
+
+/** The deadline this device's point of sale holds, null for none. */
+async function deviceDeadline(): Promise<number | null> {
+  return (await loadTerminalOptions())?.suspendedFrom ?? null;
 }
 
 beforeEach(async () => {
@@ -53,53 +61,47 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-describe("a payment past the check's 30 days", () => {
-  it("is refused before the passkey is asked, saying why", async () => {
-    await updateAccount(dueFor(30));
-
-    const error = await confirmAccountPasskey({ accountWallet: false }).catch(
-      (thrown: unknown) => thrown
-    );
-
-    expect(error).toBeInstanceOf(RecoveryCheckOverdueError);
-    expect(signIn).not.toHaveBeenCalled();
-    expect(toUnlockFailure(error)).toBe("recoveryOverdue");
-    expect(unlockFailureMessage("recoveryOverdue", t)).toMatch(/Your payments are blocked/);
-  });
-
-  it("asks the passkey as always within the 30 days, and once the words are checked", async () => {
-    await updateAccount(dueFor(29));
-    await expect(confirmAccountPasskey({ accountWallet: false })).resolves.toBeUndefined();
-    expect(signIn).toHaveBeenCalledTimes(1);
-
-    await updateAccount({ recoveryCheck: { verifiedAt: nowUnix(), dueSince: null } });
-    await expect(confirmAccountPasskey({ accountWallet: false })).resolves.toBeUndefined();
-    expect(signIn).toHaveBeenCalledTimes(2);
-  });
-
-  it("never refuses, by itself, what may make a card safer (a limit lowered, a stricter mode)", async () => {
+describe("a payment sent past the deadline", () => {
+  it("asks the passkey as ever, and leaves", async () => {
     await updateAccount(dueFor(45));
 
-    await expect(
-      confirmAccountPasskey({ accountWallet: false, payment: false })
-    ).resolves.toBeUndefined();
+    await expect(confirmAccountPasskey({ accountWallet: false })).resolves.toBeUndefined();
     expect(signIn).toHaveBeenCalledTimes(1);
   });
+});
 
-  it("is refused for a card's payment with the app locked, from this device's settings", async () => {
-    await updateAccount(dueFor(RECOVERY_CHECK_WINDOW / 86_400));
-    closeAccount();
+describe("the owner's device", () => {
+  it("keeps no deadline for an account never seen above the threshold, checked or not", async () => {
+    await updateAccount({ recoveryCheck: { verifiedAt: nowUnix(), dueSince: null } });
 
-    await expect(refuseOverduePaymentOf(TEST_WALLET_ID)).rejects.toBeInstanceOf(
-      RecoveryCheckOverdueError
-    );
+    await applyToThisDevice(getAccountSettings()!);
+
+    expect(await deviceDeadline()).toBeNull();
   });
 
-  it("is not refused for an account whose check is not overdue, nor one this device lacks", async () => {
+  it("keeps the deadline with its point of sale's options, the account closed too", async () => {
     await updateAccount(dueFor(3));
+    await applyToThisDevice(getAccountSettings()!);
+    const deadline = nowUnix() - 3 * DAY + RECOVERY_CHECK_WINDOW;
+
     closeAccount();
 
-    await expect(refuseOverduePaymentOf(TEST_WALLET_ID)).resolves.toBeUndefined();
-    await expect(refuseOverduePaymentOf(`03${"ab".repeat(32)}`)).resolves.toBeUndefined();
+    // Till mode: the point of sale stops at that time on its own.
+    expect(await deviceDeadline()).toBe(deadline);
+    expect((await loadTerminalOptions())?.account).toBe(TEST_WALLET_ID);
+  });
+
+  it("takes the next deadline as soon as the words are checked, the takings back at once", async () => {
+    await updateAccount(dueFor(45));
+    await applyToThisDevice(getAccountSettings()!);
+    expect(await deviceDeadline()).toBeLessThanOrEqual(nowUnix());
+
+    const at = nowUnix();
+    await updateAccount((settings) => ({
+      recoveryCheck: verifiedCheck(settings.recoveryCheck, at)
+    }));
+    await followAccountSettings();
+
+    expect(await deviceDeadline()).toBe(at + RECOVERY_CHECK_INTERVAL);
   });
 });

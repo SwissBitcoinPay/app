@@ -345,14 +345,16 @@ describe("the owner's settings, saved live", () => {
     await expect(loadPosOptions(profile)).resolves.toEqual({
       onchain: true,
       onchainTolerance: 0,
-      bitcoinNode: null
+      bitcoinNode: null,
+      suspendedFrom: null
     });
     await changeOnchainTolerance(250);
     expect(getAccountSettings()?.onchainTolerance).toBe(250);
     await expect(loadPosOptions(profile)).resolves.toEqual({
       onchain: true,
       onchainTolerance: 250,
-      bitcoinNode: null
+      bitcoinNode: null,
+      suspendedFrom: null
     });
     // Out of 0 to 10 %, or not by tenths of a percent: refused, nothing saved.
     for (const invalid of [-10, 1010, 255, 2.5, Number.NaN, Number.POSITIVE_INFINITY]) {
@@ -363,13 +365,15 @@ describe("the owner's settings, saved live", () => {
     await expect(loadPosOptions(profile)).resolves.toEqual({
       onchain: true,
       onchainTolerance: 1000,
-      bitcoinNode: null
+      bitcoinNode: null,
+      suspendedFrom: null
     });
     await changeOnchainTolerance(0);
     await expect(loadPosOptions(profile)).resolves.toEqual({
       onchain: true,
       onchainTolerance: 0,
-      bitcoinNode: null
+      bitcoinNode: null,
+      suspendedFrom: null
     });
     // In the backup, with the account's other settings.
     const keys = deriveBackupKeys(walletSecret(testSeed()));
@@ -387,7 +391,8 @@ describe("the owner's settings, saved live", () => {
     await expect(loadPosOptions(profile)).resolves.toEqual({
       onchain: true,
       onchainTolerance: 0,
-      bitcoinNode: node
+      bitcoinNode: node,
+      suspendedFrom: null
     });
     for (const invalid of [
       { url: "http://mempool.example.ch", fallback: "none", payers: false },
@@ -410,7 +415,8 @@ describe("the owner's settings, saved live", () => {
     await expect(loadPosOptions(profile)).resolves.toEqual({
       onchain: true,
       onchainTolerance: 0,
-      bitcoinNode: null
+      bitcoinNode: null,
+      suspendedFrom: null
     });
   });
 
@@ -437,7 +443,8 @@ describe("the owner's settings, saved live", () => {
     await expect(loadPosOptions(profile)).resolves.toEqual({
       onchain: true,
       onchainTolerance: 0,
-      bitcoinNode: null
+      bitcoinNode: null,
+      suspendedFrom: null
     });
   });
 

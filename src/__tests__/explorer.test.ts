@@ -113,7 +113,12 @@ describe("deviceBitcoinNode", () => {
       currency: "CHF"
     });
     await expect(deviceBitcoinNode()).resolves.toBeNull();
-    await savePosOptions(team, { onchain: true, onchainTolerance: 0, bitcoinNode: NODE });
+    await savePosOptions(team, {
+      onchain: true,
+      onchainTolerance: 0,
+      bitcoinNode: NODE,
+      suspendedFrom: null
+    });
     await expect(deviceBitcoinNode()).resolves.toEqual(NODE);
   });
 

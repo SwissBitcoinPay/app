@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { Platform } from "react-native";
 
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
-import { RecoveryCheckOverdueError } from "@/features/recovery-check/overdue";
 import { RescueClosedError } from "@/features/rescue/closed-error";
 import { prepareThisDevice } from "@/features/terminal/activate";
 import { PasskeyError, WalletError, type PasskeyErrorCode } from "@/lib/breez/errors";
@@ -60,8 +59,6 @@ export type AccountFailure =
   | "terminalFailed"
   | "deviceFailed"
   | AccountErrorCode
-  /** A payment refused: the check of the 12 words is overdue (src/features/recovery-check/). */
-  | "recoveryOverdue"
   /** "Open with my 12 words" closed before a payment left it (src/features/rescue/). */
   | "rescueClosed";
 
@@ -128,7 +125,6 @@ export function toFailure(error: unknown): AccountFailure {
   }
   if (error instanceof PasskeyError) return error.code;
   if (error instanceof AccountError) return error.code;
-  if (error instanceof RecoveryCheckOverdueError) return "recoveryOverdue";
   if (error instanceof RescueClosedError) return "rescueClosed";
   if (error instanceof WalletError) {
     switch (error.code) {

@@ -1791,7 +1791,8 @@ describe("point of sale", () => {
       await savePosOptions(WALLET, {
         onchain: false,
         onchainTolerance: 0,
-        bitcoinNode: { ...node, payers: true }
+        bitcoinNode: { ...node, payers: true },
+        suspendedFrom: null
       });
       await openPos();
       await chargeAndWait();
@@ -2573,6 +2574,166 @@ describe("point of sale", () => {
   });
 });
 
+describe("point of sale, takings suspended", () => {
+  /** The test's clock at START, in Unix seconds. */
+  const NOW = Math.floor(START / 1000);
+
+  beforeEach(() => {
+    mockPoints.clear();
+    closeAccount();
+    resetPayRequests();
+    resetLinkedAddresses();
+    relays.resetRelays();
+    mockLinkOrigin.mockReturnValue("https://web.example");
+    mockDesktop.mockReturnValue(false);
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
+  });
+
+  /** The deadline of the owner's check of the 12 words, as this device holds it (options.ts). */
+  async function deadline(account: string, suspendedFrom: number | null, onchain = false) {
+    await savePosOptions(account, {
+      onchain,
+      onchainTolerance: 0,
+      bitcoinNode: null,
+      suspendedFrom
+    });
+  }
+
+  /** The owner's on-chain addresses on this device: taprootAddress(1) to (3). */
+  const POOL = [taprootAddress(1), taprootAddress(2), taprootAddress(3)];
+  async function fillPool() {
+    await saveOnchainPool({ version: 1, walletId: WALLET, addresses: POOL });
+  }
+
+  const chargeDisabled = () => screen.getByTestId("charge").props.accessibilityState.disabled;
+
+  it("opens no sale on the owner's device past the deadline, till mode included: nothing asked", async () => {
+    const service = lnurlService();
+    await deadline(WALLET, NOW - 60);
+    const { router } = await openPos();
+    await type("5", "0", "0");
+
+    expect(await screen.findByTestId("takings-suspended")).toBeTruthy();
+    expect(screen.getByText("Incoming payments suspended: check your 12 words")).toBeTruthy();
+    expect(chargeDisabled()).toBe(true);
+    await fireEvent.press(screen.getByTestId("charge"));
+
+    expect(router.getPathname()).toBe("/pos");
+    expect(service.asked).toHaveLength(0);
+    expect(publications()).toHaveLength(0);
+    expect(declarations()).toHaveLength(0);
+  });
+
+  it("opens no sale on an employee's device past the deadline its channel gave, saying the owner must act", async () => {
+    const service = lnurlService();
+    const team = "a".repeat(64);
+    await saveTerminalProfile({
+      version: 3,
+      team,
+      memberName: "Alice",
+      lightningAddress: ADDRESS,
+      businessName: "Fine Bakery",
+      currency: "CHF"
+    });
+    await deadline(team, NOW - 60);
+    setClock(START);
+    const router = await renderRouter(routes, { initialUrl: "/" });
+    await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+    await type("5", "0", "0");
+
+    expect(await screen.findByTestId("takings-suspended")).toBeTruthy();
+    expect(
+      screen.getByText("Incoming payments suspended: the account owner must check their 12 words")
+    ).toBeTruthy();
+    expect(chargeDisabled()).toBe(true);
+    expect(service.asked).toHaveLength(0);
+  });
+
+  it("stops at the deadline on its own, nothing written meanwhile", async () => {
+    const service = lnurlService();
+    await deadline(WALLET, NOW + 30);
+    await openPos();
+    await type("5", "0", "0");
+    expect(chargeDisabled()).toBe(false);
+    expect(screen.queryByTestId("takings-suspended")).toBeNull();
+
+    await act(async () => jest.advanceTimersByTime(60_000));
+
+    expect(await screen.findByTestId("takings-suspended")).toBeTruthy();
+    expect(chargeDisabled()).toBe(true);
+    expect(service.asked).toHaveLength(0);
+  });
+
+  it("refuses a sale charged once the deadline passed, before the keypad saw it: nothing asked, no address taken", async () => {
+    const service = lnurlService();
+    await fillPool();
+    await deadline(WALLET, NOW + 30, true);
+    const { router } = await openPos();
+    await type("5", "0", "0");
+    // 40 s later: the keypad reads the clock again each minute only.
+    jest.setSystemTime(START + 40_000);
+    await fireEvent.press(screen.getByTestId("charge"));
+
+    expect(router.getPathname()).toBe("/pos/charge");
+    expect(
+      await screen.findByText("Incoming payments suspended: check your 12 words")
+    ).toBeTruthy();
+    expect(service.asked).toHaveLength(0);
+    expect(declarations()).toHaveLength(0);
+    // The device's on-chain addresses all left free for the next sale.
+    expect((await loadOnchainPool("mainnet"))?.addresses).toEqual(POOL);
+  });
+
+  it("lets a sale opened before the deadline go on to its payment", async () => {
+    const service = lnurlService();
+    await fillPool();
+    await deadline(WALLET, NOW + 30, true);
+    await openPos();
+    await type("5", "0", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+    expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+    expect(service.asked).toHaveLength(1);
+    // Its address taken, as for any sale: the refused one above takes none.
+    expect((await loadOnchainPool("mainnet"))?.addresses).toEqual(POOL.slice(1));
+
+    // The deadline passes while it shows: it stays payable.
+    await act(async () => jest.advanceTimersByTime(60_000));
+    expect(screen.getByText("Waiting for the payment")).toBeTruthy();
+
+    service.settled.add(lastPaymentHash(service));
+    expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+  });
+
+  it("takes payments again as soon as the next deadline is given (the words checked)", async () => {
+    const service = lnurlService();
+    await deadline(WALLET, NOW - 60);
+    await openPos();
+    await type("5", "0", "0");
+    expect(await screen.findByTestId("takings-suspended")).toBeTruthy();
+
+    // As the owner's check gives it (applyToThisDevice), a year later.
+    await act(() => deadline(WALLET, NOW + 365 * 86_400));
+
+    await waitFor(() => expect(screen.queryByTestId("takings-suspended")).toBeNull());
+    expect(chargeDisabled()).toBe(false);
+    await fireEvent.press(screen.getByTestId("charge"));
+    expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+    expect(service.asked).toHaveLength(1);
+  });
+
+  it("opens no sale from the items either", async () => {
+    lnurlService();
+    await catalogOf([water]);
+    await deadline(WALLET, NOW - 60);
+    await openPos();
+    await waitFor(() => expect(screen.getByTestId("pos-mode-articles")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("pos-mode-articles"));
+
+    expect(await screen.findByTestId("takings-suspended")).toBeTruthy();
+    expect(chargeDisabled()).toBe(true);
+  });
+});
+
 describe("point of sale, on-chain", () => {
   // 5.00 CHF at 50 000 CHF/BTC: 10 000 sats, 0.0001 BTC.
   const SATS = 10_000n;
@@ -2727,7 +2888,12 @@ describe("point of sale, on-chain", () => {
       updatedAt: START / 1000
     });
     // From the channel (member.ts): the owner turned "On-chain payments" off.
-    await savePosOptions(team, { onchain: false, onchainTolerance: 0, bitcoinNode: null });
+    await savePosOptions(team, {
+      onchain: false,
+      onchainTolerance: 0,
+      bitcoinNode: null,
+      suspendedFrom: null
+    });
     setClock(START);
     const router = await renderRouter(routes, { initialUrl: "/" });
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
@@ -2854,7 +3020,12 @@ describe("point of sale, on-chain", () => {
     lnurlService();
     await fillPool();
     // "On-chain payments" off, saved once the account was open (useTeamSync.ts).
-    await savePosOptions(WALLET, { onchain: false, onchainTolerance: 0, bitcoinNode: null });
+    await savePosOptions(WALLET, {
+      onchain: false,
+      onchainTolerance: 0,
+      bitcoinNode: null,
+      suspendedFrom: null
+    });
     await openPos();
     await chargeFive();
 
@@ -2874,7 +3045,12 @@ describe("point of sale, on-chain", () => {
     expect(qrValue()).toMatch(new RegExp(`^bitcoin:${FIRST}\\?amount=`));
     // Saved while the sale shows (the owner's settings read again): a payer may have paid it.
     await act(async () => {
-      await savePosOptions(WALLET, { onchain: false, onchainTolerance: 0, bitcoinNode: null });
+      await savePosOptions(WALLET, {
+        onchain: false,
+        onchainTolerance: 0,
+        bitcoinNode: null,
+        suspendedFrom: null
+      });
     });
 
     expect(qrValue()).toMatch(new RegExp(`^bitcoin:${FIRST}\\?amount=`));
@@ -2888,7 +3064,8 @@ describe("point of sale, on-chain", () => {
     await savePosOptions("b".repeat(64), {
       onchain: false,
       onchainTolerance: 0,
-      bitcoinNode: null
+      bitcoinNode: null,
+      suspendedFrom: null
     });
     await openPos();
     await chargeFive();
@@ -2900,7 +3077,12 @@ describe("point of sale, on-chain", () => {
     lnurlService();
     await fillPool();
     // "Underpayment tolerance" of 5 %, saved once the account was open (useTeamSync.ts).
-    await savePosOptions(WALLET, { onchain: true, onchainTolerance: 500, bitcoinNode: null });
+    await savePosOptions(WALLET, {
+      onchain: true,
+      onchainTolerance: 500,
+      bitcoinNode: null,
+      suspendedFrom: null
+    });
     await openPos();
     await chargeFive();
     // The QR asks the whole amount: the tolerance is never shown.
@@ -2918,7 +3100,12 @@ describe("point of sale, on-chain", () => {
   it("asks the whole rest of a payment short by more, a payment within the tolerance then paying it", async () => {
     const service = lnurlService();
     await fillPool();
-    await savePosOptions(WALLET, { onchain: true, onchainTolerance: 500, bitcoinNode: null });
+    await savePosOptions(WALLET, {
+      onchain: true,
+      onchainTolerance: 500,
+      bitcoinNode: null,
+      suspendedFrom: null
+    });
     await openPos();
     await chargeFive();
 
@@ -2968,7 +3155,12 @@ describe("point of sale, on-chain", () => {
     await chargeFive();
     // Set while the sale shows: not this sale's.
     await act(async () => {
-      await savePosOptions(WALLET, { onchain: true, onchainTolerance: 500, bitcoinNode: null });
+      await savePosOptions(WALLET, {
+        onchain: true,
+        onchainTolerance: 500,
+        bitcoinNode: null,
+        suspendedFrom: null
+      });
     });
     await act(async () => {
       mempool.pay(FIRST, 9_500n);
@@ -3130,7 +3322,8 @@ describe("point of sale, on-chain", () => {
     await savePosOptions(WALLET, {
       onchain: true,
       onchainTolerance: 0,
-      bitcoinNode: { url: NODE, fallback: "none", payers: false }
+      bitcoinNode: { url: NODE, fallback: "none", payers: false },
+      suspendedFrom: null
     });
     lnurlService();
     await fillPool();
@@ -3262,7 +3455,8 @@ describe("point of sale, on-chain", () => {
     await savePosOptions(WALLET, {
       onchain: true,
       onchainTolerance: 0,
-      bitcoinNode: { url: NODE, fallback: "none", payers: false }
+      bitcoinNode: { url: NODE, fallback: "none", payers: false },
+      suspendedFrom: null
     });
     lnurlService();
     await fillPool();
@@ -3380,7 +3574,12 @@ describe("point of sale, on-chain", () => {
       const service = lnurlService();
       service.maxSendable = MAX_MSAT;
       await fillPool();
-      await savePosOptions(WALLET, { onchain: false, onchainTolerance: 0, bitcoinNode: null });
+      await savePosOptions(WALLET, {
+        onchain: false,
+        onchainTolerance: 0,
+        bitcoinNode: null,
+        suspendedFrom: null
+      });
       await openPos();
       await type("5", "0", "0");
       await fireEvent.press(screen.getByTestId("charge"));
@@ -3443,7 +3642,8 @@ describe("point of sale, on-chain", () => {
       await savePosOptions(WALLET, {
         onchain: true,
         onchainTolerance: 0,
-        bitcoinNode: { url: NODE, fallback: "none", payers: false }
+        bitcoinNode: { url: NODE, fallback: "none", payers: false },
+        suspendedFrom: null
       });
       const service = lnurlService();
       service.maxSendable = MAX_MSAT;
@@ -3968,7 +4168,12 @@ describe("point of sale, on-chain", () => {
     lnurlService();
     const share = mockShare();
     await fillPool();
-    await savePosOptions(WALLET, { onchain: true, onchainTolerance: 500, bitcoinNode: null });
+    await savePosOptions(WALLET, {
+      onchain: true,
+      onchainTolerance: 500,
+      bitcoinNode: null,
+      suspendedFrom: null
+    });
     await openPos();
     await chargeFive();
     await fireEvent.press(screen.getByTestId("share"));
@@ -4027,7 +4232,12 @@ describe("point of sale, on-chain", () => {
     lnurlService();
     const share = mockShare();
     await fillPool();
-    await savePosOptions(WALLET, { onchain: true, onchainTolerance: 500, bitcoinNode: null });
+    await savePosOptions(WALLET, {
+      onchain: true,
+      onchainTolerance: 500,
+      bitcoinNode: null,
+      suspendedFrom: null
+    });
     await openPos();
     await chargeFive();
     await fireEvent.press(screen.getByTestId("share"));
@@ -4036,7 +4246,12 @@ describe("point of sale, on-chain", () => {
     await fireEvent.press(screen.getByTestId("charge-back"));
     // The business sets none meanwhile: the sale keeps the one it was made with.
     await act(async () => {
-      await savePosOptions(WALLET, { onchain: true, onchainTolerance: 0, bitcoinNode: null });
+      await savePosOptions(WALLET, {
+        onchain: true,
+        onchainTolerance: 0,
+        bitcoinNode: null,
+        suspendedFrom: null
+      });
     });
 
     // Paid from its payer's page once the screen was left, 5 % short, deep enough.

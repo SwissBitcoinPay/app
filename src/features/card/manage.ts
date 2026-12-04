@@ -9,7 +9,6 @@ import {
   MAX_CARD_PAYMENT_SATS
 } from "@/config/card";
 import { confirmAccountPasskey } from "@/features/account/wallet-access";
-import { RecoveryCheckOverdueError, openAccountOverdue } from "@/features/recovery-check/overdue";
 import { isCardName, isCardShown, type CardLook, type CardState } from "@/lib/card/card-record";
 import { CARD_STATES_KEPT_ON_DEVICE } from "@/lib/card/card-store";
 import { loadDeviceKey } from "@/lib/card/device-key";
@@ -289,17 +288,8 @@ export async function changeCardLimit<L extends CardLimit>(
   limit: L,
   value: CardLimitValue<L>
 ): Promise<CardState> {
-  // Past the check of the 12 words, lowered only (overdue.ts): the
-  // passkey confirms the change still, but no raise, which the card's own read refuses as it does
-  // without the passkey (RaisedLimitError), and which is told as the check's.
-  const overdue = openAccountOverdue();
-  await confirmAccountPasskey({ accountWallet: false, payment: false });
-  try {
-    return await setCardLimit(cardId, limit, value, { passkeyConfirmed: !overdue });
-  } catch (error) {
-    if (overdue && error instanceof RaisedLimitError) throw new RecoveryCheckOverdueError();
-    throw error;
-  }
+  await confirmAccountPasskey({ accountWallet: false });
+  return setCardLimit(cardId, limit, value, { passkeyConfirmed: true });
 }
 
 /**

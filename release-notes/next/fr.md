@@ -12,6 +12,7 @@
 - **Cartes** : l'adresse Bitcoin d'une carte reste la même tant qu'elle n'a rien reçu, et une recharge on-chain est repérée dès son envoi.
 - **Exporter** : le rapport **Simple (PDF)** donne pour chaque transaction son montant en BTC, sa valeur en devise et le cours du bitcoin, avec les totaux en BTC et en devise ; le **Détaillé (CSV)** inclut le cours du bitcoin et les frais par défaut.
 - **Exporter** : une vente à Mt Pelerin compte pour le montant de son virement, dans sa devise, frais de virement compris dans les frais ; elle n'est plus estimée au cours du bitcoin.
+- **Vérification des 12 mots** : elle est demandée dès que le compte dépasse 100 CHF, puis une fois par an. Si elle n'est pas faite à temps, vos envois restent possibles ; ce sont vos nouveaux encaissements (caisse, employés, factures, boutiques en ligne) qui sont suspendus jusqu'à la vérification.
 
 ### Corrigé
 

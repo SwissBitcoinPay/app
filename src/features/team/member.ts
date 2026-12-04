@@ -299,7 +299,8 @@ export async function joinTeam({
   await savePosOptions(invite.team, {
     onchain,
     onchainTolerance: channel.onchainTolerance ?? 0,
-    bitcoinNode: channel.bitcoinNode ?? null
+    bitcoinNode: channel.bitcoinNode ?? null,
+    suspendedFrom: channel.suspendedFrom ?? null
   });
   await saveBranding(invite.team, { logo, avatar: null });
   await saveTerminalProfile(profile);
@@ -823,13 +824,15 @@ async function syncChannel(): Promise<MembershipSync> {
     // app).
     await saveCatalogKeys(membership.team, channel.catalog ?? null);
     // Whether its invoices offer an on-chain address ("On-chain payments" of the owner), the
-    // tolerance of on-chain underpayments its new sales hold, and the
-    // merchant's own Bitcoin node.
+    // tolerance of on-chain underpayments its new sales hold, the
+    // merchant's own Bitcoin node, and when the business takes no new payment any more (its point
+    // of sale stops at that time on its own: src/features/terminal/suspension.tsx).
     const { onchain, logo, ...details } = channel.profile;
     await savePosOptions(membership.team, {
       onchain,
       onchainTolerance: channel.onchainTolerance ?? 0,
-      bitcoinNode: channel.bitcoinNode ?? null
+      bitcoinNode: channel.bitcoinNode ?? null,
+      suspendedFrom: channel.suspendedFrom ?? null
     });
     // The business's logo, with the photo of now (a photo being saved waits: withOwnBranding).
     await withOwnBranding(async () =>

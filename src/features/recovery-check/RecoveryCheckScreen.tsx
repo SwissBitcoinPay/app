@@ -12,11 +12,14 @@ import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
 import { getAccountSeed, updateAccount } from "@/features/account/session";
+import { followAccountSettings } from "@/features/settings/account-settings";
 import { shieldScreen, unshieldScreen } from "@/features/settings/screen-shield";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { BIP39_ENGLISH } from "@/lib/breez/bip39-english";
 import { recoveryPhraseOf } from "@/lib/breez/seed";
 import { nowUnix } from "@/lib/clock";
+import { formatDate } from "@/lib/locale/date";
+import { getDeviceLocale } from "@/lib/locale/device";
 import { logFailure } from "@/lib/log/log";
 import { gutter, makeStyles, mono, radius, sans, space, type, useTheme } from "@/theme";
 
@@ -44,8 +47,10 @@ type Phase =
  * typed back from the owner's sheet, each one of the list (the words of the list that start as
  * typed are offered: they tell nothing of the right one), and checked only once all 12 are typed:
  * a mistake is not said word by word, the sheet is what is checked. Right, the check is saved with
- * the account's settings (policy.ts verifiedCheck): the banner goes, the payments are no longer
- * blocked, on all the owner's devices. "I no longer have them" opens "Recovery phrase" (the
+ * the account's settings (policy.ts verifiedCheck): the banner goes, and the takings suspended
+ * past the deadline resume, on this device at once, on the employees' devices and the
+ * integrations as they read their channels again (followAccountSettings of
+ * src/features/settings/account-settings.ts), on the owner's other devices at their next unlock. "I no longer have them" opens "Recovery phrase" (the
  * passkey asked), to note them again, then come back here. Screen capture blocked while it shows,
  * the words forgotten once checked or the screen left.
  */
@@ -55,7 +60,7 @@ export function RecoveryCheckScreen() {
   const router = useRouter();
   const desktop = useIsDesktop();
   const focused = useIsFocused();
-  const { state, now } = useRecoveryCheckState();
+  const { state, now, deadline } = useRecoveryCheckState();
   const [phase, setPhase] = useState<Phase>({ name: "intro" });
   const [words, setWords] = useState<string[]>(() => Array<string>(WORDS).fill(""));
   // A ref: a double tap checks once.
@@ -92,6 +97,8 @@ export function RecoveryCheckScreen() {
         recoveryCheck: verifiedCheck(settings.recoveryCheck, nowUnix())
       }));
       setPhase({ name: "done" });
+      // This device's point of sale and the members' channels: the next deadline.
+      void followAccountSettings();
     } catch (error) {
       logFailure("Saving the check of the recovery phrase failed", error);
       setPhase({ name: "saveFailed" });
@@ -194,9 +201,17 @@ export function RecoveryCheckScreen() {
           <Callout tone="warning" icon="clock-regular" testID="recovery-check-due">
             {t("recoveryCheck.intro.due", { count: daysLeft(state.endsAt, now) })}
           </Callout>
+        ) : deadline !== null ? (
+          // More than 30 days before the deadline: when it is, and that a check now moves it.
+          <Callout tone="success" icon="clock-regular" testID="recovery-check-scheduled">
+            {t("recoveryCheck.intro.scheduled", {
+              date: formatDate(new Date(deadline * 1000), getDeviceLocale().languageTag, {
+                dateStyle: "long"
+              })
+            })}
+          </Callout>
         ) : (
-          // Nothing due (under the threshold, or checked within the year; its invitation tapped):
-          // good practice only.
+          // No deadline (never seen above the threshold): good practice only.
           <Callout tone="success" testID="recovery-check-optional">
             {t("recoveryCheck.intro.optional")}
           </Callout>
