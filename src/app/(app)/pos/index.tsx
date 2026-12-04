@@ -24,6 +24,7 @@ import { usePos } from "@/features/terminal/pos";
 import type { PosMode } from "@/features/terminal/pos-mode-format";
 import { ScanPad } from "@/features/terminal/ScanPad";
 import { useBasketSale } from "@/features/terminal/useBasketSale";
+import { withCurrency } from "@/lib/locale/currency";
 import { formatInteger } from "@/lib/locale/format";
 import { secureRandomBytes } from "@/lib/random";
 import { currentRelays } from "@/lib/relays/current";
@@ -169,6 +170,7 @@ export default function AmountScreen() {
         minor={minor}
         glyphs={glyphs}
         currency={profile.currency}
+        languageTag={languageTag}
         sats={satsLine}
         satsLabel={
           sats !== null ? t("pos.satsLabel", { sats: formatInteger(sats, languageTag) }) : undefined
@@ -202,7 +204,7 @@ export default function AmountScreen() {
     <Button
       onPress={charge}
       disabled={!canCharge}
-      amount={canCharge ? `${amount} ${profile.currency}` : undefined}
+      amount={canCharge ? withCurrency(amount, profile.currency, languageTag) : undefined}
       testID="charge"
     >
       {t("pos.charge")}
@@ -240,6 +242,7 @@ export default function AmountScreen() {
         minor={basketMinor}
         glyphs={glyphs}
         currency={profile.currency}
+        languageTag={languageTag}
         sats={basketSale.sats !== null ? formatSatsGrouped(basketSale.sats) : undefined}
         satsLabel={
           basketSale.sats !== null
@@ -276,7 +279,9 @@ export default function AmountScreen() {
     <Button
       onPress={chargeBasket}
       disabled={!basketSale.canCharge}
-      amount={basketSale.canCharge ? `${basketAmount} ${profile.currency}` : undefined}
+      amount={
+        basketSale.canCharge ? withCurrency(basketAmount, profile.currency, languageTag) : undefined
+      }
       testID="charge"
     >
       {basketUnits > 0 ? t("pos.basket.charge", { count: basketUnits }) : t("pos.charge")}

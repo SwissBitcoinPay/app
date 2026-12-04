@@ -18,6 +18,7 @@ import {
 import { usePointOfSale } from "@/features/terminal/pos";
 import { useBasketSale } from "@/features/terminal/useBasketSale";
 import type { Article } from "@/lib/catalog/article";
+import { withCurrency } from "@/lib/locale/currency";
 import { formatFiat } from "@/lib/terminal/amount";
 import { articleOfBarcode, quantityOf } from "@/lib/terminal/basket";
 import { isMemberProfile } from "@/lib/terminal/model";
@@ -160,12 +161,16 @@ export function ScanPad({ wide }: { wide: boolean }) {
                 {article.name}
               </Text>
               <Text style={styles.price}>
-                {`${priceText(priceOf(article))} ${profile.currency}`}
+                {withCurrency(priceText(priceOf(article)), profile.currency, languageTag)}
               </Text>
               {converted ? (
                 <Text style={styles.original}>
                   {t("pos.scan.converted", {
-                    price: `${formatFiat(article.price.minor, article.price.digits, languageTag)} ${article.price.currency}`
+                    price: withCurrency(
+                      formatFiat(article.price.minor, article.price.digits, languageTag),
+                      article.price.currency,
+                      languageTag
+                    )
                   })}
                 </Text>
               ) : null}
@@ -217,7 +222,7 @@ export function ScanPad({ wide }: { wide: boolean }) {
         disabled={!canCharge}
         amount={
           canCharge && total.status === "ok"
-            ? `${priceText(total.minor)} ${profile.currency}`
+            ? withCurrency(priceText(total.minor), profile.currency, languageTag)
             : undefined
         }
         testID="scan-charge"

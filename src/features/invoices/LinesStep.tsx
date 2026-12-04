@@ -36,6 +36,7 @@ import {
   parseVatRate,
   type InvoiceLine
 } from "@/lib/invoice/amounts";
+import { currencySymbol } from "@/lib/locale/currency";
 import { logFailure } from "@/lib/log/log";
 import { sameImageRef } from "@/lib/media/image";
 import { fetchRate } from "@/lib/rates/snapshot";
@@ -840,7 +841,7 @@ function MobileEditor({
           onChangeText={(price) => onChange({ price })}
           keyboardType="decimal-pad"
           monospace
-          trailing={<Text style={styles.unit}>{currency.code}</Text>}
+          trailing={<Text style={styles.unit}>{currencySymbol(currency.code, languageTag)}</Text>}
           error={errors.price ? t("invoices.lines.priceInvalid") : null}
           disabled={disabled}
           style={styles.flex}

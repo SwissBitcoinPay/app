@@ -12,6 +12,7 @@ import { Text } from "@/components/ui/Text";
 import { ArticlePhoto } from "@/features/catalog/ArticlesScreen";
 import { loadCatalog } from "@/features/catalog/catalog";
 import { withCatalogEntry, type Article, type CatalogEntry } from "@/lib/catalog/article";
+import { withCurrency } from "@/lib/locale/currency";
 import { logFailure } from "@/lib/log/log";
 import { formatFiat } from "@/lib/terminal/amount";
 import { control, makeStyles, mono, radius, sans, space, stroke, type, useTheme } from "@/theme";
@@ -202,7 +203,11 @@ function PickerBody({
                 ) : null}
               </View>
               <Text style={styles.price}>
-                {`${formatFiat(article.price.minor, article.price.digits, languageTag)} ${article.price.currency}`}
+                {withCurrency(
+                  formatFiat(article.price.minor, article.price.digits, languageTag),
+                  article.price.currency,
+                  languageTag
+                )}
               </Text>
             </ListRow>
           ))}

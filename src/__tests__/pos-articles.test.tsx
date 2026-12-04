@@ -435,7 +435,7 @@ describe("point of sale's articles", () => {
     expect(countOf(water)).toHaveTextContent("2", { exact: true });
     // 2 × 3.50 + 2.60 = 9.60 CHF: "Charge · 3 items".
     expect(screen.getByText("Charge · 3 items")).toBeTruthy();
-    expect(screen.getAllByText("9.60 CHF").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("CHF 9.60").length).toBeGreaterThan(0);
     await fireEvent.press(screen.getByTestId("charge"));
     // 9.60 CHF at 47,500 CHF per bitcoin: 20,210.5 sats, rounded up to 20,211.
     await waitFor(() => expect(screen.getByTestId("charged")).toHaveTextContent("960 20211"));
@@ -461,7 +461,7 @@ describe("point of sale's articles", () => {
     // One off, none added: 3.50 + 2.60 = 6.10 CHF.
     expect(countOf(water)).toHaveTextContent("1", { exact: true });
     expect(screen.getByText("Charge · 2 items")).toBeTruthy();
-    expect(screen.getAllByText("6.10 CHF").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("CHF 6.10").length).toBeGreaterThan(0);
 
     await fireEvent.press(screen.getByTestId(`article-${croissant.id}-less`));
     expect(countOf(croissant)).toBeNull();
@@ -571,12 +571,12 @@ describe("point of sale's articles", () => {
     await fireEvent.press(screen.getByTestId(`article-${croissant.id}`));
     await fireEvent.press(screen.getByTestId("open-basket"));
     expect(router.getPathname()).toBe("/pos/basket");
-    expect(screen.getByTestId("basket-total")).toHaveTextContent("6.10 CHF");
+    expect(screen.getByTestId("basket-total")).toHaveTextContent("CHF 6.10");
     await fireEvent.press(screen.getByTestId(`basket-quantity-${water.id}-more`));
-    expect(screen.getByTestId("basket-total")).toHaveTextContent("9.60 CHF");
+    expect(screen.getByTestId("basket-total")).toHaveTextContent("CHF 9.60");
     await fireEvent.press(screen.getByTestId(`basket-quantity-${croissant.id}-less`));
     expect(screen.queryByTestId(`basket-line-${croissant.id}`)).toBeNull();
-    expect(screen.getByTestId("basket-total")).toHaveTextContent("7.00 CHF");
+    expect(screen.getByTestId("basket-total")).toHaveTextContent("CHF 7.00");
     await fireEvent.press(screen.getByTestId("add-note"));
     await fireEvent.changeText(screen.getByTestId("note-field"), "Table 4");
     await fireEvent(screen.getByTestId("note-field"), "submitEditing");
@@ -834,7 +834,7 @@ describe("point of sale's scan", () => {
     await fireEvent.press(screen.getByTestId("scan-basket"));
     await waitFor(() => expect(getAccountWalletId()).toBeNull());
     // 2 × 7.90 + 4.50 = 20.30 CHF.
-    expect(screen.getByTestId("basket-total")).toHaveTextContent("20.30 CHF");
+    expect(screen.getByTestId("basket-total")).toHaveTextContent("CHF 20.30");
     await fireEvent.press(screen.getByTestId("basket-charge"));
     await waitFor(() => expect(screen.getByTestId("charged")).toHaveTextContent(/^2030 /));
   });
@@ -1051,7 +1051,7 @@ describe("point of sale's scan", () => {
     await act(async () => camera.scan(WATER_CODE));
     await fireEvent.press(screen.getByTestId("scan-basket"));
     expect(router.getPathname()).toBe("/pos/basket");
-    expect(screen.getByTestId("basket-total")).toHaveTextContent("3.50 CHF");
+    expect(screen.getByTestId("basket-total")).toHaveTextContent("CHF 3.50");
     // The scan under the basket has no camera: nothing read meanwhile joins the basket.
     expect(() => camera.scan(WATER_CODE)).toThrow("No camera is scanning");
     await fireEvent.press(screen.getByTestId("basket-scan-more"));

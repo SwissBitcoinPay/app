@@ -2073,7 +2073,7 @@ describe("Settings > Payments: Lightning's ceiling", () => {
 
     expect(
       await screen.findByText(
-        "Always offered, up to 1 BTC (about 50'000.00 CHF) per invoice; above it, only the on-chain address is shown"
+        "Always offered, up to 1 BTC (about CHF 50'000.00) per invoice; above it, only the on-chain address is shown"
       )
     ).toBeTruthy();
     // On-chain payments off: above it, the sale is refused, and the row says so.
@@ -2081,7 +2081,7 @@ describe("Settings > Payments: Lightning's ceiling", () => {
     expect(await screen.findByText("On-chain payments saved")).toBeTruthy();
     expect(
       screen.getByText(
-        "Always offered, up to 1 BTC (about 50'000.00 CHF) per invoice; above it, the point of sale refuses the sale while on-chain payments are turned off"
+        "Always offered, up to 1 BTC (about CHF 50'000.00) per invoice; above it, the point of sale refuses the sale while on-chain payments are turned off"
       )
     ).toBeTruthy();
   });

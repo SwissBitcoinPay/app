@@ -70,13 +70,13 @@ describe("a day's net", () => {
 
   it('writes the net signed "+" or "−", never a sign for nothing', () => {
     expect(dayNetText({ unit: "fiat", minor: 7450n, digits: 2, currency: "CHF" }, "fr-CH")).toMatch(
-      /^\+74.50 CHF$/
+      /^\+74.50\u00a0CHF$/
     );
     expect(
       dayNetText({ unit: "fiat", minor: -19_110n, digits: 2, currency: "CHF" }, "fr-CH")
-    ).toMatch(/^−191.10 CHF$/);
+    ).toMatch(/^−191.10\u00a0CHF$/);
     expect(dayNetText({ unit: "fiat", minor: 0n, digits: 2, currency: "CHF" }, "fr-CH")).toMatch(
-      /^0.00 CHF$/
+      /^0.00\u00a0CHF$/
     );
     expect(dayNetText({ unit: "sats", sats: 84_230n }, "de-CH")).toMatch(/^\+84.230 sats$/);
     expect(dayNetText({ unit: "sats", sats: -3_400n }, "de-CH")).toMatch(/^−3.400 sats$/);

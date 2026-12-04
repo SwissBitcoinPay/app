@@ -203,7 +203,8 @@ const type = async (testID: string, text: string) =>
   fireEvent.changeText(await screen.findByTestId(testID, {}, SLOW), text);
 
 const tag = () => getDeviceLocale().languageTag;
-const chf = (cents: number) => `${formatFiat(cents, 2, tag())} CHF`;
+/** en-CH writes the franc's code first, a no-break space before the figure. */
+const chf = (cents: number) => `CHF\u00a0${formatFiat(cents, 2, tag())}`;
 const sats = (count: number) => `${formatInteger(BigInt(count), tag())} sats`;
 /** `text` anywhere in an element's text (toHaveTextContent reads every space as " "). */
 const has = (text: string) =>
@@ -277,7 +278,8 @@ describe('the split\'s sale in "Wallet"', () => {
     expect(screen.getByTestId("split-lightning-fee")).toHaveTextContent(
       has("Lightning fees, on top")
     );
-    expect(screen.getByTestId("split-lightning-fee")).toHaveTextContent(/CHF\s?1\ssat$/);
+    // Its francs, the symbol first in en-CH, then its sats.
+    expect(screen.getByTestId("split-lightning-fee")).toHaveTextContent(/CHF\s0\.011\ssat$/);
     // The whole share: nothing to explain.
     expect(screen.queryByTestId("split-now")).toBeNull();
     expect(screen.queryByTestId("split-limit")).toBeNull();

@@ -247,14 +247,14 @@ describe('"Card payment"', () => {
     // The receipt: the time to answer, the amount, who it pays, the point of sale's
     // note; the card's row once its tap is checked (here, the app locked, after the passkey).
     expect(await screen.findByTestId("card-payment-pay", {}, SLOW)).toHaveTextContent(
-      /Pay 12.50 CHF$/
+      /Pay CHF 12.50$/
     );
     expect(screen.getByTestId("sheet-subtitle")).toHaveTextContent(/^Answer within \d+ s$/);
     expect(screen.getByTestId("card-payment-time").props.accessibilityValue).toMatchObject({
       min: 0,
       max: 25
     });
-    expect(screen.getByTestId("card-payment-amount")).toHaveTextContent("12.50 CHF");
+    expect(screen.getByTestId("card-payment-amount")).toHaveTextContent("CHF 12.50");
     expect(screen.getByTestId("card-payment-amount-line")).toHaveTextContent(/^12.500 sats$/);
     expect(screen.getByTestId("card-payment-payee-name")).toHaveTextContent("Unknown name");
     // The chip's icon is a glyph of its own: its text is matched at the end.
@@ -277,7 +277,7 @@ describe('"Card payment"', () => {
       fireEvent.press(screen.getByTestId("card-payment-pay"));
     });
     expect(await screen.findByTestId("card-payment-completed", {}, SLOW)).toBeTruthy();
-    expect(screen.getByText("12.50 CHF paid with your card.")).toBeTruthy();
+    expect(screen.getByText("CHF 12.50 paid with your card.")).toBeTruthy();
     // Its rows: who, the exact amount, the card, now known.
     expect(screen.getByTestId("card-payment-payee-name")).toHaveTextContent("Unknown name");
     expect(screen.getByTestId("card-payment-exact")).toHaveTextContent(/12.500 sats$/);
@@ -339,7 +339,7 @@ describe('"Card payment"', () => {
     sdk.fakeCardWallet(cardId).payments[0].status = sdk.PaymentStatus.Completed;
     await act(() => jest.advanceTimersByTimeAsync(3000));
     expect(screen.getByTestId("card-payment-completed")).toHaveTextContent(
-      /Payment made.*12\.50 CHF paid with your card\./
+      /Payment made.*CHF 12\.50 paid with your card\./
     );
     expect(screen.queryByTestId("card-payment-paying")).toBeNull();
     expectClosesIn(10);
@@ -412,7 +412,7 @@ describe('"Card payment"', () => {
     // Never shown paid: once no longer followed, what is known, its state in the list.
     await act(() => jest.advanceTimersByTimeAsync(123_000));
     expect(screen.getByTestId("card-payment-pending")).toHaveTextContent(
-      /Payment sent.*The payment of 12\.50 CHF has left\./
+      /Payment sent.*The payment of CHF 12\.50 has left\./
     );
     expect(screen.queryByTestId("card-payment-completed")).toBeNull();
     expect(screen.getByTestId("card-payment-done")).toHaveTextContent(/^Done$/);
@@ -794,7 +794,7 @@ describe('"Card payment"', () => {
     await expect(answer).resolves.toMatchObject({ status: "ERROR" });
     expect(await screen.findByTestId("card-payment-failure", {}, SLOW)).toBeTruthy();
     expect(screen.getByTestId("sheet-subtitle")).toHaveTextContent("Time is up");
-    expect(screen.getByTestId("card-payment-amount")).toHaveTextContent("12.50 CHF");
+    expect(screen.getByTestId("card-payment-amount")).toHaveTextContent("CHF 12.50");
     // No merchant, no note, no card (the app locked): no rows, and no box for them.
     expect(screen.queryByTestId("card-payment-payee")).toBeNull();
     expect(screen.queryByTestId("card-payment-details")).toBeNull();

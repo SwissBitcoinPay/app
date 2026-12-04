@@ -1324,10 +1324,10 @@ describe("payment link page", () => {
       const chain = within(screen.getByTestId("underpaid-chain"));
       expect(chain.getByText("Received")).toBeTruthy();
       expect(chain.getByLabelText("20'000 sats")).toBeTruthy();
-      expect(chain.getByText("10.00 CHF")).toBeTruthy();
+      expect(chain.getByText("CHF 10.00")).toBeTruthy();
       expect(chain.getByText("Left to pay")).toBeTruthy();
       expect(chain.getByLabelText("29'000 sats")).toBeTruthy();
-      expect(chain.getByText("14.50 CHF")).toBeTruthy();
+      expect(chain.getByText("CHF 14.50")).toBeTruthy();
       // Its transaction, when BlockCypher received it, linked to mempool.space.
       expect(
         chain.getByLabelText(

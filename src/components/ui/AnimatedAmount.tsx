@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
 import Animated, {
   clamp,
@@ -24,7 +24,7 @@ import { useLineBox } from "./text-line-box";
 // eslint-disable-next-line no-restricted-syntax
 const AnimatedText = Animated.Text;
 
-/** Between the figure and the currency code, as in AmountBlock's figure row. */
+/** Between the figure and the currency's symbol, as in AmountBlock's figure row. */
 export const FIGURE_GAP = 8;
 /** How far a glyph rises into place, or sinks out, in ems of the figure. */
 const RISE = 0.2;
@@ -247,7 +247,12 @@ type AnimatedAmountProps = {
   amount: string;
   /** The same amount in minor units: tells what a key did. */
   minor: number;
-  currency: string;
+  /** The currency's symbol (currencyPattern): "€", "CHF", "sats". */
+  symbol: string;
+  /** The symbol before the figure ("$24.50"), else after it ("24,50 €"). */
+  symbolFirst?: boolean;
+  /** The row's accessible name: the amount with its currency (withCurrency). */
+  label: string;
   fontSize: number;
   figureStyle: StyleProp<TextStyle>;
   currencyStyle: StyleProp<TextStyle>;
@@ -260,7 +265,7 @@ type AnimatedAmountProps = {
 };
 
 /**
- * AmountBlock's figure and currency code for an amount typed in place (the keypad), as on a cash
+ * AmountBlock's figure and currency symbol for an amount typed in place (the keypad), as on a cash
  * register: each key slides the digits one place to the left and the new one rises into place on
  * the right (nextFigure). The comma stays where it is, a digit passes over it. The figure widens
  * or narrows smoothly, so that it recentres.
@@ -269,12 +274,16 @@ type AnimatedAmountProps = {
  * which has no layout), the figure is a plain text. The glyphs are placed from the measured widths:
  * an invisible "0" in the flow gives the figure its baseline. The row is scaled down, as a whole,
  * when it is wider than its space: the web has no adjustsFontSizeToFit. Screen readers get the
- * whole amount: the row's label, and a hidden text on the web.
+ * whole amount: the row's label, and a hidden text on the web. The symbol is on the side the
+ * locale writes it: the glyphs are placed from the figure's right edge either way, and the figure's
+ * width (FigureView) moves a symbol before it as it widens.
  */
 export function AnimatedAmount({
   amount,
   minor,
-  currency,
+  symbol,
+  symbolFirst = false,
+  label,
   fontSize,
   figureStyle,
   currencyStyle,
@@ -330,44 +339,51 @@ export function AnimatedAmount({
   const rowStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
 
   const pad = PAD * fontSize;
+  const unit = (
+    <Text
+      key="symbol"
+      style={currencyStyle}
+      onLayout={(event) => keepSize(event, setCurrencyWidth)}
+    >
+      {symbol}
+    </Text>
+  );
+  const shown = figure ? (
+    <Fragment key="figure">
+      {/* Before the glyphs: screen readers on the web read the figure as a whole, in its place. */}
+      <Text numberOfLines={1} style={[figureStyle, styles.hidden, styles.spoken]}>
+        {amount}
+      </Text>
+      <FigureView width={figure.width}>
+        <Text aria-hidden selectable={false} singleLine style={[figureStyle, styles.strut]}>
+          0
+        </Text>
+        {figure.glyphs.map((glyph) => (
+          <GlyphView
+            key={glyph.key}
+            glyph={glyph}
+            boxWidth={(widths[glyph.char] ?? fontSize * 0.6) + pad}
+            overhang={pad / 2}
+            textStyle={figureStyle}
+            rise={rise}
+            onGone={gone}
+          />
+        ))}
+      </FigureView>
+    </Fragment>
+  ) : (
+    <Text key="figure" adjustsFontSizeToFit numberOfLines={1} style={figureStyle}>
+      {amount}
+    </Text>
+  );
   return (
     <Animated.View
       style={[styles.row, align === "left" ? styles.left : styles.center, rowStyle]}
       onLayout={(event) => keepSize(event, setRowWidth)}
       accessible
-      accessibilityLabel={`${amount} ${currency}`}
+      accessibilityLabel={label}
     >
-      {figure ? (
-        <>
-          {/* First: screen readers on the web read it before the currency code. */}
-          <Text numberOfLines={1} style={[figureStyle, styles.hidden, styles.spoken]}>
-            {amount}
-          </Text>
-          <FigureView width={figure.width}>
-            <Text aria-hidden selectable={false} singleLine style={[figureStyle, styles.strut]}>
-              0
-            </Text>
-            {figure.glyphs.map((glyph) => (
-              <GlyphView
-                key={glyph.key}
-                glyph={glyph}
-                boxWidth={(widths[glyph.char] ?? fontSize * 0.6) + pad}
-                overhang={pad / 2}
-                textStyle={figureStyle}
-                rise={rise}
-                onGone={gone}
-              />
-            ))}
-          </FigureView>
-        </>
-      ) : (
-        <Text adjustsFontSizeToFit numberOfLines={1} style={figureStyle}>
-          {amount}
-        </Text>
-      )}
-      <Text style={currencyStyle} onLayout={(event) => keepSize(event, setCurrencyWidth)}>
-        {currency}
-      </Text>
+      {symbolFirst ? [unit, shown] : [shown, unit]}
       {/* Kept for every glyph seen: a web font that loads late measures them again. */}
       {Array.from(new Set([...Object.keys(widths), ...Array.from(sample), ...chars]), (char) => (
         <Text

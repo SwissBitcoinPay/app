@@ -1519,7 +1519,7 @@ describe('"Cards"', () => {
       );
       // Its value first, signed as its sats, its sats under it (the display currency first by
       // default); its sats alone without a value.
-      expect(row("t/a1")).toHaveTextContent(/Lakeside Coffee09:41 · Paid−2.89 CHF3.400 sats$/);
+      expect(row("t/a1")).toHaveTextContent(/Lakeside Coffee09:41 · Paid−CHF 2.893.400 sats$/);
       expect(row(`m/${cardId}/s1`)).toHaveTextContent(
         /Withdrawal18:10 · To my main balance−10.000 sats$/
       );
@@ -1602,13 +1602,13 @@ describe('"Cards"', () => {
       "Payment"
     );
     // Its value first, as the list writes it ("Currency shown first"), its sats under it.
-    expect(detail.getByTestId("card-history-amount")).toHaveTextContent(/^−2.89 CHF$/);
+    expect(detail.getByTestId("card-history-amount")).toHaveTextContent(/^−CHF 2.89$/);
     expect(detail.getByTestId("card-history-amount-sats")).toHaveTextContent(/^3.400 sats$/);
     expect(detail.getByText("Lakeside Coffee")).toBeTruthy();
     expect(detail.getByText("Paid · approved merchant")).toBeTruthy();
     // As kept, "At the time of the transaction"; now: no point of the present known, said so.
     expect(detail.getByTestId("card-history-value-then")).toHaveTextContent(
-      /^At the time of the transaction: 2.89 CHF$/
+      /^At the time of the transaction: CHF 2.89$/
     );
     expect(await detail.findByText("Now: rate unavailable", {}, SLOW)).toBeTruthy();
     // The screen's title names the card: never its rows.
@@ -2286,14 +2286,14 @@ describe('"Cards"', () => {
     await openHistory(cardId);
     await historyRead();
     const row = (id: string) => screen.getByTestId(`card-history-row-m/${cardId}/${id}`);
-    await waitFor(() => expect(row(SPARK)).toHaveTextContent(/5.88 CHF/), SLOW);
-    expect(row(SPARK)).toHaveTextContent(/Withdrawal\d\d:\d\d · Spark address−5.88 CHF7.000 sats$/);
+    await waitFor(() => expect(row(SPARK)).toHaveTextContent(/CHF 5.88/), SLOW);
+    expect(row(SPARK)).toHaveTextContent(/Withdrawal\d\d:\d\d · Spark address−CHF 5.887.000 sats$/);
     expect(row(LIGHTNING)).toHaveTextContent(
-      /Withdrawal\d\d:\d\d · Lightning address−2.52 CHF3.000 sats$/
+      /Withdrawal\d\d:\d\d · Lightning address−CHF 2.523.000 sats$/
     );
     // On-chain: a withdrawal, noted or not (no payment at a point of sale goes on-chain).
     expect(row("w1")).toHaveTextContent(
-      /Withdrawal\d\d:\d\d · Bitcoin address, fee 640 sats−16.80 CHF20.000 sats$/
+      /Withdrawal\d\d:\d\d · Bitcoin address, fee 640 sats−CHF 16.8020.000 sats$/
     );
     expect(screen.queryByTestId(`card-history-row-m/${cardId}/${TAP}`)).toBeNull();
     expect(screen.queryByTestId(`card-history-row-u/${cardId}/${SPARK}`)).toBeNull();
@@ -2361,7 +2361,7 @@ describe('"Cards"', () => {
     // Its note over the record: the withdrawal, with the value kept (written again so on the
     // relays: card-history-sync.test.ts).
     const row = screen.getByTestId(`card-history-row-m/${cardId}/${ID}`);
-    expect(row).toHaveTextContent(/Withdrawal\d\d:\d\d · Spark address−5.88 CHF7.000 sats$/);
+    expect(row).toHaveTextContent(/Withdrawal\d\d:\d\d · Spark address−CHF 5.887.000 sats$/);
   });
 
   it("never says a Spark transfer sent went to the main balance before its notes are read", async () => {
@@ -2434,25 +2434,25 @@ describe('"Cards"', () => {
     await historyRead();
     const row = (id: string) => screen.getByTestId(`card-history-row-m/${cardId}/${id}`);
     // Recorded with their value as "History" opened (recordCardMovements).
-    await waitFor(() => expect(row("r1")).toHaveTextContent(/16.80 CHF20.000 sats$/), SLOW);
+    await waitFor(() => expect(row("r1")).toHaveTextContent(/CHF 16.8020.000 sats$/), SLOW);
     expect(row("r1")).toHaveTextContent(
-      /Top-up\d\d:\d\d · From my main balance16.80 CHF20.000 sats$/
+      /Top-up\d\d:\d\d · From my main balanceCHF 16.8020.000 sats$/
     );
     expect(row("s1")).toHaveTextContent(
-      /Withdrawal\d\d:\d\d · To my main balance−16.80 CHF20.000 sats$/
+      /Withdrawal\d\d:\d\d · To my main balance−CHF 16.8020.000 sats$/
     );
     // A Lightning payment received without a description: the card's Lightning address.
-    expect(row("l1")).toHaveTextContent(/Top-up\d\d:\d\d · Lightning address16.80 CHF20.000 sats$/);
+    expect(row("l1")).toHaveTextContent(/Top-up\d\d:\d\d · Lightning addressCHF 16.8020.000 sats$/);
     // The day's net in francs, each of its movements valued: two recharges, a return.
-    expect(screen.getByLabelText(/^Day's net: \+16.80 CHF$/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Day's net: \+CHF 16.80$/)).toBeTruthy();
 
     await fireEvent.press(row("r1"));
     let detail = within(await screen.findByTestId("card-history-movement", {}, SLOW));
     expect(detail.getByText("My main balance")).toBeTruthy();
     expect(detail.getByTestId("card-history-value-then")).toHaveTextContent(
-      /^At the time of the transaction: 16.80 CHF$/
+      /^At the time of the transaction: CHF 16.80$/
     );
-    expect(await detail.findByText(/^Now: 20.00 CHF$/, {}, SLOW)).toBeTruthy();
+    expect(await detail.findByText(/^Now: CHF 20.00$/, {}, SLOW)).toBeTruthy();
     expect(detail.getByText("None")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByTestId("card-history-movement")).toBeNull());
@@ -2462,14 +2462,14 @@ describe('"Cards"', () => {
     expect(within(screen.getByTestId("card-history-detail")).getByRole("header")).toHaveTextContent(
       "Withdrawal"
     );
-    expect(detail.getByTestId("card-history-amount")).toHaveTextContent(/^−16.80 CHF$/);
+    expect(detail.getByTestId("card-history-amount")).toHaveTextContent(/^−CHF 16.80$/);
     expect(detail.getByTestId("card-history-amount-sats")).toHaveTextContent(/^20.000 sats$/);
     expect(detail.getByText("To")).toBeTruthy();
     expect(detail.getByText("My main balance")).toBeTruthy();
     expect(detail.getByTestId("card-history-value-then")).toHaveTextContent(
-      /^At the time of the transaction: 16.80 CHF$/
+      /^At the time of the transaction: CHF 16.80$/
     );
-    expect(await detail.findByText(/^Now: 20.00 CHF$/, {}, SLOW)).toBeTruthy();
+    expect(await detail.findByText(/^Now: CHF 20.00$/, {}, SLOW)).toBeTruthy();
     expect(detail.queryByText("Note")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByTestId("card-history-movement")).toBeNull());
@@ -2480,7 +2480,7 @@ describe('"Cards"', () => {
     detail = within(await screen.findByTestId("card-history-movement", {}, SLOW));
     expect(detail.getByText("Payment type")).toBeTruthy();
     expect(detail.getByText("Lightning address")).toBeTruthy();
-    expect(detail.getByTestId("card-history-value-then")).toHaveTextContent(/: 16.80 CHF$/);
+    expect(detail.getByTestId("card-history-value-then")).toHaveTextContent(/: CHF 16.80$/);
     expect(detail.getByText("Note")).toBeTruthy();
     expect(detail.getByText("For the coffee")).toBeTruthy();
   });
@@ -2514,7 +2514,7 @@ describe('"Cards"', () => {
       );
       expect(screen.queryByTestId("card-history-empty")).toBeNull();
       expect(screen.getByTestId("card-history-row-t/b9")).toHaveTextContent(
-        /Payment b9\d\d:\d\d · Uncertain: may have left−2.89 CHF3.400 sats$/
+        /Payment b9\d\d:\d\d · Uncertain: may have left−CHF 2.893.400 sats$/
       );
       // Its recharges and returns may be missing: no day's net.
       expect(screen.queryByLabelText(/^Day's net/)).toBeNull();
@@ -2577,7 +2577,7 @@ describe('"Cards"', () => {
     await open("/cards");
     await openHistory(cardId);
     await historyRead();
-    expect(screen.getByTestId("card-history-row-t/a1")).toHaveTextContent(/−2.000 sats2.89 CHF$/);
+    expect(screen.getByTestId("card-history-row-t/a1")).toHaveTextContent(/−2.000 satsCHF 2.89$/);
     expect(screen.getByTestId("card-history-row-t/b2")).toHaveTextContent(/2.000 sats$/);
     // Its details as well: its sats, large; its value in its rows.
     await fireEvent.press(screen.getByTestId("card-history-row-t/a1"));
@@ -2610,8 +2610,8 @@ describe('"Cards"', () => {
     await open("/cards");
     await openHistory(cardId);
     await historyRead();
-    expect(screen.getByTestId("card-history-row-t/a1")).toHaveTextContent(/−2.89 EUR2.000 sats$/);
-    expect(screen.getByTestId("card-history-row-t/b2")).toHaveTextContent(/−3.12 CHF2.000 sats$/);
+    expect(screen.getByTestId("card-history-row-t/a1")).toHaveTextContent(/−€2.892.000 sats$/);
+    expect(screen.getByTestId("card-history-row-t/b2")).toHaveTextContent(/−CHF 3.122.000 sats$/);
     // Values in two currencies never add up: the day's net in sats (the refused one left out),
     // both on the same day (a run in the minute midnight falls between them puts them in two).
     if (new Date(at).toDateString() === new Date(at + 60_000).toDateString()) {
@@ -2624,13 +2624,13 @@ describe('"Cards"', () => {
     await fireEvent.press(screen.getByTestId("card-history-row-t/a1"));
     const detail = within(await screen.findByTestId("card-history-tap", {}, SLOW));
     expect(detail.getByTestId("card-history-value-then")).toHaveTextContent(
-      /^At the time of the transaction: 2.89 EUR$/
+      /^At the time of the transaction: €2.89$/
     );
     expect(detail.getByText("Now: reading the rate")).toBeTruthy();
     expect(detail.queryByText(/^Now: rate unavailable$/)).toBeNull();
     mockRateLoading = false;
     await act(async () => setMockRate(90_000));
-    expect(await detail.findByText(/^Now: 1.80 EUR$/, {}, SLOW)).toBeTruthy();
+    expect(await detail.findByText(/^Now: €1.80$/, {}, SLOW)).toBeTruthy();
     expect(mockRateCurrencies).toContain("EUR");
   });
 
@@ -3207,7 +3207,7 @@ describe('"Cards"', () => {
       expect(await screen.findByTestId("card-balance-sats", {}, SLOW)).toHaveTextContent(
         /^12.000 sats$/
       );
-      expect(screen.getByTestId("card-balance-fiat")).toHaveTextContent(/^12.00 CHF$/);
+      expect(screen.getByTestId("card-balance-fiat")).toHaveTextContent(/^CHF 12.00$/);
       expect(screen.getByTestId("card-wallet-recharge")).toBeEnabled();
       expect(StyleSheet.flatten(screen.getByTestId("card-wallet-recharge").props.style)).toEqual(
         expect.objectContaining({ height: control.min, alignSelf: "flex-start" })
@@ -5300,7 +5300,7 @@ describe('"Limits": what the card spent against its limits', () => {
     await waitFor(() => expect(day).toHaveTextContent(/13.000of 50.000 sats/));
     // 1 BTC = 100,000 CHF.
     expect(screen.getByTestId("card-day-left")).toHaveTextContent(
-      /37.000 sats left, that is 37.00 CHF/
+      /37.000 sats left, that is CHF 37.00/
     );
     expect(screen.getByTestId("card-day-release")).toHaveTextContent(
       grouped(`3 500 sats are released ${when(first + DAY_MS)}`)
@@ -5308,7 +5308,7 @@ describe('"Limits": what the card spent against its limits', () => {
     // Read as one button: its figure and its lines, which its label replaces.
     expect(day).toHaveAccessibleName(
       new RegExp(
-        `^Over 24 hours, 13.000 of 50.000 sats, 37.000 sats left, that is 37.00 CHF, ` +
+        `^Over 24 hours, 13.000 of 50.000 sats, 37.000 sats left, that is CHF 37.00, ` +
           `${grouped(`3 500 sats are released ${when(first + DAY_MS)}`).source}, Change$`
       )
     );
@@ -5324,9 +5324,9 @@ describe('"Limits": what the card spent against its limits', () => {
           `${grouped(`The payment of ${paid} is released ${when(recent + HOUR_MS)}`).source}, Change$`
       )
     );
-    expect(screen.getByTestId("card-ceiling")).toHaveTextContent(/20.000 sats20.00 CHF/);
+    expect(screen.getByTestId("card-ceiling")).toHaveTextContent(/20.000 satsCHF 20.00/);
     expect(screen.getByTestId("card-ceiling")).toHaveAccessibleName(
-      /^Per payment, A higher payment is refused, 20.000 sats, 20.00 CHF, Change$/
+      /^Per payment, A higher payment is refused, 20.000 sats, CHF 20.00, Change$/
     );
     expect(
       screen.getByText(/^Based on the payments made by this phone\. The windows slide/)
@@ -5631,7 +5631,7 @@ describe('"Limits": what the card spent against its limits', () => {
       /Above the limit over 24 hours \(50.000 sats\)/
     );
     expect(screen.getByTestId("card-limit-hint")).toHaveTextContent(
-      /^That is 60.00 CHF at the current rate · 100.000.000 sats at most$/
+      /^That is CHF 60.00 at the current rate · 100.000.000 sats at most$/
     );
     expect(screen.getByTestId("card-limit-save")).toHaveTextContent(/Confirm with my passkey$/);
   });
@@ -6514,7 +6514,7 @@ describe('"Cards": the card\'s own wallet', () => {
     expect(sats).toHaveTextContent(/^12.000 sats$/);
     expect(sats.props.accessibilityLabel).toMatch(/^Card balance: 12.000 sats$/);
     // 1 BTC = 100,000 CHF, the point of sale's currency.
-    expect(screen.getByTestId("card-balance-fiat")).toHaveTextContent(/^12.00 CHF$/);
+    expect(screen.getByTestId("card-balance-fiat")).toHaveTextContent(/^CHF 12.00$/);
     expect(screen.getByTestId("card-balance-pending")).toHaveTextContent(
       /^10.000 sats received on a Bitcoin address, not added to the balance yet$/
     );
@@ -6587,7 +6587,7 @@ describe('"Cards": the card\'s own wallet', () => {
     expect(panel.getByTestId("card-amount").props.accessibilityLabel).toMatch(/^12.000 sats$/);
     // Whole on iOS, on the baseline it shares with its unit.
     expectOneLineBox(within(panel.getByTestId("card-amount")).getByText(/^12.000$/));
-    expect(panel.getByTestId("card-amount-sub")).toHaveTextContent(/^12.00 CHF$/);
+    expect(panel.getByTestId("card-amount-sub")).toHaveTextContent(/^CHF 12.00$/);
     await fireEvent.press(panel.getByTestId("card-wallet-continue"));
 
     // Shown again exactly: from where, to where, its fee, what the card holds after it.
@@ -6596,7 +6596,7 @@ describe('"Cards": the card\'s own wallet', () => {
     // Its way back in the header, in place of "Cancel".
     expect(panel.getByTestId("sheet-back")).toBeTruthy();
     expect(confirm.getByLabelText(/^12.000 sats$/)).toBeTruthy();
-    expect(confirm.getByText(/^12.00 CHF$/)).toBeTruthy();
+    expect(confirm.getByText(/^CHF 12.00$/)).toBeTruthy();
     expect(confirm.getByText("My main balance")).toBeTruthy();
     expect(confirm.getByText(unnamed(cardId))).toBeTruthy();
     expect(confirm.getByTestId("card-mini", { includeHiddenElements: true })).toBeTruthy();
@@ -6634,13 +6634,13 @@ describe('"Cards": the card\'s own wallet', () => {
     const panel = await rechargeOf(cardId);
     await fireEvent.press(panel.getByTestId("card-amount-unit-fiat"));
     await typeOn(panel, "2000");
-    expect(panel.getByTestId("card-amount").props.accessibilityLabel).toMatch(/^20.00 CHF$/);
+    expect(panel.getByTestId("card-amount").props.accessibilityLabel).toMatch(/^CHF\u00a020.00$/);
     // 20 CHF at 85,000 CHF a bitcoin: 23,529.41… sats, the next whole sat.
     expect(panel.getByTestId("card-amount-sub")).toHaveTextContent(/^23.530 sats$/);
     await fireEvent.press(panel.getByTestId("card-wallet-continue"));
     const confirm = within(await panel.findByTestId("card-wallet-confirm", {}, SLOW));
     expect(confirm.getByLabelText(/^23.530 sats$/)).toBeTruthy();
-    expect(confirm.getByText(/^20.00 CHF$/)).toBeTruthy();
+    expect(confirm.getByText(/^CHF 20.00$/)).toBeTruthy();
     // Back: the keypad again; a rate gone (an outage), sats alone, no unit to choose.
     await fireEvent.press(panel.getByTestId("sheet-back"));
     await act(async () => setMockRate(undefined));
@@ -7016,7 +7016,7 @@ describe('"Cards": the card\'s own wallet', () => {
       expirySeconds: 86_400
     });
     expect(panel.getByLabelText(/^25.000 sats$/)).toBeTruthy();
-    expect(panel.getByText(/^25.00 CHF$/)).toBeTruthy();
+    expect(panel.getByText(/^CHF 25.00$/)).toBeTruthy();
     expect(panel.getByText("Waiting for the payment…")).toBeTruthy();
     expect(panel.getByText(/^Payable once, from any Lightning wallet, until .+\.$/)).toBeTruthy();
 
@@ -7808,13 +7808,13 @@ describe('"Cards": the card\'s own wallet', () => {
     expect(panel.queryByTestId("card-amount-unit")).toBeNull();
     await typeOn(panel, "10000");
     expect(panel.getByTestId("card-amount-sub")).toHaveTextContent(
-      /^10.00 CHF · 38.210 sats will stay on the card$/
+      /^CHF 10.00 · 38.210 sats will stay on the card$/
     );
     await fireEvent.press(panel.getByTestId("card-wallet-continue"));
     const confirm = within(await panel.findByTestId("card-wallet-confirm", {}, SLOW));
     expect(panel.getByRole("header")).toHaveTextContent("Withdraw to my main balance");
     expect(confirm.getByLabelText(/^10.000 sats$/)).toBeTruthy();
-    expect(confirm.getByText(/^10.00 CHF$/)).toBeTruthy();
+    expect(confirm.getByText(/^CHF 10.00$/)).toBeTruthy();
     expect(confirm.getByText(unnamed(cardId))).toBeTruthy();
     expect(confirm.getByText("My main balance")).toBeTruthy();
     expect(confirm.getByTestId("card-wallet-after")).toHaveTextContent(/^38.210 sats$/);
@@ -7840,13 +7840,13 @@ describe('"Cards": the card\'s own wallet', () => {
     });
     expect(panel.getByTestId("card-amount").props.accessibilityLabel).toMatch(/^7.777 sats$/);
     expect(panel.getByTestId("card-amount-sub")).toHaveTextContent(
-      /^The card's whole balance · 7.78 CHF$/
+      /^The card's whole balance · CHF 7.78$/
     );
     await fireEvent.press(panel.getByTestId("card-wallet-continue"));
     const confirm = within(await panel.findByTestId("card-wallet-confirm", {}, SLOW));
     // The amount and its value alone: "Empty the card" is told by what the card holds after.
     expect(confirm.getByLabelText(/^7.777 sats$/)).toBeTruthy();
-    expect(confirm.getByText(/^7.78 CHF$/)).toBeTruthy();
+    expect(confirm.getByText(/^CHF 7.78$/)).toBeTruthy();
     expect(confirm.queryByText(/The card's whole balance/)).toBeNull();
     expect(confirm.getByTestId("card-wallet-after")).toHaveTextContent(/^0 sats$/);
     expect(signIn).not.toHaveBeenCalled();
@@ -7960,7 +7960,7 @@ describe('"Cards": the card\'s own wallet', () => {
       // Its fee as the SDK quotes it, never before the transfer is prepared.
       sdk.fakeSend.sparkFeeSats = 5n;
       await fireEvent.changeText(amountField(panel), "20000");
-      expect(panel.getByTestId("card-amount-sub")).toHaveTextContent(/^20.00 CHF$/);
+      expect(panel.getByTestId("card-amount-sub")).toHaveTextContent(/^CHF 20.00$/);
       expect(panel.getByTestId("card-wallet-fee")).toHaveTextContent(/^Calculating fees…$/);
       expect(panel.getByTestId("card-wallet-after")).toHaveTextContent(/^—$/);
       expect(panel.getByTestId("card-wallet-send")).toBeDisabled();
@@ -8154,7 +8154,7 @@ describe('"Cards": the card\'s own wallet', () => {
       expect(panel.getByTestId("card-wallet-empty")).toHaveTextContent(/Empty the card$/);
       sdk.fakeSend.sparkFeeSats = 5n;
       await fireEvent.changeText(amountField(panel), "10000");
-      expect(panel.getByTestId("card-amount-sub")).toHaveTextContent(/^10.00 CHF$/);
+      expect(panel.getByTestId("card-amount-sub")).toHaveTextContent(/^CHF 10.00$/);
       const send = await quoted(panel, /^5 sats$/);
       // Its fee on top of the amount, out of the card.
       expect(panel.getByTestId("card-wallet-after")).toHaveTextContent(/^38.205 sats$/);
@@ -8179,7 +8179,7 @@ describe('"Cards": the card\'s own wallet', () => {
       expect(panel.queryByTestId("card-wallet-empty")).toBeNull();
       expect(amountField(panel).props.value).toBe("48210");
       expect(panel.getByTestId("card-amount-sub")).toHaveTextContent(
-        /^The card's whole balance · 48.21 CHF$/
+        /^The card's whole balance · CHF 48.21$/
       );
       // Paid to the card since its panel read it: all of it all the same, the amount following.
       sdk.fakeCardWallet(cardId).balanceSats = 50_000n;
@@ -8327,7 +8327,7 @@ describe('"Cards": the card\'s own wallet', () => {
       expect(panel.getByTestId("sheet-back")).toBeTruthy();
       expect(panel.getByTestId("card-wallet-invoice-create")).toBeDisabled();
       await fireEvent.changeText(amountField(panel), "50000");
-      expect(panel.getByTestId("card-amount-sub")).toHaveTextContent(/^50.00 CHF$/);
+      expect(panel.getByTestId("card-amount-sub")).toHaveTextContent(/^CHF 50.00$/);
       await fireEvent.press(panel.getByTestId("card-wallet-invoice-create"));
 
       // Beside its code: its amount, its wait, its text, "Copy the invoice".
@@ -8336,7 +8336,7 @@ describe('"Cards": the card\'s own wallet', () => {
       const [invoice] = sdk.fakeCardWallet(cardId).invoices;
       expect(panel.getByTestId("card-wallet-code-text").props.accessibilityLabel).toBe(invoice);
       expect(panel.getByLabelText(/^50.000 sats$/)).toBeTruthy();
-      expect(panel.getByText(/^50.00 CHF$/)).toBeTruthy();
+      expect(panel.getByText(/^CHF 50.00$/)).toBeTruthy();
       expect(panel.getByText("Waiting for the payment…")).toBeTruthy();
       expect(panel.getByTestId("card-wallet-copy")).toHaveTextContent(/Copy the invoice$/);
       expect(panel.queryByTestId("card-wallet-share")).toBeNull();
@@ -10914,10 +10914,10 @@ describe("a card holder's cards (no main wallet)", () => {
     const panel = await openTask(cardId, "card-wallet-return");
     await drainTo(panel, ADDRESS);
     expect(await panel.findByTestId("card-drain-received", {}, SLOW)).toHaveTextContent(
-      /\D0[.,]59 CHF593 sats$/
+      /\DCHF 0[.,]59593 sats$/
     );
-    expect(panel.getByTestId("card-drain-total")).toHaveTextContent(/\D0[.,]60 CHF596 sats$/);
-    expect(panel.getByTestId("card-drain-fee")).toHaveTextContent(/\D0[.,]00 CHF3 sats$/);
+    expect(panel.getByTestId("card-drain-total")).toHaveTextContent(/\DCHF 0[.,]60596 sats$/);
+    expect(panel.getByTestId("card-drain-fee")).toHaveTextContent(/\DCHF 0[.,]003 sats$/);
   });
 
   it("tries the same payment again after a failure: it leaves the card once at most", async () => {

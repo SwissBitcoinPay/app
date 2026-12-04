@@ -182,7 +182,8 @@ const disabled = (testID: string) =>
 
 const tag = () => getDeviceLocale().languageTag;
 /** "999.00 CHF" in the test device's locale. */
-const chf = (cents: number) => `${formatFiat(cents, 2, tag())} CHF`;
+/** en-CH writes the franc's code first, a no-break space before the figure. */
+const chf = (cents: number) => `CHF\u00a0${formatFiat(cents, 2, tag())}`;
 const sats = (count: number) =>
   `${formatInteger(BigInt(count), tag())} ${count === 1 ? "sat" : "sats"}`;
 /** `text` anywhere in an element's text (toHaveTextContent reads every space as " "). */
@@ -1190,7 +1191,7 @@ describe("a sale", () => {
     await waitFor(
       () =>
         expect(screen.getByTestId("sell-pending-total")).toHaveTextContent(
-          has(`${formatFiat(0, 2, tag())} EUR`)
+          has(`€${formatFiat(0, 2, tag())}`)
         ),
       SLOW
     );
@@ -1198,7 +1199,9 @@ describe("a sale", () => {
     await type("sell-amount", "10");
     await waitFor(() => expect(disabled("sell-quote")).toBe(false), SLOW);
     await press("sell-quote");
-    expect(await screen.findByTestId("sell-quote-view", {}, SLOW)).toHaveTextContent(/EUR/);
+    expect(await screen.findByTestId("sell-quote-view", {}, SLOW)).toHaveTextContent(
+      /You receive €/
+    );
     expect(fake.mtPelerin().ordersOfUser()[0]).toMatchObject({ dest_currency: "EUR" });
   });
 
@@ -1230,10 +1233,16 @@ describe("a sale", () => {
     await press("sell-account-1");
     await type("sell-amount", "10");
     // Mt Pelerin's estimate, in dollars.
-    await waitFor(() => expect(screen.getByTestId("sell-receive")).toHaveTextContent(/USD/), SLOW);
+    // en-CH writes the dollar "US$".
+    await waitFor(
+      () => expect(screen.getByTestId("sell-receive")).toHaveTextContent(/US\$\s/),
+      SLOW
+    );
     await waitFor(() => expect(disabled("sell-quote")).toBe(false), SLOW);
     await press("sell-quote");
-    expect(await screen.findByTestId("sell-quote-view", {}, SLOW)).toHaveTextContent(/USD/);
+    expect(await screen.findByTestId("sell-quote-view", {}, SLOW)).toHaveTextContent(
+      /You receive US\$\s/
+    );
     await press("sell-confirm");
 
     // Sold: the transfer's usual delay is SWIFT's.
@@ -1285,12 +1294,12 @@ describe("a sale", () => {
     await waitFor(
       () =>
         expect(screen.getByTestId("sell-receive")).toHaveTextContent(
-          has(`${formatFiat(8, 0, tag())} JPY`)
+          has(`JP¥ ${formatFiat(8, 0, tag())}`)
         ),
       SLOW
     );
     expect(screen.getByTestId("sell-transfer-fee")).toHaveTextContent(
-      has(`${formatFiat(1, 0, tag())} JPY`)
+      has(`JP¥ ${formatFiat(1, 0, tag())}`)
     );
     expect(screen.getByTestId("sell-receive")).not.toHaveTextContent(/9[.,]8/);
   });

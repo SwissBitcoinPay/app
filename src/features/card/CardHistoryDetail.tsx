@@ -31,6 +31,7 @@ import { bookOf, payeesView, type CardPayeeBooks } from "@/lib/card/payee-book";
 import { isPayeeHomonym } from "@/lib/card/payee-names";
 import { identifiedPayeeOf, type CardPaymentEntry } from "@/lib/card/payment-entry";
 import { approveCardPayee, loadPayeeBooks } from "@/lib/card/payees";
+import { currencyParts, withCurrency } from "@/lib/locale/currency";
 import { formatInteger } from "@/lib/locale/format";
 import { logFailure } from "@/lib/log/log";
 import { normalTxid, explorerName, txPageUrl } from "@/lib/onchain/tx-page";
@@ -749,7 +750,11 @@ function ValueLines({ value, sats }: { value: KeptValue; sats: bigint }) {
     current = (
       <Text style={styles.rowText} testID="card-history-value-now">
         {t("cards.history.detail.valueNow", {
-          fiat: `${formatSignedFiat(minor, value.digits, languageTag, "")} ${value.currency}`
+          fiat: withCurrency(
+            formatSignedFiat(minor, value.digits, languageTag, ""),
+            value.currency,
+            languageTag
+          )
         })}
       </Text>
     );
@@ -801,13 +806,29 @@ function Figure({
   const { languageTag } = usePos();
   const unit = useAmountUnit();
   if (unit === "fiat" && value !== null && !struck) {
+    // The symbol on the side the device locale writes it, the sign before both ("−CHF 2.89").
+    const parts = currencyParts(
+      formatSignedFiat(BigInt(value.minor), value.digits, languageTag, ""),
+      value.currency,
+      languageTag,
+      sign
+    );
+    const figureStyle = [styles.figure, { color }];
     return (
       <View style={styles.figureBox}>
         <Text style={styles.figureLine} testID="card-history-amount">
-          <Text style={[styles.figure, { color }]}>
-            {formatSignedFiat(BigInt(value.minor), value.digits, languageTag, sign)}
-          </Text>
-          <Text style={styles.unit}> {value.currency}</Text>
+          {parts.before ? (
+            <>
+              {parts.sign ? <Text style={figureStyle}>{parts.sign}</Text> : null}
+              <Text style={styles.unit}>{parts.before}</Text>
+              <Text style={figureStyle}>{parts.figure}</Text>
+            </>
+          ) : (
+            <>
+              <Text style={figureStyle}>{`${parts.sign}${parts.figure}`}</Text>
+              <Text style={styles.unit}>{parts.after}</Text>
+            </>
+          )}
         </Text>
         <Text style={styles.figureSats} testID="card-history-amount-sats">
           {satsText(sats, languageTag)}

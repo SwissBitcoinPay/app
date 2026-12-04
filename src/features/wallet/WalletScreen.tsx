@@ -32,6 +32,7 @@ import { usePushOnce } from "@/features/navigation/push-once";
 import { useAmountUnit } from "@/features/settings/amount-unit";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
 import type { AmountUnit } from "@/features/settings/amount-unit-format";
+import { currencyPattern, withCurrency } from "@/lib/locale/currency";
 import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { usePos } from "@/features/terminal/pos";
@@ -599,15 +600,20 @@ function MobileBalance({
         <View style={styles.balanceToggle}>{toggle}</View>
       </View>
       <View style={styles.balanceAmounts}>
-        <AmountBlock amount={first.figure} currency={first.unit} />
-        {second ? <SmallAmount amount={second} testID="wallet-balance-second" /> : null}
+        <AmountBlock amount={first.figure} currency={first.unit} languageTag={languageTag} />
+        {second ? (
+          <SmallAmount amount={second} languageTag={languageTag} testID="wallet-balance-second" />
+        ) : null}
       </View>
       <PendingBalance data={data} format={format} centered />
     </View>
   );
 }
 
-/** An amount written as its figure, then its unit: "0.61" "CHF", "911" "sats". */
+/**
+ * An amount written as its figure and its unit, on the side the device locale writes it:
+ * "0.61" "CHF", "911" "sats" (withCurrency).
+ */
 type BalanceAmount = { figure: string; unit: string; sats: boolean };
 
 /**
@@ -634,28 +640,44 @@ function balanceAmounts(
 
 /**
  * The balance's second amount, under the first: its figure in ink, its unit in grey, as the first
- * one's; its sats after the bitcoin sign (orange: a fill), as they were. Read as one amount; its
- * figure masked in the discreet mode (Masked), the unit staying.
+ * one's, on the side the locale writes it; its sats after the bitcoin sign (orange: a fill), as
+ * they were. Read as one amount; its figure masked in the discreet mode (Masked), the unit staying.
  */
-function SmallAmount({ amount, testID }: { amount: BalanceAmount; testID: string }) {
+function SmallAmount({
+  amount,
+  languageTag,
+  testID
+}: {
+  amount: BalanceAmount;
+  languageTag: string;
+  testID: string;
+}) {
   const styles = useStyles();
   const discreet = useDiscreet();
+  const { symbol, position } = currencyPattern(amount.unit, languageTag);
+  const unit = (
+    <Text numberOfLines={1} style={styles.smallUnit}>
+      {symbol}
+    </Text>
+  );
   return (
     <View
       style={styles.smallAmount}
       accessible
-      accessibilityLabel={spokenAmount(discreet, `${amount.figure} ${amount.unit}`)}
+      accessibilityLabel={spokenAmount(
+        discreet,
+        withCurrency(amount.figure, amount.unit, languageTag)
+      )}
       testID={testID}
     >
       {amount.sats ? <Icon name="bitcoin" size={type.sats + 3.5} color={palette.orange} /> : null}
+      {position === "before" ? unit : null}
       <Masked>
         <Text numberOfLines={1} style={styles.smallFigure}>
           {amount.figure}
         </Text>
       </Masked>
-      <Text numberOfLines={1} style={styles.smallUnit}>
-        {amount.unit}
-      </Text>
+      {position === "after" ? unit : null}
     </View>
   );
 }
@@ -694,7 +716,7 @@ function DesktopBalance({
       <View style={styles.desktopBalance} testID="wallet-balance">
         <Masked>
           <Text numberOfLines={1} style={styles.desktopBalanceFirst}>
-            {`${first.figure} ${first.unit}`}
+            {withCurrency(first.figure, first.unit, languageTag)}
           </Text>
         </Masked>
         <View style={styles.desktopBalanceLine}>
@@ -706,7 +728,7 @@ function DesktopBalance({
                 style={styles.desktopBalanceSecond}
                 testID="wallet-balance-second"
               >
-                {`${second.figure} ${second.unit}`}
+                {withCurrency(second.figure, second.unit, languageTag)}
               </Text>
             </Masked>
           ) : null}

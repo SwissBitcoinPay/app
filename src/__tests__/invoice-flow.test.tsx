@@ -278,7 +278,7 @@ describe("New invoice", () => {
     expect(within(totals).getByText("309.00")).toBeTruthy();
     expect(within(totals).getByText("6.86")).toBeTruthy();
     expect(within(totals).getByText("3.65")).toBeTruthy();
-    expect(within(totals).getByText("319.51 CHF")).toBeTruthy();
+    expect(within(totals).getByText("CHF 319.51")).toBeTruthy();
     // A price that is not one: the line says what to type, the step waits.
     await type("invoice-line-price", "45.001");
     expect(screen.getByText("Enter a price")).toBeTruthy();
@@ -513,7 +513,7 @@ describe("New invoice", () => {
     await waitFor(() => expect(screen.queryByTestId("invoice-article-picker")).toBeNull());
     expect(screen.getByText("Cappuccino")).toBeTruthy();
     expect(screen.getByText(/1 × 4.80 · VAT 8.1/)).toBeTruthy();
-    expect(within(screen.getByTestId("invoice-totals")).getByText("5.19 CHF")).toBeTruthy();
+    expect(within(screen.getByTestId("invoice-totals")).getByText("CHF 5.19")).toBeTruthy();
     expect(screen.getByTestId("invoice-continue")).toBeEnabled();
 
     // Picked again, its line untouched: one more on that line, no second line.
@@ -634,8 +634,8 @@ describe("New invoice", () => {
       const preview = within(sheet).getByTestId("invoice-same-name-article");
       expect(within(preview).getByText("Cappuccino")).toBeTruthy();
       expect(within(preview).getByText("Large cup")).toBeTruthy();
-      expect(within(preview).getByText("4.80 CHF")).toBeTruthy();
-      expect(within(sheet).getByText("Line price: 5.00 CHF")).toBeTruthy();
+      expect(within(preview).getByText("CHF 4.80")).toBeTruthy();
+      expect(within(sheet).getByText("Line price: CHF 5.00")).toBeTruthy();
       const [before] = await articles();
 
       await fireEvent.press(within(sheet).getByTestId("invoice-same-name-update"));
@@ -1011,7 +1011,7 @@ describe("New invoice", () => {
 
       await fireEvent.press(screen.getByTestId("invoice-line-save"));
       const sheet = await screen.findByTestId("invoice-same-name");
-      expect(within(sheet).getByText("4.50 CHF")).toBeTruthy();
+      expect(within(sheet).getByText("CHF 4.50")).toBeTruthy();
     });
 
     it("saves a failed duplicate again as the same article", async () => {
@@ -1133,7 +1133,7 @@ describe("New invoice", () => {
       await type("invoice-line-price", "4.80");
       await fireEvent.press(screen.getByTestId("invoice-line-save"));
       const sheet = await screen.findByTestId("invoice-same-name");
-      expect(within(sheet).getByText("5.00 CHF")).toBeTruthy();
+      expect(within(sheet).getByText("CHF 5.00")).toBeTruthy();
       await fireEvent.press(within(sheet).getByTestId("invoice-same-name-update"));
       await screen.findByText("Saved to my items");
       expect((await articles()).map(({ price }) => price.minor)).toEqual([480]);
@@ -1182,7 +1182,7 @@ describe("New invoice", () => {
       await fireEvent.press(screen.getByTestId("invoice-line-save"));
 
       const sheet = await screen.findByTestId("invoice-same-name");
-      expect(within(sheet).getByText("4.50 EUR")).toBeTruthy();
+      expect(within(sheet).getByText("€4.50")).toBeTruthy();
       expect(
         within(sheet).getByText(
           "This item is sold in EUR: its price cannot take an amount in CHF. Create a second item with the same name."

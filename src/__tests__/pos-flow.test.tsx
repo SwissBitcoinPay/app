@@ -545,12 +545,12 @@ describe("point of sale", () => {
       checked: true
     });
     // Nothing typed: "0", without decimals.
-    expect(screen.getByLabelText("0 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0")).toBeTruthy();
     expect(screen.queryByText("0.00")).toBeNull();
     expect(screen.getByTestId("charge").props.accessibilityState.disabled).toBe(true);
 
     await type("2");
-    expect(screen.getByLabelText("0.02 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0.02")).toBeTruthy();
     await type("4", "5", "0");
 
     expect(screen.getByText("24.50")).toBeTruthy();
@@ -561,10 +561,10 @@ describe("point of sale", () => {
     // Grouped as the device locale writes numbers (fr-CH: a narrow no-break space).
     expect(screen.getByLabelText("49'000 sats")).toBeTruthy();
     expect(screen.getByTestId("charge").props.accessibilityState.disabled).toBe(false);
-    expect(screen.getByLabelText("Charge 24.50 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("Charge CHF 24.50")).toBeTruthy();
 
     await type("del", "del", "del", "del");
-    expect(screen.getByLabelText("0 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0")).toBeTruthy();
   });
 
   it("shows the invoice, sees its payment, then goes back to a fresh keypad", async () => {
@@ -596,7 +596,7 @@ describe("point of sale", () => {
 
     await fireEvent.press(screen.getByTestId("back-to-pos"));
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
-    expect(screen.getByLabelText("0 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0")).toBeTruthy();
     expect(screen.getByTestId("add-note")).toBeTruthy();
   });
 
@@ -707,7 +707,7 @@ describe("point of sale", () => {
     // The system's back (Android button, iOS swipe), not the screen's own button.
     await act(() => expoRouter.back());
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
-    expect(screen.getByLabelText("0 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0")).toBeTruthy();
   });
 
   it("sees the payment of a sale whose note has a line break", async () => {
@@ -1027,7 +1027,7 @@ describe("point of sale", () => {
     await act(() => expoRouter.back());
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
     expect(screen.queryByText("Waiting for the payment")).toBeNull();
-    expect(screen.getByLabelText("Charge 5.00 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("Charge CHF 5.00")).toBeTruthy();
   });
 
   it('puts a dot on "Charge" seen from another screen while the invoice waits', async () => {
@@ -1086,9 +1086,9 @@ describe("point of sale", () => {
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
     expect(posScreens(router)).toEqual(["index"]);
     expect(screen.queryByText("Waiting for the payment")).toBeNull();
-    expect(screen.getByLabelText("0 EUR")).toBeTruthy();
+    expect(screen.getByLabelText("€0")).toBeTruthy();
     await type("5", "0", "0");
-    expect(screen.getByLabelText("Charge 5.00 EUR")).toBeTruthy();
+    expect(screen.getByLabelText("Charge €5.00")).toBeTruthy();
   });
 
   it("keeps the note under the amount once the invoice expired", async () => {
@@ -2201,7 +2201,7 @@ describe("point of sale", () => {
       await fireEvent.press(screen.getByTestId("charge-back"));
       await waitFor(() => expect(router.getPathname()).toBe("/pos/basket"));
       expect(posScreens(router)).toEqual(["index", "basket"]);
-      expect(screen.getByTestId("basket-total")).toHaveTextContent("3.50 CHF");
+      expect(screen.getByTestId("basket-total")).toHaveTextContent("CHF 3.50");
       // Opened from the scan, it still leads back to it.
       await fireEvent.press(screen.getByTestId("basket-scan-more"));
       expect(router.getPathname()).toBe("/pos");
@@ -2679,7 +2679,7 @@ describe("point of sale, on-chain", () => {
 
     await fireEvent.press(screen.getByTestId("back-to-pos"));
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
-    expect(screen.getByLabelText("0 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0")).toBeTruthy();
   });
 
   it('turns the dot of "Charge" teal while the payment confirms, none once paid', async () => {
@@ -2760,7 +2760,7 @@ describe("point of sale, on-chain", () => {
     expect(await screen.findByText("Left to pay")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("charge-back"));
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
-    expect(screen.getByLabelText("0 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0")).toBeTruthy();
   });
 
   it("shows each payment of an underpaid sale, its transaction linked to mempool.space", async () => {
@@ -2784,11 +2784,11 @@ describe("point of sale, on-chain", () => {
     await waitFor(() => expect(chain.getAllByTestId("underpaid-received")).toHaveLength(2));
     const [one, two] = chain.getAllByTestId("underpaid-received").map((step) => within(step));
     expect(one.getByLabelText("3'000 sats")).toBeTruthy();
-    expect(one.getByText("1.50 CHF")).toBeTruthy();
+    expect(one.getByText("CHF 1.50")).toBeTruthy();
     expect(two.getByLabelText("1'000 sats")).toBeTruthy();
-    expect(two.getByText("0.50 CHF")).toBeTruthy();
+    expect(two.getByText("CHF 0.50")).toBeTruthy();
     expect(chain.getByLabelText("6'000 sats")).toBeTruthy();
-    expect(chain.getByText("3.00 CHF")).toBeTruthy();
+    expect(chain.getByText("CHF 3.00")).toBeTruthy();
     // Each with when BlockCypher received it.
     await waitFor(() => expect(chain.getAllByText(/ ·$/)).toHaveLength(2));
     const label = (txid: string) =>
@@ -3246,8 +3246,8 @@ describe("point of sale, on-chain", () => {
     // The sale's own time left, not a day more.
     expect(screen.getByText("Expires in")).toBeTruthy();
     // 4 000 of 10 000 sats: 2.00 of the 5.00 CHF.
-    expect(screen.getByText("2.00 CHF")).toBeTruthy();
-    expect(screen.getByText("3.00 CHF")).toBeTruthy();
+    expect(screen.getByText("CHF 2.00")).toBeTruthy();
+    expect(screen.getByText("CHF 3.00")).toBeTruthy();
     expect(screen.getAllByLabelText("6'000 sats").length).toBeGreaterThan(0);
     expect(screen.queryByText("Cancel the transaction")).toBeNull();
 
@@ -3486,7 +3486,7 @@ describe("point of sale, on-chain", () => {
     // Its whole amount charged again would charge the customer too much.
     await fireEvent.press(screen.getByText("Back to the Point of Sale"));
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
-    expect(screen.getByLabelText("0 CHF")).toBeTruthy();
+    expect(screen.getByLabelText("CHF 0")).toBeTruthy();
   });
 
   it("never counts an hour past an underpaid sale's end", async () => {

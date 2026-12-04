@@ -11,6 +11,7 @@ import { StatusPill } from "@/components/ui/StatusPill";
 import { Text } from "@/components/ui/Text";
 import { SPLIT_PAYOUT_THRESHOLD_CHF_MINOR } from "@/config/mtpelerin";
 import { usePos } from "@/features/terminal/pos";
+import { withCurrency } from "@/lib/locale/currency";
 import { formatDate } from "@/lib/locale/date";
 import { formatInteger } from "@/lib/locale/format";
 import { hasIncompleteAddress } from "@/lib/mtpelerin/accounts";
@@ -31,9 +32,13 @@ import { SaleRecordError } from "./sale-records";
  * wires (decimal.ts, rounded down), the fees never less (rounded up).
  */
 
-/** "493,50 CHF": a whole amount in minor units. */
+/** "493,50 CHF": a whole amount in minor units, with its currency's symbol (withCurrency). */
 export function fiatText(minor: number, currency: string, languageTag: string): string {
-  return `${formatFiat(minor, currencyDigits(currency), languageTag)} ${currency}`;
+  return withCurrency(
+    formatFiat(minor, currencyDigits(currency), languageTag),
+    currency,
+    languageTag
+  );
 }
 
 /** Mt Pelerin's `decimal` of `currency`, rounded `rounding` to its minor units; null past range. */

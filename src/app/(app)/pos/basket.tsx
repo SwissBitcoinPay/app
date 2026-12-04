@@ -12,6 +12,7 @@ import { NOTE_MAX_LENGTH, NoteCaption } from "@/features/terminal/NoteCaption";
 import { PosFrame, POS_COLUMN_WIDTH, posColumn } from "@/features/terminal/PosFrame";
 import { usePos } from "@/features/terminal/pos";
 import { useBasketSale } from "@/features/terminal/useBasketSale";
+import { withCurrency } from "@/lib/locale/currency";
 import { formatInteger } from "@/lib/locale/format";
 import { gutter, makeStyles, mono, radius, sans, space, type } from "@/theme";
 
@@ -101,7 +102,7 @@ export default function BasketScreen() {
               <Text style={styles.totalLabel}>{t("pos.basket.total")}</Text>
               <Text style={styles.totalAmount} testID="basket-total">
                 {total.status === "ok"
-                  ? `${priceText(total.minor)} ${profile.currency}`
+                  ? withCurrency(priceText(total.minor), profile.currency, languageTag)
                   : total.status === "tooLarge"
                     ? t("pos.basket.tooLarge")
                     : t("pos.rateUnavailable")}
@@ -122,7 +123,7 @@ export default function BasketScreen() {
             disabled={!canCharge}
             amount={
               canCharge && total.status === "ok"
-                ? `${priceText(total.minor)} ${profile.currency}`
+                ? withCurrency(priceText(total.minor), profile.currency, languageTag)
                 : undefined
             }
             testID="basket-charge"

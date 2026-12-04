@@ -9,7 +9,11 @@
  * can vary with the OS or browser version.
  */
 
-function localeFormat(languageTag: string, options: Intl.NumberFormatOptions): Intl.NumberFormat {
+/** A number format of `languageTag`, or of the default locale when the tag is not a valid one. */
+export function localeFormat(
+  languageTag: string,
+  options: Intl.NumberFormatOptions
+): Intl.NumberFormat {
   try {
     return new Intl.NumberFormat(languageTag, options);
   } catch {

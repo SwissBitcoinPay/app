@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { withCurrency } from "@/lib/locale/currency";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatInteger } from "@/lib/locale/format";
 import { currencyDigits, formatBtc } from "@/lib/terminal/amount";
@@ -129,7 +130,7 @@ export function useMigrationAmount(currency: string) {
     const btc = `${formatBtc(sats, languageTag)} BTC`;
     if (rate === undefined) return btc;
     const fiat = formatSignedFiat(satsToFiatMinor(sats, digits, rate), digits, languageTag, "");
-    return t("migration.amount", { btc, fiat: `${fiat} ${currency}` });
+    return t("migration.amount", { btc, fiat: withCurrency(fiat, currency, languageTag) });
   };
 }
 
@@ -150,7 +151,11 @@ export function useMigrationSats(currency: string) {
       rate === undefined
         ? null
         : t("migration.transfer.fiat", {
-            fiat: `${formatSignedFiat(satsToFiatMinor(sats, digits, rate), digits, languageTag, "")} ${currency}`
+            fiat: withCurrency(
+              formatSignedFiat(satsToFiatMinor(sats, digits, rate), digits, languageTag, ""),
+              currency,
+              languageTag
+            )
           })
   });
 }

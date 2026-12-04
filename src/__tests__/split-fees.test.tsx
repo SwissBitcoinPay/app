@@ -72,7 +72,7 @@ describe('the fees of "Split"', () => {
     expect(SPLIT_PAYOUT_THRESHOLD_CHF_MINOR).toBe(SELL_TRANSFER_FEE.belowChfMinor);
     await render(<SplitFees payoutCurrency="CHF" hasFiat languageTag="en-CH" />);
     expect(screen.getByTestId("conversion-fee")).toHaveTextContent(
-      /^Conversion to Swiss francsMt Pelerin's sale fees, only on the share converted\+ 0\.5% to 1\.3%.?Free transfer from 50\.00 CHF\. Below it, your sales are grouped until they reach it, or transferred at once for 1\.00 CHF\.$/
+      /^Conversion to Swiss francsMt Pelerin's sale fees, only on the share converted\+ 0\.5% to 1\.3%.?Free transfer from CHF 50\.00\. Below it, your sales are grouped until they reach it, or transferred at once for CHF 1\.00\.$/
     );
     expect(screen.queryByTestId("transfer-fee")).toBeNull();
   });
@@ -82,12 +82,12 @@ describe('the fees of "Split"', () => {
       <SplitFees payoutCurrency="EUR" hasFiat languageTag="en-CH" />
     );
     expect(screen.getByTestId("conversion-fee")).toHaveTextContent(
-      /Free transfer from the equivalent of 50\.00 CHF\. .* for 1\.00 EUR\./
+      /Free transfer from the equivalent of CHF 50\.00\. .* for €1\.00\./
     );
 
     await rerender(<SplitFees payoutCurrency="USD" hasFiat languageTag="en-CH" />);
     expect(screen.getByTestId("conversion-fee")).toHaveTextContent(
-      /Free transfer from the equivalent of 50\.00 CHF\. .* for the equivalent of 1\.00 CHF\./
+      /Free transfer from the equivalent of CHF 50\.00\. .* for the equivalent of CHF 1\.00\./
     );
   });
 

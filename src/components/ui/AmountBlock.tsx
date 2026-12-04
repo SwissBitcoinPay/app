@@ -15,6 +15,8 @@ import Animated, {
   withTiming
 } from "react-native-reanimated";
 
+import { currencyPattern, withCurrency } from "@/lib/locale/currency";
+import { getDeviceLocale } from "@/lib/locale/device";
 import { splitSatsLead } from "@/lib/terminal/amount";
 import {
   AMOUNT_EM,
@@ -84,7 +86,10 @@ export function SatsAmount({
 type AmountBlockProps = {
   /** Formatted fiat figure (formatFiat): "24,50". */
   amount: string;
+  /** ISO code ("EUR"), or a unit of the app's ("sats", "BTC"): shown as the locale writes it. */
   currency: string;
+  /** BCP 47 tag the figure was formatted in: the device's by default. */
+  languageTag?: string;
   /** Grouped sats under the amount; none while the rate is unknown. */
   sats?: string;
   satsLabel?: string;
@@ -107,12 +112,14 @@ type AmountBlockProps = {
 
 /**
  * The amount of a sale: the fiat figure (76 px on the keypad, 52 elsewhere) in tabular figures so
- * that nothing moves as it changes, the currency code after it, and the sats underneath. In a
- * screen's discreet mode, the figures are masked (Masked): the currency code stays.
+ * that nothing moves as it changes, the currency's symbol on the side the device locale writes it
+ * ("24,50 €", "$24.50": currencyPattern), and the sats underneath. In a screen's discreet mode, the
+ * figures are masked (Masked): the symbol stays.
  */
 export function AmountBlock({
   amount,
   currency,
+  languageTag: givenTag,
   sats,
   satsLabel,
   size = "large",
@@ -124,6 +131,10 @@ export function AmountBlock({
 }: AmountBlockProps) {
   const styles = useStyles();
   const discreet = useDiscreet();
+  const [deviceTag] = useState(() => getDeviceLocale().languageTag);
+  const languageTag = givenTag ?? deviceTag;
+  const { symbol, position } = currencyPattern(currency, languageTag);
+  const label = withCurrency(amount, currency, languageTag);
   const display = size === "display";
   const fontSize = display ? type.amountDisplay : type.amountLarge;
   const figureStyle = [
@@ -148,7 +159,9 @@ export function AmountBlock({
         <AnimatedAmount
           amount={amount}
           minor={minor}
-          currency={currency}
+          symbol={symbol}
+          symbolFirst={position === "before"}
+          label={label}
           fontSize={fontSize}
           figureStyle={figureStyle}
           currencyStyle={currencyStyle}
@@ -158,8 +171,9 @@ export function AmountBlock({
       ) : (
         <FixedFigure
           amount={amount}
-          currency={currency}
-          label={spokenAmount(discreet, `${amount} ${currency}`)}
+          symbol={symbol}
+          symbolFirst={position === "before"}
+          label={spokenAmount(discreet, label)}
           figureStyle={figureStyle}
           currencyStyle={currencyStyle}
           align={align}
@@ -178,7 +192,9 @@ function keepWidth(event: LayoutChangeEvent, set: (width: number) => void) {
 
 type FixedFigureProps = {
   amount: string;
-  currency: string;
+  /** The currency's symbol (currencyPattern), before the figure when `symbolFirst`. */
+  symbol: string;
+  symbolFirst: boolean;
   /** The row's accessible name. */
   label: string;
   figureStyle: StyleProp<TextStyle>;
@@ -187,7 +203,8 @@ type FixedFigureProps = {
 };
 
 /**
- * A fixed amount's figure and currency code, made smaller when the figure is wider than its space.
+ * A fixed amount's figure and currency symbol, in the locale's order, made smaller when the figure
+ * is wider than its space.
  * On iOS and Android, the figure's font shrinks (adjustsFontSizeToFit). react-native-web ignores
  * it (the figure would end in "…"): there the row is as wide as its space, the figure and the code
  * at their full size overflow it evenly, and the row is scaled down as a whole, as the keypad's
@@ -197,7 +214,8 @@ type FixedFigureProps = {
  */
 function FixedFigure({
   amount,
-  currency,
+  symbol,
+  symbolFirst,
   label,
   figureStyle,
   currencyStyle,
@@ -223,17 +241,43 @@ function FixedFigure({
   const scaled = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
 
   if (!web) {
+    const shown = (
+      <Masked key="figure" style={styles.shrink}>
+        <Text adjustsFontSizeToFit numberOfLines={1} style={figureStyle}>
+          {amount}
+        </Text>
+      </Masked>
+    );
+    const unit = (
+      <Text key="symbol" style={currencyStyle}>
+        {symbol}
+      </Text>
+    );
     return (
       <View style={styles.figureRow} accessible accessibilityLabel={label}>
-        <Masked style={styles.shrink}>
-          <Text adjustsFontSizeToFit numberOfLines={1} style={figureStyle}>
-            {amount}
-          </Text>
-        </Masked>
-        <Text style={currencyStyle}>{currency}</Text>
+        {symbolFirst ? [unit, shown] : [shown, unit]}
       </View>
     );
   }
+  const shown = (
+    <Masked key="figure" style={styles.unshrunk}>
+      <Text
+        style={[figureStyle, styles.unshrunk]}
+        onLayout={(event) => keepWidth(event, setFigureWidth)}
+      >
+        {amount}
+      </Text>
+    </Masked>
+  );
+  const unit = (
+    <Text
+      key="symbol"
+      style={currencyStyle}
+      onLayout={(event) => keepWidth(event, setCurrencyWidth)}
+    >
+      {symbol}
+    </Text>
+  );
   return (
     <Animated.View
       style={[styles.fitRow, align === "left" ? styles.fitLeft : styles.fitCenter, scaled]}
@@ -241,17 +285,7 @@ function FixedFigure({
       accessible
       accessibilityLabel={label}
     >
-      <Masked style={styles.unshrunk}>
-        <Text
-          style={[figureStyle, styles.unshrunk]}
-          onLayout={(event) => keepWidth(event, setFigureWidth)}
-        >
-          {amount}
-        </Text>
-      </Masked>
-      <Text style={currencyStyle} onLayout={(event) => keepWidth(event, setCurrencyWidth)}>
-        {currency}
-      </Text>
+      {symbolFirst ? [unit, shown] : [shown, unit]}
     </Animated.View>
   );
 }
