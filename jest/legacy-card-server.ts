@@ -342,7 +342,12 @@ async function handleReset(
         server.unknown.delete(found.uid);
       }
     }
+    // A known chip migrates only under the fixed id of its own card, if it has one, and never
+    // under another's: a first series card never without it.
+    const sent = typeof body.fixed_id === "string" ? body.fixed_id.toUpperCase() : null;
+    const ownFixedId = [...server.fixedIds].find(([, chip]) => chip === found.uid)?.[0] ?? null;
     const known = !server.unknown.has(found.uid);
+    if (known && sent !== ownFixedId) return refuse(403, "card_tap_invalid");
     if (found.v2SdmKeys < 2 && !(known && server.closed.has(found.uid))) {
       return refuse(403, "card_tap_invalid");
     }
