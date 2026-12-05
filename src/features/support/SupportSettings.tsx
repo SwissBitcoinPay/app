@@ -36,13 +36,17 @@ import { useCrashReportsSwitch } from "./useCrashReportsSwitch";
  * the deposit under way, and downloads the journal if it then fails.
  * Without a mail form (iOS without an account in Mail): the address copied, said, and the mail's
  * text (journal deposited) or the journal handed to the share sheet, where the holder picks the
- * app that sends it. The web says where to send it, in case no mail client opens. Then, on the
- * apps, the section "Send crash reports" (`CrashReportsBlock`), greyed in till mode
- * (`reportsEditable`).
+ * app that sends it. The web cannot tell whether a mail client opened: once the mail is handed
+ * to the browser, a notification says where to send it and offers to copy the mail's text (its
+ * reference to the journal in it), for a mail written elsewhere. Then, on the apps, the section
+ * "Send crash reports" (`CrashReportsBlock`), greyed in till mode (`reportsEditable`).
  */
 
 /** Long enough to read the address a notification gives (a notification has no close button). */
 const ADDRESS_NOTICE_MS = 10_000;
+
+/** The web's notifications that offer to copy the mail: long enough to reach for their action. */
+const MAIL_NOTICE_MS = 30_000;
 
 /** The journal sealed for support; null without a support key, or when it fails (attached then). */
 function sealForSupport(report: string): JournalDeposit | null {
@@ -102,6 +106,37 @@ function useContactSupport() {
     }
   };
 
+  // The web: the text of the mail just handed to the browser, to paste in one written elsewhere.
+  const copyMail = async (text: string) => {
+    const copied = await Clipboard.setStringAsync(text).then(
+      (done) => {
+        if (!done) logFailure("Copying the mail to support failed");
+        return done;
+      },
+      (error: unknown) => {
+        logFailure("Copying the mail to support failed", error);
+        return false;
+      }
+    );
+    notify(
+      copied
+        ? {
+            tone: "success",
+            title: t("settings.support.messageCopied"),
+            body: t("settings.support.pasteTo", { email: SUPPORT_EMAIL }),
+            duration: ADDRESS_NOTICE_MS,
+            key: "support"
+          }
+        : {
+            tone: "error",
+            title: t("settings.support.copyFailed"),
+            body: t("settings.support.writeTo", { email: SUPPORT_EMAIL }),
+            duration: ADDRESS_NOTICE_MS,
+            key: "support"
+          }
+    );
+  };
+
   const contact = async () => {
     if (working.current) return;
     working.current = true;
@@ -142,15 +177,27 @@ function useContactSupport() {
       if (outcome === "openedWithoutReport") {
         notify({ tone: "warning", title: t("settings.support.notAttached"), key: "support" });
       } else if (web) {
-        // A browser may have no mail client to open: where to write, and what to attach, said.
+        // A browser may have no mail client to open, and never says: where to write, what to
+        // attach, and this very mail's text to copy (each notification its own, never a former
+        // tap's).
+        const copy = {
+          label: t("settings.support.copyMessage"),
+          icon: "copy" as const,
+          onPress: () => void copyMail(body)
+        };
         notify({
           tone: "info",
-          title: t("settings.support.writeTo", { email: SUPPORT_EMAIL }),
-          body:
-            attached === null
-              ? undefined
-              : t("settings.support.attachDownloaded", { file: REPORT_FILE_NAME }),
-          duration: ADDRESS_NOTICE_MS,
+          ...(attached === null
+            ? {
+                title: t("settings.support.mailNotOpened"),
+                body: t("settings.support.writeTo", { email: SUPPORT_EMAIL })
+              }
+            : {
+                title: t("settings.support.writeTo", { email: SUPPORT_EMAIL }),
+                body: t("settings.support.attachDownloaded", { file: REPORT_FILE_NAME })
+              }),
+          action: copy,
+          duration: MAIL_NOTICE_MS,
           key: "support"
         });
         // The mail gives the reference of a deposit that failed: the journal to attach instead.
@@ -160,7 +207,8 @@ function useContactSupport() {
             tone: "warning",
             title: t("settings.support.notDeposited"),
             body: t("settings.support.attachDownloaded", { file: REPORT_FILE_NAME }),
-            duration: ADDRESS_NOTICE_MS,
+            action: copy,
+            duration: MAIL_NOTICE_MS,
             key: "support"
           });
         }

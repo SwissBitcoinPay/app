@@ -27,8 +27,8 @@ export type NotificationTone = "success" | "info" | "warning" | "error";
 /** The optional action on the right: its label, then a glyph saying where it leads. */
 export type NotificationAction = {
   label: string;
-  /** "View →" leads somewhere, "Try again ↻" starts again. */
-  icon: "arrow-right" | "arrow-rotate-right";
+  /** "View →" leads somewhere, "Try again ↻" starts again, "Copy ⧉" copies a text. */
+  icon: "arrow-right" | "arrow-rotate-right" | "copy";
   onPress: () => void;
 };
 

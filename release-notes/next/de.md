@@ -13,6 +13,7 @@
 - **Exportieren**: Der Bericht **Einfach (PDF)** zeigt für jede Transaktion ihren Betrag in BTC, ihren Wert in Ihrer Währung und den Bitcoin-Kurs, mit Summen in BTC und in Ihrer Währung; **Ausführlich (CSV)** enthält den Bitcoin-Kurs und die Gebühren standardmäßig.
 - **Exportieren**: Ein Verkauf an Mt Pelerin zählt mit dem Betrag seiner Überweisung, in ihrer Währung, die Überweisungsgebühr in den Gebühren; er wird nicht mehr zum Bitcoin-Kurs geschätzt.
 - **Prüfung der 12 Wörter**: Sie wird verlangt, sobald das Konto mehr als 100 CHF hält, danach einmal pro Jahr. Wird sie nicht rechtzeitig gemacht, können Sie weiterhin Zahlungen senden; ausgesetzt sind dann Ihre neuen Zahlungseingänge (Kasse, Mitarbeitende, Rechnungen, Onlineshops), bis zur Prüfung.
+- **Kontakt zum Support** im Web: Öffnet sich Ihre Mail-App nicht, kopieren Sie die fertige Nachricht mit der Referenz des Protokolls aus der Benachrichtigung.
 
 ### Behoben
 

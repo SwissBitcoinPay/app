@@ -4866,6 +4866,11 @@ const fr = {
       noMailTitle: "Aucune app Mail sur cet appareil",
       addressCopied: "Adresse du support copiée : {{email}}",
       writeTo: "Écrivez-nous à {{email}}",
+      mailNotOpened: "Votre messagerie ne s'est pas ouverte ?",
+      copyMessage: "Copier le message",
+      messageCopied: "Message copié",
+      pasteTo: "Collez-le dans un mail à {{email}}",
+      copyFailed: "Message non copié",
       shareTitle: "Journal de l'app",
       shareFailed: "Journal non partagé",
       failedTitle: "Mail non ouvert"

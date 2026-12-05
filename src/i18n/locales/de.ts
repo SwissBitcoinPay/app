@@ -4704,6 +4704,11 @@ const de: Translations = {
       noMailTitle: "Keine Mail-App auf diesem Gerät",
       addressCopied: "Support-Adresse kopiert: {{email}}",
       writeTo: "Schreiben Sie uns an {{email}}",
+      mailNotOpened: "Ihre Mail-App hat sich nicht geöffnet?",
+      copyMessage: "Nachricht kopieren",
+      messageCopied: "Nachricht kopiert",
+      pasteTo: "Fügen Sie sie in eine Mail an {{email}} ein",
+      copyFailed: "Nachricht nicht kopiert",
       shareTitle: "Protokoll der App",
       shareFailed: "Protokoll nicht geteilt",
       failedTitle: "Mail nicht geöffnet"

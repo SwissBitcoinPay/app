@@ -4558,6 +4558,11 @@ const fi: Translations = {
       noMailTitle: "Tällä laitteella ei ole Mail-sovellusta",
       addressCopied: "Tuen osoite kopioitu: {{email}}",
       writeTo: "Kirjoita meille osoitteeseen {{email}}",
+      mailNotOpened: "Eikö sähköpostisovelluksesi auennut?",
+      copyMessage: "Kopioi viesti",
+      messageCopied: "Viesti kopioitu",
+      pasteTo: "Liitä se sähköpostiviestiin osoitteeseen {{email}}",
+      copyFailed: "Viestiä ei kopioitu",
       shareTitle: "Sovelluksen loki",
       shareFailed: "Lokia ei jaettu",
       failedTitle: "Sähköpostia ei avattu"

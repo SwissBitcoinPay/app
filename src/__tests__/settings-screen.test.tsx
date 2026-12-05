@@ -2432,12 +2432,93 @@ describe("Contact support", () => {
       await fireEvent.press(contact);
       expect(await screen.findByText(`Write to us at ${SUPPORT}`)).toBeTruthy();
       expect(screen.getByText("Attach the downloaded log (sattle-me-journal.json)")).toBeTruthy();
+      expect(screen.getByText("Copy the message")).toBeTruthy();
       expect(mailComposer.mail.composed[0]!.body).toContain(
         "The app's log has just been downloaded (sattle-me-journal.json): please attach it to this message.\n\n--\n"
       );
+      // The very mail opened, for one written by hand.
+      await fireEvent.press(screen.getByText("Copy the message"));
+      expect(await screen.findByText("Message copied")).toBeTruthy();
+      expect(screen.getByText(`Paste it into a mail to ${SUPPORT}`)).toBeTruthy();
+      expect(mockCopy.mock.calls).toEqual([[mailComposer.mail.composed[0]!.body]]);
     } finally {
       web.restore();
     }
+  });
+
+  it("on the web, without the journal, asks whether the mail app opened and copies its mail", async () => {
+    await ownerDevice();
+    await open("/settings/help");
+    await fireEvent.press(await screen.findByTestId("support-attach"));
+    const contact = screen.getByTestId("support-contact");
+    const web = jest.replaceProperty(Platform, "OS", "web");
+    try {
+      await fireEvent.press(contact);
+      expect(await screen.findByText("Didn't your mail app open?")).toBeTruthy();
+      expect(screen.getByText(`Write to us at ${SUPPORT}`)).toBeTruthy();
+      expect(screen.queryByText("Attach the downloaded log (sattle-me-journal.json)")).toBeNull();
+      await fireEvent.press(screen.getByText("Copy the message"));
+      expect(await screen.findByText("Message copied")).toBeTruthy();
+      const { body } = mailComposer.mail.composed[0]!;
+      expect(body).toBe(
+        "Hello,\n\nYour question or problem:\n\n\n\n--\n" +
+          "sattle.me v3.0.0 · f82ecab · staging\nweb"
+      );
+      expect(mockCopy.mock.calls).toEqual([[body]]);
+    } finally {
+      web.restore();
+    }
+  });
+
+  it("on the web, says so when the mail cannot be copied, and notes it", async () => {
+    await ownerDevice();
+    await open("/settings/help");
+    const contact = await screen.findByTestId("support-contact");
+    const web = jest.replaceProperty(Platform, "OS", "web");
+    try {
+      // The browser refuses it (no secure context, the page not focused).
+      mockCopy.mockResolvedValueOnce(false);
+      await fireEvent.press(contact);
+      await fireEvent.press(await screen.findByText("Copy the message"));
+      expect(await screen.findByText("Message not copied")).toBeTruthy();
+      expect(screen.queryByText("Message copied")).toBeNull();
+      await waitFor(() =>
+        expect(screen.queryByText("Attach the downloaded log (sattle-me-journal.json)")).toBeNull()
+      );
+      expect(screen.getByText(`Write to us at ${SUPPORT}`)).toBeTruthy();
+      expect(readLog().entries.map(({ event }) => event)).toContain(
+        "Copying the mail to support failed"
+      );
+
+      // Or fails.
+      mockCopy.mockRejectedValueOnce(new Error("Document is not focused"));
+      await waitFor(() => expect(screen.getByTestId("support-contact")).not.toBeDisabled());
+      await fireEvent.press(screen.getByTestId("support-contact"));
+      await fireEvent.press(await screen.findByText("Copy the message"));
+      await waitFor(() =>
+        expect(readLog().entries).toContainEqual(
+          expect.objectContaining({
+            event: "Copying the mail to support failed",
+            error: expect.objectContaining({ message: "Document is not focused" })
+          })
+        )
+      );
+      expect(await screen.findByText("Message not copied")).toBeTruthy();
+      expect(mockCopy).toHaveBeenCalledTimes(2);
+    } finally {
+      web.restore();
+    }
+  });
+
+  it("offers no copy of the mail on the apps, whose mail form opened", async () => {
+    await ownerDevice();
+    await open("/settings/help");
+    await fireEvent.press(await screen.findByTestId("support-contact"));
+    await waitFor(() => expect(mailComposer.mail.composed).toHaveLength(1));
+    await waitFor(() => expect(screen.getByTestId("support-contact")).not.toBeDisabled());
+    expect(screen.queryByText("Copy the message")).toBeNull();
+    expect(screen.queryByText("Didn't your mail app open?")).toBeNull();
+    expect(mockCopy).not.toHaveBeenCalled();
   });
 
   it("says so when the mail form fails, and notes it", async () => {
@@ -2655,7 +2736,10 @@ describe("Contact support, the journal deposited", () => {
       const mail = mailComposer.mail.composed[0]!;
       expect(mail.attachments).toEqual([]);
       expect(mail.body).toContain(`${DEPOSITED}\n\n--\n`);
-      expect(await screen.findByText(`Write to us at ${SUPPORT}`)).toBeTruthy();
+      // A browser never says whether a mail client opened: where to write, and the mail to copy.
+      expect(await screen.findByText("Didn't your mail app open?")).toBeTruthy();
+      expect(screen.getByText(`Write to us at ${SUPPORT}`)).toBeTruthy();
+      expect(screen.getByText("Copy the message")).toBeTruthy();
       expect(screen.queryByText("Attach the downloaded log (sattle-me-journal.json)")).toBeNull();
       release();
       await waitFor(() => expect(screen.getByTestId("support-contact")).not.toBeDisabled());
@@ -2663,6 +2747,37 @@ describe("Contact support, the journal deposited", () => {
       expect(screen.queryByText("Log not sent")).toBeNull();
     } finally {
       release();
+      web.restore();
+    }
+  });
+
+  it("on the web, copies the very mail it opened, the journal's reference in it", async () => {
+    await ownerDevice();
+    await open("/settings/help");
+    const contact = await screen.findByTestId("support-contact");
+    const web = jest.replaceProperty(Platform, "OS", "web");
+    try {
+      await fireEvent.press(contact);
+      await waitFor(() => expect(screen.getByTestId("support-contact")).not.toBeDisabled());
+      await fireEvent.press(await screen.findByText("Copy the message"));
+      expect(await screen.findByText("Message copied")).toBeTruthy();
+      expect(screen.getByText(`Paste it into a mail to ${SUPPORT}`)).toBeTruthy();
+      // The mail's text only: its address and subject are the notification's and the user's.
+      const { body } = mailComposer.mail.composed[0]!;
+      expect(mockCopy.mock.calls).toEqual([[body]]);
+      expect(depositedJournal(mockCopy.mock.calls[0]![0])).toMatchObject({
+        report: "sattleme-app-log"
+      });
+
+      // A second mail: its own text, never the first one's.
+      await fireEvent.press(screen.getByTestId("support-contact"));
+      await waitFor(() => expect(mailComposer.mail.composed).toHaveLength(2));
+      await waitFor(() => expect(screen.getByTestId("support-contact")).not.toBeDisabled());
+      await fireEvent.press(await screen.findByText("Copy the message"));
+      const second = mailComposer.mail.composed[1]!.body;
+      expect(referenceOf(second)).not.toBe(referenceOf(body));
+      await waitFor(() => expect(mockCopy.mock.calls).toEqual([[body], [second]]));
+    } finally {
       web.restore();
     }
   });
@@ -2687,6 +2802,10 @@ describe("Contact support, the journal deposited", () => {
       expect(readLog().entries.map(({ event }) => event)).toContain(
         "Depositing the journal for support failed"
       );
+      // The mail already opened, to copy as it is.
+      await fireEvent.press(screen.getByText("Copy the message"));
+      expect(await screen.findByText("Message copied")).toBeTruthy();
+      expect(mockCopy.mock.calls).toEqual([[mailComposer.mail.composed[0]!.body]]);
     } finally {
       web.restore();
       download.mockRestore();

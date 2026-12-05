@@ -13,6 +13,7 @@
 - **Exportar**: el informe **Simple (PDF)** indica para cada transacción su importe en BTC, su valor en tu moneda y el precio del bitcoin, con los totales en BTC y en tu moneda; la **Detallada (CSV)** incluye el precio del bitcoin y las comisiones por defecto.
 - **Exportar**: una venta a Mt Pelerin cuenta por el importe de su transferencia, en su moneda, con la comisión de transferencia incluida en las comisiones; ya no se estima al precio del bitcoin.
 - **Verificación de las 12 palabras**: se pide en cuanto la cuenta supera los 100 CHF, y luego una vez al año. Si no se hace a tiempo, puedes seguir enviando pagos; lo que se suspende hasta la verificación son tus nuevos cobros (caja, empleados, facturas, tiendas en línea).
+- **Contactar con asistencia** en la web: si tu app de correo no se abre, copia desde la notificación el mensaje ya redactado, con la referencia del registro.
 
 ### Corregido
 

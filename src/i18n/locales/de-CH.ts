@@ -294,6 +294,10 @@ export const SWISS_WORDINGS: SwissWordings<Translations> = {
       notAttached: [
         "Protokoll nicht an die Mail angehängt",
         "Protokoll nicht an das Mail angehängt"
+      ],
+      pasteTo: [
+        "Fügen Sie sie in eine Mail an {{email}} ein",
+        "Fügen Sie sie in ein Mail an {{email}} ein"
       ]
     },
     vatRate: ["Standard-MwSt.-Satz", "Standard-MWST"],
