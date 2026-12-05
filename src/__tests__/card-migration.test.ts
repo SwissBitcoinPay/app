@@ -879,6 +879,39 @@ describe("an erase interrupted mid-wipe", () => {
     }
   });
 
+  it("resumes the wipe of a first series card, its fixed id sent at every start", async () => {
+    // Its chip bound to its card: the server opens it only under that card's fixed id.
+    const fixedId = "TESTFIXEDID00000000001";
+    server.fixedIds.set(fixedId, UID.toUpperCase());
+    const firstSeries = () =>
+      legacyNtag424({
+        uid: UID,
+        host: V2_HOST,
+        path: `/card/${fixedId}`,
+        master: hexToBytes(MASTER),
+        meta: hexToBytes(META),
+        file: hexToBytes(FILE)
+      });
+    const probe = firstSeries();
+    await wipeLegacyCard(new Ntag424(probe.transceive), UID);
+    expect(probe.keyVersions).toEqual([0, 0, 0, 0, 0]);
+    const count = probe.received.length;
+    for (let at = 0; at < count; at++) {
+      for (const handled of [false, true]) {
+        const card = firstSeries();
+        card.interruptAt(at, handled);
+        await expect(wipeLegacyCard(new Ntag424(card.transceive), UID)).rejects.toBeTruthy();
+        card.powerCycle();
+        await wipeLegacyCard(new Ntag424(card.transceive), UID);
+        expect(card.keyVersions).toEqual([0, 0, 0, 0, 0]);
+        expect(card.failedAuthentications).toBe(0);
+      }
+    }
+    const starts = server.resetCalls.filter((call) => call.step === "start");
+    expect(starts.length).toBeGreaterThan(0);
+    for (const start of starts) expect(start.body).toMatchObject({ fixed_id: fixedId });
+  });
+
   it("never tries a key on a half-wiped card whose tap names another one", async () => {
     for (const step of [0, 1, 2, 3]) {
       const card = await halfWiped(step, "04ffffffffffff");
