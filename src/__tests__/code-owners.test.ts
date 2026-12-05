@@ -58,6 +58,7 @@ const GUARDED = [
   "package.json",
   "package-lock.json",
   ".nvmrc",
+  ".npmrc",
   "scripts/x.js",
   "eslint.config.js",
   "jest.config.js",

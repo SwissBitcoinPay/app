@@ -58,6 +58,16 @@ describe("the fastlane changelogs", () => {
       expect(text).not.toMatch(/\*\*|^#/m);
     }
   );
+
+  // Swiss Bitcoin Pay's F-Droid users (v2) cannot update to sattle.me, signed with another key: the
+  // changelog tells them to uninstall it, to keep their onchain wallet's 12 words and their
+  // account's e-mail and password first, and when the v2 service ends.
+  it.each(Object.values(STORE_LOCALES))("tells v2's F-Droid users what to do in %s", (locale) => {
+    const text = readFileSync(join(METADATA, locale, "changelogs", `${versionCode}.txt`), "utf8");
+    for (const part of ["Swiss Bitcoin Pay", "F-Droid", "sattle.me", " 12 ", "v2", "31.12.2026"]) {
+      expect({ locale, part, found: text.includes(part) }).toEqual({ locale, part, found: true });
+    }
+  });
 });
 
 /*

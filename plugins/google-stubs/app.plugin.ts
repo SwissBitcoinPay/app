@@ -9,9 +9,9 @@ import { withProjectBuildGradle, type ConfigPlugin } from "expo/config-plugins";
  *   expo-notifications), only shows its own notices;
  * - Google Play's Install Referrer (expo-application): the app never asks where it was installed
  *   from; getInstallReferrerAsync rejects, as without the Play Store.
- * The stores' builds substitute the stubs for them here. The F-Droid build, whose scanner refuses a
- * build file that names them, puts the stubs in the modules' own build files instead
- * (scripts/fdroid-prepare.js).
+ * The stores' builds substitute the stubs for them here. The F-Droid build, whose APK scanner
+ * refuses any class under Google's packages, a stub's too, does not use the stubs: it removes the
+ * modules' code that needs those libraries (scripts/fdroid-prepare.js).
  */
 export const STUBS = [
   { library: "com.google.firebase:firebase-messaging", project: ":firebase-messaging-stub" },

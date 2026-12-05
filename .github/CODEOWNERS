@@ -30,6 +30,7 @@
 /package.json @sattleme
 /package-lock.json @sattleme
 /.nvmrc @sattleme
+/.npmrc @sattleme
 /scripts/ @sattleme
 /eslint.config.js @sattleme
 /jest.config.js @sattleme

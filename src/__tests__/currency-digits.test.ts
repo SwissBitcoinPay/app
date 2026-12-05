@@ -52,7 +52,7 @@ it("gives the table's decimals, whatever the platform's Intl says", () => {
 });
 
 it("knows the decimals where platforms disagree", () => {
-  // The table, CLDR 48 and 49 (Chrome 156, Node 22.23): 0; CLDR 47, Hermes on iOS, ISO 4217: 2.
+  // The table, CLDR 48 and 49 (Chrome 156, Node 24.23): 0; CLDR 47, Hermes on iOS, ISO 4217: 2.
   for (const code of ["HUF", "COP", "IDR"]) expect(currencyDigits(code)).toBe(0);
   // The table, CLDR 47 and 49, Hermes on iOS: 2; CLDR 48: 0.
   expect(currencyDigits("PKR")).toBe(2);
