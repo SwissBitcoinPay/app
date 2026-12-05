@@ -8,11 +8,11 @@ import { lightColors, palette } from "@/theme";
 import { cardDesignOf } from "./card-design";
 
 /*
- * How a card shows in "Cards": a v2 card its issuer's visual, and a card sattle.me sold the design
- * printed on it (card-design.ts), each with the name its holder gave it only, never "Card 9D81"
- * (CardFaceView.tsx; a v2 card's printed number goes under it, CardUnderFace); any other card a
- * colour of the palette (the one drawn for it, until its holder chooses another) or an image its
- * holder imported, with its name only. The name's ink keeps a contrast of 4.5:1 at least over each
+ * How a card shows in "Cards": a card of the bundled list the design printed on it (card-design.ts),
+ * else a v2 card its issuer's visual, each with nothing written over it (CardFaceView.tsx; a v2
+ * card's printed number goes under it, CardUnderFace); any other card a colour of the palette (the
+ * one drawn for it, until its holder chooses another) or an image its holder imported, with its
+ * name only. The name's ink keeps a contrast of 4.5:1 at least over each
  * colour (card-look.test.ts).
  */
 
@@ -105,42 +105,44 @@ export const CARD_PALETTE: Readonly<Record<CardColor, { fill: string; ink: strin
   bitcoin: { fill: palette.orange, ink: palette.ink }
 };
 
-/** What a card's face shows, and the ink of what is written on it. */
+/** What a card's face shows, and the ink of what is written or drawn on it. */
 export type CardFace =
-  /** A v2 card's visual: the name its holder gave it over it, if any. */
+  /** A v2 card's visual: nothing written over it (CardFaceView), a pause's stripes in its ink. */
   | { kind: "issuer"; image: ImageRef; ink: string }
   /**
-   * The design printed on a card sattle.me sold (an image of the bundle): the name its holder gave
-   * it over it, if any.
+   * The design printed on a card sattle.me sold (an image of the bundle): nothing written over it
+   * (CardFaceView), a pause's stripes in its ink.
    */
   | { kind: "design"; source: ImageSourcePropType; ink: string }
   /** An image its holder imported: its name over it. */
   | { kind: "image"; image: ImageRef; ink: string }
   | { kind: "color"; color: CardColor; fill: string; ink: string };
 
-/** The ink of what is written on a v2 card's visual: the app's ink on a light card, else white. */
+/** The ink of what is drawn on a v2 card's visual: the app's ink on a light card, else white. */
 export function issuerInk(white: boolean): string {
   return white ? palette.ink : palette.white;
 }
 
 /**
- * The face of the card `state`: its issuer's visual first, else the design printed on it (by its
- * UID), else its look, else its colour.
+ * The face of the card `state`: the design printed on it (by its UID) first, else its issuer's
+ * visual, else its look, else its colour. The design first: it is in the bundle, shown at once and
+ * offline, where a v2 card's visual is read from the relays (the owner's choice, 2026-12-05: a v2
+ * card's face never depends on a server).
  */
 export function cardFace(state: Pick<CardState, "cardId" | "uid" | "look" | "issuer">): CardFace {
-  if (state.issuer) {
-    return {
-      kind: "issuer",
-      image: state.issuer.image,
-      ink: issuerInk(state.issuer.white)
-    };
-  }
   const design = cardDesignOf(state.uid);
   if (design) {
     return {
       kind: "design",
       source: design.image,
       ink: design.ink === "dark" ? palette.ink : palette.white
+    };
+  }
+  if (state.issuer) {
+    return {
+      kind: "issuer",
+      image: state.issuer.image,
+      ink: issuerInk(state.issuer.white)
     };
   }
   if (state.look?.kind === "image") {

@@ -68,7 +68,7 @@ export function cardDesignOf(uidHex: string): CardDesign | null {
 
 /**
  * Whether the card shows a visual printed on it, which its holder never replaces: its issuer's (a
- * v2 card) or its design. Its name is the only thing they change of its face.
+ * v2 card) or its design. Its name is the only thing they change of it, never written over it.
  */
 export function hasPrintedVisual(card: Pick<CardState, "uid" | "issuer">): boolean {
   return card.issuer !== null || cardDesignOf(card.uid) !== null;

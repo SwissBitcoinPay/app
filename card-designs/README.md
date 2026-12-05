@@ -30,8 +30,9 @@ the app bundles; never edit that file by hand. A test fails while it differs fro
 ```
 
 - `id`: lowercase letters and digits, words joined by hyphens; unique. Its image's file name.
-- `ink`: the colour the holder's card name is written in over the image: `"light"` (white) or
-  `"dark"` (the app's ink). Pick the one that reads best over the image's top left corner.
+- `ink`: the colour of what the app draws over the image (the stripes of a card in a pause; no
+  text is written over a design): `"light"` (white) or `"dark"` (the app's ink). Pick the one that
+  stands out best over the image.
 - `aliases` (optional): what the supplier calls the design in its lists. Unique across designs,
   compared case aside.
 

@@ -6066,18 +6066,23 @@ describe('"Customise": the card\'s name and look, one save', () => {
       /4821-0937-5530-1186/
     );
     await fireEvent.changeText(panel.getByTestId("card-name-field"), "Everyday");
-    // The name its holder gives it written on its face as "Cards" writes it.
-    expect(panel.getByTestId("card-customize-preview", HIDDEN)).toHaveTextContent("Everyday");
+    // The name its holder gives it never written over its visual, as "Cards" draws it.
+    expect(panel.queryByTestId("card-customize-preview-label", HIDDEN)).toBeNull();
+    expect(panel.getByTestId("card-customize-preview", HIDDEN)).not.toHaveTextContent("Everyday");
     await fireEvent.press(panel.getByTestId("card-customize-save"));
     await waitFor(
       () => expect(knownCardState(TEST_WALLET_ID, cardId)?.name).toBe("Everyday"),
       SLOW
     );
+    // Said with the card, never written over its visual.
     await waitFor(() =>
-      expect(
-        within(screen.getByTestId(`card-slot-${cardId}`)).getByTestId("card-face-label")
-      ).toHaveTextContent("Everyday")
+      expect(screen.getByTestId(`card-slot-${cardId}`).props.accessibilityLabel).toMatch(
+        /: Everyday, 4821-0937-5530-1186$/
+      )
     );
+    expect(
+      within(screen.getByTestId(`card-slot-${cardId}`)).queryByTestId("card-face-label")
+    ).toBeNull();
     expect(knownCardState(TEST_WALLET_ID, cardId)).toMatchObject({
       look: null,
       issuer: { number: "4821-0937-5530-1186" }
@@ -6113,17 +6118,22 @@ describe('"Customise": the card\'s name and look, one save', () => {
     );
     expect(panel.queryByTestId("card-customize-preview-label", HIDDEN)).toBeNull();
     await fireEvent.changeText(panel.getByTestId("card-name-field"), "Everyday");
-    expect(panel.getByTestId("card-customize-preview", HIDDEN)).toHaveTextContent("Everyday");
+    expect(panel.queryByTestId("card-customize-preview-label", HIDDEN)).toBeNull();
+    expect(panel.getByTestId("card-customize-preview", HIDDEN)).not.toHaveTextContent("Everyday");
     await fireEvent.press(panel.getByTestId("card-customize-save"));
     await waitFor(
       () => expect(knownCardState(TEST_WALLET_ID, cardId)?.name).toBe("Everyday"),
       SLOW
     );
+    // Said with the card, never written over its design.
     await waitFor(() =>
-      expect(
-        within(screen.getByTestId(`card-slot-${cardId}`)).getByTestId("card-face-label")
-      ).toHaveTextContent("Everyday")
+      expect(screen.getByTestId(`card-slot-${cardId}`).props.accessibilityLabel).toMatch(
+        /: Everyday$/
+      )
     );
+    expect(
+      within(screen.getByTestId(`card-slot-${cardId}`)).queryByTestId("card-face-label")
+    ).toBeNull();
     expect(knownCardState(TEST_WALLET_ID, cardId)).toMatchObject({ look: null, issuer: null });
   });
 
