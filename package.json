@@ -1,17 +1,17 @@
 {
   "name": "sattle-me",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "private": true,
   "main": "index.ts",
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": "^22.23.5",
+      "version": "^24.22.2",
       "onFail": "error"
     },
     "packageManager": {
       "name": "npm",
-      "version": "^10.9.0",
+      "version": "^11.19.1 || ^12.2.2",
       "onFail": "error"
     }
   },
@@ -141,5 +141,11 @@
   },
   "overrides": {
     "node-forge": "1.4.4"
+  },
+  "allowScripts": {
+    "@breeztech/breez-sdk-spark-react-native@0.28.4": true,
+    "@parcel/watcher@2.6.0": true,
+    "better-sqlite3@12.11.1": true,
+    "fsevents@2.3.3": true
   }
 }

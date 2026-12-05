@@ -18,13 +18,19 @@ name: Release production
 #    (its `concurrency`).
 #
 # 5. The F-Droid APKs, beside the stores' release, which neither waits for:
-#    - fdroid-recipe: the F-Droid recipe (fdroid/) with config's public values written in;
+#    - fdroid-recipe: the F-Droid recipe (fdroid/) with config's public values written in, alone and
+#      as the whole file fdroiddata is to hold (after fdroiddata's past builds of the app);
+#    - fdroid-recipe-check: both checked as fdroiddata's CI checks a merge request ("fdroid lint",
+#      "fdroid rewritemeta": scripts/fdroid-check-recipe.sh); the whole file is its artifact
+#      fdroid-recipe-fdroiddata, the file of fdroiddata's merge request for the version. The APKs
+#      do not wait for it;
 #    - fdroid-build, one job per ABI: the unsigned APK, built as F-Droid builds it (its buildserver
 #      image, fdroidserver's `fdroid build`: scripts/fdroid-build-apk.sh), without any secret;
 #    - fdroid-sign, once a reviewer approved it (environment fdroid): those APKs signed with the
 #      F-Droid key, which only this job holds; it runs nothing of the repository;
 #    - fdroid-verify: our signature checked as F-Droid checks it before publishing our APK in place
-#      of its own build of the recipe (scripts/fdroid-verify-apk.sh);
+#      of its own build of the recipe (scripts/fdroid-verify-apk.sh), then the APKs checked as
+#      fdroiddata's CI checks them (its job "check apk": scripts/fdroid-check-apk.sh);
 #    - fdroid-publish: the signed APKs attached to the tag's GitHub release, where the recipe's
 #      `Binaries` reads them. F-Droid publishes them once its own build of the recipe is the same.
 #
@@ -74,9 +80,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      # jq, not the runner's own Node (every job that runs Node sets up .nvmrc's).
       - name: Tag must match package.json version
         run: |
-          expected="v$(node -p "require('./package.json').version")"
+          expected="v$(jq -r .version package.json)"
           if [ "$GITHUB_REF_NAME" != "$expected" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match package.json version ($expected)."
             exit 1
@@ -247,7 +254,10 @@ jobs:
           echo "EAS workflow run (production, $GITHUB_REF_NAME): $url" >> "$GITHUB_STEP_SUMMARY"
 
   # The recipe F-Droid builds from, with config's public values written in (they are in F-Droid's
-  # public recipe too): Node.js and this repository's script only, no package, no secret.
+  # public recipe too): Node.js and this repository's script only, no package, no secret. The
+  # whole file for fdroiddata in fdroiddata/ beside it, after fdroiddata's builds of the app at the
+  # commit the F-Droid scripts pin (scripts/fdroid-pins.sh), read from F-Droid's mirror of
+  # fdroiddata on GitHub.
   fdroid-recipe:
     name: Write the F-Droid recipe
     needs: config
@@ -273,13 +283,46 @@ jobs:
           package-manager-cache: false
       - name: Write the recipe
         id: recipe
-        run: node scripts/fdroid-recipe.js "$RUNNER_TEMP/fdroid"
+        run: |
+          . scripts/fdroid-pins.sh
+          curl -fsSL --retry 5 -o "$RUNNER_TEMP/fdroiddata-current.yml" \
+            "https://raw.githubusercontent.com/f-droid/fdroiddata/$FDROIDDATA_COMMIT/metadata/ch.swissbitcoinpay.checkout.yml"
+          node scripts/fdroid-recipe.js "$RUNNER_TEMP/fdroid"
+          node scripts/fdroid-recipe.js "$RUNNER_TEMP/fdroid/fdroiddata" \
+            "$RUNNER_TEMP/fdroiddata-current.yml"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fdroid-recipe
           path: ${{ runner.temp }}/fdroid/
           if-no-files-found: error
           retention-days: 30
+
+  # The recipe, alone and as the whole file for fdroiddata, checked by fdroiddata's own jobs "fdroid
+  # lint" and "fdroid rewritemeta", in their image: without any secret. When it fails, its log shows
+  # what fdroiddata's CI would refuse, and the APKs are built all the same.
+  fdroid-recipe-check:
+    name: Check the F-Droid recipe as fdroiddata does
+    needs: fdroid-recipe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fdroid-recipe
+          path: ${{ runner.temp }}/fdroid
+      - name: Check the recipe
+        run: |
+          docker run --rm -v "$PWD:/source:ro" -v "$RUNNER_TEMP/fdroid:/recipe:ro" \
+            debian:trixie-slim /source/scripts/fdroid-check-recipe.sh /recipe /recipe/fdroiddata
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fdroid-recipe-fdroiddata
+          path: ${{ runner.temp }}/fdroid/fdroiddata/
+          if-no-files-found: error
+          retention-days: 90
 
   # One unsigned APK per ABI, without any secret: fdroidserver builds the recipe in F-Droid's
   # buildserver image, at its paths, as F-Droid builds it; the tag's sources from GitHub.
@@ -316,15 +359,7 @@ jobs:
         env:
           VERSION_CODE: ${{ matrix.version-code }}
           IMAGE: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie
-        run: |
-          mkdir -p "$RUNNER_TEMP/unsigned"
-          docker pull --quiet "$IMAGE"
-          echo "F-Droid's buildserver image: $(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")"
-          docker run --rm \
-            -v "$PWD:/source:ro" -v "$RUNNER_TEMP/fdroid:/recipe:ro" -v "$RUNNER_TEMP/unsigned:/out" \
-            "$IMAGE" \
-            /source/scripts/fdroid-build-apk.sh /recipe "$VERSION_CODE" \
-            "/out/ch.swissbitcoinpay.checkout_$VERSION_CODE.apk"
+        run: scripts/fdroid-ci-build.sh "$RUNNER_TEMP/fdroid" "$VERSION_CODE" "$RUNNER_TEMP/unsigned"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fdroid-unsigned-${{ matrix.version-code }}
@@ -413,6 +448,18 @@ jobs:
             -v "$RUNNER_TEMP/unsigned:/unsigned:ro" \
             "$IMAGE" \
             /source/scripts/fdroid-verify-apk.sh /signed /unsigned "$FDROID_SIGNING_CERT_SHA256"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fdroid-recipe
+          path: ${{ runner.temp }}/fdroid
+      # As fdroiddata's CI sees them: each unsigned build beside our signed APK (its Binaries).
+      - name: Check the APKs as fdroiddata does
+        run: |
+          docker run --rm -v "$PWD:/source:ro" -v "$RUNNER_TEMP/unsigned:/apks:ro" \
+            -v "$RUNNER_TEMP/signed:/signed:ro" -v "$RUNNER_TEMP/fdroid:/recipe:ro" \
+            -v "$RUNNER_TEMP/check-apk:/report" \
+            debian:trixie-slim \
+            /source/scripts/fdroid-check-apk.sh /apks /recipe /report /signed
 
   # The signed APKs, on the tag's GitHub release (created if missing), where F-Droid downloads them
   # (the recipe's Binaries). An APK already there is never replaced, F-Droid may have read it: one

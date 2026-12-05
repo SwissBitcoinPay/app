@@ -18,7 +18,8 @@ UNSIGNED="$(cd "$2" && pwd)"
 CERTIFICATE="$3"
 
 # fdroidserver at the commit scripts/fdroid-build-apk.sh builds with.
-FDROIDSERVER_COMMIT="a35fdfddd9c66823987a410566a6101186e39c84"
+# shellcheck source=scripts/fdroid-pins.sh
+source "$(dirname "$0")/fdroid-pins.sh"
 FDROIDSERVER="$(mktemp -d)/fdroidserver"
 git clone --quiet https://gitlab.com/fdroid/fdroidserver.git "$FDROIDSERVER"
 git -C "$FDROIDSERVER" -c advice.detachedHead=false checkout --quiet "$FDROIDSERVER_COMMIT"

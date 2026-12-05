@@ -651,9 +651,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // The code scanner's iOS pod finds NitroModules' Apple headers, which Xcode needs to build
       // NitroModules' module for it.
       "./plugins/nitro-zxing-headers/app.plugin",
-      // Google's libraries that the app does not use replaced by their stubs: by their plugin, or
-      // for the F-Droid build, whose scanner refuses a build file that names them, by
-      // scripts/fdroid-prepare.js.
+      // Google's libraries that the app does not use: replaced by their stubs in the stores'
+      // builds, their code removed in the F-Droid build (scripts/fdroid-prepare.js), whose APK
+      // scanner refuses any class under Google's packages, a stub's too.
       distribution === "fdroid"
         ? "./plugins/fdroid/app.plugin"
         : "./plugins/google-stubs/app.plugin",

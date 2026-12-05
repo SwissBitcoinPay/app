@@ -8,8 +8,10 @@
 #
 # Usage: scripts/fdroid-build-breez.sh <checkout of breez/spark-sdk> <abi>...
 #   abi: arm64-v8a, armeabi-v7a, x86_64 or x86
-# Needs: rustup (the checkout's rust-toolchain.toml picks Rust), cargo-ndk 3.5.4, protoc 30.2 on
-# PATH, ANDROID_NDK_HOME (NDK 27.3.13750724, r27d).
+# Needs: rustup (the checkout's rust-toolchain.toml picks Rust), cargo-ndk 3.5.4, Debian trixie's
+# protoc on PATH (libprotoc 3.21.12: protobuf-compiler, with libprotobuf-dev for the well-known
+# types the SDK's .proto files import), ANDROID_NDK_HOME (NDK 27.3.13750724, r27d). The SDK's
+# .proto files are proto3 with `optional` fields, which protoc reads by default from 3.15.
 #
 # The library is reproducible only at the same absolute paths: Cargo hashes the path of the
 # checkout's own crates into their symbols. A reference build is made where F-Droid builds.
@@ -26,7 +28,7 @@ SDK="$(cd "$1" && pwd)"
 shift
 
 CARGO_NDK_VERSION="3.5.4"
-PROTOC_VERSION="30.2"
+PROTOC_VERSION="3.21.12"
 NDK_REVISION="27.3.13750724"
 
 # The checkout must be the tag of the installed package's version, whose bindings are generated

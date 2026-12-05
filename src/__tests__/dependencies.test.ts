@@ -147,10 +147,9 @@ describe("dependencies", () => {
 
   // One Node everywhere: .nvmrc for the GitHub jobs (setup-node) and nvm, eas.json for EAS Build,
   // each EAS workflow's `defaults.tools.node` for its other jobs (fingerprint, update, submit: they
-  // run on the image's own Node otherwise, and eas.json's `node` does not reach them), devEngines
-  // for npm itself, which refuses to install or run a script on an older Node.
-  it("runs on the Node version of .nvmrc, in GitHub's jobs, EAS's jobs and npm", () => {
-    const node = readFileSync(join(ROOT, ".nvmrc"), "utf8").trim();
+  // run on the image's own Node otherwise, and eas.json's `node` does not reach them).
+  it("runs on the Node version of .nvmrc, in GitHub's jobs and EAS's jobs", () => {
+    const node = nvmrc();
     expect(node).toMatch(/^\d+\.\d+\.\d+$/);
     const eas = JSON.parse(readFileSync(join(ROOT, "eas.json"), "utf8")) as {
       build: { base: { node?: string } };
@@ -169,29 +168,104 @@ describe("dependencies", () => {
         [file, node]
       );
     }
-    expect(devEngines().runtime).toEqual({ name: "node", version: `^${node}`, onFail: "error" });
+    // Every GitHub job that runs Node sets it up from .nvmrc: none names a version of its own, none
+    // runs the runner's own Node.
+    let setups = 0;
+    for (const file of readdirSync(join(ROOT, ".github", "workflows"))) {
+      const workflow = readFileSync(join(ROOT, ".github", "workflows", file), "utf8")
+        .split("\n")
+        .filter((line) => !/^\s*#/.test(line))
+        .join("\n");
+      const jobs = workflow.slice(workflow.indexOf("\njobs:\n")).split(/\n(?= {2}[a-z][\w-]*:\n)/);
+      for (const job of jobs.slice(1)) {
+        const id = job.slice(2, job.indexOf(":"));
+        const steps = job.split(/\n {6}- /).slice(1);
+        const setup = steps.filter((step) => step.includes("uses: actions/setup-node@"));
+        setups += setup.length;
+        for (const step of setup) {
+          expect([file, id, /^ {10}node-version-file: \.nvmrc$/m.test(step)]).toEqual([
+            file,
+            id,
+            true
+          ]);
+          expect([file, id, step.includes("node-version:")]).toEqual([file, id, false]);
+        }
+        const runsNode = steps.some((step) =>
+          /(?:^|[\s;&|(])(?:node|npm|npx) /m.test(step.replace(/^.*\buses: .*$/m, ""))
+        );
+        if (runsNode) expect([file, id, setup.length]).toEqual([file, id, 1]);
+      }
+    }
+    expect(setups).toBeGreaterThan(0);
   });
 
-  // npm 12 installs no git dependency by default (`allow-git`: none, and `root` only admits those
-  // of package.json): the Breez SDK's uniffi-bindgen-react-native comes from GitHub, so npm 12
-  // stops with EALLOWGIT (checked with npm 12.2.3). devEngines says so first.
-  // The range keeps the npm of Node 22.22.2 (10.9.7, setup-node) and of EAS's image for that Node
-  // (10.9.4, docs.expo.dev/build-reference/infrastructure): EAS Build has no field for npm.
-  it("refuses an npm that would not install the lockfile's git dependencies", () => {
-    const lock = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8")) as {
-      packages: Record<string, { resolved?: string }>;
-    };
-    const fromGit = Object.keys(lock.packages).filter((path) =>
-      lock.packages[path].resolved?.startsWith("git+")
-    );
+  // npm checks devEngines before it installs or runs a script, and stops on another Node
+  // (EBADDEVENGINES). The F-Droid build installs Debian's Node (forky: fdroid/README.md), which
+  // may be older than .nvmrc's: the range starts there, on Node 24 only.
+  it("lets npm run on the Node of .nvmrc and on the F-Droid build's, Node 24 only", () => {
+    const { runtime } = devEngines();
+    expect(runtime).toMatchObject({ name: "node", onFail: "error" });
+    for (const version of [nvmrc(), FDROID_NODE]) {
+      expect([version, satisfies(version, runtime.version)]).toEqual([version, true]);
+    }
+    for (const version of ["22.22.2", "23.11.1", "24.22.1", "25.0.0", "26.0.0"]) {
+      expect([version, satisfies(version, runtime.version)]).toEqual([version, false]);
+    }
+  });
+
+  // The npm of .nvmrc's Node (setup-node, EAS Build: neither has a field for npm), and the F-Droid
+  // build's, Debian's npm 12. npm 12 is npm 11 with other defaults for git dependencies and
+  // install scripts, which .npmrc and allowScripts set as npm 11 has them: both install the same
+  // node_modules (ci.yml, fdroid-rehearsal-npm). 11.19.1 is the first npm 11 that reads them.
+  it("lets npm 11 and npm 12 install, and refuses another npm", () => {
     const npm = devEngines().packageManager;
     expect(npm).toMatchObject({ name: "npm", onFail: "error" });
-    expect(satisfies("10.9.4", npm.version)).toBe(true);
-    expect(satisfies("10.9.7", npm.version)).toBe(true);
-    if (fromGit.length > 0) {
-      const semver = jest.requireActual<{ intersects(a: string, b: string): boolean }>("semver");
-      expect(semver.intersects(npm.version, ">=12.0.0")).toBe(false);
+    // A new .nvmrc names here the npm its Node ships with (nodejs.org/dist/index.json).
+    const bundled = NPM_OF_NODE[nvmrc()];
+    expect([nvmrc(), bundled]).toEqual([nvmrc(), expect.stringMatching(/^\d+\.\d+\.\d+$/)]);
+    for (const version of ["11.19.1", bundled, FDROID_NPM]) {
+      expect([version, satisfies(version, npm.version)]).toEqual([version, true]);
     }
+    for (const version of ["10.9.7", "11.19.0", "12.0.0", "13.0.0"]) {
+      expect([version, satisfies(version, npm.version)]).toEqual([version, false]);
+    }
+  });
+
+  // npm 12 fetches no git dependency by default (`allow-git`: none, EALLOWGIT), npm 11 all of them:
+  // .npmrc sets npm 11's default for both. Each one is fetched by its commit, and is a known one: a
+  // new git dependency is a reviewed change.
+  it("installs the lockfile's git dependencies with npm 12 too, each by its commit", () => {
+    const fromGit = Object.values(lockfile().packages)
+      .map((entry) => entry.resolved)
+      .filter((resolved): resolved is string => resolved?.startsWith("git+") ?? false);
+    const repositories = fromGit.map((resolved) => {
+      const match =
+        /^git\+(?:ssh:\/\/git@|https:\/\/)github\.com\/([\w.-]+\/[\w.-]+?)\.git#[0-9a-f]{40}$/.exec(
+          resolved
+        );
+      expect([resolved, match !== null]).toEqual([resolved, true]);
+      return match?.[1];
+    });
+    expect(repositories.sort()).toEqual(GIT_DEPENDENCIES);
+    const npmrc = readFileSync(join(ROOT, ".npmrc"), "utf8")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "" && !line.startsWith("#"));
+    if (fromGit.length > 0) expect(npmrc).toContain("allow-git=all");
+  });
+
+  // npm 12 runs a dependency's install script only when package.json's allowScripts approves it;
+  // npm 11 runs it anyway, with a notice. Each one approved at its version, and nothing else: both
+  // run the same scripts, and a new script, or a new version of one, is a reviewed change.
+  it("approves each install script of the lockfile, at its version", () => {
+    const withScripts = Object.entries(lockfile().packages)
+      .filter(([path, entry]) => path !== "" && entry.hasInstallScript)
+      .map(
+        ([path, entry]) => `${path.slice(path.lastIndexOf("node_modules/") + 13)}@${entry.version}`
+      );
+    expect(withScripts.length).toBeGreaterThan(0);
+    const { allowScripts } = packageJson as unknown as { allowScripts: Record<string, unknown> };
+    expect(allowScripts).toEqual(Object.fromEntries(withScripts.map((key) => [key, true])));
   });
 
   // The iOS extension's engine reads URLs with whatwg-url-minimum (src/lib/engine/runtime/), the
@@ -213,6 +287,32 @@ describe("dependencies", () => {
 });
 
 type Engine = { name: string; version: string; onFail?: string };
+
+/**
+ * The F-Droid build's Node and npm: Debian's (forky), which its recipe installs
+ * (fdroid/README.md). Debian moves them on: its build logs the versions it installed.
+ */
+const FDROID_NODE = "24.22.2";
+const FDROID_NPM = "12.2.2";
+
+/** The npm each official Node of .nvmrc ships with (nodejs.org/dist/index.json). */
+const NPM_OF_NODE: Record<string, string> = { "24.23.0": "11.21.3" };
+
+/** The lockfile's git dependencies (GitHub's owner/repository), sorted. */
+const GIT_DEPENDENCIES = ["breez/uniffi-bindgen-react-native"];
+
+/** The Node version of .nvmrc. */
+function nvmrc(): string {
+  return readFileSync(join(ROOT, ".nvmrc"), "utf8").trim();
+}
+
+type LockEntry = { version?: string; resolved?: string; hasInstallScript?: boolean };
+
+function lockfile(): { packages: Record<string, LockEntry> } {
+  return JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8")) as {
+    packages: Record<string, LockEntry>;
+  };
+}
 
 /** package.json's devEngines: what npm checks before it installs or runs a script. */
 function devEngines(): { runtime: Engine; packageManager: Engine } {

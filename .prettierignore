@@ -9,3 +9,7 @@ package-lock.json
 src/features/release-notes/notes.generated.ts
 # Written by scripts/card-designs.js, compared as written by its test.
 src/features/card/card-designs.generated.ts
+# In the layout `fdroid rewritemeta` writes (single quotes, lines folded at 80, trailing spaces),
+# which fdroiddata's CI requires (scripts/fdroid-recipe.js), or written by it: fdroid-recipe.test.ts.
+fdroid/metadata/
+src/__tests__/fixtures/fdroid/

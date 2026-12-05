@@ -319,10 +319,11 @@ Each of these receives the device's IP address and what the app asks it.
 
 ## Getting started
 
-**Prerequisites**: Node `22.23.5` (see [`.nvmrc`](.nvmrc): `nvm install && nvm use`) and the npm
-it ships with (10.x). npm stops with `EBADDEVENGINES` on another Node line or npm major
-(`devEngines` in `package.json`): npm 12 would refuse the Breez SDK's dependency fetched from
-GitHub (`EALLOWGIT`). For Android: JDK 17+ and the
+**Prerequisites**: Node 24, the version in [`.nvmrc`](.nvmrc) (`nvm install && nvm use`), and the
+npm it ships with (11.x). npm 12 installs the same `node_modules`: [`.npmrc`](.npmrc) lets it fetch
+the Breez SDK's dependency from GitHub, and `allowScripts` in `package.json` approves the
+dependencies' install scripts (a new one: `npm approve-scripts <package>`). npm stops with
+`EBADDEVENGINES` on another Node line or npm major (`devEngines` in `package.json`). For Android: JDK 17+ and the
 Android SDK ([`scripts/setup-android-sdk.sh`](scripts/setup-android-sdk.sh) installs it without
 Android Studio). For iOS: macOS and Xcode.
 
