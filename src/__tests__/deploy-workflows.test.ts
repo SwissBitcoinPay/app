@@ -49,6 +49,28 @@ function stepsOf(job: string): string[] {
   return job.split(/\n {6}- /).slice(1);
 }
 
+/** A GitHub token's accesses to a scope, from the least to the most. */
+const ACCESS = ["none", "read", "write"];
+
+/**
+ * The `permissions:` block at `indent` spaces of a text, a workflow's without its comments (0) or
+ * a job's (4), as each scope's access. Null without such a block, or with one written in another
+ * form (`read-all`, `write-all`, `{}`, a comment after a scope).
+ */
+function permissionsOf(text: string, indent: number): Record<string, string> | null {
+  const pad = " ".repeat(indent);
+  const block = new RegExp(
+    `(?:^|\\n)${pad}permissions:\\n((?:${pad} {2}[a-z-]+: (?:none|read|write)\\n)+)(?!${pad} {2})`
+  ).exec(text);
+  if (!block) return null;
+  return Object.fromEntries(
+    block[1]
+      .trimEnd()
+      .split("\n")
+      .map((line) => line.trim().split(": "))
+  );
+}
+
 const read = (path: string) => fs.readFileSync(path, "utf8");
 const staging = read(".github/workflows/deploy-staging.yml");
 const release = read(".github/workflows/release-production.yml");
@@ -226,8 +248,63 @@ describe("every GitHub workflow", () => {
     expect(own).toContain('keys="[]"');
     // Called by the release, whose token it cannot get more of than the caller grants.
     expect(releaseJob.checks).toMatch(
-      /\n {4}permissions:\n {6}contents: read\n {6}actions: read\n/
+      /\n {4}permissions:\n {6}contents: read\n {6}actions: read\n {6}pull-requests: read\n/
     );
+  });
+
+  // As a run starts, GitHub checks every job of a workflow it calls, even one an `if:` skips: a job
+  // asking for more than the caller grants is invalid, and no job of the run starts. A called job
+  // asks for its own `permissions:`, or else its workflow's; the caller grants its job's, or else
+  // its workflow's (none <= read <= write). The caller grants what those jobs ask for, no more.
+  it("grants a workflow it calls every permission its jobs ask for, no more", () => {
+    const calls: string[] = [];
+    for (const { file, jobs } of workflows) {
+      const callerDefault = permissionsOf(code(read(`.github/workflows/${file}`)), 0);
+      for (const [id, job] of Object.entries(jobs)) {
+        const called = /^ {4}uses: \.\/\.github\/workflows\/(\S+\.yml)$/m.exec(job)?.[1];
+        if (!called) continue;
+        calls.push(`${file} ${id} ${called}`);
+        const callee = read(`.github/workflows/${called}`);
+        const calleeDefault = permissionsOf(code(callee), 0);
+        const calleeJobs = jobsOf(callee);
+        // Every `permissions:` of the called workflow is one this test reads.
+        const written = code(callee).match(/^ *permissions:/gm)?.length ?? 0;
+        const understood =
+          (calleeDefault ? 1 : 0) +
+          Object.values(calleeJobs).filter((calledJob) => permissionsOf(calledJob, 4)).length;
+        expect({ called, understood }).toEqual({ called, understood: written });
+
+        const granted = permissionsOf(job, 4) ?? callerDefault ?? {};
+        const asked: Record<string, string> = {};
+        for (const [calledId, calledJob] of Object.entries(calleeJobs)) {
+          for (const [scope, access] of Object.entries(
+            permissionsOf(calledJob, 4) ?? calleeDefault ?? {}
+          )) {
+            const given = granted[scope] ?? "none";
+            expect({ file, id, called, calledId, scope, access, given }).toEqual({
+              file,
+              id,
+              called,
+              calledId,
+              scope,
+              access,
+              given: ACCESS.indexOf(given) >= ACCESS.indexOf(access) ? given : `at least ${access}`
+            });
+            if (ACCESS.indexOf(access) > ACCESS.indexOf(asked[scope] ?? "none")) {
+              asked[scope] = access;
+            }
+          }
+        }
+        // The call's own block: exactly what the called jobs ask for, never a write.
+        expect({ file, id, granted: permissionsOf(job, 4) }).toEqual({ file, id, granted: asked });
+        expect({ file, id, write: Object.values(asked).includes("write") }).toEqual({
+          file,
+          id,
+          write: false
+        });
+      }
+    }
+    expect(calls).toEqual(["release-production.yml checks ci.yml"]);
   });
 
   it("pins every action by commit", () => {

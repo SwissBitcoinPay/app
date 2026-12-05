@@ -63,11 +63,13 @@ concurrency:
 jobs:
   checks:
     uses: ./.github/workflows/ci.yml
-    # A called workflow's token has no more than its caller grants: ci.yml's own-caches lists the
-    # run's caches.
+    # A called workflow's token has no more than its caller grants, and the run does not start
+    # when a job of the called workflow asks for more, even a job this run skips: ci.yml's
+    # own-caches lists the run's caches, its fdroid-scope reads a pull request's files.
     permissions:
       contents: read
       actions: read
+      pull-requests: read
 
   # Runs before the environment gate, so reviewers are only asked to approve
   # tags that are valid releases.
