@@ -93,6 +93,11 @@ export type FakeLegacyServer = {
   disabled: Set<string>;
   /** UIDs (uppercase hex) of v2 cards closed for their migration. */
   closed: Set<string>;
+  /**
+   * The first series' cards, by the fixed id of their URL (uppercase): the UID of the chip the
+   * reset's start bound to it, or null while none is (that chip is in `unknown` until then).
+   */
+  fixedIds: Map<string, string | null>;
   /** The reset's routes give no answer (a network failure), the LNURL ones still do. */
   resetDown: boolean;
   /**
@@ -129,6 +134,7 @@ export function addLegacyServer(host: string, balanceMsat = BigInt(0)): FakeLega
     unknown: new Set(),
     disabled: new Set(),
     closed: new Set(),
+    fixedIds: new Map(),
     resetDown: false,
     wipeFailsAfterClose: false,
     paymentInFlight: false,
@@ -203,7 +209,7 @@ async function handle(server: FakeLegacyServer, url: URL): Promise<Response> {
   const path = url.pathname;
 
   // Leg 1: the withdraw request (`/cards` or `/card/<uid>`, with the tap in the query).
-  if (/^\/cards?(\/[0-9a-fA-F]{14})?$/.test(path) && url.searchParams.has("p")) {
+  if (/^\/cards?(\/[0-9a-fA-F]{14}|\/[0-9A-Za-z]{22})?$/.test(path) && url.searchParams.has("p")) {
     server.calls.push({ leg: 1, url: url.href });
     const p = url.searchParams.get("p") ?? "";
     const c = url.searchParams.get("c") ?? "";
@@ -320,7 +326,28 @@ async function handleReset(
     if (!found || (expected !== null && expected !== found.uid)) {
       return refuse(403, "card_tap_invalid");
     }
+    // A first series card: its chip, unknown so far, is bound to the card of the fixed id sent,
+    // on a tap of the v2 keys, if that card has no chip yet.
+    if (body.fixed_id !== undefined) {
+      if (typeof body.fixed_id !== "string" || !/^[0-9A-Za-z]{22}$/.test(body.fixed_id)) {
+        return refuse(400, "validation");
+      }
+      const fixed = body.fixed_id.toUpperCase();
+      if (
+        found.v2SdmKeys === 2 &&
+        server.unknown.has(found.uid) &&
+        server.fixedIds.get(fixed) === null
+      ) {
+        server.fixedIds.set(fixed, found.uid);
+        server.unknown.delete(found.uid);
+      }
+    }
+    // A known chip migrates only under the fixed id of its own card, if it has one, and never
+    // under another's: a first series card never without it.
+    const sent = typeof body.fixed_id === "string" ? body.fixed_id.toUpperCase() : null;
+    const ownFixedId = [...server.fixedIds].find(([, chip]) => chip === found.uid)?.[0] ?? null;
     const known = !server.unknown.has(found.uid);
+    if (known && sent !== ownFixedId) return refuse(403, "card_tap_invalid");
     if (found.v2SdmKeys < 2 && !(known && server.closed.has(found.uid))) {
       return refuse(403, "card_tap_invalid");
     }

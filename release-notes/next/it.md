@@ -16,4 +16,5 @@
 
 ### Corretto
 
+- **Carte**: anche le primissime carte Swiss Bitcoin Pay vengono riconosciute: avvicinane una al telefono per passarla a sattle.me, con il saldo trasferito sul tuo conto.
 - Su Android, dopo lo standby del telefono, la cassa ritrova subito il prezzo del bitcoin: niente più messaggio «Prezzo del bitcoin non disponibile» quando la connessione funziona.
