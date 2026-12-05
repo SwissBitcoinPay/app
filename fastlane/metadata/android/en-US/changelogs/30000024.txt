@@ -1,0 +1,2 @@
+Swiss Bitcoin Pay becomes sattle.me, an app rebuilt from the ground up: point of sale, invoices, NFC cards and a non-custodial wallet that opens with a passkey.
+Were you using Swiss Bitcoin Pay from F-Droid? sattle.me is signed with another key: uninstall it, then install sattle.me. Before that, keep the 12 words of your onchain wallet (without them, its funds are lost) and your account's e-mail and password: the v2 service ends on 31.12.2026.

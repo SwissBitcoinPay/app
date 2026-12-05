@@ -49,8 +49,10 @@ npm run doctor                  # expo-doctor
 ```
 
 Dependencies (`dependencies.test.ts`): `@breeztech/*`, `@noble/*`, `@scure/*`,
-`react-native-keychain`, `barcode-detector` and `zxing-wasm` are pinned exactly. Node from
-`.nvmrc`, npm 10. After a dependency change, `npm ls --all` and `npm run doctor` pass.
+`react-native-keychain`, `barcode-detector` and `zxing-wasm` are pinned exactly. Node 24 from
+`.nvmrc` and its npm 11, or npm 12 (`.npmrc`). A dependency's install script runs once
+`allowScripts` (`package.json`) approves it at its version (`npm approve-scripts <package>`).
+After a dependency change, `npm ls --all` and `npm run doctor` pass.
 
 ## Layout
 
