@@ -30,6 +30,10 @@ name: Deploy staging
 # itself (package.json's devEngines names npm): `package-manager-cache: false`; expo-github-action
 # would restore EAS CLI: `eas-cache: false`. The CI keeps a cache only when its pull request's own
 # runs saved it (ci.yml). Locked by deploy-workflows.test.ts.
+#
+# The jobs that hold the Expo token take it from the "staging" environment, with its branch
+# restriction, without recording a GitHub deployment (`deployment: false`): the repository's public
+# page lists every environment that has deployments. Locked by deploy-workflows.test.ts.
 on:
   push:
     branches: [main]
@@ -116,7 +120,10 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: staging
+    environment:
+      name: staging
+      # The environment's secret and branch restriction, without a deployment record (header).
+      deployment: false
     # EAS CLI reads the project's id with the config's plugins, the project's packages, which this
     # job does not install: app.config.ts leaves them out here (a GitHub Actions job only).
     env:
@@ -213,7 +220,10 @@ jobs:
     needs: export-web
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    environment: staging
+    environment:
+      name: staging
+      # The environment's secret and branch restriction, without a deployment record (header).
+      deployment: false
     # EAS CLI reads the project's id with the config's plugins, the project's packages, which this
     # job does not install: app.config.ts leaves them out here (a GitHub Actions job only).
     env:
@@ -260,7 +270,10 @@ jobs:
     if: github.ref == 'refs/heads/main' && !inputs.pr
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: staging
+    environment:
+      name: staging
+      # The environment's secret and branch restriction, without a deployment record (header).
+      deployment: false
     steps:
       - name: Use the runner's own temporary directory
         run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
