@@ -832,7 +832,7 @@ describe("the F-Droid release (GitHub)", () => {
     expect(releaseJob["fdroid-build"]).toContain("needs: fdroid-recipe\n");
     expect(releaseJob["fdroid-sign"]).toContain("needs: fdroid-build\n");
     expect(releaseJob["fdroid-verify"]).toContain("needs: [fdroid-build, fdroid-sign]\n");
-    expect(releaseJob["fdroid-publish"]).toContain("needs: fdroid-verify\n");
+    expect(releaseJob["fdroid-publish"]).toContain("needs: [fdroid-recipe, fdroid-verify]\n");
     // The stores' release waits for none of them.
     expect(releaseJob.release).toContain("needs: export-web\n");
   });
@@ -889,14 +889,101 @@ describe("the F-Droid release (GitHub)", () => {
     expect(calls).toEqual(['"$RUNNER_TEMP/fdroid" "$VERSION_CODE" "$RUNNER_TEMP/unsigned"']);
   });
 
-  it("names the APKs as the recipe's Binaries reads them", () => {
+  // Inside the pipeline, an APK is named by its versionCode (scripts/fdroid-ci-build.sh, the
+  // artifacts, the checks); on the release, by the name its build's `binary` reads in the recipe,
+  // which scripts/fdroid-recipe.js hands on (apk-names): no versionCode nor ABI written here.
+  it("attaches each APK under the name its build's binary reads", () => {
     expect(read("scripts/fdroid-ci-build.sh")).toContain(
       'APK="ch.swissbitcoinpay.checkout_$VERSION_CODE.apk"'
     );
-    expect(read("fdroid/metadata/ch.swissbitcoinpay.checkout.yml")).toContain(
-      "/releases/download/v%v/ch.swissbitcoinpay.checkout_%c.apk\n"
+    expect(releaseJob["fdroid-recipe"]).toContain(
+      "    outputs:\n" +
+        "      version-codes: ${{ steps.recipe.outputs.version-codes }}\n" +
+        "      apk-names: ${{ steps.recipe.outputs.apk-names }}\n"
     );
+    const publish = releaseJob["fdroid-publish"];
+    expect(publish).toContain("APK_NAMES: ${{ needs.fdroid-recipe.outputs.apk-names }}\n");
+    expect(publish).toContain(
+      'name="$(jq -er --arg code "${code##*_}" \'.[$code]\' <<< "$APK_NAMES")"\n'
+    );
+    expect(publish).toContain('cp "$apk" "$RUNNER_TEMP/release/$name"\n');
+    expect([...publish.matchAll(/gh release upload (.*)$/gm)].map((match) => match[1])).toEqual([
+      '"$GITHUB_REF_NAME" "$RUNNER_TEMP/release/$name"'
+    ]);
+    // Still never replaced: the same bytes are left, others fail the job.
+    expect(publish).toContain(
+      'if ! cmp -s "$RUNNER_TEMP/release/$name" "$RUNNER_TEMP/attached/$name"; then\n'
+    );
+    expect(publish).not.toMatch(/--clobber|gh release delete/);
+    expect(code(release)).not.toMatch(/armeabi|arm64|x86|_%c\b|3000\d{4}/);
     expect(FDROID_JOBS.every((id) => id in releaseJob)).toBe(true);
+  });
+
+  // The release's description is the version's English notes (release-notes/README.md), the file
+  // the app shows in "What's new": written when the job creates the release, or when it finds one
+  // with an empty description; one already written stays.
+  it("describes the release with the version's English notes", () => {
+    const publish = releaseJob["fdroid-publish"];
+    expect(publish).toContain('notes="release-notes/${GITHUB_REF_NAME#v}/en.md"\n');
+    expect(publish).toContain(
+      'gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \\\n' +
+        '              --notes-file "$notes"\n'
+    );
+    expect(publish).toContain(
+      '            body="$(gh release view "$GITHUB_REF_NAME" --json body --jq \'.body\')"\n' +
+        '            if [ -z "$(tr -d \'[:space:]\' <<< "$body")" ]; then\n' +
+        '              gh release edit "$GITHUB_REF_NAME" --notes-file "$notes"\n'
+    );
+    expect(publish.match(/gh release (create|edit) /g)).toEqual([
+      "gh release create ",
+      "gh release edit "
+    ]);
+    expect(code(release)).not.toContain("The F-Droid APKs of");
+    expect(code(release)).not.toMatch(/--notes "|--notes '|--generate-notes/);
+
+    // Missing or empty notes fail the job before the release is created, changed or given an APK.
+    const check = publish.indexOf(
+      '          if [ ! -s "$notes" ]; then\n' +
+        '            echo "::error::$notes is missing or empty."\n' +
+        "            exit 1\n"
+    );
+    expect(check).toBeGreaterThan(publish.indexOf('notes="release-notes/'));
+    for (const command of ["gh release create", "gh release edit", "gh release upload"]) {
+      expect({ command, after: publish.indexOf(command) > check }).toEqual({
+        command,
+        after: true
+      });
+    }
+    // So do APKs that are not the recipe's builds.
+    expect(publish.indexOf('jq length <<< "$APK_NAMES"')).toBeGreaterThan(check);
+    expect(publish.indexOf('cp "$apk" "$RUNNER_TEMP/release/$name"')).toBeLessThan(
+      publish.indexOf("gh release create")
+    );
+
+    // The path the next release tag will read: package.json's version's notes.
+    const { version } = JSON.parse(read("package.json")) as { version: string };
+    const notes = `release-notes/${version}/en.md`;
+    expect({ notes, exists: fs.existsSync(notes) }).toEqual({ notes, exists: true });
+    expect(read(notes).trim()).not.toBe("");
+  });
+
+  // Its token writes the release: the job reads the notes from the tag's checkout, without the
+  // token in it, and runs nothing of the repository.
+  it("publishes with the token, running nothing of the repository", () => {
+    const publish = releaseJob["fdroid-publish"];
+    expect(publish).toMatch(/\n {4}permissions:\n {6}contents: write\n {4}steps:\n/);
+    expect(publish).not.toMatch(RUNS_PACKAGES);
+    expect(publish).not.toMatch(/scripts\/|\bnode\b|\bpython3?\b|\bbash\b|\bsource\b|(?:^|\s)\. /m);
+    expect(publish).not.toContain("environment:");
+    expect(publish).not.toMatch(/\bsecrets\./);
+    expect([...publish.matchAll(/uses: (\S+)/g)].map((match) => match[1].split("@")[0])).toEqual([
+      "actions/checkout",
+      "actions/download-artifact"
+    ]);
+    const [checkout] = stepsOf(publish);
+    expect(checkout).toMatch(
+      /^uses: actions\/checkout@\S+ # \S+\n {8}with:\n {10}persist-credentials: false$/
+    );
   });
 });
 

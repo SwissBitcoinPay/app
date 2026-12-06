@@ -33,6 +33,8 @@ Builds:
       - apt-get update
       - apt-get install -y --no-install-recommends -t forky nodejs npm
     output: android/app/build/outputs/apk/release/app-release-unsigned.apk
+    binary: 
+      https://github.com/SwissBitcoinPay/app/releases/download/v%v/ch.swissbitcoinpay.checkout_armeabi-v7a.apk
     srclibs:
       - breez-spark-sdk@a273276885f94cdc52366b9c85993648cd1d7445
       - rustup@1.28.2
@@ -77,6 +79,8 @@ Builds:
       - apt-get update
       - apt-get install -y --no-install-recommends -t forky nodejs npm
     output: android/app/build/outputs/apk/release/app-release-unsigned.apk
+    binary: 
+      https://github.com/SwissBitcoinPay/app/releases/download/v%v/ch.swissbitcoinpay.checkout_x86.apk
     srclibs:
       - breez-spark-sdk@a273276885f94cdc52366b9c85993648cd1d7445
       - rustup@1.28.2
@@ -121,6 +125,8 @@ Builds:
       - apt-get update
       - apt-get install -y --no-install-recommends -t forky nodejs npm
     output: android/app/build/outputs/apk/release/app-release-unsigned.apk
+    binary: 
+      https://github.com/SwissBitcoinPay/app/releases/download/v%v/ch.swissbitcoinpay.checkout_arm64-v8a.apk
     srclibs:
       - breez-spark-sdk@a273276885f94cdc52366b9c85993648cd1d7445
       - rustup@1.28.2
@@ -165,6 +171,8 @@ Builds:
       - apt-get update
       - apt-get install -y --no-install-recommends -t forky nodejs npm
     output: android/app/build/outputs/apk/release/app-release-unsigned.apk
+    binary: 
+      https://github.com/SwissBitcoinPay/app/releases/download/v%v/ch.swissbitcoinpay.checkout_x86_64.apk
     srclibs:
       - breez-spark-sdk@a273276885f94cdc52366b9c85993648cd1d7445
       - rustup@1.28.2

@@ -29,6 +29,14 @@ the tests:
 Then run `npm run release-notes`: it writes the notes into the app
 (`src/features/release-notes/notes.generated.ts`). A test fails until it is run.
 
+## The GitHub release
+
+The description of a version's GitHub release is its English notes, `en.md` as it is, written by
+the production release when it creates the release (`fdroid-publish`,
+`.github/workflows/release-production.yml`), or when it finds the release with an empty
+description. A description already written, by hand for example, is never replaced. The release
+fails before touching the GitHub release when the version's `en.md` is missing or empty.
+
 ## The stores' notes
 
 Google Play's and the App Store's "What's new" are never written by hand: the production release

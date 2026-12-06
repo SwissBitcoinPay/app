@@ -18,11 +18,21 @@ const fs = jest.requireActual<{
 }>("fs");
 const { tmpdir } = jest.requireActual<{ tmpdir(): string }>("os");
 const { execFileSync } = jest.requireActual<{
-  execFileSync(file: string, args: string[], options: { encoding: "utf8" }): string;
+  execFileSync(
+    file: string,
+    args: string[],
+    options: {
+      encoding: "utf8";
+      env?: Record<string, string | undefined>;
+      stdio?: ("ignore" | "pipe")[];
+    }
+  ): string;
 }>("child_process");
+declare const process: { execPath: string; env: Record<string, string | undefined> };
 type Values = Record<string, string | undefined>;
 const recipeScript = jest.requireActual<{
   RECIPE_VARIABLES: { name: string; required: boolean }[];
+  apkNames(recipe: string): Record<string, string>;
   render(text: string, values: Values): string;
   fold(line: string): string;
   fdroiddataFile(recipe: string, current: string): string;
@@ -83,6 +93,18 @@ const VALUES = {
   FDROID_SIGNING_CERT_SHA256: "0123456789abcdef".repeat(4)
 };
 
+/** Where the release workflow attaches our signed APKs: the GitHub release of the version's tag. */
+const RELEASE_DOWNLOAD = "https://github.com/SwissBitcoinPay/app/releases/download/v%v/";
+
+/** The name of an ABI's APK on the GitHub release. */
+const apkName = (abi: string) => `ch.swissbitcoinpay.checkout_${abi}.apk`;
+
+/** Each build's versionCode, as text, and its ABI (app.config.ts, FDROID_ABIS). */
+const BUILD_ABIS = Object.entries(FDROID_ABIS).map(([abi, digit]) => ({
+  abi,
+  code: String(getBuildNumber(version) * 10 + digit)
+}));
+
 /** The values the builds export (the signing certificate's is the recipe's, not the build's). */
 const EXPORTED = [
   "EXPO_PUBLIC_BREEZ_API_KEY",
@@ -120,7 +142,9 @@ function valueBlocks(text: string): string[] {
 }
 
 describe("the F-Droid recipe", () => {
-  // One APK per ABI (app.config.ts, FDROID_ABIS), each with its own versionCode.
+  // One APK per ABI (app.config.ts, FDROID_ABIS), each with its own versionCode, and its own name
+  // on the GitHub release (`binary`: fdroidserver's metadata.py writes it between `output` and
+  // `srclibs`; a word past 80 columns starts a line of its own).
   it("builds this version once per ABI, from its release tag", () => {
     expect(builds).toHaveLength(Object.keys(FDROID_ABIS).length);
     for (const [index, [abi, digit]] of Object.entries(FDROID_ABIS).entries()) {
@@ -133,6 +157,12 @@ describe("the F-Droid recipe", () => {
         `FDROID_ABI=${abi}`
       ]);
       expect(build).toContain(`scripts/fdroid-build-breez.sh $$breez-spark-sdk$$ ${abi}\n`);
+      expect(build).toContain(
+        "\n    output: android/app/build/outputs/apk/release/app-release-unsigned.apk\n" +
+          `    binary: \n      ${RELEASE_DOWNLOAD}${apkName(abi)}\n` +
+          "    srclibs:\n"
+      );
+      expect(build.match(/^ {4}binary:/gm)).toHaveLength(1);
     }
   });
 
@@ -143,6 +173,10 @@ describe("the F-Droid recipe", () => {
         .replace(/versionCode: \d+/, "versionCode:")
         .replace(/FDROID_ABI=[\w-]+/g, "FDROID_ABI=")
         .replace(/\$\$breez-spark-sdk\$\$ [\w-]+/, "$$$$breez-spark-sdk$$$$")
+        .replace(
+          /ch\.swissbitcoinpay\.checkout_[\w-]+\.apk\n/,
+          "ch.swissbitcoinpay.checkout_.apk\n"
+        )
     );
     expect(others).toHaveLength(builds.length - 1);
     for (const other of others) expect(other).toBe(first);
@@ -228,15 +262,17 @@ describe("the F-Droid recipe", () => {
   });
 
   // F-Droid publishes our signed APK of a build when its own build of it is the same: it downloads
-  // it from the GitHub release the release workflow publishes (fdroid-publish), and accepts our
+  // it from the GitHub release the release workflow publishes (fdroid-publish), under the name of
+  // the build's `binary` (the app's `Binaries` for a build without one), and accepts our
   // certificate only.
   it("names our signed APKs and our certificate", () => {
     expect(appField(recipe, "Binaries")).toBe(
       "https://github.com/SwissBitcoinPay/app/releases/download/v%v/ch.swissbitcoinpay.checkout_%c.apk"
     );
     expect(recipe).toContain('\nAllowedAPKSigningKeys: "@FDROID_SIGNING_CERT_SHA256@"\n');
-    expect(recipeScript.versionCodes(recipe)).toEqual(
-      Object.values(FDROID_ABIS).map((digit) => String(getBuildNumber(version) * 10 + digit))
+    expect(recipeScript.versionCodes(recipe)).toEqual(BUILD_ABIS.map(({ code }) => code));
+    expect(recipeScript.apkNames(recipeScript.render(recipe, VALUES))).toEqual(
+      Object.fromEntries(BUILD_ABIS.map(({ abi, code }) => [code, apkName(abi)]))
     );
   });
 
@@ -457,6 +493,104 @@ describe("the F-Droid recipe's values", () => {
   });
 });
 
+// The release workflow attaches each signed APK under the name its build's `binary` reads
+// (fdroid-publish, from fdroid-recipe's output apk-names): the last segment of that URL, as
+// fdroidserver fills it in.
+describe("the APKs' names on the GitHub release", () => {
+  const rendered = recipeScript.render(recipe, VALUES);
+  const [first, second] = BUILD_ABIS;
+  const firstUrl = `${RELEASE_DOWNLOAD}${apkName(first.abi)}`;
+  /** The rendered recipe with its first build's `binary` URL replaced by `url`. */
+  const withFirstBinary = (url: string) => {
+    expect(rendered.split(firstUrl)).toHaveLength(2);
+    return rendered.replace(firstUrl, url);
+  };
+
+  it("replaces the version and the versionCode in a name, as fdroidserver does", () => {
+    const names = recipeScript.apkNames(
+      withFirstBinary(`${RELEASE_DOWNLOAD}ch.swissbitcoinpay.checkout_%v-%c-%v.apk`)
+    );
+    expect(names[first.code]).toBe(
+      `ch.swissbitcoinpay.checkout_${version}-${first.code}-${version}.apk`
+    );
+    expect(names[second.code]).toBe(apkName(second.abi));
+    // A short URL stays on its key's line: read there too.
+    const oneLine = rendered.replace(`    binary: \n      ${firstUrl}`, `    binary: ${firstUrl}`);
+    expect(oneLine).not.toBe(rendered);
+    expect(recipeScript.apkNames(oneLine)[first.code]).toBe(apkName(first.abi));
+  });
+
+  it("refuses a build without binary", () => {
+    const without = rendered.replace(`    binary: \n      ${firstUrl}\n`, "");
+    expect(without).not.toBe(rendered);
+    expect(() => recipeScript.apkNames(without)).toThrow(`build ${first.code} has no binary`);
+  });
+
+  it("refuses a binary anywhere else than this repository's release of the tag", () => {
+    for (const url of [
+      `https://example.com/SwissBitcoinPay/app/releases/download/v%v/${apkName(first.abi)}`,
+      `http://github.com/SwissBitcoinPay/app/releases/download/v%v/${apkName(first.abi)}`,
+      `https://github.com/other/app/releases/download/v%v/${apkName(first.abi)}`,
+      `https://github.com/SwissBitcoinPay/app/releases/download/%v/${apkName(first.abi)}`,
+      `https://github.com/SwissBitcoinPay/app/releases/latest/download/${apkName(first.abi)}`
+    ]) {
+      expect(() => recipeScript.apkNames(withFirstBinary(url))).toThrow(
+        `binary of the recipe's build ${first.code} is not on`
+      );
+    }
+  });
+
+  it("refuses a name that is not a plain APK file name", () => {
+    for (const name of [
+      `abi/${apkName(first.abi)}`,
+      `ch.swissbitcoinpay.checkout ${first.abi}.apk`,
+      `ch.swissbitcoinpay.checkout_${first.abi}`,
+      `ch.swissbitcoinpay.checkout_$(id).apk`,
+      ""
+    ]) {
+      expect(() => recipeScript.apkNames(withFirstBinary(`${RELEASE_DOWNLOAD}${name}`))).toThrow(
+        "is not an APK file name"
+      );
+    }
+  });
+
+  it("refuses two builds of the same name", () => {
+    expect(() =>
+      recipeScript.apkNames(withFirstBinary(`${RELEASE_DOWNLOAD}${apkName(second.abi)}`))
+    ).toThrow(`Two builds of the recipe name their APK ${apkName(second.abi)}`);
+  });
+
+  // The release workflow reads both outputs of the script (fdroid-recipe): of the recipe alone,
+  // never of the whole file for fdroiddata, whose older builds have no binary.
+  it("hands the versionCodes and the names on to the release workflow", () => {
+    const dir = fs.mkdtempSync(join(tmpdir(), "fdroid-recipe-"));
+    try {
+      const current = join(dir, "fdroiddata-current.yml");
+      fs.writeFileSync(current, fdroiddataExcerpt);
+      const env = {
+        PATH: process.env.PATH,
+        ...VALUES,
+        PASSKEY_ANDROID_CERT_SHA256: VALUES.FDROID_SIGNING_CERT_SHA256.toUpperCase()
+          .match(/../g)!
+          .join(":")
+      };
+      for (const args of [[join(dir, "alone")], [join(dir, "fdroiddata"), current]]) {
+        const out = execFileSync(
+          process.execPath,
+          [join(ROOT, "scripts", "fdroid-recipe.js"), ...args],
+          { encoding: "utf8", env, stdio: ["ignore", "pipe", "pipe"] }
+        );
+        expect(out).toBe(
+          `version-codes=${JSON.stringify(BUILD_ABIS.map(({ code }) => code))}\n` +
+            `apk-names=${JSON.stringify(recipeScript.apkNames(rendered))}\n`
+        );
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 // The file of fdroiddata's merge request for a version: fdroiddata's past builds of the app (the v2
 // app's), as fdroiddata holds them, then the recipe's (fdroid/README.md). The excerpt is three of
 // its builds, as fdroiddata's file has them (fixtures/fdroid/fdroiddata-excerpt.yml).
@@ -506,8 +640,9 @@ describe("the whole file for fdroiddata", () => {
   });
 });
 
-// scripts/fdroid-build-apk.sh builds the recipe without its Binaries field (F-Droid compares its
-// build to our APK, not the other way round) and, for a rehearsal only, at a given commit.
+// scripts/fdroid-build-apk.sh builds the recipe without its Binaries field nor any build's binary
+// (F-Droid compares its build to our APK, not the other way round: no reference APK is downloaded
+// by our builds) and, for a rehearsal only, at a given commit.
 describe("the F-Droid build's copy of the recipe", () => {
   const script = read("scripts", "fdroid-build-apk.sh");
   const program = /awk -v commit="\$COMMIT" '\n([\s\S]*?)\n' "\$RECIPE/.exec(script)?.[1];
@@ -523,13 +658,22 @@ describe("the F-Droid build's copy of the recipe", () => {
     }
   };
 
-  it("leaves the whole Binaries field out, and nothing else", () => {
+  it("leaves the whole Binaries field and each build's binary out, and nothing else", () => {
     expect(program).toBeDefined();
     const rendered = recipeScript.render(recipe, VALUES);
     const written = copy(rendered, "");
-    expect(written).not.toMatch(/Binaries|releases\/download/);
+    expect(written).not.toMatch(/Binaries|binary:|releases\/download/);
     const binaries = /^Binaries: \n {2}\S+\n/m.exec(rendered)![0];
-    expect(written).toBe(rendered.replace(binaries, ""));
+    const binary = /^ {4}binary: \n {6}\S+\n/gm;
+    expect(rendered.match(binary)).toHaveLength(builds.length);
+    expect(written).toBe(rendered.replace(binaries, "").replace(binary, ""));
+    // A build's binary on its key's line goes too, and the field after it stays.
+    const oneLine = rendered.replace(/^( {4}binary:) \n {6}(\S+)$/gm, "$1 $2");
+    expect(oneLine).not.toBe(rendered);
+    expect(copy(oneLine, "")).toBe(written);
+    expect(script).toContain(
+      "if grep -qE '^Binaries|^ +binary:' \"$home_vagrant/metadata/$APP_ID.yml\"; then"
+    );
   });
 
   it("builds at a given commit only when one is given", () => {

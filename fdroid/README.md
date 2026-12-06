@@ -68,10 +68,15 @@ not found`) failed on its runner's network, not on the recipe, and fails again o
 
 At each release (`.github/workflows/release-production.yml`, `fdroid-*` jobs), the recipe is built
 as F-Droid builds it (`scripts/fdroid-build-apk.sh`: fdroidserver in F-Droid's buildserver image,
-without any secret), the APKs are signed with the F-Droid key after a reviewer's approval, checked
-as F-Droid checks them and attached to the tag's GitHub release. F-Droid publishes them once its
-own build of the recipe gives the same bytes (`Binaries`, `AllowedAPKSigningKeys`): every build of
-a commit must be identical.
+without any secret, the recipe's `Binaries` and `binary` left out), the APKs are signed with the
+F-Droid key after a reviewer's approval, checked as F-Droid checks them and attached to the tag's
+GitHub release, one per ABI: `ch.swissbitcoinpay.checkout_<ABI>.apk` (`armeabi-v7a`, `x86`,
+`arm64-v8a`, `x86_64`). Each build of the recipe names its APK there (`binary`, the release's URL of
+that file, `%v` the version); the release attaches each APK under that name
+(`scripts/fdroid-recipe.js`, `apk-names`). F-Droid downloads it and publishes it once its own build
+of the recipe gives the same bytes (`AllowedAPKSigningKeys`): every build of a commit must be
+identical. `Binaries`, the same URL by versionCode, stays for the builds without `binary`, those of
+the releases whose APKs carry their versionCode in their name.
 
 The same release checks the recipe with its production values (`fdroid-recipe-check`) and keeps the
 whole file for fdroiddata as its artifact `fdroid-recipe-fdroiddata`: the file of fdroiddata's
@@ -93,6 +98,12 @@ this file as the tag has it) and copies its last builds for the new versionCodes
 Any other change to the builds (their steps, a pinned source, a production value) reaches F-Droid
 only through a merge request to fdroiddata, with this file as the release renders it: until then,
 F-Droid's build of the new version is not ours, and it publishes none of our APKs.
+
+Each build's `binary` is copied as it is, its `%v` replaced by the new version when F-Droid builds
+it: the APK of an ABI has the same name at every release. Builds copied from a file without
+`binary` (fdroiddata's, until a merge request brings it) look for `…_<versionCode>.apk`, which our
+releases no longer have: that merge request starts from the `fdroid-recipe-fdroiddata` artifact of
+a release whose recipe has `binary`.
 
 ## Risk: forky moves
 

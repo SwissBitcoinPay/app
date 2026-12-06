@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Checks our signed F-Droid APKs as F-Droid checks them before it publishes them in place of its
-# own build of the recipe (fdroidserver, build.py: `Binaries`): our signature, copied onto the
-# unsigned APK of the same build, must verify (common.verify_apks, apksigcopier), and its
-# certificate must be the one the recipe allows (AllowedAPKSigningKeys).
+# own build of the recipe (fdroidserver, build.py: the build's `binary`, or else `Binaries`): our
+# signature, copied onto the unsigned APK of the same build, must verify (common.verify_apks,
+# apksigcopier), and its certificate must be the one the recipe allows (AllowedAPKSigningKeys).
+# Each APK has its versionCode's name here; on the release, its ABI's (fdroid-publish).
 #
 # Usage, in registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie:
 #   scripts/fdroid-verify-apk.sh <signed APKs directory> <unsigned APKs directory> <certificate SHA-256>

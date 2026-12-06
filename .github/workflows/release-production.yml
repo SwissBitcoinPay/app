@@ -31,8 +31,10 @@ name: Release production
 #    - fdroid-verify: our signature checked as F-Droid checks it before publishing our APK in place
 #      of its own build of the recipe (scripts/fdroid-verify-apk.sh), then the APKs checked as
 #      fdroiddata's CI checks them (its job "check apk": scripts/fdroid-check-apk.sh);
-#    - fdroid-publish: the signed APKs attached to the tag's GitHub release, where the recipe's
-#      `Binaries` reads them. F-Droid publishes them once its own build of the recipe is the same.
+#    - fdroid-publish: the signed APKs attached to the tag's GitHub release, each under the name
+#      its build's `binary` in the recipe reads it from (its ABI's); the release, created if missing,
+#      has the version's English notes as its description (release-notes/<version>/en.md). F-Droid
+#      publishes them once its own build of the recipe is the same.
 #
 # No job runs the project's packages where the Expo token is: config and release run the token,
 # EAS CLI and this repository's own scripts only, export-web runs `npm ci` and the export without
@@ -259,7 +261,8 @@ jobs:
   # public recipe too): Node.js and this repository's script only, no package, no secret. The
   # whole file for fdroiddata in fdroiddata/ beside it, after fdroiddata's builds of the app at the
   # commit the F-Droid scripts pin (scripts/fdroid-pins.sh), read from F-Droid's mirror of
-  # fdroiddata on GitHub.
+  # fdroiddata on GitHub. Its outputs: the recipe's versionCodes, and the name each build's APK has
+  # on the release (the last segment of its `binary`), by versionCode.
   fdroid-recipe:
     name: Write the F-Droid recipe
     needs: config
@@ -275,6 +278,7 @@ jobs:
       PASSKEY_ANDROID_CERT_SHA256: ${{ needs.config.outputs.PASSKEY_ANDROID_CERT_SHA256 }}
     outputs:
       version-codes: ${{ steps.recipe.outputs.version-codes }}
+      apk-names: ${{ steps.recipe.outputs.apk-names }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -454,7 +458,7 @@ jobs:
         with:
           name: fdroid-recipe
           path: ${{ runner.temp }}/fdroid
-      # As fdroiddata's CI sees them: each unsigned build beside our signed APK (its Binaries).
+      # As fdroiddata's CI sees them: each unsigned build beside our signed APK (its binary).
       - name: Check the APKs as fdroiddata does
         run: |
           docker run --rm -v "$PWD:/source:ro" -v "$RUNNER_TEMP/unsigned:/apks:ro" \
@@ -463,18 +467,27 @@ jobs:
             debian:trixie-slim \
             /source/scripts/fdroid-check-apk.sh /apks /recipe /report /signed
 
-  # The signed APKs, on the tag's GitHub release (created if missing), where F-Droid downloads them
-  # (the recipe's Binaries). An APK already there is never replaced, F-Droid may have read it: one
-  # with the same bytes is left as it is, so that a run again completes an interrupted upload, and
-  # one with other bytes fails the job.
+  # The signed APKs, on the tag's GitHub release (created if missing), where F-Droid downloads them.
+  # Named by their versionCode until here, each one is attached under the name its build's `binary`
+  # reads in the recipe (its ABI's: fdroid-recipe's apk-names, scripts/fdroid-recipe.js). An APK
+  # already there is never replaced, F-Droid may have read it: one with the same bytes is left as
+  # it is, so that a run again completes an interrupted upload, and one with other bytes fails the
+  # job. The release's description is the version's English notes (release-notes/README.md),
+  # written when the job creates the release, or when it finds one with an empty description: one
+  # already written stays. The job reads that file from the tag's checkout and runs nothing of the
+  # repository. Missing notes, or APKs that are not the recipe's builds, fail it before the release
+  # is created, changed or given any APK.
   fdroid-publish:
     name: Publish the F-Droid APKs
-    needs: fdroid-verify
+    needs: [fdroid-recipe, fdroid-verify]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: fdroid-signed
@@ -483,23 +496,47 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          APK_NAMES: ${{ needs.fdroid-recipe.outputs.apk-names }}
         run: |
+          notes="release-notes/${GITHUB_REF_NAME#v}/en.md"
+          if [ ! -s "$notes" ]; then
+            echo "::error::$notes is missing or empty."
+            exit 1
+          fi
+          if [ "$(jq length <<< "$APK_NAMES")" != "$(find "$RUNNER_TEMP/signed" -name '*.apk' | wc -l)" ]; then
+            echo "::error::The signed APKs are not the recipe's builds: $APK_NAMES"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/attached" "$RUNNER_TEMP/release"
+          for apk in "$RUNNER_TEMP"/signed/*.apk; do
+            code="$(basename "$apk" .apk)"
+            name="$(jq -er --arg code "${code##*_}" '.[$code]' <<< "$APK_NAMES")"
+            if ! [[ "$name" =~ ^[A-Za-z0-9._-]+\.apk$ ]]; then
+              echo "::error::$name is not an APK file name."
+              exit 1
+            fi
+            cp "$apk" "$RUNNER_TEMP/release/$name"
+          done
           if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
-              --notes "The F-Droid APKs of $GITHUB_REF_NAME, one per ABI, signed with the F-Droid key."
+              --notes-file "$notes"
+          else
+            body="$(gh release view "$GITHUB_REF_NAME" --json body --jq '.body')"
+            if [ -z "$(tr -d '[:space:]' <<< "$body")" ]; then
+              gh release edit "$GITHUB_REF_NAME" --notes-file "$notes"
+            fi
           fi
           attached="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')"
-          mkdir -p "$RUNNER_TEMP/attached"
-          for apk in "$RUNNER_TEMP"/signed/*.apk; do
+          for apk in "$RUNNER_TEMP"/release/*.apk; do
             name="$(basename "$apk")"
             if grep -qxF "$name" <<< "$attached"; then
               gh release download "$GITHUB_REF_NAME" --pattern "$name" --dir "$RUNNER_TEMP/attached"
-              if ! cmp -s "$apk" "$RUNNER_TEMP/attached/$name"; then
+              if ! cmp -s "$RUNNER_TEMP/release/$name" "$RUNNER_TEMP/attached/$name"; then
                 echo "::error::$name is on the release already, with other bytes."
                 exit 1
               fi
               echo "$name is on the release already."
             else
-              gh release upload "$GITHUB_REF_NAME" "$apk"
+              gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP/release/$name"
             fi
           done
