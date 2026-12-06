@@ -211,8 +211,8 @@ export function CardCarousel({
  * The chosen card's name, centred above the row, when its face shows the visual printed on it
  * (useShowsPrintedVisual): nothing is written over a printed visual. Over a colour or an image its
  * holder imported, its name is written on the face, so not here; nor for the place to add a card.
- * The line stays then, empty, so that nothing under it moves from one card to the next (the
- * owner's choice, 2026-12-06). Drawn only: each card's place says its name (Slot).
+ * The line stays then, empty, so that nothing under it moves from one card to the next. Drawn
+ * only: each card's place says its name (Slot).
  */
 function CarouselName({ item }: { item: CarouselCard | null }) {
   const styles = useStyles();

@@ -8,12 +8,12 @@ import { lightColors, palette } from "@/theme";
 import { cardDesignOf } from "./card-design";
 
 /*
- * How a card shows in "Cards": a card of the bundled list the design printed on it (card-design.ts),
- * else a v2 card its issuer's visual, each with nothing written over it (CardFaceView.tsx; a v2
- * card's printed number goes under it, CardUnderFace); any other card a colour of the palette (the
- * one drawn for it, until its holder chooses another) or an image its holder imported, with its
- * name only. The name's ink keeps a contrast of 4.5:1 at least over each
- * colour (card-look.test.ts).
+ * How a card shows in "Cards": a card of the bundled list the design printed on it
+ * (card-design.ts), else a v2 card its issuer's visual, each with nothing written over it
+ * (CardFaceView.tsx; a v2 card's printed number goes under it, CardUnderFace); any other card a
+ * colour of the palette (the one drawn for it, until its holder chooses another) or an image its
+ * holder imported, with its name only. The name's ink keeps a contrast of 4.5:1 at least over
+ * each colour (card-look.test.ts).
  */
 
 /** A card's shape, width over height: ISO/IEC 7810 ID-1 (85.60 × 53.98 mm), a BoltCard's. */
@@ -126,8 +126,8 @@ export function issuerInk(white: boolean): string {
 /**
  * The face of the card `state`: the design printed on it (by its UID) first, else its issuer's
  * visual, else its look, else its colour. The design first: it is in the bundle, shown at once and
- * offline, where a v2 card's visual is read from the relays (the owner's choice, 2026-12-05: a v2
- * card's face never depends on a server).
+ * offline, where a v2 card's visual is read from the relays: a v2 card's face then depends on no
+ * server.
  */
 export function cardFace(state: Pick<CardState, "cardId" | "uid" | "look" | "issuer">): CardFace {
   const design = cardDesignOf(state.uid);

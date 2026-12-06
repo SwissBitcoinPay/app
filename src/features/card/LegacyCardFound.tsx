@@ -26,10 +26,10 @@ import { useVisualPreview } from "./issuer-visual";
  * same image its migration keeps, the CDN asked once), the sand meanwhile, its printed number small
  * under it as in "Cards" (CardUnderFace), nothing written over it once it shows (as over any
  * visual, CardFaceView); its colour, its label and the number written on it, when there is none or
- * it could not be downloaded. The third line ("It keeps its visual and its number") only when its server
- * gave them; the transfer never said free of fees, which nothing here proves (the card's wallet may
- * pay a fee to receive it, the server one to send it); in the sign-up, the balance in sats only:
- * its point of sale, and so its currency's rate, comes once the sign-up is done.
+ * it could not be downloaded. The third line ("It keeps its visual and its number") only when its
+ * server gave them; the transfer never said free of fees, which nothing here proves (the card's
+ * wallet may pay a fee to receive it, the server one to send it); in the sign-up, the balance in
+ * sats only: its point of sale, and so its currency's rate, comes once the sign-up is done.
  */
 
 /** The face's width: 232 px. */

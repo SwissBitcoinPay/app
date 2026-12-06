@@ -48,7 +48,7 @@ export type LegacyFace = {
  * or the design printed on a card sattle.me sold; its label (`label`: its name, or "Card 9D81")
  * written on it, in the ink its face takes (card-look.ts). Nothing is written over a v2 card's
  * visual or a design once it shows, not even a name its holder gave it: the visual is the card the
- * holder has in hand, printed (the owner's choice, 2026-12-05). A design is in the bundle: it
+ * holder has in hand, printed. A design is in the bundle: it
  * shows at once, never read. A v2 card's printed number is never written on its visual:
  * CardUnderFace puts it under the face. An image not read yet (from the relays, images.ts) shows
  * the sand of the app meanwhile, the label over it in ink. `width` scales it all ("Customize":
@@ -252,9 +252,9 @@ export function CardUnderFace({
 /**
  * Whether the face of `card` shows the visual printed on it, as CardFaceView draws it: its design
  * (in the bundle, at once), or its issuer's visual once read from the relays. Nothing is written
- * over it then: the carousel of "Cards" writes its name above the face (the owner's choice,
- * 2026-12-06). False without a card, and for a face its label is written on: a colour, an image
- * its holder imported, a visual not read yet (offline, a relay down).
+ * over it then: the carousel of "Cards" writes its name above the face. False without a card,
+ * and for a face its label is written on: a colour, an image its holder imported, a visual not
+ * read yet (offline, a relay down).
  */
 export function useShowsPrintedVisual(
   card: Pick<CardState, "cardId" | "uid" | "look" | "issuer"> | null
