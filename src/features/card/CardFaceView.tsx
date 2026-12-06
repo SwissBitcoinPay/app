@@ -89,14 +89,9 @@ export function CardFaceView({
   const { colors } = useTheme();
   const styles = useStyles();
   const face = cardFace(card);
-  const kept = useImageUri(face.kind === "color" || face.kind === "design" ? null : face.image);
+  const kept = useImageUri(storedImage(face));
   const { source, fill, ink } = drawing(face, kept, legacy, colors);
-  // A v2 card's visual or a design showing: nothing written over it. While a v2 card's is read (or
-  // could not be), its face is the sand or its colour: its label says the card.
-  const visual =
-    source !== null &&
-    (face.kind === "issuer" || face.kind === "design" || legacy?.image.status === "shown");
-  const written = !visual;
+  const written = !showsVisual(face, source, legacy);
   // Never over a visual: only over the card's colour, its image not downloaded.
   const number = legacy?.image.status === "none" && face.kind !== "design" ? legacy.number : null;
   const scale = width / CARD_FACE.width;
@@ -251,6 +246,43 @@ export function CardUnderFace({
         </Text>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * Whether the face of `card` shows the visual printed on it, as CardFaceView draws it: its design
+ * (in the bundle, at once), or its issuer's visual once read from the relays. Nothing is written
+ * over it then: the carousel of "Cards" writes its name above the face (the owner's choice,
+ * 2026-12-06). False without a card, and for a face its label is written on: a colour, an image
+ * its holder imported, a visual not read yet (offline, a relay down).
+ */
+export function useShowsPrintedVisual(
+  card: Pick<CardState, "cardId" | "uid" | "look" | "issuer"> | null
+): boolean {
+  const { colors } = useTheme();
+  const face = card ? cardFace(card) : null;
+  const kept = useImageUri(face ? storedImage(face) : null);
+  if (!face) return false;
+  return showsVisual(face, drawing(face, kept, null, colors).source, null);
+}
+
+/** The image a face reads from the relays: an issuer's visual or one its holder imported. */
+function storedImage(face: CardFace) {
+  return face.kind === "color" || face.kind === "design" ? null : face.image;
+}
+
+/**
+ * A v2 card's visual or a design showing (`source`, drawing): nothing is written over it. While a
+ * v2 card's is read (or could not be), its face is the sand or its colour: its label says the card.
+ */
+function showsVisual(
+  face: CardFace,
+  source: ImageSourcePropType | null,
+  legacy: LegacyFace | null
+): boolean {
+  return (
+    source !== null &&
+    (face.kind === "issuer" || face.kind === "design" || legacy?.image.status === "shown")
   );
 }
 

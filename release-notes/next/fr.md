@@ -1,3 +1,3 @@
 ### Amélioré
 
-- **Cartes** : votre carte Swiss Bitcoin Pay affiche son design imprimé, enregistré dans l'app : il apparaît tout de suite, même hors ligne, et plus aucun nom n'est écrit par-dessus.
+- **Cartes** : votre carte Swiss Bitcoin Pay affiche son design imprimé, enregistré dans l'app : il apparaît tout de suite, même hors ligne, et son nom s'affiche au-dessus, plus jamais par-dessus.
