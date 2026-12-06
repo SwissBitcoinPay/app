@@ -223,11 +223,10 @@ export function CustomizePanel({
         importantForAccessibility="no-hide-descendants"
       >
         <CardFaceView
-          // The face as it will be saved: over a v2 card's visual or a design, the name typed only.
+          // The face as it will be saved: nothing written over a v2 card's visual or a design.
           card={{
             cardId: card.cardId,
             uid: card.uid,
-            name: name || "",
             look: draft.look,
             issuer: card.issuer
           }}

@@ -16,7 +16,7 @@ import { CARD_ASPECT } from "./card-look";
  * while the phone waits for it, the badge inside the disc once it is done or failed. Drawn only:
  * the screen's title says where to hold the card. A v2 card's visual, once it shows, has nothing
  * drawn over it, the waves neither: it is the card the holder has
- * in hand. CardFaceView draws them, under the rule that leaves its label off that visual.
+ * in hand. CardFaceView draws them, under the rule that leaves its label off any visual.
  */
 
 /** The disc's side: 196 px. */
@@ -103,7 +103,6 @@ export function HoldStage({
               label={label}
               width={CARD_WIDTH}
               legacy={legacy}
-              bare
               mark={wavesMark}
               testID="hold-stage-face"
             />

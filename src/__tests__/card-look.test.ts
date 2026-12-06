@@ -140,8 +140,13 @@ describe("a card's printed design", () => {
     });
   });
 
-  it("gives way to a v2 card's visual", () => {
-    expect(cardFace({ cardId: CARD_ID, uid: DESIGNED_UIDS.alps, look, issuer })).toMatchObject({
+  it("comes before a v2 card's visual, which shows on a card of no design", () => {
+    expect(cardFace({ cardId: CARD_ID, uid: DESIGNED_UIDS.alps, look, issuer })).toEqual({
+      kind: "design",
+      source: DESIGN_IMAGES.alps,
+      ink: palette.white
+    });
+    expect(cardFace({ cardId: CARD_ID, uid: UID, look, issuer })).toMatchObject({
       kind: "issuer",
       image: IMAGE
     });

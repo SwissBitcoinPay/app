@@ -124,14 +124,14 @@ export type CardLook =
 
 /**
  * The visual printed on a v2 card, given by its server at the migration
- * (`front_image`, `card_id`, `is_white`, src/lib/card/legacy-visual.ts): shown with the card's
- * name over it, its number under it, and never changed by its holder.
+ * (`front_image`, `card_id`, `is_white`, src/lib/card/legacy-visual.ts): shown with nothing
+ * written over it, its number under it, and never changed by its holder.
  */
 export type CardIssuer = {
   image: ImageRef;
   /** The number printed on the card, as its server writes it ("4821-0937-5530-1186"). */
   number: string;
-  /** A light visual: the name written in black over it, else in white. */
+  /** A light visual: what is drawn over it (a pause's stripes) in black, else in white. */
   white: boolean;
 };
 

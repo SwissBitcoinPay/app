@@ -1,1 +1,152 @@
-[]
+[
+  {
+    "id": "adoptezbitcoin-v1",
+    "ink": "dark",
+    "aliases": ["adoptezbitcoin_v1"]
+  },
+  {
+    "id": "all-paths-leads-to-bitcoin",
+    "ink": "light",
+    "aliases": ["all_paths_leads_to_bitcoin"]
+  },
+  {
+    "id": "bitcoin-lille-v1",
+    "ink": "dark",
+    "aliases": ["bitcoin_lille_v1"]
+  },
+  {
+    "id": "bitcoin-lille-v2",
+    "ink": "dark",
+    "aliases": ["bitcoin_lille_v2"]
+  },
+  {
+    "id": "bitcoin-network",
+    "ink": "dark",
+    "aliases": ["bitcoin_network"]
+  },
+  {
+    "id": "bonly-front-2024",
+    "ink": "light",
+    "aliases": ["bonly_front_2024"]
+  },
+  {
+    "id": "boonty",
+    "ink": "light",
+    "aliases": ["boonty"]
+  },
+  {
+    "id": "classic",
+    "ink": "dark",
+    "aliases": ["classic"]
+  },
+  {
+    "id": "cube3",
+    "ink": "light",
+    "aliases": ["cube3"]
+  },
+  {
+    "id": "divprotocol",
+    "ink": "light",
+    "aliases": ["divprotocol"]
+  },
+  {
+    "id": "front-cheval-noir-v1",
+    "ink": "light",
+    "aliases": ["front_cheval_noir_v1"]
+  },
+  {
+    "id": "front-lpb-2023",
+    "ink": "dark",
+    "aliases": ["front_lpb_2023"]
+  },
+  {
+    "id": "front-sbc-2023",
+    "ink": "dark",
+    "aliases": ["front_sbc_2023"]
+  },
+  {
+    "id": "front-sbc-2025",
+    "ink": "dark",
+    "aliases": ["front_sbc_2025"]
+  },
+  {
+    "id": "front-the-one-v1",
+    "ink": "dark",
+    "aliases": ["front_the_one_v1"]
+  },
+  {
+    "id": "front-v1",
+    "ink": "dark",
+    "aliases": ["front_v1"]
+  },
+  {
+    "id": "front-v2",
+    "ink": "dark",
+    "aliases": ["front_v2"]
+  },
+  {
+    "id": "giveus",
+    "ink": "light",
+    "aliases": ["giveus"]
+  },
+  {
+    "id": "hashguard",
+    "ink": "light",
+    "aliases": ["hashguard"]
+  },
+  {
+    "id": "industrial-smart-map-2025-front",
+    "ink": "dark",
+    "aliases": ["industrial_smart_map_2025_front", "industrial_smart_map_2025"]
+  },
+  {
+    "id": "learnify",
+    "ink": "dark",
+    "aliases": ["learnify"]
+  },
+  {
+    "id": "mbongo",
+    "ink": "dark",
+    "aliases": ["mbongo"]
+  },
+  {
+    "id": "memoriconnect",
+    "ink": "light",
+    "aliases": ["memoriconnect"]
+  },
+  {
+    "id": "motto",
+    "ink": "dark",
+    "aliases": ["motto"]
+  },
+  {
+    "id": "noderunners-bitcointaps-2025",
+    "ink": "light",
+    "aliases": ["noderunners_bitcointaps_2025"]
+  },
+  {
+    "id": "redactedlabs",
+    "ink": "light",
+    "aliases": ["redactedlabs"]
+  },
+  {
+    "id": "shop-template",
+    "ink": "dark",
+    "aliases": ["shop_template"]
+  },
+  {
+    "id": "snowledgeball",
+    "ink": "light",
+    "aliases": ["snowledgeball"]
+  },
+  {
+    "id": "venalabs",
+    "ink": "dark",
+    "aliases": ["venalabs"]
+  },
+  {
+    "id": "white-mountain",
+    "ink": "dark",
+    "aliases": ["white_mountain"]
+  }
+]

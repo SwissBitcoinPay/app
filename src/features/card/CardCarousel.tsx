@@ -20,16 +20,25 @@ import Animated, {
 import { Icon } from "@/components/ui/Icon";
 import { Text } from "@/components/ui/Text";
 import type { CardState } from "@/lib/card/card-record";
-import { makeStyles, radius, sans, useTheme, type ColorScheme } from "@/theme";
+import { makeStyles, radius, sans, TITLE_EM, tracking, useTheme, type ColorScheme } from "@/theme";
 
-import { CARD_HEIGHT, CARD_WIDTH, CardFaceView, CardUnderFace } from "./CardFaceView";
+import {
+  CARD_HEIGHT,
+  CARD_WIDTH,
+  CardFaceView,
+  CardUnderFace,
+  useShowsPrintedVisual
+} from "./CardFaceView";
 
 /*
  * The carousel of "Cards": the account's cards side by side, the one chosen in the middle at its
  * full size, its neighbours a little smaller on each side, then a last place to add a card. A card
  * is chosen by a tap, or by sliding the row a third of a card's width (60 px); one step at a time.
+ * Above the row, the chosen card's name when nothing is written on its face (CarouselName).
  */
 
+/** The size of the chosen card's name above the row (CarouselName). */
+const NAME_SIZE = 21;
 /** The space between two cards. */
 const GAP = 12;
 /** How far the row must slide to go to the next card. */
@@ -153,6 +162,7 @@ export function CardCarousel({
       testID="cards-carousel"
       {...gesture}
     >
+      <CarouselName item={cards[index] ?? null} />
       <Animated.View style={[styles.track, track]}>
         {cards.map((item, position) => (
           <Slot
@@ -196,6 +206,33 @@ export function CardCarousel({
     </View>
   );
 }
+
+/**
+ * The chosen card's name, centred above the row, when its face shows the visual printed on it
+ * (useShowsPrintedVisual): nothing is written over a printed visual. Over a colour or an image its
+ * holder imported, its name is written on the face, so not here; nor for the place to add a card.
+ * The line stays then, empty, so that nothing under it moves from one card to the next. Drawn
+ * only: each card's place says its name (Slot).
+ */
+function CarouselName({ item }: { item: CarouselCard | null }) {
+  const styles = useStyles();
+  const shown = useShowsPrintedVisual(item?.card ?? null);
+  return (
+    <Text
+      aria-hidden
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      numberOfLines={1}
+      style={styles.name}
+      testID="cards-carousel-name"
+    >
+      {shown && item ? item.label : NO_NAME}
+    </Text>
+  );
+}
+
+/** The empty line of CarouselName: a line's height at any size of the system's text. */
+const NO_NAME = "\u00a0";
 
 function Slot({
   chosen,
@@ -289,6 +326,17 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
   // card's status show there (CardUnderFace), never clipped.
   carousel: { overflow: "hidden", paddingTop: 8, paddingBottom: 14, userSelect: "none" },
   track: { flexDirection: "row", gap: GAP },
+  name: {
+    ...sans(700),
+    alignSelf: "center",
+    maxWidth: CARD_WIDTH,
+    marginBottom: 10,
+    fontSize: NAME_SIZE,
+    lineHeight: 26,
+    letterSpacing: tracking(TITLE_EM, NAME_SIZE),
+    textAlign: "center",
+    color: colors.text.primary
+  },
   add: {
     width: CARD_WIDTH,
     height: CARD_HEIGHT,

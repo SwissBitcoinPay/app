@@ -37,7 +37,7 @@ export const CARD_HEIGHT = Math.round(CARD_WIDTH / CARD_ASPECT);
 export type LegacyFace = {
   /** The number printed on the card. */
   number: string;
-  /** A light card: its name written in the app's ink over its image, else in white. */
+  /** A light card: what is written or drawn on it in the app's ink, else in white. */
   white: boolean;
   /** Its image downloaded, being downloaded, or none: the card's colour (issuer-visual.ts). */
   image: VisualPreview;
@@ -46,9 +46,9 @@ export type LegacyFace = {
 /**
  * The face of a card: its colour of the palette, an image its holder imported, a v2 card's visual,
  * or the design printed on a card sattle.me sold; its label (`label`: its name, or "Card 9D81")
- * written on it, in the ink its face takes (card-look.ts). Over a v2 card's visual or a design,
- * only a name its holder gave it (`card.name`), never "Card 9D81": the visual is the card the
- * holder has in hand; its name, once given, is what tells it apart. A design is in the bundle: it
+ * written on it, in the ink its face takes (card-look.ts). Nothing is written over a v2 card's
+ * visual or a design once it shows, not even a name its holder gave it: the visual is the card the
+ * holder has in hand, printed. A design is in the bundle: it
  * shows at once, never read. A v2 card's printed number is never written on its visual:
  * CardUnderFace puts it under the face. An image not read yet (from the relays, images.ts) shows
  * the sand of the app meanwhile, the label over it in ink. `width` scales it all ("Customize":
@@ -66,26 +66,16 @@ export function CardFaceView({
   width = CARD_WIDTH,
   placeholder = false,
   legacy = null,
-  bare = false,
   mark = null,
   paused = false,
   pauseBadge = true,
   testID
 }: {
-  /**
-   * Its `name`, empty without one: over a v2 card's visual or a design, only a name is written.
-   */
-  card: Pick<CardState, "cardId" | "uid" | "look" | "issuer" | "name">;
+  card: Pick<CardState, "cardId" | "uid" | "look" | "issuer">;
   label: string;
   width?: number;
   placeholder?: boolean;
   legacy?: LegacyFace | null;
-  /**
-   * A v2 card's visual or a design drawn alone, its label not written over it once it shows, even a
-   * name its holder gave it (the stage where the card is held, HoldStage; "Swiss Bitcoin Pay card
-   * detected", LegacyCardFound). Any other face keeps its label.
-   */
-  bare?: boolean;
   /**
    * What the stage draws over the face (HoldStage: the waves while the phone waits for the card),
    * under the same rule as its label: never over a v2 card's visual or a design once it shows, so
@@ -99,15 +89,9 @@ export function CardFaceView({
   const { colors } = useTheme();
   const styles = useStyles();
   const face = cardFace(card);
-  const kept = useImageUri(face.kind === "color" || face.kind === "design" ? null : face.image);
+  const kept = useImageUri(storedImage(face));
   const { source, fill, ink } = drawing(face, kept, legacy, colors);
-  // A v2 card's visual or a design showing: its holder's name only over it, and nothing with
-  // `bare`. While a v2 card's is read (or could not be), its face is the sand or its colour: its
-  // label says the card.
-  const visual =
-    source !== null &&
-    (face.kind === "issuer" || face.kind === "design" || legacy?.image.status === "shown");
-  const written = !(visual && (bare || card.name === ""));
+  const written = !showsVisual(face, source, legacy);
   // Never over a visual: only over the card's colour, its image not downloaded.
   const number = legacy?.image.status === "none" && face.kind !== "design" ? legacy.number : null;
   const scale = width / CARD_FACE.width;
@@ -266,6 +250,43 @@ export function CardUnderFace({
 }
 
 /**
+ * Whether the face of `card` shows the visual printed on it, as CardFaceView draws it: its design
+ * (in the bundle, at once), or its issuer's visual once read from the relays. Nothing is written
+ * over it then: the carousel of "Cards" writes its name above the face. False without a card,
+ * and for a face its label is written on: a colour, an image its holder imported, a visual not
+ * read yet (offline, a relay down).
+ */
+export function useShowsPrintedVisual(
+  card: Pick<CardState, "cardId" | "uid" | "look" | "issuer"> | null
+): boolean {
+  const { colors } = useTheme();
+  const face = card ? cardFace(card) : null;
+  const kept = useImageUri(face ? storedImage(face) : null);
+  if (!face) return false;
+  return showsVisual(face, drawing(face, kept, null, colors).source, null);
+}
+
+/** The image a face reads from the relays: an issuer's visual or one its holder imported. */
+function storedImage(face: CardFace) {
+  return face.kind === "color" || face.kind === "design" ? null : face.image;
+}
+
+/**
+ * A v2 card's visual or a design showing (`source`, drawing): nothing is written over it. While a
+ * v2 card's is read (or could not be), its face is the sand or its colour: its label says the card.
+ */
+function showsVisual(
+  face: CardFace,
+  source: ImageSourcePropType | null,
+  legacy: LegacyFace | null
+): boolean {
+  return (
+    source !== null &&
+    (face.kind === "issuer" || face.kind === "design" || legacy?.image.status === "shown")
+  );
+}
+
+/**
  * What a face draws: its image (`source`, null without one or while it is read), the fill under
  * it, and the ink of what is written on it. An image being read shows the app's sand, written in
  * its ink (the theme's `colors`).
@@ -276,8 +297,13 @@ function drawing(
   legacy: LegacyFace | null,
   colors: ThemeColors
 ): { source: ImageSourcePropType | null; fill: string; ink: string } {
-  // A v2 card's visual not kept yet, written as cardFace writes on an issuer's visual. Without an
-  // image to show, the card's own face.
+  // A design first, as cardFace: in the bundle, it shows at once, before a v2 card's visual is
+  // downloaded or read.
+  if (face.kind === "design") {
+    return { source: face.source, fill: colors.background.subtle, ink: face.ink };
+  }
+  // A v2 card's visual not kept yet, drawn as cardFace draws an issuer's visual. Without an image
+  // to show, the card's own face.
   if (legacy && legacy.image.status !== "none") {
     if (legacy.image.status === "loading") {
       return { source: null, fill: colors.background.subtle, ink: colors.text.primary };
@@ -289,9 +315,6 @@ function drawing(
     };
   }
   if (face.kind === "color") return { source: null, fill: face.fill, ink: face.ink };
-  if (face.kind === "design") {
-    return { source: face.source, fill: colors.background.subtle, ink: face.ink };
-  }
   return {
     source: kept ? { uri: kept } : null,
     fill: colors.background.subtle,

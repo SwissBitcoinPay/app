@@ -2,7 +2,15 @@ import { act, render, screen } from "@testing-library/react-native";
 import { Platform, StyleSheet } from "react-native";
 
 import { CardCarousel, type CarouselCard } from "@/features/card/CardCarousel";
+import { loadImage, rememberImage } from "@/features/media/images";
 import type { CardState } from "@/lib/card/card-record";
+
+import { DESIGNED_UIDS } from "../../jest/card-designs";
+import type * as CardDesignsFake from "../../jest/card-designs";
+
+jest.mock("@/features/card/card-designs.generated", () =>
+  jest.requireActual<typeof CardDesignsFake>("../../jest/card-designs").fakeCardDesigns()
+);
 
 /** What the carousel and a face read of a card (CardFaceView: its id, look and issuer). */
 function carouselCard(cardId: string, label: string): CarouselCard {
@@ -79,5 +87,67 @@ describe('the carousel of "Cards"', () => {
       touchAction: "pan-y pinch-zoom"
     });
     os.restore();
+  });
+});
+
+describe("the chosen card's name above the carousel", () => {
+  /** A card of `uid`, its colour chosen, and `issuer` (a v2 card's visual) if any. */
+  const named = (
+    cardId: string,
+    uid: string,
+    label: string,
+    issuer: CardState["issuer"] = null
+  ): CarouselCard => ({
+    card: { cardId, uid, look: { kind: "color", color: "plum" }, issuer } as unknown as CardState,
+    label,
+    status: null,
+    paused: false
+  });
+  /** A card of no design (the fake NTAG 424's UID). */
+  const PLAIN_UID = "04996c6a926980";
+  const IMAGE = { key: "11".repeat(32), hash: "22".repeat(32) };
+  const PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
+  const ROW = [
+    named("c1", DESIGNED_UIDS.alps, "Everyday"),
+    named("c2", PLAIN_UID, "Savings"),
+    named("c3", PLAIN_UID, "Travel", { image: IMAGE, number: "4821-0937-5530-1186", white: false })
+  ];
+  /** The line above the row, hidden from a screen reader (each card's place says its name). */
+  const above = () => screen.getByTestId("cards-carousel-name", { includeHiddenElements: true });
+  /** What the faces write: their labels. */
+  const written = () =>
+    screen.queryAllByTestId("card-face-label").map((label) => label.props.children as string);
+
+  it("shows over a printed design, centred and hidden from a screen reader (its place says it)", async () => {
+    await render(<CardCarousel cards={ROW} index={0} onSelect={() => {}} />);
+    expect(above()).toHaveTextContent("Everyday");
+    expect(above()).toHaveStyle({ textAlign: "center" });
+    expect(above().props.importantForAccessibility).toBe("no-hide-descendants");
+    expect(screen.queryByTestId("cards-carousel-name")).toBeNull();
+    // Written above only: not on its face.
+    expect(written()).not.toContain("Everyday");
+  });
+
+  it("stays an empty line over a colour (its name on its face) and the place to add a card", async () => {
+    await render(<CardCarousel cards={ROW} index={1} onSelect={() => {}} />);
+    // The line keeps its height (a no-break space): nothing under it moves from card to card.
+    expect(above().props.children).toBe("\u00a0");
+    expect(written()).toContain("Savings");
+    await screen.rerender(<CardCarousel cards={ROW} index={ROW.length} onSelect={() => {}} />);
+    expect(above().props.children).toBe("\u00a0");
+  });
+
+  it("shows over a v2 card's visual once read, its face's label until then", async () => {
+    await render(<CardCarousel cards={ROW} index={2} onSelect={() => {}} />);
+    // Not on the relays: the face's sand, its name written on it, nothing above.
+    expect(await act(() => loadImage(IMAGE))).toBeNull();
+    expect(above().props.children).toBe("\u00a0");
+    expect(written()).toContain("Travel");
+    await screen.unmount();
+
+    rememberImage(IMAGE, PNG);
+    await render(<CardCarousel cards={ROW} index={2} onSelect={() => {}} />);
+    expect(above()).toHaveTextContent("Travel");
+    expect(written()).not.toContain("Travel");
   });
 });

@@ -15,6 +15,10 @@ the app.
 - `designs.json`: the designs, in order: the generated list names each card's design by its place
   in this array.
 - `batches/*.csv`: the supplier's lists, one file per batch, as received (converted to CSV).
+  `2026-12-06-swissbitcoinpay-v2.csv` is the cards sold by Swiss Bitcoin Pay before sattle.me, from
+  its server's export (`uid`, `design`). It leaves out the cards whose UID the server did not know
+  (the first cards, known by their URL's fixed id until their first tap) and those whose design had
+  no image there.
 - `../assets/images/card-designs/<id>.webp`: each design's image.
 
 `npm run card-designs` reads them and writes `src/features/card/card-designs.generated.ts`, which
@@ -30,8 +34,9 @@ the app bundles; never edit that file by hand. A test fails while it differs fro
 ```
 
 - `id`: lowercase letters and digits, words joined by hyphens; unique. Its image's file name.
-- `ink`: the colour the holder's card name is written in over the image: `"light"` (white) or
-  `"dark"` (the app's ink). Pick the one that reads best over the image's top left corner.
+- `ink`: the colour of what the app draws over the image (the stripes of a card in a pause; no
+  text is written over a design): `"light"` (white) or `"dark"` (the app's ink). Pick the one that
+  stands out best over the image.
 - `aliases` (optional): what the supplier calls the design in its lists. Unique across designs,
   compared case aside.
 

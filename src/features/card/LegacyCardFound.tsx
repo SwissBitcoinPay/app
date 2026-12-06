@@ -24,12 +24,12 @@ import { useVisualPreview } from "./issuer-visual";
  * its server first; what will happen, then "Transfer and migrate" or "Cancel". The card's face is
  * its printed visual when its server gave it, downloaded as the screen shows (issuer-visual.ts: the
  * same image its migration keeps, the CDN asked once), the sand meanwhile, its printed number small
- * under it as in "Cards" (CardUnderFace), nothing written over it once it shows (`bare`, as
- * HoldStage); its colour, its label and the number written on it, when there is none or it could
- * not be downloaded. The third line ("It keeps its visual and its number") only when its server
- * gave them; the transfer never said free of fees, which nothing here proves (the card's wallet may
- * pay a fee to receive it, the server one to send it); in the sign-up, the balance in sats only:
- * its point of sale, and so its currency's rate, comes once the sign-up is done.
+ * under it as in "Cards" (CardUnderFace), nothing written over it once it shows (as over any
+ * visual, CardFaceView); its colour, its label and the number written on it, when there is none or
+ * it could not be downloaded. The third line ("It keeps its visual and its number") only when its
+ * server gave them; the transfer never said free of fees, which nothing here proves (the card's
+ * wallet may pay a fee to receive it, the server one to send it); in the sign-up, the balance in
+ * sats only: its point of sale, and so its currency's rate, comes once the sign-up is done.
  */
 
 /** The face's width: 232 px. */
@@ -77,14 +77,12 @@ export function LegacyCardFound({
             card={{
               cardId: card.cardId,
               uid: card.uid,
-              name: "",
               look: { kind: "color", color: defaultCardColor(card.cardId) },
               issuer: null
             }}
             label={label}
             legacy={visual ? { number: visual.number, white: visual.white, image: preview } : null}
             width={FACE_WIDTH}
-            bare
             testID="legacy-card-visual"
           />
           <CardUnderFace
