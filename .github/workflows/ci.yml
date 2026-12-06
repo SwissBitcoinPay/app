@@ -22,6 +22,9 @@ concurrency:
 # Caches: a pull request restores its own entries, or else main's. A pull request's code deployed on
 # staging by hand runs in main's scope (deploy-staging.yml) and can write there: a restored cache is
 # kept only when this pull request's own runs saved it (own-caches), else the job starts without it.
+# Permissions: the release calls this workflow (release-production.yml, its job checks) and must
+# grant every permission a job here asks for, skipped or not, else its run does not start
+# (deploy-workflows.test.ts).
 jobs:
   # The keys of the caches saved in this run's own scope (GITHUB_REF: refs/pull/<number>/merge), as
   # a JSON array. The workflow's token, read-only, and gh: nothing of the repository runs here.
