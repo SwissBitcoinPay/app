@@ -49,6 +49,19 @@ function stepsOf(job: string): string[] {
   return job.split(/\n {6}- /).slice(1);
 }
 
+/**
+ * The environment a job's text names among its keys (4 spaces), and whether its runs record a
+ * deployment: `environment: <name>` does, `environment:` then `name: <name>` and
+ * `deployment: false` does not. Null without one, or with one written in another form.
+ */
+function environmentOf(job: string): { name: string; deployment: boolean } | null {
+  const short = /^ {4}environment: ([\w-]+)$/m.exec(job);
+  if (short) return { name: short[1], deployment: true };
+  const long = /^ {4}environment:\n {6}name: ([\w-]+)\n {6}deployment: false\n(?! {6})/m.exec(job);
+  if (long) return { name: long[1], deployment: false };
+  return null;
+}
+
 /** A GitHub token's accesses to a scope, from the least to the most. */
 const ACCESS = ["none", "read", "write"];
 
@@ -320,7 +333,8 @@ describe("every GitHub workflow", () => {
 
 /**
  * The jobs of a web deploy: `config` reads the export's public values with the token, the export
- * runs the packages without it, the deploy job deploys that export with the token.
+ * runs the packages without it, the deploy job deploys that export with the token. `environment`
+ * is the one the token comes from, as `environmentOf` reads it.
  */
 function expectWebDeploy(
   jobs: Record<string, string>,
@@ -332,10 +346,13 @@ function expectWebDeploy(
     exportNeeds,
     deployJob,
     deployCommand
-  }: Record<string, string>
+  }: Record<
+    "easEnvironment" | "variant" | "artifact" | "exportNeeds" | "deployJob" | "deployCommand",
+    string
+  > & { environment: { name: string; deployment: boolean } }
 ) {
   // config: the token and EAS CLI, the EAS environment's values handed on as outputs.
-  expect(jobs.config).toContain(`environment: ${environment}`);
+  expect(environmentOf(jobs.config)).toEqual(environment);
   expect(jobs.config).toContain("token: ${{ secrets.EXPO_TOKEN }}");
   expect(jobs.config).toContain(`eas env:pull --environment ${easEnvironment} --path`);
   expect(jobs.config).toContain('node scripts/eas-public-env.js "$RUNNER_TEMP/eas.env"');
@@ -367,14 +384,35 @@ function expectWebDeploy(
   // The deploy: the token, EAS CLI and the export, its passkeys' files there.
   const deploy = jobs[deployJob];
   expect(deploy).toContain("needs: export-web");
-  expect(deploy).toContain(`environment: ${environment}`);
+  expect(environmentOf(deploy)).toEqual(environment);
   expect(deploy).toMatch(new RegExp(`name: ${artifact}\\n {10}path: dist\\n`));
   expect(deploy).toContain("test -f dist/.well-known/apple-app-site-association");
   expect(deploy).toContain("test -f dist/.well-known/assetlinks.json");
   expect(deploy).toContain(`${deployCommand} --export-dir dist --non-interactive`);
 }
 
+/**
+ * The environment of the staging jobs that hold the token: its secret and branch restriction,
+ * without a deployment record, which would list it on the repository's public page.
+ */
+const STAGING_ENVIRONMENT = { name: "staging", deployment: false };
+
 describe("the staging deploy (GitHub)", () => {
+  // The repository's public page lists every environment that has deployments: no staging job
+  // records one, and none names its environment in a form environmentOf does not read.
+  it("uses its environment without recording a deployment", () => {
+    expect(
+      Object.fromEntries(Object.entries(stagingJob).map(([id, job]) => [id, environmentOf(job)]))
+    ).toEqual({
+      target: null,
+      config: STAGING_ENVIRONMENT,
+      "export-web": null,
+      "deploy-web": STAGING_ENVIRONMENT,
+      app: STAGING_ENVIRONMENT
+    });
+    expect(code(staging).match(/^ +environment:/gm)).toHaveLength(3);
+  });
+
   it("deploys the web app beside the app's update, from main only", () => {
     expect(Object.keys(stagingJob)).toEqual([
       "target",
@@ -391,7 +429,7 @@ describe("the staging deploy (GitHub)", () => {
     expect(stagingJob.app).toContain("if: github.ref == 'refs/heads/main' && !inputs.pr\n");
     // The app's update does not wait for the web app, nor the other way round.
     expect(stagingJob.app).not.toContain("needs:");
-    expect(stagingJob.app).toContain("environment: staging");
+    expect(environmentOf(stagingJob.app)).toEqual(STAGING_ENVIRONMENT);
     expect(stagingJob.app).toContain(
       "eas workflow:run .eas/workflows/deploy-staging.yml --non-interactive --no-wait"
     );
@@ -399,7 +437,7 @@ describe("the staging deploy (GitHub)", () => {
 
   it("exports the web app without any token, and deploys that export", () => {
     expectWebDeploy(stagingJob, {
-      environment: "staging",
+      environment: STAGING_ENVIRONMENT,
       easEnvironment: "preview",
       variant: "staging",
       artifact: "web-staging",
@@ -423,7 +461,10 @@ describe("the staging deploy (GitHub)", () => {
     expect(withToken).toEqual(["config", "deploy-web", "app"]);
     for (const id of withToken) {
       expect({ id, ref: /^ +ref:/m.test(stagingJob[id]) }).toEqual({ id, ref: false });
-      expect(stagingJob[id]).toContain("environment: staging\n");
+      expect({ id, environment: environmentOf(stagingJob[id]) }).toEqual({
+        id,
+        environment: STAGING_ENVIRONMENT
+      });
     }
     expect(stagingJob["deploy-web"]).toContain("needs: export-web\n");
   });
@@ -519,9 +560,26 @@ describe("the production release (GitHub)", () => {
     }
   });
 
+  // Each approved release shows in its environment's deployments, on the repository's page.
+  it("records a deployment in each environment it uses", () => {
+    expect(
+      Object.fromEntries(
+        Object.entries(releaseJob)
+          .map(([id, job]) => [id, environmentOf(job)] as const)
+          .filter(([, environment]) => environment !== null)
+      )
+    ).toEqual({
+      config: { name: "production", deployment: true },
+      release: { name: "production", deployment: true },
+      "fdroid-sign": { name: "fdroid", deployment: true }
+    });
+    expect(code(release).match(/^ +environment:/gm)).toHaveLength(3);
+    expect(code(release)).not.toContain("deployment:");
+  });
+
   it("exports the web app without any token, and deploys that export to production", () => {
     expectWebDeploy(releaseJob, {
-      environment: "production",
+      environment: { name: "production", deployment: true },
       easEnvironment: "production",
       variant: "production",
       artifact: "web-production",
