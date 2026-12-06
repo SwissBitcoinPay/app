@@ -15,6 +15,10 @@ the app.
 - `designs.json`: the designs, in order: the generated list names each card's design by its place
   in this array.
 - `batches/*.csv`: the supplier's lists, one file per batch, as received (converted to CSV).
+  `2026-12-06-swissbitcoinpay-v2.csv` is the cards sold by Swiss Bitcoin Pay before sattle.me, from
+  its server's export (`uid`, `design`). It leaves out the cards whose UID the server did not know
+  (the first cards, known by their URL's fixed id until their first tap) and those whose design had
+  no image there.
 - `../assets/images/card-designs/<id>.webp`: each design's image.
 
 `npm run card-designs` reads them and writes `src/features/card/card-designs.generated.ts`, which
