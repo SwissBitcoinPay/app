@@ -657,6 +657,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       distribution === "fdroid"
         ? "./plugins/fdroid/app.plugin"
         : "./plugins/google-stubs/app.plugin",
+      // androidx.credentials at one version for every Android module, in every distribution: the
+      // Breez SDK's passkeys, compiled from its sources, call the Credential Manager the app runs
+      // with, not an older one whose constructors it no longer has.
+      "./plugins/credentials-version/app.plugin",
       ...(cardExtension
         ? [
             ["./plugins/card-notification-extension/app.plugin", cardExtension] satisfies [
