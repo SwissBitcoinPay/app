@@ -9,7 +9,7 @@
       "node": "24.23.0",
       "android": {
         "env": {
-          "GRADLE_OPTS": "\"-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\" -Dorg.gradle.parallel=true -Dorg.gradle.daemon=false -Dorg.gradle.workers.max=2"
+          "GRADLE_OPTS": "\"-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\" -Dorg.gradle.parallel=true -Dorg.gradle.daemon=false -Dorg.gradle.workers.max=1"
         },
         "buildArtifactPaths": ["android/app/build/outputs/mapping/release/mapping.txt"]
       }
