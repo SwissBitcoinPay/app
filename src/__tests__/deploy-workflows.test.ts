@@ -602,17 +602,19 @@ describe("the production release (GitHub)", () => {
 });
 
 describe("the EAS builds", () => {
-  // The Android release builds compile the C++ of every native module for four ABIs. With
-  // Gradle's default of one worker per CPU (4 on EAS's medium worker, 16 GB), the compilers and
-  // Gradle's JVMs leave 2.5 GB free at the peak of a build in 16 GB, and the worker's own
-  // processes take more: Gradle is killed. Two workers leave 6.7 GB, in the same time.
+  // The Android release builds compile the C++ of every native module for four ABIs. Each Gradle
+  // worker runs one task at a time, and a C++ task's ninja runs compilers on every CPU of EAS's
+  // medium worker (4 CPUs, 16 GB), beside Gradle's JVM, whose heap R8 fills, and Kotlin's daemon.
+  // With more than one worker, the compilers of several modules run at once and the worker can run
+  // out of memory: Gradle is killed ("Gradle build daemon disappeared unexpectedly"). With one
+  // worker, Gradle runs one task at a time, whatever their order.
   // GRADLE_OPTS set here replaces the worker's (docs.expo.dev/build-reference/infrastructure),
-  // whose values for the medium worker it repeats.
-  it("builds Android with two Gradle workers, on the medium worker's settings", () => {
+  // whose values for the medium worker it repeats, the number of workers apart.
+  it("builds Android with one Gradle worker, on the medium worker's settings", () => {
     expect(eas.build.base.android?.env?.GRADLE_OPTS).toBe(
       '"-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError ' +
         '-Dfile.encoding=UTF-8" -Dorg.gradle.parallel=true -Dorg.gradle.daemon=false ' +
-        "-Dorg.gradle.workers.max=2"
+        "-Dorg.gradle.workers.max=1"
     );
     for (const profile of ["staging", "production"]) {
       const build = eas.build[profile];
