@@ -3,7 +3,7 @@
 export type NoteLanguage = "fr" | "en" | "de" | "it" | "es" | "pt" | "fi";
 
 export const NOTES: Readonly<Record<string, Readonly<Record<NoteLanguage, string>>>> = {
-  "next": {
+  "3.0.3": {
     "fr": "### Amélioré\n\n- **Cartes** : votre carte Swiss Bitcoin Pay affiche son design imprimé, enregistré dans l'app : il apparaît tout de suite, même hors ligne, et son nom s'affiche au-dessus, plus jamais par-dessus.\n\n### Corrigé\n\n- **Android** : créer un compte ou migrer depuis Swiss Bitcoin Pay ne ferme plus l'app au moment de créer la passkey.",
     "en": "### Improved\n\n- **Cards**: your Swiss Bitcoin Pay card shows its printed design, stored in the app: it appears at once, even offline, with its name shown above it, never written over it any more.\n\n### Fixed\n\n- **Android**: creating an account or migrating from Swiss Bitcoin Pay no longer closes the app when creating the passkey.",
     "de": "### Verbessert\n\n- **Karten**: Ihre Swiss Bitcoin Pay Karte zeigt ihr aufgedrucktes Design, das in der App gespeichert ist: Es erscheint sofort, auch offline, und ihr Name steht darüber, nie mehr darauf.\n\n### Behoben\n\n- **Android**: Beim Erstellen eines Kontos oder bei der Migration von Swiss Bitcoin Pay schließt sich die App nicht mehr, wenn der Passkey erstellt wird.",
