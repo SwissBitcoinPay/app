@@ -8,15 +8,17 @@
 //
 // Reads the values from the environment (the EAS environment production's, as
 // scripts/eas-public-env.js reads them, and the F-Droid signing certificate's SHA-256), writes
-// <output directory>/metadata/ and srclibs/, as fdroiddata lays them out, and the recipe's
-// versionCodes as `version-codes` (JSON) to $GITHUB_OUTPUT (stdout without it). With fdroiddata's
-// file for the app (its metadata/ch.swissbitcoinpay.checkout.yml), the metadata written is the
-// whole file fdroiddata is to hold: that file's builds older than the recipe's, as they are, then
-// the recipe's (fdroid/README.md). Fails when a required value is missing, when one holds a
-// character that could change the recipe's commands, when a placeholder is left, or when the
-// F-Droid signing certificate is not among the Android app's certificates the passkeys'
-// association file lists (PASSKEY_ANDROID_CERT_SHA256, scripts/passkey-association.js): its APKs
-// could use no passkey. Needs Node.js only: no package.
+// <output directory>/metadata/ and srclibs/, as fdroiddata lays them out, then two outputs of the
+// recipe alone, to $GITHUB_OUTPUT (stdout without it): its versionCodes as `version-codes` (JSON),
+// and the name each build's APK has on the GitHub release, by versionCode, as `apk-names` (JSON,
+// `apkNames`: the last segment of the build's `binary`). With fdroiddata's file for the app (its
+// metadata/ch.swissbitcoinpay.checkout.yml), the metadata written is the whole file fdroiddata is
+// to hold: that file's builds older than the recipe's, as they are, then the recipe's
+// (fdroid/README.md). Fails when a required value is missing, when one holds a character that could
+// change the recipe's commands, when a placeholder is left, when a build's `binary` is not one of
+// our APKs on this repository's release, or when the F-Droid signing certificate is not among the
+// Android app's certificates the passkeys' association file lists (PASSKEY_ANDROID_CERT_SHA256,
+// scripts/passkey-association.js): its APKs could use no passkey. Needs Node.js only: no package.
 //
 // The file is written in the layout `fdroid rewritemeta` writes, which fdroiddata's CI requires
 // (fdroidserver's metadata.write_yaml, ruamel.yaml's emitter): the recipe in the repository has it
@@ -197,6 +199,59 @@ function versionCodes(recipe) {
 }
 
 /**
+ * Where each build's `binary` must point: this repository's GitHub release of the version's tag,
+ * where the release workflow attaches our signed APKs (fdroid-publish).
+ */
+const BINARY_PREFIX = "https://github.com/SwissBitcoinPay/app/releases/download/v%v/";
+
+/** A file name a GitHub release asset can have as it is, which a shell takes as one word. */
+const APK_NAME = /^[A-Za-z0-9._-]+\.apk$/;
+
+/**
+ * The name each build's APK has on the GitHub release, by versionCode: the last segment of the
+ * build's `binary` URL (its folded lines joined again), with `%v` and `%c` replaced as fdroidserver
+ * replaces them (build.py: the versionName and the versionCode), the file F-Droid downloads to
+ * compare with its own build. Throws when a build has no `binary`, when one points elsewhere than
+ * BINARY_PREFIX, when a name is not a plain APK file name, or when two builds have the same name.
+ */
+function apkNames(recipe) {
+  const names = {};
+  for (const build of splitBuilds(recipe).builds) {
+    const code = String(versionCodeOf(build));
+    const versionName = /^(?: {2}- | {4})versionName: (\S+)$/m.exec(build)?.[1];
+    const binary = /^ {4}binary: ?(.*)((?:\n {6}\S.*)*)$/m.exec(build);
+    if (!binary || versionName === undefined) {
+      throw new Error(`The recipe's build ${code} has no binary or no versionName.`);
+    }
+    const url = [binary[1], ...binary[2].split("\n").map((line) => line.trim())]
+      .filter((part) => part !== "")
+      .join(" ");
+    if (!url.startsWith(BINARY_PREFIX)) {
+      throw new Error(`The binary of the recipe's build ${code} is not on ${BINARY_PREFIX}.`);
+    }
+    const name = url
+      .slice(BINARY_PREFIX.length)
+      .split("%v")
+      .join(versionName)
+      .split("%c")
+      .join(code);
+    if (!APK_NAME.test(name)) {
+      throw new Error(`The binary of the recipe's build ${code} is not an APK file name: ${name}`);
+    }
+    if (Object.values(names).includes(name)) {
+      throw new Error(`Two builds of the recipe name their APK ${name}.`);
+    }
+    names[code] = name;
+  }
+  return names;
+}
+
+/** The recipe's metadata (`source`'s), rendered with `values`. */
+function renderedRecipe(values, source = SOURCE) {
+  return render(fs.readFileSync(path.join(source, "metadata", `${APP_ID}.yml`), "utf8"), values);
+}
+
+/**
  * Writes the rendered recipe and its source libraries into `output`; returns its versionCodes.
  * With `current` (fdroiddata's file for the app), the metadata written is the whole file
  * fdroiddata is to hold (`fdroiddataFile`).
@@ -212,9 +267,7 @@ function writeRecipe(output, values, source = SOURCE, current = undefined) {
       fs.writeFileSync(path.join(output, dir, file), written);
     }
   }
-  return versionCodes(
-    render(fs.readFileSync(path.join(source, "metadata", `${APP_ID}.yml`), "utf8"), values)
-  );
+  return versionCodes(renderedRecipe(values, source));
 }
 
 if (require.main === module) {
@@ -229,9 +282,12 @@ if (require.main === module) {
     const current = currentFile === undefined ? undefined : fs.readFileSync(currentFile, "utf8");
     const codes = writeRecipe(path.resolve(output), process.env, SOURCE, current);
     if (codes.length === 0) throw new Error("The recipe has no build.");
-    const line = `version-codes=${JSON.stringify(codes)}\n`;
-    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, line);
-    else process.stdout.write(line);
+    // Of the recipe alone: fdroiddata's older builds name no binary on this release.
+    const names = apkNames(renderedRecipe(process.env));
+    const lines =
+      `version-codes=${JSON.stringify(codes)}\n` + `apk-names=${JSON.stringify(names)}\n`;
+    if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, lines);
+    else process.stdout.write(lines);
     console.error(`F-Droid recipe written to ${output}: ${codes.join(", ")}.`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
@@ -241,6 +297,7 @@ if (require.main === module) {
 
 module.exports = {
   RECIPE_VARIABLES,
+  apkNames,
   checkPasskeyCertificate,
   fdroiddataFile,
   fold,

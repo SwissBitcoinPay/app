@@ -13,8 +13,8 @@
 #     [<signed APK directory>]
 # The APKs are named as the build names them (ch.swissbitcoinpay.checkout_<versionCode>.apk). With
 # our signed APKs, of the same names, each one is the build's binary, as fdroiddata's CI has it
-# once the recipe's Binaries gave the same APK (tmp/binaries/): the job then checks it, and the
-# certificate it is signed with.
+# once the build's `binary` in the recipe gave the same APK (tmp/binaries/): the job then checks
+# it, and the certificate it is signed with.
 set -euo pipefail
 
 if [ "$#" -ne 3 ] && [ "$#" -ne 4 ]; then

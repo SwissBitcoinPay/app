@@ -72,18 +72,21 @@ chown -R vagrant "$FDROIDDATA"
 for dir in build logs tmp unsigned metadata srclibs .android .gradle; do
   mkdir -p "$home_vagrant/$dir"
 done
-# Without its Binaries field (its key and its value's lines): this build makes the APK F-Droid's
-# build of the recipe is compared to (scripts/fdroid-verify-apk.sh compares the same way, once
-# it is signed). For a rehearsal, at the commit given.
+# Without the app's Binaries field nor any build's binary (each key and its value's lines), which
+# would have `fdroid build` download a reference APK and compare its build with it: this build
+# makes the APK F-Droid's build of the recipe is compared to (scripts/fdroid-verify-apk.sh compares
+# the same way, once it is signed). For a rehearsal, at the commit given.
 awk -v commit="$COMMIT" '
-  /^Binaries:/ { skip = 1; next }
-  skip && /^ / { next }
-  { skip = 0 }
+  /^Binaries:/ { skip = "app"; next }
+  skip == "app" && /^ / { next }
+  /^    binary:/ { skip = "build"; next }
+  skip == "build" && /^      / { next }
+  { skip = "" }
   commit != "" && /^    commit: / { print "    commit: " commit; next }
   { print }
 ' "$RECIPE/metadata/$APP_ID.yml" > "$home_vagrant/metadata/$APP_ID.yml"
-if grep -q '^Binaries' "$home_vagrant/metadata/$APP_ID.yml"; then
-  echo "The recipe's Binaries field is still there." >&2
+if grep -qE '^Binaries|^ +binary:' "$home_vagrant/metadata/$APP_ID.yml"; then
+  echo "The recipe's Binaries field or a build's binary is still there." >&2
   exit 1
 fi
 cp "$RECIPE"/srclibs/*.yml "$home_vagrant/srclibs/"
