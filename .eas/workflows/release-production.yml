@@ -119,13 +119,19 @@ jobs:
   # app's signing keys. Run a job again after any failure (Expo dashboard, "Re-run from failed
   # jobs"): the script does only what is missing. Node's built-in modules only, no `npm ci`: no
   # package runs next to the keys.
-  #   ANTHROPIC_API_KEY                 a Claude API key, which writes the "What's new"
-  #   STORE_NOTES_MODEL                 the Claude model id that writes it (not secret)
-  #   GOOGLE_PLAY_SERVICE_ACCOUNT_KEY   a file: the JSON key of a service account that the Play
-  #                                     Console allows to release the app
-  #   APP_STORE_CONNECT_API_KEY         a file: an App Store Connect API key (.p8), role App Manager
-  #   APP_STORE_CONNECT_API_KEY_ID      its key ID
-  #   APP_STORE_CONNECT_API_ISSUER_ID   the team's issuer ID
+  #   ANTHROPIC_API_KEY                  a Claude API key, which writes the "What's new"
+  #   STORE_NOTES_MODEL                  the Claude model id that writes it (not secret)
+  #   GOOGLE_PLAY_SERVICE_ACCOUNT_KEY    a file: the JSON key of a service account that the Play
+  #                                      Console allows to release the app
+  #   APP_STORE_CONNECT_API_PRIVATE_KEY  a file: an App Store Connect API key (.p8), whose role
+  #                                      is App Manager
+  #   APP_STORE_CONNECT_API_KEY_ID       its key ID
+  #   APP_STORE_CONNECT_API_ISSUER_ID    the team's issuer ID
+  # The submit jobs get the same EAS environment (production), where EAS Submit runs fastlane
+  # (pilot for iOS, supply for Android): a variable that fastlane reads as one of its options fails
+  # the submission. APP_STORE_CONNECT_API_KEY, a file's path there, is read by pilot as its
+  # `api_key` option, a Hash, and fails submit_ios: no variable of this environment has a name that
+  # fastlane reads (deploy-workflows.test.ts).
   # The version and build number are the build's own, passed through the environment: the script
   # checks them before any use.
   release_android:

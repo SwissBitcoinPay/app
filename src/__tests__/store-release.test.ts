@@ -611,11 +611,29 @@ describe("the store release's command line", () => {
     await expect(
       run("google-play", { GOOGLE_PLAY_SERVICE_ACCOUNT_KEY: join(dir, "asc.p8") })
     ).rejects.toThrow("GOOGLE_PLAY_SERVICE_ACCOUNT_KEY: not a JSON key.");
+    await expect(run("app-store", {})).rejects.toThrow(
+      "APP_STORE_CONNECT_API_PRIVATE_KEY is not set."
+    );
+    // fastlane pilot reads APP_STORE_CONNECT_API_KEY as its own option (submit_ios fails on it):
+    // the key's variable has another name, and that one is never read.
+    await expect(
+      run("app-store", {
+        APP_STORE_CONNECT_API_KEY: join(dir, "asc.p8"),
+        APP_STORE_CONNECT_API_KEY_ID: KEY_ID,
+        APP_STORE_CONNECT_API_ISSUER_ID: ISSUER_ID
+      })
+    ).rejects.toThrow("APP_STORE_CONNECT_API_PRIVATE_KEY is not set.");
     const apple = {
-      APP_STORE_CONNECT_API_KEY: join(dir, "asc.p8"),
+      APP_STORE_CONNECT_API_PRIVATE_KEY: join(dir, "asc.p8"),
       APP_STORE_CONNECT_API_KEY_ID: KEY_ID,
       APP_STORE_CONNECT_API_ISSUER_ID: ISSUER_ID
     };
+    await expect(
+      run("app-store", { ...apple, APP_STORE_CONNECT_API_PRIVATE_KEY: join(dir, "missing.p8") })
+    ).rejects.toThrow("APP_STORE_CONNECT_API_PRIVATE_KEY: its file cannot be read.");
+    await expect(
+      run("app-store", { ...apple, APP_STORE_CONNECT_API_PRIVATE_KEY: join(dir, "play.json") })
+    ).rejects.toThrow("APP_STORE_CONNECT_API_PRIVATE_KEY: its private key cannot be read.");
     await expect(
       run("app-store", { ...apple, APP_STORE_CONNECT_API_KEY_ID: "key" })
     ).rejects.toThrow("APP_STORE_CONNECT_API_KEY_ID");
@@ -624,8 +642,8 @@ describe("the store release's command line", () => {
     ).rejects.toThrow("APP_STORE_CONNECT_API_ISSUER_ID");
     fs.writeFileSync(join(dir, "rsa.p8"), rsa.privateKey.export({ type: "pkcs8", format: "pem" }));
     await expect(
-      run("app-store", { ...apple, APP_STORE_CONNECT_API_KEY: join(dir, "rsa.p8") })
-    ).rejects.toThrow("APP_STORE_CONNECT_API_KEY: not an App Store Connect key (P-256).");
+      run("app-store", { ...apple, APP_STORE_CONNECT_API_PRIVATE_KEY: join(dir, "rsa.p8") })
+    ).rejects.toThrow("APP_STORE_CONNECT_API_PRIVATE_KEY: not an App Store Connect key (P-256).");
   });
 
   describe("on Google Play", () => {
@@ -699,7 +717,7 @@ describe("the store release's command line", () => {
           {
             ANTHROPIC_API_KEY: `${ANTHROPIC_API_KEY}\n`,
             STORE_NOTES_MODEL: "test-model",
-            APP_STORE_CONNECT_API_KEY: join(dir, "asc.p8"),
+            APP_STORE_CONNECT_API_PRIVATE_KEY: join(dir, "asc.p8"),
             APP_STORE_CONNECT_API_KEY_ID: KEY_ID,
             APP_STORE_CONNECT_API_ISSUER_ID: ISSUER_ID
           },

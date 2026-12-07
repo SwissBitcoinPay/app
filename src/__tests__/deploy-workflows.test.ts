@@ -787,6 +787,62 @@ describe("the EAS workflows", () => {
     expect([...loaded].sort()).toEqual(["release-notes.js", "store-notes.js", "store-release.js"]);
   });
 
+  // The submit jobs get the release jobs' EAS environment (production), where EAS Submit runs
+  // fastlane (pilot for iOS, supply for Android): a variable that fastlane reads as one of its
+  // options fails the submission. APP_STORE_CONNECT_API_KEY, a file's path there, is read by pilot
+  // as its `api_key` option, a Hash, and fails submit_ios: no variable of this environment has a
+  // name that fastlane reads. The names below are fastlane's (2.240.1 and 2.242.0): its exact
+  // names, then the prefixes of its tools' and actions' own. APP_STORE_CONNECT_API_KEY_ID is not
+  // one of them (fastlane's is APP_STORE_CONNECT_API_KEY_KEY_ID): names are compared whole.
+  it("keep fastlane's names out of the production environment, which the submit jobs get too", () => {
+    const FASTLANE_NAMES = [
+      "APP_STORE_CONNECT_API_KEY",
+      "APP_STORE_CONNECT_API_KEY_PATH",
+      "APP_STORE_CONNECT_API_KEY_KEY_ID",
+      "APP_STORE_CONNECT_API_KEY_ISSUER_ID",
+      "APP_STORE_CONNECT_API_KEY_KEY",
+      "APP_STORE_CONNECT_API_KEY_KEY_FILEPATH",
+      "APP_STORE_CONNECT_API_KEY_IS_KEY_CONTENT_BASE64",
+      "APP_STORE_CONNECT_API_KEY_DURATION",
+      "APP_STORE_CONNECT_API_KEY_IN_HOUSE",
+      "APP_STORE_CONNECT_API_KEY_SET_SPACESHIP_TOKEN",
+      "DEMO_ACCOUNT_REQUIRED",
+      "ACK_BUNDLE_INSTALLATION_WARNING"
+    ];
+    const FASTLANE_PREFIXES = ["PILOT_", "SUPPLY_", "DELIVER_", "FASTLANE_", "SPACESHIP_", "FL_"];
+    const readByFastlane = (name: string) =>
+      FASTLANE_NAMES.includes(name) || FASTLANE_PREFIXES.some((prefix) => name.startsWith(prefix));
+    const sorted = (names: string[]) => [...new Set(names)].sort();
+
+    // The table of the release jobs' comment: "  #   NAME  description".
+    const documented = [...easRelease.matchAll(/^ {2}# {3}([A-Z][A-Z0-9_]*) {2,}\S/gm)].map(
+      (line) => line[1]
+    );
+    // What the script reads: `environment.NAME`, and the key files' `readKeyFile("NAME", …)`, the
+    // only read by a computed name.
+    const storeRelease = read("scripts/store-release.js");
+    const scriptReads = [
+      ...storeRelease.matchAll(/\benvironment\.([A-Z][A-Z0-9_]*)\b/g),
+      ...storeRelease.matchAll(/\breadKeyFile\("([A-Z][A-Z0-9_]*)"/g)
+    ].map((match) => match[1]);
+    expect(storeRelease.match(/\benvironment\[/g)).toEqual(["environment["]);
+    expect(storeRelease.match(/\bprocess\.env\b/g)).toEqual(["process.env"]);
+
+    const expected = [
+      "ANTHROPIC_API_KEY",
+      "APP_STORE_CONNECT_API_ISSUER_ID",
+      "APP_STORE_CONNECT_API_KEY_ID",
+      "APP_STORE_CONNECT_API_PRIVATE_KEY",
+      "GOOGLE_PLAY_SERVICE_ACCOUNT_KEY",
+      "STORE_NOTES_MODEL"
+    ];
+    expect(sorted(documented)).toEqual(expected);
+    expect(sorted(scriptReads)).toEqual(expected);
+    expect(expected.filter(readByFastlane)).toEqual([]);
+    // The rule catches the name that failed submit_ios.
+    expect(readByFastlane("APP_STORE_CONNECT_API_KEY")).toBe(true);
+  });
+
   // fastlane supply, which submits the Android build, uploads every store listing it finds in
   // fastlane/metadata/android/ or metadata/ (its default `metadata_path`). The repository's is
   // F-Droid's (fastlane-changelogs.test.ts), which Google Play must not get: the submission takes

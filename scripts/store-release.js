@@ -32,9 +32,11 @@
 //   notes, a Claude model id;
 // - GOOGLE_PLAY_SERVICE_ACCOUNT_KEY: the path of the JSON key of a Google Cloud service account
 //   that the Play Console allows to release the app;
-// - APP_STORE_CONNECT_API_KEY: the path of an App Store Connect API key (.p8), whose role can
-//   submit for review (App Manager); APP_STORE_CONNECT_API_KEY_ID: its key ID;
-//   APP_STORE_CONNECT_API_ISSUER_ID: the team's issuer ID.
+// - APP_STORE_CONNECT_API_PRIVATE_KEY: the path of an App Store Connect API key (.p8), whose role
+//   can submit for review (App Manager); APP_STORE_CONNECT_API_KEY_ID: its key ID;
+//   APP_STORE_CONNECT_API_ISSUER_ID: the team's issuer ID. The key's variable is never named
+//   APP_STORE_CONNECT_API_KEY: fastlane pilot, which EAS Submit runs in the submit_ios job with the
+//   same EAS environment, reads that name as its `api_key` option (a Hash) and fails on a path.
 // They never leave the job: no key, token nor signed assertion is written to the output. Node's
 // built-in modules only, and this folder's scripts: no package runs next to the keys.
 const crypto = require("node:crypto");
@@ -266,13 +268,13 @@ function readAppleKey(text, keyId, issuerId) {
   try {
     privateKey = crypto.createPrivateKey(text);
   } catch {
-    throw new Error("APP_STORE_CONNECT_API_KEY: its private key cannot be read.");
+    throw new Error("APP_STORE_CONNECT_API_PRIVATE_KEY: its private key cannot be read.");
   }
   if (
     privateKey.asymmetricKeyType !== "ec" ||
     privateKey.asymmetricKeyDetails?.namedCurve !== "prime256v1"
   ) {
-    throw new Error("APP_STORE_CONNECT_API_KEY: not an App Store Connect key (P-256).");
+    throw new Error("APP_STORE_CONNECT_API_PRIVATE_KEY: not an App Store Connect key (P-256).");
   }
   return { keyId, issuerId, privateKey };
 }
@@ -764,7 +766,7 @@ async function main(
     env.googleKey = readGoogleKey(readKeyFile("GOOGLE_PLAY_SERVICE_ACCOUNT_KEY", environment));
   } else {
     env.appleKey = readAppleKey(
-      readKeyFile("APP_STORE_CONNECT_API_KEY", environment),
+      readKeyFile("APP_STORE_CONNECT_API_PRIVATE_KEY", environment),
       environment.APP_STORE_CONNECT_API_KEY_ID,
       environment.APP_STORE_CONNECT_API_ISSUER_ID
     );
