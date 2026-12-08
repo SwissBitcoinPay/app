@@ -2302,6 +2302,10 @@ const de: Translations = {
     failed: {
       network:
         "Die Zahlungsanforderung konnte nicht erstellt werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
+      relays:
+        "Die Relais Ihres Kontos haben das Speichern nicht bestätigt. Versuchen Sie es gleich noch einmal; bleibt es so, prüfen Sie sie unter $t(navigation.destinations.settings) › $t(settings.groups.network).",
+      relaysMember:
+        "Die Relais Ihres Kontos haben das Speichern nicht bestätigt. Versuchen Sie es gleich noch einmal; bleibt es so, informieren Sie den Kontoinhaber.",
       invalid: "Der Zahlungsdienst hat unerwartet geantwortet. Versuchen Sie es erneut.",
       limits: "Dieser Betrag kann nicht kassiert werden: nur zwischen {{min}} und {{max}} Sats.",
       onchainOnly: {
@@ -4970,6 +4974,8 @@ const de: Translations = {
     errors: {
       unpublished:
         "Zu wenige Relais haben die Änderung bestätigt, sie wurde rückgängig gemacht. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
+      relays:
+        "Die Relais Ihres Kontos haben das Speichern nicht bestätigt. Versuchen Sie es gleich noch einmal; bleibt es so, prüfen Sie sie unter $t(navigation.destinations.settings) › $t(settings.groups.network).",
       newerBackup:
         "Eine neuere Version der App hat dieses Konto gesichert, die Änderung wurde rückgängig gemacht. Aktualisieren Sie die App und versuchen Sie es erneut.",
       noAccount: "Entsperren Sie die App mit Ihrem Passkey und versuchen Sie es erneut.",
@@ -5020,13 +5026,27 @@ const de: Translations = {
       untested: "Nicht getestet",
       testing: "Test läuft",
       unreachable: "Nicht erreichbar",
-      restricted: "Lesen verweigert"
+      restricted: "Lesen verweigert",
+      readonly: "Speichert nicht"
     },
     statusLabel: "{{relay}}, {{status}}",
     statusDetail: "{{status}} · {{detail}}",
     noAnswer: "keine Antwort in {{duration}}",
     milliseconds: "{{value}}\u00a0ms",
     seconds: "{{value}}\u00a0s",
+    check: {
+      read: "Lesen",
+      write: "Schreiben",
+      refused: "abgelehnt",
+      readRefused: "verweigert",
+      over: ">\u00a0{{duration}}"
+    },
+    readonly: {
+      title_one: "{{count}} Relais speichert nicht",
+      title_other: "{{count}} Relais speichern nicht",
+      body_one: "Es antwortet, behält Ihre Daten aber nicht. Entfernen oder ersetzen Sie es.",
+      body_other: "Sie antworten, behalten Ihre Daten aber nicht. Entfernen oder ersetzen Sie sie."
+    },
     errors: {
       incomplete: "Geben Sie eine vollständige Adresse ein",
       duplicate: "Geben Sie ein Relais ein, das nicht in der Liste ist",
@@ -5249,7 +5269,11 @@ const de: Translations = {
       cancelReceived:
         "Diese Rechnung hat bereits eine Zahlung erhalten: Sie kann nicht mehr storniert werden",
       cancelFailed:
-        "Die Rechnung konnte nicht storniert werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut"
+        "Die Rechnung konnte nicht storniert werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut",
+      cancelRelays:
+        "Die Relais Ihres Kontos haben die Stornierung nicht bestätigt. Versuchen Sie es gleich noch einmal; bleibt es so, prüfen Sie sie unter $t(navigation.destinations.settings) › $t(settings.groups.network)",
+      cancelLinkRelays:
+        "Die Relais, über die diese Rechnung versendet wurde, haben die Stornierung nicht bestätigt. Versuchen Sie es gleich noch einmal"
     },
     draftDetail: {
       edit: "Entwurf bearbeiten",
@@ -5274,6 +5298,8 @@ const de: Translations = {
         "Die Lightning-Obergrenze der Rechnung konnte nicht geprüft werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut",
       unreachable:
         "Die Rechnung konnte nicht gespeichert werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut",
+      relays:
+        "Die Relais Ihres Kontos haben das Speichern nicht bestätigt. Versuchen Sie es gleich noch einmal; bleibt es so, prüfen Sie sie unter $t(navigation.destinations.settings) › $t(settings.groups.network)",
       mailFailed:
         "Es konnte kein E-Mail-Programm geöffnet werden. Kopieren Sie stattdessen den Zahlungslink",
       pdfFailed: "Das PDF konnte nicht erstellt werden. Versuchen Sie es erneut",

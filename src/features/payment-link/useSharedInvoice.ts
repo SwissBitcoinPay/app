@@ -106,7 +106,11 @@ export type SharedInvoiceState =
   | { phase: "invalid" }
   /** Relays answered without it: a wrong link, or one whose sale ended (relays drop it). */
   | { phase: "notFound" }
-  /** No relay answered, or the invoice could not be asked: the payer's connection, most likely. */
+  /**
+   * No relay answered, or the invoice could not be asked: the payer's connection, most likely; or
+   * the merchant's relays did not take the sale's declaration (useSale's "relays"): the payer
+   * can only try again, the merchant's relays are not theirs to check.
+   */
   | { phase: "unreachable" }
   /**
    * The merchant's Lightning address refused the amount, or answered what the app refuses.
@@ -115,7 +119,7 @@ export type SharedInvoiceState =
    */
   | {
       phase: "failed";
-      failure: Exclude<ChargeFailure, "network">;
+      failure: Exclude<ChargeFailure, "network" | "relays">;
       onchainOnly: boolean;
       businessName: string;
     }
@@ -478,7 +482,7 @@ export function useSharedInvoice(fragment: string): {
       case "disputed":
         return { phase: "disputed", view: view(null) };
       case "failed":
-        return tracked.failure === "network"
+        return tracked.failure === "network" || tracked.failure === "relays"
           ? { phase: "unreachable" }
           : {
               phase: "failed",

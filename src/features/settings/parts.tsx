@@ -16,6 +16,7 @@ import { VersionLabel } from "@/components/VersionLabel";
 import { useImageUri } from "@/features/media/images";
 import { PickImageError } from "@/features/media/pick-image";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
+import { relaysAtFault } from "@/features/relays/relays-at-fault";
 import { AvatarError } from "@/features/team/member";
 import { TeamError } from "@/features/team/owner";
 import { useBranding } from "@/features/terminal/branding";
@@ -521,12 +522,23 @@ export function AvatarBusy({ size }: { size: number }) {
 /** The size of `Spinner` in a field whose change is being saved (a button's, md). */
 export const SAVING_SPINNER = 16;
 
+/**
+ * The message of a SettingsError (settings.errors): a write fewer than a majority of the relays
+ * took (the backup, an image) is the relays' fault while they answer this device ("relays"), else
+ * the connection's ("unpublished"; an image's: "unreachable").
+ */
+function settingsErrorCode(error: SettingsError): string {
+  const unconfirmed = error.code === "unpublished" || error.code === "imageUnpublished";
+  if (unconfirmed && relaysAtFault()) return "relays";
+  return error.code === "imageUnpublished" ? "unreachable" : error.code;
+}
+
 /** Why a change of the settings failed, in words (settings.errors). */
 export function useSettingsErrorMessage(): (error: unknown) => string {
   const { t } = useTranslation();
   return (error) => {
     let code: string = "saveFailed";
-    if (error instanceof SettingsError) code = error.code;
+    if (error instanceof SettingsError) code = settingsErrorCode(error);
     else if (error instanceof PickImageError) code = error.code;
     // The team's move at a change of relays: no majority of the relays left took a channel.
     else if (error instanceof TeamError && error.code === "unreachable") code = "unreachable";

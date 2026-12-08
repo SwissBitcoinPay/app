@@ -1,6 +1,13 @@
+import { bytesToHex } from "@noble/hashes/utils.js";
 import { useSyncExternalStore } from "react";
 
-import { LOCAL_NETWORK_PROMPT_TIMEOUT_MS, RELAY_TEST_TIMEOUT_MS } from "@/config/relays";
+import {
+  LOCAL_NETWORK_PROMPT_TIMEOUT_MS,
+  RELAY_TEST_RECORD_LIFETIME_S,
+  RELAY_TEST_TIMEOUT_MS
+} from "@/config/relays";
+import { nowUnix } from "@/lib/clock";
+import type { NostrEvent } from "@/lib/nostr/event";
 import { randomNostrKeys } from "@/lib/nostr/keys";
 import { askLocalNetworkAccess } from "@/lib/nostr/local-network";
 import {
@@ -9,42 +16,69 @@ import {
   subscribeLocalNetworkPermission,
   type LocalNetworkPermission
 } from "@/lib/nostr/local-network-permission";
-import { eachRelayAnswer } from "@/lib/nostr/pool";
-import { refusesReads } from "@/lib/nostr/relay-errors";
-import { RECORD_KIND } from "@/lib/nostr/record";
+import { probeEachRelay } from "@/lib/nostr/pool";
+import { RelayRefusal, RelayTimeout, refusesReads } from "@/lib/nostr/relay-errors";
+import { RECORD_KIND, sealRecord } from "@/lib/nostr/record";
+import { secureRandomBytes } from "@/lib/random";
 import { mayBeOnLocalNetwork } from "@/lib/relays/list";
 
 /*
- * "Test the connection": each relay of a list is
- * asked for nothing (the records of a key made for the test), and counts as reachable once it
- * answered (NIP-01 EOSE, after its authentication when it asks for one). The light of each relay:
- * green reachable, yellow not tested or being tested, red unreachable or restricted; and how long
- * it took. Kept in memory for the launch, so
- * that the lists shown elsewhere show the last test.
+ * "Test the connection": each relay of a list is read, then written to, over a connection of the
+ * test's own (probeEachRelay), as the app reads and writes there. Reachable ("Connected") only once
+ * it answered the read (NIP-01 EOSE, after its authentication when it asks for one) and took the
+ * write (NIP-01 `OK` true): a relay that answers reads while it refuses writes (a full disk, a
+ * write policy) or never confirms them, lets the app read and nothing more, and every record the
+ * app writes to a majority fails once a majority of the list is so. The light of each relay: green
+ * reachable, yellow not tested or being tested, red read-only, unreachable or restricted; and how
+ * long it took. Kept in memory for the launch, so that the lists shown elsewhere show the last
+ * test.
  *
  * Restricted: the relay answered, but refused the query for whom it comes
- * from (refusesReads). The call authenticates with a key of its own, not the test key's, as a
- * point of sale reads the catalogue, an employee's device its channel, a payer a link or the
- * registry: with keys that never signed what they read. A relay that gives an author's events to
+ * from (refusesReads). The read names the records of a key that is not the one the call
+ * authenticates as (the test's key, which signs the write): as a point of sale reads the
+ * catalogue, an employee's device its channel, a payer a link or the
+ * registry, with keys that never signed what they read. A relay that gives an author's events to
  * that author only (NIP-42 lets a relay restrict reads so), or to the keys it lets in, refuses it,
  * as it would refuse them. Nothing announces it beforehand (NIP-11 tells restricted writes and
- * required authentication, never restricted reads): only such a query shows it.
+ * required authentication, never restricted reads): only such a query shows it. Its write is then
+ * not tried.
+ *
+ * The write: a record as the app seals every one (kind 30078, an opaque random address, NIP-44
+ * content padded), of a key made for the test and of no account, that the relays drop
+ * RELAY_TEST_RECORD_LIFETIME_S later (NIP-40). Never deleted: its expiration is enough. A relay
+ * that takes the app's records only from keys it knows refuses it, rightly: the app writes with new
+ * keys (sales, employees, payment links).
  */
 
-export type RelayStatus = "untested" | "testing" | "reachable" | "unreachable" | "restricted";
+export type RelayStatus =
+  "untested" | "testing" | "reachable" | "readonly" | "unreachable" | "restricted";
+
+/**
+ * Why a relay that answered the read did not take the write: it refused it (NIP-01 `OK` false),
+ * did not confirm it within RELAY_TEST_TIMEOUT_MS, or its connection ended first.
+ */
+export type WriteFailure = "refused" | "timeout" | "lost";
 
 export type RelayTest = {
   status: RelayStatus;
   /**
-   * Once tested: the milliseconds from the test's start to the relay's answer or failure,
+   * Once tested: the milliseconds from the test's start to the relay's last answer or failure,
    * connection included (the test opens a connection of its own, relay.ts: what the app's first
    * call to the relay costs). Null before.
    */
   elapsedMs: number | null;
+  /** "testing": true once the relay answered the read, its write under way. */
+  read?: true;
+  /** "readonly": why its write failed. */
+  write?: WriteFailure;
 };
+
+/** The `t` of the record each test writes (record.ts): nobody ever opens it. */
+const TEST_RECORD_TYPE = "relay-test";
 
 const UNTESTED: RelayTest = { status: "untested", elapsedMs: null };
 const TESTING: RelayTest = { status: "testing", elapsedMs: null };
+const READ: RelayTest = { status: "testing", elapsedMs: null, read: true };
 
 let tests: ReadonlyMap<string, RelayTest> = new Map();
 /** Each relay's latest test, so that an earlier one ending later never overwrites its light. */
@@ -112,12 +146,34 @@ export function useLocalNetworkPermission(): LocalNetworkPermission | null {
   return useSyncExternalStore(subscribeLocalNetworkPermission, localNetworkPermission);
 }
 
+/** Why a write failed after the read answered (WriteFailure). */
+function writeFailureOf(error: unknown): WriteFailure {
+  if (error instanceof RelayRefusal) return "refused";
+  return error instanceof RelayTimeout ? "timeout" : "lost";
+}
+
+/** The record the test writes, signed by `signer` (see above). */
+export function testRecord(signer: Uint8Array): NostrEvent {
+  const createdAt = nowUnix();
+  return sealRecord({
+    type: TEST_RECORD_TYPE,
+    value: null,
+    signer,
+    // Opened by nobody: a key of its own, gone with it.
+    encryptionKey: secureRandomBytes(32),
+    address: bytesToHex(secureRandomBytes(32)),
+    createdAt,
+    expiresAt: createdAt + RELAY_TEST_RECORD_LIFETIME_S
+  });
+}
+
 /**
- * Tests the relays of `relays`, in parallel, each within RELAY_TEST_TIMEOUT_MS: they are "testing"
- * meanwhile, then each "reachable", "restricted" or "unreachable" as soon as it answered, refused
- * or failed, without waiting for the others (else the lights would change all at
+ * Tests the relays of `relays`, in parallel, each read then written to within RELAY_TEST_TIMEOUT_MS
+ * a step: they are "testing" meanwhile (`read` once the read answered), then each "reachable",
+ * "readonly", "restricted" or "unreachable" as soon as it took the write, failed it, refused the
+ * read or failed it, without waiting for the others (else the lights would change all at
  * once, with the slowest relay), with the time it took (RelayTest). Resolves with whether all of
- * them answered. Never rejects.
+ * them took the write. Never rejects.
  */
 export async function testRelays(relays: readonly string[]): Promise<boolean> {
   if (relays.length === 0) return true;
@@ -128,33 +184,51 @@ export async function testRelays(relays: readonly string[]): Promise<boolean> {
   // again right before the relays' calls start their timers (the test key made first), so that a
   // relay timed out is the one past RELAY_TEST_TIMEOUT_MS (timedOut).
   let started = performance.now();
-  const settle = (relay: string, status: "reachable" | "unreachable" | "restricted") => {
+  const settle = (relay: string, outcome: Omit<RelayTest, "elapsedMs">) => {
     if (runs.get(relay) !== run) return;
     runs.delete(relay);
     const elapsedMs = Math.max(0, Math.round(performance.now() - started));
-    set(new Map([...tests, [relay, { status, elapsedMs }]]));
+    set(new Map([...tests, [relay, { ...outcome, elapsedMs }]]));
   };
-  let answered = 0;
+  const read = (relay: string) => {
+    if (runs.get(relay) !== run) return;
+    set(new Map([...tests, [relay, READ]]));
+  };
+  let written = 0;
+  let key: Uint8Array | null = null;
   try {
+    const keys = randomNostrKeys();
+    key = keys.secretKey;
+    // Another key's records: the test key authenticates and signs, never the author read.
     const filter = { kinds: [RECORD_KIND], authors: [randomNostrKeys().publicKey], limit: 1 };
-    // A relay that asks to authenticate gets the connection's own key (relay.ts).
-    const call = { channel: "single" as const, relays, timeoutMs: RELAY_TEST_TIMEOUT_MS };
+    const call = {
+      channel: "single" as const,
+      relays,
+      timeoutMs: RELAY_TEST_TIMEOUT_MS,
+      authKey: keys.secretKey
+    };
+    const event = testRecord(keys.secretKey);
     started = performance.now();
-    answered = await eachRelayAnswer(
-      filter,
-      call,
-      (relay) => settle(relay, "reachable"),
-      (relay, error) => settle(relay, refusesReads(error) ? "restricted" : "unreachable"),
-      // Every relay: the test tells each one's light, as soon as it is known (the only call of the
-      // app that waits for every relay: nothing is decided on it).
-      { quorum: "all" }
-    );
+    written = await probeEachRelay(filter, event, call, {
+      onRead: read,
+      onWritten: (relay) => settle(relay, { status: "reachable" }),
+      onFailure: (relay, error, answered) =>
+        settle(
+          relay,
+          answered
+            ? { status: "readonly", write: writeFailureOf(error) }
+            : { status: refusesReads(error) ? "restricted" : "unreachable" }
+        )
+    });
   } catch {
     // Not expected (it never rejects; the test key cannot be made): a relay still "testing" turns
     // red below.
+  } finally {
+    // Its calls are done (probeEachRelay waits for every relay): it signs nothing more.
+    key?.fill(0);
   }
-  for (const relay of relays) settle(relay, "unreachable");
-  return answered === relays.length;
+  for (const relay of relays) settle(relay, { status: "unreachable" });
+  return written === relays.length;
 }
 
 /**

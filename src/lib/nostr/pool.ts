@@ -1,7 +1,9 @@
 import { majority } from "@/config/registry";
+import { logFailure } from "@/lib/log/log";
 
 import { isValidEvent, type NostrEvent } from "./event";
 import {
+  probeRelay,
   publishEvent,
   queryEvents,
   watchEvents,
@@ -22,7 +24,8 @@ import { holdsNewer } from "./relay-errors";
  * most (`quorum`), the rest of a write going on in the background; a read stops there as long as
  * what it must find was written to a majority of the same list (any two majorities of a list share
  * a relay): every record of the app is written so. A majority is the default; "all" is for
- * "Test the connection" alone, a light per relay (relay-quorum.test.ts checks it).
+ * "Test the connection" alone, a light per relay, as probeEachRelay (relay-quorum.test.ts checks
+ * both).
  */
 
 /**
@@ -123,6 +126,23 @@ function relayOptions({ channel, timeoutMs, authKey, signal }: RelayCall): Relay
 export type QuorumOption = { quorum?: Quorum };
 
 /**
+ * A relay that did not take a write goes to the journal: by its rank in the call's list ("Relay 2
+ * of 5"), never its address (the journal keeps no host, src/lib/log/entry.ts), with the kind of
+ * failure (RelayRefusal and its NIP-01 code, RelayTimeout, RelayClosed, RelayUnreachable): what
+ * support needs to tell which relay of an account's list refuses, cuts or lags. Not a relay that
+ * holds a newer version (holdsNewer: the record is there), nor a call aborted (the account closed).
+ */
+function logWriteFailure(
+  relays: readonly string[],
+  relay: string,
+  error: unknown,
+  call: RelayCall
+): void {
+  if (holdsNewer(error) || call.signal?.aborted) return;
+  logFailure(`Relay ${relays.indexOf(relay) + 1} of ${relays.length} did not take a write`, error);
+}
+
+/**
  * Publishes `event` to every relay, in parallel: the relays whose answer `held` accepts. With a
  * quorum, resolves once it is reached or out of reach, with the relays that took it by then; the
  * others go on in the background (until `call.signal` aborts them).
@@ -156,6 +176,7 @@ function publishEach(
           settle();
         },
         (reason: unknown) => {
+          logWriteFailure(relays, relay, reason, call);
           (held({ status: "rejected", reason }) ? took : failed).add(relay);
           settle();
         }
@@ -222,6 +243,7 @@ export function publishAgainToQuorum(
           settle();
         },
         (error: unknown) => {
+          logWriteFailure(call.relays, relay, error, call);
           if (holdsNewer(error)) taken += 1;
           else failures += 1;
           settle();
@@ -253,7 +275,8 @@ export function publishToQuorum(event: NostrEvent, call: RelayCall, quorum: numb
           taken += 1;
           settle();
         },
-        () => {
+        (error: unknown) => {
+          logWriteFailure(call.relays, relay, error, call);
           failures += 1;
           settle();
         }
@@ -633,6 +656,45 @@ export async function eachRelayAnswer(
     )
   );
   return answers.size;
+}
+
+/** What probeEachRelay tells of each relay, as soon as it is known. */
+export type ProbeListener = {
+  /** The relay answered the read: its write is under way. */
+  onRead: (relay: string) => void;
+  /** The relay took the write: it answers and keeps what it is given. */
+  onWritten: (relay: string) => void;
+  /** The relay failed, and why: before its read answered, or after (`read`). */
+  onFailure: (relay: string, error: unknown, read: boolean) => void;
+};
+
+/**
+ * "Test the connection" (src/features/relays/relay-test.ts), the only call that waits for every
+ * relay of its list (no decision waits for it: each relay gets its own light): each relay is read
+ * (`filter`), then given `event` (probeRelay, over a connection of its own: `call.channel`
+ * "single"), in parallel, and `listener` hears of each step as it is known. Resolves with how many
+ * relays took the write once every relay did or failed. Never rejects.
+ */
+export async function probeEachRelay(
+  filter: RelayFilter,
+  event: NostrEvent,
+  call: RelayCall,
+  listener: ProbeListener
+): Promise<number> {
+  const written = await readEach(call, "all", (relay, options) => {
+    let read = false;
+    return probeRelay(relay, filter, event, options, () => {
+      read = true;
+      listener.onRead(relay);
+    }).then(
+      () => listener.onWritten(relay),
+      (error: unknown) => {
+        listener.onFailure(relay, error, read);
+        throw error;
+      }
+    );
+  });
+  return written.size;
 }
 
 /** A watch connects a relay again after this, then twice as long each time (watchRelays). */

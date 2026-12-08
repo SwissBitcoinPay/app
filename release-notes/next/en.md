@@ -11,3 +11,4 @@
 ### Fixed
 
 - **Nostr relays**: settings, invoices and payments are saved again. The three default relays that no longer saved anything are replaced on their own in Settings › Network the next time you open your account; relays you added yourself stay as they are.
+- **Nostr relays**: "Test the connection" now checks that a relay saves your data, not only that it answers. A relay that does not save shows in red, "Does not save", and when the relays do not confirm a save, the app says so instead of blaming your internet connection.

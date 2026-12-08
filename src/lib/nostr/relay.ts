@@ -12,7 +12,13 @@ import {
   MAX_MESSAGE_LENGTH,
   matchesFilter
 } from "./relay-bounds";
-import { QueryClosed, RelayRefusal } from "./relay-errors";
+import {
+  QueryClosed,
+  RelayClosed,
+  RelayRefusal,
+  RelayTimeout,
+  RelayUnreachable
+} from "./relay-errors";
 import { createRelaySocket } from "./socket";
 
 /*
@@ -123,6 +129,11 @@ type Session = {
    * and only closing the socket stops what it keeps sending.
    */
   abandon: (error: Error) => void;
+  /**
+   * The call's timeout starts again, whole: a call of several steps gives each its own
+   * (probeRelay).
+   */
+  restartTimeout: () => void;
 };
 
 /** NIP-42 prefix of a refusal that authentication may lift. */
@@ -168,6 +179,21 @@ export const HEARTBEAT_TIMEOUT_MS = 10_000;
 
 type SocketFactory = (url: string) => WebSocket;
 
+/**
+ * When a relay last answered this device (Date.now()): a connection opened, or a message received,
+ * on any connection. 0 before any.
+ */
+let lastAnswerAt = 0;
+
+/**
+ * Whether a relay answered this device within the last `withinMs`: a connection opened, or a
+ * message received. What proves the device online when relays fail to confirm a write (they
+ * answer, they do not take it), never told without it: offline, nothing answers.
+ */
+export function relaysAnswering(withinMs: number): boolean {
+  return lastAnswerAt > 0 && Date.now() - lastAnswerAt <= withinMs;
+}
+
 /** Why a connection ended, and whether its calls may go on over a new one (not once closed on purpose). */
 type EndListener = (error: Error, retryable: boolean) => void;
 
@@ -206,11 +232,19 @@ class Connection {
   ) {
     this.socket = factory(url);
     this.socket.onmessage = (event: MessageEvent) => this.receive(event);
-    this.socket.onerror = () => this.end(new Error(`${url}: connection failed`));
-    this.socket.onclose = () => this.end(new Error(`${url}: connection closed`));
+    // Before it opened, the relay could not be reached; after, the connection was cut.
+    this.socket.onerror = () =>
+      this.end(
+        this.state === "connecting"
+          ? new RelayUnreachable(url)
+          : new RelayClosed(url, "connection failed")
+      );
+    this.socket.onclose = () =>
+      this.end(this.state === "connecting" ? new RelayUnreachable(url) : new RelayClosed(url));
     this.socket.onopen = () => {
       this.state = "open";
       this.lastMessageAt = Date.now();
+      lastAnswerAt = this.lastMessageAt;
       this.scheduleHeartbeat();
       for (const listener of [...this.openListeners]) listener();
       this.openListeners.clear();
@@ -233,21 +267,18 @@ class Connection {
     this.users -= 1;
     if (!this.shared || this.users > 0 || this.state === "ended") return;
     if (this.state === "connecting" || this.retired) {
-      this.end(new Error(`${this.url}: connection closed`), false);
+      this.end(new RelayClosed(this.url), false);
       return;
     }
     clearTimeout(this.idleTimer);
-    this.idleTimer = setTimeout(
-      () => this.end(new Error(`${this.url}: connection closed`), false),
-      IDLE_CLOSE_MS
-    );
+    this.idleTimer = setTimeout(() => this.end(new RelayClosed(this.url), false), IDLE_CLOSE_MS);
   }
 
   /** No new call gets it; closed once its calls are done. */
   retire() {
     this.retired = true;
     this.forget();
-    if (this.users === 0) this.end(new Error(`${this.url}: connection closed`), false);
+    if (this.users === 0) this.end(new RelayClosed(this.url), false);
   }
 
   /**
@@ -306,6 +337,7 @@ class Connection {
     }
     if (!Array.isArray(message)) return;
     this.lastMessageAt = Date.now();
+    lastAnswerAt = this.lastMessageAt;
     // Valid until the connection ends or the relay sends another one (NIP-42).
     if (message[0] === "AUTH" && typeof message[1] === "string") this.challenge = message[1];
     if (message[0] === "CLOSED" && this.open.delete(String(message[1]))) this.sendQueued();
@@ -405,7 +437,7 @@ class Connection {
     };
     this.listeners.add(listener);
     this.heartbeatTimer = setTimeout(
-      () => this.end(new Error(`${this.url}: no answer to the heartbeat`)),
+      () => this.end(new RelayClosed(this.url, "no answer to the heartbeat")),
       HEARTBEAT_TIMEOUT_MS
     );
     this.send(["REQ", subscription, HEARTBEAT_FILTER], { pastLimit: true });
@@ -479,7 +511,7 @@ function connectionFor(url: string, options: RelayOptions): Connection {
  */
 export function closeRelayConnections(): void {
   for (const connection of [...liveConnections]) {
-    connection.end(new Error(`${connection.url}: connection closed`), false);
+    connection.end(new RelayClosed(connection.url), false);
   }
 }
 
@@ -501,8 +533,11 @@ function followAppState() {
   });
 }
 
-/** What a call hears of its REQs waiting for a slot (MAX_SUBSCRIPTIONS): its timeout stops then. */
-type SlotWait = { waiting: () => void; sent: () => void };
+/**
+ * What a call hears of its REQs waiting for a slot (MAX_SUBSCRIPTIONS): its timeout stops then.
+ * `restart`: its timeout starts again, whole (Session.restartTimeout).
+ */
+type SlotWait = { waiting: () => void; sent: () => void; restart: () => void };
 
 /** One call's view of its connection: its listeners and subscriptions, ended with the call. */
 class CallSession implements Session {
@@ -587,6 +622,10 @@ class CallSession implements Session {
     if (this.active()) this.connection.end(error);
   };
 
+  restartTimeout = () => {
+    if (this.active()) this.slot.restart();
+  };
+
   /** The call is done: its listeners leave, its subscriptions still open are closed. */
   end() {
     for (const listener of this.listeners) this.connection.listeners.delete(listener);
@@ -631,7 +670,7 @@ function withRelay<T>(
       current.session.end();
       current.connection.endListeners.delete(onEnd);
       if (current.connection.shared) current.connection.leave();
-      else current.connection.end(new Error(`${url}: connection closed`), false);
+      else current.connection.end(new RelayClosed(url), false);
     };
     const settle = (outcome: { value: T } | { error: unknown }) => {
       if (settled) return;
@@ -646,7 +685,7 @@ function withRelay<T>(
     };
     const expire = () => {
       const current = attempt;
-      settle({ error: new Error(`${url}: no answer in time`) });
+      settle({ error: new RelayTimeout(url) });
       if (current?.connection.shared && current.connection.lastMessageAt < current.startedAt) {
         current.connection.checkAlive();
       }
@@ -665,7 +704,7 @@ function withRelay<T>(
         clearTimeout(timer);
         left -= Date.now() - armedAt;
         slotTimer = setTimeout(
-          () => settle({ error: new Error(`${url}: no subscription slot in time`) }),
+          () => settle({ error: new RelayTimeout(url, "no subscription slot in time") }),
           SLOT_WAIT_MAX_MS
         );
       },
@@ -675,6 +714,15 @@ function withRelay<T>(
         clearTimeout(slotTimer);
         armedAt = Date.now();
         timer = setTimeout(expire, Math.max(0, left));
+      },
+      restart: () => {
+        if (!timing) return;
+        left = options.timeoutMs;
+        armedAt = Date.now();
+        // Waiting for a slot: the whole timeout runs once the slot comes (`sent`).
+        if (waitingSlots > 0) return;
+        clearTimeout(timer);
+        timer = setTimeout(expire, left);
       }
     };
     const abort = () => settle({ error: new Error(`${url}: aborted`) });
@@ -753,26 +801,69 @@ function nextOk(session: Session, id: string): Promise<{ accepted: boolean; reas
 }
 
 /**
+ * Publishes `event` over `session`, authenticating when the relay asks for it (NIP-42): resolves
+ * once the relay has accepted it ("duplicate:" included), rejects with its refusal otherwise.
+ */
+async function publishOver(session: Session, url: string, event: NostrEvent): Promise<void> {
+  const write = () => {
+    const answer = nextOk(session, event.id);
+    session.send(["EVENT", event]);
+    return answer;
+  };
+  let answer = await write();
+  if (
+    !answer.accepted &&
+    answer.reason.startsWith(AUTH_REQUIRED) &&
+    (await session.authenticate())
+  ) {
+    answer = await write();
+  }
+  if (!answer.accepted) throw new RelayRefusal(url, answer.reason);
+}
+
+/**
  * Publishes `event` to the relay at `url`, authenticating when the relay asks for it (NIP-42).
  * Resolves once the relay has accepted it ("duplicate:" included), rejects otherwise.
  */
 export function publishEvent(url: string, event: NostrEvent, options: RelayOptions) {
-  return withRelay(url, options, async (session) => {
-    const write = () => {
-      const answer = nextOk(session, event.id);
-      session.send(["EVENT", event]);
-      return answer;
-    };
-    let answer = await write();
-    if (
-      !answer.accepted &&
-      answer.reason.startsWith(AUTH_REQUIRED) &&
-      (await session.authenticate())
-    ) {
-      answer = await write();
-    }
-    if (!answer.accepted) throw new RelayRefusal(url, answer.reason);
-  });
+  return withRelay(url, options, (session) => publishOver(session, url, event));
+}
+
+/** What queryEvents gets of `filter` over `session` (see there). */
+async function queryOver(session: Session, url: string, filter: RelayFilter): Promise<unknown[]> {
+  const query = (subscription: string) =>
+    new Promise<{ events: unknown[]; closed: string | null; overflow?: true }>((done) => {
+      const events: unknown[] = [];
+      const stop = session.listen((message) => {
+        if (message[1] !== subscription) return;
+        if (message[0] === "EVENT") {
+          if (events.length >= MAX_EVENTS_PER_QUERY) {
+            stop();
+            session.send(["CLOSE", subscription]);
+            done({ events: [], closed: null, overflow: true });
+            return;
+          }
+          events.push(message[2]);
+        } else if (message[0] === "CLOSED") {
+          stop();
+          done({ events, closed: String(message[2] ?? "") });
+        } else if (message[0] === "EOSE") {
+          stop();
+          done({ events, closed: authHinted(message) ? AUTH_HINTED : null });
+        }
+      });
+      session.send(["REQ", subscription, filter]);
+    });
+  let result = await query(subscriptionId());
+  if (result.closed?.startsWith(AUTH_REQUIRED) && (await session.authenticate())) {
+    result = await query(subscriptionId());
+  }
+  if (result.overflow) {
+    logFailure("A relay sent more events than a query takes");
+    throw new Error(`${url}: more than ${MAX_EVENTS_PER_QUERY} events for one query`);
+  }
+  if (result.closed !== null) throw new QueryClosed(url, result.closed);
+  return result.events;
 }
 
 /**
@@ -783,40 +874,33 @@ export function publishEvent(url: string, event: NostrEvent, options: RelayOptio
  * sent more than MAX_EVENTS_PER_QUERY events (relay-bounds.ts), its subscription closed.
  */
 export function queryEvents(url: string, filter: RelayFilter, options: RelayOptions) {
+  return withRelay(url, options, (session) => queryOver(session, url, filter));
+}
+
+/**
+ * "Test the connection" of the relay at `url`, over one connection (`options.channel`: "single",
+ * a new one): reads `filter` as queryEvents does, calls `onRead` once the relay answered the
+ * read, then publishes `event` as publishEvent does, the relay's answer to the read proving it
+ * reachable and its answer to the write that it keeps what it is given. Each step gets
+ * `options.timeoutMs`: the read from the call on (the connection's opening included), the write
+ * from when it is sent (RelayTimeout past it). Rejects as the step that failed would: a read
+ * refused (QueryClosed) or not answered, then a write refused (RelayRefusal), not confirmed in time
+ * or cut short by the connection's end. The keys of `options.authKeys` answer the relay's
+ * challenges for both: the read's filter names an author other than them, so that a relay giving
+ * an author's events to that author only refuses it, as it would refuse the app's readers.
+ */
+export function probeRelay(
+  url: string,
+  filter: RelayFilter,
+  event: NostrEvent,
+  options: RelayOptions,
+  onRead: () => void
+): Promise<void> {
   return withRelay(url, options, async (session) => {
-    const query = (subscription: string) =>
-      new Promise<{ events: unknown[]; closed: string | null; overflow?: true }>((done) => {
-        const events: unknown[] = [];
-        const stop = session.listen((message) => {
-          if (message[1] !== subscription) return;
-          if (message[0] === "EVENT") {
-            if (events.length >= MAX_EVENTS_PER_QUERY) {
-              stop();
-              session.send(["CLOSE", subscription]);
-              done({ events: [], closed: null, overflow: true });
-              return;
-            }
-            events.push(message[2]);
-          } else if (message[0] === "CLOSED") {
-            stop();
-            done({ events, closed: String(message[2] ?? "") });
-          } else if (message[0] === "EOSE") {
-            stop();
-            done({ events, closed: authHinted(message) ? AUTH_HINTED : null });
-          }
-        });
-        session.send(["REQ", subscription, filter]);
-      });
-    let result = await query(subscriptionId());
-    if (result.closed?.startsWith(AUTH_REQUIRED) && (await session.authenticate())) {
-      result = await query(subscriptionId());
-    }
-    if (result.overflow) {
-      logFailure("A relay sent more events than a query takes");
-      throw new Error(`${url}: more than ${MAX_EVENTS_PER_QUERY} events for one query`);
-    }
-    if (result.closed !== null) throw new QueryClosed(url, result.closed);
-    return result.events;
+    await queryOver(session, url, filter);
+    onRead();
+    session.restartTimeout();
+    await publishOver(session, url, event);
   });
 }
 

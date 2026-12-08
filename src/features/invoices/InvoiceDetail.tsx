@@ -56,7 +56,13 @@ import {
 
 import { useInvoiceActions } from "./actions";
 import { dueDateLabel, momentLabel, money } from "./format";
-import { cancelInvoice, InvoiceError, removeDraft } from "./invoices";
+import {
+  cancelFailureOf,
+  cancelInvoice,
+  InvoiceError,
+  relayErrorCode,
+  removeDraft
+} from "./invoices";
 import { LinesCard } from "./LinesCard";
 import { useInvoiceRow } from "./rows";
 import { forgetInvoice } from "./store";
@@ -119,6 +125,16 @@ export function invoicePhase(
       return "unknown";
   }
 }
+
+/**
+ * Why "Cancel the invoice" failed (cancelFailureOf): its relays did not confirm, on the account's
+ * list (where to check them) or on relays it no longer has; or the connection.
+ */
+const CANCEL_FAILURES = {
+  relays: "invoices.detail.cancelRelays",
+  linkRelays: "invoices.detail.cancelLinkRelays",
+  failed: "invoices.detail.cancelFailed"
+} as const;
 
 const PILLS: Record<Exclude<InvoicePhase, "unknown">, PaymentState> = {
   draft: "draft",
@@ -274,7 +290,12 @@ function Detail({
           if (!(error instanceof InvoiceError)) logFailure("Removing the draft failed", error);
           setWorking(false);
           setConfirming(false);
-          notify({ tone: "error", title: t("invoices.errors.unreachable"), key: "invoice" });
+          const code = error instanceof InvoiceError ? relayErrorCode(error.code) : "unreachable";
+          notify({
+            tone: "error",
+            title: t(code === "relays" ? "invoices.errors.relays" : "invoices.errors.unreachable"),
+            key: "invoice"
+          });
         }
       );
       return;
@@ -286,14 +307,12 @@ function Detail({
         if (outcome === "canceled") {
           setCanceledHere(true);
           notify({ tone: "success", title: t("invoices.detail.canceled"), key: "invoice" });
+        } else if (outcome === "received") {
+          notify({ tone: "error", title: t("invoices.detail.cancelReceived"), key: "invoice" });
         } else {
           notify({
             tone: "error",
-            title: t(
-              outcome === "received"
-                ? "invoices.detail.cancelReceived"
-                : "invoices.detail.cancelFailed"
-            ),
+            title: t(CANCEL_FAILURES[cancelFailureOf(invoice, outcome)]),
             key: "invoice"
           });
         }
@@ -302,7 +321,7 @@ function Detail({
         logFailure("Canceling the invoice failed", error);
         setWorking(false);
         setConfirming(false);
-        notify({ tone: "error", title: t("invoices.detail.cancelFailed"), key: "invoice" });
+        notify({ tone: "error", title: t(CANCEL_FAILURES.failed), key: "invoice" });
       }
     );
   };

@@ -1,10 +1,21 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { View, type StyleProp, type ViewStyle } from "react-native";
+import Animated, {
+  FadeIn,
+  FadeOut,
+  LayoutAnimationConfig,
+  LinearTransition,
+  ReduceMotion,
+  useReducedMotion
+} from "react-native-reanimated";
 
+import { Callout } from "@/components/ui/Callout";
+import { NAV_EASING } from "@/components/ui/easing";
 import { IconButton } from "@/components/ui/IconButton";
 import { StateDot } from "@/components/ui/StateDot";
+import { StatusPill } from "@/components/ui/StatusPill";
 import { Text } from "@/components/ui/Text";
 import { MAX_RELAYS, RELAY_TEST_TIMEOUT_MS } from "@/config/relays";
 import { getDeviceLocale } from "@/lib/locale/device";
@@ -20,6 +31,7 @@ import {
   cardInset,
   makeStyles,
   mono,
+  motion,
   type PaymentState,
   radius,
   sans,
@@ -51,39 +63,82 @@ import {
  * "Test the connection" first asks the browser for local network access when the list holds a
  * relay it may count as one of the local network (testRelaysAskingAccess), and while such a relay
  * is red, a note says how to allow it: in the site's settings once the browser blocks it, by
- * testing again while it can still ask. Under each address, its status in words and, once tested,
- * how long the relay took. A relay that refuses to give a key's records to another key
- * ("Reading refused", relay-test.ts) is red as an unreachable one, a note says why, and
- * "Save" first tests the relays not tested yet: a list holding one is never saved, its
- * points of sale, employees and payers could read nothing there.
+ * testing again while it can still ask. Under each address, its status in words, or once the
+ * relay answered, a pill for its read and one for its write ("Reading", "Writing": green, red, or
+ * turning while the write is under way) and how long it took or why it failed. A relay that
+ * refuses to give a key's records to another key ("Reading refused", relay-test.ts) is red as an
+ * unreachable one, a note says why; one that answers but does not take the write ("Does not
+ * save") is red too, a callout above the list says how many and what to do. "Save" first tests
+ * the relays not tested yet: a list holding a red relay is never saved, its points of sale,
+ * employees and payers could read nothing there, or the app write nothing.
+ *
+ * Their motion (useResultMotion): a relay's new result fades in over its last (its pills, its
+ * light), then once the test is done, the callout fades in and what follows it slides down to
+ * its new place. With Reduce Motion, the results change at once and the callout only fades.
  */
 
 const LIGHT: Record<RelayStatus, PaymentState> = {
   reachable: "settled",
   untested: "underpaid",
   testing: "underpaid",
+  readonly: "canceled",
   unreachable: "canceled",
   restricted: "canceled"
 };
 
-/** Red: unreachable, or refusing the reads the app makes there. */
+/** Red: unreachable, refusing the reads the app makes there, or not taking its writes. */
 function isRed(status: RelayStatus): boolean {
-  return status === "unreachable" || status === "restricted";
+  return status === "unreachable" || status === "restricted" || status === "readonly";
 }
 
 /**
- * A relay's light: green reachable, yellow not tested or being tested (pulsing), red unreachable or
- * restricted.
+ * How the relays' results come and go (see above); undefined: at once. What shows them is inside a
+ * LayoutAnimationConfig skipping its first entering (ResultsMotion): the results of an earlier
+ * test are there at once when the list opens, only those that come later fade in.
+ */
+export function useResultMotion() {
+  const reduceMotion = useReducedMotion();
+  // Reanimated drops layout animations with Reduce Motion by default: the callout's fade stays.
+  const fade = (duration: number) =>
+    FadeIn.duration(duration).easing(NAV_EASING).reduceMotion(ReduceMotion.Never);
+  return {
+    /** A relay's new result (a pill, a light, a delay). */
+    resultIn: reduceMotion ? undefined : fade(motion.activityFade),
+    resultOut: reduceMotion
+      ? undefined
+      : FadeOut.duration(motion.activityFade).easing(NAV_EASING).reduceMotion(ReduceMotion.Never),
+    /** The callout of the relays that do not save. */
+    calloutIn: fade(reduceMotion ? CALLOUT_REDUCED_FADE_MS : motion.activityFold),
+    /** What follows the callout, to its new place. */
+    slide: reduceMotion
+      ? undefined
+      : LinearTransition.duration(motion.activityFold).easing(NAV_EASING),
+    /** The note under the list, once the list moved. */
+    noteIn: reduceMotion ? undefined : fade(motion.activityFade).delay(NOTE_DELAY_MS)
+  };
+}
+
+/** With Reduce Motion, the callout still fades in, this fast. */
+const CALLOUT_REDUCED_FADE_MS = 150;
+/** The note under the list fades in this long after the test's results. */
+const NOTE_DELAY_MS = 120;
+
+/**
+ * A relay's light: green reachable, yellow not tested or being tested (pulsing), red read-only,
+ * unreachable or restricted. A new one fades in over the last.
  */
 export function RelayLight({ status }: { status: RelayStatus }) {
   const styles = useStyles();
+  const { resultIn, resultOut } = useResultMotion();
   return (
-    <StateDot
-      state={LIGHT[status]}
-      pulsing={status === "testing"}
-      style={styles.light}
-      testID={`relay-light-${status}`}
-    />
+    <Animated.View key={LIGHT[status]} entering={resultIn} exiting={resultOut}>
+      <StateDot
+        state={LIGHT[status]}
+        pulsing={status === "testing"}
+        style={styles.light}
+        testID={`relay-light-${status}`}
+      />
+    </Animated.View>
   );
 }
 
@@ -100,6 +155,11 @@ export type RelaysEditor = {
   unreachable: boolean;
   /** A relay of the draft refuses the reads the app makes there: a note says why it is red. */
   restricted: boolean;
+  /**
+   * How many relays of the draft answer but did not take the test's write: a callout says so above
+   * the list. 0 while a test runs.
+   */
+  readonly: number;
   /**
    * Before "Save": tests the draft's relays not tested yet, and resolves with whether the
    * draft may be saved (every relay green). Never rejects.
@@ -142,6 +202,7 @@ export function useRelaysEditor(saved: readonly string[]): RelaysEditor {
   const list = current ? draft.list : saved;
   const unreachable = list.some((relay) => isRed(status(relay)));
   const restricted = list.some((relay) => status(relay) === "restricted");
+  const readonly = list.filter((relay) => status(relay) === "readonly").length;
   const localUnreachable =
     !testing && list.some((relay) => mayBeOnLocalNetwork(relay) && status(relay) === "unreachable");
   const clean = sameRelayList(list, saved);
@@ -187,6 +248,7 @@ export function useRelaysEditor(saved: readonly string[]): RelaysEditor {
     testing,
     unreachable: !testing && unreachable,
     restricted: !testing && restricted,
+    readonly: testing ? 0 : readonly,
     localNetworkBlocked: localUnreachable && localNetwork === "denied",
     localNetworkNotAllowed: localUnreachable && localNetwork === "prompt",
     clean,
@@ -213,9 +275,25 @@ function formatDelay(ms: number, languageTag: string, t: TFunction): string {
     : t("relays.seconds", { value: formatDecimal(ms / 1000, 2, languageTag) });
 }
 
+/** Why a relay that answered did not take the write, in a word: "refused", "> 8 s". */
+function writeDetail(test: RelayTest, languageTag: string, t: TFunction): string | null {
+  switch (test.write) {
+    case "refused":
+      return t("relays.check.refused");
+    case "timeout":
+      return t("relays.check.over", {
+        duration: formatDelay(RELAY_TEST_TIMEOUT_MS, languageTag, t)
+      });
+    default:
+      return null;
+  }
+}
+
 /**
- * The line under a relay's address: "Connected · 186 ms", "Unreachable · no answer in 8 s"
- * (a failure sooner: "Unreachable"), "Reading refused", "Testing", "Not tested".
+ * The line under a relay's address, in words: "Connected · 186 ms", "Does not save · refused",
+ * "Unreachable · no answer in 8 s" (a failure sooner: "Unreachable"), "Reading refused",
+ * "Testing", "Not tested". Shown as it is until the relay answered (then its pills, RelayChecks);
+ * read with the address by screen readers whatever is shown.
  */
 function relayLine(test: RelayTest, languageTag: string, t: TFunction): string {
   const status = t(`relays.status.${test.status}`);
@@ -225,6 +303,8 @@ function relayLine(test: RelayTest, languageTag: string, t: TFunction): string {
       detail: formatDelay(test.elapsedMs, languageTag, t)
     });
   }
+  const write = test.status === "readonly" ? writeDetail(test, languageTag, t) : null;
+  if (write !== null) return t("relays.statusDetail", { status, detail: write });
   if (timedOut(test)) {
     return t("relays.statusDetail", {
       status,
@@ -241,9 +321,99 @@ function lineColors(colors: ThemeColors): Record<RelayStatus, string> {
     reachable: colors.state.settled.fg,
     untested: colors.text.secondary,
     testing: colors.text.secondary,
+    readonly: colors.danger.fg,
     unreachable: colors.danger.fg,
     restricted: colors.danger.fg
   };
+}
+
+/** A pill of RelayChecks: done, failed, or under way. */
+type Check = "done" | "failed" | "pending";
+
+const CHECK_PILLS: Record<Check, { state: PaymentState; sign: "check" | "ban" | "spinner" }> = {
+  done: { state: "settled", sign: "check" },
+  failed: { state: "canceled", sign: "ban" },
+  pending: { state: "underpaid", sign: "spinner" }
+};
+
+/**
+ * Once a relay answered: its read's pill, its write's (none when the read was refused: the write
+ * is not tried), then how long it took (green) or why it failed (red). Null before (RelayRows shows
+ * its line), and for a relay unreachable.
+ */
+function relayChecks(
+  test: RelayTest,
+  languageTag: string,
+  t: TFunction
+): { read: Check; write: Check | null; detail: string | null } | null {
+  switch (test.status) {
+    case "testing":
+      return test.read ? { read: "done", write: "pending", detail: null } : null;
+    case "reachable":
+      return {
+        read: "done",
+        write: "done",
+        detail: test.elapsedMs === null ? null : formatDelay(test.elapsedMs, languageTag, t)
+      };
+    case "readonly":
+      return { read: "done", write: "failed", detail: writeDetail(test, languageTag, t) };
+    case "restricted":
+      return { read: "failed", write: null, detail: t("relays.check.readRefused") };
+    default:
+      return null;
+  }
+}
+
+/**
+ * A relay's pills (relayChecks), each new one fading in over the last. Hidden from screen readers:
+ * the address's label says the same (relayLine).
+ */
+function RelayChecks({
+  checks,
+  color,
+  testID
+}: {
+  checks: NonNullable<ReturnType<typeof relayChecks>>;
+  color: string;
+  testID: string;
+}) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const { resultIn, resultOut } = useResultMotion();
+  const pill = (check: Check, label: string, name: string) => (
+    <Animated.View
+      key={`${name}-${check}`}
+      entering={resultIn}
+      exiting={resultOut}
+      testID={`${testID}-${name}-${check}`}
+    >
+      <StatusPill
+        size="xs"
+        state={CHECK_PILLS[check].state}
+        sign={CHECK_PILLS[check].sign}
+        label={label}
+      />
+    </Animated.View>
+  );
+  return (
+    <View
+      style={styles.checks}
+      aria-hidden
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      testID={testID}
+    >
+      {pill(checks.read, t("relays.check.read"), "read")}
+      {checks.write ? pill(checks.write, t("relays.check.write"), "write") : null}
+      {checks.detail ? (
+        <Animated.View key={checks.detail} entering={resultIn} style={styles.checkDetailBox}>
+          <Text numberOfLines={1} style={[styles.checkDetail, { color }]}>
+            {checks.detail}
+          </Text>
+        </Animated.View>
+      ) : null}
+    </View>
+  );
 }
 
 /**
@@ -262,12 +432,18 @@ export function RelayRows({
   const styles = useStyles();
   const { t } = useTranslation();
   const [languageTag] = useState(() => getDeviceLocale().languageTag);
+  const { slide } = useResultMotion();
   const one = editor.draft.length === 1;
   return (
-    <View style={variant === "card" ? styles.card : styles.lines} testID="relay-rows">
+    <Animated.View
+      layout={slide}
+      style={variant === "card" ? styles.card : styles.lines}
+      testID="relay-rows"
+    >
       {editor.draft.map((relay, index) => {
         const test = editor.result(relay);
         const line = relayLine(test, languageTag, t);
+        const checks = relayChecks(test, languageTag, t);
         return (
           <View
             key={relay}
@@ -289,16 +465,24 @@ export function RelayRows({
                 </Text>
               </View>
               {/* Read with the address (its label): hidden from screen readers. */}
-              <Text
-                numberOfLines={1}
-                style={[styles.line, { color: lineColors(colors)[test.status] }]}
-                aria-hidden
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                testID={`relay-line-${index}`}
-              >
-                {line}
-              </Text>
+              {checks ? (
+                <RelayChecks
+                  checks={checks}
+                  color={test.status === "reachable" ? colors.text.secondary : colors.danger.fg}
+                  testID={`relay-checks-${index}`}
+                />
+              ) : (
+                <Text
+                  numberOfLines={1}
+                  style={[styles.line, { color: lineColors(colors)[test.status] }]}
+                  aria-hidden
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  testID={`relay-line-${index}`}
+                >
+                  {line}
+                </Text>
+              )}
             </View>
             <IconButton
               icon="trash-can"
@@ -311,7 +495,25 @@ export function RelayRows({
           </View>
         );
       })}
-    </View>
+    </Animated.View>
+  );
+}
+
+/**
+ * Above the list, once a test is done: how many relays of the draft answer but do not take the
+ * app's writes, and what to do. Fades in.
+ */
+export function ReadonlyCallout({ editor }: { editor: RelaysEditor }) {
+  const { t } = useTranslation();
+  const { calloutIn } = useResultMotion();
+  const count = editor.readonly;
+  if (count === 0) return null;
+  return (
+    <Animated.View entering={calloutIn}>
+      <Callout tone="error" title={t("relays.readonly.title", { count })} testID="relays-readonly">
+        {t("relays.readonly.body", { count })}
+      </Callout>
+    </Animated.View>
   );
 }
 
@@ -319,18 +521,27 @@ export function RelayRows({
 export function RelayNotes({ editor }: { editor: RelaysEditor }) {
   const styles = useStyles();
   const { t } = useTranslation();
+  const { slide, noteIn } = useResultMotion();
   return (
     <>
-      {editor.draft.length === 1 ? <Text style={styles.note}>{t("relays.keepOne")}</Text> : null}
+      {editor.draft.length === 1 ? (
+        <Animated.View layout={slide}>
+          <Text style={styles.note}>{t("relays.keepOne")}</Text>
+        </Animated.View>
+      ) : null}
       {editor.unreachable ? (
-        <Text style={[styles.note, styles.noteDanger]} testID="relays-unreachable">
-          {t("relays.removeUnreachable")}
-        </Text>
+        <Animated.View layout={slide} entering={noteIn}>
+          <Text style={[styles.note, styles.noteDanger]} testID="relays-unreachable">
+            {t("relays.removeUnreachable")}
+          </Text>
+        </Animated.View>
       ) : null}
       {editor.restricted ? (
-        <Text style={[styles.note, styles.noteDanger]} testID="relays-restricted">
-          {t("relays.restrictedRelay")}
-        </Text>
+        <Animated.View layout={slide} entering={noteIn}>
+          <Text style={[styles.note, styles.noteDanger]} testID="relays-restricted">
+            {t("relays.restrictedRelay")}
+          </Text>
+        </Animated.View>
       ) : null}
       {editor.localNetworkBlocked ? (
         <Text style={[styles.note, styles.noteDanger]} testID="relays-local-network-blocked">
@@ -343,6 +554,18 @@ export function RelayNotes({ editor }: { editor: RelaysEditor }) {
         </Text>
       ) : null}
     </>
+  );
+}
+
+/**
+ * What shows the relays' results: what it holds when it opens shows at once, what comes later
+ * fades in (useResultMotion); nothing fades out once it closes.
+ */
+export function ResultsMotion({ children }: { children: ReactNode }) {
+  return (
+    <LayoutAnimationConfig skipEntering skipExiting>
+      {children}
+    </LayoutAnimationConfig>
   );
 }
 
@@ -365,23 +588,25 @@ export function ReadOnlyRelays({
   const { t } = useTranslation();
   const status = useRelayStatuses();
   return (
-    <View style={[styles.readOnly, style]} testID={testID}>
-      {relays.map((relay) => (
-        <View key={relay} style={[styles.readOnlyRow, { height: rowHeight }]}>
-          <RelayLight status={status(relay)} />
-          <Text
-            numberOfLines={1}
-            style={styles.address}
-            accessibilityLabel={t("relays.statusLabel", {
-              relay,
-              status: t(`relays.status.${status(relay)}`)
-            })}
-          >
-            {relay}
-          </Text>
-        </View>
-      ))}
-    </View>
+    <ResultsMotion>
+      <View style={[styles.readOnly, style]} testID={testID}>
+        {relays.map((relay) => (
+          <View key={relay} style={[styles.readOnlyRow, { height: rowHeight }]}>
+            <RelayLight status={status(relay)} />
+            <Text
+              numberOfLines={1}
+              style={styles.address}
+              accessibilityLabel={t("relays.statusLabel", {
+                relay,
+                status: t(`relays.status.${status(relay)}`)
+              })}
+            >
+              {relay}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </ResultsMotion>
   );
 }
 
@@ -434,6 +659,16 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     paddingLeft: 20,
     fontSize: type.caption
   },
+  checks: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingLeft: 20,
+    paddingTop: 2,
+    minWidth: 0
+  },
+  checkDetailBox: { flexShrink: 1, minWidth: 0 },
+  checkDetail: { ...sans(500), fontSize: type.caption },
   separated: { borderBottomWidth: 1, borderBottomColor: colors.border.subtle },
   address: {
     ...mono(500),

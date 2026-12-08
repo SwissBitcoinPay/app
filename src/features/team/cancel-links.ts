@@ -60,6 +60,12 @@ import { deriveLinkOwner, type TeamKeys } from "@/lib/team/keys";
 export type CancelOutcome = "canceled" | "received" | "unreachable";
 
 /**
+ * What canceling one link found (cancelLink): as CancelOutcome, and "unpublished" when its relays
+ * answered every read but fewer than a majority of them took its final version "canceled".
+ */
+export type LinkCancelOutcome = CancelOutcome | "unpublished";
+
+/**
  * Follows the sales of `jobs` for a moment (SaleSettler) and resolves with each one's settlement,
  * in the same order, or null for a sale not settled within that time.
  */
@@ -125,9 +131,14 @@ async function receivedBy(
 
 /**
  * Publishes the owner's final version "canceled" of `link` on a majority of its relays, unless a
- * final version is there by then (its device may have published one). False when it could not.
+ * final version is there by then (its device may have published one): "published" then.
+ * "unpublished" when fewer than a majority of its relays took it, "failed" when it could not be
+ * tried (a final version not known, its relays not answering).
  */
-async function publishCanceled(team: TeamKeys, link: OwnerFinalJob): Promise<boolean> {
+async function publishCanceled(
+  team: TeamKeys,
+  link: OwnerFinalJob
+): Promise<"published" | "unpublished" | "failed"> {
   try {
     const ownerSecret = deriveLinkOwner(team).secretKey;
     const signer = saleOwnerSecretKey(ownerSecret, link.saleKey);
@@ -138,11 +149,11 @@ async function publishCanceled(team: TeamKeys, link: OwnerFinalJob): Promise<boo
       signer,
       link.relays
     );
-    if (existing === null) return false;
-    if (existing) return true;
+    if (existing === null) return "failed";
+    if (existing) return "published";
     const payload = payloadOfSale(link.sale);
     const final = canceledFinal(link.id);
-    if (!isValidFinal(payload, final)) return false;
+    if (!isValidFinal(payload, final)) return "failed";
     // The link itself again: a payer's page finds the owner's final version through it.
     await publishToRelays(
       link.linkEvent,
@@ -155,11 +166,16 @@ async function publishCanceled(team: TeamKeys, link: OwnerFinalJob): Promise<boo
       { quorum: "majority" }
     );
     const event = ownerFinalLinkEvent(ownerSecret, link.id, link.saleKey, payload, final);
-    await publishFinal(event, signer, link.relays);
-    return true;
+    try {
+      await publishFinal(event, signer, link.relays);
+    } catch (error) {
+      logFailure("Publishing a payment link's cancellation failed", error);
+      return "unpublished";
+    }
+    return "published";
   } catch (error) {
     logFailure("Canceling a payment link failed", error);
-    return false;
+    return "failed";
   }
 }
 
@@ -240,7 +256,7 @@ export async function cancelOpenLinks(
     if (outcome !== "canceled") return outcome;
   }
   for (const job of nothing) {
-    if (!(await publishCanceled(team, job))) return "unreachable";
+    if ((await publishCanceled(team, job)) !== "published") return "unreachable";
   }
   return "canceled";
 }
@@ -264,13 +280,14 @@ function outcomeOfFinals(copies: readonly LinkCopy[]): CancelOutcome | null {
  * "canceled" (or another final version by then that received nothing); "received" when its sale
  * received a payment, its final version's or one found now (nothing is canceled: it is settled
  * with its payments); "unreachable" when the relays or the
- * services could not tell, or the final version could not be published.
+ * services could not tell; "unpublished" when fewer than a majority of the link's relays took the
+ * final version.
  */
 export async function cancelLink(
   team: TeamKeys,
   link: { author: string; key: Uint8Array; relays: readonly string[] },
   now: number = nowUnix()
-): Promise<CancelOutcome> {
+): Promise<LinkCancelOutcome> {
   const network = invoiceNetwork();
   const found = await openLinks([], now, [link]);
   if (found === null || found.unread > 0) return "unreachable";
@@ -295,5 +312,7 @@ export async function cancelLink(
   const received = await receivedBy(job.sale, job.saleKey, job.relays);
   if (received === "unknown") return "unreachable";
   if (received === "something") return "received";
-  return (await publishCanceled(team, job)) ? "canceled" : "unreachable";
+  const published = await publishCanceled(team, job);
+  if (published === "published") return "canceled";
+  return published === "unpublished" ? "unpublished" : "unreachable";
 }

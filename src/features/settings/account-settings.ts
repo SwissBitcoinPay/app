@@ -67,10 +67,16 @@ export type SettingsErrorCode =
   | "noAccount"
   | "invalid"
   /**
-   * The relays did not answer: none took the image (the logo: its reference would lead nowhere),
-   * or they could not tell whether the business's sales are final (a change of relays).
+   * The relays did not answer: they could not tell whether the business's sales are final (a
+   * change of relays).
    */
   | "unreachable"
+  /**
+   * Fewer than a majority of the relays took an image (the avatar, the full logo): its reference
+   * would lead nowhere, nothing changes. Said as "unreachable", or as the relays' fault while they
+   * answer this device (useSettingsErrorMessage).
+   */
+  | "imageUnpublished"
   /** A change of relays while a sale of the business is not final yet (unsettled.ts). */
   | "salesInProgress"
   /**
@@ -437,8 +443,8 @@ export function becomeMerchant(answers: {
 
 /**
  * The business's avatar (`logo` of the settings): the image (a JPEG of MAX_AVATAR_BYTES at most)
- * goes to the account's relays first (one at least must take it, else SettingsError "unreachable"
- * and nothing changes), then its reference is saved (save). Null removes it (the initials again).
+ * goes to a majority of the account's relays first (else SettingsError "imageUnpublished" and
+ * nothing changes), then its reference is saved (save). Null removes it (the initials again).
  */
 export async function changeLogo(bytes: Uint8Array | null): Promise<MerchantSettings> {
   openSettings();
@@ -452,7 +458,7 @@ export async function changeLogo(bytes: Uint8Array | null): Promise<MerchantSett
     try {
       await publishImageToMajority(image.event, image.ref, settings.relays);
     } catch {
-      throw new SettingsError("unreachable", "No majority of the relays took the logo");
+      throw new SettingsError("imageUnpublished", "No majority of the relays took the logo");
     }
     logo = image.ref;
   }
@@ -465,7 +471,7 @@ export type FullLogoVariant = "main" | "onDark";
 /**
  * The business's full logo (`variant` "main") or its light version for a dark background
  * ("onDark"): the image (a PNG of MAX_IMAGE_BYTES at most, src/features/media/logo-image.ts) goes
- * to a majority of the account's relays first (else SettingsError "unreachable" and nothing
+ * to a majority of the account's relays first (else SettingsError "imageUnpublished" and nothing
  * changes), then its reference is saved (save). Null removes it; removing the logo removes its
  * light version too, in the same change. A light version without the logo is refused
  * (SettingsError "invalid"), as bytes that are no PNG.
@@ -492,7 +498,7 @@ export async function changeFullLogo(
     try {
       await publishImageToMajority(created.event, created.ref, settings.relays);
     } catch {
-      throw new SettingsError("unreachable", "No majority of the relays took the logo");
+      throw new SettingsError("imageUnpublished", "No majority of the relays took the logo");
     }
     image = created.ref;
   }

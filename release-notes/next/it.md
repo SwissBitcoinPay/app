@@ -11,3 +11,4 @@
 ### Corretto
 
 - **Relay Nostr**: impostazioni, fatture e incassi vengono di nuovo salvati. I tre relay predefiniti che non salvavano più nulla vengono sostituiti da soli in Impostazioni › Rete alla prossima apertura del tuo conto; i relay che hai aggiunto tu restano invariati.
+- **Relay Nostr**: «Prova la connessione» ora verifica che un relay salvi i tuoi dati, non solo che risponda. Un relay che non salva appare in rosso, «Non salva», e quando i relay non confermano un salvataggio, l'app lo dice invece di incolpare la tua connessione a internet.

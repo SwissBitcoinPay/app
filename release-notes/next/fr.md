@@ -11,3 +11,4 @@
 ### Corrigé
 
 - **Relais Nostr** : les réglages, les factures et les encaissements s'enregistrent de nouveau. Les trois relais par défaut qui n'enregistraient plus rien sont remplacés d'eux-mêmes dans Réglages › Réseau, à la prochaine ouverture de votre compte ; les relais que vous avez ajoutés vous-même ne changent pas.
+- **Relais Nostr** : « Tester la connexion » vérifie désormais qu'un relais enregistre vos données, pas seulement qu'il répond. Un relais qui n'enregistre pas apparaît en rouge, « N'enregistre pas », et quand les relais ne confirment pas un enregistrement, l'app le dit au lieu de mettre en cause votre connexion à internet.

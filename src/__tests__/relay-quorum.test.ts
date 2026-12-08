@@ -15,8 +15,8 @@ const { join, relative } = jest.requireActual<{
  * No call of the app waits for every relay of its list: a relay that stays connected without
  * answering would hold it up to its timeout. The calls of src/lib/nostr/pool.ts wait for a
  * majority by default; "all" is left to "Test the connection" alone, which shows each relay's own
- * light. This reads the app's code (as dependencies.test.ts reads package.json): a new call that
- * waits for every relay fails here.
+ * light, as probeEachRelay, which waits for every relay. This reads the app's code (as
+ * dependencies.test.ts reads package.json): a new call that waits for every relay fails here.
  */
 
 const ROOT = join(__dirname, "..");
@@ -86,6 +86,13 @@ describe("the app's calls to the relays", () => {
       );
     });
     expect(waiting).toEqual([]);
+  });
+
+  it('probe every relay from "Test the connection" only', () => {
+    const probing = files.flatMap((file) =>
+      callsOf(readFileSync(file, "utf8"), "probeEachRelay").length > 0 ? [relative(ROOT, file)] : []
+    );
+    expect(probing).toEqual([...ALL_ALLOWED]);
   });
 
   it("wait for a majority unless they say otherwise", () => {

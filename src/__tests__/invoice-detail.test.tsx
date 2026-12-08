@@ -347,6 +347,28 @@ describe("an invoice's details", () => {
     );
   });
 
+  it("says the account's relays did not confirm a cancellation, and where to check them", async () => {
+    await openWallet();
+    const invoice = await sent();
+    await show(invoice);
+    const band = await screen.findByTestId("invoice-detail-band");
+    await within(band).findByText("Open", undefined, { timeout: 10_000 });
+    // They answer every read, they refuse every write (a full disk).
+    for (const relay of invoice.sent!.link.relays) relays.readOnly.add(relay);
+
+    await fireEvent.press(screen.getByTestId("invoice-detail-more"));
+    await fireEvent.press(
+      within(await screen.findByTestId("invoice-detail-menu")).getByTestId("invoice-action-cancel")
+    );
+    await fireEvent.press(await screen.findByTestId("invoice-confirm-action"));
+    expect(
+      await screen.findByText(
+        "Your account's relays did not confirm the cancellation. Try again in a moment; if it keeps happening, check them in Settings › Network"
+      )
+    ).toBeTruthy();
+    expect(within(screen.getByTestId("invoice-detail-band")).getByText("Open")).toBeTruthy();
+  });
+
   it("makes the PDF from the three dots", async () => {
     await openWallet();
     const invoice = await sent();

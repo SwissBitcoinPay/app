@@ -2225,6 +2225,10 @@ const fi: Translations = {
     },
     failed: {
       network: "Maksupyyntöä ei voitu luoda. Tarkista internetyhteys ja yritä uudelleen.",
+      relays:
+        "Tilisi releet eivät vahvistaneet tallennusta. Yritä hetken päästä uudelleen; jos tämä jatkuu, tarkista ne kohdassa $t(navigation.destinations.settings) › $t(settings.groups.network).",
+      relaysMember:
+        "Tilisi releet eivät vahvistaneet tallennusta. Yritä hetken päästä uudelleen; jos tämä jatkuu, ilmoita tilin haltijalle.",
       invalid: "Maksupalvelu vastasi odottamattomasti. Yritä uudelleen.",
       limits: "Tätä summaa ei voi veloittaa: vain {{min}}–{{max}} satsia.",
       onchainOnly: {
@@ -4817,6 +4821,8 @@ const fi: Translations = {
     errors: {
       unpublished:
         "Liian harva rele vahvisti muutoksen, joten se peruttiin. Tarkista yhteys ja yritä uudelleen.",
+      relays:
+        "Tilisi releet eivät vahvistaneet tallennusta. Yritä hetken päästä uudelleen; jos tämä jatkuu, tarkista ne kohdassa $t(navigation.destinations.settings) › $t(settings.groups.network).",
       newerBackup:
         "Sovelluksen uudempi versio on varmuuskopioinut tämän tilin, joten muutos peruttiin. Päivitä sovellus ja yritä uudelleen.",
       noAccount: "Avaa sovellus pääsyavaimellasi ja yritä uudelleen.",
@@ -4864,13 +4870,27 @@ const fi: Translations = {
       untested: "Ei testattu",
       testing: "Testataan",
       unreachable: "Ei tavoitettavissa",
-      restricted: "Lukeminen estetty"
+      restricted: "Lukeminen estetty",
+      readonly: "Ei tallenna"
     },
     statusLabel: "{{relay}}, {{status}}",
     statusDetail: "{{status}} · {{detail}}",
     noAnswer: "ei vastausta (aikaraja {{duration}})",
     milliseconds: "{{value}}\u00a0ms",
     seconds: "{{value}}\u00a0s",
+    check: {
+      read: "Luku",
+      write: "Kirjoitus",
+      refused: "hylätty",
+      readRefused: "estetty",
+      over: ">\u00a0{{duration}}"
+    },
+    readonly: {
+      title_one: "{{count}} rele ei tallenna",
+      title_other: "{{count}} relettä ei tallenna",
+      body_one: "Se vastaa, mutta ei säilytä tietojasi. Poista tai vaihda se.",
+      body_other: "Ne vastaavat, mutta eivät säilytä tietojasi. Poista tai vaihda ne."
+    },
     errors: {
       incomplete: "Syötä täydellinen osoite",
       duplicate: "Syötä rele, joka ei ole luettelossa",
@@ -5084,7 +5104,11 @@ const fi: Translations = {
       },
       canceled: "Lasku peruutettu",
       cancelReceived: "Tähän laskuun on jo saapunut maksu: sitä ei voi enää peruuttaa",
-      cancelFailed: "Laskua ei voitu peruuttaa. Tarkista internetyhteys ja yritä uudelleen"
+      cancelFailed: "Laskua ei voitu peruuttaa. Tarkista internetyhteys ja yritä uudelleen",
+      cancelRelays:
+        "Tilisi releet eivät vahvistaneet peruutusta. Yritä hetken päästä uudelleen; jos tämä jatkuu, tarkista ne kohdassa $t(navigation.destinations.settings) › $t(settings.groups.network)",
+      cancelLinkRelays:
+        "Releet, joiden kautta tämä lasku lähetettiin, eivät vahvistaneet peruutusta. Yritä hetken päästä uudelleen"
     },
     draftDetail: {
       edit: "Muokkaa luonnosta",
@@ -5107,6 +5131,8 @@ const fi: Translations = {
       unverified:
         "Laskun Lightning-ylärajaa ei voitu tarkistaa. Tarkista internetyhteys ja yritä uudelleen",
       unreachable: "Laskua ei voitu tallentaa. Tarkista internetyhteys ja yritä uudelleen",
+      relays:
+        "Tilisi releet eivät vahvistaneet tallennusta. Yritä hetken päästä uudelleen; jos tämä jatkuu, tarkista ne kohdassa $t(navigation.destinations.settings) › $t(settings.groups.network)",
       mailFailed: "Mitään sähköpostisovellusta ei voitu avata. Kopioi maksulinkki sen sijaan",
       pdfFailed: "PDF-tiedostoa ei voitu luoda. Yritä uudelleen",
       copyFailed: "Linkkiä ei voitu kopioida"

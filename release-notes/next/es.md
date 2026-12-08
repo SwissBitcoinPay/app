@@ -11,3 +11,4 @@
 ### Corregido
 
 - **Relés Nostr**: los ajustes, las facturas y los cobros vuelven a guardarse. Los tres relés predeterminados que ya no guardaban nada se sustituyen solos en Ajustes › Red la próxima vez que abras tu cuenta; los relés que añadiste tú no cambian.
+- **Relés Nostr**: «Probar la conexión» ahora comprueba que un relé guarda tus datos, no solo que responde. Un relé que no guarda aparece en rojo, «No guarda», y cuando los relés no confirman un guardado, la app lo dice en lugar de culpar a tu conexión a internet.

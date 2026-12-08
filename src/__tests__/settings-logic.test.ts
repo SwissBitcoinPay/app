@@ -678,7 +678,7 @@ describe("the owner's settings, saved live", () => {
     await ownerDevice();
     for (const relay of DEFAULT_RELAYS) relays.unreachable.add(relay);
     await expect(changeLogo(new Uint8Array(500).fill(3))).rejects.toMatchObject({
-      code: "unreachable"
+      code: "imageUnpublished"
     });
     expect(getAccountSettings()?.logo).toBeNull();
     relays.unreachable.clear();
@@ -725,7 +725,7 @@ describe("the owner's settings, saved live", () => {
     // Neither saved while no majority of the relays takes the image.
     for (const relay of DEFAULT_RELAYS) relays.unreachable.add(relay);
     await expect(changeFullLogo(fakePng(720, 180, 1), "main")).rejects.toMatchObject({
-      code: "unreachable"
+      code: "imageUnpublished"
     });
     relays.unreachable.clear();
     expect(getAccountSettings()?.fullLogo).toBeNull();

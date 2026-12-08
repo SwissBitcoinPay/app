@@ -2255,6 +2255,10 @@ const es: Translations = {
     failed: {
       network:
         "No se pudo crear la solicitud de pago. Comprueba tu conexión a internet y vuelve a intentarlo.",
+      relays:
+        "Los relés de tu cuenta no han confirmado el guardado. Vuelve a intentarlo en un momento; si sigue pasando, revísalos en $t(navigation.destinations.settings) › $t(settings.groups.network).",
+      relaysMember:
+        "Los relés de tu cuenta no han confirmado el guardado. Vuelve a intentarlo en un momento; si sigue pasando, avisa al titular de la cuenta.",
       invalid: "El servicio de pago respondió de forma inesperada. Vuelve a intentarlo.",
       limits: "Este importe no se puede cobrar: solo entre {{min}} y {{max}} sats.",
       onchainOnly: {
@@ -4891,6 +4895,8 @@ const es: Translations = {
     errors: {
       unpublished:
         "Han confirmado el cambio muy pocos relés, así que se ha anulado. Comprueba la conexión y vuelve a intentarlo.",
+      relays:
+        "Los relés de tu cuenta no han confirmado el guardado. Vuelve a intentarlo en un momento; si sigue pasando, revísalos en $t(navigation.destinations.settings) › $t(settings.groups.network).",
       newerBackup:
         "Una versión más reciente de la app ha guardado esta cuenta, así que el cambio se ha anulado. Actualiza la app y vuelve a intentarlo.",
       noAccount: "Desbloquea la app con tu passkey y vuelve a intentarlo.",
@@ -4938,13 +4944,27 @@ const es: Translations = {
       untested: "Sin probar",
       testing: "Probando",
       unreachable: "Inaccesible",
-      restricted: "Lectura denegada"
+      restricted: "Lectura denegada",
+      readonly: "No guarda"
     },
     statusLabel: "{{relay}}, {{status}}",
     statusDetail: "{{status}} · {{detail}}",
     noAnswer: "sin respuesta en {{duration}}",
     milliseconds: "{{value}}\u00a0ms",
     seconds: "{{value}}\u00a0s",
+    check: {
+      read: "Lectura",
+      write: "Escritura",
+      refused: "rechazada",
+      readRefused: "denegada",
+      over: ">\u00a0{{duration}}"
+    },
+    readonly: {
+      title_one: "{{count}} relé no guarda",
+      title_other: "{{count}} relés no guardan",
+      body_one: "Responde, pero no conserva tus datos. Quítalo o sustitúyelo.",
+      body_other: "Responden, pero no conservan tus datos. Quítalos o sustitúyelos."
+    },
     errors: {
       incomplete: "Introduce una dirección completa",
       duplicate: "Introduce un relé que no esté en la lista",
@@ -5161,7 +5181,11 @@ const es: Translations = {
       canceled: "Factura anulada",
       cancelReceived: "Esta factura ya ha recibido un pago: ya no se puede anular",
       cancelFailed:
-        "No se ha podido anular la factura. Comprueba tu conexión a internet y vuelve a intentarlo"
+        "No se ha podido anular la factura. Comprueba tu conexión a internet y vuelve a intentarlo",
+      cancelRelays:
+        "Los relés de tu cuenta no han confirmado la anulación. Vuelve a intentarlo en un momento; si sigue pasando, revísalos en $t(navigation.destinations.settings) › $t(settings.groups.network)",
+      cancelLinkRelays:
+        "Los relés en los que se envió esta factura no han confirmado la anulación. Vuelve a intentarlo en un momento"
     },
     draftDetail: {
       edit: "Modificar el borrador",
@@ -5186,6 +5210,8 @@ const es: Translations = {
         "No se pudo comprobar el límite Lightning de la factura. Comprueba tu conexión a internet y vuelve a intentarlo",
       unreachable:
         "No se ha podido guardar la factura. Comprueba tu conexión a internet y vuelve a intentarlo",
+      relays:
+        "Los relés de tu cuenta no han confirmado el guardado. Vuelve a intentarlo en un momento; si sigue pasando, revísalos en $t(navigation.destinations.settings) › $t(settings.groups.network)",
       mailFailed:
         "No se ha podido abrir ninguna aplicación de correo. Copia el enlace de pago en su lugar",
       pdfFailed: "No se ha podido crear el PDF. Vuelve a intentarlo",

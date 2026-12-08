@@ -10,7 +10,14 @@ import {
   MAX_INVALID_EVENTS,
   MAX_MESSAGE_LENGTH
 } from "@/lib/nostr/relay-bounds";
-import { QueryClosed, refusesReads } from "@/lib/nostr/relay-errors";
+import {
+  QueryClosed,
+  RelayClosed,
+  RelayRefusal,
+  RelayTimeout,
+  RelayUnreachable,
+  refusesReads
+} from "@/lib/nostr/relay-errors";
 import { encodeWalletSecret } from "@/lib/breez/secret";
 
 /** The client's AppState listener (it follows the app to the background): the tests drive it. */
@@ -30,8 +37,10 @@ const {
   SLOT_WAIT_MAX_MS,
   HEARTBEAT_MS,
   closeRelayConnections,
+  probeRelay,
   publishEvent,
   queryEvents,
+  relaysAnswering,
   watchEvents
 } = jest.requireActual<typeof Relay>("../lib/nostr/relay");
 
@@ -461,6 +470,165 @@ describe("Nostr relay client", () => {
 
     const closing = fakeSocket((_message, _reply) => closing.socket.onclose?.());
     await expect(queryEvents(URL, {}, closing.options())).rejects.toThrow(/connection closed/);
+  });
+
+  it("names how a call failed: refused, cut, not reached, too late", async () => {
+    const refusing = fakeSocket((message, reply) => {
+      if (message[0] === "EVENT") {
+        reply(["OK", (message[1] as NostrEvent).id, false, "rate-limited: slow down"]);
+      }
+    });
+    const refusal: unknown = await publishEvent(URL, event, refusing.options()).catch((e) => e);
+    expect(refusal).toBeInstanceOf(RelayRefusal);
+    // The reason's NIP-01 prefix, for the journal (which keeps no host).
+    expect((refusal as RelayRefusal).code).toBe("rate-limited");
+    expect(new RelayRefusal(URL, "Write error: mdb_txn_commit: No space left").code).toBeNull();
+    expect(new RelayRefusal(URL, "no colon").code).toBeNull();
+    expect(new RelayRefusal(URL, "blocked: you are banned").code).toBe("blocked");
+
+    const failing = fakeSocket(() => undefined, false);
+    const notReached = publishEvent(URL, event, failing.options());
+    failing.socket.onerror?.();
+    await expect(notReached).rejects.toBeInstanceOf(RelayUnreachable);
+
+    const closing = fakeSocket(() => closing.socket.onclose?.());
+    await expect(publishEvent(URL, event, closing.options())).rejects.toBeInstanceOf(RelayClosed);
+
+    jest.useFakeTimers();
+    try {
+      const silent = fakeSocket(() => undefined);
+      const late = publishEvent(URL, event, silent.options(5000));
+      const failure = expect(late).rejects.toBeInstanceOf(RelayTimeout);
+      await jest.advanceTimersByTimeAsync(5000);
+      await failure;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("tells whether a relay answered lately: what proves the device online", async () => {
+    jest.useFakeTimers();
+    try {
+      const relay = fakeSocket(answering(event));
+      const query = queryEvents(URL, {}, relay.options());
+      await jest.advanceTimersByTimeAsync(10);
+      await query;
+      expect(relaysAnswering(30_000)).toBe(true);
+      await jest.advanceTimersByTimeAsync(30_001);
+      expect(relaysAnswering(30_000)).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  describe("probe (Test the connection)", () => {
+    it("reads, then writes, over one connection of its own", async () => {
+      const relay = fakeSocket(answering());
+      const onRead = jest.fn();
+      const factory = jest.fn(() => relay.socket as unknown as WebSocket);
+      await expect(
+        probeRelay(
+          URL,
+          { authors: ["ab"] },
+          event,
+          { ...relay.options(), createSocket: factory },
+          () => onRead(relay.sent.map(([type]) => type))
+        )
+      ).resolves.toBeUndefined();
+      // Once the read answered, before the write was sent.
+      expect(onRead).toHaveBeenCalledWith(["REQ"]);
+      expect(relay.sent.map(([type]) => type)).toEqual(["REQ", "EVENT"]);
+      expect(factory).toHaveBeenCalledTimes(1);
+      expect(relay.isClosed()).toBe(true);
+    });
+
+    it("authenticates as its key for the read and the write, once", async () => {
+      let authenticated = false;
+      const relay = fakeSocket((message, reply) => {
+        if (message[0] === "REQ") {
+          if (!authenticated) {
+            reply(["AUTH", "c9"]);
+            reply(["CLOSED", message[1], "auth-required: members only"]);
+          } else reply(["EOSE", message[1]]);
+        } else if (message[0] === "AUTH") {
+          authenticated = true;
+          reply(["OK", (message[1] as NostrEvent).id, true, ""]);
+        } else if (message[0] === "EVENT") {
+          reply(["OK", (message[1] as NostrEvent).id, authenticated, "auth-required: sign in"]);
+        }
+      });
+      await probeRelay(URL, {}, event, relay.options(), () => undefined);
+      expect(relay.sent.map(([type]) => type)).toEqual(["REQ", "AUTH", "REQ", "EVENT"]);
+      const auth = relay.sent.find(([type]) => type === "AUTH")?.[1] as NostrEvent;
+      expect(auth.pubkey).toBe(event.pubkey);
+    });
+
+    it("rejects with the relay's refusal of the write, once its read answered", async () => {
+      const relay = fakeSocket((message, reply) => {
+        if (message[0] === "REQ") reply(["EOSE", message[1]]);
+        else if (message[0] === "EVENT") {
+          reply(["OK", (message[1] as NostrEvent).id, false, "error: no space left on device"]);
+        }
+      });
+      const onRead = jest.fn();
+      const error: unknown = await probeRelay(URL, {}, event, relay.options(), onRead).catch(
+        (e) => e
+      );
+      expect(onRead).toHaveBeenCalledTimes(1);
+      expect(error).toBeInstanceOf(RelayRefusal);
+      expect((error as RelayRefusal).code).toBe("error");
+    });
+
+    it("never writes when the read is refused", async () => {
+      const relay = fakeSocket((message, reply) => {
+        if (message[0] === "REQ") reply(["CLOSED", message[1], "restricted: authors only"]);
+      });
+      const onRead = jest.fn();
+      const error: unknown = await probeRelay(URL, {}, event, relay.options(), onRead).catch(
+        (e) => e
+      );
+      expect(refusesReads(error)).toBe(true);
+      expect(onRead).not.toHaveBeenCalled();
+      expect(relay.sent.map(([type]) => type)).toEqual(["REQ"]);
+    });
+
+    it("gives the write its own timeout, from when it is sent", async () => {
+      jest.useFakeTimers();
+      try {
+        // The read answers after most of the timeout, the write never.
+        const relay = fakeSocket((message, reply) => {
+          if (message[0] === "REQ") setTimeout(() => reply(["EOSE", message[1]]), 4000);
+        });
+        const onRead = jest.fn();
+        const probe = probeRelay(URL, {}, event, relay.options(5000), onRead);
+        const failure = expect(probe).rejects.toBeInstanceOf(RelayTimeout);
+        await jest.advanceTimersByTimeAsync(4100);
+        expect(onRead).toHaveBeenCalled();
+        // Past the first 5 s: the write still has its own.
+        await jest.advanceTimersByTimeAsync(4000);
+        expect(relay.isClosed()).toBe(false);
+        await jest.advanceTimersByTimeAsync(1000);
+        await failure;
+        expect(relay.isClosed()).toBe(true);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("gives up on a relay that does not answer the read in time", async () => {
+      jest.useFakeTimers();
+      try {
+        const silent = fakeSocket(() => undefined, false);
+        const onRead = jest.fn();
+        const probe = probeRelay(URL, {}, event, silent.options(5000), onRead);
+        const failure = expect(probe).rejects.toBeInstanceOf(RelayTimeout);
+        await jest.advanceTimersByTimeAsync(5000);
+        await failure;
+        expect(onRead).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 
   describe("watch", () => {

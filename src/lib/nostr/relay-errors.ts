@@ -1,11 +1,57 @@
+/**
+ * The NIP-01 prefix of a relay's reason ("blocked: …", "rate-limited: …"), lower case: the word
+ * before its first colon, when it is one word of letters and dashes. Null otherwise ("Write error:
+ * …", no colon): the reason's own text may name a host, a key or a value, which the app's journal
+ * never keeps (src/lib/log/entry.ts), while this code tells what kind of refusal it was.
+ */
+function reasonCode(reason: string): string | null {
+  const colon = reason.indexOf(":");
+  if (colon <= 0) return null;
+  const prefix = reason.slice(0, colon).trim().toLowerCase();
+  return /^[a-z][a-z-]{0,31}$/.test(prefix) ? prefix : null;
+}
+
 /** A relay's refusal of an event (NIP-01: `OK` false), with the relay's reason. */
 export class RelayRefusal extends Error {
   readonly reason: string;
+  /** The reason's NIP-01 prefix ("blocked", "rate-limited", "error"…), null without one. */
+  readonly code: string | null;
 
   constructor(url: string, reason: string) {
     super(`${url} refused the event: ${reason}`);
     this.name = "RelayRefusal";
     this.reason = reason;
+    this.code = reasonCode(reason);
+  }
+}
+
+/**
+ * A call to a relay that did not end in time: no answer within its timeout, no subscription slot
+ * within SLOT_WAIT_MAX_MS (relay.ts). Its message names the relay: the journal leaves it out.
+ */
+export class RelayTimeout extends Error {
+  constructor(url: string, what = "no answer in time") {
+    super(`${url}: ${what}`);
+    this.name = "RelayTimeout";
+  }
+}
+
+/**
+ * A connection to a relay that ended while a call went over it: closed by the relay or the network
+ * once open, given up (its heartbeat unanswered), or closed by the app (an account closing).
+ */
+export class RelayClosed extends Error {
+  constructor(url: string, what = "connection closed") {
+    super(`${url}: ${what}`);
+    this.name = "RelayClosed";
+  }
+}
+
+/** A connection to a relay that failed before it opened: the relay could not be reached. */
+export class RelayUnreachable extends Error {
+  constructor(url: string) {
+    super(`${url}: connection failed`);
+    this.name = "RelayUnreachable";
   }
 }
 

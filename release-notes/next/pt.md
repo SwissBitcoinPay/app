@@ -11,3 +11,4 @@
 ### Corrigido
 
 - **Relays Nostr**: as definições, as faturas e os recebimentos voltam a ser guardados. Os três relays predefinidos que já não guardavam nada são substituídos automaticamente em Definições › Rede da próxima vez que abrir a sua conta; os relays que adicionou não mudam.
+- **Relays Nostr**: «Testar a ligação» verifica agora que um relay guarda os seus dados, e não apenas que responde. Um relay que não guarda aparece a vermelho, «Não guarda», e quando os relays não confirmam um registo, a app di-lo em vez de culpar a sua ligação à internet.

@@ -13,11 +13,12 @@ import {
   getAccountTeamKeys,
   getAccountWalletId
 } from "@/features/account/session";
+import { relaysAtFault } from "@/features/relays/relays-at-fault";
 import { assistantKeysOf } from "@/features/team/assistants";
 import { takeOwnerNumber } from "@/features/team/numbering";
 import { recordLink, takerKeyOf } from "@/features/team/member";
 import { knownRoster, readRoster, type Roster } from "@/features/team/roster";
-import { cancelLink, type CancelOutcome } from "@/features/team/cancel-links";
+import { cancelLink, type LinkCancelOutcome } from "@/features/team/cancel-links";
 import {
   TakingsSuspendedError,
   isTakingsSuspended,
@@ -73,6 +74,7 @@ import {
 import { savePendingLink } from "@/lib/payment-link/pending";
 import { secureRandomBytes } from "@/lib/random";
 import { requireFreshRate } from "@/lib/rates/snapshot";
+import { currentRelays } from "@/lib/relays/current";
 import { fetchHourPoint, pointHourOf } from "@/lib/rates/sources";
 import { deriveSaleKeys, takerTag } from "@/lib/registry/registry";
 import { fullLogoViews, type MerchantSettings } from "@/lib/settings/merchant";
@@ -122,6 +124,34 @@ export type InvoiceErrorCode =
   | "noAddress"
   /** Without an on-chain address, whether its total is within Lightning's bounds is not known. */
   | "unverified";
+
+/**
+ * The message of an InvoiceError: its code, but "relays" for a write fewer than a majority of the
+ * relays took ("unreachable", "number") while the device is online (relaysAtFault): the relays
+ * are at fault, not the connection.
+ */
+export function relayErrorCode(code: InvoiceErrorCode): InvoiceErrorCode | "relays" {
+  return (code === "unreachable" || code === "number") && relaysAtFault() ? "relays" : code;
+}
+
+/**
+ * Why canceling a sent invoice failed (cancelInvoice's `outcome`, null when it rejected), for its
+ * message: "relays" when fewer than a majority of its link's relays took the cancellation while
+ * they answer this device (relaysAtFault), and each of those is one of the account's relays
+ * ("Settings › Network" lists them); "linkRelays" likewise when the invoice was sent on relays the
+ * account no longer has (its cancellation goes where its payer reads); "failed"
+ * otherwise (the connection, a service that could not tell).
+ */
+export function cancelFailureOf(
+  invoice: Invoice,
+  outcome: LinkCancelOutcome | null
+): "relays" | "linkRelays" | "failed" {
+  if (outcome !== "unpublished" || !invoice.sent || !relaysAtFault()) return "failed";
+  const account = currentRelays();
+  return invoice.sent.link.relays.every((relay) => account.includes(relay))
+    ? "relays"
+    : "linkRelays";
+}
 
 export class InvoiceError extends Error {
   readonly code: InvoiceErrorCode;
@@ -949,7 +979,7 @@ export async function removeDraft(invoice: Invoice): Promise<void> {
  * "canceled" when nothing paid it (cancelLink). "received": it was paid, at least in part, and
  * stays as it is.
  */
-export async function cancelInvoice(invoice: Invoice): Promise<CancelOutcome> {
+export async function cancelInvoice(invoice: Invoice): Promise<LinkCancelOutcome> {
   const { team } = openInvoices();
   if (!invoice.sent) throw new InvoiceError("invalid", "Only a sent invoice is canceled");
   const { link } = invoice.sent;

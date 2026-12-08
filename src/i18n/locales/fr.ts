@@ -2344,6 +2344,10 @@ const fr = {
     failed: {
       network:
         "La demande de paiement n'a pas pu être créée. Vérifiez votre connexion à internet, puis réessayez.",
+      relays:
+        "Les relais de votre compte n'ont pas confirmé l'enregistrement. Réessayez dans un instant ; si cela continue, vérifiez-les dans $t(navigation.destinations.settings) › $t(settings.groups.network).",
+      relaysMember:
+        "Les relais de votre compte n'ont pas confirmé l'enregistrement. Réessayez dans un instant ; si cela continue, prévenez le titulaire du compte.",
       invalid: "Le service de paiement a répondu de façon inattendue. Réessayez.",
       limits: "Ce montant ne peut pas être encaissé : entre {{min}} et {{max}} sats seulement.",
       onchainOnly: {
@@ -5140,6 +5144,8 @@ const fr = {
     errors: {
       unpublished:
         "Trop peu de relais ont confirmé l'enregistrement : le changement est annulé. Vérifiez la connexion, puis réessayez.",
+      relays:
+        "Les relais de votre compte n'ont pas confirmé l'enregistrement. Réessayez dans un instant ; si cela continue, vérifiez-les dans $t(navigation.destinations.settings) › $t(settings.groups.network).",
       newerBackup:
         "Une version plus récente de l'app a sauvegardé ce compte : le changement est annulé. Mettez l'app à jour, puis réessayez.",
       noAccount: "Déverrouillez l'app avec votre passkey, puis réessayez.",
@@ -5190,7 +5196,8 @@ const fr = {
       untested: "Non testé",
       testing: "Test en cours",
       unreachable: "Injoignable",
-      restricted: "Lecture refusée"
+      restricted: "Lecture refusée",
+      readonly: "N'enregistre pas"
     },
     statusLabel: "{{relay}}, {{status}}",
     // Under the address of a relay tested.
@@ -5198,6 +5205,19 @@ const fr = {
     noAnswer: "aucune réponse en {{duration}}",
     milliseconds: "{{value}}\u00a0ms",
     seconds: "{{value}}\u00a0s",
+    check: {
+      read: "Lecture",
+      write: "Écriture",
+      refused: "refusé",
+      readRefused: "refusée",
+      over: ">\u00a0{{duration}}"
+    },
+    readonly: {
+      title_one: "{{count}} relais n'enregistre pas",
+      title_other: "{{count}} relais n'enregistrent pas",
+      body_one: "Il répond, mais ne garde pas vos données. Retirez-le ou remplacez-le.",
+      body_other: "Ils répondent, mais ne gardent pas vos données. Retirez-les ou remplacez-les."
+    },
     errors: {
       incomplete: "Saisir une adresse complète",
       duplicate: "Saisir un relais absent de la liste",
@@ -5420,7 +5440,11 @@ const fr = {
       canceled: "Facture annulée",
       cancelReceived: "Cette facture a déjà reçu un paiement : elle ne peut plus être annulée",
       cancelFailed:
-        "La facture n'a pas pu être annulée. Vérifiez votre connexion à internet, puis réessayez"
+        "La facture n'a pas pu être annulée. Vérifiez votre connexion à internet, puis réessayez",
+      cancelRelays:
+        "Les relais de votre compte n'ont pas confirmé l'annulation. Réessayez dans un instant ; si cela continue, vérifiez-les dans $t(navigation.destinations.settings) › $t(settings.groups.network)",
+      cancelLinkRelays:
+        "Les relais sur lesquels cette facture a été envoyée n'ont pas confirmé l'annulation. Réessayez dans un instant"
     },
     draftDetail: {
       edit: "Modifier le brouillon",
@@ -5445,6 +5469,8 @@ const fr = {
         "Le plafond Lightning de la facture n'a pas pu être vérifié. Vérifiez votre connexion à internet, puis réessayez",
       unreachable:
         "La facture n'a pas pu être enregistrée. Vérifiez votre connexion à internet, puis réessayez",
+      relays:
+        "Les relais de votre compte n'ont pas confirmé l'enregistrement. Réessayez dans un instant ; si cela continue, vérifiez-les dans $t(navigation.destinations.settings) › $t(settings.groups.network)",
       mailFailed: "Aucune messagerie n'a pu s'ouvrir. Copiez le lien de paiement à la place",
       pdfFailed: "Le PDF n'a pas pu être créé. Réessayez",
       copyFailed: "Le lien n'a pas pu être copié"

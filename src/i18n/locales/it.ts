@@ -2269,6 +2269,10 @@ const it: Translations = {
     failed: {
       network:
         "Non è stato possibile creare la richiesta di pagamento. Verifica la connessione a internet, poi riprova.",
+      relays:
+        "I relay del tuo conto non hanno confermato il salvataggio. Riprova tra un attimo; se continua, controllali in $t(navigation.destinations.settings) › $t(settings.groups.network).",
+      relaysMember:
+        "I relay del tuo conto non hanno confermato il salvataggio. Riprova tra un attimo; se continua, avvisa il titolare del conto.",
       invalid: "Il servizio di pagamento ha risposto in modo inatteso. Riprova.",
       limits: "Questo importo non può essere incassato: solo tra {{min}} e {{max}} sats.",
       onchainOnly: {
@@ -4914,6 +4918,8 @@ const it: Translations = {
     errors: {
       unpublished:
         "Troppo pochi relay hanno confermato la modifica, che è stata annullata. Verifica la connessione, poi riprova.",
+      relays:
+        "I relay del tuo conto non hanno confermato il salvataggio. Riprova tra un attimo; se continua, controllali in $t(navigation.destinations.settings) › $t(settings.groups.network).",
       newerBackup:
         "Una versione più recente dell'app ha salvato questo account, la modifica è stata annullata. Aggiorna l'app, poi riprova.",
       noAccount: "Sblocca l'app con la tua passkey, poi riprova.",
@@ -4961,13 +4967,27 @@ const it: Translations = {
       untested: "Non provato",
       testing: "Prova in corso",
       unreachable: "Irraggiungibile",
-      restricted: "Lettura rifiutata"
+      restricted: "Lettura rifiutata",
+      readonly: "Non salva"
     },
     statusLabel: "{{relay}}, {{status}}",
     statusDetail: "{{status}} · {{detail}}",
     noAnswer: "nessuna risposta in {{duration}}",
     milliseconds: "{{value}}\u00a0ms",
     seconds: "{{value}}\u00a0s",
+    check: {
+      read: "Lettura",
+      write: "Scrittura",
+      refused: "rifiutata",
+      readRefused: "rifiutata",
+      over: ">\u00a0{{duration}}"
+    },
+    readonly: {
+      title_one: "{{count}} relay non salva",
+      title_other: "{{count}} relay non salvano",
+      body_one: "Risponde, ma non conserva i tuoi dati. Rimuovilo o sostituiscilo.",
+      body_other: "Rispondono, ma non conservano i tuoi dati. Rimuovili o sostituiscili."
+    },
     errors: {
       incomplete: "Inserisci un indirizzo completo",
       duplicate: "Inserisci un relay non presente nell'elenco",
@@ -5185,7 +5205,11 @@ const it: Translations = {
       canceled: "Fattura annullata",
       cancelReceived: "Questa fattura ha già ricevuto un pagamento: non può più essere annullata",
       cancelFailed:
-        "Non è stato possibile annullare la fattura. Controlla la connessione a internet, poi riprova"
+        "Non è stato possibile annullare la fattura. Controlla la connessione a internet, poi riprova",
+      cancelRelays:
+        "I relay del tuo conto non hanno confermato l'annullamento. Riprova tra un attimo; se continua, controllali in $t(navigation.destinations.settings) › $t(settings.groups.network)",
+      cancelLinkRelays:
+        "I relay su cui è stata inviata questa fattura non hanno confermato l'annullamento. Riprova tra un attimo"
     },
     draftDetail: {
       edit: "Modifica la bozza",
@@ -5210,6 +5234,8 @@ const it: Translations = {
         "Non è stato possibile verificare il limite Lightning della fattura. Controlla la connessione a internet, poi riprova",
       unreachable:
         "Non è stato possibile salvare la fattura. Controlla la connessione a internet, poi riprova",
+      relays:
+        "I relay del tuo conto non hanno confermato il salvataggio. Riprova tra un attimo; se continua, controllali in $t(navigation.destinations.settings) › $t(settings.groups.network)",
       mailFailed:
         "Non è stato possibile aprire alcuna app di posta. Copia invece il link di pagamento",
       pdfFailed: "Non è stato possibile creare il PDF. Riprova",
