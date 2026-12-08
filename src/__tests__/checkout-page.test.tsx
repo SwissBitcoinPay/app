@@ -17,6 +17,13 @@ import { sealRecord } from "@/lib/nostr/record";
 import { checkoutKeys, checkoutRestKeys } from "@/lib/payment-link/checkout";
 import { openRedirect, openUri } from "@/lib/payment-link/device";
 import { encodeRelayList } from "@/lib/relays/list";
+import {
+  PNG_MIME,
+  createImage,
+  encodeImageView,
+  imageViewOf,
+  publishImage
+} from "@/lib/media/image";
 
 import { taprootAddress } from "../../jest/bitcoin";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
@@ -218,6 +225,38 @@ const withAddress = (expirySeconds = 900) => ({
   sats: 49_000,
   createdAt: NOW,
   expiresAt: NOW + expirySeconds
+});
+
+describe("the business's logo", () => {
+  /** A PNG's first bytes (its signature and its IHDR's header, `width` × `height`), then `fill`. */
+  function png(width: number, height: number, fill: number): Uint8Array {
+    const bytes = new Uint8Array(400).fill(fill);
+    bytes.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82], 0);
+    new DataView(bytes.buffer).setUint32(16, width);
+    new DataView(bytes.buffer).setUint32(20, height);
+    return bytes;
+  }
+
+  it("shows the logo the integration's server copied into the record, read on the link's relays", async () => {
+    const { ref, event } = createImage(png(400, 400, 3), NOW, PNG_MIME);
+    await publishImage(event, ref, RELAYS);
+    await newCheckout({ value: { ...withAddress(), logo: encodeImageView(imageViewOf(ref)) } });
+    await open();
+    expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+    const image = await screen.findByTestId("business-full-logo-image", undefined, WAIT);
+    expect(image).toHaveAccessibleName("Fine Bakery");
+    // A square logo: as high as its box, 48.
+    expect(image.props.style).toMatchObject({ width: 48, height: 48 });
+    expect(screen.getByTestId("powered-by-sattle")).toBeTruthy();
+  });
+
+  it("works as before without a logo in the record (a server not updated yet)", async () => {
+    await newCheckout({ value: withAddress() });
+    await open();
+    expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+    expect(screen.queryByTestId("business-full-logo")).toBeNull();
+    expect(screen.getByTestId("powered-by-sattle")).toBeTruthy();
+  });
 });
 
 describe("a checkout link with an on-chain address (version 2)", () => {

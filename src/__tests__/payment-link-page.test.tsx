@@ -45,6 +45,13 @@ import {
 } from "@/lib/registry/sale-acceptance";
 import type { PaymentLinkPayload } from "@/lib/payment-link/payload";
 import {
+  PNG_MIME,
+  createImage,
+  encodeImageView,
+  imageViewOf,
+  publishImage
+} from "@/lib/media/image";
+import {
   declareInvoice,
   fetchDeclaredInvoices,
   ownerDeclarations,
@@ -417,6 +424,114 @@ describe("payment link page", () => {
     expect(screen.getByText("Copied")).toBeTruthy();
     // Lightning only: no address to copy.
     expect(screen.queryByTestId("copy-address")).toBeNull();
+  });
+
+  describe("the business's logo", () => {
+    /** A PNG's first bytes (its signature and its IHDR's header, `width` × `height`), then `fill`. */
+    function png(width: number, height: number, fill: number): Uint8Array {
+      const bytes = new Uint8Array(400).fill(fill);
+      bytes.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82], 0);
+      new DataView(bytes.buffer).setUint32(16, width);
+      new DataView(bytes.buffer).setUint32(20, height);
+      return bytes;
+    }
+
+    /** A full logo published on the link's relays (unless `published` is false), and its view. */
+    async function logoImage(fill: number, published = true) {
+      const { ref, event } = createImage(
+        png(720, 180, fill),
+        Math.floor(Date.now() / 1000),
+        PNG_MIME
+      );
+      if (published) await publishImage(event, ref, PAYMENT_LINK_RELAYS);
+      return encodeImageView(imageViewOf(ref));
+    }
+
+    const shownUri = () =>
+      String(screen.getByTestId("business-full-logo-image").props.source.uri as string);
+
+    it("shows nothing of sattle.me at its top, only a link to it at its bottom", async () => {
+      const { link } = newLink();
+      await publishPaymentLink(link);
+      await openLink();
+      expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+      // No logo in the link: none at the top, sattle.me's neither.
+      expect(screen.queryByTestId("business-full-logo")).toBeNull();
+      // sattle.me's logo once, in the footer.
+      expect(screen.getAllByLabelText("sattle.me")).toHaveLength(1);
+      expect(
+        within(screen.getByTestId("powered-by-sattle")).getByLabelText("sattle.me")
+      ).toBeTruthy();
+      const footer = screen.getByTestId("powered-by-sattle");
+      expect(footer).toHaveAccessibleName("Powered by sattle.me");
+      const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+      await fireEvent.press(footer);
+      expect(openURL).toHaveBeenCalledWith("https://sattle.me");
+      openURL.mockRestore();
+    });
+
+    it("shows the logo the link names, read on its relays, the light version in the dark theme", async () => {
+      const logo = await logoImage(1);
+      const logoOnDark = await logoImage(2);
+      const { link } = newLink(null, 600, { logo, logoOnDark });
+      await publishPaymentLink(link);
+      await renderRouter({ _layout: ThemedRoot, ...routes }, { initialUrl: `/pay${fragment}` });
+      expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+      const image = await screen.findByTestId("business-full-logo-image", undefined, WAIT);
+      // Its name for screen readers is the business's; never on a plate in the light theme.
+      expect(image).toHaveAccessibleName("Fine Bakery");
+      expect(shownUri()).toMatch(/^data:image\/png;base64,/);
+      const lightUri = shownUri();
+      expect(screen.queryByTestId("business-full-logo-plate")).toBeNull();
+      // Drawn at its proportions within 180 × 48: 4 times as wide as high.
+      expect(StyleSheet.flatten(image.props.style)).toMatchObject({ width: 180, height: 45 });
+
+      // The dark theme: its light version, as it is.
+      await fireEvent.press(screen.getByLabelText("Switch to the dark theme"));
+      await waitFor(() => expect(shownUri()).not.toBe(lightUri), WAIT);
+      expect(screen.queryByTestId("business-full-logo-plate")).toBeNull();
+      expect(screen.getByTestId("powered-by-sattle")).toBeTruthy();
+    });
+
+    it("draws the logo on a light plate in the dark theme without a light version it can read", async () => {
+      const logo = await logoImage(3);
+      // Named, but on no relay: the logo on its plate, as without one.
+      const logoOnDark = await logoImage(4, false);
+      const { link } = newLink(null, 600, { logo, logoOnDark });
+      await publishPaymentLink(link);
+      await renderRouter({ _layout: ThemedRoot, ...routes }, { initialUrl: `/pay${fragment}` });
+      expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+      await screen.findByTestId("business-full-logo-image", undefined, WAIT);
+      const lightUri = shownUri();
+      await fireEvent.press(screen.getByLabelText("Switch to the dark theme"));
+      expect(await screen.findByTestId("business-full-logo-plate", undefined, WAIT)).toBeTruthy();
+      expect(shownUri()).toBe(lightUri);
+      // Within the plate's padding: 156 × 32 at most.
+      expect(
+        StyleSheet.flatten(screen.getByTestId("business-full-logo-image").props.style)
+      ).toMatchObject({ width: 128, height: 32 });
+    });
+
+    it("leaves its place empty when the logo cannot be read, the payment unchanged", async () => {
+      const logo = await logoImage(5, false);
+      const { link } = newLink(null, 600, { logo });
+      await publishPaymentLink(link);
+      await openLink();
+      expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+      expect(screen.getByTestId("business-full-logo")).toBeTruthy();
+      // Every relay answered without it.
+      await waitFor(
+        () =>
+          expect(
+            queries().filter((call) => call.filter?.["#d"]?.length && call.channel === "anonymous")
+              .length
+          ).toBeGreaterThan(0),
+        WAIT
+      );
+      await act(async () => jest.advanceTimersByTimeAsync(1000));
+      expect(screen.queryByTestId("business-full-logo-image")).toBeNull();
+      expect(screen.getByTestId("open-wallet")).toBeTruthy();
+    });
   });
 
   // Its header's switch: the page follows the payer's device, the

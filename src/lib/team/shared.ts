@@ -1,6 +1,11 @@
 import { MEMBER_NAME_MAX_LENGTH } from "@/config/team";
 import { lightningAddressUrl } from "@/lib/lightning/lnurl";
-import { parseOptionalImageRef, sameImageRef, type ImageRef } from "@/lib/media/image";
+import {
+  parseImageView,
+  parseOptionalImageRef,
+  sameImageRef,
+  type ImageRef
+} from "@/lib/media/image";
 
 /**
  * Per relay, connection included: `waiting` when a screen waits for the answer (joining), else
@@ -33,8 +38,21 @@ export type TeamProfile = {
    * `onchainPayments`); always true in an assistant's channel (owner.ts activeChannel).
    */
   onchain: boolean;
-  /** The business's logo (the owner's `logo`, src/lib/media/image.ts), null for its initials. */
+  /**
+   * The business's avatar (the owner's `logo`, src/lib/media/image.ts), null for its initials.
+   * Named `logo`: the name is published.
+   */
   logo: ImageRef | null;
+  /**
+   * The view of the business's full logo (encodeImageView: never its reference, which would let
+   * its holder publish at its address), which the point of sale shows on its code and puts in its
+   * payment links, and an integration's server may copy into its checkout records (checkout-spec,
+   * SPEC.md §14). Absent without one. An optional field: apps and servers before then ignore it,
+   * no new version.
+   */
+  fullLogo?: string;
+  /** The view of the full logo's light version, for a dark background; only with `fullLogo`. */
+  fullLogoOnDark?: string;
 };
 
 export function parseTeamProfile(value: unknown): TeamProfile | null {
@@ -54,12 +72,18 @@ export function parseTeamProfile(value: unknown): TeamProfile | null {
   }
   const logo = parseOptionalImageRef(p.logo);
   if (logo === undefined) return null;
+  // Absent or invalid: no full logo, and the profile stays valid; a light version alone is none.
+  const fullLogo = parseImageView(p.fullLogo) ? (p.fullLogo as string) : null;
+  const fullLogoOnDark =
+    fullLogo !== null && parseImageView(p.fullLogoOnDark) ? (p.fullLogoOnDark as string) : null;
   return {
     businessName: p.businessName,
     lightningAddress: p.lightningAddress,
     currency: p.currency,
     onchain: p.onchain,
-    logo
+    logo,
+    ...(fullLogo !== null ? { fullLogo } : {}),
+    ...(fullLogoOnDark !== null ? { fullLogoOnDark } : {})
   };
 }
 
@@ -69,6 +93,8 @@ export function sameTeamProfile(a: TeamProfile, b: TeamProfile): boolean {
     a.lightningAddress === b.lightningAddress &&
     a.currency === b.currency &&
     a.onchain === b.onchain &&
-    sameImageRef(a.logo, b.logo)
+    sameImageRef(a.logo, b.logo) &&
+    (a.fullLogo ?? null) === (b.fullLogo ?? null) &&
+    (a.fullLogoOnDark ?? null) === (b.fullLogoOnDark ?? null)
   );
 }

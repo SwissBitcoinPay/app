@@ -47,7 +47,9 @@ const DAY = 24 * 60 * 60;
 const MOST = Math.floor(BACKUP_RELAYS.length / 2) + 1;
 
 const finished: MerchantSettings = {
-  version: 19,
+  version: 20,
+  fullLogo: null,
+  fullLogoOnDark: null,
   passkeyUserHandle: null,
   recoveryCheck: { verifiedAt: null, dueSince: null },
   bitcoinNode: null,

@@ -12,7 +12,7 @@ import {
   copyPendingDeclarations,
   copyPendingRecords
 } from "@/features/settings/declarations-copy";
-import { createImage, fetchImage, publishImageToMajority } from "@/lib/media/image";
+import { PNG_MIME, createImage, fetchImage, publishImageToMajority } from "@/lib/media/image";
 import { loadRegistryMoves, saveRegistryMoves } from "@/lib/registry/moves-store";
 import {
   loadDeviceRelays,
@@ -354,7 +354,17 @@ describe("the records a change of relays copies once saved", () => {
     await addArticle({ ...draft, name: "Mineral water" }, 0, await refreshCatalogEpoch());
     const logo = createImage(new Uint8Array(300).fill(7), Math.floor(Date.now() / 1000));
     await publishImageToMajority(logo.event, logo.ref, DEFAULT_RELAYS);
-    await updateAccount({ logo: logo.ref });
+    // The full logo and its light version, PNGs (their signature, then anything).
+    const png = (fill: number) => {
+      const bytes = new Uint8Array(300).fill(fill);
+      bytes.set([137, 80, 78, 71, 13, 10, 26, 10], 0);
+      return createImage(bytes, Math.floor(Date.now() / 1000), PNG_MIME);
+    };
+    const fullLogo = png(8);
+    const onDark = png(9);
+    await publishImageToMajority(fullLogo.event, fullLogo.ref, DEFAULT_RELAYS);
+    await publishImageToMajority(onDark.event, onDark.ref, DEFAULT_RELAYS);
+    await updateAccount({ logo: logo.ref, fullLogo: fullLogo.ref, fullLogoOnDark: onDark.ref });
     // The account moved to its own relay, the copies made once the change was saved cut short
     // (the account locked): nothing of the catalogue nor of the logo there. Its declarations are
     // copied (`copied`): the change is kept for its other records only.
@@ -381,6 +391,8 @@ describe("the records a change of relays copies once saved", () => {
       expect.objectContaining({ name: "Mineral water" })
     ]);
     await expect(fetchImage(logo.ref, [OWN])).resolves.toMatchObject({ status: "found" });
+    await expect(fetchImage(fullLogo.ref, [OWN])).resolves.toMatchObject({ status: "found" });
+    await expect(fetchImage(onDark.ref, [OWN])).resolves.toMatchObject({ status: "found" });
   });
 });
 

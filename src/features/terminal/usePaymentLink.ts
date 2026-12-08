@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { getPaymentLinkOrigin } from "@/config/payment-links";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { logFailure } from "@/lib/log/log";
+import type { ImageView } from "@/lib/media/image";
 import type { PayerNode } from "@/lib/onchain/node";
 import { shareUrl } from "@/lib/payment-link/device";
 import { shareWithSystem } from "@/lib/system-ui";
@@ -12,6 +13,7 @@ import { finalizePendingLink, followLink } from "@/features/payment-link/finaliz
 import { recordLink } from "@/features/team/member";
 import { createPaymentLink, publishPaymentLink, type PaymentLink } from "@/lib/payment-link/link";
 import {
+  linkLogos,
   linkRegistryEpoch,
   PAYMENT_LINK_VERSION,
   parsePaymentLinkPayload,
@@ -33,10 +35,16 @@ export type PaymentLinkFeedback =
   /** Neither the share sheet nor the clipboard took the link. */
   | "shareFailed";
 
+/** The views of the business's full logo and of its light version a link carries (payload.ts). */
+export type LinkLogos = { logo: ImageView | null; logoOnDark: ImageView | null };
+
+const NO_LOGOS: LinkLogos = { logo: null, logoOnDark: null };
+
 /**
  * What the payer's page needs of a sale to ask and declare its own invoices: the point of sale's
  * amount and names, its end, its on-chain address, and the business's registry (its key, the
- * public halves of its reading key and of its link owner key).
+ * public halves of its reading key and of its link owner key); and what it shows of the business:
+ * its full logo, when the device knows one.
  */
 export function paymentLinkPayload(
   offer: Pick<PaymentOffer, "address" | "endsAt">,
@@ -46,7 +54,9 @@ export function paymentLinkPayload(
   /** Who took the sale (takerTag): the page's declarations carry it. */
   taker: string | null = null,
   /** The merchant's node, when the owner passes it on to the payers' pages (payerNodeOf). */
-  payerNode: PayerNode | null = null
+  payerNode: PayerNode | null = null,
+  /** The business's full logo and its light version (the device's branding). */
+  logos: LinkLogos = NO_LOGOS
 ): PaymentLinkPayload {
   return {
     version: PAYMENT_LINK_VERSION,
@@ -63,7 +73,8 @@ export function paymentLinkPayload(
     ...linkRegistryEpoch(business.reader),
     owner: business.owner,
     ...(taker ? { taker } : {}),
-    ...(payerNode ? { bitcoinNode: payerNode } : {})
+    ...(payerNode ? { bitcoinNode: payerNode } : {}),
+    ...linkLogos(logos.logo, logos.logoOnDark)
   };
 }
 
@@ -136,6 +147,7 @@ export function usePaymentLink({
   business,
   taker = null,
   payerNode = null,
+  logos = NO_LOGOS,
   tolerance,
   settlement
 }: {
@@ -152,6 +164,8 @@ export function usePaymentLink({
    * the link carries it, its page reads the chain there.
    */
   payerNode?: PayerNode | null;
+  /** The business's full logo and its light version: the link carries their views to its page. */
+  logos?: LinkLogos;
   /**
    * The sale's tolerance of on-chain underpayments (basis points, held from its start): kept with
    * the link on this device and in its record for the owner, who settle the sale with it. Never in
@@ -246,7 +260,7 @@ export function usePaymentLink({
     const feedback = (next: PaymentLinkFeedback | null) => show(sale, next);
     let entry = current.current;
     if (entry?.sale !== sale) {
-      const payload = paymentLinkPayload(offer, sale, profile, business, taker, payerNode);
+      const payload = paymentLinkPayload(offer, sale, profile, business, taker, payerNode, logos);
       try {
         // The payer's page would refuse it (a business name too long…): never shared.
         if (!parsePaymentLinkPayload(payload, invoiceNetwork())) throw new Error("Invalid payload");

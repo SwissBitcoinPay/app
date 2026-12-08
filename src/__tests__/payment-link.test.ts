@@ -7,6 +7,7 @@ import { bytesToBase64Url } from "@/lib/base64";
 import { isValidEvent } from "@/lib/nostr/event";
 import { sealRecord } from "@/lib/nostr/record";
 import { MAX_ONCHAIN_TOLERANCE, leastAccepted } from "@/lib/onchain/tolerance";
+import { encodeImageView, imageViewOf } from "@/lib/media/image";
 import { finalPayload, parseSaleFinal, type FinalPayload } from "@/lib/payment-link/final";
 import {
   PAYMENT_LINK_KIND,
@@ -113,6 +114,8 @@ const sale = {
   owner: OWNER,
   taker: null,
   bitcoinNode: null,
+  logo: null,
+  logoOnDark: null,
   final: null
 };
 
@@ -915,6 +918,36 @@ describe("parsePaymentLinkPayload", () => {
     expect(parse({ bitcoinNode: { url: "https://node.example.ch/" } })?.bitcoinNode).toBeNull();
     expect(payloadOfSale({ ...sale, bitcoinNode })).toMatchObject({ bitcoinNode });
     expect(payloadOfSale(sale)).not.toHaveProperty("bitcoinNode");
+    // The business's full logo and its light version, optional: views in their form (never a
+    // reference), anything else left aside, the link still read; no light version alone.
+    const logoRef = { key: "31".repeat(32), hash: "32".repeat(32) };
+    const darkRef = { key: "33".repeat(32), hash: "34".repeat(32) };
+    const logo = encodeImageView(imageViewOf(logoRef));
+    const logoOnDark = encodeImageView(imageViewOf(darkRef));
+    expect(parse({ logo, logoOnDark })).toEqual({
+      ...sale,
+      logo: imageViewOf(logoRef),
+      logoOnDark: imageViewOf(darkRef)
+    });
+    expect(parse({ logo })).toEqual({ ...sale, logo: imageViewOf(logoRef), logoOnDark: null });
+    expect(parse({ logoOnDark })).toEqual(sale);
+    for (const invalid of [logoRef, logoRef.key, `${logo}.`, logo.slice(1), 7, null]) {
+      expect(parse({ logo: invalid, logoOnDark })).toEqual(sale);
+      expect(parse({ logo, logoOnDark: invalid })).toEqual({
+        ...sale,
+        logo: imageViewOf(logoRef),
+        logoOnDark: null
+      });
+    }
+    // Its final version keeps them, as they were.
+    expect(
+      payloadOfSale({ ...sale, logo: imageViewOf(logoRef), logoOnDark: imageViewOf(darkRef) })
+    ).toMatchObject({ logo, logoOnDark });
+    expect(payloadOfSale(sale)).not.toHaveProperty("logo");
+    expect(payloadOfSale(sale)).not.toHaveProperty("logoOnDark");
+    // What a payer reads never holds the reference's key, which signs as the image's author.
+    expect(JSON.stringify({ ...payload, logo, logoOnDark })).not.toContain(logoRef.key);
+    expect(JSON.stringify({ ...payload, logo, logoOnDark })).not.toContain(darkRef.key);
     expect(parse({ note: "" })?.note).toBe("");
     expect(parse({ fiat: { minor: 2450, digits: 0, currency: "JPY" } })?.fiat.digits).toBe(0);
     // Lightning only.

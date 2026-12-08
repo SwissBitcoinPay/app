@@ -5,13 +5,16 @@ import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Logo } from "@/components/layout/Logo";
+import { LOGO_HEIGHT, LOGO_WIDTH } from "@/components/layout/logo-paths";
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
+import { BusinessLogo } from "@/components/ui/BusinessLogo";
 import { AmountBlock } from "@/components/ui/AmountBlock";
 import { Arrival } from "@/components/ui/Arrival";
 import { Button } from "@/components/ui/Button";
 import { CodePlate } from "@/components/ui/CodePlate";
 import { Countdown } from "@/components/ui/Countdown";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
+import { externalLinkProps } from "@/components/ui/external-link";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { LoadingScene, useLoadingScene, type LoadingSceneSpec } from "@/components/ui/LoadingScene";
@@ -35,6 +38,7 @@ import { ReceivedTransactions } from "@/features/onchain/ReceivedTransactions";
 import { TxLink } from "@/features/onchain/TxLink";
 import { UnderpaidChain } from "@/features/onchain/UnderpaidChain";
 import type { DetailTransaction, PaymentDetails } from "@/features/payment-link/details";
+import type { LinkLogo } from "@/features/payment-link/link-logo";
 import { AutoReturnRing } from "@/features/terminal/AutoReturnRing";
 import { INVOICE_EXPIRY_SECONDS } from "@/features/terminal/invoice";
 import type { PaymentMethod } from "@/features/terminal/useSale";
@@ -96,11 +100,32 @@ export default function PaymentLinkScreen() {
   return <SharedInvoicePage key={fragment} fragment={fragment} />;
 }
 
-/** The page's frame: its logo, then `children`, laid out for a phone or a desktop. */
-function PageFrame({ children }: { children: (desktop: boolean) => ReactNode }) {
+/** sattle.me's site, which the page's footer links to. */
+const SATTLE_ME_URL = "https://sattle.me";
+
+/** sattle.me's logo in the page's footer: 13 high. */
+const FOOTER_LOGO_WIDTH = (13 * LOGO_WIDTH) / LOGO_HEIGHT;
+
+/** The business's logo at the page's top: its box, by layout (BusinessLogo). */
+const HEADER_LOGO = { mobile: { width: 180, height: 48 }, desktop: { width: 200, height: 56 } };
+
+/**
+ * The page's frame: its header (the business's logo, when the link names one, centred, the switch
+ * of theme on its right; never sattle.me's, which the footer names), then `children`, laid out for
+ * a phone or a desktop, then the footer, "Powered by sattle.me", a link to its site.
+ */
+function PageFrame({
+  logo,
+  children
+}: {
+  /** The business's logo the link names; null without one (or before the link is read). */
+  logo: LinkLogo | null;
+  children: (desktop: boolean) => ReactNode;
+}) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const desktop = useIsDesktop();
+  const box = desktop ? HEADER_LOGO.desktop : HEADER_LOGO.mobile;
   return (
     <ScrollView
       style={styles.screen}
@@ -113,23 +138,57 @@ function PageFrame({ children }: { children: (desktop: boolean) => ReactNode }) 
       ]}
     >
       <View style={styles.column}>
-        {/* The logo centred, the switch of theme on its right. */}
-        <View style={styles.header}>
+        {/* The logo centred, the switch of theme on its right; its height kept while it is read,
+            or when it cannot be: nothing moves. */}
+        <View style={[styles.header, logo ? { minHeight: box.height } : null]}>
           <View style={styles.headerSide} />
-          <Logo width={desktop ? 168 : 150} />
+          {logo ? (
+            <BusinessLogo
+              logo={logo.logo}
+              logoOnDark={logo.logoOnDark}
+              relays={logo.relays}
+              // Read without a key of the account's, as the link itself.
+              channel="anonymous"
+              name={logo.name}
+              width={box.width}
+              height={box.height}
+              style={styles.headerLogo}
+            />
+          ) : null}
           <View style={[styles.headerSide, styles.headerEnd]}>
             <ThemeSwitch />
           </View>
         </View>
         {children(desktop)}
+        <PoweredBySattle />
       </View>
     </ScrollView>
   );
 }
 
+/** The page's footer: "Powered by" and sattle.me's logo, discreet, a link to its site. */
+function PoweredBySattle() {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  return (
+    <View style={styles.footerRow}>
+      <Pressable
+        {...externalLinkProps(SATTLE_ME_URL)}
+        accessibilityRole="link"
+        accessibilityLabel={t("paymentLink.poweredBySattle")}
+        style={({ pressed }) => [styles.poweredBy, pressed && styles.poweredByPressed]}
+        testID="powered-by-sattle"
+      >
+        <Text style={styles.poweredByLabel}>{t("common.poweredBy")}</Text>
+        <Logo width={FOOTER_LOGO_WIDTH} />
+      </Pressable>
+    </View>
+  );
+}
+
 function SharedInvoicePage({ fragment }: { fragment: string }) {
   const { t } = useTranslation();
-  const { state, now, retry } = useSharedInvoice(fragment);
+  const { state, now, logo, retry } = useSharedInvoice(fragment);
   const label =
     state.phase === "checking"
       ? waitingLabel(t, state)
@@ -141,7 +200,7 @@ function SharedInvoicePage({ fragment }: { fragment: string }) {
             ? t("paymentLink.updatingRate")
             : null;
   return (
-    <PageFrame>
+    <PageFrame logo={logo}>
       {(desktop) => (
         <WaitThen label={label}>
           <Content state={state} now={now} desktop={desktop} onRetry={retry} />
@@ -177,7 +236,7 @@ function WaitThen({ label, children }: { label: string | null; children: ReactNo
 
 function CheckoutPage({ fragment }: { fragment: string }) {
   const { t } = useTranslation();
-  const { state, now, id, retry } = useCheckoutLink(fragment);
+  const { state, now, id, logo, retry } = useCheckoutLink(fragment);
   const label =
     state.phase === "loading"
       ? t("paymentLink.loading")
@@ -185,7 +244,7 @@ function CheckoutPage({ fragment }: { fragment: string }) {
         ? t("pos.checkingPayment")
         : null;
   return (
-    <PageFrame>
+    <PageFrame logo={logo}>
       {(desktop) => (
         <WaitThen label={label}>
           <CheckoutContent state={state} now={now} id={id} desktop={desktop} onRetry={retry} />
@@ -1663,6 +1722,19 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
   // As wide as the switch on both sides: the logo stays in the middle.
   headerSide: { width: control.min },
   headerEnd: { alignItems: "flex-end" },
+  // Between the two sides: the business's logo, centred.
+  headerLogo: { flex: 1, minWidth: 0, maxWidth: undefined },
+  footerRow: { alignItems: "center", marginTop: 28 },
+  poweredBy: {
+    minHeight: control.min,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingHorizontal: 8,
+    borderRadius: radius.sm
+  },
+  poweredByPressed: { opacity: 0.6 },
+  poweredByLabel: { ...sans(700), fontSize: 11.5, color: colors.text.secondary },
   loading: {
     flexGrow: 1,
     alignItems: "center",

@@ -1,0 +1,8 @@
+### Neu
+
+- **Logo**: Importieren Sie das Logo Ihres Geschäfts (PNG, JPEG oder SVG, in jeder Form), auf Wunsch mit einer Version für das dunkle Design. Ihre Kunden sehen es auf dem Zahlungsbildschirm, in Zahlungslinks und auf PDF-Rechnungen.
+
+### Verbessert
+
+- **Einstellungen**: „Geschäft“ wird zu **Identität**, **Adresse** und **Rechnungsstellung**, und das runde Bild Ihres Geschäfts heisst jetzt Avatar. „Zuerst angezeigte Währung“ ist jetzt unter **Anzeige**.
+- **Zahlungslinks**: Die Seite, die Ihre Kundschaft sieht, zeigt oben nicht mehr das Logo von sattle.me, sondern Ihres, wenn Sie es importiert haben. sattle.me erscheint nur noch unten auf der Seite, in einem dezenten „Powered by sattle.me“.

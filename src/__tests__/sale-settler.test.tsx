@@ -65,6 +65,8 @@ function sale(onchainAddress: string | null = null): SharedSale {
     owner: deriveLinkOwner(team).publicKey,
     taker: null,
     bitcoinNode: null,
+    logo: null,
+    logoOnDark: null,
     final: null
   };
 }

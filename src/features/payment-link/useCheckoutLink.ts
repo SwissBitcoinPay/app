@@ -34,6 +34,7 @@ import { paymentParts } from "@/lib/onchain/replacement";
 import { nowUnix } from "@/lib/rates/snapshot";
 
 import { FIRST_CHECK_TIMEOUT_MS, NOT_FOUND_RETRY_MS, useWaited } from "./useSharedInvoice";
+import type { LinkLogo } from "./link-logo";
 
 /**
  * Once its invoice is proven paid, or enough was sent on-chain in time (being confirmed), the page
@@ -285,6 +286,8 @@ export function useCheckoutLink(fragment: string): {
   now: number;
   /** Hex: the link's author, which names it (its redirect is remembered by it); null without one. */
   id: string | null;
+  /** The business's logo the record names, once read; null before, and without one. */
+  logo: LinkLogo | null;
   retry: () => void;
 } {
   const [link] = useState<CheckoutFragment>(() => parseCheckoutFragment(fragment));
@@ -732,10 +735,25 @@ export function useCheckoutLink(fragment: string): {
     };
   })();
 
+  // Read on the link's relays, as its record.
+  const logo = useMemo(
+    (): LinkLogo | null =>
+      record?.logo && ref
+        ? {
+            name: record.businessName,
+            logo: record.logo,
+            logoOnDark: record.logoOnDark,
+            relays: ref.relays
+          }
+        : null,
+    [record, ref]
+  );
+
   return {
     state,
     now,
     id: ref?.author ?? null,
+    logo,
     retry: () => {
       setLookup({ status: "loading" });
       setAttempt((a) => a + 1);

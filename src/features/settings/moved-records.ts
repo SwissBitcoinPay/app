@@ -7,7 +7,7 @@ import { copyLinkRecords } from "@/features/team/owner";
 import { readRoster } from "@/features/team/roster";
 import { copyPaymentRates } from "@/features/wallet/payment-rates";
 import { copyWalletSends } from "@/features/wallet/wallet-sends";
-import { copyImageTo } from "@/lib/media/image";
+import { copyImageTo, type ImageRef } from "@/lib/media/image";
 import type { MerchantSettings } from "@/lib/settings/merchant";
 import { copyExportEpoch } from "@/lib/team/export-epoch";
 import { ownerDevicesSecret, type TeamKeys } from "@/lib/team/keys";
@@ -28,6 +28,22 @@ import { ownerDevicesSecret, type TeamKeys } from "@/lib/team/keys";
  */
 
 /**
+ * The images the settings name (the avatar, the full logo and its light version) copied to
+ * `relays` from `left` (copyImageTo). Resolves with whether each is there. Never rejects.
+ */
+export async function copySettingsImages(
+  settings: Pick<MerchantSettings, "logo" | "fullLogo" | "fullLogoOnDark">,
+  relays: readonly string[],
+  left: readonly string[]
+): Promise<boolean> {
+  const images = [settings.logo, settings.fullLogo, settings.fullLogoOnDark].filter(
+    (image): image is ImageRef => image !== null
+  );
+  const copied = await Promise.all(images.map((image) => copyImageTo(image, relays, left)));
+  return copied.every(Boolean);
+}
+
+/**
  * Copies the records of the account (`team`, its `settings`) from the relays `left` (those of the
  * list a change left that sattle.me did not retire) to its list: the catalogue and its photos, the
  * logo, the rates of the payments, the wallet's sendings, the sales to Mt Pelerin, the v2 history,
@@ -43,7 +59,7 @@ export async function copyMovedRecords(
   const next = settings.relays;
   const copies: (() => Promise<boolean>)[] = [
     () => copyCatalog(team, left, next),
-    async () => (settings.logo ? copyImageTo(settings.logo, next, left) : true),
+    () => copySettingsImages(settings, next, left),
     () => copyExportEpoch(ownerDevicesSecret(team), left, next),
     () => copyPaymentRates(team, left, next),
     () => copyWalletSends(team, left, next),

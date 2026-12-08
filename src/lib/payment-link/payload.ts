@@ -4,6 +4,7 @@ import { epochReaderFor } from "@/lib/nostr/epochs";
 import type { ReaderEpoch } from "@/lib/registry/registry";
 import { MAX_EXPORT_EPOCH } from "@/lib/team/export-epoch";
 import { isHttpsUrl, lightningAddressUrl, type Invoice } from "@/lib/lightning/lnurl";
+import { encodeImageView, parseImageView, type ImageView } from "@/lib/media/image";
 import { parseTaprootAddress } from "@/lib/onchain/address";
 import { parsePayerNode, type PayerNode } from "@/lib/onchain/node";
 
@@ -14,8 +15,9 @@ import { parseSaleFinal, type FinalPayload, type SaleFinal } from "./final";
  * holds the sale and no invoice: the payer's page asks its own, hour by hour, and declares them
  * (src/lib/registry/), so that a link works while the point of sale is offline; and, once the sale
  * is settled, its final version (final.ts). An optional field that readers without it
- * may ignore needs none: `taker`, which an older page leaves aside, and `bitcoinNode`,
- * for which an older page reads mempool.space.
+ * may ignore needs none: `taker`, which an older page leaves aside, `bitcoinNode`,
+ * for which an older page reads mempool.space, and `logo` / `logoOnDark`, which an older page does
+ * not show.
  *
  * The point of sale's links stay of version 3: a sale of 10 minutes from its start, which its end
  * gives (V3_SALE_SECONDS). Version 4 (an invoice of "New invoice", payable until
@@ -113,6 +115,15 @@ export type PaymentLinkPayload = {
    */
   bitcoinNode?: PayerNode;
   /**
+   * The view of the business's full logo (encodeImageView of src/lib/media/image.ts: never its
+   * reference, which would let a payer publish at its address), which the page shows at its top,
+   * read on the link's relays. Optional, the version unchanged: absent, or from a page of before,
+   * no logo.
+   */
+  logo?: string;
+  /** The view of the logo's light version, for the page's dark theme; only with `logo`. */
+  logoOnDark?: string;
+  /**
    * The sale's outcome, in the final version of the link only (final.ts): nothing follows the sale
    * any more. Its `onchainAddress` is then null when nothing paid it.
    */
@@ -143,6 +154,10 @@ export type SharedSale = {
   taker: string | null;
   /** The node the payer's page reads the chain on (bitcoinNode); null for mempool.space. */
   bitcoinNode: PayerNode | null;
+  /** The business's full logo (`logo`), null when the link names none. */
+  logo: ImageView | null;
+  /** Its light version (`logoOnDark`), null when none, and always without `logo`. */
+  logoOnDark: ImageView | null;
   /** The sale's outcome, in a final version (final.ts); null otherwise. */
   final: SaleFinal | null;
 };
@@ -321,8 +336,34 @@ export function parsePaymentLinkPayload(value: unknown, network: string): Shared
       taker: typeof p.taker === "string" && /^[0-9a-f]{32}$/.test(p.taker) ? p.taker : null,
       // One not in its form (an HTTP node, another spelling) is left aside: mempool.space.
       bitcoinNode: parsePayerNode(p.bitcoinNode),
+      // One not in its form is left aside: no logo, the link valid. No light version alone.
+      ...linkLogosOf(p.logo, p.logoOnDark),
       final
     }
+  };
+}
+
+/** A link's logos as a sale holds them: each a view in its form, the light one only with the other. */
+function linkLogosOf(
+  logo: unknown,
+  logoOnDark: unknown
+): { logo: ImageView | null; logoOnDark: ImageView | null } {
+  const main = parseImageView(logo);
+  return { logo: main, logoOnDark: main ? parseImageView(logoOnDark) : null };
+}
+
+/**
+ * The logos a link carries (`logo`, `logoOnDark`): the views of the business's full logo and of
+ * its light version, encoded; absent when none, the light one only with the logo.
+ */
+export function linkLogos(
+  logo: ImageView | null,
+  logoOnDark: ImageView | null
+): Pick<PaymentLinkPayload, "logo" | "logoOnDark"> {
+  if (!logo) return {};
+  return {
+    logo: encodeImageView(logo),
+    ...(logoOnDark ? { logoOnDark: encodeImageView(logoOnDark) } : {})
   };
 }
 
@@ -382,6 +423,7 @@ export function payloadOfSale(sale: SharedSale): PaymentLinkPayload {
     ...(sale.registryEpoch ? { registryEpoch: sale.registryEpoch } : {}),
     owner: sale.owner,
     ...(sale.taker ? { taker: sale.taker } : {}),
-    ...(sale.bitcoinNode ? { bitcoinNode: sale.bitcoinNode } : {})
+    ...(sale.bitcoinNode ? { bitcoinNode: sale.bitcoinNode } : {}),
+    ...linkLogos(sale.logo, sale.logoOnDark)
   };
 }

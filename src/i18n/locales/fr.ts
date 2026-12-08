@@ -5,6 +5,8 @@
  */
 const fr = {
   common: {
+    // Before a brand's logo ("Powered by sattle.me", "Powered by Mt Pelerin").
+    poweredBy: "Propulsé par",
     back: "Retour",
     continue: "Continuer",
     cancel: "Annuler",
@@ -2414,6 +2416,8 @@ const fr = {
   },
   // The payer's page of a payment link (src/app/pay.tsx).
   paymentLink: {
+    // The page's footer: sattle.me's logo after common.poweredBy, a link to its site.
+    poweredBySattle: "Propulsé par sattle.me",
     // The page's switch of theme, in its header: what it does.
     themeToDark: "Passer en thème sombre",
     themeToLight: "Passer en thème clair",
@@ -4513,8 +4517,7 @@ const fr = {
       salesCount_one: "{{count}} cette année",
       salesCount_other: "{{count}} cette année"
     },
-    close: "Fermer",
-    poweredBy: "Propulsé par"
+    close: "Fermer"
   },
   walletExport: {
     open: "Exporter",
@@ -4638,12 +4641,41 @@ const fr = {
       wordLabel: "Mot {{index}} : {{word}}"
     },
     title: "Réglages",
-    business: "Commerce",
-    businessDescription: "Nom et logo vus par le client, sur les reçus et les factures.",
+    businessDescription: "Nom, avatar et logo de votre commerce.",
     businessName: "Nom du commerce",
-    logo: "Logo du commerce",
-    changeLogo: "Changer le logo du commerce",
-    logoChange: "Changer le logo",
+    // The round image of the business, in the app only (`logo` of the settings).
+    avatar: "Avatar du commerce",
+    changeAvatar: "Changer l'avatar du commerce",
+    avatarChange: "Changer l'avatar",
+    // The business's full logo, shown to its customers ("Identity").
+    fullLogo: {
+      title: "Logo",
+      description:
+        "Montré à vos clients sur l'écran de paiement, les liens de paiement et les factures.",
+      image: "Logo du commerce",
+      light: "Thème clair",
+      dark: "Thème sombre",
+      // After "Dark theme", in a lighter tone: "Dark theme · optional".
+      optional: "optionnel",
+      import: "Importer",
+      add: "Ajouter",
+      // The dark theme's slot without a logo: its version comes after the logo.
+      afterLogo: "Après le logo",
+      change: "Changer",
+      remove: "Retirer",
+      hint: "PNG, JPEG ou SVG, de préférence sur fond transparent. La version pour le thème sombre est optionnelle : sans elle, votre logo s'y affiche sur un fond clair.",
+      // The apps' menu of where the image comes from.
+      menu: "Importer une image",
+      pickFile: "Choisir un fichier",
+      removeTitle: "Retirer le logo ?",
+      removeBody:
+        "Vos clients ne le verront plus. Sa version pour le thème sombre est retirée aussi.",
+      savedTitle: "Logo enregistré",
+      savedBody: "Vos clients le verront dès la prochaine vente.",
+      darkSavedTitle: "Version pour le thème sombre enregistrée",
+      removedTitle: "Logo retiré",
+      darkRemovedTitle: "Version pour le thème sombre retirée"
+    },
     merchant: {
       section: "Profil commerçant",
       description:
@@ -4654,6 +4686,9 @@ const fr = {
       doneBody: "Vous pouvez encaisser des paiements"
     },
     groups: {
+      identity: "Identité",
+      address: "Adresse",
+      billing: "Facturation",
       charging: "Encaissement",
       payouts: "Virements",
       display: "Affichage",
@@ -4663,6 +4698,8 @@ const fr = {
     },
     // The phone's cards and the computer's tabs of "Settings".
     rubrics: {
+      // "Billing": the reference currency, then the default VAT.
+      billingSummary: "{{currency}} · TVA {{rate}}",
       chargingBoth: "Lightning et onchain",
       methods: "Moyens de paiement",
       chargingDescription:
@@ -4707,6 +4744,8 @@ const fr = {
       description:
         "Dans « Portefeuille » et l'historique de vos cartes, sur cet appareil. L'autre montant s'affiche en dessous.",
       sats: "sats",
+      // The card of "Display", after the theme: "CHF first".
+      summary: "{{unit}} en premier",
       savedTitle: "Devise affichée en premier enregistrée",
       saveFailed: "Ce choix n'a pas pu être enregistré sur cet appareil. Réessayez."
     },
@@ -5012,7 +5051,7 @@ const fr = {
     toleranceSaved: "{{rate}} pour les prochaines ventes et factures",
     toleranceSavedNone: "Aucune : le montant entier est demandé",
     toleranceInvalid: "Saisissez un pourcentage entre 0 et 10, au dixième près",
-    logoSavedTitle: "Logo enregistré",
+    avatarSavedTitle: "Avatar enregistré",
     address: {
       title: "Adresse du commerce",
       description: "Écrite sous le nom du commerce sur vos factures.",

@@ -5,6 +5,7 @@ import { majority } from "@/config/registry";
 import { base64UrlToBytes } from "@/lib/base64";
 import { decodeBolt11, type Bolt11 } from "@/lib/lightning/bolt11";
 import type { Invoice } from "@/lib/lightning/lnurl";
+import { parseImageView, type ImageView } from "@/lib/media/image";
 import { deriveKey } from "@/lib/nostr/keys";
 import type { NostrEvent } from "@/lib/nostr/event";
 import {
@@ -331,6 +332,16 @@ export type CheckoutRecord = {
    * never refuses the order's record).
    */
   bitcoinNode: PayerNode | null;
+  /**
+   * The view of the business's full logo (encodeImageView of src/lib/media/image.ts), which the
+   * page shows at its top: an optional field of a record of version 1 or 2, copied by the
+   * integration's server from its channel's profile (`fullLogo`), which an older page ignores as
+   * SPEC.md lets it ("other fields are ignored"). Null when absent or not in its form (the record
+   * stays valid).
+   */
+  logo: ImageView | null;
+  /** The view of the logo's light version (`logoOnDark`), for a dark theme; null without `logo`. */
+  logoOnDark: ImageView | null;
 };
 
 /** What a checkout link's record gives to read its rest records: never the secret that signs them. */
@@ -500,8 +511,18 @@ export function parseCheckoutValue(value: unknown, network: string): CheckoutRec
     redirectUrl: shown === null ? null : (redirectUrl as string),
     redirectShown: shown,
     rest,
-    bitcoinNode: v.version === 2 ? parsePayerNode(v.bitcoinNode) : null
+    bitcoinNode: v.version === 2 ? parsePayerNode(v.bitcoinNode) : null,
+    ...checkoutLogos(v.logo, v.logoOnDark)
   };
+}
+
+/** A record's logos: each a view in its form, the light one only with the other; else none. */
+function checkoutLogos(
+  logo: unknown,
+  logoOnDark: unknown
+): Pick<CheckoutRecord, "logo" | "logoOnDark"> {
+  const main = parseImageView(logo);
+  return { logo: main, logoOnDark: main ? parseImageView(logoOnDark) : null };
 }
 
 type CheckoutCopy = { status: "ok"; record: CheckoutRecord } | { status: "newer" } | null;

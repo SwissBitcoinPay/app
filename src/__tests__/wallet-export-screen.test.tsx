@@ -84,7 +84,9 @@ const datePicker = jest.requireMock<typeof DatePickerFake>(
 );
 
 const settings: MerchantSettings = {
-  version: 19,
+  version: 20,
+  fullLogo: null,
+  fullLogoOnDark: null,
   passkeyUserHandle: null,
   recoveryCheck: { verifiedAt: null, dueSince: null },
   bitcoinNode: null,

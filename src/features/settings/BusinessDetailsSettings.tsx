@@ -24,8 +24,8 @@ import { LineField, SettingBlock } from "./fields";
 import { useSettingsFailure, useSettingsSaved } from "./parts";
 
 /*
- * Who issues the business's invoices, in "Settings › Business":
- * "Business address", then "Business numbers" (BusinessNumbersSetting), written under
+ * Who issues the business's invoices: "Business address" ("Settings › Address"), then "Business
+ * numbers" (BusinessNumbersSetting, "Settings › Billing"), written under
  * its name on its invoices' PDF (src/features/invoices/invoice-html.ts) and its preview. The
  * address's lines as an invoice's recipient's (RecipientStep.tsx: the
  * street, the postal code beside the city, the country picked), each field saved when left, as

@@ -15,11 +15,14 @@ import { PosFrame } from "@/features/terminal/PosFrame";
 import type { MerchantSettings } from "@/lib/settings/merchant";
 import { space } from "@/theme";
 
+import { useAmountUnitChoice } from "./amount-unit";
 import {
   AccountActions,
-  BusinessRubric,
+  AddressRubric,
+  BillingRubric,
   ChargingRubric,
   DisplayRubric,
+  IdentityRubric,
   LogoutButton,
   MerchantProfileBlock,
   NetworkRubric,
@@ -40,7 +43,9 @@ import {
 
 /** A rubric's tab and card: its icon. */
 export const RUBRIC_ICONS: Record<OwnerRubric, IconName> = {
-  business: "store",
+  identity: "store",
+  address: "map",
+  billing: "file-invoice",
   display: "eye",
   charging: "coins",
   payouts: "landmark",
@@ -52,7 +57,9 @@ export const RUBRIC_ICONS: Record<OwnerRubric, IconName> = {
 
 /** A rubric's tab and card: its name. */
 export const RUBRIC_LABELS = {
-  business: "settings.business",
+  identity: "settings.groups.identity",
+  address: "settings.groups.address",
+  billing: "settings.groups.billing",
   display: "settings.groups.display",
   charging: "settings.groups.charging",
   payouts: "settings.groups.payouts",
@@ -64,7 +71,9 @@ export const RUBRIC_LABELS = {
 
 /** Where a rubric's card leads on a phone: its page. */
 const RUBRIC_PAGES: Partial<Record<OwnerRubric, Href>> = {
-  business: "/settings/business",
+  identity: "/settings/identity",
+  address: "/settings/address",
+  billing: "/settings/billing",
   display: "/settings/display",
   charging: "/settings/charging",
   payouts: "/settings/payouts",
@@ -80,7 +89,18 @@ const RUBRIC_PAGES: Partial<Record<OwnerRubric, Href>> = {
 export function ownerRubrics(cardHolder: boolean): OwnerRubric[] {
   return cardHolder
     ? ["display", "network", "security", "help", "account"]
-    : ["business", "display", "charging", "payouts", "network", "security", "help", "account"];
+    : [
+        "identity",
+        "address",
+        "billing",
+        "display",
+        "charging",
+        "payouts",
+        "network",
+        "security",
+        "help",
+        "account"
+      ];
 }
 
 /**
@@ -165,8 +185,12 @@ export function RubricContent({
 }) {
   const desktop = useIsDesktop();
   switch (rubric) {
-    case "business":
-      return <BusinessRubric settings={settings} />;
+    case "identity":
+      return <IdentityRubric settings={settings} />;
+    case "address":
+      return <AddressRubric settings={settings} />;
+    case "billing":
+      return <BillingRubric settings={settings} />;
     case "display":
       return (
         <>
@@ -196,8 +220,9 @@ function OwnerHub({ settings, cardHolder }: { settings: MerchantSettings; cardHo
   const languageTag = useLanguageTag();
   // A card holder's phone, without a dock: back to "Cards" from the header.
   const headerNavigation = useHeaderNavigation();
-  const logo = useImageUri(settings.logo);
+  const avatar = useImageUri(settings.logo);
   const theme = useThemePreferenceChoice();
+  const amountUnit = useAmountUnitChoice();
   const items: SettingsTileItem[] = ownerRubrics(cardHolder)
     .filter((rubric) => rubric !== "account")
     .map((rubric) => {
@@ -205,12 +230,17 @@ function OwnerHub({ settings, cardHolder }: { settings: MerchantSettings; cardHo
       return {
         key: rubric,
         title: t(RUBRIC_LABELS[rubric]),
-        summary: rubricSummary(t, rubric, settings, languageTag, { cardHolder, theme }),
+        summary: rubricSummary(t, rubric, settings, languageTag, {
+          cardHolder,
+          theme,
+          amountUnit
+        }),
         icon: RUBRIC_ICONS[rubric],
+        // "Identity": the business's avatar, as its point of sale shows it.
         leading:
-          rubric === "business" ? (
-            <View style={styles.tileLogo}>
-              <Avatar name={settings.businessName} image={logo} size={40} />
+          rubric === "identity" ? (
+            <View style={styles.tileAvatar}>
+              <Avatar name={settings.businessName} image={avatar} size={40} />
             </View>
           ) : undefined,
         onPress: () => {
@@ -248,5 +278,5 @@ const styles = StyleSheet.create({
   body: { flexGrow: 1, gap: 26, paddingTop: space[3], paddingBottom: space[6] },
   push: { flexGrow: 1 },
   account: { gap: space[4] },
-  tileLogo: { marginBottom: space[4] }
+  tileAvatar: { marginBottom: space[4] }
 });

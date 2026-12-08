@@ -441,20 +441,21 @@ function SettingsTile({ item }: { item: SettingsTileItem }) {
 
 /**
  * The business as its point of sale shows it, read only (till mode, an employee's device): its
- * logo and its name.
+ * avatar and its name.
  */
 export function BusinessIdentity({ profile, size }: { profile: TerminalProfile; size: number }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const logo = useImageUri(useBranding(profile)?.logo ?? null);
+  // The avatar: the branding's `logo` (its name is persisted).
+  const avatar = useImageUri(useBranding(profile)?.logo ?? null);
   return (
     <View style={styles.identity}>
       <Avatar
         name={profile.businessName}
-        image={logo}
+        image={avatar}
         size={size}
-        accessibilityLabel={t("settings.logo")}
-        testID="business-logo"
+        accessibilityLabel={t("settings.avatar")}
+        testID="business-avatar"
       />
       <Text numberOfLines={1} style={styles.businessName} testID="business-name">
         {profile.businessName}

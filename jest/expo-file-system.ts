@@ -40,11 +40,20 @@ const directories = new Set<string>();
 /** The app groups' containers, by group (Paths.appleSharedContainers). */
 const sharedContainers = new Map<string, string>();
 
+/**
+ * The system's document picker (`File.pickFileAsync`): the URI of the file it gives next, a file of
+ * the fake file system (null: closed without one, as it also resolves when it fails), and the
+ * options of each call.
+ */
+export const filePicker = { next: null as string | null, calls: [] as unknown[] };
+
 export function resetFileSystem() {
   files.clear();
   binaries.clear();
   directories.clear();
   sharedContainers.clear();
+  filePicker.next = null;
+  filePicker.calls.length = 0;
   directories.add(trimSlashes(DOCUMENT_URI));
   directories.add(trimSlashes(CACHE_URI));
 }
@@ -199,6 +208,22 @@ export class File {
   /** Its size in bytes; 0 when it does not exist, as the SDK's. */
   get size(): number {
     return binaries.get(this.uri)?.length ?? bytesOf(files.get(this.uri) ?? "").length;
+  }
+
+  /** Its bytes, as the SDK's `File.bytes()`: it must exist. */
+  async bytes(): Promise<Uint8Array> {
+    if (!this.exists) throw new Error(`${this.uri} does not exist`);
+    return this.bytesSync();
+  }
+
+  /** The picker of one file (filePicker), as the SDK's `File.pickFileAsync(options)`. */
+  static async pickFileAsync(
+    options: unknown = {}
+  ): Promise<{ result: File; canceled: false } | { result: null; canceled: true }> {
+    filePicker.calls.push(options);
+    return filePicker.next === null
+      ? { result: null, canceled: true }
+      : { result: new File(filePicker.next), canceled: false };
   }
 
   bytesSync(): Uint8Array {

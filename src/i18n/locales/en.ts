@@ -2,6 +2,8 @@ import type { Translations } from "./fr";
 
 const en: Translations = {
   common: {
+    // Before a brand's logo ("Powered by sattle.me", "Powered by Mt Pelerin").
+    poweredBy: "Powered by",
     back: "Back",
     continue: "Continue",
     cancel: "Cancel",
@@ -2285,6 +2287,8 @@ const en: Translations = {
     }
   },
   paymentLink: {
+    // The page's footer: sattle.me's logo after common.poweredBy, a link to its site.
+    poweredBySattle: "Powered by sattle.me",
     // The page's switch of theme, in its header: what it does.
     themeToDark: "Switch to the dark theme",
     themeToLight: "Switch to the light theme",
@@ -4227,8 +4231,7 @@ const en: Translations = {
       salesCount_one: "{{count}} this year",
       salesCount_other: "{{count}} this year"
     },
-    close: "Close",
-    poweredBy: "Powered by"
+    close: "Close"
   },
   walletExport: {
     open: "Export",
@@ -4344,12 +4347,39 @@ const en: Translations = {
       wordLabel: "Word {{index}}: {{word}}"
     },
     title: "Settings",
-    business: "Business",
-    businessDescription: "Name and logo seen by customers, on receipts and invoices.",
+    businessDescription: "Your business's name, avatar and logo.",
     businessName: "Business name",
-    logo: "Business logo",
-    changeLogo: "Change the business logo",
-    logoChange: "Change the logo",
+    // The round image of the business, in the app only (`logo` of the settings).
+    avatar: "Business avatar",
+    changeAvatar: "Change the business avatar",
+    avatarChange: "Change the avatar",
+    // The business's full logo, shown to its customers ("Identity").
+    fullLogo: {
+      title: "Logo",
+      description: "Shown to your customers on the payment screen, payment links and invoices.",
+      image: "Business logo",
+      light: "Light theme",
+      dark: "Dark theme",
+      // After "Dark theme", in a lighter tone: "Dark theme · optional".
+      optional: "optional",
+      import: "Import",
+      add: "Add",
+      // The dark theme's slot without a logo: its version comes after the logo.
+      afterLogo: "After the logo",
+      change: "Change",
+      remove: "Remove",
+      hint: "PNG, JPEG or SVG, preferably on a transparent background. The dark theme version is optional: without it, your logo shows there on a light background.",
+      // The apps' menu of where the image comes from.
+      menu: "Import an image",
+      pickFile: "Choose a file",
+      removeTitle: "Remove the logo?",
+      removeBody: "Your customers will no longer see it. Its dark theme version is removed too.",
+      savedTitle: "Logo saved",
+      savedBody: "Your customers will see it from the next sale.",
+      darkSavedTitle: "Dark theme version saved",
+      removedTitle: "Logo removed",
+      darkRemovedTitle: "Dark theme version removed"
+    },
     merchant: {
       section: "Merchant profile",
       description:
@@ -4360,6 +4390,9 @@ const en: Translations = {
       doneBody: "You can accept payments"
     },
     groups: {
+      identity: "Identity",
+      address: "Address",
+      billing: "Billing",
       charging: "Payments",
       payouts: "Payouts",
       display: "Display",
@@ -4369,6 +4402,8 @@ const en: Translations = {
     },
     // The phone's cards and the computer's tabs of "Settings".
     rubrics: {
+      // "Billing": the reference currency, then the default VAT.
+      billingSummary: "{{currency}} · VAT {{rate}}",
       chargingBoth: "Lightning and on-chain",
       methods: "Payment methods",
       chargingDescription:
@@ -4409,6 +4444,8 @@ const en: Translations = {
       description:
         "In “Wallet” and your cards’ history, on this device. The other amount is shown below it.",
       sats: "sats",
+      // The card of "Display", after the theme: "CHF first".
+      summary: "{{unit}} first",
       savedTitle: "Currency shown first saved",
       saveFailed: "This choice could not be saved on this device. Try again."
     },
@@ -4690,7 +4727,7 @@ const en: Translations = {
     toleranceSaved: "{{rate}} for the next sales and invoices",
     toleranceSavedNone: "None: the whole amount is asked",
     toleranceInvalid: "Enter a percentage between 0 and 10, to the tenth",
-    logoSavedTitle: "Logo saved",
+    avatarSavedTitle: "Avatar saved",
     address: {
       title: "Business address",
       description: "Written under the business name on your invoices.",

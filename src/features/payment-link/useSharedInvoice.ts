@@ -33,6 +33,7 @@ import {
 import { saleRegistry, type Registry } from "@/lib/registry/registry";
 import { currentRelays } from "@/lib/relays/current";
 import { SATS_CURRENCY } from "@/lib/sats";
+import type { LinkLogo } from "./link-logo";
 
 /**
  * A link not found at once is looked up once more after this: the merchant's share sheet opens
@@ -212,6 +213,8 @@ function codeScreenOf(state: SharedInvoiceState): { signature: string; state: Co
 export function useSharedInvoice(fragment: string): {
   state: SharedInvoiceState;
   now: number;
+  /** The business's logo the link names, once read; null before, and without one. */
+  logo: LinkLogo | null;
   retry: () => void;
 } {
   const [link] = useState(() => parsePaymentLinkFragment(fragment));
@@ -515,9 +518,25 @@ export function useSharedInvoice(fragment: string): {
     setLastCode({ key: saleKey, ...codeScreen });
   }
 
+  // Read on the relays its URL names (unset: the device's, as its lookup: link.ts).
+  const linkRelays = link?.relays;
+  const logo = useMemo(
+    (): LinkLogo | null =>
+      sale?.logo
+        ? {
+            name: sale.businessName,
+            logo: sale.logo,
+            logoOnDark: sale.logoOnDark,
+            relays: linkRelays ?? currentRelays()
+          }
+        : null,
+    [sale, linkRelays]
+  );
+
   return {
     state,
     now,
+    logo,
     retry: () => {
       setLookup({ phase: "loading" });
       setAttempt((a) => a + 1);

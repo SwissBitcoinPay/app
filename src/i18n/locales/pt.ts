@@ -2,6 +2,8 @@ import type { Translations } from "./fr";
 
 const pt: Translations = {
   common: {
+    // Before a brand's logo ("Powered by sattle.me", "Powered by Mt Pelerin").
+    poweredBy: "Powered by",
     back: "Voltar",
     continue: "Continuar",
     cancel: "Cancelar",
@@ -2317,6 +2319,8 @@ const pt: Translations = {
     }
   },
   paymentLink: {
+    // The page's footer: sattle.me's logo after common.poweredBy, a link to its site.
+    poweredBySattle: "Powered by sattle.me",
     // The page's switch of theme, in its header: what it does.
     themeToDark: "Mudar para o tema escuro",
     themeToLight: "Mudar para o tema claro",
@@ -4284,8 +4288,7 @@ const pt: Translations = {
       salesCount_one: "{{count}} este ano",
       salesCount_other: "{{count}} este ano"
     },
-    close: "Fechar",
-    poweredBy: "Powered by"
+    close: "Fechar"
   },
   walletExport: {
     open: "Exportar",
@@ -4401,12 +4404,41 @@ const pt: Translations = {
       wordLabel: "Palavra {{index}}: {{word}}"
     },
     title: "Definições",
-    business: "Comércio",
-    businessDescription: "Nome e logótipo vistos pelo cliente, nos recibos e nas faturas.",
+    businessDescription: "Nome, avatar e logótipo do seu comércio.",
     businessName: "Nome do comércio",
-    logo: "Logótipo do comércio",
-    changeLogo: "Alterar o logótipo do comércio",
-    logoChange: "Alterar o logótipo",
+    // The round image of the business, in the app only (`logo` of the settings).
+    avatar: "Avatar do comércio",
+    changeAvatar: "Alterar o avatar do comércio",
+    avatarChange: "Alterar o avatar",
+    // The business's full logo, shown to its customers ("Identity").
+    fullLogo: {
+      title: "Logótipo",
+      description:
+        "Mostrado aos seus clientes no ecrã de pagamento, nas ligações de pagamento e nas faturas.",
+      image: "Logótipo do comércio",
+      light: "Tema claro",
+      dark: "Tema escuro",
+      // After "Dark theme", in a lighter tone: "Dark theme · optional".
+      optional: "opcional",
+      import: "Importar",
+      add: "Adicionar",
+      // The dark theme's slot without a logo: its version comes after the logo.
+      afterLogo: "Depois do logótipo",
+      change: "Alterar",
+      remove: "Remover",
+      hint: "PNG, JPEG ou SVG, de preferência com fundo transparente. A versão para o tema escuro é opcional: sem ela, o seu logótipo aparece aí sobre um fundo claro.",
+      // The apps' menu of where the image comes from.
+      menu: "Importar uma imagem",
+      pickFile: "Escolher um ficheiro",
+      removeTitle: "Remover o logótipo?",
+      removeBody:
+        "Os seus clientes deixam de o ver. A sua versão para o tema escuro também é removida.",
+      savedTitle: "Logótipo guardado",
+      savedBody: "Os seus clientes vão vê-lo a partir da próxima venda.",
+      darkSavedTitle: "Versão para o tema escuro guardada",
+      removedTitle: "Logótipo removido",
+      darkRemovedTitle: "Versão para o tema escuro removida"
+    },
     merchant: {
       section: "Perfil de comerciante",
       description:
@@ -4417,6 +4449,9 @@ const pt: Translations = {
       doneBody: "Já pode receber pagamentos"
     },
     groups: {
+      identity: "Identidade",
+      address: "Morada",
+      billing: "Faturação",
       charging: "Cobranças",
       payouts: "Transferências",
       display: "Visualização",
@@ -4426,6 +4461,8 @@ const pt: Translations = {
     },
     // The phone's cards and the computer's tabs of "Settings".
     rubrics: {
+      // "Billing": the reference currency, then the default VAT.
+      billingSummary: "{{currency}} · IVA {{rate}}",
       chargingBoth: "Lightning e onchain",
       methods: "Métodos de pagamento",
       chargingDescription:
@@ -4467,6 +4504,8 @@ const pt: Translations = {
       description:
         "Em «Carteira» e no histórico dos seus cartões, neste dispositivo. O outro montante é mostrado por baixo.",
       sats: "sats",
+      // The card of "Display", after the theme: "CHF first".
+      summary: "{{unit}} primeiro",
       savedTitle: "Moeda mostrada primeiro guardada",
       saveFailed: "Esta escolha não foi guardada neste dispositivo. Tente novamente."
     },
@@ -4751,7 +4790,7 @@ const pt: Translations = {
     toleranceSaved: "{{rate}} para as próximas vendas e faturas",
     toleranceSavedNone: "Nenhuma: é pedido o montante completo",
     toleranceInvalid: "Introduza uma percentagem entre 0 e 10, à décima",
-    logoSavedTitle: "Logótipo guardado",
+    avatarSavedTitle: "Avatar guardado",
     address: {
       title: "Morada do comércio",
       description: "Aparece sob o nome do comércio nas suas faturas.",

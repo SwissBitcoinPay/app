@@ -502,9 +502,11 @@ async function discover(
     }
   }
 
-  // The images the account names: its logo, its articles' photos, its employees' photos, its
-  // cards'.
-  const images: ImageRef[] = settings.logo ? [settings.logo] : [];
+  // The images the account names: its avatar, its full logo and its light version, its articles'
+  // photos, its employees' photos, its cards'.
+  const images: ImageRef[] = [settings.logo, settings.fullLogo, settings.fullLogoOnDark].filter(
+    (image): image is ImageRef => image !== null
+  );
   images.push(...input.cardImages);
   const catalog = articlesOf(fixed.catalogReader, of(fixed.catalog.nostr.publicKey));
   for (const article of catalog.articles) if (article.image) images.push(article.image);

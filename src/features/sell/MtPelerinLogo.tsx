@@ -54,7 +54,7 @@ export function PoweredByMtPelerin() {
   const { t } = useTranslation();
   return (
     <View style={styles.row} testID="sell-powered-by">
-      <Text style={styles.label}>{t("sell.poweredBy")}</Text>
+      <Text style={styles.label}>{t("common.poweredBy")}</Text>
       <MtPelerinLogo height={18} />
     </View>
   );

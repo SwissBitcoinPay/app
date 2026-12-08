@@ -61,7 +61,9 @@ export default function SettingsLayout() {
           <Stack.Screen name="display" />
         </Stack.Protected>
         <Stack.Protected guard={open && !cardHolder}>
-          <Stack.Screen name="business" />
+          <Stack.Screen name="identity" />
+          <Stack.Screen name="address" />
+          <Stack.Screen name="billing" />
           <Stack.Screen name="charging" />
           <Stack.Screen name="payouts" />
           <Stack.Screen name="node" />

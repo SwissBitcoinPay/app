@@ -290,6 +290,9 @@ export const SWISS_WORDINGS: SwissWordings<Translations> = {
     }
   },
   settings: {
+    rubrics: {
+      billingSummary: ["{{currency}} · MwSt. {{rate}}", "{{currency}} · MWST {{rate}}"]
+    },
     support: {
       notAttached: [
         "Protokoll nicht an die Mail angehängt",
