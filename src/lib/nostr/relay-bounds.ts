@@ -12,8 +12,9 @@ import type { RelayFilter } from "./relay";
 /**
  * The longest message a relay may send, in UTF-16 code units (a string's length): longer, it is
  * not parsed and its connection ends. Twice the largest `max_message_length` the default relays
- * publish (their NIP-11: relay.coinos.io, 2 097 152; the others 131 072 to 1 048 576); the
- * app's largest record (an image) makes an event of about 55 000 bytes (src/lib/media/image.ts).
+ * publish (their NIP-11: relay.coinos.io, 2 097 152; the others 131 072 to 1 048 576, or none for
+ * nostr-01.yakihonne.com); the app's largest record (an image) makes an event of about 55 000
+ * bytes (src/lib/media/image.ts).
  */
 export const MAX_MESSAGE_LENGTH = 4 * 1024 * 1024;
 

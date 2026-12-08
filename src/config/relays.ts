@@ -9,23 +9,34 @@
  * document): nothing guarantees they keep an event, nor that they delete one (NIP-09 deletion
  * requests are best effort). Each one, as measured:
  * - free and open to writes from a new key (no payment, web of trust, whitelist, NIP-05, proof of
- *   work nor country filter), and still holding kind 30078 events (NIP-78) over a year old;
+ *   work nor country filter), and holding kind 30078 events (NIP-78) dated over a year back (an
+ *   event's date is its author's: it does not prove a year kept);
  * - takes a 55 KB record (the app's largest, src/lib/media/image.ts) and serves it unchanged to an
- *   anonymous reader, and confirmed a write within 8 s in 23 or 24 of 24 tries over 2 hours;
- * - behaves as src/lib/nostr/ expects of strfry, which they all run: an older version of a record
- *   refused with "replaced:", of two in one second the lower id kept, an event dated 600 s ahead
- *   taken, a NIP-09 deletion honoured; and sends 100 events of a filter or more (PAGE_FLOOR);
- * - one operator each, and no hosting network with more than two of them (relay.nostr.net and
- *   relay.coinos.io behind Cloudflare, nostr.oxtr.dev and relay.nostrfeed.com at Hetzner on two
- *   servers, no.str.cr in Costa Rica): no single outage takes away the majority every decision
- *   reads (3 of 5).
+ *   anonymous reader;
+ * - behaves as src/lib/nostr/ expects of strfry, which they all run (nos.lol and nostr.mom 1.1.3,
+ *   nostr-01.yakihonne.com 0.9.6): an older version of a record refused with "replaced:", of two
+ *   in one second the lower id kept, an event dated 600 s ahead taken, a NIP-09 deletion honoured;
+ *   and sends 100 events of a filter or more (PAGE_FLOOR);
+ * - confirmed writes within 8 s: relay.nostr.net and relay.coinos.io 23 or 24 of 24 tries over
+ *   2 hours, and 12 of 12 over 10 minutes; nos.lol 36 of 36, nostr-01.yakihonne.com and nostr.mom
+ *   24 of 24, in windows of 8 minutes over 70 minutes.
+ * nostr-01.yakihonne.com answers slowest (1.2 s to connect, 0.3 to 0.4 s an operation) and
+ * publishes no `limitation` in its NIP-11 document.
+ * Operators and networks: relay.nostr.net and relay.coinos.io behind Cloudflare; nos.lol and
+ * nostr.mom run by one operator (the same NIP-11 `pubkey`), neither behind Cloudflare by its
+ * headers, nor nostr-01.yakihonne.com; the hosts of those three are not established. The outage
+ * of one operator or of Cloudflare leaves three relays of five: the majority every decision reads,
+ * with no margin left.
  * A relay that fails one of these (writes not confirmed in time, connections refused, events
  * deleted after a while or kept in memory only, every version of a record kept, a new key's
- * writes or kind 30078 refused, a payment asked) is not a default.
+ * writes or kind 30078 refused, a payment asked) is not made a default.
  * The list only applies to new accounts and devices: an account keeps the list of its settings,
  * which its owner changes in "Nostr relays", and where a relay sattle.me retired is replaced by
- * itself (RETIRED_RELAYS). relay.nostr.net and nostr.oxtr.dev, in the list before, still find the
- * backup of an account that never changed it, at a sign-in on a new device.
+ * itself (RETIRED_RELAYS). Of the list before, relay.nostr.net and relay.coinos.io only are in
+ * this one: a sign-in on a new device finds the backup of an account not moved yet when one of
+ * them holds it and answers the read in time (src/lib/nostr/pool.ts, QUORUM_GRACE_MIN_MS), the
+ * three other relays holding nothing of it; otherwise the account is not found, and nothing of
+ * it is written.
  *
  * The journal "Contact support" deposits goes to this list, whatever the device's
  * (src/features/support/deposit.ts): support's reader reads this declaration in git, at the
@@ -34,10 +45,10 @@
  */
 export const DEFAULT_RELAYS: readonly string[] = [
   "wss://relay.nostr.net",
-  "wss://nostr.oxtr.dev",
+  "wss://nos.lol",
   "wss://relay.coinos.io",
-  "wss://relay.nostrfeed.com",
-  "wss://no.str.cr"
+  "wss://nostr-01.yakihonne.com",
+  "wss://nostr.mom"
 ];
 
 /**
@@ -49,14 +60,24 @@ export const DEFAULT_RELAYS: readonly string[] = [
  * app because it failed to answer: an outage of the merchant's network or of a relay moves nothing.
  *
  * A relay retired is taken as dead: the move reads and writes the relays of the list it leaves
- * that are not retired (`keptRelays`), and needs a majority of them; whatever only the retired
- * relays held stays there. So replace at most a minority of DEFAULT_RELAYS in one release: a new
- * device of an account not moved yet still finds its backup on the default relays. Never put a
- * retired relay back in DEFAULT_RELAYS, nor make one a replacement (relays-retired.test.ts); keep
- * an entry for as long as an account may still hold it: one opened only months later moves then.
- * Empty at first: the accounts created before the default list last changed keep theirs.
+ * that are not retired (`liveRelays`), and needs a majority of them; whatever only the retired
+ * relays held stays there. Replacing at most a minority of DEFAULT_RELAYS in one release keeps a
+ * majority of the list before in the new one, where a new device of an account not moved yet finds
+ * its backup. This table replaces three of five: the move of an account on the list before reads
+ * and writes relay.nostr.net and relay.coinos.io alone, and needs both; a new device of such an
+ * account finds it through them only (DEFAULT_RELAYS). Never put a retired relay back in
+ * DEFAULT_RELAYS, nor make one a replacement (relays-retired.test.ts); keep an entry for as long
+ * as an account may still hold it: one opened only months later moves then.
+ * An account's move counts as one of the changes of relays its integrations follow, however many
+ * relays it replaces (INTEGRATION_RELAY_MOVES, src/config/team.ts).
+ * nostr.oxtr.dev and relay.nostrfeed.com refuse every write, and no.str.cr confirms none: each is
+ * replaced by the relay that took its place in DEFAULT_RELAYS.
  */
-export const RETIRED_RELAYS: ReadonlyMap<string, string> = new Map<string, string>([]);
+export const RETIRED_RELAYS: ReadonlyMap<string, string> = new Map<string, string>([
+  ["wss://nostr.oxtr.dev", "wss://nos.lol"],
+  ["wss://relay.nostrfeed.com", "wss://nostr-01.yakihonne.com"],
+  ["wss://no.str.cr", "wss://nostr.mom"]
+]);
 
 /**
  * Most relays a list holds: every record goes to each of them, and the list travels in the URLs
