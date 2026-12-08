@@ -2371,6 +2371,17 @@ const fi: Translations = {
       confirmations_other: "Vahvistuksia {{count}}/{{required}}",
       confirmed: "Vahvistettu"
     },
+    // The merchant's domain, proven (src/lib/domain-proof/): by the QR codes and in the details.
+    domain: {
+      verified: "Vahvistettu verkkotunnus",
+      label: "Vahvistettu verkkotunnus: {{domain}}",
+      info: "Mikä on vahvistettu verkkotunnus?",
+      checkedNow: "Laitteesi vahvisti sen juuri",
+      explanation:
+        "Verkkotunnuksen {{domain}} omistaja on liittänyt tämän maksutilin verkkotunnukseensa. Laitteesi tarkisti sen juuri itse julkisista DNS-palveluista, ilman sattle.me:tä.",
+      caution:
+        "Tämä todistaa verkkotunnuksen hallinnan, ei yrityksen henkilöllisyyttä: varmista, että se on maksamasi liikkeen sivusto."
+    },
     paid: {
       pill: "Maksettu",
       notice: "{{business}} on vastaanottanut maksusi.",
@@ -4484,6 +4495,62 @@ const fi: Translations = {
     relaysCount_one: "{{count}} rele",
     relaysCount_other: "{{count}} relettä",
     relaysDescription: "Nostr-palvelimet, joihin sovellus yhdistää kaikilla yrityksen laitteilla.",
+    // "Verified domain" of "Identity" (src/features/settings/DomainSettings.tsx).
+    domain: {
+      title: "Vahvistettu verkkotunnus",
+      description:
+        "Verkkotunnuksesi näkyy maksusivuillasi ja kassalla QR-koodin vieressä: asiakkaasi tietävät maksavansa juuri sinun liikkeellesi.",
+      add: "Lisää verkkotunnukseni",
+      none: "Ei liitettyä verkkotunnusta",
+      field: "Verkkotunnus",
+      placeholder: "esimerkki.fi",
+      hint: "Ilman https:// tai www. Aliverkkotunnus (kauppa.esimerkki.fi) vahvistetaan erikseen.",
+      invalid: "Anna verkkotunnus, esimerkiksi esimerkki.fi",
+      pills: {
+        pending: "Odottaa",
+        verified: "Vahvistettu",
+        notFound: "Ei löydy",
+        lost: "Todiste kadonnut"
+      },
+      captions: {
+        pending: "DNS-tietue luotava",
+        verified: "Näkyy maksusivuillasi",
+        notFound: "Ei vielä löytynyt",
+        lost: "Merkki piilotettu",
+        lostRow: "Todistetta ei löydy: merkki piilotettu"
+      },
+      record: "DNS-tietue",
+      recordCreate:
+        "Luo tämä tietue verkkotunnuksesi palveluntarjoajalla (Infomaniak, OVH, Cloudflare…) ja vahvista sitten. Sen voimaantulo voi kestää jopa 48 h.",
+      recordKeep:
+        "Pidä se voimassa verkkotunnuksesi palveluntarjoajalla: ilman sitä merkki katoaa.",
+      type: "Tyyppi",
+      name: "Nimi",
+      value: "Arvo",
+      copyName: "Kopioi nimi",
+      copyValue: "Kopioi arvo",
+      copied: "Kopioitu",
+      verify: "Vahvista",
+      verifyAgain: "Vahvista uudelleen",
+      remove: "Poista verkkotunnus",
+      verifiedTitle: "Verkkotunnus vahvistettu",
+      verifiedBody:
+        "Maksusivusi ja kassasi näyttävät verkkotunnuksen {{domain}} QR-koodin vieressä.",
+      notFoundTitle: "Tietuetta ei löydy",
+      notFoundBody:
+        "DNS-palvelut eivät vielä löydä tätä tietuetta. Tarkista sen nimi ja arvo: luomisen jälkeen voi kestää jopa 48 h.",
+      lostTitle: "Todistetta ei löydy",
+      lostBody:
+        "Verkkotunnuksen {{domain}} DNS-tietuetta ei enää löydy: maksusivusi eivät enää näytä merkkiä. Luo se uudelleen ja vahvista sitten.",
+      unknownTitle: "Vahvistus ei onnistu juuri nyt",
+      unknownBody: "DNS-palvelut eivät vastanneet. Tarkista yhteys ja yritä uudelleen.",
+      removeTitle: "Poistetaanko verkkotunnus?",
+      removeBody:
+        "Maksusivusi ja kassasi eivät enää näytä verkkotunnusta {{domain}}. Voit sen jälkeen poistaa DNS-tietueen palveluntarjoajaltasi.",
+      removeConfirm: "Poista",
+      savedTitle: "Verkkotunnus tallennettu",
+      removedTitle: "Verkkotunnus poistettu"
+    },
     // "Bitcoin node" of "Network".
     node: {
       title: "Bitcoin-solmu",

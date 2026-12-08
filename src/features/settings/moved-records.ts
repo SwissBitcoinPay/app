@@ -1,5 +1,6 @@
 import { copyCardRecords } from "@/features/card/relays-move";
 import { copyCatalog } from "@/features/catalog/catalog";
+import { copyDomainProof } from "@/features/domain-proof/proof";
 import { copyLateInvoices } from "@/features/invoices/invoices";
 import { copyLegacyHistory } from "@/features/migration/history-import";
 import { copyMtpSales } from "@/features/sell/sale-records";
@@ -47,7 +48,8 @@ export async function copySettingsImages(
  * Copies the records of the account (`team`, its `settings`) from the relays `left` (those of the
  * list a change left that sattle.me did not retire) to its list: the catalogue and its photos, the
  * logo, the rates of the payments, the wallet's sendings, the sales to Mt Pelerin, the v2 history,
- * the cards' records and images, the invoices, and the records of every holder's payment links. One after the other, all
+ * the cards' records and images, the invoices, the proof of the domain (its claim and vouchers), and
+ * the records of every holder's payment links. One after the other, all
  * of them even when one fails. Resolves with whether every one is whole on the account's list.
  * Never rejects.
  */
@@ -65,6 +67,8 @@ export async function copyMovedRecords(
     () => copyWalletSends(team, left, next),
     () => copyMtpSales(team, left, next),
     () => copyLegacyHistory(team, left, next),
+    // The claim of the business's domain and its vouchers (src/features/domain-proof/proof.ts).
+    () => copyDomainProof(team, left, next),
     () => copyCardRecords(left, next, { later: [] }),
     // The roster first: the invoices' writers are its assistants, as this device knows it.
     async () => {

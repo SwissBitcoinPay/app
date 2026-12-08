@@ -1,6 +1,7 @@
 ### Uutta
 
 - **Logo**: tuo yrityksesi logo (PNG, JPEG tai SVG, minkä muotoinen tahansa), halutessasi myös versio tummaa teemaa varten. Asiakkaasi näkevät sen maksunäkymässä, maksulinkeissä ja PDF-laskuissa.
+- **Vahvistettu verkkotunnus**: liitä tilisi verkkotunnukseesi kohdassa Asetukset › Identiteetti. Maksusivusi ja kassasi näyttävät silloin verkkotunnuksesi QR-koodin vieressä asiakkaasi laitteen vahvistamana.
 
 ### Parannettu
 

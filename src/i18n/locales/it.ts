@@ -2419,6 +2419,17 @@ const it: Translations = {
       confirmations_other: "{{count}} conferme su {{required}}",
       confirmed: "Confermata"
     },
+    // The merchant's domain, proven (src/lib/domain-proof/): by the QR codes and in the details.
+    domain: {
+      verified: "Dominio verificato",
+      label: "Dominio verificato: {{domain}}",
+      info: "Che cos'è un dominio verificato?",
+      checkedNow: "Verificato ora dal tuo dispositivo",
+      explanation:
+        "Il proprietario di {{domain}} ha collegato questo conto di pagamento al suo nome di dominio. Il tuo dispositivo l'ha appena verificato da solo, presso servizi DNS pubblici, senza passare da sattle.me.",
+      caution:
+        "Questo prova il controllo del dominio, non l'identità dell'azienda: assicurati che sia proprio il sito del negozio che stai pagando."
+    },
     paid: {
       pill: "Pagato",
       notice: "{{business}} ha ricevuto il tuo pagamento.",
@@ -4577,6 +4588,61 @@ const it: Translations = {
     relaysCount_other: "{{count}} relay",
     relaysDescription:
       "Server Nostr a cui l'app si connette, su tutti i dispositivi dell'attività.",
+    // "Verified domain" of "Identity" (src/features/settings/DomainSettings.tsx).
+    domain: {
+      title: "Dominio verificato",
+      description:
+        "Il tuo nome di dominio appare sulle tue pagine di pagamento e alla cassa, accanto al codice QR: i tuoi clienti sanno di pagare proprio il tuo negozio.",
+      add: "Aggiungi il mio dominio",
+      none: "Nessun dominio collegato",
+      field: "Nome di dominio",
+      placeholder: "esempio.it",
+      hint: "Senza https:// né www. Un sottodominio (negozio.esempio.it) si verifica a parte.",
+      invalid: "Inserisci un nome di dominio, per esempio esempio.it",
+      pills: {
+        pending: "In attesa",
+        verified: "Verificato",
+        notFound: "Non trovato",
+        lost: "Prova persa"
+      },
+      captions: {
+        pending: "Record DNS da creare",
+        verified: "Mostrato sulle tue pagine di pagamento",
+        notFound: "Non ancora trovato",
+        lost: "Badge nascosto",
+        lostRow: "Prova non trovata: badge nascosto"
+      },
+      record: "Record DNS",
+      recordCreate:
+        "Presso il gestore del tuo dominio (Infomaniak, OVH, Cloudflare…), crea questo record, poi verifica. La sua attivazione può richiedere fino a 48 h.",
+      recordKeep: "Lascialo presso il gestore del tuo dominio: senza di esso, il badge scompare.",
+      type: "Tipo",
+      name: "Nome",
+      value: "Valore",
+      copyName: "Copia il nome",
+      copyValue: "Copia il valore",
+      copied: "Copiato",
+      verify: "Verifica",
+      verifyAgain: "Verifica di nuovo",
+      remove: "Rimuovi il dominio",
+      verifiedTitle: "Dominio verificato",
+      verifiedBody:
+        "Le tue pagine di pagamento e la tua cassa mostrano {{domain}} accanto al codice QR.",
+      notFoundTitle: "Record non trovato",
+      notFoundBody:
+        "I servizi DNS non trovano ancora questo record. Controlla il nome e il valore: dopo la creazione, conta fino a 48 h.",
+      lostTitle: "Prova non trovata",
+      lostBody:
+        "Il record DNS di {{domain}} non viene più trovato: le tue pagine di pagamento non mostrano più il badge. Ricrealo, poi verifica.",
+      unknownTitle: "Verifica impossibile per ora",
+      unknownBody: "I servizi DNS non hanno risposto. Controlla la connessione, poi riprova.",
+      removeTitle: "Rimuovere il dominio?",
+      removeBody:
+        "Le tue pagine di pagamento e la tua cassa non mostreranno più {{domain}}. Potrai poi eliminare il record DNS presso il tuo gestore.",
+      removeConfirm: "Rimuovi",
+      savedTitle: "Dominio salvato",
+      removedTitle: "Dominio rimosso"
+    },
     // "Bitcoin node" of "Network".
     node: {
       title: "Nodo Bitcoin",

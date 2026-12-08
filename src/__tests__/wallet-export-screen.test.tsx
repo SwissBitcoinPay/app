@@ -84,7 +84,8 @@ const datePicker = jest.requireMock<typeof DatePickerFake>(
 );
 
 const settings: MerchantSettings = {
-  version: 20,
+  version: 21,
+  domain: null,
   fullLogo: null,
   fullLogoOnDark: null,
   passkeyUserHandle: null,

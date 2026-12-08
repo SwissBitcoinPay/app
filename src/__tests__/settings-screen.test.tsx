@@ -27,6 +27,7 @@ import SettingsIndex from "@/app/(app)/settings/index";
 import SettingsMerchant from "@/app/(app)/settings/merchant";
 import SettingsMerchantBank from "@/app/(app)/settings/merchant-bank";
 import SettingsNode from "@/app/(app)/settings/node";
+import SettingsDomain from "@/app/(app)/settings/domain";
 import SettingsRelays from "@/app/(app)/settings/relays";
 import SettingsSplit from "@/app/(app)/settings/split";
 import AdvancedSettings from "@/app/advanced";
@@ -82,7 +83,8 @@ import { OBSERVE_CHOICE_KEY, serializeObserveChoice } from "@/lib/observe/choice
 import { startObserve } from "@/lib/observe/observe";
 import { currentRelays, setCurrentRelays } from "@/lib/relays/current";
 import { inviteLinkOf } from "@/lib/team/invite";
-import { deriveMemberKeys, deriveTeamKeys, memberSecret } from "@/lib/team/keys";
+import { deriveLinkOwner, deriveMemberKeys, deriveTeamKeys, memberSecret } from "@/lib/team/keys";
+import { dnsRecordOf } from "@/lib/domain-proof/keys";
 import { publishMemberRecord, saleEvent } from "@/lib/team/member-records";
 import { loadMembership } from "@/lib/team/membership-store";
 import { BRANDING_RECORD_KEY, type SavedTerminalProfile } from "@/lib/terminal/model";
@@ -98,6 +100,7 @@ import {
 } from "../../jest/account";
 import { lightningAddresses } from "../../jest/breez-sdk";
 import { breezTips, serveBreezTips } from "../../jest/breez-tips";
+import { setTxt } from "../../jest/dns-resolvers";
 import { publishIntegration, rosterOn } from "../../jest/roster";
 import { versionParts } from "../../jest/version-label";
 import type * as FileSystemFake from "../../jest/expo-file-system";
@@ -251,7 +254,8 @@ const routes = {
   "(app)/settings/help": SettingsHelp,
   "(app)/settings/profile": SettingsProfile,
   "(app)/settings/network": SettingsNetwork,
-  "(app)/settings/node": SettingsNode
+  "(app)/settings/node": SettingsNode,
+  "(app)/settings/domain": SettingsDomain
 };
 
 const OWN = "wss://relay.bakery.example";
@@ -1464,6 +1468,106 @@ describe("Settings of the owner, on a phone", () => {
     } finally {
       web.restore();
     }
+  });
+});
+
+describe("Settings > Identity: the verified domain, on a phone", () => {
+  /** The TXT record the page gives, created at the domain's host (on every resolver). */
+  function createRecord(present = true) {
+    const name = String(screen.getByTestId("domain-record-name-text").props.children);
+    const value = String(screen.getByTestId("domain-record-value-text").props.children);
+    setTxt(name, present ? [value] : []);
+  }
+
+  it("links the domain: its DNS record to create, verified, lost, then removed", async () => {
+    await ownerDevice();
+    const { router } = await open("/settings/identity");
+    const row = await screen.findByTestId("domain-row");
+    expect(row).toHaveTextContent("Add my domain", { exact: false });
+    expect(row).toHaveTextContent("No domain linked", { exact: false });
+    await fireEvent.press(row);
+    await waitFor(() => expect(router.getPathname()).toBe("/settings/domain"));
+
+    // Not a domain: said under the field, nothing saved.
+    await fireEvent.changeText(await screen.findByTestId("domain-field"), "localhost");
+    await fireEvent.press(screen.getByTestId("domain-save"));
+    expect(await screen.findByText("Enter a domain name, for example example.com")).toBeTruthy();
+    expect(getAccountSettings()?.domain).toBeNull();
+
+    // Pasted with its scheme: saved as the domain alone, its record to create.
+    await fireEvent.changeText(screen.getByTestId("domain-field"), "https://CafeDuLac.ch/");
+    await fireEvent.press(screen.getByTestId("domain-save"));
+    expect(await screen.findByText("Domain saved", undefined, SLOW)).toBeTruthy();
+    expect(getAccountSettings()?.domain).toEqual({ name: "cafedulac.ch", provenAt: null });
+    expect(await screen.findByTestId("domain-pill-pending", undefined, SLOW)).toBeTruthy();
+    expect(screen.getByTestId("domain-record-name-text")).toHaveTextContent(
+      "_sattleme.cafedulac.ch"
+    );
+    expect(String(screen.getByTestId("domain-record-value-text").props.children)).toMatch(
+      /^sattleme-domain-verification=[0-9a-f]{64}$/
+    );
+
+    // Verified before the record exists: not found yet.
+    await fireEvent.press(screen.getByTestId("domain-verify"));
+    expect(await screen.findByText("Record not found", undefined, SLOW)).toBeTruthy();
+    expect(screen.getByTestId("domain-pill-notFound")).toBeTruthy();
+
+    createRecord();
+    await fireEvent.press(screen.getByTestId("domain-verify"));
+    expect(await screen.findByTestId("domain-pill-verified", undefined, SLOW)).toBeTruthy();
+    expect(
+      screen.getByText("Your payment pages and your till show cafedulac.ch next to the QR code.")
+    ).toBeTruthy();
+    expect(screen.getByText("Verify again")).toBeTruthy();
+    await waitFor(() => expect(getAccountSettings()?.domain?.provenAt).toEqual(expect.any(Number)));
+
+    // Its record removed at the host: the proof is lost, the badge hidden.
+    createRecord(false);
+    await fireEvent.press(screen.getByTestId("domain-verify"));
+    expect(await screen.findByTestId("domain-pill-lost", undefined, SLOW)).toBeTruthy();
+    expect(screen.getByText("Proof not found")).toBeTruthy();
+
+    // "Remove the domain", asked first.
+    await fireEvent.press(screen.getByTestId("domain-remove"));
+    expect(await screen.findByText("Remove the domain?")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("domain-remove-confirm"));
+    expect(await screen.findByText("Domain removed", undefined, SLOW)).toBeTruthy();
+    expect(getAccountSettings()?.domain).toBeNull();
+    expect(await screen.findByTestId("domain-field")).toBeTruthy();
+  });
+
+  it("says the relays did not answer, not the DNS services, when its claim reached none", async () => {
+    await ownerDevice({ domain: { name: "cafedulac.ch", provenAt: null } });
+    const owner = deriveLinkOwner(deriveTeamKeys(walletSecret(testSeed()))).publicKey;
+    const record = dnsRecordOf("cafedulac.ch", owner);
+    setTxt(record.name, [record.value]);
+    // The relays take no event: the claim cannot be published, the payers' pages could not read it.
+    for (const relay of DEFAULT_RELAYS) relays.readOnly.add(relay);
+    await open("/settings/domain");
+
+    await fireEvent.press(await screen.findByTestId("domain-verify"));
+    expect(await screen.findByText("Cannot verify for now", undefined, SLOW)).toBeTruthy();
+    expect(
+      screen.getByText("Too few relays answered. Check the connection, then try again.")
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("The DNS services did not answer. Check your connection, then try again.")
+    ).toBeNull();
+  });
+
+  it("says in Identity when the proof of the domain is lost", async () => {
+    await ownerDevice({ domain: { name: "cafedulac.ch", provenAt: 1790000000 } });
+    await open("/settings/identity");
+    // Read at the account's opening (useTeamChannelsSync): no record any more.
+    await waitFor(
+      () =>
+        expect(screen.getByTestId("domain-row")).toHaveTextContent(
+          "Proof not found: badge hidden",
+          { exact: false }
+        ),
+      SLOW
+    );
+    expect(screen.getByTestId("domain-row-warning")).toBeTruthy();
   });
 });
 

@@ -52,6 +52,7 @@ import { resetLinkedAddresses } from "@/features/terminal/onchain-pool";
 import { savePosOptions } from "@/features/terminal/options";
 import { publishTerminalProfile } from "@/features/terminal/profile-cache";
 import { saveBusinessRegistry } from "@/features/terminal/registry-key";
+import { getDeviceDomain, recordDeviceDomain } from "@/features/domain-proof/device-domain";
 import { receivedRetryMs } from "@/features/onchain/ask-again";
 import { DECLARATIONS_INTERVAL_MS, UNIQUENESS_SLOW_SECONDS } from "@/features/terminal/useSale";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
@@ -627,6 +628,31 @@ describe("point of sale", () => {
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
     expect(screen.getByLabelText("CHF 0")).toBeTruthy();
     expect(screen.getByTestId("add-note")).toBeTruthy();
+  });
+
+  it("shows no domain under the networks while none is proven", async () => {
+    lnurlService();
+    await openPos();
+    // Read at launch (device-domain.ts): no claim on the relays, nothing to show.
+    await waitFor(() => expect(getDeviceDomain()).not.toBeNull());
+    await type("5", "0", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+    expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+    expect(screen.queryByTestId("pos-domain")).toBeNull();
+  });
+
+  it("shows the business's verified domain under the networks, as read before the sale", async () => {
+    lnurlService();
+    await openPos();
+    await waitFor(() => expect(getDeviceDomain()).not.toBeNull());
+    // Its proof found (device-domain.ts): the sale shows it, without a (i).
+    recordDeviceDomain(WALLET, LINK_OWNER, "finebakery.ch", "verified");
+    await type("5", "0", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+    expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+    expect(screen.getByLabelText("Verified domain: finebakery.ch")).toBeTruthy();
+    expect(screen.getByTestId("pos-domain")).toHaveTextContent("finebakery.ch", { exact: false });
+    expect(screen.queryByLabelText("What is a verified domain?")).toBeNull();
   });
 
   it("shows no note under the amount of a sale without one", async () => {

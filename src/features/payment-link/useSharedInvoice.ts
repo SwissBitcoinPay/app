@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { REQUIRED_CONFIRMATIONS } from "@/config/onchain";
 import { REGISTRY_TIMEOUT_MS } from "@/config/registry";
+import { useSaleProof, type DomainProofState } from "@/features/domain-proof/useVerifiedDomain";
 import {
   finalPaidDetails,
   watchedTransactions,
@@ -208,7 +209,8 @@ function codeScreenOf(state: SharedInvoiceState): { signature: string; state: Co
  * before showing it, with the sale's keys (the link's key). It needs no point of sale online: a
  * payment of an invoice the page made, or the point of sale, counts for the sale on both sides,
  * as long as no other sale declared it. It also watches the on-chain address, and after an
- * underpayment asks for the rest until the sale's end, as the point of sale does.
+ * underpayment asks for the rest until the sale's end, as the point of sale does. The proof of the
+ * merchant's domain is read alongside, once the sale is (`proof`, src/features/domain-proof/).
  */
 export function useSharedInvoice(fragment: string): {
   state: SharedInvoiceState;
@@ -216,6 +218,7 @@ export function useSharedInvoice(fragment: string): {
   /** The business's logo the link names, once read; null before, and without one. */
   logo: LinkLogo | null;
   retry: () => void;
+  proof: DomainProofState;
 } {
   const [link] = useState(() => parsePaymentLinkFragment(fragment));
   const [lookup, setLookup] = useState<Lookup>({ phase: "loading" });
@@ -264,6 +267,21 @@ export function useSharedInvoice(fragment: string): {
       watchLinkFinal(link, watchOwner, network, (copy) => setLookup({ phase: "found", link: copy }))
     );
   }, [link, watchOwner]);
+
+  // The proof of the merchant's domain, read once the sale is (from its first copy read), on the
+  // relays its URL names: none for a link that is not, or not found.
+  const proof = useSaleProof(
+    link ? link.author : "",
+    sale && link
+      ? {
+          owner: sale.owner,
+          lightningAddress: sale.lightningAddress,
+          onchainAddress: sale.onchainAddress,
+          relays: link.relays ?? currentRelays()
+        }
+      : null,
+    !link || lookup.phase === "notFound" || lookup.phase === "unreachable"
+  );
 
   // The rate of the sale's currency: the page fixes the amounts of its own invoices.
   const rate = useRate(sale && !final ? sale.fiat.currency : null);
@@ -540,6 +558,7 @@ export function useSharedInvoice(fragment: string): {
     retry: () => {
       setLookup({ phase: "loading" });
       setAttempt((a) => a + 1);
-    }
+    },
+    proof
   };
 }

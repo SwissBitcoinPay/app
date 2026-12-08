@@ -32,6 +32,7 @@ import { copyMtpSales } from "@/features/sell/sale-records";
 import { copyWalletSends } from "@/features/wallet/wallet-sends";
 import { copyLegacyHistory } from "@/features/migration/history-import";
 import { holdActivity } from "@/lib/activity";
+import { isDomain } from "@/lib/domain-proof/domain";
 import { inBatches } from "@/lib/batches";
 import { logFailure } from "@/lib/log/log";
 import { PNG_MIME, createImage, publishImageToMajority, type ImageRef } from "@/lib/media/image";
@@ -276,6 +277,40 @@ export function changeBusinessNumber(
 ): Promise<MerchantSettings> {
   const value = typed.trim().slice(0, BUSINESS_NUMBER_MAX_LENGTH).trim();
   return save(() => ({ [which]: value }));
+}
+
+/**
+ * "Verified domain" (src/lib/domain-proof/): the business's domain, as parseDomain gives it, null
+ * to remove it. The same domain again keeps when its proof was found; another one starts unproven.
+ * Its claim on the relays follows (src/features/domain-proof/owner.ts).
+ */
+export function changeDomain(name: string | null): Promise<MerchantSettings> {
+  if (name !== null && !isDomain(name)) {
+    return Promise.reject(new SettingsError("invalid", "Not a domain"));
+  }
+  return save((current) => ({
+    domain:
+      name === null
+        ? null
+        : current.domain?.name === name
+          ? current.domain
+          : { name, provenAt: null }
+  }));
+}
+
+/**
+ * Records that one of the owner's devices found the proof of `name` (its DNS record), once: a
+ * proof found then lost is told apart from one still to create. Nothing when the domain is another
+ * one by now, or its proof was found before.
+ */
+export async function noteDomainProven(name: string, at: number = nowUnix()): Promise<void> {
+  const current = getAccountSettings();
+  if (current?.domain?.name !== name || current.domain.provenAt !== null) return;
+  await save((latest) =>
+    latest.domain?.name === name && latest.domain.provenAt === null
+      ? { domain: { name, provenAt: at } }
+      : {}
+  );
 }
 
 /** "Reference currency": what the point of sale counts in, on every device of the business. */

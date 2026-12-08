@@ -8,6 +8,7 @@ import {
   whenAccountSynced
 } from "@/features/account/session";
 import { archiveDeclarations } from "@/features/activity/archive";
+import { checkOwnDomain } from "@/features/domain-proof/owner";
 import { keepInvoices } from "@/features/invoices/invoices";
 import { useUnlocked } from "@/features/navigation/lock";
 import { watchWhileActive } from "@/features/relays/live-watch";
@@ -35,7 +36,8 @@ import { syncEmployeeAddresses } from "./owner-addresses";
  * (owner-addresses.ts), and the integrations' (integration-addresses.ts). This device's point of
  * sale's on-chain addresses are filled up again too (onchain-pool.ts). The device is added to
  * the account's devices (owner-device.ts): it publishes its sales and links from then on. A relay
- * sattle.me retired is replaced in the account's list (retired-relays.ts).
+ * sattle.me retired is replaced in the account's list (retired-relays.ts). The claim of the
+ * business's domain is brought in step, and its proof read (src/features/domain-proof/).
  */
 export function useTeamChannelsSync(walletId: string): void {
   const unlocked = useUnlocked(walletId);
@@ -74,6 +76,9 @@ export function useTeamChannelsSync(walletId: string): void {
     // The invoices of "New invoice", on every relay of the account and signed again once a
     // year: relays drop or refuse old events (src/lib/invoice/upkeep.ts).
     void whenAccountSynced().then(() => keepInvoices());
+    // The claim of the business's domain brought in step with the settings, then its proof read
+    // (src/features/domain-proof/owner.ts): this device's point of sale follows it.
+    void checkOwnDomain();
     void registerOwnerDevice();
     // The name payers and card holders see (the Lightning address's description), as the business
     // name of the settings the relays left (address-description.ts): renamed on another device, or

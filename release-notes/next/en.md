@@ -1,6 +1,7 @@
 ### New
 
 - **Logo**: import your business's logo (PNG, JPEG or SVG, any shape), with a version for the dark theme if you like. Your customers see it on the payment screen, on payment links and on PDF invoices.
+- **Verified domain**: link your account to your domain name in Settings › Identity. Your payment pages and your till then show your domain next to the QR code, verified by your customer's device.
 
 ### Improved
 

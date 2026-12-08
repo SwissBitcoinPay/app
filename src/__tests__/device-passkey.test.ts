@@ -29,7 +29,8 @@ const OTHER_WALLET = "02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113
 const RECORD: PasskeyRecord = { version: 1, account: WALLET, credentialId: "0a0bff" };
 
 const settings: MerchantSettings = {
-  version: 20,
+  version: 21,
+  domain: null,
   fullLogo: null,
   fullLogoOnDark: null,
   passkeyUserHandle: null,

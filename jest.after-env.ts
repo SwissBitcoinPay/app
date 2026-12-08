@@ -202,6 +202,17 @@ beforeEach(async () => {
   jest
     .requireActual<typeof import("@/lib/rates/sources")>("./src/lib/rates/sources")
     .resetRatePoints();
+  // No DNS record on the fake resolvers (jest/dns-resolvers.ts), every one of them up.
+  jest
+    .requireActual<typeof import("./jest/dns-resolvers")>("./jest/dns-resolvers")
+    .resetDnsResolvers();
+  // Nor any proof of a business's domain an earlier test's point of sale read
+  // (src/features/domain-proof/device-domain.ts).
+  jest
+    .requireActual<typeof import("@/features/domain-proof/device-domain")>(
+      "./src/features/domain-proof/device-domain"
+    )
+    .resetDeviceDomain();
   // An empty journal (src/lib/log/): an earlier test's failures are not this one's.
   jest.requireActual<typeof import("@/lib/log/log")>("./src/lib/log/log").clearLog();
   jest

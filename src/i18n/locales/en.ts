@@ -2365,6 +2365,17 @@ const en: Translations = {
       confirmations_other: "{{count}} confirmations of {{required}}",
       confirmed: "Confirmed"
     },
+    // The merchant's domain, proven (src/lib/domain-proof/): by the QR codes and in the details.
+    domain: {
+      verified: "Verified domain",
+      label: "Verified domain: {{domain}}",
+      info: "What is a verified domain?",
+      checkedNow: "Just verified by your device",
+      explanation:
+        "The owner of {{domain}} linked this payment account to their domain name. Your device just verified it itself, with public DNS services, without going through sattle.me.",
+      caution:
+        "This proves control of the domain, not the company's identity: make sure it is the website of the business you are paying."
+    },
     paid: {
       pill: "Paid",
       notice: "{{business}} has received your payment.",
@@ -4479,6 +4490,60 @@ const en: Translations = {
     relaysCount_one: "{{count}} relay",
     relaysCount_other: "{{count}} relays",
     relaysDescription: "Nostr servers the app connects to, on every device of the business.",
+    // "Verified domain" of "Identity" (src/features/settings/DomainSettings.tsx).
+    domain: {
+      title: "Verified domain",
+      description:
+        "Your domain name shows on your payment pages and at the till, next to the QR code: your customers know they are paying your business.",
+      add: "Add my domain",
+      none: "No domain linked",
+      field: "Domain name",
+      placeholder: "example.com",
+      hint: "Without https:// or www. A subdomain (shop.example.com) is verified on its own.",
+      invalid: "Enter a domain name, for example example.com",
+      pills: {
+        pending: "Pending",
+        verified: "Verified",
+        notFound: "Not found",
+        lost: "Proof lost"
+      },
+      captions: {
+        pending: "DNS record to create",
+        verified: "Shown on your payment pages",
+        notFound: "Not found yet",
+        lost: "Badge hidden",
+        lostRow: "Proof not found: badge hidden"
+      },
+      record: "DNS record",
+      recordCreate:
+        "At your domain's host (Infomaniak, OVH, Cloudflare…), create this record, then verify. It can take up to 48 h to go live.",
+      recordKeep: "Keep it at your domain's host: without it, the badge disappears.",
+      type: "Type",
+      name: "Name",
+      value: "Value",
+      copyName: "Copy the name",
+      copyValue: "Copy the value",
+      copied: "Copied",
+      verify: "Verify",
+      verifyAgain: "Verify again",
+      remove: "Remove the domain",
+      verifiedTitle: "Domain verified",
+      verifiedBody: "Your payment pages and your till show {{domain}} next to the QR code.",
+      notFoundTitle: "Record not found",
+      notFoundBody:
+        "The DNS services cannot find this record yet. Check its name and value: after creating it, allow up to 48 h.",
+      lostTitle: "Proof not found",
+      lostBody:
+        "The DNS record of {{domain}} can no longer be found: your payment pages no longer show the badge. Create it again, then verify.",
+      unknownTitle: "Cannot verify for now",
+      unknownBody: "The DNS services did not answer. Check your connection, then try again.",
+      removeTitle: "Remove the domain?",
+      removeBody:
+        "Your payment pages and your till will no longer show {{domain}}. You can then delete the DNS record at your host.",
+      removeConfirm: "Remove",
+      savedTitle: "Domain saved",
+      removedTitle: "Domain removed"
+    },
     // "Bitcoin node" of "Network".
     node: {
       title: "Bitcoin node",

@@ -63,7 +63,12 @@ import { encodeWalletSecret } from "@/lib/breez/secret";
 import { deriveRegistryReader, deriveTeamKeys } from "@/lib/team/keys";
 import { loadTerminalProfile, saveTerminalProfile } from "@/lib/terminal/profile";
 
+import { claimEvent, publishDomainRecord, voucherEvent } from "@/lib/domain-proof/records";
+import { dnsRecordOf, domainProofAuthorSecret } from "@/lib/domain-proof/keys";
+import { PAYER_DOMAIN_WAIT_MS } from "@/config/domain-proof";
+
 import { taprootAddress } from "../../jest/bitcoin";
+import { setTxt, tryFetch as dnsFetch } from "../../jest/dns-resolvers";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
 import type * as MempoolFake from "../../jest/mempool";
 import type * as RelaysFake from "../../jest/nostr-relays";
@@ -203,6 +208,8 @@ let refusal: string | null = null;
 let verifyDelayMs = 0;
 /** How late its pay request answers (ms of the test's clock): a slow network. */
 let payRequestDelayMs = 0;
+/** How late the DNS resolvers answer (ms of the test's clock): a slow network. */
+let dnsDelayMs = 0;
 /** The most its pay request accepts (msat). */
 let maxSendableMsat = 4_000_000_000;
 
@@ -219,8 +226,15 @@ function verifyService() {
   refusal = null;
   verifyDelayMs = 0;
   payRequestDelayMs = 0;
+  dnsDelayMs = 0;
   maxSendableMsat = 4_000_000_000;
-  jest.mocked(globalThis.fetch).mockImplementation(async (input) => {
+  jest.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+    // The public DNS resolvers of the proof of the merchant's domain (jest/dns-resolvers.ts).
+    const dns = dnsFetch(input, init);
+    if (dns) {
+      if (dnsDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, dnsDelayMs));
+      return dns;
+    }
     const url = new URL(String(input));
     const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body }) as Response;
     if (url.pathname === "/.well-known/lnurlp/sattleme02c6047f94") {
@@ -2111,6 +2125,136 @@ describe("payment link page", () => {
       await openLink();
 
       expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+    });
+  });
+
+  describe("the merchant's verified domain", () => {
+    const DOMAIN = "finebakery.ch";
+
+    /**
+     * The owner of the link owner key proves `domain` for `lightningAddress` (its claim on the
+     * link's relays, its DNS record) and vouches for `vouched`.
+     */
+    async function proveDomain({
+      domain = DOMAIN,
+      lightningAddress = ADDRESS,
+      vouched = []
+    }: { domain?: string | null; lightningAddress?: string; vouched?: string[] } = {}) {
+      const now = Math.floor(Date.now() / 1000);
+      const author = domainProofAuthorSecret(OWNER_SECRET);
+      await publishDomainRecord(
+        claimEvent(OWNER_SECRET, LINK_OWNER, { domain, lightningAddress }, now),
+        author,
+        PAYMENT_LINK_RELAYS
+      );
+      for (const address of vouched) {
+        await publishDomainRecord(
+          voucherEvent(OWNER_SECRET, LINK_OWNER, address, now),
+          author,
+          PAYMENT_LINK_RELAYS
+        );
+      }
+      const record = dnsRecordOf(DOMAIN, LINK_OWNER);
+      setTxt(record.name, [record.value]);
+    }
+
+    it("heads the receipt with the business and its domain, and tells what that proves", async () => {
+      await proveDomain({ vouched: [ONCHAIN] });
+      const { link } = newLink(ONCHAIN);
+      await publishPaymentLink(link);
+      await openLink();
+
+      expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+      const beneficiary = within(screen.getByTestId("receipt-beneficiary"));
+      expect(beneficiary.getByText("Recipient")).toBeTruthy();
+      expect(beneficiary.getByText("Fine Bakery")).toBeTruthy();
+      expect(beneficiary.getByLabelText(`Verified domain: ${DOMAIN}`)).toBeTruthy();
+
+      await fireEvent.press(screen.getByLabelText("What is a verified domain?"));
+      expect(await screen.findByText("Just verified by your device")).toBeTruthy();
+      expect(
+        screen.getByText(
+          "This proves control of the domain, not the company's identity: make sure it is the website of the business you are paying."
+        )
+      ).toBeTruthy();
+    });
+
+    it("shows nothing for a link of the business's key that pays another Lightning address", async () => {
+      // What the business claims: its own address. The link names the key, and another address.
+      await proveDomain({ lightningAddress: "someone@else.example" });
+      const { link } = newLink();
+      await publishPaymentLink(link);
+      await openLink();
+
+      expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+      await act(async () => jest.advanceTimersByTimeAsync(10_000));
+      expect(screen.queryByTestId("receipt-beneficiary")).toBeNull();
+      expect(screen.queryByText("Fine Bakery")).toBeNull();
+    });
+
+    it("shows nothing for an on-chain address the owner did not vouch for", async () => {
+      await proveDomain();
+      const { link } = newLink(ONCHAIN);
+      await publishPaymentLink(link);
+      await openLink();
+
+      expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+      await act(async () => jest.advanceTimersByTimeAsync(10_000));
+      expect(screen.queryByTestId("receipt-beneficiary")).toBeNull();
+    });
+
+    it("shows nothing once the owner removed the domain, its DNS record still there", async () => {
+      await proveDomain();
+      await act(async () => jest.advanceTimersByTimeAsync(1000));
+      await proveDomain({ domain: null });
+      const { link } = newLink();
+      await publishPaymentLink(link);
+      await openLink();
+
+      expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+      await act(async () => jest.advanceTimersByTimeAsync(10_000));
+      expect(screen.queryByTestId("receipt-beneficiary")).toBeNull();
+    });
+
+    it("waits for the proof a little, then shows the invoice without it, for good", async () => {
+      await proveDomain();
+      // The resolvers answer long after the invoice is ready.
+      dnsDelayMs = PAYER_DOMAIN_WAIT_MS + 3000;
+      const { link } = newLink();
+      await publishPaymentLink(link);
+      await openLink();
+
+      expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+      expect(screen.queryByTestId("receipt-beneficiary")).toBeNull();
+      // The proof comes in the end: the invoice shown stays as it is.
+      await act(async () => jest.advanceTimersByTimeAsync(10_000));
+      expect(screen.getByText("Waiting for the payment")).toBeTruthy();
+      expect(screen.queryByTestId("receipt-beneficiary")).toBeNull();
+    });
+
+    it("shows the domain under the business in the details of a paid sale", async () => {
+      await proveDomain();
+      const { link } = newLink(null, -3000);
+      await publishPaymentLink(link);
+      const invoice = posInvoice(7, 3600);
+      await publishLinkEvent(
+        finalLinkEvent(link, link.event.created_at, {
+          status: "paid",
+          received: "49000",
+          due: "49000",
+          point: { hour: HOUR_END - 2 * 3600, rate: 50000 },
+          lightning: [{ invoice: invoice.pr, preimage: preimagePair(7).preimage }],
+          onchain: null,
+          link: link.event.pubkey
+        }),
+        link.secretKey
+      );
+      await openLink();
+
+      expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+      const details = within(screen.getByTestId("payment-details"));
+      expect(details.getByText("Fine Bakery")).toBeTruthy();
+      expect(details.getByLabelText(`Verified domain: ${DOMAIN}`)).toBeTruthy();
     });
   });
 

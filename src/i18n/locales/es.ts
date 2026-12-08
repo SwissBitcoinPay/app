@@ -2401,6 +2401,17 @@ const es: Translations = {
       confirmations_other: "{{count}} confirmaciones de {{required}}",
       confirmed: "Confirmada"
     },
+    // The merchant's domain, proven (src/lib/domain-proof/): by the QR codes and in the details.
+    domain: {
+      verified: "Dominio verificado",
+      label: "Dominio verificado: {{domain}}",
+      info: "¿Qué es un dominio verificado?",
+      checkedNow: "Verificado ahora mismo por tu dispositivo",
+      explanation:
+        "El propietario de {{domain}} ha vinculado esta cuenta de pago a su nombre de dominio. Tu dispositivo acaba de verificarlo por sí mismo, con servicios DNS públicos, sin pasar por sattle.me.",
+      caution:
+        "Esto demuestra el control del dominio, no la identidad de la empresa: asegúrate de que es el sitio web del comercio al que pagas."
+    },
     paid: {
       pill: "Pagado",
       notice: "{{business}} ha recibido tu pago.",
@@ -4551,6 +4562,61 @@ const es: Translations = {
     relaysCount_other: "{{count}} relés",
     relaysDescription:
       "Servidores Nostr a los que se conecta la app, en todos los dispositivos del comercio.",
+    // "Verified domain" of "Identity" (src/features/settings/DomainSettings.tsx).
+    domain: {
+      title: "Dominio verificado",
+      description:
+        "Tu nombre de dominio aparece en tus páginas de pago y en la caja, junto al código QR: tus clientes saben que están pagando a tu comercio.",
+      add: "Añadir mi dominio",
+      none: "Ningún dominio vinculado",
+      field: "Nombre de dominio",
+      placeholder: "ejemplo.es",
+      hint: "Sin https:// ni www. Un subdominio (tienda.ejemplo.es) se verifica por separado.",
+      invalid: "Introduce un nombre de dominio, por ejemplo ejemplo.es",
+      pills: {
+        pending: "Pendiente",
+        verified: "Verificado",
+        notFound: "No encontrado",
+        lost: "Prueba perdida"
+      },
+      captions: {
+        pending: "Registro DNS por crear",
+        verified: "Visible en tus páginas de pago",
+        notFound: "Aún no encontrado",
+        lost: "Distintivo oculto",
+        lostRow: "Prueba no encontrada: distintivo oculto"
+      },
+      record: "Registro DNS",
+      recordCreate:
+        "En el proveedor de tu dominio (Infomaniak, OVH, Cloudflare…), crea este registro y luego verifícalo. Puede tardar hasta 48 h en estar activo.",
+      recordKeep: "Mantenlo en el proveedor de tu dominio: sin él, el distintivo desaparece.",
+      type: "Tipo",
+      name: "Nombre",
+      value: "Valor",
+      copyName: "Copiar el nombre",
+      copyValue: "Copiar el valor",
+      copied: "Copiado",
+      verify: "Verificar",
+      verifyAgain: "Verificar de nuevo",
+      remove: "Quitar el dominio",
+      verifiedTitle: "Dominio verificado",
+      verifiedBody: "Tus páginas de pago y tu caja muestran {{domain}} junto al código QR.",
+      notFoundTitle: "Registro no encontrado",
+      notFoundBody:
+        "Los servicios DNS aún no encuentran este registro. Comprueba su nombre y su valor: tras crearlo, cuenta hasta 48 h.",
+      lostTitle: "Prueba no encontrada",
+      lostBody:
+        "Ya no se encuentra el registro DNS de {{domain}}: tus páginas de pago ya no muestran el distintivo. Vuelve a crearlo y luego verifícalo.",
+      unknownTitle: "No se puede verificar por ahora",
+      unknownBody:
+        "Los servicios DNS no han respondido. Comprueba tu conexión y vuelve a intentarlo.",
+      removeTitle: "¿Quitar el dominio?",
+      removeBody:
+        "Tus páginas de pago y tu caja dejarán de mostrar {{domain}}. Después podrás borrar el registro DNS en tu proveedor.",
+      removeConfirm: "Quitar",
+      savedTitle: "Dominio guardado",
+      removedTitle: "Dominio quitado"
+    },
     // "Bitcoin node" of "Network".
     node: {
       title: "Nodo Bitcoin",

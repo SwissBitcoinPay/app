@@ -1,6 +1,7 @@
 ### Novidades
 
 - **Logótipo**: importe o logótipo do seu comércio (PNG, JPEG ou SVG, de qualquer forma), se quiser com uma versão para o tema escuro. Os seus clientes veem-no no ecrã de pagamento, nas ligações de pagamento e nas faturas PDF.
+- **Domínio verificado**: associe a sua conta ao seu nome de domínio em Definições › Identidade. As suas páginas de pagamento e a sua caixa mostram então o seu domínio junto ao código QR, verificado pelo dispositivo do seu cliente.
 
 ### Melhorado
 

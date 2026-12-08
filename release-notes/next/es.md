@@ -1,6 +1,7 @@
 ### Novedades
 
 - **Logotipo**: importa el logotipo de tu comercio (PNG, JPEG o SVG, de cualquier forma), si quieres con una versión para el tema oscuro. Tus clientes lo ven en la pantalla de pago, en los enlaces de pago y en las facturas PDF.
+- **Dominio verificado**: vincula tu cuenta a tu nombre de dominio en Ajustes › Identidad. Tus páginas de pago y tu caja muestran entonces tu dominio junto al código QR, verificado por el dispositivo de tu cliente.
 
 ### Mejorado
 

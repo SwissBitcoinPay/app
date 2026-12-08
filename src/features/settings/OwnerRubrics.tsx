@@ -67,6 +67,7 @@ import {
 } from "./account-settings";
 import { useAccountRelaysSave, useIntegrationsRelaysNotice } from "./AccountRelaysScreen";
 import { BitcoinNodeDialog } from "./BitcoinNodeScreen";
+import { DomainBlock } from "./DomainSettings";
 import { BusinessAddressSetting, BusinessNumbersSetting } from "./BusinessDetailsSettings";
 import { saveAmountUnit, useAmountUnitChoice } from "./amount-unit";
 import type { AmountUnit } from "./amount-unit-format";
@@ -311,7 +312,7 @@ function AmountUnitSetting({ currency }: { currency: string }) {
 
 /**
  * "Identity": the business's avatar (a round image, in the app only) and its name, then its full
- * logo, which its customers see (FullLogoSetting).
+ * logo, which its customers see (FullLogoSetting), then its verified domain (DomainSettings.tsx).
  */
 export function IdentityRubric({ settings }: { settings: MerchantSettings }) {
   const styles = useStyles();
@@ -435,6 +436,7 @@ export function IdentityRubric({ settings }: { settings: MerchantSettings }) {
         </View>
       </SettingBlock>
       <FullLogoSetting settings={settings} />
+      <DomainBlock settings={settings} />
       <ConfirmDialog
         visible={passkeyRename !== null}
         title={t("settings.passkeyRenameTitle")}

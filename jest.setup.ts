@@ -195,8 +195,9 @@ jest.mock("expo-crypto", () => ({
 }));
 
 // Tests never reach the network: API calls fail unless a test mocks them, but those to the fake
-// card relays a test added (jest/card-relay.ts, `addRelay`) and to the fake CoinGecko, which
-// prices nothing until a test sets its prices (jest/coingecko.ts).
+// card relays a test added (jest/card-relay.ts, `addRelay`), to the fake CoinGecko, which
+// prices nothing until a test sets its prices (jest/coingecko.ts), and to the fake DNS resolvers,
+// which hold no record until a test gives them one (jest/dns-resolvers.ts).
 globalThis.fetch = jest.fn((input: RequestInfo | URL, init?: RequestInit) => {
   // CoinGecko's rates (jest/coingecko.ts), the fake v2 server (jest/legacy-v2-server.ts) and its
   // LNURL-withdraw service (jest/legacy-card-server.ts), then the card relays.
@@ -209,6 +210,13 @@ globalThis.fetch = jest.fn((input: RequestInfo | URL, init?: RequestInit) => {
     require("./jest/legacy-v2-server") as typeof import("./jest/legacy-v2-server")
   ).tryFetch(input, init);
   if (v2) return v2;
+  // The public DNS resolvers of the proof of a domain (jest/dns-resolvers.ts).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded on use, as the mocks above
+  const dns = (require("./jest/dns-resolvers") as typeof import("./jest/dns-resolvers")).tryFetch(
+    input,
+    init
+  );
+  if (dns) return dns;
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded on use, as the mocks above
   const legacy = (
     require("./jest/legacy-card-server") as typeof import("./jest/legacy-card-server")

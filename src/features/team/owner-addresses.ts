@@ -2,6 +2,7 @@ import { INTEGRATION_LOT_PUBLISH_EVERY, isOnchainAvailable } from "@/config/onch
 import { majority } from "@/config/registry";
 import { ASSISTANT_LOT_SIZE, MEMBER_LOT_SIZE } from "@/config/team";
 import { withAccountWallet } from "@/features/account/background-wallet";
+import { ensureVouchers } from "@/features/domain-proof/proof";
 import {
   getAccountWalletId,
   subscribeAccount,
@@ -284,6 +285,10 @@ async function fillLots(now: () => number): Promise<void> {
         await plan.publishing;
       })
     );
+    // The owner's vouchers of every address of the lots, while the account has a domain
+    // (src/features/domain-proof/proof.ts): a payer's page shows it only for an address the owner
+    // vouched for.
+    await ensureVouchers(plans.flatMap((plan) => [...plan.left, ...plan.fresh]));
   } catch (error) {
     // No account open (locked meanwhile), or its sign-up not done: nothing to fill.
     if (!(error instanceof TeamError)) {

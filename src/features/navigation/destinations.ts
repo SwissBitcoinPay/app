@@ -97,6 +97,7 @@ export function destinationOf(pathname: string): Destination | null {
 export function isFullScreenRoute(pathname: string): boolean {
   return [
     "/settings/identity",
+    "/settings/domain",
     "/settings/address",
     "/settings/billing",
     "/settings/display",

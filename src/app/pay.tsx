@@ -21,8 +21,11 @@ import { LoadingScene, useLoadingScene, type LoadingSceneSpec } from "@/componen
 import { outOfReach } from "@/components/ui/reach";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { Text } from "@/components/ui/Text";
+import { VerifiedDomainBadge } from "@/components/ui/VerifiedDomainBadge";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
 import { ThemeSwitch } from "@/features/appearance/ThemeSwitch";
+import { DomainInfoSheet } from "@/features/domain-proof/DomainInfoSheet";
+import { useDomainGate } from "@/features/domain-proof/useVerifiedDomain";
 import { useUrlFragment } from "@/features/linking/useUrlFragment";
 import {
   REDIRECT_DELAY_MS,
@@ -188,8 +191,8 @@ function PoweredBySattle() {
 
 function SharedInvoicePage({ fragment }: { fragment: string }) {
   const { t } = useTranslation();
-  const { state, now, logo, retry } = useSharedInvoice(fragment);
-  const label =
+  const { state, now, logo, retry, proof } = useSharedInvoice(fragment);
+  const loading =
     state.phase === "checking"
       ? waitingLabel(t, state)
       : state.phase === "loading"
@@ -199,14 +202,31 @@ function SharedInvoicePage({ fragment }: { fragment: string }) {
           : state.phase === "updating"
             ? t("paymentLink.updatingRate")
             : null;
+  // The proof of the merchant's domain (src/features/domain-proof/): a screen that shows it waits
+  // for it a little longer than for itself, under the scene it showed last; then the domain shows
+  // with it, or never on this page.
+  const [lastLoading, setLastLoading] = useState<string | null>(null);
+  if (loading !== null && loading !== lastLoading) setLastLoading(loading);
+  const { hold, domain } = useDomainGate(loading === null, showsDomain(state), proof);
+  const label = loading ?? (hold ? (lastLoading ?? t("paymentLink.loading")) : null);
   return (
     <PageFrame logo={logo}>
       {(desktop) => (
         <WaitThen label={label}>
-          <Content state={state} now={now} desktop={desktop} onRetry={retry} />
+          <Content state={state} now={now} desktop={desktop} onRetry={retry} domain={domain} />
         </WaitThen>
       )}
     </PageFrame>
+  );
+}
+
+/** Whether `state`'s screen shows the merchant's domain once proven: the receipt, the details. */
+function showsDomain(state: SharedInvoiceState): boolean {
+  return (
+    state.phase === "open" ||
+    state.phase === "underpaid" ||
+    state.phase === "paid" ||
+    state.phase === "unconfirmed"
   );
 }
 
@@ -668,12 +688,15 @@ function Content({
   state,
   now,
   desktop,
-  onRetry
+  onRetry,
+  domain
 }: {
   state: SharedInvoiceState;
   now: number;
   desktop: boolean;
   onRetry: () => void;
+  /** The merchant's domain, proven (useDomainGate); null when none is shown. */
+  domain: string | null;
 }) {
   const { t } = useTranslation();
   switch (state.phase) {
@@ -743,6 +766,7 @@ function Content({
           checking={state.checking ?? null}
           now={now}
           desktop={desktop}
+          domain={domain}
         />
       );
     case "unconfirmed":
@@ -756,12 +780,13 @@ function Content({
           details={{
             details: state.details,
             businessName: state.view.businessName,
-            node: state.view.bitcoinNode
+            node: state.view.bitcoinNode,
+            domain
           }}
         />
       );
     case "underpaid":
-      return <Underpaid state={state} now={now} desktop={desktop} />;
+      return <Underpaid state={state} now={now} desktop={desktop} domain={domain} />;
     case "underpaidEnded":
       return <UnderpaidEnded state={state} />;
     case "paid":
@@ -775,7 +800,8 @@ function Content({
           details={{
             details: state.details,
             businessName: state.view.businessName,
-            node: state.view.bitcoinNode
+            node: state.view.bitcoinNode,
+            domain
           }}
           footer={state.view.redirectUrl ? <Continue url={state.view.redirectUrl} /> : undefined}
         />
@@ -910,17 +936,20 @@ function Amount({ fiat, sats }: { fiat: LinkFiat | null; sats: bigint | null }) 
  * Above the most the merchant's Lightning address accepts, the code is the address alone, as at the
  * point of sale. While a payment seen is checked (`checking`), the code stays blurred under the spinner and the
  * countdown goes on, as at the point of sale; nothing offers to pay meanwhile (`PayActions`).
+ * The merchant's domain, once proven (`domain`), heads the receipt, with the business's name.
  */
 function Waiting({
   invoice,
   checking,
   now,
-  desktop
+  desktop,
+  domain
 }: {
   invoice: SharedInvoice;
   checking: PaymentCheck | null;
   now: number;
   desktop: boolean;
+  domain: string | null;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -955,6 +984,7 @@ function Waiting({
             fiat={invoice.fiat}
             amountLabel={t("paymentLink.receipt.amount")}
             withheld={checking !== null}
+            beneficiary={domain ? { businessName: invoice.businessName, domain } : null}
           />
         }
       />
@@ -1034,11 +1064,14 @@ function codeOf(
 function Underpaid({
   state,
   now,
-  desktop
+  desktop,
+  domain
 }: {
   state: Extract<SharedInvoiceState, { phase: "underpaid" }>;
   now: number;
   desktop: boolean;
+  /** The merchant's domain, proven: it heads the receipt, as Waiting's. */
+  domain: string | null;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -1094,6 +1127,7 @@ function Underpaid({
             fiat={restFiat}
             amountLabel={t("pos.underpaid.restToPay")}
             withheld={state.checking !== undefined}
+            beneficiary={domain ? { businessName: state.view.businessName, domain } : null}
           />
         }
       />
@@ -1240,7 +1274,9 @@ function middle(text: string, head: number, tail: number): string {
  * (no address, an invoice being asked) are left out. Without a clipboard, nothing to copy.
  * `withheld`, while a payment seen is checked: the copy buttons are hidden and out of reach in
  * their place (a second payment could go to the address), so that nothing moves; the rows stay to
- * read.
+ * read. A payment link's sale whose merchant's domain is proven (`beneficiary`) is headed by who is
+ * paid: the business's name, its domain under it, and the (i) that tells what that proves
+ * (DomainInfoSheet); none otherwise, the business's name alone proving nothing.
  */
 function Receipt({
   invoice,
@@ -1248,7 +1284,8 @@ function Receipt({
   sats,
   fiat,
   amountLabel,
-  withheld
+  withheld,
+  beneficiary = null
 }: {
   invoice: string | null;
   address: string | null;
@@ -1257,9 +1294,12 @@ function Receipt({
   fiat: LinkFiat | null;
   amountLabel: string;
   withheld: boolean;
+  beneficiary?: { businessName: string; domain: string } | null;
 }) {
+  const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
+  const [info, setInfo] = useState(false);
   const [languageTag] = useState(() => getDeviceLocale().languageTag);
   const [unit, setUnit] = useState<Unit>("btc");
   const [copy, setCopy] = useState<{ what: Copyable; outcome: "copied" | "failed" } | null>(null);
@@ -1312,6 +1352,31 @@ function Receipt({
     ) : null;
 
   const rows: ReactNode[] = [];
+  if (beneficiary) {
+    rows.push(
+      <View key="beneficiary" style={styles.receiptRow} testID="receipt-beneficiary">
+        <View style={styles.receiptText}>
+          <Text style={styles.receiptLabel}>{t("paymentLink.details.business")}</Text>
+          <Text style={styles.beneficiaryName} numberOfLines={1}>
+            {beneficiary.businessName}
+          </Text>
+          <VerifiedDomainBadge
+            domain={beneficiary.domain}
+            suffix={t("paymentLink.domain.verified")}
+            label={t("paymentLink.domain.label", { domain: beneficiary.domain })}
+            testID="verified-domain"
+          />
+        </View>
+        <IconButton
+          icon="circle-info"
+          label={t("paymentLink.domain.info")}
+          color={colors.text.accent}
+          onPress={() => setInfo(true)}
+          testID="domain-info-open"
+        />
+      </View>
+    );
+  }
   if (invoice) {
     rows.push(
       <View key="invoice" style={styles.receiptRow}>
@@ -1374,6 +1439,13 @@ function Receipt({
           i === 0 ? [row] : [<View key={`rule-${i}`} style={styles.receiptRule} />, row]
         )}
       </View>
+      {beneficiary ? (
+        <DomainInfoSheet
+          domain={beneficiary.domain}
+          visible={info}
+          onClose={() => setInfo(false)}
+        />
+      ) : null}
       {/* Withheld, there is no copy button: no failure of one either. */}
       {copy?.outcome === "failed" && !withheld ? (
         <ErrorMessage>
@@ -1536,9 +1608,15 @@ function Outcome({
   notice: string;
   /**
    * The payment's details (PaymentDetailsCard); `node`: the merchant's node the page reads the chain
-   * on, where its transactions' links lead (null: mempool.space).
+   * on, where its transactions' links lead (null: mempool.space); `domain`: the merchant's domain,
+   * proven (a payment link's only).
    */
-  details?: { details: PaymentDetails; businessName: string; node: PayerNode | null };
+  details?: {
+    details: PaymentDetails;
+    businessName: string;
+    node: PayerNode | null;
+    domain?: string | null;
+  };
   footer?: ReactNode;
 }) {
   const { colors } = useTheme();
@@ -1562,6 +1640,7 @@ function Outcome({
           details={details.details}
           businessName={details.businessName}
           node={details.node}
+          domain={details.domain ?? null}
         />
       ) : null}
       {footer ? <View style={styles.footer}>{footer}</View> : null}
@@ -1582,19 +1661,24 @@ const METHODS = {
  * id ("1/3", a tick once confirmed; none when not known), its id linked to its page on the
  * explorer the page reads, the merchant's `node` else mempool.space (TxLink; cut to 6 + 6
  * characters: a row of a 360 px phone). No time of payment: nothing
- * proves one of a Lightning payment.
+ * proves one of a Lightning payment. The merchant's domain, once proven (`domain`), under the
+ * business's name, with the (i) that tells what it proves (DomainInfoSheet).
  */
 function PaymentDetailsCard({
   details,
   businessName,
-  node
+  node,
+  domain
 }: {
   details: PaymentDetails;
   businessName: string;
   node: PayerNode | null;
+  domain: string | null;
 }) {
+  const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
+  const [info, setInfo] = useState(false);
   const [languageTag] = useState(() => getDeviceLocale().languageTag);
   const { method, transactions } = details;
   // A record's time is only a safe integer (checkout.ts): one no date can be is not shown.
@@ -1604,9 +1688,33 @@ function PaymentDetailsCard({
     : formatDate(createdDate, languageTag, { dateStyle: "short", timeStyle: "short" });
   const rows: ReactNode[] = [
     <DetailRow key="business" label={t("paymentLink.details.business")}>
-      <Text style={styles.detailValue} numberOfLines={1}>
-        {businessName}
-      </Text>
+      {domain ? (
+        <>
+          <View style={styles.detailBusiness}>
+            <Text style={styles.detailValue} numberOfLines={1}>
+              {businessName}
+            </Text>
+            <VerifiedDomainBadge
+              domain={domain}
+              label={t("paymentLink.domain.label", { domain })}
+              size="sm"
+              testID="details-domain"
+            />
+          </View>
+          <IconButton
+            icon="circle-info"
+            label={t("paymentLink.domain.info")}
+            color={colors.text.accent}
+            onPress={() => setInfo(true)}
+            overhang="right"
+            testID="domain-info-open"
+          />
+        </>
+      ) : (
+        <Text style={styles.detailValue} numberOfLines={1}>
+          {businessName}
+        </Text>
+      )}
     </DetailRow>
   ];
   if (method !== null) {
@@ -1652,6 +1760,9 @@ function PaymentDetailsCard({
       {rows.flatMap((row, i) =>
         i === 0 ? [row] : [<View key={`rule-${i}`} style={styles.detailRule} />, row]
       )}
+      {domain ? (
+        <DomainInfoSheet domain={domain} visible={info} onClose={() => setInfo(false)} />
+      ) : null}
     </View>
   );
 }
@@ -1763,6 +1874,14 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
   receiptText: { flex: 1, minWidth: 0, gap: 2 },
   receiptLabelRow: { flexDirection: "row", alignItems: "center", gap: 5 },
   receiptLabel: { ...sans(600), fontSize: 12, color: colors.text.secondary },
+  // Who is paid, once the merchant's domain is proven: the business's name over its domain.
+  beneficiaryName: {
+    ...sans(600),
+    fontSize: type.label,
+    letterSpacing: tracked.label,
+    color: colors.text.primary,
+    marginBottom: 2
+  },
   receiptCode: { ...mono(500), fontSize: type.label, color: colors.text.primary },
   receiptRule: { height: stroke.hairline, marginRight: 12, backgroundColor: colors.border.faint },
   receiptAmountLine: { height: 30, flexDirection: "row", alignItems: "center", gap: 2 },
@@ -1865,5 +1984,7 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     letterSpacing: tracked.label,
     color: colors.text.primary
   },
-  detailFigure: { ...mono(500), fontSize: type.label, color: colors.text.primary }
+  detailFigure: { ...mono(500), fontSize: type.label, color: colors.text.primary },
+  // The business's name over its proven domain, on the right of their row.
+  detailBusiness: { flexShrink: 1, minWidth: 0, alignItems: "flex-end", gap: 2, paddingVertical: 8 }
 }));
