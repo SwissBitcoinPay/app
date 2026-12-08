@@ -8,6 +8,7 @@ import { ownerActivity } from "@/features/activity/model";
 import { sentLinks } from "@/features/invoices/activity";
 import {
   InvoiceError,
+  cancelFailureOf,
   cancelInvoice,
   defaultDueDate,
   dueRange,
@@ -558,6 +559,38 @@ describe("sending", () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(better).toMatchObject({ kind: "sale", sale: { final: { status: "canceled" } } });
+  });
+
+  it("tells a cancellation its link's relays did not take, and whose fault it is", async () => {
+    const sent = await sendInvoice({
+      form: form(),
+      saved: null,
+      known: [],
+      profile,
+      prepared: null,
+      onPrepared: () => undefined,
+      note
+    });
+    // They answer every read, they refuse every write (a full disk).
+    for (const relay of sent.sent!.link.relays) relays.readOnly.add(relay);
+    await expect(cancelInvoice(sent)).resolves.toBe("unpublished");
+    // They answered this device: theirs, on the account's list ("Settings › Network").
+    expect(cancelFailureOf(sent, "unpublished")).toBe("relays");
+    // Sent on relays the account no longer has: not those "Settings › Network" lists.
+    const elsewhere = {
+      ...sent,
+      sent: { ...sent.sent!, link: { ...sent.sent!.link, relays: ["wss://former.example.com"] } }
+    };
+    expect(cancelFailureOf(elsewhere, "unpublished")).toBe("linkRelays");
+    // A relay or a service that could not tell, a cancellation that threw: the connection's.
+    expect(cancelFailureOf(sent, "unreachable")).toBe("failed");
+    expect(cancelFailureOf(sent, null)).toBe("failed");
+    // No relay answered lately (offline): the connection's.
+    relays.forgetAnswers();
+    expect(cancelFailureOf(sent, "unpublished")).toBe("failed");
+
+    relays.readOnly.clear();
+    await expect(cancelInvoice(sent)).resolves.toBe("canceled");
   });
 
   it('reads a sent invoice canceled again before its due date, as "Wallet" does', async () => {

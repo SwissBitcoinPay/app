@@ -12,18 +12,37 @@
  * id deleted; the request itself is kept. A watch (watchEvents) gets the events a relay holds, then
  * each one it takes later, as a real subscription does, and what a lying relay sends
  * (`sendToWatches`), bounded as the real client bounds it (relay-bounds.ts). Each call names its
- * channel (`calls`), as the real client needs; connections are not modelled. nostr-relay.test.ts
- * covers the real protocol.
+ * channel (`calls`), as the real client needs; connections are not modelled. "Test the connection"
+ * (probeRelay) reads, then writes, as those two calls. A relay that answers a call, whatever it
+ * answers, is what relaysAnswering counts (a timeout is no answer). nostr-relay.test.ts covers the
+ * real protocol.
  */
 import { isValidEvent, type NostrEvent } from "../src/lib/nostr/event";
 import { nostrKeys } from "../src/lib/nostr/keys";
 import { secureRandomBytes } from "../src/lib/random";
 import { MAX_INVALID_EVENTS, matchesFilter } from "../src/lib/nostr/relay-bounds";
-import { QueryClosed, RelayRefusal } from "../src/lib/nostr/relay-errors";
+import { QueryClosed, RelayRefusal, RelayTimeout } from "../src/lib/nostr/relay-errors";
 import type { RelayChannel, RelayFilter, RelayOptions } from "../src/lib/nostr/relay";
 
 /** Stored events, by relay URL. */
 export const stored = new Map<string, NostrEvent[]>();
+/** When a relay last answered a call (Date.now()), as the real client counts it: 0 before any. */
+let lastAnswerAt = 0;
+
+/** As the real client: whether a relay answered within the last `withinMs`. */
+export function relaysAnswering(withinMs: number): boolean {
+  return lastAnswerAt > 0 && Date.now() - lastAnswerAt <= withinMs;
+}
+
+/** As when no relay answered for long (offline): relaysAnswering is false until one answers. */
+export function forgetAnswers(): void {
+  lastAnswerAt = 0;
+}
+
+/** A relay answered a call (taken, refused, events sent or the query closed). */
+function answered(): void {
+  lastAnswerAt = Date.now();
+}
 /**
  * What each relay's deletion requests deleted (strfry's `Event__deletion` and `replaceDeletion`):
  * the ids (`id:pubkey`), and of each address the date up to which its versions are refused.
@@ -179,6 +198,7 @@ export function dropWatches(relay?: string) {
 }
 
 export function resetRelays() {
+  lastAnswerAt = 0;
   queriesHeld = null;
   publishesHeld = null;
   // Forgotten, not ended: a watch left by a test would otherwise connect again in the next one.
@@ -258,7 +278,7 @@ async function answerDelay(
   options: RelayOptions,
   delay: number = latency.get(url) ?? 0
 ): Promise<void> {
-  const answered = await new Promise<boolean>((resolve) => {
+  const inTime = await new Promise<boolean>((resolve) => {
     if (options.signal?.aborted) {
       resolve(false);
       return;
@@ -277,8 +297,9 @@ async function answerDelay(
     );
     options.signal?.addEventListener("abort", abort);
   });
-  if (!answered) {
-    throw new Error(`${url}: ${options.signal?.aborted ? "aborted" : "no answer in time"}`);
+  if (!inTime) {
+    if (options.signal?.aborted) throw new Error(`${url}: aborted`);
+    throw new RelayTimeout(url);
   }
 }
 
@@ -293,7 +314,7 @@ export async function publishEvent(url: string, event: NostrEvent, options: Rela
   if (publishesHeld) await publishesHeld;
   // Like the real client, an aborted call rejects without reaching the relay.
   if (options.signal?.aborted) throw new Error(`${url}: aborted`);
-  if (unreachable.has(url)) throw new Error(`${url}: no answer in time`);
+  if (unreachable.has(url)) throw new RelayTimeout(url);
   // Only for a relay given one: the others answer as soon as before (no tick more).
   if (latency.has(url)) await answerDelay(url, options);
   const writeDelay = writeLatency.get(url);
@@ -310,6 +331,7 @@ export async function publishEvent(url: string, event: NostrEvent, options: Rela
     }
     await answerDelay(url, options, writeDelay);
   }
+  answered();
   take(url, event, options);
 }
 
@@ -406,9 +428,9 @@ export async function queryEvents(url: string, filter: RelayFilter, options: Rel
   calls.push({ relay: url, operation: "query", channel: channelOf(options), filter });
   if (queriesHeld) await queriesHeld;
   if (options.signal?.aborted) throw new Error(`${url}: aborted`);
-  if (unreachable.has(url)) throw new Error(`${url}: no answer in time`);
+  if (unreachable.has(url)) throw new RelayTimeout(url);
   if (filter["#d"]?.some((tag) => failingTags.get(url)?.has(tag))) {
-    throw new Error(`${url}: no answer in time`);
+    throw new RelayTimeout(url);
   }
   // Only for a relay given one: the others answer as soon as before (no tick more).
   if (latency.has(url)) await answerDelay(url, options);
@@ -420,8 +442,9 @@ export async function queryEvents(url: string, filter: RelayFilter, options: Rel
         resolve();
       });
     });
-    throw new Error(`${url}: no answer in time`);
+    throw new RelayTimeout(url);
   }
+  answered();
   if (authorReads.has(url)) {
     const keys = authenticated(url, options);
     if (!keys) throw new QueryClosed(url, "auth-required: authentication failed");
@@ -437,6 +460,22 @@ export async function queryEvents(url: string, filter: RelayFilter, options: Rel
     .slice(0, Math.min(filter.limit ?? MAX_EVENTS_PER_FILTER, MAX_EVENTS_PER_FILTER));
 }
 
+/**
+ * As the real client's "Test the connection" of one relay: the read (queryEvents), `onRead` once it
+ * answered, then the write (publishEvent), each within the call's `timeoutMs`.
+ */
+export async function probeRelay(
+  url: string,
+  filter: RelayFilter,
+  event: NostrEvent,
+  options: RelayOptions,
+  onRead: () => void
+): Promise<void> {
+  await queryEvents(url, filter, options);
+  onRead();
+  await publishEvent(url, event, options);
+}
+
 export function watchEvents(
   url: string,
   filter: RelayFilter,
@@ -445,7 +484,7 @@ export function watchEvents(
 ): Promise<never> {
   calls.push({ relay: url, operation: "watch", channel: channelOf(options), filter });
   if (options.signal?.aborted) return Promise.reject(new Error(`${url}: aborted`));
-  if (unreachable.has(url)) return Promise.reject(new Error(`${url}: no answer in time`));
+  if (unreachable.has(url)) return Promise.reject(new RelayTimeout(url));
   return new Promise<never>((_, reject) => {
     const abort = () => watch.end(new Error(`${url}: aborted`));
     let invalid = 0;

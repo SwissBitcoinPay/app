@@ -1,5 +1,6 @@
 import * as eventModule from "@/lib/nostr/event";
 import { signEvent, type NostrEvent } from "@/lib/nostr/event";
+import { readLog, resetLog } from "@/lib/log/log";
 import {
   MAX_PAGES,
   PAGE_FLOOR,
@@ -8,6 +9,11 @@ import {
   copyEvents,
   copyEveryEvent,
   newestEvents,
+  probeEachRelay,
+  publishAgain,
+  publishAgainToQuorum,
+  publishToQuorum,
+  publishToRelays,
   queryRelays,
   queryRelaysPaged,
   watchRelays
@@ -471,5 +477,91 @@ describe("watches", () => {
     expect(relays.watches.size).toBe(1);
     controller.abort();
     expect(relays.watches.size).toBe(0);
+  });
+});
+
+describe("writes the relays did not take", () => {
+  const LIST = ["wss://a.example.com", "wss://b.example.com", "wss://c.example.com"];
+  const key = new Uint8Array(32).fill(7);
+  const record = (createdAt: number) =>
+    signEvent({ kind: 30078, created_at: createdAt, tags: [["d", "x"]], content: "" }, key);
+  const call = { relays: LIST, channel: "account" as const, timeoutMs: 1000, authKey: key };
+
+  beforeEach(() => {
+    resetLog();
+  });
+
+  /** The journal's entries about the relays' writes: event, kind, code, message. */
+  const journaled = () =>
+    readLog()
+      .entries.filter((entry) => entry.event.startsWith("Relay "))
+      .map(({ event, error }) => [event, error?.kind, error?.code, error?.message])
+      .sort();
+
+  it("names each relay by its rank in the list, never its address, with how it failed", async () => {
+    relays.readOnly.add(LIST[1]!);
+    relays.unreachable.add(LIST[2]!);
+    await expect(publishToQuorum(record(1_000), call, 2)).rejects.toThrow();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(journaled()).toEqual([
+      ["Relay 2 of 3 did not take a write", "RelayRefusal", "blocked", null],
+      ["Relay 3 of 3 did not take a write", "RelayTimeout", null, null]
+    ]);
+    expect(JSON.stringify(readLog().entries)).not.toContain("example.com");
+  });
+
+  it("names them in every kind of write, the relays still writing in the background included", async () => {
+    relays.readOnly.add(LIST[2]!);
+    await expect(publishToRelays(record(1_000), call)).resolves.toEqual(LIST.slice(0, 2));
+    await publishAgainToQuorum(record(1_001), call, 2);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(journaled()).toEqual([
+      ["Relay 3 of 3 did not take a write", "RelayRefusal", "blocked", null],
+      ["Relay 3 of 3 did not take a write", "RelayRefusal", "blocked", null]
+    ]);
+  });
+
+  it("names no relay that holds a newer version, nor a write aborted", async () => {
+    await publishToRelays(record(2_000), call);
+    // Older than what the relays hold: "replaced:", the record is there.
+    await publishAgain(record(1_000), call);
+    const controller = new AbortController();
+    controller.abort();
+    await publishToRelays(record(3_000), { ...call, signal: controller.signal });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(journaled()).toEqual([]);
+  });
+});
+
+describe("the probe of each relay (Test the connection)", () => {
+  const LIST = ["wss://a.example.com", "wss://b.example.com", "wss://c.example.com"];
+  const key = new Uint8Array(32).fill(9);
+  const event = signEvent({ kind: 30078, created_at: 1_000, tags: [["d", "t"]], content: "" }, key);
+
+  it("tells each relay's read, write or failure, and how many took the write", async () => {
+    relays.readOnly.add(LIST[1]!);
+    relays.unreachable.add(LIST[2]!);
+    const heard: string[] = [];
+    const written = await probeEachRelay(
+      { kinds: [30078], authors: ["b".repeat(64)] },
+      event,
+      { relays: LIST, channel: "single", timeoutMs: 1000, authKey: key },
+      {
+        onRead: (relay) => heard.push(`read ${relay}`),
+        onWritten: (relay) => heard.push(`written ${relay}`),
+        onFailure: (relay, error, read) =>
+          heard.push(`${read ? "write" : "read"} failed ${relay}: ${(error as Error).name}`)
+      }
+    );
+    expect(written).toBe(1);
+    expect(heard.sort()).toEqual(
+      [
+        `read ${LIST[0]}`,
+        `written ${LIST[0]}`,
+        `read ${LIST[1]}`,
+        `write failed ${LIST[1]}: RelayRefusal`,
+        `read failed ${LIST[2]}: RelayTimeout`
+      ].sort()
+    );
   });
 });

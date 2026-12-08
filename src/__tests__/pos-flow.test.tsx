@@ -2257,9 +2257,10 @@ describe("point of sale", () => {
       await type("2", "4", "5", "0");
       await fireEvent.press(screen.getByTestId("charge"));
 
+      // The invoice came: the device is online, the relays did not confirm the declaration.
       expect(
         await screen.findByText(
-          "The payment request could not be created. Check your internet connection, then try again.",
+          "Your account's relays did not confirm the save. Try again in a moment; if it keeps happening, check them in Settings › Network.",
           undefined,
           WAIT
         )
@@ -3046,6 +3047,38 @@ describe("point of sale, on-chain", () => {
     // The owner's choice: nothing to warn about.
     expect(onchainWarning()).toBeNull();
     expect(await lotAddresses(team)).toEqual([taprootAddress(11), taprootAddress(12)]);
+  });
+
+  it("tells an employee whose relays did not take the sale to warn the account owner", async () => {
+    lnurlService();
+    const team = "a".repeat(64);
+    await saveTerminalProfile({
+      version: 3,
+      team,
+      memberName: "Alice",
+      lightningAddress: ADDRESS,
+      businessName: "Fine Bakery",
+      currency: "CHF"
+    });
+    // From its channel (member.ts): it declares every invoice it shows.
+    await saveBusinessRegistry(team, BUSINESS);
+    setClock(START);
+    const router = await renderRouter(routes, { initialUrl: "/" });
+    await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+    // They answer, they refuse every write (a full disk).
+    for (const relay of PAYMENT_LINK_RELAYS) relays.readOnly.add(relay);
+    await type("5", "0", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+
+    // An employee does not change the relays: the owner does.
+    expect(
+      await screen.findByText(
+        "Your account's relays did not confirm the save. Try again in a moment; if it keeps happening, tell the account owner.",
+        undefined,
+        WAIT
+      )
+    ).toBeTruthy();
+    expect(screen.queryByTestId("qr-value")).toBeNull();
   });
 
   it("stops an employee's invoice as soon as the owner's removal reaches a relay", async () => {

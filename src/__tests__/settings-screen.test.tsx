@@ -360,6 +360,12 @@ const UNPUBLISHED =
   "Too few relays confirmed the change, so it was cancelled. Check the connection, then try again.";
 /** The same in a notification, which shows no final period. */
 const UNPUBLISHED_NOTIFICATION = UNPUBLISHED.slice(0, -1);
+/**
+ * The message of a change no majority of the relays took while they answer this device
+ * (settings.errors.relays), in a notification: the relays are at fault, not the connection.
+ */
+const RELAYS_UNCONFIRMED_NOTIFICATION =
+  "Your account's relays did not confirm the save. Try again in a moment; if it keeps happening, check them in Settings › Network";
 
 /**
  * The routes as the web renders them: the settings' layout without its stack, whose web version
@@ -818,6 +824,22 @@ describe("Settings of the owner, on a phone", () => {
     }
   });
 
+  it("says to check the connection when no relay answered this device lately", async () => {
+    await ownerDevice();
+    const before = getAccountSettings()!;
+    await open("/settings");
+    await openRubric("identity");
+    // Offline: no relay answers.
+    for (const relay of DEFAULT_RELAYS) relays.unreachable.add(relay);
+    relays.forgetAnswers();
+
+    await fireEvent.changeText(screen.getByTestId("business-name-field"), "Fine Bakery");
+    await fireEvent(screen.getByTestId("business-name-field"), "submitEditing");
+    expect(await screen.findByText("Error while saving")).toBeTruthy();
+    expect(screen.getByText(UNPUBLISHED_NOTIFICATION)).toBeTruthy();
+    expect(getAccountSettings()?.businessName).toBe(before.businessName);
+  });
+
   it("cancels a change no relay took, and says so", async () => {
     await ownerDevice();
     const before = getAccountSettings()!;
@@ -826,11 +848,12 @@ describe("Settings of the owner, on a phone", () => {
     // The relays answer, and refuse every event.
     for (const relay of DEFAULT_RELAYS) relays.readOnly.add(relay);
 
-    // The name: the field shows the saved one again, and the notification says why.
+    // The name: the field shows the saved one again, and the notification says why: the relays
+    // answer this device, they did not confirm.
     await fireEvent.changeText(screen.getByTestId("business-name-field"), "Fine Bakery");
     await fireEvent(screen.getByTestId("business-name-field"), "submitEditing");
     expect(await screen.findByText("Error while saving")).toBeTruthy();
-    expect(screen.getByText(UNPUBLISHED_NOTIFICATION)).toBeTruthy();
+    expect(screen.getByText(RELAYS_UNCONFIRMED_NOTIFICATION)).toBeTruthy();
     await waitFor(() =>
       expect(screen.getByTestId("business-name-field")).toHaveDisplayValue(before.businessName)
     );
@@ -1135,9 +1158,18 @@ describe("Settings of the owner, on a phone", () => {
     expect(await screen.findByTestId("relays-restricted")).toBeTruthy();
     expect(screen.getByTestId("relays-unreachable")).toBeTruthy();
     const index = DEFAULT_RELAYS.length;
+    // Its read refused: a red "Read" pill, no write tried.
+    expect(screen.getByLabelText(`${OWN}, Reading refused`)).toBeTruthy();
+    const refusedChecks = screen.getByTestId(`relay-checks-${index}`, HIDDEN);
+    expect(within(refusedChecks).getByText("Read", HIDDEN)).toBeTruthy();
+    expect(within(refusedChecks).getByText("refused", HIDDEN)).toBeTruthy();
+    expect(within(refusedChecks).queryByText("Write", HIDDEN)).toBeNull();
     expect(
-      screen.getByTestId(`relay-line-${index}`, { includeHiddenElements: true })
-    ).toHaveTextContent(/^Reading refused/);
+      screen.getByTestId(`relay-checks-${index}-read-failed`, { includeHiddenElements: true })
+    ).toBeTruthy();
+    expect(
+      screen.queryByTestId(`relay-checks-${index}-write-failed`, { includeHiddenElements: true })
+    ).toBeNull();
     expect(
       screen.getAllByTestId("relay-light-restricted", { includeHiddenElements: true })
     ).toHaveLength(1);
@@ -1173,10 +1205,10 @@ describe("Settings of the owner, on a phone", () => {
         new Promise<void>((resolve) => releases.set(relay, resolve))
       ])
     );
-    const query = relays.queryEvents;
-    const holding = jest.spyOn(relays, "queryEvents").mockImplementation(async (url, ...args) => {
+    const probe = relays.probeRelay;
+    const holding = jest.spyOn(relays, "probeRelay").mockImplementation(async (url, ...args) => {
       await held.get(url);
-      return query(url, ...args);
+      return probe(url, ...args);
     });
     // The test's clock (performance.now): each relay's delay is read from it.
     let clock = 50_000;
@@ -1191,11 +1223,18 @@ describe("Settings of the owner, on a phone", () => {
       }
       expect(screen.getByLabelText(`${slow}, Testing`)).toBeTruthy();
       expect(screen.getByLabelText(`${late}, Testing`)).toBeTruthy();
-      // The line under the address, hidden from screen readers (the address's label reads it).
+      // The line under the address, hidden from screen readers (the address's label reads it),
+      // then once read and written, its two pills and its delay.
       const line = (index: number) =>
         screen.getByTestId(`relay-line-${index}`, { includeHiddenElements: true });
       expect(line(0)).toHaveTextContent("Testing");
-      expect(line(3)).toHaveTextContent("Connected · 0\u00a0ms");
+      const greenChecks = screen.getByTestId("relay-checks-3", HIDDEN);
+      expect(within(greenChecks).getByText("Read", HIDDEN)).toBeTruthy();
+      expect(within(greenChecks).getByText("Write", HIDDEN)).toBeTruthy();
+      expect(within(greenChecks).getByText("0\u00a0ms", HIDDEN)).toBeTruthy();
+      expect(
+        screen.getByTestId("relay-checks-3-write-done", { includeHiddenElements: true })
+      ).toBeTruthy();
       expect(screen.getByTestId("test-relays")).toBeDisabled();
       // A spinner in place of its label, which stays as it was.
       expect(
@@ -1223,6 +1262,67 @@ describe("Settings of the owner, on a phone", () => {
     }
     await waitFor(() => expect(screen.getByTestId("test-relays")).toBeEnabled());
     expect(screen.getByTestId("relays-unreachable")).toBeTruthy();
+  });
+
+  // A relay that answers but does not take writes (a full disk): every record written to a
+  // majority fails once a majority of the list is so, while reads still work.
+  it("shows the relays that answer but do not save: red, counted above the list, never saved", async () => {
+    await ownerDevice();
+    const { router } = await open("/settings/relays");
+    await waitFor(() => expect(router.getPathname()).toBe("/settings/relays"));
+    const [first, second] = [DEFAULT_RELAYS[1]!, DEFAULT_RELAYS[3]!];
+    relays.readOnly.add(first);
+    relays.readOnly.add(second);
+    const release = relays.holdPublishes();
+    await fireEvent.press(await screen.findByTestId("test-relays"));
+    // Read, the write under way: "Read" green, "Write" turning, the light still yellow.
+    expect(
+      await screen.findByTestId("relay-checks-1-write-pending", { includeHiddenElements: true })
+    ).toBeTruthy();
+    expect(screen.getByLabelText(`${first}, Testing`)).toBeTruthy();
+    expect(screen.queryByTestId("relays-readonly")).toBeNull();
+    release();
+
+    expect(await screen.findByTestId("relays-readonly")).toBeTruthy();
+    expect(screen.getByText("2 relays do not save")).toBeTruthy();
+    expect(
+      screen.getByText("They answer, but do not keep your data. Remove or replace them.")
+    ).toBeTruthy();
+    for (const [relay, index] of [
+      [first, 1],
+      [second, 3]
+    ] as const) {
+      expect(screen.getByLabelText(`${relay}, Does not save · refused`)).toBeTruthy();
+      const checks = screen.getByTestId(`relay-checks-${index}`, HIDDEN);
+      expect(within(checks).getByText("Write", HIDDEN)).toBeTruthy();
+      expect(within(checks).getByText("refused", HIDDEN)).toBeTruthy();
+      expect(
+        screen.getByTestId(`relay-checks-${index}-write-failed`, { includeHiddenElements: true })
+      ).toBeTruthy();
+    }
+    expect(
+      screen.getAllByTestId("relay-light-readonly", { includeHiddenElements: true })
+    ).toHaveLength(2);
+    // Red, as an unreachable relay: "Save" waits for them to go.
+    expect(screen.getByTestId("relays-unreachable")).toBeTruthy();
+    expect(screen.getByTestId("save-relays")).toBeDisabled();
+
+    // One left: the callout counts it.
+    await fireEvent.press(screen.getByTestId("remove-relay-3"));
+    expect(await screen.findByText("1 relay does not save")).toBeTruthy();
+    expect(
+      screen.getByText("It answers, but does not keep your data. Remove or replace it.")
+    ).toBeTruthy();
+    // None: the callout and the note go, the list may be saved.
+    await fireEvent.press(screen.getByTestId("remove-relay-1"));
+    expect(screen.queryByTestId("relays-readonly")).toBeNull();
+    expect(screen.queryByTestId("relays-unreachable")).toBeNull();
+    expect(screen.getByTestId("save-relays")).toBeEnabled();
+    await fireEvent.press(screen.getByTestId("save-relays"));
+    expect(await screen.findByText("Relays saved")).toBeTruthy();
+    expect(getAccountSettings()?.relays).toEqual(
+      DEFAULT_RELAYS.filter((relay) => relay !== first && relay !== second)
+    );
   });
 
   // On the web, "Test the connection" asks the browser for local network access first (Local
@@ -1911,7 +2011,7 @@ describe("Settings of the owner, on a computer", () => {
     await fireEvent.changeText(screen.getByTestId("business-name-field"), "Rose Bakery");
     await fireEvent(screen.getByTestId("business-name-field"), "blur");
     expect(await screen.findByText("Error while saving")).toBeTruthy();
-    expect(screen.getByText(UNPUBLISHED_NOTIFICATION)).toBeTruthy();
+    expect(screen.getByText(RELAYS_UNCONFIRMED_NOTIFICATION)).toBeTruthy();
     await waitFor(() =>
       expect(screen.getByTestId("business-name-field")).toHaveDisplayValue("Fine Bakery")
     );
@@ -3160,7 +3260,7 @@ describe("Settings of a card holder", () => {
     } finally {
       held.restore();
     }
-    expect(await screen.findByText(UNPUBLISHED_NOTIFICATION)).toBeTruthy();
+    expect(await screen.findByText(RELAYS_UNCONFIRMED_NOTIFICATION)).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId("split-continue")).toBeEnabled());
     expect(router.getPathname()).toBe("/settings/merchant");
     expect(getAccountSettings()).toMatchObject({ usage: "card", bitcoinPercent: 100 });
@@ -3367,8 +3467,15 @@ describe("Identity: the business's logo", () => {
     await importFrom("full-logo-dark", "files");
     expect(await screen.findByText("This image cannot be used. Choose another one")).toBeTruthy();
     expect(getAccountSettings()?.fullLogoOnDark).toBeNull();
-    // Too few relays take the image: said, nothing changes.
+    // Too few relays take the image while they answer: their fault, said, nothing changes.
     for (const relay of DEFAULT_RELAYS) relays.readOnly.add(relay);
+    await importFrom("full-logo-light", "files", "change");
+    expect(await screen.findByText(RELAYS_UNCONFIRMED_NOTIFICATION)).toBeTruthy();
+    expect(getAccountSettings()?.fullLogo).toEqual(before);
+    expect(screen.getByTestId("full-logo-light-change")).toBeEnabled();
+    // None answers (offline): the connection, as before.
+    for (const relay of DEFAULT_RELAYS) relays.unreachable.add(relay);
+    relays.forgetAnswers();
     await importFrom("full-logo-light", "files", "change");
     expect(
       await screen.findByText("Too few relays answered. Check the connection, then try again")

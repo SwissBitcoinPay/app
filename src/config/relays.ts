@@ -85,8 +85,26 @@ export const RETIRED_RELAYS: ReadonlyMap<string, string> = new Map<string, strin
  */
 export const MAX_RELAYS = 10;
 
-/** Per relay, connection included, for "Test the connection". */
+/**
+ * Per relay, for "Test the connection": its read, connection included, then its write, each within
+ * this.
+ */
 export const RELAY_TEST_TIMEOUT_MS = 8000;
+
+/**
+ * "Test the connection" writes a small record to each relay (src/features/relays/relay-test.ts):
+ * sealed as any of the app's, of a key made for the test, dropped by the relays this long after
+ * (NIP-40), so that each test leaves nothing for long. An hour: a device's clock a little off
+ * still dates it ahead of the relay's (a record already expired is refused).
+ */
+export const RELAY_TEST_RECORD_LIFETIME_S = 60 * 60;
+
+/**
+ * A write the relays did not confirm, while one of them answered within this long
+ * (relaysAnswering, src/lib/nostr/relay.ts): the device is online, the relays are at fault, and
+ * the message says so rather than "check your internet connection".
+ */
+export const RELAYS_ANSWERED_WITHIN_MS = 30_000;
 
 /**
  * Web: how long "Test the connection" waits for the merchant's answer to the browser's request

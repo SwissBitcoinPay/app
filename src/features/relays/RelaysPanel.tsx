@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, View, type ScrollViewInstance } from "react-native";
+import Animated from "react-native-reanimated";
 
 import { AddAction } from "@/components/ui/AddAction";
 import { Button } from "@/components/ui/Button";
@@ -11,10 +12,13 @@ import { TextField } from "@/components/ui/TextField";
 import { makeStyles, proseLineHeight, sans, space, tracked, type } from "@/theme";
 
 import {
+  ReadonlyCallout,
   RelayNotes,
   RelayRows,
+  ResultsMotion,
   relayErrorKey,
   useRelaysEditor,
+  useResultMotion,
   type RelaysEditor
 } from "./RelaysEditor";
 
@@ -22,6 +26,7 @@ import {
  * The list of relays, edited: the mobile screen (its sheet, a red relay) and the desktop
  * dialog. "Save" gives the draft to `onSave` once
  * every relay of it answered (RelaysEditor.check: the relays not tested yet are tested first).
+ * Above the list, once tested, the callout of the relays that do not save (ReadonlyCallout).
  */
 
 type SaveProps = {
@@ -95,6 +100,7 @@ export function RelaysScreenBody({
   const styles = useStyles();
   const { t } = useTranslation();
   const editor = useRelaysEditor(saved);
+  const { slide } = useResultMotion();
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const save = () => {
@@ -128,20 +134,25 @@ export function RelaysScreenBody({
   );
   return (
     <View style={styles.body}>
-      <Text style={styles.lead}>{lead ?? t("relays.lead")}</Text>
-      <Notice text={notice} />
-      <RelayRows editor={editor} variant="card" />
-      <RelayNotes editor={editor} />
-      {editor.full ? (
-        <Text style={styles.note}>{t("relays.tooMany")}</Text>
-      ) : (
-        <AddAction
-          label={t("relays.add")}
-          height={44}
-          onPress={() => setAdding(true)}
-          testID="add-relay"
-        />
-      )}
+      <ResultsMotion>
+        <Text style={styles.lead}>{lead ?? t("relays.lead")}</Text>
+        <Notice text={notice} />
+        <ReadonlyCallout editor={editor} />
+        <RelayRows editor={editor} variant="card" />
+        <RelayNotes editor={editor} />
+        <Animated.View layout={slide}>
+          {editor.full ? (
+            <Text style={styles.note}>{t("relays.tooMany")}</Text>
+          ) : (
+            <AddAction
+              label={t("relays.add")}
+              height={44}
+              onPress={() => setAdding(true)}
+              testID="add-relay"
+            />
+          )}
+        </Animated.View>
+      </ResultsMotion>
       {below ? (
         // Another setting under the relays: the relays' buttons stay right under their list,
         // before it, since that setting saves itself (country.is as it is switched) and "Save"
@@ -272,12 +283,15 @@ function RelaysDialogBody({ saved, onSave, notice, onClose }: SaveProps & { onCl
         onContentSizeChange={showAdded}
         testID="relays-dialog-scroll"
       >
-        <Text style={styles.lead}>{t("relays.lead")}</Text>
-        <Notice text={notice} />
-        <View style={styles.dialogList}>
-          <RelayRows editor={editor} variant="lines" />
-          <RelayNotes editor={editor} />
-        </View>
+        <ResultsMotion>
+          <Text style={styles.lead}>{t("relays.lead")}</Text>
+          <Notice text={notice} />
+          <ReadonlyCallout editor={editor} />
+          <View style={styles.dialogList}>
+            <RelayRows editor={editor} variant="lines" />
+            <RelayNotes editor={editor} />
+          </View>
+        </ResultsMotion>
       </ScrollView>
       {editor.full ? (
         <Text style={styles.note}>{t("relays.tooMany")}</Text>

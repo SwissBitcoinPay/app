@@ -11,3 +11,4 @@
 ### Korjattu
 
 - **Nostr-releet**: asetukset, laskut ja maksut tallentuvat taas. Kolme oletusreleetä, jotka eivät enää tallentaneet mitään, vaihtuvat itsestään kohdassa Asetukset › Verkko, kun avaat tilisi seuraavan kerran; itse lisäämäsi releet pysyvät ennallaan.
+- **Nostr-releet**: ”Testaa yhteys” tarkistaa nyt, että rele tallentaa tietosi, eikä vain sitä, että se vastaa. Rele, joka ei tallenna, näkyy punaisena: ”Ei tallenna”. Kun releet eivät vahvista tallennusta, sovellus kertoo sen sen sijaan, että syyttäisi internetyhteyttäsi.

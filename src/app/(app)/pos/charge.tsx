@@ -869,6 +869,10 @@ function failureNotice(
   t: TFunction,
   languageTag: string
 ): string {
+  if (state.failure === "relays") {
+    // An employee does not change the relays: the account owner does.
+    return t(member ? "pos.failed.relaysMember" : "pos.failed.relays");
+  }
   if (state.failure !== "limits" || !state.limits) {
     return t(state.failure === "network" ? "pos.failed.network" : "pos.failed.invalid");
   }

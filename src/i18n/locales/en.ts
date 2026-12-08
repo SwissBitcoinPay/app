@@ -2218,6 +2218,10 @@ const en: Translations = {
     failed: {
       network:
         "The payment request could not be created. Check your internet connection, then try again.",
+      relays:
+        "Your account's relays did not confirm the save. Try again in a moment; if it keeps happening, check them in $t(navigation.destinations.settings) › $t(settings.groups.network).",
+      relaysMember:
+        "Your account's relays did not confirm the save. Try again in a moment; if it keeps happening, tell the account owner.",
       invalid: "The payment service gave an unexpected answer. Try again.",
       limits: "This amount cannot be charged: only between {{min}} and {{max}} sats.",
       onchainOnly: {
@@ -4815,6 +4819,8 @@ const en: Translations = {
     errors: {
       unpublished:
         "Too few relays confirmed the change, so it was cancelled. Check the connection, then try again.",
+      relays:
+        "Your account's relays did not confirm the save. Try again in a moment; if it keeps happening, check them in $t(navigation.destinations.settings) › $t(settings.groups.network).",
       newerBackup:
         "A newer version of the app backed up this account, so the change was cancelled. Update the app, then try again.",
       noAccount: "Unlock the app with your passkey, then try again.",
@@ -4862,13 +4868,27 @@ const en: Translations = {
       untested: "Not tested",
       testing: "Testing",
       unreachable: "Unreachable",
-      restricted: "Reading refused"
+      restricted: "Reading refused",
+      readonly: "Does not save"
     },
     statusLabel: "{{relay}}, {{status}}",
     statusDetail: "{{status}} · {{detail}}",
     noAnswer: "no answer in {{duration}}",
     milliseconds: "{{value}}\u00a0ms",
     seconds: "{{value}}\u00a0s",
+    check: {
+      read: "Read",
+      write: "Write",
+      refused: "refused",
+      readRefused: "refused",
+      over: ">\u00a0{{duration}}"
+    },
+    readonly: {
+      title_one: "{{count}} relay does not save",
+      title_other: "{{count}} relays do not save",
+      body_one: "It answers, but does not keep your data. Remove or replace it.",
+      body_other: "They answer, but do not keep your data. Remove or replace them."
+    },
     errors: {
       incomplete: "Enter a complete address",
       duplicate: "Enter a relay not in the list",
@@ -5083,7 +5103,11 @@ const en: Translations = {
       canceled: "Invoice canceled",
       cancelReceived: "This invoice has already received a payment: it can no longer be canceled",
       cancelFailed:
-        "The invoice could not be canceled. Check your internet connection, then try again"
+        "The invoice could not be canceled. Check your internet connection, then try again",
+      cancelRelays:
+        "Your account's relays did not confirm the cancellation. Try again in a moment; if it keeps happening, check them in $t(navigation.destinations.settings) › $t(settings.groups.network)",
+      cancelLinkRelays:
+        "The relays this invoice was sent on did not confirm the cancellation. Try again in a moment"
     },
     draftDetail: {
       edit: "Edit the draft",
@@ -5107,6 +5131,8 @@ const en: Translations = {
       unverified:
         "The invoice's Lightning ceiling could not be checked. Check your internet connection, then try again",
       unreachable: "The invoice could not be saved. Check your internet connection, then try again",
+      relays:
+        "Your account's relays did not confirm the save. Try again in a moment; if it keeps happening, check them in $t(navigation.destinations.settings) › $t(settings.groups.network)",
       mailFailed: "No mail app could be opened. Copy the payment link instead",
       pdfFailed: "The PDF could not be created. Try again",
       copyFailed: "The link could not be copied"

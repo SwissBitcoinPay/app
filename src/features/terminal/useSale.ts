@@ -78,6 +78,12 @@ export type ChargeFailure =
   /** The service could not be reached: network down. */
   | "network"
   /**
+   * The device is online (the service answered: the invoice came, or the LNURL server did), but
+   * fewer than a majority of the relays took the sale's declaration, or answered its read: they
+   * are at fault, not the connection (src/lib/registry/).
+   */
+  | "relays"
+  /**
    * The amount is outside what the service accepts: `limits` has the bounds, in sats. Above its
    * maximum, only when no on-chain address can stand in for Lightning (`onchain` says why).
    */
@@ -397,7 +403,22 @@ const DISPUTED_HIDES: ReadonlySet<SaleState["phase"]> = new Set([
   "failed"
 ]);
 
+/**
+ * An invoice obtained, whose declaration fewer than a majority of the relays took
+ * (declareInvoice): its code is never shown. `cause`: the relays' failure.
+ */
+class DeclarationFailed extends Error {
+  readonly cause: unknown;
+
+  constructor(cause: unknown) {
+    super("Declaring the invoice failed");
+    this.name = "DeclarationFailed";
+    this.cause = cause;
+  }
+}
+
 function failureOf(error: unknown): ChargeFailure {
+  if (error instanceof DeclarationFailed) return "relays";
   return error instanceof LnurlError && error.code === "network" ? "network" : "invalid";
 }
 
@@ -599,10 +620,15 @@ export function useSale({
   const declaredRead = declaredHeld !== null && declaredHeld.id === `${key}|${registryId}`;
   const declarationsKnown = registry === null || declaredRead;
   // No majority answered yet: the payer's page, which waits for them before asking an invoice,
-  // says the connection failed rather than waiting without an end (read again meanwhile).
-  const [declaredFailed, setDeclaredFailed] = useState<string | null>(null);
+  // says the connection failed rather than waiting without an end (read again meanwhile). `online`:
+  // the LNURL server answered meanwhile, the relays alone are at fault.
+  const [declaredFailed, setDeclaredFailed] = useState<{ id: string; online: boolean } | null>(
+    null
+  );
   const declarationsFailed =
-    awaitDeclared && !declarationsKnown && declaredFailed === `${key}|${registryId}`;
+    awaitDeclared && !declarationsKnown && declaredFailed?.id === `${key}|${registryId}`
+      ? declaredFailed
+      : null;
   // A payment is its payment hash, however its invoice is written.
   const ownRequests = new Set(
     segments.flatMap((segment) => segment.invoice?.decoded.paymentHash ?? [])
@@ -620,10 +646,14 @@ export function useSale({
     let timer: ReturnType<typeof setTimeout> | undefined;
     let readOnce = false;
     const read = async () => {
+      let online = false;
       try {
         const network = invoiceNetwork();
         const [pay, invoices] = await Promise.all([
-          payRequestOf(lightningAddress),
+          payRequestOf(lightningAddress).then((answer) => {
+            online = true;
+            return answer;
+          }),
           fetchDeclaredInvoices(registry, network)
         ]);
         if (alive && invoices) {
@@ -658,7 +688,7 @@ export function useSale({
         logFailure("Reading the sale's declarations failed", error);
       }
       if (!alive) return;
-      if (!readOnce) setDeclaredFailed(id);
+      if (!readOnce) setDeclaredFailed({ id, online });
       timer = setTimeout(() => void read(), DECLARATIONS_INTERVAL_MS);
     };
     void read();
@@ -1051,7 +1081,8 @@ export function useSale({
           try {
             await declareInvoice(registry, invoice, { fiat, note });
           } catch (error) {
-            throw new LnurlError("network", `Declaring the invoice failed: ${String(error)}`);
+            // The invoice came: the device is online, the relays did not take the declaration.
+            throw new DeclarationFailed(error);
           }
           if (!alive) return;
         }
@@ -1125,7 +1156,9 @@ export function useSale({
   // What the sale's payments reached, as its settlement tells it.
   const reached = ((): SaleState => {
     if (current.failure && received === 0n) return current.failure;
-    if (declarationsFailed && received === 0n) return { phase: "failed", failure: "network" };
+    if (declarationsFailed && received === 0n) {
+      return { phase: "failed", failure: declarationsFailed.online ? "relays" : "network" };
+    }
     // A payment seen, whose sale is not settled yet: never "Expired" nor a new invoice meanwhile.
     if (uniquenessPending) {
       return { phase: "checking", bitcoin: false, paymentSeen: true, lateUntil: null, settling };

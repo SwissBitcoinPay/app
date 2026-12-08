@@ -28,6 +28,7 @@ import {
   defaultVatRate,
   isDueDateOffered,
   isRecipientComplete,
+  relayErrorCode,
   saveDraft,
   sendInvoice,
   type InvoiceErrorCode,
@@ -133,7 +134,8 @@ function Wizard({ source, copy }: { source: Invoice | null; copy: boolean }) {
       notify({ tone: "error", title: t("account.errors.recoveryOverdue"), key: "invoice-action" });
       return;
     }
-    const code: InvoiceErrorCode = error instanceof InvoiceError ? error.code : "unreachable";
+    const code: InvoiceErrorCode | "relays" =
+      error instanceof InvoiceError ? relayErrorCode(error.code) : "unreachable";
     if (!(error instanceof InvoiceError)) logFailure("An invoice action failed", error);
     // Above Lightning's bounds less their margin, without an address: the most it may ask, in sats.
     const max =

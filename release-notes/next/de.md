@@ -11,3 +11,4 @@
 ### Behoben
 
 - **Nostr-Relais**: Einstellungen, Rechnungen und Zahlungen werden wieder gespeichert. Die drei Standard-Relais, die nichts mehr speicherten, werden beim nächsten Öffnen Ihres Kontos unter Einstellungen › Netzwerk von selbst ersetzt; Relais, die Sie selbst hinzugefügt haben, bleiben unverändert.
+- **Nostr-Relais**: „Verbindung testen“ prüft jetzt, ob ein Relais Ihre Daten speichert, nicht nur, ob es antwortet. Ein Relais, das nicht speichert, erscheint rot mit „Speichert nicht“, und wenn die Relais ein Speichern nicht bestätigen, sagt die App das, statt Ihre Internetverbindung verantwortlich zu machen.
