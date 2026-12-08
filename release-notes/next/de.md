@@ -1,6 +1,7 @@
 ### Neu
 
 - **Logo**: Importieren Sie das Logo Ihres Geschäfts (PNG, JPEG oder SVG, in jeder Form), auf Wunsch mit einer Version für das dunkle Design. Ihre Kunden sehen es auf dem Zahlungsbildschirm, in Zahlungslinks und auf PDF-Rechnungen.
+- **Verifizierte Domain**: Verknüpfen Sie Ihr Konto unter Einstellungen › Identität mit Ihrem Domainnamen. Ihre Zahlungsseiten und Ihre Kasse zeigen dann Ihre Domain neben dem QR-Code, vom Gerät Ihrer Kunden verifiziert.
 
 ### Verbessert
 

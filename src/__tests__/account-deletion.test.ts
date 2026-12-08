@@ -116,6 +116,8 @@ import { loadMembership } from "@/lib/team/membership-store";
 import type { TeamMember } from "@/lib/team/roster";
 import type { MerchantSettings } from "@/lib/settings/merchant";
 import { saveMerchantSettings } from "@/lib/settings/store";
+import { domainProofAuthor, domainProofAuthorSecret } from "@/lib/domain-proof/keys";
+import { claimEvent, publishDomainRecord, voucherEvent } from "@/lib/domain-proof/records";
 import type { OwnerTerminalProfile, SavedTerminalProfile } from "@/lib/terminal/model";
 import { loadTerminalProfile, saveTerminalProfile } from "@/lib/terminal/profile";
 
@@ -229,10 +231,28 @@ function held(): NostrEvent[] {
  * The business of every test that deletes: an avatar, a full logo and its light version, an article
  * with its photo, Alice (her sale paid,
  * declared; a payment link of hers, older than a month, its payer's declaration and the owner's
- * final version; her photo), Bob removed, an integration whose sale the wallet received.
+ * final version; her photo), Bob removed, an integration whose sale the wallet received; its
+ * verified domain (the claim, a voucher of an on-chain address).
  */
 async function business() {
   const profile = await ownerDevice();
+  const linkOwner = deriveLinkOwner(team);
+  const proofAuthor = domainProofAuthorSecret(linkOwner.secretKey);
+  await publishDomainRecord(
+    claimEvent(
+      linkOwner.secretKey,
+      linkOwner.publicKey,
+      { domain: "finebakery.ch", lightningAddress: `${USERNAME}@breez.tips` },
+      now()
+    ),
+    proofAuthor,
+    DEFAULT_RELAYS
+  );
+  await publishDomainRecord(
+    voucherEvent(linkOwner.secretKey, linkOwner.publicKey, taprootAddress(9), now()),
+    proofAuthor,
+    DEFAULT_RELAYS
+  );
   await changeLogo(new Uint8Array(500).fill(3));
   // PNGs: their signature, then anything.
   const png = (fill: number) => {
@@ -475,6 +495,8 @@ describe('"Delete account"', () => {
       assistants: 0
     });
     const authors = new Set(held().map((event) => event.pubkey));
+    // The claim of the business's domain and its voucher, under their own author.
+    expect(authors.has(domainProofAuthor(deriveLinkOwner(team).publicKey))).toBe(true);
     // The backup, the team, the catalogue, Alice and her invitation, Bob's invitation, the images,
     // three sales and the owner's final version at least.
     expect(authors.size).toBeGreaterThanOrEqual(11);

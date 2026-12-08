@@ -24,7 +24,9 @@ import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { Text } from "@/components/ui/Text";
+import { VerifiedDomainBadge } from "@/components/ui/VerifiedDomainBadge";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
+import { useShownDomain } from "@/features/domain-proof/device-domain";
 import { AutoReturnRing } from "@/features/terminal/AutoReturnRing";
 import { BoltCardReader } from "@/features/terminal/BoltCardReader";
 import type { CardRefusal } from "@/features/terminal/card-refusal";
@@ -76,7 +78,7 @@ import { secureRandomBytes } from "@/lib/random";
 import { currentRelays } from "@/lib/relays/current";
 import { SATS_CURRENCY } from "@/lib/sats";
 import { fiatToSats, formatFiat, formatSatsGrouped, splitFiat } from "@/lib/terminal/amount";
-import { isMemberProfile } from "@/lib/terminal/model";
+import { isMemberProfile, profileAccount } from "@/lib/terminal/model";
 import { posUnitOf } from "@/lib/terminal/pos-unit";
 import {
   makeStyles,
@@ -1163,7 +1165,8 @@ function Waiting({
  * code carries, "Lightning or Bitcoin". A network out of the code (under `MIN_ONCHAIN_SATS`, no
  * address left, an invoice of the rest being asked, Lightning above the most its address accepts)
  * is not named. While no code is shown, the lines keep their place, hidden: nothing moves when the
- * code comes.
+ * code comes. Then the business's domain, while its proof holds (device-domain.ts): as it was when
+ * the screen opened, without a (i), the payer never touching the merchant's device.
  */
 function Invitation({
   shown,
@@ -1176,6 +1179,8 @@ function Invitation({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
+  const { profile } = usePos();
+  const domain = useShownDomain(profileAccount(profile));
   const networks: { icon: IconName; name: string }[] = [];
   if (lightning || !shown) networks.push({ icon: "bolt", name: t("pos.networks.lightning") });
   if (bitcoin && shown) networks.push({ icon: "bitcoin", name: t("pos.networks.bitcoin") });
@@ -1207,6 +1212,17 @@ function Invitation({
               </View>
             </View>
           ))}
+        </View>
+      ) : null}
+      {domain ? (
+        <View style={styles.domainLine}>
+          <VerifiedDomainBadge
+            domain={domain}
+            suffix={t("paymentLink.domain.verified")}
+            label={t("paymentLink.domain.label", { domain })}
+            tone="plain"
+            testID="pos-domain"
+          />
         </View>
       ) : null}
     </View>
@@ -1630,6 +1646,7 @@ const useStyles = makeStyles(({ colors }) => ({
     letterSpacing: tracked.label,
     color: colors.text.primary
   },
+  domainLine: { marginTop: 9, maxWidth: "100%" },
   warning: { alignSelf: "stretch" },
   // As wide as the code's plate (CodePlate: the code and its quiet zone).
   warningDesktop: { width: QR_DESKTOP + qr.quietZone * 2 },

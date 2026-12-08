@@ -6,10 +6,12 @@ export type GetOptions = {
    * and checked on the response (`redirected`) for a fetch that followed it all the same.
    */
   noRedirect?: boolean;
+  /** The `Accept` header: JSON when not said. */
+  accept?: string;
 };
 
 /**
- * GET `url` asking for JSON, then `read` the response. Past `timeoutMs` the request is aborted and
+ * GET `url` asking for JSON (or `accept`), then `read` the response. Past `timeoutMs` the request is aborted and
  * the call rejects: the timeout also covers the body, which `read` reads (awaited here).
  */
 export async function getWithTimeout<T>(
@@ -17,13 +19,13 @@ export async function getWithTimeout<T>(
   fetchImpl: typeof fetch,
   timeoutMs: number,
   read: (response: Response) => Promise<T>,
-  { noRedirect = false }: GetOptions = {}
+  { noRedirect = false, accept = "application/json" }: GetOptions = {}
 ): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetchImpl(url, {
-      headers: { Accept: "application/json" },
+      headers: { Accept: accept },
       signal: controller.signal,
       ...(noRedirect ? { redirect: "error" as const } : {})
     });

@@ -1,5 +1,6 @@
 import { MAX_VAT_BASIS_POINTS } from "@/config/invoices";
 import { MAX_OWNER_DEVICES } from "@/config/team";
+import { isDomain } from "@/lib/domain-proof/domain";
 import { readPayeeMetadata } from "@/lib/lightning/metadata";
 import { parseBitcoinNode, type BitcoinNode } from "@/lib/onchain/node";
 import { toleranceOf } from "@/lib/onchain/tolerance";
@@ -33,13 +34,14 @@ export type AccountUsage = "merchant" | "card";
  */
 export type MerchantSettings = {
   /**
-   * Format version of the stored file. This one is read, and 19 to 12 converted to it
-   * (`parseMerchantSettings`: the business's full logo, the passkey's user handle, the bank
-   * details dropped, the recovery phrase's check, the split's start and the v2 wallet's transfers,
-   * the Bitcoin node and the product lookup, the business's address and numbers); settings of an
-   * older format are invalid (no data of before is kept), those of a newer one are never replaced.
+   * Format version of the stored file. This one is read, and 20 to 12 converted to it
+   * (`parseMerchantSettings`: the verified domain, the business's full logo, the passkey's user
+   * handle, the bank details dropped, the recovery phrase's check, the split's start and the v2
+   * wallet's transfers, the Bitcoin node and the product lookup, the business's address and
+   * numbers); settings of an older format are invalid (no data of before is kept), those of a
+   * newer one are never replaced.
    */
-  version: 20;
+  version: 21;
   /**
    * Last change, in Unix seconds, strictly increasing (`touchSettings`): the newest of the device's
    * copy and the backup wins.
@@ -215,7 +217,38 @@ export type MerchantSettings = {
    * (src/features/account/passkey-name.ts). Format 19.
    */
   passkeyUserHandle: string | null;
+  /**
+   * The business's domain ("Verified domain" of "Settings", src/lib/domain-proof/): the payers'
+   * pages and the point of sale show it by the QR code while its DNS record holds the proof. The
+   * relays hold a copy of it, signed for the payers' pages (the claim, records.ts), published
+   * again whenever it differs (src/features/domain-proof/owner.ts). Null when none. Format 21,
+   * none for an account of before.
+   */
+  domain: SettingsDomain | null;
 };
+
+/** The business's domain (`MerchantSettings.domain`). */
+export type SettingsDomain = {
+  /** As parseDomain of src/lib/domain-proof/domain.ts gives it. */
+  name: string;
+  /**
+   * Unix seconds: when one of the owner's devices first found its proof (its DNS record), since
+   * the domain was set; null until then. Found once, a proof no longer found is a proof lost, not
+   * one still to create.
+   */
+  provenAt: number | null;
+};
+
+/** Whether `value` is a SettingsDomain, its fields exactly. */
+function isSettingsDomain(value: unknown): value is SettingsDomain {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const domain = value as Record<string, unknown>;
+  return (
+    Object.keys(domain).length === 2 &&
+    isDomain(domain.name) &&
+    (domain.provenAt === null || isUnixSeconds(domain.provenAt))
+  );
+}
 
 /**
  * Whether `value` is a WebAuthn user handle as the settings keep it: 1 to 64 bytes (WebAuthn's
@@ -457,12 +490,13 @@ export function isMerchantSettings(value: unknown): value is MerchantSettings {
     isUnixSeconds(settings.splitSince) &&
     isLegacyTransfers(settings.legacyTransfers) &&
     isRecoveryCheck(settings.recoveryCheck) &&
-    (settings.passkeyUserHandle === null || isPasskeyUserHandle(settings.passkeyUserHandle));
+    (settings.passkeyUserHandle === null || isPasskeyUserHandle(settings.passkeyUserHandle)) &&
+    (settings.domain === null || isSettingsDomain(settings.domain));
   return valid && isConsistent(value as MerchantSettings);
 }
 
 /** Format of the settings this version of the app writes. */
-const CURRENT_VERSION = 20;
+const CURRENT_VERSION = 21;
 
 /**
  * A RecoveryCheck: its times each null or Unix seconds, `aboveThresholdAt` Unix seconds or absent,
@@ -594,6 +628,16 @@ export function fullLogoViews(settings: Pick<MerchantSettings, "fullLogo" | "ful
 }
 
 /**
+ * Settings of format 20 as format 21: the same, without a verified domain. A domain in format 20
+ * is none it ever wrote: refused; anything else, the validator judges.
+ */
+function fromFormat20(value: Record<string, unknown>): Record<string, unknown> {
+  return "domain" in value
+    ? { ...value, version: 21, domain: undefined }
+    : { ...value, version: 21, domain: null };
+}
+
+/**
  * Settings saved by a newer version of the app, in a format this one cannot read (staging gets
  * OTA updates, which can be rolled back): never replace them, they would be lost.
  */
@@ -606,7 +650,7 @@ export class NewerSettingsFormatError extends Error {
 
 /**
  * Settings read back (device, backup). Throws NewerSettingsFormatError for a format newer than this
- * app's; formats 19 to 12 are converted (fromFormat19 to fromFormat12); null when the value is not
+ * app's; formats 20 to 12 are converted (fromFormat20 to fromFormat12); null when the value is not
  * valid settings, those of a format before 12 included
  * (none is converted: no data of before is kept).
  */
@@ -626,7 +670,8 @@ export function parseMerchantSettings(value: unknown): MerchantSettings | null {
     [16, fromFormat16],
     [17, fromFormat17],
     [18, fromFormat18],
-    [19, fromFormat19]
+    [19, fromFormat19],
+    [20, fromFormat20]
   ];
   const current =
     typeof version === "number" && version >= 12 && version < CURRENT_VERSION
@@ -693,7 +738,7 @@ export function initialSettings(
   now: number = Date.now()
 ): MerchantSettings {
   return {
-    version: 20,
+    version: 21,
     updatedAt: unixSeconds(now),
     signUp: "usage",
     businessName,
@@ -720,7 +765,8 @@ export function initialSettings(
     splitSince: unixSeconds(now),
     legacyTransfers: [],
     recoveryCheck: { ...NO_RECOVERY_CHECK },
-    passkeyUserHandle
+    passkeyUserHandle,
+    domain: null
   };
 }
 

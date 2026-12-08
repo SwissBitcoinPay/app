@@ -1,13 +1,15 @@
 import { usePathname, useRouter } from "expo-router";
 import { useEffect } from "react";
 
+import { useDeviceDomainSync } from "@/features/domain-proof/device-domain";
 import { MemberAppShell } from "@/features/navigation/AppShell";
 import {
   DESTINATION_HREFS,
   MEMBER_DESTINATIONS,
   destinationOf
 } from "@/features/navigation/destinations";
-import { useInvoiceWait } from "@/features/terminal/pos";
+import { useInvoiceWait, usePos } from "@/features/terminal/pos";
+import { profileAccount } from "@/lib/terminal/model";
 
 import { useMembershipSync, useMembershipWatch } from "./useTeamSync";
 
@@ -22,6 +24,8 @@ import { useMembershipSync, useMembershipWatch } from "./useTeamSync";
  */
 export function MemberShell() {
   useMembershipSync();
+  // The proof of the business's domain, which the point of sale shows by its QR code.
+  useDeviceDomainSync(profileAccount(usePos().profile));
   const pathname = usePathname();
   // While an invoice shows, or waits on another screen: a removal stops it at once.
   const invoiceWait = useInvoiceWait();

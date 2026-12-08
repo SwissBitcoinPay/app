@@ -2,6 +2,7 @@ import { Redirect } from "expo-router";
 import { View } from "react-native";
 
 import { CardPayments } from "@/features/card/CardPayments";
+import { useDeviceDomainSync } from "@/features/domain-proof/device-domain";
 import { ActivityDetector } from "@/features/navigation/ActivityDetector";
 import { AppShell } from "@/features/navigation/AppShell";
 import { WebUpdateNotice } from "@/features/navigation/WebUpdateNotice";
@@ -69,6 +70,9 @@ export default function AppLayout() {
 
 function OwnerShell({ profile }: { profile: OwnerTerminalProfile }) {
   useTeamChannelsSync(profile.walletId);
+  // The proof of the business's domain, which the point of sale shows by its QR code, in till mode
+  // too.
+  useDeviceDomainSync(profile.walletId);
   // A move of the account's relays made on another of the owner's devices, also in till mode.
   useRelaysMoveWatch(profile);
   // The account deleted on another of the owner's devices: this one forgets it.

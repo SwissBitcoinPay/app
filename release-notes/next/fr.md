@@ -1,6 +1,7 @@
 ### Nouveau
 
 - **Logo** : importez le logo de votre commerce (PNG, JPEG ou SVG, de toute forme), avec si vous voulez une version pour le thème sombre. Vos clients le voient sur l'écran de paiement, les liens de paiement et les factures PDF.
+- **Domaine vérifié** : reliez votre compte à votre nom de domaine dans Réglages › Identité. Vos pages de paiement et votre caisse affichent alors votre domaine près du QR, vérifié par l'appareil du client.
 
 ### Amélioré
 

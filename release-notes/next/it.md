@@ -1,6 +1,7 @@
 ### Novità
 
 - **Logo**: importa il logo della tua attività (PNG, JPEG o SVG, di qualsiasi forma), se vuoi con una versione per il tema scuro. I tuoi clienti lo vedono sulla schermata di pagamento, nei link di pagamento e sulle fatture PDF.
+- **Dominio verificato**: collega il tuo conto al tuo nome di dominio in Impostazioni › Identità. Le tue pagine di pagamento e la tua cassa mostrano allora il tuo dominio accanto al codice QR, verificato dal dispositivo del tuo cliente.
 
 ### Migliorato
 

@@ -93,6 +93,10 @@ The app follows a few principles:
 - **Payment links** (`/pay#…`): the payer's browser runs the sale itself on the web app, with
   Lightning and on-chain, copy buttons in BTC, sats or fiat, and the merchant's name once the sale
   ends. The link's fragment is never sent to the web host.
+- **Verified domain**: the owner links the account to the business's domain with a DNS TXT record
+  (Settings › Identity). Each payer's device checks it itself, on three public DNS resolvers (two
+  must agree), against a record signed for the link's Lightning and on-chain addresses: the payment
+  pages and the till show "✓ example.ch" next to the QR code, a link forged to pay elsewhere never.
 
 ### Items
 
@@ -291,6 +295,7 @@ Each of these receives the device's IP address and what the app asks it.
 | Expo Push                                 | Push notifications                                                          |
 | Expo Observe                              | Crash and performance reports of release builds, while the device allows it |
 | Mt Pelerin                                | Selling sats                                                                |
+| Cloudflare DNS, DNS.SB, Control D         | The DNS record of a merchant's verified domain (its name only)              |
 | BTC Map                                   | The "Where to pay" map, and the position when asked on it                   |
 | Swiss Bitcoin Pay's server, `sbpc.ch`     | Migration and history of former accounts and cards; Android's link checks   |
 | GitHub API                                | The latest Claude Desktop bundle or shop plugin, once its steps show        |

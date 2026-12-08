@@ -20,6 +20,7 @@ import { deriveSaleKeys, ownerDeclarationsOf } from "@/lib/registry/registry";
 import { unionRelays } from "@/lib/relays/list";
 import type { MerchantSettings } from "@/lib/settings/merchant";
 import { deriveAssistantKeys } from "@/lib/assistant/keys";
+import { domainProofAuthorSecret } from "@/lib/domain-proof/keys";
 import { deriveIntegrationKeys } from "@/lib/integrations/keys";
 import {
   catalogReaderAt,
@@ -55,7 +56,8 @@ import { TEAM_TIMEOUT_MS } from "@/lib/team/shared";
  *   the export, src/lib/assistant/export-grant.ts), the roster's (the
  *   records of the employees and integrations, src/lib/team/roster.ts), the catalogue's, the
  *   invoices' ("New invoice": each invoice, its client's details, and the counter of their
- *   numbers, src/lib/invoice/), the Mt Pelerin sessions' (src/lib/mtpelerin/shared-session.ts), and
+ *   numbers, src/lib/invoice/), the Mt Pelerin sessions' (src/lib/mtpelerin/shared-session.ts), the
+ *   proof of the business's domain's (its claim and vouchers, src/lib/domain-proof/records.ts), and
  *   the cards' (their states, the merchants they pay without asking, their payments: src/lib/card/);
  * - each employee's and assistant's (in the team or removed: the roster's) and each of the owner's
  *   devices' (`settings.devices`): their records, an employee's invitation, an assistant's
@@ -389,6 +391,8 @@ function fixedAuthors(
     { keys: deriveMtpSaleKeys(team).nostr, addresses: [] },
     // The recoveries of the wallets' funds that left their balance (src/lib/recovery/record.ts).
     { keys: deriveFundsRecoveryKeys(team).nostr, addresses: [] },
+    // The claim of the business's domain and its vouchers (src/lib/domain-proof/records.ts).
+    { keys: nostrKeys(domainProofAuthorSecret(deriveLinkOwner(team).secretKey)), addresses: [] },
     // The account's Mt Pelerin sessions, one per Mt Pelerin (src/lib/mtpelerin/shared-session.ts).
     ...MTP_ENVIRONMENTS.map((environment) => ({
       keys: deriveMtpSessionKeys(team, environment).nostr,

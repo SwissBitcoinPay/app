@@ -6,6 +6,7 @@ import {
 } from "@/config/onchain";
 import { MEMBER_LOT_SIZE } from "@/config/team";
 import { withAccountWallet } from "@/features/account/background-wallet";
+import { ensureVouchers } from "@/features/domain-proof/proof";
 import { getAccountWalletId, whenAccountSynced } from "@/features/account/session";
 import { isAddressUnused } from "@/features/onchain/explorer";
 import { readEmptyLot } from "@/features/team/member";
@@ -369,10 +370,28 @@ export function syncOnchainPool(
     });
     return following;
   }
-  syncing ??= fillPool(walletId).finally(() => {
-    syncing = null;
-  });
+  syncing ??= fillPool(walletId)
+    .then(() => vouchPool(walletId))
+    .finally(() => {
+      syncing = null;
+    });
   return syncing;
+}
+
+/**
+ * The owner's vouchers of the pool's addresses (src/features/domain-proof/proof.ts), while the
+ * account has a domain: a payer's page shows it only for an address the owner vouched for. Never
+ * rejects.
+ */
+async function vouchPool(walletId: string): Promise<void> {
+  if (!isOnchainAvailable()) return;
+  if (getAccountWalletId()?.toLowerCase() !== walletId.toLowerCase()) return;
+  try {
+    const { addresses } = await serialized(() => poolOf(walletId));
+    await ensureVouchers(addresses);
+  } catch (error) {
+    logFailure("Vouching for the on-chain addresses of the pool failed", error);
+  }
 }
 
 async function fillPool(walletId: string): Promise<void> {

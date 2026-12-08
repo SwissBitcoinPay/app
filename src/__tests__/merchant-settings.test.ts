@@ -28,7 +28,8 @@ const SETTINGS_DIR =
   "file:///data/user/0/ch.swissbitcoinpay.checkout.staging/files/merchant-settings";
 
 const allBitcoin: MerchantSettings = {
-  version: 20,
+  version: 21,
+  domain: null,
   fullLogo: null,
   fullLogoOnDark: null,
   passkeyUserHandle: null,
@@ -89,7 +90,7 @@ const BANK_17 = {
 function before18(settings: MerchantSettings): {
   value: Omit<
     MerchantSettings,
-    "payoutAccountId" | "passkeyUserHandle" | "fullLogo" | "fullLogoOnDark" | "version"
+    "payoutAccountId" | "passkeyUserHandle" | "fullLogo" | "fullLogoOnDark" | "domain" | "version"
   > & {
     version: number;
     bank: unknown;
@@ -101,11 +102,12 @@ function before18(settings: MerchantSettings): {
     passkeyUserHandle: _handle,
     fullLogo: _logo,
     fullLogoOnDark: _onDark,
+    domain: _domain,
     ...rest
   } = settings;
   return {
     value: { ...rest, bank: settings.bitcoinPercent < 100 ? BANK_17 : null },
-    expected: { ...settings, payoutAccountId: null, passkeyUserHandle: null }
+    expected: { ...settings, payoutAccountId: null, passkeyUserHandle: null, domain: null }
   };
 }
 
@@ -140,7 +142,8 @@ describe("isMerchantSettings", () => {
       1790000000123
     );
     expect(created).toEqual({
-      version: 20,
+      version: 21,
+      domain: null,
       fullLogo: null,
       fullLogoOnDark: null,
       passkeyUserHandle: null,
@@ -247,7 +250,7 @@ describe("parseMerchantSettings", () => {
     const { formerAddressMetadata: _former, ...v11 } = { ...halfFiat, version: 11 };
     expect(parseMerchantSettings(v11)).toBeNull();
     // A newer one still throws: it is never replaced.
-    expect(() => parseMerchantSettings({ ...v11, version: 21 })).toThrow(NewerSettingsFormatError);
+    expect(() => parseMerchantSettings({ ...v11, version: 22 })).toThrow(NewerSettingsFormatError);
   });
 
   it("keeps the former metadata of the address only as the payee's metadata, each once", () => {
@@ -321,7 +324,7 @@ describe("parseMerchantSettings", () => {
   });
 
   it("refuses settings of a newer format", () => {
-    expect(() => parseMerchantSettings({ ...halfFiat, version: 21 })).toThrow(
+    expect(() => parseMerchantSettings({ ...halfFiat, version: 22 })).toThrow(
       NewerSettingsFormatError
     );
   });
@@ -356,8 +359,47 @@ describe("parseMerchantSettings", () => {
     expect(isMerchantSettings(without)).toBe(false);
   });
 
+  it("reads format 20: no verified domain", () => {
+    const { domain: _domain, ...v20 } = { ...halfFiat, version: 20 };
+    expect(parseMerchantSettings(v20)).toEqual({ ...halfFiat, domain: null });
+    // Its date kept: the newest copy still wins (and a backup's date is its event's).
+    expect(parseMerchantSettings(v20)?.updatedAt).toBe(halfFiat.updatedAt);
+    // Format 20 holding a field of format 21: not a file format 20 ever wrote, refused.
+    expect(parseMerchantSettings({ ...v20, domain: null })).toBeNull();
+    expect(
+      parseMerchantSettings({ ...v20, domain: { name: "example.ch", provenAt: null } })
+    ).toBeNull();
+  });
+
+  it("keeps a domain as parseDomain gives it, with when its proof was first found", () => {
+    const domain = { name: "cafedulac.ch", provenAt: null };
+    expect(parseMerchantSettings({ ...halfFiat, domain })).toEqual({ ...halfFiat, domain });
+    const proven = { name: "xn--caf-dma.ch", provenAt: 1790000100 };
+    expect(isMerchantSettings({ ...halfFiat, domain: proven })).toBe(true);
+    for (const invalid of [
+      "cafedulac.ch",
+      { name: "CafeDuLac.ch", provenAt: null },
+      { name: "https://cafedulac.ch", provenAt: null },
+      { name: "café.ch", provenAt: null },
+      { name: "localhost", provenAt: null },
+      { name: "cafedulac.ch", provenAt: -1 },
+      { name: "cafedulac.ch", provenAt: 1.5 },
+      { name: "cafedulac.ch" },
+      { name: "cafedulac.ch", provenAt: null, verified: true }
+    ]) {
+      expect(isMerchantSettings({ ...halfFiat, domain: invalid })).toBe(false);
+    }
+    const { domain: _domain, ...without } = halfFiat;
+    expect(isMerchantSettings(without)).toBe(false);
+  });
+
   it("reads format 19: no full logo nor its light version", () => {
-    const { fullLogo: _logo, fullLogoOnDark: _onDark, ...v19 } = { ...halfFiat, version: 19 };
+    const {
+      fullLogo: _logo,
+      fullLogoOnDark: _onDark,
+      domain: _domain,
+      ...v19
+    } = { ...halfFiat, version: 19 };
     expect(parseMerchantSettings(v19)).toEqual(halfFiat);
     // Its date kept: the newest copy still wins (and a backup's date is its event's).
     expect(parseMerchantSettings(v19)?.updatedAt).toBe(halfFiat.updatedAt);
@@ -398,6 +440,7 @@ describe("parseMerchantSettings", () => {
       passkeyUserHandle: _handle,
       fullLogo: _logo,
       fullLogoOnDark: _onDark,
+      domain: _domain,
       ...v18
     } = { ...halfFiat, version: 18 };
     expect(parseMerchantSettings(v18)).toEqual({ ...halfFiat, passkeyUserHandle: null });
