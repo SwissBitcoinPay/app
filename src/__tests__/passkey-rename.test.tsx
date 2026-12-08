@@ -14,7 +14,7 @@ import {
 } from "@/features/account/session";
 import { NotificationsProvider } from "@/features/notifications/NotificationsProvider";
 import { changeBusinessName } from "@/features/settings/account-settings";
-import { BusinessRubric } from "@/features/settings/OwnerRubrics";
+import { IdentityRubric } from "@/features/settings/OwnerRubrics";
 import { readLog } from "@/lib/log/log";
 
 import { TEST_WALLET_ID, openTestAccount, testSeed } from "../../jest/account";
@@ -212,7 +212,7 @@ describe("Business name, on an account that does not know its passkey's user han
   async function renameInScreen(name: string) {
     await render(
       <NotificationsProvider>
-        <BusinessRubric settings={getAccountSettings()!} />
+        <IdentityRubric settings={getAccountSettings()!} />
       </NotificationsProvider>
     );
     const field = screen.getByTestId("business-name-field");

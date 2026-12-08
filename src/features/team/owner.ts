@@ -44,7 +44,7 @@ import {
   type IntegrationKeys
 } from "@/lib/integrations/keys";
 import { logFailure } from "@/lib/log/log";
-import { copyImageTo, type ImageRef } from "@/lib/media/image";
+import { copyImageTo, encodeImageView, type ImageRef } from "@/lib/media/image";
 import {
   COPIES_AT_ONCE,
   copyEvents,
@@ -58,7 +58,7 @@ import { RECORD_KIND, type NewestRecord } from "@/lib/nostr/record";
 import { nowUnix } from "@/lib/rates/snapshot";
 import { within } from "@/lib/within";
 import { sameRelayList, unionRelays } from "@/lib/relays/list";
-import type { MerchantSettings } from "@/lib/settings/merchant";
+import { fullLogoViews, type MerchantSettings } from "@/lib/settings/merchant";
 import {
   channelEvent,
   fetchChannels,
@@ -285,8 +285,9 @@ type ChannelProfile = TeamProfile & {
  * What the employees' devices take payments with: the business's name and currency, whether its
  * point of sale's invoices offer an on-chain address ("On-chain payments"; an assistant's channel
  * says true whatever it is: activeChannel), the Lightning address of this device's point of sale
- * (activateTerminal), which is the wallet's; and the tolerance their sales (and the integrations'
- * orders) are judged with.
+ * (activateTerminal), which is the wallet's; the views of the full logo and of its light version
+ * (never their references); and the tolerance their sales (and the integrations' orders) are
+ * judged with.
  */
 async function teamProfile(settings: MerchantSettings): Promise<ChannelProfile | null> {
   // A point of sale's only: a card holder's device has no Lightning address to give.
@@ -300,10 +301,22 @@ async function teamProfile(settings: MerchantSettings): Promise<ChannelProfile |
     currency: settings.displayCurrency,
     onchain: settings.onchainPayments,
     logo: settings.logo,
+    ...encodedFullLogo(settings),
     onchainTolerance: settings.onchainTolerance,
     bitcoinNode: settings.bitcoinNode,
     suspendedFrom: takingsSuspendedFrom(settings.recoveryCheck),
     invoicing: invoicingBaseOf(settings)
+  };
+}
+
+/** The full logo's views as a channel's profile carries them: encoded, absent when none. */
+function encodedFullLogo(
+  settings: MerchantSettings
+): Pick<TeamProfile, "fullLogo" | "fullLogoOnDark"> {
+  const { fullLogo, fullLogoOnDark } = fullLogoViews(settings);
+  return {
+    ...(fullLogo ? { fullLogo: encodeImageView(fullLogo) } : {}),
+    ...(fullLogoOnDark ? { fullLogoOnDark: encodeImageView(fullLogoOnDark) } : {})
   };
 }
 

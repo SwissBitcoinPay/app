@@ -12,10 +12,12 @@ import EmployeesRoute from "@/app/(app)/employees";
 import AmountScreen from "@/app/(app)/pos/index";
 import PosLayout from "@/app/(app)/pos/_layout";
 import SettingsBank from "@/app/(app)/settings/bank";
-import SettingsBusiness from "@/app/(app)/settings/business";
+import SettingsAddress from "@/app/(app)/settings/address";
+import SettingsBilling from "@/app/(app)/settings/billing";
 import SettingsCharging from "@/app/(app)/settings/charging";
 import SettingsDisplay from "@/app/(app)/settings/display";
 import SettingsHelp from "@/app/(app)/settings/help";
+import SettingsIdentity from "@/app/(app)/settings/identity";
 import SettingsNetwork from "@/app/(app)/settings/network";
 import SettingsPayouts from "@/app/(app)/settings/payouts";
 import SettingsProfile from "@/app/(app)/settings/profile";
@@ -42,6 +44,7 @@ import {
   whenAccountSynced
 } from "@/features/account/session";
 import { resetImages } from "@/features/media/images";
+import { PickImageError } from "@/features/media/pick-image";
 import { changeOnchainTolerance } from "@/features/settings/account-settings";
 import {
   AMOUNT_UNIT_KEY,
@@ -159,6 +162,28 @@ jest.mock("../features/media/pick-image", () => ({
   ...jest.requireActual("../features/media/pick-image"),
   pickSquareImage: () => mockPick()
 }));
+// The business's full logo (logo-picker.ts): a PNG as it makes one, from the source asked for; the
+// apps offer the photo library and the files, the web its file picker alone.
+const LOGO_PNG = new Uint8Array([
+  137,
+  80,
+  78,
+  71,
+  13,
+  10,
+  26,
+  10,
+  ...new Array<number>(600).fill(7)
+]);
+const mockLogoPick = jest.fn<Promise<Uint8Array | null>, [string]>(async () => LOGO_PNG);
+let mockLogoSources: readonly ("library" | "files")[] = ["library", "files"];
+jest.mock("../features/media/logo-picker", () => ({
+  useLogoPicker: () => ({
+    sources: mockLogoSources,
+    pick: (source: string) => mockLogoPick(source),
+    host: null
+  })
+}));
 // The build shown under the last button on mobile (the app config is not there under Jest).
 jest.mock("../lib/app-info", () => ({
   ...jest.requireActual("../lib/app-info"),
@@ -216,7 +241,9 @@ const routes = {
   "(app)/settings/bank": SettingsBank,
   "(app)/settings/merchant": SettingsMerchant,
   "(app)/settings/merchant-bank": SettingsMerchantBank,
-  "(app)/settings/business": SettingsBusiness,
+  "(app)/settings/identity": SettingsIdentity,
+  "(app)/settings/address": SettingsAddress,
+  "(app)/settings/billing": SettingsBilling,
   "(app)/settings/display": SettingsDisplay,
   "(app)/settings/charging": SettingsCharging,
   "(app)/settings/payouts": SettingsPayouts,
@@ -356,7 +383,7 @@ async function openRubric(rubric: string) {
 }
 
 /** A phone: back from a rubric's page to the cards (`card`: one of them, waited for). */
-async function backToCards(card = "business") {
+async function backToCards(card = "identity") {
   await fireEvent.press(screen.getByTestId("settings-page-back"));
   await screen.findByTestId(`settings-card-${card}`);
 }
@@ -421,6 +448,9 @@ beforeEach(() => {
   resetRelayStatuses();
   mockDesktop.mockReturnValue(false);
   mockPick.mockClear();
+  mockLogoPick.mockReset();
+  mockLogoPick.mockImplementation(async () => LOGO_PNG);
+  mockLogoSources = ["library", "files"];
   jest.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
@@ -428,7 +458,7 @@ describe("Settings of the owner, on a phone", () => {
   it('keeps a rubric page on iOS\'s swipe off the edge: "Back" saves the field first', async () => {
     await ownerDevice();
     await open("/settings");
-    for (const rubric of ["business", "charging", "help"] as const) {
+    for (const rubric of ["identity", "address", "billing", "charging", "help"] as const) {
       await openRubric(rubric);
       // The screen shown, of the native stack (react-native-screens): no swipe off it.
       expect(shownStackScreen().gestureEnabled).toBe(false);
@@ -437,22 +467,41 @@ describe("Settings of the owner, on a phone", () => {
   });
 
   it("shows the rubrics as cards, each opening its page, and saves a change at once", async () => {
-    await ownerDevice();
+    await ownerDevice({ detectedCountry: "CH" });
     await open("/settings");
     const name = getAccountSettings()!.businessName;
-    // Two a row, each with what it holds now.
+    // Two a row, each with what it holds now: the business in three ("Identity", "Address",
+    // "Billing"), its currency and its standard VAT (the detected country's), no address yet.
     for (const [card, summary] of [
-      ["business", `${name} · CHF`],
+      ["identity", name],
+      ["billing", /CHF · VAT 8\.1\s?%/],
+      ["display", "Automatic theme · CHF first"],
       ["charging", "Lightning and on-chain"],
       ["payouts", "All in bitcoin"],
       ["network", "5 relays"],
       ["security", "Recovery phrase"],
       ["help", "Contact support"]
     ] as const) {
-      expect(await screen.findByTestId(`settings-card-${card}`)).toHaveTextContent(summary, {
-        exact: false
-      });
+      // The device's own choices ("Display") once read.
+      await waitFor(() =>
+        expect(screen.getByTestId(`settings-card-${card}`)).toHaveTextContent(summary, {
+          exact: false
+        })
+      );
     }
+    expect(testIDsInOrder().filter((id) => /^settings-card-[a-z]+$/.test(id))).toEqual([
+      "settings-card-identity",
+      "settings-card-address",
+      "settings-card-billing",
+      "settings-card-display",
+      "settings-card-charging",
+      "settings-card-payouts",
+      "settings-card-network",
+      "settings-card-security",
+      "settings-card-help"
+    ]);
+    // No address typed yet: its title alone.
+    expect(screen.getByTestId("settings-card-address")).toHaveTextContent(/Address$/);
     // "Account" always at the bottom, then "Log out", apart as on a computer, then the terms and
     // the privacy policy and the version line, as on the welcome screen (the side bar's on
     // desktop).
@@ -499,15 +548,26 @@ describe("Settings of the owner, on a phone", () => {
       { exact: false }
     );
 
-    // "Business": the name saved when its field is left.
-    await openRubric("business");
+    // "Identity": the name saved when its field is left.
+    await openRubric("identity");
     const field = screen.getByTestId("business-name-field");
     await fireEvent.changeText(field, "Fine Bakery");
     await fireEvent(field, "submitEditing");
     expect(await screen.findByText("Name saved")).toBeTruthy();
     expect(getAccountSettings()?.businessName).toBe("Fine Bakery");
 
-    // "Reference currency": from its list.
+    // The avatar: picked, published, shown.
+    await fireEvent.press(screen.getByTestId("change-avatar"));
+    expect(await screen.findByText("Avatar saved")).toBeTruthy();
+    expect(getAccountSettings()?.logo).not.toBeNull();
+    expect(await screen.findByTestId("business-avatar-image")).toBeTruthy();
+    await backToCards();
+    expect(screen.getByTestId("settings-card-identity")).toHaveTextContent("Fine Bakery", {
+      exact: false
+    });
+
+    // "Billing": "Reference currency", from its list.
+    await openRubric("billing");
     await fireEvent.press(screen.getByTestId("display-currency"));
     await fireEvent.press(await screen.findByTestId("currency-EUR"));
     expect(await screen.findByText("Reference currency saved")).toBeTruthy();
@@ -528,21 +588,14 @@ describe("Settings of the owner, on a phone", () => {
       await within(screen.getByTestId("display-currency")).findByText("EUR — Euros")
     ).toBeTruthy();
 
-    // The logo: picked, published, shown.
-    await fireEvent.press(screen.getByTestId("change-logo"));
-    expect(await screen.findByText("Logo saved")).toBeTruthy();
-    expect(getAccountSettings()?.logo).not.toBeNull();
-    expect(await screen.findByTestId("business-logo-image")).toBeTruthy();
-    await backToCards();
-    expect(screen.getByTestId("settings-card-business")).toHaveTextContent("Fine Bakery · EUR", {
-      exact: false
-    });
+    await backToCards("billing");
+    expect(screen.getByTestId("settings-card-billing")).toHaveTextContent(/EUR · VAT 8\.1\s?%/);
   });
 
   it("sets the invoices' default VAT: the country's standard rate until one is typed", async () => {
     await ownerDevice({ detectedCountry: "CH" });
     await open("/settings");
-    await openRubric("business");
+    await openRubric("billing");
     // None typed yet: Switzerland's standard rate.
     const field = screen.getByTestId("vat-rate-field");
     expect(field.props.value).toBe("");
@@ -569,7 +622,7 @@ describe("Settings of the owner, on a phone", () => {
   it("sets the business's address for its invoices, line by line, in its country at first", async () => {
     await ownerDevice({ detectedCountry: "CH" });
     await open("/settings");
-    await openRubric("business");
+    await openRubric("address");
     // None typed yet: empty lines, the account's country.
     expect(screen.getByTestId("business-address-street").props.value).toBe("");
     expect(screen.getByTestId("business-address-country")).toHaveTextContent(/Switzerland/);
@@ -602,12 +655,18 @@ describe("Settings of the owner, on a phone", () => {
     await waitFor(() =>
       expect(screen.getByTestId("business-address-country")).toHaveTextContent(/France/)
     );
+    // Its card: the street and the town.
+    await backToCards("address");
+    expect(screen.getByTestId("settings-card-address")).toHaveTextContent(
+      "4 Market Street, Geneva",
+      { exact: false }
+    );
   });
 
   it("names the business's numbers as its country does, and saves them for its invoices", async () => {
     await ownerDevice({ detectedCountry: "CH" });
     await open("/settings");
-    await openRubric("business");
+    await openRubric("billing");
     // Switzerland, detected when the account was created: its IDE and its VAT number.
     expect(screen.getByText("UID number")).toBeTruthy();
     expect(screen.getByText("VAT number")).toBeTruthy();
@@ -619,10 +678,15 @@ describe("Settings of the owner, on a phone", () => {
     await fireEvent(screen.getByTestId("business-vatNumber"), "submitEditing");
     await waitFor(() => expect(getAccountSettings()?.vatNumber).toBe("CHE-123.456.789 MWST"));
 
-    // The business in France: the same fields, named as France names them.
+    // The business in France ("Address"): the same fields, named as France names them.
+    await backToCards("billing");
+    await openRubric("address");
     await fireEvent.press(screen.getByTestId("business-address-country"));
     await fireEvent.changeText(await screen.findByTestId("country-search"), "france");
     await fireEvent.press(await screen.findByText("France", {}, { timeout: 5000 }));
+    await waitFor(() => expect(getAccountSettings()?.businessAddress?.country).toBe("FR"));
+    await backToCards("address");
+    await openRubric("billing");
     expect(await screen.findByText("SIRET number")).toBeTruthy();
     expect(screen.getByText("VAT identification number")).toBeTruthy();
     expect(screen.queryByText("UID number")).toBeNull();
@@ -693,7 +757,7 @@ describe("Settings of the owner, on a phone", () => {
     await backToCards();
 
     // The name: the field greyed with the loader at its end.
-    await openRubric("business");
+    await openRubric("identity");
     held = holdBackups();
     try {
       await fireEvent.changeText(screen.getByTestId("business-name-field"), "Fine Bakery");
@@ -709,7 +773,32 @@ describe("Settings of the owner, on a phone", () => {
       held.restore();
     }
 
-    // The currency: its field shows the new one, the loader in place of the chevron.
+    // The avatar: the loader over it until its reference is taken too, not only its image.
+    held = holdBackups();
+    try {
+      await fireEvent.press(screen.getByTestId("business-avatar"));
+      expect(await screen.findByTestId("avatar-busy")).toBeTruthy();
+      await waitFor(() =>
+        expect(
+          relays.calls.some(
+            ({ operation, event }) =>
+              operation === "publish" && event?.pubkey === getAccountBackupKey()
+          )
+        ).toBe(true)
+      );
+      expect(screen.getByTestId("avatar-busy")).toBeTruthy();
+      expect(screen.getByTestId("business-avatar")).toBeDisabled();
+      expect(screen.getByTestId("change-avatar")).toBeDisabled();
+      await held.release();
+      expect(await screen.findByText("Avatar saved")).toBeTruthy();
+      expect(screen.queryByTestId("avatar-busy")).toBeNull();
+    } finally {
+      held.restore();
+    }
+    await backToCards();
+
+    // The currency ("Billing"): its field shows the new one, the loader in place of the chevron.
+    await openRubric("billing");
     held = holdBackups();
     try {
       await fireEvent.press(screen.getByTestId("display-currency"));
@@ -723,36 +812,13 @@ describe("Settings of the owner, on a phone", () => {
     } finally {
       held.restore();
     }
-
-    // The logo: the loader over it until its reference is taken too, not only its image.
-    held = holdBackups();
-    try {
-      await fireEvent.press(screen.getByTestId("business-logo"));
-      expect(await screen.findByTestId("avatar-busy")).toBeTruthy();
-      await waitFor(() =>
-        expect(
-          relays.calls.some(
-            ({ operation, event }) =>
-              operation === "publish" && event?.pubkey === getAccountBackupKey()
-          )
-        ).toBe(true)
-      );
-      expect(screen.getByTestId("avatar-busy")).toBeTruthy();
-      expect(screen.getByTestId("business-logo")).toBeDisabled();
-      expect(screen.getByTestId("change-logo")).toBeDisabled();
-      await held.release();
-      expect(await screen.findByText("Logo saved")).toBeTruthy();
-      expect(screen.queryByTestId("avatar-busy")).toBeNull();
-    } finally {
-      held.restore();
-    }
   });
 
   it("cancels a change no relay took, and says so", async () => {
     await ownerDevice();
     const before = getAccountSettings()!;
     await open("/settings");
-    await openRubric("business");
+    await openRubric("identity");
     // The relays answer, and refuse every event.
     for (const relay of DEFAULT_RELAYS) relays.readOnly.add(relay);
 
@@ -1409,7 +1475,10 @@ describe("Settings of the owner, on a computer", () => {
     const { router } = await open("/settings");
     // Where the till's "Unlock" is: out of the tabs' panel, once, whatever the tab.
     for (const tab of [
-      "business",
+      "identity",
+      "address",
+      "billing",
+      "display",
       "charging",
       "payouts",
       "network",
@@ -1448,7 +1517,10 @@ describe("Settings of the owner, on a computer", () => {
     expect(screen.queryByText("Rose Bakery Ltd")).toBeNull();
     // A tab a rubric.
     for (const tab of [
-      "business",
+      "identity",
+      "address",
+      "billing",
+      "display",
       "charging",
       "payouts",
       "network",
@@ -1458,7 +1530,7 @@ describe("Settings of the owner, on a computer", () => {
     ]) {
       expect(screen.getByTestId(`settings-tab-${tab}`)).toBeTruthy();
     }
-    expect(screen.getByTestId("settings-tab-business")).toBeSelected();
+    expect(screen.getByTestId("settings-tab-identity")).toBeSelected();
     // The version line and the legal links are the side bar's there.
     expect(screen.queryByTestId("settings-version")).toBeNull();
     expect(screen.queryByTestId("settings-legal")).toBeNull();
@@ -1557,6 +1629,7 @@ describe("Settings of the owner, on a computer", () => {
   it("saves the invoices' default VAT when its field is left", async () => {
     await ownerDevice({ detectedCountry: "CH" });
     await open("/settings");
+    await openTab("billing");
     const field = await screen.findByTestId("vat-rate-field");
     expect(screen.getByText("Default VAT")).toBeTruthy();
     await fireEvent.changeText(field, "3.8");
@@ -1729,6 +1802,19 @@ describe("Settings of the owner, on a computer", () => {
       held.restore();
     }
 
+    // Cancelled: the field shows the name before, and the notification says why.
+    for (const relay of DEFAULT_RELAYS) relays.readOnly.add(relay);
+    await fireEvent.changeText(screen.getByTestId("business-name-field"), "Rose Bakery");
+    await fireEvent(screen.getByTestId("business-name-field"), "blur");
+    expect(await screen.findByText("Error while saving")).toBeTruthy();
+    expect(screen.getByText(UNPUBLISHED_NOTIFICATION)).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.getByTestId("business-name-field")).toHaveDisplayValue("Fine Bakery")
+    );
+    for (const relay of DEFAULT_RELAYS) relays.readOnly.delete(relay);
+
+    // "Billing": the currency's field shows the new one, the loader in place of the chevron.
+    await openTab("billing");
     held = holdBackups();
     try {
       await fireEvent.press(screen.getByTestId("display-currency"));
@@ -1741,16 +1827,6 @@ describe("Settings of the owner, on a computer", () => {
     } finally {
       held.restore();
     }
-
-    // Cancelled: the field shows the name before, and the notification says why.
-    for (const relay of DEFAULT_RELAYS) relays.readOnly.add(relay);
-    await fireEvent.changeText(screen.getByTestId("business-name-field"), "Rose Bakery");
-    await fireEvent(screen.getByTestId("business-name-field"), "blur");
-    expect(await screen.findByText("Error while saving")).toBeTruthy();
-    expect(screen.getByText(UNPUBLISHED_NOTIFICATION)).toBeTruthy();
-    await waitFor(() =>
-      expect(screen.getByTestId("business-name-field")).toHaveDisplayValue("Fine Bakery")
-    );
   });
 
   it("changes the display currency without mounting the side bar again: its mark stays", async () => {
@@ -1766,6 +1842,7 @@ describe("Settings of the owner, on a computer", () => {
     const mark = () => screen.queryByTestId("sidebar-mark", { includeHiddenElements: true });
     expect(mark()).toBeTruthy();
 
+    await openTab("billing");
     await fireEvent.press(await screen.findByTestId("display-currency"));
     await fireEvent.press(await screen.findByTestId("currency-CAD"));
     await waitFor(() => expect(getAccountSettings()?.displayCurrency).toBe("CAD"));
@@ -1987,7 +2064,7 @@ describe("Settings by tabs on a computer, cards on a phone", () => {
     mockDesktop.mockReturnValue(true);
     await ownerDevice({ bitcoinPercent: 60, payoutAccountId: "acc-1" });
     const { router } = await open("/settings");
-    // "Business" first.
+    // "Identity" first.
     expect(await screen.findByTestId("business-name-field")).toBeTruthy();
     expect(screen.queryByTestId("onchain-switch")).toBeNull();
 
@@ -2019,7 +2096,7 @@ describe("Settings by tabs on a computer, cards on a phone", () => {
 
   it("leads a card holder's link to a merchant's rubric back to \"Settings\"", async () => {
     await cardHolderDevice();
-    const { router } = await open("/settings/business");
+    const { router } = await open("/settings/identity");
     await waitFor(() => expect(router.getPathname()).toBe("/settings"));
     expect(await screen.findByTestId("settings-card-display")).toBeTruthy();
     expect(screen.queryByTestId("business-name-field")).toBeNull();
@@ -2033,7 +2110,7 @@ describe("Settings by tabs on a computer, cards on a phone", () => {
     expect(screen.getByTestId("settings-tab-profile")).toBeSelected();
     expect(screen.getByTestId("business-name")).toHaveTextContent(business);
     // Nothing of the owner's rubrics.
-    for (const tab of ["business", "charging", "payouts", "security"]) {
+    for (const tab of ["identity", "address", "billing", "charging", "payouts", "security"]) {
       expect(screen.queryByTestId(`settings-tab-${tab}`)).toBeNull();
     }
 
@@ -2132,7 +2209,7 @@ describe("Settings > Payments: Lightning's ceiling", () => {
 });
 
 describe("Settings of the owner, while the account syncs", () => {
-  it("shows the loader on the logo only while it is sent", async () => {
+  it("shows the loader on the avatar only while it is sent", async () => {
     await ownerDevice();
     closeAccount();
     // The account opens again from the device's copy; the relays' answer is held.
@@ -2151,14 +2228,14 @@ describe("Settings of the owner, while the account syncs", () => {
         detect: async () => ({ payoutCurrency: "CHF", detectedCountry: "CH" }),
         businessNameWord: "Merchant"
       });
-      await open("/settings/business");
-      expect(await screen.findByTestId("business-logo")).not.toBeDisabled();
+      await open("/settings/identity");
+      expect(await screen.findByTestId("business-avatar")).not.toBeDisabled();
       expect(screen.queryByTestId("avatar-busy")).toBeNull();
-      // The logo picked is saved once the account synced: its loader meanwhile.
-      await fireEvent.press(screen.getByTestId("business-logo"));
+      // The avatar picked is saved once the account synced: its loader meanwhile.
+      await fireEvent.press(screen.getByTestId("business-avatar"));
       expect(mockPick).toHaveBeenCalledTimes(1);
       expect(await screen.findByTestId("avatar-busy")).toBeTruthy();
-      expect(screen.getByTestId("business-logo")).toBeDisabled();
+      expect(screen.getByTestId("business-avatar")).toBeDisabled();
       await act(async () => {
         release();
         await whenAccountSynced();
@@ -2820,7 +2897,7 @@ describe("Settings of a card holder", () => {
     });
     expect(screen.getByTestId("delete-account", { includeHiddenElements: true })).toBeTruthy();
     // Nothing of a business: its name, what takes payments, what pays out.
-    for (const card of ["business", "charging", "payouts"]) {
+    for (const card of ["identity", "address", "billing", "charging", "payouts"]) {
       expect(screen.queryByTestId(`settings-card-${card}`)).toBeNull();
     }
     // "Display": the display currency, its cards' amounts.
@@ -2873,14 +2950,12 @@ describe("Settings of a card holder", () => {
     expect(await screen.findByTestId("merchant-create")).toBeTruthy();
     expect(screen.getByTestId("display-currency")).toBeTruthy();
     expect(screen.getByTestId("settings-tab-display")).toBeSelected();
-    for (const tab of ["business", "charging", "payouts"]) {
+    for (const tab of ["identity", "address", "billing", "charging", "payouts"]) {
       expect(screen.queryByTestId(`settings-tab-${tab}`)).toBeNull();
     }
     // Its recovery phrase.
     expect(screen.getByTestId("settings-tab-security")).toBeTruthy();
-    expect(
-      screen.queryByText("Name and logo seen by customers, on receipts and invoices.")
-    ).toBeNull();
+    expect(screen.queryByText("Your business's name, avatar and logo.")).toBeNull();
   });
 
   it("opens the split, then creates the merchant's profile all in bitcoin: its point of sale opened", async () => {
@@ -3025,14 +3100,202 @@ describe("Settings of a card holder", () => {
   });
 });
 
+describe("Identity: the business's logo", () => {
+  /** A slot's menu of sources (the apps), then `source`: the picker it opens once the menu is gone. */
+  async function importFrom(slot: string, source: "library" | "files", action = "import") {
+    await fireEvent.press(screen.getByTestId(`${slot}-${action}`));
+    expect(await screen.findByTestId("full-logo-menu")).toBeTruthy();
+    expect(screen.getByText("Choose from your photos")).toBeTruthy();
+    expect(screen.getByText("Choose a file")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId(`full-logo-${source}`));
+    await waitFor(() => expect(mockLogoPick).toHaveBeenLastCalledWith(source));
+  }
+
+  it("imports the logo, then its dark theme version, and removes them", async () => {
+    await ownerDevice();
+    await open("/settings");
+    const page = within(await openRubric("identity"));
+    // Under the avatar and the name: "Logo", for the customers.
+    expect(page.getByText("Your business's name, avatar and logo.")).toBeTruthy();
+    expect(page.getByText("Logo")).toBeTruthy();
+    expect(
+      page.getByText("Shown to your customers on the payment screen, payment links and invoices.")
+    ).toBeTruthy();
+    expect(
+      page.getByText(
+        "PNG, JPEG or SVG, preferably on a transparent background. The dark theme version is optional: without it, your logo shows there on a light background."
+      )
+    ).toBeTruthy();
+    const order = testIDsInOrder();
+    expect(order.indexOf("business-name-field")).toBeLessThan(order.indexOf("full-logo"));
+    // None yet: the light theme's to import, the dark theme's after it only.
+    expect(screen.getByTestId("full-logo-dark")).toHaveTextContent("Dark theme · optional", {
+      exact: false
+    });
+    expect(screen.getByTestId("full-logo-dark-locked")).toHaveTextContent(/After the logo$/);
+    expect(screen.queryByTestId("full-logo-dark-import")).toBeNull();
+    expect(screen.getByTestId("full-logo-light-import")).toHaveAccessibleName(
+      "Import, Light theme"
+    );
+
+    // The logo, from the files: saved, shown, the dark theme's version offered.
+    await importFrom("full-logo-light", "files");
+    expect(await screen.findByText("Logo saved")).toBeTruthy();
+    // A notification shows no final period.
+    expect(screen.getByText("Your customers will see it from the next sale")).toBeTruthy();
+    const logo = getAccountSettings()!.fullLogo;
+    expect(logo).toEqual({ key: expect.any(String), hash: expect.any(String) });
+    expect(await screen.findByTestId("full-logo-light-image")).toBeTruthy();
+    expect(screen.getByTestId("full-logo-light-change")).toBeEnabled();
+    expect(screen.getByTestId("full-logo-dark-import")).toHaveAccessibleName("Add, Dark theme");
+    // The avatar stays as it was.
+    expect(getAccountSettings()?.logo).toBeNull();
+
+    // Its dark theme version, from the photo library.
+    await importFrom("full-logo-dark", "library");
+    expect(await screen.findByText("Dark theme version saved")).toBeTruthy();
+    expect(getAccountSettings()?.fullLogoOnDark).toEqual({
+      key: expect.any(String),
+      hash: expect.any(String)
+    });
+    expect(await screen.findByTestId("full-logo-dark-image")).toBeTruthy();
+
+    // The dark theme version alone: removed without asking, the logo kept.
+    await fireEvent.press(screen.getByTestId("full-logo-dark-remove"));
+    expect(await screen.findByText("Dark theme version removed")).toBeTruthy();
+    expect(screen.queryByTestId("full-logo-remove-dialog")).toBeNull();
+    expect(getAccountSettings()?.fullLogoOnDark).toBeNull();
+    expect(getAccountSettings()?.fullLogo).toEqual(logo);
+    expect(await screen.findByTestId("full-logo-dark-import")).toBeTruthy();
+
+    // Changed: another image.
+    await importFrom("full-logo-dark", "files");
+    expect(await screen.findByText("Dark theme version saved")).toBeTruthy();
+    await importFrom("full-logo-light", "library", "change");
+    expect(await screen.findByText("Logo saved")).toBeTruthy();
+    await waitFor(() => expect(getAccountSettings()?.fullLogo).not.toEqual(logo));
+    expect(getAccountSettings()?.fullLogoOnDark).not.toBeNull();
+
+    // The logo: asked first; "Cancel" keeps it.
+    await fireEvent.press(screen.getByTestId("full-logo-light-remove"));
+    expect(await screen.findByText("Remove the logo?")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Your customers will no longer see it. Its dark theme version is removed too."
+      )
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByText("Cancel"));
+    await waitFor(() => expect(screen.queryByText("Remove the logo?")).toBeNull());
+    expect(getAccountSettings()?.fullLogo).not.toBeNull();
+    // Removed, its dark theme version with it.
+    await fireEvent.press(screen.getByTestId("full-logo-light-remove"));
+    await fireEvent.press(await screen.findByTestId("full-logo-remove-confirm"));
+    expect(await screen.findByText("Logo removed")).toBeTruthy();
+    expect(getAccountSettings()?.fullLogo).toBeNull();
+    expect(getAccountSettings()?.fullLogoOnDark).toBeNull();
+    expect(await screen.findByTestId("full-logo-dark-locked")).toBeTruthy();
+    expect(screen.getByTestId("full-logo-light-import")).toBeTruthy();
+  });
+
+  it("opens nothing when the menu is closed without a choice, nor when the picker is", async () => {
+    await ownerDevice();
+    await open("/settings");
+    await openRubric("identity");
+    await fireEvent.press(screen.getByTestId("full-logo-light-import"));
+    await fireEvent.press(
+      await screen.findByTestId("full-logo-menu-outside", { includeHiddenElements: true })
+    );
+    await waitFor(() => expect(screen.queryByTestId("full-logo-menu", HIDDEN)).toBeNull());
+    expect(mockLogoPick).not.toHaveBeenCalled();
+    // The picker closed without a file: nothing saved, nothing said.
+    mockLogoPick.mockResolvedValueOnce(null);
+    await importFrom("full-logo-light", "files");
+    expect(screen.getByTestId("full-logo-light-import")).toBeEnabled();
+    expect(screen.queryByText("Logo saved")).toBeNull();
+    expect(getAccountSettings()?.fullLogo).toBeNull();
+  });
+
+  it("opens the browser's file picker at once on the web", async () => {
+    mockLogoSources = ["files"];
+    await ownerDevice();
+    await open("/settings");
+    await openRubric("identity");
+    await fireEvent.press(screen.getByTestId("full-logo-light-import"));
+    await waitFor(() => expect(mockLogoPick).toHaveBeenCalledWith("files"));
+    expect(screen.queryByTestId("full-logo-menu", HIDDEN)).toBeNull();
+    expect(await screen.findByText("Logo saved")).toBeTruthy();
+  });
+
+  it("waits with the slot greyed while it is saved, then says why it was not", async () => {
+    await ownerDevice();
+    await open("/settings");
+    await openRubric("identity");
+    const held = holdBackups();
+    try {
+      await importFrom("full-logo-light", "files");
+      // Sand with a spinner, until a relay took the settings that name it.
+      expect(await screen.findByTestId("full-logo-light-busy")).toBeTruthy();
+      expect(screen.queryByTestId("full-logo-light-import")).toBeNull();
+      await held.release();
+      expect(await screen.findByText("Logo saved")).toBeTruthy();
+      expect(screen.queryByTestId("full-logo-light-busy")).toBeNull();
+    } finally {
+      held.restore();
+    }
+    // A change: "Change" and "Remove" greyed meanwhile, the dark theme's slot too.
+    const again = holdBackups();
+    try {
+      await importFrom("full-logo-light", "library", "change");
+      expect(await screen.findByTestId("full-logo-light-busy")).toBeTruthy();
+      expect(screen.getByTestId("full-logo-light-change")).toBeDisabled();
+      expect(screen.getByTestId("full-logo-light-remove")).toBeDisabled();
+      expect(screen.getByTestId("full-logo-dark-import")).toBeDisabled();
+      await again.release();
+      expect(await screen.findByText("Logo saved")).toBeTruthy();
+      expect(screen.getByTestId("full-logo-light-change")).toBeEnabled();
+    } finally {
+      again.restore();
+    }
+
+    // An image that cannot be used: said, nothing changes.
+    const before = getAccountSettings()!.fullLogo;
+    mockLogoPick.mockRejectedValueOnce(new PickImageError("unreadable", "Not an image"));
+    await importFrom("full-logo-dark", "files");
+    expect(await screen.findByText("This image cannot be used. Choose another one")).toBeTruthy();
+    expect(getAccountSettings()?.fullLogoOnDark).toBeNull();
+    // Too few relays take the image: said, nothing changes.
+    for (const relay of DEFAULT_RELAYS) relays.readOnly.add(relay);
+    await importFrom("full-logo-light", "files", "change");
+    expect(
+      await screen.findByText("Too few relays answered. Check the connection, then try again")
+    ).toBeTruthy();
+    expect(getAccountSettings()?.fullLogo).toEqual(before);
+    expect(screen.getByTestId("full-logo-light-change")).toBeEnabled();
+  });
+
+  it("shows the logo's section on a computer's \"Identity\" tab, the web's file picker at once", async () => {
+    mockDesktop.mockReturnValue(true);
+    mockLogoSources = ["files"];
+    await ownerDevice();
+    await open("/settings");
+    const panel = within(await screen.findByTestId("settings-panel-identity"));
+    expect(panel.getByTestId("full-logo")).toBeTruthy();
+    await fireEvent.press(panel.getByTestId("full-logo-light-import"));
+    expect(await screen.findByText("Logo saved")).toBeTruthy();
+    expect(getAccountSettings()?.fullLogo).not.toBeNull();
+  });
+});
+
 describe("Currency shown first", () => {
   const stored = () => parseAmountUnit(secureStore.items.get(AMOUNT_UNIT_KEY) ?? null);
 
   it("offers the display currency first by default, and saves the sats on this device at once", async () => {
     await ownerDevice();
     await open("/settings");
-    // Under "Reference currency", in "Business": what the lists of movements write first.
-    const page = within(await openRubric("business"));
+    // In "Display", after "Theme": what the lists of movements write first.
+    const page = within(await openRubric("display"));
+    const order = testIDsInOrder();
+    expect(order.indexOf("theme-block")).toBeLessThan(order.indexOf("amount-unit-block"));
     const block = within(page.getByTestId("amount-unit-block"));
     expect(block.getByText("Currency shown first")).toBeTruthy();
     expect(
@@ -3050,12 +3313,18 @@ describe("Currency shown first", () => {
     expect(stored()).toBe("sats");
     // On this device only: nothing of it in the account's settings.
     expect(JSON.stringify(getAccountSettings())).not.toMatch(/amount-?unit/i);
+    // The card of "Display" says it after the theme.
+    await backToCards("display");
+    expect(screen.getByTestId("settings-card-display")).toHaveTextContent(
+      "Automatic theme · sats first",
+      { exact: false }
+    );
   });
 
   it("keeps the choice before when it could not be saved, and says so", async () => {
     await ownerDevice();
     await open("/settings");
-    await openRubric("business");
+    await openRubric("display");
     await waitFor(() => expect(screen.getByTestId("amount-unit-fiat")).toBeChecked());
     jest.spyOn(console, "warn").mockImplementation(() => undefined);
     secureStore.setItemAsync.mockRejectedValueOnce(new Error("Keychain unavailable"));
@@ -3108,8 +3377,9 @@ describe("Theme", () => {
     expect(await screen.findByText("Theme saved")).toBeTruthy();
     expect(screen.getByTestId("theme-dark")).toBeChecked();
     expect(stored()).toBe("dark");
-    // On this device only: nothing of it in the account's settings.
-    expect(JSON.stringify(getAccountSettings())).not.toMatch(/theme|dark/i);
+    // On this device only: nothing of it in the account's settings (the full logo's light version,
+    // `fullLogoOnDark`, is the business's).
+    expect(JSON.stringify(getAccountSettings())).not.toMatch(/theme|"dark"/i);
   });
 
   it("keeps the choice before when it could not be saved, and says so", async () => {

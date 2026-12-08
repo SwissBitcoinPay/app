@@ -26,8 +26,10 @@ import {
   type InvoiceForm
 } from "@/features/invoices/invoices";
 import { refreshInvoices } from "@/features/invoices/store";
+import { bytesToBase64 } from "@/lib/base64";
 import { signInWithPasskey } from "@/lib/breez/passkey";
 import type { Invoice } from "@/lib/invoice/record";
+import { PNG_MIME, createImage, publishImage } from "@/lib/media/image";
 import { fetchPaymentLink, parsePaymentLinkFragment } from "@/lib/payment-link/link";
 import type { MerchantSettings } from "@/lib/settings/merchant";
 import { saveMerchantSettings } from "@/lib/settings/store";
@@ -86,7 +88,9 @@ const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const mailComposer = jest.requireMock<typeof MailComposerFake>("expo-mail-composer");
 
 const settings: MerchantSettings = {
-  version: 19,
+  version: 20,
+  fullLogo: null,
+  fullLogoOnDark: null,
   passkeyUserHandle: null,
   recoveryCheck: { verifiedAt: null, dueSince: null },
   bitcoinNode: null,
@@ -357,6 +361,32 @@ describe("an invoice's details", () => {
     expect(sharingFake.shared[0]!.url).toMatch(
       new RegExp(`/cache/Invoice-${invoice.number.year}-0001\\.pdf$`)
     );
+  });
+
+  it("puts the business's logo on the PDF, never its version for the dark theme", async () => {
+    const bytes = (fill: number) =>
+      Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, ...new Array<number>(64).fill(fill)]);
+    const now = Math.floor(Date.now() / 1000);
+    const logo = createImage(bytes(7), now, PNG_MIME);
+    const onDark = createImage(bytes(8), now, PNG_MIME);
+    await publishImage(logo.event, logo.ref, DEFAULT_RELAYS);
+    await publishImage(onDark.event, onDark.ref, DEFAULT_RELAYS);
+    await saveMerchantSettings(TEST_WALLET_ID, {
+      ...settings,
+      fullLogo: logo.ref,
+      fullLogoOnDark: onDark.ref
+    });
+    await openWallet();
+    const invoice = await sent();
+    await show(invoice);
+    await fireEvent.press(await screen.findByTestId("invoice-detail-more"));
+    await fireEvent.press(await screen.findByTestId("invoice-action-pdf"));
+    await waitFor(() => expect(printFake.files).toHaveLength(1));
+    const [{ html }] = printFake.files;
+    expect(html).toContain(
+      `<img class="mark" src="data:image/png;base64,${bytesToBase64(bytes(7))}" alt="Fine Bakery">`
+    );
+    expect(html).not.toContain(bytesToBase64(bytes(8)));
   });
 
   it("writes its mail and its PDF in the language picked beside them, the app's at first", async () => {

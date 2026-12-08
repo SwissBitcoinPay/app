@@ -1,8 +1,9 @@
+import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 
 import { majority } from "@/config/registry";
-import { base64ToBytes, bytesToBase64 } from "@/lib/base64";
+import { base64ToBytes, base64UrlToBytes, bytesToBase64, bytesToBase64Url } from "@/lib/base64";
 import { logFailure } from "@/lib/log/log";
 import type { NostrEvent } from "@/lib/nostr/event";
 import { deriveKey, nostrKeys, type NostrKeys } from "@/lib/nostr/keys";
@@ -14,13 +15,13 @@ import {
   openRecord,
   sealRecord
 } from "@/lib/nostr/record";
-import type { RelayFilter } from "@/lib/nostr/relay";
+import type { RelayChannel, RelayFilter } from "@/lib/nostr/relay";
 import { secureRandomBytes } from "@/lib/random";
 import { currentRelays } from "@/lib/relays/current";
 import { unionRelays } from "@/lib/relays/list";
 
 /*
- * Images on Nostr: the business's logo and the employees' photos, each
+ * Images on Nostr: the business's avatar and full logo, the employees' photos, each
  * one sealed record (src/lib/nostr/record.ts) on the relays, like the app's other data. What names
  * an image is its reference (`ImageRef`): a random key, from which its address, its author and its
  * encryption key derive, and the SHA-256 of its bytes. Whoever holds the reference (the owner's
@@ -32,6 +33,12 @@ import { unionRelays } from "@/lib/relays/list";
  * one could also publish other bytes at its address, which readers refuse: the bytes must have the
  * reference's hash. An image never changes: a new one gets a new reference. The old one stays on
  * the relays (no relay guarantees a deletion, NIP-09).
+ *
+ * Whoever must only show an image (the business's full logo on a payer's page, an employee's or an
+ * integration's device) gets its view instead (`ImageView`): its author, its address, its
+ * encryption key and its hash, which all derive one way from the reference. A view reads the image
+ * and checks its bytes, but signs nothing: it cannot publish at the image's address, so it can
+ * neither replace nor erase it.
  */
 
 /** What the record is (record.ts). */
@@ -46,8 +53,32 @@ const IMAGE_SALT = "sattle.me/image";
 /** Prefix of the hash that gives an image's address. Never change it. */
 const ADDRESS_PREFIX = utf8ToBytes("sattle.me/image/address/v1");
 
-/** The only format written and read: JPEG, which every platform decodes and draws. */
+/**
+ * The format of the avatars, the people's photos, the articles' and the cards' images: JPEG, which
+ * every platform decodes and draws, and the only one older apps read.
+ */
 export const IMAGE_MIME = "image/jpeg";
+
+/**
+ * The format of the full logo: PNG, which keeps its transparency (a JPEG puts it on black,
+ * src/lib/media/png.ts). Older apps refuse it; they never read a full logo.
+ */
+export const PNG_MIME = "image/png";
+
+/** The formats an image's record holds. */
+export type ImageMime = typeof IMAGE_MIME | typeof PNG_MIME;
+
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+const JPEG_SIGNATURE = [0xff, 0xd8, 0xff];
+
+/** The format `bytes` are of, by their signature; null when neither a PNG nor a JPEG. */
+export function imageMimeOf(bytes: Uint8Array): ImageMime | null {
+  const starts = (signature: readonly number[]) =>
+    bytes.length > signature.length && signature.every((byte, i) => bytes[i] === byte);
+  if (starts(PNG_SIGNATURE)) return PNG_MIME;
+  if (starts(JPEG_SIGNATURE)) return IMAGE_MIME;
+  return null;
+}
 
 /**
  * Largest image a record holds, in bytes, written and read: its record (base64 in JSON, padded,
@@ -120,24 +151,26 @@ export function imageFilter(ref: ImageRef): RelayFilter {
   return { kinds: [RECORD_KIND], authors: [keys.nostr.publicKey], "#d": [keys.address] };
 }
 
-type ImageValue = { version: typeof IMAGE_VERSION; mime: typeof IMAGE_MIME; data: string };
+type ImageValue = { version: typeof IMAGE_VERSION; mime: ImageMime; data: string };
 
-/** The image's record and its reference, for `bytes` (a JPEG of MAX_IMAGE_BYTES at most). */
+/**
+ * The image's record and its reference, for `bytes` (of MAX_IMAGE_BYTES at most), a JPEG unless
+ * `mime` says a PNG, whose bytes must then be one (its signature). The record's version stays the
+ * same for both: a PNG is read by the apps that show a full logo, none of which predates it.
+ */
 export function createImage(
   bytes: Uint8Array,
-  createdAt: number
+  createdAt: number,
+  mime: ImageMime = IMAGE_MIME
 ): { ref: ImageRef; event: NostrEvent } {
   if (bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) throw new Error("Image too large");
+  if (mime === PNG_MIME && imageMimeOf(bytes) !== PNG_MIME) throw new Error("Not a PNG");
   const ref: ImageRef = {
     key: bytesToHex(secureRandomBytes(32)),
     hash: bytesToHex(sha256(bytes))
   };
   const keys = imageKeys(ref);
-  const value: ImageValue = {
-    version: IMAGE_VERSION,
-    mime: IMAGE_MIME,
-    data: bytesToBase64(bytes)
-  };
+  const value: ImageValue = { version: IMAGE_VERSION, mime, data: bytesToBase64(bytes) };
   const event = sealRecord({
     type: RECORD_TYPE,
     value,
@@ -150,16 +183,25 @@ export function createImage(
   return { ref, event };
 }
 
-function parseImageValue(value: unknown, ref: ImageRef): Uint8Array | null {
+/**
+ * The bytes of an image's record, of the hash `hash` (hex): a JPEG, or a PNG, whose bytes must then
+ * be one (its signature).
+ */
+function parseImageValue(value: unknown, hash: string): Uint8Array | null {
   if (value === null || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
   if (typeof v.version === "number" && v.version > IMAGE_VERSION) throw new NewerRecordError();
-  if (v.version !== IMAGE_VERSION || v.mime !== IMAGE_MIME || typeof v.data !== "string") {
+  if (
+    v.version !== IMAGE_VERSION ||
+    (v.mime !== IMAGE_MIME && v.mime !== PNG_MIME) ||
+    typeof v.data !== "string"
+  ) {
     return null;
   }
   const bytes = base64ToBytes(v.data);
   if (!bytes || bytes.length === 0 || bytes.length > MAX_IMAGE_BYTES) return null;
-  return bytesToHex(sha256(bytes)) === ref.hash ? bytes : null;
+  if (v.mime === PNG_MIME && imageMimeOf(bytes) !== PNG_MIME) return null;
+  return bytesToHex(sha256(bytes)) === hash ? bytes : null;
 }
 
 export type ImageLookup =
@@ -180,29 +222,133 @@ export async function fetchImage(
   relays: readonly string[] = currentRelays()
 ): Promise<ImageLookup> {
   const keys = imageKeys(ref);
-  const answers = await queryRelays(
-    imageFilter(ref),
+  return readImage(
+    {
+      author: keys.nostr.publicKey,
+      address: keys.address,
+      key: keys.encryptionKey,
+      hash: ref.hash
+    },
     // As its author, whose key the reference gives: a relay may give an author's events to that
     // author only (NIP-42).
-    { channel: "account", relays, timeoutMs: IMAGE_TIMEOUT_MS, authKey: keys.nostr.secretKey },
+    { channel: "account", relays, timeoutMs: IMAGE_TIMEOUT_MS, authKey: keys.nostr.secretKey }
+  );
+}
+
+/** What reads an image: its record's author, address and encryption key, its bytes' hash. */
+type ImageReader = { author: string; address: string; key: Uint8Array; hash: string };
+
+/** fetchImage and fetchImageView: the record read until a majority of `call.relays` answered. */
+async function readImage(
+  { author, address, key, hash }: ImageReader,
+  call: Parameters<typeof queryRelays>[1]
+): Promise<ImageLookup> {
+  const answers = await queryRelays(
+    { kinds: [RECORD_KIND], authors: [author], "#d": [address] },
+    call,
     { quorum: "majority" }
   );
   if (answers.size === 0) return { status: "unreachable" };
   const { newest, copies } = newestRecord(answers, (value) =>
     openRecord(value, {
       type: RECORD_TYPE,
-      encryptionKey: keys.encryptionKey,
-      address: keys.address,
-      author: keys.nostr.publicKey,
-      parse: (payload) => parseImageValue(payload, ref)
+      encryptionKey: key,
+      address,
+      author,
+      parse: (payload) => parseImageValue(payload, hash)
     })
   );
   if (!newest) {
-    return { status: answers.size >= majority(relays.length) ? "notFound" : "unreachable" };
+    return { status: answers.size >= majority(call.relays.length) ? "notFound" : "unreachable" };
   }
   // Any valid copy will do: the bytes are the reference's.
   const holders = [...copies].filter(([, held]) => held !== null).map(([relay]) => relay);
   return { status: "found", bytes: newest.value, event: newest.event, holders };
+}
+
+/**
+ * What shows an image without its reference (the business's full logo, to its payers, employees
+ * and integrations): its record's author (the public key), its address (the `d` tag), its
+ * encryption key and the SHA-256 of its bytes, each hex of 32 bytes. Nothing in it signs: a holder
+ * reads the image, never publishes at its address.
+ */
+export type ImageView = { author: string; address: string; key: string; hash: string };
+
+/** The view of `ref` (ImageView): what derives one way from its key, and its hash. */
+export function imageViewOf(ref: ImageRef): ImageView {
+  const keys = imageKeys(ref);
+  return {
+    author: keys.nostr.publicKey,
+    address: keys.address,
+    key: bytesToHex(keys.encryptionKey),
+    hash: ref.hash
+  };
+}
+
+export function sameImageView(a: ImageView | null, b: ImageView | null): boolean {
+  return (
+    a === b ||
+    (a !== null &&
+      b !== null &&
+      a.author === b.author &&
+      a.address === b.address &&
+      a.key === b.key &&
+      a.hash === b.hash)
+  );
+}
+
+/**
+ * A view as links, channels and checkout records carry it: `<author>.<address>.<key>.<hash>`,
+ * each in canonical unpadded base64url (43 characters: 175 in all). One opaque string, copied as
+ * it is by the integrations' SDKs.
+ */
+export function encodeImageView(view: ImageView): string {
+  return [view.author, view.address, view.key, view.hash]
+    .map((hex) => bytesToBase64Url(hexToBytes(hex)))
+    .join(".");
+}
+
+/**
+ * The view of `value` (encodeImageView): four parts of 32 bytes each, in canonical base64url, the
+ * author a point of the curve (BIP-340, x only); null for anything else.
+ */
+export function parseImageView(value: unknown): ImageView | null {
+  if (typeof value !== "string" || value.length !== 175) return null;
+  const parts = value.split(".");
+  if (parts.length !== 4) return null;
+  const bytes = parts.map(base64UrlToBytes);
+  if (bytes.some((part) => part === null || part.length !== 32)) return null;
+  const [author, address, key, hash] = (bytes as Uint8Array[]).map(bytesToHex) as [
+    string,
+    string,
+    string,
+    string
+  ];
+  try {
+    secp256k1.Point.fromHex(`02${author}`);
+  } catch {
+    return null;
+  }
+  return { author, address, key, hash };
+}
+
+/**
+ * The image `view` names, from `relays`, as fetchImage reads a reference's: never as its author
+ * (a view holds no key of it), over `channel` ("anonymous" on a payer's page, "account" on the
+ * team's devices). Never rejects.
+ */
+export function fetchImageView(
+  view: ImageView,
+  relays: readonly string[],
+  { channel }: { channel: RelayChannel }
+): Promise<ImageLookup> {
+  return readImage(
+    { author: view.author, address: view.address, key: hexToBytes(view.key), hash: view.hash },
+    { channel, relays, timeoutMs: IMAGE_TIMEOUT_MS }
+  ).catch((error: unknown) => {
+    logFailure("Reading an image failed", error);
+    return { status: "unreachable" as const };
+  });
 }
 
 /**

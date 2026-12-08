@@ -18,13 +18,14 @@ import type { PageMargins } from "./pdf-page";
  * expo-print turns into a PDF on the device (pdf.ts) and the browser prints on the web
  * (pdf.web.ts), on A4 pages with INVOICE_MARGINS (pdf-page.ts). Its layout, a monochrome grid of
  * hairlines:
- * the business, its address and its numbers ("Settings › Business", once typed; each number under
- * its name in small capitals, business-details.ts), the recipient on the right under "Billed to"
- * (the business is not repeated there), "Invoice" and its number, the dates, the lines, the totals
- * rate by rate, the notices under their titles ("Payment terms", "Legal notices", each only when
- * typed), then last "Pay in bitcoin", the Bitcoin logo on its right, the payment link's QR code at
- * 50 mm (any QR scanner opens it) beside the link, which opens it too where the PDF reader follows
- * links.
+ * the business's full logo when it has one (above its name, the logo itself, never its light
+ * version: the paper is white), the business, its address and its numbers ("Settings", once
+ * typed; each number under its name in small capitals, business-details.ts), the recipient on the
+ * right under "Billed to" (the business is not repeated there), "Invoice" and its number, the
+ * dates, the lines, the totals rate by rate, the notices under their titles ("Payment terms",
+ * "Legal notices", each only when typed), then last "Pay in bitcoin", the Bitcoin logo on its
+ * right, the payment link's QR code at 50 mm (any QR scanner opens it) beside the link, which opens
+ * it too where the PDF reader follows links.
  * Its text is pure black, amounts included, its labels stone. Plus Jakarta Sans only, the brand's
  * font, its figures tabular (`tnum`): the statement's faces
  * (src/features/wallet/export/report-fonts.ts), weights 500, 700 and 800. The thermal ticket's
@@ -64,6 +65,12 @@ function paragraphs(value: string): string {
   return text(value).replace(/\r?\n/g, "<br>");
 }
 
+/**
+ * A logo the PDF shows: a data URI of a PNG or a JPEG in standard base64, nothing else (no other
+ * scheme, type nor character that could leave the attribute it is written in).
+ */
+const LOGO_DATA_URI = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
+
 /** The QR code of `value` as an SVG of `size` pixels, its quiet zone included (4 modules). */
 export function qrSvg(value: string, size: number): string {
   const { count, rows } = qrRuns(value);
@@ -88,7 +95,8 @@ export function invoiceHtml(
     languageTag,
     t,
     business = null,
-    fontFaces = ""
+    fontFaces = "",
+    logo = null
   }: {
     businessName: string;
     /**
@@ -104,6 +112,12 @@ export function invoiceHtml(
      * font. CSS made by the app, never anything typed.
      */
     fontFaces?: string;
+    /**
+     * The business's full logo, a data URI of its PNG (or JPEG), above its name; anything but such
+     * a data URI (LOGO_DATA_URI) is left out. Without one, the document is the same as before
+     * logos.
+     */
+    logo?: string | null;
   }
 ): string {
   const { currency } = invoice;
@@ -118,6 +132,10 @@ export function invoiceHtml(
   });
   const due = invoice.dueDate ? dueDateLabel(invoice.dueDate, languageTag, "numeric") : "—";
   const { recipient } = invoice;
+  const mark =
+    logo !== null && LOGO_DATA_URI.test(logo)
+      ? `<img class="mark" src="${logo}" alt="${escapeHtml(businessName)}">`
+      : "";
   const from = businessAddressLines(business?.businessAddress ?? null, language)
     .map(text)
     .join("<br>");
@@ -205,7 +223,7 @@ export function invoiceHtml(
   /* The business's address beside the recipient's, which stays where it was without it. */
   .top { display: flex; align-items: flex-start; }
   .sender { flex: none; width: 98mm; padding-right: 6mm; }
-  .business { font-size: 13pt; font-weight: 800; letter-spacing: -0.01em; }
+${mark === "" ? "" : MARK_STYLE}  .business { font-size: 13pt; font-weight: 800; letter-spacing: -0.01em; }
   .from { margin-top: 1.5mm; font-size: 9pt; line-height: 1.45; }
   .numbers { display: flex; flex-wrap: wrap; column-gap: 6mm; row-gap: 2mm; margin-top: 3mm; font-size: 9pt; line-height: 1.45; }
   .numbers .label { margin-bottom: 0.5mm; }
@@ -244,7 +262,7 @@ export function invoiceHtml(
 </head>
 <body>
 <div class="top">
-  <header class="sender"><div class="business">${text(businessName)}</div>${from === "" ? "" : `<p class="from">${from}</p>`}${numbers === "" ? "" : `<div class="numbers">${numbers}</div>`}</header>
+  <header class="sender">${mark}<div class="business">${text(businessName)}</div>${from === "" ? "" : `<p class="from">${from}</p>`}${numbers === "" ? "" : `<div class="numbers">${numbers}</div>`}</header>
   <div class="recipient"><span class="label">${text(t("invoices.pdf.billedTo"))}</span>${address}</div>
 </div>
 <h1>${text(t("invoices.pdf.invoice"))} <span>${text(number)}</span></h1>
@@ -278,6 +296,14 @@ const INK = "#000";
 const STONE = palette.stone;
 const SAND = palette.sand;
 const HAIRLINE = "rgba(0, 0, 0, 0.14)";
+
+/**
+ * The logo's rule, in the document only with a logo (one without is the same as before logos):
+ * whole, at its proportions, 60 × 20 mm at most, at the top left of the business's column, whose
+ * height never moves the recipient (its margin keeps it in the envelope's window).
+ */
+const MARK_STYLE = `  .mark { display: block; max-width: 60mm; max-height: 20mm; width: auto; height: auto; margin-bottom: 4mm; object-fit: contain; object-position: left top; }
+`;
 
 /**
  * The Bitcoin logo, as published on Wikimedia Commons (File:Bitcoin.svg, public domain: below the

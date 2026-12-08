@@ -61,8 +61,10 @@ import { logFailure } from "@/lib/log/log";
 import { queryRelaysPaged, type RelayCall } from "@/lib/nostr/pool";
 import { RECORD_KIND } from "@/lib/nostr/record";
 import { payerNodeOf, type PayerNode } from "@/lib/onchain/node";
+import type { ImageView } from "@/lib/media/image";
 import { createPaymentLink, publishPaymentLink, type PaymentLink } from "@/lib/payment-link/link";
 import {
+  linkLogos,
   linkRegistryEpoch,
   LONG_SALE_LINK_VERSION,
   parsePaymentLinkPayload,
@@ -73,7 +75,7 @@ import { secureRandomBytes } from "@/lib/random";
 import { requireFreshRate } from "@/lib/rates/snapshot";
 import { fetchHourPoint, pointHourOf } from "@/lib/rates/sources";
 import { deriveSaleKeys, takerTag } from "@/lib/registry/registry";
-import type { MerchantSettings } from "@/lib/settings/merchant";
+import { fullLogoViews, type MerchantSettings } from "@/lib/settings/merchant";
 import {
   deriveBusinessRegistry,
   deriveInvoiceKeys,
@@ -675,6 +677,8 @@ type LinkTerms = {
   taker: string | null;
   /** The merchant's node, when the owner passes it on to the payers' pages (payerNodeOf). */
   payerNode: PayerNode | null;
+  /** The views of the business's full logo and of its light version (the account's settings). */
+  logos: { logo: ImageView | null; logoOnDark: ImageView | null };
 };
 
 async function linkTerms(form: InvoiceForm, profile: OwnerTerminalProfile): Promise<LinkTerms> {
@@ -700,8 +704,17 @@ async function linkTerms(form: InvoiceForm, profile: OwnerTerminalProfile): Prom
     tolerance: onchainTolerance,
     saleKey,
     taker,
-    payerNode: payerNodeOf(bitcoinNode)
+    payerNode: payerNodeOf(bitcoinNode),
+    logos: invoiceLogos()
   };
+}
+
+/** The account's full logo and its light version, as views; none without the account's settings. */
+function invoiceLogos(): LinkTerms["logos"] {
+  const settings = getAccountSettings();
+  if (!settings) return { logo: null, logoOnDark: null };
+  const { fullLogo, fullLogoOnDark } = fullLogoViews(settings);
+  return { logo: fullLogo, logoOnDark: fullLogoOnDark };
 }
 
 /**
@@ -756,7 +769,7 @@ function prepareLink(
   number: InvoiceNumber,
   profile: OwnerTerminalProfile,
   note: LinkNote,
-  { origin, endsAt, pool, address, tolerance, saleKey, taker, payerNode }: LinkTerms
+  { origin, endsAt, pool, address, tolerance, saleKey, taker, payerNode, logos }: LinkTerms
 ): { link: PaymentLink; pool: AddressPool | null; tolerance: number } {
   const { totalMinor } = invoiceTotals(form.lines);
   const business = deriveBusinessRegistry(open.team);
@@ -777,7 +790,8 @@ function prepareLink(
     ...linkRegistryEpoch(business.reader),
     owner: business.owner,
     ...(taker ? { taker } : {}),
-    ...(payerNode ? { bitcoinNode: payerNode } : {})
+    ...(payerNode ? { bitcoinNode: payerNode } : {}),
+    ...linkLogos(logos.logo, logos.logoOnDark)
   };
   // The payer's page would refuse it: never made.
   if (!parsePaymentLinkPayload(payload, invoiceNetwork())) {

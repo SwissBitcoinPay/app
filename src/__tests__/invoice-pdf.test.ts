@@ -1,15 +1,22 @@
 import { Platform } from "react-native";
 
+import { DEFAULT_RELAYS } from "@/config/relays";
 import i18n from "@/i18n";
+import { INVOICE_LOGO_WAIT_MS, invoiceLogo } from "@/features/invoices/actions";
 import { INVOICE_MARGINS, invoiceFileName, invoiceHtml } from "@/features/invoices/invoice-html";
 import { sharePdf, writePdf } from "@/features/invoices/pdf";
 import { A4_POINTS, marginsInPoints, withPage } from "@/features/invoices/pdf-page";
+import { IMAGES_WAIT_MS, imagesLoaded } from "@/features/invoices/print-images";
+import { resetImages } from "@/features/media/images";
 import { fontFace } from "@/features/wallet/export/report-font-face";
+import { bytesToBase64 } from "@/lib/base64";
 import type { Invoice } from "@/lib/invoice/record";
+import { PNG_MIME, createImage, publishImage } from "@/lib/media/image";
 import type { BusinessDetails } from "@/features/invoices/business-details";
 import type { BusinessAddress } from "@/lib/settings/merchant";
 import type { Language } from "@/i18n/languages";
 
+import type * as RelaysFake from "../../jest/nostr-relays";
 import type * as PrintFake from "../../jest/expo-print";
 
 /*
@@ -18,6 +25,7 @@ import type * as PrintFake from "../../jest/expo-print";
  */
 
 const print = jest.requireMock<typeof PrintFake>("expo-print");
+const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const t = i18n.t.bind(i18n);
 
 const LINK = "https://web.example/pay#author.key.relays";
@@ -70,16 +78,26 @@ function html(
   fontFaces?: string,
   businessAddress: BusinessAddress | null = null,
   details: Partial<BusinessDetails> = {},
-  locale: { language: Language; languageTag: string } = { language: "en", languageTag: "en-CH" }
+  locale: { language: Language; languageTag: string } = { language: "en", languageTag: "en-CH" },
+  logo?: string | null
 ): string {
   return invoiceHtml(value, {
     businessName: "Fine Bakery",
     ...locale,
     t,
     business: { ...NO_DETAILS, businessAddress, ...details },
-    fontFaces
+    fontFaces,
+    ...(logo !== undefined ? { logo } : {})
   });
 }
+
+/** A PNG's bytes, as far as their signature goes: what a logo's record holds. */
+function png(fill: number): Uint8Array {
+  return Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, ...new Array<number>(64).fill(fill)]);
+}
+
+/** A business's full logo as the PDF gets it: a data URI of its PNG. */
+const LOGO = `data:image/png;base64,${bytesToBase64(png(7))}`;
 
 /** The document's body, without its head (its title and its CSS). */
 function body(document: string): string {
@@ -275,6 +293,166 @@ describe("invoiceHtml", () => {
     expect(invoiceFileName(invoice(), t)).toBe("Invoice-2026-0042.pdf");
   });
 });
+
+describe("the business's logo on the PDF", () => {
+  it("shows the logo above the business's name, whole, 60 × 20 mm at most, at the top left", () => {
+    const document = html(invoice(), undefined, null, {}, undefined, LOGO);
+    expect(body(document)).toContain(
+      `<header class="sender"><img class="mark" src="${LOGO}" alt="Fine Bakery"><div class="business">Fine Bakery</div>`
+    );
+    expect(document).toContain(
+      ".mark { display: block; max-width: 60mm; max-height: 20mm; width: auto; height: auto; margin-bottom: 4mm; object-fit: contain; object-position: left top; }"
+    );
+    // The recipient stays in the envelope's window, under the same margin as without a logo.
+    expect(document).toContain(".recipient { flex: 1; min-width: 0; margin-top: 16.5mm;");
+    expect(body(document).indexOf('class="mark"')).toBeLessThan(
+      body(document).indexOf("Billed to")
+    );
+    // A JPEG too.
+    const jpeg = `data:image/jpeg;base64,${bytesToBase64(Uint8Array.from([0xff, 0xd8, 0xff, 1]))}`;
+    expect(html(invoice(), undefined, null, {}, undefined, jpeg)).toContain(`src="${jpeg}"`);
+  });
+
+  it("is the same document as before logos without one", () => {
+    const without = html();
+    expect(without).not.toContain("mark");
+    expect(html(invoice(), undefined, null, {}, undefined, null)).toBe(without);
+  });
+
+  it("leaves out anything but a data URI of a PNG or a JPEG", () => {
+    const without = html();
+    for (const logo of [
+      "",
+      "https://evil.example/logo.png",
+      "javascript:alert(1)",
+      "data:image/svg+xml;base64,PHN2Zy8+",
+      "data:image/gif;base64,R0lGOD==",
+      "data:text/html;base64,PHA+",
+      'data:image/png;base64,AAAA" onerror="alert(1)',
+      "data:image/png;base64,AA AA",
+      "data:image/png,AAAA",
+      ` ${LOGO}`,
+      `${LOGO}\n`
+    ]) {
+      expect(html(invoice(), undefined, null, {}, undefined, logo)).toBe(without);
+    }
+  });
+
+  it("names the logo after the business, escaped", () => {
+    const document = invoiceHtml(invoice(), {
+      businessName: 'Café "Lumen" <&>',
+      language: "en",
+      languageTag: "en-CH",
+      t,
+      logo: LOGO
+    });
+    expect(document).toContain('alt="Café &quot;Lumen&quot; &lt;&amp;&gt;"');
+  });
+});
+
+describe("the logo read for the PDF", () => {
+  beforeEach(() => {
+    relays.resetRelays();
+    resetImages();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("reads the logo from the relays as a data URI of its PNG", async () => {
+    const logo = createImage(png(7), Math.floor(Date.now() / 1000), PNG_MIME);
+    await publishImage(logo.event, logo.ref, DEFAULT_RELAYS);
+    await expect(invoiceLogo(logo.ref)).resolves.toBe(LOGO);
+  });
+
+  it("gives none without a logo, nor for one the relays do not hold", async () => {
+    await expect(invoiceLogo(null)).resolves.toBeNull();
+    const missing = createImage(png(9), Math.floor(Date.now() / 1000), PNG_MIME);
+    await expect(invoiceLogo(missing.ref)).resolves.toBeNull();
+  });
+
+  it("gives none once it waited for the logo 3 seconds: the PDF is made without it", async () => {
+    jest.useFakeTimers();
+    const logo = createImage(png(7), Math.floor(Date.now() / 1000), PNG_MIME);
+    await publishImage(logo.event, logo.ref, DEFAULT_RELAYS);
+    const release = relays.holdQueries();
+    let read: string | null | undefined;
+    void invoiceLogo(logo.ref).then((value) => {
+      read = value;
+    });
+    await jest.advanceTimersByTimeAsync(INVOICE_LOGO_WAIT_MS - 1);
+    expect(read).toBeUndefined();
+    await jest.advanceTimersByTimeAsync(1);
+    expect(read).toBeNull();
+    release();
+  });
+});
+
+describe("the images of a PDF printed on the web", () => {
+  type FakeImage = Parameters<typeof imagesLoaded>[0]["images"][number];
+
+  /** An image that decodes once `decoded` settles, or, without `decode`, loads on its event. */
+  function image(options: { decode?: () => Promise<void>; complete?: boolean }) {
+    const listeners = new Map<string, () => void>();
+    const value = {
+      complete: options.complete ?? false,
+      addEventListener: (type: string, listener: () => void) => listeners.set(type, listener),
+      ...(options.decode ? { decode: options.decode } : {})
+    } as unknown as FakeImage;
+    return { value, fire: (type: "load" | "error") => listeners.get(type)?.() };
+  }
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("waits for each image to be decoded, a failure included", async () => {
+    let decode!: () => void;
+    const slow = image({ decode: () => new Promise<void>((resolve) => (decode = resolve)) });
+    const broken = image({ decode: () => Promise.reject(new Error("EncodingError")) });
+    let ready = false;
+    void imagesLoaded({ images: [slow.value, broken.value] }).then(() => (ready = true));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(ready).toBe(false);
+    decode();
+    await waitUntil(() => ready);
+  });
+
+  it("waits for the load, or the error, of an image that cannot be decoded apart", async () => {
+    const loaded = image({});
+    const failed = image({});
+    const done = image({ complete: true });
+    let ready = false;
+    void imagesLoaded({ images: [loaded.value, failed.value, done.value] }).then(
+      () => (ready = true)
+    );
+    loaded.fire("load");
+    await Promise.resolve();
+    expect(ready).toBe(false);
+    failed.fire("error");
+    await waitUntil(() => ready);
+  });
+
+  it("prints anyway after 5 seconds, or at once without images", async () => {
+    await expect(imagesLoaded({ images: [] })).resolves.toBeUndefined();
+    jest.useFakeTimers();
+    const stuck = image({ decode: () => new Promise<void>(() => undefined) });
+    let ready = false;
+    void imagesLoaded({ images: [stuck.value] }).then(() => (ready = true));
+    await jest.advanceTimersByTimeAsync(IMAGES_WAIT_MS - 1);
+    expect(ready).toBe(false);
+    await jest.advanceTimersByTimeAsync(1);
+    expect(ready).toBe(true);
+  });
+});
+
+/** Resolves once `condition` holds, within a few turns of the event loop. */
+async function waitUntil(condition: () => boolean): Promise<void> {
+  for (let turn = 0; turn < 20 && !condition(); turn++) await Promise.resolve();
+  expect(condition()).toBe(true);
+}
 
 describe("the PDF's page", () => {
   const os = Platform.OS;

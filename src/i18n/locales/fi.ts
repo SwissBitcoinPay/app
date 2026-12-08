@@ -2,6 +2,8 @@ import type { Translations } from "./fr";
 
 const fi: Translations = {
   common: {
+    // Before a brand's logo ("Powered by sattle.me", "Powered by Mt Pelerin").
+    poweredBy: "Powered by",
     back: "Takaisin",
     continue: "Jatka",
     cancel: "Peruuta",
@@ -2293,6 +2295,8 @@ const fi: Translations = {
     }
   },
   paymentLink: {
+    // The page's footer: sattle.me's logo after common.poweredBy, a link to its site.
+    poweredBySattle: "Powered by sattle.me",
     // The page's switch of theme, in its header: what it does.
     themeToDark: "Vaihda tummaan teemaan",
     themeToLight: "Vaihda vaaleaan teemaan",
@@ -4234,8 +4238,7 @@ const fi: Translations = {
       salesCount_one: "{{count}} tänä vuonna",
       salesCount_other: "{{count}} tänä vuonna"
     },
-    close: "Sulje",
-    poweredBy: "Powered by"
+    close: "Sulje"
   },
   walletExport: {
     open: "Vie",
@@ -4350,12 +4353,39 @@ const fi: Translations = {
       wordLabel: "Sana {{index}}: {{word}}"
     },
     title: "Asetukset",
-    business: "Yritys",
-    businessDescription: "Nimi ja logo, jotka asiakas näkee kuiteissa ja laskuissa.",
+    businessDescription: "Yrityksesi nimi, avatar ja logo.",
     businessName: "Yrityksen nimi",
-    logo: "Yrityksen logo",
-    changeLogo: "Vaihda yrityksen logo",
-    logoChange: "Vaihda logo",
+    // The round image of the business, in the app only (`logo` of the settings).
+    avatar: "Yrityksen avatar",
+    changeAvatar: "Vaihda yrityksen avatar",
+    avatarChange: "Vaihda avatar",
+    // The business's full logo, shown to its customers ("Identity").
+    fullLogo: {
+      title: "Logo",
+      description: "Näytetään asiakkaillesi maksunäkymässä, maksulinkeissä ja laskuissa.",
+      image: "Yrityksen logo",
+      light: "Vaalea teema",
+      dark: "Tumma teema",
+      // After "Dark theme", in a lighter tone: "Dark theme · optional".
+      optional: "valinnainen",
+      import: "Tuo",
+      add: "Lisää",
+      // The dark theme's slot without a logo: its version comes after the logo.
+      afterLogo: "Logon jälkeen",
+      change: "Vaihda",
+      remove: "Poista",
+      hint: "PNG, JPEG tai SVG, mieluiten läpinäkyvällä taustalla. Tumman teeman versio on valinnainen: ilman sitä logosi näytetään siellä vaalealla taustalla.",
+      // The apps' menu of where the image comes from.
+      menu: "Tuo kuva",
+      pickFile: "Valitse tiedosto",
+      removeTitle: "Poistetaanko logo?",
+      removeBody: "Asiakkaasi eivät enää näe sitä. Myös sen tumman teeman versio poistetaan.",
+      savedTitle: "Logo tallennettu",
+      savedBody: "Asiakkaasi näkevät sen seuraavasta myynnistä alkaen.",
+      darkSavedTitle: "Tumman teeman versio tallennettu",
+      removedTitle: "Logo poistettu",
+      darkRemovedTitle: "Tumman teeman versio poistettu"
+    },
     merchant: {
       section: "Kauppiasprofiili",
       description:
@@ -4366,6 +4396,9 @@ const fi: Translations = {
       doneBody: "Voit nyt ottaa vastaan maksuja"
     },
     groups: {
+      identity: "Identiteetti",
+      address: "Osoite",
+      billing: "Laskutus",
       charging: "Maksujen vastaanotto",
       payouts: "Tilisiirrot",
       display: "Näyttö",
@@ -4375,6 +4408,8 @@ const fi: Translations = {
     },
     // The phone's cards and the computer's tabs of "Settings".
     rubrics: {
+      // "Billing": the reference currency, then the default VAT.
+      billingSummary: "{{currency}} · ALV {{rate}}",
       chargingBoth: "Lightning ja onchain",
       methods: "Maksutavat",
       chargingDescription: "Mitä kassa, työntekijäsi ja integraatiosi tarjoavat asiakkaalle.",
@@ -4413,6 +4448,8 @@ const fi: Translations = {
       description:
         "Näkymässä « Lompakko » ja korttiesi historiassa, tällä laitteella. Toinen summa näkyy sen alla.",
       sats: "sats",
+      // The card of "Display", after the theme: "CHF first".
+      summary: "{{unit}} ensin",
       savedTitle: "Ensin näytettävä valuutta tallennettu",
       saveFailed: "Valintaa ei voitu tallentaa tälle laitteelle. Yritä uudelleen."
     },
@@ -4690,7 +4727,7 @@ const fi: Translations = {
     toleranceSaved: "{{rate}} seuraaville myynneille ja laskuille",
     toleranceSavedNone: "Ei toleranssia: koko summa pyydetään",
     toleranceInvalid: "Anna prosentti väliltä 0–10, kymmenyksen tarkkuudella",
-    logoSavedTitle: "Logo tallennettu",
+    avatarSavedTitle: "Avatar tallennettu",
     address: {
       title: "Yrityksen osoite",
       description: "Näkyy laskuissasi yrityksen nimen alla.",

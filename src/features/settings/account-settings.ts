@@ -17,6 +17,7 @@ import { copyInvoices, copyLateInvoices } from "@/features/invoices/invoices";
 import { settlingHolders } from "@/features/payment-link/owner-finals";
 import { takingsSuspendedFrom } from "@/features/recovery-check/policy";
 import { noteRelaysMove } from "@/features/settings/declarations-copy";
+import { copySettingsImages } from "@/features/settings/moved-records";
 import { findIntegrationPending } from "@/features/team/integration-pending";
 import { moveTeam, relayCall, syncTeamChannels } from "@/features/team/owner";
 import { readRoster } from "@/features/team/roster";
@@ -33,7 +34,7 @@ import { copyLegacyHistory } from "@/features/migration/history-import";
 import { holdActivity } from "@/lib/activity";
 import { inBatches } from "@/lib/batches";
 import { logFailure } from "@/lib/log/log";
-import { copyImageTo, createImage, publishImageToMajority, type ImageRef } from "@/lib/media/image";
+import { PNG_MIME, createImage, publishImageToMajority, type ImageRef } from "@/lib/media/image";
 import { parseBitcoinNode, type BitcoinNode } from "@/lib/onchain/node";
 import { MAX_ONCHAIN_TOLERANCE } from "@/lib/onchain/tolerance";
 import { nowUnix } from "@/lib/rates/snapshot";
@@ -43,6 +44,7 @@ import {
   BUSINESS_ADDRESS_FIELD_MAX_LENGTH,
   BUSINESS_NUMBER_MAX_LENGTH,
   type BusinessAddress,
+  fullLogoViews,
   type MerchantSettings,
   type SettingsPatch
 } from "@/lib/settings/merchant";
@@ -102,7 +104,8 @@ function openSettings(): MerchantSettings {
 /**
  * Brings this device's point of sale in step with the account's settings: its profile (business
  * name and currency), its options (on-chain payments, their tolerance, the Bitcoin node, the
- * deadline of the check of the 12 words) and its branding (the logo). Never rejects.
+ * deadline of the check of the 12 words) and its branding (the avatar, and the views of the full
+ * logo and of its light version). Never rejects.
  */
 export async function applyToThisDevice(settings: MerchantSettings): Promise<void> {
   const walletId = getAccountWalletId();
@@ -115,7 +118,11 @@ export async function applyToThisDevice(settings: MerchantSettings): Promise<voi
       bitcoinNode: settings.bitcoinNode,
       suspendedFrom: takingsSuspendedFrom(settings.recoveryCheck)
     });
-    await saveBranding(walletId, { logo: settings.logo, avatar: null });
+    await saveBranding(walletId, {
+      logo: settings.logo,
+      avatar: null,
+      ...fullLogoViews(settings)
+    });
   } catch (error) {
     logFailure("Applying the settings to this device failed", error);
   }
@@ -394,9 +401,9 @@ export function becomeMerchant(answers: {
 }
 
 /**
- * The business's logo: the image (a JPEG of MAX_AVATAR_BYTES at most) goes to the account's
- * relays first (one at least must take it, else SettingsError "unreachable" and nothing changes),
- * then its reference is saved (save). Null removes it (the initials again).
+ * The business's avatar (`logo` of the settings): the image (a JPEG of MAX_AVATAR_BYTES at most)
+ * goes to the account's relays first (one at least must take it, else SettingsError "unreachable"
+ * and nothing changes), then its reference is saved (save). Null removes it (the initials again).
  */
 export async function changeLogo(bytes: Uint8Array | null): Promise<MerchantSettings> {
   openSettings();
@@ -415,6 +422,55 @@ export async function changeLogo(bytes: Uint8Array | null): Promise<MerchantSett
     logo = image.ref;
   }
   return save(() => ({ logo }));
+}
+
+/** Which image of the full logo a change is of: the logo itself, or its light version. */
+export type FullLogoVariant = "main" | "onDark";
+
+/**
+ * The business's full logo (`variant` "main") or its light version for a dark background
+ * ("onDark"): the image (a PNG of MAX_IMAGE_BYTES at most, src/features/media/logo-image.ts) goes
+ * to a majority of the account's relays first (else SettingsError "unreachable" and nothing
+ * changes), then its reference is saved (save). Null removes it; removing the logo removes its
+ * light version too, in the same change. A light version without the logo is refused
+ * (SettingsError "invalid"), as bytes that are no PNG.
+ */
+export async function changeFullLogo(
+  bytes: Uint8Array | null,
+  variant: FullLogoVariant
+): Promise<MerchantSettings> {
+  openSettings();
+  // The relays as the sync left them, as changeLogo.
+  await whenAccountSynced();
+  const settings = openSettings();
+  if (variant === "onDark" && bytes !== null && settings.fullLogo === null) {
+    throw new SettingsError("invalid", "A light version needs the logo");
+  }
+  let image: ImageRef | null = null;
+  if (bytes) {
+    let created: ReturnType<typeof createImage>;
+    try {
+      created = createImage(bytes, nowUnix(), PNG_MIME);
+    } catch {
+      throw new SettingsError("invalid", "Not a PNG of one record");
+    }
+    try {
+      await publishImageToMajority(created.event, created.ref, settings.relays);
+    } catch {
+      throw new SettingsError("unreachable", "No majority of the relays took the logo");
+    }
+    image = created.ref;
+  }
+  return save((current) => {
+    if (variant === "main") {
+      return image ? { fullLogo: image } : { fullLogo: null, fullLogoOnDark: null };
+    }
+    // The logo removed meanwhile (another device): no light version alone.
+    if (image && current.fullLogo === null) {
+      throw new SettingsError("invalid", "A light version needs the logo");
+    }
+    return { fullLogoOnDark: image };
+  });
 }
 
 /**
@@ -606,7 +662,7 @@ async function moveRelays(
         await followAccountSettings();
         const now = getAccountSettings();
         if (now && !sameRelayList(now.relays, before.relays)) {
-          if (now.logo) void copyImageTo(now.logo, now.relays, left);
+          void copySettingsImages(now, now.relays, left);
           void copyCatalog(team, left, now.relays);
           void copyLateInvoices(team, left, now.relays, invoices);
           void copyPaymentRates(team, left, now.relays);
@@ -623,8 +679,9 @@ async function moveRelays(
     throw unpublishedError(outcome);
   }
   await followAccountSettings();
-  if (moved.logo) void copyImageTo(moved.logo, moved.relays, left);
-  // The articles follow, as the logo ("Items").
+  // The avatar, the full logo and its light version.
+  void copySettingsImages(moved, moved.relays, left);
+  // The articles follow, as the images of the settings ("Items").
   void copyCatalog(team, left, moved.relays);
   // What the list left got of the invoices since they were copied (another of the owner's devices).
   void copyLateInvoices(team, left, moved.relays, invoices);

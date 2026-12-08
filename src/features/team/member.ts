@@ -4,7 +4,7 @@ import { Platform } from "react-native";
 import { majority } from "@/config/registry";
 import { MOVE_RECORDS_MARGIN_SECONDS } from "@/config/relays";
 import { saveDeviceRelays } from "@/features/relays/device-relays";
-import { loadBrandingOf, saveBranding } from "@/features/terminal/branding";
+import { loadBrandingOf, saveBranding, type Branding } from "@/features/terminal/branding";
 import { savePosOptions } from "@/features/terminal/options";
 import { invoiceNetwork } from "@/features/terminal/invoice";
 import { getTerminalProfile, publishTerminalProfile } from "@/features/terminal/profile-cache";
@@ -16,7 +16,13 @@ import {
 import { saveCatalogKeys } from "@/features/terminal/catalog-key";
 import { forgetAccountSales } from "@/features/terminal/sale-follow";
 import { logFailure } from "@/lib/log/log";
-import { copyImageTo, createImage, publishImageToMajority, type ImageRef } from "@/lib/media/image";
+import {
+  copyImageTo,
+  createImage,
+  parseImageView,
+  publishImageToMajority,
+  type ImageRef
+} from "@/lib/media/image";
 import type { NostrEvent } from "@/lib/nostr/event";
 import { publishToRelays } from "@/lib/nostr/pool";
 import { closeRelayConnections } from "@/lib/nostr/relay";
@@ -58,7 +64,7 @@ import {
 } from "@/lib/team/member-records";
 import { MEMBERSHIP_VERSION, type Membership } from "@/lib/team/membership";
 import { clearMembership, loadMembership, saveMembership } from "@/lib/team/membership-store";
-import { TEAM_TIMEOUT_MS, sameTeamProfile } from "@/lib/team/shared";
+import { TEAM_TIMEOUT_MS, sameTeamProfile, type TeamProfile } from "@/lib/team/shared";
 import {
   MEMBER_PROFILE_VERSION,
   isMemberProfile,
@@ -278,7 +284,7 @@ export async function joinTeam({
     deviceId,
     joinedAt
   };
-  const { onchain, logo, ...details } = channel.profile;
+  const { onchain, logo, fullLogo, fullLogoOnDark, ...details } = channel.profile;
   const profile: MemberTerminalProfile = {
     version: MEMBER_PROFILE_VERSION,
     team: invite.team,
@@ -302,7 +308,11 @@ export async function joinTeam({
     bitcoinNode: channel.bitcoinNode ?? null,
     suspendedFrom: channel.suspendedFrom ?? null
   });
-  await saveBranding(invite.team, { logo, avatar: null });
+  await saveBranding(invite.team, {
+    logo,
+    avatar: null,
+    ...channelFullLogo({ fullLogo, fullLogoOnDark })
+  });
   await saveTerminalProfile(profile);
   current = Promise.resolve(membership);
   removalNotice = null;
@@ -435,6 +445,22 @@ export class AvatarError extends Error {
 }
 
 /**
+ * The views of the business's full logo and of its light version a channel's profile carries
+ * (encoded, src/lib/media/image.ts), as the device's branding keeps them: none when absent or not
+ * in their form, no light version without the logo.
+ */
+function channelFullLogo({
+  fullLogo,
+  fullLogoOnDark
+}: Pick<TeamProfile, "fullLogo" | "fullLogoOnDark">): Pick<
+  Branding,
+  "fullLogo" | "fullLogoOnDark"
+> {
+  const main = parseImageView(fullLogo);
+  return { fullLogo: main, fullLogoOnDark: main ? parseImageView(fullLogoOnDark) : null };
+}
+
+/**
  * Sets this employee's photo (a JPEG of MAX_AVATAR_BYTES at most, src/features/media/pick-image.ts),
  * or removes it (null): the image goes to the relays (one at least must take it, else
  * AvatarError "unreachable" and nothing changes), then the device keeps its reference and the
@@ -461,15 +487,19 @@ export async function setOwnAvatar(bytes: Uint8Array | null): Promise<ImageRef |
   // After a sync's write of the branding (withOwnBranding), with the logo it saved.
   const published = await withOwnBranding(async () => {
     const saved = await loadBrandingOf(membership.team);
-    const logo = saved?.logo ?? null;
-    await saveBranding(membership.team, { logo, avatar });
+    const business = {
+      logo: saved?.logo ?? null,
+      fullLogo: saved?.fullLogo ?? null,
+      fullLogoOnDark: saved?.fullLogoOnDark ?? null
+    };
+    await saveBranding(membership.team, { ...business, avatar });
     try {
       await publishMemberRecordToMajority(keys, nextProfile(keys, avatar));
       return true;
     } catch (error) {
       logFailure("No majority of the relays took the member's profile", error);
       // Within the lock, nothing else wrote the branding meanwhile.
-      await saveBranding(membership.team, { logo, avatar: saved?.avatar ?? null });
+      await saveBranding(membership.team, { ...business, avatar: saved?.avatar ?? null });
       return false;
     }
   });
@@ -827,21 +857,26 @@ async function syncChannel(): Promise<MembershipSync> {
     // tolerance of on-chain underpayments its new sales hold, the
     // merchant's own Bitcoin node, and when the business takes no new payment any more (its point
     // of sale stops at that time on its own: src/features/terminal/suspension.tsx).
-    const { onchain, logo, ...details } = channel.profile;
+    const { onchain, logo, fullLogo, fullLogoOnDark, ...details } = channel.profile;
     await savePosOptions(membership.team, {
       onchain,
       onchainTolerance: channel.onchainTolerance ?? 0,
       bitcoinNode: channel.bitcoinNode ?? null,
       suspendedFrom: channel.suspendedFrom ?? null
     });
-    // The business's logo, with the photo of now (a photo being saved waits: withOwnBranding).
+    // The business's avatar and full logo, with the photo of now (a photo being saved waits:
+    // withOwnBranding).
     await withOwnBranding(async () =>
-      saveBranding(membership.team, { logo, avatar: await loadOwnAvatar(membership.team) })
+      saveBranding(membership.team, {
+        logo,
+        avatar: await loadOwnAvatar(membership.team),
+        ...channelFullLogo({ fullLogo, fullLogoOnDark })
+      })
     );
     // Its lot of on-chain addresses, given by the owner (member-addresses.ts).
     await syncMemberLot(membership.team, keys, { publish: moved });
     if (
-      !sameTeamProfile({ ...profile, onchain, logo }, channel.profile) ||
+      !sameTeamProfile({ ...profile, onchain, logo, fullLogo, fullLogoOnDark }, channel.profile) ||
       profile.memberName !== channel.name
     ) {
       const next: MemberTerminalProfile = {

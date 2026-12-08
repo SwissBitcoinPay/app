@@ -15,6 +15,7 @@ import Animated from "react-native-reanimated";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { AmountBlock, SatsAmount } from "@/components/ui/AmountBlock";
+import { BusinessLogo } from "@/components/ui/BusinessLogo";
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { CodePlate } from "@/components/ui/CodePlate";
@@ -58,7 +59,12 @@ import { addressPoolOf, type OnchainUnavailable } from "@/features/terminal/onch
 import { usePosOptions, type PosOptions } from "@/features/terminal/options";
 import { isTakingsSuspended } from "@/features/recovery-check/policy";
 import { useCharge, type ChargeState, type PaymentMethod } from "@/features/terminal/useCharge";
-import { usePaymentLink, type PaymentOffer } from "@/features/terminal/usePaymentLink";
+import { useBranding } from "@/features/terminal/branding";
+import {
+  usePaymentLink,
+  type LinkLogos,
+  type PaymentOffer
+} from "@/features/terminal/usePaymentLink";
 import { formatDate } from "@/lib/locale/date";
 import { formatInteger } from "@/lib/locale/format";
 import { issuerSeconds } from "@/lib/clock";
@@ -90,6 +96,11 @@ export const AUTO_RETURN_MS = 10_000;
 
 const QR_MOBILE = 216;
 const QR_DESKTOP = 340;
+/**
+ * The business's full logo on the code's screen: its box, by layout (BusinessLogo). On a phone,
+ * the header's centre (64 high); on a computer, the amount's column (360 wide).
+ */
+const LOGO_BOX = { mobile: { width: 180, height: 48 }, desktop: { width: 240, height: 64 } };
 
 /** The paid and expired screens: the outcome's disc, and its icon. */
 const DISC = { mobile: { size: 96, icon: 38 }, desktop: { size: 112, icon: 44 } };
@@ -242,6 +253,15 @@ function Charge({ sale }: { sale: Sale }) {
   const [attempt, setAttempt] = useState(0);
   const [rateMissing, setRateMissing] = useState(false);
   const business = useBusinessRegistry(profile);
+  // The business's full logo and its light version (the device's branding): shown over the code,
+  // and carried by the sale's payment link to its page.
+  const branding = useBranding(profile);
+  const brandLogo = branding?.fullLogo ?? null;
+  const brandLogoOnDark = branding?.fullLogoOnDark ?? null;
+  const logos = useMemo(
+    (): LinkLogos => ({ logo: brandLogo, logoOnDark: brandLogoOnDark }),
+    [brandLogo, brandLogoOnDark]
+  );
   // Who takes the sale, for the owner: its declarations say it.
   const takerKey = useTakerKey(profile);
   // The sale's keys, derived once: undefined while the device's registry and its key that marks
@@ -433,6 +453,7 @@ function Charge({ sale }: { sale: Sale }) {
     taker: registry?.taker ?? null,
     // The merchant's node, when the owner passes it on to the payers' pages.
     payerNode: payerNodeOf(chainNode),
+    logos,
     tolerance,
     settlement
   });
@@ -464,6 +485,22 @@ function Charge({ sale }: { sale: Sale }) {
     onPress: paymentLink.share,
     testID: "share"
   };
+  // The business's full logo, shown to the customer on the code's screen only: in the phone's
+  // header, between "Back" and "Share"; on a computer, at the top of the amount's column.
+  const businessLogo = (box: { width: number; height: number }, align?: "left") =>
+    logos.logo ? (
+      <BusinessLogo
+        logo={logos.logo}
+        logoOnDark={logos.logoOnDark}
+        channel="account"
+        name={profile.businessName}
+        width={box.width}
+        height={box.height}
+        align={align}
+        testID="pos-business-logo"
+      />
+    ) : undefined;
+  const headerLogo = desktop ? undefined : businessLogo(LOGO_BOX.mobile);
   const waitingScreen = (waiting: WaitingState, waitingSats: bigint) => (
     <Waiting
       state={waiting}
@@ -484,6 +521,7 @@ function Charge({ sale }: { sale: Sale }) {
       explorer={explorerName(chainNode)}
       plateRef={arrival.plateRef}
       leaving={arrival.waiting}
+      logo={desktop ? businessLogo(LOGO_BOX.desktop, "left") : undefined}
     />
   );
 
@@ -549,6 +587,7 @@ function Charge({ sale }: { sale: Sale }) {
       return (
         <ChargeFrame
           subtitle={subtitle}
+          title={headerLogo}
           leading={back}
           trailing={state.phase === "open" ? share : undefined}
           // Desktop: the header has no actions, "Share" is a button on its right.
@@ -602,6 +641,12 @@ function Charge({ sale }: { sale: Sale }) {
       return (
         <ChargeFrame
           subtitle={subtitle}
+          // The logo leaves with the waiting screen's actions: the paid screen has none.
+          title={
+            leaving && headerLogo ? (
+              <Animated.View style={arrival.header}>{headerLogo}</Animated.View>
+            ) : undefined
+          }
           leading={leaving ? back : undefined}
           trailing={leaving?.state.phase === "open" ? share : undefined}
           leavingActions={leaving ? arrival.header : undefined}
@@ -918,7 +963,8 @@ function Waiting({
   member,
   explorer,
   plateRef,
-  leaving
+  leaving,
+  logo
 }: {
   state: WaitingState;
   now: number;
@@ -942,6 +988,8 @@ function Waiting({
   plateRef?: Ref<ViewInstance>;
   /** Mobile: the screen leaving while the paid screen arrives (`active`), at rest otherwise. */
   leaving?: WaitingLeave;
+  /** Desktop: the business's full logo, at the top of the amount's column; none without one. */
+  logo?: ReactNode;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -1051,6 +1099,7 @@ function Waiting({
     return (
       <View style={styles.desktopRow}>
         <View style={styles.desktopLeft}>
+          {logo}
           <View style={styles.amountWithNote}>
             <AmountBlock
               amount={amount}

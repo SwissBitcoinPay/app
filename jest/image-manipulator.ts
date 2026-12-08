@@ -6,8 +6,8 @@ import { binaries, files } from "./expo-file-system";
 /**
  * expo-image-manipulator, faked for the tests that make an image from a file, mocked per test
  * file (`jest.mock("expo-image-manipulator", () => require("../../jest/image-manipulator"))`;
- * pick-image.test.ts keeps its own). A file of the fake file system (jest/expo-file-system.ts)
- * decodes to `imageFake.decoded` pixels, or fails to when `imageFake.unreadable`; an image already
+ * pick-image.test.ts keeps its own). A file of the fake file system (jest/expo-file-system.ts), or
+ * an image's data URI, decodes to `imageFake.decoded` pixels, or fails to when `imageFake.unreadable`; an image already
  * decoded keeps its own size. A crop and a resize change the size as the real ones do. A JPEG saved
  * of `width` × `height` px at quality `compress` weighs about width × height × compress ×
  * `imageFake.density` bytes (a JPEG's first bytes, then zeros), so that a test says which attempt
@@ -169,7 +169,10 @@ export const ImageManipulator = {
       async renderAsync(): Promise<FakeImage> {
         if (
           imageFake.unreadable ||
-          (typeof source === "string" && !files.has(source) && !binaries.has(source))
+          (typeof source === "string" &&
+            !source.startsWith("data:image/") &&
+            !files.has(source) &&
+            !binaries.has(source))
         ) {
           throw new Error("Could not load the image");
         }

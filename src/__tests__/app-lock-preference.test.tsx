@@ -43,7 +43,9 @@ const WALLET = "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709e
 const SETTINGS_FILE = `file:///data/user/0/ch.swissbitcoinpay.checkout.staging/files/merchant-settings/${WALLET}.json`;
 
 const settings: MerchantSettings = {
-  version: 19,
+  version: 20,
+  fullLogo: null,
+  fullLogoOnDark: null,
   passkeyUserHandle: null,
   recoveryCheck: { verifiedAt: null, dueSince: null },
   bitcoinNode: null,

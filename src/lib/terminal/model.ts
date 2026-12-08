@@ -1,7 +1,12 @@
 import type { BreezNetwork } from "@/lib/breez/config";
 import { parseChannelCatalog, type ChannelCatalog } from "@/lib/catalog/reader";
 import { lightningAddressUrl } from "@/lib/lightning/lnurl";
-import { parseOptionalImageRef, type ImageRef } from "@/lib/media/image";
+import {
+  encodeImageView,
+  parseImageView,
+  parseOptionalImageRef,
+  type ImageRef
+} from "@/lib/media/image";
 import { parseDepositAddress } from "@/lib/onchain/address";
 import { parseBitcoinNode, type BitcoinNode } from "@/lib/onchain/node";
 import { toleranceOf } from "@/lib/onchain/tolerance";
@@ -350,18 +355,27 @@ export function parseTerminalOptions(value: unknown): TerminalOptions | null {
 
 /**
  * What this device shows of the business and of its user, for the account
- * of the profile it was saved with: the business's logo (the owner's device saves it from the
- * account's settings, an employee's from its channel) and, on an employee's device, the
- * employee's own photo. References only (src/lib/media/image.ts): the images are on the relays.
+ * of the profile it was saved with: the business's avatar (the owner's device saves it from the
+ * account's settings, an employee's from its channel), its full logo and the logo's light version
+ * (likewise) and, on an employee's device, the employee's own photo. References and views only
+ * (src/lib/media/image.ts): the images are on the relays.
  */
 export type BrandingRecord = {
   /** Format of this record. A change of format needs a new version and a migration. */
   version: 1;
   /** profileAccount of the profile it belongs to: the wallet id, or the team's key. */
   account: string;
+  /** The business's avatar (named `logo`: the name is persisted). */
   logo: ImageRef | null;
   /** The employee's photo; null on an owner's device. */
   avatar: ImageRef | null;
+  /**
+   * The view of the business's full logo (encodeImageView), shown on the point of sale's code.
+   * Optional, the version unchanged: absent (a record of before, or none), no logo.
+   */
+  fullLogo?: string;
+  /** The view of the full logo's light version, for the dark theme; absent when none. */
+  fullLogoOnDark?: string;
 };
 
 export const BRANDING_RECORD_VERSION = 1;
@@ -380,7 +394,17 @@ export function parseBrandingRecord(value: unknown): BrandingRecord | null {
   ) {
     return null;
   }
-  return { version: BRANDING_RECORD_VERSION, account: b.account, logo, avatar };
+  // A view not in its form is left aside: no logo, the record valid.
+  const fullLogo = parseImageView(b.fullLogo);
+  const fullLogoOnDark = fullLogo ? parseImageView(b.fullLogoOnDark) : null;
+  return {
+    version: BRANDING_RECORD_VERSION,
+    account: b.account,
+    logo,
+    avatar,
+    ...(fullLogo ? { fullLogo: encodeImageView(fullLogo) } : {}),
+    ...(fullLogoOnDark ? { fullLogoOnDark: encodeImageView(fullLogoOnDark) } : {})
+  };
 }
 
 /**

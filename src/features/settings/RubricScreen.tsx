@@ -15,7 +15,7 @@ import { useAccountSettings } from "./useAccountSettings";
 /**
  * A rubric of the owner's "Settings" on a phone: its page, over
  * the whole window, opened from its card. A computer shows it as a tab of "Settings"; a link to
- * it there, or to a rubric the account has not (a card holder's "Business"), or with the account
+ * it there, or to a rubric the account has not (a card holder's "Identity"), or with the account
  * closed (till mode), leads back to "Settings".
  */
 export function OwnerRubricScreen({

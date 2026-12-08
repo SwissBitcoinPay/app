@@ -2,13 +2,16 @@ import {
   MAX_LEGACY_TRANSFERS,
   NewerSettingsFormatError,
   businessName,
+  fullLogoViews,
   initialSettings,
   MAX_FORMER_ADDRESS_METADATA,
   isMerchantSettings,
   parseMerchantSettings,
+  shownFullLogoOnDark,
   touchSettings,
   type MerchantSettings
 } from "@/lib/settings/merchant";
+import { imageViewOf } from "@/lib/media/image";
 import { DEFAULT_RELAYS } from "@/config/relays";
 import { MAX_OWNER_DEVICES } from "@/config/team";
 import { loadMerchantSettings, saveMerchantSettings } from "@/lib/settings/store";
@@ -25,7 +28,9 @@ const SETTINGS_DIR =
   "file:///data/user/0/ch.swissbitcoinpay.checkout.staging/files/merchant-settings";
 
 const allBitcoin: MerchantSettings = {
-  version: 19,
+  version: 20,
+  fullLogo: null,
+  fullLogoOnDark: null,
   passkeyUserHandle: null,
   recoveryCheck: { verifiedAt: null, dueSince: null },
   bitcoinNode: null,
@@ -82,13 +87,22 @@ const BANK_17 = {
  * read back, the details are dropped and the account is to choose again (`expected`).
  */
 function before18(settings: MerchantSettings): {
-  value: Omit<MerchantSettings, "payoutAccountId" | "passkeyUserHandle" | "version"> & {
+  value: Omit<
+    MerchantSettings,
+    "payoutAccountId" | "passkeyUserHandle" | "fullLogo" | "fullLogoOnDark" | "version"
+  > & {
     version: number;
     bank: unknown;
   };
   expected: MerchantSettings;
 } {
-  const { payoutAccountId: _id, passkeyUserHandle: _handle, ...rest } = settings;
+  const {
+    payoutAccountId: _id,
+    passkeyUserHandle: _handle,
+    fullLogo: _logo,
+    fullLogoOnDark: _onDark,
+    ...rest
+  } = settings;
   return {
     value: { ...rest, bank: settings.bitcoinPercent < 100 ? BANK_17 : null },
     expected: { ...settings, payoutAccountId: null, passkeyUserHandle: null }
@@ -126,7 +140,9 @@ describe("isMerchantSettings", () => {
       1790000000123
     );
     expect(created).toEqual({
-      version: 19,
+      version: 20,
+      fullLogo: null,
+      fullLogoOnDark: null,
       passkeyUserHandle: null,
       recoveryCheck: { verifiedAt: null, dueSince: null },
       bitcoinNode: null,
@@ -231,7 +247,7 @@ describe("parseMerchantSettings", () => {
     const { formerAddressMetadata: _former, ...v11 } = { ...halfFiat, version: 11 };
     expect(parseMerchantSettings(v11)).toBeNull();
     // A newer one still throws: it is never replaced.
-    expect(() => parseMerchantSettings({ ...v11, version: 20 })).toThrow(NewerSettingsFormatError);
+    expect(() => parseMerchantSettings({ ...v11, version: 21 })).toThrow(NewerSettingsFormatError);
   });
 
   it("keeps the former metadata of the address only as the payee's metadata, each once", () => {
@@ -305,7 +321,7 @@ describe("parseMerchantSettings", () => {
   });
 
   it("refuses settings of a newer format", () => {
-    expect(() => parseMerchantSettings({ ...halfFiat, version: 20 })).toThrow(
+    expect(() => parseMerchantSettings({ ...halfFiat, version: 21 })).toThrow(
       NewerSettingsFormatError
     );
   });
@@ -340,8 +356,50 @@ describe("parseMerchantSettings", () => {
     expect(isMerchantSettings(without)).toBe(false);
   });
 
+  it("reads format 19: no full logo nor its light version", () => {
+    const { fullLogo: _logo, fullLogoOnDark: _onDark, ...v19 } = { ...halfFiat, version: 19 };
+    expect(parseMerchantSettings(v19)).toEqual(halfFiat);
+    // Its date kept: the newest copy still wins (and a backup's date is its event's).
+    expect(parseMerchantSettings(v19)?.updatedAt).toBe(halfFiat.updatedAt);
+    // Format 19 holding a field of format 20: not a file format 19 ever wrote, refused.
+    expect(parseMerchantSettings({ ...v19, fullLogo: null })).toBeNull();
+    expect(parseMerchantSettings({ ...v19, fullLogoOnDark: null })).toBeNull();
+  });
+
+  it("keeps the full logo and its light version as references, or none", () => {
+    const logo = { key: "ab".repeat(32), hash: "cd".repeat(32) };
+    const onDark = { key: "ef".repeat(32), hash: "01".repeat(32) };
+    expect(parseMerchantSettings({ ...halfFiat, fullLogo: logo, fullLogoOnDark: onDark })).toEqual({
+      ...halfFiat,
+      fullLogo: logo,
+      fullLogoOnDark: onDark
+    });
+    for (const value of [undefined, "ab", { key: "ab", hash: "cd" }, 42]) {
+      expect(isMerchantSettings({ ...halfFiat, fullLogo: value })).toBe(false);
+      expect(isMerchantSettings({ ...halfFiat, fullLogo: logo, fullLogoOnDark: value })).toBe(
+        false
+      );
+    }
+    // A light version without the logo is never written, but read it stays valid: never shown.
+    const alone = { ...halfFiat, fullLogo: null, fullLogoOnDark: onDark };
+    expect(parseMerchantSettings(alone)).toEqual(alone);
+    expect(shownFullLogoOnDark(alone)).toBeNull();
+    expect(shownFullLogoOnDark({ fullLogo: logo, fullLogoOnDark: onDark })).toEqual(onDark);
+    // What the team, the links and the integrations get: views, never the references.
+    const views = fullLogoViews({ fullLogo: logo, fullLogoOnDark: onDark });
+    expect(views.fullLogo).toEqual(imageViewOf(logo));
+    expect(views.fullLogoOnDark).toEqual(imageViewOf(onDark));
+    expect(JSON.stringify(views)).not.toContain(logo.key);
+    expect(fullLogoViews(alone)).toEqual({ fullLogo: null, fullLogoOnDark: null });
+  });
+
   it("reads format 18: the passkey's user handle not known", () => {
-    const { passkeyUserHandle: _handle, ...v18 } = { ...halfFiat, version: 18 };
+    const {
+      passkeyUserHandle: _handle,
+      fullLogo: _logo,
+      fullLogoOnDark: _onDark,
+      ...v18
+    } = { ...halfFiat, version: 18 };
     expect(parseMerchantSettings(v18)).toEqual({ ...halfFiat, passkeyUserHandle: null });
     // Its date kept: the newest copy still wins (and a backup's date is its event's).
     expect(parseMerchantSettings(v18)?.updatedAt).toBe(halfFiat.updatedAt);

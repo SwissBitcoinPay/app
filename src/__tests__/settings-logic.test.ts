@@ -20,6 +20,7 @@ import {
   changeBusinessName,
   changeBusinessNumber,
   changeDisplayCurrency,
+  changeFullLogo,
   changeLogo,
   changeOnchainPayments,
   changeBitcoinNode,
@@ -44,7 +45,13 @@ import { getTerminalProfile, resetTerminalProfileCache } from "@/features/termin
 import { walletSecret } from "@/lib/breez/seed";
 import { RELAY_TIMEOUT_MS, fetchBackup } from "@/lib/backup/settings-backup";
 import { deriveBackupKeys } from "@/lib/backup/keys";
-import { createImage, fetchImage } from "@/lib/media/image";
+import {
+  createImage,
+  encodeImageView,
+  fetchImage,
+  fetchImageView,
+  imageViewOf
+} from "@/lib/media/image";
 import { publishToRelays } from "@/lib/nostr/pool";
 import { currentRelays } from "@/lib/relays/current";
 import { fetchMoved, movedEvent } from "@/lib/relays/moved";
@@ -680,7 +687,9 @@ describe("the owner's settings, saved live", () => {
     await expect(fetchImage(settings.logo!)).resolves.toMatchObject({ status: "found" });
     await expect(loadBrandingOf(TEST_WALLET_ID)).resolves.toEqual({
       logo: settings.logo,
-      avatar: null
+      avatar: null,
+      fullLogo: null,
+      fullLogoOnDark: null
     });
     await changeLogo(null);
     expect(getAccountSettings()?.logo).toBeNull();
@@ -705,10 +714,126 @@ describe("the owner's settings, saved live", () => {
     expect(getAccountSettings()?.logo).toEqual(image.logo);
     await expect(loadBrandingOf(TEST_WALLET_ID)).resolves.toEqual({
       logo: image.logo,
-      avatar: null
+      avatar: null,
+      fullLogo: null,
+      fullLogoOnDark: null
+    });
+  });
+
+  it("save the full logo, then its light version, as PNGs a majority of the relays holds", async () => {
+    await ownerDevice();
+    // Neither saved while no majority of the relays takes the image.
+    for (const relay of DEFAULT_RELAYS) relays.unreachable.add(relay);
+    await expect(changeFullLogo(fakePng(720, 180, 1), "main")).rejects.toMatchObject({
+      code: "unreachable"
+    });
+    relays.unreachable.clear();
+    expect(getAccountSettings()?.fullLogo).toBeNull();
+    // A light version without the logo, or bytes that are no PNG: refused.
+    await expect(changeFullLogo(fakePng(720, 180, 2), "onDark")).rejects.toMatchObject({
+      code: "invalid"
+    });
+    await expect(
+      changeFullLogo(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]), "main")
+    ).rejects.toMatchObject({ code: "invalid" });
+    expect(getAccountSettings()).toMatchObject({ fullLogo: null, fullLogoOnDark: null });
+
+    const withLogo = await changeFullLogo(fakePng(720, 180, 3), "main");
+    const logo = withLogo.fullLogo!;
+    expect(logo).toEqual({ key: expect.any(String), hash: expect.any(String) });
+    await expect(fetchImage(logo)).resolves.toMatchObject({ status: "found" });
+    // Its view reads it without any key of its author's, as a payer's page does.
+    await expect(
+      fetchImageView(imageViewOf(logo), DEFAULT_RELAYS, { channel: "anonymous" })
+    ).resolves.toMatchObject({ status: "found" });
+    // The device's point of sale shows its view, never its reference.
+    await expect(loadBrandingOf(TEST_WALLET_ID)).resolves.toEqual({
+      logo: null,
+      avatar: null,
+      fullLogo: imageViewOf(logo),
+      fullLogoOnDark: null
+    });
+
+    const withBoth = await changeFullLogo(fakePng(720, 180, 4), "onDark");
+    expect(withBoth.fullLogo).toEqual(logo);
+    const onDark = withBoth.fullLogoOnDark!;
+    expect(onDark).not.toEqual(logo);
+    await expect(loadBrandingOf(TEST_WALLET_ID)).resolves.toMatchObject({
+      fullLogo: imageViewOf(logo),
+      fullLogoOnDark: imageViewOf(onDark)
+    });
+
+    // The light version removed alone: the logo stays.
+    await expect(changeFullLogo(null, "onDark")).resolves.toMatchObject({
+      fullLogo: logo,
+      fullLogoOnDark: null
+    });
+    await changeFullLogo(fakePng(720, 180, 5), "onDark");
+    // The logo removed: its light version with it, in the same change.
+    await expect(changeFullLogo(null, "main")).resolves.toMatchObject({
+      fullLogo: null,
+      fullLogoOnDark: null
+    });
+    await expect(loadBrandingOf(TEST_WALLET_ID)).resolves.toMatchObject({
+      fullLogo: null,
+      fullLogoOnDark: null
+    });
+  });
+
+  it("give the employees the full logo's views in their channel, never its references", async () => {
+    await ownerDevice();
+    const { url, member } = await inviteEmployee("Alice");
+    const team = deriveTeamKeys(walletSecret(testSeed()));
+    const keys = deriveMemberKeys(memberSecret(team, member.id));
+    const withLogo = await changeFullLogo(fakePng(600, 200, 6), "main");
+    const withBoth = await changeFullLogo(fakePng(600, 200, 7), "onDark");
+    await syncTeamChannels();
+    const found = await fetchChannel(team.publicKey, keys);
+    if (found.status !== "found" || found.channel.status !== "active") {
+      throw new Error("No channel");
+    }
+    expect(found.channel.profile).toMatchObject({
+      fullLogo: encodeImageView(imageViewOf(withLogo.fullLogo!)),
+      fullLogoOnDark: encodeImageView(imageViewOf(withBoth.fullLogoOnDark!))
+    });
+    const published = JSON.stringify(found.channel);
+    expect(published).not.toContain(withLogo.fullLogo!.key);
+    expect(published).not.toContain(withBoth.fullLogoOnDark!.key);
+
+    // Removed: absent from the channel, as in a channel of before.
+    await changeFullLogo(null, "main");
+    await syncTeamChannels();
+    const after = await fetchChannel(team.publicKey, keys);
+    if (after.status !== "found" || after.channel.status !== "active") {
+      throw new Error("No channel");
+    }
+    expect(after.channel.profile).not.toHaveProperty("fullLogo");
+    expect(after.channel.profile).not.toHaveProperty("fullLogoOnDark");
+
+    // Imported again: Alice's device keeps the views, as its point of sale shows them.
+    const again = await changeFullLogo(fakePng(600, 200, 8), "main");
+    const againDark = await changeFullLogo(fakePng(600, 200, 9), "onDark");
+    await syncTeamChannels();
+    newDevice();
+    await joinTeam(await previewInvite(inviteLinkOf(url)!));
+    await expect(loadBrandingOf(team.publicKey)).resolves.toMatchObject({
+      fullLogo: imageViewOf(again.fullLogo!),
+      fullLogoOnDark: imageViewOf(againDark.fullLogoOnDark!)
     });
   });
 });
+
+/**
+ * A PNG's first bytes as an image library writes them (its signature, then its IHDR chunk's
+ * header: `width` × `height`), then `fill`: what the app checks of a full logo.
+ */
+function fakePng(width: number, height: number, fill: number): Uint8Array {
+  const bytes = new Uint8Array(400).fill(fill);
+  bytes.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82], 0);
+  new DataView(bytes.buffer).setUint32(16, width);
+  new DataView(bytes.buffer).setUint32(20, height);
+  return bytes;
+}
 
 describe("the account's relays", () => {
   it("are the device's for a new account", async () => {
@@ -1142,7 +1267,12 @@ describe("the account's relays", () => {
     });
     await expect(syncMembership()).resolves.toBe("active");
     expect(currentRelays()).toEqual(OWN);
-    await expect(loadBrandingOf(team.publicKey)).resolves.toEqual({ logo: logo.ref, avatar: null });
+    await expect(loadBrandingOf(team.publicKey)).resolves.toEqual({
+      logo: logo.ref,
+      avatar: null,
+      fullLogo: null,
+      fullLogoOnDark: null
+    });
   });
 
   it("carry what the owner reads to the new relays, when an employee's device follows", async () => {
@@ -1409,7 +1539,12 @@ describe("the employee's photo", () => {
       await expect(sync).resolves.toBe("active");
       const avatar = await saving;
       expect(avatar).not.toBeNull();
-      await expect(loadBrandingOf(team.publicKey)).resolves.toEqual({ logo: logo.ref, avatar });
+      await expect(loadBrandingOf(team.publicKey)).resolves.toEqual({
+        logo: logo.ref,
+        avatar,
+        fullLogo: null,
+        fullLogoOnDark: null
+      });
     } finally {
       secureStore.getItemAsync.mockImplementation(read);
     }

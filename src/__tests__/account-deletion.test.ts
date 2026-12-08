@@ -30,7 +30,7 @@ import {
   deleteAccount,
   type DeletionStep
 } from "@/features/settings/account-deletion";
-import { changeLogo } from "@/features/settings/account-settings";
+import { changeFullLogo, changeLogo } from "@/features/settings/account-settings";
 import {
   checkDeletedElsewhere,
   getDeletedAccountNotice
@@ -226,13 +226,22 @@ function held(): NostrEvent[] {
 }
 
 /**
- * The business of every test that deletes: a logo, an article with its photo, Alice (her sale paid,
+ * The business of every test that deletes: an avatar, a full logo and its light version, an article
+ * with its photo, Alice (her sale paid,
  * declared; a payment link of hers, older than a month, its payer's declaration and the owner's
  * final version; her photo), Bob removed, an integration whose sale the wallet received.
  */
 async function business() {
   const profile = await ownerDevice();
   await changeLogo(new Uint8Array(500).fill(3));
+  // PNGs: their signature, then anything.
+  const png = (fill: number) => {
+    const bytes = new Uint8Array(500).fill(fill);
+    bytes.set([137, 80, 78, 71, 13, 10, 26, 10], 0);
+    return bytes;
+  };
+  await changeFullLogo(png(4), "main");
+  await changeFullLogo(png(5), "onDark");
   await addArticle(
     {
       name: "Croissant",

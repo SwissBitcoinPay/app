@@ -23,6 +23,7 @@ import {
   type CheckoutRef
 } from "@/lib/payment-link/checkout";
 import type { Invoice } from "@/lib/lightning/lnurl";
+import { encodeImageView, imageViewOf } from "@/lib/media/image";
 import { encodeRelayList } from "@/lib/relays/list";
 import { fetchChannel } from "@/lib/team/channel";
 
@@ -274,6 +275,39 @@ describe("checkout links (checkout-links.json)", () => {
     const v1Value = { ...(v1.value as Record<string, unknown>), bitcoinNode };
     expect(parseCheckoutValue(v1Value, "bc")?.bitcoinNode).toBeNull();
   });
+
+  it("reads the business's logo a record names (versions 1 and 2), leaving any other value aside", () => {
+    const logoRef = { key: "41".repeat(32), hash: "42".repeat(32) };
+    const darkRef = { key: "43".repeat(32), hash: "44".repeat(32) };
+    const logo = encodeImageView(imageViewOf(logoRef));
+    const logoOnDark = encodeImageView(imageViewOf(darkRef));
+    for (const name of ["version 2: an invoice and an address", "a link of the real invoice"]) {
+      const value = links.records.find((record) => record.name === name)!.value as Record<
+        string,
+        unknown
+      >;
+      expect(parseCheckoutValue(value, "bc")).toMatchObject({ logo: null, logoOnDark: null });
+      expect(parseCheckoutValue({ ...value, logo, logoOnDark }, "bc")).toMatchObject({
+        logo: imageViewOf(logoRef),
+        logoOnDark: imageViewOf(darkRef)
+      });
+      // No light version alone.
+      expect(parseCheckoutValue({ ...value, logoOnDark }, "bc")).toMatchObject({
+        logo: null,
+        logoOnDark: null
+      });
+      for (const other of [logoRef, `${logo}=`, logo.slice(2), "", 7, null]) {
+        // The order's record still read: no logo then.
+        const record = parseCheckoutValue({ ...value, logo: other, logoOnDark }, "bc");
+        expect(record).not.toBeNull();
+        expect(record).toMatchObject({ logo: null, logoOnDark: null });
+        expect(parseCheckoutValue({ ...value, logo, logoOnDark: other }, "bc")).toMatchObject({
+          logo: imageViewOf(logoRef),
+          logoOnDark: null
+        });
+      }
+    }
+  });
 });
 
 describe("the link an implementation made (app-checkout-link.json)", () => {
@@ -445,6 +479,46 @@ describe("an integration's channel", () => {
       expect(found).toMatchObject({ status: "found", channel: { status: "active" } });
       expect(found.status === "found" && found.channel).not.toHaveProperty("checkout");
     }
+  });
+
+  it("carries the views of the business's full logo in its profile, an invalid one read as none", async () => {
+    const logo = encodeImageView(imageViewOf({ key: "51".repeat(32), hash: "52".repeat(32) }));
+    const logoOnDark = encodeImageView(
+      imageViewOf({ key: "53".repeat(32), hash: "54".repeat(32) })
+    );
+    const profile = {
+      businessName: "Fine Bakery",
+      lightningAddress: "sattleme02c6047f94@breez.tips",
+      currency: "CHF",
+      onchain: true,
+      logo: null
+    };
+    await expect(
+      read(null, 300, { profile: { ...profile, fullLogo: logo, fullLogoOnDark: logoOnDark } })
+    ).resolves.toMatchObject({
+      status: "found",
+      channel: { status: "active", profile: { fullLogo: logo, fullLogoOnDark: logoOnDark } }
+    });
+    let updatedAt = 301;
+    for (const [fullLogo, fullLogoOnDark] of [
+      [`${logo}x`, logoOnDark],
+      [42, undefined],
+      [undefined, logoOnDark],
+      [null, logoOnDark]
+    ]) {
+      const found = await read(null, updatedAt++, {
+        profile: { ...profile, fullLogo, fullLogoOnDark }
+      });
+      expect(found).toMatchObject({ status: "found", channel: { status: "active" } });
+      if (found.status !== "found" || found.channel.status !== "active") continue;
+      expect(found.channel.profile).toEqual(profile);
+    }
+    const kept = await read(null, updatedAt++, {
+      profile: { ...profile, fullLogo: logo, fullLogoOnDark: "x" }
+    });
+    expect(
+      kept.status === "found" && kept.channel.status === "active" && kept.channel.profile
+    ).toEqual({ ...profile, fullLogo: logo });
   });
 
   it("carries the merchant's tolerance (SPEC.md §14), an invalid one read as none", async () => {

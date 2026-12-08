@@ -33,6 +33,14 @@ import PosLayout from "@/app/(app)/pos/_layout";
 import { MEMPOOL_API_URL, ONCHAIN_RESYNC_INTERVAL_MS } from "@/config/onchain";
 import { closeAccount } from "@/features/account/session";
 import { DEFAULT_RELAYS as PAYMENT_LINK_RELAYS } from "@/config/relays";
+import { saveBranding } from "@/features/terminal/branding";
+import {
+  PNG_MIME,
+  createImage,
+  encodeImageView,
+  imageViewOf,
+  publishImage
+} from "@/lib/media/image";
 import { FINALIZE_INTERVAL_MS } from "@/features/payment-link/PendingLinksFinalizer";
 import { VEIL_DELAY_MS } from "@/features/terminal/PaidArrival";
 import { SALES_FOLLOW_INTERVAL_MS } from "@/features/terminal/SalesFollower";
@@ -1792,6 +1800,46 @@ describe("point of sale", () => {
       expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
     }
 
+    it("shows the business's full logo over the code, and carries it to the link's page", async () => {
+      lnurlService();
+      const share = mockShare();
+      // The owner's device: the views of the account's full logo and of its light version.
+      const header = new Uint8Array(400).fill(6);
+      header.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82], 0);
+      new DataView(header.buffer).setUint32(16, 600);
+      new DataView(header.buffer).setUint32(20, 200);
+      const logo = createImage(header, START / 1000, PNG_MIME);
+      await publishImage(logo.event, logo.ref, PAYMENT_LINK_RELAYS);
+      const onDark = createImage(header.slice().fill(8, 24), START / 1000, PNG_MIME);
+      await saveBranding(WALLET, {
+        logo: null,
+        avatar: null,
+        fullLogo: imageViewOf(logo.ref),
+        fullLogoOnDark: imageViewOf(onDark.ref)
+      });
+      await openPos();
+      // Not on the keypad: on the code's screen only.
+      expect(screen.queryByTestId("pos-business-logo")).toBeNull();
+      await chargeAndWait();
+      const image = await screen.findByTestId("pos-business-logo-image", undefined, WAIT);
+      expect(image).toHaveAccessibleName("Fine Bakery");
+      // In the header, 3 times as wide as high within 180 × 48.
+      expect(StyleSheet.flatten(image.props.style)).toMatchObject({ width: 144, height: 48 });
+
+      await fireEvent.press(screen.getByTestId("share"));
+      const { ref } = sharedLink(share);
+      const lookup = await fetchPaymentLink(ref, "bc");
+      expect(lookup).toMatchObject({
+        status: "found",
+        value: {
+          sale: { logo: imageViewOf(logo.ref), logoOnDark: imageViewOf(onDark.ref) }
+        }
+      });
+      // Views only: nothing in the link signs as the images' author.
+      expect(JSON.stringify(publications())).not.toContain(logo.ref.key);
+      expect(encodeImageView(imageViewOf(logo.ref))).toHaveLength(175);
+    });
+
     it("shares a private link to the sale, published on the relays", async () => {
       const service = lnurlService();
       const share = mockShare();
@@ -1828,6 +1876,9 @@ describe("point of sale", () => {
             taker: null,
             // No node passed on to the payers' pages (off by default): mempool.space.
             bitcoinNode: null,
+            // No full logo in the business's settings: none in the link.
+            logo: null,
+            logoOnDark: null,
             final: null
           }
         }

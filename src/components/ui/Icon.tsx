@@ -74,6 +74,7 @@ const GLYPHS = {
   filter: { code: 0xf0b0, face: "solid" },
   fingerprint: { code: 0xf577, face: "solid" },
   "floppy-disk": { code: 0xf0c7, face: "solid" },
+  "folder-open": { code: 0xf07c, face: "solid" },
   gauge: { code: 0xf624, face: "solid" },
   gear: { code: 0xf013, face: "solid" },
   github: { code: 0xf09b, face: "brands" },

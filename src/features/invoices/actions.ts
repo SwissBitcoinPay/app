@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Platform } from "react-native";
 
 import { getAccountSettings } from "@/features/account/session";
+import { loadImage } from "@/features/media/images";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { reportFontFaces } from "@/features/wallet/export/report-fonts";
 import { documentLocale, toLanguage, type Language } from "@/i18n/languages";
@@ -12,7 +13,9 @@ import { invoiceTotals } from "@/lib/invoice/amounts";
 import { formatInvoiceNumber, type Invoice } from "@/lib/invoice/record";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { logFailure } from "@/lib/log/log";
+import type { ImageRef } from "@/lib/media/image";
 import { canCopyText, copyText, shareUrl } from "@/lib/payment-link/device";
+import { within } from "@/lib/within";
 
 import { dueDateLabel, moneyWithCode } from "./format";
 import { INVOICE_MARGINS, invoiceFileName, invoiceHtml } from "./invoice-html";
@@ -28,6 +31,27 @@ import { sharePdf } from "./pdf";
  */
 
 type MailContext = { businessName: string; languageTag: string; t: TFunction };
+
+/**
+ * The longest wait for the business's full logo before its invoice's PDF is made without it: read
+ * from the relays once per launch (images.ts), it never holds the PDF up for long.
+ */
+export const INVOICE_LOGO_WAIT_MS = 3000;
+
+/**
+ * The data URI of the business's full logo `ref` for an invoice's PDF (the logo itself, never its
+ * light version: the paper is white); null without one, or when it was not read within
+ * INVOICE_LOGO_WAIT_MS: the PDF is then made without it, and nothing says so. Never rejects.
+ */
+export async function invoiceLogo(ref: ImageRef | null): Promise<string | null> {
+  if (!ref) return null;
+  try {
+    return await within(loadImage(ref), INVOICE_LOGO_WAIT_MS);
+  } catch (error) {
+    logFailure("Reading the logo of the invoice's PDF failed", error);
+    return null;
+  }
+}
 
 /** The subject and the body of an invoice's mail. */
 export function invoiceMailText(
@@ -78,19 +102,25 @@ export function useInvoiceActions(invoice: Invoice | null, businessName: string)
   const url = invoice?.sent?.link.url ?? null;
   const fail = (title: string) => notify({ tone: "error", title, key: "invoice-action" });
 
-  // Its HTML in Plus Jakarta Sans (the statement's faces, read once), with the business's address
-  // and numbers as the account's settings hold them then: made when a PDF is.
-  const html = async () =>
-    invoice
-      ? invoiceHtml(invoice, {
-          businessName,
-          language,
-          languageTag,
-          t: dt,
-          business: getAccountSettings(),
-          fontFaces: await reportFontFaces()
-        })
-      : "";
+  // Its HTML in Plus Jakarta Sans (the statement's faces, read once), with the business's full
+  // logo, address and numbers as the account's settings hold them then: made when a PDF is.
+  const html = async () => {
+    if (!invoice) return "";
+    const settings = getAccountSettings();
+    const [fontFaces, logo] = await Promise.all([
+      reportFontFaces(),
+      invoiceLogo(settings?.fullLogo ?? null)
+    ]);
+    return invoiceHtml(invoice, {
+      businessName,
+      language,
+      languageTag,
+      t: dt,
+      business: settings,
+      fontFaces,
+      logo
+    });
+  };
 
   return {
     /** The documents' language, and its choice. */

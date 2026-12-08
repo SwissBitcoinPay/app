@@ -1,4 +1,5 @@
 import { withPage, type PageMargins } from "./pdf-page";
+import { imagesLoaded } from "./print-images";
 
 /*
  * A PDF made by the app, on the web (pdf.ts in the apps): an invoice's or the wallet's statement.
@@ -45,8 +46,8 @@ function printHtml(html: string): Promise<void> {
       }
       // Its fonts loaded first (the statement's, report-fonts.web.ts): printed before, its text
       // would be in another font. Not past FONTS_WAIT_MS: printed in the system's font rather than
-      // not at all.
-      void fontsLoaded(view.document).then(() => {
+      // not at all. Its images too (an invoice's logo), not past IMAGES_WAIT_MS.
+      void Promise.all([fontsLoaded(view.document), imagesLoaded(view.document)]).then(() => {
         setTimeout(() => frame.remove(), FRAME_LIFETIME_MS);
         // A print that throws rejects: its caller's "Export" or "Download the PDF" would otherwise
         // wait for good.

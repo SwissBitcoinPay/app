@@ -71,6 +71,7 @@ import { BusinessAddressSetting, BusinessNumbersSetting } from "./BusinessDetail
 import { saveAmountUnit, useAmountUnitChoice } from "./amount-unit";
 import type { AmountUnit } from "./amount-unit-format";
 import { DeleteAccount } from "./DeleteAccount";
+import { FullLogoSetting } from "./FullLogoSetting";
 import { LegacyFreezeSetting } from "@/features/migration/LegacyFreezeSetting";
 import { LegacyHistorySetting } from "@/features/migration/LegacyHistorySetting";
 import { NameField, SettingBlock, TextSetting } from "./fields";
@@ -96,7 +97,10 @@ import { parseToleranceText, toleranceLabel, toleranceText } from "./tolerance";
  * notification says it is saved, or why not (the field back to the value before). Each field's
  * notifications replace each other only (their `key`).
  *
- * A card holder's account has no business: neither its name and
+ * A merchant's business is in three rubrics: "Identity" (its name, its avatar and its logo),
+ * "Address" and "Billing" (the reference currency, the default VAT, the company numbers).
+ *
+ * A card holder's account has no business: neither its name, avatar and
  * logo, nor what takes payments and pays out, nor a recovery phrase (its words are the main
  * wallet's, which such an account never has: main-wallet.ts), nor the app's lock. It keeps the
  * display currency (its cards' amounts), the relays, "Help", the session and the deletion, and
@@ -104,7 +108,16 @@ import { parseToleranceText, toleranceLabel, toleranceText } from "./tolerance";
  */
 
 export type OwnerRubric =
-  "business" | "display" | "charging" | "payouts" | "network" | "security" | "help" | "account";
+  | "identity"
+  | "address"
+  | "billing"
+  | "display"
+  | "charging"
+  | "payouts"
+  | "network"
+  | "security"
+  | "help"
+  | "account";
 
 /** "CH93 … 5295 7": the IBAN's first group and its last two. */
 export function shortIban(iban: string): string {
@@ -122,18 +135,44 @@ export function rubricSummary(
   rubric: OwnerRubric,
   settings: MerchantSettings,
   languageTag: string,
-  device: { cardHolder: boolean; theme: ThemePreference | null }
+  device: { cardHolder: boolean; theme: ThemePreference | null; amountUnit: AmountUnit | null }
 ): string | undefined {
   const percent = (value: number) => formatPercent(value, languageTag);
   switch (rubric) {
-    case "business":
-      return `${settings.businessName} · ${settings.displayCurrency}`;
-    case "display":
-      // A card holder's: its display currency; a merchant's (whose currency is in "Business"):
-      // its device's "Theme".
-      return device.cardHolder
-        ? `${settings.displayCurrency} — ${currencyNameOf(t, settings.displayCurrency)}`
-        : themeSummary(t, device.theme);
+    case "identity":
+      return settings.businessName;
+    case "address": {
+      // Its street and its town, as typed; nothing before a field of it is.
+      const address = settings.businessAddress;
+      const lines = address ? [address.street, address.city].filter((line) => line !== "") : [];
+      return lines.length > 0 ? lines.join(", ") : undefined;
+    }
+    case "billing":
+      // The default VAT: the account's, else its country's standard rate.
+      return t("settings.rubrics.billingSummary", {
+        currency: settings.displayCurrency,
+        rate: vatLabel(settings.vatRate ?? standardVatRate(settings.detectedCountry), languageTag)
+      });
+    case "display": {
+      // A card holder's: its display currency; a merchant's (whose currency is in "Billing"): its
+      // device's "Theme", then what its lists write first ("Currency shown first").
+      if (device.cardHolder) {
+        return `${settings.displayCurrency} — ${currencyNameOf(t, settings.displayCurrency)}`;
+      }
+      const unit =
+        device.amountUnit === null
+          ? undefined
+          : t("settings.amountUnit.summary", {
+              unit:
+                device.amountUnit === "fiat"
+                  ? settings.displayCurrency
+                  : t("settings.amountUnit.sats")
+            });
+      const parts = [themeSummary(t, device.theme), unit].filter(
+        (part): part is string => part !== undefined
+      );
+      return parts.length > 0 ? parts.join(" · ") : undefined;
+    }
     case "charging":
       return settings.onchainPayments
         ? t("settings.rubrics.chargingBoth")
@@ -271,41 +310,40 @@ function AmountUnitSetting({ currency }: { currency: string }) {
 }
 
 /**
- * "Business": the logo and the name the customers see, the address and the numbers on the
- * invoices, the display currency, the default VAT.
+ * "Identity": the business's avatar (a round image, in the app only) and its name, then its full
+ * logo, which its customers see (FullLogoSetting).
  */
-export function BusinessRubric({ settings }: { settings: MerchantSettings }) {
+export function IdentityRubric({ settings }: { settings: MerchantSettings }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const languageTag = useLanguageTag();
   const fail = useSettingsFailure();
   const saved = useSettingsSaved();
-  const failureMessage = useSettingsErrorMessage();
   const { notify } = useNotifications();
-  const logo = useImageUri(settings.logo);
-  // A logo being sent, until a relay took its reference too: the loader,
-  // and no other change meanwhile. Only then: a logo picked while the account syncs is saved once
-  // it did (changeLogo).
-  const [logoBusy, setLogoBusy] = useState(false);
+  const avatar = useImageUri(settings.logo);
+  // An avatar being sent, until a relay took its reference too: the loader,
+  // and no other change meanwhile. Only then: an avatar picked while the account syncs is saved
+  // once it did (changeLogo).
+  const [avatarBusy, setAvatarBusy] = useState(false);
   // The business's new name, while the dialog offers to rename the passkey after it too (an account
   // that does not know its passkey's user handle: passkey-name.ts).
   const [passkeyRename, setPasskeyRename] = useState<string | null>(null);
   // A rename's prompt under way: a second one never starts before it answered.
   const renaming = useRef(false);
 
-  const pickLogo = async () => {
-    if (logoBusy) return;
+  const pickAvatar = async () => {
+    if (avatarBusy) return;
     try {
       const bytes = await pickSquareImage();
       if (!bytes) return;
-      setLogoBusy(true);
+      setAvatarBusy(true);
+      // The avatar is the settings' `logo` (its name is persisted).
       const changed = await changeLogo(bytes);
       if (changed.logo) rememberImage(changed.logo, bytes);
-      saved("settings-logo", t("settings.logoSavedTitle"));
+      saved("settings-avatar", t("settings.avatarSavedTitle"));
     } catch (error) {
-      fail(error, "settings-logo");
+      fail(error, "settings-avatar");
     } finally {
-      setLogoBusy(false);
+      setAvatarBusy(false);
     }
   };
   const saveName = async (value: string) => {
@@ -357,6 +395,78 @@ export function BusinessRubric({ settings }: { settings: MerchantSettings }) {
         break;
     }
   };
+
+  return (
+    <>
+      <SettingBlock description={t("settings.businessDescription")}>
+        <View style={styles.avatarRow}>
+          <View>
+            <Avatar
+              name={settings.businessName}
+              image={avatar}
+              size={72}
+              badge
+              onPress={() => void pickAvatar()}
+              disabled={avatarBusy}
+              accessibilityLabel={t("settings.changeAvatar")}
+              testID="business-avatar"
+            />
+            {avatarBusy ? <AvatarBusy size={72} /> : null}
+          </View>
+          <Button
+            variant="secondary"
+            size="md"
+            icon="image"
+            fullWidth={false}
+            onPress={() => void pickAvatar()}
+            disabled={avatarBusy}
+            testID="change-avatar"
+          >
+            {t("settings.avatarChange")}
+          </Button>
+        </View>
+        <View style={styles.nameField}>
+          <NameField
+            name={settings.businessName}
+            label={t("settings.businessName")}
+            onSave={saveName}
+            onFail={(error) => fail(error, "settings-name")}
+          />
+        </View>
+      </SettingBlock>
+      <FullLogoSetting settings={settings} />
+      <ConfirmDialog
+        visible={passkeyRename !== null}
+        title={t("settings.passkeyRenameTitle")}
+        body={t("settings.passkeyRenameBody", { name: passkeyRename ?? "" })}
+        confirmLabel={t("settings.passkeyRenameConfirm")}
+        confirmIcon="key"
+        tone="primary"
+        cancelLabel={t("settings.passkeyRenameLater")}
+        onConfirm={() => void renamePasskey()}
+        onCancel={() => setPasskeyRename(null)}
+        testID="passkey-rename-dialog"
+        confirmTestID="passkey-rename-confirm"
+      />
+    </>
+  );
+}
+
+/** "Address": the business's postal address, under its name on its invoices. */
+export function AddressRubric({ settings }: { settings: MerchantSettings }) {
+  return <BusinessAddressSetting settings={settings} />;
+}
+
+/**
+ * "Billing": the reference currency (the point of sale's amounts), the default VAT of the
+ * invoices' lines, the company numbers the invoices carry.
+ */
+export function BillingRubric({ settings }: { settings: MerchantSettings }) {
+  const { t } = useTranslation();
+  const languageTag = useLanguageTag();
+  const saved = useSettingsSaved();
+  const failureMessage = useSettingsErrorMessage();
+  const { notify } = useNotifications();
   // "Default VAT": the account's rate, else the standard rate of its country (null).
   const standardRate = standardVatRate(settings.detectedCountry);
   const vatValue = (rate: number | null) =>
@@ -379,46 +489,7 @@ export function BusinessRubric({ settings }: { settings: MerchantSettings }) {
 
   return (
     <>
-      <SettingBlock description={t("settings.businessDescription")}>
-        <View style={styles.logoRow}>
-          <View>
-            <Avatar
-              name={settings.businessName}
-              image={logo}
-              size={72}
-              badge
-              onPress={() => void pickLogo()}
-              disabled={logoBusy}
-              accessibilityLabel={t("settings.changeLogo")}
-              testID="business-logo"
-            />
-            {logoBusy ? <AvatarBusy size={72} /> : null}
-          </View>
-          <Button
-            variant="secondary"
-            size="md"
-            icon="image"
-            fullWidth={false}
-            onPress={() => void pickLogo()}
-            disabled={logoBusy}
-            testID="change-logo"
-          >
-            {t("settings.logoChange")}
-          </Button>
-        </View>
-        <View style={styles.nameField}>
-          <NameField
-            name={settings.businessName}
-            label={t("settings.businessName")}
-            onSave={saveName}
-            onFail={(error) => fail(error, "settings-name")}
-          />
-        </View>
-      </SettingBlock>
-      <BusinessAddressSetting settings={settings} />
-      <BusinessNumbersSetting settings={settings} />
       <CurrencySetting settings={settings} cardHolder={false} />
-      <AmountUnitSetting currency={settings.displayCurrency} />
       <SettingBlock title={t("settings.vatRate")} description={t("settings.vatRateDescription")}>
         <TextSetting
           text={settings.vatRate === null ? "" : vatText(settings.vatRate, languageTag)}
@@ -438,27 +509,15 @@ export function BusinessRubric({ settings }: { settings: MerchantSettings }) {
           testID="vat-rate"
         />
       </SettingBlock>
-      <ConfirmDialog
-        visible={passkeyRename !== null}
-        title={t("settings.passkeyRenameTitle")}
-        body={t("settings.passkeyRenameBody", { name: passkeyRename ?? "" })}
-        confirmLabel={t("settings.passkeyRenameConfirm")}
-        confirmIcon="key"
-        tone="primary"
-        cancelLabel={t("settings.passkeyRenameLater")}
-        onConfirm={() => void renamePasskey()}
-        onCancel={() => setPasskeyRename(null)}
-        testID="passkey-rename-dialog"
-        confirmTestID="passkey-rename-confirm"
-      />
+      <BusinessNumbersSetting settings={settings} />
     </>
   );
 }
 
 /**
  * "Display": a card holder's, the display currency (its cards' amounts), what its lists write
- * first, then its device's "Theme"; a merchant's, the "Theme"
- * (its currency and its unit are in "Business").
+ * first, then its device's "Theme"; a merchant's, the "Theme", then what its lists write first
+ * (its currency is in "Billing").
  */
 export function DisplayRubric({
   settings,
@@ -478,6 +537,7 @@ export function DisplayRubric({
   ) : (
     <>
       <ThemeSetting />
+      <AmountUnitSetting currency={settings.displayCurrency} />
       <InstallSetting />
     </>
   );
@@ -1088,7 +1148,7 @@ export function AccountActions({ cardHolder }: { cardHolder: boolean }) {
 }
 
 const useStyles = makeStyles(({ colors }) => ({
-  logoRow: { flexDirection: "row", alignItems: "center", gap: space[7] },
+  avatarRow: { flexDirection: "row", alignItems: "center", gap: space[7] },
   nameField: { maxWidth: 420 },
   select: { maxWidth: 420 },
   // As wide as its two segments, at the left as the field above it.

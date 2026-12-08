@@ -1,13 +1,20 @@
 import { sha256 } from "@noble/hashes/sha2.js";
-import { bytesToHex } from "@noble/hashes/utils.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
 import { DEFAULT_RELAYS } from "@/config/relays";
-import { loadImage, resetImages } from "@/features/media/images";
+import { loadImage, loadImageView, resetImages } from "@/features/media/images";
+import { bytesToBase64Url } from "@/lib/base64";
 import {
   MAX_IMAGE_BYTES,
+  PNG_MIME,
   copyImageTo,
   createImage,
+  encodeImageView,
   fetchImage,
+  fetchImageView,
+  imageMimeOf,
+  imageViewOf,
+  parseImageView,
   publishImage,
   type ImageRef
 } from "@/lib/media/image";
@@ -138,5 +145,109 @@ describe("images on Nostr", () => {
     expect(uri).toMatch(/^data:image\/jpeg;base64,/);
     relays.resetRelays();
     await expect(loadImage(ref)).resolves.toBe(uri);
+  });
+});
+
+/** A PNG's first bytes (its signature and its IHDR chunk's header, `width` × `height`), then `fill`. */
+function png(width: number, height: number, fill = 7): Uint8Array {
+  const image = new Uint8Array(600).fill(fill);
+  image.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82], 0);
+  new DataView(image.buffer).setUint32(16, width);
+  new DataView(image.buffer).setUint32(20, height);
+  return image;
+}
+
+describe("full logos (PNG) and their views", () => {
+  it("keep a PNG's format, and refuse other bytes announced as one", async () => {
+    const logo = png(720, 180);
+    expect(imageMimeOf(logo)).toBe(PNG_MIME);
+    expect(imageMimeOf(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0]))).toBe("image/jpeg");
+    expect(imageMimeOf(bytes(20))).toBeNull();
+    expect(() => createImage(bytes(600), NOW, PNG_MIME)).toThrow("Not a PNG");
+    const { ref, event } = createImage(logo, NOW, PNG_MIME);
+    await publishImage(event, ref);
+    const found = await fetchImage(ref);
+    expect(found.status === "found" && found.bytes).toEqual(logo);
+    // Read as a data URI of its own format, with its size in pixels.
+    await expect(loadImage(ref)).resolves.toMatch(/^data:image\/png;base64,iVBORw0KGgo/);
+    await expect(loadImageView(imageViewOf(ref), DEFAULT_RELAYS, "anonymous")).resolves.toEqual({
+      uri: expect.stringMatching(/^data:image\/png;base64,/),
+      width: 720,
+      height: 180
+    });
+  });
+
+  it("are read from their view, without any key of their author's, the bytes of its hash only", async () => {
+    const { ref, event } = createImage(png(600, 200), NOW, PNG_MIME);
+    await publishImage(event, ref);
+    const view = imageViewOf(ref);
+    // Nothing of the reference's key, which signs as the image's author.
+    expect(JSON.stringify(view)).not.toContain(ref.key);
+    expect(encodeImageView(view)).not.toContain(bytesToBase64Url(hexToBytes(ref.key)));
+    relays.calls.length = 0;
+    const found = await fetchImageView(view, DEFAULT_RELAYS, { channel: "anonymous" });
+    expect(found).toMatchObject({ status: "found" });
+    // Over the connection named, never the account's: a payer's page has no account.
+    expect(relays.calls.map((call) => call.channel)).toEqual(DEFAULT_RELAYS.map(() => "anonymous"));
+    // Other bytes at its address, or another hash, are not its image.
+    const other = createImage(png(600, 200, 9), NOW, PNG_MIME);
+    await expect(
+      fetchImageView({ ...view, hash: other.ref.hash }, DEFAULT_RELAYS, { channel: "anonymous" })
+    ).resolves.toEqual({ status: "notFound" });
+  });
+
+  it("tell a view no relay holds from relays out of reach", async () => {
+    const view = imageViewOf(createImage(png(10, 10), NOW, PNG_MIME).ref);
+    await expect(fetchImageView(view, DEFAULT_RELAYS, { channel: "account" })).resolves.toEqual({
+      status: "notFound"
+    });
+    for (const relay of DEFAULT_RELAYS) relays.unreachable.add(relay);
+    await expect(fetchImageView(view, DEFAULT_RELAYS, { channel: "account" })).resolves.toEqual({
+      status: "unreachable"
+    });
+    await expect(loadImageView(view, DEFAULT_RELAYS, "account")).resolves.toBeNull();
+  });
+
+  it("encode a view as one text, which a test vector freezes", () => {
+    const view = imageViewOf({ key: "11".repeat(32), hash: "22".repeat(32) });
+    expect(view).toEqual({
+      author: "45937a8256789600ff5e0ec3d4a4c882a163aecdef4a2ed5afb3f1fc2ed489b7",
+      address: "7baf3f84237cae36694db1772ff31ed587874f022d2d2119ad74b9d63cc694da",
+      key: "0e1345e49f7361a17bcc98a43ca0fd4d8dd52f1c201b0bfc564f31e2ed748fec",
+      hash: "22".repeat(32)
+    });
+    const text = encodeImageView(view);
+    expect(text).toBe(
+      "RZN6glZ4lgD_Xg7D1KTIgqFjrs3vSi7Vr7Px_C7Uibc.e68_hCN8rjZpTbF3L_Me1YeHTwItLSEZrXS51jzGlNo." +
+        "DhNF5J9zYaF7zJikPKD9TY3VLxwgGwv8Vk8x4u10j-w.IiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiI"
+    );
+    expect(text).toHaveLength(175);
+    expect(parseImageView(text)).toEqual(view);
+  });
+
+  it("refuse a view's text not in its form", () => {
+    const text = encodeImageView(imageViewOf({ key: "11".repeat(32), hash: "22".repeat(32) }));
+    const parts = text.split(".");
+    const part = (bytesCount: number, fill: number) =>
+      bytesToBase64Url(new Uint8Array(bytesCount).fill(fill));
+    for (const value of [
+      undefined,
+      null,
+      42,
+      "",
+      parts.slice(0, 3).join("."),
+      [...parts, parts[0]].join("."),
+      // 31 bytes, or 33.
+      [part(31, 1), ...parts.slice(1)].join("."),
+      [parts[0], parts[1], parts[2], part(33, 1)].join("."),
+      // Padded, or of the standard alphabet.
+      `${parts.slice(0, 3).join(".")}.${parts[3]}=`,
+      text.replace(/_/g, "/").replace(/-/g, "+"),
+      // An author off the curve (x = 0 has no point on secp256k1).
+      [part(32, 0), ...parts.slice(1)].join("."),
+      text.toUpperCase()
+    ]) {
+      expect(parseImageView(value)).toBeNull();
+    }
   });
 });

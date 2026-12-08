@@ -55,6 +55,18 @@ function paeth(a: number, b: number, c: number): number {
   return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
 }
 
+/**
+ * The size in pixels a PNG's header (its IHDR chunk, always first) gives, without decoding it; null
+ * when `bytes` do not start as a PNG. Any size: a full logo's, to lay it out at its proportions.
+ */
+export function pngSize(bytes: Uint8Array): { width: number; height: number } | null {
+  if (bytes.length < 24 || SIGNATURE.some((byte, i) => bytes[i] !== byte)) return null;
+  if (String.fromCharCode(...bytes.subarray(12, 16)) !== "IHDR") return null;
+  const width = uint32(bytes, 16);
+  const height = uint32(bytes, 20);
+  return width >= 1 && height >= 1 ? { width, height } : null;
+}
+
 /** A PNG read: its size, and its pixels row by row, each as its RGB. */
 export type PngImage = { width: number; height: number; pixels: Rgb[] };
 

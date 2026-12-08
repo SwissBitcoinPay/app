@@ -60,12 +60,15 @@ export function LockedSettings({
   );
 }
 
-/** The rubrics that need the account open: shown, a press asks the passkey. */
+/**
+ * The rubrics that need the account open: shown, a press asks the passkey. What the till shows
+ * anyway is not: the business's avatar and name ("Identity"), its display currency ("Billing").
+ */
 function needsAccount(rubric: OwnerRubric, cardHolder: boolean): boolean {
   // A merchant's "Display" (its "Theme") opens unlocked, as its other rubrics; a card
   // holder's shows its display currency in till mode too.
   if (rubric === "display") return !cardHolder;
-  return rubric !== "business" && rubric !== "help" && rubric !== "account";
+  return !["identity", "billing", "help", "account"].includes(rubric);
 }
 
 function LockedDesktop({
@@ -109,14 +112,18 @@ function LockedDesktop({
       testID="settings-locked"
     >
       <TabPanel label={t(RUBRIC_LABELS[tab])} testID={`settings-panel-${tab}`}>
-        {tab === "business" || tab === "display" ? (
+        {/* The first tab: a merchant's "Identity", a card holder's "Display". */}
+        {tab === "identity" ? (
+          <>
+            <SettingBlock description={t("settings.businessDescription")}>
+              <BusinessIdentity profile={profile} size={72} />
+            </SettingBlock>
+            <AppLockBlock profile={profile} />
+          </>
+        ) : null}
+        {tab === "billing" || tab === "display" ? (
           <>
             {cardHolder ? <LockedMerchantBlock /> : null}
-            {cardHolder ? null : (
-              <SettingBlock description={t("settings.businessDescription")}>
-                <BusinessIdentity profile={profile} size={72} />
-              </SettingBlock>
-            )}
             <SettingBlock
               title={t("settings.displayCurrency")}
               description={t(
@@ -132,7 +139,7 @@ function LockedDesktop({
                 testID="display-currency"
               />
             </SettingBlock>
-            <AppLockBlock profile={profile} />
+            {cardHolder ? <AppLockBlock profile={profile} /> : null}
           </>
         ) : null}
         {tab === "help" ? <SupportPanel reportsEditable={false} /> : null}
@@ -148,9 +155,10 @@ function LockedHub({ profile, unlock }: { profile: AccountProfile; unlock: () =>
   const cardHolder = isCardHolderProfile(profile);
   // A card holder's phone, without a dock: back to "Cards" from the header.
   const headerNavigation = useHeaderNavigation();
-  // What the till shows anyway: the display currency.
+  // What the till shows anyway: the business's name, the display currency.
   const summaryOf = (rubric: OwnerRubric): string | undefined => {
-    if (rubric === "business" || (rubric === "display" && cardHolder)) return profile.currency;
+    if (rubric === "identity") return profile.businessName;
+    if (rubric === "billing" || (rubric === "display" && cardHolder)) return profile.currency;
     if (rubric === "help") return t("settings.support.contact");
     return undefined;
   };

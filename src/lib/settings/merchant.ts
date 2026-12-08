@@ -3,7 +3,12 @@ import { MAX_OWNER_DEVICES } from "@/config/team";
 import { readPayeeMetadata } from "@/lib/lightning/metadata";
 import { parseBitcoinNode, type BitcoinNode } from "@/lib/onchain/node";
 import { toleranceOf } from "@/lib/onchain/tolerance";
-import { parseOptionalImageRef, type ImageRef } from "@/lib/media/image";
+import {
+  imageViewOf,
+  parseOptionalImageRef,
+  type ImageRef,
+  type ImageView
+} from "@/lib/media/image";
 import { parseRelayList } from "@/lib/relays/list";
 
 /**
@@ -28,13 +33,13 @@ export type AccountUsage = "merchant" | "card";
  */
 export type MerchantSettings = {
   /**
-   * Format version of the stored file. This one is read, and 18 to 12 converted to it
-   * (`parseMerchantSettings`: the passkey's user handle, the bank details dropped, the recovery
-   * phrase's check, the split's start and the v2 wallet's transfers, the Bitcoin node and the
-   * product lookup, the business's address and numbers); settings of an older format are invalid
-   * (no data of before is kept), those of a newer one are never replaced.
+   * Format version of the stored file. This one is read, and 19 to 12 converted to it
+   * (`parseMerchantSettings`: the business's full logo, the passkey's user handle, the bank
+   * details dropped, the recovery phrase's check, the split's start and the v2 wallet's transfers,
+   * the Bitcoin node and the product lookup, the business's address and numbers); settings of an
+   * older format are invalid (no data of before is kept), those of a newer one are never replaced.
    */
-  version: 19;
+  version: 20;
   /**
    * Last change, in Unix seconds, strictly increasing (`touchSettings`): the newest of the device's
    * copy and the backup wins.
@@ -97,8 +102,25 @@ export type MerchantSettings = {
    * src/features/team/unsettled.ts).
    */
   relays: string[];
-  /** The business's logo (src/lib/media/image.ts), null for the initials. */
+  /**
+   * The business's avatar ("Avatar" of "Settings": a square image drawn round, in the app only;
+   * src/lib/media/image.ts), null for the initials. Named `logo` in every format: the name is
+   * persisted.
+   */
   logo: ImageRef | null;
+  /**
+   * The business's full logo ("Logo" of "Settings"): a PNG of its own proportions, shown to its
+   * customers (the point of sale's code, the payment links' page, the invoices' PDF); null without
+   * one. Format 20, null for an account of before.
+   */
+  fullLogo: ImageRef | null;
+  /**
+   * The full logo's light version, drawn on a dark background (the customer's screen in its dark
+   * theme), a PNG as `fullLogo`; null without one. Written only with a `fullLogo` (changeFullLogo
+   * of src/features/settings/account-settings.ts); one read without it is ignored
+   * (`shownFullLogoOnDark`). Format 20, null for an account of before.
+   */
+  fullLogoOnDark: ImageRef | null;
   /**
    * The business's postal address ("Business address" of "Settings"), written under its name on
    * its invoices' PDF; null until a field of it is typed.
@@ -416,6 +438,8 @@ export function isMerchantSettings(value: unknown): value is MerchantSettings {
     typeof settings.onchainPayments === "boolean" &&
     parseRelayList(settings.relays) !== null &&
     parseOptionalImageRef(settings.logo) !== undefined &&
+    parseOptionalImageRef(settings.fullLogo) !== undefined &&
+    parseOptionalImageRef(settings.fullLogoOnDark) !== undefined &&
     (settings.businessAddress === null || isBusinessAddress(settings.businessAddress)) &&
     isBusinessNumber(settings.companyNumber) &&
     isBusinessNumber(settings.vatNumber) &&
@@ -438,7 +462,7 @@ export function isMerchantSettings(value: unknown): value is MerchantSettings {
 }
 
 /** Format of the settings this version of the app writes. */
-const CURRENT_VERSION = 19;
+const CURRENT_VERSION = 20;
 
 /**
  * A RecoveryCheck: its times each null or Unix seconds, `aboveThresholdAt` Unix seconds or absent,
@@ -533,6 +557,43 @@ function fromFormat18(value: Record<string, unknown>): Record<string, unknown> {
 }
 
 /**
+ * Settings of format 19 as format 20: the same, without a full logo nor its light version (none
+ * imported then). Either of them in format 19 is none it ever wrote: refused; anything else, the
+ * validator judges.
+ */
+function fromFormat19(value: Record<string, unknown>): Record<string, unknown> {
+  return "fullLogo" in value || "fullLogoOnDark" in value
+    ? { ...value, version: 20, fullLogo: undefined }
+    : { ...value, version: 20, fullLogo: null, fullLogoOnDark: null };
+}
+
+/**
+ * The light version of the full logo the settings show: none without the full logo itself (a
+ * version for the dark theme alone is never written, changeFullLogo; one read so is ignored).
+ */
+export function shownFullLogoOnDark(
+  settings: Pick<MerchantSettings, "fullLogo" | "fullLogoOnDark">
+): ImageRef | null {
+  return settings.fullLogo === null ? null : settings.fullLogoOnDark;
+}
+
+/**
+ * What the team's devices, the payment links and the integrations get of the full logo and of its
+ * light version: their views (src/lib/media/image.ts), never their references, which would let
+ * them publish at their addresses. The light version only with the logo (shownFullLogoOnDark).
+ */
+export function fullLogoViews(settings: Pick<MerchantSettings, "fullLogo" | "fullLogoOnDark">): {
+  fullLogo: ImageView | null;
+  fullLogoOnDark: ImageView | null;
+} {
+  const onDark = shownFullLogoOnDark(settings);
+  return {
+    fullLogo: settings.fullLogo ? imageViewOf(settings.fullLogo) : null,
+    fullLogoOnDark: onDark ? imageViewOf(onDark) : null
+  };
+}
+
+/**
  * Settings saved by a newer version of the app, in a format this one cannot read (staging gets
  * OTA updates, which can be rolled back): never replace them, they would be lost.
  */
@@ -545,7 +606,7 @@ export class NewerSettingsFormatError extends Error {
 
 /**
  * Settings read back (device, backup). Throws NewerSettingsFormatError for a format newer than this
- * app's; formats 18 to 12 are converted (fromFormat18 to fromFormat12); null when the value is not
+ * app's; formats 19 to 12 are converted (fromFormat19 to fromFormat12); null when the value is not
  * valid settings, those of a format before 12 included
  * (none is converted: no data of before is kept).
  */
@@ -564,7 +625,8 @@ export function parseMerchantSettings(value: unknown): MerchantSettings | null {
     [15, fromFormat15],
     [16, fromFormat16],
     [17, fromFormat17],
-    [18, fromFormat18]
+    [18, fromFormat18],
+    [19, fromFormat19]
   ];
   const current =
     typeof version === "number" && version >= 12 && version < CURRENT_VERSION
@@ -631,7 +693,7 @@ export function initialSettings(
   now: number = Date.now()
 ): MerchantSettings {
   return {
-    version: 19,
+    version: 20,
     updatedAt: unixSeconds(now),
     signUp: "usage",
     businessName,
@@ -644,6 +706,8 @@ export function initialSettings(
     onchainPayments: true,
     relays: [...relays],
     logo: null,
+    fullLogo: null,
+    fullLogoOnDark: null,
     businessAddress: null,
     companyNumber: "",
     vatNumber: "",

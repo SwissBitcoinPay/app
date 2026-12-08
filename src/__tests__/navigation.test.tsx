@@ -180,7 +180,9 @@ const WALLET = "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709e
 const OTHER_WALLET = "02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9";
 
 const settings: MerchantSettings = {
-  version: 19,
+  version: 20,
+  fullLogo: null,
+  fullLogoOnDark: null,
   passkeyUserHandle: null,
   recoveryCheck: { verifiedAt: null, dueSince: null },
   bitcoinNode: null,
@@ -1091,10 +1093,22 @@ describe("navigation", () => {
       expect(getAccountWalletId()).toBeNull();
       // What the till shows already, nothing more: no payout nor bank account, greyed.
       expect(screen.getByTestId("business-name")).toHaveTextContent("Fine Bakery");
-      // Its rubrics' cards greyed, opening nothing, without their values, but the display
-      // currency, which the till shows; "Help" works as unlocked.
-      expect(screen.getByTestId("settings-card-business")).toHaveAccessibleName("Business, CHF");
-      for (const card of ["business", "charging", "payouts", "network", "security"]) {
+      // Its rubrics' cards greyed, opening nothing, without their values, but the business's name
+      // and the display currency, which the till shows; "Help" works as unlocked.
+      expect(screen.getByTestId("settings-card-identity")).toHaveAccessibleName(
+        "Identity, Fine Bakery"
+      );
+      expect(screen.getByTestId("settings-card-billing")).toHaveAccessibleName("Billing, CHF");
+      expect(screen.getByTestId("settings-card-address")).toHaveAccessibleName("Address");
+      for (const card of [
+        "identity",
+        "address",
+        "billing",
+        "charging",
+        "payouts",
+        "network",
+        "security"
+      ]) {
         expect(screen.getByTestId(`settings-card-${card}`)).toBeDisabled();
       }
       expect(screen.getByTestId("settings-card-payouts")).toHaveAccessibleName("Payouts");
@@ -1174,17 +1188,22 @@ describe("navigation", () => {
       await waitFor(() => expect(router.getPathname()).toBe("/settings"));
       expect(await screen.findByTestId("settings-locked")).toBeTruthy();
       expect(signIn).not.toHaveBeenCalled();
-      // What the till shows already: the business and its display currency, greyed.
-      expect(screen.getByTestId("display-currency")).toBeDisabled();
+      // What the till shows already: the business ("Identity") and its display currency
+      // ("Billing"), greyed.
+      expect(screen.getByTestId("settings-tab-identity")).toBeSelected();
+      expect(screen.getByTestId("business-name")).toHaveTextContent("Fine Bakery");
+      await fireEvent.press(screen.getByTestId("settings-tab-billing"));
+      expect(await screen.findByTestId("display-currency")).toBeDisabled();
+      expect(signIn).not.toHaveBeenCalled();
       // What needs the account: its tabs with a padlock, as the side bar's locked rows.
-      for (const tab of ["charging", "payouts", "network", "security"]) {
+      for (const tab of ["address", "charging", "payouts", "network", "security"]) {
         expect(screen.getByTestId(`settings-tab-${tab}`)).toBeEnabled();
         expect(screen.getByTestId(`settings-tab-${tab}-padlock`)).toBeTruthy();
       }
       expect(screen.getByTestId("settings-tab-charging")).toHaveAccessibleName(
         "Payments, locked: unlock with your passkey"
       );
-      for (const tab of ["business", "help", "account"]) {
+      for (const tab of ["identity", "billing", "help", "account"]) {
         expect(screen.queryByTestId(`settings-tab-${tab}-padlock`)).toBeNull();
       }
       // At the title's right, "Unlock" where "Log out" is unlocked: no other there.
@@ -1230,7 +1249,7 @@ describe("navigation", () => {
       await fireEvent.press(screen.getByTestId("sidebar-settings"));
       await waitFor(() => expect(router.getPathname()).toBe("/settings"));
       expect(await screen.findByTestId("settings")).toBeTruthy();
-      expect(screen.getByTestId("settings-tab-business")).toBeSelected();
+      expect(screen.getByTestId("settings-tab-identity")).toBeSelected();
     });
 
     it("unlocks from the title's right on a computer, the tab shown kept", async () => {
@@ -1256,7 +1275,7 @@ describe("navigation", () => {
       await waitFor(() => expect(screen.getByTestId("settings-unlock")).toBeEnabled());
       expect(getAccountWalletId()).toBeNull();
       // Still till mode, the tab shown unchanged.
-      expect(screen.getByTestId("settings-tab-business")).toBeSelected();
+      expect(screen.getByTestId("settings-tab-identity")).toBeSelected();
 
       // Unlocked elsewhere (a row of the side bar), then "Settings": its first tab.
       await fireEvent.press(screen.getByTestId("sidebar-employees"));
@@ -1265,7 +1284,7 @@ describe("navigation", () => {
       await fireEvent.press(screen.getByTestId("sidebar-settings"));
       await waitFor(() => expect(router.getPathname()).toBe("/settings"));
       expect(await screen.findByTestId("settings")).toBeTruthy();
-      expect(screen.getByTestId("settings-tab-business")).toBeSelected();
+      expect(screen.getByTestId("settings-tab-identity")).toBeSelected();
     });
 
     it("keeps a computer's locked tabs from asking until the SDK is loaded (web)", async () => {
