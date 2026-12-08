@@ -189,10 +189,10 @@ describe("the device's relays", () => {
   it("are five by default", () => {
     expect(DEFAULT_RELAYS).toEqual([
       "wss://relay.nostr.net",
-      "wss://nostr.oxtr.dev",
+      "wss://nos.lol",
       "wss://relay.coinos.io",
-      "wss://relay.nostrfeed.com",
-      "wss://no.str.cr"
+      "wss://nostr-01.yakihonne.com",
+      "wss://nostr.mom"
     ]);
   });
 

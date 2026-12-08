@@ -7,3 +7,7 @@
 
 - **Ajustes**: «Comercio» se convierte en **Identidad**, **Dirección** y **Facturación**, y la imagen redonda de tu comercio ahora se llama avatar. «Moneda mostrada primero» pasa a **Visualización**.
 - **Enlaces de pago**: la página que ven tus clientes ya no muestra el logotipo de sattle.me arriba, sino el tuyo si lo has importado. sattle.me solo aparece al pie de la página, en un discreto «Powered by sattle.me».
+
+### Corregido
+
+- **Relés Nostr**: los ajustes, las facturas y los cobros vuelven a guardarse. Los tres relés predeterminados que ya no guardaban nada se sustituyen solos en Ajustes › Red la próxima vez que abras tu cuenta; los relés que añadiste tú no cambian.

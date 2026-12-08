@@ -4,7 +4,8 @@ import {
   getAccountBackupKey,
   getAccountSettings,
   openAccount,
-  updateAccount
+  updateAccount,
+  whenBackedUp
 } from "@/features/account/session";
 import { addArticle, loadCatalog, refreshCatalogEpoch } from "@/features/catalog/catalog";
 import {
@@ -35,6 +36,7 @@ import {
 import { resetOwnerDeviceCache } from "@/features/team/owner-device";
 import { resetTerminalProfileCache } from "@/features/terminal/profile-cache";
 import { walletSecret } from "@/lib/breez/seed";
+import { publishToRelays } from "@/lib/nostr/pool";
 import { currentRelays } from "@/lib/relays/current";
 import { fetchChannel } from "@/lib/team/channel";
 import { inviteLinkOf } from "@/lib/team/invite";
@@ -46,6 +48,7 @@ import {
   ownerDeviceSecret,
   ownerDevicesSecret
 } from "@/lib/team/keys";
+import { TEAM_TIMEOUT_MS } from "@/lib/team/shared";
 import { saveOwnerDeviceRecord } from "@/lib/team/owner-device-store";
 import type { SavedTerminalProfile } from "@/lib/terminal/model";
 import { saveTerminalProfile } from "@/lib/terminal/profile";
@@ -86,6 +89,16 @@ jest.mock("../config/relays", () => {
     ])
   };
 });
+
+/**
+ * The table the app reads, this file's mock: the tests of the real table put its entries there
+ * (src/lib/relays/retired.ts reads the table at each call).
+ */
+const retiredTable = jest.requireMock<{ RETIRED_RELAYS: Map<string, string> }>(
+  "../config/relays"
+).RETIRED_RELAYS;
+const REAL_TABLE =
+  jest.requireActual<typeof import("../config/relays")>("../config/relays").RETIRED_RELAYS;
 
 const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const secureStore = jest.requireMock<typeof SecureStoreFake>("expo-secure-store");
@@ -344,6 +357,184 @@ describe("the relays sattle.me retired", () => {
     expect(currentRelays()).toEqual(DEFAULT_RELAYS);
     await followRelaysMove(TEST_WALLET_ID, backupKey);
     expect(currentRelays()).toEqual(REPLACED);
+  });
+});
+
+describe("the relays of the former default list that take no write any more", () => {
+  /** DEFAULT_RELAYS of the versions before the real table (3.0.3 and before). */
+  const FORMER = [
+    "wss://relay.nostr.net",
+    "wss://nostr.oxtr.dev",
+    "wss://relay.coinos.io",
+    "wss://relay.nostrfeed.com",
+    "wss://no.str.cr"
+  ];
+  /** Relays that read, but refuse every write (their disks full). */
+  const FULL = ["wss://nostr.oxtr.dev", "wss://relay.nostrfeed.com"];
+  /** A relay that reads, but confirms no write. */
+  const UNCONFIRMED = "wss://no.str.cr";
+  /** The relays of the former list the table keeps: those the move reads and writes. */
+  const KEPT_FORMER = ["wss://relay.nostr.net", "wss://relay.coinos.io"];
+  let mocked: [string, string][] = [];
+
+  beforeEach(() => {
+    mocked = [...retiredTable];
+    retiredTable.clear();
+    for (const [retired, replacement] of REAL_TABLE) retiredTable.set(retired, replacement);
+  });
+
+  afterEach(() => {
+    // The writes still waiting for the relay that confirms none end with the account.
+    closeAccount();
+    retiredTable.clear();
+    for (const [retired, replacement] of mocked) retiredTable.set(retired, replacement);
+  });
+
+  /**
+   * As measured: the relays the table retires all read, but two refuse every write (their disks
+   * full) and the third confirms none. Two relays of the former list take a write.
+   */
+  function outage() {
+    for (const relay of FULL) relays.readOnly.add(relay);
+    relays.writeLatency.set(UNCONFIRMED, Infinity);
+  }
+
+  let links = 0;
+
+  /** The relays of `list` that take a new record of the account's within a moment. */
+  async function takers(list: readonly string[]): Promise<string[]> {
+    const keys = deriveMemberKeys(memberSecret(team(), "ab".repeat(16)));
+    links += 1;
+    const event = linkEvent(keys, {
+      version: 1,
+      link: links.toString(16).padStart(64, "0"),
+      saleKey: "cd".repeat(32),
+      createdAt: Math.floor(Date.now() / 1000),
+      onchainTag: null,
+      relays: [...list],
+      sealedKey: "A".repeat(200)
+    });
+    const took = await publishToRelays(
+      event,
+      { relays: list, channel: "account", timeoutMs: 50 },
+      { quorum: "all" }
+    );
+    return [...took].sort();
+  }
+
+  it("are replaced at the account's opening: it writes again, its team following", async () => {
+    await saveDeviceRelays(FORMER);
+    await ownerDevice();
+    expect(getAccountSettings()?.relays).toEqual(FORMER);
+    const { url } = await inviteEmployee("Alice");
+    const owner = keepDevice();
+    // Alice's device joins on the former list.
+    closeAccount();
+    fileSystem.resetFileSystem();
+    secureStore.resetSecureStore();
+    resetTerminalProfileCache();
+    resetDeviceRelays();
+    await saveDeviceRelays(FORMER);
+    await joinTeam(await previewInvite(inviteLinkOf(url)!));
+    expect(currentRelays()).toEqual(FORMER);
+    const alice = keepDevice();
+    outage();
+    // No majority of the former list takes a write: no settings, invoice nor sale is saved.
+    expect(await takers(FORMER)).toEqual([...KEPT_FORMER].sort());
+
+    // The owner's device opens the account: it moves at once, without a try again later.
+    useDevice(owner);
+    await openAccount({
+      seed: testSeed(),
+      walletId: TEST_WALLET_ID,
+      created: false,
+      detect: async () => ({ payoutCurrency: "CHF", detectedCountry: "CH" }),
+      businessNameWord: "Business"
+    });
+    const timeout = jest.spyOn(globalThis, "setTimeout");
+    await replaceRetiredRelaysInBackground();
+    expect(timeout.mock.calls.some(([, delay]) => delay === RETIRED_RETRY_MS)).toBe(false);
+    timeout.mockRestore();
+    expect(getAccountSettings()?.relays).toEqual(DEFAULT_RELAYS);
+    expect(currentRelays()).toEqual(DEFAULT_RELAYS);
+    // Every relay of the list takes a write: the settings are backed up again.
+    expect(await takers(DEFAULT_RELAYS)).toEqual([...DEFAULT_RELAYS].sort());
+    const renamed = await updateAccount({ businessName: "Bakery" });
+    await expect(whenBackedUp(renamed)).resolves.toBe("published");
+    expect((await rosterOn(team(), DEFAULT_RELAYS)).active).toEqual([
+      expect.objectContaining({ name: "Alice" })
+    ]);
+
+    // Alice's device follows at its next look at its channel, without a new invitation: once the
+    // profile it gives the former list at its first look, which no majority takes, timed out.
+    closeAccount();
+    useDevice(alice);
+    await loadDeviceRelays();
+    expect(currentRelays()).toEqual(FORMER);
+    jest.useFakeTimers({ now: Date.now(), doNotFake: ["queueMicrotask", "nextTick"] });
+    try {
+      let synced: string | null = null;
+      void syncMembership().then((sync) => {
+        synced = sync;
+      });
+      for (
+        let second = 0;
+        synced === null && second < 2 * TEAM_TIMEOUT_MS.background;
+        second += 1000
+      ) {
+        await jest.advanceTimersByTimeAsync(1000);
+      }
+      expect(synced).toBe("active");
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(currentRelays()).toEqual(DEFAULT_RELAYS);
+    expect(await takers(currentRelays())).toEqual([...DEFAULT_RELAYS].sort());
+  });
+
+  it("move nothing while one of the two relays the move reads is out of reach", async () => {
+    await saveDeviceRelays(FORMER);
+    await ownerDevice();
+    outage();
+    // The move needs both relays of the former list the table keeps: one down, it waits.
+    relays.unreachable.add(KEPT_FORMER[1]!);
+    const timeout = jest.spyOn(globalThis, "setTimeout");
+    await replaceRetiredRelaysInBackground();
+    expect(getAccountSettings()?.relays).toEqual(FORMER);
+    expect(currentRelays()).toEqual(FORMER);
+    const retry = timeout.mock.calls.find(([, delay]) => delay === RETIRED_RETRY_MS);
+    expect(retry).toBeDefined();
+    timeout.mockRestore();
+    // Back: the next try moves the account.
+    relays.unreachable.delete(KEPT_FORMER[1]!);
+    await (retry![0] as () => Promise<void>)();
+    await waitForValue(() => getAccountSettings()?.relays, DEFAULT_RELAYS);
+  });
+
+  it("let a new device find an account not moved yet with its passkey, on the default list", async () => {
+    await saveDeviceRelays(FORMER);
+    await ownerDevice();
+    await updateAccount({ businessName: "Bakery" });
+    expect(getAccountSettings()?.relays).toEqual(FORMER);
+    outage();
+    // A new device: nothing of the account, the default relays.
+    closeAccount();
+    fileSystem.resetFileSystem();
+    secureStore.resetSecureStore();
+    resetTerminalProfileCache();
+    resetDeviceRelays();
+    expect(currentRelays()).toEqual(DEFAULT_RELAYS);
+    await openAccount({
+      seed: testSeed(),
+      walletId: TEST_WALLET_ID,
+      created: false,
+      detect: async () => ({ payoutCurrency: "CHF", detectedCountry: "CH" }),
+      businessNameWord: "Business"
+    });
+    expect(getAccountSettings()).toMatchObject({ businessName: "Bakery", relays: FORMER });
+    // The account moves there as on any of the owner's devices.
+    await replaceRetiredRelaysInBackground();
+    expect(getAccountSettings()).toMatchObject({ businessName: "Bakery", relays: DEFAULT_RELAYS });
   });
 });
 

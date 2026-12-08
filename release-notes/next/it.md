@@ -7,3 +7,7 @@
 
 - **Impostazioni**: «Attività» diventa **Identità**, **Indirizzo** e **Fatturazione**, e l'immagine rotonda della tua attività ora si chiama avatar. «Valuta mostrata per prima» passa in **Visualizzazione**.
 - **Link di pagamento**: la pagina che vedono i tuoi clienti non mostra più il logo di sattle.me in alto, ma il tuo se lo hai importato. sattle.me compare solo in fondo alla pagina, in un discreto «Powered by sattle.me».
+
+### Corretto
+
+- **Relay Nostr**: impostazioni, fatture e incassi vengono di nuovo salvati. I tre relay predefiniti che non salvavano più nulla vengono sostituiti da soli in Impostazioni › Rete alla prossima apertura del tuo conto; i relay che hai aggiunto tu restano invariati.

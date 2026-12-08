@@ -7,3 +7,7 @@
 
 - **Einstellungen**: „Geschäft“ wird zu **Identität**, **Adresse** und **Rechnungsstellung**, und das runde Bild Ihres Geschäfts heisst jetzt Avatar. „Zuerst angezeigte Währung“ ist jetzt unter **Anzeige**.
 - **Zahlungslinks**: Die Seite, die Ihre Kundschaft sieht, zeigt oben nicht mehr das Logo von sattle.me, sondern Ihres, wenn Sie es importiert haben. sattle.me erscheint nur noch unten auf der Seite, in einem dezenten „Powered by sattle.me“.
+
+### Behoben
+
+- **Nostr-Relais**: Einstellungen, Rechnungen und Zahlungen werden wieder gespeichert. Die drei Standard-Relais, die nichts mehr speicherten, werden beim nächsten Öffnen Ihres Kontos unter Einstellungen › Netzwerk von selbst ersetzt; Relais, die Sie selbst hinzugefügt haben, bleiben unverändert.
