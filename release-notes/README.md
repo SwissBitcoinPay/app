@@ -46,10 +46,15 @@ review (`scripts/store-notes.js`, `scripts/store-release.js`). The release job's
 
 ## Releasing a version
 
-1. Rename `next/` after the version (`3.0.0/`).
-2. Add the version and its date to `RELEASES` (`src/features/release-notes/releases.ts`).
-3. Run `npm run release-notes`.
-4. F-Droid: in `fdroid/metadata/ch.swissbitcoinpay.checkout.yml`, each build's `versionName`,
+1. Expo's patches, in a commit of their own: `npm run doctor:latest` checks the packages against
+   the versions Expo's servers recommend today (the CI checks them against the installed `expo`'s
+   list only). When it names packages, run `npx expo install --fix`, pin each version exactly,
+   then `EXPO_OFFLINE=1 npx expo install --fix` (the installed `expo`'s list, which the CI
+   checks); `npm ls --all`, `npm run doctor` and `npm run check` pass.
+2. Rename `next/` after the version (`3.0.0/`).
+3. Add the version and its date to `RELEASES` (`src/features/release-notes/releases.ts`).
+4. Run `npm run release-notes`.
+5. F-Droid: in `fdroid/metadata/ch.swissbitcoinpay.checkout.yml`, each build's `versionName`,
    `versionCode` and `commit` for the version, `CurrentVersion` and `CurrentVersionCode`, and its
    changelog in each store language,
    `fastlane/metadata/android/<locale>/changelogs/<highest versionCode>.txt`

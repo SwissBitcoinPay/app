@@ -45,14 +45,17 @@ npm install                     # never `npm i <pkg>` for Expo/RN packages
 npx expo install <package>      # adds a dependency at the SDK-compatible version
 npm run android | ios | web     # debug build (staging variant) / web dev server
 npm run check                   # lint + typecheck + format:check + tests: run before finishing
-npm run doctor                  # expo-doctor
+npm run doctor                  # expo-doctor, versions from the installed expo's list (as the CI)
+npm run doctor:latest           # expo-doctor, versions Expo's servers recommend today
 ```
 
 Dependencies (`dependencies.test.ts`): `@breeztech/*`, `@noble/*`, `@scure/*`,
 `react-native-keychain`, `barcode-detector` and `zxing-wasm` are pinned exactly. Node 24 from
 `.nvmrc` and its npm 11, or npm 12 (`.npmrc`). A dependency's install script runs once
 `allowScripts` (`package.json`) approves it at its version (`npm approve-scripts <package>`).
-After a dependency change, `npm ls --all` and `npm run doctor` pass.
+After a dependency change, `npm ls --all` and `npm run doctor` pass. Expo's newer patches are
+taken when a release is prepared (`npm run doctor:latest`, `release-notes/README.md`), not
+because the CI asks: it checks against the installed `expo` only.
 
 ## Layout
 
