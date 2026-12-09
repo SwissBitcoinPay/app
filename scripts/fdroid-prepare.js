@@ -21,8 +21,6 @@
 // - expo-camera's Android code removed: the apps' camera is VisionCamera's, expo-camera is the web
 //   app's only (package.json `expo.autolinking`);
 // - expo-updates' embedded manifest the same for every build of a commit (reproducible builds);
-// - React Native's Gradle plugin without the Foojay toolchain resolver, which only downloads a JDK
-//   that the build lacks: the recipe installs JDK 17, the toolchain it asks for;
 // then it fails if any Android build file of node_modules still names a Google library, or if the
 // Android sources of expo-notifications or expo-application still name Firebase, Google Play
 // services or the Install Referrer. Every change expects the text it changes exactly as the pinned
@@ -68,23 +66,6 @@ function patchBreezGradle(text) {
     '  implementation "androidx.credentials:credentials-play-services-auth:1.3.0"\n',
     "",
     "Breez SDK's build.gradle"
-  );
-}
-
-/**
- * React Native's Gradle plugin's settings.gradle.kts without the Foojay toolchain resolver
- * (`foojay-resolver-convention`). The plugin's builds ask for a JDK 17 toolchain (`jvmToolchain`),
- * which Gradle finds installed (the recipe's openjdk-17-jdk-headless); the resolver only downloads
- * one when none is, a JDK built elsewhere. Gradle would still fetch the resolver itself from the
- * Gradle Plugin Portal at the start of every build, which then fails whenever the portal does not
- * answer. Without it, a build that lacks JDK 17 fails instead of downloading one.
- */
-function patchReactNativeGradleSettings(text) {
-  return replaceOnce(
-    text,
-    'plugins { id("org.gradle.toolchains.foojay-resolver-convention").version("1.0.0") }\n',
-    "",
-    "React Native's Gradle plugin's settings.gradle.kts"
   );
 }
 
@@ -677,11 +658,6 @@ function main() {
   }
   edit(path.join(breez, "build.gradle"), patchBreezGradle);
 
-  edit(
-    path.join(MODULES, "@react-native", "gradle-plugin", "settings.gradle.kts"),
-    patchReactNativeGradleSettings
-  );
-
   const notifications = path.join(MODULES, "expo-notifications");
   patchSources(notifications, EXPO_NOTIFICATIONS, "expo-notifications");
   edit(path.join(notifications, "expo-module.config.json"), patchNotificationsModuleConfig);
@@ -732,7 +708,6 @@ module.exports = {
   patchBreezGradle,
   patchNotificationsModuleConfig,
   patchPackageJson,
-  patchReactNativeGradleSettings,
   patchSources,
   patchUpdatesManifest,
   removeLocalMavenRepos,

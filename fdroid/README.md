@@ -15,8 +15,7 @@ Every tool comes from Debian, through the recipe's `sudo` commands; the recipe d
 itself. Debian trixie's (the buildserver's) first: `gcc`, the C library's headers, and protoc
 3.21.12 with its well-known types (`protobuf-compiler`, `libprotobuf-dev`), which builds the
 Breez SDK's library from its sources (`scripts/fdroid-build-breez.sh`). Then JDK 17 from bookworm,
-which React Native's Gradle plugin asks for: `scripts/fdroid-prepare.js` takes its Foojay toolchain
-resolver out, so that Gradle neither fetches it nor downloads a JDK. Then Node.js and npm from forky, added last so that
+which React Native's Gradle plugin asks for. Then Node.js and npm from forky, added last so that
 only they come from it.
 
 The build then installs the dependencies (`npm ci`), takes Google's code out of them
