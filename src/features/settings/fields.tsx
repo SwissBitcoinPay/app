@@ -8,6 +8,8 @@ import { makeStyles, proseLineHeight, sans, space, type } from "@/theme";
 
 import { BUSINESS_NAME_MAX_LENGTH, normalizeBusinessName } from "./account-settings";
 import { SAVING_SPINNER } from "./parts";
+import { SettingAnchor } from "./search/focus";
+import type { SettingAnchor as SettingAnchorName } from "./search/settings-index";
 
 /*
  * The fields of "Settings", on a computer's tab as on a phone's page: a value is saved when its
@@ -23,17 +25,20 @@ import { SAVING_SPINNER } from "./parts";
 export function SettingBlock({
   title,
   description,
+  anchor,
   children,
   testID
 }: {
   title?: string;
   description?: string;
+  /** Where a search's result leads to it: scrolled to and lit (search/focus.tsx). */
+  anchor?: SettingAnchorName;
   children?: ReactNode;
   testID?: string;
 }) {
   const styles = useStyles();
-  return (
-    <View style={styles.block} testID={testID}>
+  const content = (
+    <>
       {title || description ? (
         <View style={styles.texts}>
           {title ? (
@@ -45,6 +50,15 @@ export function SettingBlock({
         </View>
       ) : null}
       {children}
+    </>
+  );
+  return anchor ? (
+    <SettingAnchor anchor={anchor} style={styles.block} testID={testID}>
+      {content}
+    </SettingAnchor>
+  ) : (
+    <View style={styles.block} testID={testID}>
+      {content}
     </View>
   );
 }

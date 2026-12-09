@@ -77,6 +77,7 @@ export function ThemeSetting() {
     <SettingBlock
       title={t("settings.theme.title")}
       description={t("settings.theme.description")}
+      anchor="theme"
       testID="theme-block"
     >
       <SegmentedControl<ThemePreference>

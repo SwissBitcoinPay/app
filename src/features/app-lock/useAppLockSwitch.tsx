@@ -10,6 +10,11 @@ import { ownerProfile, type TerminalProfile } from "@/lib/terminal/model";
 import { useAppLock } from "./AppLock";
 import { saveAppLock, useAppLockChoice } from "./preference";
 
+/** Whether "Ask for biometrics to unlock the app" shows: the apps, on a business's device only. */
+export function appLockVisible(profile: TerminalProfile | null): boolean {
+  return Platform.OS !== "web" && ownerProfile(profile) !== null;
+}
+
 /**
  * "Ask for biometrics to unlock the app" in "Settings" (preference.ts): its switch and caption. The
  * apps only (`visible`): the web has no lock of its own; a business's device only, the only one
@@ -46,7 +51,7 @@ export function useAppLockSwitch(
   };
 
   return {
-    visible: Platform.OS !== "web" && walletId !== null,
+    visible: appLockVisible(profile),
     caption:
       available === false
         ? t("settings.unlock.captionUnavailable")

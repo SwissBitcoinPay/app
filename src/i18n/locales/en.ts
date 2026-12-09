@@ -4362,6 +4362,13 @@ const en: Translations = {
       wordLabel: "Word {{index}}: {{word}}"
     },
     title: "Settings",
+    search: {
+      placeholder: "Search settings",
+      count_one: "{{count}} setting",
+      count_other: "{{count}} settings",
+      empty: "No setting found",
+      clear: "Clear the search"
+    },
     businessDescription: "Your business's name, avatar and logo.",
     businessName: "Business name",
     // The round image of the business, in the app only (`logo` of the settings).

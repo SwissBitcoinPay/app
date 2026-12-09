@@ -164,6 +164,7 @@ export function FullLogoSetting({ settings }: { settings: MerchantSettings }) {
     <SettingBlock
       title={t("settings.fullLogo.title")}
       description={t("settings.fullLogo.description")}
+      anchor="full-logo"
       testID="full-logo"
     >
       <View style={[styles.versions, desktop && styles.desktopColumn]}>

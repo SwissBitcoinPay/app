@@ -51,6 +51,7 @@ import {
   useSettingsFailure,
   useSettingsSaved
 } from "./parts";
+import { useOpenOnRequest } from "./search/focus";
 import { useAccountSettings } from "./useAccountSettings";
 
 /*
@@ -108,10 +109,16 @@ export function DomainBlock({ settings }: { settings: MerchantSettings }) {
   const desktop = useIsDesktop();
   const device = useDeviceDomain();
   const [open, setOpen] = useState(false);
+  // A computer's search: "Domain name" opens the dialog.
+  useOpenOnRequest("domain", () => setOpen(true));
   const domain = settings.domain;
   const status = domain ? domainStatus(domain, knownOf(device, domain), false) : null;
   return (
-    <SettingBlock title={t("settings.domain.title")} description={t("settings.domain.description")}>
+    <SettingBlock
+      title={t("settings.domain.title")}
+      description={t("settings.domain.description")}
+      anchor="domain"
+    >
       <SettingsCard>
         <SettingsRow
           icon="globe"

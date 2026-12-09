@@ -4656,6 +4656,14 @@ const fr = {
       wordLabel: "Mot {{index}} : {{word}}"
     },
     title: "Réglages",
+    // The search at the top of "Settings" (src/features/settings/search/).
+    search: {
+      placeholder: "Rechercher un réglage",
+      count_one: "{{count}} réglage",
+      count_other: "{{count}} réglages",
+      empty: "Aucun réglage trouvé",
+      clear: "Effacer la recherche"
+    },
     businessDescription: "Nom, avatar et logo de votre commerce.",
     businessName: "Nom du commerce",
     // The round image of the business, in the app only (`logo` of the settings).

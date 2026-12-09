@@ -4430,6 +4430,13 @@ const es: Translations = {
       wordLabel: "Palabra {{index}}: {{word}}"
     },
     title: "Ajustes",
+    search: {
+      placeholder: "Buscar un ajuste",
+      count_one: "{{count}} ajuste",
+      count_other: "{{count}} ajustes",
+      empty: "Ningún ajuste encontrado",
+      clear: "Borrar la búsqueda"
+    },
     businessDescription: "Nombre, avatar y logotipo de tu comercio.",
     businessName: "Nombre del comercio",
     // The round image of the business, in the app only (`logo` of the settings).

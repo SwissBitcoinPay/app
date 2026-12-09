@@ -4368,6 +4368,13 @@ const fi: Translations = {
       wordLabel: "Sana {{index}}: {{word}}"
     },
     title: "Asetukset",
+    search: {
+      placeholder: "Hae asetusta",
+      count_one: "{{count}} asetus",
+      count_other: "{{count}} asetusta",
+      empty: "Asetuksia ei löytynyt",
+      clear: "Tyhjennä haku"
+    },
     businessDescription: "Yrityksesi nimi, avatar ja logo.",
     businessName: "Yrityksen nimi",
     // The round image of the business, in the app only (`logo` of the settings).

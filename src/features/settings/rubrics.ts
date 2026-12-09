@@ -1,0 +1,65 @@
+import type { IconName } from "@/components/ui/Icon";
+
+import type { OwnerRubric } from "./OwnerRubrics";
+
+/*
+ * The rubrics of "Settings" as their tabs, cards and search results name them: the owner's (a
+ * merchant's or a card holder's: OwnerSettings.tsx) and an employee's (MemberSettings.tsx).
+ */
+
+/** An employee's rubrics, in the order of its tabs. */
+export type MemberRubric = "profile" | "display" | "network" | "help" | "account";
+
+export const MEMBER_RUBRICS: readonly MemberRubric[] = [
+  "profile",
+  "display",
+  "network",
+  "help",
+  "account"
+];
+
+/** A rubric's tab and card: its icon. */
+export const RUBRIC_ICONS: Record<OwnerRubric, IconName> = {
+  identity: "store",
+  address: "map",
+  billing: "file-invoice",
+  display: "eye",
+  charging: "coins",
+  payouts: "landmark",
+  network: "circle-nodes",
+  security: "shield-halved",
+  help: "circle-info",
+  account: "user-lock"
+};
+
+/** A rubric's tab and card: its name. */
+export const RUBRIC_LABELS = {
+  identity: "settings.groups.identity",
+  address: "settings.groups.address",
+  billing: "settings.groups.billing",
+  display: "settings.groups.display",
+  charging: "settings.groups.charging",
+  payouts: "settings.groups.payouts",
+  network: "settings.groups.network",
+  security: "settings.recovery.group",
+  help: "settings.support.group",
+  account: "settings.groups.account"
+} as const satisfies Record<OwnerRubric, string>;
+
+/** An employee's rubric's tab and card: its icon. */
+export const MEMBER_ICONS: Record<MemberRubric, IconName> = {
+  profile: "users",
+  display: RUBRIC_ICONS.display,
+  network: RUBRIC_ICONS.network,
+  help: RUBRIC_ICONS.help,
+  account: RUBRIC_ICONS.account
+};
+
+/** An employee's rubric's tab and card: its name. */
+export const MEMBER_LABELS = {
+  profile: "settings.yourProfile",
+  display: RUBRIC_LABELS.display,
+  network: RUBRIC_LABELS.network,
+  help: RUBRIC_LABELS.help,
+  account: RUBRIC_LABELS.account
+} as const satisfies Record<MemberRubric, string>;

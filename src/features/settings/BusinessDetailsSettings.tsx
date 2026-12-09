@@ -68,6 +68,7 @@ export function BusinessAddressSetting({ settings }: { settings: MerchantSetting
     <SettingBlock
       title={t("settings.address.title")}
       description={t("settings.address.description")}
+      anchor="address"
       testID="business-address"
     >
       <View style={styles.fields}>
@@ -121,6 +122,7 @@ export function BusinessNumbersSetting({ settings }: { settings: MerchantSetting
     <SettingBlock
       title={t("settings.numbers.title")}
       description={t("settings.numbers.description")}
+      anchor="numbers"
       testID="business-numbers"
     >
       <View style={styles.fields}>

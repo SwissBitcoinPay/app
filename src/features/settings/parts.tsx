@@ -1,8 +1,11 @@
 import { Stack, useRouter } from "expo-router";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Keyboard, Pressable, View } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { Keyboard, Pressable, View, type ViewInstance } from "react-native";
+import {
+  KeyboardAwareScrollView,
+  type KeyboardAwareScrollViewRef
+} from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { LegalLinks } from "@/components/LegalLinks";
@@ -24,8 +27,10 @@ import { PosFrame } from "@/features/terminal/PosFrame";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { logFailure } from "@/lib/log/log";
 import type { TerminalProfile } from "@/lib/terminal/model";
+import type { TextRange } from "@/lib/text/fold";
 import {
   cardInset,
+  gutter,
   makeStyles,
   radius,
   sans,
@@ -39,6 +44,7 @@ import {
 } from "@/theme";
 
 import { SettingsError } from "./account-settings";
+import { SettingFocusProvider, type SettingFocus } from "./search/focus";
 
 /*
  * The pieces of the screens "Settings": on a
@@ -136,11 +142,14 @@ export function SettingsRow({
   disabled = false,
   wrap = false,
   separated = false,
+  highlights,
   accessibleLabel,
   testID
 }: {
   icon: IconName;
   label: string;
+  /** Parts of `label` in umber (a search's matches): a screen reader still says `label`. */
+  highlights?: readonly TextRange[];
   caption?: string;
   captionWarning?: boolean;
   value?: string;
@@ -169,7 +178,9 @@ export function SettingsRow({
           numberOfLines={wrap ? undefined : 1}
           style={[styles.rowLabel, disabled && styles.rowLabelDisabled]}
         >
-          {label}
+          {highlights && highlights.length > 0
+            ? highlighted(label, highlights, disabled ? colors.text.disabled : colors.text.accent)
+            : label}
         </Text>
         {caption && captionWarning ? (
           <View style={styles.rowCaptionLine}>
@@ -240,52 +251,92 @@ export function SettingsRow({
   );
 }
 
+/** `label` cut at `ranges`, those parts in `color` (nested texts: one line, as one text). */
+function highlighted(label: string, ranges: readonly TextRange[], color: string): ReactNode[] {
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const [start, end] of ranges) {
+    if (start > at) parts.push(label.slice(at, start));
+    parts.push(
+      <Text key={start} style={{ color }}>
+        {label.slice(start, end)}
+      </Text>
+    );
+    at = end;
+  }
+  if (at < label.length) parts.push(label.slice(at));
+  return parts;
+}
+
 /**
  * Desktop: "Settings": its title over its tabs, then the chosen
- * tab's column (`TabPanel`) scrolling below. At the title's right (`aside`): the owner's
- * "Log out"; in till mode (LockedSettings.tsx), a line under the title and
- * "Unlock" there instead.
+ * tab's column (`TabPanel`) scrolling below. At the title's right: the search's field (`search`),
+ * then the owner's "Log out" (`aside`); in till mode (LockedSettings.tsx), a line under the title
+ * and "Unlock" there instead. `overlay`: drawn over the whole page (the search's menu, under the
+ * field), the header above the column. `focus`: where a search's result leads (search/focus.tsx).
  */
 export function DesktopPage({
   title,
   subtitle,
+  search,
   aside,
+  overlay,
+  focus = null,
   tabs,
   children,
   testID
 }: {
   title: string;
   subtitle?: string;
+  search?: ReactNode;
   aside?: ReactNode;
+  overlay?: ReactNode;
+  focus?: SettingFocus | null;
   tabs: ReactNode;
   children: ReactNode;
   testID?: string;
 }) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
+  const scroll = useRef<KeyboardAwareScrollViewRef>(null);
+  const content = useRef<ViewInstance>(null);
   return (
-    <View style={[styles.desktop, { paddingTop: insets.top }]}>
-      <View style={styles.desktopHeader}>
-        <View style={styles.desktopTitleRow}>
-          <View style={styles.desktopTitles}>
-            <Text accessibilityRole="header" style={styles.desktopTitle}>
-              {title}
-            </Text>
-            {subtitle ? <Text style={styles.desktopSubtitle}>{subtitle}</Text> : null}
+    <SettingFocusProvider focus={focus} scroll={scroll} content={content}>
+      <View style={[styles.desktop, { paddingTop: insets.top }]}>
+        <View style={styles.desktopHeader}>
+          <View style={styles.desktopTitleRow}>
+            <View style={styles.desktopTitles}>
+              <Text accessibilityRole="header" style={styles.desktopTitle}>
+                {title}
+              </Text>
+              {subtitle ? <Text style={styles.desktopSubtitle}>{subtitle}</Text> : null}
+            </View>
+            {search || aside ? (
+              <View style={styles.desktopAside}>
+                {search}
+                {aside}
+              </View>
+            ) : null}
           </View>
-          {aside}
+          {tabs}
         </View>
-        {tabs}
+        <KeyboardAwareScrollView
+          ref={scroll}
+          style={styles.scroll}
+          contentContainerStyle={[
+            styles.desktopBody,
+            { paddingBottom: Math.max(insets.bottom, 22) }
+          ]}
+          keyboardShouldPersistTaps="handled"
+          testID={testID}
+        >
+          <View ref={content} collapsable={false}>
+            {children}
+          </View>
+        </KeyboardAwareScrollView>
+        {overlay}
       </View>
-      <KeyboardAwareScrollView
-        style={styles.scroll}
-        contentContainerStyle={[styles.desktopBody, { paddingBottom: Math.max(insets.bottom, 22) }]}
-        keyboardShouldPersistTaps="handled"
-        testID={testID}
-      >
-        {children}
-      </KeyboardAwareScrollView>
-    </View>
+    </SettingFocusProvider>
   );
 }
 
@@ -313,16 +364,21 @@ export function TabPanel({
  */
 export function SettingsPage({
   title,
+  focus = null,
   children,
   testID
 }: {
   title: string;
+  /** Where a search's result leads (search/focus.tsx): scrolled to and lit as the page opens. */
+  focus?: SettingFocus | null;
   children: ReactNode;
   testID?: string;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const router = useRouter();
+  const scroll = useRef<KeyboardAwareScrollViewRef>(null);
+  const content = useRef<ViewInstance>(null);
   const back = () => {
     // A field still focused saves when it is left (fields.tsx): leave it before the page goes, or
     // its blur reaches a page already gone and what was typed is lost (iOS's decimal pad has no
@@ -340,21 +396,30 @@ export function SettingsPage({
         onPress: back,
         testID: "settings-page-back"
       }}
+      // The gutter inside the scroll view: a block's glow spreads beyond its edges uncut.
+      flush="mobile"
     >
       {/* No iOS swipe off the screen's edge: it leaves without `back`, a focused field's blur would
           reach a page already gone. Android's back button
           first closes the keyboard, which saves the field. */}
       <Stack.Screen options={{ gestureEnabled: false }} />
-      <KeyboardAwareScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.pageBody}
-        keyboardShouldPersistTaps="handled"
-        bottomOffset={space[6]}
-        showsVerticalScrollIndicator={false}
-        testID={testID}
-      >
-        {children}
-      </KeyboardAwareScrollView>
+      <SettingFocusProvider focus={focus} scroll={scroll} content={content}>
+        <KeyboardAwareScrollView
+          ref={scroll}
+          style={styles.scroll}
+          // A page a search's result opened: room above its first block for the block's glow,
+          // which spreads beyond its edges (search/focus.tsx), uncut by the scroll view's top.
+          contentContainerStyle={[styles.pageBody, focus !== null && styles.pageBodyLit]}
+          keyboardShouldPersistTaps="handled"
+          bottomOffset={space[6]}
+          showsVerticalScrollIndicator={false}
+          testID={testID}
+        >
+          <View ref={content} collapsable={false} style={styles.pageColumn}>
+            {children}
+          </View>
+        </KeyboardAwareScrollView>
+      </SettingFocusProvider>
     </PosFrame>
   );
 }
@@ -647,6 +712,7 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     gap: 24
   },
   desktopTitles: { flexShrink: 1, gap: 4 },
+  desktopAside: { flexDirection: "row", alignItems: "center", gap: space[5] },
   desktopTitle: {
     ...sans(700),
     fontSize: 26,
@@ -657,9 +723,17 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
   desktopSubtitle: { ...sans(500), fontSize: 14, color: colors.text.secondary },
   scroll: { flex: 1 },
   desktopBody: { paddingHorizontal: 38 },
-  desktopHeader: { gap: space[7], paddingTop: 30, paddingHorizontal: 38 },
+  // Above the column: the search's menu drops from the header over it (DesktopPage's `overlay`).
+  desktopHeader: { gap: space[7], paddingTop: 30, paddingHorizontal: 38, zIndex: 2 },
   tabPanel: { width: "100%", maxWidth: 640, gap: 34, paddingTop: 30 },
-  pageBody: { flexGrow: 1, gap: 30, paddingTop: space[3], paddingBottom: space[9] },
+  pageBody: {
+    flexGrow: 1,
+    paddingTop: space[3],
+    paddingBottom: space[9],
+    paddingHorizontal: gutter
+  },
+  pageColumn: { flexGrow: 1, gap: 30 },
+  pageBodyLit: { paddingTop: space[5] },
   tiles: { gap: space[5] },
   tilesRow: { flexDirection: "row", gap: space[5] },
   tileCell: { flex: 1, minWidth: 0 },

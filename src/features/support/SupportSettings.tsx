@@ -196,6 +196,7 @@ export function SupportPanel({ reportsEditable = true }: { reportsEditable?: boo
       <SettingBlock
         title={t("settings.support.section")}
         description={t("settings.support.description")}
+        anchor="support"
         testID="support-block"
       >
         <SettingsCard>
@@ -247,7 +248,11 @@ function CrashReportsBlock({ editable }: { editable: boolean }) {
   const reports = useCrashReportsSwitch(editable);
   if (!reports.visible) return null;
   return (
-    <SettingBlock title={t("settings.support.reports")} testID="support-reports-block">
+    <SettingBlock
+      title={t("settings.support.reports")}
+      anchor="crash-reports"
+      testID="support-reports-block"
+    >
       <SettingsCard>
         <SettingsRow
           icon="paper-plane"
