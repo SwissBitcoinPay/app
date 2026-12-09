@@ -4419,6 +4419,13 @@ const pt: Translations = {
       wordLabel: "Palavra {{index}}: {{word}}"
     },
     title: "Definições",
+    search: {
+      placeholder: "Procurar uma definição",
+      count_one: "{{count}} definição",
+      count_other: "{{count}} definições",
+      empty: "Nenhuma definição encontrada",
+      clear: "Limpar a pesquisa"
+    },
     businessDescription: "Nome, avatar e logótipo do seu comércio.",
     businessName: "Nome do comércio",
     // The round image of the business, in the app only (`logo` of the settings).

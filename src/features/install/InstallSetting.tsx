@@ -56,6 +56,7 @@ export function InstallSetting() {
     <SettingBlock
       title={t("install.setting.title")}
       description={t(settingDescriptionKey(offer))}
+      anchor="install"
       testID="install-block"
     >
       <View style={styles.row}>

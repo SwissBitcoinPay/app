@@ -4456,6 +4456,13 @@ const it: Translations = {
       wordLabel: "Parola {{index}}: {{word}}"
     },
     title: "Impostazioni",
+    search: {
+      placeholder: "Cerca un'impostazione",
+      count_one: "{{count}} impostazione",
+      count_other: "{{count}} impostazioni",
+      empty: "Nessuna impostazione trovata",
+      clear: "Cancella la ricerca"
+    },
     businessDescription: "Nome, avatar e logo della tua attività.",
     businessName: "Nome dell'attività",
     // The round image of the business, in the app only (`logo` of the settings).

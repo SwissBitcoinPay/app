@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
 import {
@@ -80,4 +81,18 @@ export function usePayoutDraft(): PayoutDraftState {
   const state = useContext(PayoutDraftContext);
   if (!state) throw new Error("usePayoutDraft must be used inside <PayoutDraftProvider>");
   return state;
+}
+
+/**
+ * "Bank account" of "Payouts", straight to it: the draft starts from the account's settings, as
+ * the split does when it opens (not an earlier visit's abandoned split, nor settings changed
+ * since); without a share in a currency, the split first, where one is chosen.
+ */
+export function useOpenPayoutBank(): (settings: MerchantSettings) => void {
+  const router = useRouter();
+  const { start } = usePayoutDraft();
+  return (settings) => {
+    start();
+    router.push(settings.bitcoinPercent < 100 ? "/settings/bank" : "/settings/split");
+  };
 }

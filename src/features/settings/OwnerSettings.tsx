@@ -1,10 +1,10 @@
 import { useRouter, type Href } from "expo-router";
+import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type ScrollViewInstance, type ViewInstance } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Avatar } from "@/components/ui/Avatar";
-import type { IconName } from "@/components/ui/Icon";
 import { Tabs } from "@/components/ui/Tabs";
 import { useThemePreferenceChoice } from "@/features/appearance/theme-preference";
 import { useImageUri } from "@/features/media/images";
@@ -12,8 +12,9 @@ import { DockScrollView } from "@/features/navigation/dock-area";
 import { useHeaderNavigation } from "@/features/navigation/header-navigation";
 import { SupportPanel } from "@/features/support/SupportSettings";
 import { PosFrame } from "@/features/terminal/PosFrame";
+import { usePos } from "@/features/terminal/pos";
 import type { MerchantSettings } from "@/lib/settings/merchant";
-import { space } from "@/theme";
+import { gutter, space } from "@/theme";
 
 import { useAmountUnitChoice } from "./amount-unit";
 import {
@@ -40,34 +41,16 @@ import {
   useLanguageTag,
   type SettingsTileItem
 } from "./parts";
-
-/** A rubric's tab and card: its icon. */
-export const RUBRIC_ICONS: Record<OwnerRubric, IconName> = {
-  identity: "store",
-  address: "map",
-  billing: "file-invoice",
-  display: "eye",
-  charging: "coins",
-  payouts: "landmark",
-  network: "circle-nodes",
-  security: "shield-halved",
-  help: "circle-info",
-  account: "user-lock"
-};
-
-/** A rubric's tab and card: its name. */
-export const RUBRIC_LABELS = {
-  identity: "settings.groups.identity",
-  address: "settings.groups.address",
-  billing: "settings.groups.billing",
-  display: "settings.groups.display",
-  charging: "settings.groups.charging",
-  payouts: "settings.groups.payouts",
-  network: "settings.groups.network",
-  security: "settings.recovery.group",
-  help: "settings.support.group",
-  account: "settings.groups.account"
-} as const satisfies Record<OwnerRubric, string>;
+import { RUBRIC_ICONS, RUBRIC_LABELS } from "./rubrics";
+import { SettingFocusProvider } from "./search/focus";
+import {
+  PhoneSettingsSearch,
+  useDesktopResult,
+  useDesktopSettingsSearch,
+  useFocusRequest,
+  usePhoneResult,
+  useSettingsSearch
+} from "./search/SettingsSearch";
 
 /** Where a rubric's card leads on a phone: its page. */
 const RUBRIC_PAGES: Partial<Record<OwnerRubric, Href>> = {
@@ -142,14 +125,28 @@ function OwnerDesktop({
   onTab: (tab: OwnerRubric) => void;
 }) {
   const { t } = useTranslation();
+  const { profile } = usePos();
   const rubrics = ownerRubrics(cardHolder);
   // A card holder who became a merchant: its first tab, not one it no longer has.
   const tab = chosen !== null && rubrics.includes(chosen) ? chosen : rubrics[0];
+  const search = useSettingsSearch(cardHolder ? "cardHolder" : "merchant", settings, profile);
+  const [focus, request] = useFocusRequest();
+  const select = useDesktopResult(
+    settings,
+    (rubric) => {
+      if (rubric !== "profile") onTab(rubric);
+    },
+    request
+  );
+  const { field, menu } = useDesktopSettingsSearch({ search, onSelect: select });
   return (
     <DesktopPage
       title={t("settings.title")}
+      search={field}
       // Where the till's "Unlock" is, whatever the tab.
       aside={<LogoutButton cardHolder={cardHolder} />}
+      overlay={menu}
+      focus={focus}
       tabs={
         <Tabs
           items={rubrics.map((rubric) => ({
@@ -159,7 +156,12 @@ function OwnerDesktop({
             testID: `settings-tab-${rubric}`
           }))}
           value={tab}
-          onChange={onTab}
+          onChange={(rubric) => {
+            // A tab chosen ends the search, and what a result lit.
+            search.setQuery("");
+            request(null);
+            onTab(rubric);
+          }}
           label={t("settings.title")}
           testID="settings-tabs"
         />
@@ -217,6 +219,16 @@ export function RubricContent({
 function OwnerHub({ settings, cardHolder }: { settings: MerchantSettings; cardHolder: boolean }) {
   const { t } = useTranslation();
   const router = useRouter();
+  const { profile } = usePos();
+  const search = useSettingsSearch(cardHolder ? "cardHolder" : "merchant", settings, profile);
+  const [focus, request] = useFocusRequest();
+  const scroll = useRef<ScrollViewInstance>(null);
+  const content = useRef<ViewInstance>(null);
+  // "Create my merchant profile", "Delete account", "Log out": on this screen, the search emptied.
+  const select = usePhoneResult(settings, (anchor) => {
+    search.setQuery("");
+    request({ kind: "anchor", anchor });
+  });
   const languageTag = useLanguageTag();
   // A card holder's phone, without a dock: back to "Cards" from the header.
   const headerNavigation = useHeaderNavigation();
@@ -250,32 +262,43 @@ function OwnerHub({ settings, cardHolder }: { settings: MerchantSettings; cardHo
       };
     });
   return (
-    <PosFrame title={t("settings.title")} leading={headerNavigation?.cards}>
-      <DockScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.body}
-        showsVerticalScrollIndicator={false}
-        testID="settings"
-      >
-        {cardHolder ? <MerchantProfileBlock /> : null}
-        <SettingsTiles items={items} />
-        <View style={styles.push} />
-        <MobileFooter>
-          <View style={styles.account}>
-            <GroupLabel>{t("settings.groups.account")}</GroupLabel>
-            <AccountActions cardHolder={cardHolder} />
+    // The gutter inside the scroll view: a block's glow spreads beyond its edges uncut.
+    <PosFrame title={t("settings.title")} leading={headerNavigation?.cards} flush="mobile">
+      <SettingFocusProvider focus={focus} scroll={scroll} content={content}>
+        <DockScrollView
+          ref={scroll}
+          style={styles.scroll}
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          testID="settings"
+        >
+          <View ref={content} collapsable={false} style={styles.column}>
+            <PhoneSettingsSearch search={search} onSelect={select} onSearch={() => request(null)}>
+              {cardHolder ? <MerchantProfileBlock /> : null}
+              <SettingsTiles items={items} />
+              <View style={styles.push} />
+              <MobileFooter>
+                <View style={styles.account}>
+                  <GroupLabel>{t("settings.groups.account")}</GroupLabel>
+                  <AccountActions cardHolder={cardHolder} />
+                </View>
+                {/* Apart from "Account", as on a computer, at the very bottom, over the version
+                    line. */}
+                <LogoutButton cardHolder={cardHolder} />
+              </MobileFooter>
+            </PhoneSettingsSearch>
           </View>
-          {/* Apart from "Account", as on a computer, at the very bottom, over the version line. */}
-          <LogoutButton cardHolder={cardHolder} />
-        </MobileFooter>
-      </DockScrollView>
+        </DockScrollView>
+      </SettingFocusProvider>
     </PosFrame>
   );
 }
 
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
-  body: { flexGrow: 1, gap: 26, paddingTop: space[3], paddingBottom: space[6] },
+  body: { flexGrow: 1, paddingTop: space[3], paddingBottom: space[6], paddingHorizontal: gutter },
+  column: { flexGrow: 1, gap: 26 },
   push: { flexGrow: 1 },
   account: { gap: space[4] },
   tileAvatar: { marginBottom: space[4] }

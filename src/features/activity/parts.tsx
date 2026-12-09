@@ -10,7 +10,6 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withDelay,
   withTiming,
   type SharedValue
 } from "react-native-reanimated";
@@ -23,6 +22,7 @@ import { Callout } from "@/components/ui/Callout";
 import { ColumnHeader, ColumnValueText } from "@/components/ui/ColumnHeader";
 import { Masked, spokenAmount, useDiscreet } from "@/components/ui/Discreet";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
+import { GlowFade } from "@/components/ui/GlowFade";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { ListRow } from "@/components/ui/ListRow";
@@ -216,35 +216,11 @@ function FadeLayer({
  * only; any other row as it is.
  */
 export function ArrivalGlow({ arriving, children }: { arriving: boolean; children: ReactNode }) {
-  const styles = useStyles();
   const [lit] = useState(arriving);
-  const glow = useSharedValue(lit ? 1 : 0);
-  useEffect(() => {
-    if (!lit) return;
-    glow.set(
-      withDelay(
-        motion.arrivalGlowHold,
-        withTiming(0, {
-          duration: motion.arrivalGlowFade,
-          easing: Easing.out(Easing.ease),
-          reduceMotion: ReduceMotion.Never
-        }),
-        ReduceMotion.Never
-      )
-    );
-    return () => cancelAnimation(glow);
-  }, [lit, glow]);
-  const glowStyle = useAnimatedStyle(() => ({ opacity: glow.get() }));
   if (!lit) return children;
   return (
     <View collapsable={false}>
-      <Animated.View
-        aria-hidden
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={[styles.arrivalGlow, glowStyle]}
-        testID="activity-arrival-glow"
-      />
+      <GlowFade testID="activity-arrival-glow" />
       {children}
     </View>
   );
@@ -2033,11 +2009,6 @@ export function IdentityDesktop({ name }: { name: string }) {
 const useStyles = makeStyles(({ colors, shadow }) => ({
   fold: { overflow: "hidden" },
   folded: { height: 0 },
-  arrivalGlow: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: colors.background.accentSubtle,
-    pointerEvents: "none"
-  },
   passThrough: { pointerEvents: "none" },
   stacked: { position: "absolute", top: 0, left: 0, bottom: 0, justifyContent: "center" },
   centered: { flex: 1, alignItems: "center", justifyContent: "center", gap: 22 },

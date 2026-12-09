@@ -7,9 +7,11 @@ import { SupportPanel } from "@/features/support/SupportSettings";
 import { usePos } from "@/features/terminal/pos";
 import { isCardHolderProfile, isMemberProfile } from "@/lib/terminal/model";
 
-import { ownerRubrics, RUBRIC_LABELS, RubricContent } from "./OwnerSettings";
+import { ownerRubrics, RubricContent } from "./OwnerSettings";
 import type { OwnerRubric } from "./OwnerRubrics";
 import { SettingsPage } from "./parts";
+import { RUBRIC_LABELS } from "./rubrics";
+import { useFocusParam } from "./search/focus";
 import { useAccountSettings } from "./useAccountSettings";
 
 /**
@@ -28,6 +30,7 @@ export function OwnerRubricScreen({
   const { profile } = usePos();
   const settings = useAccountSettings();
   const unlocked = useUnlocked(isMemberProfile(profile) ? "" : profile.walletId);
+  const focus = useFocusParam();
   if (
     desktop ||
     isMemberProfile(profile) ||
@@ -39,7 +42,7 @@ export function OwnerRubricScreen({
     return <Redirect href="/settings" />;
   }
   return (
-    <SettingsPage title={t(RUBRIC_LABELS[rubric])} testID={`settings-page-${rubric}`}>
+    <SettingsPage title={t(RUBRIC_LABELS[rubric])} focus={focus} testID={`settings-page-${rubric}`}>
       <RubricContent
         rubric={rubric}
         settings={settings}
@@ -58,9 +61,10 @@ export function HelpScreen() {
   const desktop = useIsDesktop();
   const { profile } = usePos();
   const unlocked = useUnlocked(isMemberProfile(profile) ? "" : profile.walletId);
+  const focus = useFocusParam();
   if (desktop) return <Redirect href="/settings" />;
   return (
-    <SettingsPage title={t("settings.support.group")} testID="settings-page-help">
+    <SettingsPage title={t("settings.support.group")} focus={focus} testID="settings-page-help">
       <SupportPanel reportsEditable={isMemberProfile(profile) || unlocked} />
     </SettingsPage>
   );

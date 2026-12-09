@@ -12,6 +12,11 @@ import {
   saveObserveChoice
 } from "@/lib/observe/observe";
 
+/** Whether "Send crash reports" shows: the apps only, the web app sends nothing. */
+export function crashReportsVisible(): boolean {
+  return Platform.OS !== "web";
+}
+
 /**
  * "Send crash reports" in "Settings":
  * this device's choice of what Expo Observe sends (src/lib/observe/). The apps only (`visible`): the
@@ -45,7 +50,7 @@ export function useCrashReportsSwitch(editable: boolean): { visible: boolean; co
   };
 
   return {
-    visible: Platform.OS !== "web",
+    visible: crashReportsVisible(),
     control: (
       <Switch
         value={on}

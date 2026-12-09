@@ -87,7 +87,8 @@ import {
   useSettingsSaved
 } from "./parts";
 import { payoutAccounts } from "./payout-accounts";
-import { usePayoutDraft } from "./payout-draft";
+import { useOpenPayoutBank } from "./payout-draft";
+import { SettingAnchor, useOpenOnRequest } from "./search/focus";
 import { signOut } from "./sign-out";
 import { parseToleranceText, toleranceLabel, toleranceText } from "./tolerance";
 
@@ -235,6 +236,7 @@ function CurrencySetting({
           ? "settings.displayCurrencyCardDescription"
           : "settings.displayCurrencyDescription"
       )}
+      anchor="currency"
     >
       <Select
         value={`${settings.displayCurrency} — ${currencyNameOf(t, settings.displayCurrency)}`}
@@ -292,6 +294,7 @@ function AmountUnitSetting({ currency }: { currency: string }) {
     <SettingBlock
       title={t("settings.amountUnit.title")}
       description={t("settings.amountUnit.description")}
+      anchor="amount-unit"
       testID="amount-unit-block"
     >
       <SegmentedControl<AmountUnit>
@@ -399,7 +402,7 @@ export function IdentityRubric({ settings }: { settings: MerchantSettings }) {
 
   return (
     <>
-      <SettingBlock description={t("settings.businessDescription")}>
+      <SettingBlock description={t("settings.businessDescription")} anchor="business">
         <View style={styles.avatarRow}>
           <View>
             <Avatar
@@ -492,7 +495,11 @@ export function BillingRubric({ settings }: { settings: MerchantSettings }) {
   return (
     <>
       <CurrencySetting settings={settings} cardHolder={false} />
-      <SettingBlock title={t("settings.vatRate")} description={t("settings.vatRateDescription")}>
+      <SettingBlock
+        title={t("settings.vatRate")}
+        description={t("settings.vatRateDescription")}
+        anchor="vat"
+      >
         <TextSetting
           text={settings.vatRate === null ? "" : vatText(settings.vatRate, languageTag)}
           label={t("settings.vatRateField")}
@@ -560,6 +567,7 @@ export function MerchantProfileBlock() {
     <SettingBlock
       title={t("settings.merchant.section")}
       description={t("settings.merchant.description")}
+      anchor="merchant-profile"
     >
       <View style={styles.buttonRow}>
         <Button
@@ -656,6 +664,7 @@ export function ChargingRubric({ settings }: { settings: MerchantSettings }) {
       <SettingBlock
         title={t("settings.rubrics.methods")}
         description={t("settings.rubrics.chargingDescription")}
+        anchor="methods"
       >
         <SettingsCard>
           <SettingsRow
@@ -687,6 +696,7 @@ export function ChargingRubric({ settings }: { settings: MerchantSettings }) {
       <SettingBlock
         title={t("settings.tolerance")}
         description={t("settings.toleranceDescription")}
+        anchor="tolerance"
       >
         <TextSetting
           text={toleranceText(settings.onchainTolerance, languageTag)}
@@ -753,7 +763,7 @@ export function PayoutsRubric({ settings }: { settings: MerchantSettings }) {
   const { t } = useTranslation();
   const router = useRouter();
   const languageTag = useLanguageTag();
-  const { start: startPayoutDraft } = usePayoutDraft();
+  const openPayoutBank = useOpenPayoutBank();
   const percent = (value: number) => formatPercent(value, languageTag);
   const hasFiat = settings.bitcoinPercent < 100;
   const fiatPercent = 100 - settings.bitcoinPercent;
@@ -762,14 +772,9 @@ export function PayoutsRubric({ settings }: { settings: MerchantSettings }) {
     ? currencyColors[settings.payoutCurrency].fill
     : palette.ink;
   const openSplit = () => router.push("/settings/split");
-  // Straight to the bank account: the draft starts from the account's settings, as the split does
-  // when it opens (not an earlier visit's abandoned split, nor settings changed since).
-  const openBank = () => {
-    startPayoutDraft();
-    router.push(hasFiat ? "/settings/bank" : "/settings/split");
-  };
   return (
     <SettingBlock
+      anchor="payouts"
       description={t(
         bitcoinFeeWaived() ? "settings.splitDescriptionFree" : "settings.splitDescription",
         {
@@ -841,7 +846,7 @@ export function PayoutsRubric({ settings }: { settings: MerchantSettings }) {
                 ? t("settings.bankAtMtPelerin")
                 : t("settings.noBankAccount")
           }
-          onPress={openBank}
+          onPress={() => openPayoutBank(settings)}
           testID="bank-row"
         />
       </SettingsCard>
@@ -866,6 +871,9 @@ export function NetworkRubric({
   const desktop = useIsDesktop();
   const [editing, setEditing] = useState(false);
   const [editingNode, setEditingNode] = useState(false);
+  // A computer's search: "Add a relay", "My node"… open their dialog.
+  useOpenOnRequest("relays", () => setEditing(true));
+  useOpenOnRequest("node", () => setEditingNode(true));
   // The lights of the saved relays: tested once when shown.
   useTestOnce(settings.relays);
   const saveRelays = useAccountRelaysSave();
@@ -873,7 +881,11 @@ export function NetworkRubric({
   const node = settings.bitcoinNode;
   return (
     <>
-      <SettingBlock title={t("settings.relays")} description={t("settings.relaysDescription")}>
+      <SettingBlock
+        title={t("settings.relays")}
+        description={t("settings.relaysDescription")}
+        anchor="relays"
+      >
         <ReadOnlyRelays
           relays={settings.relays}
           rowHeight={28}
@@ -904,7 +916,11 @@ export function NetworkRubric({
       {/* A merchant's: a card holder's account has no point of
           sale whose payments a node follows, nor a catalogue. */}
       {cardHolder ? null : (
-        <SettingBlock title={t("settings.node.title")} description={t("settings.node.description")}>
+        <SettingBlock
+          title={t("settings.node.title")}
+          description={t("settings.node.description")}
+          anchor="node"
+        >
           <SettingsCard>
             <SettingsRow
               icon={node ? "server" : "globe"}
@@ -966,7 +982,7 @@ function ProductLookupSetting({ settings }: { settings: MerchantSettings }) {
       .finally(() => setLookup(null));
   };
   return (
-    <SettingBlock title={t("settings.productLookup.section")}>
+    <SettingBlock title={t("settings.productLookup.section")} anchor="product-lookup">
       <SettingsCard>
         <SettingsRow
           icon="barcode"
@@ -1005,6 +1021,7 @@ export function SecurityRubric({ cardHolder = false }: { cardHolder?: boolean })
       <SettingBlock
         title={t("settings.recovery.title")}
         description={t("settings.recovery.description")}
+        anchor="recovery"
       >
         <View style={desktop ? styles.securityButtonsDesktop : styles.securityButtons}>
           <Button
@@ -1033,6 +1050,7 @@ export function SecurityRubric({ cardHolder = false }: { cardHolder?: boolean })
         <SettingBlock
           title={t("settings.unlock.section")}
           description={t("settings.unlock.description")}
+          anchor="app-lock"
         >
           <SettingsCard>
             <SettingsRow
@@ -1075,16 +1093,19 @@ export function LogoutButton({ cardHolder }: { cardHolder: boolean }) {
   };
   return (
     <>
-      <Button
-        variant="destructiveSolid"
-        size="md"
-        icon="arrow-right-from-bracket"
-        fullWidth={!desktop}
-        onPress={() => setConfirming(true)}
-        testID="logout"
-      >
-        {t("settings.logout")}
-      </Button>
+      {/* A computer's: at the title's right, out of the column that scrolls. */}
+      <SettingAnchor anchor="logout" scroll={!desktop}>
+        <Button
+          variant="destructiveSolid"
+          size="md"
+          icon="arrow-right-from-bracket"
+          fullWidth={!desktop}
+          onPress={() => setConfirming(true)}
+          testID="logout"
+        >
+          {t("settings.logout")}
+        </Button>
+      </SettingAnchor>
       <ConfirmDialog
         visible={confirming}
         title={t("settings.logoutTitle")}
@@ -1127,7 +1148,9 @@ export function AccountActions({ cardHolder }: { cardHolder: boolean }) {
     return (
       <View style={styles.mobileActions}>
         {history}
-        <DeleteAccount fullWidth cardHolder={cardHolder} />
+        <SettingAnchor anchor="delete-account">
+          <DeleteAccount fullWidth cardHolder={cardHolder} />
+        </SettingAnchor>
       </View>
     );
   }
@@ -1140,6 +1163,7 @@ export function AccountActions({ cardHolder }: { cardHolder: boolean }) {
         description={t(
           cardHolder ? "settings.delete.card.description" : "settings.delete.description"
         )}
+        anchor="delete-account"
       >
         <View style={styles.buttonRow}>
           <DeleteAccount fullWidth={false} cardHolder={cardHolder} style={styles.desktopDelete} />

@@ -1,13 +1,13 @@
 import { Redirect, useRouter } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { View, type ScrollViewInstance, type ViewInstance } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Icon, type IconName } from "@/components/ui/Icon";
+import { Icon } from "@/components/ui/Icon";
 import { Tabs } from "@/components/ui/Tabs";
 import { Text } from "@/components/ui/Text";
 import { useThemePreferenceChoice } from "@/features/appearance/theme-preference";
@@ -25,7 +25,7 @@ import { PosFrame } from "@/features/terminal/PosFrame";
 import { usePos } from "@/features/terminal/pos";
 import { logFailure } from "@/lib/log/log";
 import { isMemberProfile, type MemberTerminalProfile } from "@/lib/terminal/model";
-import { cardInset, makeStyles, radius, sans, space, type, useTheme } from "@/theme";
+import { cardInset, gutter, makeStyles, radius, sans, space, type, useTheme } from "@/theme";
 
 import { SettingBlock } from "./fields";
 import { ThemeSetting, themeSummary } from "./ThemeSetting";
@@ -42,6 +42,16 @@ import {
   useSettingsFailure,
   useSettingsSaved
 } from "./parts";
+import { MEMBER_ICONS, MEMBER_LABELS, MEMBER_RUBRICS, type MemberRubric } from "./rubrics";
+import { SettingAnchor, SettingFocusProvider, useFocusParam } from "./search/focus";
+import {
+  PhoneSettingsSearch,
+  useDesktopResult,
+  useDesktopSettingsSearch,
+  useFocusRequest,
+  usePhoneResult,
+  useSettingsSearch
+} from "./search/SettingsSearch";
 import { leaveBusiness } from "./sign-out";
 
 /*
@@ -53,32 +63,6 @@ import { leaveBusiness } from "./sign-out";
  * until then, then a notification says it is saved, or why not (the photo before back).
  */
 
-export type MemberRubric = "profile" | "display" | "network" | "help" | "account";
-
-const MEMBER_RUBRICS: readonly MemberRubric[] = [
-  "profile",
-  "display",
-  "network",
-  "help",
-  "account"
-];
-
-const MEMBER_ICONS: Record<MemberRubric, IconName> = {
-  profile: "users",
-  display: "eye",
-  network: "circle-nodes",
-  help: "circle-info",
-  account: "user-lock"
-};
-
-const MEMBER_LABELS = {
-  profile: "settings.yourProfile",
-  display: "settings.groups.display",
-  network: "settings.groups.network",
-  help: "settings.support.group",
-  account: "settings.groups.account"
-} as const satisfies Record<MemberRubric, string>;
-
 export function MemberSettings({ profile }: { profile: MemberTerminalProfile }) {
   const desktop = useIsDesktop();
   return desktop ? <MemberDesktop profile={profile} /> : <MemberHub profile={profile} />;
@@ -87,9 +71,22 @@ export function MemberSettings({ profile }: { profile: MemberTerminalProfile }) 
 function MemberDesktop({ profile }: { profile: MemberTerminalProfile }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState<MemberRubric>("profile");
+  const search = useSettingsSearch("member", null, profile);
+  const [focus, request] = useFocusRequest();
+  const select = useDesktopResult(
+    null,
+    (rubric) => {
+      if (MEMBER_RUBRICS.includes(rubric as MemberRubric)) setTab(rubric as MemberRubric);
+    },
+    request
+  );
+  const { field, menu } = useDesktopSettingsSearch({ search, onSelect: select });
   return (
     <DesktopPage
       title={t("settings.title")}
+      search={field}
+      overlay={menu}
+      focus={focus}
       tabs={
         <Tabs
           items={MEMBER_RUBRICS.map((rubric) => ({
@@ -99,7 +96,11 @@ function MemberDesktop({ profile }: { profile: MemberTerminalProfile }) {
             testID: `settings-tab-${rubric}`
           }))}
           value={tab}
-          onChange={setTab}
+          onChange={(rubric) => {
+            search.setQuery("");
+            request(null);
+            setTab(rubric);
+          }}
           label={t("settings.title")}
           testID="settings-tabs"
         />
@@ -130,64 +131,82 @@ function MemberHub({ profile }: { profile: MemberTerminalProfile }) {
   const photo = useImageUri(branding?.avatar ?? null);
   const relays = useDeviceRelays();
   const theme = useThemePreferenceChoice();
+  const search = useSettingsSearch("member", null, profile);
+  const [focus, request] = useFocusRequest();
+  const scroll = useRef<ScrollViewInstance>(null);
+  const content = useRef<ViewInstance>(null);
+  // "Leave the business": on this screen, the search emptied.
+  const select = usePhoneResult(null, (anchor) => {
+    search.setQuery("");
+    request({ kind: "anchor", anchor });
+  });
   return (
-    <PosFrame title={t("settings.title")}>
-      <DockScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.mobileBody}
-        showsVerticalScrollIndicator={false}
-        testID="settings"
-      >
-        <BusinessIdentity profile={profile} size={56} />
-        <SettingsTiles
-          items={[
-            {
-              key: "profile",
-              title: t("settings.yourProfile"),
-              summary: profile.memberName,
-              icon: MEMBER_ICONS.profile,
-              leading: (
-                <View style={styles.tileAvatar}>
-                  <Avatar name={profile.memberName} image={photo} size={40} />
+    // The gutter inside the scroll view: a block's glow spreads beyond its edges uncut.
+    <PosFrame title={t("settings.title")} flush="mobile">
+      <SettingFocusProvider focus={focus} scroll={scroll} content={content}>
+        <DockScrollView
+          ref={scroll}
+          style={styles.scroll}
+          contentContainerStyle={styles.mobileBody}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          testID="settings"
+        >
+          <View ref={content} collapsable={false} style={styles.column}>
+            <PhoneSettingsSearch search={search} onSelect={select} onSearch={() => request(null)}>
+              <BusinessIdentity profile={profile} size={56} />
+              <SettingsTiles
+                items={[
+                  {
+                    key: "profile",
+                    title: t("settings.yourProfile"),
+                    summary: profile.memberName,
+                    icon: MEMBER_ICONS.profile,
+                    leading: (
+                      <View style={styles.tileAvatar}>
+                        <Avatar name={profile.memberName} image={photo} size={40} />
+                      </View>
+                    ),
+                    onPress: () => router.push("/settings/profile"),
+                    testID: "settings-card-profile"
+                  },
+                  {
+                    key: "display",
+                    title: t("settings.groups.display"),
+                    summary: themeSummary(t, theme),
+                    icon: MEMBER_ICONS.display,
+                    onPress: () => router.push("/settings/display"),
+                    testID: "settings-card-display"
+                  },
+                  {
+                    key: "network",
+                    title: t("settings.groups.network"),
+                    summary: t("settings.relaysCount", { count: relays.length }),
+                    icon: MEMBER_ICONS.network,
+                    onPress: () => router.push("/settings/network"),
+                    testID: "settings-card-network"
+                  },
+                  {
+                    key: "help",
+                    title: t("settings.support.group"),
+                    summary: t("settings.support.contact"),
+                    icon: MEMBER_ICONS.help,
+                    onPress: () => router.push("/settings/help"),
+                    testID: "settings-card-help"
+                  }
+                ]}
+              />
+              <View style={styles.push} />
+              <MobileFooter>
+                <View style={styles.account}>
+                  <GroupLabel>{t("settings.groups.account")}</GroupLabel>
+                  <LeaveAction profile={profile} />
                 </View>
-              ),
-              onPress: () => router.push("/settings/profile"),
-              testID: "settings-card-profile"
-            },
-            {
-              key: "display",
-              title: t("settings.groups.display"),
-              summary: themeSummary(t, theme),
-              icon: MEMBER_ICONS.display,
-              onPress: () => router.push("/settings/display"),
-              testID: "settings-card-display"
-            },
-            {
-              key: "network",
-              title: t("settings.groups.network"),
-              summary: t("settings.relaysCount", { count: relays.length }),
-              icon: MEMBER_ICONS.network,
-              onPress: () => router.push("/settings/network"),
-              testID: "settings-card-network"
-            },
-            {
-              key: "help",
-              title: t("settings.support.group"),
-              summary: t("settings.support.contact"),
-              icon: MEMBER_ICONS.help,
-              onPress: () => router.push("/settings/help"),
-              testID: "settings-card-help"
-            }
-          ]}
-        />
-        <View style={styles.push} />
-        <MobileFooter>
-          <View style={styles.account}>
-            <GroupLabel>{t("settings.groups.account")}</GroupLabel>
-            <LeaveAction profile={profile} />
+              </MobileFooter>
+            </PhoneSettingsSearch>
           </View>
-        </MobileFooter>
-      </DockScrollView>
+        </DockScrollView>
+      </SettingFocusProvider>
     </PosFrame>
   );
 }
@@ -197,9 +216,10 @@ export function MemberRubricScreen({ rubric }: { rubric: "profile" | "display" |
   const { t } = useTranslation();
   const desktop = useIsDesktop();
   const { profile } = usePos();
+  const focus = useFocusParam();
   if (desktop || !isMemberProfile(profile)) return <Redirect href="/settings" />;
   return (
-    <SettingsPage title={t(MEMBER_LABELS[rubric])} testID={`settings-page-${rubric}`}>
+    <SettingsPage title={t(MEMBER_LABELS[rubric])} focus={focus} testID={`settings-page-${rubric}`}>
       {rubric === "profile" ? <MemberProfileRubric profile={profile} /> : null}
       {rubric === "display" ? (
         <>
@@ -260,7 +280,7 @@ function MemberProfileRubric({ profile }: { profile: MemberTerminalProfile }) {
     <>
       {/* On a phone, "Settings" shows the business above the cards already. */}
       {desktop ? <BusinessIdentity profile={profile} size={64} /> : null}
-      <View style={[styles.card, desktop && styles.cardDesktop]}>
+      <SettingAnchor anchor="profile" style={[styles.card, desktop && styles.cardDesktop]}>
         <View style={styles.profileRow}>
           <View>
             <Avatar
@@ -302,7 +322,7 @@ function MemberProfileRubric({ profile }: { profile: MemberTerminalProfile }) {
             />
           ) : null}
         </View>
-      </View>
+      </SettingAnchor>
     </>
   );
 }
@@ -315,7 +335,11 @@ function MemberNetworkRubric() {
   const relays = useDeviceRelays();
   useTestOnce(relays);
   return (
-    <SettingBlock title={t("settings.relays")} description={t("settings.relaysDescription")}>
+    <SettingBlock
+      title={t("settings.relays")}
+      description={t("settings.relaysDescription")}
+      anchor="relays"
+    >
       <ReadOnlyRelays relays={relays} style={styles.relays} testID="member-relays" />
       <View style={styles.locked}>
         <Icon name="lock" size={10} color={colors.text.secondary} />
@@ -370,11 +394,15 @@ function LeaveAction({ profile }: { profile: MemberTerminalProfile }) {
   return (
     <>
       {desktop ? (
-        <SettingBlock title={t("settings.leave")} description={t("settings.leaveBody")}>
+        <SettingBlock
+          title={t("settings.leave")}
+          description={t("settings.leaveBody")}
+          anchor="leave"
+        >
           <View style={styles.leaveRow}>{button}</View>
         </SettingBlock>
       ) : (
-        button
+        <SettingAnchor anchor="leave">{button}</SettingAnchor>
       )}
       <ConfirmDialog
         visible={confirming}
@@ -393,7 +421,13 @@ function LeaveAction({ profile }: { profile: MemberTerminalProfile }) {
 
 const useStyles = makeStyles(({ colors, shadow }) => ({
   scroll: { flex: 1 },
-  mobileBody: { flexGrow: 1, gap: 26, paddingTop: space[3], paddingBottom: space[6] },
+  mobileBody: {
+    flexGrow: 1,
+    paddingTop: space[3],
+    paddingBottom: space[6],
+    paddingHorizontal: gutter
+  },
+  column: { flexGrow: 1, gap: 26 },
   push: { flexGrow: 1 },
   account: { gap: space[4] },
   tileAvatar: { marginBottom: space[4] },

@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type ScrollViewInstance, type ViewInstance } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
@@ -14,11 +14,11 @@ import { useShellUnlock } from "@/features/navigation/unlock-context";
 import { SupportPanel } from "@/features/support/SupportSettings";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { isCardHolderProfile, type AccountProfile } from "@/lib/terminal/model";
-import { space } from "@/theme";
+import { gutter, space } from "@/theme";
 
 import { SettingBlock } from "./fields";
 import type { OwnerRubric } from "./OwnerRubrics";
-import { ownerRubrics, RUBRIC_ICONS, RUBRIC_LABELS } from "./OwnerSettings";
+import { ownerRubrics } from "./OwnerSettings";
 import {
   BusinessIdentity,
   DesktopPage,
@@ -29,6 +29,17 @@ import {
   SettingsTiles,
   TabPanel
 } from "./parts";
+import { RUBRIC_ICONS, RUBRIC_LABELS } from "./rubrics";
+import { SettingFocusProvider } from "./search/focus";
+import type { IndexedSetting } from "./search/settings-index";
+import {
+  PhoneSettingsSearch,
+  useDesktopResult,
+  useDesktopSettingsSearch,
+  useFocusRequest,
+  usePhoneResult,
+  useSettingsSearch
+} from "./search/SettingsSearch";
 
 /**
  * "Settings" in till mode (opened without the passkey, a reduced
@@ -71,6 +82,14 @@ function needsAccount(rubric: OwnerRubric, cardHolder: boolean): boolean {
   return !["identity", "billing", "help", "account"].includes(rubric);
 }
 
+/** A search's result that needs the account open: greyed, opening nothing; "Help" opens. */
+const lockedResult = (setting: IndexedSetting) => setting.rubric !== "help";
+
+/** The search of till mode: the holder's settings named, none of the account read. */
+function useLockedSearch(profile: AccountProfile) {
+  return useSettingsSearch(isCardHolderProfile(profile) ? "cardHolder" : "merchant", null, profile);
+}
+
 function LockedDesktop({
   profile,
   unlock
@@ -85,12 +104,30 @@ function LockedDesktop({
   const [tab, setTab] = useState<OwnerRubric>(rubrics[0]);
   // As "Unlock": no prompt to ask outside an owner's shell, nor while the SDK loads.
   const unlockable = shell !== null && !shell.preparing;
+  const search = useLockedSearch(profile);
+  const [focus, request] = useFocusRequest();
+  // "Help"'s settings only: the others are greyed.
+  const select = useDesktopResult(
+    null,
+    (rubric) => {
+      if (rubric === "help") setTab(rubric);
+    },
+    request
+  );
+  const { field, menu } = useDesktopSettingsSearch({
+    search,
+    locked: lockedResult,
+    onSelect: select
+  });
   return (
     <DesktopPage
       title={t("settings.title")}
       subtitle={t("settings.locked.body")}
+      search={field}
       // Unlocked, the tab shown stays.
       aside={<UnlockButton onPress={() => unlock(tab)} />}
+      overlay={menu}
+      focus={focus}
       tabs={
         <Tabs
           items={rubrics.map((rubric) => ({
@@ -102,9 +139,12 @@ function LockedDesktop({
             testID: `settings-tab-${rubric}`
           }))}
           value={tab}
-          onChange={(rubric) =>
-            needsAccount(rubric, cardHolder) ? unlock(rubric) : setTab(rubric)
-          }
+          onChange={(rubric) => {
+            search.setQuery("");
+            request(null);
+            if (needsAccount(rubric, cardHolder)) unlock(rubric);
+            else setTab(rubric);
+          }}
           label={t("settings.title")}
           testID="settings-tabs"
         />
@@ -155,6 +195,11 @@ function LockedHub({ profile, unlock }: { profile: AccountProfile; unlock: () =>
   const cardHolder = isCardHolderProfile(profile);
   // A card holder's phone, without a dock: back to "Cards" from the header.
   const headerNavigation = useHeaderNavigation();
+  const search = useLockedSearch(profile);
+  const scroll = useRef<ScrollViewInstance>(null);
+  const content = useRef<ViewInstance>(null);
+  // "Help"'s settings only, on its page: the others are greyed, and none is on this screen.
+  const select = usePhoneResult(null, () => undefined);
   // What the till shows anyway: the business's name, the display currency.
   const summaryOf = (rubric: OwnerRubric): string | undefined => {
     if (rubric === "identity") return profile.businessName;
@@ -163,45 +208,54 @@ function LockedHub({ profile, unlock }: { profile: AccountProfile; unlock: () =>
     return undefined;
   };
   return (
-    <PosFrame title={t("settings.title")} leading={headerNavigation?.cards}>
-      <DockScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.mobileBody}
-        showsVerticalScrollIndicator={false}
-        testID="settings-locked"
-      >
-        {cardHolder ? null : <BusinessIdentity profile={profile} size={56} />}
-        <SettingsCard>
-          <View style={styles.lockedCard}>
-            <UnlockBlock profile={profile} unlock={unlock} />
+    // The gutter inside the scroll view, as unlocked (OwnerSettings.tsx).
+    <PosFrame title={t("settings.title")} leading={headerNavigation?.cards} flush="mobile">
+      <SettingFocusProvider focus={null} scroll={scroll} content={content}>
+        <DockScrollView
+          ref={scroll}
+          style={styles.scroll}
+          contentContainerStyle={styles.mobileBody}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          testID="settings-locked"
+        >
+          <View ref={content} collapsable={false} style={styles.column}>
+            <PhoneSettingsSearch search={search} locked={lockedResult} onSelect={select}>
+              {cardHolder ? null : <BusinessIdentity profile={profile} size={56} />}
+              <SettingsCard>
+                <View style={styles.lockedCard}>
+                  <UnlockBlock profile={profile} unlock={unlock} />
+                </View>
+              </SettingsCard>
+              {cardHolder ? <LockedMerchantBlock /> : null}
+              <SettingsTiles
+                items={ownerRubrics(cardHolder)
+                  .filter((rubric) => rubric !== "account")
+                  .map((rubric) => ({
+                    key: rubric,
+                    title: t(RUBRIC_LABELS[rubric]),
+                    summary: summaryOf(rubric),
+                    icon: RUBRIC_ICONS[rubric],
+                    disabled: rubric !== "help",
+                    onPress: () => {
+                      if (rubric === "help") router.push("/settings/help");
+                    },
+                    testID: `settings-card-${rubric}`
+                  }))}
+              />
+              <AppLockBlock profile={profile} />
+              <View style={styles.push} />
+              <MobileFooter>
+                <View style={styles.account}>
+                  <GroupLabel>{t("settings.groups.account")}</GroupLabel>
+                  <GreyedAccount />
+                </View>
+                <GreyedLogout />
+              </MobileFooter>
+            </PhoneSettingsSearch>
           </View>
-        </SettingsCard>
-        {cardHolder ? <LockedMerchantBlock /> : null}
-        <SettingsTiles
-          items={ownerRubrics(cardHolder)
-            .filter((rubric) => rubric !== "account")
-            .map((rubric) => ({
-              key: rubric,
-              title: t(RUBRIC_LABELS[rubric]),
-              summary: summaryOf(rubric),
-              icon: RUBRIC_ICONS[rubric],
-              disabled: rubric !== "help",
-              onPress: () => {
-                if (rubric === "help") router.push("/settings/help");
-              },
-              testID: `settings-card-${rubric}`
-            }))}
-        />
-        <AppLockBlock profile={profile} />
-        <View style={styles.push} />
-        <MobileFooter>
-          <View style={styles.account}>
-            <GroupLabel>{t("settings.groups.account")}</GroupLabel>
-            <GreyedAccount />
-          </View>
-          <GreyedLogout />
-        </MobileFooter>
-      </DockScrollView>
+        </DockScrollView>
+      </SettingFocusProvider>
     </PosFrame>
   );
 }
@@ -340,7 +394,13 @@ function GreyedLogout() {
 
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
-  mobileBody: { flexGrow: 1, gap: 26, paddingTop: space[3], paddingBottom: space[6] },
+  mobileBody: {
+    flexGrow: 1,
+    paddingTop: space[3],
+    paddingBottom: space[6],
+    paddingHorizontal: gutter
+  },
+  column: { flexGrow: 1, gap: 26 },
   push: { flexGrow: 1 },
   account: { gap: space[4] },
   // On the groups' card: the screen keeps their two backgrounds.
