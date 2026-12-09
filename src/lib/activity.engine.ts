@@ -6,8 +6,14 @@
 
 export function reportActivity(): void {}
 
-export function holdActivity(): () => void {
+export type HoldOptions = { maxMs?: number; activity?: boolean };
+
+export function holdActivity(_options?: HoldOptions): () => void {
   return () => undefined;
+}
+
+export function heldForMs(): number {
+  return 0;
 }
 
 export function idleMs(): number {
@@ -15,5 +21,9 @@ export function idleMs(): number {
 }
 
 export function subscribeActivity(_listener: () => void): () => void {
+  return () => undefined;
+}
+
+export function subscribeHolds(_listener: () => void): () => void {
   return () => undefined;
 }

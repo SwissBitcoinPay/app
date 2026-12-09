@@ -1,6 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
+import { copySettledDeclarations } from "@/features/payment-link/settled-declarations";
 import type { Received } from "@/features/settings/declarations-copy";
 import { invoiceNetwork, type InvoiceProof } from "@/features/terminal/invoice";
 import { REMOVED_SEAT_GRACE_SECONDS } from "@/config/team";
@@ -495,6 +496,9 @@ export async function publishOwnerFinal(
       logFailure("Refused final version of a payment link", final);
       return "failed";
     }
+    // Its payments' declarations where "Wallet" reads them, first (settled-declarations.ts).
+    const registry = { registryKey: job.sale.registryKey, relays };
+    if (!(await copySettledDeclarations(registry, settlement, team))) return "failed";
     await publishToRelays(
       job.linkEvent,
       {

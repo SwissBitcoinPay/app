@@ -517,10 +517,10 @@ export async function changeFullLogo(
 /**
  * "Nostr relays": the account's new list (1 to MAX_RELAYS relays), without any transition.
  * Refused while a sale of the business is not final yet, its employees'
- * and the owner's devices' included (SettingsError "salesInProgress"; "unreachable" when the
- * relays could not tell, unsettled.ts), or while an integration has a payment not final yet
- * ("integrationsPending", integration-pending.ts): nothing made on the list left is followed any
- * more. The
+ * and the owner's devices' included, a payment link without its final version too (SettingsError
+ * "salesInProgress"; "unreachable" when the relays could not tell, unsettled.ts), or while an
+ * integration has a payment not final yet ("integrationsPending", integration-pending.ts): nothing
+ * made on the list left is followed any more. The
  * backup goes once to the list left too, with the notice of the move, where the owner's other
  * devices find the new one (session.ts); the logo and the articles are copied to the new relays.
  * So are the cards' records (src/features/card/relays-move.ts): the copies of their months first,
@@ -565,20 +565,23 @@ export async function changeRelays(next: readonly string[]): Promise<MerchantSet
 
 /**
  * The account's list with the relays sattle.me retired replaced (src/lib/relays/retired.ts), as
- * changeRelays makes a change, from the list the relays left (the
- * account synced): null when it holds none, nothing changed. Started by itself at the account's
- * opening, without its owner seeing anything (src/features/relays/retired-relays.ts): the activity
- * is not held, the auto-lock closes the account as ever, and a change it interrupts is made, or
- * made again, at the next opening. Rejects as changeRelays when it cannot be made now (a sale not
- * final yet, the relays not retired out of reach, the account closed): the caller tries again
- * later.
+ * changeRelays makes a change, from the list the relays left (the account synced): null when it
+ * holds none, nothing changed. Started by itself at the account's opening, without its owner seeing
+ * anything (src/features/relays/retired-relays.ts), which holds the activity, or not, from
+ * `onMoving`: called once the checks passed, before anything is copied (never while the move
+ * waits). Payment links not final yet do not hold it back (findUnsettled's `links`): each lives on
+ * the relays its URL names. A sale's invoice not final yet, or an integration's payment, does, as
+ * for changeRelays. Rejects as changeRelays when it cannot be made now (a sale not final yet, the
+ * relays not retired out of reach, the account closed): the caller tries again later.
  */
-export function replaceAccountRetiredRelays(): Promise<MerchantSettings | null> {
+export function replaceAccountRetiredRelays(
+  onMoving?: () => void
+): Promise<MerchantSettings | null> {
   return oneChangeOfRelays(async () => {
     openSettings();
     await whenAccountSynced();
     if (!replaceRetiredRelays(openSettings().relays)) return null;
-    return moveRelays((relays) => replaceRetiredRelays(relays));
+    return moveRelays((relays) => replaceRetiredRelays(relays), { links: false, onMoving });
   });
 }
 
@@ -592,15 +595,46 @@ function oneChangeOfRelays<T>(change: () => Promise<T>): Promise<T> {
   return run;
 }
 
+/** What a change of relays waits for, and what it is told (moveRelays). */
+type MoveOptions = {
+  /**
+   * Whether payment links not final yet hold the change back (findUnsettled's `links`): always for
+   * a change of the owner's, never for the replacement of the relays sattle.me retired.
+   */
+  links?: boolean;
+  /** Called once the checks passed, before anything is copied. */
+  onMoving?: () => void;
+};
+
+/**
+ * `copy` (a copy of the change: null or false when no majority of the relays gave or took it)
+ * resolved, or SettingsError "unreachable" `message` (the step that failed).
+ */
+async function copied<T>(copy: Promise<T>, message: string): Promise<Exclude<T, null | false>> {
+  const result = await copy;
+  if (result === null || result === false) throw new SettingsError("unreachable", message);
+  return result as Exclude<T, null | false>;
+}
+
 /**
  * Changes the account's relays to `nextOf` the list the relays left (the account synced); nothing
  * when it gives null or the same list. What is read and written on the list left is on its relays
  * sattle.me did not retire (liveRelays): a retired relay is taken as dead, so that the list it
  * leaves needs a majority of the others only. Another relay out of reach counts as ever: an
  * outage of the merchant's network or of a relay kept never moves the account.
+ *
+ * In order: the checks, then the copies made before anything changes, then the team's move
+ * (moveTeam), then the backup. Within the checks, and within the copies, what does not depend on
+ * the rest runs at once: a slow relay, which each step waits for, makes the change as long as its
+ * longest step, not as their sum. Each step rejects with its own message; one that fails rejects
+ * the change at once, the others ending in the background without any effect but their copies on
+ * the new list (made again at the next try). They fit the relays' limits: a few subscriptions per
+ * relay at once (MAX_SUBSCRIPTIONS, src/lib/nostr/relay.ts: one more waits for a slot), and each
+ * copy publishes COPIES_AT_ONCE events at a time.
  */
 async function moveRelays(
-  nextOf: (relays: readonly string[]) => readonly string[] | null
+  nextOf: (relays: readonly string[]) => readonly string[] | null,
+  { links = true, onMoving }: MoveOptions = {}
 ): Promise<MerchantSettings> {
   const before = openSettings();
   // The settings as the relays left them: their relays and the owner's devices.
@@ -617,70 +651,90 @@ async function moveRelays(
   if (sameRelayList(settings.relays, relays)) return settings;
   // Where the list left is read and written.
   const left = liveRelays(settings.relays);
-  // Every employee: the roster a majority of the relays gave (one on the others could be missing).
-  const roster = await readRoster(team, left);
-  if (roster.status !== "read") {
-    throw new SettingsError("unreachable", "No majority of the relays gave the roster");
-  }
-  // The new list answers, a majority of it: nothing written there could be read otherwise (every
-  // write of the change, its backup included, waits for a majority of the list it goes to).
-  // Before anything changes: a change half made would have to be undone on a list out of reach.
-  if ((await readRoster(team, relays)).status !== "read") {
-    throw new SettingsError("unreachable", "No majority of the new relays answered");
-  }
-  // Those removed within the year too: their removal no longer waits for their sales
-  // (removeEmployee), which must not be left open on the list left any more than an employee's
-  // still there (their records made after their removal never count, findUnsettled).
-  const unsettled = await findUnsettled(
-    team,
-    settlingHolders(team, roster.roster, settings.devices),
-    { thisDevice: true, relays: left }
-  );
-  if (unsettled === null) {
-    throw new SettingsError("unreachable", "The relays could not tell whether the sales are final");
-  }
-  if (unsettled.invoices + unsettled.links > 0) {
-    throw new SettingsError("salesInProgress", "A sale of the business is not final yet");
-  }
-  // An integration's open lease names no witness yet: it is not copied to the new list (declarations-
-  // copy.ts), where a server would find its address free and lease it to another order: refused,
-  // as the removal of an integration.
-  const pending = await inBatches(roster.roster.integrations, 1, (integration) =>
-    findIntegrationPending(team, integration, { ...relayCall(team), relays: left })
-  );
-  if (pending === null) {
-    throw new SettingsError("unreachable", "The relays could not tell the integrations' payments");
-  }
-  if (pending.some(({ open, confirming }) => open + confirming > 0)) {
-    throw new SettingsError("integrationsPending", "An integration has a payment not final yet");
-  }
-  // The copies of the cards' months: nothing else keeps their history past 90 days. On the new
-  // list before anything changes, as "Wallet"'s copies
-  // (moveTeam): copied again at the next try when the change does not go through.
-  const cardMonths = await copyCardMonths(left, relays);
-  if (!cardMonths) {
-    throw new SettingsError(
-      "unreachable",
+  const [roster] = await Promise.all([
+    // Every employee: the roster a majority of the relays gave (one on the others could be
+    // missing).
+    readRoster(team, left).then((read) => {
+      if (read.status !== "read") {
+        throw new SettingsError("unreachable", "No majority of the relays gave the roster");
+      }
+      return read;
+    }),
+    // The new list answers, a majority of it: nothing written there could be read otherwise (every
+    // write of the change, its backup included, waits for a majority of the list it goes to).
+    // Before anything changes: a change half made would have to be undone on a list out of reach.
+    readRoster(team, relays).then((read) => {
+      if (read.status !== "read") {
+        throw new SettingsError("unreachable", "No majority of the new relays answered");
+      }
+    })
+  ]);
+  await Promise.all([
+    (async () => {
+      // Those removed within the year too: their removal no longer waits for their sales
+      // (removeEmployee), which must not be left open on the list left any more than an
+      // employee's still there (their records made after their removal never count,
+      // findUnsettled).
+      const unsettled = await findUnsettled(
+        team,
+        settlingHolders(team, roster.roster, settings.devices),
+        { thisDevice: true, relays: left, links }
+      );
+      if (unsettled === null) {
+        throw new SettingsError(
+          "unreachable",
+          "The relays could not tell whether the sales are final"
+        );
+      }
+      if (unsettled.invoices + unsettled.links > 0) {
+        throw new SettingsError("salesInProgress", "A sale of the business is not final yet");
+      }
+    })(),
+    (async () => {
+      // An integration's open lease names no witness yet: it is not copied to the new list
+      // (declarations-copy.ts), where a server would find its address free and lease it to
+      // another order: refused, as the removal of an integration.
+      const pending = await inBatches(roster.roster.integrations, 1, (integration) =>
+        findIntegrationPending(team, integration, { ...relayCall(team), relays: left })
+      );
+      if (pending === null) {
+        throw new SettingsError(
+          "unreachable",
+          "The relays could not tell the integrations' payments"
+        );
+      }
+      if (pending.some(({ open, confirming }) => open + confirming > 0)) {
+        throw new SettingsError(
+          "integrationsPending",
+          "An integration has a payment not final yet"
+        );
+      }
+    })()
+  ]);
+  onMoving?.();
+  // On the new list before anything changes, as "Wallet"'s copies (moveTeam): copied again at the
+  // next try when the change does not go through.
+  const [cardMonths, invoices] = await Promise.all([
+    // The copies of the cards' months: nothing else keeps their history past 90 days.
+    copied(
+      copyCardMonths(left, relays),
       "No majority of the relays gave or took the cards' months"
-    );
-  }
-  // The account's export epoch, likewise: on a list without it, a device would seal its records
-  // as before the epoch, and an epoch raised there would serve its keys again.
-  if (!(await copyExportEpoch(ownerDevicesSecret(team), left, relays))) {
-    throw new SettingsError(
-      "unreachable",
+    ),
+    // The invoices and the counter of their numbers: nothing else keeps them.
+    copied(copyInvoices(team, left, relays), "No majority of the relays gave or took the invoices"),
+    // The account's export epoch: on a list without it, a device would seal its records as before
+    // the epoch, and an epoch raised there would serve its keys again.
+    copied(
+      copyExportEpoch(ownerDevicesSecret(team), left, relays),
       "No majority of the relays gave or took the export epoch"
-    );
-  }
-  // The invoices and the counter of their numbers, likewise: nothing else keeps them.
-  const invoices = await copyInvoices(team, left, relays);
-  if (!invoices) {
-    throw new SettingsError("unreachable", "No majority of the relays gave or took the invoices");
-  }
-  // The history copied from the v2 account, likewise: nothing keeps it once the v2 service ends.
-  if (!(await copyLegacyHistory(team, left, relays))) {
-    throw new SettingsError("unreachable", "No majority of the relays gave or took the v2 history");
-  }
+    ),
+    // The history copied from the v2 account: nothing keeps it once the v2 service ends. Its
+    // message without a digit, as the journal keeps an error's message (src/lib/log/entry.ts).
+    copied(
+      copyLegacyHistory(team, left, relays),
+      "No majority of the relays gave or took the history of the former app"
+    )
+  ]);
   const walletId = getAccountWalletId();
   const moved = await moveTeam(relays, liveRelays);
   const outcome = await whenBackedUp(moved);

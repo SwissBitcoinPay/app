@@ -80,6 +80,14 @@ export const RETIRED_RELAYS: ReadonlyMap<string, string> = new Map<string, strin
 ]);
 
 /**
+ * Longest time a move of the replacement of the relays sattle.me retired holds the activity (the
+ * auto-lock waits meanwhile, src/lib/activity.ts), from the end of its checks, on the clocks: a
+ * move with what it copies, behind a slow relay, takes a few minutes at most
+ * (src/features/relays/retired-relays.ts).
+ */
+export const RETIRED_HOLD_MAX_MS = 10 * 60 * 1000;
+
+/**
  * Most relays a list holds: every record goes to each of them, and the list travels in the URLs
  * of invitations and payment links (their QR codes grow with it).
  */

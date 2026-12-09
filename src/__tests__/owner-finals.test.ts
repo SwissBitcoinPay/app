@@ -17,6 +17,7 @@ import {
   publishOwnerFinal,
   settlingHolders
 } from "@/features/payment-link/owner-finals";
+import { copySettledDeclarations } from "@/features/payment-link/settled-declarations";
 import { cancelLink } from "@/features/team/cancel-links";
 import { encodeWalletSecret } from "@/lib/breez/secret";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
@@ -36,7 +37,7 @@ import {
 import { saleOwnerSecretKey } from "@/lib/payment-link/owner-key";
 import type { PaymentLinkPayload } from "@/lib/payment-link/payload";
 import { loadPendingLinks, pendingOf, savePendingLink } from "@/lib/payment-link/pending";
-import { declareInvoice, saleRegistry } from "@/lib/registry/registry";
+import { declareInvoice, ownerDeclarations, saleRegistry } from "@/lib/registry/registry";
 import { loadOnchainPool, saveOnchainPool } from "@/lib/terminal/profile";
 import type { TeamMember } from "@/lib/team/roster";
 import {
@@ -131,11 +132,16 @@ async function employeeSale(
   n = 1,
   content: PaymentLinkPayload = payload,
   onchainTag: string | null = null,
-  tolerance?: number
+  tolerance?: number,
+  linkRelays: readonly string[] = PAYMENT_LINK_RELAYS
 ) {
   const saleKey = new Uint8Array(32).fill(saleByte);
   const shown = invoice(n);
-  await declareInvoice(saleRegistry(business, saleKey), shown, { fiat: FIAT, note: "Table 4" });
+  // Declared on the link's relays, as its payer's page declares it (useSharedInvoice.ts).
+  await declareInvoice(saleRegistry(business, saleKey, linkRelays), shown, {
+    fiat: FIAT,
+    note: "Table 4"
+  });
   await publishMemberRecord(
     memberKeys,
     saleEvent(memberKeys, {
@@ -154,7 +160,7 @@ async function employeeSale(
     }),
     TEAM_RELAYS
   );
-  const link = createPaymentLink(content, ORIGIN, START + 30, saleKey);
+  const link = createPaymentLink(content, ORIGIN, START + 30, saleKey, linkRelays);
   await publishPaymentLink(link);
   await publishMemberRecord(
     memberKeys,
@@ -165,7 +171,7 @@ async function employeeSale(
       createdAt: START + 30,
       onchainTag,
       ...(tolerance === undefined ? {} : { tolerance }),
-      relays: [...DEFAULT_RELAYS],
+      relays: [...linkRelays],
       sealedKey: "A".repeat(200)
     }),
     TEAM_RELAYS
@@ -684,6 +690,96 @@ describe("a sale canceled, then paid all the same", () => {
       link.secretKey
     );
     expect(await shownFinal(link)).toMatchObject({ status: "canceled" });
+  });
+});
+
+describe("a link on other relays than the device's (made before a change of relays)", () => {
+  /** A list the business left: two of its relays kept in the new one (the device's). */
+  const LEFT = [
+    DEFAULT_RELAYS[0]!,
+    "wss://left-1.example.com",
+    DEFAULT_RELAYS[2]!,
+    "wss://left-2.example.com",
+    "wss://left-3.example.com"
+  ];
+  const NEW_ONLY = DEFAULT_RELAYS.filter((relay) => !LEFT.includes(relay));
+
+  /** The sale's declarations "Wallet" finds on the device's relays, but those both lists share. */
+  async function declaredOnTheNewList(shown: Invoice) {
+    for (const relay of DEFAULT_RELAYS.filter((relay) => LEFT.includes(relay))) {
+      relays.unreachable.add(relay);
+    }
+    try {
+      return await ownerDeclarations(
+        { key: deriveRegistryKey(team), reader: deriveRegistryReader(team) },
+        shown.decoded.paymentHash,
+        "bc"
+      );
+    } finally {
+      relays.unreachable.clear();
+    }
+  }
+
+  it("have its payment's declaration copied to the device's relays before its final version", async () => {
+    const { link, shown } = await employeeSale(1, 1, payload, null, undefined, LEFT);
+    await savePendingLink(link);
+    // Declared on the list left only.
+    expect(await declaredOnTheNewList(shown)).toEqual([]);
+
+    // The device's relays take nothing: the final version waits, the link kept.
+    for (const relay of NEW_ONLY) relays.readOnly.add(relay);
+    expect(await finalizePendingLink(pendingOf(link), paidSettlement(shown), RIPE, team)).toBe(
+      "failed"
+    );
+    expect(await shownFinal(link)).toBeNull();
+    expect(await loadPendingLinks("bc")).toHaveLength(1);
+
+    relays.readOnly.clear();
+    expect(await finalizePendingLink(pendingOf(link), paidSettlement(shown), RIPE, team)).toBe(
+      "published"
+    );
+    expect(await declaredOnTheNewList(shown)).toEqual([
+      expect.objectContaining({ fiat: FIAT, note: "Table 4" })
+    ]);
+    expect(await shownFinal(link)).toMatchObject({ status: "paid" });
+  });
+
+  it("have it copied by the owner's final version too, without the account's reading key", async () => {
+    const { shown } = await employeeSale(1, 1, payload, null, undefined, LEFT);
+    const [job] = (await findOwnerFinalJobs(team, holders, ADDRESS, RIPE))!;
+    expect(job!.relays).toEqual(LEFT);
+    for (const relay of NEW_ONLY) relays.readOnly.add(relay);
+    expect(await publishOwnerFinal(team, job!, paidSettlement(shown), RIPE)).toBe("failed");
+    relays.readOnly.clear();
+    expect(await publishOwnerFinal(team, job!, paidSettlement(shown), RIPE)).toBe("published");
+    expect(await declaredOnTheNewList(shown)).toEqual([
+      expect.objectContaining({ fiat: FIAT, note: "Table 4" })
+    ]);
+
+    // A device without the account's keys (till mode, an employee's): with the link's registry key.
+    const other = await employeeSale(2, 2, payload, null, undefined, LEFT);
+    await savePendingLink(other.link);
+    expect(
+      await finalizePendingLink(pendingOf(other.link), paidSettlement(other.shown, 2), RIPE, null)
+    ).toBe("published");
+    expect(await declaredOnTheNewList(other.shown)).toHaveLength(1);
+  });
+
+  it("read nothing for a link on the device's relays, nor for a sale nothing paid", async () => {
+    const { shown } = await employeeSale();
+    const key = deriveRegistryKey(team);
+    const before = relays.calls.length;
+    await expect(
+      copySettledDeclarations(
+        { registryKey: key, relays: DEFAULT_RELAYS },
+        paidSettlement(shown),
+        team
+      )
+    ).resolves.toBe(true);
+    await expect(
+      copySettledDeclarations({ registryKey: key, relays: LEFT }, EXPIRED, team)
+    ).resolves.toBe(true);
+    expect(relays.calls).toHaveLength(before);
   });
 });
 

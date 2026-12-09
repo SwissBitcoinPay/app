@@ -4,7 +4,13 @@ import { AppState } from "react-native";
 
 import { Text } from "@/components/ui/Text";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
-import { idleMs, reportActivity, subscribeActivity } from "@/lib/activity";
+import {
+  heldForMs,
+  idleMs,
+  reportActivity,
+  subscribeActivity,
+  subscribeHolds
+} from "@/lib/activity";
 
 /**
  * The unlocked app goes back to till mode after this long without any activity: a device left
@@ -20,7 +26,9 @@ export const AUTO_LOCK_WARNING_MS = 30 * 1000;
  * Auto-lock: while `unlocked`, `lock` runs once the user did nothing for AUTO_LOCK_AFTER_MS (a
  * touch, a click, a key, the pointer, typing: src/lib/activity.ts, ActivityDetector), counted from
  * the account's opening; never while the user waits on the app (holdActivity: "Send"'s
- * passkey and payment). AUTO_LOCK_WARNING_MS before, a warning notification counts the seconds
+ * passkey and payment), nor during work of the app's own within its bound (the replacement of the
+ * relays sattle.me retired), after which it locks at once when the user did nothing for longer
+ * (its end is no activity). AUTO_LOCK_WARNING_MS before, a warning notification counts the seconds
  * down (Countdown) and stays until the end of its countdown, the lock; any activity, a touch on the
  * warning included, takes it away and starts the time again. It has no action: any touch does, and
  * a label as long as "Stay unlocked" would leave its title and body a word per line on a phone.
@@ -54,7 +62,10 @@ export type IdleLockOptions = {
  * Time is read again (idleMs) at each step, never assumed from a timer: timers run late or not at
  * all while the app is in the background (iOS suspends it, browsers slow down hidden tabs). Back to
  * the front, the time spent away counts: past the delay the app locks at once, within the warning's
- * time the warning shows the seconds actually left.
+ * time the warning shows the seconds actually left. It is read again too at each start and end of
+ * a hold (subscribeHolds), and when a hold with a bound reaches it: the end of a hold of the app's
+ * own is no activity, the lock then comes as the time since the user's last activity says, at once
+ * when past the delay.
  */
 export function useIdleLock(active: boolean, lock: () => void, options: IdleLockOptions): void {
   const { notify, dismiss } = useNotifications();
@@ -94,7 +105,10 @@ export function useIdleLock(active: boolean, lock: () => void, options: IdleLock
       }
       if (left > AUTO_LOCK_WARNING_MS) {
         withdrawWarning();
-        timer = setTimeout(check, left - AUTO_LOCK_WARNING_MS);
+        // Held within a bound: read again once it is reached.
+        const held = heldForMs();
+        const next = left - AUTO_LOCK_WARNING_MS;
+        timer = setTimeout(check, held > 0 && held < next ? held : next);
         return;
       }
       if (warning === null) {
@@ -118,6 +132,7 @@ export function useIdleLock(active: boolean, lock: () => void, options: IdleLock
     const unsubscribe = subscribeActivity(() => {
       if (warning !== null) check();
     });
+    const unsubscribeHolds = subscribeHolds(check);
     const subscription = AppState.addEventListener("change", (state) => {
       if (state === "active") check();
     });
@@ -125,6 +140,7 @@ export function useIdleLock(active: boolean, lock: () => void, options: IdleLock
     return () => {
       clearTimeout(timer);
       unsubscribe();
+      unsubscribeHolds();
       subscription.remove();
       withdrawWarning();
     };

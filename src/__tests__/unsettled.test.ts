@@ -439,6 +439,28 @@ describe("the sales not final yet", () => {
     });
   });
 
+  it("count the invoices alone without the links, none of them read", async () => {
+    // An invoice not paid, a link of Alice's recorded, and one of this device's pending.
+    await publishMemberRecord(keys, saleEvent(keys, sale(1, null)));
+    const recorded = await recordedLink(1);
+    const link = createPaymentLink(payload, ORIGIN, START + 30, new Uint8Array(32).fill(4));
+    await publishPaymentLink(link);
+    await savePendingLink(link);
+    await expect(findUnsettled(team, holders, { thisDevice: true }, END - 60)).resolves.toEqual({
+      invoices: 1,
+      links: 2
+    });
+    const queries = relays.calls.length;
+    await expect(
+      findUnsettled(team, holders, { thisDevice: true, links: false }, END - 60)
+    ).resolves.toEqual({ invoices: 1, links: 0 });
+    // The sales only: no link, nor its final version, read.
+    const read = relays.calls.slice(queries).flatMap(({ filter }) => filter?.authors ?? []);
+    expect(read).toEqual(expect.arrayContaining([keys.nostr.publicKey]));
+    expect(read).not.toContain(recorded.id);
+    expect(read).not.toContain(link.id);
+  });
+
   it("cannot tell while the relays do not answer", async () => {
     for (const relay of DEFAULT_RELAYS) relays.unreachable.add(relay);
     await expect(findUnsettled(team, holders, { thisDevice: false }, END)).resolves.toBeNull();

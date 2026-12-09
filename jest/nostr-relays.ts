@@ -83,6 +83,13 @@ export const writeLatency = new Map<string, number>();
 /** Relays that answer queries but refuse every event (a full disk, a write policy). */
 export const readOnly = new Set<string>();
 /**
+ * By relay, the oldest event it takes, as its age in seconds when it reads it: an older one is
+ * refused ("invalid: created_at too early"), as relays with a live window refuse a copy of an old
+ * record (nostr-01.yakihonne.com takes 100 days and refuses 400, nostr.mom takes 40 days and
+ * refuses 100, as measured).
+ */
+export const maxEventAge = new Map<string, number>();
+/**
  * Relays that take an event only once its author authenticated (NIP-42 lets a relay restrict
  * writes to authenticated keys: these take an author's events from that author only). The
  * challenge is answered with the call's `signAuth`, as the real client does after an
@@ -147,6 +154,8 @@ export const calls: {
   filter?: RelayFilter;
   /** A publication's bound (RelayOptions.timeoutMs). */
   timeoutMs?: number;
+  /** When it was made (Date.now(): the fake clock's under fake timers). */
+  at: number;
 }[] = [];
 
 const CHANNELS: readonly RelayChannel[] = ["account", "anonymous", "single"];
@@ -213,6 +222,7 @@ export function resetRelays() {
   latency.clear();
   writeLatency.clear();
   readOnly.clear();
+  maxEventAge.clear();
   authorOnly.clear();
   authorReads.clear();
   refusedAuthors.clear();
@@ -309,7 +319,8 @@ export async function publishEvent(url: string, event: NostrEvent, options: Rela
     operation: "publish",
     channel: channelOf(options),
     event,
-    timeoutMs: options.timeoutMs
+    timeoutMs: options.timeoutMs,
+    at: Date.now()
   });
   if (publishesHeld) await publishesHeld;
   // Like the real client, an aborted call rejects without reaching the relay.
@@ -350,6 +361,10 @@ function take(url: string, event: NostrEvent, options: RelayOptions): void {
     if (!keys.has(event.pubkey)) {
       throw new RelayRefusal(url, "restricted: only the author may publish its events");
     }
+  }
+  const maxAge = maxEventAge.get(url);
+  if (maxAge !== undefined && event.created_at < Math.floor(Date.now() / 1000) - maxAge) {
+    throw new RelayRefusal(url, "invalid: created_at too early");
   }
   const expiration = Number(event.tags.find(([name]) => name === "expiration")?.[1] ?? 0);
   if (expiration > 1 && expiration <= Math.floor(Date.now() / 1000)) {
@@ -425,7 +440,13 @@ export function holdQueries(): () => void {
 }
 
 export async function queryEvents(url: string, filter: RelayFilter, options: RelayOptions) {
-  calls.push({ relay: url, operation: "query", channel: channelOf(options), filter });
+  calls.push({
+    relay: url,
+    operation: "query",
+    channel: channelOf(options),
+    filter,
+    at: Date.now()
+  });
   if (queriesHeld) await queriesHeld;
   if (options.signal?.aborted) throw new Error(`${url}: aborted`);
   if (unreachable.has(url)) throw new RelayTimeout(url);
@@ -482,7 +503,13 @@ export function watchEvents(
   options: RelayOptions,
   onEvent: (value: unknown) => boolean | void
 ): Promise<never> {
-  calls.push({ relay: url, operation: "watch", channel: channelOf(options), filter });
+  calls.push({
+    relay: url,
+    operation: "watch",
+    channel: channelOf(options),
+    filter,
+    at: Date.now()
+  });
   if (options.signal?.aborted) return Promise.reject(new Error(`${url}: aborted`));
   if (unreachable.has(url)) return Promise.reject(new RelayTimeout(url));
   return new Promise<never>((_, reject) => {

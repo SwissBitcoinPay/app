@@ -106,11 +106,22 @@ export type Unsettled = { invoices: number; links: number };
  *   without a link has no final version), its end bounded as an invoice's (mayStillBePaid).
  * Read on `relays`, the account's (a change of relays: those of the list it leaves that are not
  * retired, src/lib/relays/retired.ts). Null when the relays could not tell.
+ *
+ * `links` false: the invoices only, `links` 0, no link read (this device's pending links neither).
+ * For the replacement of the relays sattle.me retired, which a link does not hold back: a link
+ * lives on the relays its URL names, whatever the account's list (its final version goes there,
+ * src/lib/payment-link/pending.ts; the owner settles it there, openLinks), and its record follows
+ * the account to its new list (copyLinkRecords). A sale's invoice without a link has nothing of
+ * the kind: it still counts.
  */
 export async function findUnsettled(
   team: TeamKeys,
   holders: readonly LinkHolder[],
-  { thisDevice, relays = currentRelays() }: { thisDevice: boolean; relays?: readonly string[] },
+  {
+    thisDevice,
+    relays = currentRelays(),
+    links: withLinks = true
+  }: { thisDevice: boolean; relays?: readonly string[]; links?: boolean },
   now: number = nowUnix()
 ): Promise<Unsettled | null> {
   const open = await inBatches(holders, HOLDERS_AT_ONCE, async (holder) => {
@@ -126,6 +137,7 @@ export async function findUnsettled(
   });
   if (open === null) return null;
   const invoices = open.reduce((sum, count) => sum + count, 0);
+  if (!withLinks) return { invoices, links: 0 };
   const pending = thisDevice ? await loadPendingLinks(invoiceNetwork()) : [];
   const found = await openLinks(
     holders,
