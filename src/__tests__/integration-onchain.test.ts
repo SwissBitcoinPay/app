@@ -13,7 +13,8 @@ import {
   getAccountTeamKeys,
   updateAccount
 } from "@/features/account/session";
-import { changeRelays } from "@/features/settings/account-settings";
+import { replaceRetiredRelaysInBackground } from "@/features/relays/retired-relays";
+import { changeRelays, replaceAccountRetiredRelays } from "@/features/settings/account-settings";
 import { loadOnchainSales } from "@/features/activity/load";
 import { leaseOfSale, readOnchainSales } from "@/features/activity/onchain-sales";
 import {
@@ -118,8 +119,17 @@ jest.mock("../lib/breez/wallet", () => ({
   subscribeWallet: jest.fn()
 }));
 
+// The table of the relays sattle.me retired, as it is: a test retires a relay of the default list.
+jest.mock("../config/relays", () => {
+  const actual = jest.requireActual<typeof import("../config/relays")>("../config/relays");
+  return { ...actual, RETIRED_RELAYS: new Map(actual.RETIRED_RELAYS) };
+});
+
 const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const mempool = jest.requireMock<typeof MempoolFake>("../lib/onchain/esplora");
+const retiredTable = jest.requireMock<{ RETIRED_RELAYS: Map<string, string> }>(
+  "../config/relays"
+).RETIRED_RELAYS;
 
 /** Each copy, its file in checkout-spec and that file's SHA-256 in checkout-spec's manifest.json. */
 const SPEC_FILES = [
@@ -2491,6 +2501,47 @@ describe("a change of relays while an integration's payment is pending", () => {
     // Past that check: the next one, the team's move, wants this device to be the owner's (not
     // set up here; settings-logic.test.ts covers the change itself).
     await expect(changeRelays(own)).rejects.toMatchObject({ code: "noAccount" });
+  });
+
+  it("holds back the replacement of a relay sattle.me retired, which waits without a failure", async () => {
+    await openTestAccount({ usage: "merchant", signUp: "done" });
+    const team = getAccountTeamKeys()!;
+    const integration = await integrationOf(team);
+    await syncIntegrationAddresses();
+    const now = Math.floor(Date.now() / 1000);
+    await lease(team, integration, "ORD-1", taprootAddress(1), {
+      createdAt: now - 60,
+      expiresAt: now + 300
+    });
+    const retired = DEFAULT_RELAYS[0]!;
+    retiredTable.set(retired, "wss://fresh.example.com");
+    const since = Date.now();
+    try {
+      await expect(replaceAccountRetiredRelays()).rejects.toMatchObject({
+        code: "integrationsPending"
+      });
+      await replaceRetiredRelaysInBackground();
+      expect(getAccountSettings()?.relays).toEqual(DEFAULT_RELAYS);
+      // Said once to the journal, as a wait: never as a failure.
+      await replaceRetiredRelaysInBackground();
+      expect(
+        readLog()
+          .entries.filter(
+            ({ at, event }) =>
+              at >= since && event.startsWith("Replacing the account's retired relays")
+          )
+          .map(({ level, event }) => ({ level, event }))
+      ).toEqual([
+        {
+          level: "info",
+          event:
+            "Replacing the account's retired relays waits for an integration's payment not final yet"
+        }
+      ]);
+    } finally {
+      retiredTable.delete(retired);
+      closeAccount();
+    }
   });
 });
 

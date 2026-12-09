@@ -4,6 +4,7 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { majority } from "@/config/registry";
 import { getAccountTeamKeys } from "@/features/account/session";
 import { isAddressUnused } from "@/features/onchain/explorer";
+import { copySettledDeclarations } from "@/features/payment-link/settled-declarations";
 import { invoiceNetwork } from "@/features/terminal/invoice";
 import { releaseOnchainAddress } from "@/features/terminal/onchain-pool";
 import { FINAL_DELAY_SECONDS, type Settlement } from "@/features/terminal/useSale";
@@ -172,6 +173,11 @@ export type FinalizeOutcome =
   /** Not published (relays out of reach, or fewer than a majority took it): kept for later. */
   | "failed";
 
+/** The business's registry key `pending` names, and its relays (copySettledDeclarations). */
+function registryOf(pending: PendingLink): { registryKey: Uint8Array; relays: readonly string[] } {
+  return { registryKey: hexToBytes(pending.payload.registryKey), relays: pending.relays };
+}
+
 // Links being finalized: two calls for the same link (the invoice's screen and the pending links'
 // worker) never publish two final versions.
 const finalizing = new Set<string>();
@@ -242,6 +248,8 @@ export async function finalizePendingLink(
       logFailure("Refused final version of a payment link", final);
       return "failed";
     }
+    // Its payments' declarations where "Wallet" reads them, first (settled-declarations.ts).
+    if (!(await copySettledDeclarations(registryOf(pending), settlement, team))) return "failed";
     const event = finalLinkEvent(
       { secretKey, key, payload: pending.payload },
       pending.createdAt,
@@ -286,6 +294,7 @@ async function settleCanceled(
     logFailure("Refused final version of a payment link", final);
     return "failed";
   }
+  if (!(await copySettledDeclarations(registryOf(pending), settlement, team))) return "failed";
   const event = ownerFinalLinkEvent(ownerSecret, pending.id, key, pending.payload, final, now);
   await publishFinal(event, saleOwnerSecretKey(ownerSecret, key), pending.relays);
   return (await forget(pending, final.onchain === null)) ? "published" : "failed";

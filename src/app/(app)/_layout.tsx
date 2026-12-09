@@ -10,6 +10,7 @@ import { NotificationsProvider } from "@/features/notifications/NotificationsPro
 import { OwnerLinksFinalizer } from "@/features/payment-link/OwnerLinksFinalizer";
 import { PendingLinksFinalizer } from "@/features/payment-link/PendingLinksFinalizer";
 import { useRelaysMoveWatch } from "@/features/relays/moved-notice";
+import { useRetiredRelaysRetry } from "@/features/relays/retired-relays";
 import { useAccountDeletionWatch } from "@/features/settings/deleted-elsewhere";
 import { MemberShell } from "@/features/team/MemberShell";
 import { useTeamChannelsSync } from "@/features/team/useTeamSync";
@@ -70,6 +71,9 @@ export default function AppLayout() {
 
 function OwnerShell({ profile }: { profile: OwnerTerminalProfile }) {
   useTeamChannelsSync(profile.walletId);
+  // Back in the foreground, the replacement of the relays sattle.me retired that waits is tried at
+  // once (retired-relays.ts).
+  useRetiredRelaysRetry();
   // The proof of the business's domain, which the point of sale shows by its QR code, in till mode
   // too.
   useDeviceDomainSync(profile.walletId);

@@ -71,7 +71,8 @@ export function useTeamChannelsSync(walletId: string): void {
       .then(() => copyPendingDeclarations())
       .then(() => archiveDeclarations());
     // The relays sattle.me retired, replaced in the account's list without a word to its owner
-    // (src/features/relays/retired-relays.ts): nothing to do for a list without any.
+    // (src/features/relays/retired-relays.ts): nothing to do for a list without any; tried again
+    // every minute while it cannot be made.
     void replaceRetiredRelaysInBackground();
     // The invoices of "New invoice", on every relay of the account and signed again once a
     // year: relays drop or refuse old events (src/lib/invoice/upkeep.ts).

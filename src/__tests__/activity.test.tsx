@@ -2,7 +2,14 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { TextField } from "@/components/ui/TextField";
 import { ActivityDetector as WebActivityDetector } from "@/features/navigation/ActivityDetector.web";
-import { holdActivity, idleMs, reportActivity, subscribeActivity } from "@/lib/activity";
+import {
+  heldForMs,
+  holdActivity,
+  idleMs,
+  reportActivity,
+  subscribeActivity,
+  subscribeHolds
+} from "@/lib/activity";
 
 /** The device's clock moves by `ms`, its timers and its monotonic clock do not. */
 function setWallClock(ms: number) {
@@ -52,6 +59,38 @@ describe("activity", () => {
     expect(listener).toHaveBeenCalledTimes(3);
     expect(idleMs()).toBe(1000);
     unsubscribe();
+  });
+
+  it("holds for the app's own work within its bound on the clocks, neither its start nor end an activity", () => {
+    const listener = jest.fn();
+    const held = jest.fn();
+    const unsubscribe = subscribeActivity(listener);
+    const unsubscribeHolds = subscribeHolds(held);
+    reportActivity();
+    jest.advanceTimersByTime(5000);
+    const release = holdActivity({ maxMs: 60_000, activity: false });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(held).toHaveBeenCalledTimes(1);
+    expect(idleMs()).toBe(0);
+    jest.advanceTimersByTime(30_000);
+    expect(idleMs()).toBe(0);
+    expect(heldForMs()).toBe(30_000);
+    // The app suspended, its timers standing still: past its bound on the wall clock, it holds
+    // nothing, and the time counts from the last activity, the held time included.
+    setWallClock(40_000);
+    expect(heldForMs()).toBe(0);
+    expect(idleMs()).toBe(75_000);
+    release();
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(held).toHaveBeenCalledTimes(2);
+    expect(idleMs()).toBe(75_000);
+    // A hold without a bound holds for good, as ever.
+    const waiting = holdActivity();
+    expect(heldForMs()).toBe(Infinity);
+    waiting();
+    expect(heldForMs()).toBe(0);
+    unsubscribe();
+    unsubscribeHolds();
   });
 
   it("tells its listeners until they leave", () => {

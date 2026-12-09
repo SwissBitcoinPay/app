@@ -286,6 +286,66 @@ describe("auto-lock", () => {
     expect(getAccountWalletId()).toBeNull();
   });
 
+  it("holds for the app's own work within its bound: back to the front past it, it locks at once", async () => {
+    const { router } = await openApp();
+    await unlock();
+    let release!: () => void;
+    await act(async () => {
+      release = holdActivity({ maxMs: 10 * 60 * 1000, activity: false });
+    });
+    await advance(UNTIL_WARNING);
+    expect(warning()).toBeNull();
+    // Suspended an hour: the timers stood still, the hold's bound counts on the clocks.
+    await appState("background");
+    setWallClock(60 * 60 * 1000);
+    await appState("active");
+    expect(getAccountWalletId()).toBeNull();
+    await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+    await act(async () => release());
+  });
+
+  it("counts from the last touch once the app's own work ends: its end is no activity", async () => {
+    await openApp();
+    await unlock();
+    let release!: () => void;
+    await act(async () => {
+      release = holdActivity({ maxMs: 10 * 60 * 1000, activity: false });
+    });
+    await advance(4 * 60 * 1000);
+    expect(warning()).toBeNull();
+    // Over after 4 minutes without a touch: warned 30 s later, locked within the minute.
+    await act(async () => release());
+    expect(warning()).toBeNull();
+    await advance(UNTIL_WARNING - 4 * 60 * 1000);
+    expect(warning()).not.toBeNull();
+    await advance(AUTO_LOCK_WARNING_MS);
+    expect(getAccountWalletId()).toBeNull();
+  });
+
+  it("locks at once when the app's own work ends past 5 minutes without a touch, or at its bound", async () => {
+    await openApp();
+    await unlock();
+    let release!: () => void;
+    await act(async () => {
+      release = holdActivity({ maxMs: 10 * 60 * 1000, activity: false });
+    });
+    await advance(7 * 60 * 1000);
+    expect(getAccountWalletId()).toBe(TEST_WALLET_ID);
+    await act(async () => release());
+    expect(getAccountWalletId()).toBeNull();
+
+    // Not released: it holds until its bound only.
+    await unlock();
+    await act(async () => {
+      release = holdActivity({ maxMs: 10 * 60 * 1000, activity: false });
+    });
+    await advance(10 * 60 * 1000 - 1000);
+    expect(getAccountWalletId()).toBe(TEST_WALLET_ID);
+    await advance(1000);
+    expect(getAccountWalletId()).toBeNull();
+    await act(async () => release());
+  });
+
   it("counts the time in the background: back to the front past 5 minutes, it locks at once", async () => {
     const { router } = await openApp();
     await unlock();
