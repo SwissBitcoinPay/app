@@ -17,6 +17,7 @@ type PrepareScript = {
   patchBreezGradle(text: string): string;
   patchNotificationsModuleConfig(text: string): string;
   patchPackageJson(text: string): string;
+  patchReactNativeGradleSettings(text: string): string;
   patchSources(dir: string, changes: SourceChanges, label: string): void;
   patchUpdatesManifest(text: string): string;
   removeLocalMavenRepos(modules: string): void;
@@ -102,6 +103,34 @@ describe("the F-Droid build's preparation", () => {
     expect(patched).not.toMatch(GOOGLE);
     expect(patched).toContain('implementation "androidx.credentials:credentials:1.3.0"');
     expect(shipped.split("\n").length - patched.split("\n").length).toBe(1);
+  });
+
+  // The Foojay toolchain resolver only downloads a JDK the build lacks (the recipe installs JDK 17),
+  // and fetching it from the Gradle Plugin Portal fails the build whenever the portal does not answer.
+  it("removes the Foojay toolchain resolver from React Native's Gradle plugin, and only it", () => {
+    const shipped = read("node_modules/@react-native/gradle-plugin/settings.gradle.kts");
+    expect(shipped).toMatch(/foojay/);
+    const patched = script.patchReactNativeGradleSettings(shipped);
+    expect(patched).not.toMatch(/foojay/);
+    expect(shipped.split("\n").length - patched.split("\n").length).toBe(1);
+    expect(patched).toContain('include(\n    ":react-native-gradle-plugin",');
+    expect(() => script.patchReactNativeGradleSettings(patched)).toThrow(
+      /React Native's Gradle plugin/
+    );
+  });
+
+  it("finds no other Foojay toolchain resolver in the Gradle settings it builds with", () => {
+    const settings = (dir: string): string[] =>
+      fs
+        .readdirSync(dir, { recursive: true })
+        .filter((file) => /(^|\/)settings\.gradle(\.kts)?$/.test(file))
+        .map((file) => join(dir, file));
+    const named = settings(join(ROOT, "node_modules")).filter((file) =>
+      /foojay/.test(fs.readFileSync(file, "utf8"))
+    );
+    expect(named).toEqual([
+      join(ROOT, "node_modules", "@react-native", "gradle-plugin", "settings.gradle.kts")
+    ]);
   });
 
   // F-Droid's scanner refuses an APK with any class under Google's packages, a stub's too: the
