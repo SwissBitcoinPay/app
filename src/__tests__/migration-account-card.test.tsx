@@ -97,7 +97,8 @@ describe("the v2 account's card", () => {
               country: "CH",
               transferReference: null
             },
-            localWallets: null
+            localWallets: null,
+            depositWallet: null
           })
         }}
       />

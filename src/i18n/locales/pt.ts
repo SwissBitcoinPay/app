@@ -436,7 +436,16 @@ const pt: Translations = {
         "A sua antiga carteira contém {{amount}}, menos do que as taxas para a transferir: fica onde está.",
       skipped:
         "As 12 palavras foram apagadas deste telemóvel, sem transferência. Com as suas 12 palavras anotadas em papel pode transferir o que contém.",
-      eraseFailed: "Não foi possível apagar as 12 palavras deste telemóvel. Tente novamente."
+      eraseFailed: "Não foi possível apagar as 12 palavras deste telemóvel. Tente novamente.",
+      fromCaptionBrowser: "Guardada neste navegador",
+      passwordLead: "A sua palavra-passe atual não abre esta carteira.",
+      passwordHint: "A da sua conta Swiss Bitcoin Pay no momento em que criou esta carteira.",
+      passwordWrong: "Palavra-passe incorreta: nada foi enviado",
+      declineTitle: "Não transferir?",
+      declineBody:
+        "Os {{amount}} ficam na sua antiga carteira Swiss Bitcoin Pay. Poderá transferi-los mais tarde com as suas 12 palavras, aqui ou em qualquer carteira bitcoin padrão.",
+      declineBodyUnknown:
+        "O que contém fica na sua antiga carteira Swiss Bitcoin Pay. Poderá transferi-lo mais tarde com as suas 12 palavras, aqui ou em qualquer carteira bitcoin padrão."
     },
     done: {
       title: "A sua conta está atualizada",

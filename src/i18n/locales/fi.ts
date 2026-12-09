@@ -430,7 +430,16 @@ const fi: Translations = {
         "Vanhassa lompakossasi on {{amount}}, vähemmän kuin siirron kulut: se jää paikalleen.",
       skipped:
         "12 sanaa poistettiin tästä puhelimesta ilman siirtoa. Paperille kirjoittamillasi 12 sanalla voit siirtää sen sisällön.",
-      eraseFailed: "12 sanaa ei voitu poistaa tästä puhelimesta. Yritä uudelleen."
+      eraseFailed: "12 sanaa ei voitu poistaa tästä puhelimesta. Yritä uudelleen.",
+      fromCaptionBrowser: "Tallennettu tähän selaimeen",
+      passwordLead: "Nykyinen salasanasi ei avaa tätä lompakkoa.",
+      passwordHint: "Swiss Bitcoin Pay -tilisi salasana silloin, kun loit tämän lompakon.",
+      passwordWrong: "Väärä salasana: mitään ei lähetetty",
+      declineTitle: "Jätetäänkö siirtämättä?",
+      declineBody:
+        "{{amount}} jäävät vanhaan Swiss Bitcoin Pay -lompakkoosi. Voit siirtää ne myöhemmin 12 sanallasi täällä tai missä tahansa tavallisessa bitcoin-lompakossa.",
+      declineBodyUnknown:
+        "Sen sisältö jää vanhaan Swiss Bitcoin Pay -lompakkoosi. Voit siirtää sen myöhemmin 12 sanallasi täällä tai missä tahansa tavallisessa bitcoin-lompakossa."
     },
     done: {
       title: "Tilisi on ajan tasalla",

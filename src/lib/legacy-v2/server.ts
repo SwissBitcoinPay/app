@@ -220,6 +220,15 @@ export type LegacyAccount = {
    * gave a zpub), null when the entry names none. Null when the answer has no such list.
    */
   localWallets: LegacyLocalWallet[] | null;
+  /**
+   * The wallet the v2 server pays the account's bitcoin to now (`deposit_address`), when it may be
+   * one the v2 app created: an on-chain wallet whose entry in `verified_addresses` says `local`,
+   * says no type, or is missing (a wallet proved before the v2 server kept the type). Null for a
+   * hardware wallet's entry, a Lightning address, no deposit address, or one out of shape. Without a
+   * type it may as well be a wallet of the merchant's own: only words of that very key move it
+   * (src/features/migration/web-wallet.ts).
+   */
+  depositWallet: LegacyLocalWallet | null;
 };
 
 /** An on-chain wallet the v2 app created (LegacyAccount's `localWallets`). */
@@ -255,6 +264,37 @@ function localWalletsOf(value: unknown): LegacyLocalWallet[] | null {
     wallets.push({ key });
   }
   return wallets;
+}
+
+/**
+ * The deposit address of the full answer (`deposit_address`), with its entry of
+ * `verified_addresses`, the last one of that address (LegacyAccount's `depositWallet`).
+ */
+function depositWalletOf(address: unknown, verified: unknown): LegacyLocalWallet | null {
+  if (typeof address !== "string") return null;
+  const deposit = address.trim();
+  const extended = EXTENDED_KEY.test(deposit);
+  if (!extended && !BITCOIN_ADDRESS.test(deposit)) return null;
+  const entries = Array.isArray(verified) ? verified.slice(0, MAX_VERIFIED_ADDRESSES) : [];
+  // Bech32 addresses are one case-insensitive spelling; an extended key's case is its value.
+  const same = (other: string) =>
+    other === deposit || (!extended && other.toLowerCase() === deposit.toLowerCase());
+  let entry: Json | null = null;
+  for (const item of entries) {
+    if (isObject(item) && typeof item.address === "string" && same(item.address.trim())) {
+      entry = item;
+    }
+  }
+  const config = entry && isObject(entry.walletConfig) ? entry.walletConfig : null;
+  const type = config?.type;
+  if (type !== undefined && type !== null && type !== "local") return null;
+  const zpub = config?.zpub;
+  const key = extended
+    ? deposit
+    : typeof zpub === "string" && EXTENDED_KEY.test(zpub)
+      ? zpub
+      : null;
+  return { key };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -322,7 +362,11 @@ export function parseLegacyAccount(body: unknown): LegacyAccount | null {
     onchain: typeof onchain === "boolean" ? onchain : null,
     bank,
     // The current server's name first, its camelCase alias of the former one else.
-    localWallets: localWalletsOf(body.verified_addresses ?? body.verifiedAddresses)
+    localWallets: localWalletsOf(body.verified_addresses ?? body.verifiedAddresses),
+    depositWallet: depositWalletOf(
+      body.deposit_address ?? body.depositAddress,
+      body.verified_addresses ?? body.verifiedAddresses
+    )
   };
 }
 

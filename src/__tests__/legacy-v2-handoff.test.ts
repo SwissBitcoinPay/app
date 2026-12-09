@@ -125,7 +125,7 @@ describe("the hand-off's format", () => {
     expect(refused(legacyHandoffFragment({ nonce: NONCE, role: "owner" }))).toEqual({
       refused: "version"
     });
-    expect(refused(legacyHandoffFragment({ v: 2, nonce: NONCE, role: "owner" }))).toEqual({
+    expect(refused(legacyHandoffFragment({ v: 3, nonce: NONCE, role: "owner" }))).toEqual({
       refused: "version"
     });
     expect(

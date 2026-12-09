@@ -29,6 +29,7 @@ import {
 import { MigrationFrame } from "@/features/migration/MigrationFrame";
 import { MigrationTimeline, type TimelineStep } from "@/features/migration/MigrationTimeline";
 import { useLegacyFreeze } from "@/features/migration/useLegacyFreeze";
+import { useWebWalletOffer } from "@/features/migration/useWebWalletOffer";
 import { eraseLegacyWallet } from "@/features/migration/transfer";
 import {
   useLegacyTransfer,
@@ -54,7 +55,10 @@ import { makeStyles, proseLineHeight, sans, type } from "@/theme";
  * (transfer.ts); "Don't move", confirmed, erases them without a transfer. The screen says where it
  * stands. Without the words on this device (or words of another v2 account than the one migrated:
  * "This is not my account"), or when it cannot open them, its owner may type them
- * ("Type my 12 words"); then what is left for the owner to do, which only they can (their
+ * ("Type my 12 words"). On the web, the wallet the v2 web app created in this browser is offered
+ * the same way when it holds money (useWebWalletOffer.ts, web-wallet.ts): "Move" is the one tap
+ * left, the password typed for the v2 account opening it; "Don't move", confirmed, leaves it to its
+ * 12 words. Then what is left for the owner to do, which only they can (their
  * employees, their online shop: two buttons, their labels on several lines; the cards are
  * "Cards"'s), and "What changes". "Start accepting payments" opens the point of sale.
  *
@@ -84,10 +88,12 @@ function Done({ settings }: { settings: MerchantSettings }) {
   const styles = useStyles();
   const router = useRouter();
   const wallet = useAccountWallet();
-  const { state, start } = useLegacyTransfer(async () => {
+  const { state, start, startFrom } = useLegacyTransfer(async () => {
     await wallet.open();
     return isAccountWalletOpen();
   });
+  // The web: the wallet the v2 web app created in this browser, offered once read.
+  const web = useWebWalletOffer(state, startFrom);
   const amount = useMigrationAmount(settings.displayCurrency);
   const sats = useMigrationSats(settings.displayCurrency);
   // The v2 account frozen first, with the session that read it; then its history follows, in the
@@ -160,6 +166,7 @@ function Done({ settings }: { settings: MerchantSettings }) {
     history.phase !== "running" &&
     wordsNeeded !== null &&
     state.phase !== "running" &&
+    !web.pending &&
     !(hasWallet && state.phase === "idle" && skipped !== "erased" && skipped !== "failed");
 
   const steps: TimelineStep[] = [
@@ -172,8 +179,22 @@ function Done({ settings }: { settings: MerchantSettings }) {
   // app logged out), whether a wallet the v2 app created holds money (or could not be proven empty).
   const walletLine = walletStep(
     t,
-    { state, wordsNeeded, showTransfer: hasWallet || state.phase !== "idle", skipped, amount },
-    settled ? { retry: start, typeWords: () => go("/migration/words"), eraseAgain: erase } : {}
+    {
+      state,
+      wordsNeeded: web.wordsNeeded(wordsNeeded),
+      showTransfer: hasWallet || web.choice !== null || state.phase !== "idle",
+      skipped,
+      amount
+    },
+    settled
+      ? {
+          // The words this transfer took: the phone's, else the browser's wallet's (the words
+          // typed are typed again on their own screen).
+          retry: hasWallet ? start : web.retry,
+          typeWords: () => go("/migration/words"),
+          eraseAgain: erase
+        }
+      : {}
   );
   if (walletLine) steps.push(walletLine);
 
@@ -187,18 +208,33 @@ function Done({ settings }: { settings: MerchantSettings }) {
       </View>
       <MigrationTimeline steps={steps} testID="migration-done-steps" />
       {settled ? <Next go={go} finish={finish} /> : null}
-      <LegacyTransferSheet
-        choice={balance === undefined ? null : choice}
-        amount={balance ? sats(balance) : null}
-        erasing={skipped === "erasing"}
-        onTransfer={() => {
-          setChoice(null);
-          start();
-        }}
-        onSkip={() => setChoice("confirmSkip")}
-        onBack={() => setChoice("offer")}
-        onErase={erase}
-      />
+      {hasWallet ? (
+        <LegacyTransferSheet
+          choice={balance === undefined ? null : choice}
+          amount={balance ? sats(balance) : null}
+          erasing={skipped === "erasing"}
+          onTransfer={() => {
+            setChoice(null);
+            start();
+          }}
+          onSkip={() => setChoice("confirmSkip")}
+          onBack={() => setChoice("offer")}
+          onErase={erase}
+        />
+      ) : (
+        <LegacyTransferSheet
+          source="browser"
+          choice={web.choice}
+          amount={web.sats ? sats(web.sats) : null}
+          erasing={false}
+          password={web.password}
+          checking={web.checking}
+          onTransfer={web.transfer}
+          onSkip={web.confirmSkip}
+          onBack={web.back}
+          onErase={web.decline}
+        />
+      )}
     </MigrationFrame>
   );
 }

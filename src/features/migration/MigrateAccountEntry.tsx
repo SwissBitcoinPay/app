@@ -30,11 +30,14 @@ const LOGO_WIDTH = Math.round((LOGO_HEIGHT * SBP_LOGO_WIDTH) / SBP_LOGO_HEIGHT);
 export function MigrateAccountEntry({
   onPress,
   disabled,
+  loading,
   fullWidth,
   style
 }: {
   onPress: () => void;
   disabled?: boolean;
+  /** The web app asks the v2 web app for its wallet before the migration opens (store.web.ts). */
+  loading?: boolean;
   fullWidth?: boolean;
   style?: Parameters<typeof Button>[0]["style"];
 }) {
@@ -47,6 +50,7 @@ export function MigrateAccountEntry({
       fullWidth={fullWidth}
       onPress={onPress}
       disabled={disabled}
+      loading={loading}
       accessibilityLabel={t("migration.entry")}
       accessory={(color) => (
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

@@ -176,7 +176,10 @@ Desktop bundle, or self-hosted. **An assistant never pays.**
 A device that ran the Swiss Bitcoin Pay app opens on the migration: the old account is read once,
 then frozen on the old server, its coins move to the new account's wallet, employees are re-invited
 and its history is copied for reference. Any other device starts it from the welcome screen
-("Migrate my Swiss Bitcoin Pay account").
+("Migrate my Swiss Bitcoin Pay account"). On the web, that button first asks the old web app
+(`app.swiss-bitcoin-pay.ch`) for the wallet it created in this browser, through the URL's fragment,
+sealed for the tab and still encrypted by the account's password: when it holds money, the end of
+the migration moves it in one click with the password already typed, kept in memory only.
 
 ## How it works
 
@@ -280,25 +283,26 @@ Found a vulnerability? Please report it **privately**, as described in [SECURITY
 
 Each of these receives the device's IP address and what the app asks it.
 
-| Service                                   | Why                                                                         |
-| ----------------------------------------- | --------------------------------------------------------------------------- |
-| Breez SDK and Spark                       | The wallet itself                                                           |
-| breez.tips                                | The merchant's Lightning address (invoices, payment proofs)                 |
-| Nostr relays                              | Encrypted records of the account, its team, sales and links                 |
-| CoinGecko                                 | Exchange rates                                                              |
-| mempool.space, or the merchant's own node | Watching on-chain addresses                                                 |
-| BlockCypher                               | The send time of some on-chain transactions, replaced transactions          |
-| country.is                                | Payout currency at sign-up, only when the time zone is not enough           |
-| Open Food Facts                           | Scanned products' names and photos, while allowed                           |
-| Card relay                                | Card taps (default `relay.sattle.me`, replaceable)                          |
-| A card payment's merchant service         | Its verify URL                                                              |
-| Expo Push                                 | Push notifications                                                          |
-| Expo Observe                              | Crash and performance reports of release builds, while the device allows it |
-| Mt Pelerin                                | Selling sats                                                                |
-| Cloudflare DNS, DNS.SB, Control D         | The DNS record of a merchant's verified domain (its name only)              |
-| BTC Map                                   | The "Where to pay" map, and the position when asked on it                   |
-| Swiss Bitcoin Pay's server, `sbpc.ch`     | Migration and history of former accounts and cards; Android's link checks   |
-| GitHub API                                | The latest Claude Desktop bundle or shop plugin, once its steps show        |
+| Service                                     | Why                                                                         |
+| ------------------------------------------- | --------------------------------------------------------------------------- |
+| Breez SDK and Spark                         | The wallet itself                                                           |
+| breez.tips                                  | The merchant's Lightning address (invoices, payment proofs)                 |
+| Nostr relays                                | Encrypted records of the account, its team, sales and links                 |
+| CoinGecko                                   | Exchange rates                                                              |
+| mempool.space, or the merchant's own node   | Watching on-chain addresses                                                 |
+| BlockCypher                                 | The send time of some on-chain transactions, replaced transactions          |
+| country.is                                  | Payout currency at sign-up, only when the time zone is not enough           |
+| Open Food Facts                             | Scanned products' names and photos, while allowed                           |
+| Card relay                                  | Card taps (default `relay.sattle.me`, replaceable)                          |
+| A card payment's merchant service           | Its verify URL                                                              |
+| Expo Push                                   | Push notifications                                                          |
+| Expo Observe                                | Crash and performance reports of release builds, while the device allows it |
+| Mt Pelerin                                  | Selling sats                                                                |
+| Cloudflare DNS, DNS.SB, Control D           | The DNS record of a merchant's verified domain (its name only)              |
+| BTC Map                                     | The "Where to pay" map, and the position when asked on it                   |
+| Swiss Bitcoin Pay's server, `sbpc.ch`       | Migration and history of former accounts and cards; Android's link checks   |
+| The old web app, `app.swiss-bitcoin-pay.ch` | The migration's hand-off of the wallet it created in the browser (web only) |
+| GitHub API                                  | The latest Claude Desktop bundle or shop plugin, once its steps show        |
 
 </details>
 
