@@ -64,6 +64,7 @@ import {
   mobileHeadlineSize
 } from "@/features/welcome/headline";
 import { isHandheld } from "@/lib/handheld";
+import { askLegacyWallet, takeLegacyMigrationRequest } from "@/lib/legacy-v2/store";
 import type { SettingsPatch } from "@/lib/settings/merchant";
 import { isCardHolderProfile } from "@/lib/terminal/model";
 import {
@@ -110,6 +111,9 @@ export default function LaunchScreen() {
   // What the v2 app (Swiss Bitcoin Pay) left on this device, on a device without a point of sale:
   // its owner, or its till, is led to the migration instead (src/app/migration/).
   const legacy = useLegacyState(profile === null);
+  // This load brings the browser back from the v2 web app, which "Migrate my Swiss Bitcoin Pay
+  // account" asked for its wallet (the web only: store.web.ts): the migration goes on, once.
+  const [migrationAsked] = useState(takeLegacyMigrationRequest);
   // A device that moved on (its account created, its till joined a team): the v2 app's session
   // and role go (forgetLegacy), the migration shows no more.
   useEffect(() => {
@@ -121,6 +125,9 @@ export default function LaunchScreen() {
   if (legacy === undefined) return <View style={styles.screen} />;
   if (legacy) {
     return <Redirect href={legacy.role === "owner" ? "/migration" : "/migration/employee"} />;
+  }
+  if (migrationAsked) {
+    return <Redirect href={{ pathname: "/migration", params: { manual: "1" } }} />;
   }
   return (
     // The notifications of the welcome screen and its login loading screen.
@@ -188,7 +195,22 @@ function WelcomeScreen() {
     // Over the welcome screen, which "Back" and the relays' saving come back to.
     () => router.push("/no-account")
   );
-  const busy = account.progress !== null;
+  // "Migrate my Swiss Bitcoin Pay account": on the web, the v2 web app is asked first for the
+  // wallet it created in this browser (store.web.ts), the button waiting meanwhile; the page then
+  // leaves for it, and comes back to the migration (LaunchScreen). Otherwise (a phone, a v2 web app
+  // that does not answer), the migration at once: the password reads the v2 account.
+  const [asking, setAsking] = useState(false);
+  const migrate = () => {
+    if (asking) return;
+    setAsking(true);
+    // Never rejects.
+    void askLegacyWallet().then((leaving) => {
+      if (leaving) return;
+      setAsking(false);
+      router.push({ pathname: "/migration", params: { manual: "1" } });
+    });
+  };
+  const busy = account.progress !== null || asking;
   // "Manage my BoltCard" where no card can be programmed (the web app, an iPad): the app on the
   // phone, where the account is created, never an account here (BoltCardAppSheet.tsx).
   const [boltCardApp, setBoltCardApp] = useState(false);
@@ -348,8 +370,9 @@ function WelcomeScreen() {
       </View>
       {/* A v2 owner whose device holds nothing of the v2 app. */}
       <MigrateAccountEntry
-        onPress={() => router.push({ pathname: "/migration", params: { manual: "1" } })}
+        onPress={migrate}
         disabled={busy}
+        loading={asking}
         style={{ marginTop: space.migrate }}
       />
       <Text style={[styles.terms, { marginTop: 18 }]}>{t("account.passkeyWarning")}</Text>

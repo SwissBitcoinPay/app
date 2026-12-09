@@ -82,7 +82,9 @@ describe("parseLegacyAccount", () => {
         country: "CH",
         transferReference: "Till 1"
       },
-      localWallets: null
+      localWallets: null,
+      // "zpub6r…": no wallet's key.
+      depositWallet: null
     });
   });
 
@@ -157,6 +159,103 @@ describe("the v2 app's wallets among the payout destinations", () => {
         fullAccount({ verifiedAddresses: [{ address: ZPUB, walletConfig: { type: "local" } }] })
       )?.localWallets
     ).toEqual([{ key: ZPUB }]);
+  });
+});
+
+describe("the wallet the account pays its bitcoin to (deposit_address)", () => {
+  const ZPUB =
+    "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs";
+  const OTHER_ZPUB =
+    "zpub6s3Buz3fYNRSZk9BFYo9RCMkAvSiknUtRVjuYYCZmDJPrxTwYEW6fBXzYwMdT3DaKaE7TxN1QQwU2tjpNzAYS3S9G2xGEPQcMsrgxQNwh47";
+  const ADDRESS = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
+  const deposit = (fields: Record<string, unknown>) =>
+    parseLegacyAccount(fullAccount(fields))?.depositWallet;
+
+  it("takes a wallet the v2 app created, its key the address itself or its entry's zpub", () => {
+    expect(
+      deposit({
+        deposit_address: ZPUB,
+        verified_addresses: [{ address: ZPUB, walletConfig: { type: "local", zpub: ZPUB } }]
+      })
+    ).toEqual({ key: ZPUB });
+    expect(
+      deposit({
+        deposit_address: ADDRESS,
+        verified_addresses: [{ address: ADDRESS, walletConfig: { type: "local", zpub: ZPUB } }]
+      })
+    ).toEqual({ key: ZPUB });
+    // The former server's camelCase names; a bech32 address in another case is the same.
+    expect(
+      deposit({
+        deposit_address: undefined,
+        depositAddress: ADDRESS.toUpperCase(),
+        verifiedAddresses: [{ address: ADDRESS, walletConfig: { type: "local", zpub: ZPUB } }]
+      })
+    ).toEqual({ key: ZPUB });
+  });
+
+  it("takes a wallet of no type, or with no entry: maybe the v2 app's, its words decide", () => {
+    expect(
+      deposit({
+        deposit_address: ZPUB,
+        verified_addresses: [{ address: ZPUB, walletConfig: { zpub: ZPUB } }]
+      })
+    ).toEqual({ key: ZPUB });
+    expect(deposit({ deposit_address: ZPUB, verified_addresses: [{ address: ZPUB }] })).toEqual({
+      key: ZPUB
+    });
+    expect(deposit({ deposit_address: ` ${ZPUB} ` })).toEqual({ key: ZPUB });
+    expect(deposit({ deposit_address: ZPUB, verified_addresses: [] })).toEqual({ key: ZPUB });
+    // An address whose key nothing says: a wallet, its balance unknown.
+    expect(deposit({ deposit_address: ADDRESS })).toEqual({ key: null });
+  });
+
+  it("takes the last entry of its address: the wallet proved last", () => {
+    expect(
+      deposit({
+        deposit_address: ADDRESS,
+        verified_addresses: [
+          { address: ADDRESS, walletConfig: { type: "ledger" } },
+          { address: ADDRESS, walletConfig: { type: "local", zpub: OTHER_ZPUB } }
+        ]
+      })
+    ).toEqual({ key: OTHER_ZPUB });
+    expect(
+      deposit({
+        deposit_address: ADDRESS,
+        verified_addresses: [
+          { address: ADDRESS, walletConfig: { type: "local", zpub: ZPUB } },
+          { address: ADDRESS, walletConfig: { type: "trezor" } }
+        ]
+      })
+    ).toBeNull();
+  });
+
+  it("never takes a hardware wallet, a Lightning address, nor an address out of shape", () => {
+    for (const type of ["ledger", "trezor", "bitbox02", "other"]) {
+      expect(
+        deposit({
+          deposit_address: ZPUB,
+          verified_addresses: [{ address: ZPUB, walletConfig: { type, zpub: ZPUB } }]
+        })
+      ).toBeNull();
+    }
+    expect(
+      deposit({
+        deposit_address: "marie@wallet.example",
+        verified_addresses: [{ address: "marie@wallet.example", walletConfig: { type: "local" } }]
+      })
+    ).toBeNull();
+    expect(deposit({ deposit_address: "lnurl1dp68gurn8ghj7um9" })).toBeNull();
+    expect(deposit({ deposit_address: null })).toBeNull();
+    expect(deposit({ deposit_address: 42 })).toBeNull();
+    // An extended key is its case: another spelling is another key.
+    expect(
+      deposit({
+        deposit_address: ZPUB,
+        verified_addresses: [{ address: ZPUB.toUpperCase(), walletConfig: { type: "ledger" } }]
+      })
+    ).toEqual({ key: ZPUB });
   });
 });
 

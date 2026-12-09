@@ -33,8 +33,9 @@ export type LegacyTransferPhase =
  * Runs the v2 wallet's transfer from a screen (the migration's last screen, "Wallet", "Type my 12
  * words"): `openWallet` connects the account's wallet and says whether it is (the screen's own
  * connection, useAccountWallet), then transferLegacyWallet, the system's biometric prompt in the
- * app's language, or, given the words typed (`startTyped`), transferTypedWords. One at a time; an
- * outcome left on a screen that went is not shown.
+ * app's language, or, given the words typed (`startTyped`) or opened from the browser's wallet
+ * (`startFrom`, web-wallet.ts), transferTypedWords. One at a time; an outcome left on a screen that
+ * went is not shown.
  */
 export function useLegacyTransfer(openWallet: () => Promise<boolean>) {
   const { t } = useTranslation();
@@ -61,14 +62,18 @@ export function useLegacyTransfer(openWallet: () => Promise<boolean>) {
     []
   );
 
-  // `words`: typed (startTyped), else read from the v2 app's keychain.
+  // `source`: the words typed (startTyped) or a promise of them (startFrom: null when they could
+  // not be had), else read from the v2 app's keychain.
   const run = useCallback(
-    async (words: string[] | null) => {
+    async (source: string[] | (() => Promise<string[] | null>) | null) => {
       running.current = true;
       setState({ phase: "running" });
       try {
         let outcome: LegacyTransferOutcome;
-        if (!(await openWallet())) {
+        const words = typeof source === "function" ? await source() : source;
+        if (typeof source === "function" && words === null) {
+          outcome = { status: "failed" };
+        } else if (!(await openWallet())) {
           words?.fill("");
           outcome = { status: "failed" };
         } else if (words) {
@@ -111,6 +116,13 @@ export function useLegacyTransfer(openWallet: () => Promise<boolean>) {
       }
       void run(words);
       return true;
+    },
+    /**
+     * With the words `words` gives (the browser's wallet, opened: web-wallet.ts), the step running
+     * meanwhile; null from it: the transfer failed, nothing moved.
+     */
+    startFrom: (words: () => Promise<string[] | null>) => {
+      if (!running.current) void run(words);
     }
   };
 }

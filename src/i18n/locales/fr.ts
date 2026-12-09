@@ -459,7 +459,17 @@ const fr = {
         "Votre ancien portefeuille contient {{amount}}, moins que les frais pour le transférer : il reste où il est.",
       skipped:
         "Les 12 mots ont été effacés de ce téléphone, sans transfert. Vos 12 mots notés sur papier transfèrent ce qu'il contient.",
-      eraseFailed: "Les 12 mots n'ont pas pu être effacés de ce téléphone. Réessayez."
+      eraseFailed: "Les 12 mots n'ont pas pu être effacés de ce téléphone. Réessayez.",
+      fromCaptionBrowser: "Gardé par ce navigateur",
+      passwordLead: "Votre mot de passe actuel n'ouvre pas ce portefeuille.",
+      passwordHint:
+        "Celui de votre compte Swiss Bitcoin Pay au moment où vous avez créé ce portefeuille.",
+      passwordWrong: "Mot de passe incorrect : rien n'est parti",
+      declineTitle: "Ne pas transférer ?",
+      declineBody:
+        "Les {{amount}} restent sur votre ancien portefeuille Swiss Bitcoin Pay. Vous pourrez les transférer plus tard avec vos 12 mots, ici ou dans n'importe quel portefeuille bitcoin standard.",
+      declineBodyUnknown:
+        "Ce qu'il contient reste sur votre ancien portefeuille Swiss Bitcoin Pay. Vous pourrez le transférer plus tard avec vos 12 mots, ici ou dans n'importe quel portefeuille bitcoin standard."
     },
     done: {
       title: "Votre compte est à jour",

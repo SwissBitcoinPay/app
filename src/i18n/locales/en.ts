@@ -423,7 +423,16 @@ const en: Translations = {
         "Your old wallet holds {{amount}}, less than the fees to move it: it stays where it is.",
       skipped:
         "The 12 words were erased from this phone, without a transfer. Your 12 words written on paper move what it holds.",
-      eraseFailed: "The 12 words could not be erased from this phone. Try again."
+      eraseFailed: "The 12 words could not be erased from this phone. Try again.",
+      fromCaptionBrowser: "Kept by this browser",
+      passwordLead: "Your current password does not open this wallet.",
+      passwordHint: "The one of your Swiss Bitcoin Pay account when you created this wallet.",
+      passwordWrong: "Wrong password: nothing was sent",
+      declineTitle: "Don't move?",
+      declineBody:
+        "The {{amount}} stay in your old Swiss Bitcoin Pay wallet. You can move them later with your 12 words, here or in any standard bitcoin wallet.",
+      declineBodyUnknown:
+        "What it holds stays in your old Swiss Bitcoin Pay wallet. You can move it later with your 12 words, here or in any standard bitcoin wallet."
     },
     done: {
       title: "Your account is up to date",

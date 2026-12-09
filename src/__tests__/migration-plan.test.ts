@@ -52,6 +52,7 @@ function account(fields: Partial<LegacyAccount> = {}): LegacyAccount {
     onchain: false,
     bank,
     localWallets: null,
+    depositWallet: null,
     ...fields
   };
 }

@@ -151,3 +151,26 @@ export async function forgetLegacyWords(): Promise<boolean> {
     return false;
   }
 }
+
+/*
+ * The v2 web app's wallet hand-off is the web's only (store.web.ts): on a phone, the v2 app's
+ * words are in its keychain, read above.
+ */
+
+/** Nothing to ask on a phone: the migration starts at once. */
+export function askLegacyWallet(): Promise<boolean> {
+  return Promise.resolve(false);
+}
+
+/** No v2 web app's wallet on a phone. */
+export function legacyWebWallet(): string | null {
+  return null;
+}
+
+/** Nothing to forget on a phone. */
+export function forgetLegacyWebWallet(): void {}
+
+/** No v2 web app asks for the migration on a phone. */
+export function takeLegacyMigrationRequest(): boolean {
+  return false;
+}

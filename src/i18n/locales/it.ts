@@ -437,7 +437,16 @@ const it: Translations = {
         "Il tuo vecchio portafoglio contiene {{amount}}, meno delle commissioni per trasferirlo: resta dov'è.",
       skipped:
         "Le 12 parole sono state cancellate da questo telefono, senza trasferimento. Con le 12 parole annotate su carta puoi trasferire ciò che contiene.",
-      eraseFailed: "Non è stato possibile cancellare le 12 parole da questo telefono. Riprova."
+      eraseFailed: "Non è stato possibile cancellare le 12 parole da questo telefono. Riprova.",
+      fromCaptionBrowser: "Conservato da questo browser",
+      passwordLead: "La tua password attuale non apre questo portafoglio.",
+      passwordHint: "Quella del tuo conto Swiss Bitcoin Pay quando hai creato questo portafoglio.",
+      passwordWrong: "Password errata: non è partito nulla",
+      declineTitle: "Non trasferire?",
+      declineBody:
+        "I {{amount}} restano sul tuo vecchio portafoglio Swiss Bitcoin Pay. Potrai trasferirli più tardi con le tue 12 parole, qui o in qualsiasi portafoglio bitcoin standard.",
+      declineBodyUnknown:
+        "Ciò che contiene resta sul tuo vecchio portafoglio Swiss Bitcoin Pay. Potrai trasferirlo più tardi con le tue 12 parole, qui o in qualsiasi portafoglio bitcoin standard."
     },
     done: {
       title: "Il tuo account è aggiornato",

@@ -450,7 +450,17 @@ const de: Translations = {
       skipped:
         "Die 12 Wörter wurden ohne Übertragung von diesem Telefon gelöscht. Mit Ihren auf Papier notierten 12 Wörtern lässt sich der Inhalt übertragen.",
       eraseFailed:
-        "Die 12 Wörter konnten nicht von diesem Telefon gelöscht werden. Versuchen Sie es erneut."
+        "Die 12 Wörter konnten nicht von diesem Telefon gelöscht werden. Versuchen Sie es erneut.",
+      fromCaptionBrowser: "In diesem Browser gespeichert",
+      passwordLead: "Ihr aktuelles Passwort öffnet dieses Portemonnaie nicht.",
+      passwordHint:
+        "Das Passwort Ihres Swiss Bitcoin Pay Kontos zum Zeitpunkt, als Sie dieses Portemonnaie erstellt haben.",
+      passwordWrong: "Falsches Passwort: Es wurde nichts gesendet",
+      declineTitle: "Nicht übertragen?",
+      declineBody:
+        "Die {{amount}} bleiben in Ihrem alten Swiss Bitcoin Pay Portemonnaie. Sie können sie später mit Ihren 12 Wörtern übertragen, hier oder in jedem gängigen Bitcoin-Portemonnaie.",
+      declineBodyUnknown:
+        "Sein Inhalt bleibt in Ihrem alten Swiss Bitcoin Pay Portemonnaie. Sie können ihn später mit Ihren 12 Wörtern übertragen, hier oder in jedem gängigen Bitcoin-Portemonnaie."
     },
     done: {
       title: "Ihr Konto ist auf dem neuesten Stand",

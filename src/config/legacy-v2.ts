@@ -79,6 +79,19 @@ export const LEGACY_V2_WEB_ORIGINS = {
 export const LEGACY_V2_HANDOFF_PATH = "/sattleme";
 
 /**
+ * An image (1×1 PNG) only a v2 web app of `app.` that answers the v2 wallet's request serves: the
+ * welcome screen loads it before it sends the browser there (store.web.ts). A v2 web app without
+ * that page answers any path with its own index.html, which no browser loads as an image.
+ */
+export const LEGACY_V2_RELAY_PROBE_PATH = "/sattleme-relay.png";
+
+/**
+ * How long the welcome screen waits for that image after "Migrate my Swiss Bitcoin Pay account":
+ * past it (offline, slow), the migration starts without the v2 wallet's hand-off.
+ */
+export const LEGACY_V2_RELAY_PROBE_TIMEOUT_MS = 3_000;
+
+/**
  * How long a hand-off's request waits for its answer: the owner may write down the v2 wallet's 12
  * words on the v2 web app meanwhile.
  */

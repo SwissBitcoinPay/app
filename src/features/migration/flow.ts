@@ -1,6 +1,6 @@
 import type { BankDetails } from "@/features/bank/bank-details";
 import { logFailure } from "@/lib/log/log";
-import type { LegacyState } from "@/lib/legacy-v2/store";
+import { forgetLegacyWebWallet, legacyWebWallet, type LegacyState } from "@/lib/legacy-v2/store";
 import {
   LegacyServerError,
   fetchLegacyAccount,
@@ -54,6 +54,13 @@ type Migration = {
   /** Whether that read ended (it never rejects). */
   sessionDone: boolean;
   /**
+   * The password that read the v2 account (readWithPassword), kept while the v2 web app's wallet is
+   * in memory (legacyWebWallet): it may open that wallet at the end, one tap to move its money
+   * (web-wallet.ts). In memory only, never logged nor stored; forgotten with the wallet
+   * (forgetMigrationWebWallet), at "This is not my account" and when the migration ends.
+   */
+  walletPassword: string | null;
+  /**
    * Whether it ended without an answer of the v2 server on the session (offline, a timeout, an
    * answer out of shape), not refused: the session may still serve, the card offers to try again.
    */
@@ -86,7 +93,8 @@ export function beginMigration(legacy: LegacyState): void {
     notMine: false,
     sessionRead: null,
     sessionDone: false,
-    sessionUnreachable: false
+    sessionUnreachable: false,
+    walletPassword: null
   };
 }
 
@@ -118,7 +126,31 @@ export function getMigration(): Readonly<Migration> | null {
  * under way: typed words must be one of theirs (transfer.ts). Empty when unknown.
  */
 export function legacyWalletKeys(): string[] {
-  return (current?.account?.localWallets ?? []).flatMap(({ key }) => (key ? [key] : []));
+  const account = current?.account;
+  const wallets = [
+    ...(account?.localWallets ?? []),
+    ...(account?.depositWallet ? [account.depositWallet] : [])
+  ];
+  return [...new Set(wallets.flatMap(({ key }) => (key ? [key] : [])))];
+}
+
+/** The password kept for the v2 web app's wallet (see `walletPassword`), if any. */
+export function migrationWalletPassword(): string | null {
+  return current?.walletPassword ?? null;
+}
+
+/** Keeps `secret` as the password that opens the v2 web app's wallet (a password typed for it). */
+export function keepMigrationWalletPassword(secret: string): void {
+  if (current && legacyWebWallet() !== null) current.walletPassword = secret;
+}
+
+/**
+ * Forgets the v2 web app's wallet and the password kept for it: its money moved, its owner
+ * declined, or it is not the v2 account's.
+ */
+export function forgetMigrationWebWallet(): void {
+  if (current) current.walletPassword = null;
+  forgetLegacyWebWallet();
 }
 
 /**
@@ -155,13 +187,16 @@ export function forgetLegacyAccount(): void {
     current.account = null;
     current.email = "";
     current.notMine = true;
+    current.walletPassword = null;
   }
   closeLegacySession();
 }
 
-/** Forgets the migration (its last screen left, a login instead). */
+/** Forgets the migration (its last screen left, a login instead), the v2 web app's wallet with it. */
 export function endMigration(): void {
+  if (current) current.walletPassword = null;
   current = null;
+  forgetLegacyWebWallet();
   // Held still: the history's copy never started with it (a login instead).
   closeLegacySession();
 }
@@ -169,6 +204,7 @@ export function endMigration(): void {
 /** For the tests: a new run of the app. */
 export function resetMigration(): void {
   current = null;
+  forgetLegacyWebWallet();
   closeLegacySession();
   password.refusals = 0;
   password.secondFactor = false;
@@ -354,6 +390,8 @@ export async function readWithPassword(
     const account = await readAndHold(opened.session);
     if (current !== migration) return { ok: false, failure: "unreachable" };
     migration.account = account;
+    // Only while the v2 web app's wallet is here to open (see `walletPassword`).
+    if (legacyWebWallet() !== null) migration.walletPassword = secret;
     return { ok: true };
   } catch (error) {
     logFailure("Reading the v2 account with its password failed", error, false);

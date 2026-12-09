@@ -436,7 +436,16 @@ const es: Translations = {
         "Tu antiguo monedero contiene {{amount}}, menos que las comisiones para transferirlo: se queda donde está.",
       skipped:
         "Las 12 palabras se han borrado de este teléfono, sin transferencia. Con tus 12 palabras anotadas en papel puedes transferir lo que contiene.",
-      eraseFailed: "No se han podido borrar las 12 palabras de este teléfono. Vuelve a intentarlo."
+      eraseFailed: "No se han podido borrar las 12 palabras de este teléfono. Vuelve a intentarlo.",
+      fromCaptionBrowser: "Guardado en este navegador",
+      passwordLead: "Tu contraseña actual no abre este monedero.",
+      passwordHint: "La de tu cuenta Swiss Bitcoin Pay cuando creaste este monedero.",
+      passwordWrong: "Contraseña incorrecta: no se ha enviado nada",
+      declineTitle: "¿No transferir?",
+      declineBody:
+        "Los {{amount}} se quedan en tu antiguo monedero Swiss Bitcoin Pay. Podrás transferirlos más tarde con tus 12 palabras, aquí o en cualquier monedero bitcoin estándar.",
+      declineBodyUnknown:
+        "Lo que contiene se queda en tu antiguo monedero Swiss Bitcoin Pay. Podrás transferirlo más tarde con tus 12 palabras, aquí o en cualquier monedero bitcoin estándar."
     },
     done: {
       title: "Tu cuenta está al día",

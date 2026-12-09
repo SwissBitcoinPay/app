@@ -93,5 +93,36 @@
         "token": null
       }
     }
-  ]
+  ],
+  "wallet": {
+    "description": "Version 2, the v2 wallet (app.swiss-bitcoin-pay.ch only): sattle.me's welcome screen loads `probePath` (a 1×1 PNG of the v2 web app), then sends the browser to `fetchUrl`: the v2 web app's `fetchPath`, the public key of the tab's P-256 key pair (`secretKey`) in `k` (base64url of the uncompressed point), the nonce in the fragment. The v2 web app seals its raw `localStorage[\"settings.wallet.mnemonicWords\"]` (`stored`: the words of `zpub` encrypted by `password`, salt ‖ IV ‖ AES-256-GCM, PBKDF2-SHA-256 100 000 rounds) for that key: ECDH P-256 with its ephemeral key (`ephemeralSecretKey`, its public key `epk`), HKDF-SHA-256 of the shared x coordinate, salt the nonce's 16 bytes, info \"sbp-v2-wallet-handoff-1\", AES-256-GCM with `iv`, associated data the nonce's text; then answers `payload` as `fragment` after sattle.me's address, or `empty` when its browser keeps no wallet.",
+    "probePath": "/sattleme-relay.png",
+    "secretKey": "AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA",
+    "publicKey": "BFFcPW6545a5BNP-yn9U_c0MwemXvzddylFa0KbDtANfRTa-OlDzGPv5pUdZAqIhUCvvDVfgjFOyzApW8X2fk1Q",
+    "fetchUrl": "https://app.swiss-bitcoin-pay.ch/sattleme?k=BFFcPW6545a5BNP-yn9U_c0MwemXvzddylFa0KbDtANfRTa-OlDzGPv5pUdZAqIhUCvvDVfgjFOyzApW8X2fk1Q#n=AAECAwQFBgcICQoLDA0ODw",
+    "ephemeralSecretKey": "ISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+    "iv": "oKGio6Slpqeoqaqr",
+    "stored": "QEFCQ0RFRkdISUpLTE1OT2BhYmNkZWZnaGlqa6eTM/IwHVOIlUhYfNFByxoByFm+a3q8pKFg5/xAa0yl9h6AqgXMzXQQMzrM5IWh5O8mS5lRk93FFbMxsL8jvEyuIXANG0AmMiCvr8W9Ef1Y1Or8MDprVxRitvFGpy/4rBiQF05YfSS+RiVYAq0=",
+    "password": "Lakeside-2025",
+    "words": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+    "zpub": "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs",
+    "payload": {
+      "v": 2,
+      "nonce": "AAECAwQFBgcICQoLDA0ODw",
+      "wallet": {
+        "epk": "BB8UAUa_sbJR-E9N2-DUzc_Xev2YSpUg41eUAh-DErue7JlaCLH6dwTfPcwLUKlmUmP7dxH5X5-KRJxQluR8iSs",
+        "iv": "oKGio6Slpqeoqaqr",
+        "ct": "4IMVShpBL0bOCuIS5CIFXmIeYeMiU9XYMCPjR5joDeK_uoJsoeZ_UNqhNUNAdDwYfWhQy5RH9PyEyCIFCWG3GH7hJU-hUssyfgAGLAN7J27gaxpvOltxGiwV0ocRcsCXrHDVeafcwVxDv6AkJkNqvBETpbQEoRlSZAXJ4iPBo9MvnioW2_ZPNhNpqHwdTu-Q7DhK5SnhJzCYVmc1qudrEEsymVQeAAuTPgKjpuDfrHjnzLAjzm4EhnTOiY-oBKnHnyimUay3Kps"
+      }
+    },
+    "fragment": "#sbp=eyJ2IjoyLCJub25jZSI6IkFBRUNBd1FGQmdjSUNRb0xEQTBPRHciLCJ3YWxsZXQiOnsiZXBrIjoiQkI4VUFVYV9zYkpSLUU5TjItRFV6Y19YZXYyWVNwVWc0MWVVQWgtREVydWU3SmxhQ0xINmR3VGZQY3dMVUtsbVVtUDdkeEg1WDUtS1JKeFFsdVI4aVNzIiwiaXYiOiJvS0dpbzZTbHBxZW9xYXFyIiwiY3QiOiI0SU1WU2hwQkwwYk9DdUlTNUNJRlhtSWVZZU1pVTlYWU1DUGpSNWpvRGVLX3VvSnNvZVpfVU5xaE5VTkFkRHdZZldoUXk1Ukg5UHlFeUNJRkNXRzNHSDdoSlUtaFVzc3lmZ0FHTEFON0oyN2dheHB2T2x0eEdpd1Ywb2NSY3NDWHJIRFZlYWZjd1Z4RHY2QWtKa05xdkJFVHBiUUVvUmxTWkFYSjRpUEJvOU12bmlvVzJfWlBOaE5wcUh3ZFR1LVE3RGhLNVNuaEp6Q1lWbWMxcXVkckVFc3ltVlFlQUF1VFBnS2pwdURmckhqbnpMQWp6bTRFaG5UT2lZLW9CS25IbnlpbVVheTNLcHMifX0",
+    "empty": {
+      "payload": {
+        "v": 2,
+        "nonce": "AAECAwQFBgcICQoLDA0ODw",
+        "wallet": null
+      },
+      "fragment": "#sbp=eyJ2IjoyLCJub25jZSI6IkFBRUNBd1FGQmdjSUNRb0xEQTBPRHciLCJ3YWxsZXQiOm51bGx9"
+    }
+  }
 }
