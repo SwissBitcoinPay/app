@@ -654,6 +654,26 @@ describe("app.config", () => {
     }
   });
 
+  // The production Android builds, the stores' and F-Droid's, without their machine's address nor
+  // a random id and time (plugins/reproducible-build, reproducible-build-plugin.test.ts). Not
+  // staging: its updates are on, and expo-updates compares an update's time with its embedded
+  // manifest's.
+  it("makes the production builds reproducible, in both distributions, not staging", () => {
+    const PLUGIN = "./plugins/reproducible-build/app.plugin";
+    for (const variant of ["staging", "production"]) {
+      const builds = [
+        resolve(variant).plugins ?? [],
+        resolve(variant, {}, { ...FDROID, FDROID_ABI: "arm64-v8a" }).plugins ?? []
+      ];
+      for (const plugins of builds) {
+        expect({ variant, reproducible: plugins.includes(PLUGIN) }).toEqual({
+          variant,
+          reproducible: variant === "production"
+        });
+      }
+    }
+  });
+
   it("rejects unknown distributions", () => {
     expect(() => resolve("production", {}, { APP_DISTRIBUTION: "play" })).toThrow(
       /Invalid APP_DISTRIBUTION/

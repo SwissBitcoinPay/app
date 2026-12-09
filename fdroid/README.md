@@ -24,6 +24,23 @@ in the APK, which F-Droid's scanner refuses), builds the Breez library, and the 
 npm 12 installs the same `node_modules` as npm 11: `.npmrc` (`allow-git=all`) and `allowScripts`
 in `package.json` give it npm 11's defaults.
 
+## What the build fixes
+
+Two builds of a commit must give the same bytes, on any machine. The production variant's native
+project (`plugins/reproducible-build`, the stores' build too) fixes what would otherwise come from
+the machine:
+
+- React Native's dev server host (`react_native_dev_server_ip`, in `resources.arsc`): `localhost`
+  (`reactNativeDevServerIp` in `gradle.properties`), not the machine's first IPv4 address, which
+  in F-Droid's buildserver container is Docker's (`172.17.0.2`). Only the developer tools read it.
+- expo-updates' embedded manifest (`assets/app.manifest`): its id derived from the application id
+  and the versionCode, in a UUID's form, and a `commitTime` of 0, not a random id and the time of
+  the build. The production app's updates are off: expo-updates reads neither.
+
+The Gradle build fails if expo-updates writes another manifest, or if an APK it leaves does not
+hold the fixed one. An APK built without these holds its machine's address: F-Droid's build of its
+recipe never gives its bytes, and F-Droid publishes none of our APKs for that version.
+
 ## The file's layout
 
 fdroiddata's CI fails a merge request whose file `fdroid rewritemeta` would change: the recipe is
@@ -41,6 +58,10 @@ the tests fail.
   `.gitlab-ci.yml`: no class of a non-free library, nothing critical.
 - `scripts/fdroid-verify-apk.sh`: our signature checked as F-Droid checks it before publishing our
   APK.
+- `scripts/fdroid-apk-fixed-values.js`: an APK's fixed values (see "What the build fixes"): no IPv4
+  address but `127.0.0.1` in its `resources.arsc`, and the embedded manifest with an id in a UUID's
+  form and a `commitTime` of 0. A dependency that adds a string of that form to the resources fails
+  it: such a value is allowed in `ALLOWED_ADDRESSES`, with its reason.
 
 They and `scripts/fdroid-build-apk.sh` work at the commits of fdroidserver and fdroiddata that
 `scripts/fdroid-pins.sh` names. fdroiddata's CI follows fdroidserver's master: a lint rule added
@@ -54,10 +75,13 @@ A pull request from this repository that changes what the F-Droid build is made 
 `fdroid-*` jobs, outside the required check): the recipe checked with stand-in values, alone and as
 the whole file for fdroiddata; `npm ci` with `.nvmrc`'s npm, npm 12.2.2 and Debian forky's npm,
 which must give the same `node_modules`; each APK built twice in a row in a job of its own, from the
-pull request's commit, the two compared byte for byte, then checked as fdroiddata checks them, and
-each APK's Breez library compared with the npm package's: the same exports and uniffi checksums
-(`scripts/fdroid-breez-interface.js`). The builds take one to three hours. The run's annotations
-give each result, the Debian versions installed and the APKs' SHA-256.
+pull request's commit, the second in a container on a Docker network of its own, on another subnet
+than the first (a build that writes its machine's address into the APK gives other bytes), the two
+compared byte for byte, then checked as fdroiddata checks them, each APK's fixed values checked
+(`scripts/fdroid-apk-fixed-values.js`), and each APK's Breez library compared with the npm
+package's: the same exports and uniffi checksums (`scripts/fdroid-breez-interface.js`). The builds
+take one to three hours. The run's annotations give each result, each build's addresses, the
+Debian versions installed and the APKs' SHA-256.
 
 Some GitHub runners are refused by the Maven repositories for a while: a build that stops at
 Gradle's first download (`Plugin [id: 'org.gradle.toolchains.foojay-resolver-convention', …] was
@@ -69,7 +93,8 @@ not found`) failed on its runner's network, not on the recipe, and fails again o
 At each release (`.github/workflows/release-production.yml`, `fdroid-*` jobs), the recipe is built
 as F-Droid builds it (`scripts/fdroid-build-apk.sh`: fdroidserver in F-Droid's buildserver image,
 without any secret, the recipe's `Binaries` and `binary` left out), the APKs are signed with the
-F-Droid key after a reviewer's approval, checked as F-Droid checks them and attached to the tag's
+F-Droid key after a reviewer's approval, checked as F-Droid checks them, their fixed values checked
+(`scripts/fdroid-apk-fixed-values.js`, on the unsigned APKs) and attached to the tag's
 GitHub release, one per ABI: `ch.swissbitcoinpay.checkout_<ABI>.apk` (`armeabi-v7a`, `x86`,
 `arm64-v8a`, `x86_64`). Each build of the recipe names its APK there (`binary`, the release's URL of
 that file, `%v` the version); the release attaches each APK under that name

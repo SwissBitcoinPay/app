@@ -945,6 +945,28 @@ describe("the F-Droid release (GitHub)", () => {
       (match) => match[1]
     );
     expect(calls).toEqual(['"$RUNNER_TEMP/fdroid" "$VERSION_CODE" "$RUNNER_TEMP/unsigned"']);
+    // On Docker's default network, as F-Droid's own build has it.
+    expect(code(release)).not.toContain("DOCKER_NETWORK");
+  });
+
+  // Nothing of the build machine in an APK it publishes (plugins/reproducible-build): each unsigned
+  // APK checked before fdroid-publish, which needs this job, as the CI's rehearsal checks them.
+  it("checks each APK's fixed values before it publishes them", () => {
+    const verify = releaseJob["fdroid-verify"];
+    const step = stepsOf(verify).find((item) =>
+      item.startsWith("name: Check each APK's fixed values\n")
+    );
+    expect(step).toContain('for apk in "$RUNNER_TEMP"/unsigned/*.apk; do\n');
+    expect(step).toContain('unzip -p "$apk" resources.arsc > "$dir/resources.arsc" || true\n');
+    expect(step).toContain('unzip -p "$apk" assets/app.manifest > "$dir/app.manifest" || true\n');
+    expect(step).toContain('node scripts/fdroid-apk-fixed-values.js "$dir/resources.arsc" \\\n');
+    expect(step?.endsWith('\n          exit "$status"')).toBe(true);
+    // .nvmrc's Node, no cache, before the check.
+    const node = verify.indexOf("uses: actions/setup-node@");
+    expect(node).toBeGreaterThan(-1);
+    expect(node).toBeLessThan(verify.indexOf("name: Check each APK's fixed values"));
+    expect(verify).toContain("          node-version-file: .nvmrc\n");
+    expect(releaseJob["fdroid-publish"]).toContain("needs: [fdroid-recipe, fdroid-verify]\n");
   });
 
   // Inside the pipeline, an APK is named by its versionCode (scripts/fdroid-ci-build.sh, the
@@ -1132,8 +1154,10 @@ describe("the F-Droid rehearsal (CI)", () => {
     expect(build).toContain("IMAGE: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie\n");
     expect(build).toContain(
       "          for build in first second; do\n" +
-        '            scripts/fdroid-ci-build.sh "$RUNNER_TEMP/recipes/build" "$VERSION_CODE" \\\n' +
-        '              "$RUNNER_TEMP/$build" "$COMMIT"\n'
+        '            network=""\n' +
+        '            if [ "$build" = second ]; then network=fdroid-second-build; fi\n' +
+        '            DOCKER_NETWORK="$network" scripts/fdroid-ci-build.sh "$RUNNER_TEMP/recipes/build" \\\n' +
+        '              "$VERSION_CODE" "$RUNNER_TEMP/$build" "$COMMIT"\n'
     );
     expect(build).toContain(
       'if ! cmp -s "$RUNNER_TEMP/first/$apk" "$RUNNER_TEMP/second/$apk"; then'
@@ -1141,6 +1165,22 @@ describe("the F-Droid rehearsal (CI)", () => {
     expect(build).toMatch(
       /\n {8}with:\n {10}name: fdroid-rehearsal-\$\{\{ matrix\.version-code \}\}\n {10}path: \$\{\{ runner\.temp \}\}\/first\/\n/
     );
+    // The second build on a network of its own, whose subnet is not Docker's default one
+    // (172.17.0.0/16), where the first build and the release's run: an APK that holds its machine's
+    // address differs (plugins/reproducible-build).
+    const network = /\n {10}docker network create --subnet (\S+) fdroid-second-build\n/.exec(build);
+    expect(network?.[1]).toMatch(/^\d+\.\d+\.\d+\.\d+\/\d+$/);
+    expect(network?.[1]).not.toMatch(/^172\.17\./);
+    expect(build.indexOf("docker network create")).toBeLessThan(build.indexOf("for build in"));
+    const ciBuild = read("scripts/fdroid-ci-build.sh");
+    expect(ciBuild).toContain('NETWORK="${DOCKER_NETWORK:-}"\n');
+    expect(ciBuild).toContain('if ! docker run --rm ${NETWORK:+--network "$NETWORK"} \\\n');
+    expect(ciBuild.match(/docker run /g)).toHaveLength(1);
+    // Each build's addresses in its log, and in its annotation.
+    expect(read("scripts/fdroid-build-apk.sh")).toContain(
+      'echo "IPv4 addresses of the build: ${addresses:-unknown}"\n'
+    );
+    expect(ciBuild).toContain('|^IPv4 addresses of the build:\' "$LOG"');
     const freeDisk = (job: string) =>
       stepsOf(job).find((step) => step.startsWith("name: Free the runner's disk"));
     expect(freeDisk(build)).toBeDefined();
@@ -1156,6 +1196,14 @@ describe("the F-Droid rehearsal (CI)", () => {
     );
     expect(check).toContain("node scripts/fdroid-breez-interface.js \\\n");
     expect(check).toContain("debian:trixie-slim /source/scripts/fdroid-check-apk.sh /apks /recipe");
+    // Each APK's fixed values, checked as the release checks its own.
+    const fixed = (job: string) =>
+      stepsOf(job).find((step) => step.startsWith("name: Check each APK's fixed values\n"));
+    expect(fixed(check)).toContain('for apk in "$RUNNER_TEMP"/built/*.apk; do\n');
+    expect(fixed(check)).toContain("        if: ${{ !cancelled() }}\n");
+    expect(fixed(check)?.replace("        if: ${{ !cancelled() }}\n", "")).toBe(
+      fixed(releaseJob["fdroid-verify"])?.replace("/unsigned/*.apk", "/built/*.apk")
+    );
   });
 
   it("checks the recipe with fdroiddata's jobs, and npm's install with every npm", () => {

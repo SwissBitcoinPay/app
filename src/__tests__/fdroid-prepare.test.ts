@@ -18,7 +18,6 @@ type PrepareScript = {
   patchNotificationsModuleConfig(text: string): string;
   patchPackageJson(text: string): string;
   patchSources(dir: string, changes: SourceChanges, label: string): void;
-  patchUpdatesManifest(text: string): string;
   removeLocalMavenRepos(modules: string): void;
   replaceOnce(text: string, from: string, to: string, label: string): string;
 };
@@ -267,33 +266,6 @@ describe("the F-Droid build's preparation", () => {
       prepareNotifications(dir);
       expect(() => prepareNotifications(dir)).toThrow(/not the file of the pinned version/);
     });
-  });
-
-  // Two builds of a commit must give the same APK (reproducible builds): its expo-updates manifest
-  // takes the commit's time and an id derived from it, the same at every build.
-  it("makes expo-updates' embedded manifest the same for every build of a commit", () => {
-    const patched = script.patchUpdatesManifest(
-      read("node_modules/expo-updates/utils/build/createManifestForBuildAsync.js")
-    );
-    expect(patched).not.toMatch(/randomUUID|new Date\(\)/);
-    // The manifest's id and time, as the patched script computes them.
-    const start = patched.indexOf("    const sourceDateEpoch");
-    const end = patched.indexOf("        assets: []", start);
-    const compute = new Function(
-      "process",
-      "_crypto",
-      `${patched.slice(start, end)} }; return manifest;`
-    ) as (process: unknown, crypto: unknown) => { id: string; commitTime: number };
-    const crypto = () => ({ default: jest.requireActual("crypto") });
-    const manifest = (epoch?: string) => compute({ env: { SOURCE_DATE_EPOCH: epoch } }, crypto);
-    expect(manifest("1796032842")).toEqual(manifest("1796032842"));
-    expect(manifest("1796032842").commitTime).toBe(1796032842000);
-    expect(manifest("1796032842").id).toMatch(
-      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/
-    );
-    expect(manifest("1796032843").id).not.toBe(manifest("1796032842").id);
-    expect(() => manifest(undefined)).toThrow(/SOURCE_DATE_EPOCH is required/);
-    expect(() => manifest("now")).toThrow(/SOURCE_DATE_EPOCH is required/);
   });
 
   it("builds every Expo module from its sources, leaving the stubs of Google's libraries out", () => {
