@@ -172,13 +172,7 @@ describe("dependencies", () => {
     // runs the runner's own Node.
     let setups = 0;
     for (const file of readdirSync(join(ROOT, ".github", "workflows"))) {
-      const workflow = readFileSync(join(ROOT, ".github", "workflows", file), "utf8")
-        .split("\n")
-        .filter((line) => !/^\s*#/.test(line))
-        .join("\n");
-      const jobs = workflow.slice(workflow.indexOf("\njobs:\n")).split(/\n(?= {2}[a-z][\w-]*:\n)/);
-      for (const job of jobs.slice(1)) {
-        const id = job.slice(2, job.indexOf(":"));
+      for (const [id, job] of workflowJobs(file)) {
         const steps = job.split(/\n {6}- /).slice(1);
         const setup = steps.filter((step) => step.includes("uses: actions/setup-node@"));
         setups += setup.length;
@@ -197,6 +191,34 @@ describe("dependencies", () => {
       }
     }
     expect(setups).toBeGreaterThan(0);
+  });
+
+  // expo-doctor checks the packages' versions with `expo install --check`, which reads the versions
+  // Expo's servers recommend that day before the list the installed `expo` ships: a publication of
+  // Expo's would fail every pull request, even one that changes no package. EXPO_OFFLINE, which
+  // expo-doctor passes on to it, keeps the installed list only, which the lockfile changes. The
+  // CI's `doctor` reads that one, and a check that cannot reach Expo's API warns there instead of
+  // failing; `doctor:latest`, run when a release is prepared (release-notes/README.md), reads the
+  // servers', network errors included. Both run the same exact expo-doctor.
+  it("checks the packages in CI against the installed expo's list, Expo's servers' on demand", () => {
+    const { scripts } = packageJson as { scripts: Record<string, string> };
+    const doctor = scriptParts(scripts.doctor);
+    expect(doctor.env).toEqual({ EXPO_OFFLINE: "1", EXPO_DOCTOR_WARN_ON_NETWORK_ERRORS: "1" });
+    expect(doctor.command).toMatch(/^npx expo-doctor@\d+\.\d+\.\d+$/);
+    expect(scriptParts(scripts["doctor:latest"])).toEqual({ env: {}, command: doctor.command });
+
+    const ci = new Map(workflowJobs("ci.yml"));
+    expect(ci.get("checks")).toMatch(/^ {6}- run: npm run doctor$/m);
+    // No workflow runs expo-doctor otherwise: the servers' list would decide a check's result.
+    for (const file of readdirSync(join(ROOT, ".github", "workflows"))) {
+      for (const [id, job] of workflowJobs(file)) {
+        expect([file, id, /\bexpo-doctor\b|\bdoctor:latest\b/.test(job)]).toEqual([
+          file,
+          id,
+          false
+        ]);
+      }
+    }
   });
 
   // npm checks devEngines before it installs or runs a script, and stops on another Node
@@ -300,6 +322,34 @@ const NPM_OF_NODE: Record<string, string> = { "24.23.0": "11.21.3" };
 
 /** The lockfile's git dependencies (GitHub's owner/repository), sorted. */
 const GIT_DEPENDENCIES = ["breez/uniffi-bindgen-react-native"];
+
+/**
+ * Each job of a GitHub workflow (`.github/workflows/<file>`) as `[id, its text]`, comment lines
+ * left out. Read as text: no YAML parser is a dependency of the project.
+ */
+function workflowJobs(file: string): [string, string][] {
+  const workflow = readFileSync(join(ROOT, ".github", "workflows", file), "utf8")
+    .split("\n")
+    .filter((line) => !/^\s*#/.test(line))
+    .join("\n");
+  return workflow
+    .slice(workflow.indexOf("\njobs:\n"))
+    .split(/\n(?= {2}[a-z][\w-]*:\n)/)
+    .slice(1)
+    .map((job) => [job.slice(2, job.indexOf(":")), job]);
+}
+
+/** A package.json script's leading `NAME=value` assignments, and the command after them. */
+function scriptParts(script = ""): { env: Record<string, string>; command: string } {
+  const env: Record<string, string> = {};
+  let command = script.trim();
+  let match: RegExpExecArray | null;
+  while ((match = /^([A-Z_][A-Z0-9_]*)=(\S*)\s+/.exec(command)) !== null) {
+    env[match[1]] = match[2];
+    command = command.slice(match[0].length);
+  }
+  return { env, command };
+}
 
 /** The Node version of .nvmrc. */
 function nvmrc(): string {

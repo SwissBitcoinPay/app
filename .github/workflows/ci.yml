@@ -137,9 +137,16 @@ jobs:
       - run: |
           npm run format:check -- --cache --cache-strategy content \
             --cache-location "$RUNNER_TEMP/checks-cache/prettier"
-      # Pinned in package.json, so that local runs and CI use the same expo-doctor. Its React
-      # Native Directory check is off (package.json `expo.doctor`): it calls a third-party API,
-      # and this job gates production releases.
+      # Pinned in package.json (`doctor`), so that local runs and CI use the same expo-doctor. This
+      # job gates production releases: what a service publishes must not fail it.
+      # - Packages' versions are checked against the list the installed `expo` ships
+      #   (expo/bundledNativeModules.json, EXPO_OFFLINE), which only the lockfile changes, never
+      #   against the versions Expo's servers recommend that day, which change whenever Expo
+      #   publishes. Those are checked when a release is prepared (`npm run doctor:latest`,
+      #   release-notes/README.md).
+      # - The React Native Directory check is off (package.json `expo.doctor`): a third-party API.
+      # - A check that cannot reach Expo's API (the config's schema) warns instead of failing
+      #   (EXPO_DOCTOR_WARN_ON_NETWORK_ERRORS); any other failure fails the step.
       - run: npm run doctor
       # Metro bundle of the native JS (the web export below resolves *.web.ts files instead).
       # Without it, a native-only bundling error would first fail `eas update` after merge.
