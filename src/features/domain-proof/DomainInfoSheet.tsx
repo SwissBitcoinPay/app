@@ -8,8 +8,9 @@ import { Text } from "@/components/ui/Text";
 import { makeStyles, proseLineHeight, radius, sans, space, type, useTheme } from "@/theme";
 
 /**
- * What a verified domain is, for the payer (the receipt's (i)): the domain, checked by this very
- * device, then what it proves and what it does not (the business's identity).
+ * What a verified domain is, for the payer (the domain's pill, VerifiedDomainBadge): the domain,
+ * checked by this very device, in the pill's colours, then what it proves and what it does not
+ * (the business's identity).
  */
 export function DomainInfoSheet({
   domain,
@@ -57,11 +58,11 @@ const useStyles = makeStyles(({ colors }) => ({
     borderRadius: radius.md,
     paddingVertical: space[5],
     paddingHorizontal: space[6],
-    backgroundColor: colors.background.subtle
+    backgroundColor: colors.success.bg
   },
   cardText: { flex: 1, minWidth: 0, gap: 2 },
-  domain: { ...sans(700), fontSize: type.body, color: colors.text.primary },
-  checked: { ...sans(500), fontSize: type.caption, color: colors.text.secondary },
+  domain: { ...sans(700), fontSize: type.body, color: colors.success.fg },
+  checked: { ...sans(500), fontSize: type.caption, color: colors.success.fg },
   prose: {
     ...sans(500),
     fontSize: type.prose,

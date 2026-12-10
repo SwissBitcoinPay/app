@@ -411,8 +411,12 @@ describe("payment link page", () => {
 
     expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
     expect(router.getPathname()).toBe("/pay");
-    // Neither who asks nor their Lightning address: the amount and the code.
-    expect(screen.queryByText("Fine Bakery")).toBeNull();
+    // Who is paid, its name as the page's title (no domain proven: no pill); never its Lightning
+    // address.
+    expect(within(screen.getByTestId("business-identity")).getByRole("header")).toHaveTextContent(
+      "Fine Bakery"
+    );
+    expect(screen.queryByTestId("verified-domain")).toBeNull();
     expect(screen.queryByText(ADDRESS)).toBeNull();
     expect(screen.getByText("24.50")).toBeTruthy();
     expect(screen.getByLabelText("49'000 sats")).toBeTruthy();
@@ -2183,19 +2187,38 @@ describe("payment link page", () => {
       setTxt(record.name, [record.value]);
     }
 
-    it("heads the receipt with the business and its domain, and tells what that proves", async () => {
+    /** The page names the business alone: no domain, no pill, nothing that says it is verified. */
+    function expectNameAlone() {
+      expect(within(screen.getByTestId("business-identity")).getByRole("header")).toHaveTextContent(
+        "Fine Bakery"
+      );
+      expect(screen.queryByTestId("verified-domain")).toBeNull();
+      expect(screen.queryByTestId("domain-info-open")).toBeNull();
+      expect(screen.queryByLabelText(`Verified domain: ${DOMAIN}`)).toBeNull();
+      expect(screen.queryByText(DOMAIN)).toBeNull();
+    }
+
+    it("heads the page with the business and its domain, and tells what that proves", async () => {
       await proveDomain({ vouched: [ONCHAIN] });
       const { link } = newLink(ONCHAIN);
       await publishPaymentLink(link);
       await openLink();
 
       expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
-      const beneficiary = within(screen.getByTestId("receipt-beneficiary"));
-      expect(beneficiary.getByText("Recipient")).toBeTruthy();
-      expect(beneficiary.getByText("Fine Bakery")).toBeTruthy();
-      expect(beneficiary.getByLabelText(`Verified domain: ${DOMAIN}`)).toBeTruthy();
+      const identity = within(screen.getByTestId("business-identity"));
+      // The business's name as the page's title, then its domain: never "Recipient".
+      expect(identity.getByRole("header")).toHaveTextContent("Fine Bakery");
+      expect(identity.queryByText("Recipient")).toBeNull();
+      const pill = within(screen.getByTestId("verified-domain")).getByRole("button");
+      expect(pill).toHaveAccessibleName(`Verified domain: ${DOMAIN}`);
+      expect(pill.props.accessibilityHint).toBe("What is a verified domain?");
+      expect(identity.getByText(DOMAIN)).toBeTruthy();
+      // Once, out of the receipt, which keeps what to copy only.
+      expect(screen.getAllByLabelText(`Verified domain: ${DOMAIN}`)).toHaveLength(1);
+      expect(screen.queryByText("Recipient")).toBeNull();
 
-      await fireEvent.press(screen.getByLabelText("What is a verified domain?"));
+      // The whole pill opens what it proves.
+      await fireEvent.press(screen.getByTestId("domain-info-open"));
       expect(await screen.findByText("Just verified by your device")).toBeTruthy();
       expect(
         screen.getByText(
@@ -2204,7 +2227,7 @@ describe("payment link page", () => {
       ).toBeTruthy();
     });
 
-    it("shows nothing for a link of the business's key that pays another Lightning address", async () => {
+    it("shows no domain for a link of the business's key that pays another Lightning address", async () => {
       // What the business claims: its own address. The link names the key, and another address.
       await proveDomain({ lightningAddress: "someone@else.example" });
       const { link } = newLink();
@@ -2213,11 +2236,10 @@ describe("payment link page", () => {
 
       expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
       await act(async () => jest.advanceTimersByTimeAsync(10_000));
-      expect(screen.queryByTestId("receipt-beneficiary")).toBeNull();
-      expect(screen.queryByText("Fine Bakery")).toBeNull();
+      expectNameAlone();
     });
 
-    it("shows nothing for an on-chain address the owner did not vouch for", async () => {
+    it("shows no domain for an on-chain address the owner did not vouch for", async () => {
       await proveDomain();
       const { link } = newLink(ONCHAIN);
       await publishPaymentLink(link);
@@ -2225,10 +2247,10 @@ describe("payment link page", () => {
 
       expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
       await act(async () => jest.advanceTimersByTimeAsync(10_000));
-      expect(screen.queryByTestId("receipt-beneficiary")).toBeNull();
+      expectNameAlone();
     });
 
-    it("shows nothing once the owner removed the domain, its DNS record still there", async () => {
+    it("shows no domain once the owner removed the domain, its DNS record still there", async () => {
       await proveDomain();
       await act(async () => jest.advanceTimersByTimeAsync(1000));
       await proveDomain({ domain: null });
@@ -2238,7 +2260,7 @@ describe("payment link page", () => {
 
       expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
       await act(async () => jest.advanceTimersByTimeAsync(10_000));
-      expect(screen.queryByTestId("receipt-beneficiary")).toBeNull();
+      expectNameAlone();
     });
 
     it("waits for the proof a little, then shows the invoice without it, for good", async () => {
@@ -2250,14 +2272,34 @@ describe("payment link page", () => {
       await openLink();
 
       expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
-      expect(screen.queryByTestId("receipt-beneficiary")).toBeNull();
+      expectNameAlone();
       // The proof comes in the end: the invoice shown stays as it is.
       await act(async () => jest.advanceTimersByTimeAsync(10_000));
       expect(screen.getByText("Waiting for the payment")).toBeTruthy();
-      expect(screen.queryByTestId("receipt-beneficiary")).toBeNull();
+      expectNameAlone();
     });
 
-    it("shows the domain under the business in the details of a paid sale", async () => {
+    it("keeps the business and its domain at the top while the rest is asked", async () => {
+      await proveDomain({ vouched: [ONCHAIN] });
+      const { link } = newLink(ONCHAIN);
+      await publishPaymentLink(link);
+      await openLink();
+      expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+      expect(screen.getByTestId("verified-domain")).toBeTruthy();
+
+      await act(async () => {
+        mempool.pay(ONCHAIN, 20_000n);
+      });
+      expect(await screen.findByTestId("underpaid-chain")).toBeTruthy();
+      const identity = within(screen.getByTestId("business-identity"));
+      expect(identity.getByRole("header")).toHaveTextContent("Fine Bakery");
+      expect(
+        within(screen.getByTestId("verified-domain")).getByLabelText(`Verified domain: ${DOMAIN}`)
+      ).toBeTruthy();
+      expect(screen.getAllByLabelText(`Verified domain: ${DOMAIN}`)).toHaveLength(1);
+    });
+
+    it("heads a paid sale's page with the business and its domain, its details naming the business only", async () => {
       await proveDomain();
       const { link } = newLink(null, -3000);
       await publishPaymentLink(link);
@@ -2277,9 +2319,46 @@ describe("payment link page", () => {
       await openLink();
 
       expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+      const identity = within(screen.getByTestId("business-identity"));
+      expect(identity.getByRole("header")).toHaveTextContent("Fine Bakery");
+      expect(
+        within(screen.getByTestId("details-domain")).getByLabelText(`Verified domain: ${DOMAIN}`)
+      ).toBeTruthy();
+      expect(screen.queryByTestId("verified-domain")).toBeNull();
+      // The details: "Recipient" and the business's name, without its domain.
       const details = within(screen.getByTestId("payment-details"));
+      expect(details.getByText("Recipient")).toBeTruthy();
       expect(details.getByText("Fine Bakery")).toBeTruthy();
-      expect(details.getByLabelText(`Verified domain: ${DOMAIN}`)).toBeTruthy();
+      expect(details.queryByLabelText(`Verified domain: ${DOMAIN}`)).toBeNull();
+      expect(screen.getAllByLabelText(`Verified domain: ${DOMAIN}`)).toHaveLength(1);
+
+      await fireEvent.press(screen.getByTestId("domain-info-open"));
+      expect(await screen.findByText("Just verified by your device")).toBeTruthy();
+    });
+
+    it("heads a paid sale's page with the business alone without a proven domain", async () => {
+      const { link } = newLink(null, -3000);
+      await publishPaymentLink(link);
+      const invoice = posInvoice(7, 3600);
+      await publishLinkEvent(
+        finalLinkEvent(link, link.event.created_at, {
+          status: "paid",
+          received: "49000",
+          due: "49000",
+          point: { hour: HOUR_END - 2 * 3600, rate: 50000 },
+          lightning: [{ invoice: invoice.pr, preimage: preimagePair(7).preimage }],
+          onchain: null,
+          link: link.event.pubkey
+        }),
+        link.secretKey
+      );
+      await openLink();
+
+      expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+      await act(async () => jest.advanceTimersByTimeAsync(10_000));
+      expectNameAlone();
+      expect(screen.queryByTestId("details-domain")).toBeNull();
+      expect(within(screen.getByTestId("payment-details")).getByText("Fine Bakery")).toBeTruthy();
     });
   });
 

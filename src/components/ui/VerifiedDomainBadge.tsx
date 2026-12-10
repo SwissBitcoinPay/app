@@ -1,56 +1,123 @@
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 
-import { makeStyles, sans, type, useTheme } from "@/theme";
+import { control, makeStyles, radius, sans, tracked, type, useTheme } from "@/theme";
 
 import { Icon } from "./Icon";
 import { Text } from "./Text";
+import { useHover } from "./useHover";
+
+/** The pill's height; as a button, its touch target reaches the 44 px floor around it. */
+const HEIGHT = 36;
+/** The (i)'s box, at the pill's end. */
+const INFO_BOX = 30;
 
 /**
- * A domain the device verified (src/lib/domain-proof/): a green tick, the domain, then what it is
- * ("· Verified domain") when `suffix` is given. Read aloud as one sentence (`label`: "Verified
- * domain: example.ch"). `tone`: in green on the payer's page; the domain in ink at the point of
- * sale, its suffix in the secondary text, as the lines around it. A domain is shown as it is (its
- * `xn--` form for an IDN): never one that looks like another. Both themes: the theme's success
- * colours.
+ * A domain the device verified (src/lib/domain-proof/): a green pill, its tick, the domain, and
+ * the (i) when `onInfo` tells what that proves (the whole pill is then its button). What it is
+ * ("Verified domain") is not written: it is read aloud as one sentence with the domain (`label`:
+ * "Verified domain: example.ch"), and heads the sheet the (i) opens. The domain is shown as it is
+ * (its `xn--` form for an IDN, never one that looks like another), on one line ending in "…"
+ * when too long; the tick and the (i) never shrink. Both themes: the theme's success colours.
  */
 export function VerifiedDomainBadge({
   domain,
-  suffix,
   label,
-  tone = "success",
-  size = "md",
+  onInfo,
+  infoHint,
   testID
 }: {
   domain: string;
-  suffix?: string;
   label: string;
-  tone?: "success" | "plain";
-  /** `md`: a line of its own; `sm`: under a name in a row of details. */
-  size?: "md" | "sm";
+  /** Opens what a verified domain is; none: no (i), not a button (the point of sale's). */
+  onInfo?: () => void;
+  /** What a tap does, for screen readers ("What is a verified domain?"). */
+  infoHint?: string;
   testID?: string;
 }) {
   const { colors } = useTheme();
   const styles = useStyles();
-  const domainColor = tone === "success" ? colors.success.fg : colors.text.primary;
-  const suffixColor = tone === "success" ? colors.success.fg : colors.text.secondary;
-  const fontSize = size === "md" ? type.label : type.caption;
-  return (
-    <View style={styles.line} accessible accessibilityLabel={label} testID={testID}>
-      <Icon name="circle-check" size={size === "md" ? 14 : 13} color={colors.success.solid} />
-      <Text style={[styles.domain, { color: domainColor, fontSize }]} numberOfLines={1}>
+  const { hovered, hoverProps } = useHover();
+  const content = (
+    <>
+      <Icon name="circle-check" size={15} color={colors.success.solid} />
+      <Text style={styles.domain} numberOfLines={1} ellipsizeMode="tail">
         {domain}
       </Text>
-      {suffix ? (
-        <Text style={[styles.suffix, { color: suffixColor, fontSize }]} numberOfLines={1}>
-          {`· ${suffix}`}
-        </Text>
-      ) : null}
-    </View>
+    </>
+  );
+  if (!onInfo) {
+    return (
+      <View
+        style={[styles.pill, styles.plain]}
+        accessible
+        accessibilityLabel={label}
+        testID={testID}
+      >
+        {content}
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={infoHint}
+      onPress={onInfo}
+      {...hoverProps}
+      style={styles.target}
+      testID={testID}
+    >
+      {({ pressed }) => (
+        <View style={[styles.pill, styles.withInfo, (hovered || pressed) && styles.active]}>
+          {content}
+          <View style={styles.info}>
+            <Icon name="circle-info" size={15} color={colors.success.fg} />
+          </View>
+        </View>
+      )}
+    </Pressable>
   );
 }
 
-const useStyles = makeStyles(() => ({
-  line: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0, flexShrink: 1 },
-  domain: { ...sans(600), flexShrink: 1 },
-  suffix: { ...sans(500), flexShrink: 0 }
+const useStyles = makeStyles(({ colors }) => ({
+  // 44 px tall around its 36: the touch floor, on the web too (which ignores `hitSlop`), without
+  // spacing out what is around it.
+  target: {
+    height: control.min,
+    marginVertical: -(control.min - HEIGHT) / 2,
+    maxWidth: "100%",
+    minWidth: 0,
+    flexShrink: 1,
+    justifyContent: "center"
+  },
+  pill: {
+    height: HEIGHT,
+    maxWidth: "100%",
+    minWidth: 0,
+    flexShrink: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingLeft: 13,
+    borderRadius: radius.pill,
+    backgroundColor: colors.success.bg
+  },
+  plain: { paddingRight: 14 },
+  withInfo: { paddingRight: 4 },
+  active: { opacity: 0.8 },
+  domain: {
+    ...sans(600),
+    flexShrink: 1,
+    minWidth: 0,
+    fontSize: type.label,
+    letterSpacing: tracked.label,
+    color: colors.success.fg
+  },
+  info: {
+    width: INFO_BOX,
+    height: INFO_BOX,
+    flexShrink: 0,
+    alignItems: "center",
+    justifyContent: "center"
+  }
 }));

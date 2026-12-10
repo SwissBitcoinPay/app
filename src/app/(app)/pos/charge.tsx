@@ -954,6 +954,7 @@ function offerOf(state: ChargeState, endsAt: number): PaymentOffer | null {
  * that should offer Bitcoin and shows no address says why under the networks (OnchainWarning).
  * A card that did not pay says why over the code, blurred, for a few seconds (CardRefusalVeil);
  * a payment seen blurs the code its own way, and prevails.
+ * The business's verified domain, when proven, heads the screen (PosDomain).
  */
 function Waiting({
   state,
@@ -999,6 +1000,7 @@ function Waiting({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
+  const domain = useSaleDomain();
   const open = state.phase === "open" ? state : null;
   const checking = state.phase === "checking";
   // A payment seen whose check lasts (`settling`): the plate says it was received, without a code.
@@ -1105,7 +1107,14 @@ function Waiting({
     return (
       <View style={styles.desktopRow}>
         <View style={styles.desktopLeft}>
-          {logo}
+          {domain ? (
+            <View style={styles.desktopIdentity}>
+              {logo}
+              <PosDomain domain={domain} desktop />
+            </View>
+          ) : (
+            logo
+          )}
           <View style={styles.amountWithNote}>
             <AmountBlock
               amount={amount}
@@ -1140,6 +1149,7 @@ function Waiting({
       showsVerticalScrollIndicator={false}
     >
       <Animated.View style={[styles.waitingGroup, leaving?.others]}>
+        {domain ? <PosDomain domain={domain} /> : null}
         <AmountBlock
           amount={amount}
           currency={currency}
@@ -1169,8 +1179,7 @@ function Waiting({
  * code carries, "Lightning or Bitcoin". A network out of the code (under `MIN_ONCHAIN_SATS`, no
  * address left, an invoice of the rest being asked, Lightning above the most its address accepts)
  * is not named. While no code is shown, the lines keep their place, hidden: nothing moves when the
- * code comes. Then the business's domain, while its proof holds (device-domain.ts): as it was when
- * the screen opened, without a (i), the payer never touching the merchant's device.
+ * code comes.
  */
 function Invitation({
   shown,
@@ -1183,8 +1192,6 @@ function Invitation({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { profile } = usePos();
-  const domain = useShownDomain(profileAccount(profile));
   const networks: { icon: IconName; name: string }[] = [];
   if (lightning || !shown) networks.push({ icon: "bolt", name: t("pos.networks.lightning") });
   if (bitcoin && shown) networks.push({ icon: "bitcoin", name: t("pos.networks.bitcoin") });
@@ -1218,17 +1225,31 @@ function Invitation({
           ))}
         </View>
       ) : null}
-      {domain ? (
-        <View style={styles.domainLine}>
-          <VerifiedDomainBadge
-            domain={domain}
-            suffix={t("paymentLink.domain.verified")}
-            label={t("paymentLink.domain.label", { domain })}
-            tone="plain"
-            testID="pos-domain"
-          />
-        </View>
-      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The business's domain, while its proof holds (device-domain.ts), as it was when the screen opened
+ * (useShownDomain): nothing moves after. Null without one.
+ */
+function useSaleDomain(): string | null {
+  const { profile } = usePos();
+  return useShownDomain(profileAccount(profile));
+}
+
+/**
+ * The business's verified domain over the sale's amount, right under its logo (the header's on a
+ * phone, the amount column's on a computer, aligned to its start), or at the top without one: the
+ * pill, without a (i), the payer never touching the merchant's device. Shown with the screen, as
+ * the amount: never hidden while the code comes.
+ */
+function PosDomain({ domain, desktop = false }: { domain: string; desktop?: boolean }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  return (
+    <View style={[styles.domain, desktop && styles.domainDesktop]} testID="pos-domain">
+      <VerifiedDomainBadge domain={domain} label={t("paymentLink.domain.label", { domain })} />
     </View>
   );
 }
@@ -1500,6 +1521,7 @@ function Underpaid({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
+  const domain = useSaleDomain();
   // Null at the start of an hour, until its point is known: neither the rest nor its code yet.
   const rest = state.rest;
   const secondsLeft = Math.max(0, Math.min(INVOICE_EXPIRY_SECONDS, endsAt - now));
@@ -1565,6 +1587,7 @@ function Underpaid({
     return (
       <View style={styles.desktopRow}>
         <View style={styles.desktopLeft}>
+          {domain ? <PosDomain domain={domain} desktop /> : null}
           {head}
           {chain}
           {countdown}
@@ -1578,6 +1601,7 @@ function Underpaid({
   }
   return (
     <View style={styles.waiting}>
+      {domain ? <PosDomain domain={domain} /> : null}
       {head}
       {code}
       {networks}
@@ -1650,7 +1674,9 @@ const useStyles = makeStyles(({ colors }) => ({
     letterSpacing: tracked.label,
     color: colors.text.primary
   },
-  domainLine: { marginTop: 9, maxWidth: "100%" },
+  // Over the amount: the screen's gap, and 2 more.
+  domain: { maxWidth: "100%", flexDirection: "row", justifyContent: "center", marginBottom: 2 },
+  domainDesktop: { justifyContent: "flex-start", marginBottom: 0 },
   warning: { alignSelf: "stretch" },
   // As wide as the code's plate (CodePlate: the code and its quiet zone).
   warningDesktop: { width: QR_DESKTOP + qr.quietZone * 2 },
@@ -1662,6 +1688,8 @@ const useStyles = makeStyles(({ colors }) => ({
     flexWrap: "wrap"
   },
   desktopLeft: { width: 360, gap: 26 },
+  // The logo, then the domain right under it.
+  desktopIdentity: { gap: 12 },
   amountWithNote: { gap: WAITING_GAP },
   desktopRight: { alignItems: "center", gap: 20 },
   outcome: { flex: 1, alignItems: "center", paddingBottom: 4 },
