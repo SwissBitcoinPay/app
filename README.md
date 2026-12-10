@@ -414,6 +414,35 @@ configured in `app.config.ts` and `plugins/`.
 
 A production release never receives **over-the-air updates**.
 
+## Reproducible builds
+
+Anyone can rebuild the production Android app from this repository and compare it with the one
+published. What would otherwise depend on the machine that builds it is fixed in every production
+build, the stores' and F-Droid's ([`plugins/reproducible-build`](plugins/reproducible-build)):
+
+- React Native's dev server host (`react_native_dev_server_ip`, in `resources.arsc`) is
+  `localhost`, never the build machine's address;
+- expo-updates' embedded manifest (`assets/app.manifest`) has an id derived from the application id
+  and the versionCode, and a `commitTime` of 0: no random id, no time of the build. The production
+  app's updates are off, and expo-updates reads neither.
+
+A rebuild needs the release tag's commit and the values the production build is given, all public:
+`APP_VARIANT=production`, `PASSKEY_RP_ID`, `EXPO_PUBLIC_BREEZ_API_KEY` and
+`EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL` (fdroiddata's recipe for the app lists them in its build steps).
+Then `npx expo prebuild --platform android` and Gradle (`:app:bundleRelease` for the stores' AAB,
+`:app:assembleRelease` for an F-Droid APK), and a comparison that leaves the signatures out
+(`apksigcopier compare`).
+
+- **F-Droid**: every APK is built from the recipe in F-Droid's buildserver image
+  ([`fdroid/README.md`](fdroid/README.md)). A pull request that changes the build rehearses it:
+  each APK built twice, on two networks, must give the same bytes, and the release checks that no
+  APK holds its machine's address before publishing it. F-Droid publishes our signed APKs only
+  when its own build of the recipe gives the same bytes.
+- **Google Play**: built by EAS Build, on machines we do not control. Its native libraries keep
+  paths of EAS's machine, which a rebuild must use too. An independent rebuild (WalletScrutiny)
+  reported that, at those paths, the stores' build differed only by the two values fixed above:
+  we have not verified the Google Play files ourselves.
+
 ## Documentation
 
 | Document                                     | Subject                                                        |

@@ -661,6 +661,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // Breez SDK's passkeys, compiled from its sources, call the Credential Manager the app runs
       // with, not an older one whose constructors it no longer has.
       "./plugins/credentials-version/app.plugin",
+      // The production Android builds, the stores' and F-Droid's, without the build machine's
+      // address nor a random id and time in them, so that a rebuild from the sources can give the
+      // same bytes (reproducible builds). Not staging: its updates are on, and expo-updates
+      // compares an update's time with its embedded manifest's.
+      ...(variant === "production" ? ["./plugins/reproducible-build/app.plugin"] : []),
       ...(cardExtension
         ? [
             ["./plugins/card-notification-extension/app.plugin", cardExtension] satisfies [

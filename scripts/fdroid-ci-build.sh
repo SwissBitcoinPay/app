@@ -7,6 +7,8 @@
 #
 # Usage, on a GitHub runner, from the repository's root, with IMAGE set:
 #   scripts/fdroid-ci-build.sh <recipe directory> <versionCode> <output directory> [<commit>]
+# DOCKER_NETWORK, optional: the Docker network the build's container is on, instead of Docker's
+# default one (the rehearsal's second build: a build that depends on its machine's address shows).
 set -euo pipefail
 
 if [ "$#" -ne 3 ] && [ "$#" -ne 4 ]; then
@@ -19,6 +21,7 @@ mkdir -p "$3"
 OUT="$(cd "$3" && pwd)"
 COMMIT="${4:-}"
 : "${IMAGE:?IMAGE must name the F-Droid buildserver image.}"
+NETWORK="${DOCKER_NETWORK:-}"
 APK="ch.swissbitcoinpay.checkout_$VERSION_CODE.apk"
 LOG="$(mktemp)"
 
@@ -31,12 +34,13 @@ docker pull --quiet "$IMAGE"
 digest="$(docker image inspect --format '{{index .RepoDigests 0}}' "$IMAGE")"
 echo "F-Droid's buildserver image: $digest"
 
-if ! docker run --rm -v "$PWD:/source:ro" -v "$RECIPE:/recipe:ro" -v "$OUT:/out" "$IMAGE" \
+if ! docker run --rm ${NETWORK:+--network "$NETWORK"} \
+  -v "$PWD:/source:ro" -v "$RECIPE:/recipe:ro" -v "$OUT:/out" "$IMAGE" \
   /source/scripts/fdroid-build-apk.sh /recipe "$VERSION_CODE" "/out/$APK" ${COMMIT:+"$COMMIT"} \
   2>&1 | tee "$LOG"; then
   echo "::error title=F-Droid APK $VERSION_CODE errors::$(grep -E 'What went wrong|FAILURE|BUILD FAILED|[Ee]rror|Exception|Killed|CRITICAL' "$LOG" | message)"
   echo "::error title=F-Droid APK $VERSION_CODE::$(grep -v '^[[:space:]]*$' "$LOG" | message)"
   exit 1
 fi
-summary="$(grep -E 'libbreez_sdk_spark_bindings\.so$|\.apk$|^(nodejs|npm|protobuf-compiler|libprotobuf-dev|openjdk-17-jdk-headless)[[:blank:]][0-9]' "$LOG" | sort -u)"
+summary="$(grep -E 'libbreez_sdk_spark_bindings\.so$|\.apk$|^(nodejs|npm|protobuf-compiler|libprotobuf-dev|openjdk-17-jdk-headless)[[:blank:]][0-9]|^IPv4 addresses of the build:' "$LOG" | sort -u)"
 echo "::notice title=F-Droid APK $VERSION_CODE::$(printf '%s\n%s\n' "$digest" "$summary" | message)"

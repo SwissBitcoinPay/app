@@ -20,7 +20,6 @@
 // - every Expo module built from its sources, not from the AAR it ships (`local-maven-repo`);
 // - expo-camera's Android code removed: the apps' camera is VisionCamera's, expo-camera is the web
 //   app's only (package.json `expo.autolinking`);
-// - expo-updates' embedded manifest the same for every build of a commit (reproducible builds);
 // then it fails if any Android build file of node_modules still names a Google library, or if the
 // Android sources of expo-notifications or expo-application still name Firebase, Google Play
 // services or the Install Referrer. Every change expects the text it changes exactly as the pinned
@@ -526,32 +525,6 @@ function googleCodeLeft(dir) {
 }
 
 /**
- * expo-updates' embedded manifest (assets/app.manifest) made the same for every build of a commit:
- * it holds a random id and the time of the build, which would make no two builds the same
- * (reproducible builds). The commit's time (SOURCE_DATE_EPOCH, which fdroidserver sets) instead,
- * and an id derived from it in a UUID's form, which expo-updates reads (EmbeddedUpdate.kt). The
- * production app's updates are off (app.config.ts): neither value is used.
- */
-function patchUpdatesManifest(text) {
-  return replaceOnce(
-    text,
-    "    const manifest = {\n" +
-      "        id: _crypto().default.randomUUID(),\n" +
-      "        commitTime: new Date().getTime(),\n",
-    "    // The F-Droid build (scripts/fdroid-prepare.js): the same for every build of a commit.\n" +
-      "    const sourceDateEpoch = process.env.SOURCE_DATE_EPOCH;\n" +
-      "    if (!/^\\d+$/.test(sourceDateEpoch || '')) {\n" +
-      "        throw new Error('SOURCE_DATE_EPOCH is required for the F-Droid build.');\n" +
-      "    }\n" +
-      "    const sourceDigest = _crypto().default.createHash('sha256').update(`expo-updates embedded manifest ${sourceDateEpoch}`).digest('hex');\n" +
-      "    const manifest = {\n" +
-      "        id: `${sourceDigest.slice(0, 8)}-${sourceDigest.slice(8, 12)}-4${sourceDigest.slice(13, 16)}-8${sourceDigest.slice(17, 20)}-${sourceDigest.slice(20, 32)}`,\n" +
-      "        commitTime: Number(sourceDateEpoch) * 1000,\n",
-    "expo-updates' createManifestForBuildAsync.js"
-  );
-}
-
-/**
  * package.json with every Expo module built from its sources on Android, not only those that the
  * stores' builds compile against the stubs, and the stubs left out (modules/*-stub, linked as
  * local modules by their folder's name).
@@ -665,11 +638,6 @@ function main() {
   const application = path.join(MODULES, "expo-application");
   patchSources(application, EXPO_APPLICATION, "expo-application");
 
-  edit(
-    path.join(MODULES, "expo-updates", "utils", "build", "createManifestForBuildAsync.js"),
-    patchUpdatesManifest
-  );
-
   edit(path.join(ROOT, "package.json"), patchPackageJson);
   removeLocalMavenRepos(MODULES);
 
@@ -709,7 +677,6 @@ module.exports = {
   patchNotificationsModuleConfig,
   patchPackageJson,
   patchSources,
-  patchUpdatesManifest,
   removeLocalMavenRepos,
   replaceOnce
 };

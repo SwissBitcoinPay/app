@@ -29,6 +29,11 @@ fi
 # shellcheck source=scripts/fdroid-pins.sh
 source "$(dirname "$0")/fdroid-pins.sh"
 
+# The container's addresses, which a build that is not reproducible would write into the APK
+# (the rehearsal builds twice, on two networks: .github/workflows/ci.yml).
+addresses="$({ getent ahostsv4 "$(cat /etc/hostname)" || true; } | awk '{ print $1 }' | sort -u | tr '\n' ' ')"
+echo "IPv4 addresses of the build: ${addresses:-unknown}"
+
 # The image's environment: home_vagrant, fdroidserver, ANDROID_HOME.
 # shellcheck disable=SC1091
 source /etc/profile.d/bsenv.sh

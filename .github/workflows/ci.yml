@@ -435,7 +435,9 @@ jobs:
   # Each APK of the recipe built twice in a row, as the release builds it (scripts/fdroid-ci-build.sh
   # in F-Droid's buildserver image, the same disk freed), each build in a container of its own, from
   # the pull request's commit: its merge commit is not in the repository, where F-Droid's build
-  # fetches the sources. Both builds must give the same bytes.
+  # fetches the sources. The second container is on a network of its own, another subnet than
+  # Docker's default one: a build that writes its machine's address into the APK gives other bytes.
+  # Both builds must give the same bytes.
   fdroid-rehearsal-build:
     name: F-Droid APK ${{ matrix.version-code }}
     needs: fdroid-rehearsal-recipe
@@ -471,9 +473,12 @@ jobs:
           COMMIT: ${{ github.event.pull_request.head.sha }}
           IMAGE: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie
         run: |
+          docker network create --subnet 192.168.213.0/24 fdroid-second-build
           for build in first second; do
-            scripts/fdroid-ci-build.sh "$RUNNER_TEMP/recipes/build" "$VERSION_CODE" \
-              "$RUNNER_TEMP/$build" "$COMMIT"
+            network=""
+            if [ "$build" = second ]; then network=fdroid-second-build; fi
+            DOCKER_NETWORK="$network" scripts/fdroid-ci-build.sh "$RUNNER_TEMP/recipes/build" \
+              "$VERSION_CODE" "$RUNNER_TEMP/$build" "$COMMIT"
             df -h /
           done
           apk="ch.swissbitcoinpay.checkout_$VERSION_CODE.apk"
@@ -569,6 +574,29 @@ jobs:
           level=notice
           [ "$status" = 0 ] || level=error
           echo "::$level title=Breez library's interface::$(tail -c 3800 "$RUNNER_TEMP/breez.txt" | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"
+          exit "$status"
+      # What a build would take from its machine, fixed in each APK (plugins/reproducible-build): no
+      # IPv4 address but 127.0.0.1 in its resources, expo-updates' embedded manifest with a fixed id
+      # and a commitTime of 0 (scripts/fdroid-apk-fixed-values.js). The release checks its APKs the
+      # same way (release-production.yml, fdroid-verify).
+      - name: Check each APK's fixed values
+        if: ${{ !cancelled() }}
+        run: |
+          status=0
+          for apk in "$RUNNER_TEMP"/built/*.apk; do
+            dir="$RUNNER_TEMP/fixed/$(basename "$apk" .apk)"
+            mkdir -p "$dir"
+            unzip -p "$apk" resources.arsc > "$dir/resources.arsc" || true
+            unzip -p "$apk" assets/app.manifest > "$dir/app.manifest" || true
+            if ! line="$(node scripts/fdroid-apk-fixed-values.js "$dir/resources.arsc" \
+              "$dir/app.manifest" 2>&1)"; then
+              status=1
+            fi
+            echo "$(basename "$apk"): $line" | tee -a "$RUNNER_TEMP/fixed.txt"
+          done
+          level=notice
+          [ "$status" = 0 ] || level=error
+          echo "::$level title=Fixed values::$(tail -c 3800 "$RUNNER_TEMP/fixed.txt" | sed 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')"
           exit "$status"
       - name: Check the APKs as fdroiddata's CI does
         if: ${{ !cancelled() }}
