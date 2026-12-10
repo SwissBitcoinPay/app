@@ -20,7 +20,7 @@ import SetupScreen from "@/app/onboarding/setup";
 import SplitScreen from "@/app/onboarding/split";
 import PendingScreen from "@/app/pending";
 import { closeAccount } from "@/features/account/session";
-import { resetMigration } from "@/features/migration/flow";
+import { MAX_PASSWORD_REFUSALS, resetMigration } from "@/features/migration/flow";
 import { isFreezeOwed } from "@/features/migration/freeze";
 import { parseHistoryOwed } from "@/lib/legacy-v2/history-owed-format";
 import { readHistoryOwedText } from "@/lib/legacy-v2/history-owed-store";
@@ -34,6 +34,7 @@ import { ownsLegacyWallet } from "@/features/migration/wallet-owner";
 import { LEGACY_KEYS } from "@/lib/legacy-v2/data";
 import { getWalletLightningAddress } from "@/lib/breez/wallet";
 import { signInWithPasskey } from "@/lib/breez/passkey";
+import { readLog } from "@/lib/log/log";
 import { loadMerchantSettings } from "@/lib/settings/store";
 
 import { acceptPassword, acceptSession, hold, legacyV2 } from "../../jest/legacy-v2-server";
@@ -1078,6 +1079,137 @@ describe("an owner's device", () => {
     expect(legacyV2.calls.some(({ path }) => path === "/api/auth/v1/login")).toBe(false);
   });
 
+  it("says a login the v2 server refused for this network, never a code, and takes it again from another", async () => {
+    v2Owner({ wallet: false });
+    v2Account();
+    acceptPassword("carol@example.com", "the-right-one");
+    legacyV2.blockedPaths.add("/api/auth/v1/login");
+    const router = await renderRouter(routes, { initialUrl: "/migration" });
+    await passwordAsked();
+    // More tries than the password's refusals allow: none is one.
+    for (let attempt = 0; attempt < MAX_PASSWORD_REFUSALS + 1; attempt++) {
+      await fireEvent.changeText(screen.getByTestId("migration-email"), "carol@example.com");
+      await fireEvent.changeText(screen.getByTestId("migration-password"), "the-right-one");
+      await fireEvent.press(screen.getByTestId("migration-login-submit"));
+      await waitFor(() =>
+        expect(legacyV2.calls.filter(({ path }) => path === "/api/auth/v1/login")).toHaveLength(
+          attempt + 1
+        )
+      );
+      await waitFor(() => expect(screen.getByTestId("migration-login-blocked")).toBeTruthy());
+    }
+    expect(screen.getByTestId("migration-login-blocked")).toHaveTextContent(
+      /Swiss\sBitcoin\sPay refuses the connection from your network\. Try from another network \(Wi-Fi, mobile data, no VPN\), or write to us at support@sattle\.me\.$/
+    );
+    expect(screen.queryByText(/verification code/)).toBeNull();
+    expect(screen.queryByTestId("migration-login-stopped")).toBeNull();
+    expect(screen.queryByText("Wrong email or password")).toBeNull();
+    expect(screen.getByTestId("migration-password")).toBeTruthy();
+    expect(screen.getByTestId("migration-forgot-open")).toBeTruthy();
+    // Support's journal says which step the v2 server refused, never what was typed.
+    const logins = readLog().entries.filter(
+      ({ event }) => event === "Logging in to the v2 account failed"
+    );
+    expect(logins).toHaveLength(MAX_PASSWORD_REFUSALS + 1);
+    expect(logins[0]!.error).toEqual({
+      kind: "LegacyServerError",
+      code: "blocked",
+      message: null,
+      cause: null
+    });
+    expect(JSON.stringify(readLog().entries)).not.toMatch(/carol|the-right-one/);
+
+    // From a network the v2 server takes: the same password, without a restart.
+    legacyV2.blockedPaths.clear();
+    await fireEvent.press(screen.getByTestId("migration-login-submit"));
+    await migrate();
+    await reachDone(router);
+    expect(await savedSettings()).toMatchObject({ signUp: "done", bitcoinPercent: 40 });
+  });
+
+  it("says an account that asks for a verification code, and asks its password no more", async () => {
+    v2Owner({ wallet: false });
+    v2Account();
+    acceptPassword("carol@example.com", "the-right-one");
+    legacyV2.secondFactor = true;
+    await renderRouter(routes, { initialUrl: "/migration" });
+    await passwordAsked();
+    await fireEvent.changeText(screen.getByTestId("migration-email"), "carol@example.com");
+    await fireEvent.changeText(screen.getByTestId("migration-password"), "the-right-one");
+    await fireEvent.press(screen.getByTestId("migration-login-submit"));
+    await waitFor(() => expect(screen.getByTestId("migration-login-stopped")).toBeTruthy());
+    expect(screen.getByTestId("migration-login-stopped")).toHaveTextContent(
+      /asks for a verification code.*support@sattle\.me/
+    );
+    expect(screen.queryByTestId("migration-password")).toBeNull();
+    expect(screen.queryByTestId("migration-login-blocked")).toBeNull();
+    expect(readLog().entries.at(-1)).toMatchObject({
+      event: "Logging in to the v2 account failed",
+      error: { kind: "LegacyServerError", code: "secondFactor" }
+    });
+  });
+
+  it("says the v2 server refused the session's read for this network, once, and reads it again", async () => {
+    v2Owner({ wallet: false });
+    v2Account();
+    acceptSession(REFRESH);
+    acceptPassword("carol@example.com", "the-right-one");
+    legacyV2.blockedPaths.add("/api/auth/v1/refresh");
+    await renderRouter(routes, { initialUrl: "/migration" });
+    await waitFor(() => expect(screen.getByTestId("migration-session-blocked")).toBeTruthy());
+    expect(screen.getByTestId("migration-session-blocked")).toHaveTextContent(
+      /refuses the connection from your network/
+    );
+    expect(screen.queryByTestId("migration-session-unreachable")).toBeNull();
+    expect(screen.getByTestId("migration-password")).toBeTruthy();
+
+    // The password refused there too: said by the form alone.
+    legacyV2.blockedPaths.add("/api/auth/v1/login");
+    await fireEvent.changeText(screen.getByTestId("migration-email"), "carol@example.com");
+    await fireEvent.changeText(screen.getByTestId("migration-password"), "the-right-one");
+    await fireEvent.press(screen.getByTestId("migration-login-submit"));
+    await waitFor(() => expect(screen.getByTestId("migration-login-blocked")).toBeTruthy());
+    expect(screen.queryByTestId("migration-session-blocked")).toBeNull();
+    expect(screen.getAllByText(/refuses the connection from your network/)).toHaveLength(1);
+
+    // From a network the v2 server takes: the same session reads the account, no password.
+    legacyV2.blockedPaths.clear();
+    await fireEvent.press(screen.getByTestId("migration-session-retry"));
+    await migrate();
+    expect(legacyV2.calls.filter(({ path }) => path === "/api/auth/v1/login")).toHaveLength(1);
+  });
+
+  it('says "Forgot your password" and "New password" refused for this network', async () => {
+    v2Owner({ wallet: false });
+    acceptPassword("carol@example.com", "the-right-one");
+    legacyV2.resetCodes.add(RESET_CODE);
+    legacyV2.blockedPaths.add("/v1/auth/reset-password/request");
+    legacyV2.blockedPaths.add("/v1/auth/reset-password");
+    await renderRouter(routes, { initialUrl: "/migration" });
+    await passwordAsked();
+    await fireEvent.press(screen.getByTestId("migration-forgot-open"));
+    await waitFor(() => expect(screen.getByTestId("migration-forgot-email")).toBeTruthy());
+    await fireEvent.changeText(screen.getByTestId("migration-forgot-email"), "carol@example.com");
+    await fireEvent.press(screen.getByTestId("migration-forgot-send"));
+    await waitFor(() => expect(screen.getByTestId("migration-forgot-blocked")).toBeTruthy());
+    expect(screen.getByTestId("migration-forgot-blocked")).toHaveTextContent(
+      /refuses the connection from your network.*support@sattle\.me/
+    );
+    expect(screen.queryByTestId("migration-forgot-failed")).toBeNull();
+    expect(legacyV2.resetRequests).toEqual([]);
+
+    await act(() => appRouter.push(`/migration/password#${RESET_CODE}`));
+    await waitFor(() => expect(screen.getByTestId("migration-password-field")).toBeTruthy());
+    await fireEvent.changeText(screen.getByTestId("migration-password-field"), "new-word-2");
+    await fireEvent.press(screen.getByTestId("migration-password-save"));
+    await waitFor(() => expect(screen.getByTestId("migration-password-blocked")).toBeTruthy());
+    expect(screen.getByTestId("migration-password-blocked")).toHaveTextContent(
+      /refuses the connection from your network/
+    );
+    expect(screen.queryByTestId("migration-password-failed")).toBeNull();
+    expect(legacyV2.credentials?.password).toBe("the-right-one");
+  });
+
   it('asks the e-mail again when "Forgot your password" changed it, never sent unseen', async () => {
     v2Owner({ wallet: false, mail: "carol@example.com" });
     await renderRouter(routes, { initialUrl: "/migration" });
@@ -1166,6 +1298,25 @@ describe("an owner's device", () => {
     await waitFor(() => expect(screen.getByTestId("migration-freeze-done")).toBeTruthy());
     expect(legacyV2.migratedTo).toBe(LIGHTNING_ADDRESS);
     await waitFor(() => expect(legacyV2.loggedOut).toHaveLength(1));
+  });
+
+  it("says a freeze the v2 server refused for this network, still owed, and tries it again", async () => {
+    v2Owner({ wallet: false });
+    v2Account();
+    acceptSession(REFRESH);
+    legacyV2.blockedPaths.add("/v1/accounts/migrate");
+    await renderRouter(routes, { initialUrl: "/migration" });
+    await migrate();
+    await waitFor(() => expect(screen.getByTestId("migration-freeze-failed")).toBeTruthy());
+    expect(screen.getByTestId("migration-freeze-failed")).toHaveTextContent(
+      /it still accepts payments\. Swiss\sBitcoin\sPay refuses the connection from your network/
+    );
+    await expect(isFreezeOwed(WALLET)).resolves.toBe(true);
+
+    legacyV2.blockedPaths.clear();
+    await fireEvent.press(screen.getByTestId("migration-freeze-retry"));
+    await waitFor(() => expect(screen.getByTestId("migration-freeze-done")).toBeTruthy());
+    expect(legacyV2.migratedTo).toBe(LIGHTNING_ADDRESS);
   });
 
   it("hands the session to the history when the owner leaves before the freeze", async () => {

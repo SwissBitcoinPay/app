@@ -341,6 +341,8 @@ const fr = {
       errors: {
         refused: "E-mail ou mot de passe incorrect",
         unreachable: "Votre ancien compte ne répond pas. Vérifiez votre connexion et réessayez.",
+        blocked:
+          "Swiss\u00a0Bitcoin\u00a0Pay refuse la connexion depuis votre réseau. Essayez depuis un autre réseau (Wi-Fi, données mobiles, sans VPN), ou écrivez-nous à {{email}}.",
         stopped:
           "Pour ne pas bloquer votre ancien compte, nous n'essayons plus avec ce mot de passe. Choisissez-en un nouveau : nous vous envoyons un lien par e-mail.",
         secondFactor:
@@ -414,6 +416,8 @@ const fr = {
         "Votre ancien compte avait déjà été mis à jour vers un autre compte sattle.me : c'est là que son argent est versé. Si ce n'est pas vous, écrivez-nous à {{email}}.",
       rejected:
         "Votre ancien compte n'a pas pu être figé. Écrivez-nous à {{email}} : nous le ferons avec vous.",
+      blocked:
+        "Votre ancien compte n'a pas pu être figé : il encaisse encore. Swiss\u00a0Bitcoin\u00a0Pay refuse la connexion depuis votre réseau. Essayez depuis un autre réseau (Wi-Fi, données mobiles, sans VPN), ou écrivez-nous à {{email}}.",
       failed:
         "Votre ancien compte n'a pas pu être figé : il encaisse encore. Vérifiez votre connexion et réessayez.",
       lost: "Votre ancien compte n'a pas pu être figé : il encaisse encore. Écrivez-nous à {{email}} : nous le ferons avec vous."

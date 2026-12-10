@@ -3,6 +3,7 @@ import {
   forgetLegacyAccount,
   getMigration,
   legacyAccountCopy,
+  legacySessionBlocked,
   legacySessionPending,
   readLegacyAccount,
   readLegacySessionOnce,
@@ -78,6 +79,33 @@ describe("the read with the v2 app's session", () => {
     expect(legacySessionPending()).toBe(true);
     await expect(readLegacySessionOnce()).resolves.toBe(true);
     expect(readLegacyAccount()).toMatchObject({ id: ID });
+  });
+
+  it("says a read the v2 server refused for this network, and reads again on request", async () => {
+    acceptSession(REFRESH);
+    legacyV2.account = { id: ID, name: "Lakeside Bakery" };
+    legacyV2.blockedPaths.add("/api/auth/v1/refresh");
+    resumeMigration(ownerState());
+    await expect(readLegacySessionOnce()).resolves.toBe(false);
+    expect(legacySessionUnreachable()).toBe(true);
+    expect(legacySessionBlocked()).toBe(true);
+
+    // From a network the v2 server takes.
+    legacyV2.blockedPaths.clear();
+    retryLegacySession();
+    expect(legacySessionBlocked()).toBe(false);
+    await expect(readLegacySessionOnce()).resolves.toBe(true);
+    expect(readLegacyAccount()).toMatchObject({ id: ID });
+    expect(legacySessionBlocked()).toBe(false);
+  });
+
+  it("never says a read that only had no answer refused for the network", async () => {
+    acceptSession(REFRESH);
+    legacyV2.unreachable = true;
+    resumeMigration(ownerState());
+    await expect(readLegacySessionOnce()).resolves.toBe(false);
+    expect(legacySessionUnreachable()).toBe(true);
+    expect(legacySessionBlocked()).toBe(false);
   });
 
   it("offers no new read of a session the v2 server refused", async () => {

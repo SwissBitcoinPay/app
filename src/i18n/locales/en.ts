@@ -308,6 +308,8 @@ const en: Translations = {
       errors: {
         refused: "Wrong email or password",
         unreachable: "Your old account does not answer. Check your connection and try again.",
+        blocked:
+          "Swiss\u00a0Bitcoin\u00a0Pay refuses the connection from your network. Try from another network (Wi-Fi, mobile data, no VPN), or write to us at {{email}}.",
         stopped:
           "So as not to lock your old account, we stopped trying this password. Choose a new one: we email you a link.",
         secondFactor:
@@ -381,6 +383,8 @@ const en: Translations = {
         "Your old account was already updated to another sattle.me account: its money is paid out there. If this was not you, write to us at {{email}}.",
       rejected:
         "Your old account could not be frozen. Write to us at {{email}}: we will do it with you.",
+      blocked:
+        "Your old account could not be frozen: it still accepts payments. Swiss\u00a0Bitcoin\u00a0Pay refuses the connection from your network. Try from another network (Wi-Fi, mobile data, no VPN), or write to us at {{email}}.",
       failed:
         "Your old account could not be frozen: it still accepts payments. Check your connection and try again.",
       lost: "Your old account could not be frozen: it still accepts payments. Write to us at {{email}}: we will do it with you."

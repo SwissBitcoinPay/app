@@ -28,6 +28,7 @@ import {
   parseFreezeOwed
 } from "@/lib/legacy-v2/freeze-owed-format";
 import * as server from "@/lib/legacy-v2/server";
+import { readLog } from "@/lib/log/log";
 import { TERMINAL_PROFILE_VERSION } from "@/lib/terminal/model";
 
 import { TEST_WALLET_ID, openMerchantAccount, testBackupKey } from "../../jest/account";
@@ -129,9 +130,51 @@ describe("the freeze's answers", () => {
 
   it("says an account the v2 service suspended for good", async () => {
     acceptSession(REFRESH, AUTH);
+    await noteFreezeOwed(TEST_WALLET_ID);
     legacyV2.migrateStatus = 403;
+    legacyV2.migrateError = "account_suspended";
     const outcome = await freezeLegacyAccount({ authToken: AUTH, refreshToken: REFRESH });
     expect(outcome.freeze).toEqual({ phase: "rejected" });
+    await expect(isFreezeOwed(TEST_WALLET_ID)).resolves.toBe(false);
+  });
+
+  it("tries again a freeze refused for the network, still owed, its session kept", async () => {
+    acceptSession(REFRESH, AUTH);
+    await noteFreezeOwed(TEST_WALLET_ID);
+    const session = { authToken: AUTH, refreshToken: REFRESH };
+    // A firewall in front of the v2 server, then a 403 of its own that is no suspension.
+    legacyV2.blockedPaths.add("/v1/accounts/migrate");
+    const firewall = await freezeLegacyAccount(session);
+    expect(firewall).toEqual({
+      freeze: { phase: "failed", retry: true, blocked: true },
+      session
+    });
+    legacyV2.blockedPaths.clear();
+    legacyV2.migrateStatus = 403;
+    legacyV2.migrateError = "forbidden";
+    const forbidden = await freezeLegacyAccount(session);
+    expect(forbidden.freeze).toEqual({ phase: "failed", retry: true, blocked: true });
+    await expect(isFreezeOwed(TEST_WALLET_ID)).resolves.toBe(true);
+    expect(readLog().entries.at(-1)).toMatchObject({
+      event: "Freezing the v2 account failed",
+      error: { kind: "LegacyServerError", code: "blocked" }
+    });
+
+    // From a network the v2 server takes: frozen with the same session.
+    legacyV2.migrateStatus = null;
+    const done = await freezeLegacyAccount(session);
+    expect(done.freeze.phase).toBe("done");
+    await expect(isFreezeOwed(TEST_WALLET_ID)).resolves.toBe(false);
+  });
+
+  it("keeps a session the v2 server refused to renew for the network, to try again", async () => {
+    acceptSession(REFRESH);
+    legacyV2.blockedPaths.add("/api/auth/v1/refresh");
+    const blocked = await freezeLegacyAccount({ authToken: "expired", refreshToken: REFRESH });
+    expect(blocked).toEqual({
+      freeze: { phase: "failed", retry: true, blocked: true },
+      session: { authToken: "expired", refreshToken: REFRESH }
+    });
   });
 
   it("renews an expired token once, and keeps a session the network only failed to renew", async () => {

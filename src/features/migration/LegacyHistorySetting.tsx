@@ -4,10 +4,12 @@ import { View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
+import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Sheet } from "@/components/ui/Sheet";
 import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { LEGACY_MERCHANT_SERVICE_END } from "@/config/legacy-v2";
+import { SUPPORT_EMAIL } from "@/config/support";
 import { SettingBlock } from "@/features/settings/fields";
 import type { LegacySession } from "@/lib/legacy-v2/server";
 import { makeStyles, sans, type } from "@/theme";
@@ -201,6 +203,11 @@ export function LegacyPasswordForm({
         }
         testID={`${testIDPrefix}-password`}
       />
+      {failure === "blocked" ? (
+        <ErrorMessage testID={`${testIDPrefix}-blocked`}>
+          {t("migration.login.errors.blocked", { email: SUPPORT_EMAIL })}
+        </ErrorMessage>
+      ) : null}
       <Button
         icon="arrow-right"
         onPress={() => void submit()}

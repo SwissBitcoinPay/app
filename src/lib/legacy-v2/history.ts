@@ -346,7 +346,7 @@ export type LegacyHistoryPage = {
  * One page of the account's settled payments (`filter[status]=settled`), after `cursor` (from the
  * first one when null), with the owner's `session`, the v2 account named `accountName` (its notes:
  * noteOf; null: unknown). Rejects LegacyServerError: `refused` once the session's token expired
- * (renew it and ask again), `network`, `invalidResponse`.
+ * (renew it and ask again), `blocked` (a 403), `network`, `invalidResponse`.
  */
 export async function fetchLegacyHistoryPage(
   session: LegacySession,
@@ -363,7 +363,7 @@ export async function fetchLegacyHistoryPage(
     { method: "GET", headers: { Authorization: `Bearer ${session.authToken}` } },
     options
   );
-  if (status !== 200) throw refusal(status, path);
+  if (status !== 200) throw refusal(status, path, body);
   if (!isObject(body) || !Array.isArray(body.records)) {
     throw new LegacyServerError("invalidResponse", `${path}: out of shape`);
   }
@@ -391,7 +391,7 @@ export type LegacyRatePoint = { time: number; price: number };
 /**
  * The prices of bitcoin in `unit` the v2 server recorded between `start` and `end` (Unix seconds,
  * both included; `GET /v1/rates/history`, public: about one every 10 minutes), as it answers them.
- * Rejects LegacyServerError `network` or `invalidResponse`.
+ * Rejects LegacyServerError `blocked` (a 403), `network` or `invalidResponse`.
  */
 export async function fetchLegacyRates(
   unit: string,
@@ -402,6 +402,7 @@ export async function fetchLegacyRates(
   const path = "/v1/rates/history";
   const query = new URLSearchParams({ unit, start: String(start), end: String(end) });
   const { status, body } = await request(`${path}?${query.toString()}`, { method: "GET" }, options);
+  if (status === 403) throw new LegacyServerError("blocked", `${path}: HTTP 403`);
   if (status !== 200) throw new LegacyServerError("network", `${path}: HTTP ${status}`);
   if (!isObject(body) || !Array.isArray(body.points) || body.unit !== unit) {
     throw new LegacyServerError("invalidResponse", `${path}: out of shape`);

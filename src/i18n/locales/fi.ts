@@ -314,6 +314,8 @@ const fi: Translations = {
       errors: {
         refused: "Väärä sähköposti tai salasana",
         unreachable: "Vanha tilisi ei vastaa. Tarkista yhteys ja yritä uudelleen.",
+        blocked:
+          "Swiss\u00a0Bitcoin\u00a0Pay ei hyväksy yhteyttä verkostasi. Yritä toisesta verkosta (Wi-Fi, mobiilidata, ilman VPN:ää) tai kirjoita meille osoitteeseen {{email}}.",
         stopped:
           "Jotta vanhaa tiliäsi ei lukittaisi, emme enää yritä tällä salasanalla. Valitse uusi: lähetämme sinulle linkin sähköpostitse.",
         secondFactor:
@@ -387,6 +389,8 @@ const fi: Translations = {
         "Vanha tilisi oli jo päivitetty toiselle sattle.me-tilille: sen rahat maksetaan sinne. Jos se et ollut sinä, kirjoita meille osoitteeseen {{email}}.",
       rejected:
         "Vanhaa tiliäsi ei voitu jäädyttää. Kirjoita meille osoitteeseen {{email}}: teemme sen kanssasi.",
+      blocked:
+        "Vanhaa tiliäsi ei voitu jäädyttää: se ottaa yhä maksuja vastaan. Swiss\u00a0Bitcoin\u00a0Pay ei hyväksy yhteyttä verkostasi. Yritä toisesta verkosta (Wi-Fi, mobiilidata, ilman VPN:ää) tai kirjoita meille osoitteeseen {{email}}.",
       failed:
         "Vanhaa tiliäsi ei voitu jäädyttää: se ottaa yhä maksuja vastaan. Tarkista yhteys ja yritä uudelleen.",
       lost: "Vanhaa tiliäsi ei voitu jäädyttää: se ottaa yhä maksuja vastaan. Kirjoita meille osoitteeseen {{email}}: teemme sen kanssasi."

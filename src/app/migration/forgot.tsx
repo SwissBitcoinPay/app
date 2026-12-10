@@ -9,6 +9,7 @@ import { Lead, ScreenTitle } from "@/components/ui/Heading";
 import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
+import { SUPPORT_EMAIL } from "@/config/support";
 import { getMigration, migrationEmail, rememberMigrationEmail } from "@/features/migration/flow";
 import { MigrationFrame } from "@/features/migration/MigrationFrame";
 import { logFailure } from "@/lib/log/log";
@@ -28,7 +29,7 @@ export default function MigrationForgotScreen() {
   return <Forgot />;
 }
 
-type Sending = "idle" | "sending" | "sent" | "rejected" | "failed";
+type Sending = "idle" | "sending" | "sent" | "rejected" | "blocked" | "failed";
 
 function Forgot() {
   const { t, i18n } = useTranslation();
@@ -53,7 +54,9 @@ function Forgot() {
         setSending("rejected");
       } else {
         logFailure("Asking the v2 password's reset failed", error, false);
-        setSending("failed");
+        setSending(
+          error instanceof LegacyServerError && error.code === "blocked" ? "blocked" : "failed"
+        );
       }
     } finally {
       running.current = false;
@@ -100,6 +103,11 @@ function Forgot() {
       {sending === "sending" ? <WaitingIndicator label={t("migration.forgot.sending")} /> : null}
       {sending === "failed" ? (
         <ErrorMessage testID="migration-forgot-failed">{t("migration.forgot.failed")}</ErrorMessage>
+      ) : null}
+      {sending === "blocked" ? (
+        <ErrorMessage testID="migration-forgot-blocked">
+          {t("migration.login.errors.blocked", { email: SUPPORT_EMAIL })}
+        </ErrorMessage>
       ) : null}
       <Button
         icon="envelope"

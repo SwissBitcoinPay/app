@@ -35,6 +35,15 @@ describe("the freeze's step", () => {
     expect(lost.actions).toBeUndefined();
     expect(lost).toMatchObject({ state: "error", title: "Old account not frozen" });
   });
+
+  it("says a freeze the v2 server refused for this network, and offers to try it again", () => {
+    const step = freezeStep(t, { phase: "failed", retry: true, blocked: true }, () => undefined);
+    expect(step).toMatchObject({ state: "error", title: "Old account not frozen" });
+    expect(step.caption).toMatch(
+      /^Your old account could not be frozen: it still accepts payments\. Swiss\sBitcoin\sPay refuses the connection from your network\. Try from another network \(Wi-Fi, mobile data, no VPN\), or write to us at support@sattle\.me\.$/
+    );
+    expect(step.actions).toBeTruthy();
+  });
 });
 
 describe("the history's step", () => {

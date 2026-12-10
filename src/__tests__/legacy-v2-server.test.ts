@@ -1,5 +1,7 @@
+import { fetchLegacyHistoryPage, fetchLegacyRates } from "@/lib/legacy-v2/history";
 import {
   fetchLegacyAccount,
+  fetchLegacyWalletBalance,
   logInLegacy,
   logOutLegacy,
   migrateLegacyAccount,
@@ -7,7 +9,8 @@ import {
   passwordChecks,
   refreshLegacySession,
   requestLegacyPasswordReset,
-  resetLegacyPassword
+  resetLegacyPassword,
+  type LegacyServerOptions
 } from "@/lib/legacy-v2/server";
 
 /*
@@ -35,6 +38,9 @@ function answering(status: number, body: unknown) {
       }) as Response
   );
 }
+
+/** A firewall's refusal in front of the v2 server (its country block, a banned address). */
+const FIREWALL_PAGE = "<!DOCTYPE html><html><body><h1>403 Forbidden</h1></body></html>";
 
 /** The full answer of GET /account for an owner paid half in bitcoin, half to a bank. */
 function fullAccount(fields: Record<string, unknown> = {}) {
@@ -341,6 +347,39 @@ describe("the v2 server's session", () => {
     ).rejects.toMatchObject({ code: "secondFactor" });
   });
 
+  it.each([
+    ["no body", ""],
+    ["a firewall's HTML page", FIREWALL_PAGE],
+    ["an mfa_token that is no text", { mfa_token: 7 }],
+    ["an empty mfa_token", { mfa_token: "" }],
+    ["an error of the v2 server", { error: "forbidden" }]
+  ])("says a login refused with %s for the network, never a second factor", async (_, body) => {
+    await expect(
+      logInLegacy("marie@example.com", "secret", { fetchImpl: answering(403, body) })
+    ).rejects.toMatchObject({ name: "LegacyServerError", code: "blocked" });
+  });
+
+  it("says every other route refused for the network", async () => {
+    const session = { authToken: JWT, refreshToken: REFRESH };
+    const options: LegacyServerOptions = { fetchImpl: answering(403, FIREWALL_PAGE) };
+    const calls: [string, () => Promise<unknown>][] = [
+      ["refresh", () => refreshLegacySession(REFRESH, options)],
+      ["account", () => fetchLegacyAccount(session, options)],
+      ["history", () => fetchLegacyHistoryPage(session, null, null, options)],
+      ["reset request", () => requestLegacyPasswordReset("marie@example.com", "fr", options)],
+      ["reset", () => resetLegacyPassword("c", "new-word-1", options)],
+      ["balance", () => fetchLegacyWalletBalance("zpub", options)],
+      ["rates", () => fetchLegacyRates("CHF", 0, 1, options)]
+    ];
+    for (const [name, call] of calls) {
+      await expect(call().then(() => name)).rejects.toMatchObject({ code: "blocked" });
+    }
+    // A second factor only where TrailBase asks one: its login and its refresh.
+    await expect(
+      refreshLegacySession(REFRESH, { fetchImpl: answering(403, { mfa_token: "m" }) })
+    ).rejects.toMatchObject({ code: "secondFactor" });
+  });
+
   it("closes the session, and never fails for it", async () => {
     const fetchImpl = answering(200, null);
     await logOutLegacy({ authToken: JWT, refreshToken: REFRESH }, { fetchImpl });
@@ -455,7 +494,8 @@ describe("the account's migration", () => {
     [401, "refused"],
     // 400: also an address its LNURL server did not answer in time: tried again.
     [400, "network"],
-    [403, "rejected"],
+    // A 403 that is no suspension: its firewall, a key it does not take.
+    [403, "blocked"],
     [503, "network"]
   ])("says HTTP %i as %s", async (status, code) => {
     await expect(
@@ -463,5 +503,18 @@ describe("the account's migration", () => {
         fetchImpl: answering(status, { error: "x" })
       })
     ).rejects.toMatchObject({ code });
+  });
+
+  it("takes only a suspended account's 403 for a refusal for good", async () => {
+    await expect(
+      migrateLegacyAccount(session, "a@breez.tips", {
+        fetchImpl: answering(403, { error: "account_suspended" })
+      })
+    ).rejects.toMatchObject({ code: "rejected" });
+    for (const body of [FIREWALL_PAGE, "", { error: "forbidden" }, { mfa_token: "m" }]) {
+      await expect(
+        migrateLegacyAccount(session, "a@breez.tips", { fetchImpl: answering(403, body) })
+      ).rejects.toMatchObject({ code: "blocked" });
+    }
   });
 });

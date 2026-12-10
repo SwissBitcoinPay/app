@@ -11,6 +11,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
+import { SUPPORT_EMAIL } from "@/config/support";
 import { getMigration, passwordChanged } from "@/features/migration/flow";
 import { MigrationFrame } from "@/features/migration/MigrationFrame";
 import { useUrlFragment } from "@/features/linking/useUrlFragment";
@@ -37,7 +38,7 @@ export default function MigrationPasswordScreen() {
   return <NewPassword code={CODE.test(code) ? code.toLowerCase() : null} />;
 }
 
-type Outcome = "idle" | "saving" | "done" | "expired" | "rejected" | "failed";
+type Outcome = "idle" | "saving" | "done" | "expired" | "rejected" | "blocked" | "failed";
 
 function NewPassword({ code }: { code: string | null }) {
   const { t } = useTranslation();
@@ -67,7 +68,7 @@ function NewPassword({ code }: { code: string | null }) {
       else if (reason === "rejected") setOutcome("rejected");
       else {
         logFailure("Setting the v2 account's new password failed", error, false);
-        setOutcome("failed");
+        setOutcome(reason === "blocked" ? "blocked" : "failed");
       }
     } finally {
       running.current = false;
@@ -156,6 +157,11 @@ function NewPassword({ code }: { code: string | null }) {
       {outcome === "failed" ? (
         <ErrorMessage testID="migration-password-failed">
           {t("migration.password.failed")}
+        </ErrorMessage>
+      ) : null}
+      {outcome === "blocked" ? (
+        <ErrorMessage testID="migration-password-blocked">
+          {t("migration.login.errors.blocked", { email: SUPPORT_EMAIL })}
         </ErrorMessage>
       ) : null}
       <Button
