@@ -7,3 +7,4 @@
 ### Corrigido
 
 - **Migração da Swiss Bitcoin Pay**: quando o antigo servidor recusa a ligação a partir da sua rede, a app diz agora isso claramente em vez de falar de um código de verificação, e pode tentar novamente de imediato.
+- **Relays Nostr**: remover ou adicionar um relay já não deforma a lista: a linha recolhe ou abre suavemente.

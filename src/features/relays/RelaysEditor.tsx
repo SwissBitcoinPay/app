@@ -13,6 +13,7 @@ import Animated, {
 
 import { Callout } from "@/components/ui/Callout";
 import { NAV_EASING } from "@/components/ui/easing";
+import { Fold } from "@/components/ui/Fold";
 import { IconButton } from "@/components/ui/IconButton";
 import { StateDot } from "@/components/ui/StateDot";
 import { StatusPill } from "@/components/ui/StatusPill";
@@ -74,7 +75,9 @@ import {
  *
  * Their motion (useResultMotion): a relay's new result fades in over its last (its pills, its
  * light), then once the test is done, the callout fades in and what follows it slides down to
- * its new place. With Reduce Motion, the results change at once and the callout only fades.
+ * its new place. With Reduce Motion, the results change at once and the callout only fades. A
+ * relay removed folds away where it was, one added folds in (useShownRows); with Reduce Motion,
+ * they go and come at once.
  */
 
 const LIGHT: Record<RelayStatus, PaymentState> = {
@@ -118,6 +121,19 @@ export function useResultMotion() {
   };
 }
 
+/**
+ * The results' motion in a row folding away (`leaving`): none. On the web, a view unmounted with
+ * an `exiting` animation is copied onto an ancestor, where it was, to fade out there: a removed
+ * row's light and pills would stay over the row that takes its place. Reanimated reads `exiting`
+ * as the view unmounts, so it is dropped as soon as the row starts leaving.
+ */
+function stillResults<Motion extends { resultIn: unknown; resultOut: unknown }>(
+  motion: Motion,
+  leaving: boolean
+): Motion {
+  return leaving ? { ...motion, resultIn: undefined, resultOut: undefined } : motion;
+}
+
 /** With Reduce Motion, the callout still fades in, this fast. */
 const CALLOUT_REDUCED_FADE_MS = 150;
 /** The note under the list fades in this long after the test's results. */
@@ -125,11 +141,18 @@ const NOTE_DELAY_MS = 120;
 
 /**
  * A relay's light: green reachable, yellow not tested or being tested (pulsing), red read-only,
- * unreachable or restricted. A new one fades in over the last.
+ * unreachable or restricted. A new one fades in over the last; in a row folding away (`leaving`),
+ * none fades: see stillResults.
  */
-export function RelayLight({ status }: { status: RelayStatus }) {
+export function RelayLight({
+  status,
+  leaving = false
+}: {
+  status: RelayStatus;
+  leaving?: boolean;
+}) {
   const styles = useStyles();
-  const { resultIn, resultOut } = useResultMotion();
+  const { resultIn, resultOut } = stillResults(useResultMotion(), leaving);
   return (
     <Animated.View key={LIGHT[status]} entering={resultIn} exiting={resultOut}>
       <StateDot
@@ -365,27 +388,30 @@ function relayChecks(
 }
 
 /**
- * A relay's pills (relayChecks), each new one fading in over the last. Hidden from screen readers:
- * the address's label says the same (relayLine).
+ * A relay's pills (relayChecks), each new one fading in over the last (none in a row folding
+ * away, `leaving`: see stillResults). Hidden from screen readers: the address's label says the
+ * same (relayLine).
  */
 function RelayChecks({
   checks,
   color,
+  leaving,
   testID
 }: {
   checks: NonNullable<ReturnType<typeof relayChecks>>;
   color: string;
-  testID: string;
+  leaving: boolean;
+  testID: string | undefined;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { resultIn, resultOut } = useResultMotion();
+  const { resultIn, resultOut } = stillResults(useResultMotion(), leaving);
   const pill = (check: Check, label: string, name: string) => (
     <Animated.View
       key={`${name}-${check}`}
       entering={resultIn}
       exiting={resultOut}
-      testID={`${testID}-${name}-${check}`}
+      testID={testID && `${testID}-${name}-${check}`}
     >
       <StatusPill
         size="xs"
@@ -416,10 +442,85 @@ function RelayChecks({
   );
 }
 
+/** A row folds away over motion.activityFold: its last frames, this long after. */
+const FOLD_END_MS = 50;
+/** How long a row takes to fold in or away, its last frames included. */
+export const ROW_FOLD_MS = motion.activityFold + FOLD_END_MS;
+
+/** A row of RelayRows: a relay of the draft, or one it just lost (`leaving`). */
+type ShownRow = { relay: string; leaving: boolean; entering: boolean };
+
+/**
+ * The rows that follow `draft` from `rows`: the draft's relays in its order, each relay it lost
+ * leaving, after the relay of the draft it followed (before them all when none did). A relay new
+ * to the rows enters; one back while it was leaving is a row of the draft again, the same.
+ */
+function followDraft(rows: readonly ShownRow[], draft: readonly string[]): ShownRow[] {
+  const listed = new Set(draft);
+  const before = new Map(rows.map((row) => [row.relay, row]));
+  const leavingAfter = new Map<string | null, ShownRow[]>();
+  let after: string | null = null;
+  for (const row of rows) {
+    if (listed.has(row.relay)) {
+      after = row.relay;
+      continue;
+    }
+    leavingAfter.set(after, [...(leavingAfter.get(after) ?? []), { ...row, leaving: true }]);
+  }
+  const followed = [...(leavingAfter.get(null) ?? [])];
+  for (const relay of draft) {
+    const row = before.get(relay);
+    followed.push({ relay, leaving: false, entering: row ? row.entering && !row.leaving : true });
+    followed.push(...(leavingAfter.get(relay) ?? []));
+  }
+  return followed;
+}
+
+/** `draft`'s rows, none leaving nor entering. */
+function rowsOf(draft: readonly string[]): ShownRow[] {
+  return draft.map((relay) => ({ relay, leaving: false, entering: false }));
+}
+
+/**
+ * The rows RelayRows shows (adjusted while rendering): the draft's, and the relays it just lost,
+ * each where it was, folding away until ROW_FOLD_MS after the last of them left (then gone). A
+ * relay the draft gains once shown (added here, or listed by another device) folds in; those of
+ * the first render never do. With `animate` false (Reduce Motion), the draft as it is.
+ */
+function useShownRows(draft: readonly string[], animate: boolean): readonly ShownRow[] {
+  const [shown, setShown] = useState(() => ({ draft, rows: rowsOf(draft) }));
+  let rows = shown.rows;
+  if (!sameRelayList(shown.draft, draft)) {
+    rows = animate ? followDraft(shown.rows, draft) : rowsOf(draft);
+    setShown({ draft, rows });
+  }
+  // Every relay that leaves starts the wait again: the rows leaving go together, all folded.
+  const leaving = rows
+    .filter((row) => row.leaving)
+    .map((row) => row.relay)
+    .join(" ");
+  useEffect(() => {
+    if (leaving === "") return;
+    const timer = setTimeout(
+      () =>
+        setShown((current) => ({
+          draft: current.draft,
+          rows: current.rows.filter((row) => !row.leaving)
+        })),
+      ROW_FOLD_MS
+    );
+    return () => clearTimeout(timer);
+  }, [leaving]);
+  return rows;
+}
+
 /**
  * The draft's relays, each with its light, its address (mono, cut at the end), its status and
  * delay under it, and its trash: `card` on mobile (rows of 64 in a card), `lines` in the desktop
- * dialog (rows of 60 between hairlines).
+ * dialog (rows of 60 between hairlines). A relay removed folds away where it was (its content
+ * fading), out of reach meanwhile, and one added folds in (Fold, useShownRows): the rows under
+ * it, the list and what holds it follow its height frame by frame. What depends on a row's place
+ * (its testIDs, the last row's hairline, the last relay's trash greyed) is read from the draft.
  */
 export function RelayRows({
   editor,
@@ -428,74 +529,119 @@ export function RelayRows({
   editor: RelaysEditor;
   variant: "card" | "lines";
 }) {
-  const { colors } = useTheme();
   const styles = useStyles();
-  const { t } = useTranslation();
-  const [languageTag] = useState(() => getDeviceLocale().languageTag);
   const { slide } = useResultMotion();
+  const reduceMotion = useReducedMotion();
+  const rows = useShownRows(editor.draft, !reduceMotion);
+  const indexes = new Map(editor.draft.map((relay, index) => [relay, index]));
   const one = editor.draft.length === 1;
   return (
+    // `slide`: the list moves down as the callout above it comes. Its own size never changes in a
+    // React commit as rows come and go, only frame by frame as they fold: changed in a commit, it
+    // would run `slide`, which the web draws as a scale of the whole list (its rows stretched).
     <Animated.View
       layout={slide}
       style={variant === "card" ? styles.card : styles.lines}
       testID="relay-rows"
     >
-      {editor.draft.map((relay, index) => {
-        const test = editor.result(relay);
-        const line = relayLine(test, languageTag, t);
-        const checks = relayChecks(test, languageTag, t);
+      {rows.map((row, place) => {
+        const index = row.leaving ? null : indexes.get(row.relay)!;
+        const last = index === null ? place === rows.length - 1 : index === editor.draft.length - 1;
         return (
-          <View
-            key={relay}
-            style={[
-              variant === "card" ? styles.cardRow : styles.lineRow,
-              (variant === "lines" || index < editor.draft.length - 1) && styles.separated
-            ]}
-            accessible={false}
-          >
-            <View style={styles.texts}>
-              <View style={styles.firstLine}>
-                <RelayLight status={test.status} />
-                <Text
-                  numberOfLines={1}
-                  style={styles.address}
-                  accessibilityLabel={t("relays.statusLabel", { relay, status: line })}
-                >
-                  {relay}
-                </Text>
-              </View>
-              {/* Read with the address (its label): hidden from screen readers. */}
-              {checks ? (
-                <RelayChecks
-                  checks={checks}
-                  color={test.status === "reachable" ? colors.text.secondary : colors.danger.fg}
-                  testID={`relay-checks-${index}`}
-                />
-              ) : (
-                <Text
-                  numberOfLines={1}
-                  style={[styles.line, { color: lineColors(colors)[test.status] }]}
-                  aria-hidden
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                  testID={`relay-line-${index}`}
-                >
-                  {line}
-                </Text>
-              )}
-            </View>
-            <IconButton
-              icon="trash-can"
-              label={t("relays.removeLabel", { relay })}
-              size={16}
-              disabled={one}
-              onPress={() => editor.remove(relay)}
-              testID={`remove-relay-${index}`}
+          <Fold key={row.relay} open={!row.leaving} enter={row.entering}>
+            <RelayRow
+              relay={row.relay}
+              test={editor.result(row.relay)}
+              index={index}
+              separated={variant === "lines" || !last}
+              variant={variant}
+              one={one}
+              onRemove={() => editor.remove(row.relay)}
             />
-          </View>
+          </Fold>
         );
       })}
     </Animated.View>
+  );
+}
+
+/**
+ * A row of RelayRows. `index`: its place in the draft, null while it folds away, which keeps what
+ * it showed (a result that comes meanwhile is not drawn), without testIDs.
+ */
+function RelayRow({
+  relay,
+  test,
+  index,
+  separated,
+  variant,
+  one,
+  onRemove
+}: {
+  relay: string;
+  test: RelayTest;
+  index: number | null;
+  separated: boolean;
+  variant: "card" | "lines";
+  one: boolean;
+  onRemove: () => void;
+}) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const [languageTag] = useState(() => getDeviceLocale().languageTag);
+  const leaving = index === null;
+  const [held, setHeld] = useState(test);
+  if (!leaving && held !== test) setHeld(test);
+  const shown = leaving ? held : test;
+  const line = relayLine(shown, languageTag, t);
+  const checks = relayChecks(shown, languageTag, t);
+  return (
+    <View
+      style={[variant === "card" ? styles.cardRow : styles.lineRow, separated && styles.separated]}
+      accessible={false}
+    >
+      <View style={styles.texts}>
+        <View style={styles.firstLine}>
+          <RelayLight status={shown.status} leaving={leaving} />
+          <Text
+            numberOfLines={1}
+            style={styles.address}
+            accessibilityLabel={t("relays.statusLabel", { relay, status: line })}
+          >
+            {relay}
+          </Text>
+        </View>
+        {/* Read with the address (its label): hidden from screen readers. */}
+        {checks ? (
+          <RelayChecks
+            checks={checks}
+            color={shown.status === "reachable" ? colors.text.secondary : colors.danger.fg}
+            leaving={leaving}
+            testID={leaving ? undefined : `relay-checks-${index}`}
+          />
+        ) : (
+          <Text
+            numberOfLines={1}
+            style={[styles.line, { color: lineColors(colors)[shown.status] }]}
+            aria-hidden
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            testID={leaving ? undefined : `relay-line-${index}`}
+          >
+            {line}
+          </Text>
+        )}
+      </View>
+      <IconButton
+        icon="trash-can"
+        label={t("relays.removeLabel", { relay })}
+        size={16}
+        disabled={one}
+        onPress={onRemove}
+        testID={leaving ? undefined : `remove-relay-${index}`}
+      />
+    </View>
   );
 }
 

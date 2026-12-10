@@ -59,6 +59,7 @@ import {
   THEME_KEY
 } from "@/features/appearance/theme-format";
 import { resetDeviceRelays } from "@/features/relays/device-relays";
+import { ROW_FOLD_MS } from "@/features/relays/RelaysEditor";
 import { journalPartAddress, type JournalPart } from "@/features/support/deposit";
 import { JOURNAL_RECORD_TYPE } from "@/features/support/journal-format";
 import * as supportMail from "@/features/support/mail";
@@ -1835,24 +1836,37 @@ describe("Settings of the owner, on a computer", () => {
     // Ten relays at most: the last one removed, so that the field to add stays once a relay is
     // added.
     await fireEvent.press(screen.getByTestId(`remove-relay-${DEFAULT_RELAYS.length - 1}`));
-    // A relay added goes last in the list: the list scrolls to it once its row is laid out, once.
+    // A relay added goes last in the list: the list scrolls to its end once its row is laid out,
+    // and at each change of its size while the row folds in, frame by frame (the clock:
+    // performance.now).
+    let clock = 10_000;
+    const now = jest.spyOn(performance, "now").mockImplementation(() => clock);
     const field = () => screen.getByTestId("relay-address");
-    await fireEvent.changeText(field(), "relay.bakery.example");
-    await fireEvent.press(screen.getByTestId("add-relay-confirm"));
-    expect(inList.getByText("wss://relay.bakery.example")).toBeTruthy();
-    expect(scrolledList()).toBe(0);
-    await fireEvent(list, "contentSizeChange", 512, 900);
-    expect(scrolledList()).toBe(1);
-    expect(scrollToEnd).toHaveBeenLastCalledWith({ animated: false });
-    // Then a later change leaves the list where the owner scrolled it.
-    await fireEvent(list, "contentSizeChange", 512, 960);
-    expect(scrolledList()).toBe(1);
-    // An address refused is not added: nothing to bring into sight.
-    await fireEvent.changeText(field(), "relay.bakery.example");
-    await fireEvent.press(screen.getByTestId("add-relay-confirm"));
-    expect(field().props.value).toBe("relay.bakery.example");
-    await fireEvent(list, "contentSizeChange", 512, 980);
-    expect(scrolledList()).toBe(1);
+    try {
+      await fireEvent.changeText(field(), "relay.bakery.example");
+      await fireEvent.press(screen.getByTestId("add-relay-confirm"));
+      expect(inList.getByText("wss://relay.bakery.example")).toBeTruthy();
+      expect(scrolledList()).toBe(0);
+      await fireEvent(list, "contentSizeChange", 512, 860);
+      expect(scrolledList()).toBe(1);
+      expect(scrollToEnd).toHaveBeenLastCalledWith({ animated: false });
+      clock += ROW_FOLD_MS - 10;
+      await fireEvent(list, "contentSizeChange", 512, 900);
+      expect(scrolledList()).toBe(2);
+      expect(scrollToEnd).toHaveBeenLastCalledWith({ animated: false });
+      // Then, the row unfolded, a later change leaves the list where the owner scrolled it.
+      clock += 20;
+      await fireEvent(list, "contentSizeChange", 512, 960);
+      expect(scrolledList()).toBe(2);
+      // An address refused is not added: nothing to bring into sight.
+      await fireEvent.changeText(field(), "relay.bakery.example");
+      await fireEvent.press(screen.getByTestId("add-relay-confirm"));
+      expect(field().props.value).toBe("relay.bakery.example");
+      await fireEvent(list, "contentSizeChange", 512, 980);
+      expect(scrolledList()).toBe(2);
+    } finally {
+      now.mockRestore();
+    }
 
     // The tenth relay: no room for another, the field gives way to the note, out of the list too.
     for (let index = DEFAULT_RELAYS.length; index < 10; index++) {

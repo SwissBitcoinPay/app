@@ -7,3 +7,4 @@
 ### Corregido
 
 - **Migración de Swiss Bitcoin Pay**: cuando el antiguo servidor rechaza la conexión desde tu red, la app lo dice claramente en lugar de hablar de un código de verificación, y puedes volver a intentarlo enseguida.
+- **Relés Nostr**: quitar o añadir un relé ya no deforma la lista: la fila se pliega o se despliega con suavidad.

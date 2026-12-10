@@ -7,3 +7,4 @@
 ### Korjattu
 
 - **Swiss Bitcoin Pay -siirto**: kun vanha palvelin ei hyväksy yhteyttä verkostasi, sovellus kertoo sen nyt selvästi vahvistuskoodin sijaan, ja voit yrittää heti uudelleen.
+- **Nostr-releet**: releen poistaminen tai lisääminen ei enää vääristä luetteloa: rivi taittuu kiinni tai auki pehmeästi.

@@ -7,3 +7,4 @@
 ### Corretto
 
 - **Migrazione di Swiss Bitcoin Pay**: quando il vecchio server rifiuta la connessione dalla tua rete, l'app ora lo dice chiaramente invece di parlare di un codice di verifica, e puoi riprovare subito.
+- **Relay Nostr**: rimuovere o aggiungere un relay non deforma più l'elenco: la riga si chiude o si apre con fluidità.
