@@ -27,6 +27,7 @@ import {
 } from "@/lib/wallet-sends/record";
 
 import { openTestAccount } from "../../jest/account";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 /*
@@ -266,9 +267,7 @@ describe("publishing the sendings", () => {
     closeAccount();
     await openTestAccount({ signUp: "done", usage: "merchant" });
     account = getAccountTeamKeys()!;
-    for (const relay of DEFAULT_RELAYS.slice(0, Math.ceil(DEFAULT_RELAYS.length / 2))) {
-      relays.unreachable.add(relay);
-    }
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     relays.calls.length = 0;
     walletPayments.mockResolvedValue([withdrawal]);
     await expect(recordWalletSends([])).resolves.toBe("left");

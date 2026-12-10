@@ -27,6 +27,7 @@ import { deriveTeamKeys, integrationSecretKey } from "@/lib/team/keys";
 
 import vector from "./fixtures/checkout-spec/merchant-acceptance.json";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { afterMinorityOf, majorityOf, minorityOf } from "../../jest/relay-lists";
 
 /*
  * The merchant's acceptance of an integration's order (src/lib/integrations/onchain-acceptance.ts,
@@ -221,7 +222,7 @@ describe("the merchant's acceptance of an order", () => {
     const published = relays.calls.filter(({ operation }) => operation === "publish");
     expect(new Set(published.map(({ channel }) => channel))).toEqual(new Set(["account"]));
     // Fewer than a majority answering: nothing told.
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(fetchOrderAcceptances(team, query, call)).resolves.toBeNull();
   });
 
@@ -288,20 +289,23 @@ describe("the merchant's acceptance of an order", () => {
     };
     const read = async () =>
       (await fetchOrderAcceptances(team, [{ integrationKey, keys, invoice }], call))?.get(address);
-    const two = DEFAULT_RELAYS.slice(0, 2);
-    const three = DEFAULT_RELAYS.slice(0, 3);
+    /** The largest minority of the relays, and the fewest that make a majority. */
+    const minority = minorityOf(DEFAULT_RELAYS);
+    const majority = majorityOf(DEFAULT_RELAYS);
+    /** The last relay, in neither: the one kept silent. */
+    const last = DEFAULT_RELAYS[DEFAULT_RELAYS.length - 1]!;
 
-    it("counts none that two relays of five sent, telling its copy (sent on while it runs)", async () => {
+    it("counts none that the largest minority of the relays sent, telling its copy (sent on while it runs)", async () => {
       const event = accepted(invoice.expiresAt - 600);
-      hold((relay) => (two.includes(relay) ? [event] : []));
+      hold((relay) => (minority.includes(relay) ? [event] : []));
       await expect(read()).resolves.toEqual({
         acceptance: null,
-        copy: { event, value: { received: 30_000n, at: event.created_at }, holders: two },
+        copy: { event, value: { received: 30_000n, at: event.created_at }, holders: minority },
         newer: false,
         settled: true
       });
-      // Three of five: a majority.
-      hold((relay) => (three.includes(relay) ? [event] : []));
+      // The fewest relays that make a majority: counted.
+      hold((relay) => (majority.includes(relay) ? [event] : []));
       await expect(read()).resolves.toMatchObject({
         acceptance: { received: 30_000n, at: event.created_at },
         settled: true
@@ -311,32 +315,34 @@ describe("the merchant's acceptance of an order", () => {
     it("counts the very event a majority sent, never another one's copies added up", async () => {
       const first = accepted(invoice.expiresAt - 600);
       const second = accepted(invoice.expiresAt - 599);
-      // Two relays hold one, three the other, neither a majority but the second.
-      hold((relay) => (two.includes(relay) ? [first] : [second]));
+      // The largest minority holds one, the others the other: neither a majority but the second.
+      hold((relay) => (minority.includes(relay) ? [first] : [second]));
       await expect(read()).resolves.toMatchObject({
         acceptance: { at: second.created_at },
-        copy: { event: second, holders: DEFAULT_RELAYS.slice(2) }
+        copy: { event: second, holders: afterMinorityOf(DEFAULT_RELAYS) }
       });
       // The newest a majority sent decides, a newer copy fewer sent never.
-      hold((relay) => (two.includes(relay) ? [second] : [first]));
+      hold((relay) => (minority.includes(relay) ? [second] : [first]));
       await expect(read()).resolves.toMatchObject({
         acceptance: { at: first.created_at },
-        copy: { event: second, holders: two },
+        copy: { event: second, holders: minority },
         settled: true
       });
     });
 
     it("tells nothing when the relays that did not answer could make a copy a majority's", async () => {
       const event = accepted(invoice.expiresAt - 600);
-      hold((relay) => (two.includes(relay) ? [event] : []));
-      // The fifth keeps silent: two of the four that answered, which it could make three.
-      relays.silent.add(DEFAULT_RELAYS[4]!);
+      hold((relay) => (minority.includes(relay) ? [event] : []));
+      // The last relay keeps silent: the largest minority of the relays holds it, which the
+      // silent one could make a majority.
+      relays.silent.add(last);
       await expect(read()).resolves.toMatchObject({ acceptance: null, settled: false });
-      // One holder of four that answered: a minority, whatever the fifth holds.
+      // One holder of those that answered: a minority, whatever the silent one holds.
       hold((relay) => (relay === DEFAULT_RELAYS[0] ? [event] : []));
       await expect(read()).resolves.toMatchObject({ acceptance: null, settled: true });
-      // Three that answered: a majority, whatever the fifth holds.
-      hold((relay) => (three.includes(relay) ? [event] : []));
+      // A majority of the relays among those that answered: a majority, whatever the silent one
+      // holds.
+      hold((relay) => (majority.includes(relay) ? [event] : []));
       await expect(read()).resolves.toMatchObject({
         acceptance: { at: event.created_at },
         settled: true
@@ -384,7 +390,7 @@ describe("the merchant's acceptance of an order", () => {
     it("never spreads a copy older than one of a newer format, which a minority sent", async () => {
       const older = accepted(invoice.expiresAt - 600);
       const newer = newerFormat(invoice.expiresAt - 60);
-      hold((relay) => (two.includes(relay) ? [older, newer] : [older]));
+      hold((relay) => (minority.includes(relay) ? [older, newer] : [older]));
       // The older counts (a majority sent it, the newer format a minority only), but is not the
       // newest copy: nothing is sent to the others.
       await expect(read()).resolves.toEqual({

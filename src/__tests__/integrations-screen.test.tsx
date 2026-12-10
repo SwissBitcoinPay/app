@@ -53,6 +53,7 @@ import { taprootAddress } from "../../jest/bitcoin";
 import { publishAssistant, publishIntegration, rosterOn } from "../../jest/roster";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { majorityOf } from "../../jest/relay-lists";
 
 jest.mock("../lib/breez/wallet", () => ({
   checkWalletConfig: jest.fn(),
@@ -638,13 +639,13 @@ describe('"Integrations"', () => {
     await renderRouter(routes, { initialUrl: "/integrations" });
     await openKeyStep();
     await fireEvent.changeText(screen.getByTestId("integration-name"), "Shop");
-    // Its record is taken, its channel (signed by the team) is not.
+    // Its record is taken, its channel (signed by the team) is not: every relay but one refuses it.
     const team = getAccountTeamKeys()!;
     const publishEvent = relays.publishEvent;
     const refuse = jest
       .spyOn(relays, "publishEvent")
       .mockImplementation(async (url, event, options) => {
-        if (event.pubkey === team.publicKey && DEFAULT_RELAYS.slice(0, 4).includes(url)) {
+        if (event.pubkey === team.publicKey && DEFAULT_RELAYS.slice(0, -1).includes(url)) {
           throw new Error("Refused");
         }
         return publishEvent(url, event, options);
@@ -673,7 +674,7 @@ describe('"Integrations"', () => {
     await renderRouter(routes, { initialUrl: "/integrations" });
     await openKeyStep();
     await fireEvent.changeText(screen.getByTestId("integration-name"), "Shop");
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
     await fireEvent.press(screen.getByTestId("integration-create"));
     expect(
       await screen.findByText(
@@ -707,7 +708,8 @@ describe('"Integrations"', () => {
       createdAt: 1790000000,
       platform: "node"
     });
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    // A minority of the relays answers: what it holds, said to be partial.
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await renderRouter(routes, { initialUrl: "/integrations" });
     expect(await screen.findByTestId("integrations-partial")).toBeTruthy();
     expect(await screen.findByTestId(`integration-${"ab".repeat(16)}`)).toBeTruthy();
@@ -2932,7 +2934,7 @@ describe('"Add bitcoin payments to my app or service"', () => {
     await openAgent();
     await fireEvent.press(screen.getByTestId("agent-copy-prompt"));
     await fireEvent.changeText(screen.getByTestId("integration-name"), "Bakery app");
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
     await fireEvent.press(screen.getByTestId("integration-create"));
     expect(
       await screen.findByText(

@@ -1,5 +1,6 @@
 import { waitFor } from "@testing-library/react-native";
 
+import { majority } from "@/config/registry";
 import { DEFAULT_RELAYS } from "@/config/relays";
 import { closeAccount, updateAccount } from "@/features/account/session";
 import { TakingsSuspendedError } from "@/features/recovery-check/policy";
@@ -35,6 +36,7 @@ import { depositAddresses, lightningAddresses } from "../../jest/breez-sdk";
 import { breezTips, breezTipsFetch, resetBreezTips } from "../../jest/breez-tips";
 import { setCoingeckoPrice } from "../../jest/coingecko";
 import type * as MempoolFake from "../../jest/mempool";
+import { afterMinorityOf, majorityOf, minorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 /*
@@ -176,7 +178,7 @@ describe("drafts", () => {
   });
 
   it("are not saved, nor numbered, when too few relays answer", async () => {
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(saveDraft(form(), null, [])).rejects.toMatchObject({ code: "number" });
   });
 });
@@ -630,9 +632,12 @@ describe("sending", () => {
 describe("the invoices, with relays that stay connected without answering", () => {
   // An invoice is saved once a majority took it, and read from a majority; no relay is waited for
   // past that.
-  it("are numbered, saved and listed without waiting for two quiet relays", async () => {
-    relays.silent.add(DEFAULT_RELAYS[1]);
-    relays.latency.set(DEFAULT_RELAYS[4], Infinity);
+  it("are numbered, saved and listed without waiting for the largest minority of quiet relays", async () => {
+    // The first half silent (queries unanswered), the others mute (nothing answered).
+    const quiet = minorityOf(DEFAULT_RELAYS);
+    const half = Math.ceil(quiet.length / 2);
+    for (const silent of quiet.slice(0, half)) relays.silent.add(silent);
+    for (const mute of quiet.slice(half)) relays.latency.set(mute, Infinity);
     const startedAt = Date.now();
     const draft = await saveDraft(form(), null, []);
     const changed = await saveDraft(form({ terms: "Payable on receipt." }), draft, [draft]);
@@ -640,20 +645,22 @@ describe("the invoices, with relays that stay connected without answering", () =
     // Each read waits its grace after the majority, never a relay's 8 or 15 s.
     expect(Date.now() - startedAt).toBeLessThan(8000);
     expect(listed.invoices).toEqual([changed]);
-    expect(listed.answered).toBeGreaterThanOrEqual(3);
+    expect(listed.answered).toBeGreaterThanOrEqual(majority(DEFAULT_RELAYS.length));
   });
 
   it("are saved on a majority only, and listed from a majority's answers only", async () => {
     const draft = await saveDraft(form(), null, []);
-    // Two of five relays: neither saved nor told.
-    for (const relay of DEFAULT_RELAYS.slice(2)) relays.unreachable.add(relay);
+    // Only the largest minority of the relays answers: neither saved nor told.
+    const down = afterMinorityOf(DEFAULT_RELAYS);
+    for (const relay of down) relays.unreachable.add(relay);
     await expect(saveDraft(form({ terms: "Other." }), draft, [draft])).rejects.toMatchObject({
       code: "unreachable"
     });
     expect((await loadInvoices()).answered).toBe(0);
-    relays.unreachable.delete(DEFAULT_RELAYS[2]);
-    // A majority answers: the draft is there. The change refused reached two relays: it may show
-    // (the newest copy read), as a change taken late by a relay always could; saved again, it holds.
+    relays.unreachable.delete(down[0]!);
+    // A majority answers: the draft is there. The change refused reached the largest minority: it
+    // may show (the newest copy read), as a change taken late by a relay always could; saved again,
+    // it holds.
     const listed = await loadInvoices();
     expect(listed.invoices.map(({ id }) => id)).toEqual([draft.id]);
     const again = await saveDraft(form({ terms: "Other." }), listed.invoices[0], listed.invoices);

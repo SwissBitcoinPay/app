@@ -84,6 +84,7 @@ import type * as BreezFake from "../../jest/breez-sdk";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import { publishIntegration, publishMember, publishRemoved } from "../../jest/roster";
 
@@ -652,8 +653,8 @@ describe("the registry's settled declarations", () => {
     });
     expect(settled?.get(hashOf(2))).toEqual({ status: "conflict" });
     expect(settled?.get(hashOf(3))).toEqual({ status: "none" });
-    // Three of five relays out of reach: no majority, nothing decided.
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    // A majority of the relays out of reach: nothing decided.
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     expect(await settledDeclarationsOf(owner, [hashOf(1)], "bc")).toBeNull();
   });
 
@@ -1269,9 +1270,9 @@ describe("the owner's copy of the declarations", () => {
 
   it("writes nothing without a majority of the relays, then copies at the next round", async () => {
     const team = await teamWithSales();
-    // The roster read first (the account's opening), then three of five relays out of reach.
+    // The roster read first (the account's opening), then a majority of the relays out of reach.
     await readRoster(team, DEFAULT_RELAYS);
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(archiveDeclarations(() => LATER, true)).resolves.toBeNull();
     expect(archiveEvents(team).flat()).toEqual([]);
     // "Wallet" waits for the copies before telling a year-old payment.
@@ -1286,11 +1287,11 @@ describe("the owner's copy of the declarations", () => {
   it("decides nothing from relays that stop answering mid-read, of the copies or of the roster", async () => {
     const team = await teamWithSales();
     const answer = relays.queryEvents;
-    /** Three of five relays answer `author`'s first page only. */
+    /** A majority of the relays answer `author`'s first page only. */
     const cut = (author: string) => {
       const pages = new Map<string, number>();
       jest.spyOn(relays, "queryEvents").mockImplementation(async (url, filter, options) => {
-        if (filter.authors?.includes(author) && DEFAULT_RELAYS.slice(0, 3).includes(url)) {
+        if (filter.authors?.includes(author) && majorityOf(DEFAULT_RELAYS).includes(url)) {
           pages.set(url, (pages.get(url) ?? 0) + 1);
           if (pages.get(url)! > 1) throw new Error(`${url}: no answer in time`);
         }
@@ -1322,7 +1323,7 @@ describe("the owner's copy of the declarations", () => {
     const team = await teamWithSales();
     // Anyone who saw d(H) can publish there: a relay's answer past its cap never decides.
     const address = registryAddress(deriveBusinessRegistry(team).key, hashOf(1));
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) {
+    for (const relay of majorityOf(DEFAULT_RELAYS)) {
       for (let i = 0; i < 100; i += 1) {
         const stranger = new Uint8Array(32).fill(i + 1);
         await publishToRelays(
@@ -1438,7 +1439,7 @@ describe("the owner's copy of the declarations", () => {
     relays.unreachable.add(next[1]!);
     const other = ["wss://relay-3.bakery.example", next[1]!];
     await expect(copyArchive(team, DEFAULT_RELAYS, other)).resolves.toBe(false);
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(copyArchive(team, DEFAULT_RELAYS, next)).resolves.toBe(false);
   });
 

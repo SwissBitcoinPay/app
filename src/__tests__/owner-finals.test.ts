@@ -2,6 +2,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 
 import { MEMPOOL_API_URL } from "@/config/onchain";
 import { DEFAULT_RELAYS } from "@/config/relays";
+import { majority } from "@/config/registry";
 import { REMOVED_SEAT_GRACE_SECONDS } from "@/config/team";
 import { FINAL_DELAY_SECONDS, type Settlement } from "@/features/terminal/useSale";
 import {
@@ -57,6 +58,7 @@ import { taprootAddress } from "../../jest/bitcoin";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
 import type * as MempoolFake from "../../jest/mempool";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { afterMinorityOf } from "../../jest/relay-lists";
 
 /** The relays of the links and of the team: the default list, the device's in these tests. */
 const PAYMENT_LINK_RELAYS = DEFAULT_RELAYS;
@@ -325,8 +327,8 @@ describe("the owner's final versions of the employees' links", () => {
   it("publish the owner's final version with the link again, which the payer's page takes", async () => {
     const { link, shown } = await employeeSale();
     const [job] = (await findOwnerFinalJobs(team, holders, ADDRESS, RIPE))!;
-    // Relays that dropped the link meanwhile get it again: it names the owner key.
-    for (const relay of PAYMENT_LINK_RELAYS.slice(0, 4)) {
+    // Relays that dropped the link meanwhile (all but one) get it again: it names the owner key.
+    for (const relay of PAYMENT_LINK_RELAYS.slice(0, -1)) {
       relays.stored.set(
         relay,
         (relays.stored.get(relay) ?? []).filter((event) => event.id !== link.event.id)
@@ -787,7 +789,7 @@ describe("the device's final versions", () => {
   it("publish again a final version fewer than a majority took, then forget the link", async () => {
     const { link, shown } = await employeeSale();
     await savePendingLink(link);
-    // A publication cut short: 2 relays of 5 took the final version.
+    // A publication cut short: the largest minority of the relays took the final version.
     const final = finalLinkEvent(link, link.event.created_at, {
       status: "paid",
       received: "49000",
@@ -797,8 +799,10 @@ describe("the device's final versions", () => {
       onchain: null,
       link: link.id
     });
-    for (const relay of PAYMENT_LINK_RELAYS.slice(2)) relays.unreachable.add(relay);
-    await expect(publishLinkEvent(final, link.secretKey)).rejects.toThrow("Fewer than 3 relays");
+    for (const relay of afterMinorityOf(PAYMENT_LINK_RELAYS)) relays.unreachable.add(relay);
+    await expect(publishLinkEvent(final, link.secretKey)).rejects.toThrow(
+      `Fewer than ${majority(PAYMENT_LINK_RELAYS.length)} relays`
+    );
 
     // Still out of reach: kept, to be tried again.
     expect(await finalizePendingLink(pendingOf(link), paidSettlement(shown), RIPE)).toBe("failed");

@@ -31,6 +31,7 @@ import type { Assistant } from "@/lib/team/roster";
 
 import { openTestAccount, testSeed } from "../../jest/account";
 import { publishAssistant } from "../../jest/roster";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
@@ -228,7 +229,7 @@ describe("the business's invoices", () => {
   it("are not copied while fewer than a majority answer, nor with one of a newer format", async () => {
     await publishAssistant(team, claude);
     await publishInvoice(keys.invoices, invoice());
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) nostr.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) nostr.unreachable.add(relay);
     await expect(copyAssistantInvoices(team, claude.id, DEFAULT_RELAYS, 1000)).resolves.toBe(
       "unreachable"
     );
@@ -304,7 +305,7 @@ describe("the business's invoices", () => {
 
   it("refuse a change of relays while the roster is not read: an assistant's would be lost", async () => {
     await publishAssistant(team, claude);
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) nostr.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) nostr.unreachable.add(relay);
     await expect(copyInvoices(team, DEFAULT_RELAYS, NEXT)).resolves.toBeNull();
   });
 });

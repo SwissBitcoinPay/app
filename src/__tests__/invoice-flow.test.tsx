@@ -41,6 +41,7 @@ import type * as DatePickerFake from "../../jest/datetimepicker";
 import type * as MailComposerFake from "../../jest/expo-mail-composer";
 import { bottomInsetOf } from "../../jest/layout";
 import type * as MempoolFake from "../../jest/mempool";
+import { afterMinorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import { walletScreens } from "../../jest/router";
 
@@ -688,8 +689,8 @@ describe("New invoice", () => {
     it("says it failed when no majority of the relays takes the article, then saves the same one", async () => {
       await openWallet();
       await typedLine("Chicken skewer", "5");
-      // Two relays of five take it: no majority, but those two hold it.
-      for (const relay of DEFAULT_RELAYS.slice(2)) relays.readOnly.add(relay);
+      // The largest minority of the relays takes it: no majority, but those relays hold it.
+      for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
       await fireEvent.press(screen.getByTestId("invoice-line-save"));
 
       expect(await screen.findByText("Item not saved")).toBeTruthy();
@@ -739,7 +740,7 @@ describe("New invoice", () => {
     it("adds nothing unless a majority of the relays read the catalogue again", async () => {
       await openWallet();
       await typedLine("Chicken skewer", "5");
-      for (const relay of DEFAULT_RELAYS.slice(2)) relays.unreachable.add(relay);
+      for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
       await fireEvent.press(screen.getByTestId("invoice-line-save"));
       expect(
         await screen.findByText("Too few relays answered. Check the connection, then try again")
@@ -781,7 +782,7 @@ describe("New invoice", () => {
       await addCatalogArticle("Cappuccino", 480);
       await typedLine("Cappuccino", "5");
       await fireEvent.press(screen.getByTestId("invoice-line-save"));
-      for (const relay of DEFAULT_RELAYS.slice(2)) relays.readOnly.add(relay);
+      for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
       await fireEvent.press(await screen.findByTestId("invoice-same-name-update"));
       expect(await screen.findByText("Item not updated")).toBeTruthy();
       relays.readOnly.clear();
@@ -965,7 +966,7 @@ describe("New invoice", () => {
     it("never writes over a failed save's article another device changed since", async () => {
       await openWallet();
       await typedLine("Coffee", "5");
-      for (const relay of DEFAULT_RELAYS.slice(2)) relays.readOnly.add(relay);
+      for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
       await fireEvent.press(screen.getByTestId("invoice-line-save"));
       expect(await screen.findByText("Item not saved")).toBeTruthy();
       relays.readOnly.clear();
@@ -991,7 +992,7 @@ describe("New invoice", () => {
     it("takes an identical article added elsewhere after a failed add", async () => {
       await openWallet();
       await typedLine("Coffee", "5");
-      for (const relay of DEFAULT_RELAYS.slice(2)) relays.readOnly.add(relay);
+      for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
       await fireEvent.press(screen.getByTestId("invoice-line-save"));
       expect(await screen.findByText("Item not saved")).toBeTruthy();
       relays.readOnly.clear();
@@ -1022,7 +1023,7 @@ describe("New invoice", () => {
       await addCatalogArticle("Coffee", 450);
       await typedLine("Coffee", "5");
       await fireEvent.press(screen.getByTestId("invoice-line-save"));
-      for (const relay of DEFAULT_RELAYS.slice(2)) relays.readOnly.add(relay);
+      for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
       await fireEvent.press(await screen.findByTestId("invoice-same-name-duplicate"));
       expect(await screen.findByText("Item not saved")).toBeTruthy();
       relays.readOnly.clear();
@@ -1036,7 +1037,7 @@ describe("New invoice", () => {
     it("gives a failed add's article the line's new price", async () => {
       await openWallet();
       await typedLine("Coffee", "5");
-      for (const relay of DEFAULT_RELAYS.slice(2)) relays.readOnly.add(relay);
+      for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
       await fireEvent.press(screen.getByTestId("invoice-line-save"));
       expect(await screen.findByText("Item not saved")).toBeTruthy();
       relays.readOnly.clear();
@@ -1053,7 +1054,7 @@ describe("New invoice", () => {
       await addCatalogArticle("Coffee", 450);
       await typedLine("Coffee", "6");
       await fireEvent.press(screen.getByTestId("invoice-line-save"));
-      for (const relay of DEFAULT_RELAYS.slice(2)) relays.readOnly.add(relay);
+      for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
       await fireEvent.press(await screen.findByTestId("invoice-same-name-duplicate"));
       expect(await screen.findByText("Item not saved")).toBeTruthy();
       relays.readOnly.clear();
@@ -1069,7 +1070,7 @@ describe("New invoice", () => {
       await openWallet();
       await addCatalogArticle("Tea", 400);
       await typedLine("Coffee", "5");
-      for (const relay of DEFAULT_RELAYS.slice(2)) relays.readOnly.add(relay);
+      for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
       await fireEvent.press(screen.getByTestId("invoice-line-save"));
       expect(await screen.findByText("Item not saved")).toBeTruthy();
       relays.readOnly.clear();
@@ -1085,7 +1086,7 @@ describe("New invoice", () => {
       await openWallet();
       await addCatalogArticle("Tea", 400);
       await typedLine("Coffee", "5");
-      for (const relay of DEFAULT_RELAYS.slice(2)) relays.readOnly.add(relay);
+      for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
       await fireEvent.press(screen.getByTestId("invoice-line-save"));
       expect(await screen.findByText("Item not saved")).toBeTruthy();
 
@@ -1127,7 +1128,7 @@ describe("New invoice", () => {
       await addCatalogArticle("Cappuccino", 480);
       await typedLine("Cappuccino", "5");
       await fireEvent.press(screen.getByTestId("invoice-line-save"));
-      for (const relay of DEFAULT_RELAYS.slice(2)) relays.readOnly.add(relay);
+      for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
       await fireEvent.press(await screen.findByTestId("invoice-same-name-update"));
       expect(await screen.findByText("Item not updated")).toBeTruthy();
       relays.readOnly.clear();
@@ -1145,7 +1146,7 @@ describe("New invoice", () => {
     it("removes a failed add's article with its line", async () => {
       await openWallet();
       await typedLine("Coffee", "5");
-      for (const relay of DEFAULT_RELAYS.slice(2)) relays.readOnly.add(relay);
+      for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
       await fireEvent.press(screen.getByTestId("invoice-line-save"));
       expect(await screen.findByText("Item not saved")).toBeTruthy();
       relays.readOnly.clear();

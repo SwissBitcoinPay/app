@@ -56,6 +56,7 @@ import { currentRelays } from "@/lib/relays/current";
 import { openTestAccount, testSeed } from "../../jest/account";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { majorityOf } from "../../jest/relay-lists";
 
 /*
  * The cards' records at a change of the account's relays (src/features/card/relays-move.ts): the
@@ -422,12 +423,13 @@ describe("the copies of the cards' months at a change of relays", () => {
   });
 
   it("go before anything when the list left does not answer whole, or the new one does not take them", async () => {
-    // Nothing to copy yet: unread, that is not told either.
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) nostr.unreachable.add(relay);
+    // Nothing to copy yet: unread, that is not told either. A majority unreachable: the largest
+    // minority answers.
+    for (const relay of majorityOf(DEFAULT_RELAYS)) nostr.unreachable.add(relay);
     await expect(copyCardMonths(DEFAULT_RELAYS, NEXT)).resolves.toBeNull();
     nostr.unreachable.clear();
     await historyOnListLeft();
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) nostr.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) nostr.unreachable.add(relay);
     await expect(copyCardMonths(DEFAULT_RELAYS, NEXT)).resolves.toBeNull();
     expect(NEXT.every((relay) => heldBy(relay).size === 0)).toBe(true);
     nostr.unreachable.clear();
@@ -592,7 +594,8 @@ describe("the cards' other records at a change of relays", () => {
         walletGeneration: 1
       })
     );
-    const kept = DEFAULT_RELAYS.slice(0, 3);
+    // The first majority of the list left, one of its relays without the records.
+    const kept = majorityOf(DEFAULT_RELAYS);
     const lost = kept[2]!;
     const held = nostr.stored.get(DEFAULT_RELAYS[0]!)?.length ?? 0;
     nostr.stored.set(lost, []);

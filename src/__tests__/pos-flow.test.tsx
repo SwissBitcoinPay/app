@@ -123,6 +123,7 @@ import { posScreens } from "../../jest/router";
 import type * as CameraFake from "../../jest/expo-camera";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as MempoolFake from "../../jest/mempool";
+import { majorityOf, minorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 // The point of each hour (src/lib/rates/ is tested on its own): 50 000 CHF per bitcoin unless a
@@ -2274,8 +2275,9 @@ describe("point of sale", () => {
     it("declares each invoice on a majority of the relays before showing its code", async () => {
       const service = lnurlService();
       await openPos();
-      // Four of the seven do not answer: three cannot hold a declaration every reader meets.
-      for (const relay of PAYMENT_LINK_RELAYS.slice(0, 4)) relays.unreachable.add(relay);
+      // A majority does not answer: the largest minority cannot hold a declaration every reader
+      // meets.
+      for (const relay of majorityOf(PAYMENT_LINK_RELAYS)) relays.unreachable.add(relay);
       await type("2", "4", "5", "0");
       await fireEvent.press(screen.getByTestId("charge"));
 
@@ -2407,9 +2409,9 @@ describe("point of sale", () => {
       await fireEvent.press(screen.getByTestId("share"));
       const { key } = sharedLink(share);
 
-      // Half the amount, declared by whoever holds the link, and on two relays again in capitals
-      // (BOLT11 is read in either case; a relay keeps one declaration per sale and payment), paid
-      // once: 24 500 sats received, not 49 000.
+      // Half the amount, declared by whoever holds the link, and on the largest minority of the
+      // relays again in capitals (BOLT11 is read in either case; a relay keeps one declaration per
+      // sale and payment), paid once: 24 500 sats received, not 49 000.
       const half = service.make(24_500n, 90);
       await declareInvoice(registryOf(key), half, DECLARED);
       const capitals = declarationEvent(
@@ -2417,7 +2419,7 @@ describe("point of sale", () => {
         { ...half, pr: half.pr.toUpperCase() },
         DECLARED
       );
-      for (const relay of PAYMENT_LINK_RELAYS.slice(0, 2)) {
+      for (const relay of minorityOf(PAYMENT_LINK_RELAYS)) {
         relays.stored.set(relay, [
           ...(relays.stored.get(relay) ?? []).filter((event) => dTag(event) !== dTag(capitals)),
           capitals
@@ -2538,7 +2540,7 @@ describe("point of sale", () => {
       // Paid (a BoltCard, a wallet) while most relays do not answer: whether another sale declared
       // the payment is not known yet: the plate keeps the code, the countdown
       // goes on.
-      for (const relay of PAYMENT_LINK_RELAYS.slice(0, 4)) relays.unreachable.add(relay);
+      for (const relay of majorityOf(PAYMENT_LINK_RELAYS)) relays.unreachable.add(relay);
       service.settled.add(lastPaymentHash(service));
       expect(await screen.findByText("Checking the payment…", undefined, WAIT)).toBeTruthy();
       // Sharp for VEIL_DELAY_MS first: most checks end before (useCodeVeil).
@@ -2601,7 +2603,7 @@ describe("point of sale", () => {
       await fireEvent.press(screen.getByTestId("charge"));
       expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
 
-      for (const relay of PAYMENT_LINK_RELAYS.slice(0, 4)) relays.unreachable.add(relay);
+      for (const relay of majorityOf(PAYMENT_LINK_RELAYS)) relays.unreachable.add(relay);
       service.settled.add(lastPaymentHash(service));
       expect(await screen.findByText("Checking the payment…", undefined, WAIT)).toBeTruthy();
       expect(screen.queryByTestId("payment-settling")).toBeNull();
@@ -2626,7 +2628,7 @@ describe("point of sale", () => {
       await fireEvent.press(screen.getByTestId("charge"));
       expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
 
-      for (const relay of PAYMENT_LINK_RELAYS.slice(0, 4)) relays.unreachable.add(relay);
+      for (const relay of majorityOf(PAYMENT_LINK_RELAYS)) relays.unreachable.add(relay);
       service.settled.add(lastPaymentHash(service));
       expect(await screen.findByText("Checking the payment…", undefined, WAIT)).toBeTruthy();
       await act(async () => jest.advanceTimersByTimeAsync(VEIL_DELAY_MS));

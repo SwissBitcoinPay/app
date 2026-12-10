@@ -96,6 +96,7 @@ import { rosterOn } from "../../jest/roster";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { afterMajorityOf, afterMinorityOf, majorityOf } from "../../jest/relay-lists";
 
 jest.mock("../lib/breez/wallet", () => ({
   checkWalletConfig: jest.fn(),
@@ -548,9 +549,9 @@ describe("the owner's settings, saved live", () => {
 
   it("are saved once a majority of the relays took their backup, the others still going on", async () => {
     await ownerDevice();
-    // Three of five: a majority.
-    const majority = DEFAULT_RELAYS.slice(0, 3);
-    for (const relay of DEFAULT_RELAYS.slice(3)) relays.unreachable.add(relay);
+    // A majority of the relays answer, the others out of reach.
+    const majority = majorityOf(DEFAULT_RELAYS);
+    for (const relay of afterMajorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await changeBusinessName("Fine Bakery");
     expect(getAccountSettings()?.businessName).toBe("Fine Bakery");
     const keys = deriveBackupKeys(walletSecret(testSeed()));
@@ -562,8 +563,8 @@ describe("the owner's settings, saved live", () => {
   it("are cancelled when fewer than a majority of the relays took their backup", async () => {
     await ownerDevice();
     const before = getAccountSettings()!;
-    // Two of five take it: as if it were not saved, a read of a majority could miss it.
-    for (const relay of DEFAULT_RELAYS.slice(2)) relays.unreachable.add(relay);
+    // The largest minority takes it: as if it were not saved, a read of a majority could miss it.
+    for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(changeBusinessName("Fine Bakery")).rejects.toMatchObject({
       code: "unpublished"
     });
@@ -1015,7 +1016,7 @@ describe("the account's relays", () => {
     const { member } = await inviteEmployee("Alice");
     const team = deriveTeamKeys(walletSecret(testSeed()));
     const keys = deriveMemberKeys(memberSecret(team, member.id));
-    for (const relay of DEFAULT_RELAYS.slice(0, 4)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(changeRelays(OWN)).rejects.toMatchObject({ code: "unreachable" });
     expect(getAccountSettings()?.relays).toEqual(DEFAULT_RELAYS);
     relays.unreachable.clear();
@@ -1031,8 +1032,9 @@ describe("the account's relays", () => {
     const { member } = await inviteEmployee("Alice");
     const team = deriveTeamKeys(walletSecret(testSeed()));
     const keys = deriveMemberKeys(memberSecret(team, member.id));
-    // 4 of the 7 relays answer but take nothing: 3 of them, and the new relay, take the move.
-    for (const relay of DEFAULT_RELAYS.slice(0, 4)) relays.readOnly.add(relay);
+    // A majority of the relays answer but take nothing: the others, and the new relay, take the
+    // move.
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
     await expect(changeRelays(OWN)).rejects.toMatchObject({ code: "unreachable" });
     expect(getAccountSettings()?.relays).toEqual(DEFAULT_RELAYS);
     // Wherever the move went, a newer channel names the relays as they are: no device follows.

@@ -111,7 +111,7 @@ export function finalOf(settlement: Settlement, linkAuthor: string): FinalPayloa
 
 /**
  * Publishes a final version to every relay of its link (`relays`, those its URL names): done once
- * a majority took it (3 of 5), so that the relays that drop it later do not lose it; rejects
+ * a majority of them took it, so that the relays that drop it later do not lose it; rejects
  * otherwise (the next attempt publishes it again).
  */
 export function publishFinal(

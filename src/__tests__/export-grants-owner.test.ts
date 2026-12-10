@@ -42,6 +42,7 @@ import type { SavedTerminalProfile } from "@/lib/terminal/model";
 import { saveTerminalProfile } from "@/lib/terminal/profile";
 
 import { TEST_WALLET_ID, openTestAccount, testSeed } from "../../jest/account";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
@@ -260,7 +261,7 @@ describe("allowing an assistant to export the transactions", () => {
   it("is decided only when a majority of the relays take it", async () => {
     await ownerDevice();
     const shown = await createAssistant("Claude");
-    const refused = refuseAuthor(team.publicKey, DEFAULT_RELAYS.slice(0, 3));
+    const refused = refuseAuthor(team.publicKey, majorityOf(DEFAULT_RELAYS));
     await expect(setAssistantExport(shown.assistant, true)).rejects.toMatchObject({
       code: "unreachable"
     });

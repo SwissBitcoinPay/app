@@ -29,6 +29,13 @@ import {
 
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import {
+  afterMajorityOf,
+  afterMinorityOf,
+  largestMinoritiesOf,
+  majorityOf,
+  minorityOf
+} from "../../jest/relay-lists";
 
 // The in-memory relays of jest.setup.ts.
 const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
@@ -117,7 +124,8 @@ describe("registry addresses and keys", () => {
   });
 
   it("is a majority of the relays", () => {
-    expect(REGISTRY_RELAYS).toHaveLength(5);
+    expect(REGISTRY_RELAYS).toHaveLength(9);
+    expect(majority(9)).toBe(5);
     expect(majority(5)).toBe(3);
     expect(majority(7)).toBe(4);
     expect(majority(1)).toBe(1);
@@ -144,11 +152,13 @@ describe("declarations", () => {
 
   it("resolves once a majority of the relays took it, rejects when they cannot", async () => {
     const sale = registry(1);
-    for (const relay of REGISTRY_RELAYS.slice(0, 2)) relays.unreachable.add(relay);
+    for (const relay of minorityOf(REGISTRY_RELAYS)) relays.unreachable.add(relay);
     await expect(declareInvoice(sale, invoice(1), SALE)).resolves.toBeUndefined();
 
-    relays.unreachable.add(REGISTRY_RELAYS[2]);
-    await expect(declareInvoice(sale, invoice(2), SALE)).rejects.toThrow("Fewer than 3 relays");
+    relays.unreachable.add(afterMinorityOf(REGISTRY_RELAYS)[0]);
+    await expect(declareInvoice(sale, invoice(2), SALE)).rejects.toThrow(
+      `Fewer than ${majority(REGISTRY_RELAYS.length)} relays`
+    );
   });
 
   it("finds the invoices of a sale, whatever device declared them, and only those", async () => {
@@ -201,7 +211,7 @@ describe("declarations", () => {
   it("is null without a majority of answers: a declaration could be missing", async () => {
     const sale = registry(1);
     await declareInvoice(sale, invoice(1), SALE);
-    for (const relay of REGISTRY_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(REGISTRY_RELAYS)) relays.unreachable.add(relay);
     expect(await fetchDeclaredInvoices(sale, "bc")).toBeNull();
     relays.unreachable.delete(REGISTRY_RELAYS[0]);
     expect(await fetchDeclaredInvoices(sale, "bc")).toHaveLength(1);
@@ -225,12 +235,12 @@ describe("paymentUniqueness", () => {
 
   it("meets an earlier declaration on any majority of the relays", async () => {
     const sale = registry(1);
-    // Declared on relays 0–2 only.
-    for (const relay of REGISTRY_RELAYS.slice(3)) relays.unreachable.add(relay);
+    // Declared on the first majority of the relays only.
+    for (const relay of afterMajorityOf(REGISTRY_RELAYS)) relays.unreachable.add(relay);
     await declareInvoice(sale, invoice(1), SALE);
     relays.unreachable.clear();
-    // The other sale reads relays 2–4: relay 2 holds the first declaration.
-    for (const relay of REGISTRY_RELAYS.slice(0, 2)) relays.unreachable.add(relay);
+    // The other sale reads the last majority: the one relay both share holds the first declaration.
+    for (const relay of minorityOf(REGISTRY_RELAYS)) relays.unreachable.add(relay);
     await declareInvoice(registry(2), invoice(1), SALE);
     expect(await paymentUniqueness(registry(2), preimagePair(1).paymentHash)).toBe("conflict");
   });
@@ -339,7 +349,7 @@ describe("paymentUniqueness", () => {
   it("is unknown without a majority of answers", async () => {
     const sale = registry(1);
     await declareInvoice(sale, invoice(1), SALE);
-    for (const relay of REGISTRY_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(REGISTRY_RELAYS)) relays.unreachable.add(relay);
     expect(await paymentUniqueness(sale, preimagePair(1).paymentHash)).toBe("unknown");
   });
 });
@@ -402,7 +412,7 @@ describe("ownerDeclarations", () => {
 
   it("is null without a majority of answers", async () => {
     await declareInvoice(registry(1), invoice(1), SALE);
-    for (const relay of REGISTRY_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(REGISTRY_RELAYS)) relays.unreachable.add(relay);
     expect(await ownerDeclarations(owner, preimagePair(1).paymentHash, "bc")).toBeNull();
   });
 
@@ -518,9 +528,9 @@ describe("datedForSale", () => {
 
 describe("with relays that stay connected without answering", () => {
   // No read waits for every relay.
-  const pairs = REGISTRY_RELAYS.flatMap((a, i) =>
-    REGISTRY_RELAYS.slice(i + 1).map((b): [string, string] => [a, b])
-  );
+  /** Every way to take `size` relays of `list`, each in the list's order. */
+  // Every largest minority of the relays: the most that can stay quiet.
+  const quietSets = largestMinoritiesOf(REGISTRY_RELAYS);
 
   /** Runs `promise` on fake timers: its value, and how long (fake ms) it took to settle. */
   async function timed<T>(promise: Promise<T>): Promise<{ value: T; ms: number }> {
@@ -559,18 +569,20 @@ describe("with relays that stay connected without answering", () => {
     expect(declared.ms).toBeLessThan(REGISTRY_TIMEOUT_MS);
   });
 
-  it("find another sale's declaration a majority took, whichever two relays stay quiet", async () => {
+  it("find another sale's declaration a majority took, whichever minority stays quiet", async () => {
     const sale = registry(1);
     await timed(declareInvoice(sale, invoice(1), SALE));
-    // The other sale's declaration reaches three relays of five.
-    for (const relay of REGISTRY_RELAYS.slice(3)) relays.unreachable.add(relay);
+    // The other sale's declaration reaches a bare majority of the relays.
+    for (const relay of afterMajorityOf(REGISTRY_RELAYS)) relays.unreachable.add(relay);
     await timed(declareInvoice(registry(2), invoice(1), SALE));
     relays.unreachable.clear();
-    for (const [silent, mute] of pairs) {
+    for (const quiet of quietSets) {
       relays.silent.clear();
       relays.latency.clear();
-      relays.silent.add(silent);
-      relays.latency.set(mute, Infinity);
+      // Its first half silent, the rest connected and never answering.
+      const half = Math.ceil(quiet.length / 2);
+      for (const relay of quiet.slice(0, half)) relays.silent.add(relay);
+      for (const relay of quiet.slice(half)) relays.latency.set(relay, Infinity);
       const { value, ms } = await timed(paymentUniqueness(sale, preimagePair(1).paymentHash));
       expect(value).toBe("conflict");
       expect(ms).toBeLessThan(REGISTRY_TIMEOUT_MS);
@@ -580,7 +592,7 @@ describe("with relays that stay connected without answering", () => {
   it("is unknown, never unique, without a majority's answers", async () => {
     const sale = registry(1);
     await timed(declareInvoice(sale, invoice(1), SALE));
-    for (const relay of REGISTRY_RELAYS.slice(2)) relays.silent.add(relay);
+    for (const relay of afterMinorityOf(REGISTRY_RELAYS)) relays.silent.add(relay);
     const { value, ms } = await timed(paymentUniqueness(sale, preimagePair(1).paymentHash));
     expect(value).toBe("unknown");
     expect(ms).toBeGreaterThanOrEqual(REGISTRY_TIMEOUT_MS);
@@ -591,28 +603,31 @@ describe("with relays that stay connected without answering", () => {
     const sale = registry(1);
     await timed(declareInvoice(sale, invoice(1), SALE));
     const address = registryAddress(registryKey, preimagePair(1).paymentHash);
-    // Two relays hold more events at d(H) than a first read asks for: anyone may publish there.
+    // The largest minority of the relays hold more events at d(H) than a first read asks for:
+    // anyone may publish there.
     const flood = Array.from({ length: UNIQUENESS_READ_LIMIT + 5 }, (_, n) =>
       signEvent(
         { kind: 30078, created_at: NOW + n, tags: [["d", address]], content: "" },
         new Uint8Array(32).fill(40 + n)
       )
     );
-    for (const relay of REGISTRY_RELAYS.slice(0, 2)) {
+    for (const relay of minorityOf(REGISTRY_RELAYS)) {
       relays.stored.set(relay, [...(relays.stored.get(relay) ?? []), ...flood]);
     }
-    // One relay whole, two cut, two silent: the cut ones are paged until one more is whole.
-    for (const relay of REGISTRY_RELAYS.slice(3)) relays.silent.add(relay);
+    // One relay whole, the largest minority cut, the rest silent: the cut ones are paged until a
+    // majority is whole.
+    for (const relay of afterMajorityOf(REGISTRY_RELAYS)) relays.silent.add(relay);
     const { value, ms } = await timed(paymentUniqueness(sale, preimagePair(1).paymentHash));
-    // Whole answers: 1 + 2 paged = 3 of 5, without waiting for the silent ones.
+    // Whole answers: the one and every cut one paged, a majority, without waiting for the silent
+    // ones.
     expect(value).toBe("unique");
     expect(ms).toBeLessThan(REGISTRY_TIMEOUT_MS);
     const paged = relays.calls.filter(
       ({ operation, filter }) => operation === "query" && filter?.limit === undefined
     );
-    expect(new Set(paged.map(({ relay }) => relay))).toEqual(new Set(REGISTRY_RELAYS.slice(0, 2)));
+    expect(new Set(paged.map(({ relay }) => relay))).toEqual(new Set(minorityOf(REGISTRY_RELAYS)));
 
-    // One of the two cut relays silent at its pages too: no majority of whole answers.
+    // One of the cut relays silent at its pages too: no majority of whole answers.
     relays.calls.length = 0;
     relays.silentAuthors.clear();
     const real = relays.queryEvents;

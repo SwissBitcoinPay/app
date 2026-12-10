@@ -1,6 +1,7 @@
 import { Directory, File, Paths } from "expo-file-system";
 
 import { DEFAULT_RELAYS } from "@/config/relays";
+import { majority } from "@/config/registry";
 import {
   closeAccount,
   getAccountBackupKey,
@@ -420,8 +421,9 @@ describe("a change of the account's relays", () => {
 
   it("copies to the relays of the new list that lack a declaration, those it shares keep theirs", async () => {
     const team = await ownerAccount();
-    // Declared on 3 relays of 5 (a majority): the first one, shared with the new list, lacks it.
-    await declare(team, 1, { list: DEFAULT_RELAYS.slice(1, 4) });
+    // Declared on a majority of the relays, from the second on: the first one, shared with the new
+    // list, lacks it.
+    await declare(team, 1, { list: DEFAULT_RELAYS.slice(1, 1 + majority(DEFAULT_RELAYS.length)) });
     await declare(team, 2, { list: DEFAULT_RELAYS });
     receivedPayments(2);
     const next = [DEFAULT_RELAYS[0]!, DEFAULT_RELAYS[1]!, ...NEW];

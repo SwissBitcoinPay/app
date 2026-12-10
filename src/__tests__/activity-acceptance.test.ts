@@ -53,6 +53,7 @@ import { waitFor } from "@testing-library/react-native";
 import { TEST_MNEMONIC } from "../../jest/account";
 import { taprootAddress } from "../../jest/bitcoin";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { afterMinorityOf, majorityOf, minorityOf } from "../../jest/relay-lists";
 
 /*
  * The owner's acceptance of a sale paid short in "Wallet" (src/features/activity/acceptance.ts):
@@ -360,13 +361,13 @@ describe("accepting, read back", () => {
       { received: 25_000n, due: 49_000n },
       NOW - 100
     );
-    // A publication cut short: two relays of five took it.
-    for (const relay of DEFAULT_RELAYS.slice(0, 2)) relays.stored.set(relay, [event]);
+    // A publication cut short: the largest minority of the relays took it.
+    for (const relay of minorityOf(DEFAULT_RELAYS)) relays.stored.set(relay, [event]);
     // An employee's read (no team keys): read, never sent again.
     const asEmployee = await readAcceptances([target], { ...reader, team: null });
     expect(asEmployee.get(acceptanceKey(target))?.kind).toBe("accepted");
     expect(relays.calls.filter(({ operation }) => operation === "publish")).toEqual([]);
-    // The owner's: sent to the three others, as it is.
+    // The owner's: sent to the others, as it is.
     await readAcceptances([target], reader);
     await waitFor(() =>
       expect(DEFAULT_RELAYS.every((relay) => relays.stored.get(relay)?.[0]?.id === event.id)).toBe(
@@ -395,7 +396,7 @@ describe("accepting, read back", () => {
 
   it("fails when the relays cannot be read, having published nothing", async () => {
     const target = saleTarget(10);
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     const failed = acceptRow(
       { target, received: 30_000n, due: 49_000n },
       team,
@@ -409,8 +410,8 @@ describe("accepting, read back", () => {
 
   it("fails when too few relays take it, then sends the very same record again", async () => {
     const target = saleTarget(4);
-    // Read by all, written by two of five: the record exists on a minority.
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    // Read by all, written by a minority only: the record exists on a minority.
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
     const acceptance = { target, received: 30_000n, due: 49_000n };
     await expect(acceptRow(acceptance, team, DEFAULT_RELAYS, () => NOW)).rejects.toMatchObject({
       code: "network"
@@ -639,11 +640,11 @@ describe("an order's acceptance and its invoice's end: the majority of the relay
 
   it("never sends a copy a minority holds once the invoice ends, nor tells it accepted", async () => {
     const { invoice, target } = orderOf(21);
-    heldBy(invoice, DEFAULT_RELAYS.slice(0, 2));
+    heldBy(invoice, minorityOf(DEFAULT_RELAYS));
     const reads = await readAcceptances([target], reader, () => CUTOFF);
     await settle();
     expect(published()).toEqual([]);
-    expect(DEFAULT_RELAYS.slice(2).every((relay) => !relays.stored.has(relay))).toBe(true);
+    expect(afterMinorityOf(DEFAULT_RELAYS).every((relay) => !relays.stored.has(relay))).toBe(true);
     // Its server never counts it: not made, "Underpaid" as its payments tell it.
     expect(reads.get(acceptanceKey(target))).toEqual({ kind: "lapsed" });
     const [row] = applyAcceptances([underpaidRow(target)], reads);
@@ -654,7 +655,7 @@ describe("an order's acceptance and its invoice's end: the majority of the relay
 
   it("completes a copy a minority holds while the invoice runs, accepted once a majority holds it", async () => {
     const { invoice, target } = orderOf(22);
-    const event = heldBy(invoice, DEFAULT_RELAYS.slice(0, 2));
+    const event = heldBy(invoice, minorityOf(DEFAULT_RELAYS));
     const reads = await readAcceptances([target], reader, () => CUTOFF - 1);
     // Not "Paid" yet, nor offered again: being sent to the others.
     expect(reads.get(acceptanceKey(target))).toEqual({
@@ -686,18 +687,19 @@ describe("an order's acceptance and its invoice's end: the majority of the relay
     heldBy(invoice, DEFAULT_RELAYS.slice(0, 1));
     const reads = await readAcceptances([target], reader, () => END);
     expect(reads.get(acceptanceKey(target))?.kind).toBe("lapsed");
-    // Three of five: a majority.
+    // A majority of the relays.
     const { invoice: other, target: held } = orderOf(24);
-    heldBy(other, DEFAULT_RELAYS.slice(0, 3));
+    heldBy(other, majorityOf(DEFAULT_RELAYS));
     const majorityRead = await readAcceptances([held], reader, () => END);
     expect(majorityRead.get(acceptanceKey(held))?.kind).toBe("accepted");
   });
 
   it("tells nothing of a copy the relays that did not answer could make a majority's", async () => {
     const { invoice, target } = orderOf(30);
-    heldBy(invoice, DEFAULT_RELAYS.slice(0, 2));
-    // The fifth keeps silent: two of four, which it could make three.
-    relays.silent.add(DEFAULT_RELAYS[4]!);
+    heldBy(invoice, minorityOf(DEFAULT_RELAYS));
+    // The last relay keeps silent: the largest minority holds it, which the silent one could make
+    // a majority.
+    relays.silent.add(DEFAULT_RELAYS[DEFAULT_RELAYS.length - 1]!);
     const ended = await readAcceptances([target], reader, () => CUTOFF);
     await settle();
     // Not read (never "lapsed" nor "none"): nothing offered, nothing sent.
@@ -706,14 +708,16 @@ describe("an order's acceptance and its invoice's end: the majority of the relay
     // While the invoice runs, sent to the others all the same, not read either.
     const running = await readAcceptances([target], reader, () => CUTOFF - 1);
     expect(running.has(acceptanceKey(target))).toBe(false);
-    await waitFor(() => expect(relays.stored.get(DEFAULT_RELAYS[2]!)).toHaveLength(1));
+    await waitFor(() =>
+      expect(relays.stored.get(afterMinorityOf(DEFAULT_RELAYS)[0]!)).toHaveLength(1)
+    );
   });
 
   it("never sends this session's record again once the invoice ends: the owner's own instead", async () => {
     const { invoice, target } = orderOf(25);
     const acceptance = { target, received: 30_000n, due: 49_000n, late: false };
-    // Taken by two relays of five before the end: not made yet, the owner may try again.
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    // Taken by a minority of the relays before the end: not made yet, the owner may try again.
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
     await expect(
       acceptRow(acceptance, team, DEFAULT_RELAYS, () => CUTOFF - 60)
     ).rejects.toMatchObject({ code: "network" });
@@ -726,8 +730,8 @@ describe("an order's acceptance and its invoice's end: the majority of the relay
     });
     await settle();
     expect(published()).toHaveLength(before);
-    // Still on the two that took it only.
-    expect(DEFAULT_RELAYS.slice(0, 3).every((relay) => !relays.stored.has(relay))).toBe(true);
+    // Still on the minority that took it only.
+    expect(majorityOf(DEFAULT_RELAYS).every((relay) => !relays.stored.has(relay))).toBe(true);
     // Lapsed: the owner accepts it late, a record of its own, never the first sent again.
     const reads = await readAcceptances([target], reader, () => CUTOFF);
     expect(reads.get(acceptanceKey(target))).toEqual({ kind: "lapsed" });
@@ -747,7 +751,7 @@ describe("an order's acceptance and its invoice's end: the majority of the relay
 
   it("tells the owner it was not made when too few relays took it before the end", async () => {
     const { target } = orderOf(26);
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
     let time = CUTOFF - 1;
     const release = relays.holdPublishes();
     const accepting = acceptRow(
@@ -809,19 +813,19 @@ describe("an order's acceptance and its invoice's end: the majority of the relay
 
   it("sends a copy a minority holds at E − 301, not at E − 300", async () => {
     const { invoice, target } = orderOf(29);
-    heldBy(invoice, DEFAULT_RELAYS.slice(0, 2));
+    heldBy(invoice, minorityOf(DEFAULT_RELAYS));
     const late = await readAcceptances([target], reader, () => END - 300);
     await settle();
     expect(late.get(acceptanceKey(target))).toEqual({ kind: "lapsed" });
     expect(published()).toEqual([]);
     const early = await readAcceptances([target], reader, () => END - 301);
     expect(early.get(acceptanceKey(target))?.kind).toBe("pending");
-    await waitFor(() => expect(published()).toHaveLength(3));
+    await waitFor(() => expect(published()).toHaveLength(afterMinorityOf(DEFAULT_RELAYS).length));
   });
 
   it("never makes the owner's own while the one its server reads is being sent", async () => {
     const { invoice, target } = orderOf(31);
-    heldBy(invoice, DEFAULT_RELAYS.slice(0, 2));
+    heldBy(invoice, minorityOf(DEFAULT_RELAYS));
     // Another device's copy, a minority's: already accepted there, being sent on.
     await expect(
       acceptRow(
@@ -838,10 +842,10 @@ describe("an order's acceptance and its invoice's end: the majority of the relay
       )
     ).toBe(true);
 
-    // This session's own, taken by two relays of five: being sent while the invoice runs, never
-    // doubled by a late one (a clock set back after the dialog opened late).
+    // This session's own, taken by a minority of the relays: being sent while the invoice runs,
+    // never doubled by a late one (a clock set back after the dialog opened late).
     const { invoice: other, target: own } = orderOf(32);
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
     await expect(
       acceptRow(
         { target: own, received: 30_000n, due: 49_000n, late: false },

@@ -4,6 +4,7 @@ import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
+import { majority } from "@/config/registry";
 import { DEFAULT_RELAYS } from "@/config/relays";
 import { closeAccount, getAccountTeamKeys } from "@/features/account/session";
 import {
@@ -34,6 +35,7 @@ import { deriveMtpSaleKeys, deriveTeamKeys, type TeamKeys } from "@/lib/team/key
 
 import { openTestAccount } from "../../jest/account";
 import { fakeIban } from "../../jest/mtpelerin-fake/server";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 /*
@@ -426,7 +428,7 @@ describe("the account's sales on its relays", () => {
   it("writes a sale to a majority of them, then reads it back", async () => {
     await recordMtpSale(sale);
     const holding = DEFAULT_RELAYS.filter((relay) => salesOn(relay).has(HASH));
-    expect(holding.length).toBeGreaterThanOrEqual(Math.floor(DEFAULT_RELAYS.length / 2) + 1);
+    expect(holding.length).toBeGreaterThanOrEqual(majority(DEFAULT_RELAYS.length));
     await expect(readMtpSales([HASH, "ab".repeat(32)])).resolves.toEqual({
       sales: new Map([[HASH, sale]]),
       complete: true
@@ -434,9 +436,7 @@ describe("the account's sales on its relays", () => {
   });
 
   it("refuses a sale no majority took: its payment never leaves", async () => {
-    for (const relay of DEFAULT_RELAYS.slice(0, Math.ceil(DEFAULT_RELAYS.length / 2))) {
-      relays.unreachable.add(relay);
-    }
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(recordMtpSale(sale)).rejects.toBeInstanceOf(SaleRecordError);
     // Read without a majority's answer: an absence is not told.
     await expect(readMtpSales([HASH])).resolves.toMatchObject({ complete: false });

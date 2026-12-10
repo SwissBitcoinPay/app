@@ -38,6 +38,7 @@ import { saveTerminalProfile } from "@/lib/terminal/profile";
 
 import { TEST_WALLET_ID, openTestAccount, testSeed } from "../../jest/account";
 import { rosterOn } from "../../jest/roster";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
@@ -232,7 +233,7 @@ describe("creating an assistant", () => {
     await ownerDevice();
     await createAssistant("Claude");
     // The team signs every channel: refused by a majority, the first one is not told.
-    const refused = refuseAuthor(team.publicKey, DEFAULT_RELAYS.slice(0, 3));
+    const refused = refuseAuthor(team.publicKey, majorityOf(DEFAULT_RELAYS));
     await expect(createAssistant("Mistral")).rejects.toMatchObject({ code: "unreachable" });
     refused.mockRestore();
     const { active } = await rosterOn(team);
@@ -290,7 +291,7 @@ describe("an assistant created without invoices", () => {
     const first = await createAssistant("Claude");
     const before = await channelOf(first.secretKey);
     // The others' channels refused: an assistant without invoices is created all the same.
-    const refused = refuseAuthor(team.publicKey, DEFAULT_RELAYS.slice(0, 3));
+    const refused = refuseAuthor(team.publicKey, majorityOf(DEFAULT_RELAYS));
     await expect(createAssistant("Accountant", { invoicing: false })).resolves.toMatchObject({
       published: false
     });
@@ -435,7 +436,7 @@ describe("removing an assistant", () => {
     await ownerDevice();
     const shown = await createAssistant("Claude");
     await publishAs(keysOf(shown.assistant).invoices, assistantInvoice());
-    refuseAuthor(ownerAuthor, DEFAULT_RELAYS.slice(0, 3));
+    refuseAuthor(ownerAuthor, majorityOf(DEFAULT_RELAYS));
     await expect(removeAssistant(shown.assistant)).rejects.toMatchObject({ code: "unreachable" });
     expect(await channelOf(shown.secretKey)).toMatchObject({ status: "active" });
     await expect(removeAllSeats()).rejects.toMatchObject({ code: "unreachable" });

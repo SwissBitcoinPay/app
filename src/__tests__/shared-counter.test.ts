@@ -29,6 +29,7 @@ import {
 } from "@/lib/team/keys";
 
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { afterMinorityOf, largestMinoritiesOf, majorityOf } from "../../jest/relay-lists";
 
 const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 
@@ -155,10 +156,10 @@ describe("one series of numbers for the owner and its assistants", () => {
   });
 
   it("gives no number when too few relays answer or take the copy", async () => {
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(firstTakes()).rejects.toThrow(InvoiceCounterError);
     relays.unreachable.clear();
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
     await expect(firstTakes()).rejects.toThrow(InvoiceCounterError);
     await expect(ownerTakes()).rejects.toThrow(InvoiceCounterError);
   });
@@ -166,7 +167,7 @@ describe("one series of numbers for the owner and its assistants", () => {
   it("gives no number where relays keep each author's events to that author", async () => {
     await ownerTakes();
     // An assistant cannot read the owner's copy there: never a number that may be the owner's.
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.authorReads.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.authorReads.add(relay);
     await expect(firstTakes()).rejects.toThrow(InvoiceCounterError);
     // The owner's devices hold every writer's key: they read them all there.
     await expect(ownerTakes()).resolves.toEqual({ year: 2026, sequence: 2 });
@@ -201,9 +202,9 @@ describe("one series of numbers for the owner and its assistants", () => {
 
 describe("the series, with relays that stay connected without answering", () => {
   // No call waits for every relay.
-  const pairs = DEFAULT_RELAYS.flatMap((a, i) =>
-    DEFAULT_RELAYS.slice(i + 1).map((b): [string, string] => [a, b])
-  );
+  /** Every way to take `size` relays of `list`, each in the list's order. */
+  // Every largest minority of the relays: the most that can stay quiet.
+  const quietSets = largestMinoritiesOf(DEFAULT_RELAYS);
 
   /** Runs `promise` on fake timers: its outcome, and how long (fake ms) it took to settle. */
   async function timed<T>(promise: Promise<T>): Promise<{ value: T | Error; ms: number }> {
@@ -246,13 +247,15 @@ describe("the series, with relays that stay connected without answering", () => 
       takeSharedInvoiceNumber(assistantNumbering(second, first), slowCallOf(second), 2026, now)
   ];
 
-  it("never gives a number twice, whichever two relays stay quiet", async () => {
+  it("never gives a number twice, whichever minority stays quiet", async () => {
     let sequence = 0;
-    for (const [silent, mute] of pairs) {
+    for (const quiet of quietSets) {
       relays.silent.clear();
       relays.latency.clear();
-      relays.silent.add(silent);
-      relays.latency.set(mute, Infinity);
+      // Its first half silent, the rest connected and never answering.
+      const half = Math.ceil(quiet.length / 2);
+      for (const relay of quiet.slice(0, half)) relays.silent.add(relay);
+      for (const relay of quiet.slice(half)) relays.latency.set(relay, Infinity);
       // Each writer in turn: each finds the last number another took on a majority.
       const { value, ms } = await timed(takers[sequence % 3](NOW + sequence));
       sequence += 1;
@@ -264,7 +267,7 @@ describe("the series, with relays that stay connected without answering", () => 
 
   it("gives no number without a majority, never a guess", async () => {
     await timed(ownerTakes());
-    for (const relay of DEFAULT_RELAYS.slice(2)) relays.silent.add(relay);
+    for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.silent.add(relay);
     const { value, ms } = await timed(takers[1](NOW + 1));
     expect(value).toBeInstanceOf(InvoiceCounterError);
     // Known only once the silent relays' time passed.

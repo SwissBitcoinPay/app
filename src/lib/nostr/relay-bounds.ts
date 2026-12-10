@@ -13,16 +13,18 @@ import type { RelayFilter } from "./relay";
  * The longest message a relay may send, in UTF-16 code units (a string's length): longer, it is
  * not parsed and its connection ends. Twice the largest `max_message_length` the default relays
  * publish (their NIP-11: relay.coinos.io, 2 097 152; the others 131 072 to 1 048 576, or none for
- * nostr-01.yakihonne.com); the app's largest record (an image) makes an event of about 55 000
- * bytes (src/lib/media/image.ts).
+ * nostr.sathoarder.com); the app's largest record (an image) makes an event of about 55 000 bytes
+ * (src/lib/media/image.ts).
  */
 export const MAX_MESSAGE_LENGTH = 4 * 1024 * 1024;
 
 /**
- * At most this many events answer one query (one REQ): past it, the query fails for that relay,
- * as one that did not answer (a partial answer is never taken for all the relay holds). Four
- * times the most the default relays send for a filter without `limit` (as measured: 500,
- * relay.coinos.io 200); a read that may match more pages through them (queryRelaysPaged).
+ * At most this many events answer one query (one REQ): past it, the query fails for that relay, as
+ * one that did not answer (a partial answer is never taken for all the relay holds). Four times the
+ * most the default relays send for a filter without `limit` (as measured on those of
+ * FORMER_DEFAULT_RELAYS: 500, relay.coinos.io 200; the NIP-11 `max_limit` of relay.routstr.com,
+ * relay.qstr.app, relay.primal.net and nostr.hifish.org: 500, nostr.sathoarder.com publishing
+ * none); a read that may match more pages through them (queryRelaysPaged).
  */
 export const MAX_EVENTS_PER_QUERY = 2000;
 

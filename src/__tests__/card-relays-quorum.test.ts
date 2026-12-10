@@ -20,6 +20,13 @@ import { publishToRelays } from "@/lib/nostr/pool";
 import { currentRelays } from "@/lib/relays/current";
 
 import { openTestAccount } from "../../jest/account";
+import {
+  afterMajorityOf,
+  afterMinorityOf,
+  largestMinoritiesOf,
+  majorityOf,
+  minorityOf
+} from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 /*
@@ -32,11 +39,6 @@ import type * as RelaysFake from "../../jest/nostr-relays";
 const nostr = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 
 let cardId: string;
-
-/** Every pair of the five relays. */
-function pairs(relays: readonly string[]): [string, string][] {
-  return relays.flatMap((a, i) => relays.slice(i + 1).map((b): [string, string] => [a, b]));
-}
 
 /** Runs `promise` on fake timers: its value, and how long (fake ms) it took to settle. */
 async function timed<T>(promise: Promise<T>): Promise<{ value: T; ms: number }> {
@@ -119,17 +121,19 @@ describe("the cards' states", () => {
     expect(value.states.map((state) => state.cardId)).toEqual([cardId]);
   });
 
-  it("hold a pause a majority took, whichever two relays stay quiet", async () => {
+  it("hold a pause a majority took, whichever minority of the relays stays quiet", async () => {
     const relays = currentRelays();
     const state = await stateOnRelays();
-    await pauseElsewhere(state, relays.slice(0, 3));
-    for (const [silent, mute] of pairs(relays)) {
+    await pauseElsewhere(state, majorityOf(relays));
+    for (const quiet of largestMinoritiesOf(relays)) {
       nostr.silent.clear();
       nostr.latency.clear();
       // As another device: nothing known of the pause.
       resetCardStates();
-      nostr.silent.add(silent);
-      nostr.latency.set(mute, Infinity);
+      // A largest minority quiet: its first half silent (queries unanswered), the rest mute.
+      const half = Math.ceil(quiet.length / 2);
+      for (const silent of quiet.slice(0, half)) nostr.silent.add(silent);
+      for (const mute of quiet.slice(half)) nostr.latency.set(mute, Infinity);
       const { value, ms } = await timed(
         withCardAccess((access) => refreshCardStates(access, { timeoutMs: 3000 }))
       );
@@ -142,7 +146,8 @@ describe("the cards' states", () => {
   });
 
   it("are not conclusive without a majority, after the relays' timeout and not before", async () => {
-    for (const relay of currentRelays().slice(2)) nostr.silent.add(relay);
+    // A majority silent: the largest minority answers.
+    for (const relay of afterMinorityOf(currentRelays())) nostr.silent.add(relay);
     const { value, ms } = await timed(
       withCardAccess((access) => refreshCardStates(access, { timeoutMs: 3000 }))
     );
@@ -171,7 +176,8 @@ describe("the cards' order", () => {
     expect(saved.ms).toBeLessThan(CARD_RECORD_TIMEOUT_MS);
     expect(saved.value).toEqual({ cards: [wallet], updatedAt: 1_800_000_000 });
 
-    for (const relay of currentRelays().slice(2)) nostr.silent.add(relay);
+    // A majority silent.
+    for (const relay of afterMinorityOf(currentRelays())) nostr.silent.add(relay);
     const refused = timed(
       withCardAccess((access) => saveCardOrder(access, [wallet], 1_800_000_001)).catch(
         (error: unknown) => error
@@ -190,7 +196,8 @@ describe("a card's merchants", () => {
     expect(read.ms).toBeLessThan(3000);
     expect(read.value.conclusive).toBe(true);
 
-    for (const relay of currentRelays().slice(3)) nostr.silent.add(relay);
+    // With the relays after the first majority, which holds the one silent: a majority silent.
+    for (const relay of afterMajorityOf(currentRelays())) nostr.silent.add(relay);
     const unread = await timed(
       withCardAccess((access) => refreshCardPayees(access, { timeoutMs: 3000 }))
     );
@@ -202,12 +209,14 @@ describe("a card's own copies, read with the app closed", () => {
   it("are read within a payment's time with a relay silent, and conclusive only with a majority", async () => {
     const state = await stateOnRelays();
     const pass = await withCardAccess(async ({ root }) => cardPassOf(root, state));
-    nostr.silent.add(currentRelays()[3]);
+    // A relay after the first majority.
+    nostr.silent.add(afterMajorityOf(currentRelays())[0]);
     const read = await timed(readOwnCopies(pass, 3000));
     expect(read.ms).toBeLessThan(3000);
     expect(read.value).toMatchObject({ conclusive: true, state: { cardId } });
 
-    for (const relay of currentRelays().slice(0, 2)) nostr.silent.add(relay);
+    // With the largest minority, which holds it not: a majority silent.
+    for (const relay of minorityOf(currentRelays())) nostr.silent.add(relay);
     const unread = await timed(readOwnCopies(pass, 3000));
     expect(unread.value?.conclusive).toBe(false);
   });

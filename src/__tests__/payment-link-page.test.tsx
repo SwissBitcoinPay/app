@@ -73,6 +73,7 @@ import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
 import { drawn, svgColour } from "../../jest/svg";
 import type * as MempoolFake from "../../jest/mempool";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { majorityOf } from "../../jest/relay-lists";
 import { MEMPOOL_API_URL } from "../config/onchain";
 
 jest.mock("../lib/breez/config", () => ({
@@ -631,12 +632,12 @@ describe("payment link page", () => {
   it("shows no code when the relays cannot take its declaration", async () => {
     const { link } = newLink();
     await publishPaymentLink(link);
-    // Four of the seven relays answer reads but refuse new events: a declaration needs four.
+    // A majority of the relays answer reads but refuse new events: a declaration needs a majority.
     const publishEvent = relays.publishEvent;
     const refusing = jest
       .spyOn(relays, "publishEvent")
       .mockImplementation(async (url, event, options) => {
-        if (PAYMENT_LINK_RELAYS.slice(0, 4).includes(url)) throw new Error(`${url}: blocked`);
+        if (majorityOf(PAYMENT_LINK_RELAYS).includes(url)) throw new Error(`${url}: blocked`);
         return publishEvent(url, event, options);
       });
     try {
@@ -657,8 +658,8 @@ describe("payment link page", () => {
   it("asks no invoice before a majority of the relays gave the sale's declarations", async () => {
     const { link } = newLink();
     await publishPaymentLink(link);
-    // The link is found on the others; the declarations need four answers of seven.
-    for (const relay of PAYMENT_LINK_RELAYS.slice(0, 4)) relays.unreachable.add(relay);
+    // The link is found on the others; the declarations need a majority's answers.
+    for (const relay of majorityOf(PAYMENT_LINK_RELAYS)) relays.unreachable.add(relay);
     await openLink();
 
     expect(await screen.findByText("Cannot connect", undefined, WAIT)).toBeTruthy();
@@ -880,7 +881,7 @@ describe("payment link page", () => {
       await openLink();
       expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
       const code = String(screen.getByTestId("qr-value").props.children);
-      for (const relay of PAYMENT_LINK_RELAYS.slice(0, 4)) relays.unreachable.add(relay);
+      for (const relay of majorityOf(PAYMENT_LINK_RELAYS)) relays.unreachable.add(relay);
       settled.add(pageHash(0));
       expect(await screen.findByText("Checking the payment…", undefined, WAIT)).toBeTruthy();
       return { link, code };
@@ -1127,7 +1128,7 @@ describe("payment link page", () => {
   it("never says a sale ended unpaid before a majority of the relays gave its declarations", async () => {
     const { link } = newLink(null, -200);
     await publishPaymentLink(link);
-    for (const relay of PAYMENT_LINK_RELAYS.slice(0, 4)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(PAYMENT_LINK_RELAYS)) relays.unreachable.add(relay);
     await openLink();
 
     expect(await screen.findByText("Cannot connect", undefined, WAIT)).toBeTruthy();
@@ -1601,7 +1602,7 @@ describe("payment link page", () => {
       const code = String(screen.getByTestId("qr-value").props.children);
 
       // The rest paid over Lightning while most relays do not answer: its registry read is awaited.
-      for (const relay of PAYMENT_LINK_RELAYS.slice(0, 4)) relays.unreachable.add(relay);
+      for (const relay of majorityOf(PAYMENT_LINK_RELAYS)) relays.unreachable.add(relay);
       settled.add(pageHash(1));
       expect(await screen.findByText("Checking the payment…", undefined, WAIT)).toBeTruthy();
       // The rest's screen stays, its code blurred under the spinner, nothing offering to pay again.

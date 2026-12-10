@@ -41,6 +41,7 @@ import {
   DEFAULT_CARD_PAYMENT_SATS,
   DEFAULT_CARD_RELAY_HOST
 } from "@/config/card";
+import { majority } from "@/config/registry";
 import {
   closeAccount,
   getAccountBackupKey,
@@ -161,6 +162,7 @@ import type * as NotificationsFake from "../../jest/expo-notifications";
 import type * as NfcFake from "../../jest/nfc-manager";
 import type * as WebViewFake from "../../jest/react-native-webview";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { afterMinorityOf, majorityOf } from "../../jest/relay-lists";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import { imageFake, resetImageFake } from "../../jest/image-manipulator";
 import { legacyV2 } from "../../jest/legacy-v2-server";
@@ -1768,8 +1770,8 @@ describe('"Cards"', () => {
       const author = await withCardAccess(
         async ({ root }) => deriveLegacyHistoryKeys(root).nostr.publicKey
       );
-      // Three relays of five never send the copies' author's records: no majority to tell of it.
-      for (const relay of currentRelays().slice(0, 3)) {
+      // A majority of the relays never send the copies' author's records: no majority tells of it.
+      for (const relay of majorityOf(currentRelays())) {
         nostr.silentAuthors.set(relay, new Set([author]));
       }
       await open("/cards");
@@ -5898,7 +5900,9 @@ describe('"Customise": the card\'s name and look, one save', () => {
     if (saved.look?.kind !== "image") throw new Error("No image");
     const found = await fetchImage(saved.look.image);
     expect(found.status).toBe("found");
-    if (found.status === "found") expect(found.holders.length).toBeGreaterThanOrEqual(3);
+    if (found.status === "found") {
+      expect(found.holders.length).toBeGreaterThanOrEqual(majority(currentRelays().length));
+    }
   });
 
   it("moves the image without dragging: a screen reader's actions in the apps", async () => {
@@ -5995,7 +5999,7 @@ describe('"Customise": the card\'s name and look, one save', () => {
     await fireEvent.press(screen.getByTestId("card-frame-use"));
     const back = within(await screen.findByTestId("card-customize-panel", {}, SLOW));
     // A majority of the relays refusing what is published.
-    for (const url of currentRelays().slice(0, 3)) nostr.readOnly.add(url);
+    for (const url of majorityOf(currentRelays())) nostr.readOnly.add(url);
     await fireEvent.press(back.getByTestId("card-customize-save"));
     expect(await back.findByTestId("card-customize-failed", {}, SLOW)).toHaveTextContent(
       /The image could not be saved on your account's relays\. Check your connection/
@@ -9809,7 +9813,7 @@ describe('"Cards" on the web', () => {
   it("never shows a list no majority of the relays gave", async () => {
     await pair();
     goWeb();
-    for (const url of currentRelays().slice(0, 3)) nostr.unreachable.add(url);
+    for (const url of majorityOf(currentRelays())) nostr.unreachable.add(url);
     await open("/cards", web);
     expect(await screen.findByTestId("cards-failed", {}, SLOW)).toHaveTextContent(
       /your account's relays are not answering/
@@ -10112,13 +10116,13 @@ describe('"Cards" on the web', () => {
     await open("/cards", web);
     await choose(cardId);
     const toggle = await screen.findByTestId("card-suspend");
-    // Two relays of five take it: no majority.
-    for (const url of currentRelays().slice(0, 3)) nostr.readOnly.add(url);
+    // The largest minority of the relays takes it: no majority.
+    for (const url of afterMinorityOf(currentRelays())) nostr.readOnly.add(url);
     await fireEvent(toggle, "valueChange", true);
     expect(
       await screen.findByText(/did not confirm this change: it may still apply, or not/, {}, SLOW)
     ).toBeTruthy();
-    // Those two keep it in the card's own copy, written first (own-copies.ts): a phone paying the
+    // Those keep it in the card's own copy, written first (own-copies.ts): a phone paying the
     // card with the app closed reads them and refuses it. The account's record waits for a majority
     // to hold the card's copy: none of its relays is ahead of what that phone reads.
     nostr.readOnly.clear();
@@ -10213,8 +10217,8 @@ describe('"Cards" on the web', () => {
       () => expect(screen.getByTestId("card-advanced")).toHaveTextContent(/Approved merchants/),
       SLOW
     );
-    // Read again once its panel closes: three of the five relays silent meanwhile.
-    for (const url of currentRelays().slice(0, 3)) nostr.unreachable.add(url);
+    // Read again once its panel closes: a majority of the relays silent meanwhile.
+    for (const url of majorityOf(currentRelays())) nostr.unreachable.add(url);
     const sheet = await toPayees();
     expect(await sheet.findByTestId("payees-failed", {}, SLOW)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "Close" }));
@@ -10271,7 +10275,7 @@ describe('"Cards" on the web', () => {
     expect(screen.getByTestId("card-limits-day")).toHaveTextContent(/Limit: 50.000 sats/);
     expect(screen.getByTestId("card-limits-day")).not.toHaveTextContent(/of 50.000 sats/);
     // No majority of the relays: said, nothing of what was spent, until they answer again.
-    for (const url of currentRelays().slice(0, 3)) nostr.unreachable.add(url);
+    for (const url of majorityOf(currentRelays())) nostr.unreachable.add(url);
     release();
     expect(await screen.findByTestId("card-limits-preview-unread", {}, SLOW)).toHaveTextContent(
       /Your account's relays did not answer: what the card has already paid is not shown/
@@ -10332,7 +10336,7 @@ describe('"Cards" on the web', () => {
     expect(screen.queryByTestId("card-limits-preview-reading")).toBeNull();
     expect(screen.getByTestId("card-limits-day")).toHaveTextContent(/2.000of 50.000 sats/);
     // No majority answers it: what was read is no longer shown as what the card spent.
-    for (const url of currentRelays().slice(0, 3)) nostr.unreachable.add(url);
+    for (const url of majorityOf(currentRelays())) nostr.unreachable.add(url);
     release();
     expect(await screen.findByTestId("card-limits-preview-unread", {}, SLOW)).toBeTruthy();
     expect(screen.getByTestId("card-limits-day")).toHaveTextContent(/Limit: 50.000 sats/);
@@ -10362,7 +10366,7 @@ describe('"Cards" on the web', () => {
     await open("/cards", web);
     await choose(cardId);
     await waitFor(() => expect(screen.getByTestId("card-history")).toBeEnabled(), SLOW);
-    for (const url of currentRelays().slice(0, 3)) nostr.unreachable.add(url);
+    for (const url of majorityOf(currentRelays())) nostr.unreachable.add(url);
     await fireEvent.press(screen.getByTestId("card-history"));
     expect(await screen.findByTestId("card-history-failed", {}, SLOW)).toBeTruthy();
     expect(screen.queryByTestId("card-history-list")).toBeNull();

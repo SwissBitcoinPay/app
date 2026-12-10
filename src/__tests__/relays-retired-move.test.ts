@@ -102,6 +102,7 @@ import { publishMember, rosterOn } from "../../jest/roster";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { afterMajorityOf, fewestDownOf, majorityOf } from "../../jest/relay-lists";
 
 jest.mock("../lib/breez/wallet", () => ({
   checkWalletConfig: jest.fn(),
@@ -123,17 +124,19 @@ jest.mock("../config/payment-links", () => ({
   ...jest.requireActual("../config/payment-links"),
   getPaymentLinkOrigin: () => "https://web.example"
 }));
-// Three of the five default relays retired: a majority of the list an account starts with.
+// A majority of the default relays retired, the first ones: a majority of the list an account
+// starts with.
 jest.mock("../config/relays", () => {
   const actual = jest.requireActual<typeof import("../config/relays")>("../config/relays");
-  const [first, second, third] = actual.DEFAULT_RELAYS;
+  const lists =
+    jest.requireActual<typeof import("../../jest/relay-lists")>("../../jest/relay-lists");
   return {
     ...actual,
-    RETIRED_RELAYS: new Map([
-      [first, "wss://fresh-1.example.com"],
-      [second, "wss://fresh-2.example.com"],
-      [third, "wss://fresh-3.example.com"]
-    ])
+    RETIRED_RELAYS: new Map(
+      lists
+        .majorityOf(actual.DEFAULT_RELAYS)
+        .map((relay, index) => [relay, `wss://fresh-${index + 1}.example.com`])
+    )
   };
 });
 
@@ -151,14 +154,13 @@ const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const secureStore = jest.requireMock<typeof SecureStoreFake>("expo-secure-store");
 const fileSystem = jest.requireMock<typeof FileSystemFake>("expo-file-system");
 
-const RETIRED = DEFAULT_RELAYS.slice(0, 3);
-const KEPT = DEFAULT_RELAYS.slice(3);
-const REPLACED = [
-  "wss://fresh-1.example.com",
-  "wss://fresh-2.example.com",
-  "wss://fresh-3.example.com",
-  ...KEPT
-];
+const RETIRED = majorityOf(DEFAULT_RELAYS);
+const KEPT = afterMajorityOf(DEFAULT_RELAYS);
+const REPLACED = [...RETIRED.map((_, index) => `wss://fresh-${index + 1}.example.com`), ...KEPT];
+/** The fewest relays kept whose outage leaves no majority of them. */
+const KEPT_DOWN = fewestDownOf(KEPT);
+/** A relay kept that stays up meanwhile. */
+const KEPT_UP = KEPT[KEPT.length - 1]!;
 const OWN = "wss://relay.bakery.example";
 const ADDRESS = "sattleme02c6047f94@breez.tips";
 
@@ -318,8 +320,8 @@ describe("the relays sattle.me retired", () => {
   it("move nothing while a relay kept is out of reach, and are tried again a minute later", async () => {
     await ownerDevice();
     retiredDead();
-    // The merchant's network, or a relay not retired, down a moment: no majority of the others.
-    relays.unreachable.add(KEPT[0]!);
+    // The merchant's network, or relays not retired, down a moment: no majority of them.
+    for (const relay of KEPT_DOWN) relays.unreachable.add(relay);
     useFakeClock();
     await settle(replaceRetiredRelaysInBackground());
     expect(getAccountSettings()?.relays).toEqual(DEFAULT_RELAYS);
@@ -327,7 +329,7 @@ describe("the relays sattle.me retired", () => {
     // A failure, in the journal with the step that failed.
     expect(replacementJournal()).toEqual([failed("No majority of the relays gave the roster")]);
     // Back: the next try, a minute after the end of this one, moves the account, still open.
-    relays.unreachable.delete(KEPT[0]!);
+    for (const relay of KEPT_DOWN) relays.unreachable.delete(relay);
     await jest.advanceTimersByTimeAsync(RETIRED_RETRY_MS - 1000);
     expect(getAccountSettings()?.relays).toEqual(DEFAULT_RELAYS);
     await advanceUntil(() => sameList(getAccountSettings()?.relays, REPLACED));
@@ -458,13 +460,13 @@ describe("the relays sattle.me retired", () => {
     };
     await ownerDevice();
     retiredDead();
-    relays.unreachable.add(KEPT[0]!);
+    for (const relay of KEPT_DOWN) relays.unreachable.add(relay);
     const hook = await renderHook(() => useRetiredRelaysRetry());
     // Each try reads the roster on the relays kept first.
     const rosterAuthor = deriveRosterKeys(team()).nostr.publicKey;
     const tries = () =>
       relays.calls.filter(
-        ({ relay, filter }) => relay === KEPT[1] && filter?.authors?.includes(rosterAuthor)
+        ({ relay, filter }) => relay === KEPT_UP && filter?.authors?.includes(rosterAuthor)
       ).length;
     await replaceRetiredRelaysInBackground();
     const once = tries();
@@ -481,8 +483,8 @@ describe("the relays sattle.me retired", () => {
     expect(tries()).toBe(2 * once);
     // The failure said once during this opening, however often tried.
     expect(replacementJournal()).toEqual([failed("No majority of the relays gave the roster")]);
-    // The relay back: the next return to the foreground moves the account.
-    relays.unreachable.delete(KEPT[0]!);
+    // The relays back: the next return to the foreground moves the account.
+    for (const relay of KEPT_DOWN) relays.unreachable.delete(relay);
     await act(async () => {
       foreground();
       await waitForValue(() => getAccountSettings()?.relays, REPLACED);
@@ -522,7 +524,7 @@ describe("the relays sattle.me retired", () => {
     await inviteEmployee("Alice");
     retiredDead();
     // The new relays take no write: the move fails after its checks.
-    for (const relay of REPLACED.slice(0, 3)) relays.readOnly.add(relay);
+    for (const relay of majorityOf(REPLACED)) relays.readOnly.add(relay);
     useFakeClock();
     reportActivity();
     const touchedAt = Date.now();
@@ -573,7 +575,7 @@ describe("the relays sattle.me retired", () => {
   it("are never tried again once the account closed: its next opening does", async () => {
     await ownerDevice();
     retiredDead();
-    relays.unreachable.add(KEPT[0]!);
+    for (const relay of KEPT_DOWN) relays.unreachable.add(relay);
     const timeout = jest.spyOn(globalThis, "setTimeout");
     const clear = jest.spyOn(globalThis, "clearTimeout");
     await replaceRetiredRelaysInBackground();
@@ -840,7 +842,7 @@ describe("the relays of the former default list that take no write any more", ()
     expect(Math.max(...copies)).toBeLessThan(sum(copies));
   });
 
-  it("are replaced through the three new relays that take old records, the two others refusing them", async () => {
+  it("are replaced though nostr.mom refuses old records: the other relays of the list take them", async () => {
     await saveDeviceRelays(FORMER);
     await ownerDevice();
     // An employee's record of 200 days ago: copied as it is, as old.
@@ -848,16 +850,15 @@ describe("the relays of the former default list that take no write any more", ()
     const bob = { id: "cd".repeat(16), name: "Bob", role: "employee" as const, invitedAt: since };
     await publishMember(team(), bob, { relays: FORMER, createdAt: since });
     outage();
-    // As measured: nostr-01.yakihonne.com takes 100 days, nostr.mom 40.
-    relays.maxEventAge.set("wss://nostr-01.yakihonne.com", 100 * 24 * 3600);
-    relays.maxEventAge.set("wss://nostr.mom", 40 * 24 * 3600);
+    // As measured: nostr.mom takes a copy 45 days old, not 60.
+    relays.maxEventAge.set("wss://nostr.mom", 45 * 24 * 3600);
     await replaceRetiredRelaysInBackground();
     expect(getAccountSettings()?.relays).toEqual(DEFAULT_RELAYS);
-    // A majority holds it: relay.nostr.net, nos.lol and relay.coinos.io.
+    // A majority holds it: every relay of the list but nostr.mom.
     expect((await rosterOn(team(), DEFAULT_RELAYS)).active).toEqual([
       expect.objectContaining({ id: bob.id })
     ]);
-    expect((await rosterOn(team(), ["wss://nostr-01.yakihonne.com"])).active).toEqual([]);
+    expect((await rosterOn(team(), ["wss://nostr.mom"])).active).toEqual([]);
   });
 
   it("let the owner read the sale of an invoice sent before, paid after: copied at its settlement", async () => {
@@ -1129,22 +1130,22 @@ async function timed(run: () => Promise<unknown>): Promise<number> {
 /** The journal's lines of the replacement of the relays sattle.me retired. */
 function replacementJournal() {
   return readLog()
-    .entries.filter(({ event }) => event.startsWith("Replacing the account's retired relays"))
+    .entries.filter(({ event }) => event.startsWith("Updating the account's relays"))
     .map(({ level, event, error }) => ({ level, event, message: error?.message ?? null }));
 }
 
 const STARTED = {
   level: "info",
-  event: "Replacing the account's retired relays started",
+  event: "Updating the account's relays started",
   message: null
 };
-const DONE = { level: "info", event: "Replacing the account's retired relays done", message: null };
+const DONE = { level: "info", event: "Updating the account's relays done", message: null };
 const WAITS_FOR_A_SALE = {
   level: "info",
-  event: "Replacing the account's retired relays waits for a sale not final yet",
+  event: "Updating the account's relays waits for a sale not final yet",
   message: null
 };
 
 function failed(message: string) {
-  return { level: "warning", event: "Replacing the account's retired relays failed", message };
+  return { level: "warning", event: "Updating the account's relays failed", message };
 }

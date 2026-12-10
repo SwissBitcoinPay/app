@@ -110,6 +110,7 @@ import type * as CameraFake from "../../jest/expo-camera";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { afterMajorityOf, afterMinorityOf, majorityOf, minorityOf } from "../../jest/relay-lists";
 import { settlements as mockSettlements } from "../../jest/sale-settler";
 
 jest.mock("../lib/breez/wallet", () => ({
@@ -476,7 +477,7 @@ describe("team", () => {
     await renderRouter(routes, { initialUrl: "/employees" });
     await screen.findByTestId("invite-employee");
     // A majority refuses the record: nobody is created.
-    for (const relay of TEAM_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    for (const relay of majorityOf(TEAM_RELAYS)) relays.readOnly.add(relay);
     await fireEvent.press(screen.getByTestId("invite-employee"));
     const body = await screen.findByTestId("invite-body");
     // The name before the lists is the mobile sheet's only.
@@ -780,10 +781,10 @@ describe("team", () => {
     const { member } = await inviteEmployee("Alice");
     await renderRouter(routes, { initialUrl: "/employees" });
     await fireEvent.press(await screen.findByTestId(`remove-${member.id}`));
-    // Read, but four of the seven relays take nothing: once deleted, nothing would publish it.
+    // Read, but a majority of the relays takes nothing: once deleted, nothing would publish it.
     const publishEvent = relays.publishEvent;
     const refuse = jest.spyOn(relays, "publishEvent").mockImplementation(async (url, ...rest) => {
-      if (TEAM_RELAYS.slice(0, 4).includes(url)) throw new Error("Refused");
+      if (majorityOf(TEAM_RELAYS).includes(url)) throw new Error("Refused");
       return publishEvent(url, ...rest);
     });
     try {
@@ -1419,7 +1420,7 @@ describe("team", () => {
       }),
       { relays: TEAM_RELAYS, channel: "account", timeoutMs: 1000, authKey: roster.nostr.secretKey }
     );
-    for (const relay of TEAM_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(TEAM_RELAYS)) relays.unreachable.add(relay);
     await renderRouter(routes, { initialUrl: "/employees" });
     expect(
       await screen.findByText("Not every relay answered: the list of employees may be incomplete.")
@@ -1631,7 +1632,7 @@ describe("team", () => {
     await renderRouter(routes, { initialUrl: "/employees" });
     await screen.findByTestId("invite-employee");
     // A majority refuses the record: nobody is created.
-    for (const relay of TEAM_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    for (const relay of majorityOf(TEAM_RELAYS)) relays.readOnly.add(relay);
 
     const { scrollTo, scrolledBody } = spyInviteScroll();
     await fireEvent.press(screen.getByTestId("invite-employee"));
@@ -1754,11 +1755,12 @@ describe("team", () => {
         now: Date.now(),
         doNotFake: ["nextTick", "setImmediate", "queueMicrotask"]
       });
-      // Two relays whose writes stopped, one whose writes queue up 40 s: the record reaches two.
-      const [first, second, late] = TEAM_RELAYS;
-      relays.writeLatency.set(first!, Infinity);
-      relays.writeLatency.set(second!, Infinity);
-      relays.writeLatency.set(late!, 40_000);
+      // Relays whose writes stopped, and one whose writes queue up 40 s, together a majority: the
+      // record reaches the others only, a minority.
+      const stopped = majorityOf(TEAM_RELAYS);
+      const late = stopped.pop()!;
+      for (const relay of stopped) relays.writeLatency.set(relay, Infinity);
+      relays.writeLatency.set(late, 40_000);
 
       const invite = inviteEmployee("Alice").catch((error: unknown) => error);
       // Told once the relays that never answer passed their timeout, not that again for the
@@ -1771,7 +1773,7 @@ describe("team", () => {
       relays.writeLatency.clear();
       jest.useRealTimers();
       expect(await employees()).toEqual([]);
-      const { active, removed } = await rosterOn(getAccountTeamKeys()!, [late!]);
+      const { active, removed } = await rosterOn(getAccountTeamKeys()!, [late]);
       expect(active).toEqual([]);
       expect(removed).toEqual([expect.objectContaining({ name: "Alice" })]);
     });
@@ -1780,12 +1782,12 @@ describe("team", () => {
   it("invites nobody while no majority of the relays gives the team or takes the record", async () => {
     await ownerDevice();
     // Fewer than a majority answer: the limit cannot be told.
-    for (const relay of TEAM_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(TEAM_RELAYS)) relays.unreachable.add(relay);
     await expect(inviteEmployee("Alice")).rejects.toMatchObject({ code: "unreachable" });
     relays.unreachable.clear();
     // A majority answers, a minority takes the record: nothing is created, and the record it
     // took is withdrawn there (else it would show later, never invited).
-    for (const relay of TEAM_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    for (const relay of majorityOf(TEAM_RELAYS)) relays.readOnly.add(relay);
     await expect(inviteEmployee("Alice")).rejects.toMatchObject({ code: "unreachable" });
     relays.readOnly.clear();
     expect(await employees()).toEqual([]);
@@ -2146,16 +2148,17 @@ describe("team", () => {
     const owner = getAccountTeamKeys()!;
     const keys = deriveMemberKeys(memberSecret(owner, member.id));
     const before = await fetchChannel(owner.publicKey, keys);
-    // Two relays answer: another of the owner's devices may have removed Alice on the others.
-    for (const relay of TEAM_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    // The largest minority answers: another of the owner's devices may have removed Alice on the
+    // others.
+    for (const relay of majorityOf(TEAM_RELAYS)) relays.unreachable.add(relay);
     await syncTeamChannels(() => member.invitedAt + 31 * 24 * 60 * 60);
     relays.unreachable.clear();
     const after = await fetchChannel(owner.publicKey, keys);
     expect(after.status === "found" && after.channel.updatedAt).toBe(
       before.status === "found" && before.channel.updatedAt
     );
-    // Most of them: dated again.
-    for (const relay of TEAM_RELAYS.slice(0, 2)) relays.unreachable.add(relay);
+    // A majority of them: dated again.
+    for (const relay of minorityOf(TEAM_RELAYS)) relays.unreachable.add(relay);
     await syncTeamChannels(() => member.invitedAt + 31 * 24 * 60 * 60);
     relays.unreachable.clear();
     const dated = await fetchChannel(owner.publicKey, keys);
@@ -2352,12 +2355,12 @@ describe("team", () => {
     resetTerminalProfileCache();
     await joinTeam(await previewInvite(inviteLinkOf(url)!));
 
-    // 2 relays of 5 answer: not a majority, as for a removal.
-    for (const relay of TEAM_RELAYS.slice(2)) relays.unreachable.add(relay);
+    // The largest minority of the relays answers: not a majority, as for a removal.
+    for (const relay of afterMinorityOf(TEAM_RELAYS)) relays.unreachable.add(relay);
     await expect(leaveBusiness()).rejects.toThrow(LeaveError);
     await expect(loadMembership()).resolves.not.toBeNull();
     await expect(loadTerminalProfile()).resolves.toMatchObject({ memberName: "Alice" });
-    // The 2 relays that took the departure got the arrival back: the owner still sees Alice.
+    // The relays that took the departure got the arrival back: the owner still sees Alice.
     relays.unreachable.clear();
     const memberProfile = await loadTerminalProfile();
     await saveTerminalProfile(ownerProfile as SavedTerminalProfile);
@@ -2368,7 +2371,7 @@ describe("team", () => {
 
     // Tried again once most of them answer: the device leaves, the owner sees it.
     relays.unreachable.clear();
-    for (const relay of TEAM_RELAYS.slice(0, 2)) relays.unreachable.add(relay);
+    for (const relay of minorityOf(TEAM_RELAYS)) relays.unreachable.add(relay);
     await leaveBusiness();
     await expect(loadMembership()).resolves.toBeNull();
     relays.unreachable.clear();
@@ -2613,8 +2616,9 @@ describe("team", () => {
     const link = inviteLinkOf(url)!;
     newDevice();
     const preview = await previewInvite(link);
-    // Three relays of five answer but take nothing: two hold the closed invitation.
-    const missed = TEAM_RELAYS.slice(2);
+    // A majority of the relays answers but takes nothing: the largest minority holds the closed
+    // invitation.
+    const missed = afterMinorityOf(TEAM_RELAYS);
     for (const relay of missed) relays.readOnly.add(relay);
     await expect(joinTeam(preview)).rejects.toMatchObject({ code: "unreachable" });
     // Nothing saved: the device does not take payments.
@@ -2645,8 +2649,8 @@ describe("team", () => {
     const link = inviteLinkOf(url)!;
     newDevice();
     const preview = await previewInvite(link);
-    // A majority takes it: the device joins; two relays missed it and still give the secret.
-    const missed = TEAM_RELAYS.slice(3);
+    // A majority takes it: the device joins; the other relays missed it and still give the secret.
+    const missed = afterMajorityOf(TEAM_RELAYS);
     for (const relay of missed) relays.readOnly.add(relay);
     await joinTeam(preview);
     const deviceId = (await loadMembership())?.deviceId;

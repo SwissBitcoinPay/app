@@ -16,19 +16,21 @@ import {
 import { TeamError } from "@/features/team/owner";
 import { holdActivity } from "@/lib/activity";
 import { logEvent, logFailure } from "@/lib/log/log";
-import { replaceRetiredRelays } from "@/lib/relays/retired";
+import { updatedRelays } from "@/lib/relays/retired";
 
 /*
- * The replacement of the relays sattle.me retired (src/lib/relays/retired.ts): at each opening of
- * the account on one of the owner's devices, its list moves to the list where each retired relay
- * is replaced, as "Nostr relays" moves it (replaceAccountRetiredRelays), without a word to its
- * owner (no notification, no screen). When it cannot be made now (a sale of the point of sale or
- * an integration's payment not final yet, the relays kept slow or out of reach: the merchant's
- * network down, or a relay not retired), it is tried again RETIRED_RETRY_MS after the end of the
- * try while the account stays open, at once when the app comes back to the foreground (timers
- * stand still in the background: useRetiredRelaysRetry), and at its next opening otherwise: in a
- * few steps if need be, until the list holds no retired relay. One try at a time. An account never
- * opened again keeps its list: its relays not retired still hold what they held.
+ * What the account's list becomes by itself (updatedRelays, src/lib/relays/retired.ts): the
+ * relays sattle.me retired replaced, and the default list of the versions before
+ * (FORMER_DEFAULT_RELAYS) made DEFAULT_RELAYS. At each opening of the account on one of the
+ * owner's devices, its list moves there, as "Nostr relays" moves it (replaceAccountRetiredRelays),
+ * without a word to its owner (no notification, no screen). When it cannot be made now (a sale of
+ * the point of sale or an integration's payment not final yet, the relays kept or those of the new
+ * list slow or out of reach: the merchant's network down, or a relay not retired), it is tried
+ * again RETIRED_RETRY_MS after the end of the try while the account stays open, at once when the
+ * app comes back to the foreground (timers stand still in the background: useRetiredRelaysRetry),
+ * and at its next opening otherwise: in a few steps if need be, until the list stays as it is. One
+ * try at a time. An account never opened again keeps its list: its relays not retired still hold
+ * what they held.
  *
  * Once its checks passed, a move holds the activity (src/lib/activity.ts): the auto-lock does not
  * close the account in the middle of it, which would start it over at the next opening. Until its
@@ -44,7 +46,7 @@ import { replaceRetiredRelays } from "@/lib/relays/retired";
  * minute never pushes the rest out of the journal.
  */
 
-/** How long a replacement that could not be made waits before the next try, the account open. */
+/** How long a move that could not be made waits before the next try, the account open. */
 export const RETIRED_RETRY_MS = 60 * 1000;
 
 /** The next try, while the account it is for stays open. */
@@ -83,9 +85,9 @@ function watchClosing(): void {
 
 /** What a move refused while a sale or an integration's payment is not final yet waits for. */
 const WAITS: Partial<Record<SettingsErrorCode, string>> = {
-  salesInProgress: "Replacing the account's retired relays waits for a sale not final yet",
+  salesInProgress: "Updating the account's relays waits for a sale not final yet",
   integrationsPending:
-    "Replacing the account's retired relays waits for an integration's payment not final yet"
+    "Updating the account's relays waits for an integration's payment not final yet"
 };
 
 /** The journal's event of a move refused while it waits (WAITS), null for any other error. */
@@ -106,7 +108,8 @@ function isFinalForNow(error: unknown): boolean {
 }
 
 /**
- * Replaces the open account's retired relays, now (the account synced first), in the background;
+ * Moves the open account's list to what it becomes by itself (updatedRelays), now (the account
+ * synced first), in the background;
  * when it cannot, tries again later (RETIRED_RETRY_MS) while the same account stays open. At each
  * opening of the account (useTeamChannelsSync). While a try runs, none starts: one asked meanwhile
  * starts once it ends, unless a try is due later anyway. Never rejects.
@@ -157,14 +160,15 @@ async function tryReplacing(): Promise<void> {
   const walletId = getAccountWalletId();
   if (!walletId) return;
   watchClosing();
-  // Nothing to do, nothing written to the journal, for a list without any retired relay (the
-  // table empty, every account once moved) or an account whose sign-up is not done.
+  // Nothing to do, nothing written to the journal, for a list that stays as it is (no retired
+  // relay, not FORMER_DEFAULT_RELAYS exactly: updatedRelays) or an account whose sign-up is not
+  // done.
   await whenAccountSynced();
   const settings = getAccountSettings();
   if (
     getAccountWalletId() !== walletId ||
     settings?.signUp !== "done" ||
-    !replaceRetiredRelays(settings.relays)
+    !updatedRelays(settings.relays)
   ) {
     return;
   }
@@ -173,10 +177,10 @@ async function tryReplacing(): Promise<void> {
   try {
     await replaceAccountRetiredRelays(() => {
       started = true;
-      logOnce("started", () => logEvent("Replacing the account's retired relays started"));
+      logOnce("started", () => logEvent("Updating the account's relays started"));
       release = holdActivity({ maxMs: RETIRED_HOLD_MAX_MS, activity: false });
     });
-    if (started) logEvent("Replacing the account's retired relays done");
+    if (started) logEvent("Updating the account's relays done");
   } catch (error) {
     // Locked meanwhile: the next opening tries again, nothing failed.
     if (getAccountWalletId() !== walletId) return;
@@ -187,9 +191,7 @@ async function tryReplacing(): Promise<void> {
     if (wait !== null) logOnce(wait, () => logEvent(wait));
     else {
       const step = error instanceof Error ? `${error.name}:${error.message}` : String(error);
-      logOnce(`failed:${step}`, () =>
-        logFailure("Replacing the account's retired relays failed", error)
-      );
+      logOnce(`failed:${step}`, () => logFailure("Updating the account's relays failed", error));
     }
     if (isFinalForNow(error)) return;
     stopRetry();

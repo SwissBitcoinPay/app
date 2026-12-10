@@ -57,7 +57,7 @@ export class RelayUnreachable extends Error {
 
 /**
  * Whether a relay refused an event because it holds a newer one at its address, or one as old
- * with a lower id: strfry's "replaced: have newer event" (RelayWriter.cpp; the 5 default relays run
+ * with a lower id: strfry's "replaced: have newer event" (RelayWriter.cpp; the default relays run
  * strfry, as their NIP-11 says). A record published again finds the same, or newer, there.
  */
 export function holdsNewer(error: unknown): boolean {

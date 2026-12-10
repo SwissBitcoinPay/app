@@ -58,6 +58,7 @@ import { taprootAddress } from "../../jest/bitcoin";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as MempoolFake from "../../jest/mempool";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 /*
@@ -401,7 +402,7 @@ describe("recordVerdict", () => {
   it("keeps the sale when no majority takes its verdict, its date moved on all the same", async () => {
     const sale = followed();
     await saveFollowedSale(sale);
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
     await expect(
       recordVerdict(PROFILE, sale, settlement({ status: "paid" }), NOW + 30)
     ).resolves.toBe("failed");

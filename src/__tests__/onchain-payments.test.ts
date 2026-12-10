@@ -25,6 +25,7 @@ import {
 } from "@/lib/registry/registry";
 
 import { taprootAddress } from "../../jest/bitcoin";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 /*
@@ -86,7 +87,7 @@ describe("the declarations of on-chain payments", () => {
     await expect(
       declareOnchainPayment(registry(1), { txid: TX(1), address: ADDRESS }, SALE)
     ).resolves.toBeUndefined();
-    for (const relay of REGISTRY_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    for (const relay of majorityOf(REGISTRY_RELAYS)) relays.readOnly.add(relay);
     await expect(
       declareOnchainPayment(registry(1), { txid: TX(2), address: ADDRESS }, SALE)
     ).rejects.toBeDefined();
@@ -208,7 +209,7 @@ describe("ownerOnchainPaymentsOf", () => {
 
   it("is null without a majority of answers", async () => {
     await declareOnchainPayment(registry(1), { txid: TX(1), address: ADDRESS }, SALE);
-    for (const relay of REGISTRY_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(REGISTRY_RELAYS)) relays.unreachable.add(relay);
     await expect(ownerOnchainPaymentsOf(owner, [TX(1)], "bc")).resolves.toBeNull();
   });
 

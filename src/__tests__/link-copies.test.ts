@@ -49,6 +49,7 @@ import type * as BreezFake from "../../jest/breez-sdk";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { afterMajorityOf, afterMinorityOf, majorityOf } from "../../jest/relay-lists";
 import { publishMember } from "../../jest/roster";
 
 /*
@@ -309,7 +310,7 @@ describe("the links of the owner's copy of a month", () => {
     // The links' relays out of reach for their records alone (a list the account left, gone).
     const answer = relays.queryEvents;
     jest.spyOn(relays, "queryEvents").mockImplementation(async (url, filter, options) => {
-      if (filter.authors?.includes(link.id) && DEFAULT_RELAYS.slice(0, 3).includes(url)) {
+      if (filter.authors?.includes(link.id) && majorityOf(DEFAULT_RELAYS).includes(url)) {
         throw new Error(`${url}: no answer in time`);
       }
       return answer(url, filter, options);
@@ -435,8 +436,9 @@ describe("the links of the owner's copy of a month", () => {
   it("never sign a link again over its final version, read from fewer than a majority", async () => {
     const team = await newAccount();
     const { link, saleKey, final } = await aliceLink(team);
-    // The final version only on a, b and c: d and e lost it, and hold the link.
-    for (const relay of DEFAULT_RELAYS.slice(3)) {
+    // The final version only on the first majority of the relays: the others lost it, and hold the
+    // link.
+    for (const relay of afterMajorityOf(DEFAULT_RELAYS)) {
       relays.stored.set(relay, [
         ...(relays.stored.get(relay) ?? []).filter((event) => event.id !== final.id),
         link.event
@@ -448,16 +450,18 @@ describe("the links of the owner's copy of a month", () => {
       key: bytesToHex(link.secretKey),
       relays: [...DEFAULT_RELAYS]
     };
-    // a, b and c out of reach: d and e alone answer, with the link only. Nothing is signed again.
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    // That majority out of reach: the others alone answer, with the link only. Nothing is signed
+    // again.
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(refreshLinks(team, [archived], LATER)).resolves.toBeNull();
-    for (const events of held(saleLinkAddress(saleKey), link.id).slice(3)) {
+    for (const events of afterMajorityOf(held(saleLinkAddress(saleKey), link.id))) {
       expect(events.map(({ id }) => id)).toEqual([link.event.id]);
     }
-    // c answers again: a majority, the final version among its answers, signed again over the link.
-    relays.unreachable.delete(DEFAULT_RELAYS[2]!);
+    // The last relay of that majority answers again: a majority, the final version among its
+    // answers, signed again over the link.
+    relays.unreachable.delete(majorityOf(DEFAULT_RELAYS).at(-1)!);
     await expect(refreshLinks(team, [archived], LATER)).resolves.toBe(1);
-    for (const events of held(saleLinkAddress(saleKey), link.id).slice(2)) {
+    for (const events of afterMinorityOf(held(saleLinkAddress(saleKey), link.id))) {
       expect(events).toHaveLength(1);
       expect(events[0]!.created_at).toBe(LATER);
       expect(valueOf(events[0]!, saleKey)).toEqual(valueOf(final, saleKey));
@@ -467,13 +471,14 @@ describe("the links of the owner's copy of a month", () => {
   it("are left for a later round while a majority of the relays does not give the records", async () => {
     const team = await newAccount();
     await aliceLink(team);
-    // The roster and the copies read first, then the records out of reach on three relays.
+    // The roster and the copies read first, then the records out of reach on a majority of the
+    // relays.
     const answer = relays.queryEvents;
     jest.spyOn(relays, "queryEvents").mockImplementation(async (url, filter, options) => {
       const keys = deriveMemberKeys(memberSecret(team, MEMBER));
       if (
         filter.authors?.includes(keys.links.publicKey) &&
-        DEFAULT_RELAYS.slice(0, 3).includes(url)
+        majorityOf(DEFAULT_RELAYS).includes(url)
       ) {
         throw new Error(`${url}: no answer in time`);
       }
@@ -492,14 +497,14 @@ describe("the links of the owner's copy of a month", () => {
   it("are left for a later round while a majority of the relays stops answering mid-read", async () => {
     const team = await newAccount();
     await aliceLink(team);
-    // Three of five relays answer the first page of each month's records only.
+    // A majority of the relays answer the first page of each month's records only.
     const answer = relays.queryEvents;
     const pages = new Map<string, number>();
     jest.spyOn(relays, "queryEvents").mockImplementation(async (url, filter, options) => {
       const keys = deriveMemberKeys(memberSecret(team, MEMBER));
       if (
         filter.authors?.includes(keys.links.publicKey) &&
-        DEFAULT_RELAYS.slice(0, 3).includes(url)
+        majorityOf(DEFAULT_RELAYS).includes(url)
       ) {
         const read = `${url}:${filter.since}`;
         pages.set(read, (pages.get(read) ?? 0) + 1);

@@ -1,5 +1,6 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
 
+import { majority } from "@/config/registry";
 import { closeAccount } from "@/features/account/session";
 import {
   LEGACY_REFRESH_SECONDS,
@@ -42,6 +43,7 @@ import { currentRelays } from "@/lib/relays/current";
 import { openTestAccount } from "../../jest/account";
 import { legacyV2 } from "../../jest/legacy-v2-server";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { majorityOf } from "../../jest/relay-lists";
 
 /*
  * The copy of a v2 card's history on the account's relays: read
@@ -416,7 +418,7 @@ describe("copying a v2 card's history", () => {
     expect(held.rows).toHaveLength(2);
     // On a majority of the account's relays.
     const holding = currentRelays().filter((relay) => legacyRecords(relay).length > 0);
-    expect(holding.length).toBeGreaterThanOrEqual(3);
+    expect(holding.length).toBeGreaterThanOrEqual(majority(currentRelays().length));
   });
 
   it("keeps each row's note as the v2 card portal showed it: its description, never its title", async () => {
@@ -501,7 +503,8 @@ describe("copying a v2 card's history", () => {
 
   it("writes nothing and asks nothing when no majority of the relays answers", async () => {
     legacyV2.cards.set(NUMBER, { pin: null, payments: [v2Payment("p1")], wrongPins: 0 });
-    for (const relay of currentRelays().slice(0, 3)) nostr.unreachable.add(relay);
+    // A majority unreachable: the largest minority answers.
+    for (const relay of majorityOf(currentRelays())) nostr.unreachable.add(relay);
     await expect(copy()).resolves.toBe("failed");
     expect(legacyV2.calls.filter(({ path }) => path === "/v1/apipayments/by-card")).toEqual([]);
   });

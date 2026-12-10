@@ -3,6 +3,7 @@ import { taprootAddress } from "../../jest/bitcoin";
 import type * as BreezFake from "../../jest/breez-sdk";
 import type * as MempoolFake from "../../jest/mempool";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { majorityOf } from "../../jest/relay-lists";
 import { DEFAULT_RELAYS } from "@/config/relays";
 import {
   copyFundsRecoveries,
@@ -316,12 +317,12 @@ describe("recoverFunds", () => {
     sdk.fakeWallet.recovery.leaves = [
       { leafId: "leaf-a", valueSats: 50_000n, method: "cooperative", takenFeeSats: 400n }
     ];
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(recoverFunds(params())).resolves.toEqual({ status: "later" });
     relays.unreachable.clear();
 
     // Readable, but they refuse every write: no address reserved, nothing sent.
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
     await expect(recoverFunds(params())).resolves.toEqual({ status: "later" });
     expect(sdk.fakeRecoveryBuilds).toEqual([]);
     expect(mempool.chain.broadcasts).toEqual([]);

@@ -56,6 +56,7 @@ import { publishAssistant, publishMember } from "../../jest/roster";
 import { taprootAddress } from "../../jest/bitcoin";
 import type * as MempoolFake from "../../jest/mempool";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { afterMajorityOf, majorityOf } from "../../jest/relay-lists";
 
 /*
  * Employees' on-chain addresses: each employee's lot, given
@@ -248,14 +249,14 @@ describe("the employees' lots, at the owner's login or unlock", () => {
     const first = lotOn(TEAM_RELAYS[0]);
     const firstAt = first.created_at;
 
-    // Address 1 used: the next lot drops it, but only three relays took that one.
+    // Address 1 used: the next lot drops it, but only a majority of the relays took that one.
     await publishMemberRecord(
       keys,
       usedEvent(keys, { version: 1, used: [taprootAddress(1)], lotAt: firstAt, updatedAt: NOW })
     );
     await syncEmployeeAddresses();
     const second = lotOn(TEAM_RELAYS[0]);
-    for (const relay of TEAM_RELAYS.slice(3)) {
+    for (const relay of afterMajorityOf(TEAM_RELAYS)) {
       relays.stored.set(relay, [
         ...(relays.stored.get(relay) ?? []).filter((event) => event.id !== second.id),
         first
@@ -274,7 +275,7 @@ describe("the employees' lots, at the owner's login or unlock", () => {
     );
 
     // At the next unlock, only the relays that missed it answer: the lot is left as it is.
-    for (const relay of TEAM_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(TEAM_RELAYS)) relays.unreachable.add(relay);
     await syncEmployeeAddresses();
     relays.unreachable.clear();
     const newest = await fetchLot(team.publicKey, keys, "mainnet");

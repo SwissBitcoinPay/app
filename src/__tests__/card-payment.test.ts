@@ -74,6 +74,7 @@ import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as NfcFake from "../../jest/nfc-manager";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import { FakeNtag424 } from "../../jest/ntag424";
+import { afterMinorityOf } from "../../jest/relay-lists";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous
 jest.mock("react-native-nfc-manager", () => require("../../jest/nfc-manager"));
@@ -2033,8 +2034,8 @@ describe("a change made on the web app, before this phone is told", () => {
     });
     const keys = deriveCardRecordKeys(root);
     const state = cardState();
-    const others = currentRelays().slice(2);
-    // The pause reaches three relays of five, a majority, which are silent at the tap.
+    const others = afterMinorityOf(currentRelays());
+    // The pause reaches the relays after the largest minority, a majority, silent at the tap.
     await publishToRelays(
       cardStateEvent(keys, {
         ...state,
@@ -2148,8 +2149,9 @@ describe("a change made on the web app, before this phone is told", () => {
     await setCardPayeeMode(TEST_WALLET_ID, { cardId, walletGeneration: 1 }, "automatic", {
       passkeyConfirmed: true
     });
-    // The cards' records answer on every relay; the holder's mode and merchants on two of five.
-    payeesLateOn(currentRelays().slice(2));
+    // The cards' records answer on every relay; the holder's mode and merchants on the largest
+    // minority only.
+    payeesLateOn(afterMinorityOf(currentRelays()));
     const { request, packet } = await tap();
     const payment = await wake(packet);
     const answer = posCallback(request, posInvoice(800n));

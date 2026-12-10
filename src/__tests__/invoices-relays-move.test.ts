@@ -38,6 +38,7 @@ import { deriveInvoiceKeys, deriveTeamKeys, invoiceCounterKey } from "@/lib/team
 
 import { openTestAccount, testSeed } from "../../jest/account";
 import type * as FileSystemFake from "../../jest/expo-file-system";
+import { afterMajorityOf, afterMinorityOf, majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 /*
@@ -297,7 +298,7 @@ describe("the copy of the invoices, before the change", () => {
 
   it("is refused when fewer than a majority of the relays left answer", async () => {
     await saveDraft(form(), null, []);
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) nostr.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) nostr.unreachable.add(relay);
     await expect(copyInvoices(team, DEFAULT_RELAYS, NEXT)).resolves.toBeNull();
   });
 
@@ -374,7 +375,7 @@ describe("the upkeep of the invoices, at each opening of the account", () => {
     const draft = await saveDraft(form(), null, []);
     const address = invoiceAddress(invoiceKeys, draft.id);
     const original = heldAt(DEFAULT_RELAYS[0]!, address)!;
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) {
+    for (const relay of majorityOf(DEFAULT_RELAYS)) {
       nostr.stored.set(
         relay,
         nostr.stored.get(relay)!.filter((event) => dTag(event) !== address)
@@ -429,15 +430,17 @@ describe("the upkeep of the invoices, at each opening of the account", () => {
     const old = await oldDraft(INVOICE_REFRESH_SECONDS + 3600);
     const address = invoiceAddress(invoiceKeys, old.id);
     const original = heldAt(DEFAULT_RELAYS[0]!, address)!;
-    // Lost by one relay that answers; three do not answer: what they hold is unknown.
+    // Lost by one relay that answers; a majority does not answer: what it holds is unknown.
+    const answering = afterMajorityOf(DEFAULT_RELAYS);
+    const lost = answering.at(-1)!;
     nostr.stored.set(
-      DEFAULT_RELAYS[4]!,
-      nostr.stored.get(DEFAULT_RELAYS[4]!)!.filter((event) => dTag(event) !== address)
+      lost,
+      nostr.stored.get(lost)!.filter((event) => dTag(event) !== address)
     );
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) nostr.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) nostr.unreachable.add(relay);
     await keepInvoices();
-    expect(heldAt(DEFAULT_RELAYS[4]!, address)).toEqual(original);
-    expect(heldAt(DEFAULT_RELAYS[3]!, address)).toEqual(original);
+    expect(heldAt(lost, address)).toEqual(original);
+    for (const relay of answering) expect(heldAt(relay, address)).toEqual(original);
   });
 
   it("goes at most once a day for an account, again sooner when the relays did not answer", async () => {
@@ -449,7 +452,7 @@ describe("the upkeep of the invoices, at each opening of the account", () => {
         nostr.stored.get(DEFAULT_RELAYS[0]!)!.filter((event) => dTag(event) !== address)
       );
     // Fewer than a majority answer: tried again at the next opening.
-    for (const relay of DEFAULT_RELAYS.slice(2)) nostr.unreachable.add(relay);
+    for (const relay of afterMinorityOf(DEFAULT_RELAYS)) nostr.unreachable.add(relay);
     const now = nowUnix();
     await keepInvoices(now);
     nostr.unreachable.clear();

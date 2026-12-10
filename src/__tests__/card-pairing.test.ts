@@ -56,6 +56,7 @@ import type * as NotificationsFake from "../../jest/expo-notifications";
 import type * as NfcFake from "../../jest/nfc-manager";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import { FakeNtag424 } from "../../jest/ntag424";
+import { majorityOf } from "../../jest/relay-lists";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous
 jest.mock("react-native-nfc-manager", () => require("../../jest/nfc-manager"));
@@ -193,8 +194,9 @@ describe("pairing a blank card", () => {
       "relayUnreachable"
     );
 
-    // Fewer than a majority of the account's relays answer: the card's keys cannot be chosen.
-    for (const url of DEFAULT_RELAYS.slice(0, 3)) nostr.unreachable.add(url);
+    // Fewer than a majority of the account's relays answer (the largest minority): the card's keys
+    // cannot be chosen.
+    for (const url of majorityOf(DEFAULT_RELAYS)) nostr.unreachable.add(url);
     expect(await failure(pairCard(OPTIONS))).toBe("recordsUnreachable");
     untouched(card);
     nostr.unreachable.clear();
@@ -503,7 +505,8 @@ describe("this wallet's card that no record names", () => {
   it("is left as it is while no majority of the relays takes its record", async () => {
     const card = new FakeNtag424();
     await lostCard(card);
-    for (const url of currentRelays().slice(0, 3)) nostr.readOnly.add(url);
+    // A majority refuses it: the largest minority takes it.
+    for (const url of majorityOf(currentRelays())) nostr.readOnly.add(url);
     const sent = card.received.length;
 
     expect(await failure(pairCard(OPTIONS))).toBe("recordsUnreachable");

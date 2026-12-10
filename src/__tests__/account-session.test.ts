@@ -1,6 +1,6 @@
 import { waitFor } from "@testing-library/react-native";
 
-import { DEFAULT_RELAYS as BACKUP_RELAYS } from "@/config/relays";
+import { DEFAULT_RELAYS as BACKUP_RELAYS, FORMER_DEFAULT_RELAYS } from "@/config/relays";
 import {
   AccountNotFoundError,
   closeAccount,
@@ -21,7 +21,8 @@ import { walletSecret } from "@/lib/breez/seed";
 import { unixSeconds, type MerchantSettings } from "@/lib/settings/merchant";
 import * as teamKeys from "@/lib/team/keys";
 import { memberSecret, type TeamKeys } from "@/lib/team/keys";
-import { resetDeviceRelays } from "@/features/relays/device-relays";
+import { deletionRequests } from "@/lib/nostr/deletion";
+import { resetDeviceRelays, saveDeviceRelays } from "@/features/relays/device-relays";
 import { hasOwnRelays } from "@/lib/relays/current";
 import { RELAYS_KEY } from "@/lib/relays/stored";
 import * as store from "@/lib/settings/store";
@@ -31,6 +32,7 @@ import { OTHER_TEST_MNEMONIC, testSeed } from "../../jest/account";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { afterMajorityOf, afterMinorityOf, majorityOf, minorityOf } from "../../jest/relay-lists";
 
 const WALLET = "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5";
 const OTHER_WALLET = "02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9";
@@ -653,14 +655,160 @@ describe("closing the account", () => {
   });
 });
 
+describe("a sign-in on a device without settings", () => {
+  /** The account, still on the default list of the versions before. */
+  const former: MerchantSettings = { ...finished, relays: [...FORMER_DEFAULT_RELAYS] };
+  /** The relays DEFAULT_RELAYS adds to it, which never held anything of the account. */
+  const added = BACKUP_RELAYS.filter((relay) => !FORMER_DEFAULT_RELAYS.includes(relay));
+  /** How long the late relays take to answer: past the grace of a read's quorum. */
+  const LATE_MS = 3000;
+
+  beforeEach(() => resetDeviceRelays());
+
+  /** Runs `run` on a fake clock until it settles: its relays' delays pass at once. */
+  async function onFakeClock<T>(run: () => Promise<T>): Promise<{ value?: T; error?: unknown }> {
+    jest.useFakeTimers({ now: Date.now(), doNotFake: ["queueMicrotask", "nextTick"] });
+    try {
+      let outcome: { value?: T; error?: unknown } | undefined;
+      const startedAt = Date.now();
+      run().then(
+        (value) => (outcome = { value }),
+        (error: unknown) => (outcome = { error })
+      );
+      while (outcome === undefined && Date.now() - startedAt < 60_000) {
+        await jest.advanceTimersByTimeAsync(100);
+      }
+      return outcome ?? { error: new Error("Still running") };
+    } finally {
+      jest.useRealTimers();
+    }
+  }
+
+  it("waits for a majority of the former default list too, where an account not moved is", async () => {
+    // The relays added answer at once, holding nothing; of the former, one at once with an older
+    // copy, the others later with the newest. A majority of DEFAULT_RELAYS answered at once.
+    const [first, ...others] = FORMER_DEFAULT_RELAYS;
+    const older = { ...former, businessName: "Merchant Before", updatedAt: former.updatedAt - 100 };
+    await publishBackup(older, keys, [first]);
+    await publishBackup(former, keys, others);
+    expect(added.length + 1).toBeGreaterThanOrEqual(majorityOf(BACKUP_RELAYS).length);
+    for (const relay of others) relays.latency.set(relay, LATE_MS);
+
+    const outcome = await onFakeClock(login);
+
+    expect(outcome).toEqual({ value: former });
+    expect(getAccountSettings()).toEqual(former);
+  });
+
+  it("finds the account rather than none while a majority of the former list has not answered", async () => {
+    // Its backup on a majority of the former list only, which answers late; every other relay
+    // answers at once without it: a majority of DEFAULT_RELAYS, a minority of the former list.
+    const holding = afterMinorityOf(FORMER_DEFAULT_RELAYS);
+    await publishBackup(former, keys, holding);
+    for (const relay of holding) relays.latency.set(relay, LATE_MS);
+    expect(BACKUP_RELAYS.length - holding.length).toBeGreaterThanOrEqual(
+      majorityOf(BACKUP_RELAYS).length
+    );
+
+    const outcome = await onFakeClock(login);
+
+    expect(outcome).toEqual({ value: former });
+  });
+
+  it("says no account once a majority of each list answered without a backup", async () => {
+    // A minority of the former list out of reach: a majority of each list answers, with nothing.
+    const down = minorityOf(FORMER_DEFAULT_RELAYS);
+    for (const relay of down) relays.unreachable.add(relay);
+
+    const outcome = await onFakeClock(login);
+
+    expect(outcome.error).toBeInstanceOf(AccountNotFoundError);
+    expect(outcome.error).toMatchObject({
+      asked: BACKUP_RELAYS,
+      answered: BACKUP_RELAYS.filter((relay) => !down.includes(relay))
+    });
+  });
+
+  it('names the device\'s relays in "No account found", the former ones read besides', async () => {
+    // Those of the former list DEFAULT_RELAYS left out: read for a backup, never named.
+    const besides = FORMER_DEFAULT_RELAYS.filter((relay) => !BACKUP_RELAYS.includes(relay));
+    expect(besides.length).toBeGreaterThan(0);
+    for (const relay of BACKUP_RELAYS) relays.unreachable.add(relay);
+
+    const outcome = await onFakeClock(login);
+
+    expect(outcome.error).toBeInstanceOf(AccountNotFoundError);
+    // None of the device's relays answered: nothing is known of the account.
+    expect(outcome.error).toMatchObject({ asked: BACKUP_RELAYS, answered: [] });
+    for (const relay of besides) {
+      expect(relays.calls.some((call) => call.relay === relay && call.operation === "query")).toBe(
+        true
+      );
+    }
+  });
+
+  it("never opens an account deleted on the former list from a relay that missed it", async () => {
+    // Deleted on another device: its requests on a majority of the former list, late; the first
+    // former relay missed them and still sends the last backup, at once.
+    const [first, ...others] = FORMER_DEFAULT_RELAYS;
+    const deleted = { ...former, businessName: "Fine Bakery" };
+    await publishBackup(deleted, keys, [first]);
+    const [request] = deletionRequests(keys.secretKey, [backupEvent(deleted, keys)], unixSeconds());
+    for (const relay of others) {
+      relays.stored.set(relay, [...(relays.stored.get(relay) ?? []), request!]);
+      relays.latency.set(relay, LATE_MS);
+    }
+    const detect = jest.fn(async () => ({
+      payoutCurrency: "CHF" as const,
+      detectedCountry: "CH"
+    }));
+
+    const outcome = await onFakeClock(() =>
+      openAccount({
+        seed: testSeed(),
+        walletId: WALLET,
+        created: false,
+        detect,
+        businessNameWord: "Merchant"
+      })
+    );
+
+    // A new account starts: the deleted one never comes back.
+    expect(detect).toHaveBeenCalled();
+    expect(outcome.value).toMatchObject({ signUp: expect.not.stringMatching(/^done$/) });
+    expect(getAccountSettings()?.businessName).not.toBe(deleted.businessName);
+  });
+
+  it("keeps the majority of its own list on a device that has one", async () => {
+    // The merchant chose the relays of this device: a majority of them decides, as for any list.
+    await saveDeviceRelays([...BACKUP_RELAYS]);
+    expect(hasOwnRelays()).toBe(true);
+    const holding = afterMinorityOf(FORMER_DEFAULT_RELAYS);
+    await publishBackup(former, keys, holding);
+    for (const relay of holding) relays.latency.set(relay, LATE_MS);
+    const startedAt = Date.now();
+
+    const outcome = await onFakeClock(async () => {
+      try {
+        return await login();
+      } finally {
+        // On the fake clock: the read stopped at the grace after the majority.
+        expect(Date.now() - startedAt).toBeLessThan(LATE_MS);
+      }
+    });
+
+    expect(outcome.error).toBeInstanceOf(AccountNotFoundError);
+  });
+});
+
 describe("a change's backup (whenBackedUp)", () => {
   it("is published once a majority of the relays took it, the others still going on", async () => {
     await saveMerchantSettings(WALLET, finished);
     await login();
     await whenAccountSynced();
-    // A majority (3 of 5) answers at once, the others later: published once the majority took it.
-    const quorum = BACKUP_RELAYS.slice(0, 3);
-    const late = BACKUP_RELAYS.slice(3);
+    // A majority answers at once, the others later: published once the majority took it.
+    const quorum = majorityOf(BACKUP_RELAYS);
+    const late = afterMajorityOf(BACKUP_RELAYS);
     let answer = () => undefined as void;
     const answered = new Promise<void>((resolve) => (answer = resolve));
     const publish = relays.publishEvent;
@@ -687,12 +835,13 @@ describe("a change's backup (whenBackedUp)", () => {
     await saveMerchantSettings(WALLET, finished);
     await login();
     await whenAccountSynced();
-    // Two relays of five take it at once, the others only once released: not saved before.
+    // The largest minority of the relays takes it at once, the others only once released: not
+    // saved before.
     let answer = () => undefined as void;
     const answered = new Promise<void>((resolve) => (answer = resolve));
     const publish = relays.publishEvent;
     const slow = jest.spyOn(relays, "publishEvent").mockImplementation(async (url, ...args) => {
-      if (!BACKUP_RELAYS.slice(0, 2).includes(url)) await answered;
+      if (!minorityOf(BACKUP_RELAYS).includes(url)) await answered;
       return publish(url, ...args);
     });
     try {
@@ -713,8 +862,9 @@ describe("a change's backup (whenBackedUp)", () => {
     await saveMerchantSettings(WALLET, finished);
     await login();
     await whenAccountSynced();
-    // Two take it, one refuses it, two are out of reach: two of five, no majority.
-    const [, , refusing, ...rest] = BACKUP_RELAYS;
+    // The largest minority takes it, one relay refuses it, the others are out of reach: no
+    // majority.
+    const [refusing, ...rest] = afterMinorityOf(BACKUP_RELAYS);
     relays.readOnly.add(refusing);
     for (const relay of rest) relays.unreachable.add(relay);
 

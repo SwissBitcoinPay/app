@@ -101,7 +101,10 @@ export type MerchantSettings = {
    * channels, its payment links and its registry go there, on all its devices (each keeps them as
    * its own list, src/features/relays/device-relays.ts). Chosen at sign-up from the device's list,
    * then in "Settings", without any transition (the change is refused while a sale is not final,
-   * src/features/team/unsettled.ts).
+   * src/features/team/unsettled.ts). Moved by itself at the account's opening when it holds a relay
+   * sattle.me retired or is FORMER_DEFAULT_RELAYS exactly (updatedRelays,
+   * src/lib/relays/retired.ts): its order tells that list, never changed, from the same relays the
+   * merchant chose (chosenRelays), without a field of its own that older versions could not read.
    */
   relays: string[];
   /**

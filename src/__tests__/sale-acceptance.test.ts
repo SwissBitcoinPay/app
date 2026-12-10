@@ -16,6 +16,7 @@ import {
   saleAcceptanceEvent
 } from "@/lib/registry/sale-acceptance";
 
+import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 /*
@@ -163,13 +164,13 @@ describe("reading and publishing it", () => {
   });
 
   it('tells nothing without a majority\'s answer: not read, never "none"', async () => {
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     const found = await readSaleAcceptances([{ saleKey: SALE_KEY, relays: DEFAULT_RELAYS }], OWNER);
     expect(found.has(SALE)).toBe(false);
   });
 
   it("fails to publish without a majority, so that the owner tries again", async () => {
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(
       publish(saleAcceptanceEvent(OWNER_SECRET, SALE_KEY, { received: 20n, due: 30n }, AT))
     ).rejects.toThrow();

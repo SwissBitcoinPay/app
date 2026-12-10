@@ -23,6 +23,7 @@ import type { NostrEvent } from "@/lib/nostr/event";
 import { sealRecord } from "@/lib/nostr/record";
 import { deriveLateAcceptanceKeys, deriveTeamKeys, integrationSecretKey } from "@/lib/team/keys";
 
+import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 /*
@@ -176,7 +177,7 @@ describe("reading the late acceptances", () => {
     );
     const published = relays.calls.filter(({ operation }) => operation === "publish");
     expect(new Set(published.map(({ channel }) => channel))).toEqual(new Set(["account"]));
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(fetchLateAcceptances(team, keys, query, call)).resolves.toBeNull();
   });
 

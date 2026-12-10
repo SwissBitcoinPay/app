@@ -44,6 +44,7 @@ import {
 
 import { openTestAccount } from "../../jest/account";
 import { coingecko, setCoingeckoPrice } from "../../jest/coingecko";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 jest.mock("../features/wallet/payments-history", () => ({
@@ -306,9 +307,7 @@ describe("recording the rates", () => {
     closeAccount();
     await openTestAccount({ signUp: "done", usage: "merchant" });
     account = getAccountTeamKeys()!;
-    for (const relay of DEFAULT_RELAYS.slice(0, Math.ceil(DEFAULT_RELAYS.length / 2))) {
-      relays.unreachable.add(relay);
-    }
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     relays.calls.length = 0;
     walletPayments.mockResolvedValue([sent]);
     await expect(recordPaymentRates("CHF", [])).resolves.toBe("left");
@@ -366,7 +365,7 @@ describe("recording the rates", () => {
   it("counts a relay whose pages stopped before the end as one that did not answer", async () => {
     walletPayments.mockResolvedValue([sale]);
     const query = relays.queryEvents;
-    const broken = DEFAULT_RELAYS.slice(0, Math.ceil(DEFAULT_RELAYS.length / 2));
+    const broken = majorityOf(DEFAULT_RELAYS);
     const author = derivePaymentRateKeys(account).nostr.publicKey;
     // Each read of the rates: a first page full, then nothing more in time.
     const pages = new Map<string, number>();
@@ -525,9 +524,7 @@ describe("recording the rates", () => {
     expect(value).toMatchObject({ minor: -701n, currency: "CHF", own: false });
     expect(coingecko.requests).toHaveLength(asked);
 
-    for (const relay of DEFAULT_RELAYS.slice(0, Math.ceil(DEFAULT_RELAYS.length / 2))) {
-      relays.unreachable.add(relay);
-    }
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(readPaymentRates(NOW - DAY, NOW)).resolves.toBeNull();
     await expect(valuesOf(lines)).rejects.toMatchObject({ failure: "unread" });
   });

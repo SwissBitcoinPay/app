@@ -1,5 +1,6 @@
 import "@/i18n";
 
+import { majority } from "@/config/registry";
 import { DEFAULT_RELAYS } from "@/config/relays";
 import { router } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
@@ -94,6 +95,7 @@ import type * as CameraFake from "../../jest/expo-camera";
 import type * as MempoolFake from "../../jest/mempool";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { afterMinorityOf, majorityOf, minorityOf } from "../../jest/relay-lists";
 
 jest.mock("../lib/breez/config", () => ({
   ...jest.requireActual("../lib/breez/config"),
@@ -1842,7 +1844,7 @@ describe("wallet screen", () => {
           tags.some(([name, value]) => name === "d" && value === saleAcceptanceAddress(SALE_KEY))
         )
       );
-      expect(holders.length).toBeGreaterThanOrEqual(3);
+      expect(holders.length).toBeGreaterThanOrEqual(majority(DEFAULT_RELAYS.length));
     });
 
     it('is paid with both its deposits, never "Underpaid", once its point of sale says so', async () => {
@@ -2597,7 +2599,7 @@ describe("wallet screen", () => {
         tags.some(([name, value]) => name === "d" && value === lateAddress)
       )
     );
-    expect(holders.length).toBeGreaterThanOrEqual(3);
+    expect(holders.length).toBeGreaterThanOrEqual(majority(DEFAULT_RELAYS.length));
   });
 
   /**
@@ -2663,7 +2665,8 @@ describe("wallet screen", () => {
   it('never shows an order "Paid" by an acceptance fewer than a majority held at its end', async () => {
     // Checkout-spec SPEC.md §31: its server counts the merchant's acceptance only when a majority
     // of the relays sent it; nothing sends it from 5 minutes before the invoice's end. Made in
-    // time, it reached two relays of five: not made, the owner may accept it late, told why.
+    // time, it reached the largest minority of the relays: not made, the owner may accept it late,
+    // told why.
     mockNetwork.mockReturnValue("mainnet");
     const team = deriveTeamKeys(walletSecret(testSeed()));
     const now = Math.floor(Date.now() / 1000);
@@ -2685,7 +2688,7 @@ describe("wallet screen", () => {
       20_000n,
       expiresAt - 400
     );
-    for (const relay of DEFAULT_RELAYS.slice(0, 2)) {
+    for (const relay of minorityOf(DEFAULT_RELAYS)) {
       relays.stored.set(relay, [...(relays.stored.get(relay) ?? []), acceptance]);
     }
 
@@ -2712,8 +2715,8 @@ describe("wallet screen", () => {
   });
 
   it("says why an order cannot be accepted while its acceptance is not read on a majority", async () => {
-    // The owner's late acceptance, read on two relays of five only (three cut short): it may be
-    // made already, on another device. No action, nor nothing: told why.
+    // The owner's late acceptance, read on a minority of the relays only (a majority cut short): it
+    // may be made already, on another device. No action, nor nothing: told why.
     mockNetwork.mockReturnValue("mainnet");
     const team = deriveTeamKeys(walletSecret(testSeed()));
     const now = Math.floor(Date.now() / 1000);
@@ -2731,14 +2734,14 @@ describe("wallet screen", () => {
       address,
       expiresAt
     });
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) {
+    for (const relay of majorityOf(DEFAULT_RELAYS)) {
       relays.failingTags.set(relay, new Set([lateAddress]));
     }
 
     await openWalletScreen();
     await fireEvent.press(await screen.findByTestId(rowId));
     const sheet = within(await screen.findByTestId("activity-detail-sheet"));
-    // Read on every relay (three cut short): the reason stays once the read is done, not only
+    // Read on every relay (a majority cut short): the reason stays once the read is done, not only
     // while it runs.
     await waitFor(() =>
       expect(
@@ -2824,7 +2827,7 @@ describe("wallet screen", () => {
       20_000n,
       now - 60
     );
-    for (const relay of DEFAULT_RELAYS.slice(0, 2)) {
+    for (const relay of minorityOf(DEFAULT_RELAYS)) {
       relays.stored.set(relay, [...(relays.stored.get(relay) ?? []), acceptance]);
     }
     // The others' writes held: still a minority's while the row shows.
@@ -2841,13 +2844,13 @@ describe("wallet screen", () => {
     expect(within(screen.getByTestId(rowId)).getByText(/ · Underpaid$/)).toBeTruthy();
     expect(sheet.queryByText("Accepted on")).toBeNull();
     expect(sheet.queryByTestId("activity-accept")).toBeNull();
-    // Being sent to the three others.
+    // Being sent to the others.
     await waitFor(() =>
       expect(
         relays.calls.filter(
           ({ operation, event }) => operation === "publish" && event?.id === acceptance.id
         )
-      ).toHaveLength(3)
+      ).toHaveLength(afterMinorityOf(DEFAULT_RELAYS).length)
     );
     await act(async () => release());
   });

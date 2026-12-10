@@ -23,6 +23,7 @@ import {
 
 import { openTestAccount, testSeed } from "../../jest/account";
 import { publishAssistant } from "../../jest/roster";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
@@ -129,7 +130,7 @@ describe("the owner's invoices and its assistants'", () => {
   it("give no number while a majority of the relays did not give the roster", async () => {
     await publishAssistant(team, claude);
     await assistantTakes();
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) nostr.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) nostr.unreachable.add(relay);
     await expect(saveDraft(form(), null, [])).rejects.toMatchObject({ code: "number" });
     await expect(saveDraft(form(), null, [])).rejects.toBeInstanceOf(InvoiceError);
   });
