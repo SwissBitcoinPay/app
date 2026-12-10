@@ -25,6 +25,7 @@ export type Release = { version: string; date: string };
 
 /** The versions released with notes, the latest first. Each has its notes in every language. */
 export const RELEASES: readonly Release[] = [
+  { version: "3.0.6", date: "2026-12-11" },
   { version: "3.0.5", date: "2026-12-09" },
   { version: "3.0.4", date: "2026-12-09" },
   { version: "3.0.3", date: "2026-12-07" },
