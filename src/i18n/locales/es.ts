@@ -319,6 +319,8 @@ const es: Translations = {
       errors: {
         refused: "Correo o contraseña incorrectos",
         unreachable: "Tu antigua cuenta no responde. Comprueba tu conexión y vuelve a intentarlo.",
+        blocked:
+          "Swiss\u00a0Bitcoin\u00a0Pay rechaza la conexión desde tu red. Prueba desde otra red (wifi, datos móviles, sin VPN), o escríbenos a {{email}}.",
         stopped:
           "Para no bloquear tu antigua cuenta, ya no lo intentamos con esta contraseña. Elige una nueva: te enviamos un enlace por correo.",
         secondFactor:
@@ -392,6 +394,8 @@ const es: Translations = {
         "Tu antigua cuenta ya se había actualizado a otra cuenta sattle.me: es allí donde se paga su dinero. Si no fuiste tú, escríbenos a {{email}}.",
       rejected:
         "No se pudo congelar tu antigua cuenta. Escríbenos a {{email}}: lo haremos contigo.",
+      blocked:
+        "No se pudo congelar tu antigua cuenta: todavía cobra. Swiss\u00a0Bitcoin\u00a0Pay rechaza la conexión desde tu red. Prueba desde otra red (wifi, datos móviles, sin VPN), o escríbenos a {{email}}.",
       failed:
         "No se pudo congelar tu antigua cuenta: todavía cobra. Comprueba tu conexión y vuelve a intentarlo.",
       lost: "No se pudo congelar tu antigua cuenta: todavía cobra. Escríbenos a {{email}}: lo haremos contigo."

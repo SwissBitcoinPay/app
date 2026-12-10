@@ -48,7 +48,9 @@ export function FreezeStatus({ freeze, onRetry }: { freeze: LegacyFreeze; onRetr
       return freeze.retry ? (
         <View style={styles.failed}>
           <Callout tone="error" testID="migration-freeze-failed">
-            {t("migration.freeze.failed")}
+            {freeze.blocked
+              ? t("migration.freeze.blocked", { email: SUPPORT_EMAIL })
+              : t("migration.freeze.failed")}
           </Callout>
           {onRetry ? (
             <Button

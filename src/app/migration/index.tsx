@@ -10,19 +10,22 @@ import { Lead, ScreenTitle } from "@/components/ui/Heading";
 import { Icon } from "@/components/ui/Icon";
 import { Text } from "@/components/ui/Text";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
+import { SUPPORT_EMAIL } from "@/config/support";
 import { accountFailureMessage } from "@/features/account/usePasskeyAccount";
 import {
   currentPlan,
   forgetLegacyAccount,
   getMigration,
   legacyAccountCopy,
+  legacySessionBlocked,
   legacySessionPending,
   legacySessionUnreachable,
   migrationEmail,
   readLegacyAccount,
   readLegacySessionOnce,
   resumeMigration,
-  retryLegacySession
+  retryLegacySession,
+  type PasswordFailure
 } from "@/features/migration/flow";
 import { LegacyPasswordForm } from "@/features/migration/LegacyPasswordForm";
 import { useLegacyState } from "@/features/migration/legacy-state";
@@ -97,6 +100,8 @@ function snapshot() {
     notMine: getMigration()?.notMine ?? false,
     // The session's read ended without the v2 server's answer: it may still serve.
     unreachable: legacySessionUnreachable(),
+    // That was the v2 server refusing this network.
+    blocked: legacySessionBlocked(),
     // The e-mail the password goes with ("Forgot your password?" may have changed it).
     email: migrationEmail()
   };
@@ -111,6 +116,8 @@ function OwnerMigration({ legacy }: { legacy: LegacyState }) {
     return snapshot();
   });
   const sync = () => setView(snapshot());
+  // What the password's form says (LegacyPasswordForm): newer than the session's read, said once.
+  const [formFailure, setFormFailure] = useState<PasswordFailure | null>(null);
   const { phase, account, copy, plan } = view;
   const patch = plan?.patch ?? null;
   const busy = passkey.progress !== null;
@@ -209,9 +216,15 @@ function OwnerMigration({ legacy }: { legacy: LegacyState }) {
         <>
           {view.unreachable ? (
             <>
-              <Callout tone="warning" testID="migration-session-unreachable">
-                {t("migration.login.errors.unreachable")}
-              </Callout>
+              {formFailure === "blocked" ? null : view.blocked ? (
+                <Callout tone="warning" testID="migration-session-blocked">
+                  {t("migration.login.errors.blocked", { email: SUPPORT_EMAIL })}
+                </Callout>
+              ) : (
+                <Callout tone="warning" testID="migration-session-unreachable">
+                  {t("migration.login.errors.unreachable")}
+                </Callout>
+              )}
               <Button
                 variant="secondary"
                 icon="arrows-rotate"
@@ -228,6 +241,7 @@ function OwnerMigration({ legacy }: { legacy: LegacyState }) {
             key={copy ? "copy" : "other"}
             emailKnown={copy?.email != null && view.email === copy.email}
             onRead={sync}
+            onFailure={setFormFailure}
           />
         </>
       ) : (

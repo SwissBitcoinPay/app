@@ -65,6 +65,11 @@ type Migration = {
    * answer out of shape), not refused: the session may still serve, the card offers to try again.
    */
   sessionUnreachable: boolean;
+  /**
+   * Whether that was a refusal of the network the request came from (LegacyServerError `blocked`):
+   * the card says so, and still offers to try again.
+   */
+  sessionBlocked: boolean;
 };
 
 let current: Migration | null = null;
@@ -94,6 +99,7 @@ export function beginMigration(legacy: LegacyState): void {
     sessionRead: null,
     sessionDone: false,
     sessionUnreachable: false,
+    sessionBlocked: false,
     walletPassword: null
   };
 }
@@ -295,7 +301,10 @@ export async function readWithLegacySession(): Promise<boolean> {
     // A session that ended is no failure: the password is asked.
     if (!(error instanceof LegacyServerError && error.code === "refused")) {
       logFailure("Reading the v2 account with its session failed", error, false);
-      if (current === migration) migration.sessionUnreachable = true;
+      if (current === migration) {
+        migration.sessionUnreachable = true;
+        migration.sessionBlocked = error instanceof LegacyServerError && error.code === "blocked";
+      }
     }
     return false;
   }
@@ -333,6 +342,14 @@ export function legacySessionUnreachable(): boolean {
 }
 
 /**
+ * Whether the read with the v2 app's session ended unreachable (legacySessionUnreachable) because
+ * the v2 server refused the network it came from (LegacyServerError `blocked`).
+ */
+export function legacySessionBlocked(): boolean {
+  return legacySessionUnreachable() && current!.sessionBlocked;
+}
+
+/**
  * The read with the v2 app's session again, after it ended unreachable (legacySessionUnreachable):
  * the next readLegacySessionOnce asks the v2 server anew. Nothing for a refused session.
  */
@@ -341,10 +358,15 @@ export function retryLegacySession(): void {
   current.sessionRead = null;
   current.sessionDone = false;
   current.sessionUnreachable = false;
+  current.sessionBlocked = false;
 }
 
-/** Why the e-mail and password did not read the v2 account. */
-export type PasswordFailure = "refused" | "secondFactor" | "unreachable";
+/**
+ * Why the e-mail and password did not read the v2 account. `blocked`: the v2 server refused the
+ * network the request came from (LegacyServerError `blocked`); never counted as a refusal of the
+ * password, tried again at will (from another network).
+ */
+export type PasswordFailure = "refused" | "secondFactor" | "blocked" | "unreachable";
 
 /**
  * A session of the v2 account opened with the e-mail and password of its owner, the refusals
@@ -364,11 +386,15 @@ export async function openLegacySession(
       password.refusals += 1;
       return { ok: false, failure: "refused" };
     }
-    if (error instanceof LegacyServerError && error.code === "secondFactor") {
+    // Its code tells support which: a second factor, the network refused, no answer.
+    logFailure("Logging in to the v2 account failed", error, false);
+    const code = error instanceof LegacyServerError ? error.code : null;
+    if (code === "secondFactor") {
       password.secondFactor = true;
       return { ok: false, failure: "secondFactor" };
     }
-    logFailure("Logging in to the v2 account failed", error, false);
+    // Nothing kept: the next try may come from a network the v2 server takes.
+    if (code === "blocked") return { ok: false, failure: "blocked" };
     return { ok: false, failure: "unreachable" };
   }
 }
@@ -395,6 +421,7 @@ export async function readWithPassword(
     return { ok: true };
   } catch (error) {
     logFailure("Reading the v2 account with its password failed", error, false);
-    return { ok: false, failure: "unreachable" };
+    const blocked = error instanceof LegacyServerError && error.code === "blocked";
+    return { ok: false, failure: blocked ? "blocked" : "unreachable" };
   }
 }

@@ -40,10 +40,13 @@ export type LegacyFreeze =
   | { phase: "done"; lightningAddress: string; payout: LegacyPayout }
   /** The v2 account was migrated before, to another sattle.me account: its money goes there. */
   | { phase: "conflict" }
-  /** Refused for good (an account the v2 service suspended, 403): its support settles it. */
+  /** Refused for good (an account the v2 service suspended, 403 `account_suspended`): support's. */
   | { phase: "rejected" }
-  /** Not done (offline, the server down, no session): may be tried again with `session`. */
-  | { phase: "failed"; retry: boolean };
+  /**
+   * Not done (offline, the server down, no session): may be tried again with `session`. `blocked`:
+   * the v2 server refused the network the request came from (LegacyServerError `blocked`).
+   */
+  | { phase: "failed"; retry: boolean; blocked?: true };
 
 /** The outcome of one attempt, and the session to try again or to hand on (renewed or not). */
 export type FreezeAttempt = { freeze: LegacyFreeze; session: LegacySession | null };
@@ -99,15 +102,24 @@ async function freezeWith(
           const ended = renewal instanceof LegacyServerError && renewal.code === "refused";
           return ended
             ? { freeze: { phase: "failed", retry: false }, session: null }
-            : { freeze: { phase: "failed", retry: true }, session: current };
+            : { freeze: notDone(true, renewal), session: current };
         }
       }
       logFailure("Freezing the v2 account failed", error, false);
       // Refused again: no retry with this session, but it is still handed on (and closed).
-      return { freeze: { phase: "failed", retry: code !== "refused" }, session: current };
+      return { freeze: notDone(code !== "refused", error), session: current };
     }
   }
   return { freeze: { phase: "failed", retry: false }, session: null };
+}
+
+/**
+ * A freeze not done after `error`, `blocked` when the v2 server refused the network: never a final
+ * answer, the freeze stays owed.
+ */
+function notDone(retry: boolean, error: unknown): LegacyFreeze {
+  const blocked = error instanceof LegacyServerError && error.code === "blocked";
+  return blocked ? { phase: "failed", retry, blocked } : { phase: "failed", retry };
 }
 
 /** The open account's Lightning address, as this device's point of sale was prepared with it. */

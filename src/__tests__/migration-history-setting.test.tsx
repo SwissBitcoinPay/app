@@ -3,7 +3,7 @@ import "@/i18n";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
 import { closeAccount } from "@/features/account/session";
-import { resetMigration } from "@/features/migration/flow";
+import { MAX_PASSWORD_REFUSALS, resetMigration } from "@/features/migration/flow";
 import {
   markLegacyHistoryPending,
   readLegacyHistory,
@@ -105,6 +105,38 @@ describe("LegacyHistorySetting", () => {
     await render(<LegacyHistorySetting now={() => LEGACY_HISTORY_DEADLINE + 1} />);
     expect(screen.queryByTestId("legacy-history-setting")).toBeNull();
     expect(relays.calls).toHaveLength(0);
+  });
+
+  it("says a login the v2 server refused for this network, the form kept, never counted as a wrong password", async () => {
+    legacyV2.payments = [SALE];
+    acceptPassword("carol@example.com", "the-right-word");
+    legacyV2.blockedPaths.add("/api/auth/v1/login");
+    await markLegacyHistoryPending();
+    await render(<LegacyHistorySetting now={() => LEGACY_HISTORY_DEADLINE - 1} />);
+    await waitFor(() => expect(screen.getByTestId("legacy-history-open")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("legacy-history-open"));
+    for (let attempt = 0; attempt < MAX_PASSWORD_REFUSALS + 1; attempt++) {
+      await fireEvent.changeText(screen.getByTestId("legacy-history-email"), "carol@example.com");
+      await fireEvent.changeText(screen.getByTestId("legacy-history-password"), "the-right-word");
+      await fireEvent.press(screen.getByTestId("legacy-history-submit"));
+      await waitFor(() =>
+        expect(legacyV2.calls.filter(({ path }) => path === "/api/auth/v1/login")).toHaveLength(
+          attempt + 1
+        )
+      );
+      await waitFor(() => expect(screen.getByTestId("legacy-history-blocked")).toBeTruthy());
+    }
+    expect(screen.getByTestId("legacy-history-blocked")).toHaveTextContent(
+      /Swiss\sBitcoin\sPay refuses the connection from your network\./
+    );
+    expect(screen.queryByText(/verification code/)).toBeNull();
+    expect(screen.queryByTestId("legacy-history-stopped")).toBeNull();
+    expect(screen.getByTestId("legacy-history-password")).toBeTruthy();
+
+    // From a network the v2 server takes: the copy starts.
+    legacyV2.blockedPaths.clear();
+    await fireEvent.press(screen.getByTestId("legacy-history-submit"));
+    await waitFor(() => expect(screen.getByTestId("migration-history-done")).toBeTruthy());
   });
 
   it("stops asking the password before the v2 server locks the account", async () => {

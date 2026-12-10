@@ -329,6 +329,8 @@ const de: Translations = {
         refused: "E-Mail oder Passwort falsch",
         unreachable:
           "Ihr altes Konto antwortet nicht. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+        blocked:
+          "Swiss Bitcoin Pay lehnt die Verbindung aus Ihrem Netzwerk ab. Versuchen Sie es über ein anderes Netzwerk (WLAN, mobile Daten, ohne VPN), oder schreiben Sie uns an {{email}}.",
         stopped:
           "Um Ihr altes Konto nicht zu sperren, versuchen wir es mit diesem Passwort nicht mehr. Wählen Sie ein neues: Wir senden Ihnen einen Link per E-Mail.",
         secondFactor:
@@ -404,6 +406,8 @@ const de: Translations = {
         "Ihr altes Konto wurde bereits auf ein anderes sattle.me-Konto aktualisiert: Sein Geld wird dorthin ausgezahlt. Falls Sie das nicht waren, schreiben Sie uns an {{email}}.",
       rejected:
         "Ihr altes Konto konnte nicht eingefroren werden. Schreiben Sie uns an {{email}}: Wir erledigen es mit Ihnen.",
+      blocked:
+        "Ihr altes Konto konnte nicht eingefroren werden: Es nimmt weiterhin Zahlungen an. Swiss Bitcoin Pay lehnt die Verbindung aus Ihrem Netzwerk ab. Versuchen Sie es über ein anderes Netzwerk (WLAN, mobile Daten, ohne VPN), oder schreiben Sie uns an {{email}}.",
       failed:
         "Ihr altes Konto konnte nicht eingefroren werden: Es nimmt weiterhin Zahlungen an. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
       lost: "Ihr altes Konto konnte nicht eingefroren werden: Es nimmt weiterhin Zahlungen an. Schreiben Sie uns an {{email}}: Wir erledigen es mit Ihnen."

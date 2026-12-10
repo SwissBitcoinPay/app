@@ -1,9 +1,10 @@
 import { useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
+import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
@@ -26,14 +27,17 @@ import {
  * password read the v2 account once, then `onRead`. Neither is kept. Never without them (the v2
  * account is frozen at the end, which only its owner can ask): "Forgot your password?" sends a link
  * to choose a new one (forgot.tsx). `emailKnown`: the e-mail is the card's (the v2 app's copy of
- * the account), not asked again.
+ * the account), not asked again. `onFailure`: the failure the form shows (null: none), as it
+ * changes.
  */
 export function LegacyPasswordForm({
   emailKnown,
-  onRead
+  onRead,
+  onFailure
 }: {
   emailKnown: boolean;
   onRead: () => void;
+  onFailure?: (failure: PasswordFailure | null) => void;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -52,6 +56,9 @@ export function LegacyPasswordForm({
   // each refusal (`failure`) and each new try given (`changed`).
   const [stop, setStop] = useState(passwordStopped);
   const stopped = stop !== null;
+  useEffect(() => {
+    onFailure?.(failure);
+  }, [failure, onFailure]);
 
   const submit = async () => {
     if (running.current || checking || stopped) return;
@@ -131,6 +138,11 @@ export function LegacyPasswordForm({
         </>
       )}
       {checking ? <WaitingIndicator label={t("migration.login.checking")} /> : null}
+      {failure === "blocked" ? (
+        <ErrorMessage testID="migration-login-blocked">
+          {t("migration.login.errors.blocked", { email: SUPPORT_EMAIL })}
+        </ErrorMessage>
+      ) : null}
       {stopped ? null : (
         <Button
           icon="arrow-right"

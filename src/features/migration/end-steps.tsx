@@ -75,9 +75,11 @@ export function freezeStep(
         key,
         state: "error",
         title: t("migration.done.steps.notFrozen"),
-        caption: freeze.retry
-          ? t("migration.freeze.failed")
-          : t("migration.freeze.lost", { email: SUPPORT_EMAIL }),
+        caption: !freeze.retry
+          ? t("migration.freeze.lost", { email: SUPPORT_EMAIL })
+          : freeze.blocked
+            ? t("migration.freeze.blocked", { email: SUPPORT_EMAIL })
+            : t("migration.freeze.failed"),
         actions:
           freeze.retry && onRetry ? (
             <Button

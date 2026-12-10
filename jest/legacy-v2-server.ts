@@ -14,6 +14,8 @@ import { LEGACY_V2_HOST } from "../src/config/legacy-v2";
  * card named by its printed number in `card-id`) for the cards of `cards`: its payments newest
  * first, by `limit` (at most 200) from `offset`, its PIN asked when it has one (`pin_required`,
  * `invalid_pin`, then `pin_locked` after five wrong ones), as the v2 server answers.
+ * `blockedPaths`: a firewall in front of the v2 server (its country block, a banned address) that
+ * answers these paths 403 with its HTML page, the server never asked.
  * `calls` lists the requests, without their secrets.
  */
 
@@ -31,6 +33,8 @@ export const legacyV2 = {
   secondFactor: false,
   /** No answer at all (a network failure). */
   unreachable: false,
+  /** Paths a firewall in front of the server answers 403 with an HTML page, whatever asked. */
+  blockedPaths: new Set<string>(),
   /** `xpub-balance`'s answer by account public key, as the server gives it (sats, numbers). */
   balances: new Map<
     string,
@@ -76,6 +80,8 @@ export const legacyV2 = {
   migratedTo: null as string | null,
   /** `POST /v1/accounts/migrate` answering this status, whatever it is asked (a server down: 503). */
   migrateStatus: null as number | null,
+  /** The `error` key of that answer (`account_suspended`: the account's 403). */
+  migrateError: "internal",
   /** What the migration's call says of the payout it made (`payout`). */
   migratePayout: "sent" as "sent" | "pending" | "none",
   /**
@@ -93,6 +99,7 @@ export function resetLegacyV2Server(): void {
   legacyV2.credentials = null;
   legacyV2.secondFactor = false;
   legacyV2.unreachable = false;
+  legacyV2.blockedPaths.clear();
   legacyV2.balances.clear();
   legacyV2.balanceDown = false;
   legacyV2.payments = [];
@@ -108,6 +115,7 @@ export function resetLegacyV2Server(): void {
   legacyV2.resetCodes.clear();
   legacyV2.migratedTo = null;
   legacyV2.migrateStatus = null;
+  legacyV2.migrateError = "internal";
   legacyV2.migratePayout = "sent";
   legacyV2.holds.clear();
   legacyV2.counter = 0;
@@ -143,8 +151,12 @@ function newToken(kind: string): string {
   return `${kind}-${legacyV2.counter.toString().padStart(16, "0")}`;
 }
 
+/** A firewall's refusal page, as CrowdSec's and most reverse proxies' are: HTML, never JSON. */
+const FIREWALL_PAGE = "<!DOCTYPE html><html><body><h1>403 Forbidden</h1></body></html>";
+
+/** An answer: `body` as JSON, or a text as it is (an HTML page). */
 function answer(status: number, body: unknown): Response {
-  const text = body === null ? "" : JSON.stringify(body);
+  const text = body === null ? "" : typeof body === "string" ? body : JSON.stringify(body);
   return { ok: status >= 200 && status < 300, status, text: async () => text } as Response;
 }
 
@@ -176,6 +188,7 @@ export function tryFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   const authorization = headerOf(init, "Authorization");
   legacyV2.calls.push({ method, path, authorization });
   if (legacyV2.unreachable) return Promise.reject(new TypeError("Network request failed"));
+  if (legacyV2.blockedPaths.has(path)) return Promise.resolve(answer(403, FIREWALL_PAGE));
   const held = legacyV2.holds.get(path);
   if (held) return held.then(() => answerRequest(url, method, authorization, init));
   return answerRequest(url, method, authorization, init);
@@ -266,7 +279,7 @@ function answerRequest(
     }
     case "POST /v1/accounts/migrate": {
       if (legacyV2.migrateStatus !== null) {
-        return Promise.resolve(answer(legacyV2.migrateStatus, { error: "internal" }));
+        return Promise.resolve(answer(legacyV2.migrateStatus, { error: legacyV2.migrateError }));
       }
       const token = authorization?.replace(/^Bearer /, "") ?? "";
       if (!legacyV2.authTokens.has(token)) return Promise.resolve(answer(401, null));

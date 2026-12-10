@@ -27,8 +27,17 @@ export type LegacyServerErrorCode =
   | "network"
   /** The session or the password was refused (TrailBase: 401; Caddy also turns 429 into 401). */
   | "refused"
-  /** The account asks for a second factor (TrailBase: 403 with an `mfa_token`): not done here. */
+  /**
+   * The account asks for a second factor (TrailBase's only 403 of its login and refresh: its body
+   * holds an `mfa_token`): not done here.
+   */
   | "secondFactor"
+  /**
+   * HTTP 403 that is neither a second factor nor a refusal the v2 server names: stopped before it
+   * (its firewall's country block, a banned address, a rule), for the network the request came
+   * from. Another network may pass: never taken as a wrong password nor as final.
+   */
+  | "blocked"
   /** An answer out of shape. */
   | "invalidResponse"
   /** The request's content was refused (HTTP 400: a field out of the server's rules). */
@@ -102,9 +111,19 @@ export async function request(
   }
 }
 
-export function refusal(status: number, path: string): LegacyServerError {
+/**
+ * The error of a failed answer (`status`, `body`) to a request with a session or a password. A 403
+ * is a second factor only when its body says so as TrailBase does (`mfa_token`, a non-empty
+ * text), `blocked` otherwise.
+ */
+export function refusal(status: number, path: string, body: unknown): LegacyServerError {
   if (status === 401) return new LegacyServerError("refused", `${path}: refused`);
-  if (status === 403) return new LegacyServerError("secondFactor", `${path}: second factor`);
+  if (status === 403) {
+    const token = isObject(body) ? body.mfa_token : undefined;
+    return typeof token === "string" && token !== ""
+      ? new LegacyServerError("secondFactor", `${path}: second factor`)
+      : new LegacyServerError("blocked", `${path}: HTTP 403`);
+  }
   return new LegacyServerError("network", `${path}: HTTP ${status}`);
 }
 
@@ -122,7 +141,7 @@ export async function refreshLegacySession(
     { method: "POST", body: { refresh_token: refreshToken } },
     options
   );
-  if (status !== 200) throw refusal(status, path);
+  if (status !== 200) throw refusal(status, path, body);
   const authToken = isObject(body) ? body.auth_token : undefined;
   if (!isLegacyToken(authToken))
     throw new LegacyServerError("invalidResponse", `${path}: no token`);
@@ -132,7 +151,8 @@ export async function refreshLegacySession(
 /**
  * A session opened with the v2 account's e-mail and password (`POST /api/auth/v1/login`, TrailBase's
  * own, as the v2 app logged in). `refused` for a wrong pair (TrailBase locks the account after three
- * in a row: the screen stops before), `secondFactor` for an account that asks one.
+ * in a row: the screen stops before), `secondFactor` for an account that asks one, `blocked` when
+ * the request was stopped before TrailBase (it never checked the password).
  */
 export async function logInLegacy(
   email: string,
@@ -145,7 +165,7 @@ export async function logInLegacy(
     { method: "POST", body: { email, password } },
     options
   );
-  if (status !== 200) throw refusal(status, path);
+  if (status !== 200) throw refusal(status, path, body);
   if (!isObject(body)) throw new LegacyServerError("invalidResponse", `${path}: not an object`);
   const { auth_token: authToken, refresh_token: refreshToken } = body;
   if (!isLegacyToken(authToken))
@@ -385,7 +405,7 @@ export async function fetchLegacyAccount(
     { method: "GET", headers: { Authorization: `Bearer ${session.authToken}` } },
     options
   );
-  if (status !== 200) throw refusal(status, path);
+  if (status !== 200) throw refusal(status, path, body);
   const account = parseLegacyAccount(body);
   if (!account) throw new LegacyServerError("invalidResponse", `${path}: out of shape`);
   return account;
@@ -410,7 +430,8 @@ const BALANCE_TIMEOUT_MS = 25_000;
  * The balance of an account public key on the v2 server (`GET /v1/accounts/xpub-balance`,
  * anonymous, as the v2 app asks it before any session: no token goes with it), from the v2
  * server's own index of the chain, its gap limit the v2 app's (20). Rejects LegacyServerError
- * `network` on any failure (the server answers 503 when its index does not).
+ * `blocked` for a 403, `network` on any other failure (the server answers 503 when its index does
+ * not).
  */
 export async function fetchLegacyWalletBalance(
   key: string,
@@ -422,6 +443,7 @@ export async function fetchLegacyWalletBalance(
     { method: "GET" },
     { timeoutMs: BALANCE_TIMEOUT_MS, ...options }
   );
+  if (status === 403) throw new LegacyServerError("blocked", `${path}: HTTP 403`);
   if (status !== 200) throw new LegacyServerError("network", `${path}: HTTP ${status}`);
   if (!isObject(body)) throw new LegacyServerError("invalidResponse", `${path}: out of shape`);
   const { confirmed_sat: confirmed, unconfirmed_sat: unconfirmed, complete } = body;
@@ -449,7 +471,7 @@ function errorKey(body: unknown): string | null {
  * (`target`, src/app/migration/password.tsx): the v2 server builds it from its own setting, never
  * from anything sent. It answers the same for an e-mail it does not know (no account is revealed):
  * resolving says the request was taken, not that an e-mail left. `rejected` for an e-mail out of
- * its rules. `lang`: the e-mail's language, two letters.
+ * its rules, `blocked` for a 403. `lang`: the e-mail's language, two letters.
  */
 export async function requestLegacyPasswordReset(
   email: string,
@@ -464,13 +486,15 @@ export async function requestLegacyPasswordReset(
   );
   if (status === 204 || status === 200) return;
   if (status === 400) throw new LegacyServerError("rejected", `${path}: refused`);
+  if (status === 403) throw new LegacyServerError("blocked", `${path}: HTTP 403`);
   throw new LegacyServerError("network", `${path}: HTTP ${status}`);
 }
 
 /**
  * Sets the new password of the account whose reset link holds `code` (`POST /v1/auth/reset-password`):
  * the v2 server then closes every session of that account. `expired` for a link no longer valid
- * (used, an hour past, unknown), `rejected` for a password out of its rules (PASSWORD_RULES).
+ * (used, an hour past, unknown), `rejected` for a password out of its rules (PASSWORD_RULES),
+ * `blocked` for a 403.
  */
 export async function resetLegacyPassword(
   code: string,
@@ -491,6 +515,7 @@ export async function resetLegacyPassword(
     }
     throw new LegacyServerError("rejected", `${path}: refused`);
   }
+  if (status === 403) throw new LegacyServerError("blocked", `${path}: HTTP 403`);
   throw new LegacyServerError("network", `${path}: HTTP ${status}`);
 }
 
@@ -544,7 +569,8 @@ const MIGRATE_TIMEOUT_MS = 25_000;
  * v2 server never pays twice. Asked again with the same address, it answers the same; `conflict` once
  * it was migrated to another address (a second account never takes the money); `refused` when the
  * session's token expired (renew it, refreshLegacySession, and ask again); `rejected` for an
- * account its compliance suspended; `network` too when it could not check the address (400).
+ * account its compliance suspended (403 `account_suspended`), `blocked` for any other 403 (asked
+ * again, never taken as final); `network` too when it could not check the address (400).
  */
 export async function migrateLegacyAccount(
   session: LegacySession,
@@ -570,11 +596,17 @@ export async function migrateLegacyAccount(
     return { payout };
   }
   if (status === 409) throw new LegacyServerError("conflict", `${path}: migrated elsewhere`);
-  // 403: an account the v2 service suspended (`account_suspended`), which only its support settles.
-  if (status === 403) throw new LegacyServerError("rejected", `${path}: refused`);
+  // 403 `account_suspended`: an account the v2 service suspended, which only its support settles.
+  // Any other 403 (its firewall, a key it does not take) proves no such thing.
+  if (status === 403) {
+    if (errorKey(body) === "account_suspended") {
+      throw new LegacyServerError("rejected", `${path}: refused`);
+    }
+    throw new LegacyServerError("blocked", `${path}: HTTP 403`);
+  }
   // 400 `invalid_lightning_address`: also what the v2 server answers when the address's LNURL
   // server did not answer it in time. The address is this app's own: tried again, never taken
   // as final.
   if (status === 400) throw new LegacyServerError("network", `${path}: address not checked`);
-  throw refusal(status, path);
+  throw refusal(status, path, body);
 }
