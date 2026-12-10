@@ -23,7 +23,7 @@ import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import { formatDate } from "@/lib/locale/date";
 import type { Invoice } from "@/lib/lightning/lnurl";
 import { copyText, openUri } from "@/lib/payment-link/device";
-import { darkColors, lightColors, motion } from "@/theme";
+import { darkColors, lightColors, motion, palette } from "@/theme";
 import {
   createPaymentLink,
   finalLinkEvent,
@@ -70,6 +70,7 @@ import { PAYER_DOMAIN_WAIT_MS } from "@/config/domain-proof";
 import { taprootAddress } from "../../jest/bitcoin";
 import { setTxt, tryFetch as dnsFetch } from "../../jest/dns-resolvers";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
+import { drawn, svgColour } from "../../jest/svg";
 import type * as MempoolFake from "../../jest/mempool";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import { MEMPOOL_API_URL } from "../config/onchain";
@@ -482,6 +483,30 @@ describe("payment link page", () => {
       await fireEvent.press(footer);
       expect(openURL).toHaveBeenCalledWith("https://sattle.me");
       openURL.mockRestore();
+    });
+
+    it('writes "Powered by" in the colour of the logo\'s "sattle", in either theme', async () => {
+      const { link } = newLink();
+      await publishPaymentLink(link);
+      await renderRouter({ _layout: ThemedRoot, ...routes }, { initialUrl: `/pay${fragment}` });
+      expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+      const footer = () => screen.getByTestId("powered-by-sattle");
+      const label = () =>
+        StyleSheet.flatten(within(footer()).getByText("Powered by").props.style).color;
+      const fills = () =>
+        drawn("RNSVGPath", within(footer()).getByLabelText("sattle.me")).map(
+          (path) => svgColour(path.props.fill).rgb
+        );
+
+      // The light theme: both in ink, ".me" orange.
+      expect(label()).toBe(palette.ink);
+      expect(fills()).toEqual([palette.ink, palette.orange, palette.orange]);
+
+      // The dark theme: both in white together, ".me" still orange.
+      await fireEvent.press(screen.getByLabelText("Switch to the dark theme"));
+      expect(await screen.findByLabelText("Switch to the light theme")).toBeTruthy();
+      expect(label()).toBe(palette.white);
+      expect(fills()).toEqual([palette.white, palette.orange, palette.orange]);
     });
 
     it("shows the logo the link names, read on its relays, the light version in the dark theme", async () => {

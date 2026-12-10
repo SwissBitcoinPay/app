@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Logo } from "@/components/layout/Logo";
+import { Logo, logoWordmarkColor } from "@/components/layout/Logo";
 import { LOGO_HEIGHT, LOGO_WIDTH } from "@/components/layout/logo-paths";
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { BusinessLogo } from "@/components/ui/BusinessLogo";
@@ -169,7 +169,10 @@ function PageFrame({
   );
 }
 
-/** The page's footer: "Powered by" and sattle.me's logo, discreet, a link to its site. */
+/**
+ * The page's footer: "Powered by" and sattle.me's logo, discreet, a link to its site. "Powered by"
+ * in the colour of the logo's "sattle" in the theme in use: the two read as one.
+ */
 function PoweredBySattle() {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -1818,7 +1821,7 @@ function Confirmations({ transaction }: { transaction: DetailTransaction }) {
   );
 }
 
-const useStyles = makeStyles(({ colors, shadow }) => ({
+const useStyles = makeStyles(({ colors, shadow, scheme }) => ({
   screen: { flex: 1, backgroundColor: colors.background.app },
   body: { flexGrow: 1, alignItems: "center", paddingHorizontal: gutter },
   column: { width: 440, maxWidth: "100%", flexGrow: 1 },
@@ -1845,7 +1848,7 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     borderRadius: radius.sm
   },
   poweredByPressed: { opacity: 0.6 },
-  poweredByLabel: { ...sans(700), fontSize: 11.5, color: colors.text.secondary },
+  poweredByLabel: { ...sans(700), fontSize: 11.5, color: logoWordmarkColor(scheme) },
   loading: {
     flexGrow: 1,
     alignItems: "center",
