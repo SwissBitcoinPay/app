@@ -1,3 +1,4 @@
 ### Melhorado
 
 - **Definições**: no telemóvel, a primeira página mostra as secções numa lista organizada por tema. **Eliminar a conta** está agora em **Conta**.
+- **Ligações de pagamento**: a página que os seus clientes veem mostra agora o nome do seu comércio no topo, por baixo do seu logótipo, antes e depois do pagamento, com o seu domínio verificado logo abaixo numa etiqueta verde. A sua caixa também mostra o seu domínio verificado por baixo do logótipo, acima do montante.

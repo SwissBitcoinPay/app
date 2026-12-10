@@ -630,7 +630,7 @@ describe("point of sale", () => {
     expect(screen.getByTestId("add-note")).toBeTruthy();
   });
 
-  it("shows no domain under the networks while none is proven", async () => {
+  it("shows no domain over the amount while none is proven", async () => {
     lnurlService();
     await openPos();
     // Read at launch (device-domain.ts): no claim on the relays, nothing to show.
@@ -641,7 +641,7 @@ describe("point of sale", () => {
     expect(screen.queryByTestId("pos-domain")).toBeNull();
   });
 
-  it("shows the business's verified domain under the networks, as read before the sale", async () => {
+  it("shows the business's verified domain over the amount, as read before the sale", async () => {
     lnurlService();
     await openPos();
     await waitFor(() => expect(getDeviceDomain()).not.toBeNull());
@@ -650,9 +650,31 @@ describe("point of sale", () => {
     await type("5", "0", "0");
     await fireEvent.press(screen.getByTestId("charge"));
     expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+    // The domain alone, read as one sentence: "Verified domain" is not written.
     expect(screen.getByLabelText("Verified domain: finebakery.ch")).toBeTruthy();
     expect(screen.getByTestId("pos-domain")).toHaveTextContent("finebakery.ch", { exact: false });
-    expect(screen.queryByLabelText("What is a verified domain?")).toBeNull();
+    // Never a button: the payer does not touch the merchant's device.
+    expect(within(screen.getByTestId("pos-domain")).queryByRole("button")).toBeNull();
+    expect(screen.queryByTestId("domain-info-open")).toBeNull();
+    // Out of the networks' lines, which hide while the code comes: shown with the screen.
+    expect(within(screen.getByTestId("invitation")).queryByTestId("pos-domain")).toBeNull();
+  });
+
+  it("shows the verified domain at the start of the amount's column on desktop", async () => {
+    lnurlService();
+    mockDesktop.mockReturnValue(true);
+    await openPos();
+    await waitFor(() => expect(getDeviceDomain()).not.toBeNull());
+    recordDeviceDomain(WALLET, LINK_OWNER, "finebakery.ch", "verified");
+    await type("5", "0", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+    expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+    const domain = screen.getByTestId("pos-domain");
+    expect(domain).toHaveTextContent("finebakery.ch", { exact: false });
+    expect(StyleSheet.flatten(domain.props.style)).toMatchObject({
+      justifyContent: "flex-start"
+    });
+    expect(within(domain).getByLabelText("Verified domain: finebakery.ch")).toBeTruthy();
   });
 
   it("shows no note under the amount of a sale without one", async () => {
@@ -3931,6 +3953,23 @@ describe("point of sale, on-chain", () => {
       expect(qrValue()).toMatch(new RegExp(`^bitcoin:${FIRST}\\?amount=0\\.0001&lightning=lnbc`));
       expect(networks()).toBe("Lightning or Bitcoin");
     });
+  });
+
+  it("keeps the business's verified domain over the rest of an underpayment", async () => {
+    lnurlService();
+    await fillPool();
+    await openPos();
+    await waitFor(() => expect(getDeviceDomain()).not.toBeNull());
+    recordDeviceDomain(WALLET, LINK_OWNER, "finebakery.ch", "verified");
+    await chargeFive();
+    expect(screen.getByTestId("pos-domain")).toHaveTextContent("finebakery.ch", { exact: false });
+
+    await act(async () => {
+      mempool.pay(FIRST, 4_000n);
+    });
+    expect(await screen.findByText("Left to pay")).toBeTruthy();
+    expect(screen.getByTestId("pos-domain")).toHaveTextContent("finebakery.ch", { exact: false });
+    expect(screen.getAllByLabelText("Verified domain: finebakery.ch")).toHaveLength(1);
   });
 
   it("asks a rest under 1000 sats over Lightning only", async () => {
