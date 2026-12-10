@@ -35,8 +35,8 @@ export type SearchRubric = OwnerRubric | MemberRubric;
 
 /**
  * A setting's block a result leads to: scrolled to and lit on its rubric's page (a phone) or tab
- * (a computer). The phone's "Settings" itself holds some ("Create my merchant profile", "Delete
- * account", "Log out", "Leave the business").
+ * (a computer). The phone's "Settings" itself holds some ("Create my merchant profile", "Log out",
+ * "Leave the business").
  */
 export const SETTING_ANCHORS = [
   "business",
@@ -460,7 +460,8 @@ function definitions(t: TFunction, context: SettingsSearchContext): Definition[]
     rubric: "account",
     title: "settings.delete.section",
     hidden: [cardHolder ? "settings.delete.card.description" : "settings.delete.description"],
-    to: home("delete-account")
+    // A phone's page of "Account", as a computer's tab.
+    to: anchor("delete-account")
   });
   add(owner, { id: "logout", rubric: "account", title: "settings.logout", to: home("logout") });
   add(member, {

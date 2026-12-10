@@ -4571,6 +4571,12 @@ const de: Translations = {
       // "Account" of "Settings" (the session, the deletion).
       account: "Konto"
     },
+    // The titles of a phone's first screen of "Settings", over each theme's rubrics.
+    sections: {
+      business: "Geschäft",
+      payments: "Zahlungen",
+      app: "App"
+    },
     // The phone's cards and the computer's tabs of "Settings".
     rubrics: {
       // "Billing": the reference currency, then the default VAT.

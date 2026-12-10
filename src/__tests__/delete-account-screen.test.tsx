@@ -5,6 +5,7 @@ import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-rout
 import AppLayout from "@/app/(app)/_layout";
 import AmountScreen from "@/app/(app)/pos/index";
 import PosLayout from "@/app/(app)/pos/_layout";
+import SettingsAccount from "@/app/(app)/settings/account";
 import SettingsLayout from "@/app/(app)/settings/_layout";
 import SettingsIndex from "@/app/(app)/settings/index";
 import LaunchScreen from "@/app/index";
@@ -82,7 +83,8 @@ const routes = {
   "(app)/pos/_layout": PosLayout,
   "(app)/pos/index": AmountScreen,
   "(app)/settings/_layout": SettingsLayout,
-  "(app)/settings/index": SettingsIndex
+  "(app)/settings/index": SettingsIndex,
+  "(app)/settings/account": SettingsAccount
 };
 
 async function ownerDevice() {
@@ -102,8 +104,10 @@ async function ownerDevice() {
 async function openSettings() {
   await ownerDevice();
   await renderRouter(routes, { initialUrl: "/settings" });
-  // A computer: in the tab "Account"; a phone: at the bottom of "Settings".
-  if (mockDesktop()) await fireEvent.press(await screen.findByTestId("settings-tab-account"));
+  // A computer: in the tab "Account"; a phone: on the page of "Account", from its row.
+  await fireEvent.press(
+    await screen.findByTestId(mockDesktop() ? "settings-tab-account" : "settings-card-account")
+  );
   return screen.findByTestId("delete-account");
 }
 
@@ -276,8 +280,11 @@ describe("Delete account", () => {
     expect(screen.queryByText("Your account has been deleted")).toBeNull();
   });
 
-  it('has its own section in the tab "Account" on desktop', async () => {
-    mockDesktop.mockReturnValue(true);
+  it.each([
+    ['the tab "Account" on desktop', true],
+    ['the page "Account" on a phone', false]
+  ])("has its own section in %s", async (_where, desktop) => {
+    mockDesktop.mockReturnValue(desktop);
     await openSettings();
     expect(screen.getAllByText("Delete account").length).toBeGreaterThanOrEqual(2);
     expect(

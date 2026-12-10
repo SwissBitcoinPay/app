@@ -18,18 +18,18 @@ import { gutter, space } from "@/theme";
 
 import { SettingBlock } from "./fields";
 import type { OwnerRubric } from "./OwnerRubrics";
-import { ownerRubrics } from "./OwnerSettings";
+import { ownerRubrics, ownerSections } from "./OwnerSettings";
 import {
   BusinessIdentity,
   DesktopPage,
-  GroupLabel,
   MobileFooter,
+  PHONE_COLUMN,
   SettingsCard,
+  SettingsEntries,
   SettingsRow,
-  SettingsTiles,
   TabPanel
 } from "./parts";
-import { RUBRIC_ICONS, RUBRIC_LABELS } from "./rubrics";
+import { RUBRIC_ICONS, RUBRIC_LABELS, SECTION_LABELS } from "./rubrics";
 import { SettingFocusProvider } from "./search/focus";
 import type { IndexedSetting } from "./search/settings-index";
 import {
@@ -43,12 +43,12 @@ import {
 
 /**
  * "Settings" in till mode (opened without the passkey, a reduced
- * version, laid out as unlocked: tabs on a computer, cards on
+ * version, laid out as unlocked: tabs on a computer, rows grouped by theme on
  * a phone): "Unlock" first (a computer: at the title's right), then the rubrics without their
  * values (nothing of the business shows that the till
  * does not: its payouts, its bank account, its relays), changed once the app is unlocked. A phone's
- * cards greyed; a computer's tabs with a padlock, as the side bar's rows: a press asks the passkey,
- * then shows that tab (greyed alone, they would not read as locked). The
+ * rows on sand, "Account" too; a computer's tabs with a padlock, as the side bar's rows: a press
+ * asks the passkey, then shows that tab (greyed alone, they would not read as locked). The
  * business and its display currency show as the point of sale shows them.
  * "Help" works as unlocked (the app's journal is the device's), "Send crash
  * reports" greyed: changed only unlocked. Nothing here reads nor writes the account: it is
@@ -228,10 +228,11 @@ function LockedHub({ profile, unlock }: { profile: AccountProfile; unlock: () =>
                 </View>
               </SettingsCard>
               {cardHolder ? <LockedMerchantBlock /> : null}
-              <SettingsTiles
-                items={ownerRubrics(cardHolder)
-                  .filter((rubric) => rubric !== "account")
-                  .map((rubric) => ({
+              <SettingsEntries
+                groups={ownerSections(cardHolder).map(({ key, rubrics }) => ({
+                  key,
+                  label: t(SECTION_LABELS[key]),
+                  entries: rubrics.map((rubric) => ({
                     key: rubric,
                     title: t(RUBRIC_LABELS[rubric]),
                     summary: summaryOf(rubric),
@@ -241,15 +242,12 @@ function LockedHub({ profile, unlock }: { profile: AccountProfile; unlock: () =>
                       if (rubric === "help") router.push("/settings/help");
                     },
                     testID: `settings-card-${rubric}`
-                  }))}
+                  }))
+                }))}
               />
               <AppLockBlock profile={profile} />
               <View style={styles.push} />
               <MobileFooter>
-                <View style={styles.account}>
-                  <GroupLabel>{t("settings.groups.account")}</GroupLabel>
-                  <GreyedAccount />
-                </View>
                 <GreyedLogout />
               </MobileFooter>
             </PhoneSettingsSearch>
@@ -298,10 +296,11 @@ function UnlockButton({ onPress }: { onPress: () => void }) {
 
 /**
  * "Ask for biometrics to unlock the app" (the apps only): this device's choice shown,
- * greyed, changed only unlocked (app-lock/preference.ts).
+ * greyed, changed only unlocked (app-lock/preference.ts); a phone's row on sand, as the rubrics'.
  */
 function AppLockBlock({ profile }: { profile: AccountProfile }) {
   const { t } = useTranslation();
+  const desktop = useIsDesktop();
   const appLock = useAppLockSwitch(profile, false);
   if (!appLock.visible) return null;
   return (
@@ -316,6 +315,7 @@ function AppLockBlock({ profile }: { profile: AccountProfile }) {
           caption={appLock.caption}
           trailing={appLock.control}
           disabled
+          locked={!desktop}
           wrap
           testID="unlock-asks-row"
         />
@@ -349,20 +349,22 @@ function LockedMerchantBlock() {
   );
 }
 
-/** "Delete account" as unlocked (AccountActions, DeleteAccount.tsx), greyed. */
+/**
+ * A computer's "Delete account" as unlocked (AccountActions, DeleteAccount.tsx), greyed. A
+ * phone's is on the page of "Account", whose row is greyed.
+ */
 function GreyedAccount() {
   const { t } = useTranslation();
-  const desktop = useIsDesktop();
   return (
-    <View style={desktop ? styles.row : undefined}>
+    <View style={styles.row}>
       <Button
         variant="destructive"
         size="md"
         icon="trash-can"
-        fullWidth={!desktop}
+        fullWidth={false}
         disabled
         onPress={() => undefined}
-        style={desktop ? styles.desktopDelete : undefined}
+        style={styles.desktopDelete}
         testID="delete-account"
       >
         {t("settings.delete.button")}
@@ -372,7 +374,7 @@ function GreyedAccount() {
 }
 
 /**
- * A phone's "Log out" as unlocked, greyed: at the very bottom, under "Account". A computer's
+ * A phone's "Log out" as unlocked, greyed: at the very bottom, under the rubrics. A computer's
  * title has "Unlock" at its right instead, where "Log out" is unlocked.
  */
 function GreyedLogout() {
@@ -400,9 +402,8 @@ const styles = StyleSheet.create({
     paddingBottom: space[6],
     paddingHorizontal: gutter
   },
-  column: { flexGrow: 1, gap: 26 },
+  column: { ...PHONE_COLUMN, flexGrow: 1, gap: 26 },
   push: { flexGrow: 1 },
-  account: { gap: space[4] },
   // On the groups' card: the screen keeps their two backgrounds.
   lockedCard: { padding: 16 },
   row: { flexDirection: "row" },

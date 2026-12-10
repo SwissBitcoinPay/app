@@ -58,7 +58,7 @@ import {
 /*
  * "Search a setting", at the top of "Settings" (settings-index.ts). A phone: the field heads the
  * screen; as soon as something is typed, the list of the settings found takes the place of the
- * cards, and a result opens its page, scrolled to its setting, lit (focus.tsx), or its sub-screen;
+ * rubrics, and a result opens its page, scrolled to its setting, lit (focus.tsx), or its sub-screen;
  * "Back" leads back to the results. A computer: the field is at the title's right, the results
  * drop from it in a menu over the tabs; a result shows its tab, its setting lit, and empties the
  * field. In till mode, the settings that need the account are greyed and open nothing ("Help"
@@ -77,7 +77,7 @@ const MENU_MAX_HEIGHT = 480;
 /** The menu keeps this far from the page's bottom edge. */
 const MENU_MARGIN = space[5];
 
-/** The phone: the list's fade in, a moment after the cards' fade out (motion.sheetPageInDelay). */
+/** The phone: the list's fade in, after the rubrics' fade out (motion.sheetPageInDelay). */
 const PHONE_LIST_IN = 200;
 
 /** A setting's icon in the results: its rubric's. */
@@ -129,7 +129,10 @@ export function useFocusRequest(): [SettingFocus | null, (request: FocusRequest 
   return [focus, request];
 }
 
-/** A phone's page of each rubric (a computer shows it as a tab). */
+/**
+ * A phone's page of each rubric (a computer shows it as a tab). An employee's "Account" has none:
+ * its one setting ("Leave the business") is on "Settings" itself.
+ */
 const RUBRIC_PAGES = {
   identity: "/settings/identity",
   address: "/settings/address",
@@ -140,8 +143,9 @@ const RUBRIC_PAGES = {
   network: "/settings/network",
   security: "/settings/security",
   help: "/settings/help",
+  account: "/settings/account",
   profile: "/settings/profile"
-} as const satisfies Record<Exclude<SearchRubric, "account">, string>;
+} as const satisfies Record<SearchRubric, string>;
 
 /** Each sub-screen's page, but the bank account's (useOpenPayoutBank). */
 const SUB_SCREEN_PAGES = {
@@ -160,7 +164,6 @@ function useOpenResult(settings: MerchantSettings | null) {
   const openBank = useOpenPayoutBank();
   return {
     page: (rubric: SearchRubric, anchor: SettingAnchor) => {
-      if (rubric === "account") return;
       router.push({ pathname: RUBRIC_PAGES[rubric], params: { focus: anchor } });
     },
     subScreen: (screen: SettingsSubScreen) => {
@@ -172,7 +175,7 @@ function useOpenResult(settings: MerchantSettings | null) {
 
 /**
  * A phone: a result chosen opens its rubric's page (its block lit there) or its sub-screen; a
- * block of "Settings" itself (`home`: "Delete account", "Log out"…) is shown there instead,
+ * block of "Settings" itself (`home`: "Log out", "Leave the business"…) is shown there instead,
  * the search emptied.
  */
 export function usePhoneResult(
@@ -319,8 +322,8 @@ function SearchResults({
 }
 
 /**
- * A phone: the cards fade out as the list of results fades in, a moment later; emptied, the list
- * fades out and the cards fade back in. Fades only: kept with Reduce Motion.
+ * A phone: the rubrics fade out as the list of results fades in, a moment later; emptied, the list
+ * fades out and the rubrics fade back in. Fades only: kept with Reduce Motion.
  */
 function usePhoneMotion() {
   const ease = DIALOG_EASING.in;
@@ -347,7 +350,7 @@ function KeyboardRoom() {
 
 /**
  * A phone's "Settings": the field first, then, once something is typed, the results in place of
- * the rest of the screen (`children`: the business, the cards, "Account", the footer).
+ * the rest of the screen (`children`: the business, the rubrics, the footer).
  */
 export function PhoneSettingsSearch({
   search,

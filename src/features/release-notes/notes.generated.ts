@@ -3,6 +3,15 @@
 export type NoteLanguage = "fr" | "en" | "de" | "it" | "es" | "pt" | "fi";
 
 export const NOTES: Readonly<Record<string, Readonly<Record<NoteLanguage, string>>>> = {
+  "next": {
+    "fr": "### Amélioré\n\n- **Réglages** : sur téléphone, la première page range les rubriques en liste, par thème. **Supprimer le compte** se trouve désormais dans **Compte**.",
+    "en": "### Improved\n\n- **Settings**: on a phone, the first page lists its sections by theme. **Delete account** is now in **Account**.",
+    "de": "### Verbessert\n\n- **Einstellungen**: Auf dem Telefon listet die erste Seite die Bereiche nach Thema geordnet auf. **Konto löschen** befindet sich jetzt unter **Konto**.",
+    "it": "### Migliorato\n\n- **Impostazioni**: sul telefono, la prima pagina elenca le sezioni per tema. **Elimina account** si trova ora in **Account**.",
+    "es": "### Mejorado\n\n- **Ajustes**: en el teléfono, la primera página muestra las secciones en una lista ordenada por tema. **Eliminar la cuenta** está ahora en **Cuenta**.",
+    "pt": "### Melhorado\n\n- **Definições**: no telemóvel, a primeira página mostra as secções numa lista organizada por tema. **Eliminar a conta** está agora em **Conta**.",
+    "fi": "### Parannettu\n\n- **Asetukset**: puhelimessa ensimmäinen sivu näyttää osiot luettelona aiheittain ryhmiteltyinä. **Poista tili** löytyy nyt kohdasta **Tili**."
+  },
   "3.0.5": {
     "fr": "### Nouveau\n\n- **Recherche dans les Réglages** : tapez un mot en haut des Réglages pour aller droit au bon réglage, même dans un sous-écran.\n- **Migration depuis le navigateur** : à la fin de la migration de votre compte Swiss Bitcoin Pay sur le web, l'ancien portefeuille gardé par ce navigateur se transfère en un clic, avec le mot de passe déjà saisi.\n\n### Corrigé\n\n- **Relais Nostr** : les relais par défaut qui n'enregistraient plus rien sont remplacés dans les minutes qui suivent l'ouverture de votre compte, et l'app réessaie d'elle-même chaque minute tant que ce n'est pas fait. Une facture envoyée non payée ou un lien de paiement ouvert ne retardent plus ce remplacement.",
     "en": "### New\n\n- **Search in Settings**: type a word at the top of Settings to go straight to the right setting, even on a sub-screen.\n- **Migrating in the browser**: at the end of your Swiss Bitcoin Pay account's migration on the web, the old wallet kept by this browser moves in one click, with the password you already typed.\n\n### Fixed\n\n- **Nostr relays**: the default relays that no longer saved anything are replaced within minutes of opening your account, and the app tries again on its own every minute until it is done. A sent invoice not paid yet or an open payment link no longer delays this replacement.",

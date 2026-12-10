@@ -33,10 +33,10 @@ import {
   AvatarBusy,
   BusinessIdentity,
   DesktopPage,
-  GroupLabel,
   MobileFooter,
+  PHONE_COLUMN,
+  SettingsEntries,
   SettingsPage,
-  SettingsTiles,
   TabPanel,
   TextAction,
   useSettingsFailure,
@@ -55,7 +55,7 @@ import {
 import { leaveBusiness } from "./sign-out";
 
 /*
- * "Settings" of an employee (laid out as the owner's: tabs on a computer, cards on a phone): the
+ * "Settings" of an employee (laid out as the owner's: tabs on a computer, rows on a phone): the
  * business's logo and name, read only; the employee's photo, which it changes or removes, under
  * its name, which the owner set; the business's relays with their lights, read only; "Help";
  * "Leave the business" (in place of "Log out"), confirmed. A photo
@@ -127,8 +127,6 @@ function MemberHub({ profile }: { profile: MemberTerminalProfile }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const router = useRouter();
-  const branding = useBranding(profile);
-  const photo = useImageUri(branding?.avatar ?? null);
   const relays = useDeviceRelays();
   const theme = useThemePreferenceChoice();
   const search = useSettingsSearch("member", null, profile);
@@ -155,53 +153,52 @@ function MemberHub({ profile }: { profile: MemberTerminalProfile }) {
           <View ref={content} collapsable={false} style={styles.column}>
             <PhoneSettingsSearch search={search} onSelect={select} onSearch={() => request(null)}>
               <BusinessIdentity profile={profile} size={56} />
-              <SettingsTiles
-                items={[
+              {/* One group, without a title: "Leave the business", its "Account", is the
+                  screen's last button. */}
+              <SettingsEntries
+                groups={[
                   {
-                    key: "profile",
-                    title: t("settings.yourProfile"),
-                    summary: profile.memberName,
-                    icon: MEMBER_ICONS.profile,
-                    leading: (
-                      <View style={styles.tileAvatar}>
-                        <Avatar name={profile.memberName} image={photo} size={40} />
-                      </View>
-                    ),
-                    onPress: () => router.push("/settings/profile"),
-                    testID: "settings-card-profile"
-                  },
-                  {
-                    key: "display",
-                    title: t("settings.groups.display"),
-                    summary: themeSummary(t, theme),
-                    icon: MEMBER_ICONS.display,
-                    onPress: () => router.push("/settings/display"),
-                    testID: "settings-card-display"
-                  },
-                  {
-                    key: "network",
-                    title: t("settings.groups.network"),
-                    summary: t("settings.relaysCount", { count: relays.length }),
-                    icon: MEMBER_ICONS.network,
-                    onPress: () => router.push("/settings/network"),
-                    testID: "settings-card-network"
-                  },
-                  {
-                    key: "help",
-                    title: t("settings.support.group"),
-                    summary: t("settings.support.contact"),
-                    icon: MEMBER_ICONS.help,
-                    onPress: () => router.push("/settings/help"),
-                    testID: "settings-card-help"
+                    key: "app",
+                    entries: [
+                      {
+                        key: "profile",
+                        title: t(MEMBER_LABELS.profile),
+                        summary: profile.memberName,
+                        icon: MEMBER_ICONS.profile,
+                        onPress: () => router.push("/settings/profile"),
+                        testID: "settings-card-profile"
+                      },
+                      {
+                        key: "display",
+                        title: t(MEMBER_LABELS.display),
+                        summary: themeSummary(t, theme),
+                        icon: MEMBER_ICONS.display,
+                        onPress: () => router.push("/settings/display"),
+                        testID: "settings-card-display"
+                      },
+                      {
+                        key: "network",
+                        title: t(MEMBER_LABELS.network),
+                        summary: t("settings.relaysCount", { count: relays.length }),
+                        icon: MEMBER_ICONS.network,
+                        onPress: () => router.push("/settings/network"),
+                        testID: "settings-card-network"
+                      },
+                      {
+                        key: "help",
+                        title: t(MEMBER_LABELS.help),
+                        summary: t("settings.support.contact"),
+                        icon: MEMBER_ICONS.help,
+                        onPress: () => router.push("/settings/help"),
+                        testID: "settings-card-help"
+                      }
+                    ]
                   }
                 ]}
               />
               <View style={styles.push} />
               <MobileFooter>
-                <View style={styles.account}>
-                  <GroupLabel>{t("settings.groups.account")}</GroupLabel>
-                  <LeaveAction profile={profile} />
-                </View>
+                <LeaveAction profile={profile} />
               </MobileFooter>
             </PhoneSettingsSearch>
           </View>
@@ -211,7 +208,7 @@ function MemberHub({ profile }: { profile: MemberTerminalProfile }) {
   );
 }
 
-/** An employee's rubric on a phone: its page, opened from its card. */
+/** An employee's rubric on a phone: its page, opened from its row. */
 export function MemberRubricScreen({ rubric }: { rubric: "profile" | "display" | "network" }) {
   const { t } = useTranslation();
   const desktop = useIsDesktop();
@@ -278,7 +275,7 @@ function MemberProfileRubric({ profile }: { profile: MemberTerminalProfile }) {
 
   return (
     <>
-      {/* On a phone, "Settings" shows the business above the cards already. */}
+      {/* On a phone, "Settings" shows the business above the rubrics already. */}
       {desktop ? <BusinessIdentity profile={profile} size={64} /> : null}
       <SettingAnchor anchor="profile" style={[styles.card, desktop && styles.cardDesktop]}>
         <View style={styles.profileRow}>
@@ -427,10 +424,8 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     paddingBottom: space[6],
     paddingHorizontal: gutter
   },
-  column: { flexGrow: 1, gap: 26 },
+  column: { ...PHONE_COLUMN, flexGrow: 1, gap: 26 },
   push: { flexGrow: 1 },
-  account: { gap: space[4] },
-  tileAvatar: { marginBottom: space[4] },
   card: {
     backgroundColor: colors.background.surface,
     borderRadius: radius.lg,

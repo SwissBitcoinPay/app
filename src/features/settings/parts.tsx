@@ -1,7 +1,7 @@
 import { Stack, useRouter } from "expo-router";
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Keyboard, Pressable, View, type ViewInstance } from "react-native";
+import { Keyboard, Pressable, View, type ViewInstance, type ViewStyle } from "react-native";
 import {
   KeyboardAwareScrollView,
   type KeyboardAwareScrollViewRef
@@ -23,7 +23,7 @@ import { relaysAtFault } from "@/features/relays/relays-at-fault";
 import { AvatarError } from "@/features/team/member";
 import { TeamError } from "@/features/team/owner";
 import { useBranding } from "@/features/terminal/branding";
-import { PosFrame } from "@/features/terminal/PosFrame";
+import { POS_COLUMN_WIDTH, PosFrame } from "@/features/terminal/PosFrame";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { logFailure } from "@/lib/log/log";
 import type { TerminalProfile } from "@/lib/terminal/model";
@@ -47,9 +47,9 @@ import { SettingsError } from "./account-settings";
 import { SettingFocusProvider, type SettingFocus } from "./search/focus";
 
 /*
- * The pieces of the screens "Settings": on a
- * phone, the rubrics as cards, two a row, each opening its page of settings; on a computer, tabs
- * over a column of settings. Rows of a white card (SettingsRow) inside them.
+ * The pieces of the screens "Settings": on a phone, the rubrics as rows of white cards, grouped by
+ * theme, each opening its page of settings (SettingsEntries); on a computer, tabs over a column of
+ * settings. Rows of a white card (SettingsRow) inside them.
  */
 
 /**
@@ -77,6 +77,17 @@ export function useLanguageTag(): string {
   const [languageTag] = useState(() => getDeviceLocale().languageTag);
   return languageTag;
 }
+
+/**
+ * Mobile: the column of "Settings"' first screen, inside the screen's gutter: centred, no wider
+ * than the point of sale's (PosFrame's `posColumn`), so that a tablet held upright has no rows
+ * across its whole width.
+ */
+export const PHONE_COLUMN: ViewStyle = {
+  alignSelf: "center",
+  width: "100%",
+  maxWidth: POS_COLUMN_WIDTH
+};
 
 /** Mobile: a group's label ("Payments"), then its card. */
 export function SettingsGroup({ label, children }: { label: string; children: ReactNode }) {
@@ -127,6 +138,10 @@ export function GroupLabel({ children }: { children: string }) {
  * Mobile: one row of a group's card: its icon, its label (and caption), then its value and a
  * chevron when it opens something, or a control of its own (`trailing`: a switch waits in its knob,
  * Switch's `loading`). `disabled` (till mode: LockedSettings.tsx), greyed, opening nothing.
+ * `locked`: disabled, the whole row on sand across its card, its separator kept (a phone's till
+ * mode: disabled is sand, never opacity).
+ * `entry`: a rubric's entry of a phone's "Settings" (SettingsEntries): read as one button named by
+ * its label and its caption, a disabled one too.
  * `wrap`: its label and caption whole, on several lines, the row as tall as they need.
  * `captionWarning`: the caption is a warning, the yellow triangle at its left (as CardRows' caption
  * warning), on its first line.
@@ -140,6 +155,8 @@ export function SettingsRow({
   trailing,
   onPress,
   disabled = false,
+  locked = false,
+  entry = false,
   wrap = false,
   separated = false,
   highlights,
@@ -156,6 +173,8 @@ export function SettingsRow({
   trailing?: ReactNode;
   onPress?: () => void;
   disabled?: boolean;
+  locked?: boolean;
+  entry?: boolean;
   wrap?: boolean;
   separated?: boolean;
   /** What a screen reader says for `label` when the row reads as one (disabled), if it differs. */
@@ -164,22 +183,23 @@ export function SettingsRow({
 }) {
   const { colors } = useTheme();
   const styles = useStyles();
+  const off = disabled || locked;
   const content = (
     <>
       <View style={styles.rowIcon}>
         <Icon
           name={icon}
           size={icon === "bitcoin" ? 15 : 14}
-          color={disabled ? colors.text.tertiary : colors.text.secondary}
+          color={off ? colors.text.tertiary : colors.text.secondary}
         />
       </View>
       <View style={styles.rowTexts}>
         <Text
           numberOfLines={wrap ? undefined : 1}
-          style={[styles.rowLabel, disabled && styles.rowLabelDisabled]}
+          style={[styles.rowLabel, off && styles.rowLabelDisabled]}
         >
           {highlights && highlights.length > 0
-            ? highlighted(label, highlights, disabled ? colors.text.disabled : colors.text.accent)
+            ? highlighted(label, highlights, off ? colors.text.disabled : colors.text.accent)
             : label}
         </Text>
         {caption && captionWarning ? (
@@ -206,7 +226,7 @@ export function SettingsRow({
         </Text>
       ) : null}
       {trailing}
-      {onPress && !disabled ? (
+      {onPress && !off ? (
         <Icon name="chevron-right" size={12} color={colors.text.tertiary} />
       ) : null}
     </>
@@ -217,19 +237,20 @@ export function SettingsRow({
     wrap && styles.rowWrap,
     separated && styles.separated
   ];
-  if (!onPress || disabled) {
+  if (!onPress || off) {
     return (
       <View
-        style={styles.rowInset}
-        accessible={disabled}
+        style={[styles.rowInset, locked && styles.rowLocked]}
+        accessible={off}
+        accessibilityRole={off && entry ? "button" : undefined}
         // Read as one: its value and caption too (the till's "Ask for biometrics…" says by
         // its caption whether it is on, its switch out of reach).
         accessibilityLabel={
-          disabled
+          off
             ? [accessibleLabel ?? label, value, caption].filter((text) => text).join(", ")
             : undefined
         }
-        accessibilityState={disabled ? { disabled: true } : undefined}
+        accessibilityState={off ? { disabled: true } : undefined}
         testID={testID}
       >
         <View style={style}>{content}</View>
@@ -241,7 +262,9 @@ export function SettingsRow({
       inset={cardInset}
       cornerRadius={radius.lg}
       accessibilityRole="button"
-      accessibilityLabel={value ? `${label}, ${value}` : label}
+      accessibilityLabel={[label, value, entry ? caption : undefined]
+        .filter((text) => text)
+        .join(", ")}
       onPress={onPress}
       style={style}
       testID={testID}
@@ -424,84 +447,62 @@ export function SettingsPage({
   );
 }
 
-export type SettingsTileItem = {
+/** A rubric's entry on a phone's "Settings": a row opening its page. */
+export type SettingsEntry = {
   key: string;
   title: string;
-  /** What it holds now ("5 relays"): shown under its title. */
+  /** What it holds now ("5 relays"): its caption. */
   summary?: string;
   icon: IconName;
-  /** In place of its icon (the business's logo). */
-  leading?: ReactNode;
   onPress: () => void;
   /**
-   * Till mode: what needs the account, its card in sand, without press; its summary only what the
-   * till shows anyway (the display currency, this device's lock).
+   * Till mode: what needs the account, its row on sand, opening nothing; its summary only what the
+   * till shows anyway (the business's name, the display currency).
    */
   disabled?: boolean;
   testID?: string;
 };
 
-/**
- * Mobile: "Settings" opens on its rubrics as cards, two a row,
- * each its icon, its title and what it holds now; a card opens its rubric's page.
- */
-export function SettingsTiles({ items }: { items: readonly SettingsTileItem[] }) {
-  const styles = useStyles();
-  const rows: SettingsTileItem[][] = [];
-  for (let i = 0; i < items.length; i += 2) rows.push(items.slice(i, i + 2));
-  return (
-    <View style={styles.tiles}>
-      {rows.map((row) => (
-        <View key={row.map((item) => item.key).join("|")} style={styles.tilesRow}>
-          {/* Each tile in a cell without padding, the lone tile's empty neighbour such a cell too:
-              Yoga never starts a flex item below its padding, so a padded tile beside an empty
-              spacer took its padding's width more than half the row ("Help" alone, Android). */}
-          {row.map((item) => (
-            <View key={item.key} style={styles.tileCell}>
-              <SettingsTile item={item} />
-            </View>
-          ))}
-          {row.length === 1 ? <View style={styles.tileCell} /> : null}
-        </View>
-      ))}
-    </View>
-  );
-}
+/** Entries of one theme ("Payments"), in one card under its title. */
+export type SettingsEntryGroup = {
+  key: string;
+  label?: string;
+  entries: readonly SettingsEntry[];
+};
 
-function SettingsTile({ item }: { item: SettingsTileItem }) {
-  const { colors } = useTheme();
-  const styles = useStyles();
-  const { hovered, hoverProps } = useHover();
-  const disabled = item.disabled ?? false;
-  const ink = disabled ? colors.text.disabled : colors.text.primary;
+/**
+ * Mobile: "Settings" opens on its rubrics as rows of white cards, grouped by theme, each its icon,
+ * its title and what it holds now; a row opens its rubric's page. The groups' titles show when
+ * there are several: a lone group (a card holder's, an employee's) is a card alone.
+ */
+export function SettingsEntries({ groups }: { groups: readonly SettingsEntryGroup[] }) {
+  const shown = groups.filter((group) => group.entries.length > 0);
+  const titled = shown.length > 1;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={item.summary ? `${item.title}, ${item.summary}` : item.title}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={item.onPress}
-      {...hoverProps}
-      style={({ pressed }) => [
-        styles.tile,
-        disabled ? styles.tileDisabled : (hovered || pressed) && styles.tileActive
-      ]}
-      testID={item.testID}
-    >
-      {item.leading ?? (
-        <View style={styles.tileIcon}>
-          <Icon name={item.icon} size={16} color={ink} />
-        </View>
-      )}
-      <Text numberOfLines={1} style={[styles.tileTitle, { color: ink }]}>
-        {item.title}
-      </Text>
-      {item.summary ? (
-        <Text numberOfLines={2} style={styles.tileSummary}>
-          {item.summary}
-        </Text>
-      ) : null}
-    </Pressable>
+    <>
+      {shown.map((group) => {
+        const rows = group.entries.map((item, index) => (
+          <SettingsRow
+            key={item.key}
+            icon={item.icon}
+            label={item.title}
+            caption={item.summary}
+            onPress={item.disabled ? undefined : item.onPress}
+            locked={item.disabled ?? false}
+            entry
+            separated={index < group.entries.length - 1}
+            testID={item.testID}
+          />
+        ));
+        return titled && group.label ? (
+          <SettingsGroup key={group.key} label={group.label}>
+            {rows}
+          </SettingsGroup>
+        ) : (
+          <SettingsCard key={group.key}>{rows}</SettingsCard>
+        );
+      })}
+    </>
   );
 }
 
@@ -692,6 +693,7 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     color: colors.text.primary
   },
   rowLabelDisabled: { color: colors.text.disabled },
+  rowLocked: { backgroundColor: colors.background.subtle },
   rowCaption: { ...sans(500), fontSize: type.caption, color: colors.text.secondary },
   rowCaptionLine: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
   // As tall as the caption's line: the triangle centred on its first line when it wraps.
@@ -734,39 +736,6 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
   },
   pageColumn: { flexGrow: 1, gap: 30 },
   pageBodyLit: { paddingTop: space[5] },
-  tiles: { gap: space[5] },
-  tilesRow: { flexDirection: "row", gap: space[5] },
-  tileCell: { flex: 1, minWidth: 0 },
-  // Grows to its cell's height: a row's two tiles stay as high as each other.
-  tile: {
-    flexGrow: 1,
-    minHeight: 116,
-    gap: 3,
-    padding: space[6],
-    borderRadius: radius.lg,
-    backgroundColor: colors.background.surface,
-    boxShadow: shadow.card
-  },
-  tileActive: { backgroundColor: colors.button.secondary.bgHover },
-  // Disabled = sand, not opacity; no shadow: it does not lift off the page.
-  tileDisabled: { backgroundColor: colors.background.subtle, boxShadow: "none" },
-  tileIcon: {
-    width: 40,
-    height: 40,
-    marginBottom: space[4],
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1.5,
-    borderColor: colors.border.subtle
-  },
-  tileTitle: { ...sans(700), fontSize: 15 },
-  tileSummary: {
-    ...sans(500),
-    fontSize: type.caption,
-    lineHeight: 17,
-    color: colors.text.secondary
-  },
   identity: { flexDirection: "row", alignItems: "center", gap: 16 },
   businessName: {
     ...sans(700),
