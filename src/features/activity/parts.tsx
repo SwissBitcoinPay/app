@@ -10,8 +10,7 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withTiming,
-  type SharedValue
+  withTiming
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
@@ -22,6 +21,7 @@ import { Callout } from "@/components/ui/Callout";
 import { ColumnHeader, ColumnValueText } from "@/components/ui/ColumnHeader";
 import { Masked, spokenAmount, useDiscreet } from "@/components/ui/Discreet";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
+import { Fold, useFade, useFolded } from "@/components/ui/Fold";
 import { GlowFade } from "@/components/ui/GlowFade";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
@@ -38,7 +38,6 @@ import { Text } from "@/components/ui/Text";
 import { useHover } from "@/components/ui/useHover";
 import { useTableView, type ViewColumn } from "@/components/ui/useTableView";
 import { IntegrationAvatar } from "@/features/integrations/IntegrationAvatar";
-import { useEased } from "@/features/navigation/motion";
 import { useImageUri } from "@/features/media/images";
 import { useAmountUnit } from "@/features/settings/amount-unit";
 import type { AmountUnit } from "@/features/settings/amount-unit-format";
@@ -106,9 +105,6 @@ import {
 } from "./MovementList";
 import { openPaymentLinkPage } from "./open-link";
 
-/** The ease of the folds (cubic-bezier(0.2, 0, 0, 1)) and of the fades. */
-const FOLD_EASING = Easing.bezier(0.2, 0, 0, 1);
-const FADE_EASING = Easing.ease;
 /** How long "Copy the reference" shows its check. */
 const COPIED_MS = 2000;
 
@@ -119,73 +115,6 @@ const NO_ARRIVALS: ReadonlySet<string> = new Set();
 export const DESKTOP_TITLE_ROW = 56;
 /** "To follow up", mobile: the card's 2 px above and below (`padding: 2px 16px`). */
 const CARD_EDGE = 2;
-
-/** A fold's height (or width) easing to `target`; at once when `animate` is false. */
-function useFolded(target: number, animate: boolean): SharedValue<number> {
-  return useEased(target, { duration: motion.activityFold, easing: FOLD_EASING, animate });
-}
-
-/** A fade of the activity's titles and states (motion.activityFade). */
-function useFade(shown: boolean): SharedValue<number> {
-  return useEased(shown ? 1 : 0, { duration: motion.activityFade, easing: FADE_EASING });
-}
-
-/**
- * Its content folds in or out (as `grid-template-rows` 0fr ↔ 1fr, 260 ms, and a 200 ms fade): its
- * height follows, at once with Reduce Motion, where only the fade stays. Folded, it is out of reach
- * of screen readers, the keyboard and touches. `enter` (a row arrived live, arrivals.ts): mounted
- * folded, it folds in once its content is measured; within reach meanwhile, as what it holds is
- * there.
- */
-export function Fold({
-  open,
-  enter = false,
-  children,
-  style
-}: {
-  open: boolean;
-  enter?: boolean;
-  children: ReactNode;
-  style?: StyleProp<ViewStyle>;
-}) {
-  const styles = useStyles();
-  const reduceMotion = useReducedMotion();
-  const [height, setHeight] = useState<number | null>(null);
-  // Read at its mount only: a row already shown never folds in again.
-  const [entering, setEntering] = useState(enter);
-  const shown = open && !entering;
-  const unfolded = useFolded(shown ? 1 : 0, !reduceMotion);
-  const opacity = useFade(shown);
-  const animated = useAnimatedStyle(
-    () =>
-      height === null
-        ? { opacity: opacity.get() }
-        : { opacity: opacity.get(), height: unfolded.get() * height },
-    [height]
-  );
-  return (
-    <Animated.View
-      style={[
-        styles.fold,
-        height === null && !shown && styles.folded,
-        { pointerEvents: open ? "auto" : "none" },
-        animated
-      ]}
-      {...outOfReach(!open)}
-    >
-      <View
-        style={style}
-        onLayout={(event) => {
-          const measured = event.nativeEvent.layout.height;
-          if (measured > 0 && measured !== height) setHeight(measured);
-          if (measured > 0 && entering) setEntering(false);
-        }}
-      >
-        {children}
-      </View>
-    </Animated.View>
-  );
-}
 
 /** `children` fading in or out, its place kept (another layer shows in it meanwhile). */
 function FadeLayer({
@@ -2007,8 +1936,6 @@ export function IdentityDesktop({ name }: { name: string }) {
 }
 
 const useStyles = makeStyles(({ colors, shadow }) => ({
-  fold: { overflow: "hidden" },
-  folded: { height: 0 },
   passThrough: { pointerEvents: "none" },
   stacked: { position: "absolute", top: 0, left: 0, bottom: 0, justifyContent: "center" },
   centered: { flex: 1, alignItems: "center", justifyContent: "center", gap: 22 },

@@ -16,6 +16,7 @@ import {
   RelayNotes,
   RelayRows,
   ResultsMotion,
+  ROW_FOLD_MS,
   relayErrorKey,
   useRelaysEditor,
   useResultMotion,
@@ -251,16 +252,22 @@ function RelaysDialogBody({ saved, onSave, notice, onClose }: SaveProps & { onCl
   const [adding, setAdding] = useState(false);
   const [saving, setSaving] = useState(false);
   const scroll = useRef<ScrollViewInstance>(null);
-  // The field to add stays under the list, out of what scrolls: a
-  // relay added goes last in the list, perhaps out of sight; the list then scrolls to its end once
-  // the new row is laid out, once only, so that the owner's own scroll is never taken.
+  // The field to add stays under the list, out of what scrolls: a relay added goes last in the
+  // list, perhaps out of sight. From the first change of the list's size after it, the list
+  // scrolls to its end at each change while the new row folds in (ROW_FOLD_MS: its row grows
+  // frame by frame), then no more, so that the owner's own scroll is never taken.
   const addedToShow = useRef(false);
+  const followUntil = useRef(Number.NEGATIVE_INFINITY);
   const add = () => {
     if (field.add()) addedToShow.current = true;
   };
   const showAdded = () => {
-    if (!addedToShow.current) return;
-    addedToShow.current = false;
+    const now = performance.now();
+    if (addedToShow.current) {
+      addedToShow.current = false;
+      followUntil.current = now + ROW_FOLD_MS;
+    }
+    if (now > followUntil.current) return;
     scroll.current?.scrollToEnd({ animated: false });
   };
   const save = () => {

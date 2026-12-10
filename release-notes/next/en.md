@@ -7,3 +7,4 @@
 ### Fixed
 
 - **Swiss Bitcoin Pay migration**: when the old server refuses the connection from your network, the app now says so instead of mentioning a verification code, and you can try again right away.
+- **Nostr relays**: removing or adding a relay no longer distorts the list: the row folds away or unfolds smoothly.
