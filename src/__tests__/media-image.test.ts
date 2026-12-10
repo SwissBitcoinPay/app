@@ -21,6 +21,7 @@ import {
 import { signEvent } from "@/lib/nostr/event";
 import { RECORD_KIND } from "@/lib/nostr/record";
 
+import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
@@ -43,7 +44,7 @@ describe("images on Nostr", () => {
     const { ref, event } = createImage(image, NOW);
     expect(ref.hash).toBe(bytesToHex(sha256(image)));
     // Once a majority took it, the others in the background.
-    await expect(publishImage(event, ref)).resolves.toEqual(DEFAULT_RELAYS.slice(0, 3));
+    await expect(publishImage(event, ref)).resolves.toEqual(majorityOf(DEFAULT_RELAYS));
     await new Promise((resolve) => setTimeout(resolve, 0));
     const found = await fetchImage(ref);
     expect(found).toMatchObject({ status: "found", holders: [...DEFAULT_RELAYS] });

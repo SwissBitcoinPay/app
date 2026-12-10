@@ -64,6 +64,7 @@ import { TEST_WALLET_ID, openTestAccount, testSeed } from "../../jest/account";
 import { publishIntegration, publishRemoved, rosterOn } from "../../jest/roster";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { afterMajorityOf, afterMinorityOf, majorityOf } from "../../jest/relay-lists";
 
 jest.mock("../lib/breez/wallet", () => ({
   checkWalletConfig: jest.fn(),
@@ -211,7 +212,7 @@ describe("integrations", () => {
     }
     await expect(createIntegration("Shop", "node")).rejects.toMatchObject({ code: "tooMany" });
     // Fewer than a majority answer: the limit cannot be told, nothing is created.
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(createIntegration("Shop", "node")).rejects.toMatchObject({
       code: "unreachable"
     });
@@ -220,7 +221,7 @@ describe("integrations", () => {
   it("are created only once a majority of the relays took their record", async () => {
     await ownerDevice();
     const roster = deriveRosterKeys(team).nostr.publicKey;
-    const refused = refuseAuthor(roster, DEFAULT_RELAYS.slice(0, 3));
+    const refused = refuseAuthor(roster, majorityOf(DEFAULT_RELAYS));
     try {
       await expect(createIntegration("Shop", "node")).rejects.toMatchObject({
         code: "unreachable"
@@ -232,7 +233,7 @@ describe("integrations", () => {
     expect(relays.calls.filter(({ event }) => event?.pubkey === team.publicKey)).toEqual([]);
     // Its channel refused by a majority: created all the same, and its key given then, the only
     // time it ever is (it could not be shown later).
-    const channels = refuseAuthor(team.publicKey, DEFAULT_RELAYS.slice(0, 3));
+    const channels = refuseAuthor(team.publicKey, majorityOf(DEFAULT_RELAYS));
     let shown;
     try {
       shown = await createIntegration("Shop", "node");
@@ -249,7 +250,7 @@ describe("integrations", () => {
       DEFAULT_RELAYS.filter((relay) =>
         (relays.stored.get(relay) ?? []).some(({ pubkey }) => pubkey === team.publicKey)
       );
-    expect(holding()).toEqual(DEFAULT_RELAYS.slice(3));
+    expect(holding()).toEqual(afterMajorityOf(DEFAULT_RELAYS));
     // The next sync of the channels (at the next unlock) gives it to every relay.
     await syncTeamChannels();
     expect(holding()).toEqual(DEFAULT_RELAYS);
@@ -483,7 +484,7 @@ describe("integrations", () => {
     await expect(currentCatalogEpoch(team, DEFAULT_RELAYS)).resolves.toBe(0);
 
     // Read again as the form opens: no majority of the relays, no epoch, nothing saved.
-    for (const relay of DEFAULT_RELAYS.slice(2)) relays.unreachable.add(relay);
+    for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(refreshCatalogEpoch()).resolves.toBeNull();
     const draft = { description: "", priceMinor: 350, photo: null, barcode: null };
     await expect(addArticle({ ...draft, name: "Mineral water" }, 0, null)).rejects.toMatchObject({
@@ -521,8 +522,8 @@ describe("integrations", () => {
     const before = relays.calls.length;
     await expect(sealCatalogAgain(team, 0, DEFAULT_RELAYS)).resolves.toBe(true);
     expect(relays.calls.length).toBe(before);
-    // Two relays of five answer: a newer copy may be on the others, nothing is dated again.
-    for (const relay of DEFAULT_RELAYS.slice(2)) relays.unreachable.add(relay);
+    // The largest minority answers: a newer copy may be on the others, nothing is dated again.
+    for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(sealCatalogAgain(team, 1, DEFAULT_RELAYS)).resolves.toBe(false);
     expect(keyIndexes()).toEqual([1]);
     relays.unreachable.clear();
@@ -585,7 +586,7 @@ describe("integrations", () => {
     await ownerDevice();
     const { integration } = await createIntegration("Shopify Store", "node");
     const roster = deriveRosterKeys(team).nostr.publicKey;
-    const refused = refuseAuthor(roster, DEFAULT_RELAYS.slice(0, 3));
+    const refused = refuseAuthor(roster, majorityOf(DEFAULT_RELAYS));
     try {
       await expect(removeIntegration(integration)).rejects.toMatchObject({
         code: "removalUnsaved"
@@ -598,7 +599,7 @@ describe("integrations", () => {
     expect(found).toMatchObject({ channel: { status: "removed" } });
     const removedAt = found.status === "found" ? found.channel.updatedAt : -1;
     // A relay that took the record's removal, the others not: a majority still holds it active.
-    expect((await integrationsOn(DEFAULT_RELAYS.slice(0, 3))).active).toHaveLength(1);
+    expect((await integrationsOn(majorityOf(DEFAULT_RELAYS))).active).toHaveLength(1);
     await syncTeamChannels();
     for (const relay of DEFAULT_RELAYS) {
       expect((await integrationsOn([relay])).removed).toEqual([

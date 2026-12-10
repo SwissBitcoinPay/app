@@ -56,6 +56,7 @@ import type { SavedTerminalProfile } from "@/lib/terminal/model";
 import { TEST_WALLET_ID, openTestAccount, testSeed } from "../../jest/account";
 import { taprootAddress } from "../../jest/bitcoin";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
+import { afterMinorityOf, minorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 // Mainnet: invoices of "bc" (the app config has no network under Jest).
@@ -538,7 +539,7 @@ describe("the owner's devices", () => {
 /** Until `check` passes: background publications take a few turns of the event loop. */
 describe("with relays that stay connected without answering", () => {
   it("cannot tell from fewer than a majority's answers: a sale or a link may be on the others", async () => {
-    for (const relay of DEFAULT_RELAYS.slice(2)) relays.unreachable.add(relay);
+    for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(findUnsettled(team, holders, { thisDevice: false }, END)).resolves.toBeNull();
     await expect(fetchSales(keys, 0)).resolves.toBeNull();
   });
@@ -555,8 +556,8 @@ describe("with relays that stay connected without answering", () => {
     };
     await registerOwnerDevice();
     const deviceKeys = (await ownerDeviceKeys(TEST_WALLET_ID))!;
-    // Two relays of five take it: no majority, published again later.
-    for (const relay of DEFAULT_RELAYS.slice(2)) relays.unreachable.add(relay);
+    // The largest minority of the relays takes it: no majority, published again later.
+    for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     jest.useFakeTimers({ now: Date.now(), doNotFake: ["queueMicrotask", "nextTick"] });
     try {
       const { version: _version, onchainTag: _tag, ...shown } = sale(5, null);
@@ -566,7 +567,9 @@ describe("with relays that stay connected without answering", () => {
         (relays.stored.get(relay) ?? []).some(
           (event) => event.pubkey === deviceKeys.nostr.publicKey
         );
-      expect(DEFAULT_RELAYS.map(ofDevice)).toEqual([true, true, false, false, false]);
+      expect(DEFAULT_RELAYS.map(ofDevice)).toEqual(
+        DEFAULT_RELAYS.map((relay) => minorityOf(DEFAULT_RELAYS).includes(relay))
+      );
       relays.unreachable.clear();
       // Its next try, 30 s later: on every relay.
       await jest.advanceTimersByTimeAsync(30_000);
@@ -589,7 +592,7 @@ describe("with relays that stay connected without answering", () => {
     };
     await registerOwnerDevice();
     const deviceKeys = (await ownerDeviceKeys(TEST_WALLET_ID))!;
-    for (const relay of DEFAULT_RELAYS.slice(2)) relays.unreachable.add(relay);
+    for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     jest.useFakeTimers({ now: Date.now(), doNotFake: ["queueMicrotask", "nextTick"] });
     try {
       const { version: _version, onchainTag: _tag, ...shown } = sale(5, null);

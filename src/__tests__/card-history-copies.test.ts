@@ -43,6 +43,7 @@ import * as relaysOfAccount from "@/lib/relays/current";
 import { currentRelays } from "@/lib/relays/current";
 
 import { openTestAccount } from "../../jest/account";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 /*
@@ -381,7 +382,8 @@ describe("the copies of a card's months", () => {
       historyKeys.nostr.secretKey
     );
     const relays = currentRelays();
-    for (const relay of relays.slice(0, 3)) nostr.unreachable.add(relay);
+    // A majority unreachable: the largest minority answers.
+    for (const relay of majorityOf(relays)) nostr.unreachable.add(relay);
     await expect(copy()).resolves.toBe(0);
     nostr.unreachable.clear();
     // A tap's record of a newer format (version 3).
@@ -420,7 +422,7 @@ describe("the copies of a card's months", () => {
     const signedAt = Math.floor(Date.now() / 1000);
     for (const part of parts) {
       await publishToRelays(monthPartEvent(partKeys, part, signedAt), {
-        relays: currentRelays().slice(0, 3),
+        relays: majorityOf(currentRelays()),
         channel: "account",
         timeoutMs: 1000,
         authKey: partKeys.nostr.secretKey
@@ -443,7 +445,7 @@ describe("the copies of a card's months", () => {
         const copy = tap((n * 2 + m + 1).toString(16), at + n * 1000, 0, cardId);
         // On a majority of the relays: enough for a conclusive read, half the signatures checked.
         await publishToRelays(historyEvent(historyKeys, copy), {
-          relays: currentRelays().slice(0, 3),
+          relays: majorityOf(currentRelays()),
           channel: "account",
           timeoutMs: 1000,
           authKey: historyKeys.nostr.secretKey
@@ -577,7 +579,8 @@ describe("the copies of a card's months", () => {
       historyKeys.nostr.secretKey
     );
     const history = await read();
-    for (const relay of currentRelays().slice(0, 3)) nostr.readOnly.add(relay);
+    // A majority refuses them: the largest minority takes them.
+    for (const relay of majorityOf(currentRelays())) nostr.readOnly.add(relay);
     await expect(withCardAccess((access) => copyCardHistory(access, history))).resolves.toBe(0);
     nostr.readOnly.clear();
     expect((await read()).heads.size).toBe(0);

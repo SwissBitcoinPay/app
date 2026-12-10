@@ -41,6 +41,7 @@ import { publishToRelays } from "@/lib/nostr/pool";
 import { NewerRecordError, sealRecord } from "@/lib/nostr/record";
 import { deriveInvoiceKeys, deriveTeamKeys, wipeTeamKeys } from "@/lib/team/keys";
 
+import { majorityOf, minorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
@@ -380,9 +381,9 @@ describe("invoice numbers", () => {
   it("are taken from a majority of the relays, the counter saved there before use", async () => {
     expect(await takeInvoiceNumber(keys, call, 2026, NOW)).toEqual({ year: 2026, sequence: 1 });
     expect(await takeInvoiceNumber(keys, call, 2026, NOW)).toEqual({ year: 2026, sequence: 2 });
-    // Another device reading a majority finds it, even with two relays that never had it.
-    relays.stored.delete(DEFAULT_RELAYS[0]!);
-    relays.stored.delete(DEFAULT_RELAYS[1]!);
+    // Another device reading a majority finds it, even with the largest minority of the relays
+    // that never had it.
+    for (const relay of minorityOf(DEFAULT_RELAYS)) relays.stored.delete(relay);
     expect(await takeInvoiceNumber(keys, call, 2026, NOW)).toEqual({ year: 2026, sequence: 3 });
     expect(await takeInvoiceNumber(keys, call, 2027, NOW + 100)).toEqual({
       year: 2027,
@@ -391,10 +392,10 @@ describe("invoice numbers", () => {
   });
 
   it("are never given when too few relays answer or take the counter", async () => {
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(takeInvoiceNumber(keys, call, 2026, NOW)).rejects.toThrow(InvoiceCounterError);
     relays.unreachable.clear();
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
     await expect(takeInvoiceNumber(keys, call, 2026, NOW)).rejects.toThrow(InvoiceCounterError);
   });
 

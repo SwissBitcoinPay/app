@@ -54,6 +54,7 @@ import type * as NfcFake from "../../jest/nfc-manager";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import { FakeNtag424, legacyNtag424 } from "../../jest/ntag424";
+import { majorityOf } from "../../jest/relay-lists";
 
 /* eslint-disable @typescript-eslint/no-require-imports -- jest.mock factories are synchronous */
 jest.mock("react-native-nfc-manager", () => require("../../jest/nfc-manager"));
@@ -149,14 +150,14 @@ function anotherDevice(): void {
   secureStore.items.delete(CARD_STATES_KEY);
 }
 
-/** Fewer than a majority of the account's relays answer from here. */
+/** Fewer than a majority of the account's relays answer from here: the largest minority. */
 function relaysDown(): void {
-  for (const url of currentRelays().slice(0, 3)) nostr.unreachable.add(url);
+  for (const url of majorityOf(currentRelays())) nostr.unreachable.add(url);
 }
 
 /** A majority of the account's relays answer reads, but take no event (a policy, a rate limit). */
 function relaysReadOnly(): void {
-  for (const url of currentRelays().slice(0, 3)) nostr.readOnly.add(url);
+  for (const url of majorityOf(currentRelays())) nostr.readOnly.add(url);
 }
 
 async function reason(promise: Promise<unknown>): Promise<string> {

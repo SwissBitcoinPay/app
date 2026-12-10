@@ -157,7 +157,7 @@ const CONNECTING = 0;
 /**
  * At most this many subscriptions open at once on a connection; the calls' next ones wait for a
  * slot. Relays refuse more than theirs (NIP-11 `max_subscriptions` of the default relays: 20 at
- * the fewest); the heartbeat goes past it, by one.
+ * the fewest; nostr.sathoarder.com publishes none); the heartbeat goes past it, by one.
  */
 export const MAX_SUBSCRIPTIONS = 10;
 

@@ -65,6 +65,7 @@ import { parseMembership } from "@/lib/team/membership";
 import { taprootAddress } from "../../jest/bitcoin";
 
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { afterMinorityOf, majorityOf } from "../../jest/relay-lists";
 
 // The in-memory relays of jest.setup.ts.
 const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
@@ -402,7 +403,7 @@ describe("invitation", () => {
     expect(second.created_at).toBe(NOW + 1);
     const kept = first.id < second.id ? first : second;
     await publish(second, keys.invite.nostr.secretKey).catch(() => undefined);
-    for (const relay of TEAM_RELAYS.slice(0, 3)) {
+    for (const relay of majorityOf(TEAM_RELAYS)) {
       await publishOne(relay, first).catch(() => undefined);
     }
     const lookup = await fetchInvite(linkOf(invite.url), NOW + 1000);
@@ -731,15 +732,16 @@ describe("invitation and channel, from fewer than a majority's answers", () => {
     const invite = newInvite();
     await publish(invite.event, keys.invite.nostr.secretKey);
     const link = linkOf(invite.url);
-    for (const relay of TEAM_RELAYS.slice(2)) relays.unreachable.add(relay);
+    for (const relay of afterMinorityOf(TEAM_RELAYS)) relays.unreachable.add(relay);
     await expect(fetchInvite(link, NOW + 60)).resolves.toEqual({ status: "unreachable" });
-    relays.unreachable.delete(TEAM_RELAYS[2]);
+    // One more answers: a majority.
+    relays.unreachable.delete(afterMinorityOf(TEAM_RELAYS)[0]!);
     await expect(fetchInvite(link, NOW + 60)).resolves.toMatchObject({ status: "open" });
   });
 
   it("tell nothing of an active channel, but a removal, which is final", async () => {
     await publish(channelEvent(team, keys, active));
-    for (const relay of TEAM_RELAYS.slice(2)) relays.unreachable.add(relay);
+    for (const relay of afterMinorityOf(TEAM_RELAYS)) relays.unreachable.add(relay);
     await expect(fetchChannel(team.publicKey, keys)).resolves.toEqual({ status: "unreachable" });
     // Nothing either from them: not found only from a majority's answers.
     const other = deriveMemberKeys(memberSecret(team, newMemberId()));
@@ -747,7 +749,7 @@ describe("invitation and channel, from fewer than a majority's answers", () => {
     relays.unreachable.clear();
     const removed: TeamChannel = { version: 1, status: "removed", updatedAt: NOW + 10 };
     await publish(channelEvent(team, keys, removed));
-    for (const relay of TEAM_RELAYS.slice(2)) relays.unreachable.add(relay);
+    for (const relay of afterMinorityOf(TEAM_RELAYS)) relays.unreachable.add(relay);
     await expect(fetchChannel(team.publicKey, keys)).resolves.toEqual({
       status: "found",
       channel: removed
@@ -1084,7 +1086,7 @@ describe("member records", () => {
         saleEvent(keys, { ...sale, paymentHash, createdAt: NOW + n })
       );
     }
-    // A month of an employee's records, on 7 relays: their signatures cost seconds on a phone.
+    // A month of an employee's records, on every relay: their signatures cost seconds on a phone.
     const checks = jest.spyOn(eventModule, "isValidEvent");
     await expect(fetchLinks(keys, 0)).resolves.toEqual([link]);
     expect(checks).toHaveBeenCalledTimes(1);

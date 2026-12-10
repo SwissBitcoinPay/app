@@ -1,4 +1,5 @@
 import { majority } from "@/config/registry";
+import { FORMER_DEFAULT_RELAYS } from "@/config/relays";
 import { saveDeviceRelays } from "@/features/relays/device-relays";
 import { fetchAccountDeletion, type AccountDeletion } from "@/lib/backup/deletion";
 import { deriveBackupKeys, usableKeys, wipeBackupKeys, type BackupKeys } from "@/lib/backup/keys";
@@ -14,7 +15,7 @@ import type { WalletSeed } from "@/lib/breez/types";
 import { logFailure } from "@/lib/log/log";
 import type { Quorum } from "@/lib/nostr/pool";
 import { closeRelayConnections } from "@/lib/nostr/relay";
-import { currentRelays, setCurrentRelays } from "@/lib/relays/current";
+import { currentRelays, hasOwnRelays, setCurrentRelays } from "@/lib/relays/current";
 import { sameRelayList, unionRelays } from "@/lib/relays/list";
 import { movedEvent, publishMoved } from "@/lib/relays/moved";
 import { setOpenAccountFormerMetadata } from "@/lib/settings/former-metadata";
@@ -415,7 +416,8 @@ export type OpenAccountOptions = {
  *
  * The backup is read on the device's relays (its list, src/features/relays/device-relays.ts:
  * "Advanced settings" before a first login, the account's afterwards), then the account's list
- * becomes the device's; a new account takes the device's list.
+ * becomes the device's; a new account takes the device's list. A device without settings nor a
+ * list of its own also waits for a majority of FORMER_DEFAULT_RELAYS (signInLists).
  */
 export async function openAccount({
   seed,
@@ -473,21 +475,26 @@ export async function openAccount({
         [currentRelays(), local.relays]
       );
     } else {
-      backup = fetchAccountBackup(keys, currentRelays(), RELAY_TIMEOUT_MS.waiting, closing.signal);
+      const lists = signInLists();
+      const relays = lists.reduce<string[]>((all, list) => unionRelays(all, list), []);
+      backup = fetchAccountBackup(keys, relays, RELAY_TIMEOUT_MS.waiting, closing.signal, {
+        lists
+      });
       const [state, deleted] = await Promise.all([
         backup,
         fetchAccountDeletion(
           keys.publicKey,
-          currentRelays(),
+          relays,
           RELAY_TIMEOUT_MS.waiting,
           closing.signal,
-          () => usableKeys(keys).secretKey
+          () => usableKeys(keys).secretKey,
+          lists
         )
       ]);
       // Deleted ("Delete account"): a relay that missed the deletion still sends its last backup,
       // which must not come back. The passkey starts a new account; the words find none.
       if (deleted === "deleted" && openedBy === "words") {
-        throw new AccountNotFoundError(state.relays, [...state.copies.keys()]);
+        throw new AccountNotFoundError(currentRelays(), [...state.copies.keys()]);
       }
       if (deleted === "deleted") {
         settings = await startSignUp();
@@ -498,8 +505,11 @@ export async function openAccount({
         if (state.newerUnreadable) {
           throw new AccountError("settingsTooNew", "The backup is in a newer format");
         }
-        // No move followed without a backup: the relays asked are the device's.
-        if (!state.newest) throw new AccountNotFoundError(state.relays, [...state.copies.keys()]);
+        // No move followed without a backup. "No account found" names the device's relays: those
+        // of FORMER_DEFAULT_RELAYS it does not hold were read besides (signInLists).
+        if (!state.newest) {
+          throw new AccountNotFoundError(currentRelays(), [...state.copies.keys()]);
+        }
         settings = state.newest;
       }
     }
@@ -555,6 +565,18 @@ export async function openAccount({
 }
 
 /**
+ * The lists a sign-in on a device without settings waits for a majority of each of: the device's
+ * relays; on a device without a list of its own (hasOwnRelays), FORMER_DEFAULT_RELAYS too. The
+ * backup of an account still on that list, and its deletion, are on a majority of it only, which a
+ * majority of DEFAULT_RELAYS does not hold: the relays DEFAULT_RELAYS adds and one of the former
+ * answering first, holding nothing, would tell "no account", or give an older copy than the
+ * former relays hold.
+ */
+function signInLists(): readonly (readonly string[])[] {
+  return hasOwnRelays() ? [currentRelays()] : [currentRelays(), FORMER_DEFAULT_RELAYS];
+}
+
+/**
  * Where the backup of settings `local` (the device's copy) is looked for: the device's relays and
  * the account's (a change of list made on another device left its backup on the list it left too,
  * updateAccount).
@@ -567,7 +589,8 @@ function readRelays(local: MerchantSettings): string[] {
 const BACKUP_HOPS = 3;
 
 /**
- * The account's backup read on `relays` (fetchBackup), then on the relays the newest copy names
+ * The account's backup read on `relays` (fetchBackup) until `quorum` (a majority of them, or of
+ * each list a sign-in waits for: signInLists), then on the relays the newest copy names
  * when they were not asked, up to BACKUP_HOPS times: a list the account left holds the backup of
  * the move only (updateAccount gives it there once), whose `relays` lead to the newer settings. A
  * device that read only the list left would open the account with the settings of the move, and

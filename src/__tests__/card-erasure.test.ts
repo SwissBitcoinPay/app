@@ -6,6 +6,7 @@ import {
   DEFAULT_CARD_PAYMENTS_PER_HOUR,
   DEFAULT_CARD_RELAY_HOST
 } from "@/config/card";
+import { DEFAULT_RELAYS } from "@/config/relays";
 import { closeAccount } from "@/features/account/session";
 import {
   eraseCardLeftoversOnRelays,
@@ -58,6 +59,7 @@ import { publishToRelays } from "@/lib/nostr/pool";
 import { currentRelays } from "@/lib/relays/current";
 
 import { openTestAccount, TEST_WALLET_ID } from "../../jest/account";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
@@ -319,9 +321,9 @@ describe("a deleted card's records on the account's relays", () => {
 
   it("are not said erased while no majority of the relays answered, nor took the requests", async () => {
     await seed();
-    // Three of the five: two answer, fewer than a majority.
-    const relays = currentRelays().slice(0, 3);
-    expect(currentRelays()).toHaveLength(5);
+    // A majority of the relays: the largest minority answers, fewer than a majority.
+    const relays = majorityOf(currentRelays());
+    expect(currentRelays()).toHaveLength(DEFAULT_RELAYS.length);
     for (const url of relays) nostr.unreachable.add(url);
     await expect(
       withCardAccess((access) => eraseCardRecords(access, new Map([[CARD, 1]])))

@@ -51,9 +51,9 @@ export type QuorumPart = readonly string[] | { relays: readonly string[]; count:
  * Once a read's quorum was reached or went out of reach, the relays left get as long again as the
  * read took so far, and at least this, before they are given up (their subscriptions closed):
  * enough for a sound relay a little slower than the others, which callers repairing late relays,
- * or telling how many relays answered, count on. Measured on the default relays (900 reads): once
- * three of five
- * answered, the other two answered within a second in 58 to 60 rounds of 60.
+ * or telling how many relays answered, count on. Measured on the five public relays of
+ * FORMER_DEFAULT_RELAYS (900 reads): once three of the five answered, the other two answered within
+ * a second in 58 to 60 rounds of 60.
  */
 export const QUORUM_GRACE_MIN_MS = 1000;
 
@@ -127,7 +127,7 @@ export type QuorumOption = { quorum?: Quorum };
 
 /**
  * A relay that did not take a write goes to the journal: by its rank in the call's list ("Relay 2
- * of 5"), never its address (the journal keeps no host, src/lib/log/entry.ts), with the kind of
+ * of 9"), never its address (the journal keeps no host, src/lib/log/entry.ts), with the kind of
  * failure (RelayRefusal and its NIP-01 code, RelayTimeout, RelayClosed, RelayUnreachable): what
  * support needs to tell which relay of an account's list refuses, cuts or lags. Not a relay that
  * holds a newer version (holdsNewer: the record is there), nor a call aborted (the account closed).

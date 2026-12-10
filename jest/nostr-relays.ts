@@ -85,8 +85,8 @@ export const readOnly = new Set<string>();
 /**
  * By relay, the oldest event it takes, as its age in seconds when it reads it: an older one is
  * refused ("invalid: created_at too early"), as relays with a live window refuse a copy of an old
- * record (nostr-01.yakihonne.com takes 100 days and refuses 400, nostr.mom takes 40 days and
- * refuses 100, as measured).
+ * record (nostr-01.yakihonne.com takes 200 days and refuses 400, nostr.mom takes 45 days and
+ * refuses 60, as measured).
  */
 export const maxEventAge = new Map<string, number>();
 /**

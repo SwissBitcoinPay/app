@@ -111,6 +111,7 @@ import type * as SharingFake from "../../jest/expo-sharing";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as MempoolFake from "../../jest/mempool";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as MtPelerinFake from "../../jest/mtpelerin";
 import type * as LocalNetworkModule from "../lib/nostr/local-network";
 
@@ -497,7 +498,7 @@ describe("Settings of the owner, on a phone", () => {
       ["display", "Automatic theme · CHF first"],
       ["charging", "Lightning and on-chain"],
       ["payouts", "All in bitcoin"],
-      ["network", "5 relays"],
+      ["network", "9 relays"],
       ["security", "Recovery phrase"],
       ["account", "Delete account"],
       ["help", "Contact support"]
@@ -528,7 +529,7 @@ describe("Settings of the owner, on a phone", () => {
       "settings-card-help"
     ]);
     // Each a button named by its title and what it holds.
-    expect(screen.getByTestId("settings-card-network")).toHaveAccessibleName("Network, 5 relays");
+    expect(screen.getByTestId("settings-card-network")).toHaveAccessibleName("Network, 9 relays");
     // No address typed yet: its title alone (its chevron after it).
     expect(screen.getByTestId("settings-card-address")).toHaveAccessibleName("Address");
     // "Delete account" on the page of "Account" only, never a tap away from this screen; "Log
@@ -1771,7 +1772,9 @@ describe("Settings of the owner, on a computer", () => {
     await openTab("network");
     expect(screen.getByTestId("settings-tab-network")).toBeSelected();
     await waitFor(() =>
-      expect(screen.getAllByLabelText(/^wss:\/\/.+, Connected$/)).toHaveLength(5)
+      expect(screen.getAllByLabelText(/^wss:\/\/.+, Connected$/)).toHaveLength(
+        DEFAULT_RELAYS.length
+      )
     );
 
     await fireEvent.press(screen.getByTestId("edit-relays"));
@@ -1784,7 +1787,7 @@ describe("Settings of the owner, on a computer", () => {
     expect(await screen.findByText("Relays saved")).toBeTruthy();
   });
 
-  // Five red relays, their notes and the field to add must not make the dialog taller than its 640
+  // Red relays, their notes and the field to add must not make the dialog taller than its 640
   // nor push its buttons below it; the field to add stays out of the list, "Add" on its frame.
   it("scrolls the relays' list inside their dialog, the field to add and the buttons out of it", async () => {
     const scrollToEnd = jest.spyOn(ScrollView.prototype, "scrollToEnd");
@@ -1829,6 +1832,9 @@ describe("Settings of the owner, on a computer", () => {
       alignSelf: "flex-end"
     });
 
+    // Ten relays at most: the last one removed, so that the field to add stays once a relay is
+    // added.
+    await fireEvent.press(screen.getByTestId(`remove-relay-${DEFAULT_RELAYS.length - 1}`));
     // A relay added goes last in the list: the list scrolls to it once its row is laid out, once.
     const field = () => screen.getByTestId("relay-address");
     await fireEvent.changeText(field(), "relay.bakery.example");
@@ -1849,7 +1855,7 @@ describe("Settings of the owner, on a computer", () => {
     expect(scrolledList()).toBe(1);
 
     // The tenth relay: no room for another, the field gives way to the note, out of the list too.
-    for (let index = DEFAULT_RELAYS.length + 1; index < 10; index++) {
+    for (let index = DEFAULT_RELAYS.length; index < 10; index++) {
       await fireEvent.changeText(field(), `relay-${index}.bakery.example`);
       await fireEvent.press(screen.getByTestId("add-relay-confirm"));
     }
@@ -2155,7 +2161,7 @@ describe("Settings of an employee", () => {
     expect(screen.getByTestId("settings-card-profile")).toHaveTextContent("Alice", {
       exact: false
     });
-    expect(screen.getByTestId("settings-card-network")).toHaveTextContent("5 relays", {
+    expect(screen.getByTestId("settings-card-network")).toHaveTextContent("9 relays", {
       exact: false
     });
     expect(screen.getByTestId("settings-card-help")).toBeTruthy();
@@ -2925,7 +2931,7 @@ describe("Contact support, the journal deposited", () => {
   it("attaches the journal as before when a majority of the relays cannot take it", async () => {
     await ownerDevice();
     await open("/settings/help");
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await fireEvent.press(await screen.findByTestId("support-contact"));
     await waitFor(() => expect(mailComposer.mail.composed).toHaveLength(1));
     const mail = mailComposer.mail.composed[0]!;
@@ -2997,7 +3003,7 @@ describe("Contact support, the journal deposited", () => {
     await ownerDevice();
     await open("/settings/help");
     const contact = await screen.findByTestId("support-contact");
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     const download = jest
       .spyOn(supportMail, "downloadSupportReport")
       .mockImplementation(() => undefined);

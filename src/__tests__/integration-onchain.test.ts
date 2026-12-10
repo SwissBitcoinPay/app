@@ -86,6 +86,7 @@ import { makeInvoice, preimagePair } from "../../jest/lightning";
 import { publishIntegration } from "../../jest/roster";
 import type * as MempoolFake from "../../jest/mempool";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { majorityOf } from "../../jest/relay-lists";
 
 import addresses from "./fixtures/checkout-spec/onchain-addresses.json";
 import leases from "./fixtures/checkout-spec/onchain-leases.json";
@@ -1099,7 +1100,7 @@ describe("the owner fills the integrations' lots", () => {
     const team = getAccountTeamKeys()!;
     const integration = await integrationOf(team);
     // A majority of the relays refuses the first copy; then the wallet fails.
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.readOnly.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
     const resume = gate();
     jest.mocked(newDepositAddress).mockImplementation(async () => {
       if (wallet.next === INTEGRATION_LOT_PUBLISH_EVERY) {
@@ -2136,7 +2137,7 @@ describe('"Wallet"\'s integration orders not final yet (readIntegrationOrders)',
   it("cannot tell without a majority of the relays", async () => {
     const team = deriveTeamKeys(encodeWalletSecret({ mnemonic: TEST_MNEMONIC }));
     const integration = await integrationOf(team);
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(read(team, integration)).resolves.toBeNull();
   });
 
@@ -2527,15 +2528,13 @@ describe("a change of relays while an integration's payment is pending", () => {
       expect(
         readLog()
           .entries.filter(
-            ({ at, event }) =>
-              at >= since && event.startsWith("Replacing the account's retired relays")
+            ({ at, event }) => at >= since && event.startsWith("Updating the account's relays")
           )
           .map(({ level, event }) => ({ level, event }))
       ).toEqual([
         {
           level: "info",
-          event:
-            "Replacing the account's retired relays waits for an integration's payment not final yet"
+          event: "Updating the account's relays waits for an integration's payment not final yet"
         }
       ]);
     } finally {

@@ -18,6 +18,7 @@ import { deriveTeamKeys, wipeTeamKeys } from "@/lib/team/keys";
 
 import { TEST_WALLET_ID, testSeed } from "../../jest/account";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 /*
@@ -218,9 +219,7 @@ describe("the account's Mt Pelerin session on its relays", () => {
   });
 
   it("keeps a change here while most relays are unreachable, then shares it at the next opening", async () => {
-    for (const relay of DEFAULT_RELAYS.slice(0, Math.ceil(DEFAULT_RELAYS.length / 2))) {
-      relays.unreachable.add(relay);
-    }
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     const store = device();
     await store.keep("fake.first");
     await store.settled();

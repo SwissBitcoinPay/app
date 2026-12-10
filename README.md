@@ -160,7 +160,7 @@ Desktop bundle, or self-hosted. **An assistant never pays.**
   payments sent are never blocked.
 - **Rescue mode**: open the account with the 12 words alone (if the passkey or its domain is lost)
   to see every wallet, empty it to another address and export the history.
-- **Nostr relays**: five public relays by default, replaceable by the merchant's own (up to ten),
+- **Nostr relays**: nine public relays by default, replaceable by the merchant's own (up to ten),
   with a connection test; your **own Bitcoin node** (mempool, e.g. Umbrel or Start9) instead of
   mempool.space.
 - **Delete the account**: refused while any wallet holds funds; then deletion requests (NIP-09) for

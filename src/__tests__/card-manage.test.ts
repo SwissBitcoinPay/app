@@ -61,6 +61,7 @@ import type * as NotificationsFake from "../../jest/expo-notifications";
 import type * as NfcFake from "../../jest/nfc-manager";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import { FakeNtag424 } from "../../jest/ntag424";
+import { majorityOf } from "../../jest/relay-lists";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous
 jest.mock("react-native-nfc-manager", () => require("../../jest/nfc-manager"));
@@ -387,7 +388,8 @@ describe("a card's name and limits", () => {
   });
 
   it("need the passkey for any change without a read of a majority of the relays", async () => {
-    for (const url of currentRelays().slice(0, 3)) nostr.unreachable.add(url);
+    // A majority unreachable: the largest minority answers.
+    for (const url of majorityOf(currentRelays())) nostr.unreachable.add(url);
     await expect(setCardLimit(cardId, "maxPaymentSats", 1_000n)).rejects.toBeInstanceOf(
       RaisedLimitError
     );
@@ -686,7 +688,8 @@ describe("a card deleted (all its data erased)", () => {
   });
 
   it("is refused while no majority of the account's relays answered: nothing changed", async () => {
-    for (const url of currentRelays().slice(0, 3)) nostr.unreachable.add(url);
+    // A majority unreachable: the largest minority answers.
+    for (const url of majorityOf(currentRelays())) nostr.unreachable.add(url);
     const asked = nfc.calls.length;
     for (const options of [IN_HAND, {}]) {
       await expect(deleteCard(cardId, options)).rejects.toMatchObject({

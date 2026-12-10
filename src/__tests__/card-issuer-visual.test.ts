@@ -6,6 +6,7 @@ import { currentRelays } from "@/lib/relays/current";
 import { binaries } from "../../jest/expo-file-system";
 import { imageFake, resetImageFake } from "../../jest/image-manipulator";
 import { imageRequests, serveLegacyImage } from "../../jest/legacy-card-server";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous
@@ -90,7 +91,8 @@ describe("a v2 card's visual, kept at its migration", () => {
 
   it("is none when no majority of the relays takes its image: never a visual nobody can show", async () => {
     serveLegacyImage(IMAGE, PNG);
-    for (const url of currentRelays().slice(0, 3)) nostr.readOnly.add(url);
+    // A majority refuses it: the largest minority takes it.
+    for (const url of majorityOf(currentRelays())) nostr.readOnly.add(url);
     expect(await keepIssuerVisual(VISUAL, currentRelays())).toBeNull();
   });
 

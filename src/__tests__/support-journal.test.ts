@@ -3,7 +3,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { deflateSync } from "fflate";
 
-import { DEFAULT_RELAYS } from "@/config/relays";
+import { DEFAULT_RELAYS, FORMER_DEFAULT_RELAYS } from "@/config/relays";
 import { SUPPORT_JOURNAL_KEY } from "@/config/support";
 import {
   JOURNAL_RELAYS,
@@ -35,6 +35,7 @@ import { openRecord, RECORD_KIND, sealRecord } from "@/lib/nostr/record";
 import { setCurrentRelays } from "@/lib/relays/current";
 
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { majorityOf, minorityOf } from "../../jest/relay-lists";
 
 declare const __dirname: string;
 declare const process: { execPath: string; env: Record<string, string | undefined> };
@@ -367,8 +368,25 @@ describe("the journal deposited for support", () => {
     }
   });
 
+  it("is written while a minority of the relays cannot take it, on the others", async () => {
+    const down = minorityOf(DEFAULT_RELAYS);
+    for (const relay of down) relays.unreachable.add(relay);
+    const sealed = deposit(report(), nostrKeys(new Uint8Array(32).fill(0x66)));
+    try {
+      await publishJournalDeposit(sealed, JOURNAL_TIMEOUT_MS);
+    } finally {
+      for (const relay of down) relays.unreachable.delete(relay);
+    }
+    // Done once a majority took it, the others still going on.
+    const holding = DEFAULT_RELAYS.filter((relay) =>
+      relays.stored.get(relay)?.some(({ pubkey }) => pubkey === sealed.reference)
+    );
+    expect(holding.length).toBeGreaterThanOrEqual(majorityOf(DEFAULT_RELAYS).length);
+    for (const relay of holding) expect(down).not.toContain(relay);
+  });
+
   it("fails when a majority of the relays cannot take it", async () => {
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(publishJournalDeposit(deposit(report()), JOURNAL_TIMEOUT_MS)).rejects.toThrow();
   });
 
@@ -618,7 +636,7 @@ describe("the relays of a build, read in git by support's reader", () => {
   it("reads DEFAULT_RELAYS of the version's tag or of the commit: that build's list", () => {
     const dir = fs.mkdtempSync(join(tmpdir(), "support-relays-"));
     try {
-      const [oneLine, commented] = checkout(dir, [
+      const [oneLine, commented, former] = checkout(dir, [
         'export const DEFAULT_RELAYS: readonly string[] = ["wss://relay.example.org", "wss://no.str.cr"];',
         [
           "export const DEFAULT_RELAYS: readonly string[] = [",
@@ -626,8 +644,18 @@ describe("the relays of a build, read in git by support's reader", () => {
           "  // Its operator's second server.",
           '  "wss://relay2.example.org"',
           "];"
+        ].join("\n"),
+        // The declaration of the versions released before, one relay a line.
+        [
+          "export const DEFAULT_RELAYS: readonly string[] = [",
+          ...FORMER_DEFAULT_RELAYS.map(
+            (relay, index) => `  "${relay}"${index < FORMER_DEFAULT_RELAYS.length - 1 ? "," : ""}`
+          ),
+          "];"
         ].join("\n")
       ]);
+      // This repository's own declaration, one relay a line, longer than the one before.
+      expect(DEFAULT_RELAYS.length).toBeGreaterThan(FORMER_DEFAULT_RELAYS.length);
       // This repository's own declaration, as a release tags it.
       expect(relaysOf(dir, "--version", "9.9.0")).toMatchObject({ relays: DEFAULT_RELAYS });
       expect(relaysOf(dir, "--version", "v9.9.0")).toMatchObject({ relays: DEFAULT_RELAYS });
@@ -638,6 +666,8 @@ describe("the relays of a build, read in git by support's reader", () => {
       expect(relaysOf(dir, "--commit", commented!.toUpperCase())).toMatchObject({
         relays: ["wss://relay.example.org", "wss://relay2.example.org"]
       });
+      // A build of the versions before: its five relays, where its journals are.
+      expect(relaysOf(dir, "--commit", former!)).toMatchObject({ relays: FORMER_DEFAULT_RELAYS });
       expect(relaysOf(dir, "--version", "9.9.0")).toMatchObject({ relays: DEFAULT_RELAYS });
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

@@ -27,6 +27,7 @@ import { deriveLegacyHistoryKeys } from "@/lib/team/keys";
 import { openMerchantAccount } from "../../jest/account";
 import { acceptSession, legacyV2 } from "../../jest/legacy-v2-server";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { majorityOf } from "../../jest/relay-lists";
 
 /*
  * The "history to copy" mark this device owes the relays of an account it migrated
@@ -53,7 +54,7 @@ function heldState() {
 }
 
 function cutRelays() {
-  for (const relay of getAccountSettings()!.relays.slice(0, 3)) relays.unreachable.add(relay);
+  for (const relay of majorityOf(getAccountSettings()!.relays)) relays.unreachable.add(relay);
 }
 
 describe("the list of the v2 histories owed their mark", () => {

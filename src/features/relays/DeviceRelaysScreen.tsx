@@ -7,6 +7,7 @@ import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { logFailure } from "@/lib/log/log";
+import { chosenRelays } from "@/lib/relays/retired";
 import { gutter, space } from "@/theme";
 
 import { RelaysScreenBody } from "./RelaysPanel";
@@ -15,7 +16,8 @@ import { saveDeviceRelays, useDeviceRelays } from "./device-relays";
 /**
  * The relays this device works with, edited before any sign-in: "Advanced settings"
  * (src/app/advanced.tsx) and "No account found" (src/app/no-account.tsx). Saved on the device
- * (saveDeviceRelays), then back to the welcome screen. `above`: what the screen says before the
+ * (saveDeviceRelays) as a list the merchant chose (chosenRelays: an account created with it keeps
+ * it as it is), then back to the welcome screen. `above`: what the screen says before the
  * list; `below`: another setting after it; `testID` names the screen's elements (`<testID>-relays`,
  * `<testID>-back`).
  */
@@ -52,7 +54,7 @@ export function DeviceRelaysScreen({
         onSave={async (next) => {
           setFailed(false);
           try {
-            await saveDeviceRelays(next);
+            await saveDeviceRelays(chosenRelays(next));
           } catch (error) {
             logFailure("Saving the device's relays failed", error);
             setFailed(true);

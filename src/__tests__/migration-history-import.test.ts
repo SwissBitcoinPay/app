@@ -24,6 +24,7 @@ import { deriveLegacyHistoryKeys } from "@/lib/team/keys";
 import { openMerchantAccount, openTestAccount } from "../../jest/account";
 import { acceptSession, legacyV2 } from "../../jest/legacy-v2-server";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { majorityOf } from "../../jest/relay-lists";
 
 /*
  * The copy of the v2 account's history to the account's relays (history-import.ts): every page
@@ -302,7 +303,7 @@ describe("startLegacyHistoryImport", () => {
 
   it("starts nothing without a majority of the relays read, the session closed", async () => {
     legacyV2.payments = [sale("id-0001", SEPTEMBER)];
-    for (const relay of getAccountSettings()!.relays.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(getAccountSettings()!.relays)) relays.unreachable.add(relay);
     await expect(startLegacyHistoryImport(session())).resolves.toEqual({ phase: "failed" });
     expect(legacyV2.calls.some(({ path }) => path.startsWith("/api/records/"))).toBe(false);
     expect(legacyV2.loggedOut).toEqual([REFRESH]);
@@ -387,7 +388,7 @@ describe("readLegacyHistory", () => {
   });
 
   it("reads nothing without a majority of the relays", async () => {
-    for (const relay of getAccountSettings()!.relays.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(getAccountSettings()!.relays)) relays.unreachable.add(relay);
     await expect(readLegacyHistory()).resolves.toBeNull();
     relays.unreachable.clear();
     await expect(readLegacyHistory()).resolves.toEqual({ rows: [], done: false, pending: false });

@@ -4,6 +4,7 @@ import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
+import { majority } from "@/config/registry";
 import { DEFAULT_RELAYS } from "@/config/relays";
 import { closeAccount, getAccountBackupKey, getAccountSettings } from "@/features/account/session";
 import { changeRelays } from "@/features/settings/account-settings";
@@ -57,6 +58,13 @@ import { TEST_WALLET_ID, openTestAccount, testSeed } from "../../jest/account";
 import { publishSeat, rosterOn } from "../../jest/roster";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import {
+  afterMajorityOf,
+  afterMinorityOf,
+  largestMinoritiesOf,
+  majorityOf,
+  minorityOf
+} from "../../jest/relay-lists";
 
 jest.mock("../lib/breez/wallet", () => ({
   checkWalletConfig: jest.fn(),
@@ -581,7 +589,7 @@ describe("the account's roster", () => {
     const later = integration.createdAt + ROSTER_REFRESH_SECONDS + 1;
     // Fewer than a majority answer: an active record is never dated again (a removal on the others
     // could be replaced).
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await syncTeamChannels(() => later);
     relays.unreachable.clear();
     for (const event of await recordsOf(integration)) {
@@ -599,13 +607,14 @@ describe("the account's roster", () => {
     await removeIntegration(integration);
     const [removal] = await recordsOf(integration);
     const later = removal!.created_at + ROSTER_REFRESH_SECONDS + 1;
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await syncTeamChannels(() => later);
     relays.unreachable.clear();
-    const dated = await recordsOf(integration, DEFAULT_RELAYS.slice(3));
-    expect(dated.map((event) => event?.created_at)).toEqual([later, later]);
+    const answered = afterMajorityOf(DEFAULT_RELAYS);
+    const dated = await recordsOf(integration, answered);
+    expect(dated.map((event) => event?.created_at)).toEqual(answered.map(() => later));
     // Still the same removal, from its first date.
-    expect((await rosterOn(accountTeam, DEFAULT_RELAYS.slice(3))).removed).toEqual([
+    expect((await rosterOn(accountTeam, answered)).removed).toEqual([
       expect.objectContaining({ id: integration.id, removedAt: removal!.created_at })
     ]);
   });
@@ -703,9 +712,9 @@ describe("the account's roster", () => {
 
 describe("the roster, with relays that stay connected without answering", () => {
   // No call waits for every relay.
-  const pairs = DEFAULT_RELAYS.flatMap((a, i) =>
-    DEFAULT_RELAYS.slice(i + 1).map((b): [string, string] => [a, b])
-  );
+  /** Every way to take `size` relays of `list`, each in the list's order. */
+  // Every largest minority of the relays: the most that can stay quiet.
+  const quietSets = largestMinoritiesOf(DEFAULT_RELAYS);
   /** A relay given 10 s to answer: none is waited for that long when a majority answers. */
   const slow = { ...call, timeoutMs: 10_000 };
 
@@ -731,45 +740,50 @@ describe("the roster, with relays that stay connected without answering", () => 
     jest.useRealTimers();
   });
 
-  it("finds a removal a majority took, whichever two relays stay quiet, without their timeout", async () => {
+  it("finds a removal a majority took, whichever minority stays quiet, without their timeout", async () => {
     await timed(publishSeat(team, employeeSeat(alice)));
     const removed: Seat = { ...employeeSeat(alice), removedAt: NOW + 60 };
-    await timed(publishSeat(team, removed, { relays: DEFAULT_RELAYS.slice(2) }));
-    for (const [silent, mute] of pairs) {
+    await timed(publishSeat(team, removed, { relays: afterMinorityOf(DEFAULT_RELAYS) }));
+    for (const quiet of quietSets) {
       relays.silent.clear();
       relays.latency.clear();
-      relays.silent.add(silent);
-      relays.latency.set(mute, Infinity);
+      // Its first half silent, the rest connected and never answering.
+      const half = Math.ceil(quiet.length / 2);
+      for (const relay of quiet.slice(0, half)) relays.silent.add(relay);
+      for (const relay of quiet.slice(half)) relays.latency.set(relay, Infinity);
       const { value, ms } = await timed(fetchRosterAnswers(keys, slow));
-      expect(value.size).toBeGreaterThanOrEqual(3);
+      expect(value.size).toBeGreaterThanOrEqual(majority(DEFAULT_RELAYS.length));
       expect(ms).toBeLessThan(2000);
       expect(rosterOf(keys, value).seats.get(`employee:${ID}`)?.seat).toEqual(removed);
     }
   });
 
-  it("is no majority's read with three relays silent", async () => {
+  it("is no majority's read with a majority of the relays silent", async () => {
     await timed(publishSeat(team, employeeSeat(alice)));
-    for (const relay of DEFAULT_RELAYS.slice(2)) relays.silent.add(relay);
+    for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.silent.add(relay);
     const { value, ms } = await timed(fetchRosterAnswers(keys, slow));
-    expect(value.size).toBe(2);
+    expect(value.size).toBe(minorityOf(DEFAULT_RELAYS).length);
     expect(ms).toBeGreaterThanOrEqual(10_000);
   });
 
   it("holds a removal over two lists only once each list's majority took it", async () => {
     const seat = employeeSeat(alice);
     await timed(publishSeat(team, seat));
-    const before = DEFAULT_RELAYS.slice(0, 3);
-    const next = DEFAULT_RELAYS.slice(2);
-    // e never answers: c and d make the second list's majority, a, b and c the first's.
-    relays.latency.set(DEFAULT_RELAYS[4], Infinity);
+    // Two lists, each a majority of the relays, sharing one relay.
+    const before = majorityOf(DEFAULT_RELAYS);
+    const next = afterMinorityOf(DEFAULT_RELAYS);
+    // The second list's relays after its first majority never answer: that majority answers for
+    // the second list, the whole first list for the first.
+    for (const relay of afterMajorityOf(next)) relays.latency.set(relay, Infinity);
     const recorded = await timed(recordRemoval(team, seat, NOW + 60, null, [before, next]));
     expect(recorded.value).toBe(true);
     expect(recorded.ms).toBeLessThan(TEAM_TIMEOUT_MS.background);
 
-    // d silent too: the second list holds it on c alone, whatever the first list holds.
-    relays.latency.set(DEFAULT_RELAYS[3], Infinity);
+    // All of the second list but its largest minority silent too (the shared relay among those
+    // answering): the second list holds it on a minority, whatever the first list holds.
+    for (const relay of afterMinorityOf(next)) relays.latency.set(relay, Infinity);
     const other = employeeSeat({ ...alice, id: "ab".repeat(16) });
-    await timed(publishSeat(team, other, { relays: DEFAULT_RELAYS.slice(0, 3) }));
+    await timed(publishSeat(team, other, { relays: majorityOf(DEFAULT_RELAYS) }));
     const unsaved = await timed(recordRemoval(team, other, NOW + 60, null, [before, next]));
     expect(unsaved.value).toBe(false);
   });

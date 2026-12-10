@@ -2,6 +2,7 @@ import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
 import { DEFAULT_RELAYS as PAYMENT_LINK_RELAYS } from "@/config/relays";
+import { majority } from "@/config/registry";
 import { encodeRelayList } from "@/lib/relays/list";
 import { bytesToBase64Url } from "@/lib/base64";
 import { isValidEvent } from "@/lib/nostr/event";
@@ -50,6 +51,7 @@ import { NOTE_MAX_LENGTH } from "@/app/(app)/pos/index";
 import { taprootAddress } from "../../jest/bitcoin";
 import { makeInvoice, preimagePair } from "../../jest/lightning";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { afterMajorityOf, majorityOf } from "../../jest/relay-lists";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 
 const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
@@ -267,16 +269,16 @@ describe("publishPaymentLink and fetchPaymentLink", () => {
   it("resolves once a majority of the relays took the event, and rejects when none can", async () => {
     // A link is published to a majority, where the payer's page and the owner find it.
     const link = newLink();
-    for (const relay of PAYMENT_LINK_RELAYS.slice(3)) relays.unreachable.add(relay);
+    for (const relay of afterMajorityOf(PAYMENT_LINK_RELAYS)) relays.unreachable.add(relay);
     await expect(publishPaymentLink(link)).resolves.toBeUndefined();
-    for (const relay of PAYMENT_LINK_RELAYS.slice(0, 3)) {
+    for (const relay of majorityOf(PAYMENT_LINK_RELAYS)) {
       expect(relays.stored.get(relay)).toEqual([link.event]);
     }
 
-    // Two of five: no majority.
-    relays.unreachable.add(PAYMENT_LINK_RELAYS[2]);
+    // One more out of reach, the largest minority left: no majority.
+    relays.unreachable.add(majorityOf(PAYMENT_LINK_RELAYS).at(-1)!);
     await expect(publishPaymentLink(newLink())).rejects.toThrow(
-      "Fewer than 3 relays took the event"
+      `Fewer than ${majority(PAYMENT_LINK_RELAYS.length)} relays took the event`
     );
   });
 
@@ -665,14 +667,15 @@ describe("a link's final version, with relays that do not answer", () => {
   it("is not said missing from fewer than a majority's answers (F1)", async () => {
     const link = newLink();
     await publishPaymentLink(link);
-    // A final version three relays of five took.
+    // A final version a bare majority of the relays took.
     const final = finalLinkEvent(link, link.event.created_at, paidFinal(link.id), NOW);
-    for (const relay of PAYMENT_LINK_RELAYS.slice(3)) relays.unreachable.add(relay);
+    for (const relay of afterMajorityOf(PAYMENT_LINK_RELAYS)) relays.unreachable.add(relay);
     await publishLinkEvent(final, link.secretKey);
     relays.unreachable.clear();
 
-    // Only the two that lack it answer: nothing is known, no other final version is to be made.
-    for (const relay of PAYMENT_LINK_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    // Only the others, which lack it, answer: nothing is known, no other final version is to be
+    // made.
+    for (const relay of majorityOf(PAYMENT_LINK_RELAYS)) relays.unreachable.add(relay);
     await expect(fetchFinalVersion(link.id, link.key, OWNER, "bc")).resolves.toBeNull();
 
     // One of its holders answers too: a majority, the final version found.
@@ -690,7 +693,7 @@ describe("a link's final version, with relays that do not answer", () => {
       finalLinkEvent(link, link.event.created_at, paidFinal(link.id), NOW),
       link.secretKey
     );
-    relays.silent.add(PAYMENT_LINK_RELAYS[4]);
+    relays.silent.add(PAYMENT_LINK_RELAYS.at(-1)!);
     jest.useFakeTimers({ now: Date.now(), doNotFake: ["queueMicrotask", "nextTick"] });
     try {
       let found: unknown = undefined;
@@ -699,7 +702,7 @@ describe("a link's final version, with relays that do not answer", () => {
       });
       // Its grace after the majority, far from the relays' 10 s.
       await jest.advanceTimersByTimeAsync(1100);
-      expect(found).toMatchObject({ holders: PAYMENT_LINK_RELAYS.slice(0, 4) });
+      expect(found).toMatchObject({ holders: PAYMENT_LINK_RELAYS.slice(0, -1) });
     } finally {
       jest.useRealTimers();
     }

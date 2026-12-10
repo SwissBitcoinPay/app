@@ -22,6 +22,7 @@ import { provenCardPayee } from "../../jest/breez-tips";
 import { makeInvoice, testNode } from "../../jest/lightning";
 import type * as BreezFake from "../../jest/breez-sdk";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { majorityOf } from "../../jest/relay-lists";
 
 /*
  * What "Payments without confirmation" says of each approved merchant (and its "Merchant"
@@ -505,7 +506,8 @@ describe('the payments read for "Payments without confirmation"', () => {
 
   it("say nothing while no majority of the relays answered", async () => {
     await paymentLog.logCardPayment(paid("a1", Date.now() - 60_000, CAFE));
-    for (const url of currentRelays().slice(0, 3)) nostr.unreachable.add(url);
+    // A majority unreachable: the largest minority answers.
+    for (const url of majorityOf(currentRelays())) nostr.unreachable.add(url);
     const merchants = [approved(CAFE, Date.now() - DAY)];
     const { result } = await renderHook(() => usePayeePayments(OF_CARD, merchants, 0));
     await waitFor(() => expect(result.current.status).toBe("unknown"), { timeout: 8000 });

@@ -45,6 +45,7 @@ import { currentRelays } from "@/lib/relays/current";
 import { OTHER_TEST_MNEMONIC, TEST_WALLET_ID, openTestAccount, testSeed } from "../../jest/account";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { majorityOf } from "../../jest/relay-lists";
 
 /*
  * Whom each card pays without asking, on the account's relays (the cards managed on the web too,
@@ -427,10 +428,10 @@ describe("the phone's book on the account's relays", () => {
 
   it("keeps what no majority took, published at the next sync", async () => {
     const relays = currentRelays();
-    for (const relay of relays.slice(0, 3)) nostr.readOnly.add(relay);
+    for (const relay of majorityOf(relays)) nostr.readOnly.add(relay);
     await approveCardPayee(WALLET, CARD_WALLET, LAKESIDE, NOW);
     let refresh = await syncCardPayees();
-    // Read by a majority, taken by a minority: still to publish.
+    // Read by a majority, taken by the largest minority: still to publish.
     expect(refresh.conclusive).toBe(true);
     expect(bookOf(refresh.books, CARD_WALLET).unpublished).toEqual(new Set([LAKESIDE.id]));
     nostr.readOnly.clear();
@@ -513,10 +514,10 @@ describe("a newer app's records", () => {
     await publishElsewhere(newerRecord(published));
     await syncCardPayees();
     // A newer app's records gone (relays that lost them, or that a newer app replaced): a
-    // minority's answer does not tell.
+    // minority's answer does not tell, the largest one's included.
     nostr.resetRelays();
     const relays = currentRelays();
-    for (const relay of relays.slice(0, 3)) nostr.unreachable.add(relay);
+    for (const relay of majorityOf(relays)) nostr.unreachable.add(relay);
     expect((await syncCardPayees()).books.newerOnRelays).toBe(true);
     nostr.unreachable.clear();
     expect((await syncCardPayees()).books.newerOnRelays).toBe(false);

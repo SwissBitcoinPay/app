@@ -13,6 +13,7 @@ import { walletSecret as webWalletSecret } from "@/lib/breez/seed.web";
 import type { WalletSeed } from "@/lib/breez/types";
 import type { MerchantSettings } from "@/lib/settings/merchant";
 
+import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 // The in-memory relays of jest.setup.ts.
@@ -171,7 +172,7 @@ describe("settings backup", () => {
     };
     await publishBackup(older, keys);
     // Once a majority took it; the others in the background.
-    await expect(publishBackup(settings, keys)).resolves.toEqual(BACKUP_RELAYS.slice(0, 3));
+    await expect(publishBackup(settings, keys)).resolves.toEqual(majorityOf(BACKUP_RELAYS));
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     const state = await fetchBackup(keys);

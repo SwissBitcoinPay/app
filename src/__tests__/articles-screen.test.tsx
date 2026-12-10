@@ -37,6 +37,7 @@ import { TEST_WALLET_ID, openTestAccount } from "../../jest/account";
 import type * as AudioFake from "../../jest/expo-audio";
 import type * as CameraFake from "../../jest/expo-camera";
 import type * as FileSystemFake from "../../jest/expo-file-system";
+import { afterMinorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import { keyboardFields } from "../../jest/soft-keyboard";
 
@@ -428,8 +429,8 @@ describe("Items, mobile", () => {
     await ownerDevice();
     await open();
     expect(await screen.findByTestId("articles-empty")).toBeTruthy();
-    // 2 of the 5 relays take it, fewer than a majority. Read as usual.
-    for (const relay of DEFAULT_RELAYS.slice(2)) relays.readOnly.add(relay);
+    // The largest minority of the relays takes it, fewer than a majority. Read as usual.
+    for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
     await fireEvent.press(screen.getByTestId("add-article"));
     await fireEvent.changeText(await screen.findByTestId("article-name"), "Homemade iced tea");
     await fireEvent.changeText(screen.getByTestId("article-price"), "4,20");
@@ -440,7 +441,7 @@ describe("Items, mobile", () => {
     ).toBeTruthy();
     expect(screen.getByTestId("article-sheet")).toBeTruthy();
     expect(screen.queryByText("Homemade iced tea", { exact: true })).toBeNull();
-    // Those 2 relays hold it.
+    // Those relays hold it.
     const [partial] = await storedArticles();
     expect(partial).toMatchObject({ name: "Homemade iced tea", price: { minor: 420 } });
 
@@ -1175,7 +1176,7 @@ describe("Items, changing and removing", () => {
     await ownerDevice();
     await open();
     expect(await screen.findByTestId("articles-empty")).toBeTruthy();
-    for (const relay of DEFAULT_RELAYS.slice(2)) relays.unreachable.add(relay);
+    for (const relay of afterMinorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await fireEvent.press(screen.getByTestId("add-article"));
     await fireEvent.changeText(await screen.findByTestId("article-name"), "Croissant");
     await fireEvent.changeText(screen.getByTestId("article-price"), "2,6");

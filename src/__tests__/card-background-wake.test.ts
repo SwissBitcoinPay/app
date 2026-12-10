@@ -85,6 +85,7 @@ import type * as NfcFake from "../../jest/nfc-manager";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
 import { FakeNtag424 } from "../../jest/ntag424";
+import { afterMinorityOf, minorityOf } from "../../jest/relay-lists";
 
 /*
  * A card payment from the card socket's wake, as Android runs it: the card socket's task
@@ -1107,17 +1108,16 @@ describe("a payment with the card's pass, the account closed (card-passes.ts)", 
 
   it("never pays without asking a card paused on the web app the relays that answer missed", async () => {
     const before = secureStore.items.get(CARD_STATES_KEY)!;
-    const [first, second, ...others] = currentRelays();
-    // The pause reaches three relays of five, a majority: said made.
-    nostr.readOnly.add(first);
-    nostr.readOnly.add(second);
+    const relays = currentRelays();
+    // The pause reaches the relays after the largest minority, a majority: said made.
+    for (const url of minorityOf(relays)) nostr.readOnly.add(url);
     await setCardSuspended(cardId, true);
     nostr.readOnly.clear();
     closeAccount();
     resetCardStates();
     secureStore.items.set(CARD_STATES_KEY, before);
-    // Those three silent at the tap: the two that answer never heard of the pause.
-    for (const url of others) nostr.unreachable.add(url);
+    // That majority silent at the tap: the largest minority that answers never heard of the pause.
+    for (const url of afterMinorityOf(relays)) nostr.unreachable.add(url);
     const { request, run } = await tap();
     const { pr, proof } = merchantInvoice(900n);
     const answer = posCallback(request, pr, proof);

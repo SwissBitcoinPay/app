@@ -40,6 +40,7 @@ import type * as BreezFake from "../../jest/breez-sdk";
 import { coingecko, setCoingeckoPrice } from "../../jest/coingecko";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { majorityOf } from "../../jest/relay-lists";
 
 /*
  * The card payments on the account's relays (the history on Nostr): each
@@ -181,7 +182,8 @@ describe("the phone's card payments on the account's relays", () => {
 
   it("keep what no majority took, published at the next sync", async () => {
     const relays = currentRelays();
-    for (const relay of relays.slice(0, 3)) nostr.readOnly.add(relay);
+    // A majority refuses it: the largest minority takes it.
+    for (const relay of majorityOf(relays)) nostr.readOnly.add(relay);
     await logCardPayment(entry("c1", NOW));
     await expect(publish()).resolves.toBe(1);
     nostr.readOnly.clear();
@@ -224,7 +226,8 @@ describe("the phone's card payments on the account's relays", () => {
   it("are not proven when no majority of the relays answers", async () => {
     await logCardPayment(entry("f1", NOW));
     await publish();
-    for (const relay of currentRelays().slice(0, 3)) nostr.unreachable.add(relay);
+    // A majority unreachable: the largest minority answers.
+    for (const relay of majorityOf(currentRelays())) nostr.unreachable.add(relay);
     await expect(read()).resolves.toMatchObject({ conclusive: false });
   });
 
@@ -370,7 +373,8 @@ describe("the recharges and returns of a card", () => {
   it("are written only after a majority's read, and never over a newer app's record", async () => {
     const lease = leaseOf([received("m1", HOUR + 600), received("m2", HOUR + 700)]);
     const relays = currentRelays();
-    for (const relay of relays.slice(0, 3)) nostr.unreachable.add(relay);
+    // A majority unreachable: the largest minority answers.
+    for (const relay of majorityOf(relays)) nostr.unreachable.add(relay);
     const partial = await readHistory();
     expect(partial.conclusive).toBe(false);
     expect(await record(lease, partial)).toHaveLength(2);
@@ -454,9 +458,9 @@ describe("the recharges and returns of a card", () => {
         noteCardWithdrawal(access, { cardId: CARD, walletGeneration: 1, id: ID, way: "spark" })
       )
     ).toBe(true);
-    // Read on a minority: nothing written; the noted one known all the same.
+    // Read on the largest minority: nothing written; the noted one known all the same.
     const relays = currentRelays();
-    for (const relay of relays.slice(0, 3)) nostr.unreachable.add(relay);
+    for (const relay of majorityOf(relays)) nostr.unreachable.add(relay);
     const partial = await readHistory();
     expect(partial.conclusive).toBe(false);
     // The note is on every relay: those that answered gave it.

@@ -35,6 +35,7 @@ import type { SavedTerminalProfile } from "@/lib/terminal/model";
 import { saveTerminalProfile } from "@/lib/terminal/profile";
 
 import { TEST_WALLET_ID, openTestAccount, testSeed } from "../../jest/account";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
@@ -309,7 +310,7 @@ describe('"Wallet"\'s warnings, from what the relays hold', () => {
     const claude = await createAssistant("Claude");
     await forgedCopy(claude, { version: 1, year: YEAR, last: 100 });
     const listed = await loadInvoices();
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(checkAssistants(listed.invoices, listed.authors, YEAR)).resolves.toEqual([]);
   });
 });

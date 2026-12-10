@@ -62,6 +62,7 @@ import { linkEvent, profileEvent, publishMemberRecord, saleEvent } from "@/lib/t
 import { openTestAccount } from "../../jest/account";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
 import { publishMember, publishRemoved } from "../../jest/roster";
+import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 // Mainnet: invoices of "bc" (the app config has no network under Jest).
@@ -1035,7 +1036,7 @@ describe("the declarations of a sale the team shared as a link", () => {
     expect([...(links?.values() ?? [])].flat()).toEqual([
       expect.objectContaining({ taker: { kind: "member", id: MEMBER } })
     ]);
-    for (const relay of DEFAULT_RELAYS.slice(0, 3)) relays.unreachable.add(relay);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     await expect(readTeamLinks(holders())).resolves.toBeNull();
   });
 

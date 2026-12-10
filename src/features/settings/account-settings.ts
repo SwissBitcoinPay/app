@@ -40,7 +40,12 @@ import { parseBitcoinNode, type BitcoinNode } from "@/lib/onchain/node";
 import { MAX_ONCHAIN_TOLERANCE } from "@/lib/onchain/tolerance";
 import { nowUnix } from "@/lib/rates/snapshot";
 import { parseRelayList, sameRelayList } from "@/lib/relays/list";
-import { liveRelays, replaceRetiredRelays } from "@/lib/relays/retired";
+import {
+  chosenRelays,
+  liveRelays,
+  replaceRetiredRelays,
+  updatedRelays
+} from "@/lib/relays/retired";
 import {
   BUSINESS_ADDRESS_FIELD_MAX_LENGTH,
   BUSINESS_NUMBER_MAX_LENGTH,
@@ -542,20 +547,24 @@ export async function changeFullLogo(
  * opening.
  *
  * A relay sattle.me retired (src/lib/relays/retired.ts) is never saved: its replacement is, as the
- * account's opening would make it (replaceAccountRetiredRelays). One change of relays at a time.
+ * account's opening would make it (replaceAccountRetiredRelays). A list the merchant changed to
+ * FORMER_DEFAULT_RELAYS exactly is saved as chosenRelays makes it, which the account's opening
+ * never extends: the relays the merchant removed stay removed. One change of relays at a time.
  */
 export async function changeRelays(next: readonly string[]): Promise<MerchantSettings> {
   const typed = parseRelayList([...next]);
   if (!typed) throw new SettingsError("invalid", "Not a valid list of relays");
-  // A relay sattle.me retired is never saved again: its replacement is (retired.ts).
-  const relays = replaceRetiredRelays(typed) ?? typed;
+  // A relay sattle.me retired is never saved again: its replacement is (retired.ts). The list
+  // typed, unchanged, is no change: chosenRelays applies to a change only.
+  const replaced = replaceRetiredRelays(typed) ?? typed;
   // The records it copies to the new list may take minutes (a long history of the cards, a relay
   // out of reach): the auto-lock never closes the account meanwhile, as "Delete account".
   const release = holdActivity();
   try {
     return await oneChangeOfRelays(async () => {
       const before = openSettings();
-      if (sameRelayList(before.relays, relays)) return before;
+      if (sameRelayList(before.relays, replaced)) return before;
+      const relays = chosenRelays(replaced);
       return moveRelays(() => relays);
     });
   } finally {
@@ -564,15 +573,17 @@ export async function changeRelays(next: readonly string[]): Promise<MerchantSet
 }
 
 /**
- * The account's list with the relays sattle.me retired replaced (src/lib/relays/retired.ts), as
- * changeRelays makes a change, from the list the relays left (the account synced): null when it
- * holds none, nothing changed. Started by itself at the account's opening, without its owner seeing
- * anything (src/features/relays/retired-relays.ts), which holds the activity, or not, from
- * `onMoving`: called once the checks passed, before anything is copied (never while the move
- * waits). Payment links not final yet do not hold it back (findUnsettled's `links`): each lives on
- * the relays its URL names. A sale's invoice not final yet, or an integration's payment, does, as
- * for changeRelays. Rejects as changeRelays when it cannot be made now (a sale not final yet, the
- * relays not retired out of reach, the account closed): the caller tries again later.
+ * The account's list as it becomes by itself (updatedRelays, src/lib/relays/retired.ts): the relays
+ * sattle.me retired replaced, and FORMER_DEFAULT_RELAYS exactly, before or after that, made
+ * DEFAULT_RELAYS, in one change made as changeRelays makes one, from the list the relays left (the
+ * account synced): null when it stays as it is, nothing changed. Started by itself at the
+ * account's opening, without its owner seeing anything (src/features/relays/retired-relays.ts),
+ * which holds the activity, or not, from `onMoving`: called once the checks passed, before
+ * anything is copied (never while the move waits). Payment links not final yet do not hold it back
+ * (findUnsettled's `links`): each lives on the relays its URL names. A sale's invoice not final
+ * yet, or an integration's payment, does, as for changeRelays. Rejects as changeRelays when it
+ * cannot be made now (a sale not final yet, no majority of the relays not retired or of the new
+ * list answering, the account closed): the caller tries again later.
  */
 export function replaceAccountRetiredRelays(
   onMoving?: () => void
@@ -580,8 +591,8 @@ export function replaceAccountRetiredRelays(
   return oneChangeOfRelays(async () => {
     openSettings();
     await whenAccountSynced();
-    if (!replaceRetiredRelays(openSettings().relays)) return null;
-    return moveRelays((relays) => replaceRetiredRelays(relays), { links: false, onMoving });
+    if (!updatedRelays(openSettings().relays)) return null;
+    return moveRelays((relays) => updatedRelays(relays), { links: false, onMoving });
   });
 }
 

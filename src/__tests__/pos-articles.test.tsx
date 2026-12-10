@@ -62,6 +62,7 @@ import type * as AudioFake from "../../jest/expo-audio";
 import type * as CameraFake from "../../jest/expo-camera";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import { bottomInsetOf } from "../../jest/layout";
+import { afterMajorityOf, majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
 
 jest.mock("../lib/nostr/local-network", () => ({
@@ -916,9 +917,9 @@ describe("point of sale's scan", () => {
     };
     const stored = await ownerDevice([water], { unlocked: true });
     openFoodFacts(productNamed("Ovomaltine 500 g"));
-    // Taken by the 3 first relays only: a majority of the 5.
-    const [first, second, third, ...others] = DEFAULT_RELAYS;
-    for (const relay of others) relays.readOnly.add(relay);
+    // Taken by the first majority of the relays only.
+    const holders = majorityOf(DEFAULT_RELAYS);
+    for (const relay of afterMajorityOf(DEFAULT_RELAYS)) relays.readOnly.add(relay);
     await openScan();
     await act(async () => camera.scan(OVO_CODE));
     await waitFor(() =>
@@ -929,9 +930,9 @@ describe("point of sale's scan", () => {
     expect(await screen.findByText("Item saved")).toBeTruthy();
     const saved = (await stored()).find(({ barcode }) => barcode === OVO_CODE)!;
 
-    // Read again where only the 2 others answer: they do not hold it, it stays.
+    // Read again where only the others, a minority, answer: they do not hold it, it stays.
     relays.readOnly.clear();
-    for (const relay of [first!, second!, third!]) relays.unreachable.add(relay);
+    for (const relay of holders) relays.unreachable.add(relay);
     await readAgain();
     later(SCAN_REPEAT_GAP_MS + 1);
     await act(async () => camera.scan(OVO_CODE));

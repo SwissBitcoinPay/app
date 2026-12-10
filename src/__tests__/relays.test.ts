@@ -1,7 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 
-import { DEFAULT_RELAYS, MAX_RELAYS } from "@/config/relays";
+import { DEFAULT_RELAYS, FORMER_DEFAULT_RELAYS, MAX_RELAYS } from "@/config/relays";
 import {
   loadDeviceRelays,
   resetDeviceRelays,
@@ -20,6 +20,10 @@ import {
   unionRelays
 } from "@/lib/relays/list";
 import { RELAYS_KEY } from "@/lib/relays/stored";
+import { formatIntegrationKey, parseIntegrationKey } from "@/lib/integrations/keys";
+import { paymentLinkUrl, parsePaymentLinkFragment } from "@/lib/payment-link/link";
+import { deriveTeamKeys } from "@/lib/team/keys";
+import { createInvite, inviteLinkOf } from "@/lib/team/invite";
 
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 
@@ -152,6 +156,30 @@ describe("relay lists", () => {
     expect(encodeRelayList(longest).length).toBeLessThan(1800);
   });
 
+  it("travel in payment links, invitations and integrations' keys, read back the same", () => {
+    const team = deriveTeamKeys(new Uint8Array(32).fill(3));
+    const key = new Uint8Array(32).fill(4);
+    for (const list of [DEFAULT_RELAYS, FORMER_DEFAULT_RELAYS]) {
+      const link = paymentLinkUrl("https://web.example", "ab".repeat(32), key, list);
+      expect(parsePaymentLinkFragment(link.slice(link.indexOf("#")))).toMatchObject({
+        author: "ab".repeat(32),
+        key,
+        relays: list
+      });
+      const { url } = createInvite({
+        team,
+        memberId: "cd".repeat(16),
+        name: "Alice",
+        invitedAt: 1_790_000_000,
+        origin: "https://web.example",
+        relays: list
+      });
+      expect(inviteLinkOf(url)?.relays).toEqual(list);
+      const access = { teamPublicKey: team.publicKey, key, relays: list };
+      expect(parseIntegrationKey(formatIntegrationKey(access))).toEqual(access);
+    }
+  });
+
   it("join without repeating a relay", () => {
     expect(unionRelays(["wss://a.ch", "wss://b.ch"], ["wss://b.ch", "wss://c.ch"])).toEqual([
       "wss://a.ch",
@@ -186,14 +214,28 @@ describe("the device's relays", () => {
     expect(secureStore.items.has(RELAYS_KEY)).toBe(false);
   });
 
-  it("are five by default", () => {
+  it("are nine by default, four of the versions before first, in their order", () => {
     expect(DEFAULT_RELAYS).toEqual([
+      "wss://relay.nostr.net",
+      "wss://nos.lol",
+      "wss://relay.coinos.io",
+      "wss://nostr.mom",
+      "wss://nostr.sathoarder.com",
+      "wss://relay.routstr.com",
+      "wss://relay.qstr.app",
+      "wss://relay.primal.net",
+      "wss://nostr.hifish.org"
+    ]);
+    expect(FORMER_DEFAULT_RELAYS).toEqual([
       "wss://relay.nostr.net",
       "wss://nos.lol",
       "wss://relay.coinos.io",
       "wss://nostr-01.yakihonne.com",
       "wss://nostr.mom"
     ]);
+    expect(DEFAULT_RELAYS.slice(0, 4)).toEqual(
+      FORMER_DEFAULT_RELAYS.filter((relay) => relay !== "wss://nostr-01.yakihonne.com")
+    );
   });
 
   it("ignore a damaged record", async () => {
