@@ -4,10 +4,8 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View, type ScrollViewInstance, type ViewInstance } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
-import { Avatar } from "@/components/ui/Avatar";
 import { Tabs } from "@/components/ui/Tabs";
 import { useThemePreferenceChoice } from "@/features/appearance/theme-preference";
-import { useImageUri } from "@/features/media/images";
 import { DockScrollView } from "@/features/navigation/dock-area";
 import { useHeaderNavigation } from "@/features/navigation/header-navigation";
 import { SupportPanel } from "@/features/support/SupportSettings";
@@ -34,14 +32,13 @@ import {
 } from "./OwnerRubrics";
 import {
   DesktopPage,
-  GroupLabel,
   MobileFooter,
-  SettingsTiles,
+  PHONE_COLUMN,
+  SettingsEntries,
   TabPanel,
-  useLanguageTag,
-  type SettingsTileItem
+  useLanguageTag
 } from "./parts";
-import { RUBRIC_ICONS, RUBRIC_LABELS } from "./rubrics";
+import { RUBRIC_ICONS, RUBRIC_LABELS, SECTION_LABELS, type RubricSection } from "./rubrics";
 import { SettingFocusProvider } from "./search/focus";
 import {
   PhoneSettingsSearch,
@@ -52,8 +49,8 @@ import {
   useSettingsSearch
 } from "./search/SettingsSearch";
 
-/** Where a rubric's card leads on a phone: its page. */
-const RUBRIC_PAGES: Partial<Record<OwnerRubric, Href>> = {
+/** Where a rubric's row leads on a phone: its page. */
+const RUBRIC_PAGES: Record<OwnerRubric, Href> = {
   identity: "/settings/identity",
   address: "/settings/address",
   billing: "/settings/billing",
@@ -62,7 +59,8 @@ const RUBRIC_PAGES: Partial<Record<OwnerRubric, Href>> = {
   payouts: "/settings/payouts",
   network: "/settings/network",
   security: "/settings/security",
-  help: "/settings/help"
+  help: "/settings/help",
+  account: "/settings/account"
 };
 
 /**
@@ -86,12 +84,31 @@ export function ownerRubrics(cardHolder: boolean): OwnerRubric[] {
       ];
 }
 
+/** A theme of a phone's "Settings": its rubrics, in the order of their rows. */
+export type OwnerSection = { key: RubricSection; rubrics: readonly OwnerRubric[] };
+
 /**
- * "Settings" of the owner. A computer: tabs,
- * each a rubric's settings in a column. A phone: the
- * rubrics as cards, two a row, each opening its page, then "Account" always at the bottom,
- * and "Log out" under it. A computer has "Log out" at the title's right. The rubrics themselves
- * are OwnerRubrics.tsx. `tab`: the computer's tab shown
+ * The rubrics of a phone's "Settings", grouped by theme: the business, what it takes and pays
+ * out, then the app's ("Account", which holds the deletion of the account, before "Help", last).
+ * A card holder's, without a business nor payments: the app's only. Every rubric of
+ * `ownerRubrics`, once.
+ */
+export function ownerSections(cardHolder: boolean): readonly OwnerSection[] {
+  const app: OwnerRubric[] = ["display", "network", "security", "account", "help"];
+  return cardHolder
+    ? [{ key: "app", rubrics: app }]
+    : [
+        { key: "business", rubrics: ["identity", "address", "billing"] },
+        { key: "payments", rubrics: ["charging", "payouts"] },
+        { key: "app", rubrics: app }
+      ];
+}
+
+/**
+ * "Settings" of the owner. A computer: tabs, each a rubric's settings in a column. A phone: the
+ * rubrics as rows grouped by theme (ownerSections), each opening its page ("Account" too, the
+ * deletion of the account in it), then "Log out" at the bottom. A computer has "Log out" at the
+ * title's right. The rubrics themselves are OwnerRubrics.tsx. `tab`: the computer's tab shown
  * (null: the first), kept by SettingsScreen.
  */
 export function OwnerSettings({
@@ -224,7 +241,7 @@ function OwnerHub({ settings, cardHolder }: { settings: MerchantSettings; cardHo
   const [focus, request] = useFocusRequest();
   const scroll = useRef<ScrollViewInstance>(null);
   const content = useRef<ViewInstance>(null);
-  // "Create my merchant profile", "Delete account", "Log out": on this screen, the search emptied.
+  // "Create my merchant profile", "Log out": on this screen, the search emptied.
   const select = usePhoneResult(settings, (anchor) => {
     search.setQuery("");
     request({ kind: "anchor", anchor });
@@ -232,35 +249,24 @@ function OwnerHub({ settings, cardHolder }: { settings: MerchantSettings; cardHo
   const languageTag = useLanguageTag();
   // A card holder's phone, without a dock: back to "Cards" from the header.
   const headerNavigation = useHeaderNavigation();
-  const avatar = useImageUri(settings.logo);
   const theme = useThemePreferenceChoice();
   const amountUnit = useAmountUnitChoice();
-  const items: SettingsTileItem[] = ownerRubrics(cardHolder)
-    .filter((rubric) => rubric !== "account")
-    .map((rubric) => {
-      const page = RUBRIC_PAGES[rubric];
-      return {
-        key: rubric,
-        title: t(RUBRIC_LABELS[rubric]),
-        summary: rubricSummary(t, rubric, settings, languageTag, {
-          cardHolder,
-          theme,
-          amountUnit
-        }),
-        icon: RUBRIC_ICONS[rubric],
-        // "Identity": the business's avatar, as its point of sale shows it.
-        leading:
-          rubric === "identity" ? (
-            <View style={styles.tileAvatar}>
-              <Avatar name={settings.businessName} image={avatar} size={40} />
-            </View>
-          ) : undefined,
-        onPress: () => {
-          if (page) router.push(page);
-        },
-        testID: `settings-card-${rubric}`
-      };
-    });
+  const groups = ownerSections(cardHolder).map(({ key, rubrics }) => ({
+    key,
+    label: t(SECTION_LABELS[key]),
+    entries: rubrics.map((rubric) => ({
+      key: rubric,
+      title: t(RUBRIC_LABELS[rubric]),
+      summary: rubricSummary(t, rubric, settings, languageTag, {
+        cardHolder,
+        theme,
+        amountUnit
+      }),
+      icon: RUBRIC_ICONS[rubric],
+      onPress: () => router.push(RUBRIC_PAGES[rubric]),
+      testID: `settings-card-${rubric}`
+    }))
+  }));
   return (
     // The gutter inside the scroll view: a block's glow spreads beyond its edges uncut.
     <PosFrame title={t("settings.title")} leading={headerNavigation?.cards} flush="mobile">
@@ -276,15 +282,9 @@ function OwnerHub({ settings, cardHolder }: { settings: MerchantSettings; cardHo
           <View ref={content} collapsable={false} style={styles.column}>
             <PhoneSettingsSearch search={search} onSelect={select} onSearch={() => request(null)}>
               {cardHolder ? <MerchantProfileBlock /> : null}
-              <SettingsTiles items={items} />
+              <SettingsEntries groups={groups} />
               <View style={styles.push} />
               <MobileFooter>
-                <View style={styles.account}>
-                  <GroupLabel>{t("settings.groups.account")}</GroupLabel>
-                  <AccountActions cardHolder={cardHolder} />
-                </View>
-                {/* Apart from "Account", as on a computer, at the very bottom, over the version
-                    line. */}
                 <LogoutButton cardHolder={cardHolder} />
               </MobileFooter>
             </PhoneSettingsSearch>
@@ -298,8 +298,6 @@ function OwnerHub({ settings, cardHolder }: { settings: MerchantSettings; cardHo
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
   body: { flexGrow: 1, paddingTop: space[3], paddingBottom: space[6], paddingHorizontal: gutter },
-  column: { flexGrow: 1, gap: 26 },
-  push: { flexGrow: 1 },
-  account: { gap: space[4] },
-  tileAvatar: { marginBottom: space[4] }
+  column: { ...PHONE_COLUMN, flexGrow: 1, gap: 26 },
+  push: { flexGrow: 1 }
 });

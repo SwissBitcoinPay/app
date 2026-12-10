@@ -16,15 +16,11 @@ import { useAccountSettings } from "./useAccountSettings";
 
 /**
  * A rubric of the owner's "Settings" on a phone: its page, over
- * the whole window, opened from its card. A computer shows it as a tab of "Settings"; a link to
+ * the whole window, opened from its row. A computer shows it as a tab of "Settings"; a link to
  * it there, or to a rubric the account has not (a card holder's "Identity"), or with the account
  * closed (till mode), leads back to "Settings".
  */
-export function OwnerRubricScreen({
-  rubric
-}: {
-  rubric: Exclude<OwnerRubric, "help" | "account">;
-}) {
+export function OwnerRubricScreen({ rubric }: { rubric: Exclude<OwnerRubric, "help"> }) {
   const { t } = useTranslation();
   const desktop = useIsDesktop();
   const { profile } = usePos();

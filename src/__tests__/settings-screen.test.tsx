@@ -11,6 +11,7 @@ import AppLayout from "@/app/(app)/_layout";
 import EmployeesRoute from "@/app/(app)/employees";
 import AmountScreen from "@/app/(app)/pos/index";
 import PosLayout from "@/app/(app)/pos/_layout";
+import SettingsAccount from "@/app/(app)/settings/account";
 import SettingsBank from "@/app/(app)/settings/bank";
 import SettingsAddress from "@/app/(app)/settings/address";
 import SettingsBilling from "@/app/(app)/settings/billing";
@@ -251,6 +252,7 @@ const routes = {
   "(app)/settings/charging": SettingsCharging,
   "(app)/settings/payouts": SettingsPayouts,
   "(app)/settings/security": SettingsSecurity,
+  "(app)/settings/account": SettingsAccount,
   "(app)/settings/help": SettingsHelp,
   "(app)/settings/profile": SettingsProfile,
   "(app)/settings/network": SettingsNetwork,
@@ -386,13 +388,13 @@ async function open(initialUrl: string, routeMap: typeof routes = routes) {
   return { router };
 }
 
-/** A phone: opens a rubric of "Settings" from its card, and waits for its page. */
+/** A phone: opens a rubric of "Settings" from its row, and waits for its page. */
 async function openRubric(rubric: string) {
   await fireEvent.press(await screen.findByTestId(`settings-card-${rubric}`));
   return screen.findByTestId(`settings-page-${rubric}`);
 }
 
-/** A phone: back from a rubric's page to the cards (`card`: one of them, waited for). */
+/** A phone: back from a rubric's page to the rubrics (`card`: one of them, waited for). */
 async function backToCards(card = "identity") {
   await fireEvent.press(screen.getByTestId("settings-page-back"));
   await screen.findByTestId(`settings-card-${card}`);
@@ -468,7 +470,14 @@ describe("Settings of the owner, on a phone", () => {
   it('keeps a rubric page on iOS\'s swipe off the edge: "Back" saves the field first', async () => {
     await ownerDevice();
     await open("/settings");
-    for (const rubric of ["identity", "address", "billing", "charging", "help"] as const) {
+    for (const rubric of [
+      "identity",
+      "address",
+      "billing",
+      "charging",
+      "account",
+      "help"
+    ] as const) {
       await openRubric(rubric);
       // The screen shown, of the native stack (react-native-screens): no swipe off it.
       expect(shownStackScreen().gestureEnabled).toBe(false);
@@ -476,12 +485,12 @@ describe("Settings of the owner, on a phone", () => {
     }
   });
 
-  it("shows the rubrics as cards, each opening its page, and saves a change at once", async () => {
+  it("shows the rubrics as rows by theme, each opening its page, and saves a change at once", async () => {
     await ownerDevice({ detectedCountry: "CH" });
     await open("/settings");
     const name = getAccountSettings()!.businessName;
-    // Two a row, each with what it holds now: the business in three ("Identity", "Address",
-    // "Billing"), its currency and its standard VAT (the detected country's), no address yet.
+    // Each with what it holds now: the business in three ("Identity", "Address", "Billing"), its
+    // currency and its standard VAT (the detected country's), no address yet.
     for (const [card, summary] of [
       ["identity", name],
       ["billing", /CHF · VAT 8\.1\s?%/],
@@ -490,6 +499,7 @@ describe("Settings of the owner, on a phone", () => {
       ["payouts", "All in bitcoin"],
       ["network", "5 relays"],
       ["security", "Recovery phrase"],
+      ["account", "Delete account"],
       ["help", "Contact support"]
     ] as const) {
       // The device's own choices ("Display") once read.
@@ -499,25 +509,34 @@ describe("Settings of the owner, on a phone", () => {
         })
       );
     }
+    // Under three titles: the business, what it takes and pays out, then the app's.
+    expect(
+      within(screen.getByTestId("settings"))
+        .getAllByRole("header")
+        .map((header) => header.props.children)
+    ).toEqual(["Business", "Payments & payouts", "App"]);
     expect(testIDsInOrder().filter((id) => /^settings-card-[a-z]+$/.test(id))).toEqual([
       "settings-card-identity",
       "settings-card-address",
       "settings-card-billing",
-      "settings-card-display",
       "settings-card-charging",
       "settings-card-payouts",
+      "settings-card-display",
       "settings-card-network",
       "settings-card-security",
+      "settings-card-account",
       "settings-card-help"
     ]);
-    // No address typed yet: its title alone.
-    expect(screen.getByTestId("settings-card-address")).toHaveTextContent(/Address$/);
-    // "Account" always at the bottom, then "Log out", apart as on a computer, then the terms and
-    // the privacy policy and the version line, as on the welcome screen (the side bar's on
-    // desktop).
+    // Each a button named by its title and what it holds.
+    expect(screen.getByTestId("settings-card-network")).toHaveAccessibleName("Network, 5 relays");
+    // No address typed yet: its title alone (its chevron after it).
+    expect(screen.getByTestId("settings-card-address")).toHaveAccessibleName("Address");
+    // "Delete account" on the page of "Account" only, never a tap away from this screen; "Log
+    // out" at the bottom, apart as on a computer, then the terms and the privacy policy and the
+    // version line, as on the welcome screen (the side bar's on desktop).
+    expect(screen.queryByTestId("delete-account")).toBeNull();
     const FOOTER = [
       "settings-card-help",
-      "delete-account",
       "logout",
       "settings-legal-terms",
       "settings-legal-privacy",
@@ -532,6 +551,16 @@ describe("Settings of the owner, on a phone", () => {
       "staging",
       "What's new"
     ]);
+
+    // "Account": its own page, "Delete account" there, with what it does.
+    await openRubric("account");
+    expect(screen.getByTestId("delete-account")).toHaveTextContent("Delete account", {
+      exact: false
+    });
+    expect(
+      screen.getByText(/^Erases the account from the Nostr relays and from this device/)
+    ).toBeTruthy();
+    await backToCards("account");
 
     // "Payments": "On-chain payments" saved as soon as it is switched, once a relay took it.
     await openRubric("charging");
@@ -2130,6 +2159,22 @@ describe("Settings of an employee", () => {
       exact: false
     });
     expect(screen.getByTestId("settings-card-help")).toBeTruthy();
+    // One card, without a title; "Leave the business" under it, the screen's last button.
+    expect(testIDsInOrder().filter((id) => /^settings-card-[a-z]+$/.test(id))).toEqual([
+      "settings-card-profile",
+      "settings-card-display",
+      "settings-card-network",
+      "settings-card-help"
+    ]);
+    expect(within(screen.getByTestId("settings")).queryAllByRole("header")).toHaveLength(0);
+    const FOOTER = [
+      "settings-card-help",
+      "leave-business",
+      "settings-legal-terms",
+      "settings-legal-privacy",
+      "settings-version"
+    ];
+    expect(testIDsInOrder().filter((id) => FOOTER.includes(id))).toEqual(FOOTER);
     expect(screen.queryByText(/Tolerance/)).toBeNull();
     // The version line under "Leave the business", the terms and the privacy policy above it.
     // The staging build, then "What's new": its notes never opened on this device.
@@ -3099,11 +3144,28 @@ describe("Settings of a card holder", () => {
     expect(screen.getByTestId("settings-card-security")).toHaveTextContent("Recovery phrase", {
       exact: false
     });
-    expect(screen.getByTestId("delete-account", { includeHiddenElements: true })).toBeTruthy();
+    // One card, without a title: no business nor payments to set apart.
+    expect(testIDsInOrder().filter((id) => /^settings-card-[a-z]+$/.test(id))).toEqual([
+      "settings-card-display",
+      "settings-card-network",
+      "settings-card-security",
+      "settings-card-account",
+      "settings-card-help"
+    ]);
+    expect(within(screen.getByTestId("settings")).queryAllByRole("header")).not.toContainEqual(
+      expect.objectContaining({ props: expect.objectContaining({ children: "App" }) })
+    );
     // Nothing of a business: its name, what takes payments, what pays out.
     for (const card of ["identity", "address", "billing", "charging", "payouts"]) {
       expect(screen.queryByTestId(`settings-card-${card}`)).toBeNull();
     }
+    // "Delete account": on the page of "Account", what it does said as a card holder's.
+    expect(screen.queryByTestId("delete-account")).toBeNull();
+    await openRubric("account");
+    expect(screen.getByTestId("delete-account")).toBeTruthy();
+    expect(screen.getByText(/gives up your cards' Lightning addresses/)).toBeTruthy();
+    expect(screen.queryByTestId("legacy-freeze-setting")).toBeNull();
+    await backToCards("display");
     // "Display": the display currency, its cards' amounts.
     await openRubric("display");
     expect(screen.getByTestId("display-currency")).toBeTruthy();

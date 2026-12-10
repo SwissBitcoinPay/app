@@ -131,7 +131,7 @@ function currencyNameOf(t: TFunction, code: string): string {
   return isReferenceCurrency(code) ? t(`currencyNames.${code}`) : code;
 }
 
-/** What a rubric's card says of it on a phone ("Settings"): what it holds now. */
+/** What a rubric's row says of it on a phone ("Settings"): what it holds now. */
 export function rubricSummary(
   t: TFunction,
   rubric: OwnerRubric,
@@ -192,8 +192,9 @@ export function rubricSummary(
       return t("settings.recovery.title");
     case "help":
       return t("settings.support.contact");
-    default:
-      return undefined;
+    case "account":
+      // What it holds: the deletion of the account, the screen's one way to it.
+      return t("settings.delete.section");
   }
 }
 
@@ -1070,7 +1071,7 @@ export function SecurityRubric({ cardHolder = false }: { cardHolder?: boolean })
 
 /**
  * "Log out", confirmed. A computer: at the right of "Settings"' title, where the till's
- * "Unlock" is; a phone: at the bottom of "Settings", under "Account".
+ * "Unlock" is; a phone: at the bottom of "Settings", under the rubrics.
  */
 export function LogoutButton({ cardHolder }: { cardHolder: boolean }) {
   const { t } = useTranslation();
@@ -1128,35 +1129,25 @@ export function LogoutButton({ cardHolder }: { cardHolder: boolean }) {
 }
 
 /**
- * "Account": "Delete account" (DeleteAccount.tsx), after a v2 account's settings. A
- * computer's tab; on a phone, always at the bottom of "Settings".
- * "Log out" is apart (LogoutButton).
+ * "Account": "Delete account" (DeleteAccount.tsx), after a v2 account's settings. A computer's
+ * tab; a phone's page, opened from its row of "Settings": an action this heavy is never a tap
+ * away from the first screen. "Log out" is apart (LogoutButton).
  */
 export function AccountActions({ cardHolder }: { cardHolder: boolean }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const desktop = useIsDesktop();
-  // "Old Swiss Bitcoin Pay account": a v2 account still to freeze (LegacyFreezeSetting.tsx);
-  // "Swiss Bitcoin Pay history": a merchant's v2 history to copy (LegacyHistorySetting.tsx).
-  const history = cardHolder ? null : (
-    <>
-      <LegacyFreezeSetting />
-      <LegacyHistorySetting />
-    </>
-  );
-  if (!desktop) {
-    return (
-      <View style={styles.mobileActions}>
-        {history}
-        <SettingAnchor anchor="delete-account">
-          <DeleteAccount fullWidth cardHolder={cardHolder} />
-        </SettingAnchor>
-      </View>
-    );
-  }
   return (
     <>
-      {history}
+      {/* "Old Swiss Bitcoin Pay account": a v2 account still to freeze (LegacyFreezeSetting.tsx);
+          "Swiss Bitcoin Pay history": a merchant's v2 history to copy
+          (LegacyHistorySetting.tsx). */}
+      {cardHolder ? null : (
+        <>
+          <LegacyFreezeSetting />
+          <LegacyHistorySetting />
+        </>
+      )}
       {/* The deletion of the account, last. */}
       <SettingBlock
         title={t("settings.delete.section")}
@@ -1166,7 +1157,11 @@ export function AccountActions({ cardHolder }: { cardHolder: boolean }) {
         anchor="delete-account"
       >
         <View style={styles.buttonRow}>
-          <DeleteAccount fullWidth={false} cardHolder={cardHolder} style={styles.desktopDelete} />
+          <DeleteAccount
+            fullWidth={!desktop}
+            cardHolder={cardHolder}
+            style={desktop ? styles.desktopDelete : undefined}
+          />
         </View>
       </SettingBlock>
     </>
@@ -1196,6 +1191,5 @@ const useStyles = makeStyles(({ colors }) => ({
   fiatBlock: { alignItems: "flex-end" },
   blockText: { ...sans(700), fontSize: type.body, color: colors.text.onAccent },
   relays: { paddingVertical: 10, paddingHorizontal: 18 },
-  mobileActions: { gap: space[6] },
   desktopDelete: { minWidth: 260 }
 }));

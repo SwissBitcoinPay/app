@@ -1113,8 +1113,15 @@ describe("navigation", () => {
         expect(screen.getByTestId(`settings-card-${card}`)).toBeDisabled();
       }
       expect(screen.getByTestId("settings-card-payouts")).toHaveAccessibleName("Payouts");
+      // "Account" greyed as the other rubrics, "Delete account" on its page only.
+      expect(screen.getByTestId("settings-card-account")).toBeDisabled();
+      expect(screen.getByTestId("settings-card-account")).toHaveAccessibleName("Account");
+      expect(screen.queryByTestId("delete-account")).toBeNull();
+      expect(screen.getByTestId("settings-card-help")).toBeEnabled();
+      expect(screen.getByTestId("settings-card-help")).toHaveAccessibleName(
+        "Help, Contact support"
+      );
       expect(screen.getByTestId("logout")).toBeDisabled();
-      expect(screen.getByTestId("delete-account")).toBeDisabled();
       // The terms and the privacy policy open as unlocked: pages outside the app.
       expect(screen.getByTestId("settings-legal-terms")).toBeEnabled();
       expect(screen.getByTestId("settings-legal-privacy")).toBeEnabled();
@@ -2646,6 +2653,9 @@ describe("destinations", () => {
       expect(isFullScreenRoute(route)).toBe(true);
     }
     expect(isFullScreenRoute("/settings/cards")).toBe(false);
+    // A phone's rubrics of "Settings", "Account" too.
+    expect(isFullScreenRoute("/settings/account")).toBe(true);
+    expect(isFullScreenRoute("/settings")).toBe(false);
     // The merchant map: over the whole window on a phone, beside a computer's side bar.
     expect(isFullScreenRoute("/cards/map")).toBe(false);
     expect(isMobileFullScreenRoute("/cards/map")).toBe(true);

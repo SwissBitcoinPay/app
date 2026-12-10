@@ -6,6 +6,7 @@ import { Platform, StyleSheet } from "react-native";
 import AppLayout from "@/app/(app)/_layout";
 import AmountScreen from "@/app/(app)/pos/index";
 import PosLayout from "@/app/(app)/pos/_layout";
+import SettingsAccount from "@/app/(app)/settings/account";
 import SettingsAddress from "@/app/(app)/settings/address";
 import SettingsBank from "@/app/(app)/settings/bank";
 import SettingsBilling from "@/app/(app)/settings/billing";
@@ -122,6 +123,7 @@ const routes = {
   "(app)/settings/security": SettingsSecurity,
   "(app)/settings/recovery": SettingsRecovery,
   "(app)/settings/help": SettingsHelp,
+  "(app)/settings/account": SettingsAccount,
   "(app)/settings/profile": SettingsProfile,
   "(app)/settings/relays": SettingsRelays,
   "(app)/settings/node": SettingsNode,
@@ -340,17 +342,26 @@ describe("Searching Settings on a phone", () => {
     await waitFor(() => expect(router.getPathname()).toBe("/settings/split"));
   });
 
-  it('lights "Delete account" and "Log out" on the screen itself, the search emptied', async () => {
+  it('opens "Delete account" on the page "Account", lit, and "Log out" on the screen itself', async () => {
     await ownerDevice();
     const { router } = await open("/settings");
+    // Not on the first screen: on the page of "Account", as on a computer in its tab.
+    expect(screen.queryByTestId("delete-account")).toBeNull();
     await search("delete");
     await fireEvent.press(screen.getByTestId("settings-search-result-delete-account"));
-    expect(screen.getByTestId("settings-search")).toHaveProp("value", "");
-    expect(screen.getByTestId("settings-card-identity")).toBeTruthy();
+    await waitFor(() => expect(router.getPathname()).toBe("/settings/account"));
+    expect(router.getSearchParams()).toEqual({ focus: "delete-account" });
+    expect(await screen.findByTestId("settings-page-account")).toBeTruthy();
     expect(within(litBlock()).getByTestId("delete-account")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("settings-page-back"));
+    await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+    expect(resultIds()).toEqual(["delete-account"]);
 
+    // "Log out": on the screen itself, the search emptied.
     await search("log out");
     await fireEvent.press(screen.getByTestId("settings-search-result-logout"));
+    expect(screen.getByTestId("settings-search")).toHaveProp("value", "");
+    expect(screen.getByTestId("settings-card-identity")).toBeTruthy();
     expect(within(litBlock()).getByTestId("logout")).toBeTruthy();
     expect(router.getPathname()).toBe("/settings");
   });
@@ -358,20 +369,20 @@ describe("Searching Settings on a phone", () => {
   it("never lights a block of the screen again once another search was emptied", async () => {
     await ownerDevice();
     await open("/settings");
-    await search("delete");
-    await fireEvent.press(screen.getByTestId("settings-search-result-delete-account"));
-    expect(within(litBlock()).getByTestId("delete-account")).toBeTruthy();
+    await search("log out");
+    await fireEvent.press(screen.getByTestId("settings-search-result-logout"));
+    expect(within(litBlock()).getByTestId("logout")).toBeTruthy();
 
-    // Another search, emptied: the cards back, nothing lit.
+    // Another search, emptied: the rubrics back, nothing lit.
     await search("theme");
     await fireEvent.press(screen.getByLabelText("Clear the search"));
     expect(screen.getByTestId("settings-card-identity")).toBeTruthy();
     expect(screen.queryAllByTestId("setting-arrival-glow", HIDDEN)).toHaveLength(0);
 
     // The same result chosen again lights it again.
-    await search("delete");
-    await fireEvent.press(screen.getByTestId("settings-search-result-delete-account"));
-    expect(within(litBlock()).getByTestId("delete-account")).toBeTruthy();
+    await search("log out");
+    await fireEvent.press(screen.getByTestId("settings-search-result-logout"));
+    expect(within(litBlock()).getByTestId("logout")).toBeTruthy();
   });
 
   it('never lights an employee\'s "Leave the business" again once another search was emptied', async () => {

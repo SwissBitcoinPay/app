@@ -3,7 +3,7 @@ import type { IconName } from "@/components/ui/Icon";
 import type { OwnerRubric } from "./OwnerRubrics";
 
 /*
- * The rubrics of "Settings" as their tabs, cards and search results name them: the owner's (a
+ * The rubrics of "Settings" as their tabs, rows and search results name them: the owner's (a
  * merchant's or a card holder's: OwnerSettings.tsx) and an employee's (MemberSettings.tsx).
  */
 
@@ -45,6 +45,16 @@ export const RUBRIC_LABELS = {
   help: "settings.support.group",
   account: "settings.groups.account"
 } as const satisfies Record<OwnerRubric, string>;
+
+/** A theme of the owner's rubrics on a phone's "Settings" (OwnerSettings' `ownerSections`). */
+export type RubricSection = "business" | "payments" | "app";
+
+/** A theme's title, over its rubrics' card. */
+export const SECTION_LABELS = {
+  business: "settings.sections.business",
+  payments: "settings.sections.payments",
+  app: "settings.sections.app"
+} as const satisfies Record<RubricSection, string>;
 
 /** An employee's rubric's tab and card: its icon. */
 export const MEMBER_ICONS: Record<MemberRubric, IconName> = {
