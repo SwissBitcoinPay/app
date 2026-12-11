@@ -20,9 +20,9 @@ Binaries:
   https://github.com/SwissBitcoinPay/app/releases/download/v%v/ch.swissbitcoinpay.checkout_%c.apk
 
 Builds:
-  - versionName: 3.0.6
-    versionCode: 30000061
-    commit: v3.0.6
+  - versionName: 3.0.7
+    versionCode: 30000071
+    commit: v3.0.7
     timeout: 14400
     sudo:
       - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list
@@ -66,9 +66,9 @@ Builds:
       - gradle :app:assembleRelease --no-daemon
     ndk: r27d
 
-  - versionName: 3.0.6
-    versionCode: 30000062
-    commit: v3.0.6
+  - versionName: 3.0.7
+    versionCode: 30000072
+    commit: v3.0.7
     timeout: 14400
     sudo:
       - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list
@@ -112,9 +112,9 @@ Builds:
       - gradle :app:assembleRelease --no-daemon
     ndk: r27d
 
-  - versionName: 3.0.6
-    versionCode: 30000063
-    commit: v3.0.6
+  - versionName: 3.0.7
+    versionCode: 30000073
+    commit: v3.0.7
     timeout: 14400
     sudo:
       - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list
@@ -158,9 +158,9 @@ Builds:
       - gradle :app:assembleRelease --no-daemon
     ndk: r27d
 
-  - versionName: 3.0.6
-    versionCode: 30000064
-    commit: v3.0.6
+  - versionName: 3.0.7
+    versionCode: 30000074
+    commit: v3.0.7
     timeout: 14400
     sudo:
       - echo "deb https://deb.debian.org/debian bookworm main" > /etc/apt/sources.list.d/bookworm.list
@@ -215,5 +215,5 @@ VercodeOperation:
   - '%c + 3'
 UpdateCheckData: 
   fdroid/metadata/ch.swissbitcoinpay.checkout.yml|versionCode:\s(\d+)|.|versionName:\s(\S+)
-CurrentVersion: 3.0.6
-CurrentVersionCode: 30000064
+CurrentVersion: 3.0.7
+CurrentVersionCode: 30000074
