@@ -4471,6 +4471,7 @@ const fr = {
       share: "Part à vendre ({{percent}})",
       sold: "Vendu maintenant : {{amount}}",
       lightningFee: "Frais Lightning, en plus",
+      lightningFeeDeducted: "Frais Lightning, déduits de la part",
       deferred:
         "Les ventes différées sont regroupées et seront virées en une fois, dès qu'elles atteignent {{threshold}}.",
       balance:

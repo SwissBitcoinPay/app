@@ -4253,6 +4253,7 @@ const es: Translations = {
       share: "Parte por vender ({{percent}})",
       sold: "Vendido ahora: {{amount}}",
       lightningFee: "Comisiones Lightning, adicionales",
+      lightningFeeDeducted: "Comisiones Lightning, descontadas de la parte",
       deferred:
         "Las ventas diferidas se agrupan y se transferirán de una vez, en cuanto alcancen {{threshold}}.",
       balance: "Su saldo solo permite vender {{amount}}. El resto de la parte no se venderá.",

@@ -96,13 +96,16 @@ type Phase =
 /**
  * The order made for an offer as the panel opened (quoteSplitSale): `key` names the receipts and
  * the account it is of (offerKey), `quote` is null when Mt Pelerin's order was refused (`issue`).
- * `over`: its rate no longer locked for a payment (paySale said so).
+ * `over`: its rate no longer locked for a payment (paySale said so). `feesDeducted`: made again for
+ * the balance less its invoice's Lightning fees (quoteSplitSale), fewer sats than the offer it was
+ * made for, by those fees.
  */
 type Quoted = {
   key: string;
   quote: SaleQuote | null;
   issue: string | null;
   over: boolean;
+  feesDeducted: boolean;
 };
 
 /** What an order is of: the receipts it counts (their checkpoint) and the bank account. */
@@ -258,11 +261,29 @@ export function useSplitSale({
       try {
         const read = await quoteSplitSale(made, wanted);
         return read.ok
-          ? { key: wantedKey, quote: read.quote, issue: null, over: false }
-          : { key: wantedKey, quote: null, issue: quoteIssueText(t, read.issue), over: false };
+          ? {
+              key: wantedKey,
+              quote: read.quote,
+              issue: null,
+              over: false,
+              feesDeducted: read.quote.sats < wanted.sats
+            }
+          : {
+              key: wantedKey,
+              quote: null,
+              issue: quoteIssueText(t, read.issue),
+              over: false,
+              feesDeducted: false
+            };
       } catch (error) {
         logFailure("Quoting the split's sale failed", error, false);
-        return { key: wantedKey, quote: null, issue: t("sell.failures.server"), over: false };
+        return {
+          key: wantedKey,
+          quote: null,
+          issue: t("sell.failures.server"),
+          over: false,
+          feesDeducted: false
+        };
       }
     })();
     making.current = { id, made: order };
@@ -651,6 +672,7 @@ function OfferBody({
   }
 
   const { order, payment } = sale;
+  const feesDeducted = quoted?.feesDeducted === true;
   const currency = order.destCurrency;
   const receive = decimalText(order.destAmount, currency, languageTag, "down") ?? "—";
   const fees = order.estimate
@@ -704,7 +726,7 @@ function OfferBody({
           <Text style={styles.receiveAmount} testID="split-receive">
             {receive}
           </Text>
-          {offer.short === null ? null : (
+          {offer.short === null && !feesDeducted ? null : (
             <Text style={styles.receiveNote} testID="split-now">
               {t("sell.split.sold", { amount })}
             </Text>
@@ -721,7 +743,7 @@ function OfferBody({
           />
         ) : null}
         <FeeTile
-          label={t("sell.split.lightningFee")}
+          label={t(feesDeducted ? "sell.split.lightningFeeDeducted" : "sell.split.lightningFee")}
           fiat={worth(payment.feeSats)}
           sats={satsText(payment.feeSats, languageTag)}
           testID="split-lightning-fee"

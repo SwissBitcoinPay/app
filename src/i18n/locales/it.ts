@@ -4278,6 +4278,7 @@ const it: Translations = {
       share: "Quota da vendere ({{percent}})",
       sold: "Venduto ora: {{amount}}",
       lightningFee: "Commissioni Lightning, in più",
+      lightningFeeDeducted: "Commissioni Lightning, detratte dalla quota",
       deferred:
         "Le vendite differite sono raggruppate e saranno versate in una sola volta, appena raggiungono {{threshold}}.",
       balance:

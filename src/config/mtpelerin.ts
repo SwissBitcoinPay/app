@@ -143,13 +143,6 @@ export const SPLIT_ORDERS_FIRST_SPAN_MS = 7 * 24 * 60 * 60_000;
 export const SPLIT_UNFUNDED_GRACE_SECONDS = 24 * 3600;
 
 /**
- * What the split's sale leaves in the wallet for the payment's Lightning fees when the balance no
- * longer holds the whole share: a hundredth of the balance, 10 sats at least (the fees are only
- * known once the order's invoice is made; "Sell" has no "sell everything" for that reason).
- */
-export const SPLIT_FEE_RESERVE = { percent: 1n, minSats: 10n } as const;
-
-/**
  * The balance from which Mt Pelerin wires a bank account's deferred sells, in centimes of CHF: the
  * equivalent of 50 CHF (Mt Pelerin's figure; the API gives it nowhere). Shown to the merchant
  * only: Mt Pelerin decides the transfer.

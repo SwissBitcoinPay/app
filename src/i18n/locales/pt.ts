@@ -4243,6 +4243,7 @@ const pt: Translations = {
       share: "Parte a vender ({{percent}})",
       sold: "Vendido agora: {{amount}}",
       lightningFee: "Taxas Lightning, adicionais",
+      lightningFeeDeducted: "Taxas Lightning, descontadas da parte",
       deferred:
         "As vendas diferidas são agrupadas e serão transferidas de uma só vez, assim que atingirem {{threshold}}.",
       balance: "O seu saldo só permite vender {{amount}}. O resto da parte não será vendido.",

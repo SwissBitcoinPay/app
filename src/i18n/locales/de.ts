@@ -4322,6 +4322,7 @@ const de: Translations = {
       share: "Zu verkaufender Anteil ({{percent}})",
       sold: "Jetzt verkauft: {{amount}}",
       lightningFee: "Lightning-Gebühren, zusätzlich",
+      lightningFeeDeducted: "Lightning-Gebühren, vom Anteil abgezogen",
       deferred:
         "Die aufgeschobenen Verkäufe werden zusammengefasst und auf einmal überwiesen, sobald sie {{threshold}} erreichen.",
       balance:

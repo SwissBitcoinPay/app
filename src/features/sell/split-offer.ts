@@ -1,4 +1,4 @@
-import { SPLIT_FEE_RESERVE, SPLIT_ORDERS_FIRST_SPAN_MS } from "@/config/mtpelerin";
+import { SPLIT_ORDERS_FIRST_SPAN_MS } from "@/config/mtpelerin";
 import type { WalletPayment } from "@/lib/breez/types";
 import type { MtpDecimal } from "@/lib/mtpelerin/decimal";
 import {
@@ -36,7 +36,9 @@ import type { SaleQuoteRead, SellFlow } from "./flow";
  * - "limit": the profile is not identified at Mt Pelerin, whose limits leave less: the
  *   merchant sells what they leave, or is identified first (Mt Pelerin's own pages);
  * - "balance": the wallet no longer holds the share (sats sent since).
- * What is not sold then is not carried over (split.ts).
+ * What is not sold then is not carried over (split.ts). The payment's Lightning fees are paid from
+ * the balance, over the sats sold, and are known only from the order's invoice: its order is made
+ * again for what the balance holds less those fees when it does not hold both (quoteSplitSale).
  */
 
 export type SplitOffer = {
@@ -272,18 +274,11 @@ export async function readSplitOffer(deps: SplitDeps): Promise<SplitRead> {
       short = "limit";
     }
   }
+  // The share within the balance; its payment's fees are taken at its quote (quoteSplitSale).
   const balance = await flow.balance();
-  const reserve =
-    (balance * SPLIT_FEE_RESERVE.percent) / 100n > SPLIT_FEE_RESERVE.minSats
-      ? (balance * SPLIT_FEE_RESERVE.percent) / 100n
-      : SPLIT_FEE_RESERVE.minSats;
-  // The whole share within the balance is sold as it is: its fees are checked at its quote.
   if (sats > balance) {
-    const spendable = balance - reserve;
-    if (spendable < sats) {
-      sats = spendable > 0n ? spendable : 0n;
-      short = "balance";
-    }
+    sats = balance > 0n ? balance : 0n;
+    short = "balance";
   }
   if (sats !== due.dueSats && sats > 0n) estimate = await flow.estimate(sats, account.currency);
   // A deferred sell: no transfer fee of its own (transfer-fee.ts).
@@ -297,12 +292,31 @@ export async function readSplitOffer(deps: SplitDeps): Promise<SplitRead> {
 }
 
 /**
- * The order of `offer`'s sale: a deferred sell of its sats that carries its checkpoint (split.ts),
- * checked as any sale's (flow.ts `quoteSale`). Nothing is paid here.
+ * How many times the split's order is made again for the balance less its invoice's fees: the
+ * fees of a smaller invoice are rarely more, and once more covers that.
  */
-export function quoteSplitSale(flow: SellFlow, offer: SplitOffer): Promise<SaleQuoteRead> {
-  return flow.quoteSale(offer.sats, offer.account, {
-    oid: splitOid(offer.due.checkpoint),
-    deferred: true
-  });
+const FEE_FIT_ATTEMPTS = 2;
+
+/**
+ * The order of `offer`'s sale: a deferred sell of its sats that carries its checkpoint (split.ts),
+ * checked as any sale's (flow.ts `quoteSale`). Nothing is paid here. When the balance does not
+ * cover its invoice and that invoice's Lightning fees (a fiat share of 100 % with nothing else in
+ * the wallet, or the share spent since), the order is made again for the balance, read now, less
+ * those fees, as prepared by the wallet (never a guess): the sale's sats are then fewer than the
+ * offer's, by its fees. The order made before is left unpaid, as one whose rate's lock ended: it
+ * sells nothing and counts for nothing (split.ts `unfundedSplitOrder`).
+ */
+export async function quoteSplitSale(flow: SellFlow, offer: SplitOffer): Promise<SaleQuoteRead> {
+  const terms = { oid: splitOid(offer.due.checkpoint), deferred: true };
+  let read = await flow.quoteSale(offer.sats, offer.account, terms);
+  for (let attempt = 0; attempt < FEE_FIT_ATTEMPTS; attempt += 1) {
+    if (read.ok || read.issue !== "unaffordable") return read;
+    const balance = await flow.balance();
+    // Never more than the offer's sats (the balance may have grown since), nor a sale of nothing.
+    const fit = balance - read.payment.feeSats;
+    const sats = fit < offer.sats ? fit : offer.sats;
+    if (sats <= 0n) return read;
+    read = await flow.quoteSale(sats, offer.account, terms);
+  }
+  return read;
 }

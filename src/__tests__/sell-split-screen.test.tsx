@@ -572,9 +572,32 @@ describe('the split\'s sale in "Wallet"', () => {
     mockBalance = 5_000n;
     await press("show-wallet");
     await screen.findByTestId("split-offer", {}, SLOW);
-    expect(screen.getByTestId("split-now")).toHaveTextContent(has(sats(4_950)));
-    expect(screen.getByTestId("split-balance")).toHaveTextContent(has(sats(4_950)));
+    // What the balance holds less its invoice's Lightning fees (1 sat).
+    expect(screen.getByTestId("split-now")).toHaveTextContent(has(sats(4_999)));
+    expect(screen.getByTestId("split-balance")).toHaveTextContent(has(sats(4_999)));
+    expect(screen.getByTestId("split-lightning-fee")).toHaveTextContent(
+      has("taken from the share")
+    );
     expect(screen.queryByTestId("split-identify")).toBeNull();
+  });
+
+  it("takes the Lightning fees from the share when the wallet holds the share only", async () => {
+    await merchantDevice(0);
+    await loggedIn();
+    receive(100_000n);
+    mockBalance = 100_000n;
+    await press("show-wallet");
+    await screen.findByTestId("split-offer", {}, SLOW);
+    expect(screen.getByTestId("split-sell")).toHaveTextContent(has(`Sell ${sats(99_999)}`));
+    expect(screen.getByTestId("split-now")).toHaveTextContent(has(sats(99_999)));
+    expect(screen.getByTestId("split-lightning-fee")).toHaveTextContent(
+      has("taken from the share")
+    );
+    expect(screen.getByTestId("split-lightning-fee")).toHaveTextContent(/CHF\s0\.011\ssat$/);
+    expect(screen.queryByTestId("split-balance")).toBeNull();
+    await press("split-sell");
+    await screen.findByTestId("split-sold", {}, SLOW);
+    expect(mockBalance).toBe(0n);
   });
 
   it("invites to set the sale up when the split has a fiat share and no Mt Pelerin session", async () => {
