@@ -338,7 +338,10 @@ export type SaleTerms = {
 };
 
 export type SaleQuoteRead =
-  { ok: true; quote: SaleQuote } | { ok: false; issue: SellOrderIssue | "unaffordable" };
+  | { ok: true; quote: SaleQuote }
+  | { ok: false; issue: SellOrderIssue }
+  /** The wallet's balance does not cover the order's invoice and its fees, as prepared. */
+  | { ok: false; issue: "unaffordable"; payment: PaymentQuote };
 
 /** The year's orders, every page: at most this many pages, else "unknown". */
 const MAX_ORDER_PAGES = 50;
@@ -1134,7 +1137,9 @@ export class SellFlow {
     if (fee === null) throw new Error("Mt Pelerin's transfer fee could not be told");
     const prepared = await this.deps.payer.quote(checked.invoice);
     const payment = { invoice: checked.invoice, ...prepared };
-    if (!(await this.deps.payer.covers(payment))) return { ok: false, issue: "unaffordable" };
+    if (!(await this.deps.payer.covers(payment))) {
+      return { ok: false, issue: "unaffordable", payment };
+    }
     return {
       ok: true,
       quote: {

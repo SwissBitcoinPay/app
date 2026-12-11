@@ -4194,6 +4194,7 @@ const fi: Translations = {
       share: "Myytävä osuus ({{percent}})",
       sold: "Myydään nyt: {{amount}}",
       lightningFee: "Lightning-kulut, lisäksi",
+      lightningFeeDeducted: "Lightning-kulut, vähennetty osuudesta",
       deferred: "Lykätyt myynnit yhdistetään ja siirretään kerralla, kun ne yltävät {{threshold}}.",
       balance: "Saldosi riittää vain {{amount}} myyntiin. Loppuosaa osuudesta ei myydä.",
       limit:

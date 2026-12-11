@@ -914,9 +914,11 @@ describe("a sale", () => {
       issue: "otherAmount"
     });
     server.tamperInvoice = null;
+    // Not covered with its fees: the payment as prepared, told with it.
     await expect(flow.quoteSale(99_999n, account)).resolves.toEqual({
       ok: false,
-      issue: "unaffordable"
+      issue: "unaffordable",
+      payment: expect.objectContaining({ amountSats: 99_999n, feeSats: 2n })
     });
     expect(wallet.paid).toEqual([]);
   });

@@ -4187,6 +4187,7 @@ const en: Translations = {
       share: "Share to sell ({{percent}})",
       sold: "Sold now: {{amount}}",
       lightningFee: "Lightning fees, on top",
+      lightningFeeDeducted: "Lightning fees, taken from the share",
       deferred:
         "Deferred sales are grouped and will be wired at once, as soon as they reach {{threshold}}.",
       balance:

@@ -44,7 +44,13 @@ function memorySessions(): MtpSessionStore {
 
 /** The account's wallet: its balance, its payments, and what it paid of the fake's invoices. */
 function testWallet(server: FakeMtPelerin) {
-  const wallet = { balance: 10_000_000n, payments: [] as WalletPayment[], paysMtPelerin: true };
+  const wallet = {
+    balance: 10_000_000n,
+    payments: [] as WalletPayment[],
+    paysMtPelerin: true,
+    // The Lightning fees of each invoice prepared, in turn: the last one for the others.
+    fees: [2n]
+  };
   let next = 0;
   const add = (patch: Partial<WalletPayment>): WalletPayment => {
     next += 1;
@@ -62,7 +68,10 @@ function testWallet(server: FakeMtPelerin) {
     return payment;
   };
   const payer: SellPayer = {
-    quote: async (invoice) => ({ amountSats: invoice.amountSats, feeSats: 2n }),
+    quote: async (invoice) => {
+      const feeSats = (wallet.fees.length > 1 ? wallet.fees.shift() : wallet.fees[0])!;
+      return { amountSats: invoice.amountSats, feeSats };
+    },
     covers: async (quote) => wallet.balance >= quote.amountSats + quote.feeSats,
     balance: async () => wallet.balance,
     paidSince: async (since) =>
@@ -363,20 +372,71 @@ describe("the split's sale proposed", () => {
   });
 
   it("sells what the wallet still holds when the share was spent, and says why", async () => {
-    const { receive, read, offerOf, wallet } = await setUp();
+    const { receive, read, offerOf, sell, wallet } = await setUp();
     receive(100_000n);
-    // Sent elsewhere since: 5 000 sats left, 50 of them kept for the payment's fees.
-    wallet.balance = 5_000n;
-    expect(offerOf(await read())).toMatchObject({
-      due: { dueSats: 20_000n },
-      sats: 4_950n,
-      short: "balance"
-    });
-    // A small balance keeps 10 sats at least.
-    wallet.balance = 500n;
-    expect(offerOf(await read())).toMatchObject({ sats: 490n, short: "balance" });
+    // Sent elsewhere since: nothing left, nothing to sell.
     wallet.balance = 0n;
     await expect(read()).resolves.toEqual({ kind: "none" });
+    // 5 000 sats left.
+    wallet.balance = 5_000n;
+    const offer = offerOf(await read());
+    expect(offer).toMatchObject({ due: { dueSats: 20_000n }, sats: 5_000n, short: "balance" });
+    // Its order is made for what the balance holds less its invoice's fees, exactly.
+    const quote = await sell(offer);
+    expect(quote).toMatchObject({ sats: 4_998n, payment: { amountSats: 4_998n, feeSats: 2n } });
+    expect(wallet.balance).toBe(0n);
+  });
+
+  it("sells the whole share less its exact Lightning fees when the wallet holds the share only", async () => {
+    const { receive, read, offerOf, sell, settings, wallet, server } = await setUp();
+    // All in fiat, nothing else in the wallet: the balance is the share, its fees are not in it.
+    settings.bitcoinPercent = 0;
+    receive(100_000n);
+    wallet.balance = 100_000n;
+    const offer = offerOf(await read());
+    expect(offer).toMatchObject({ due: { dueSats: 100_000n }, sats: 100_000n, short: null });
+    const quote = await sell(offer);
+    expect(quote).toMatchObject({ sats: 99_998n, payment: { amountSats: 99_998n, feeSats: 2n } });
+    // Nothing left in bitcoin, not a sat.
+    expect(wallet.balance).toBe(0n);
+    // Two orders, the same checkpoint: the first, never paid, sells nothing.
+    const orders = server.requests.filter(({ path }) => path === "/orders/create");
+    expect(orders.map(({ body }) => body)).toMatchObject([
+      { amount_in: 100_000, oid: splitOid(offer.due.checkpoint) },
+      { amount_in: 99_998, oid: splitOid(offer.due.checkpoint) }
+    ]);
+    // Sold once: the receipts are never proposed again.
+    await expect(read()).resolves.toEqual({ kind: "none" });
+  });
+
+  it("makes the order again when the smaller invoice's fees are more, then gives up", async () => {
+    const { receive, read, offerOf, flow, settings, wallet } = await setUp();
+    settings.bitcoinPercent = 0;
+    receive(100_000n);
+    wallet.balance = 100_000n;
+    const offer = offerOf(await read());
+    // 2 sats for the share's invoice, 3 for the balance less 2: made a third time, less 3.
+    wallet.fees = [2n, 3n];
+    const fitted = await quoteSplitSale(flow, offer);
+    expect(fitted).toMatchObject({ ok: true, quote: { sats: 99_997n } });
+    // Fees that keep growing: never more orders than that, and nothing paid.
+    wallet.fees = [2n, 3n, 4n, 5n];
+    await expect(quoteSplitSale(flow, offer)).resolves.toMatchObject({
+      ok: false,
+      issue: "unaffordable"
+    });
+    expect(wallet.balance).toBe(100_000n);
+  });
+
+  it("covers the whole share and its fees: one order, all of it", async () => {
+    const { receive, read, offerOf, sell, settings, wallet, server } = await setUp();
+    settings.bitcoinPercent = 0;
+    receive(100_000n);
+    wallet.balance = 100_002n;
+    const quote = await sell(offerOf(await read()));
+    expect(quote.sats).toBe(100_000n);
+    expect(wallet.balance).toBe(0n);
+    expect(server.requests.filter(({ path }) => path === "/orders/create")).toHaveLength(1);
   });
 
   it("never counts nor lists an order the panel made and nobody paid", async () => {
