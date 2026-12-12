@@ -29,6 +29,7 @@ import { outOfReach } from "@/components/ui/reach";
 import { RichText } from "@/components/ui/RichText";
 import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
+import { useAccountSettings } from "@/features/settings/useAccountSettings";
 import { useInvoiceWait, type InvoiceWait } from "@/features/terminal/pos";
 import { logFailure } from "@/lib/log/log";
 import {
@@ -45,7 +46,7 @@ import {
 
 import type { NavigationProps } from "./AppShell";
 import {
-  DEFAULT_DOCK,
+  defaultDock,
   DESTINATION_ICONS,
   DESTINATIONS,
   DOCK_SLOTS,
@@ -99,8 +100,9 @@ type Sizes = Readonly<Record<Destination, PillSizes>>;
  * - Till mode: "Charge" and a padlock only; the padlock asks for the passkey at once.
  *   Between them, "Settings", reduced, without the passkey.
  * - Unlocked: "Charge" leaves the dock, morphing into four free slots and "More"; the
- *   screen stays the till. Default: Charge, Wallet, Employees, Settings. The slot of the
- *   screen shown also shows its name, like "Charge" in till mode (dock-layout.ts).
+ *   screen stays the till. Default: Charge, Wallet, Employees, Settings; Cards in place of
+ *   Employees for an account that holds cards (`withCards`, on all its devices: its settings). The
+ *   slot of the screen shown also shows its name, like "Charge" in till mode (dock-layout.ts).
  * - "More": the destinations out of the dock, "Customize" and "Switch to till mode".
  * - Personnaliser (mobile only): the slot of the screen shown is selected (orange ring); tap a
  *   slot, then a destination: they swap. Saved on this device.
@@ -119,7 +121,11 @@ export function MobileNavigation(navigation: NavigationProps) {
   // was through the dock's fade-out: it neither leaves at its start nor appears during it.
   const invoiceWait = useHeldThroughFade(useInvoiceWait(), !hidden, motion.navDock);
   const reduceMotion = useReducedMotion();
-  const [dock, setDock] = useState<readonly Destination[]>(DEFAULT_DOCK);
+  // The dock this device saved, null while none (or not read yet): the default then, which follows
+  // the account's settings as they come (another device's, from the relays).
+  const [saved, setSaved] = useState<readonly Destination[] | null>(null);
+  const withCards = useAccountSettings()?.withCards ?? false;
+  const dock = saved ?? defaultDock(withCards);
   const [panel, setPanel] = useState<Panel>("closed");
   const [selected, setSelected] = useState(0);
   const open = panel !== "closed" && unlocked && !hidden;
@@ -127,7 +133,7 @@ export function MobileNavigation(navigation: NavigationProps) {
   useEffect(() => {
     let alive = true;
     void loadDock().then((stored) => {
-      if (alive && stored) setDock(stored);
+      if (alive && stored) setSaved(stored);
     });
     return () => {
       alive = false;
@@ -165,7 +171,7 @@ export function MobileNavigation(navigation: NavigationProps) {
   };
   const swap = (destination: Destination) => {
     const next = swapInDock(dock, selected, destination);
-    setDock(next);
+    setSaved(next);
     saveDock(next).catch((error: unknown) => {
       logFailure("Saving the dock failed", error);
     });

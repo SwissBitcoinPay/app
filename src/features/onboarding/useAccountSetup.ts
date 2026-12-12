@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { BackHandler } from "react-native";
 
 import { getAccountSettings, getAccountWalletId } from "@/features/account/session";
+import { addCardHref } from "@/features/card/add-card-href";
 import { migrationCreated } from "@/features/migration/flow";
 import { prepareThisDevice } from "@/features/terminal/activate";
 import { logFailure } from "@/lib/log/log";
@@ -58,8 +59,11 @@ export function useAccountSetup(): { failed: boolean; retry: () => void } {
         if (!active) return;
         router.dismissTo("/");
         // The account's home; a card holder's sign-up ended with the card paired: on to their
-        // cards, its "Top up" open when asked (CardsScreen.tsx).
-        const usage = getAccountSettings()?.usage ?? null;
+        // cards, its "Top up" open when asked (CardsScreen.tsx). A merchant who holds cards too
+        // ("Both" of src/app/migration/choice.tsx), whose migration is no longer in memory (the
+        // app closed at a step): "Add a card", as the migration's last screen leads to.
+        const settings = getAccountSettings();
+        const usage = settings?.usage ?? null;
         // A v2 owner's migration ends on its last screen (src/app/migration/done.tsx).
         if (migrationCreated(getAccountWalletId())) router.replace("/migration/done");
         else if (usage === "card" && recharge) {
@@ -67,7 +71,8 @@ export function useAccountSetup(): { failed: boolean; retry: () => void } {
             pathname: "/cards",
             params: { added: recharge, open: "recharge", at: String(Date.now()) }
           });
-        } else router.replace(accountHome({ usage }));
+        } else if (usage !== "card" && settings?.withCards) router.replace(addCardHref());
+        else router.replace(accountHome({ usage }));
       },
       (error: unknown) => {
         logFailure("Preparing the point of sale failed", error);

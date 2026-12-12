@@ -42,7 +42,6 @@ import {
 } from "@/features/account/usePasskeyAccount";
 import { BoltCardAppSheet } from "@/features/card/BoltCardAppSheet";
 import { useBoltCardImage } from "@/features/card/boltcard-image";
-import { readsCards } from "@/features/card/useReadsCards";
 import { useInstallBanner } from "@/features/install/InstallBanner";
 import { useImageUri } from "@/features/media/images";
 import { forgetLegacy, useLegacyState } from "@/features/migration/legacy-state";
@@ -63,9 +62,9 @@ import {
   headlineLineHeight,
   mobileHeadlineSize
 } from "@/features/welcome/headline";
+import { MERCHANT_SIGN_UP, useBoltCardEntry } from "@/features/welcome/useBoltCardEntry";
 import { isHandheld } from "@/lib/handheld";
-import { askLegacyWallet, takeLegacyMigrationRequest } from "@/lib/legacy-v2/store";
-import type { SettingsPatch } from "@/lib/settings/merchant";
+import { takeLegacyMigrationRequest } from "@/lib/legacy-v2/store";
 import { isCardHolderProfile } from "@/lib/terminal/model";
 import {
   cardInset,
@@ -92,15 +91,6 @@ const GUARANTEES: { icon: IconName; key: GuaranteeKey }[] = [
 type GuaranteeKey = "nonCustodial" | "noKyc" | "oneMinute";
 
 /**
- * The welcome screen's two ways to create an account, each with its usage (no usage step:
- * src/features/onboarding/steps.ts). "Create my account": a merchant's, on to the split. "A
- * BoltCard": a card holder's, on to the card's pairing, only on a device that programs cards:
- * elsewhere the app's stores (BoltCardAppSheet.tsx). "Back" from either leads here.
- */
-const MERCHANT_SIGN_UP: SettingsPatch = { usage: "merchant", signUp: "split" };
-const BOLTCARD_SIGN_UP: SettingsPatch = { usage: "card", signUp: "card" };
-
-/**
  * Launch: the point of sale when this device was prepared for an account (its profile, saved once
  * the sign-up is done), no passkey needed; "Cards" on a card holder's device, which asks it. Else
  * the welcome screen.
@@ -111,8 +101,9 @@ export default function LaunchScreen() {
   // What the v2 app (Swiss Bitcoin Pay) left on this device, on a device without a point of sale:
   // its owner, or its till, is led to the migration instead (src/app/migration/).
   const legacy = useLegacyState(profile === null);
-  // This load brings the browser back from the v2 web app, which "Migrate my Swiss Bitcoin Pay
-  // account" asked for its wallet (the web only: store.web.ts): the migration goes on, once.
+  // This load brings the browser back from the v2 web app, which the migration's choice asked for
+  // its wallet (the web only: store.web.ts): the migration goes on, once, with the cards its
+  // owner holds ("Both").
   const [migrationAsked] = useState(takeLegacyMigrationRequest);
   // A device that moved on (its account created, its till joined a team): the v2 app's session
   // and role go (forgetLegacy), the migration shows no more.
@@ -127,7 +118,14 @@ export default function LaunchScreen() {
     return <Redirect href={legacy.role === "owner" ? "/migration" : "/migration/employee"} />;
   }
   if (migrationAsked) {
-    return <Redirect href={{ pathname: "/migration", params: { manual: "1" } }} />;
+    return (
+      <Redirect
+        href={{
+          pathname: "/migration",
+          params: { manual: "1", ...(migrationAsked.cards ? { cards: "1" } : {}) }
+        }}
+      />
+    );
   }
   return (
     // The notifications of the welcome screen and its login loading screen.
@@ -144,7 +142,8 @@ export default function LaunchScreen() {
  * have, each a row of one card: a sattle.me account ("Log in"), an invitation ("Join by
  * invitation"), a BoltCard ("Manage my BoltCard": an account made for the card, BOLTCARD_SIGN_UP,
  * on a device that programs cards; elsewhere the app on the phone, BoltCardAppSheet.tsx); then the
- * v2 owner's ink "Migrate my Swiss Bitcoin Pay account", under the card.
+ * v2 user's ink "Migrate from Swiss Bitcoin Pay", under the card, which asks what they migrate
+ * (src/app/migration/choice.tsx).
  *
  * Creating an account and logging in both go through a passkey. Creation continues with the
  * account usage (or the card's pairing); login resumes an unfinished sign-up where it stopped, or
@@ -195,32 +194,10 @@ function WelcomeScreen() {
     // Over the welcome screen, which "Back" and the relays' saving come back to.
     () => router.push("/no-account")
   );
-  // "Migrate my Swiss Bitcoin Pay account": on the web, the v2 web app is asked first for the
-  // wallet it created in this browser (store.web.ts), the button waiting meanwhile; the page then
-  // leaves for it, and comes back to the migration (LaunchScreen). Otherwise (a phone, a v2 web app
-  // that does not answer), the migration at once: the password reads the v2 account.
-  const [asking, setAsking] = useState(false);
-  const migrate = () => {
-    if (asking) return;
-    setAsking(true);
-    // Never rejects.
-    void askLegacyWallet().then((leaving) => {
-      if (leaving) return;
-      setAsking(false);
-      router.push({ pathname: "/migration", params: { manual: "1" } });
-    });
-  };
-  const busy = account.progress !== null || asking;
-  // "Manage my BoltCard" where no card can be programmed (the web app, an iPad): the app on the
-  // phone, where the account is created, never an account here (BoltCardAppSheet.tsx).
-  const [boltCardApp, setBoltCardApp] = useState(false);
-  const manageBoltCard = () => {
-    // Known at once after the first ask (the web app: at once); never rejects.
-    void readsCards().then((reads) => {
-      if (reads) account.create(BOLTCARD_SIGN_UP);
-      else setBoltCardApp(true);
-    });
-  };
+  const busy = account.progress !== null;
+  // "Manage my BoltCard": the card holder's account, or the app on the phone where no card can be
+  // programmed (useBoltCardEntry.ts).
+  const boltCardEntry = useBoltCardEntry(account.create);
   const loggingIn = account.progress?.action === "logIn" ? account.progress : opening;
 
   // An employee's device the owner just removed from the team (src/features/team/member.ts).
@@ -362,17 +339,16 @@ function WelcomeScreen() {
           }
           title={t("welcome.have.boltCard")}
           action={t("welcome.manageBoltCard")}
-          onPress={manageBoltCard}
+          onPress={() => void boltCardEntry.start()}
           disabled={busy}
           minHeight={space.row}
           testID="boltcard-entry"
         />
       </View>
-      {/* A v2 owner whose device holds nothing of the v2 app. */}
+      {/* A v2 user whose device holds nothing of the v2 app: what they migrate is asked first. */}
       <MigrateAccountEntry
-        onPress={migrate}
+        onPress={() => router.push("/migration/choice")}
         disabled={busy}
-        loading={asking}
         style={{ marginTop: space.migrate }}
       />
       <Text style={[styles.terms, { marginTop: 18 }]}>{t("account.passkeyWarning")}</Text>
@@ -386,7 +362,7 @@ function WelcomeScreen() {
       <LegalLinks documents={["privacy"]} testID="welcome-legal" />
       <VersionLabel style={styles.version} testID="version" />
       {/* A panel over the screen, whichever layout holds these actions. */}
-      <BoltCardAppSheet visible={boltCardApp} onClose={() => setBoltCardApp(false)} />
+      <BoltCardAppSheet {...boltCardEntry.sheet} />
     </View>
   );
 
@@ -670,7 +646,7 @@ type Spacing = {
   listLabel: number;
   /** A row of "I already have": above the 44 px touch floor in both. */
   row: number;
-  /** From the card to "Migrate my Swiss Bitcoin Pay account". */
+  /** From the card to "Migrate from Swiss Bitcoin Pay". */
   migrate: number;
 };
 const REGULAR: Spacing = {

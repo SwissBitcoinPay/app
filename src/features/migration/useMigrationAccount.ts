@@ -1,14 +1,17 @@
 import { useRouter } from "expo-router";
 
-import { getAccountWalletId } from "@/features/account/session";
+import { getAccountWalletId, updateAccount } from "@/features/account/session";
 import { usePasskeyAccount } from "@/features/account/usePasskeyAccount";
+import { addCardHref } from "@/features/card/add-card-href";
 import { accountHome, accountRoutes } from "@/features/onboarding/steps";
+import { logFailure } from "@/lib/log/log";
 
 import {
   currentPlan,
   endMigration,
   markMigrationCreated,
-  migrationHoldsDeviceWallet
+  migrationHoldsDeviceWallet,
+  migrationWithCards
 } from "./flow";
 import { noteFreezeOwed } from "./freeze";
 import { noteLegacyHistoryOwed } from "./history-import";
@@ -26,22 +29,40 @@ import { noteLegacyWalletOwner } from "./wallet-owner";
  * Created with its sign-up done when the v2 server said its payout whole (prepared meanwhile, as at
  * every sign-up): the migration's last screen. Otherwise created at its split (plan.ts), whose
  * sign-up's setup leads to that screen (useAccountSetup). Logged in: the account's home, or its
- * sign-up's step; its v2 wallet, if any, is "Wallet"'s to transfer.
+ * sign-up's step; its v2 wallet, if any, is "Wallet"'s to transfer. An owner who holds cards too
+ * ("Both", src/app/migration/choice.tsx) has them said in the account's settings (`withCards`), a
+ * merchant's account opened included, and is led to "Add a card" once its sign-up is done.
  */
 export function useMigrationAccount() {
   const router = useRouter();
   return usePasskeyAccount(
     (settings, reached) => {
+      // A merchant's account (a card holder's never says it holds cards).
+      let addCard = false;
       if (reached.action === "logIn") {
         // The words the v2 app left here go to the account its owner opened (wallet-owner.ts).
         const walletId = getAccountWalletId();
         if (walletId && migrationHoldsDeviceWallet()) void noteLegacyWalletOwner(walletId);
+        addCard = migrationWithCards() && settings.usage !== "card";
+        // Said on the account as the creation says it; the navigation does not wait for it. Not
+        // saved, its owner adds the card from "Cards".
+        if (addCard && !settings.withCards) {
+          updateAccount({ withCards: true }).catch((error: unknown) => {
+            logFailure("Saving that the merchant holds cards failed", error);
+          });
+        }
         void forgetLegacy();
         endMigration();
       }
       if (settings.signUp === "done") {
         router.dismissTo("/");
-        router.replace(reached.action === "create" ? "/migration/done" : accountHome(settings));
+        router.replace(
+          reached.action === "create"
+            ? "/migration/done"
+            : addCard
+              ? addCardHref()
+              : accountHome(settings)
+        );
         return;
       }
       // The steps replace the migration's screens: "back" leads to the sign-up's own.

@@ -55,12 +55,14 @@ function payoutCurrencyOf(...codes: (string | null | undefined)[]): string | nul
 
 /**
  * The new account's settings from the v2 account (`account`, read with the owner's session; null
- * when it could not be) and the v2 app's copy of it (`copy`). Anything unsaid keeps the new
- * account's own value (detected at its creation).
+ * when it could not be) and the v2 app's copy of it (`copy`), its owner also holding cards when
+ * `withCards` ("Both" of the migration's choice). Anything unsaid keeps the new account's own
+ * value (detected at its creation).
  */
 export function migrationPlan(
   copy: LegacyAccountCopy | null,
-  account: LegacyAccount | null
+  account: LegacyAccount | null,
+  { withCards = false }: { withCards?: boolean } = {}
 ): MigrationPlan {
   const name = normalizeBusinessName(account?.name ?? copy?.name ?? "");
   const display = payoutCurrencyOf(account?.currency, copy?.currency);
@@ -77,7 +79,9 @@ export function migrationPlan(
       bitcoinPercent: percent ?? 100,
       // The bank account is Mt Pelerin's, registered at the bank step: never saved here.
       payoutAccountId: null,
-      signUp: percent === 100 ? "done" : percent === null ? "split" : "bank"
+      signUp: percent === 100 ? "done" : percent === null ? "split" : "bank",
+      // Said only when held: the new account's own value is false.
+      ...(withCards ? { withCards: true } : {})
     },
     bankDraft: percent === 100 ? null : bankDraftOf(account?.bank ?? null)
   };

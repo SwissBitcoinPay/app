@@ -7,6 +7,7 @@ import vectors from "./fixtures/legacy-v2-handoff.json";
 import LaunchScreen from "@/app/index";
 import MigrationLayout from "@/app/migration/_layout";
 import MigrationChangesScreen from "@/app/migration/changes";
+import MigrationChoiceScreen from "@/app/migration/choice";
 import MigrationDoneScreen from "@/app/migration/done";
 import MigrationScreen from "@/app/migration/index";
 import MigrationWordsScreen from "@/app/migration/words";
@@ -15,7 +16,7 @@ import BankScreen from "@/app/onboarding/bank";
 import SetupScreen from "@/app/onboarding/setup";
 import SplitScreen from "@/app/onboarding/split";
 import PendingScreen from "@/app/pending";
-import { closeAccount } from "@/features/account/session";
+import { closeAccount, getAccountSettings } from "@/features/account/session";
 import {
   beginMigration,
   endMigration,
@@ -35,8 +36,8 @@ import type * as RelaysFake from "../../jest/nostr-relays";
 
 /*
  * The wallet the v2 web app created in this browser, moved at the end of a migration on the web
- * (web-wallet.ts, useWebWalletOffer.ts, done.tsx): handed over by the v2 web app as the welcome
- * screen's "Migrate my Swiss Bitcoin Pay account" asks (store.web.ts, tested in
+ * (web-wallet.ts, useWebWalletOffer.ts, done.tsx): handed over by the v2 web app as the migration's
+ * choice ("A merchant account", "Both") asks (store.web.ts, tested in
  * legacy-v2-wallet-handoff.test.ts: here, its value in memory, `mockWeb`), opened with the password
  * typed for the v2 account. The passkey, the wallet and the transfer are mocked as in
  * migration-flow.test.tsx.
@@ -45,11 +46,12 @@ import type * as RelaysFake from "../../jest/nostr-relays";
 const mockWeb = {
   /** The v2 web app's value handed over (legacyWebWallet). */
   wallet: null as string | null,
-  /** This load answers the welcome screen's request (takeLegacyMigrationRequest). */
-  asked: false,
+  /** What this load answers of the migration's choice (takeLegacyMigrationRequest). */
+  asked: null as { cards: boolean } | null,
   /** Whether askLegacyWallet sends the browser away (the v2 web app answers such requests). */
   leaving: false,
-  asks: 0
+  /** What each askLegacyWallet asked. */
+  requests: [] as unknown[]
 };
 jest.mock("../lib/legacy-v2/store", () => ({
   ...jest.requireActual("../lib/legacy-v2/store"),
@@ -59,11 +61,11 @@ jest.mock("../lib/legacy-v2/store", () => ({
   },
   takeLegacyMigrationRequest: () => {
     const asked = mockWeb.asked;
-    mockWeb.asked = false;
+    mockWeb.asked = null;
     return asked;
   },
-  askLegacyWallet: async () => {
-    mockWeb.asks += 1;
+  askLegacyWallet: async (request: unknown) => {
+    mockWeb.requests.push(request);
     return mockWeb.leaving;
   }
 }));
@@ -114,8 +116,10 @@ const routes = {
   "pos/index": PendingScreen,
   employees: PendingScreen,
   integrations: PendingScreen,
+  "cards/index": PendingScreen,
   "migration/_layout": MigrationLayout,
   "migration/index": MigrationScreen,
+  "migration/choice": MigrationChoiceScreen,
   "migration/done": MigrationDoneScreen,
   "migration/changes": MigrationChangesScreen,
   "migration/words": MigrationWordsScreen,
@@ -157,19 +161,29 @@ function v2Account({
   };
 }
 
-/** From the welcome screen to "Your account is up to date", the v2 password typed. */
+/**
+ * From the welcome screen to "Your account is up to date", "A merchant account" chosen, the v2
+ * password typed.
+ */
 async function migrateWithPassword(password = CREATION_PASSWORD) {
   acceptPassword(EMAIL, password);
   const router = await renderRouter(routes, { initialUrl: "/" });
   await fireEvent.press(await screen.findByTestId("migrate-account"));
+  await fireEvent.press(await screen.findByTestId("migration-choice-merchant"));
   await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+  await typePassword(router, password);
+  return router;
+}
+
+/** On the migration's card: the v2 password, then "Migrate", up to "Your account is up to date". */
+async function typePassword(router: { getPathname(): string }, password = CREATION_PASSWORD) {
+  acceptPassword(EMAIL, password);
   await fireEvent.changeText(await screen.findByTestId("migration-email"), EMAIL);
   await fireEvent.changeText(screen.getByTestId("migration-password"), password);
   await fireEvent.press(screen.getByTestId("migration-login-submit"));
   await waitFor(() => expect(screen.getByTestId("migration-migrate")).toBeEnabled());
   await fireEvent.press(screen.getByTestId("migration-migrate"));
   await waitFor(() => expect(router.getPathname()).toBe("/migration/done"), SLOW);
-  return router;
 }
 
 /** The offer's panel once it shows (measured: Jest has no layout, Sheet.tsx). */
@@ -199,9 +213,9 @@ beforeEach(() => {
   resetLegacyState();
   resetMigration();
   mockWeb.wallet = STORED;
-  mockWeb.asked = false;
+  mockWeb.asked = null;
   mockWeb.leaving = false;
-  mockWeb.asks = 0;
+  mockWeb.requests = [];
   jest.mocked(transferTypedWords).mockResolvedValue({
     status: "sent",
     txid: "b".repeat(64),
@@ -211,26 +225,63 @@ beforeEach(() => {
   });
 });
 
-describe('the welcome screen\'s "Migrate my Swiss Bitcoin Pay account" on the web', () => {
-  it("asks the v2 web app for its wallet first, the button waiting while the page leaves", async () => {
-    mockWeb.leaving = true;
-    const router = await renderRouter(routes, { initialUrl: "/" });
-    await fireEvent.press(await screen.findByTestId("migrate-account"));
-    await waitFor(() => expect(mockWeb.asks).toBe(1));
-    expect(router.getPathname()).toBe("/");
-    expect(screen.getByTestId("migrate-account")).toBeDisabled();
-    expect(screen.getByTestId("create-account")).toBeDisabled();
-    // A second tap asks nothing more.
-    await fireEvent.press(screen.getByTestId("migrate-account"));
-    expect(mockWeb.asks).toBe(1);
-  });
+describe('the migration\'s choice on the web ("Migrate from Swiss Bitcoin Pay")', () => {
+  it.each([
+    ["A merchant account", "migration-choice-merchant", false],
+    ["Both", "migration-choice-both", true]
+  ])(
+    '"%s" asks the v2 web app for its wallet first, the choice waiting while the page leaves',
+    async (_name, testID, cards) => {
+      mockWeb.leaving = true;
+      const router = await renderRouter(routes, { initialUrl: "/" });
+      await fireEvent.press(await screen.findByTestId("migrate-account"));
+      await fireEvent.press(await screen.findByTestId(testID));
+      await waitFor(() => expect(mockWeb.requests).toEqual([{ cards }]));
+      expect(router.getPathname()).toBe("/migration/choice");
+      // Its spinner in place of its chevron; nothing else to press, no passkey asked.
+      // (A spinner is hidden from screen readers: the choice says it is busy.)
+      expect(screen.getByTestId(`${testID}-waiting`, { includeHiddenElements: true })).toBeTruthy();
+      expect(screen.getByTestId(testID)).toBeBusy();
+      for (const id of [
+        "migration-choice-merchant",
+        "migration-choice-card",
+        "migration-choice-both",
+        "migration-choice-back"
+      ]) {
+        expect(screen.getByTestId(id)).toBeDisabled();
+      }
+      expect(screen.queryByRole("progressbar")).toBeNull();
+      // A second tap asks nothing more.
+      await fireEvent.press(screen.getByTestId(testID));
+      expect(mockWeb.requests).toHaveLength(1);
+    }
+  );
 
   it("goes on to the migration when the browser comes back, once", async () => {
-    mockWeb.asked = true;
+    mockWeb.asked = { cards: false };
     const router = await renderRouter(routes, { initialUrl: "/" });
     await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    expect(router.getSearchParams()).toEqual({ manual: "1" });
     expect(screen.getByTestId("migration-email")).toBeTruthy();
-    expect(mockWeb.asks).toBe(0);
+    expect(mockWeb.requests).toEqual([]);
+  });
+
+  it('keeps "Both" across the v2 web app: the account holds cards, "Add my card" ends it', async () => {
+    v2Account();
+    mockWeb.asked = { cards: true };
+    const router = await renderRouter(routes, { initialUrl: "/" });
+    await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    expect(router.getSearchParams()).toEqual({ manual: "1", cards: "1" });
+    await typePassword(router);
+    expect(getAccountSettings()).toMatchObject({ signUp: "done", withCards: true });
+
+    await showTransferSheet();
+    await fireEvent.press(screen.getByTestId("migration-transfer-start"));
+    await settled();
+    expect(screen.getByTestId("migration-finish")).toHaveTextContent(/Add my card/);
+    await fireEvent.press(screen.getByTestId("migration-finish"));
+    await waitFor(() => expect(router.getPathname()).toBe("/cards"));
+    expect(router.getSearchParams()).toEqual({ add: expect.stringMatching(/^[0-9]+$/) });
   });
 });
 

@@ -967,6 +967,44 @@ describe('the link printed on a v2 card opens "Cards" on it', () => {
   });
 });
 
+describe('"Cards" opened to add a card (addCardHref: the end of the migration\'s "Both")', () => {
+  const ADD = "/cards?add=1790000000000";
+  const appRouter = () => jest.requireActual<typeof import("expo-router")>("expo-router").router;
+
+  it('opens "Add a card" on a phone that programs cards, once: its way back leads to "Cards"', async () => {
+    const cardId = await pair();
+    const { router } = await open(ADD);
+    await waitFor(() => expect(router.getPathname()).toBe("/cards/pair"), SLOW);
+    expect(await screen.findByTestId("add-card-start", {}, SLOW)).toBeTruthy();
+    await act(async () => appRouter().back());
+    await waitFor(() => expect(router.getPathname()).toBe("/cards"));
+    expect(await screen.findByTestId(`card-slot-${cardId}`, {}, SLOW)).toBeTruthy();
+    expect(router.getSearchParams()).toEqual({});
+    expect(router.getPathname()).toBe("/cards");
+  });
+
+  it('opens "Add a card"\'s dialog on a device that reads no card (an iPad)', async () => {
+    nfc.removeNfc();
+    const { router } = await open(ADD);
+    expect(await screen.findByTestId("add-card-dialog", {}, SLOW)).toBeTruthy();
+    expect(router.getPathname()).toBe("/cards");
+    await waitFor(() => expect(router.getSearchParams()).toEqual({}));
+    expect(nfc.calls).toEqual([]);
+  });
+
+  it.each(["/cards?add=soon", "/cards?add=1&add=2", "/cards?add="])(
+    "takes nothing from %s",
+    async (url) => {
+      const cardId = await pair();
+      const { router } = await open(url);
+      expect(await screen.findByTestId(`card-slot-${cardId}`, {}, SLOW)).toBeTruthy();
+      await waitFor(() => expect(router.getSearchParams()).toEqual({}));
+      expect(router.getPathname()).toBe("/cards");
+      expect(screen.queryByTestId("add-card-dialog")).toBeNull();
+    }
+  );
+});
+
 describe('"Cards"', () => {
   it("without a card, says what one does in three steps, in place of the carousel", async () => {
     await open("/cards");
@@ -9799,6 +9837,16 @@ describe('"Cards" on the web', () => {
     expect(pairCard.getByRole("link", { name: phone.store })).toBeTruthy();
   });
 
+  it("opens nothing more on a phone's browser opened to add a card: the guide of the first card", async () => {
+    mockBrowser.device = "iphone";
+    goWeb();
+    const { router } = await open("/cards?add=1790000000000", web);
+    expect(await screen.findByTestId("cards-add", {}, SLOW)).toBeTruthy();
+    await waitFor(() => expect(router.getSearchParams()).toEqual({}));
+    expect(screen.queryByTestId("add-card-dialog")).toBeNull();
+    expect(router.getPathname()).toBe("/cards");
+  });
+
   it("shows a card being migrated from its relays, to be finished on the phone", async () => {
     await migratingCard();
     goWeb();
@@ -10463,6 +10511,17 @@ describe('"Cards" on the web', () => {
       await fireEvent.press(screen.getByTestId("cards-add-header"));
       const dialog = within(await screen.findByTestId("add-card-dialog"));
       expect(dialog.getByRole("header", { name: "Before you start" })).toBeTruthy();
+    });
+
+    it('opens its dialog when "Cards" is opened to add a card, once', async () => {
+      goWeb();
+      const { router } = await open("/cards?add=1790000000000", web);
+      const dialog = within(await screen.findByTestId("add-card-dialog", {}, SLOW));
+      expect(dialog.getByRole("header", { name: "Before you start" })).toBeTruthy();
+      await waitFor(() => expect(router.getSearchParams()).toEqual({}));
+      await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(screen.queryByTestId("add-card-dialog")).toBeNull());
+      expect(router.getPathname()).toBe("/cards");
     });
 
     it("opens its dialog at once, the cards not read", async () => {

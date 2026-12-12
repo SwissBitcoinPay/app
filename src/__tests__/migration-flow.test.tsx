@@ -8,6 +8,7 @@ import LaunchScreen from "@/app/index";
 import JoinScreen from "@/app/join";
 import MigrationLayout from "@/app/migration/_layout";
 import MigrationChangesScreen from "@/app/migration/changes";
+import MigrationChoiceScreen from "@/app/migration/choice";
 import MigrationDoneScreen from "@/app/migration/done";
 import MigrationEmployeeScreen from "@/app/migration/employee";
 import MigrationForgotScreen from "@/app/migration/forgot";
@@ -19,7 +20,7 @@ import BankScreen from "@/app/onboarding/bank";
 import SetupScreen from "@/app/onboarding/setup";
 import SplitScreen from "@/app/onboarding/split";
 import PendingScreen from "@/app/pending";
-import { closeAccount } from "@/features/account/session";
+import { closeAccount, getAccountSettings } from "@/features/account/session";
 import { MAX_PASSWORD_REFUSALS, resetMigration } from "@/features/migration/flow";
 import { isFreezeOwed } from "@/features/migration/freeze";
 import { parseHistoryOwed } from "@/lib/legacy-v2/history-owed-format";
@@ -102,6 +103,7 @@ const routes = {
   "cards/index": PendingScreen,
   "migration/_layout": MigrationLayout,
   "migration/index": MigrationScreen,
+  "migration/choice": MigrationChoiceScreen,
   "migration/forgot": MigrationForgotScreen,
   "migration/password": MigrationPasswordScreen,
   "migration/done": MigrationDoneScreen,
@@ -1524,14 +1526,21 @@ describe("a device whose v2 app saved no role", () => {
   });
 });
 
-describe('a device without the v2 app ("Migrate my Swiss Bitcoin Pay account")', () => {
+describe('a device without the v2 app ("Migrate from Swiss Bitcoin Pay")', () => {
   /** Once "Your account is up to date" knows whether to ask for the words (words-needed.ts). */
   async function waitForWordsChecked() {
     await waitFor(() => expect(screen.queryByText("Checking your old wallet…")).toBeNull());
   }
 
-  /** `account`: the default v2 account set here; `confirm`: "Migrate" pressed. */
-  async function migrateFromWelcome({ account = true, confirm = true } = {}) {
+  /**
+   * `account`: the default v2 account set here; `choice`: what is migrated ("A merchant account",
+   * "Both"); `confirm`: "Migrate" pressed.
+   */
+  async function migrateFromWelcome({
+    account = true,
+    confirm = true,
+    choice = "merchant"
+  }: { account?: boolean; confirm?: boolean; choice?: "merchant" | "both" } = {}) {
     if (account) v2Account();
     acceptPassword("carol@example.com", "the-right-one");
     const router = await renderRouter(routes, { initialUrl: "/" });
@@ -1539,11 +1548,20 @@ describe('a device without the v2 app ("Migrate my Swiss Bitcoin Pay account")',
     // "Migrate from" and the brand's wordmark; the whole sentence for screen readers.
     expect(screen.getByTestId("migrate-account")).toHaveTextContent(/Migrate\sfrom/);
     expect(screen.getByTestId("migrate-account")).toHaveAccessibleName(
-      /^Migrate\smy\sSwiss\sBitcoin\sPay\saccount$/
+      /^Migrate\sfrom\sSwiss\sBitcoin\sPay$/
     );
 
     await fireEvent.press(screen.getByTestId("migrate-account"));
+    await waitFor(() => expect(router.getPathname()).toBe("/migration/choice"));
+    await fireEvent.press(screen.getByTestId(`migration-choice-${choice}`));
     await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    await typeLegacyPassword();
+    if (confirm) await migrate();
+    return router;
+  }
+
+  /** The migration's card without the v2 app: the e-mail and password read the v2 account. */
+  async function typeLegacyPassword() {
     expect(screen.getByText("Migrate your Swiss\u00a0Bitcoin\u00a0Pay account")).toBeTruthy();
     // Nothing of the v2 app here: no card yet, no money promised before the v2 server says.
     expect(screen.queryByTestId("migration-confirm-card")).toBeNull();
@@ -1556,12 +1574,90 @@ describe('a device without the v2 app ("Migrate my Swiss Bitcoin Pay account")',
     await fireEvent.changeText(screen.getByTestId("migration-password"), "the-right-one");
     await fireEvent.press(screen.getByTestId("migration-login-submit"));
     // The account read: its card on the same screen.
-    await waitFor(() => expect(screen.getByTestId("migration-confirm-split")).toBeTruthy());
-    expect(screen.getByText("Hello, Lakeside Bakery")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("Hello, Lakeside Bakery")).toBeTruthy());
     expect(screen.queryByTestId("migration-password")).toBeNull();
-    if (confirm) await migrate();
-    return router;
   }
+
+  /** Where the end of the migration led: "Cards", "Add a card" asked over it. */
+  function expectAddCard(router: { getPathname(): string; getSearchParams(): unknown }) {
+    expect(router.getPathname()).toBe("/cards");
+    expect(router.getSearchParams()).toEqual({ add: expect.stringMatching(/^[0-9]+$/) });
+  }
+
+  it('"Both": the account holds cards, and "Add my card" opens "Add a card" over "Cards"', async () => {
+    const router = await migrateFromWelcome({ choice: "both" });
+    await reachDone(router);
+    expect(await savedSettings()).toMatchObject({ signUp: "done", withCards: true });
+    await waitFor(() => expect(screen.getByTestId("migration-finish")).toBeTruthy(), SLOW);
+    expect(screen.getByTestId("migration-finish")).toHaveTextContent(/Add my card/);
+    expect(screen.queryByText("Start accepting payments")).toBeNull();
+
+    await fireEvent.press(screen.getByTestId("migration-finish"));
+    await waitFor(() => expectAddCard(router));
+  });
+
+  it('"A merchant account" chosen after "Both", back on the choice: no cards said', async () => {
+    v2Account();
+    acceptPassword("carol@example.com", "the-right-one");
+    const router = await renderRouter(routes, { initialUrl: "/" });
+    await fireEvent.press(await screen.findByTestId("migrate-account"));
+    await fireEvent.press(await screen.findByTestId("migration-choice-both"));
+    await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    await typeLegacyPassword();
+
+    await act(async () => appRouter.back());
+    await waitFor(() => expect(router.getPathname()).toBe("/migration/choice"));
+    await fireEvent.press(screen.getByTestId("migration-choice-merchant"));
+    await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    // The migration under way, its account read already.
+    expect(screen.queryByTestId("migration-password")).toBeNull();
+    await migrate();
+    await reachDone(router);
+    expect(await savedSettings()).toMatchObject({ signUp: "done", withCards: false });
+    await waitFor(() => expect(screen.getByTestId("migration-finish")).toBeTruthy(), SLOW);
+    expect(screen.getByTestId("migration-finish")).toHaveTextContent(/Start accepting payments/);
+  });
+
+  it('"Both", the app closed before the end of its sign-up: "Add a card" once it ends', async () => {
+    v2Account();
+    legacyV2.account = { ...legacyV2.account!, btc_percent: null };
+    const router = await migrateFromWelcome({ account: false, choice: "both", confirm: false });
+    await waitFor(() => expect(screen.getByTestId("migration-migrate")).toBeEnabled());
+    await fireEvent.press(screen.getByTestId("migration-migrate"));
+    await waitFor(() => expect(router.getPathname()).toBe("/onboarding/split"));
+    expect(await savedSettings()).toMatchObject({ signUp: "split", withCards: true });
+
+    // The app closed and opened again at the split: the migration, in memory, is gone.
+    resetMigration();
+    await fireEvent.press(screen.getByTestId("split-continue"));
+    await waitFor(() => expectAddCard(router), SLOW);
+    expect(await savedSettings()).toMatchObject({ signUp: "done", withCards: true });
+  });
+
+  it('"Both" for a v2 account migrated before: its account opened holds cards, then "Add a card"', async () => {
+    v2Account();
+    legacyV2.account!.migrated_at = 1_793_000_000;
+    // The account exists: created and saved on this device's storage earlier.
+    const { openTestAccount } =
+      jest.requireActual<typeof import("../../jest/account")>("../../jest/account");
+    await openTestAccount({ signUp: "done", usage: "merchant", businessName: "Studio" });
+    closeAccount();
+    acceptPassword("carol@example.com", "the-right-one");
+    const router = await renderRouter(routes, { initialUrl: "/" });
+    await fireEvent.press(await screen.findByTestId("migrate-account"));
+    await fireEvent.press(await screen.findByTestId("migration-choice-both"));
+    await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    await passwordAsked();
+    await fireEvent.changeText(screen.getByTestId("migration-email"), "carol@example.com");
+    await fireEvent.changeText(screen.getByTestId("migration-password"), "the-right-one");
+    await fireEvent.press(screen.getByTestId("migration-login-submit"));
+    await waitFor(() => expect(screen.getByTestId("migration-confirm-migrated")).toBeTruthy());
+
+    await fireEvent.press(screen.getByTestId("migration-confirm-login"));
+    await waitFor(() => expectAddCard(router), SLOW);
+    await waitFor(() => expect(getAccountSettings()?.withCards).toBe(true));
+    expect(await savedSettings()).toMatchObject({ businessName: "Studio", withCards: true });
+  });
 
   it("migrates with the v2 password, then moves the v2 wallet with its 12 words typed", async () => {
     const router = await migrateFromWelcome();

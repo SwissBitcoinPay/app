@@ -38,7 +38,7 @@ export type ButtonVariant =
   | "textOnDark"
   | "destructive"
   | "destructiveSolid"
-  /** A white label on an ink fill ("Migrate my Swiss Bitcoin Pay account"). */
+  /** A white label on an ink fill ("Migrate from Swiss Bitcoin Pay"). */
   | "ink";
 export type ButtonSize = "lg" | "md" | "sm";
 

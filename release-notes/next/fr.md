@@ -1,3 +1,7 @@
+### Nouveau
+
+- **Migrer depuis Swiss Bitcoin Pay** : l'app demande d'abord ce que vous migrez, un compte commerçant, une carte ou les deux. Avec « Les deux », votre compte est migré d'abord, puis « Ajouter ma carte » ouvre l'ajout de votre carte, et « Cartes » prend la place d'« Employés » dans la barre du bas.
+
 ### Amélioré
 
 - **Cartes** : une carte Swiss Bitcoin Pay qui ne peut pas encore être migrée n'affiche plus « Carte non vierge » : l'app indique que c'est bien une carte Swiss Bitcoin Pay, que rien n'a été modifié, et donne un code à transmettre au support.

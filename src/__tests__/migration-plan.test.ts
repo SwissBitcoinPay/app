@@ -1,9 +1,12 @@
 import {
   beginMigration,
+  currentPlan,
   markMigrationCreated,
   migrationBankDraft,
   migrationCreated,
-  resetMigration
+  migrationWithCards,
+  resetMigration,
+  resumeMigration
 } from "@/features/migration/flow";
 import { bankDraftOf, migrationPlan } from "@/features/migration/plan";
 import type { LegacyAccountCopy } from "@/lib/legacy-v2/data";
@@ -190,6 +193,40 @@ describe("migrationPlan", () => {
     expect(
       migrationPlan(null, account({ name: "x".repeat(80), bitcoinPercent: 100 })).patch.businessName
     ).toHaveLength(60);
+  });
+});
+
+describe("an owner who also holds cards", () => {
+  it('says them in the settings for "Both" only, never false', () => {
+    expect(migrationPlan(copy, account(), { withCards: true }).patch).toMatchObject({
+      withCards: true
+    });
+    expect(applied(migrationPlan(copy, account(), { withCards: true }).patch).withCards).toBe(true);
+    expect(
+      isMerchantSettings(applied(migrationPlan(copy, account(), { withCards: true }).patch))
+    ).toBe(true);
+    for (const plan of [
+      migrationPlan(copy, account()),
+      migrationPlan(copy, account(), { withCards: false })
+    ]) {
+      expect(plan.patch).not.toHaveProperty("withCards");
+      expect(applied(plan.patch).withCards).toBe(false);
+    }
+  });
+
+  it("follows the choice made last, the migration under way's included", () => {
+    resetMigration();
+    expect(migrationWithCards()).toBe(false);
+    const legacy = { role: "owner" as const, account: copy, tokens: null, hasWallet: false };
+    const migration = resumeMigration(legacy, { cards: true });
+    expect(migrationWithCards()).toBe(true);
+    expect(currentPlan()?.patch).toMatchObject({ withCards: true });
+    // Back on the choice, "A merchant account": the same migration, without cards.
+    expect(resumeMigration(legacy)).toBe(migration);
+    expect(migrationWithCards()).toBe(false);
+    expect(currentPlan()?.patch).not.toHaveProperty("withCards");
+    resetMigration();
+    expect(migrationWithCards()).toBe(false);
   });
 });
 

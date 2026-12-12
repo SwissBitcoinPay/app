@@ -34,14 +34,14 @@ export type AccountUsage = "merchant" | "card";
  */
 export type MerchantSettings = {
   /**
-   * Format version of the stored file. This one is read, and 20 to 12 converted to it
-   * (`parseMerchantSettings`: the verified domain, the business's full logo, the passkey's user
-   * handle, the bank details dropped, the recovery phrase's check, the split's start and the v2
-   * wallet's transfers, the Bitcoin node and the product lookup, the business's address and
-   * numbers); settings of an older format are invalid (no data of before is kept), those of a
-   * newer one are never replaced.
+   * Format version of the stored file. This one is read, and 21 to 12 converted to it
+   * (`parseMerchantSettings`: the cards held, the verified domain, the business's full logo, the
+   * passkey's user handle, the bank details dropped, the recovery phrase's check, the split's
+   * start and the v2 wallet's transfers, the Bitcoin node and the product lookup, the business's
+   * address and numbers); settings of an older format are invalid (no data of before is kept),
+   * those of a newer one are never replaced.
    */
-  version: 21;
+  version: 22;
   /**
    * Last change, in Unix seconds, strictly increasing (`touchSettings`): the newest of the device's
    * copy and the backup wins.
@@ -228,6 +228,14 @@ export type MerchantSettings = {
    * none for an account of before.
    */
   domain: SettingsDomain | null;
+  /**
+   * Whether the merchant said they also hold cards: "Both" of the migration's choice
+   * (src/app/migration/choice.tsx). Once their account is set up, "Add a card" opens
+   * (src/app/migration/done.tsx, useAccountSetup), and "Cards" takes the place of "Employees" in a
+   * phone's dock that was never customised (MobileNavigation.tsx), on every device of the account.
+   * Never written for a card holder's account. Format 22, false for an account of before.
+   */
+  withCards: boolean;
 };
 
 /** The business's domain (`MerchantSettings.domain`). */
@@ -494,12 +502,13 @@ export function isMerchantSettings(value: unknown): value is MerchantSettings {
     isLegacyTransfers(settings.legacyTransfers) &&
     isRecoveryCheck(settings.recoveryCheck) &&
     (settings.passkeyUserHandle === null || isPasskeyUserHandle(settings.passkeyUserHandle)) &&
-    (settings.domain === null || isSettingsDomain(settings.domain));
+    (settings.domain === null || isSettingsDomain(settings.domain)) &&
+    typeof settings.withCards === "boolean";
   return valid && isConsistent(value as MerchantSettings);
 }
 
 /** Format of the settings this version of the app writes. */
-const CURRENT_VERSION = 21;
+const CURRENT_VERSION = 22;
 
 /**
  * A RecoveryCheck: its times each null or Unix seconds, `aboveThresholdAt` Unix seconds or absent,
@@ -641,6 +650,16 @@ function fromFormat20(value: Record<string, unknown>): Record<string, unknown> {
 }
 
 /**
+ * Settings of format 21 as format 22: the same, without cards said to be held. The flag in format
+ * 21 is none it ever wrote: refused; anything else, the validator judges.
+ */
+function fromFormat21(value: Record<string, unknown>): Record<string, unknown> {
+  return "withCards" in value
+    ? { ...value, version: 22, withCards: undefined }
+    : { ...value, version: 22, withCards: false };
+}
+
+/**
  * Settings saved by a newer version of the app, in a format this one cannot read (staging gets
  * OTA updates, which can be rolled back): never replace them, they would be lost.
  */
@@ -653,7 +672,7 @@ export class NewerSettingsFormatError extends Error {
 
 /**
  * Settings read back (device, backup). Throws NewerSettingsFormatError for a format newer than this
- * app's; formats 20 to 12 are converted (fromFormat20 to fromFormat12); null when the value is not
+ * app's; formats 21 to 12 are converted (fromFormat21 to fromFormat12); null when the value is not
  * valid settings, those of a format before 12 included
  * (none is converted: no data of before is kept).
  */
@@ -674,7 +693,8 @@ export function parseMerchantSettings(value: unknown): MerchantSettings | null {
     [17, fromFormat17],
     [18, fromFormat18],
     [19, fromFormat19],
-    [20, fromFormat20]
+    [20, fromFormat20],
+    [21, fromFormat21]
   ];
   const current =
     typeof version === "number" && version >= 12 && version < CURRENT_VERSION
@@ -741,7 +761,7 @@ export function initialSettings(
   now: number = Date.now()
 ): MerchantSettings {
   return {
-    version: 21,
+    version: 22,
     updatedAt: unixSeconds(now),
     signUp: "usage",
     businessName,
@@ -769,7 +789,8 @@ export function initialSettings(
     legacyTransfers: [],
     recoveryCheck: { ...NO_RECOVERY_CHECK },
     passkeyUserHandle,
-    domain: null
+    domain: null,
+    withCards: false
   };
 }
 

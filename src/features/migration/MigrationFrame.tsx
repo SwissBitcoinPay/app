@@ -45,5 +45,6 @@ const useStyles = makeStyles(({ colors }) => ({
   body: { flexGrow: 1, alignItems: "center", paddingHorizontal: gutter },
   column: { width: 440, maxWidth: "100%", flexGrow: 1 },
   logo: { alignItems: "center", marginBottom: 28 },
-  section: { gap: 18 }
+  // The column's height under the logo: a screen may keep its last button at the bottom.
+  section: { gap: 18, flexGrow: 1 }
 }));
