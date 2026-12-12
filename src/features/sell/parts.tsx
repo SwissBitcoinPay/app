@@ -1,9 +1,10 @@
 import type { TFunction } from "i18next";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, View } from "react-native";
+import { ScrollView, View, type ScrollViewInstance } from "react-native";
 
 import { Button } from "@/components/ui/Button";
+import { ContentScrollContext } from "@/components/layout/content-scroll";
 import { Callout } from "@/components/ui/Callout";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Spinner } from "@/components/ui/Spinner";
@@ -171,7 +172,8 @@ export function busyText(t: TFunction, busy: SellBusy): string {
 /**
  * A page of "Sell"'s panel (SellSheet.tsx): its content, scrolled when the panel cannot hold it,
  * then its buttons, pinned under it, and "Powered by" Mt Pelerin's logo. The panel draws the
- * header (title, steps, back, close).
+ * header (title, steps, back, close). What appears at the top of the content may scroll it back
+ * there (useScrollToContentTop).
  */
 export function SellBody({
   children,
@@ -183,14 +185,16 @@ export function SellBody({
   testID?: string;
 }) {
   const styles = useStyles();
+  const scroll = useRef<ScrollViewInstance>(null);
   return (
     <View style={styles.body} testID={testID}>
       <ScrollView
+        ref={scroll}
         style={styles.scroll}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
-        {children}
+        <ContentScrollContext.Provider value={scroll}>{children}</ContentScrollContext.Provider>
       </ScrollView>
       {footer ? <View style={styles.footer}>{footer}</View> : null}
       <PoweredByMtPelerin />

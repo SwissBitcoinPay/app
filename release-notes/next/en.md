@@ -11,3 +11,4 @@
 - **Cards**: your card's printed design shows in full: it is no longer enlarged or cut off.
 - **Migrate from Swiss Bitcoin Pay**: after "Forgot your password?", "Continue" takes you back to your migration, with your email and your choice, instead of the welcome screen.
 - **Migrate from Swiss Bitcoin Pay**: on a device that accepted payments for a business, "Other options" leads to the welcome screen: you can log in there, create your account or manage your BoltCard.
+- **Sell**: if your IBAN is already registered on another Mt Pelerin account, "Change number" lets you sign in again with the right number.

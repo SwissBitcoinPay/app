@@ -4107,6 +4107,9 @@ const en: Translations = {
       body: "Your Lightning address is registered on another Mt Pelerin account. Sign in with that account's number.",
       switch: "Change account"
     },
+    ibanTaken: {
+      switch: "Change number"
+    },
     unavailable: "Selling sats over Lightning is not available for now",
     sale: {
       amount: "Amount",

@@ -36,6 +36,12 @@ export type SellLogin = {
    * otherwise.
    */
   connectButton?: boolean;
+  /**
+   * True: the e-mail's step offers "Log out of Mt Pelerin" under its button (MtpLogout.tsx), back
+   * to the number for another one: the sign-up's and the settings' login (MtpLoginSheet.tsx).
+   * "Sell"'s does not: its steps lead on to the bank account.
+   */
+  profileLogout?: boolean;
 };
 
 export const SellLoginContext = createContext<SellLogin | null>(null);

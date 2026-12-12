@@ -4114,6 +4114,9 @@ const fi: Translations = {
       body: "Lightning-osoitteesi on rekisteröity toiselle Mt Pelerin -tilille. Kirjaudu sen tilin numerolla.",
       switch: "Vaihda tiliä"
     },
+    ibanTaken: {
+      switch: "Vaihda numero"
+    },
     unavailable: "Sattien myynti Lightningin kautta ei ole toistaiseksi saatavilla",
     sale: {
       amount: "Summa",

@@ -11,3 +11,4 @@
 - **Karten**: Das aufgedruckte Design Ihrer Karte erscheint vollständig: nicht mehr vergrößert oder abgeschnitten.
 - **Migrieren von Swiss Bitcoin Pay**: Nach „Passwort vergessen?“ bringt Sie „Weiter“ zurück zu Ihrer Migration, mit Ihrer E-Mail und Ihrer Auswahl, statt zum Startbildschirm.
 - **Migrieren von Swiss Bitcoin Pay**: Auf einem Gerät, das Zahlungen für ein Geschäft angenommen hat, führt „Weitere Optionen“ zum Startbildschirm: Dort können Sie sich anmelden, Ihr Konto erstellen oder Ihre BoltCard verwalten.
+- **Verkaufen**: Ist Ihre IBAN bereits auf einem anderen Mt-Pelerin-Konto registriert, können Sie sich mit „Nummer wechseln“ mit der richtigen Nummer erneut anmelden.

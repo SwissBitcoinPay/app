@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { palette, radius, sans, space, type ThemeColors, tracked, type, useTheme } from "@/theme";
@@ -29,6 +30,11 @@ type CalloutProps = {
   /** The explanation, under the title, or under the steps. */
   children?: string;
   /**
+   * What the merchant can do about it, under the title and the text, in their column ("Change
+   * number" of an IBAN another Mt Pelerin profile has): a button. Not with `steps` nor `small`.
+   */
+  action?: ReactNode;
+  /**
    * A text alone (no title nor steps), smaller: a note inside a card (the split's fees, under
    * Mt Pelerin's), its text at the caption's size in a tighter box.
    */
@@ -48,10 +54,19 @@ function tones(colors: ThemeColors): Record<CalloutTone, ToneColors> {
 
 /**
  * An explanation in place, in a box tinted with its tone: its icon and title, or
- * its steps, then its text. Unlike a notification (useNotifications), it stays as long as what it
- * explains: nothing to dismiss, no action.
+ * its steps, then its text, and the way out of it when there is one (`action`). Unlike a
+ * notification (useNotifications), it stays as long as what it explains: nothing to dismiss.
  */
-export function Callout({ tone, icon, title, steps, children, small, testID }: CalloutProps) {
+export function Callout({
+  tone,
+  icon,
+  title,
+  steps,
+  children,
+  small,
+  action,
+  testID
+}: CalloutProps) {
   const { colors } = useTheme();
   const look = tones(colors)[tone];
   const textColor = { color: look.fg };
@@ -73,6 +88,7 @@ export function Callout({ tone, icon, title, steps, children, small, testID }: C
         <View style={styles.texts}>
           {title ? <Text style={[styles.title, textColor]}>{title}</Text> : null}
           {children ? <Text style={[styles.body, textColor]}>{children}</Text> : null}
+          {action ? <View style={styles.action}>{action}</View> : null}
         </View>
       </View>
     );
@@ -179,11 +195,14 @@ const TITLE_LINE = 20;
 const BODY_LINE = type.label * 1.45;
 const SMALL_GLYPH_SIZE = 13;
 const SMALL_LINE = type.caption * 1.4;
+/** The gap between the title and the text; the action sits `space[5]` under them. */
+const TEXTS_GAP = 3;
 
 const styles = StyleSheet.create({
   box: { borderRadius: radius.md, padding: space[6], gap: space[5] },
   row: { flexDirection: "row", gap: space[5] },
-  texts: { flex: 1, minWidth: 0, gap: 3 },
+  texts: { flex: 1, minWidth: 0, gap: TEXTS_GAP },
+  action: { marginTop: space[5] - TEXTS_GAP, alignItems: "flex-start" },
   title: {
     ...sans(700),
     fontSize: type.sats,

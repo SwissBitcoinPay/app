@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react-native";
-import { StyleSheet } from "react-native";
+import { StyleSheet, Text } from "react-native";
 
 import { Callout } from "@/components/ui/Callout";
 import { lightColors as colors, palette } from "@/theme";
@@ -116,5 +116,20 @@ describe("Callout", () => {
     expect(screen.getByText("Credited")).toBeTruthy();
     expect(screen.getByText(GLYPHS.circleCheck, { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByLabelText("Received")).toBeTruthy();
+  });
+
+  it("puts its action under its text, in the text's column", async () => {
+    await render(
+      <Callout tone="error" action={<Text testID="action">Change number</Text>} testID="callout">
+        This IBAN is already registered on another Mt Pelerin account
+      </Callout>
+    );
+    const text = screen.getByText("This IBAN is already registered on another Mt Pelerin account");
+    const action = screen.getByTestId("action");
+    // The text's column holds both, the action last, set apart.
+    const column = text.parent!;
+    expect(action.parent!.parent).toBe(column);
+    expect(column.children.at(-1)).toBe(action.parent);
+    expect(styleOf(action.parent!)).toMatchObject({ marginTop: 9, alignItems: "flex-start" });
   });
 });

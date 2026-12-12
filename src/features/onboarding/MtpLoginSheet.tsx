@@ -30,7 +30,9 @@ import type { MtpEnvironment } from "@/lib/mtpelerin/environment";
  * heading says only how the login goes, never "Sell"'s explanation again. Both buttons lead to the
  * very same login (an account at that number is resumed, one is opened otherwise). The key's login
  * (dev/test) is that button's own: started at once, once per opening, never asked by a second
- * button; failed, its retry; asked again only when the session is lost after it.
+ * button; failed, its retry; asked again only when the session is lost after it. Logged in, its
+ * e-mail's step offers "Log out of Mt Pelerin" under its button (`profileLogout`, MtpLogout.tsx):
+ * back to the number, for another one.
  */
 
 type MtpLoginSheetProps = {
@@ -111,7 +113,8 @@ function LoginPanel({ access, visible, onClose, onSignedIn, intent }: MtpLoginSh
     },
     intro: loginIntro(t, intent, access.environment),
     // After the one started here: only a session lost since asks for it (`connectReady`).
-    connectButton: connectTried && connectReady
+    connectButton: connectTried && connectReady,
+    profileLogout: true
   };
   const { name } = state.view;
 

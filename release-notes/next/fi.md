@@ -11,3 +11,4 @@
 - **Kortit**: korttisi painettu ulkoasu näkyy kokonaan: sitä ei enää suurenneta eikä rajata.
 - **Siirry Swiss Bitcoin Paystä**: kohdan ”Unohditko salasanan?” jälkeen ”Jatka” palauttaa sinut siirtoosi sähköpostisi ja valintasi kanssa aloitusnäytön sijaan.
 - **Siirry Swiss Bitcoin Paystä**: laitteessa, joka otti maksuja vastaan yritykselle, ”Muut vaihtoehdot” vie aloitusnäyttöön: siellä voit kirjautua, luoda tilin tai hallita BoltCardiasi.
+- **Myy**: jos IBAN-tilinumerosi on jo rekisteröity toiselle Mt Pelerin -tilille, ”Vaihda numero” antaa sinun kirjautua uudelleen oikealla numerolla.

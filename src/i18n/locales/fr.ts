@@ -4389,6 +4389,10 @@ const fr = {
       body: "Votre adresse Lightning est enregistrée sur un autre compte Mt Pelerin. Connectez-vous avec le numéro de ce compte.",
       switch: "Changer de compte"
     },
+    // An IBAN another Mt Pelerin profile has: logs out, to log in with its number (MtpLogout.tsx).
+    ibanTaken: {
+      switch: "Changer de numéro"
+    },
     unavailable: "La vente de sats par Lightning n'est pas disponible pour l'instant",
     sale: {
       amount: "Montant",

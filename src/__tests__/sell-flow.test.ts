@@ -664,6 +664,49 @@ describe("the steps before a first sale", () => {
     expect(await flow.addBankAccount({ ...COMPANY, iban })).toBe(false);
     expect(flow.getState().failure).toMatchObject({ kind: "server" });
   });
+
+  it("logs another profile's IBAN or address for support, never the IBAN nor Mt Pelerin's words", async () => {
+    const { flow, server, sessions } = await loggedIn("noBank");
+    const iban = fakeIban(4244);
+    server.seedOtherProfileAccount({ type: "external", iban, currency: "CHF", status: "active" });
+    expect(await flow.addBankAccount({ ...COMPANY, iban })).toBe(false);
+    expect(flow.getState().failure).toEqual({ kind: "ibanTaken", retry: null });
+    expect(journal()).toEqual([
+      {
+        event: "Mt Pelerin refused a bank account: its IBAN is another profile's",
+        code: "conflict",
+        call: "createAccount",
+        field: null
+      }
+    ]);
+    expect(readLog().entries[0]?.error?.message).toBeNull();
+    expect(JSON.stringify(readLog())).not.toContain(iban);
+
+    // Its way out, the bank step's: logged out, back to the number, the refusal gone.
+    await flow.logout();
+    expect(flow.getState()).toMatchObject({
+      view: { name: "phone" },
+      failure: null,
+      sessionLost: false
+    });
+    expect(sessions.state().refreshToken).toBeNull();
+    expect(flow.profile()).toBeNull();
+    expect(journal().at(-1)).toEqual({
+      event: "Logged out of Mt Pelerin",
+      code: null,
+      call: null,
+      field: null
+    });
+
+    const taken = await loggedIn("addressTaken");
+    expect(view(taken.flow)).toEqual({ name: "addressTaken" });
+    expect(journal().at(-1)).toEqual({
+      event: "Mt Pelerin refused the Lightning address: it is another profile's",
+      code: "conflict",
+      call: "createAccount",
+      field: null
+    });
+  });
 });
 
 describe("the bank accounts", () => {
