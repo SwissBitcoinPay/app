@@ -1,7 +1,14 @@
 import { act, render, screen } from "@testing-library/react-native";
-import { View } from "react-native";
+import { StyleSheet, View, type ImageStyle, type StyleProp } from "react-native";
 
-import { CardFaceView, CardMini, CardUnderFace } from "@/features/card/CardFaceView";
+import {
+  CARD_HEIGHT,
+  CARD_WIDTH,
+  CardFaceView,
+  CardMini,
+  CardUnderFace
+} from "@/features/card/CardFaceView";
+import { CARD_ASPECT } from "@/features/card/card-look";
 import { loadImage, rememberImage } from "@/features/media/images";
 import { lightColors as colors, palette } from "@/theme";
 
@@ -19,6 +26,17 @@ const UID = "04996c6a926980";
 const IMAGE = { key: "11".repeat(32), hash: "22".repeat(32) };
 const PNG = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
 const ISSUER = { image: IMAGE, number: "4821-0937-5530-1186", white: false };
+/** The size of a design's file (assets/images/card-designs/). */
+const DESIGN_FILE = { width: 900, height: 568 };
+const FILL = { position: "absolute", top: 0, left: 0 } as const;
+
+/**
+ * An image's style as it lays out: a bundled image's own size first, then the style it was given
+ * (React Native's order, react-native-web's too). What the style does not set, the file's size does.
+ */
+function laidOut(style: StyleProp<ImageStyle>) {
+  return StyleSheet.flatten([DESIGN_FILE, style]);
+}
 
 describe("a card's face", () => {
   it("writes nothing over a v2 card's visual, even the name its holder gave it, nor its number", async () => {
@@ -163,6 +181,44 @@ describe("a card's face", () => {
     expect(screen.getByTestId("face-label")).toHaveTextContent("Everyday");
   });
 
+  it("fills the face with a v2 card's visual or an image its holder imported, at the face's size", async () => {
+    rememberImage(IMAGE, PNG);
+    const issuer = await render(
+      <CardFaceView
+        card={{ cardId: CARD_ID, uid: UID, look: null, issuer: ISSUER }}
+        label="Everyday"
+        testID="face"
+      />
+    );
+    // Read from the relays ({ uri }): no size of its own, only the face's.
+    expect(issuer.getByTestId("face-image").props.source).toHaveProperty("uri");
+    expect(StyleSheet.flatten(issuer.getByTestId("face-image").props.style)).toMatchObject({
+      ...FILL,
+      width: CARD_WIDTH,
+      height: CARD_HEIGHT
+    });
+    await issuer.unmount();
+
+    await render(
+      <CardFaceView
+        card={{
+          cardId: CARD_ID,
+          uid: UID,
+          look: { kind: "image", image: IMAGE, ink: "dark" },
+          issuer: null
+        }}
+        label="Everyday"
+        width={240}
+        testID="face"
+      />
+    );
+    expect(StyleSheet.flatten(screen.getByTestId("face-image").props.style)).toMatchObject({
+      ...FILL,
+      width: 240,
+      height: Math.round(240 / CARD_ASPECT)
+    });
+  });
+
   it("writes a v2 card found's label and number over its colour only, never over its visual", async () => {
     const card = {
       cardId: CARD_ID,
@@ -301,10 +357,36 @@ describe("a card's printed design", () => {
     expect(screen.getByTestId("face-label")).toHaveTextContent("Everyday");
   });
 
-  it("shows in miniature", async () => {
+  it("fills the face, whole, at the face's size and never its file's", async () => {
+    const face = await render(<CardFaceView card={designed()} label="Everyday" testID="face" />);
+    expect(laidOut(face.getByTestId("face-image").props.style)).toMatchObject({
+      ...FILL,
+      width: CARD_WIDTH,
+      height: CARD_HEIGHT
+    });
+    expect(face.getByTestId("face-image").props.resizeMode).toBe("cover");
+    await face.unmount();
+
+    // Any width ("Customize"): its height the shape of a bank card, as the face's.
+    await render(<CardFaceView card={designed()} label="Everyday" width={240} testID="face" />);
+    expect(laidOut(screen.getByTestId("face-image").props.style)).toMatchObject({
+      ...FILL,
+      width: 240,
+      height: Math.round(240 / CARD_ASPECT)
+    });
+    expect(screen.getByTestId("face")).toHaveStyle({
+      width: 240,
+      height: Math.round(240 / CARD_ASPECT)
+    });
+  });
+
+  it("shows in miniature, whole, at the miniature's size", async () => {
     const HIDDEN = { includeHiddenElements: true };
     const mini = await render(<CardMini card={designed()} />);
-    expect(mini.getByTestId("card-mini-image", HIDDEN).props.source).toBe(DESIGN_IMAGES.alps);
+    const image = mini.getByTestId("card-mini-image", HIDDEN);
+    expect(image.props.source).toBe(DESIGN_IMAGES.alps);
+    expect(laidOut(image.props.style)).toMatchObject({ ...FILL, width: 30, height: 19 });
+    expect(mini.getByTestId("card-mini", HIDDEN)).toHaveStyle({ width: 30, height: 19 });
     await mini.unmount();
 
     await render(<CardMini card={designed(UID)} />);
