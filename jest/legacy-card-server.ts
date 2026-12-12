@@ -40,7 +40,8 @@ import { settleReceivedInvoice } from "./breez-sdk";
  * answer checked, GetCardUID and its answer, then the v2 card closed (on a balance under a sat:
  * `balanceMsat`) and the ChangeKey commands of the keys still to blank. Every card is one of its
  * v2 cards but those in `unknown`; `disabled` ones (locked, banned) are refused; `closed` ones are
- * already closed for their migration. `resetDown` makes these routes alone fail (no answer).
+ * already closed for their migration. `resetDown` makes these routes alone fail (no answer);
+ * `refuseReset` has one step refuse as the real server may.
  */
 
 /** The v2 server's bound on a tap's `maxWithdrawable` (`WITHDRAW_MAX_SAT`). */
@@ -109,6 +110,17 @@ export type FakeLegacyServer = {
   paymentInFlight: boolean;
   /** The keys the wipe's ChangeKey commands name, in order (null: those still the v2 ones). */
   wipeKeys: number[] | null;
+  /**
+   * A refusal the reset gives at one step, before anything else there (null: none): those the
+   * fake does not come to by itself, a card's answer the v2 master key does not verify (`open`,
+   * `card_not_authenticated`), a GetCardUID answer not the tap's card's (`finish`,
+   * `card_response_invalid`).
+   */
+  refuseReset: {
+    step: "start" | "challenge" | "open" | "finish";
+    status: number;
+    error: string;
+  } | null;
   /** Each reset request: its step and body. */
   resetCalls: { step: string; body: Record<string, unknown> }[];
 };
@@ -139,6 +151,7 @@ export function addLegacyServer(host: string, balanceMsat = BigInt(0)): FakeLega
     wipeFailsAfterClose: false,
     paymentInFlight: false,
     wipeKeys: null,
+    refuseReset: null,
     resetCalls: []
   };
   servers.set(host, server);
@@ -304,6 +317,9 @@ async function handleReset(
   if (server.unreachable || server.resetDown) throw new Error("Network disabled in tests");
   const v2Keys = server.v2Keys;
   if (!v2Keys) return refuse(503, "card_reset_not_configured");
+  if (server.refuseReset?.step === step) {
+    return refuse(server.refuseReset.status, server.refuseReset.error);
+  }
 
   if (step === "start") {
     const p = hexBytes(body.p, 16);

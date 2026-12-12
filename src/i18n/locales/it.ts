@@ -798,6 +798,8 @@ const it: Translations = {
         "Un pagamento di questa carta è ancora in corso sul servizio precedente, spesso il trasferimento appena fatto: non può ancora essere cancellata. La carta non è stata modificata: riprova tra un istante, la migrazione riprenderà da dove si era fermata.",
       migrationServerUnreachable:
         "Lo scambio con il server di Swiss Bitcoin Pay, l'unico che può aprire questa carta, non è andato a buon fine. Controlla la connessione e tieni la carta contro il telefono, poi riprova: l'abbinamento riprenderà da dove si era fermato.",
+      migrationCardUnrecognized:
+        "È proprio una carta Swiss Bitcoin Pay, ma la sua migrazione non è potuta partire. Non è stato modificato nulla: la carta e il suo saldo sono intatti. Contatta l'assistenza da $t(navigation.destinations.settings) › $t(settings.support.group) indicando il codice {{code}}.",
       cancelled: "Abbinamento annullato.",
       failed: "L'abbinamento non è riuscito. Riprova."
     },
@@ -1117,6 +1119,7 @@ const it: Translations = {
         recordsUnreachableCaption:
           "Troppo pochi relè del tuo conto rispondono: controlla la connessione di questo telefono, poi riprova",
         notBlank: "Carta non vergine",
+        migrationCardUnrecognized: "Migrazione impossibile per ora",
         notBoltCard: "Carta non compatibile",
         notBoltCardCaption:
           "Questa carta non è una BoltCard (NTAG 424 DNA): avvicina una BoltCard vergine",

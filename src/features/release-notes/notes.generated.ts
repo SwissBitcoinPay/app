@@ -4,13 +4,13 @@ export type NoteLanguage = "fr" | "en" | "de" | "it" | "es" | "pt" | "fi";
 
 export const NOTES: Readonly<Record<string, Readonly<Record<NoteLanguage, string>>>> = {
   "next": {
-    "fr": "### Corrigé\n\n- **Cartes** : le design imprimé de votre carte s'affiche en entier : il n'est plus agrandi ni coupé.",
-    "en": "### Fixed\n\n- **Cards**: your card's printed design shows in full: it is no longer enlarged or cut off.",
-    "de": "### Behoben\n\n- **Karten**: Das aufgedruckte Design Ihrer Karte erscheint vollständig: nicht mehr vergrößert oder abgeschnitten.",
-    "it": "### Corretto\n\n- **Carte**: il design stampato della tua carta appare per intero: non è più ingrandito né tagliato.",
-    "es": "### Corregido\n\n- **Tarjetas**: el diseño impreso de tu tarjeta se muestra entero: ya no aparece ampliado ni recortado.",
-    "pt": "### Corrigido\n\n- **Cartões**: o design impresso do seu cartão aparece por inteiro: já não fica ampliado nem cortado.",
-    "fi": "### Korjattu\n\n- **Kortit**: korttisi painettu ulkoasu näkyy kokonaan: sitä ei enää suurenneta eikä rajata."
+    "fr": "### Amélioré\n\n- **Cartes** : une carte Swiss Bitcoin Pay qui ne peut pas encore être migrée n'affiche plus « Carte non vierge » : l'app indique que c'est bien une carte Swiss Bitcoin Pay, que rien n'a été modifié, et donne un code à transmettre au support.\n\n### Corrigé\n\n- **Cartes** : le design imprimé de votre carte s'affiche en entier : il n'est plus agrandi ni coupé.",
+    "en": "### Improved\n\n- **Cards**: a Swiss Bitcoin Pay card that can't be migrated yet no longer shows \"Card not blank\": the app says it is a Swiss Bitcoin Pay card, that nothing was changed, and gives a code to pass on to support.\n\n### Fixed\n\n- **Cards**: your card's printed design shows in full: it is no longer enlarged or cut off.",
+    "de": "### Verbessert\n\n- **Karten**: Eine Swiss Bitcoin Pay Karte, die noch nicht migriert werden kann, zeigt nicht mehr „Karte nicht leer“ an: Die App sagt, dass es eine Karte von Swiss Bitcoin Pay ist, dass nichts geändert wurde, und nennt einen Code für den Support.\n\n### Behoben\n\n- **Karten**: Das aufgedruckte Design Ihrer Karte erscheint vollständig: nicht mehr vergrößert oder abgeschnitten.",
+    "it": "### Migliorato\n\n- **Carte**: una carta Swiss Bitcoin Pay che non può ancora essere migrata non mostra più «Carta non vergine»: l'app dice che è proprio una carta Swiss Bitcoin Pay, che non è stato modificato nulla, e fornisce un codice da comunicare all'assistenza.\n\n### Corretto\n\n- **Carte**: il design stampato della tua carta appare per intero: non è più ingrandito né tagliato.",
+    "es": "### Mejorado\n\n- **Tarjetas**: una tarjeta Swiss Bitcoin Pay que aún no se puede migrar ya no muestra «Tarjeta no vacía»: la app indica que es una tarjeta de Swiss Bitcoin Pay, que no se ha modificado nada, y da un código para comunicar al soporte.\n\n### Corregido\n\n- **Tarjetas**: el diseño impreso de tu tarjeta se muestra entero: ya no aparece ampliado ni recortado.",
+    "pt": "### Melhorado\n\n- **Cartões**: um cartão Swiss Bitcoin Pay que ainda não pode ser migrado já não mostra «Cartão não virgem»: a app indica que é mesmo um cartão Swiss Bitcoin Pay, que nada foi alterado, e dá um código para transmitir ao suporte.\n\n### Corrigido\n\n- **Cartões**: o design impresso do seu cartão aparece por inteiro: já não fica ampliado nem cortado.",
+    "fi": "### Parannettu\n\n- **Kortit**: Swiss Bitcoin Pay -kortti, jota ei vielä voi siirtää, ei enää näytä ilmoitusta ”Kortti ei ole tyhjä”: sovellus kertoo, että kyseessä on Swiss Bitcoin Pay -kortti, ettei mitään muutettu, ja antaa koodin tukeen välitettäväksi.\n\n### Korjattu\n\n- **Kortit**: korttisi painettu ulkoasu näkyy kokonaan: sitä ei enää suurenneta eikä rajata."
   },
   "3.0.7": {
     "fr": "### Corrigé\n\n- **Répartition** : quand vous vendez toute votre part en francs ou en euros et que votre portefeuille ne contient rien d'autre, la vente ne bloque plus sur « Votre solde ne couvre pas cette vente et ses frais ». Les frais Lightning de la vente, au sat près, sont déduits de la part vendue.",
