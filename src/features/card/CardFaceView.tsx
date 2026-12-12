@@ -116,7 +116,10 @@ export function CardFaceView({
         <Image
           source={source}
           resizeMode="cover"
-          style={StyleSheet.absoluteFill}
+          // A bundled image (a design) gets its file's width and height before this style, in React
+          // Native as in react-native-web, and absoluteFill sets neither: without the face's own, it
+          // keeps its file's size, from the face's top left corner, cut by the face.
+          style={[StyleSheet.absoluteFill, { width, height }]}
           accessibilityIgnoresInvertColors
           testID={testID && `${testID}-image`}
         />
@@ -322,6 +325,9 @@ function drawing(
   };
 }
 
+/** A card's size in miniature (CardMini): its face's and its image's. */
+const MINI_SIZE = { width: 30, height: 19 } as const;
+
 /**
  * A card in miniature, its face without its name ("Confirm the top-up": before the card's name in a
  * row). Drawn only: its name says the card.
@@ -351,7 +357,8 @@ export function CardMini({
         <Image
           source={source}
           resizeMode="cover"
-          style={StyleSheet.absoluteFill}
+          // Its size given, as on a face (CardFaceView): a design's file would set its own.
+          style={[StyleSheet.absoluteFill, MINI_SIZE]}
           accessibilityIgnoresInvertColors
           testID="card-mini-image"
         />
@@ -362,8 +369,7 @@ export function CardMini({
 
 const useStyles = makeStyles(({ colors, shadow }) => ({
   mini: {
-    width: 30,
-    height: 19,
+    ...MINI_SIZE,
     borderRadius: 4,
     overflow: "hidden",
     boxShadow: `inset 0 0 0 1px ${colors.border.faint}`

@@ -3,6 +3,15 @@
 export type NoteLanguage = "fr" | "en" | "de" | "it" | "es" | "pt" | "fi";
 
 export const NOTES: Readonly<Record<string, Readonly<Record<NoteLanguage, string>>>> = {
+  "next": {
+    "fr": "### Corrigé\n\n- **Cartes** : le design imprimé de votre carte s'affiche en entier : il n'est plus agrandi ni coupé.",
+    "en": "### Fixed\n\n- **Cards**: your card's printed design shows in full: it is no longer enlarged or cut off.",
+    "de": "### Behoben\n\n- **Karten**: Das aufgedruckte Design Ihrer Karte erscheint vollständig: nicht mehr vergrößert oder abgeschnitten.",
+    "it": "### Corretto\n\n- **Carte**: il design stampato della tua carta appare per intero: non è più ingrandito né tagliato.",
+    "es": "### Corregido\n\n- **Tarjetas**: el diseño impreso de tu tarjeta se muestra entero: ya no aparece ampliado ni recortado.",
+    "pt": "### Corrigido\n\n- **Cartões**: o design impresso do seu cartão aparece por inteiro: já não fica ampliado nem cortado.",
+    "fi": "### Korjattu\n\n- **Kortit**: korttisi painettu ulkoasu näkyy kokonaan: sitä ei enää suurenneta eikä rajata."
+  },
   "3.0.7": {
     "fr": "### Corrigé\n\n- **Répartition** : quand vous vendez toute votre part en francs ou en euros et que votre portefeuille ne contient rien d'autre, la vente ne bloque plus sur « Votre solde ne couvre pas cette vente et ses frais ». Les frais Lightning de la vente, au sat près, sont déduits de la part vendue.",
     "en": "### Fixed\n\n- **Split**: when you sell your whole share for francs or euros and your wallet holds nothing else, the sale no longer stops at \"Your balance does not cover this sale and its fees\". The sale's Lightning fees, to the sat, are taken from the share sold.",
