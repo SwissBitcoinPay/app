@@ -588,8 +588,11 @@ const en: Translations = {
       leadBusiness:
         "This device accepted payments for “{{business}}”. To continue, ask the manager to invite you again from sattle.me, then scan their code.",
       join: "Scan the invitation",
-      logIn: "I already have a sattle.me account",
-      owner: "I am the manager of this business"
+      owner: "I am the manager of this business",
+      other: "Other options",
+      otherWalletTitle: "An old wallet is on this device",
+      otherWalletBody:
+        "A Swiss Bitcoin Pay wallet created on this device is still saved on it. If you continue, you will need to type its 12 words to move its money. If you are the manager of this business, choose “$t(migration.employee.owner)” instead."
     },
     wallet: {
       unchecked:

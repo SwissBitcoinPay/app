@@ -10,3 +10,4 @@
 
 - **Cartões**: o design impresso do seu cartão aparece por inteiro: já não fica ampliado nem cortado.
 - **Migrar de Swiss Bitcoin Pay**: depois de «Esqueceu a palavra-passe?», «Continuar» leva-o de volta à sua migração, com o seu e-mail e a sua escolha, em vez do ecrã inicial.
+- **Migrar de Swiss Bitcoin Pay**: num dispositivo que recebia pagamentos para um negócio, «Outras opções» leva ao ecrã inicial: aí pode iniciar sessão, criar a sua conta ou gerir o seu BoltCard.

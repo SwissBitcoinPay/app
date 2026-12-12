@@ -601,8 +601,11 @@ const es: Translations = {
       leadBusiness:
         "Este dispositivo cobraba para «{{business}}». Para continuar, pide al responsable que te vuelva a invitar desde sattle.me y escanea su código.",
       join: "Escanear la invitación",
-      logIn: "Ya tengo una cuenta sattle.me",
-      owner: "Soy el responsable de este negocio"
+      owner: "Soy el responsable de este negocio",
+      other: "Otras opciones",
+      otherWalletTitle: "Hay un monedero antiguo en este dispositivo",
+      otherWalletBody:
+        "Un monedero de Swiss Bitcoin Pay creado en este dispositivo sigue guardado en él. Si continúas, tendrás que introducir sus 12 palabras para transferir su dinero. Si eres el responsable de este negocio, elige mejor «$t(migration.employee.owner)»."
     },
     wallet: {
       unchecked:
