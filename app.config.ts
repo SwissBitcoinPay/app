@@ -349,7 +349,7 @@ const VARIANTS: Record<AppVariant, VariantConfig> = {
     adaptiveIconBackground: "#0B1A33",
     favicon: "./assets/images/favicon-staging.png",
     // Mainnet too: staging wallets hold real sats, small amounts only.
-    // Signet does not work with the SDK's connect() (Breez SDK 0.28.4 needs a custom Spark
+    // Signet does not work with the SDK's connect() (Breez SDK 0.29.0 needs a custom Spark
     // config and chain service for it), and regtest has no developed Lightning network (Breez
     // docs).
     breezNetwork: "mainnet",

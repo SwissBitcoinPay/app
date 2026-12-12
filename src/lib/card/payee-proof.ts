@@ -14,7 +14,7 @@ import { fetchNodeAlias } from "@/lib/lightning/node-alias";
  * never on one field alone:
  *
  * 1. the invoice was read (card-invoice.ts: network, whole amount, bounds, expiry; its signature is
- *    checked by the wallet before anything is sent, spark-sdk 0.28.4 through lightning-invoice);
+ *    checked by the wallet before anything is sent, spark-sdk 0.29.0 through lightning-invoice);
  * 2. the metadata names exactly one address and one name (metadata.ts);
  * 3. its SHA-256 (the UTF-8 bytes received, never formatted again) is the invoice's description
  *    hash: an invoice of the relay's own wallet, or of its own address, carries another one;

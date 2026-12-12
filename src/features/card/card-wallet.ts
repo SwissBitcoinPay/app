@@ -49,7 +49,7 @@ import type { CardAccess } from "./states";
  * Its sats come from the account's wallet ("From my main balance": a Spark transfer, with the
  * passkey, as any payment leaving it) or from anyone (its Lightning address, a Lightning invoice,
  * an on-chain address, no amount limited). They go back with "Withdraw to my main balance" (on each
- * card, with the passkey, on the web too). A Spark transfer is free (spark-sdk 0.28.4); the wallet
+ * card, with the passkey, on the web too). A Spark transfer is free (spark-sdk 0.29.0); the wallet
  * layer checks the identity
  * of the wallet it goes to before anything leaves.
  */
@@ -567,7 +567,7 @@ export async function cardInvoicePayment(
  * nothing ever paid it (its mempool included), else a new one, never shown before. Without that
  * proof within CARD_ADDRESS_CHECK_MS (no explorer in this build, none answering, an answer out of
  * shape), a new one too: an address paid once is never shown again. The SDK says neither which
- * address a deposit paid nor whether its current one was (spark-sdk 0.28.4); its addresses are the
+ * address a deposit paid nor whether its current one was (spark-sdk 0.29.0); its addresses are the
  * Spark operators', the same on every device. A deposit is credited from its 1st confirmation to
  * its 3rd, its claim fee at most MAX_DEPOSIT_CLAIM_FEE_SATS (src/lib/breez/config.ts), as the
  * account's.

@@ -12,10 +12,10 @@ import { parseMovementValue, type MovementValue } from "./movement-value";
  * "Wallet"'s "Send", and its
  * history says each). Read from the card's own wallet (src/features/card/
  * card-wallet.ts), the same on every device (the SDK gives a wallet's whole history back after its
- * first sync, spark-sdk 0.28.4), then kept with its value on the account's relays
+ * first sync, spark-sdk 0.29.0), then kept with its value on the account's relays
  * (history-records.ts), for every device and the copies of each month. Pure.
  *
- * How each came, from what the wallet tells of it (spark-sdk 0.28.4, as 0.26.1 already):
+ * How each came, from what the wallet tells of it (spark-sdk 0.29.0, as 0.26.1 already):
  * - a Spark transfer received: "From my main balance" (prepareRecharge). The card's Spark
  *   address is shown nowhere: only the account's wallet sends it one (and an invoice is never
  *   settled as a Spark transfer in this app: `preferSpark` off on both sides);
@@ -29,7 +29,7 @@ import { parseMovementValue, type MovementValue } from "./movement-value";
  * - a Spark transfer or a Lightning payment sent with a withdrawal's note (CardWithdrawalNote): a
  *   withdrawal, to where the note says. The note is written on a majority of the account's relays
  *   before the withdrawal leaves (card-wallet.ts, cardSendSource), at the payment's own id (the
- *   SDK names a payment by its idempotency key: send/mod.rs of spark-sdk 0.28.4);
+ *   SDK names a payment by its idempotency key: send/mod.rs of spark-sdk 0.29.0);
  * - a Spark transfer sent without one: "Withdraw to my main balance" (prepareReturn), once
  *   the notes were read on a majority of the relays (any two majorities share a relay: a note there
  *   would have been read). Before, it is not known yet: an UnidentifiedMovement, `undecided`.
@@ -84,7 +84,7 @@ export type CardMovement = {
   amountSats: bigint;
   /**
    * What the wallet tells it cost (the SDK's `fees`): a deposit's claim, deducted; a return's
-   * transfer and a withdrawal, on top; none otherwise so far (spark-sdk 0.28.4).
+   * transfer and a withdrawal, on top; none otherwise so far (spark-sdk 0.29.0).
    */
   feeSats: bigint;
   /** A deposit, a withdrawal to a Bitcoin address: its transaction id (lowercase hex). */
@@ -222,7 +222,7 @@ export function movementOf(
         : { ...base, kind: "recharge", way: "address" };
     }
     case "bitcoin":
-      // Its transaction comes with the provider's record of the claim (spark-sdk 0.28.4): until
+      // Its transaction comes with the provider's record of the claim (spark-sdk 0.29.0): until
       // then the SDK gives it pending, without one.
       return payment.txId && TXID.test(payment.txId)
         ? { ...base, kind: "recharge", way: "onchain", txid: payment.txId }

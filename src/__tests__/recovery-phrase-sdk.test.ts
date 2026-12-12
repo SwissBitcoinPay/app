@@ -17,7 +17,7 @@ import { cardWalletPhrase, deriveCardRoot } from "@/lib/card/keys";
 
 /*
  * What the Breez SDK gives for a wallet of a passkey, and what its recovery phrase restores,
- * checked with the SDK itself: its WebAssembly build for Node (@breeztech/breez-sdk-spark 0.28.4,
+ * checked with the SDK itself: its WebAssembly build for Node (@breeztech/breez-sdk-spark 0.29.0,
  * the Rust core of the native build too), without any network. The passkey is a PRF provider of
  * the test (HMAC-SHA256 of each salt, as WebAuthn's PRF): the SDK derives the wallet from its
  * outputs as from a real passkey's.
@@ -31,7 +31,7 @@ const { join } = jest.requireActual<{ join(...segments: string[]): string }>("pa
 
 /**
  * The SDK's bindings, without the storage set-up of its Node entry (no wallet is connected): the
- * file its `nodejs` export loads (package.json of @breeztech/breez-sdk-spark 0.28.4).
+ * file its `nodejs` export loads (package.json of @breeztech/breez-sdk-spark 0.29.0).
  */
 function loadSdk(): Sdk {
   return jest.requireActual(
@@ -98,7 +98,7 @@ function hardenedPublicKey(seed: Uint8Array, indexes: readonly number[]): string
   return bytesToHex(secp256k1.getPublicKey(node.subarray(0, 32), true));
 }
 
-/** The Spark identity on mainnet (spark-sdk 0.28.4, signer/default_signer.rs): m/8797555'/1'/0'. */
+/** The Spark identity on mainnet (spark-sdk 0.29.0, signer/default_signer.rs): m/8797555'/1'/0'. */
 function sparkIdentityOf(words: readonly string[]): string {
   return hardenedPublicKey(bip39Seed(words), [8797555, 1, 0]);
 }
@@ -124,7 +124,7 @@ async function passkeyWallet(sdk: Sdk) {
   }
 }
 
-describe("the recovery phrase of a passkey's wallet (Breez SDK 0.28.4)", () => {
+describe("the recovery phrase of a passkey's wallet (Breez SDK 0.29.0)", () => {
   it("is the 12 BIP-39 words of the first 16 bytes of the passkey's PRF output, no passphrase", async () => {
     const { seed } = await passkeyWallet(loadSdk());
     expect(seed).toMatchObject({ type: "mnemonic" });
@@ -147,7 +147,9 @@ describe("the recovery phrase of a passkey's wallet (Breez SDK 0.28.4)", () => {
     if (!words) throw new Error("No recovery phrase");
 
     const identity = await sdkIdentityOf(sdk, seed.mnemonic, seed.passphrase);
-    expect(identity).toMatch(/^0[23][0-9a-f]{64}$/);
+    // IRREVERSIBLE: the Spark identity of the test passkey's wallet. A Breez SDK that derived
+    // another one would open another wallet than the one its owner's funds are in.
+    expect(identity).toBe("0205b346ee7dab7b4087f46fae0c17dd1734913074ea70305e7918d4c44964d618");
     // The words as shown, typed again: the same wallet.
     await expect(sdkIdentityOf(sdk, words.join(" "))).resolves.toBe(identity);
     // Derived without the SDK, by BIP-39 and BIP-32 alone: the same identity.

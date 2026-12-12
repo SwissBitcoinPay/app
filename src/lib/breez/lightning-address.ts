@@ -51,7 +51,7 @@ export async function ensureLightningAddress(
 /**
  * Brings the description the LNURL server holds for the wallet's address to `description` (the
  * business name, the name payers and card holders see): registering the same username again with
- * another description updates it (spark-sdk 0.28.4, `upsert_user`: one transaction keyed on the
+ * another description updates it (spark-sdk 0.29.0, `upsert_user`: one transaction keyed on the
  * wallet's key, the name never released meanwhile, no registration counted). What the server holds
  * is read with `served` (its public payRequest, metadata.ts): the SDK's own copy is a local cache,
  * stale when another device changed it. Before the change, `beforeChange` keeps the metadata

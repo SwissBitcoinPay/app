@@ -10,7 +10,7 @@ import type { SendDestination, WalletPayment } from "./types";
  * itself is one, here.
  */
 
-/** A payment of the SDK (`Payment`, spark-sdk 0.28.4), its enums as names. */
+/** A payment of the SDK (`Payment`, spark-sdk 0.29.0), its enums as names. */
 export type SdkPaymentView = {
   id: string;
   type: "send" | "receive";

@@ -47,15 +47,18 @@ npm run android | ios | web     # debug build (staging variant) / web dev server
 npm run check                   # lint + typecheck + format:check + tests: run before finishing
 npm run doctor                  # expo-doctor, versions from the installed expo's list (as the CI)
 npm run doctor:latest           # expo-doctor, versions Expo's servers recommend today
+npm run deps:update             # the weekly dependency update (scripts/update-deps.sh)
 ```
 
 Dependencies (`dependencies.test.ts`): `@breeztech/*`, `@noble/*`, `@scure/*`,
 `react-native-keychain`, `barcode-detector` and `zxing-wasm` are pinned exactly. Node 24 from
 `.nvmrc` and its npm 11, or npm 12 (`.npmrc`). A dependency's install script runs once
 `allowScripts` (`package.json`) approves it at its version (`npm approve-scripts <package>`).
-After a dependency change, `npm ls --all` and `npm run doctor` pass. Expo's newer patches are
-taken when a release is prepared (`npm run doctor:latest`, `release-notes/README.md`), not
-because the CI asks: it checks against the installed `expo` only.
+After a dependency change, `npm ls --all` and `npm run doctor` pass. Dependencies are updated
+once a week, all in one change (`npm run deps:update`): a version waits 7 days after its
+publication, 14 for a new major, but a security fix. Expo's newer patches are taken then, or when
+a release is prepared (`npm run doctor:latest`, `release-notes/README.md`), not because the CI
+asks: it checks against the installed `expo` only.
 
 ## Layout
 

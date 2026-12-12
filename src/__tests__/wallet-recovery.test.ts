@@ -3,7 +3,7 @@ import type * as WebFake from "../../jest/breez-sdk-web";
 import type { RecoveryQuote, WalletSeed } from "../lib/breez/types";
 
 /*
- * The wallet layer's part of the recovery of funds that left the balance (spark-sdk 0.28.4):
+ * The wallet layer's part of the recovery of funds that left the balance (spark-sdk 0.29.0):
  * what it asks the SDK, and what it accepts of its answers (src/lib/breez/recovery.ts). The
  * orchestration is funds-recovery.test.ts's.
  */

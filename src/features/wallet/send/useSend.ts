@@ -96,7 +96,7 @@ export type SendSource = Pick<
   confirm: () => Promise<void>;
   /**
    * After the passkey, before the payment leaves with the idempotency key `key` (its id: send/mod.rs
-   * of spark-sdk 0.28.4) to `destination`: a card's withdrawal noted on the account's relays
+   * of spark-sdk 0.29.0) to `destination`: a card's withdrawal noted on the account's relays
    * (cardSendSource). Rejects when it could not be: nothing leaves then.
    */
   beforeSend?: (key: string, destination: SendDestination) => Promise<void>;

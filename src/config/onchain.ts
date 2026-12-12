@@ -90,7 +90,7 @@ export const MEMPOOL_TIME_MARGIN_SECONDS = 300;
 /**
  * Confirmations after which an on-chain payment is "Paid": the depth at which the SDK claims a
  * deposit at its plain price, when the provider's
- * quote fits MAX_DEPOSIT_CLAIM_FEE_SATS (`maturity_confirmations`, spark-sdk 0.28.4,
+ * quote fits MAX_DEPOSIT_CLAIM_FEE_SATS (`maturity_confirmations`, spark-sdk 0.29.0,
  * src/lib/breez/config.ts); the wallet may credit it sooner, when an early claim fits it too.
  * Until then the sale shows "Confirming".
  */

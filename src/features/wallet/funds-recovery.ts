@@ -35,7 +35,7 @@ import {
 /*
  * The recovery of a wallet's funds that left its balance, automatic and unseen (never shown as
  * such, they come back to the balance). Funds leave it when the Spark operators' watchtower defends
- * them on-chain, or a leaf's exit starts there (spark-sdk 0.28.4, `recoverableFundsSats`): only an
+ * them on-chain, or a leaf's exit starts there (spark-sdk 0.29.0, `recoverableFundsSats`): only an
  * on-chain transaction to an address of the wallet brings them back. Here, to a deposit address of
  * the same wallet reserved for it (src/lib/recovery/record.ts), whose deposit the SDK then claims
  * as any other (MAX_DEPOSIT_CLAIM_FEE_SATS).
@@ -59,7 +59,7 @@ import {
  *    merchant's node), the steps after a timelock or a confirmation at a later attempt. A step with
  *    a child (the refund of a leaf received with the fee ladder, whose child pays its fee out of
  *    the leaf) goes with it, as a package: the step alone pays no fee, nodes refuse it. Sending one
- *    again is harmless (spark-sdk 0.28.4: "you never have to remember what you broadcast").
+ *    again is harmless (spark-sdk 0.29.0: "you never have to remember what you broadcast").
  * Mainnet only: the transactions go through mempool.space's mainnet.
  */
 

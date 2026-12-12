@@ -7,7 +7,7 @@ import { CHAIN_TIMEOUT_MS, ChainError, type ChainOptions } from "./esplora";
  * hex as the body; the answer is its txid as plain text, or an HTTP 400 carrying the node's error,
  * `sendrawtransaction RPC error: {"code":-27,"message":"Transaction already in block chain"}`).
  * For the recovery of funds that left the balance (src/features/wallet/funds-recovery.ts): the SDK
- * builds and signs those transactions, and never broadcasts them (spark-sdk 0.28.4, its guide
+ * builds and signs those transactions, and never broadcasts them (spark-sdk 0.29.0, its guide
  * "Recovering funds" names this endpoint for those that go alone). mempool.space is already one
  * of the app's third parties: it learns the device's IP and the transaction.
  *

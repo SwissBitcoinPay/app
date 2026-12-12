@@ -212,7 +212,7 @@ describe("parseSendInput (native)", () => {
     await disconnectWallet();
   });
 
-  it("never asks cash.app for a cashtag, which spark-sdk 0.28.4 would resolve there", async () => {
+  it("never asks cash.app for a cashtag, which spark-sdk 0.29.0 would resolve there", async () => {
     const { fake, connectWallet, parseSendInput, disconnectWallet } = loadNative();
     const { payRequest } = nativeInputs(fake);
     fake.fakeSend.inputs.set("alice@cash.app", {
@@ -279,7 +279,7 @@ describe("prepareSend and sendPrepared (native)", () => {
       expect.objectContaining({ amount: BigInt(150_000), feePolicy: undefined })
     );
     const sent = await sendPrepared(quote, { speed: "medium", idempotencyKey: KEY });
-    // Known by its idempotency key, as the SDK names it (send/mod.rs, 0.28.4).
+    // Known by its idempotency key, as the SDK names it (send/mod.rs, 0.29.0).
     expect(sent).toEqual({ id: KEY, status: "completed" });
     expect(instance.lnurlPay).toHaveBeenCalledWith(
       expect.objectContaining({ idempotencyKey: KEY })

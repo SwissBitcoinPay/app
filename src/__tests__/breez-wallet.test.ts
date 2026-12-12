@@ -728,7 +728,7 @@ describe("listPendingDeposits", () => {
           inner: { tx: TX, vout: 14, requiredFeeSats: BigInt(450) }
         }
       }),
-      // Too small to claim at maturity at the current fees (spark-sdk 0.28.4): it waits for lower
+      // Too small to claim at maturity at the current fees (spark-sdk 0.29.0): it waits for lower
       // ones, its price not told. Not mature, as a refused early claim: claimed at maturity.
       deposit({
         vout: 15,

@@ -124,13 +124,13 @@ function createConfig(sdk: BreezSdk, { network, apiKey }: WalletConfig): Config 
   return {
     ...sdk.defaultConfig(toSdkNetwork(sdk.Network, network)),
     apiKey: apiKey ?? undefined,
-    // No proportional part (the SDK's default adds 1,000 ppm of the deposit, spark-sdk 0.28.4): the
+    // No proportional part (the SDK's default adds 1,000 ppm of the deposit, spark-sdk 0.29.0): the
     // ceiling is those sats whatever the deposit (config.ts).
     maxDepositClaimFee: sdk.MaxFee.create({
       onchain: new sdk.MaxOnchainFee.Fixed({ amount: MAX_DEPOSIT_CLAIM_FEE_SATS }),
       proportionalPpm: undefined
     }),
-    // The watchtower's fee ladder (spark-sdk 0.28.4, the SDK's default, said here): the operators
+    // The watchtower's fee ladder (spark-sdk 0.29.0, the SDK's default, said here): the operators
     // defend the funds at the fee a spike needs, and a refund
     // received with it pays its own fee, through a child the SDK signs, so its recovery needs no
     // Bitcoin from outside the wallet (sent with that child, as a package: funds-recovery.ts).
@@ -142,7 +142,7 @@ function createConfig(sdk: BreezSdk, { network, apiKey }: WalletConfig): Config 
  * `inner` without the watch of deposit addresses in the mempool. The SDK polls each address it
  * hands out at every sync (60 s) for 24 hours, one
  * request per address, and `getAddressUtxos` serves only that watch (`deposit_chain_syncer.rs`,
- * spark-sdk 0.28.4): answering "nothing" stops it. Deposits are still found once confirmed, through
+ * spark-sdk 0.29.0): answering "nothing" stops it. Deposits are still found once confirmed, through
  * the Spark operators, and claimed as soon as the claim fits MAX_DEPOSIT_CLAIM_FEE_SATS (config.ts);
  * the point of sale and a card's top-up watch their own addresses over the explorer's WebSocket
  * (src/lib/onchain/). Fees, transactions and broadcasts go to `inner` as before.
@@ -161,7 +161,7 @@ function withoutAddressWatch(inner: BitcoinChainService): BitcoinChainService {
 }
 
 /**
- * What `sdk.connect` does (`connect` in spark-sdk 0.28.4: the builder with the default storage),
+ * What `sdk.connect` does (`connect` in spark-sdk 0.29.0: the builder with the default storage),
  * with the wrapped chain service on mainnet, without the blockstream.info fallback the SDK's own
  * has since 0.27.2 (config.ts): mempool.space's, or the merchant's own node's then mempool.space's
  * when the owner allowed it (chain-node.ts). Regtest keeps the SDK's own: its hosted instance needs
@@ -238,7 +238,7 @@ function createWallet(storageDir: () => string): Wallet {
   /**
    * A deposit address of the wallet `walletId` (checked: another wallet's would take this one's
    * payments), on this build's network: a new one (`newAddress`, `rotate_static_deposit_address`),
-   * else its current one, made if it has none (`generate_static_deposit_address`, spark-sdk 0.28.4).
+   * else its current one, made if it has none (`generate_static_deposit_address`, spark-sdk 0.29.0).
    */
   const depositAddress = (walletId: string, newAddress: boolean): Promise<string> =>
     wallet.use(async (sdk, current) => {
@@ -392,7 +392,7 @@ function createWallet(storageDir: () => string): Wallet {
           const error = deposit.claimError;
           // Refused for its price at maturity: it may wait for a lower one (readRefusedClaim).
           // Too small to claim at maturity at the current fees (`DepositTooSmall`, spark-sdk
-          // 0.28.4: lower ones can make it claimable): it waits too, its price not told, never
+          // 0.29.0: lower ones can make it claimable): it waits too, its price not told, never
           // shown as being credited. Before, only a claim ahead of maturity was refused: it falls
           // through to the claim at maturity, under the app's ceiling, and waits for no lower
           // price.
@@ -532,7 +532,7 @@ function createWallet(storageDir: () => string): Wallet {
               method.inner.tokenIdentifier === undefined &&
               response.tokenIdentifier === undefined
             ) {
-              // A Spark transfer of sats (no token): its fee, 0 in spark-sdk 0.28.4.
+              // A Spark transfer of sats (no token): its fee, 0 in spark-sdk 0.29.0.
               fees = { onchain: false, feeSats: method.inner.fee };
             } else if (
               destination.kind === "bitcoinAddress" &&
@@ -574,7 +574,7 @@ function createWallet(storageDir: () => string): Wallet {
         let quote: DrainQuote;
         try {
           if (destination.kind === "lightningAddress" || destination.kind === "lnurlPay") {
-            // spark-sdk 0.28.4 asks the service twice: an invoice of the whole, then one of the
+            // spark-sdk 0.29.0 asks the service twice: an invoice of the whole, then one of the
             // whole less its fee, which the wallet pays, its fee on top (`prepare_fees_included`).
             const response = await sdk.prepareLnurlPay({
               amount: totalSats,
@@ -652,7 +652,7 @@ function createWallet(storageDir: () => string): Wallet {
             ) {
               throw new Error(`Unexpected payment method: ${String(method.tag)}`);
             }
-            // The transfer sends its whole amount (send/spark_address.rs, 0.28.4): only a free one
+            // The transfer sends its whole amount (send/spark_address.rs, 0.29.0): only a free one
             // spends exactly the balance. A fee would come on top of it: refused.
             if (method.inner.fee !== 0n) throw new Error("A Spark transfer with a fee");
             quote = {
@@ -699,7 +699,7 @@ function createWallet(storageDir: () => string): Wallet {
                           : OnchainConfirmationSpeed.Slow
                   })
                 : quote.kind === "sparkAddress"
-                  ? // A plain transfer, no HTLC (send/spark_address.rs, 0.28.4).
+                  ? // A plain transfer, no HTLC (send/spark_address.rs, 0.29.0).
                     new SendPaymentOptions.SparkAddress({ htlcOptions: undefined })
                   : new SendPaymentOptions.Bolt11Invoice({
                       preferSpark: false,
@@ -810,7 +810,7 @@ function createWallet(storageDir: () => string): Wallet {
         try {
           ({ payment } = await sdk.sendPayment({
             prepareResponse: quote.prepared as unknown as PrepareSendPaymentResponse,
-            // A plain transfer, no HTLC (send/spark_address.rs, 0.28.4).
+            // A plain transfer, no HTLC (send/spark_address.rs, 0.29.0).
             options: new SendPaymentOptions.SparkAddress({ htlcOptions: undefined }),
             idempotencyKey
           }));
@@ -920,12 +920,12 @@ function createWallet(storageDir: () => string): Wallet {
             feeRateSatPerVbyte,
             // The app never funds a recovery: a kind of UTXO only so that a quote needing it says
             // so (`funding`, needsFunding), where without one the SDK refuses the whole selection
-            // (spark-sdk 0.28.4, sdk/unilateral_exit.rs: "A funding kind is needed"). A leaf with
+            // (spark-sdk 0.29.0, sdk/unilateral_exit.rs: "A funding kind is needed"). A leaf with
             // no CPFP child is quoted the same with or without it: its funding's weight only
             // counts in a CPFP chain (services/unilateral_exit.rs).
             fundingKind: new CpfpFundingKind.P2tr(),
             // Unset: the SDK's default, one UTXO per branch, as before it could be chosen
-            // (spark-sdk 0.28.4, `recover_funds.rs`); only a funded exit depends on it.
+            // (spark-sdk 0.29.0, `recover_funds.rs`); only a funded exit depends on it.
             fundingStrategy: undefined,
             destination,
             selection:
@@ -1060,7 +1060,7 @@ function createWallet(storageDir: () => string): Wallet {
           });
         }
         // Disconnected meanwhile: its listener went with it (`disconnect` "also unregisters all
-        // event listeners", 0.28.4).
+        // event listeners", 0.29.0).
         if (!current()) throw new WalletError("notConnected", "The wallet was disconnected");
         return async () => {
           await wallet
@@ -1106,7 +1106,7 @@ function withdrawRequested(response: LnurlWithdrawResponse, amountSats: bigint):
 /**
  * Throws unless `invoice`, which the wallet just made, is a BOLT11 invoice of this build's network
  * for exactly `amountSats` (hard rule 3): a payer pays what it shows; and, when asked, payable for
- * exactly `expirySecs` (the SDK only logs another expiry, spark-sdk 0.28.4: this check is the one
+ * exactly `expirySecs` (the SDK only logs another expiry, spark-sdk 0.29.0: this check is the one
  * that refuses it): its holder is told until when.
  */
 function checkReceivedInvoice(
@@ -1186,7 +1186,7 @@ export function subscribeWallet(listener: () => void): () => void {
 
 /**
  * Identifier of the connected wallet: its Spark identity public key, which the SDK derives from
- * the seed (hex of the compressed secp256k1 key in SDK 0.28.4). Stable for a passkey, and public
+ * the seed (hex of the compressed secp256k1 key in SDK 0.29.0). Stable for a passkey, and public
  * (never the seed): it keys what the app stores on the device per wallet, so that another account
  * signed in on the same device never sees it.
  */
@@ -1284,7 +1284,7 @@ export function waitWalletNetworkSync(): Promise<void> {
 
 /**
  * How many on-chain deposits of the connected wallet are not claimed yet (`listUnclaimedDeposits`,
- * spark-sdk 0.28.4): waiting for their confirmations, whose claim failed, claimed but whose output
+ * spark-sdk 0.29.0): waiting for their confirmations, whose claim failed, claimed but whose output
  * the provider has not spent yet, or being refunded (sdk-doc-spark, "Claiming on-chain
  * deposits"). Their sats are not in the balance, or not for good yet.
  */
@@ -1294,7 +1294,7 @@ export function countUnclaimedDeposits(): Promise<number> {
 
 /**
  * The on-chain deposits of the connected wallet not credited yet (PendingDeposit), from the SDK's
- * local storage (`listUnclaimedDeposits`, spark-sdk 0.28.4, which its syncs keep). Left out: those
+ * local storage (`listUnclaimedDeposits`, spark-sdk 0.29.0, which its syncs keep). Left out: those
  * being refunded, those an early claim credited already (`InstantClaimStatus::Claimed`: settled,
  * their payment comes through `listPayments`, sdk-doc-spark "Listing unclaimed deposits"), and
  * any out of shape.
@@ -1304,7 +1304,7 @@ export function listPendingDeposits(): Promise<PendingDeposit[]> {
 }
 
 /**
- * Gives up the connected wallet's Lightning address (`deleteLightningAddress`, spark-sdk 0.28.4):
+ * Gives up the connected wallet's Lightning address (`deleteLightningAddress`, spark-sdk 0.29.0):
  * the Breez LNURL server no longer makes invoices for it, and holds the username for this wallet
  * only. Resolves with whether the wallet had one. `walletId` is getWalletId's: another wallet's
  * address is never deleted.
@@ -1322,7 +1322,7 @@ export async function listWalletPayments(
 
 /**
  * A page of the connected wallet's payments (listWalletPayments), with how many the SDK listed:
- * `offset` and `limit` page through the whole history (ListPaymentsRequest, spark-sdk 0.28.4).
+ * `offset` and `limit` page through the whole history (ListPaymentsRequest, spark-sdk 0.29.0).
  */
 export function listWalletPaymentsPage(
   query: WalletPaymentsQuery = {}
@@ -1407,7 +1407,7 @@ function readPayment(payment: Payment): WalletPayment | null {
  * A new on-chain deposit address of the connected wallet, never handed out before: the point of
  * sale shows one per invoice (src/features/terminal/onchain-pool.ts). Always `newAddress: true`:
  * without it the SDK gives its current address back, the last one handed out. Earlier addresses
- * stay valid (spark-sdk 0.28.4: "Previous ones remain valid"). `walletId` is getWalletId's.
+ * stay valid (spark-sdk 0.29.0: "Previous ones remain valid"). `walletId` is getWalletId's.
  */
 export function newDepositAddress(walletId: string): Promise<string> {
   return account.newDepositAddress(walletId);
@@ -1599,7 +1599,7 @@ export function prepareWalletDrain(
  * `idempotencyKey` (a UUID) makes a retry of the same quote pay at most once (the SDK returns the
  * payment already made). A Lightning invoice is waited for up to SEND_COMPLETION_TIMEOUT_SECS;
  * with `untilSent`, not at all: the SDK returns as soon as the payment has left (`completion_
- * timeout_secs` unset, 0.28.4), still pending (a card payment, whose point of sale waits for the
+ * timeout_secs` unset, 0.29.0), still pending (a card payment, whose point of sale waits for the
  * answer). Throws `requestFailed` when the SDK refuses or fails: the payment may still have left
  * when the error came from the network, hence the key.
  */

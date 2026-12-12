@@ -14,7 +14,7 @@ import {
 
 /*
  * What came to a card's wallet or left it besides its payments at a point of sale: read from the
- * wallet's own payments (spark-sdk 0.28.4), then kept on the account's relays.
+ * wallet's own payments (spark-sdk 0.29.0), then kept on the account's relays.
  */
 
 const CARD = "0123456789abcdef0123456789abcdef";
@@ -86,7 +86,7 @@ describe("a movement of a card's wallet", () => {
       feeSats: 99n,
       txid: TXID
     });
-    // Its provider's record not there yet (spark-sdk 0.28.4: pending, without its transaction).
+    // Its provider's record not there yet (spark-sdk 0.29.0: pending, without its transaction).
     expect(movementOf(WALLET, payment({ network: "bitcoin" }), NOTES)).toBeNull();
     expect(movementOf(WALLET, payment({ network: "bitcoin", txId: "X" }), NOTES)).toBeNull();
   });
