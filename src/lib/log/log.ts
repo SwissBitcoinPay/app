@@ -1,3 +1,5 @@
+import { isPasskeyDismissal } from "@/lib/breez/errors";
+
 import { describeError, isBuild, safeText, type LogEntry, type LogLevel } from "./entry";
 import { appendLogEntry, clearLogEntries, forgetLogEntries, readLogEntries } from "./journal";
 
@@ -6,8 +8,10 @@ import { appendLogEntry, clearLogEntries, forgetLogEntries, readLogEntries } fro
  * the errors nothing caught, its starts
  * and its comings to the foreground, on this device only (journal.ts). Technical events only
  * (entry.ts): never an amount, an address, an invoice, a key nor a link. Every
- * handled failure goes through logFailure (ESLint refuses `console` elsewhere in src/). Logging
- * never throws: a journal that cannot be written loses its entry, never the app's work.
+ * handled failure goes through logFailure (ESLint refuses `console` elsewhere in src/), as a
+ * warning; a passkey prompt the user closed, or that closed on its timeout, as an info: nothing
+ * failed, and support still sees the attempts. Logging never throws: a journal that cannot be
+ * written loses its entry, never the app's work.
  */
 
 /** At most LOG_BURST entries of the same event, error and code per LOG_BURST_WINDOW_MS. */
@@ -60,14 +64,25 @@ function record(
 /**
  * A failure the app handled: `event` says what failed, in the code's words ("Syncing the team's
  * channels failed"), `error` what went wrong. `withMessages` false: the error's kind and code
- * only, for an error that may repeat what someone typed. In development, on the console too.
+ * only, for an error that may repeat what someone typed. A warning, but for a dismissed passkey
+ * prompt (isPasskeyDismissal: `error` itself, never its causes), an info. In development, on the
+ * console too.
  */
 export function logFailure(event: string, error?: unknown, withMessages = true): void {
   if (__DEV__) {
     if (error === undefined) console.warn(event);
     else console.warn(event, error);
   }
-  record("warning", event, error, { messages: withMessages });
+  record(failureLevel(error), event, error, { messages: withMessages });
+}
+
+/** logFailure's level. Never throws: `instanceof` does for a revoked proxy. */
+function failureLevel(error: unknown): LogLevel {
+  try {
+    return isPasskeyDismissal(error) ? "info" : "warning";
+  } catch {
+    return "warning";
+  }
 }
 
 /** Something that happened ("App in the foreground"). */

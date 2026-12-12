@@ -34,6 +34,7 @@ import { unixSeconds, type MerchantSettings } from "@/lib/settings/merchant";
 import { currentRelays } from "@/lib/relays/current";
 import { loadMerchantSettings, saveMerchantSettings } from "@/lib/settings/store";
 import { loadTerminalProfile, saveTerminalProfile } from "@/lib/terminal/profile";
+import { clearLog, readLog } from "@/lib/log/log";
 
 import { OTHER_TEST_MNEMONIC, testSeed } from "../../jest/account";
 import type * as FileSystemFake from "../../jest/expo-file-system";
@@ -151,6 +152,13 @@ async function renderWelcome() {
   // RNTL 14 renders asynchronously; the router helpers live on the returned promise, which must
   // not be returned as is (an async function would unwrap it).
   return { router };
+}
+
+/** The journal's entries of `event`: their level, and the kind and code of their error. */
+function journal(event: string) {
+  return readLog()
+    .entries.filter((entry) => entry.event === event)
+    .map(({ level, error }) => ({ level, kind: error?.kind, code: error?.code }));
 }
 
 describe("account creation and login with a passkey", () => {
@@ -820,6 +828,7 @@ describe("account creation and login with a passkey", () => {
   });
 
   it("stays on the welcome screen with a notification when the prompt is dismissed", async () => {
+    clearLog();
     create.mockRejectedValueOnce(new PasskeyError("cancelled", "Cancelled"));
     const { router } = await renderWelcome();
 
@@ -848,9 +857,32 @@ describe("account creation and login with a passkey", () => {
     dismissAgain(new PasskeyError("cancelled", "Cancelled again"));
     expect(await screen.findByText("Passkey cancelled")).toBeTruthy();
     expect(create).toHaveBeenCalledTimes(2);
+    // Each attempt noted for support, as what happened: nothing failed.
+    const dismissed = { level: "info", kind: "PasskeyError", code: "cancelled" };
+    expect(journal("Passkey create failed")).toEqual([dismissed, dismissed]);
+  });
+
+  it("says a prompt that timed out as before, and notes it for support as what happened", async () => {
+    clearLog();
+    create.mockRejectedValueOnce(new PasskeyError("timedOut", "Timed out"));
+    const { router } = await renderWelcome();
+
+    await fireEvent.press(screen.getByTestId("create-account"));
+
+    expect(
+      await screen.findByText(
+        "Timed out. Try again, then confirm with your face, your fingerprint or your device passcode."
+      )
+    ).toBeTruthy();
+    expect(router.getPathname()).toBe("/");
+    expect(isDisabled("create-account")).toBe(false);
+    expect(journal("Passkey create failed")).toEqual([
+      { level: "info", kind: "PasskeyError", code: "timedOut" }
+    ]);
   });
 
   it("leaves the login's loading screen with a notification when its prompt is dismissed", async () => {
+    clearLog();
     let dismissPrompt: (error: Error) => void = () => undefined;
     signIn.mockReturnValueOnce(new Promise((_, reject) => (dismissPrompt = reject)));
     const { router } = await renderWelcome();
@@ -865,6 +897,9 @@ describe("account creation and login with a passkey", () => {
     expect(screen.queryByText("Passkey cancelled. Tap the button again to retry.")).toBeNull();
     expect(router.getPathname()).toBe("/");
     expect(connect).not.toHaveBeenCalled();
+    expect(journal("Passkey logIn failed")).toEqual([
+      { level: "info", kind: "PasskeyError", code: "cancelled" }
+    ]);
   });
 
   it("keeps the instruction for a created passkey when its prompt is dismissed", async () => {
