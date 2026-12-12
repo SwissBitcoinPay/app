@@ -2,7 +2,7 @@ import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 
-import { DEFAULT_RELAYS } from "@/config/relays";
+import { DEFAULT_RELAYS, RETIRED_RELAYS } from "@/config/relays";
 import {
   closeAccount,
   getAccountBackupKey,
@@ -868,6 +868,30 @@ describe("the account's relays", () => {
     // Back to the same list: nothing changes.
     await expect(changeRelays(OWN)).resolves.toBe(getAccountSettings());
     await expect(changeRelays([])).rejects.toMatchObject({ code: "invalid" });
+  });
+
+  it("can leave a relay sattle.me retired: it gets neither the backup nor the notice of the change", async () => {
+    // A list the merchant chose, holding a relay sattle.me retired and relays it did not.
+    const retired = [...RETIRED_RELAYS.keys()][0]!;
+    const [left, ...kept] = DEFAULT_RELAYS.slice(0, 4);
+    await saveDeviceRelays([retired, left!, ...kept]);
+    await ownerDevice();
+    const backupKey = getAccountBackupKey()!;
+    const start = relays.calls.length;
+    const next = [...kept, ...OWN];
+    await expect(changeRelays(next)).resolves.toMatchObject({ relays: next });
+    // The relay left that is not retired gets the backup and the notice, the retired one nothing.
+    const publishedTo = (relay: string) =>
+      relays.calls
+        .slice(start)
+        .filter((call) => call.operation === "publish" && call.relay === relay)
+        .map(({ event }) => event?.pubkey);
+    await waitForValue(() => publishedTo(left!), [backupKey, backupKey]);
+    await waitForAsync(
+      async () => (await fetchMoved(backupKey, shared(), [left!])).status,
+      "found"
+    );
+    expect(publishedTo(retired)).toEqual([]);
   });
 
   it("are not changed for a list whose majority does not answer: nothing could be read there", async () => {

@@ -5,6 +5,7 @@ import {
   getAccountSettings,
   openAccount,
   updateAccount,
+  whenAccountSynced,
   whenBackedUp
 } from "@/features/account/session";
 import { addArticle, loadCatalog, refreshCatalogEpoch } from "@/features/catalog/catalog";
@@ -214,8 +215,13 @@ describe("the relays sattle.me retired", () => {
     await ownerDevice();
     const { member } = await inviteEmployee("Alice");
     retiredDead();
+    const start = relays.calls.length;
     await replaceRetiredRelaysInBackground();
     expect(getAccountSettings()?.relays).toEqual(REPLACED);
+    // Nothing went to the relays retired, dead: neither the backup nor the notice of the move, and
+    // the journal tells no write they did not take.
+    expect(publishesTo(RETIRED, start)).toEqual([]);
+    expect(writeFailures()).toEqual([]);
     // This device follows, and keeps them.
     expect(currentRelays()).toEqual(REPLACED);
     // The team's records went to the new list, where the account reads them from now on.
@@ -307,6 +313,25 @@ describe("the relays sattle.me retired", () => {
     await replaceRetiredRelaysInBackground();
     expect(getAccountSettings()?.relays).toEqual(DEFAULT_RELAYS);
     expect([...fileSystem.files.keys()].filter((uri) => uri.includes("app-log"))).toEqual([]);
+  });
+
+  it("still give the backup and the notice to a list left whose relays are all retired", async () => {
+    // The only relays a reader of that list reads (liveRelays): they still answer.
+    await saveDeviceRelays(RETIRED);
+    await ownerDevice();
+    const fresh = RETIRED.map((_, index) => `wss://fresh-${index + 1}.example.com`);
+    const backupKey = getAccountBackupKey()!;
+    const start = relays.calls.length;
+    await replaceRetiredRelaysInBackground();
+    expect(getAccountSettings()?.relays).toEqual(fresh);
+    // Each relay left got the backup and the notice of the move, both signed with the backup key.
+    for (const relay of RETIRED) {
+      const signed = relays.calls
+        .slice(start)
+        .filter((call) => call.operation === "publish" && call.relay === relay)
+        .filter(({ event }) => event?.pubkey === backupKey);
+      expect(signed.length).toBe(2);
+    }
   });
 
   it("leave the relays the merchant chose as they are, in their place", async () => {
@@ -712,12 +737,20 @@ describe("the relays of the former default list that take no write any more", ()
       detect: async () => ({ payoutCurrency: "CHF", detectedCountry: "CH" }),
       businessNameWord: "Business"
     });
+    // From the move on: what the opening wrote to the former list before is its own.
+    await whenAccountSynced();
+    resetLog();
+    const start = relays.calls.length;
     const timeout = jest.spyOn(globalThis, "setTimeout");
     await replaceRetiredRelaysInBackground();
     expect(timeout.mock.calls.some(([, delay]) => delay === RETIRED_RETRY_MS)).toBe(false);
     timeout.mockRestore();
     expect(getAccountSettings()?.relays).toEqual(DEFAULT_RELAYS);
     expect(currentRelays()).toEqual(DEFAULT_RELAYS);
+    // Nothing went to the relays the table retires, which refuse or confirm no write: neither the
+    // backup nor the notice of the move, and the journal tells no write they did not take.
+    expect(publishesTo([...FULL, UNCONFIRMED], start)).toEqual([]);
+    expect(writeFailures()).toEqual([]);
     // Every relay of the list takes a write: the settings are backed up again.
     expect(await takers(DEFAULT_RELAYS)).toEqual([...DEFAULT_RELAYS].sort());
     const renamed = await updateAccount({ businessName: "Bakery" });
@@ -1128,6 +1161,21 @@ async function timed(run: () => Promise<unknown>): Promise<number> {
 }
 
 /** The journal's lines of the replacement of the relays sattle.me retired. */
+/** The relays of `list` that publications since call `from` of the fake relays went to. */
+function publishesTo(list: readonly string[], from: number): string[] {
+  return relays.calls
+    .slice(from)
+    .filter(({ operation, relay }) => operation === "publish" && list.includes(relay))
+    .map(({ relay }) => relay);
+}
+
+/** The journal's entries of writes a relay did not take (src/lib/nostr/pool.ts). */
+function writeFailures(): string[] {
+  return readLog()
+    .entries.filter(({ event }) => / did not take a write$/.test(event))
+    .map(({ event }) => event);
+}
+
 function replacementJournal() {
   return readLog()
     .entries.filter(({ event }) => event.startsWith("Updating the account's relays"))

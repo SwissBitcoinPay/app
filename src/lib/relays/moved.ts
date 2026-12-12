@@ -17,9 +17,10 @@ import { parseRelayList } from "./list";
 
 /*
  * The notice of a move of the account's relays (no transition period): when
- * the owner changes the account's list, the backup goes once to the list left (session.ts), and
- * so does this notice, on the new list too. The owner's other devices read it on their own list,
- * also in till mode, without the passkey (src/features/relays/moved-notice.ts), and move to the new
+ * the owner changes the account's list, the backup goes once to the list left (session.ts), to
+ * its relays not retired (liveRelays, retired.ts: those its readers read), and so does this
+ * notice, on the new list too. The owner's other devices read it on their own list, also in till
+ * mode, without the passkey (src/features/relays/moved-notice.ts), and move to the new
  * list at once. Signed by the account's backup key, which the point of sale's profile names
  * (`backupKey`): only the owner can write it. Sealed with a key derived from the secret the owner's
  * devices share (`ownerDevicesSecret`, src/lib/team/keys.ts: derived from the passkey, never sent),

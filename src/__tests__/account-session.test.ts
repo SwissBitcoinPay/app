@@ -21,6 +21,7 @@ import { walletSecret } from "@/lib/breez/seed";
 import { unixSeconds, type MerchantSettings } from "@/lib/settings/merchant";
 import * as teamKeys from "@/lib/team/keys";
 import { memberSecret, type TeamKeys } from "@/lib/team/keys";
+import { readLog, resetLog } from "@/lib/log/log";
 import { deletionRequests } from "@/lib/nostr/deletion";
 import { resetDeviceRelays, saveDeviceRelays } from "@/features/relays/device-relays";
 import { hasOwnRelays } from "@/lib/relays/current";
@@ -958,5 +959,79 @@ describe("a change's backup (whenBackedUp)", () => {
 
   it("is unreachable for settings no change saved", async () => {
     await expect(whenBackedUp(finished)).resolves.toBe("unreachable");
+  });
+
+  /** The journal's warnings of a backup of the settings that failed. */
+  const backupFailures = () =>
+    readLog().entries.filter(({ event }) => event === "Backing the merchant settings up failed")
+      .length;
+
+  it("that fails goes to the journal", async () => {
+    await saveMerchantSettings(WALLET, finished);
+    await login();
+    await whenAccountSynced();
+    resetLog();
+    for (const relay of BACKUP_RELAYS) relays.unreachable.add(relay);
+    const changed = await updateAccount({ businessName: "Merchant Lausanne" });
+    await expect(whenBackedUp(changed)).resolves.toBe("unreachable");
+    expect(backupFailures()).toBe(1);
+  });
+
+  it("of two changes saved in a row that the relays do not take leaves one warning", async () => {
+    await saveMerchantSettings(WALLET, finished);
+    await login();
+    await whenAccountSynced();
+    resetLog();
+    // Both backups on their way when the relays turn out out of reach, as after their timeout.
+    const release = relays.holdPublishes();
+    try {
+      const first = await updateAccount({ businessName: "Merchant Lausanne" });
+      const second = await updateAccount({ displayCurrency: "EUR" });
+      for (const relay of BACKUP_RELAYS) relays.unreachable.add(relay);
+      release();
+      await expect(Promise.all([whenBackedUp(first), whenBackedUp(second)])).resolves.toEqual([
+        "unreachable",
+        "unreachable"
+      ]);
+      // The later settings' backup tells it: the first one's, replaced, says nothing.
+      expect(backupFailures()).toBe(1);
+    } finally {
+      release();
+    }
+  });
+
+  it("replaced by a later change that a majority took leaves no warning", async () => {
+    await saveMerchantSettings(WALLET, finished);
+    await login();
+    await whenAccountSynced();
+    resetLog();
+    // The first backup is held, then refused by every relay; the next ones go through.
+    let refuse = () => undefined as void;
+    const refused = new Promise<void>((resolve) => (refuse = resolve));
+    let first: string | null = null;
+    const publish = relays.publishEvent;
+    const backups = jest
+      .spyOn(relays, "publishEvent")
+      .mockImplementation(async (url, event, options) => {
+        if (event.pubkey === keys.publicKey && (first === null || first === event.id)) {
+          first = event.id;
+          await refused;
+          throw new Error(`${url}: no answer in time`);
+        }
+        return publish(url, event, options);
+      });
+    try {
+      const naming = await updateAccount({ businessName: "Merchant Lausanne" });
+      await waitFor(() => expect(first).not.toBeNull());
+      const second = await updateAccount({ displayCurrency: "EUR" });
+      await expect(whenBackedUp(second)).resolves.toBe("published");
+      refuse();
+      // Carried by the later change's backup: saved all the same.
+      await expect(whenBackedUp(naming)).resolves.toBe("published");
+      expect(backupFailures()).toBe(0);
+    } finally {
+      backups.mockRestore();
+      refuse();
+    }
   });
 });

@@ -19,6 +19,7 @@ import {
   watchRelays
 } from "@/lib/nostr/pool";
 import { MAX_INVALID_EVENTS } from "@/lib/nostr/relay-bounds";
+import { setCurrentRelays } from "@/lib/relays/current";
 
 import type * as RelaysFake from "../../jest/nostr-relays";
 
@@ -489,12 +490,18 @@ describe("writes the relays did not take", () => {
 
   beforeEach(() => {
     resetLog();
+    // The device's list, whose order "Relay N of M" follows.
+    setCurrentRelays(LIST);
+  });
+
+  afterEach(() => {
+    setCurrentRelays(null);
   });
 
   /** The journal's entries about the relays' writes: event, kind, code, message. */
   const journaled = () =>
     readLog()
-      .entries.filter((entry) => entry.event.startsWith("Relay "))
+      .entries.filter((entry) => / did not take a write$/.test(entry.event))
       .map(({ event, error }) => [event, error?.kind, error?.code, error?.message])
       .sort();
 
@@ -519,6 +526,31 @@ describe("writes the relays did not take", () => {
       ["Relay 3 of 3 did not take a write", "RelayRefusal", "blocked", null],
       ["Relay 3 of 3 did not take a write", "RelayRefusal", "blocked", null]
     ]);
+  });
+
+  it("ranks a relay in the device's list, not in a call over a part of it", async () => {
+    relays.readOnly.add(LIST[2]!);
+    // Two relays of three, as a majority still lacking a record (relaysLacking, session.ts).
+    await publishToRelays(record(1_000), { ...call, relays: [LIST[0]!, LIST[2]!] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(journaled()).toEqual([
+      ["Relay 3 of 3 did not take a write", "RelayRefusal", "blocked", null]
+    ]);
+    expect(JSON.stringify(readLog().entries)).not.toContain("example.com");
+  });
+
+  it("tells a relay out of the device's list apart, without a rank", async () => {
+    const left = "wss://left.example.com";
+    relays.readOnly.add(left);
+    relays.unreachable.add(LIST[1]!);
+    // The device's list and a relay it left, as the backup and the notice of a move go.
+    await publishToRelays(record(1_000), { ...call, relays: [...LIST, left] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(journaled()).toEqual([
+      ["A relay out of the device's list did not take a write", "RelayRefusal", "blocked", null],
+      ["Relay 2 of 3 did not take a write", "RelayTimeout", null, null]
+    ]);
+    expect(JSON.stringify(readLog().entries)).not.toContain("example.com");
   });
 
   it("names no relay that holds a newer version, nor a write aborted", async () => {
