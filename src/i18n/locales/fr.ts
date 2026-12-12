@@ -2644,7 +2644,7 @@ const fr = {
     // The web app's screen whose code could not be fetched (ScreenLoadFailure.tsx).
     loadFailure: {
       title: "Écran non chargé",
-      body: "Vérifiez votre connexion à internet, puis rechargez la page. Le rechargement prend aussi la dernière version de l'app.",
+      body: "Vérifiez votre connexion à internet, puis rechargez la page.",
       reload: "Recharger la page"
     },
     // A new deployment of the web app while a page of it is open (WebUpdateNotice.tsx).

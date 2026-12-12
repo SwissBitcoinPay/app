@@ -2491,7 +2491,7 @@ const en: Translations = {
     },
     loadFailure: {
       title: "Screen not loaded",
-      body: "Check your internet connection, then reload the page. Reloading also gets the latest version of the app.",
+      body: "Check your internet connection, then reload the page.",
       reload: "Reload the page"
     },
     update: {

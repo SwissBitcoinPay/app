@@ -2523,7 +2523,7 @@ const pt: Translations = {
     },
     loadFailure: {
       title: "Ecrã não carregado",
-      body: "Verifique a sua ligação à internet e recarregue a página. Ao recarregar, obtém também a versão mais recente da app.",
+      body: "Verifique a sua ligação à internet e recarregue a página.",
       reload: "Recarregar a página"
     },
     update: {

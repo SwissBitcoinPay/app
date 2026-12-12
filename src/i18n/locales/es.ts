@@ -2527,7 +2527,7 @@ const es: Translations = {
     },
     loadFailure: {
       title: "Pantalla no cargada",
-      body: "Comprueba tu conexión a internet y vuelve a cargar la página. Al recargarla también obtienes la última versión de la app.",
+      body: "Comprueba tu conexión a internet y vuelve a cargar la página.",
       reload: "Volver a cargar la página"
     },
     update: {

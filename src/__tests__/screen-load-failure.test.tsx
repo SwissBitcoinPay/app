@@ -37,6 +37,9 @@ describe("a screen of the web app whose code could not be fetched", () => {
       );
 
       expect(screen.getByText("Screen not loaded")).toBeTruthy();
+      expect(
+        screen.getByText("Check your internet connection, then reload the page.")
+      ).toBeTruthy();
       fireEvent.press(screen.getByTestId("screen-load-failure-reload"));
       expect(reload).toHaveBeenCalledTimes(1);
     }));

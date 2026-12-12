@@ -2545,7 +2545,7 @@ const it: Translations = {
     },
     loadFailure: {
       title: "Schermata non caricata",
-      body: "Controlla la connessione a internet, poi ricarica la pagina. Il ricaricamento carica anche l'ultima versione dell'app.",
+      body: "Controlla la connessione a internet, poi ricarica la pagina.",
       reload: "Ricarica la pagina"
     },
     update: {
