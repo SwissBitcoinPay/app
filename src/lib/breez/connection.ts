@@ -35,7 +35,7 @@ type Slot<Sdk> = {
  * that it is known when nothing uses it any more.
  *
  * The SDK's `disconnect` only stops its background tasks (crates/breez-sdk/core/src/sdk/api.rs in
- * 0.28.4): its object, which holds the wallet's keys (the signers built from the seed), lives on
+ * 0.29.0): its object, which holds the wallet's keys (the signers built from the seed), lives on
  * until destroyed, else until the garbage collector finalizes it, at an unknown time. It is
  * destroyed once disconnected, at once when no call uses it, else when the last one ends: the web
  * build cannot free an object that an async call still borrows (wasm-bindgen throws, and the

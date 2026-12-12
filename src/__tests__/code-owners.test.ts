@@ -41,7 +41,6 @@ const GUARDED = [
   ".github/CODEOWNERS",
   ".github/workflows/ci.yml",
   ".github/workflows/release-production.yml",
-  ".github/dependabot.yml",
   ".claude/settings.json",
   ".claude/hooks/session-start.sh",
   ".claude/skills/android-apk/SKILL.md",

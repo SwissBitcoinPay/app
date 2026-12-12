@@ -37,7 +37,7 @@ const MODULES = path.join(ROOT, "node_modules");
  * at the tag of the installed package's version, by its commit (the F-Droid recipe's srclib
  * `breez-spark-sdk`), so that a moved tag builds nothing else.
  */
-const BREEZ_SDK_SOURCE = { tag: "0.28.4", commit: "a273276885f94cdc52366b9c85993648cd1d7445" };
+const BREEZ_SDK_SOURCE = { tag: "0.29.0", commit: "9deac1b8ec7bfd338d59b66618ff0be1d26ae16c" };
 
 /** Coordinates of Google's proprietary Android libraries, as a build file names them. */
 const GOOGLE_LIBRARIES =

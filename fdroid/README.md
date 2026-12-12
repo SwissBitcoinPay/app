@@ -73,7 +73,7 @@ A pull request from this repository that changes what the F-Droid build is made 
 `scripts/fdroid-*`, `package.json`, `package-lock.json`, `.nvmrc`, `.npmrc`, `app.config.ts`,
 `plugins/`, `modules/`, or the CI and release workflows) rehearses the release in CI (`ci.yml`, the
 `fdroid-*` jobs, outside the required check): the recipe checked with stand-in values, alone and as
-the whole file for fdroiddata; `npm ci` with `.nvmrc`'s npm, npm 12.2.2 and Debian forky's npm,
+the whole file for fdroiddata; `npm ci` with `.nvmrc`'s npm, npm 12.2.3 and Debian forky's npm,
 which must give the same `node_modules`; each APK built twice in a row in a job of its own, from the
 pull request's commit, the second in a container on a Docker network of its own, on another subnet
 than the first (a build that writes its machine's address into the APK gives other bytes), the two

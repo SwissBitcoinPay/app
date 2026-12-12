@@ -14,7 +14,7 @@ import Foundation
  *   payment is a Lightning payment, which needs none; the SDK's own default would ask
  *   blockstream.info as its fallback;
  * - deposits never claimed (`maxDepositClaimFee` unset: "Unset disables claiming rather than
- *   allowing any fee", spark-sdk 0.28.4): the app claims them;
+ *   allowing any fee", spark-sdk 0.29.0): the app claims them;
  * - no external input parser: an input is only ever parsed by the SDK itself.
  *
  * Kept free of JavaScriptCore (EngineRuntime.swift bridges it): this file is type-checked against

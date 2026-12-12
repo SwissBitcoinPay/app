@@ -8,7 +8,7 @@
 # agents, and the security contacts. The last matching line wins: keep no broader line below.
 # `code-owners.test.ts` checks that each of these paths stays listed.
 
-# This file and the workflows (CI, deploys, releases, Dependabot).
+# This file and the workflows (CI, deploys, releases).
 /.github/ @sattleme
 
 # Coding agents: their settings, hooks and skills, and the instructions every session loads.

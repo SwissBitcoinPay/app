@@ -40,7 +40,7 @@ on:
     # Files that are neither in the app nor in its native project: a push that only changes these
     # would publish an identical update (and spend EAS Workflows minutes, billed per minute). Run
     # the workflow by hand to deploy anyway. The other GitHub workflows are listed one by one
-    # (Dependabot bumps their actions every week): a change to this one or to
+    # (the weekly dependency update bumps their actions): a change to this one or to
     # .eas/workflows/deploy-staging.yml still deploys; the production release's does not. The local
     # scripts are listed one by one too: scripts/passkey-association.js is part of the web deploy.
     paths-ignore:
@@ -53,13 +53,14 @@ on:
       - "jest.setup.ts"
       - "jest.config.js"
       - ".github/CODEOWNERS"
-      - ".github/dependabot.yml"
       - ".github/workflows/ci.yml"
       - ".github/workflows/release-production.yml"
       - ".github/workflows/security-txt.yml"
       - ".eas/workflows/release-production.yml"
       - "scripts/build-android-local.sh"
       - "scripts/setup-android-sdk.sh"
+      - "scripts/update-deps.js"
+      - "scripts/update-deps.sh"
       - "eslint.config.js"
       - ".prettierrc"
       - ".prettierignore"
@@ -100,7 +101,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
@@ -142,7 +143,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
@@ -191,7 +192,7 @@ jobs:
         with:
           ref: ${{ needs.target.outputs.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
@@ -234,7 +235,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
@@ -280,7 +281,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           package-manager-cache: false

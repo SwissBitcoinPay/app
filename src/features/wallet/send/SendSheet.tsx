@@ -793,7 +793,7 @@ function Result({
 
 /**
  * What the outcome says of a payment the SDK returned, read again while it was pending. A Bitcoin
- * address's is "onchain", sent, whether the SDK reads it pending or completed: spark-sdk 0.28.4
+ * address's is "onchain", sent, whether the SDK reads it pending or completed: spark-sdk 0.29.0
  * returns a withdrawal only once Spark's provider took its payout on
  * (spark/src/services/coop_exit.rs, `request_payout`: `CoopExitAcceptance::Accepted`, else an
  * error); its pending is the transfer to the provider not settled yet

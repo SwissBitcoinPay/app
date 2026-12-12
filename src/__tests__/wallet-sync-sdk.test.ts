@@ -8,7 +8,7 @@ import { MAX_DEPOSIT_CLAIM_FEE_SATS } from "@/lib/breez/config";
 
 /*
  * What ends the wait of `getInfo({ ensureSynced: true })` (Wallet.getBalance), checked with the
- * Breez SDK itself: its WebAssembly build for Node (@breeztech/breez-sdk-spark 0.28.4, the Rust
+ * Breez SDK itself: its WebAssembly build for Node (@breeztech/breez-sdk-spark 0.29.0, the Rust
  * core of the native build too), connected as the app connects it (mainnet, the app's config),
  * offline: every request fails as with no network, nothing is ever read from it. The wait ends all
  * the same, once a Full sync ends: each part of a sync only logs its failure (sync.rs), and any
@@ -33,7 +33,7 @@ const { setImmediate } = jest.requireActual<{ setImmediate(callback: () => void)
   "timers"
 );
 
-/** The SDK's Node build (package.json of @breeztech/breez-sdk-spark 0.28.4, `nodejs`). */
+/** The SDK's Node build (package.json of @breeztech/breez-sdk-spark 0.29.0, `nodejs`). */
 const NODE_BUILD = join(
   __dirname,
   "..",
@@ -135,7 +135,7 @@ beforeEach(() => {
   });
   storageDir = mkdtempSync(join(tmpdir(), "wallet-sync-sdk-"));
   // The SDK's timers (its sync loop, its retries) are Jest's, run by `settle` alone: cleared after
-  // each test, none outlives it (some it leaves after `disconnect`, 0.28.4). Promises, their
+  // each test, none outlives it (some it leaves after `disconnect`, 0.29.0). Promises, their
   // callbacks and the storage's files go as usual.
   jest.useFakeTimers({ doNotFake: ["nextTick", "queueMicrotask", "setImmediate"] });
 });
@@ -210,7 +210,7 @@ function syncsThatReadNothing(): string[] {
   );
 }
 
-describe("the end of the Breez SDK's first sync (0.28.4), offline", () => {
+describe("the end of the Breez SDK's first sync (0.29.0), offline", () => {
   it("comes with a syncWallet whose every part failed, without Synced", async () => {
     const { wallet, events } = await connect();
     try {
@@ -236,7 +236,7 @@ describe("the end of the Breez SDK's first sync (0.28.4), offline", () => {
       await jest.advanceTimersByTimeAsync(55_000);
       expect(wait.ended).toBe(false);
 
-      // Its loop sleeps until 60 s have passed since its last sync (runtime/client.rs, 0.28.4;
+      // Its loop sleeps until 60 s have passed since its last sync (runtime/client.rs, 0.29.0;
       // 0.27.2 looked every 10 s).
       await expect(settle(wait.info, 10_000)).resolves.toMatchObject({ balanceSats: 0 });
       expect(syncsThatReadNothing()).toHaveLength(1);

@@ -20,7 +20,7 @@ const TAPROOT_PROGRAM_WORDS = 52;
  * The deposit address `address` as the app keeps it (lowercase, as explorers print it), or null
  * when it is not a taproot address of `network`. A Spark deposit address is always one: the SDK
  * only accepts addresses paying a key with no script path (`validate_address_pays_to_verifying_key`,
- * spark-sdk 0.28.4), so anything else did not come from the merchant's wallet.
+ * spark-sdk 0.29.0), so anything else did not come from the merchant's wallet.
  */
 export function parseDepositAddress(address: string, network: BreezNetwork): string | null {
   return parseTaprootAddress(address, addressHrp(network));

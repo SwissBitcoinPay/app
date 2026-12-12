@@ -3,7 +3,7 @@ import type { RecoveryBuild, RecoveryLeaf, RecoveryMethod, RecoveryTransaction }
 
 /*
  * What both wallet layers (wallet.ts, wallet.web.ts) check the same of a recovery of funds that
- * left the balance (spark-sdk 0.28.4, `prepareRecoverFunds` / `recoverFunds`): the SDK's answers
+ * left the balance (spark-sdk 0.29.0, `prepareRecoverFunds` / `recoverFunds`): the SDK's answers
  * are read field by field, as its payments are, and refused whole when out of shape: the app
  * broadcasts these transactions and records them on the relays (src/features/wallet/
  * funds-recovery.ts).

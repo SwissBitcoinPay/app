@@ -31,7 +31,7 @@ on:
 # when it is older (`npm ci` fails with EBADDEVENGINES).
 defaults:
   tools:
-    node: "24.23.0"
+    node: "24.24.0"
 
 jobs:
   fingerprint:
