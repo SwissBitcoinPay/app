@@ -1,4 +1,4 @@
-import "@/i18n";
+import i18n, { resources } from "@/i18n";
 
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Linking, Platform } from "react-native";
@@ -194,6 +194,48 @@ describe('"Add a card", its steps', () => {
       expect(stepSaid(said)).toBe(`${said}: failed, Adding the card failed: try again`);
       await screen.unmount();
     }
+  });
+
+  it("says a Swiss Bitcoin Pay card it could not migrate at the card's step, with its code", async () => {
+    await showSteps({
+      phase: "failed",
+      reason: "migrationCardUnrecognized",
+      step: "programming",
+      touched: true,
+      migration: null,
+      code: "VS-OOOOO-F"
+    });
+    // Never "Card not blank": what it is, that nothing changed, and the code to give support.
+    expect(stepSaid("Migration not possible for now")).toBe(
+      "Migration not possible for now: failed, This is a Swiss Bitcoin Pay card, but its migration couldn't start. Nothing was changed: the card and its balance are intact. Contact support from Settings › Help and give the code VS-OOOOO-F."
+    );
+    expect(screen.queryByText("Card not blank")).toBeNull();
+    expect(stepSaid("Card programming")).toMatch(/^Card programming: to come/);
+    // "Try again", and no settings to open.
+    expect(screen.getByText("Try again")).toBeTruthy();
+    expect(screen.queryByText("Open settings")).toBeNull();
+  });
+
+  it("has the unrecognized Swiss Bitcoin Pay card's title and message in every language", () => {
+    const languages = ["fr", "en", "de", "it", "es", "pt", "fi"] as const;
+    for (const language of languages) {
+      const { cards, card } = resources[language].translation;
+      expect(cards.adding.steps.migrationCardUnrecognized).toEqual(expect.any(String));
+      expect(card.failure.migrationCardUnrecognized).toContain("{{code}}");
+      const message = i18n.getFixedT(language)("card.failure.migrationCardUnrecognized", {
+        code: "VS-OOOOO-F"
+      });
+      expect(message).toContain("VS-OOOOO-F");
+      expect(message).toContain("Swiss Bitcoin Pay");
+      expect(message).not.toMatch(/\{\{|\$t\(/);
+    }
+    const t = i18n.getFixedT("fr");
+    expect(t("cards.adding.steps.migrationCardUnrecognized")).toBe(
+      "Migration impossible pour l'instant"
+    );
+    expect(t("card.failure.migrationCardUnrecognized", { code: "VS-OOOOO-F" })).toBe(
+      "C'est bien une carte Swiss Bitcoin Pay, mais sa migration n'a pas pu démarrer. Rien n'a été modifié : la carte et son solde sont intacts. Contactez le support depuis Réglages › Aide en indiquant le code VS-OOOOO-F."
+    );
   });
 
   it("never says a card activated that its relay has not taken yet, and says so of one without push", async () => {

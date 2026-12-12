@@ -843,6 +843,8 @@ const fr = {
         "Un paiement de cette carte est encore en cours sur l'ancien service, souvent le transfert qui vient d'être fait : elle ne peut pas encore être effacée. La carte n'a pas été modifiée : réessayez dans un instant, la migration reprendra là où elle s'est arrêtée.",
       migrationServerUnreachable:
         "L'échange avec le serveur Swiss Bitcoin Pay, seul à pouvoir ouvrir cette carte, n'a pas abouti. Vérifiez votre connexion et gardez la carte contre le téléphone, puis réessayez : l'appairage reprendra là où il s'est arrêté.",
+      migrationCardUnrecognized:
+        "C'est bien une carte Swiss Bitcoin Pay, mais sa migration n'a pas pu démarrer. Rien n'a été modifié : la carte et son solde sont intacts. Contactez le support depuis $t(navigation.destinations.settings) › $t(settings.support.group) en indiquant le code {{code}}.",
       cancelled: "Appairage annulé.",
       failed: "L'appairage a échoué. Réessayez."
     },
@@ -1163,6 +1165,7 @@ const fr = {
         recordsUnreachableCaption:
           "Les relais de votre compte ne répondent pas assez : vérifiez la connexion de ce téléphone, puis réessayez",
         notBlank: "Carte non vierge",
+        migrationCardUnrecognized: "Migration impossible pour l'instant",
         notBoltCard: "Carte non compatible",
         notBoltCardCaption:
           "Cette carte n'est pas une BoltCard (NTAG 424 DNA) : approchez une BoltCard vierge",

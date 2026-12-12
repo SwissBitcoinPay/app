@@ -10,8 +10,10 @@ import { CardUrlTooLongError } from "@/lib/card/card-url";
 import { loadDeviceKey } from "@/lib/card/device-key";
 import {
   LegacyCardDisabledError,
+  LegacyCardRefusedError,
   LegacyServerUnavailableError,
-  detectLegacyCard,
+  inspectLegacyCard,
+  refusedLegacyCard,
   wipedLegacyUid,
   type LegacyCard
 } from "@/lib/card/legacy-card";
@@ -163,6 +165,12 @@ export type PairingFailure =
    * nothing changed. Trying again goes on where it stopped.
    */
   | "migrationServerUnreachable"
+  /**
+   * A card whose file names the v2 service, not recognized for its migration (its keys' versions,
+   * the v2 server's refusal, the card's refusal of the v2 master key): nothing was changed on it,
+   * nor moved. Its cause, LegacyCardRefusedError, carries the code support reads.
+   */
+  | "migrationCardUnrecognized"
   | "cancelled"
   | "failed";
 
@@ -281,7 +289,8 @@ export async function pairCard(options: PairingOptions): Promise<PairedCard> {
               if (lost) return lost;
             }
             // Not blank, but a v2 card: the screen offers to migrate it (or finish a
-            // migration left half-done), rather than say "Card not blank".
+            // migration left half-done), or says why it does not, rather than say "Card not
+            // blank".
             if (error instanceof ProgramError && error.code === "notBlank") {
               const legacy = await recognizeLegacyCard(access, card, byId);
               if (legacy) throw legacy;
@@ -502,26 +511,42 @@ export async function activateProgrammedCard(
 
 /**
  * Whether the not-blank card held to the phone is a v2 card, as a LegacyCardError for the screen
- * to migrate it, or null (a card of another issuer: the usual "not blank"). A fresh v2
- * card is recognized through the v2 server (its tap, then its master key: detectLegacyCard), which
- * may refuse it as locked or banned (LegacyCardDisabledError) or not answer
- * (LegacyServerUnavailableError); a migration left half-done (its erase
- * interrupted) by the UID the card still tells (wipedLegacyUid: its tap, some of its keys blank
- * already, or its blank key 0; v2 cards have Random ID, anticollision never names them) naming a
- * card the account records as "migrating" (`states`, read from a majority of the relays). Its
- * record is written before the card is touched, and the card is erased only once its balance is in
- * its wallet. Nothing tried on the card for that while the account records no migration. Off
- * ("not blank") where the v2 server has no v2 keys.
+ * to migrate it, or a card that names the v2 service but is not recognized, as a
+ * LegacyCardRefusedError for the screen to say why (its code), or null (a card of another issuer:
+ * the usual "not blank"). A fresh v2 card is recognized through the v2 server (its tap, then its
+ * master key: inspectLegacyCard), which may refuse it as locked or banned
+ * (LegacyCardDisabledError) or not answer (LegacyServerUnavailableError); a migration left
+ * half-done (its erase interrupted) by the UID the card still tells (resumedLegacyCard). Only then
+ * is a card refused, its tap first told to the v2 server when its keys' versions are not the v2
+ * ones (refusedLegacyCard): never for a migration to resume.
  */
 async function recognizeLegacyCard(
   access: CardAccess,
   card: Ntag424,
   states: ReadonlyMap<string, CardState>
-): Promise<LegacyCardError | null> {
+): Promise<LegacyCardError | LegacyCardRefusedError | null> {
   // A fresh v2 card: its tap is read in the same session, the card still in the field, and told
   // to the v2 server, which alone can open it.
-  const legacy = await detectLegacyCard(card, access.root);
-  if (legacy) return new LegacyCardError(legacy);
+  const inspection = await inspectLegacyCard(card, access.root);
+  if (inspection && "card" in inspection) return new LegacyCardError(inspection.card);
+  const resumed = await resumedLegacyCard(access, card, states);
+  if (resumed) return resumed;
+  return inspection ? refusedLegacyCard(inspection.refusal) : null;
+}
+
+/**
+ * A migration left half-done (its erase interrupted), as a LegacyCardError to finish it, or null:
+ * the UID the card still tells (wipedLegacyUid: its tap, some of its keys blank already, or its
+ * blank key 0; v2 cards have Random ID, anticollision never names them) naming a card the account
+ * records as "migrating" (`states`, read from a majority of the relays). Its record is written
+ * before the card is touched, and the card is erased only once its balance is in its wallet.
+ * Nothing tried on the card for that while the account records no migration.
+ */
+async function resumedLegacyCard(
+  access: CardAccess,
+  card: Ntag424,
+  states: ReadonlyMap<string, CardState>
+): Promise<LegacyCardError | null> {
   if (![...states.values()].some((state) => state.status === "migrating")) return null;
   const uid = await wipedLegacyUid(card);
   if (!uid) return null;
@@ -540,6 +565,9 @@ export function toPairingError(error: unknown): PairingError {
   }
   if (error instanceof LegacyServerUnavailableError) {
     return new PairingError("migrationServerUnreachable", error);
+  }
+  if (error instanceof LegacyCardRefusedError) {
+    return new PairingError("migrationCardUnrecognized", error);
   }
   if (error instanceof ResetError) return new PairingError("notThisCard", error);
   if (error instanceof NoAccountError) return new PairingError("noAccount", error);

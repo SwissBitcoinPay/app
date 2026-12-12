@@ -28,6 +28,42 @@ export class LegacyCardDisabledError extends Error {
   }
 }
 
+export type LegacyRefusalOutcome =
+  | "unprobed"
+  | "accepted"
+  | "tapInvalid"
+  | "notFound"
+  | "notAuthenticated"
+  | "responseInvalid"
+  | "notConfigured"
+  | "unanswered"
+  | "masterKeyRefused"
+  | "noTap";
+
+export type LegacyRefusal = {
+  gate: boolean;
+  outcome: LegacyRefusalOutcome;
+  versions: boolean[];
+  fixedId: boolean;
+  tap: { p: string; c: string; fixedId?: string } | null;
+  cause?: unknown;
+};
+
+export type LegacyInspection = { card: LegacyCard } | { refusal: LegacyRefusal };
+
+export class LegacyCardRefusedError extends Error {
+  readonly code: string;
+
+  constructor(code: string, cause?: unknown) {
+    super(
+      "The legacy card was not recognized for migration",
+      cause === undefined ? undefined : { cause }
+    );
+    this.name = "LegacyCardRefusedError";
+    this.code = code;
+  }
+}
+
 export type LegacyWipeErrorCode =
   "masterKeyRefused" | "otherCard" | "notBlank" | "balanceRemains" | "paymentPending";
 
@@ -42,11 +78,22 @@ export class LegacyWipeError extends Error {
 }
 
 /** No card migration on the web. */
+export async function inspectLegacyCard(
+  _card: Ntag424,
+  _root: Uint8Array
+): Promise<LegacyInspection | null> {
+  return null;
+}
+
 export async function detectLegacyCard(
   _card: Ntag424,
   _root: Uint8Array
 ): Promise<LegacyCard | null> {
   return null;
+}
+
+export async function refusedLegacyCard(_refusal: LegacyRefusal): Promise<LegacyCardRefusedError> {
+  throw new CardError("unsupported", "Cards are migrated from the app on a phone");
 }
 
 export async function wipedLegacyUid(_card: Ntag424): Promise<Uint8Array | null> {

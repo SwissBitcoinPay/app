@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { DEFAULT_CARD_RELAY_HOST } from "@/config/card";
 import { holdActivity } from "@/lib/activity";
 import type { CardState } from "@/lib/card/card-record";
-import type { LegacyCard } from "@/lib/card/legacy-card";
+import { LegacyCardRefusedError, type LegacyCard } from "@/lib/card/legacy-card";
 import type { LegacyVisual } from "@/lib/card/legacy-visual";
 import { cancelCardSession, type SessionMessages } from "@/lib/card/nfc-session";
 import { logFailure } from "@/lib/log/log";
@@ -88,7 +88,9 @@ export type PairingView =
   /**
    * `step`: where it stopped, null before any. `touched`: an attempt of this screen had a card in
    * the field once its programming began (its next attempt goes on from there): nothing on a card
-   * is said untouched then. `migration`: a v2 card's migration stopped.
+   * is said untouched then. `migration`: a v2 card's migration stopped. `code`: what support
+   * reads of a card naming the v2 service that was not recognized ("migrationCardUnrecognized",
+   * LegacyCardRefusedError), as the journal has it.
    */
   | {
       phase: "failed";
@@ -96,6 +98,7 @@ export type PairingView =
       step: MigrationStep | null;
       touched: boolean;
       migration: MigrationShown | null;
+      code?: string;
     };
 
 /** The migration of `cardId` before its transfer: `amountSats` null while unread (where it stopped). */
@@ -231,7 +234,15 @@ export function useCardPairing({
     if (attempt.current !== of) return;
     const at = live.current;
     const step = at === "queued" ? null : at;
-    end(of, { phase: "failed", reason, step, touched: touched.current, migration });
+    const refused = error instanceof PairingError ? error.cause : null;
+    end(of, {
+      phase: "failed",
+      reason,
+      step,
+      touched: touched.current,
+      migration,
+      ...(refused instanceof LegacyCardRefusedError ? { code: refused.code } : {})
+    });
   };
 
   /**

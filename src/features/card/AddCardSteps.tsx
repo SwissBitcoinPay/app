@@ -51,6 +51,7 @@ const ORDER: readonly PairingStep[] = [
 const SAID_AT: Partial<Record<PairingFailure, PairingStep>> = {
   nfcUnavailable: "card",
   notBlank: "card",
+  migrationCardUnrecognized: "card",
   notBoltCard: "card",
   ownCard: "card",
   notThisCard: "card",
@@ -103,12 +104,14 @@ export function useFixAction(fix: StepFix | null, t: TFunction): CardStepsAction
  * What a failed step of an addition (or, `migration`, of a v2 card's migration) says: its own
  * title for the failures the screen names (null: the step's), then what to do. Its own words where
  * the shared ones (card.failure) would say more than is proven here ("Your card was not changed"
- * after an attempt that had it in the field), or speak of "the pairing".
+ * after an attempt that had it in the field), or speak of "the pairing". `code`: what support reads
+ * of a card naming the v2 service that was not recognized (the failed view's).
  */
 export function stepFailureOf(
   reason: PairingFailure,
   t: TFunction,
-  migration = false
+  migration = false,
+  code: string | null = null
 ): StepFailure {
   const ios = Platform.OS === "ios";
   const host = DEFAULT_CARD_RELAY_HOST;
@@ -174,6 +177,13 @@ export function stepFailureOf(
       return {
         title: t("cards.adding.steps.notBlank"),
         caption: t("card.failure.notBlank"),
+        fix: null
+      };
+    case "migrationCardUnrecognized":
+      // A card of the v2 service: never "not blank", and its code to quote to support.
+      return {
+        title: t("cards.adding.steps.migrationCardUnrecognized"),
+        caption: t("card.failure.migrationCardUnrecognized", { code: code ?? "—" }),
         fix: null
       };
     case "notBoltCard":
@@ -287,7 +297,7 @@ export function AddCardSteps({
       : (SAID_AT[failed.reason] ?? (failed.step === null ? null : ORDER[reachedAt]))
     : null;
   const doneBefore = saidAt === null ? reachedAt : Math.min(reachedAt, ORDER.indexOf(saidAt));
-  const failure = failed ? stepFailureOf(failed.reason, t) : null;
+  const failure = failed ? stepFailureOf(failed.reason, t, false, failed.code ?? null) : null;
   const fix = useFixAction(failure?.fix ?? null, t);
   const notice = paired ? activationNotice(paired.activation) : null;
 

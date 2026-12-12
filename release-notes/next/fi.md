@@ -1,3 +1,7 @@
+### Parannettu
+
+- **Kortit**: Swiss Bitcoin Pay -kortti, jota ei vielä voi siirtää, ei enää näytä ilmoitusta ”Kortti ei ole tyhjä”: sovellus kertoo, että kyseessä on Swiss Bitcoin Pay -kortti, ettei mitään muutettu, ja antaa koodin tukeen välitettäväksi.
+
 ### Korjattu
 
 - **Kortit**: korttisi painettu ulkoasu näkyy kokonaan: sitä ei enää suurenneta eikä rajata.

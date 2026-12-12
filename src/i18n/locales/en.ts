@@ -779,6 +779,8 @@ const en: Translations = {
         "A payment of this card is still in progress on the former service, often the transfer just made: it can't be erased yet. The card wasn't changed: try again in a moment, and the migration will resume where it stopped.",
       migrationServerUnreachable:
         "The exchange with the Swiss Bitcoin Pay server, the only one that can open this card, didn't go through. Check your connection and keep the card against the phone, then try again: the pairing will resume where it stopped.",
+      migrationCardUnrecognized:
+        "This is a Swiss Bitcoin Pay card, but its migration couldn't start. Nothing was changed: the card and its balance are intact. Contact support from $t(navigation.destinations.settings) › $t(settings.support.group) and give the code {{code}}.",
       cancelled: "Pairing cancelled.",
       failed: "The pairing failed. Try again."
     },
@@ -1086,6 +1088,7 @@ const en: Translations = {
         recordsUnreachableCaption:
           "Too few of your account's relays answer: check this phone's connection, then try again",
         notBlank: "Card not blank",
+        migrationCardUnrecognized: "Migration not possible for now",
         notBoltCard: "Card not compatible",
         notBoltCardCaption: "This card is not a BoltCard (NTAG 424 DNA): hold a blank BoltCard",
         ownCard: "Card already added",

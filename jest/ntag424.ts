@@ -701,7 +701,9 @@ export class FakeNtag424 {
  * A FakeNtag424 set up as a v2 card (card-migration tests): programmed with the
  * v2 SDM keys (K0, K1, K2; K3/K4 the factory zeros), SDM on over an NDEF file holding
  * `lnurlw://<host>/cards?p=&c=`, which the card mirrors at each read with K1 (PICCData) and K2 (MAC)
- * — as sattleme/app's cards were. `uid` is 7 bytes, lowercase hex.
+ * — as sattleme/app's cards were. `uid` is 7 bytes, lowercase hex. `versions`, the keys' versions
+ * (1, 1, 1, 0, 0 by default), and `randomId` (on by default) for cards programmed otherwise: the
+ * keys stay the ones given, whatever versions they show.
  */
 export function legacyNtag424({
   uid,
@@ -709,7 +711,9 @@ export function legacyNtag424({
   path = "/cards",
   master,
   meta,
-  file
+  file,
+  versions = [1, 1, 1, 0, 0],
+  randomId = true
 }: {
   uid: string;
   host: string;
@@ -718,6 +722,10 @@ export function legacyNtag424({
   master: Uint8Array;
   meta: Uint8Array;
   file: Uint8Array;
+  /** K0 to K4's versions. */
+  versions?: readonly number[];
+  /** Whether anticollision gives a random UID (a fixed 7-byte one otherwise). */
+  randomId?: boolean;
 }): FakeNtag424 {
   const card = new FakeNtag424(uid);
   const url = `lnurlw://${host}${path}?p=${"0".repeat(32)}&c=${"0".repeat(16)}`;
@@ -750,13 +758,13 @@ export function legacyNtag424({
   card.keys[0] = master.slice();
   card.keys[1] = meta.slice();
   card.keys[2] = file.slice();
-  card.keyVersions[0] = 1;
-  card.keyVersions[1] = 1;
-  card.keyVersions[2] = 1;
+  versions.forEach((version, keyNo) => {
+    card.keyVersions[keyNo] = version;
+  });
   // A card already tapped (the v2 service refuses read_ctr 0).
   card.sdmReadCtr = 5;
   // v2 cards have Random ID: anticollision gives a random UID at each tap.
-  card.randomId = true;
+  card.randomId = randomId;
   card.powerCycle();
   return card;
 }

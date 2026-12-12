@@ -787,6 +787,8 @@ const fi: Translations = {
         "Tämän kortin maksu on yhä kesken aiemmassa palvelussa, usein juuri tehty siirto: korttia ei voi vielä tyhjentää. Korttia ei muutettu: yritä hetken päästä uudelleen, siirto jatkuu siitä, mihin se jäi.",
       migrationServerUnreachable:
         "Yhteys Swiss Bitcoin Payn palvelimeen, joka ainoana voi avata tämän kortin, ei onnistunut. Tarkista yhteytesi ja pidä kortti puhelinta vasten, yritä sitten uudelleen: yhdistäminen jatkuu siitä, mihin se jäi.",
+      migrationCardUnrecognized:
+        "Tämä on Swiss Bitcoin Pay -kortti, mutta sen siirtoa ei voitu aloittaa. Mitään ei muutettu: kortti ja sen saldo ovat ennallaan. Ota yhteyttä tukeen kohdasta $t(navigation.destinations.settings) › $t(settings.support.group) ja kerro koodi {{code}}.",
       cancelled: "Yhdistäminen peruttu.",
       failed: "Yhdistäminen epäonnistui. Yritä uudelleen."
     },
@@ -1095,6 +1097,7 @@ const fi: Translations = {
         recordsUnreachableCaption:
           "Liian harva tilisi rele vastaa: tarkista tämän puhelimen yhteys ja yritä uudelleen",
         notBlank: "Kortti ei ole tyhjä",
+        migrationCardUnrecognized: "Siirto ei ole nyt mahdollinen",
         notBoltCard: "Kortti ei ole yhteensopiva",
         notBoltCardCaption:
           "Tämä kortti ei ole BoltCard (NTAG 424 DNA): tuo lähelle tyhjä BoltCard",

@@ -13,6 +13,7 @@ import {
   openCardSession,
   startCardReset,
   wipeCardKeys,
+  type CardResetErrorCode,
   type IdentifiedCard,
   type ResetCommand
 } from "./legacy-reset";
@@ -172,44 +173,162 @@ export class LegacyCardDisabledError extends Error {
   }
 }
 
-/** A refusal of the server that says the card is not one it would migrate. */
-const NOT_OURS = new Set(["tapInvalid", "notFound", "notAuthenticated", "responseInvalid"]);
+/** The server's refusals that say the card is not one it would migrate: the refusal's outcome. */
+const NOT_OURS: Partial<Record<CardResetErrorCode, LegacyRefusalOutcome>> = {
+  tapInvalid: "tapInvalid",
+  notFound: "notFound",
+  notAuthenticated: "notAuthenticated",
+  responseInvalid: "responseInvalid",
+  notConfigured: "notConfigured"
+};
 
 /**
- * Whether the card held to the phone is one of the v2 cards: its mirrored tap names the v2 service
- * (LEGACY_CARD_HOST), its keys' versions are the v2 ones (K0 to K2 changed, K3 and K4 at the
- * factory's 0: the erase can clear it), and the v2 server, given its tap, finds it one of its cards,
- * opens it with the v2 master key and reads its UID. Returns the tap and the card it
- * identifies, or null (another issuer's card, or not a BoltCard, or a v2-programmed card the server
- * does not migrate): the pairing then shows the usual "this card is not blank", nothing
- * moved. A locked or banned v2 card is LegacyCardDisabledError; a server that cannot answer,
- * LegacyServerUnavailableError. With the v2 keys absent from the server (migration off there),
- * null, as before them.
+ * What stopped the recognition of a card whose file names the v2 service (LegacyRefusal), each one
+ * letter of its code (legacyRefusalCode).
+ */
+export type LegacyRefusalOutcome =
+  /** Its keys' versions are not the v2 ones: its tap is still to be told to the server (S, U). */
+  | "unprobed"
+  /** The server took its tap (the reset's start alone): S. */
+  | "accepted"
+  /** The server's refusals of its tap or of the card: T, N, A, R, O. */
+  | "tapInvalid"
+  | "notFound"
+  | "notAuthenticated"
+  | "responseInvalid"
+  | "notConfigured"
+  /** The server gave the reset's start no usable answer: U. */
+  | "unanswered"
+  /** The card refused the v2 master key the server answered its challenge with: M. */
+  | "masterKeyRefused"
+  /** Its file names the v2 service, but holds no tap that can be read: X. */
+  | "noTap";
+
+/**
+ * A card whose file names the v2 service (LEGACY_CARD_HOST) but that is not recognized for its
+ * migration, and why, as the card and the server told it without any value of the card's: the
+ * pairing says so with a code (legacyRefusalCode) rather than "this card is not blank".
+ */
+export type LegacyRefusal = {
+  /** Whether its keys' versions are the v2 ones: K0 to K2 changed, K3 and K4 at the factory's 0. */
+  gate: boolean;
+  outcome: LegacyRefusalOutcome;
+  /** K0 to K4: whether each key's version is not 0. */
+  versions: boolean[];
+  /** Whether its URL's path has the first series' form (FIXED_CARD_ID_PATH). */
+  fixedId: boolean;
+  /** The tap it mirrors, for the reset's start (refusedLegacyCard); null without one ("noTap"). */
+  tap: { p: string; c: string; fixedId?: string } | null;
+  /** The server's or the card's error behind the outcome, when there is one. */
+  cause?: unknown;
+};
+
+/** What the card held to the phone is, as inspectLegacyCard tells it. */
+export type LegacyInspection = { card: LegacyCard } | { refusal: LegacyRefusal };
+
+/** The letter of each outcome told (an "unprobed" one is told once probed). */
+const OUTCOME_LETTERS: Record<Exclude<LegacyRefusalOutcome, "unprobed">, string> = {
+  accepted: "S",
+  tapInvalid: "T",
+  notFound: "N",
+  notAuthenticated: "A",
+  responseInvalid: "R",
+  notConfigured: "O",
+  unanswered: "U",
+  masterKeyRefused: "M",
+  noTap: "X"
+};
+
+/**
+ * The refusal's code, the same on the screen and in the journal: `K` (its keys' versions the v2
+ * ones) or `V`, the outcome's letter, `-`, for K0 to K4 `O` (version 0) or `X`, `-`, then `F` (a
+ * path of the first series) or `C`: `VS-OOOXX-F`. Letters and dashes only, so the journal keeps it
+ * as an error's code (no digit), and nothing of the card: no UID, tap, link nor fixed id.
+ */
+function legacyRefusalCode(refusal: LegacyRefusal): string {
+  const outcome = refusal.outcome === "unprobed" ? "unanswered" : refusal.outcome;
+  const keys = refusal.versions.map((set) => (set ? "X" : "O")).join("");
+  return `${refusal.gate ? "K" : "V"}${OUTCOME_LETTERS[outcome]}-${keys}-${refusal.fixedId ? "F" : "C"}`;
+}
+
+/**
+ * A card whose file names the v2 service, not recognized for its migration (LegacyRefusal):
+ * nothing was changed on it, nor moved. `code`: legacyRefusalCode.
+ */
+export class LegacyCardRefusedError extends Error {
+  readonly code: string;
+
+  constructor(code: string, cause?: unknown) {
+    super(
+      "The legacy card was not recognized for migration",
+      cause === undefined ? undefined : { cause }
+    );
+    this.name = "LegacyCardRefusedError";
+    this.code = code;
+  }
+}
+
+/**
+ * What the card held to the phone is: one of the v2 cards (`card`), or a card whose mirrored tap
+ * names the v2 service (LEGACY_CARD_HOST) but that is not recognized (`refusal`), or null (another
+ * issuer's card, or not a BoltCard: the pairing's usual "this card is not blank").
+ *
+ * A v2 card: its keys' versions are the v2 ones (K0 to K2 changed, K3 and K4 at the factory's 0:
+ * the erase can clear it), and the v2 server, given its tap, finds it one of its cards, opens it
+ * with the v2 master key and reads its UID. A locked or banned v2 card is LegacyCardDisabledError;
+ * a server that cannot answer, LegacyServerUnavailableError.
+ *
+ * Refused: its file holds no tap that can be read ("noTap"), or its keys' versions are not the v2
+ * ones ("unprobed": no key is tried on such a card, neither the v2 master key nor a blank one; the
+ * caller may tell its tap to the server, refusedLegacyCard), or the server refuses its tap, finds
+ * no card of it, has no v2 keys (migration off there), or the card refuses the v2 master key.
  *
  * `root` is the open wallet's card root (deriveCardRoot): the UID gives the v3 card's id, so the
  * wallet the drained sats go to is the very one the re-encoded card will pay from.
  */
-export async function detectLegacyCard(
+export async function inspectLegacyCard(
   card: Ntag424,
   root: Uint8Array
-): Promise<LegacyCard | null> {
+): Promise<LegacyInspection | null> {
   const state = await readLegacyState(card);
-  const tap = legacyTapOf(state);
-  if (!tap) return null;
+  const parsed = state.url === null ? null : lnurlToUrl(state.url);
+  if (!parsed || parsed.host !== LEGACY_CARD_HOST) return null;
   const { versions } = state;
-  if (versions[0] === 0 || versions[1] === 0 || versions[2] === 0) return null;
-  if (versions[3] !== 0 || versions[4] !== 0) return null;
+  const gate =
+    versions[0] !== 0 &&
+    versions[1] !== 0 &&
+    versions[2] !== 0 &&
+    versions[3] === 0 &&
+    versions[4] === 0;
+  const tap = legacyTapOf(state);
+  const refused = (outcome: LegacyRefusalOutcome, cause?: unknown): LegacyInspection => ({
+    refusal: {
+      gate,
+      outcome,
+      versions: versions.map((version) => version !== 0),
+      fixedId: FIXED_CARD_ID_PATH.test(parsed.pathname),
+      tap: tap
+        ? { p: tap.p, c: tap.c, ...(tap.fixedId !== undefined ? { fixedId: tap.fixedId } : {}) }
+        : null,
+      ...(cause !== undefined ? { cause } : {})
+    }
+  });
+  if (!tap) return refused("noTap");
+  if (!gate) return refused("unprobed");
   let identified: IdentifiedCard;
   try {
     identified = await throughServer(card, tap, undefined, identifyCard);
   } catch (error) {
     if (error instanceof CardResetError) {
-      if (NOT_OURS.has(error.code) || error.code === "notConfigured") return null;
+      const outcome = NOT_OURS[error.code];
+      if (outcome) return refused(outcome, error);
       if (error.code === "disabled") throw new LegacyCardDisabledError(error);
       throw new LegacyServerUnavailableError(error);
     }
     // The card refused the server's answer: its master key is not the v2 one.
-    if (error instanceof CardError && error.code === "authFailed") return null;
+    if (error instanceof CardError && error.code === "authFailed") {
+      return refused("masterKeyRefused", error);
+    }
     throw error;
   } finally {
     // Ends the authentication, whatever came of it.
@@ -218,16 +337,52 @@ export async function detectLegacyCard(
   const uid = hexToBytes(identified.uid);
   try {
     return {
-      url: tap.url,
-      p: tap.p,
-      c: tap.c,
-      uid: identified.uid,
-      cardId: cardIdOf(root, uid),
-      closed: identified.closed
+      card: {
+        url: tap.url,
+        p: tap.p,
+        c: tap.c,
+        uid: identified.uid,
+        cardId: cardIdOf(root, uid),
+        closed: identified.closed
+      }
     };
   } finally {
     uid.fill(0);
   }
+}
+
+/**
+ * Whether the card held to the phone is one of the v2 cards (inspectLegacyCard): its tap and the
+ * card it identifies, or null (another issuer's card, not a BoltCard, or a card naming the v2
+ * service that is not recognized).
+ */
+export async function detectLegacyCard(
+  card: Ntag424,
+  root: Uint8Array
+): Promise<LegacyCard | null> {
+  const inspection = await inspectLegacyCard(card, root);
+  return inspection && "card" in inspection ? inspection.card : null;
+}
+
+/**
+ * The refusal as the pairing says it (LegacyCardRefusedError), its tap first told to the v2 server
+ * when its keys' versions are not the v2 ones ("unprobed"): the reset's start alone, which sends
+ * the card nothing, and binds a card of the first series to its chip as a payment's tap would.
+ * Its answer is the outcome: taken ("accepted"), refused, or none ("unanswered", within
+ * LEGACY_CARD_RESET_TIMEOUT_MS).
+ */
+export async function refusedLegacyCard(refusal: LegacyRefusal): Promise<LegacyCardRefusedError> {
+  let told = refusal;
+  if (refusal.outcome === "unprobed" && refusal.tap) {
+    try {
+      await startCardReset(refusal.tap);
+      told = { ...refusal, outcome: "accepted" };
+    } catch (error) {
+      const outcome = error instanceof CardResetError ? NOT_OURS[error.code] : undefined;
+      told = { ...refusal, outcome: outcome ?? "unanswered", cause: error };
+    }
+  }
+  return new LegacyCardRefusedError(legacyRefusalCode(told), told.cause);
 }
 
 /**
