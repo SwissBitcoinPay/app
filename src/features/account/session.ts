@@ -18,6 +18,7 @@ import { closeRelayConnections } from "@/lib/nostr/relay";
 import { currentRelays, hasOwnRelays, setCurrentRelays } from "@/lib/relays/current";
 import { sameRelayList, unionRelays } from "@/lib/relays/list";
 import { movedEvent, publishMoved } from "@/lib/relays/moved";
+import { liveRelays } from "@/lib/relays/retired";
 import { setOpenAccountFormerMetadata } from "@/lib/settings/former-metadata";
 import {
   NewerSettingsFormatError,
@@ -125,8 +126,8 @@ type Account = {
   /** A backup of a newer format was seen: publishing over it would lose it. */
   backupFrozen: boolean;
   /**
-   * Relays a change of list left (updateAccount), not given the backup yet: the next backup
-   * published goes there too, once.
+   * Relays a change of list left (updateAccount), not given the backup yet, those sattle.me retired
+   * aside (liveRelays): the next backup published goes there too, once.
    */
   leftRelays: string[];
   /** The list changed and its notice (src/lib/relays/moved.ts) is not published yet. */
@@ -764,8 +765,8 @@ function relaysLacking(settings: MerchantSettings, backup: BackupState): string[
 
 /**
  * Publishes the notice that the account's relays are now `settings.relays` (moved.ts) to `relays`,
- * the new list and the one left, in the background. Signed with the backup key: once the account
- * closes, nothing is signed any more.
+ * the new list and the relays of the one left not retired (updateAccount), in the background.
+ * Signed with the backup key: once the account closes, nothing is signed any more.
  */
 function announceMove(account: Account, settings: MerchantSettings, relays: readonly string[]) {
   if (account.closing.signal.aborted) return;
@@ -817,7 +818,12 @@ function backUp(
     return publishBackupToMajority(settings, account.keys, relays, holding).then(
       () => "published" as const,
       (error: unknown) => {
-        logFailure("Backing the merchant settings up failed", error);
+        // Replaced meanwhile (a later change, a newer backup): the backup of the settings in place
+        // tells how it went, and goes to the journal itself when it fails (updateAccount,
+        // reconcile). Two changes saved in a row while the relays do not answer leave one entry.
+        if (account.settings === settings) {
+          logFailure("Backing the merchant settings up failed", error);
+        }
         return account.closing.signal.aborted ? "closed" : "unreachable";
       }
     );
@@ -864,8 +870,13 @@ export function updateAccount(
     account.settings = settings;
     // A new list (no transition): the next backup goes once to the list left too, with the notice
     // of the move, where the owner's other devices still look for the account (at their next
-    // unlock) and read the notice (in till mode, moved-notice.ts).
-    const left = previous.relays.filter((relay) => !settings.relays.includes(relay));
+    // unlock) and read the notice (in till mode, moved-notice.ts). To its relays those readers
+    // read only (liveRelays): not those sattle.me retired, taken as dead, which would refuse it or
+    // never answer; the whole list left when every one of them is retired.
+    const live = liveRelays(previous.relays);
+    const left = previous.relays.filter(
+      (relay) => live.includes(relay) && !settings.relays.includes(relay)
+    );
     account.leftRelays = [
       ...account.leftRelays.filter(
         (relay) => !settings.relays.includes(relay) && !left.includes(relay)

@@ -1,5 +1,6 @@
 import { majority } from "@/config/registry";
 import { logFailure } from "@/lib/log/log";
+import { currentRelays } from "@/lib/relays/current";
 
 import { isValidEvent, type NostrEvent } from "./event";
 import {
@@ -126,20 +127,27 @@ function relayOptions({ channel, timeoutMs, authKey, signal }: RelayCall): Relay
 export type QuorumOption = { quorum?: Quorum };
 
 /**
- * A relay that did not take a write goes to the journal: by its rank in the call's list ("Relay 2
- * of 9"), never its address (the journal keeps no host, src/lib/log/entry.ts), with the kind of
- * failure (RelayRefusal and its NIP-01 code, RelayTimeout, RelayClosed, RelayUnreachable): what
- * support needs to tell which relay of an account's list refuses, cuts or lags. Not a relay that
- * holds a newer version (holdsNewer: the record is there), nor a call aborted (the account closed).
+ * A relay that did not take a write goes to the journal: by its rank in the device's list
+ * (currentRelays: "Relay 2 of 9", the order of "Nostr relays", or of the default list of the
+ * version when the device has none of its own), never its address (the journal keeps no host,
+ * src/lib/log/entry.ts), with the kind of failure (RelayRefusal and its NIP-01 code, RelayTimeout,
+ * RelayClosed, RelayUnreachable): what support needs to tell which relay of an account's list
+ * refuses, cuts or lags. Not the rank in the call's list, which may be a part of the device's
+ * (a majority still lacking a record) or a union with other relays (a list left, a payment link's):
+ * the same relay would get another rank in each. A relay out of the device's list (one the account
+ * left, a payment link's or an invitation's) is told apart, without a rank. Not a relay that holds
+ * a newer version (holdsNewer: the record is there), nor a call aborted (the account closed).
  */
-function logWriteFailure(
-  relays: readonly string[],
-  relay: string,
-  error: unknown,
-  call: RelayCall
-): void {
+function logWriteFailure(relay: string, error: unknown, call: RelayCall): void {
   if (holdsNewer(error) || call.signal?.aborted) return;
-  logFailure(`Relay ${relays.indexOf(relay) + 1} of ${relays.length} did not take a write`, error);
+  const list = currentRelays();
+  const rank = list.indexOf(relay);
+  logFailure(
+    rank < 0
+      ? "A relay out of the device's list did not take a write"
+      : `Relay ${rank + 1} of ${list.length} did not take a write`,
+    error
+  );
 }
 
 /**
@@ -176,7 +184,7 @@ function publishEach(
           settle();
         },
         (reason: unknown) => {
-          logWriteFailure(relays, relay, reason, call);
+          logWriteFailure(relay, reason, call);
           (held({ status: "rejected", reason }) ? took : failed).add(relay);
           settle();
         }
@@ -243,7 +251,7 @@ export function publishAgainToQuorum(
           settle();
         },
         (error: unknown) => {
-          logWriteFailure(call.relays, relay, error, call);
+          logWriteFailure(relay, error, call);
           if (holdsNewer(error)) taken += 1;
           else failures += 1;
           settle();
@@ -276,7 +284,7 @@ export function publishToQuorum(event: NostrEvent, call: RelayCall, quorum: numb
           settle();
         },
         (error: unknown) => {
-          logWriteFailure(call.relays, relay, error, call);
+          logWriteFailure(relay, error, call);
           failures += 1;
           settle();
         }
