@@ -626,8 +626,11 @@ const fr = {
       leadBusiness:
         "Cet appareil encaissait pour « {{business}} ». Pour continuer, demandez au responsable de vous inviter à nouveau depuis sattle.me, puis scannez son code.",
       join: "Scanner l'invitation",
-      logIn: "J'ai déjà un compte sattle.me",
-      owner: "Je suis le responsable de ce commerce"
+      owner: "Je suis le responsable de ce commerce",
+      other: "Autres options",
+      otherWalletTitle: "Un ancien portefeuille est sur cet appareil",
+      otherWalletBody:
+        "Un portefeuille Swiss Bitcoin Pay créé sur cet appareil y est encore enregistré. Si vous continuez, vous devrez saisir ses 12 mots pour transférer son argent. Si vous êtes le responsable de ce commerce, choisissez plutôt « $t(migration.employee.owner) »."
     },
     // "Wallet": what the v2 wallet on this phone may still hold.
     wallet: {

@@ -10,3 +10,4 @@
 
 - **Carte**: il design stampato della tua carta appare per intero: non è più ingrandito né tagliato.
 - **Migra da Swiss Bitcoin Pay**: dopo «Password dimenticata?», «Continua» ti riporta alla tua migrazione, con la tua e-mail e la tua scelta, invece che alla schermata iniziale.
+- **Migra da Swiss Bitcoin Pay**: su un dispositivo che incassava per un'attività, «Altre opzioni» porta alla schermata iniziale: lì puoi accedere, creare il tuo conto o gestire la tua BoltCard.

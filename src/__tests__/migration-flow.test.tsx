@@ -1,9 +1,10 @@
 import "@/i18n";
 
 import { router as appRouter } from "expo-router";
-import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
+import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
 import { Platform } from "react-native";
 
+import AppLayout from "@/app/(app)/_layout";
 import LaunchScreen from "@/app/index";
 import JoinScreen from "@/app/join";
 import MigrationLayout from "@/app/migration/_layout";
@@ -21,7 +22,7 @@ import SetupScreen from "@/app/onboarding/setup";
 import SplitScreen from "@/app/onboarding/split";
 import PendingScreen from "@/app/pending";
 import { closeAccount, getAccountSettings } from "@/features/account/session";
-import { MAX_PASSWORD_REFUSALS, resetMigration } from "@/features/migration/flow";
+import { MAX_PASSWORD_REFUSALS, getMigration, resetMigration } from "@/features/migration/flow";
 import { isFreezeOwed } from "@/features/migration/freeze";
 import { parseHistoryOwed } from "@/lib/legacy-v2/history-owed-format";
 import { readHistoryOwedText } from "@/lib/legacy-v2/history-owed-store";
@@ -33,6 +34,7 @@ import {
 } from "@/features/migration/transfer";
 import { ownsLegacyWallet } from "@/features/migration/wallet-owner";
 import { LEGACY_KEYS } from "@/lib/legacy-v2/data";
+import * as legacyStore from "@/lib/legacy-v2/store";
 import { getWalletLightningAddress } from "@/lib/breez/wallet";
 import { signInWithPasskey } from "@/lib/breez/passkey";
 import { readLog } from "@/lib/log/log";
@@ -349,6 +351,16 @@ describe("an owner's device", () => {
     );
     expect(screen.queryByTestId("migration-confirm-split")).toBeNull();
     expect(screen.queryByTestId("migration-migrate")).toBeNull();
+  });
+
+  it("never shows the till's screen, opened by its address", async () => {
+    v2Owner();
+    const router = await renderRouter(routes, { initialUrl: "/migration/employee" });
+    await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    expect(screen.queryByTestId("migration-employee-other")).toBeNull();
+    // "Other options" never forgets an owner's session.
+    expect(keychain.entries.has(LEGACY_KEYS.tokens)).toBe(true);
+    expect(keychain.entries.has(LEGACY_KEYS.userType)).toBe(true);
   });
 
   it("does not promise the money without a wallet of the v2 app on the device", async () => {
@@ -1426,6 +1438,15 @@ describe("an owner's device", () => {
   });
 });
 
+/** The till's screen from the launch, then "Other options": the welcome screen, no dialog. */
+async function leaveTill() {
+  const router = await renderRouter(routes, { initialUrl: "/" });
+  await waitFor(() => expect(router.getPathname()).toBe("/migration/employee"));
+  await fireEvent.press(screen.getByTestId("migration-employee-other"));
+  await waitFor(() => expect(screen.getByTestId("create-account")).toBeTruthy());
+  return router;
+}
+
 describe("a till's device", () => {
   function v2Till() {
     putLegacyValue(LEGACY_KEYS.userType, "employee");
@@ -1481,8 +1502,113 @@ describe("a till's device", () => {
     await waitFor(() => expect(router.getPathname()).toBe("/migration/employee"));
   });
 
-  it("lets an owner who already moved to sattle.me log in with their passkey", async () => {
+  it("offers the invitation, its owner's migration and other options, no login of its own", async () => {
     v2Till();
+    await renderRouter(routes, { initialUrl: "/migration/employee" });
+    await waitFor(() => expect(screen.getByTestId("migration-employee-other")).toBeTruthy());
+    expect(screen.getByTestId("migration-employee-join")).toHaveTextContent(
+      /Scan\sthe\sinvitation/
+    );
+    expect(screen.getByTestId("migration-employee-owner")).toHaveTextContent(
+      /I\sam\sthe\smanager\sof\sthis\sbusiness/
+    );
+    expect(screen.getByTestId("migration-employee-other")).toHaveTextContent(/Other\soptions/);
+    // The welcome screen's "Log in" serves instead: no passkey asked on this screen.
+    expect(screen.queryByTestId("migration-employee-login")).toBeNull();
+    expect(screen.queryByText(/I\salready\shave\sa\ssattle\.me\saccount/)).toBeNull();
+  });
+
+  it('leads to the welcome screen on "Other options", the till\'s role forgotten, nothing asked', async () => {
+    v2Till();
+    const router = await leaveTill();
+    expect(router.getPathname()).toBe("/");
+    // No dialog without the v2 wallet's words: nothing to lose.
+    expect(screen.queryByTestId("migration-employee-other-dialog")).toBeNull();
+    // What the welcome screen offers a device the v2 app never used.
+    for (const id of ["login", "join-team", "boltcard-entry", "migrate-account"]) {
+      expect(screen.getByTestId(id)).toBeTruthy();
+    }
+    // The v2 app's role and copy of the account forgotten, nothing read behind the biometrics, the
+    // v2 server never asked.
+    expect(keychain.entries.size).toBe(0);
+    expect(keychain.prompts).toEqual([]);
+    expect(legacyV2.calls).toEqual([]);
+    // The welcome screen replaced the migration's screens: "back" leads to none of them.
+    expect(appRouter.canGoBack()).toBe(false);
+  });
+
+  it("opens on the welcome screen at the next start once it left", async () => {
+    v2Till();
+    const view = await leaveTill();
+    await view.unmount();
+    // A new run of the app: the keychain read again.
+    resetLegacyState();
+    resetMigration();
+    const router = await renderRouter(routes, { initialUrl: "/" });
+    await waitFor(() => expect(screen.getByTestId("create-account")).toBeTruthy());
+    expect(router.getPathname()).toBe("/");
+    expect(screen.queryByTestId("migration-employee")).toBeNull();
+  });
+
+  it("leads to its owner's migration from the welcome screen, without the till's business", async () => {
+    v2Till();
+    const router = await leaveTill();
+    await fireEvent.press(screen.getByTestId("migrate-account"));
+    await waitFor(() => expect(router.getPathname()).toBe("/migration/choice"));
+    await fireEvent.press(screen.getByTestId("migration-choice-merchant"));
+    await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    expect(router.getSearchParams()).toEqual({ manual: "1" });
+    // The till's copy of the account was forgotten: the e-mail and password read the v2 account.
+    await passwordAsked();
+    expect(screen.queryByTestId("migration-confirm-name")).toBeNull();
+    expect(screen.queryByText(/Lakeside Bakery/)).toBeNull();
+  });
+
+  it("lets an owner who already moved to sattle.me log in from the welcome screen", async () => {
+    v2Till();
+    const { openTestAccount } =
+      jest.requireActual<typeof import("../../jest/account")>("../../jest/account");
+    await openTestAccount({ signUp: "done", usage: "merchant", businessName: "Studio" });
+    closeAccount();
+    const router = await leaveTill();
+
+    await fireEvent.press(screen.getByTestId("login"));
+    await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+    expect(signInWithPasskey).toHaveBeenCalledTimes(1);
+    // Nothing migrated nor created: the account opened as it is, the v2 app's session forgotten.
+    expect(legacyV2.calls).toEqual([]);
+    expect((await savedSettings())?.businessName).toBe("Studio");
+    expect(keychain.entries.size).toBe(0);
+  });
+
+  it("resumes an unfinished sign-up at its step once logged in from the welcome screen", async () => {
+    v2Till();
+    const { openTestAccount } =
+      jest.requireActual<typeof import("../../jest/account")>("../../jest/account");
+    await openTestAccount({ signUp: "split", usage: "merchant", businessName: "Studio" });
+    closeAccount();
+    const router = await leaveTill();
+    await fireEvent.press(screen.getByTestId("login"));
+    await waitFor(() => expect(router.getPathname()).toBe("/onboarding/split"));
+    expect(keychain.entries.size).toBe(0);
+  });
+
+  it("says when the passkey opens no account, the welcome screen to come back to", async () => {
+    v2Till();
+    const router = await leaveTill();
+    await fireEvent.press(screen.getByTestId("login"));
+    await waitFor(() => expect(router.getPathname()).toBe("/no-account"));
+    // The till's role was forgotten before the login: the welcome screen, not the till's, is under.
+    expect(keychain.entries.size).toBe(0);
+    await act(() => appRouter.back());
+    await waitFor(() => expect(router.getPathname()).toBe("/"));
+    expect(screen.getByTestId("join-team")).toBeTruthy();
+    expect(screen.queryByTestId("migration-employee")).toBeNull();
+  });
+
+  it("warns before leaving over the v2 wallet's words, which stay no account's", async () => {
+    v2Till();
+    putLegacyValue(LEGACY_KEYS.mnemonic, WORDS, true);
     const { openTestAccount } =
       jest.requireActual<typeof import("../../jest/account")>("../../jest/account");
     await openTestAccount({ signUp: "done", usage: "merchant", businessName: "Studio" });
@@ -1490,58 +1616,99 @@ describe("a till's device", () => {
     const router = await renderRouter(routes, { initialUrl: "/" });
     await waitFor(() => expect(router.getPathname()).toBe("/migration/employee"));
 
-    await fireEvent.press(screen.getByTestId("migration-employee-login"));
-    await waitFor(() => expect(router.getPathname()).toBe("/pos"));
-    expect(signInWithPasskey).toHaveBeenCalledTimes(1);
-    // Nothing migrated nor created: the account opened as it is, the v2 app's session forgotten.
-    expect(legacyV2.calls).toEqual([]);
-    expect((await savedSettings())?.businessName).toBe("Studio");
-    await waitFor(() => expect(keychain.entries.size).toBe(0));
-  });
+    await fireEvent.press(screen.getByTestId("migration-employee-other"));
+    const dialog = await screen.findByTestId("migration-employee-other-dialog");
+    expect(within(dialog).getByText("An old wallet is on this device")).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        "A Swiss Bitcoin Pay wallet created on this device is still saved on it. If you continue, you will need to type its 12 words to move its money. If you are the manager of this business, choose “I am the manager of this business” instead."
+      )
+    ).toBeTruthy();
 
-  it("resumes an unfinished sign-up at its step once logged in", async () => {
-    v2Till();
-    const { openTestAccount } =
-      jest.requireActual<typeof import("../../jest/account")>("../../jest/account");
-    await openTestAccount({ signUp: "split", usage: "merchant", businessName: "Studio" });
-    closeAccount();
-    const router = await renderRouter(routes, { initialUrl: "/migration/employee" });
-    await waitFor(() => expect(screen.getByTestId("migration-employee-login")).toBeTruthy());
-    await fireEvent.press(screen.getByTestId("migration-employee-login"));
-    await waitFor(() => expect(router.getPathname()).toBe("/onboarding/split"));
-    await waitFor(() => expect(keychain.entries.size).toBe(0));
-  });
-
-  it("offers no login over the v2 wallet's words: only the owner's migration moves their money", async () => {
-    v2Till();
-    putLegacyValue(LEGACY_KEYS.mnemonic, WORDS, true);
-    await renderRouter(routes, { initialUrl: "/migration/employee" });
-    await waitFor(() => expect(screen.getByTestId("migration-employee-owner")).toBeTruthy());
-    expect(screen.queryByTestId("migration-employee-login")).toBeNull();
-    expect(screen.getByTestId("migration-employee-join")).toBeTruthy();
-  });
-
-  it("says when the passkey opens no account, and keeps the till's screen", async () => {
-    v2Till();
-    const router = await renderRouter(routes, { initialUrl: "/migration/employee" });
-    await waitFor(() => expect(screen.getByTestId("migration-employee-login")).toBeTruthy());
-    await fireEvent.press(screen.getByTestId("migration-employee-login"));
-    await waitFor(() => expect(router.getPathname()).toBe("/no-account"));
-    // Nothing of the v2 app forgotten: the migration still shows at the next start.
+    // "Back": nothing forgotten, the till's screen stays.
+    await fireEvent.press(within(dialog).getByText("Back"));
+    await waitFor(() => expect(screen.queryByTestId("migration-employee-other-dialog")).toBeNull());
+    expect(router.getPathname()).toBe("/migration/employee");
     expect(keychain.entries.has(LEGACY_KEYS.userType)).toBe(true);
     expect(keychain.entries.has(LEGACY_KEYS.accountConfig)).toBe(true);
+
+    await fireEvent.press(screen.getByTestId("migration-employee-other"));
+    await fireEvent.press(await screen.findByTestId("migration-employee-other-confirm"));
+    await waitFor(() => expect(screen.getByTestId("create-account")).toBeTruthy());
+    expect(router.getPathname()).toBe("/");
+    // The words alone stay, neither read nor erased: no biometric prompt.
+    expect([...keychain.entries.keys()]).toEqual([LEGACY_KEYS.mnemonic]);
+    expect(keychain.prompts).toEqual([]);
+
+    // An account opened from the welcome screen is not the one they go to (wallet-owner.ts).
+    await fireEvent.press(screen.getByTestId("login"));
+    await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+    expect(await ownsLegacyWallet(WALLET)).toBe(false);
+    expect(keychain.entries.has(LEGACY_KEYS.mnemonic)).toBe(true);
   });
 
-  it("shows a failed login on the till's screen, its buttons back", async () => {
+  it("ends an owner's migration started from the till's screen before it leaves", async () => {
     v2Till();
-    jest.mocked(signInWithPasskey).mockRejectedValueOnce(new Error("authenticator failed"));
-    await renderRouter(routes, { initialUrl: "/migration/employee" });
-    await waitFor(() => expect(screen.getByTestId("migration-employee-login")).toBeTruthy());
-    await fireEvent.press(screen.getByTestId("migration-employee-login"));
-    await waitFor(() => expect(screen.getByTestId("migration-employee-failure")).toBeTruthy());
-    expect(screen.getByTestId("migration-employee-login")).toBeEnabled();
-    expect(screen.getByTestId("migration-employee-join")).toBeEnabled();
-    expect(screen.getByTestId("migration-employee-owner")).toBeEnabled();
+    const router = await renderRouter(routes, { initialUrl: "/" });
+    await waitFor(() => expect(router.getPathname()).toBe("/migration/employee"));
+    await fireEvent.press(screen.getByTestId("migration-employee-owner"));
+    await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    await passwordAsked();
+    expect(getMigration()).not.toBeNull();
+    // The till's screen has no "Back" of its own: the system's.
+    await act(() => appRouter.back());
+    await waitFor(() => expect(router.getPathname()).toBe("/migration/employee"));
+
+    await fireEvent.press(screen.getByTestId("migration-employee-other"));
+    await waitFor(() => expect(screen.getByTestId("create-account")).toBeTruthy());
+    expect(getMigration()).toBeNull();
+    expect(appRouter.canGoBack()).toBe(false);
+  });
+
+  it("forgets the v2 app's values once, whatever the taps meanwhile", async () => {
+    v2Till();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const forgetSession = legacyStore.forgetLegacySession;
+    const forget = jest.spyOn(legacyStore, "forgetLegacySession").mockImplementation(async () => {
+      await held;
+      await forgetSession();
+    });
+    try {
+      const router = await renderRouter(routes, { initialUrl: "/migration/employee" });
+      await waitFor(() => expect(screen.getByTestId("migration-employee-other")).toBeTruthy());
+      await fireEvent.press(screen.getByTestId("migration-employee-other"));
+      await fireEvent.press(screen.getByTestId("migration-employee-other"));
+      // While the v2 app's values are forgotten, nothing else to press.
+      expect(screen.getByTestId("migration-employee-other")).toBeDisabled();
+      expect(screen.getByTestId("migration-employee-join")).toBeDisabled();
+      expect(screen.getByTestId("migration-employee-owner")).toBeDisabled();
+
+      await act(async () => release());
+      await waitFor(() => expect(screen.getByTestId("create-account")).toBeTruthy());
+      expect(forget).toHaveBeenCalledTimes(1);
+      expect(router.getPathname()).toBe("/");
+      expect(appRouter.canGoBack()).toBe(false);
+      expect(keychain.entries.size).toBe(0);
+    } finally {
+      forget.mockRestore();
+    }
+  });
+
+  it("leads a card's printed link to the welcome screen by other options, its BoltCard there", async () => {
+    v2Till();
+    // The app's own layout, which sends a device without a profile to the launch screen.
+    const { "cards/index": _cards, ...rest } = routes;
+    const router = await renderRouter(
+      { ...rest, "(app)/_layout": AppLayout, "(app)/cards/index": PendingScreen },
+      { initialUrl: "/cards?printed=1709-1248-5643-8482&scan=1" }
+    );
+    await waitFor(() => expect(router.getPathname()).toBe("/migration/employee"));
+    await fireEvent.press(screen.getByTestId("migration-employee-other"));
+    await waitFor(() => expect(screen.getByTestId("boltcard-entry")).toBeTruthy());
+    expect(router.getPathname()).toBe("/");
   });
 });
 
@@ -1566,13 +1733,13 @@ describe("a device whose v2 app saved no role", () => {
     expect(screen.getByTestId("migration-confirm-name")).toHaveTextContent("Lakeside Bakery");
   });
 
-  it("opens on the till's screen otherwise, which offers the login", async () => {
+  it("opens on the till's screen otherwise, whose other options lead to the welcome screen's login", async () => {
     v2Copy();
-    const router = await renderRouter(routes, { initialUrl: "/" });
-    await waitFor(() => expect(router.getPathname()).toBe("/migration/employee"));
-    expect(screen.getByTestId("migration-employee-login")).toHaveTextContent(
-      /I\salready\shave\sa\ssattle\.me\saccount/
-    );
+    const router = await leaveTill();
+    expect(router.getPathname()).toBe("/");
+    expect(screen.getByTestId("login")).toBeTruthy();
+    expect(keychain.entries.size).toBe(0);
+    expect(appRouter.canGoBack()).toBe(false);
   });
 });
 

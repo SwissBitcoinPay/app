@@ -595,8 +595,11 @@ const fi: Translations = {
       leadBusiness:
         "Tämä laite otti maksuja vastaan yritykselle « {{business}} ». Jatkaaksesi pyydä vastaavaa kutsumaan sinut uudelleen sattle.me:stä ja skannaa hänen koodinsa.",
       join: "Skannaa kutsu",
-      logIn: "Minulla on jo sattle.me-tili",
-      owner: "Vastaan tästä yrityksestä"
+      owner: "Vastaan tästä yrityksestä",
+      other: "Muut vaihtoehdot",
+      otherWalletTitle: "Tässä laitteessa on vanha lompakko",
+      otherWalletBody:
+        "Tässä laitteessa luotu Swiss Bitcoin Pay -lompakko on yhä tallennettuna siihen. Jos jatkat, sinun on syötettävä sen 12 sanaa, jotta voit siirtää sen rahat. Jos vastaat tästä yrityksestä, valitse sen sijaan ”$t(migration.employee.owner)”."
     },
     wallet: {
       unchecked:

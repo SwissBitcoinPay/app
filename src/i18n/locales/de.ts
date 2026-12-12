@@ -617,8 +617,11 @@ const de: Translations = {
       leadBusiness:
         "Dieses Gerät hat Zahlungen für „{{business}}“ angenommen. Um weiterzumachen, bitten Sie die verantwortliche Person, Sie über sattle.me erneut einzuladen, und scannen Sie dann ihren Code.",
       join: "Einladung scannen",
-      logIn: "Ich habe bereits ein sattle.me-Konto",
-      owner: "Ich bin für dieses Geschäft verantwortlich"
+      owner: "Ich bin für dieses Geschäft verantwortlich",
+      other: "Weitere Optionen",
+      otherWalletTitle: "Ein altes Portemonnaie ist auf diesem Gerät",
+      otherWalletBody:
+        "Ein auf diesem Gerät erstelltes Swiss-Bitcoin-Pay-Portemonnaie ist hier noch gespeichert. Wenn Sie fortfahren, müssen Sie seine 12 Wörter eingeben, um sein Geld zu übertragen. Wenn Sie für dieses Geschäft verantwortlich sind, wählen Sie stattdessen „$t(migration.employee.owner)“."
     },
     wallet: {
       unchecked:

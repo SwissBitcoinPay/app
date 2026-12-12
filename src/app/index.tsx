@@ -106,7 +106,8 @@ export default function LaunchScreen() {
   // owner holds ("Both").
   const [migrationAsked] = useState(takeLegacyMigrationRequest);
   // A device that moved on (its account created, its till joined a team): the v2 app's session
-  // and role go (forgetLegacy), the migration shows no more.
+  // and role go (forgetLegacy), the migration shows no more. A till's "Other options" forgets them
+  // too, then leads here (src/app/migration/employee.tsx): the welcome screen.
   useEffect(() => {
     if (profile) void forgetLegacy();
   }, [profile]);
@@ -345,7 +346,8 @@ function WelcomeScreen() {
           testID="boltcard-entry"
         />
       </View>
-      {/* A v2 user whose device holds nothing of the v2 app: what they migrate is asked first. */}
+      {/* A v2 user whose device holds nothing of the v2 app (a till's after "Other options"): what
+          they migrate is asked first. */}
       <MigrateAccountEntry
         onPress={() => router.push("/migration/choice")}
         disabled={busy}

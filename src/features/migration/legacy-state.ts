@@ -18,8 +18,9 @@ export function loadLegacyState(): Promise<LegacyState | null> {
 
 /**
  * The device moved on from the v2 app (its account created, its till joined a team, it opens a
- * point of sale): the v2 app's session and role are forgotten, the migration shows no more. Its
- * wallet's words stay (store.ts: forgetLegacySession). Never rejects.
+ * point of sale, its till's user chose "Other options": src/app/migration/employee.tsx): the v2
+ * app's session and role are forgotten, the migration shows no more. Its wallet's words stay
+ * (store.ts: forgetLegacySession). Never rejects.
  */
 export async function forgetLegacy(): Promise<void> {
   const known = await loadLegacyState().catch(() => null);

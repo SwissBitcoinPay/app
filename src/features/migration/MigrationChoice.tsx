@@ -28,8 +28,9 @@ type AccountChoice = "merchant" | "both";
 
 /**
  * "What do you want to migrate?": the welcome screen's "Migrate from Swiss Bitcoin Pay" asks it
- * first, for a v2 user whose device holds nothing of the v2 app. One tap a choice, each leading to
- * its own way, as it exists:
+ * first, for a v2 user whose device holds nothing of the v2 app (a till's device after its "Other
+ * options" included: src/app/migration/employee.tsx). One tap a choice, each leading to its own
+ * way, as it exists:
  * - "A merchant account": the owner's migration (src/app/migration/index.tsx, `manual`);
  * - "A card": what the welcome screen's "Manage my BoltCard" does (useBoltCardEntry.ts): a card
  *   holder's account, on to the card's pairing, or the app on the phone where no card can be
