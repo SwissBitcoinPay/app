@@ -210,19 +210,21 @@ export function AppShell({ profile }: { profile: AccountProfile }) {
     }
   };
 
-  // Back to till mode: "Switch to till mode", or the auto-lock after a while without activity.
-  // Locked already, nothing to do: the auto-lock, run a moment after a code's link locked for it
-  // (below), leaves the destination its passkey is asked for.
-  const lock = () => {
+  // Back to till mode: "Switch to till mode" (`lock`), or the auto-lock after a while without
+  // activity (`idle`, told so in the journal: lockTerminal). Locked already, nothing to do: the
+  // auto-lock, run a moment after a code's link locked for it (below), leaves the destination its
+  // passkey is asked for.
+  const lockNow = (idle: boolean) => {
     if (!accountUnlocked(profile.walletId)) return;
     asked.current = null;
     closeSettingsOnTop();
-    lockTerminal().catch((error: unknown) => {
+    lockTerminal({ idle }).catch((error: unknown) => {
       logFailure("Disconnecting the wallet failed", error);
     });
     if (current !== home) show(home);
   };
-  useAutoLock(unlocked, lock, kind === "cardHolder");
+  const lock = () => lockNow(false);
+  useAutoLock(unlocked, () => lockNow(true), kind === "cardHolder");
 
   // The system passkey prompt; once it opened the account, `destination` shows (null: the screen
   // shown stays). Another asked while the prompt is open: the last wins.
@@ -274,7 +276,7 @@ export function AppShell({ profile }: { profile: AccountProfile }) {
           reportActivity();
           return;
         }
-        lock();
+        lockNow(true);
       }
       unlockTo(destination);
     };

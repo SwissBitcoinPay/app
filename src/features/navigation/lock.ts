@@ -23,7 +23,7 @@ import { rescueOffered } from "@/features/rescue/offer";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { signInWithPasskey, type PasskeyWallet } from "@/lib/breez/passkey";
 import { disconnectCardWallets, disconnectWallet } from "@/lib/breez/wallet";
-import { logFailure } from "@/lib/log/log";
+import { logEvent, logFailure } from "@/lib/log/log";
 import type { AccountProfile } from "@/lib/terminal/model";
 
 /**
@@ -67,9 +67,16 @@ export function useUnlocked(walletId: string): boolean {
  * Back to till mode: the account closes (its backup keys are wiped and its seed dropped,
  * session.ts) and the wallets, if connected, disconnect: the account's and the cards', whose keys
  * derive from its seed (the SDK objects, which hold the wallets' keys, are destroyed:
- * connection.ts).
+ * connection.ts). `idle`: the auto-lock's, after a while without activity (auto-lock.tsx).
+ *
+ * The journal tells each lock of an open account, so that a call the closed wallet refused just
+ * after reads as the end of its connection, not as a fault. Nothing when no account was open (an
+ * unlock that failed, cleaned up).
  */
-export async function lockTerminal(): Promise<void> {
+export async function lockTerminal({ idle = false }: { idle?: boolean } = {}): Promise<void> {
+  if (getAccountWalletId() !== null) {
+    logEvent(idle ? "Account locked after inactivity" : "Account locked");
+  }
   closeAccount();
   await Promise.all([disconnectWallet(), disconnectCardWallets()]);
 }

@@ -15,9 +15,11 @@ import WalletScreen from "@/app/(app)/wallet";
 import LaunchScreen from "@/app/index";
 import { closeAccount, getAccountWalletId } from "@/features/account/session";
 import { AUTO_LOCK_AFTER_MS, AUTO_LOCK_WARNING_MS } from "@/features/navigation/auto-lock";
+import { lockTerminal } from "@/features/navigation/lock";
 import { resetPayRequests } from "@/features/terminal/invoice";
 import { holdActivity } from "@/lib/activity";
 import { disconnectWallet } from "@/lib/breez/wallet";
+import { readLog } from "@/lib/log/log";
 import { saveTerminalProfile } from "@/lib/terminal/profile";
 
 import { openTestAccount, TEST_WALLET_ID, testBackupKey } from "../../jest/account";
@@ -33,6 +35,7 @@ jest.mock("../lib/breez/wallet", () => ({
   checkWalletConfig: jest.fn(),
   connectWallet: jest.fn(),
   disconnectWallet: jest.fn(async () => undefined),
+  disconnectCardWallets: jest.fn(async () => undefined),
   getWalletId: jest.fn(),
   getWalletLightningAddress: jest.fn(),
   newDepositAddress: jest.fn(),
@@ -139,6 +142,11 @@ async function unlock() {
 }
 
 const warning = () => screen.queryByTestId("notification");
+/** The journal's events at the level `info`, oldest first. */
+const told = () =>
+  readLog()
+    .entries.filter((entry) => entry.level === "info")
+    .map((entry) => entry.event);
 
 jest.setTimeout(30_000);
 
@@ -196,9 +204,13 @@ describe("auto-lock", () => {
     expect(screen.getByText("Locking in 1 s")).toBeTruthy();
     expect(screen.getAllByTestId("notification")).toHaveLength(1);
     expect(getAccountWalletId()).toBe(TEST_WALLET_ID);
+    expect(told()).not.toContain("Account locked after inactivity");
     await advance(1);
     expect(getAccountWalletId()).toBeNull();
     expect(disconnectWallet).toHaveBeenCalled();
+    // The journal tells why the wallet closed: an information, no fault.
+    expect(told()).toContain("Account locked after inactivity");
+    expect(told()).not.toContain("Account locked");
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
     expect(screen.getByLabelText("Unlock with your passkey")).toBeTruthy();
     expect(warning()).toBeNull();
@@ -258,6 +270,23 @@ describe("auto-lock", () => {
     await fireEvent.press(screen.getAllByTestId("till-mode")[0]);
     await waitFor(() => expect(getAccountWalletId()).toBeNull());
     expect(warning()).toBeNull();
+    // Locked by the button: the journal tells it, not as the auto-lock's.
+    expect(told()).toContain("Account locked");
+    expect(told()).not.toContain("Account locked after inactivity");
+  });
+
+  it("tells the journal of a lock only when an account was open", async () => {
+    await openApp();
+    await act(() => lockTerminal());
+    expect(told()).not.toContain("Account locked");
+
+    await unlock();
+    await act(() => lockTerminal());
+    expect(getAccountWalletId()).toBeNull();
+    expect(told().filter((event) => event === "Account locked")).toHaveLength(1);
+    // Nothing more when locked again, already locked (the clean-up of a failed unlock).
+    await act(() => lockTerminal({ idle: true }));
+    expect(told()).not.toContain("Account locked after inactivity");
   });
 
   it("never locks while held (a payment's passkey or sending), and counts again from the release", async () => {

@@ -182,12 +182,28 @@ describe("useWalletData", () => {
     expect(pending.mock.invocationCallOrder[0]).toBeLessThan(page.mock.invocationCallOrder[0]!);
 
     // Their read fails: the payments still show, the deposits are not told ("none" is not proven).
-    pending.mockRejectedValue(new Error("Storage error"));
+    const failure = new WalletError("requestFailed", "Storage error");
+    pending.mockRejectedValue(failure);
     await act(async () => result.current.refresh());
     await waitFor(() => expect(result.current.data?.deposits).toBeNull());
     expect(result.current.data?.balanceSats).toBe(BigInt(100));
     expect(result.current.loadFailed).toBe(false);
+    expect(warn).toHaveBeenCalledWith("Reading the pending deposits failed", failure);
     warn.mockRestore();
+  });
+
+  it("says nothing of the deposits when the connection ended before their read", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      balance.mockResolvedValue(BigInt(100));
+      pending.mockRejectedValue(new WalletError("notConnected", "No wallet is connected"));
+      const { result } = await renderHook(() => useWalletData());
+      await waitFor(() => expect(result.current.synced).toBe(true));
+      expect(result.current.data?.deposits).toBeNull();
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("is synced once a read after a sync that reached the network succeeds, read again after a failure", async () => {
@@ -288,6 +304,92 @@ describe("useWalletData", () => {
       warn.mockRestore();
     }
   });
+  describe("says nothing when the connection ended before a read's call (notConnected)", () => {
+    // What the wallet layer says of a call made once the connection was closed (connection.ts):
+    // the screen left, till mode, or a wallet another screen held, closed as that screen left.
+    const closed = () => new WalletError("notConnected", "No wallet is connected");
+
+    it("at the first read, which says no failure", async () => {
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      try {
+        balance.mockRejectedValue(closed());
+        const { result } = await renderHook(() => useWalletData());
+        // The first read, then the one after the sync.
+        await waitFor(() => expect(balance).toHaveBeenCalledTimes(2));
+        await act(async () => undefined);
+        expect(warn).not.toHaveBeenCalled();
+        expect(result.current.data).toBeNull();
+        expect(result.current.loadFailed).toBe(false);
+        expect(result.current.syncFailed).toBe(false);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("at a read asked again (refresh), the data shown staying", async () => {
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      try {
+        balance.mockResolvedValue(BigInt(100));
+        const { result } = await renderHook(() => useWalletData());
+        await waitFor(() => expect(result.current.synced).toBe(true));
+
+        balance.mockRejectedValueOnce(closed());
+        await act(async () => result.current.refresh());
+        await act(async () => undefined);
+        expect(balance).toHaveBeenCalledTimes(3);
+        expect(warn).not.toHaveBeenCalled();
+        expect(result.current.data?.balanceSats).toBe(BigInt(100));
+        expect(result.current.loadFailed).toBe(false);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("between two calls of a read the SDK asked for, the data shown staying", async () => {
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      try {
+        let onChange: ((succeeded: WalletPayment | null) => void) | undefined;
+        watch.mockImplementation(async (listener) => {
+          onChange = listener;
+          return async () => undefined;
+        });
+        balance.mockResolvedValue(BigInt(100));
+        const { result } = await renderHook(() => useWalletData());
+        await waitFor(() => expect(result.current.synced).toBe(true));
+        // The first read, the one after the sync, and one once it listened.
+        await waitFor(() => expect(balance).toHaveBeenCalledTimes(3));
+        await act(async () => undefined);
+        const listed = list.mock.calls.length;
+
+        // Closed after its balance, before its payments.
+        balance.mockResolvedValueOnce(BigInt(150));
+        list.mockRejectedValueOnce(closed());
+        await act(async () => onChange?.(null));
+        await waitFor(() => expect(list).toHaveBeenCalledTimes(listed + 1));
+        await act(async () => undefined);
+        expect(warn).not.toHaveBeenCalled();
+        expect(result.current.data?.balanceSats).toBe(BigInt(100));
+        expect(result.current.loadFailed).toBe(false);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it("but tells any other failure, a screen without data saying so", async () => {
+      const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      try {
+        const failure = new WalletError("requestFailed", "Storage error");
+        balance.mockRejectedValue(failure);
+        const { result } = await renderHook(() => useWalletData());
+        await waitFor(() => expect(result.current.loadFailed).toBe(true));
+        expect(result.current.data).toBeNull();
+        expect(warn).toHaveBeenCalledWith("Reading the wallet failed", failure);
+      } finally {
+        warn.mockRestore();
+      }
+    });
+  });
+
   describe("follows the SDK's events", () => {
     /** Listening as soon as asked: `changed()` is the SDK saying something moved. */
     function listening() {

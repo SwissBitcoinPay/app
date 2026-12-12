@@ -150,6 +150,12 @@ export function useWalletData(listLimit: number = LIST_LIMIT) {
     const late = setTimeout(() => {
       if (alive && !reached) setSyncLate(true);
     }, WALLET_SYNC_LATE_MS);
+    // The connection ended (the screen left, the wallet let go): the effect ends with it. A call
+    // made after that end is refused with `notConnected` (connection.ts, `use`), also before this
+    // effect's cleanup ran (a wallet another screen held, closed as that screen leaves): the screen
+    // renders again without the connection, and connects once more. Nothing failed then.
+    const ended = (error: unknown) =>
+      !alive || (error instanceof WalletError && error.code === "notConnected");
     const read = async (proven: boolean) => {
       // Decided before the reads: one started before the sync may read the SDK's storage before it.
       const fresh = proven || syncedOnce;
@@ -172,7 +178,8 @@ export function useWalletData(listLimit: number = LIST_LIMIT) {
       // Before the payments: a deposit claimed meanwhile is then among them too (the activity
       // matches the two by transaction), never missing from both. Its failure leaves the payments.
       const deposits = await listPendingDeposits().catch((error: unknown) => {
-        logFailure("Reading the pending deposits failed", error);
+        // The connection ended: the next call is refused too, which ends the read.
+        if (!ended(error)) logFailure("Reading the pending deposits failed", error);
         return null;
       });
       const lastDays = await listWalletPayments({ since });
@@ -211,14 +218,13 @@ export function useWalletData(listLimit: number = LIST_LIMIT) {
       });
       setLoadFailed(false);
     };
+    // A read that failed, but for the end of the connection (`ended`): the next connection reads
+    // again. Data already shown stays: only a screen without any says so.
     const failed = (error: unknown) => {
+      if (ended(error)) return;
       logFailure("Reading the wallet failed", error);
-      // Data already shown stays: only a screen without any says so.
-      if (alive) setLoadFailed(true);
+      setLoadFailed(true);
     };
-    // The connection ended (the screen left, the wallet let go): the effect ends with it.
-    const ended = (error: unknown) =>
-      !alive || (error instanceof WalletError && error.code === "notConnected");
     // The read after a sync that reached the network, again after WALLET_REFRESH_MS when it failed
     // (a storage error), until one succeeds; `syncFailed` meanwhile.
     const afterSync = (): Promise<void> =>
