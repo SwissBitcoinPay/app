@@ -1,3 +1,6 @@
+/**
+ * @jest-environment ./jest/jsdom-environment.js
+ */
 import { pngSize } from "@/features/media/logo-image";
 import {
   RASTER_CSP,
@@ -124,7 +127,7 @@ describe("the apps' page", () => {
       loads = true
     }: { weight?: (w: number, h: number) => number; loads?: boolean } = {}
   ): Promise<{ posted: unknown; drawn: string[] }> {
-    const { JSDOM } = jest.requireActual<typeof import("jsdom")>("jsdom");
+    const { JSDOM } = globalThis as unknown as typeof import("jsdom");
     const dom = new JSDOM("<!doctype html><body></body>", { runScripts: "outside-only" });
     const window = dom.window as unknown as Record<string, unknown> & {
       eval: (code: string) => void;
