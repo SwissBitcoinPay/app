@@ -9,3 +9,4 @@
 ### Corrigido
 
 - **Cartões**: o design impresso do seu cartão aparece por inteiro: já não fica ampliado nem cortado.
+- **Migrar de Swiss Bitcoin Pay**: depois de «Esqueceu a palavra-passe?», «Continuar» leva-o de volta à sua migração, com o seu e-mail e a sua escolha, em vez do ecrã inicial.

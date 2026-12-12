@@ -9,3 +9,4 @@
 ### Fixed
 
 - **Cards**: your card's printed design shows in full: it is no longer enlarged or cut off.
+- **Migrate from Swiss Bitcoin Pay**: after "Forgot your password?", "Continue" takes you back to your migration, with your email and your choice, instead of the welcome screen.

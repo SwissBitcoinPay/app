@@ -269,6 +269,35 @@ async function passwordAsked() {
   await waitFor(() => expect(screen.getByTestId("migration-password")).toBeTruthy());
 }
 
+/**
+ * From the card, the password asked: the e-mail typed, "Forgot your password?", the link asked,
+ * then the e-mail's link opened (its code in the fragment) and a new password chosen. `expired`:
+ * the link's code is no longer valid.
+ */
+async function chooseNewPassword(
+  router: { getPathname(): string },
+  { expired = false }: { expired?: boolean } = {}
+) {
+  if (!expired) legacyV2.resetCodes.add(RESET_CODE);
+  await passwordAsked();
+  await fireEvent.changeText(screen.getByTestId("migration-email"), "carol@example.com");
+  await fireEvent.press(screen.getByTestId("migration-forgot-open"));
+  await waitFor(() => expect(router.getPathname()).toBe("/migration/forgot"));
+  expect(screen.getByTestId("migration-forgot-email")).toHaveDisplayValue("carol@example.com");
+  await fireEvent.press(screen.getByTestId("migration-forgot-send"));
+  await waitFor(() => expect(screen.getByTestId("migration-forgot-sent")).toBeTruthy());
+
+  await act(() => appRouter.push(`/migration/password#${RESET_CODE}`));
+  await waitFor(() => expect(screen.getByTestId("migration-password-field")).toBeTruthy());
+  await fireEvent.changeText(screen.getByTestId("migration-password-field"), "new-word-2");
+  await fireEvent.press(screen.getByTestId("migration-password-save"));
+  await waitFor(() =>
+    expect(
+      screen.getByTestId(expired ? "migration-password-expired" : "migration-password-done")
+    ).toBeTruthy()
+  );
+}
+
 async function savedSettings() {
   const settings = await loadMerchantSettings(WALLET);
   if (!settings) return null;
@@ -874,6 +903,8 @@ describe("an owner's device", () => {
     // Back to the card: one more try, for the new password.
     await fireEvent.press(screen.getByTestId("migration-password-continue"));
     await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    // The v2 app's own device: its card needs nothing in its address.
+    expect(router.getSearchParams()).toEqual({});
     await passwordAsked();
     expect(screen.getByTestId("migration-email")).toHaveDisplayValue("carol@example.com");
     await fireEvent.changeText(screen.getByTestId("migration-password"), "new-word-2");
@@ -1417,6 +1448,25 @@ describe("a till's device", () => {
     await passwordAsked();
   });
 
+  it("comes back to its owner's migration after a new password, never to the till's screen", async () => {
+    v2Till();
+    v2Account();
+    acceptPassword("carol@example.com", "the-old-one");
+    const router = await renderRouter(routes, { initialUrl: "/" });
+    await waitFor(() => expect(router.getPathname()).toBe("/migration/employee"));
+    await fireEvent.press(screen.getByTestId("migration-employee-owner"));
+    await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    await chooseNewPassword(router);
+
+    await fireEvent.press(screen.getByTestId("migration-password-continue"));
+    await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    expect(router.getSearchParams()).toEqual({ owner: "1" });
+    expect(screen.getByTestId("migration-confirm-name")).toHaveTextContent("Lakeside Bakery");
+    await passwordAsked();
+    expect(screen.getByTestId("migration-email")).toHaveDisplayValue("carol@example.com");
+    expect(router.getPathname()).toBe("/migration");
+  });
+
   it("leads to the invitation's page", async () => {
     v2Till();
     const router = await renderRouter(routes, { initialUrl: "/migration/employee" });
@@ -1657,6 +1707,92 @@ describe('a device without the v2 app ("Migrate from Swiss Bitcoin Pay")', () =>
     await waitFor(() => expectAddCard(router), SLOW);
     await waitFor(() => expect(getAccountSettings()?.withCards).toBe(true));
     expect(await savedSettings()).toMatchObject({ businessName: "Studio", withCards: true });
+  });
+
+  /** From the welcome screen to the card, `choice` made, the password not typed yet. */
+  async function cardFromWelcome(choice: "merchant" | "both") {
+    v2Account();
+    acceptPassword("carol@example.com", "the-old-one");
+    const router = await renderRouter(routes, { initialUrl: "/" });
+    await fireEvent.press(await screen.findByTestId("migrate-account"));
+    await fireEvent.press(await screen.findByTestId(`migration-choice-${choice}`));
+    await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    return router;
+  }
+
+  /** After "New password": "Continue", the card with the e-mail typed, the new password read. */
+  async function continueWithNewPassword(
+    router: { getPathname(): string; getSearchParams(): unknown },
+    params: Record<string, string>
+  ) {
+    await fireEvent.press(screen.getByTestId("migration-password-continue"));
+    await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    expect(router.getSearchParams()).toEqual(params);
+    await passwordAsked();
+    expect(screen.getByTestId("migration-email")).toHaveDisplayValue("carol@example.com");
+    await fireEvent.changeText(screen.getByTestId("migration-password"), "new-word-2");
+    await fireEvent.press(screen.getByTestId("migration-login-submit"));
+    await migrate();
+    await reachDone(router);
+  }
+
+  it("comes back to the migration after a new password, its e-mail typed", async () => {
+    const router = await cardFromWelcome("merchant");
+    await chooseNewPassword(router);
+    await continueWithNewPassword(router, { manual: "1" });
+    expect(await savedSettings()).toMatchObject({ signUp: "done", withCards: false });
+    await waitFor(() => expect(screen.getByTestId("migration-finish")).toBeTruthy(), SLOW);
+    expect(screen.getByTestId("migration-finish")).toHaveTextContent(/Start accepting payments/);
+  });
+
+  it('"Both", then a new password: the account still holds cards, and "Add my card" ends it', async () => {
+    const router = await cardFromWelcome("both");
+    await chooseNewPassword(router);
+    await continueWithNewPassword(router, { manual: "1", cards: "1" });
+    expect(await savedSettings()).toMatchObject({ signUp: "done", withCards: true });
+    await waitFor(() => expect(screen.getByTestId("migration-finish")).toBeTruthy(), SLOW);
+    expect(screen.getByTestId("migration-finish")).toHaveTextContent(/Add my card/);
+  });
+
+  it("asks a new link for an expired one within the migration, and goes back to its card", async () => {
+    const router = await cardFromWelcome("both");
+    await chooseNewPassword(router, { expired: true });
+
+    await fireEvent.press(screen.getByTestId("migration-password-again"));
+    await waitFor(() => expect(router.getPathname()).toBe("/migration/forgot"));
+    expect(screen.getByTestId("migration-forgot-email")).toHaveDisplayValue("carol@example.com");
+    // Back, screen after screen ("Forgot your password" asked twice): never the welcome screen.
+    for (let step = 0; step < 3 && router.getPathname() === "/migration/forgot"; step++) {
+      await fireEvent.press(
+        screen.queryByTestId("migration-forgot-cancel") ??
+          screen.getByTestId("migration-forgot-back")
+      );
+      await waitFor(() => expect(router.getPathname()).not.toBe("/"));
+    }
+    await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    expect(router.getSearchParams()).toEqual({ manual: "1", cards: "1" });
+    await passwordAsked();
+    expect(screen.getByTestId("migration-email")).toHaveDisplayValue("carol@example.com");
+  });
+
+  it('"Back" from "Forgot your password" with nothing under it leads to the card, its choice kept', async () => {
+    const router = await renderRouter(routes, { initialUrl: "/migration?manual=1&cards=1" });
+    await passwordAsked();
+    await act(() => appRouter.replace("/migration/forgot"));
+    await waitFor(() => expect(screen.getByTestId("migration-forgot-cancel")).toBeTruthy());
+
+    await fireEvent.press(screen.getByTestId("migration-forgot-cancel"));
+    await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    expect(router.getSearchParams()).toEqual({ manual: "1", cards: "1" });
+    expect(screen.getByTestId("migration-home")).toBeTruthy();
+  });
+
+  it('opens the migration\'s start for "Forgot your password" without a migration under way', async () => {
+    const router = await renderRouter(routes, { initialUrl: "/migration/forgot" });
+    await waitFor(() => expect(router.getPathname()).toBe("/migration"));
+    expect(router.getSearchParams()).toEqual({ manual: "1" });
+    await passwordAsked();
+    expect(screen.getByTestId("migration-email")).toBeTruthy();
   });
 
   it("migrates with the v2 password, then moves the v2 wallet with its 12 words typed", async () => {

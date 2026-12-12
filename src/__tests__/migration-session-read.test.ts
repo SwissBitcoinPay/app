@@ -8,6 +8,8 @@ import {
   readLegacyAccount,
   readLegacySessionOnce,
   legacySessionUnreachable,
+  MANUAL_LEGACY,
+  migrationHref,
   resetMigration,
   resumeMigration,
   retryLegacySession
@@ -19,7 +21,8 @@ import { acceptSession, hold, legacyV2 } from "../../jest/legacy-v2-server";
 /*
  * The v2 account read as its card shows (src/app/migration/index.tsx): with
  * the v2 app's session, once per migration, without a tap; the migration resumed when the card is
- * drawn again; nothing of the v2 app's account taken once its owner said it is not theirs.
+ * drawn again; nothing of the v2 app's account taken once its owner said it is not theirs; the
+ * card's address for the migration under way.
  */
 
 const ID = "0192a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6b";
@@ -153,5 +156,36 @@ describe("the migration of the card", () => {
     // Another account's name never given to the new one: the v2 server's only, once read.
     expect(currentPlan()?.patch).not.toHaveProperty("businessName");
     expect(currentPlan()?.patch).not.toHaveProperty("displayCurrency");
+  });
+});
+
+describe("the address of the migration's card", () => {
+  it("is the start of a migration without the v2 app when none is under way", () => {
+    expect(migrationHref()).toEqual({ pathname: "/migration", params: { manual: "1" } });
+  });
+
+  it("says a migration without the v2 app, and the cards its owner holds", () => {
+    resumeMigration(MANUAL_LEGACY);
+    expect(migrationHref()).toEqual({ pathname: "/migration", params: { manual: "1" } });
+
+    resumeMigration(MANUAL_LEGACY, { cards: true });
+    expect(migrationHref()).toEqual({
+      pathname: "/migration",
+      params: { manual: "1", cards: "1" }
+    });
+  });
+
+  it("says the owner on a till's device", () => {
+    resumeMigration({ ...ownerState(), role: "employee", tokens: null });
+    expect(migrationHref()).toEqual({ pathname: "/migration", params: { owner: "1" } });
+  });
+
+  it("needs nothing on the device of the v2 app's owner", () => {
+    resumeMigration(ownerState());
+    expect(migrationHref()).toBe("/migration");
+
+    // "This is not my account": still this device's migration.
+    forgetLegacyAccount();
+    expect(migrationHref()).toBe("/migration");
   });
 });

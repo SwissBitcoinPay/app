@@ -9,3 +9,4 @@
 ### Corrigé
 
 - **Cartes** : le design imprimé de votre carte s'affiche en entier : il n'est plus agrandi ni coupé.
+- **Migrer depuis Swiss Bitcoin Pay** : après « Mot de passe oublié ? », « Continuer » vous ramène à votre migration, avec votre e-mail et votre choix, au lieu de l'écran d'accueil.

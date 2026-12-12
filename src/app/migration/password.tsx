@@ -12,7 +12,7 @@ import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
 import { SUPPORT_EMAIL } from "@/config/support";
-import { getMigration, passwordChanged } from "@/features/migration/flow";
+import { getMigration, migrationHref, passwordChanged } from "@/features/migration/flow";
 import { MigrationFrame } from "@/features/migration/MigrationFrame";
 import { useUrlFragment } from "@/features/linking/useUrlFragment";
 import { logFailure } from "@/lib/log/log";
@@ -27,8 +27,9 @@ const CODE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * page `/reset-password`): opened by the link the v2 server e-mails (forgot.tsx), its code in the
  * fragment (`/migration/password#<code>`: never sent to the web app's host, never logged). The new
  * password, checked against the v2 server's rules as it is typed, is sent once with the code; the
- * v2 server then closes the account's sessions. Then the migration goes on with it (the password's
- * screen, or the migration's start when the app was opened by the link).
+ * v2 server then closes the account's sessions. Then the migration goes on with it (the account's
+ * card, by migrationHref: the password asked there, or the migration's start when the app was
+ * opened by the link).
  *
  * Any device may open it: the code is all the v2 server asks, and it changes nothing of this app.
  */
@@ -75,11 +76,10 @@ function NewPassword({ code }: { code: string | null }) {
     }
   };
 
-  // The migration under way goes on at its card, the password asked there; else it starts again
-  // (the app opened by the link): its first screen leads there.
-  const goOn = () => router.replace(getMigration() ? "/migration" : "/migration?manual=1");
-  const askAgain = () =>
-    router.replace(getMigration() ? "/migration/forgot" : "/migration?manual=1");
+  // The migration under way goes on at its card (migrationHref: its e-mail and its choice kept),
+  // the password asked there; else it starts again (the app opened by the link).
+  const goOn = () => router.replace(migrationHref());
+  const askAgain = () => router.replace(getMigration() ? "/migration/forgot" : migrationHref());
 
   if (outcome === "done") {
     return (

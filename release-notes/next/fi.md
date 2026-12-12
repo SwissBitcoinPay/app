@@ -9,3 +9,4 @@
 ### Korjattu
 
 - **Kortit**: korttisi painettu ulkoasu näkyy kokonaan: sitä ei enää suurenneta eikä rajata.
+- **Siirry Swiss Bitcoin Paystä**: kohdan ”Unohditko salasanan?” jälkeen ”Jatka” palauttaa sinut siirtoosi sähköpostisi ja valintasi kanssa aloitusnäytön sijaan.

@@ -1,3 +1,5 @@
+import type { Href } from "expo-router";
+
 import type { BankDetails } from "@/features/bank/bank-details";
 import { logFailure } from "@/lib/log/log";
 import { forgetLegacyWebWallet, legacyWebWallet, type LegacyState } from "@/lib/legacy-v2/store";
@@ -28,6 +30,9 @@ import { migrationPlan, type MigrationPlan } from "./plan";
  *    those settings (usePasskeyAccount's `created`);
  * 3. "Your account is up to date": the v2 account's freeze (freeze.ts), the v2 wallet's transfer
  *    (transfer.ts), what is left to do.
+ *
+ * "Forgot your password" and "New password" lead back to the account's card by migrationHref: the
+ * card opens only with the parameters it was opened with, and takes the cards' choice from them.
  */
 
 type Migration = {
@@ -82,6 +87,18 @@ type Migration = {
 let current: Migration | null = null;
 
 /**
+ * A migration without the v2 app on this device (`manual`, src/app/migration/index.tsx): its owner
+ * says who they are by the password. One object: resumeMigration and migrationHref tell such a
+ * migration by it.
+ */
+export const MANUAL_LEGACY: LegacyState = {
+  role: "owner",
+  account: null,
+  tokens: null,
+  hasWallet: false
+};
+
+/**
  * The password's refusals of this run of the app, whatever screen asked: the v2 server (TrailBase)
  * locks the account at the third in a row, which serves until the end of the v2 service. And
  * whether it asked for a second factor, which this app cannot give. Never reset by a new attempt
@@ -131,6 +148,25 @@ export function resumeMigration(
 /** Whether the owner of the migration under way also holds cards (see `cards`). */
 export function migrationWithCards(): boolean {
   return current?.cards ?? false;
+}
+
+/**
+ * The address of the account's card (src/app/migration/index.tsx) for the migration under way,
+ * with the parameters the card opens with: `manual` without the v2 app on this device, with `cards`
+ * when its owner holds cards too (resumeMigration sets `cards` from it again), `owner` on a till's
+ * device. Without a migration under way (the app opened by the reset link, or restarted), the
+ * start of a migration without the v2 app: a device with the v2 app's owner opens their own.
+ */
+export function migrationHref(): Href {
+  if (!current) return { pathname: "/migration", params: { manual: "1" } };
+  if (current.legacy === MANUAL_LEGACY) {
+    return {
+      pathname: "/migration",
+      params: { manual: "1", ...(current.cards ? { cards: "1" } : {}) }
+    };
+  }
+  if (current.legacy.role !== "owner") return { pathname: "/migration", params: { owner: "1" } };
+  return "/migration";
 }
 
 /**
