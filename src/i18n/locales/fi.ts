@@ -2497,7 +2497,7 @@ const fi: Translations = {
     },
     loadFailure: {
       title: "Näkymää ei ladattu",
-      body: "Tarkista internetyhteys ja lataa sivu uudelleen. Samalla saat sovelluksen uusimman version.",
+      body: "Tarkista internetyhteys ja lataa sivu uudelleen.",
       reload: "Lataa sivu uudelleen"
     },
     update: {

@@ -2579,7 +2579,7 @@ const de: Translations = {
     },
     loadFailure: {
       title: "Bildschirm nicht geladen",
-      body: "Prüfen Sie Ihre Internetverbindung und laden Sie dann die Seite neu. Dabei wird auch die neueste Version der App geladen.",
+      body: "Prüfen Sie Ihre Internetverbindung und laden Sie dann die Seite neu.",
       reload: "Seite neu laden"
     },
     update: {
