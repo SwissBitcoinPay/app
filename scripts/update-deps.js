@@ -10,6 +10,15 @@
 // publishes its next SDK as `next` first), nor a pre-release, nor a version that a package of the
 // tree refuses as a peer, or whose own peers the tree does not give.
 //
+// Nor a deprecated version (npm's `deprecated`, any truthy value, read from the registry, never
+// from the lockfile): its author tells not to use it, often because it is broken or unsafe. The
+// newest version that is not deprecated and has waited is taken instead, and the deprecated one
+// is named in Not applied with its author's notice. A deprecated package is replaced, not
+// updated: a deprecated version in place is never moved to another deprecated version, but by a
+// security fix of its own line under the very same notice when that line has no other fix. Every
+// deprecated package of the app is listed in the report's To replace. A version's notice is
+// written by a third party: it is shown as plain text only (noticeText()).
+//
 //   node scripts/update-deps.js <command> --today YYYY-MM-DD --state <file> [argument]
 //
 //   cutoffs        prints `MINOR_CUTOFF=… MAJOR_CUTOFF=…` (ISO dates, for npm's --before)
@@ -26,8 +35,12 @@
 //   actions        moves each SHA-pinned GitHub Action to the commit of its tag to install
 //   node           moves Node.js (.nvmrc, eas.json, the EAS workflows) and the CI's npm 12
 //   verify-ages <ref> fails on a version of the lockfile that is not <ref>'s, published after the
-//                  cutoff, and no security fix
-//   report <ref>   prints the pull request's tables: what changed since <ref>, what was not applied
+//                  cutoff, and no security fix; or deprecated, and no version of that package was
+//                  under the same notice in <ref>, unless the environment's DEPS_ACCEPT_DEPRECATED
+//                  ("name@version name@version") accepts it by hand. Lists the lockfile's
+//                  deprecated packages for the report.
+//   report <ref>   prints the pull request's tables: what changed since <ref>, what was not
+//                  applied, what to replace (deprecated), and the deprecated versions accepted
 //
 // The state file (JSON) carries what a command found for `report`. Reads npm's registry with
 // `npm view` and GitHub with `gh api`: their own configuration and credentials, no other package
@@ -138,8 +151,9 @@ const day = (time) => new Date(time).toISOString().slice(0, 10);
 /**
  * The versions of `time` (npm's: version → publication) that the registry still serves: stable,
  * in `versions` (npm's list, without the unpublished ones `time` keeps) when it is given.
+ * Deprecated ones included.
  */
-function served(time, versions) {
+function publishedVersions(time, versions) {
   const listed = versions ? new Set(versions) : null;
   return Object.entries(time ?? {}).filter(
     ([version]) => parts(version) !== null && (!listed || listed.has(version))
@@ -147,12 +161,98 @@ function served(time, versions) {
 }
 
 /**
- * The versions of a package that are upgrades of `current`, newest first: served (served()), never
- * past `latest` (the registry's `latest` tag), each with its kind and whether it has waited
- * long enough at `cut` (cutoffs()).
+ * The versions of `time` that may be installed: served (publishedVersions()) and not deprecated
+ * (`deprecated`: version → npm's `deprecated`, when it is given).
  */
-function candidates({ current, time, versions, latest, cut }) {
-  return served(time, versions)
+function served(time, versions, deprecated) {
+  return publishedVersions(time, versions).filter(([version]) => !deprecated?.[version]);
+}
+
+/**
+ * The author's notice of a deprecated version (npm's `deprecated`, a truthy value), as shown:
+ * plain text on one line, its backticks made quotes, so that it stays inside the code span the
+ * report puts it in (no mention, link nor HTML rendered); 200 characters at most.
+ */
+function noticeText(deprecated) {
+  const text =
+    typeof deprecated === "string"
+      ? deprecated
+          .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ")
+          .replace(/`/g, "'")
+          .replace(/\s+/g, " ")
+          .trim()
+      : "";
+  if (text === "") return "no reason given";
+  const characters = Array.from(text);
+  return characters.length > 200 ? `${characters.slice(0, 200).join("").trimEnd()}…` : text;
+}
+
+/** Not applied's reason for a deprecated version. */
+function deprecatedReason(deprecated) {
+  return `deprecated: \`${noticeText(deprecated)}\``;
+}
+
+/**
+ * Whether two versions are deprecated under the same notice: the very same string, as their
+ * author wrote it (a line at its end of life, not one release flagged as broken).
+ */
+function sameNotice(a, b) {
+  return typeof a === "string" && a !== "" && a === b;
+}
+
+/**
+ * The deprecated versions of a package from the output of
+ * `npm view "<name>@>=0.0.0" name version deprecated --json`: version → npm's `deprecated`, the
+ * deprecated ones only. npm prints an array for several versions, one object for one, nothing for
+ * none; anything else (an error) throws, a failed read is never "not deprecated".
+ */
+function parseDeprecations(output) {
+  if (output.trim() === "") return {};
+  const parsed = JSON.parse(output);
+  const deprecated = {};
+  for (const entry of Array.isArray(parsed) ? parsed : [parsed]) {
+    if (typeof entry?.version !== "string") {
+      throw new Error(`npm view printed no version: ${JSON.stringify(entry).slice(0, 200)}`);
+    }
+    if (entry.deprecated) deprecated[entry.version] = entry.deprecated;
+  }
+  return deprecated;
+}
+
+/**
+ * One version's registry data from the output of
+ * `npm view "<name>@<version>" name version time deprecated dist-tags.latest --json`: the
+ * package's `time`, that version's `deprecated`, the `latest` tag.
+ */
+function parseVersionView(output, version) {
+  const parsed = output.trim() === "" ? null : JSON.parse(output);
+  const entry = Array.isArray(parsed) ? parsed.find((item) => item?.version === version) : parsed;
+  if (entry?.version !== version) throw new Error(`npm view printed no ${version}.`);
+  return {
+    time: entry.time ?? {},
+    deprecated: entry.deprecated,
+    latest: entry["dist-tags.latest"]
+  };
+}
+
+/**
+ * The version to install instead of a deprecated package: `latest` when it is stable, known not
+ * to be deprecated (`supported(version)`), and above every version installed; else null.
+ */
+function supportedVersion({ latest, installed, supported }) {
+  if (!parts(latest) || !supported(latest)) return null;
+  return installed.every((version) => !parts(version) || compareVersions(latest, version) > 0)
+    ? latest
+    : null;
+}
+
+/**
+ * The versions of a package that are upgrades of `current`, newest first: served (served(), so
+ * never a deprecated one), never past `latest` (the registry's `latest` tag), each with its kind
+ * and whether it has waited long enough at `cut` (cutoffs()).
+ */
+function candidates({ current, time, versions, latest, cut, deprecated }) {
+  return served(time, versions, deprecated)
     .filter(([version]) => compareVersions(version, current) > 0)
     .filter(([version]) => !latest || compareVersions(version, latest) <= 0)
     .map(([version, published]) => {
@@ -164,17 +264,20 @@ function candidates({ current, time, versions, latest, cut }) {
 }
 
 /**
- * The version of a package to install: the newest candidate (candidates()) that has waited long
- * enough and that `blockedBy(version)` does not refuse (a reason, or null). Also what was not
- * applied: the newest version still too recent, and the newest refused, each above the chosen one.
+ * The version of a package to install: the newest candidate (candidates(), never deprecated) that
+ * has waited long enough and that `blockedBy(version)` does not refuse (a reason, or null), else
+ * `current`, deprecated or not. Also what was not applied: the newest version still too recent,
+ * the newest refused and the newest deprecated (`deprecated`: version → npm's `deprecated`), each
+ * above the chosen one.
  */
-function pickVersion({ current, time, versions, latest, cut, blockedBy = () => null }) {
+function pickVersion({ current, time, versions, latest, cut, deprecated, blockedBy = () => null }) {
   const notApplied = [];
   let tooRecent = null;
   let refused = null;
+  let chosen = null;
   // A stable version past `latest` (Expo's next SDK, tagged `next`): never taken, but named.
   const ahead = latest
-    ? served(time, versions)
+    ? served(time, versions, deprecated)
         .map(([version]) => version)
         .filter((version) => compareVersions(version, latest) > 0)
         .filter((version) => compareVersions(version, current) > 0)
@@ -187,7 +290,7 @@ function pickVersion({ current, time, versions, latest, cut, blockedBy = () => n
       reason: `not npm's latest yet (latest is ${latest})`
     });
   }
-  for (const candidate of candidates({ current, time, versions, latest, cut })) {
+  for (const candidate of candidates({ current, time, versions, latest, cut, deprecated })) {
     if (!candidate.oldEnough) {
       tooRecent ??= candidate;
       continue;
@@ -197,13 +300,26 @@ function pickVersion({ current, time, versions, latest, cut, blockedBy = () => n
       refused ??= { ...candidate, reason };
       continue;
     }
-    if (tooRecent) notApplied.push(tooRecentEntry(tooRecent));
-    if (refused) notApplied.push(refusedEntry(refused));
-    return { version: candidate.version, kind: candidate.kind, notApplied };
+    chosen = candidate;
+    break;
   }
   if (tooRecent) notApplied.push(tooRecentEntry(tooRecent));
   if (refused) notApplied.push(refusedEntry(refused));
-  return { version: current, kind: null, notApplied };
+  const version = chosen?.version ?? current;
+  const skipped = publishedVersions(time, versions)
+    .map(([candidate]) => candidate)
+    .filter((candidate) => deprecated?.[candidate])
+    .filter((candidate) => compareVersions(candidate, version) > 0)
+    .filter((candidate) => !latest || compareVersions(candidate, latest) <= 0)
+    .sort((a, b) => compareVersions(b, a))[0];
+  if (skipped) {
+    notApplied.push({
+      version: skipped,
+      kind: upgradeKind(current, skipped),
+      reason: deprecatedReason(deprecated[skipped])
+    });
+  }
+  return { version, kind: chosen?.kind ?? null, notApplied };
 }
 
 function tooRecentEntry({ version, published, kind }) {
@@ -357,21 +473,46 @@ function pickNode({ current, releases, cut }) {
  * The fix of a vulnerable copy of a package (`installed`) for `npm audit`'s advisories: a version
  * (`time`, served()) above it, of its major (what its dependents accept), outside every vulnerable
  * range. The newest that has waited long enough; else, as a security fix, the oldest safe one (the
- * fix itself, never a release that came after it and has not waited). `fix` is null when its major
- * has none; `elsewhere` is then the first safe version of a later major, which the update does not
- * force on the dependents.
+ * fix itself, never a release that came after it and has not waited). Never a deprecated version
+ * (`deprecated`: version → npm's `deprecated`), but when its major has no other fix and `installed`
+ * is deprecated under the very same notice (sameNotice()): a line at its end of life still gets
+ * its own security fixes. `fix` is null when its major has none; `elsewhere` is then the first
+ * safe version of a later major, which the update does not force on the dependents, never a
+ * deprecated one; `deprecatedFix` the fix of its major left out for being deprecated, if any.
  */
-function pickSecurityFix({ installed, vulnerableRanges, time, versions, latest, cut, satisfies }) {
-  const safe = served(time, versions)
+function pickSecurityFix({
+  installed,
+  vulnerableRanges,
+  time,
+  versions,
+  latest,
+  cut,
+  deprecated,
+  satisfies
+}) {
+  const fixes = publishedVersions(time, versions)
     .filter(([version]) => compareVersions(version, installed) > 0)
     .filter(([version]) => !latest || compareVersions(version, latest) <= 0)
     .filter(([version]) => vulnerableRanges.every((range) => !satisfies(version, range)))
     .map(([version, published]) => ({ version, published }))
     .sort((a, b) => compareVersions(b.version, a.version));
+  const pick = (list) => list.find((entry) => new Date(entry.published) < cut.minor) ?? list.at(-1);
+  const safe = fixes.filter((entry) => !deprecated?.[entry.version]);
   const line = safe.filter((entry) => !isMajorUpgrade(installed, entry.version));
-  if (line.length === 0) return { fix: null, elsewhere: safe.at(-1)?.version ?? null };
-  const old = line.find((entry) => new Date(entry.published) < cut.minor);
-  return { fix: (old ?? line.at(-1)).version, elsewhere: null };
+  if (line.length > 0) return { fix: pick(line).version, elsewhere: null };
+  const deprecatedLine = fixes.filter(
+    (entry) => deprecated?.[entry.version] && !isMajorUpgrade(installed, entry.version)
+  );
+  const sameLine = deprecatedLine.filter((entry) =>
+    sameNotice(deprecated?.[installed], deprecated[entry.version])
+  );
+  if (sameLine.length > 0) return { fix: pick(sameLine).version, elsewhere: null };
+  const result = { fix: null, elsewhere: safe.at(-1)?.version ?? null };
+  if (deprecatedLine.length > 0) {
+    const { version } = pick(deprecatedLine);
+    result.deprecatedFix = { version, notice: deprecated[version] };
+  }
+  return result;
 }
 
 /**
@@ -449,11 +590,157 @@ function actionsOf(text) {
   return actions;
 }
 
+/** A package's version as DEPS_ACCEPT_DEPRECATED names it: "name@version". */
+const pairKey = ({ name, version }) => `${name}@${version}`;
+
 /**
- * The pull request's tables (Markdown): `changes` ({ name, from, to, kind }) and `notApplied`
- * ({ name, version, reason }), each sorted by name.
+ * The copies of the lockfile's packages (`tree`) that come from npm's registry: location → their
+ * registry name (registryName()) and version.
  */
-function reportTables({ changes, notApplied }) {
+function registryPairs(tree) {
+  return new Map(
+    Object.entries(tree)
+      .filter(([location, entry]) => location !== "" && !entry.link)
+      .filter(([, entry]) => /^https:\/\/registry\.npmjs\.org\//.test(entry.resolved ?? ""))
+      .map(([location, entry]) => [
+        location,
+        { name: registryName(location, entry), version: entry.version }
+      ])
+  );
+}
+
+/**
+ * The deprecated versions the update brought into the lockfile (`after`, the lockfile's packages,
+ * against `before`, <ref>'s; `deprecations`: "name@version" → npm's `deprecated`): a registry
+ * name and version that `before` has nowhere (a copy only moved is none). One fails the check
+ * (`failing`) unless `before` had a version of that package under the same notice (sameNotice():
+ * npm installs it only when its dependents' ranges leave nothing else), or `accepted`
+ * ("name@version" set by hand) lets it in (`accepted`). `unused`: the accepted ones that name no
+ * deprecated version the update brought.
+ */
+function deprecatedArrivals({ before, after, deprecations, accepted = new Set() }) {
+  const basePairs = [...registryPairs(before).values()];
+  const known = new Set(basePairs.map(pairKey));
+  const arrived = new Map();
+  for (const pair of registryPairs(after).values()) {
+    const key = pairKey(pair);
+    if (!known.has(key) && deprecations.get(key)) arrived.set(key, pair);
+  }
+  const failing = [];
+  const acceptedByHand = [];
+  for (const [key, { name, version }] of [...arrived].sort(([a], [b]) => a.localeCompare(b))) {
+    const notice = deprecations.get(key);
+    const already = basePairs.some(
+      (pair) => pair.name === name && sameNotice(deprecations.get(pairKey(pair)), notice)
+    );
+    if (already) continue;
+    (accepted.has(key) ? acceptedByHand : failing).push({ name, version, notice });
+  }
+  const unused = [...accepted].filter((key) => !arrived.has(key)).sort();
+  return { failing, accepted: acceptedByHand, unused };
+}
+
+/** DEPS_ACCEPT_DEPRECATED's "name@version name@version" (scoped names too), as a set. */
+function parseAccepted(text) {
+  const accepted = new Set();
+  for (const token of (text ?? "").split(/[\s,]+/).filter(Boolean)) {
+    const at = token.lastIndexOf("@");
+    if (at <= 0 || at === token.length - 1) {
+      throw new Error(`DEPS_ACCEPT_DEPRECATED: ${token} is not name@version.`);
+    }
+    accepted.add(token);
+  }
+  return accepted;
+}
+
+/**
+ * The location Node.js resolves `name` to from the package at `from` (a lockfile location, "" for
+ * the app): its own node_modules first, then each enclosing one's. Null when the tree has none.
+ */
+function resolveFrom(tree, from, name) {
+  const location = from === "" ? `node_modules/${name}` : `${from}/node_modules/${name}`;
+  if (tree[location]) return location;
+  if (from === "") return null;
+  const at = from.lastIndexOf("/node_modules/");
+  return resolveFrom(tree, at === -1 ? "" : from.slice(0, at), name);
+}
+
+/**
+ * The packages of the lockfile (`tree`) that use the copy at `location`: they declare it in their
+ * `dependencies` or `optionalDependencies` (the app, "the app", in any section) and resolve to
+ * that copy. Each by its registry name.
+ */
+function usersOf(tree, location) {
+  const installed = packageName(location);
+  const users = [];
+  for (const [from, entry] of Object.entries(tree)) {
+    if (entry.link) continue;
+    const sections =
+      from === ""
+        ? ["dependencies", "devDependencies", "optionalDependencies"]
+        : ["dependencies", "optionalDependencies"];
+    if (!sections.some((section) => entry[section]?.[installed] !== undefined)) continue;
+    if (resolveFrom(tree, from, installed) !== location) continue;
+    if (from === "") users.push("the app");
+    else users.push(entry.name ?? (from.includes("node_modules/") ? packageName(from) : from));
+  }
+  return users;
+}
+
+/** The users To replace names, the others counted ("+3"). */
+const MAX_USERS = 5;
+
+/**
+ * The deprecated packages of the lockfile (`tree`; `deprecations`: "name@version" → npm's
+ * `deprecated`; `latest`: registry name → its `latest` tag), one entry each: its deprecated
+ * versions installed (newest first), who uses them (usersOf(), the app first), the version to
+ * install instead (supportedVersion(), once `deprecations` tells that version is not deprecated)
+ * and each distinct notice.
+ */
+function toReplaceList({ tree, deprecations, latest }) {
+  const packages = new Map();
+  for (const [location, pair] of registryPairs(tree)) {
+    if (!deprecations.get(pairKey(pair))) continue;
+    const found = packages.get(pair.name) ?? { versions: new Set(), locations: [] };
+    found.versions.add(pair.version);
+    found.locations.push(location);
+    packages.set(pair.name, found);
+  }
+  const newestFirst = (a, b) => (parts(a) && parts(b) ? compareVersions(b, a) : b.localeCompare(a));
+  const appFirst = (a, b) => (a === "the app" ? -1 : b === "the app" ? 1 : a.localeCompare(b));
+  return [...packages]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([name, { versions, locations }]) => {
+      const installed = [...versions].sort(newestFirst);
+      const users = [...new Set(locations.flatMap((location) => usersOf(tree, location)))].sort(
+        appFirst
+      );
+      const shown =
+        users.length > MAX_USERS
+          ? [...users.slice(0, MAX_USERS), `+${users.length - MAX_USERS}`]
+          : users;
+      const deprecation = (version) => deprecations.get(pairKey({ name, version }));
+      return {
+        name,
+        installed,
+        usedBy: shown.join(", ") || "—",
+        supported: supportedVersion({
+          latest: latest.get(name),
+          installed,
+          supported: (version) =>
+            deprecations.has(pairKey({ name, version })) && !deprecation(version)
+        }),
+        notices: [...new Set(installed.map(deprecation))]
+      };
+    });
+}
+
+/**
+ * The pull request's tables (Markdown): `changes` ({ name, from, to, kind }), `notApplied`
+ * ({ name, version, reason }) and `toReplace` (toReplaceList()'s), each sorted by name. A
+ * deprecation's notice is a third party's text: in a code span (noticeText()), never rendered.
+ */
+function reportTables({ changes, notApplied, toReplace = [] }) {
   const byName = (a, b) => a.name.localeCompare(b.name);
   // A table cell's text: its backslashes first, then its pipes escaped (GitHub splits a row on
   // every pipe without a backslash before it), on one line.
@@ -486,6 +773,22 @@ function reportTables({ changes, notApplied }) {
       lines.push(`| ${cell(entry.name)} | ${cell(entry.version)} | ${cell(entry.reason)} |`);
     }
   }
+  lines.push("", "### To replace", "");
+  if (toReplace.length === 0) {
+    lines.push("Nothing.");
+  } else {
+    lines.push(
+      "| Package | Installed | Used by | Supported version | Author's notice |",
+      "| --- | --- | --- | --- | --- |"
+    );
+    for (const entry of [...toReplace].sort(byName)) {
+      const notices = entry.notices.map((notice) => `\`${noticeText(notice)}\``).join(" ");
+      lines.push(
+        `| ${cell(entry.name)} | ${cell(entry.installed.join(", "))} | ${cell(entry.usedBy)} | ` +
+          `${cell(entry.supported ?? "none")} | ${cell(notices)} |`
+      );
+    }
+  }
   return lines.join("\n") + "\n";
 }
 
@@ -502,23 +805,34 @@ function writePackageJson(manifest) {
 }
 
 function readState(file) {
-  return fs.existsSync(file)
-    ? JSON.parse(fs.readFileSync(file, "utf8"))
-    : { notApplied: [], security: [], approvedScripts: [], droppedOverrides: {} };
+  return {
+    notApplied: [],
+    security: [],
+    approvedScripts: [],
+    droppedOverrides: {},
+    toReplace: [],
+    acceptedDeprecated: [],
+    ...(fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {})
+  };
 }
 
 function writeState(file, state) {
   fs.writeFileSync(file, JSON.stringify(state, null, 2) + "\n");
 }
 
-/** `npm view <spec> [fields] --json`, parsed (npm's registry, configuration and credentials). */
-function npmView(spec, fields = []) {
-  const out = execFileSync("npm", ["view", spec, ...fields, "--json"], {
+/** `npm view <spec> [fields] --json`'s output (npm's registry, configuration and credentials). */
+function npmViewText(spec, fields = []) {
+  return execFileSync("npm", ["view", spec, ...fields, "--json"], {
     cwd: ROOT,
     encoding: "utf8",
     maxBuffer: 1 << 28,
     stdio: ["ignore", "pipe", "inherit"]
   });
+}
+
+/** `npm view <spec> [fields] --json`, parsed. */
+function npmView(spec, fields = []) {
+  const out = npmViewText(spec, fields);
   return out.trim() === "" ? {} : JSON.parse(out);
 }
 
@@ -543,14 +857,36 @@ function installedVersion(name) {
 
 /**
  * The registry data a pick needs: every version's time, the versions still served, the `latest`
- * tag (all three always set, so npm prints them as one object).
+ * tag (all three always set, so npm prints them as one object), and the deprecated versions
+ * (version → npm's `deprecated`). The packument gives `deprecated` for `latest` only: each
+ * stable version's comes from a range's view, which npm's cache serves from the same packument.
  */
 function registryInfo(name) {
   const info = npmView(name, ["time", "dist-tags", "versions"]);
   return {
     time: info.time ?? {},
     versions: info.versions ?? [],
-    latest: info["dist-tags"]?.latest
+    latest: info["dist-tags"]?.latest,
+    deprecated: parseDeprecations(npmViewText(`${name}@>=0.0.0`, ["name", "version", "deprecated"]))
+  };
+}
+
+/**
+ * To replace's entry for a deprecated version that the lockfile does not hold (expo-doctor, the
+ * CI's npm 12), from registryInfo()'s data; null when `version` is not deprecated.
+ */
+function replacementOf({ name, version, usedBy, latest, deprecated }) {
+  if (!deprecated[version]) return null;
+  return {
+    name,
+    installed: [version],
+    usedBy,
+    supported: supportedVersion({
+      latest,
+      installed: [version],
+      supported: (candidate) => !deprecated[candidate]
+    }),
+    notices: [deprecated[version]]
   };
 }
 
@@ -562,8 +898,8 @@ function manifestOf(name, version) {
 function commandExpo({ cut, state }) {
   const manifest = readJson("package.json");
   const current = manifest.dependencies.expo;
-  const { time, versions, latest } = registryInfo("expo");
-  const picked = pickVersion({ current, time, versions, latest, cut });
+  const { time, versions, latest, deprecated } = registryInfo("expo");
+  const picked = pickVersion({ current, time, versions, latest, cut, deprecated });
   for (const entry of picked.notApplied) state.notApplied.push({ name: "expo", ...entry });
   if (picked.version !== current) {
     manifest.dependencies.expo = picked.version;
@@ -616,9 +952,9 @@ function commandPackages({ cut, state }) {
     const { spec } = direct.get(name);
     if (name === "expo" || name in bundled || followers.has(name)) continue;
     if (!parts(spec)) continue; // A git or file dependency: not from the registry.
-    const { time, versions, latest } = registryInfo(name);
+    const { time, versions, latest, deprecated } = registryInfo(name);
     if (HELD[name]) {
-      const newest = candidates({ current: spec, time, versions, latest, cut }).find(
+      const newest = candidates({ current: spec, time, versions, latest, cut, deprecated }).find(
         (c) => c.oldEnough
       );
       if (newest) {
@@ -632,9 +968,10 @@ function commandPackages({ cut, state }) {
       versions,
       latest,
       cut,
+      deprecated,
       blockedBy: (version) => conflict(name, version)
     });
-    found.set(name, { time, versions, latest, picked });
+    found.set(name, { time, versions, latest, deprecated, picked });
     plan(name, picked.version);
   }
 
@@ -643,9 +980,16 @@ function commandPackages({ cut, state }) {
     const members = group.filter((name) => found.has(name));
     if (members.length < 2) continue;
     const allowed = members.map((name) => {
-      const { time, versions: served, latest } = found.get(name);
+      const { time, versions: served, latest, deprecated } = found.get(name);
       const { spec } = direct.get(name);
-      const versions = candidates({ current: spec, time, versions: served, latest, cut })
+      const versions = candidates({
+        current: spec,
+        time,
+        versions: served,
+        latest,
+        cut,
+        deprecated
+      })
         .filter(
           (c) => c.oldEnough && compareVersions(c.version, found.get(name).picked.version) <= 0
         )
@@ -705,9 +1049,18 @@ function commandPackages({ cut, state }) {
   // expo-doctor, in the `doctor` scripts (dependencies.test.ts: both run the same one).
   const doctor = DOCTOR.exec(manifest.scripts.doctor)?.[1];
   if (doctor) {
-    const { time, versions, latest } = registryInfo("expo-doctor");
-    const picked = pickVersion({ current: doctor, time, versions, latest, cut });
+    const { time, versions, latest, deprecated } = registryInfo("expo-doctor");
+    const picked = pickVersion({ current: doctor, time, versions, latest, cut, deprecated });
     for (const entry of picked.notApplied) state.notApplied.push({ name: "expo-doctor", ...entry });
+    // Run by npx, out of the lockfile: verify-ages does not see it.
+    const replacement = replacementOf({
+      name: "expo-doctor",
+      version: picked.version,
+      usedBy: "the app's doctor scripts",
+      latest,
+      deprecated
+    });
+    if (replacement) state.toReplace.push(replacement);
     if (picked.version !== doctor) {
       for (const script of ["doctor", "doctor:latest"]) {
         manifest.scripts[script] = manifest.scripts[script].replace(
@@ -866,30 +1219,35 @@ function commandOverridesAudit({ cut, state }) {
     const vulnerable = [...new Set(copies)].filter((version) =>
       ranges.some((range) => satisfies(version, range))
     );
-    const { time, versions, latest } = registryInfo(name);
+    const { time, versions, latest, deprecated } = registryInfo(name);
     const section = manifest.dependencies?.[name]
       ? "dependencies"
       : manifest.devDependencies?.[name]
         ? "devDependencies"
         : null;
     for (const installed of vulnerable) {
-      const { fix, elsewhere } = pickSecurityFix({
+      const { fix, elsewhere, deprecatedFix } = pickSecurityFix({
         installed,
         vulnerableRanges: ranges,
         time,
         versions,
         latest,
         cut,
+        deprecated,
         satisfies
       });
       if (!fix) {
-        state.notApplied.push({
-          name,
-          version: installed,
-          reason: elsewhere
-            ? `${ids.join(", ")}: fixed in ${elsewhere} only, a new major its dependents do not accept`
-            : `${ids.join(", ")}: no fixed version`
-        });
+        const major = `a new major its dependents do not accept`;
+        let reason = `${ids.join(", ")}: no fixed version`;
+        if (deprecatedFix) {
+          reason =
+            `${ids.join(", ")}: fixed in ${deprecatedFix.version} only, which is ` +
+            deprecatedReason(deprecatedFix.notice) +
+            (elsewhere ? `; also fixed in ${elsewhere}, ${major}` : "");
+        } else if (elsewhere) {
+          reason = `${ids.join(", ")}: fixed in ${elsewhere} only, ${major}`;
+        }
+        state.notApplied.push({ name, version: installed, reason });
         continue;
       }
       state.security.push({ name, from: installed, to: fix, advisories: ids });
@@ -1025,14 +1383,30 @@ function commandNode({ cut, state }) {
   const ciText = fs.readFileSync(ci, "utf8");
   const npm12 = CI_NPM.exec(ciText)?.[1];
   if (npm12) {
-    const { time, versions, latest } = registryInfo("npm");
+    const { time, versions, latest, deprecated } = registryInfo("npm");
     const lineTime = Object.fromEntries(
       Object.entries(time).filter(([version]) => parts(version)?.[0] === 12)
     );
-    const npmPicked = pickVersion({ current: npm12, time: lineTime, versions, latest, cut });
+    const npmPicked = pickVersion({
+      current: npm12,
+      time: lineTime,
+      versions,
+      latest,
+      cut,
+      deprecated
+    });
     for (const entry of npmPicked.notApplied) {
       state.notApplied.push({ name: "npm (CI's npm 12)", ...entry });
     }
+    // Installed by the CI, out of the lockfile: verify-ages does not see it.
+    const replacement = replacementOf({
+      name: "npm (CI's npm 12)",
+      version: npmPicked.version,
+      usedBy: "the CI (ci.yml)",
+      latest,
+      deprecated
+    });
+    if (replacement) state.toReplace.push(replacement);
     if (npmPicked.version !== npm12) {
       // On the lines that name npm only: the step's name, its install and its check.
       const moved = ciText
@@ -1081,50 +1455,124 @@ function recentVersions({ base, lock, times, security, cut }) {
   return recent;
 }
 
+/** Each name and version once. */
+const uniquePairs = (pairs) => [...new Map(pairs.map((pair) => [pairKey(pair), pair])).values()];
+
 async function commandVerifyAges({ cut, state, ref }) {
   if (!ref) throw new Error("verify-ages: which git ref to compare with?");
+  const accepted = parseAccepted(process.env.DEPS_ACCEPT_DEPRECATED);
   const tree = readJson("package-lock.json").packages;
+  const before = JSON.parse(gitShow(ref, "package-lock.json")).packages;
   const base = new Map(
-    Object.entries(JSON.parse(gitShow(ref, "package-lock.json")).packages).map(
-      ([location, entry]) => [location, entry.version]
-    )
+    Object.entries(before).map(([location, entry]) => [location, entry.version])
   );
-  const lock = new Map(
-    Object.entries(tree)
-      .filter(([location, entry]) => location !== "" && !entry.link)
-      .filter(([, entry]) => /^https:\/\/registry\.npmjs\.org\//.test(entry.resolved ?? ""))
-      .map(([location, entry]) => [
-        location,
-        { name: registryName(location, entry), version: entry.version }
-      ])
+  const lock = registryPairs(tree);
+  const changed = new Set(
+    [...lock].filter(([l, e]) => base.get(l) !== e.version).map(([, e]) => e.name)
   );
-  const names = [
-    ...new Set([...lock].filter(([l, e]) => base.get(l) !== e.version).map(([, e]) => e.name))
-  ];
   const run = promisify(execFile);
-  const times = new Map(
-    await mapLimit(names, 16, async (name) => {
-      const { stdout } = await run("npm", ["view", name, "time", "--json"], {
+  const view = async ({ name, version }, fields) => {
+    try {
+      const { stdout } = await run("npm", ["view", `${name}@${version}`, ...fields, "--json"], {
         cwd: ROOT,
         maxBuffer: 1 << 28
       });
-      return [name, JSON.parse(stdout)];
-    })
+      return parseVersionView(stdout, version);
+    } catch (error) {
+      const reason = String(error.stderr || error.message)
+        .trim()
+        .split("\n")[0];
+      throw new Error(`npm view ${name}@${version}: ${reason}`);
+    }
+  };
+  const DEPRECATED = ["name", "version", "deprecated"];
+
+  // Every version of the lockfile, changed or not: its package's time, its own deprecation (the
+  // registry's, never the lockfile's, written at its install) and the `latest` tag.
+  const pairs = uniquePairs([...lock.values()]);
+  const views = await mapLimit(pairs, 16, (pair) =>
+    view(pair, ["name", "version", "time", "deprecated", "dist-tags.latest"])
   );
+  const times = new Map();
+  const latest = new Map();
+  const deprecations = new Map();
+  pairs.forEach((pair, i) => {
+    times.set(pair.name, views[i].time);
+    latest.set(pair.name, views[i].latest);
+    deprecations.set(pairKey(pair), views[i].deprecated);
+  });
+  // <ref>'s versions of a package a deprecated version arrived for: their notices. One that
+  // cannot be read any more (unpublished) has no notice to share.
+  const basePairs = [...registryPairs(before).values()];
+  const baseKeys = new Set(basePairs.map(pairKey));
+  const arrivedNames = new Set(
+    pairs
+      .filter((pair) => !baseKeys.has(pairKey(pair)) && deprecations.get(pairKey(pair)))
+      .map((pair) => pair.name)
+  );
+  const earlier = uniquePairs(
+    basePairs.filter((pair) => arrivedNames.has(pair.name) && !deprecations.has(pairKey(pair)))
+  );
+  await mapLimit(earlier, 16, async (pair) => {
+    try {
+      deprecations.set(pairKey(pair), (await view(pair, DEPRECATED)).deprecated);
+    } catch {
+      // Left unknown: never the same notice.
+    }
+  });
+  // The `latest` of each deprecated package: whether it is not deprecated too.
+  const deprecatedNames = new Set(
+    pairs.filter((pair) => deprecations.get(pairKey(pair))).map((pair) => pair.name)
+  );
+  const tops = [...deprecatedNames]
+    .map((name) => ({ name, version: latest.get(name) }))
+    .filter((pair) => parts(pair.version) && !deprecations.has(pairKey(pair)));
+  await mapLimit(tops, 16, async (pair) => {
+    deprecations.set(pairKey(pair), (await view(pair, DEPRECATED)).deprecated);
+  });
+
   const security = new Map();
   for (const entry of state.security) {
     security.set(entry.name, new Set([...(security.get(entry.name) ?? []), entry.to]));
   }
   const recent = recentVersions({ base, lock, times, security, cut });
-  console.log(`${names.length} packages changed version; ${recent.length} not proven old enough.`);
+  const arrivals = deprecatedArrivals({ before, after: tree, deprecations, accepted });
+  for (const key of arrivals.unused) {
+    console.warn(`DEPS_ACCEPT_DEPRECATED: ${key} is no deprecated version the update brought.`);
+  }
+  for (const { name, version, notice } of arrivals.accepted) {
+    console.log(`${name} ${version}: deprecated, accepted by hand: ${noticeText(notice)}`);
+  }
+  state.acceptedDeprecated = arrivals.accepted;
+  const toReplace = toReplaceList({ tree, deprecations, latest });
+  // The entries of the packages out of the lockfile (expo-doctor, the CI's npm 12) stay.
+  const lockNames = new Set(pairs.map((pair) => pair.name));
+  state.toReplace = [
+    ...state.toReplace.filter((entry) => !lockNames.has(entry.name)),
+    ...toReplace
+  ];
+  console.log(`${changed.size} packages changed version; ${recent.length} not proven old enough.`);
+  console.log(
+    `${toReplace.length} deprecated packages in the lockfile (To replace)` +
+      (toReplace.length > 0 ? `: ${toReplace.map((entry) => entry.name).join(", ")}.` : ".")
+  );
+  const errors = [];
   if (recent.length > 0) {
     for (const entry of recent) {
       console.error(`${entry.name} ${entry.version}: published ${entry.published ?? "when?"}`);
     }
-    throw new Error(
-      "Versions published after the cutoff, or of unknown date, and no security fix."
+    errors.push("Versions published after the cutoff, or of unknown date, and no security fix.");
+  }
+  if (arrivals.failing.length > 0) {
+    for (const { name, version, notice } of arrivals.failing) {
+      console.error(`${name} ${version}: deprecated: ${noticeText(notice)}`);
+    }
+    errors.push(
+      "Deprecated versions the update brought: replace what depends on them, or accept each by " +
+        'hand, noted in the report: DEPS_ACCEPT_DEPRECATED="name@version name@version".'
     );
   }
+  if (errors.length > 0) throw new Error(errors.join("\n"));
 }
 
 function commandReport({ state, ref }) {
@@ -1209,7 +1657,11 @@ function commandReport({ state, ref }) {
       changes.push({ ...entry, kind: "security" });
     }
   }
-  const tables = reportTables({ changes, notApplied: state.notApplied });
+  const tables = reportTables({
+    changes,
+    notApplied: state.notApplied,
+    toReplace: state.toReplace
+  });
   const notes = [];
   notes.push(
     `Lockfile: ${transitive} installed packages changed version (transitive ones included).`
@@ -1224,6 +1676,12 @@ function commandReport({ state, ref }) {
     notes.push(
       `Install scripts approved (allowScripts), to review: ${state.approvedScripts.join(", ")}.`
     );
+  }
+  if (state.acceptedDeprecated.length > 0) {
+    const accepted = state.acceptedDeprecated.map(
+      (entry) => `${entry.name} ${entry.version} (\`${noticeText(entry.notice)}\`)`
+    );
+    notes.push(`Deprecated versions accepted by hand: ${accepted.join("; ")}.`);
   }
   process.stdout.write(tables + "\n" + notes.join("\n") + "\n");
 }
@@ -1294,10 +1752,20 @@ module.exports = {
   pickActionTag,
   pickNode,
   pickSecurityFix,
+  noticeText,
+  parseDeprecations,
+  parseVersionView,
+  supportedVersion,
   overrideKey,
   semverLine,
   transitiveNames,
   recentVersions,
+  registryPairs,
+  deprecatedArrivals,
+  parseAccepted,
+  resolveFrom,
+  usersOf,
+  toReplaceList,
   notargetPackage,
   parseAudit,
   moveAction,

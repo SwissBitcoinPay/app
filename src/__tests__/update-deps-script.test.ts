@@ -1,7 +1,7 @@
 // scripts/update-deps.js: the versions the weekly dependency update (scripts/update-deps.sh)
 // installs. A version waits 7 days after its publication, 14 for a new major, but a security fix;
-// never past the registry's `latest`, nor one the tree refuses as a peer. The registry and GitHub
-// are given as data: no test reaches the network.
+// never past the registry's `latest`, nor one the tree refuses as a peer, nor a deprecated one. The
+// registry and GitHub are given as data: no test reaches the network.
 import packageJson from "../../package.json";
 
 declare const __dirname: string;
@@ -26,6 +26,25 @@ type Release = {
   body?: string;
 };
 type LockEntry = { version: string; peerDependencies?: Record<string, string> };
+/** npm's `deprecated` by version: any truthy value marks one deprecated. */
+type Deprecated = Record<string, unknown>;
+type TreeEntry = {
+  name?: string;
+  version: string;
+  resolved?: string;
+  link?: boolean;
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+};
+type Arrival = { name: string; version: string; notice: unknown };
+type Replacement = {
+  name: string;
+  installed: string[];
+  usedBy: string;
+  supported: string | null;
+  notices: unknown[];
+};
 type Planned = Map<
   string,
   { version: string; manifest: { peerDependencies?: Record<string, string> } }
@@ -45,6 +64,7 @@ const script = jest.requireActual<{
     versions?: string[];
     latest?: string;
     cut: Cut;
+    deprecated?: Deprecated;
     blockedBy?: (version: string) => string | null;
   }): { version: string; kind: string | null; notApplied: Entry[] };
   peerConflict(input: {
@@ -79,8 +99,19 @@ const script = jest.requireActual<{
     versions?: string[];
     latest?: string;
     cut: Cut;
+    deprecated?: Deprecated;
     satisfies(version: string, range: string): boolean;
-  }): { fix: string | null; elsewhere: string | null };
+  }): {
+    fix: string | null;
+    elsewhere: string | null;
+    deprecatedFix?: { version: string; notice: unknown };
+  };
+  noticeText(deprecated: unknown): string;
+  parseDeprecations(output: string): Deprecated;
+  parseVersionView(
+    output: string,
+    version: string
+  ): { time: Record<string, string>; deprecated: unknown; latest?: string };
   overrideKey(name: string, version: string, lines: string[]): string;
   semverLine(version: string): string;
   transitiveNames(input: {
@@ -98,11 +129,24 @@ const script = jest.requireActual<{
     security: Map<string, Set<string>>;
     cut: Cut;
   }): { name: string; version: string; published: string | null }[];
+  deprecatedArrivals(input: {
+    before: Record<string, TreeEntry>;
+    after: Record<string, TreeEntry>;
+    deprecations: Map<string, unknown>;
+    accepted?: Set<string>;
+  }): { failing: Arrival[]; accepted: Arrival[]; unused: string[] };
+  parseAccepted(text?: string): Set<string>;
+  toReplaceList(input: {
+    tree: Record<string, TreeEntry>;
+    deprecations: Map<string, unknown>;
+    latest: Map<string, string | undefined>;
+  }): Replacement[];
   moveAction(text: string, repository: string, sha: string, tag: string): string;
   actionsOf(text: string): Map<string, { sha: string; tag: string }>;
   reportTables(input: {
     changes: { name: string; from?: string; to?: string; kind: string }[];
     notApplied: { name: string; version: string; reason: string }[];
+    toReplace?: Replacement[];
   }): string;
 }>("../../scripts/update-deps.js");
 
@@ -201,6 +245,61 @@ describe("the version of a package", () => {
     expect(script.pickVersion({ current: "4.0.0", time, latest: "4.0.0", cut }).version).toBe(
       "4.0.0"
     );
+  });
+});
+
+describe("a deprecated version", () => {
+  const time = {
+    "1.0.0": "2025-01-01T00:00:00.000Z",
+    "1.1.0": "2026-10-01T00:00:00.000Z",
+    "1.2.0": "2026-11-01T00:00:00.000Z",
+    "1.3.0": "2026-11-20T00:00:00.000Z",
+    "1.4.0": "2026-12-10T00:00:00.000Z"
+  };
+  const pick = (current: string, deprecated: Deprecated) =>
+    script.pickVersion({ current, time, latest: "1.4.0", cut, deprecated });
+
+  it("is never installed: the newest that is not and has waited is, the deprecated one named", () => {
+    const picked = pick("1.0.0", { "1.1.0": "Old", "1.3.0": "Broken: use 1.4.0" });
+    expect(picked).toMatchObject({ version: "1.2.0", kind: "minor" });
+    // 1.1.0, below the version installed, is not named.
+    expect(picked.notApplied).toEqual([
+      { version: "1.4.0", kind: "minor", reason: "published 2026-12-10, less than 7 days ago" },
+      { version: "1.3.0", kind: "minor", reason: "deprecated: `Broken: use 1.4.0`" }
+    ]);
+  });
+
+  it("too recent as well, is named once, for its deprecation", () => {
+    const picked = pick("1.0.0", { "1.4.0": "Broken" });
+    expect(picked.version).toBe("1.3.0");
+    expect(picked.notApplied).toEqual([
+      { version: "1.4.0", kind: "minor", reason: "deprecated: `Broken`" }
+    ]);
+  });
+
+  it("is one whose `deprecated` is truthy: an empty one is none, another value gives no reason", () => {
+    expect(pick("1.0.0", { "1.3.0": "" }).version).toBe("1.3.0");
+    expect(pick("1.0.0", {}).version).toBe("1.3.0");
+    const picked = pick("1.0.0", { "1.3.0": true });
+    expect(picked.version).toBe("1.2.0");
+    expect(picked.notApplied).toContainEqual({
+      version: "1.3.0",
+      kind: "minor",
+      reason: "deprecated: `no reason given`"
+    });
+    expect(script.noticeText(true)).toBe("no reason given");
+    expect(script.noticeText("\n\t ")).toBe("no reason given");
+  });
+
+  it("in place is never moved to another deprecated version, same notice or not", () => {
+    const eol = "This line is no longer supported";
+    const all = { "1.0.0": eol, "1.1.0": eol, "1.2.0": eol, "1.3.0": "Broken", "1.4.0": eol };
+    const stays = pick("1.0.0", all);
+    expect(stays).toMatchObject({ version: "1.0.0", kind: null });
+    // The deprecated version in place is To replace's, not Not applied's.
+    expect(stays.notApplied.map((entry) => entry.version)).toEqual(["1.4.0"]);
+    // A version that is not deprecated and has waited is installed.
+    expect(pick("1.0.0", { ...all, "1.2.0": "" }).version).toBe("1.2.0");
   });
 });
 
@@ -471,6 +570,117 @@ describe("a security fix", () => {
   });
 });
 
+describe("a security fix of a deprecated package", () => {
+  const time = {
+    "1.4.3": "2026-09-01T00:00:00.000Z",
+    "1.4.4": "2026-10-01T00:00:00.000Z",
+    "1.4.5": "2026-12-11T00:00:00.000Z",
+    "2.0.0": "2026-10-01T00:00:00.000Z",
+    "2.0.1": "2026-11-01T00:00:00.000Z"
+  };
+  const fix = (deprecated: Deprecated) =>
+    script.pickSecurityFix({
+      installed: "1.4.3",
+      vulnerableRanges: ["<1.4.4"],
+      time,
+      latest: "2.0.1",
+      cut,
+      deprecated,
+      satisfies
+    });
+
+  it("skips a deprecated fix for the next one that is not, however recent", () => {
+    expect(fix({ "1.4.4": "Broken release" })).toEqual({ fix: "1.4.5", elsewhere: null });
+  });
+
+  it("is none when its line's fixes are all deprecated and the version in place is not", () => {
+    expect(fix({ "1.4.4": "Broken", "1.4.5": "Broken" })).toEqual({
+      fix: null,
+      elsewhere: "2.0.0",
+      deprecatedFix: { version: "1.4.4", notice: "Broken" }
+    });
+    // Nor is a later major's fix a deprecated one.
+    expect(fix({ "1.4.4": "Broken", "1.4.5": "Broken", "2.0.0": "Broken" }).elsewhere).toBe(
+      "2.0.1"
+    );
+  });
+
+  it("of a line at its end of life is installed under the very same notice only", () => {
+    const eol =
+      "Old versions of glob are not supported, and contain widely publicized security " +
+      "vulnerabilities, which have been fixed in the current version. Please update.";
+    const glob = {
+      "10.4.5": "2024-07-19T19:25:37.000Z",
+      "10.5.0": "2025-11-17T19:56:06.000Z",
+      "11.1.0": "2025-11-17T19:56:52.000Z",
+      "14.0.0": "2026-11-01T00:00:00.000Z"
+    };
+    const deprecated = { "10.4.5": eol, "10.5.0": eol, "11.1.0": eol };
+    const pickGlob = (notices: Deprecated) =>
+      script.pickSecurityFix({
+        installed: "10.4.5",
+        vulnerableRanges: [">=10.2.0 <10.5.0"],
+        time: glob,
+        latest: "14.0.0",
+        cut,
+        deprecated: notices,
+        satisfies
+      });
+    expect(pickGlob(deprecated)).toEqual({ fix: "10.5.0", elsewhere: null });
+    // Another notice: a release flagged as broken, not the line's end of life.
+    expect(pickGlob({ ...deprecated, "10.5.0": "Broken release, use 10.5.1" })).toEqual({
+      fix: null,
+      elsewhere: "14.0.0",
+      deprecatedFix: { version: "10.5.0", notice: "Broken release, use 10.5.1" }
+    });
+  });
+});
+
+describe("npm's deprecations", () => {
+  it("are read from npm view's array, lone object or empty output", () => {
+    const many = JSON.stringify([
+      { name: "glob", version: "7.2.3", deprecated: "Old versions of glob are not supported" },
+      { name: "glob", version: "8.0.0", deprecated: "" },
+      { name: "glob", version: "14.0.0" }
+    ]);
+    expect(script.parseDeprecations(many)).toEqual({
+      "7.2.3": "Old versions of glob are not supported"
+    });
+    const one = { name: "whatwg-encoding", version: "3.1.1", deprecated: "Use @exodus/bytes" };
+    expect(script.parseDeprecations(JSON.stringify(one))).toEqual({ "3.1.1": "Use @exodus/bytes" });
+    expect(script.parseDeprecations(JSON.stringify({ name: "ms", version: "2.1.3" }))).toEqual({});
+    expect(script.parseDeprecations("\n")).toEqual({});
+  });
+
+  it('fail on anything else: a failed read is never "not deprecated"', () => {
+    expect(() => script.parseDeprecations('{"error":{"code":"E404"}}')).toThrow(
+      "npm view printed no version"
+    );
+    expect(() => script.parseDeprecations('"2.1.3"')).toThrow("npm view printed no version");
+    expect(() => script.parseDeprecations("npm error code E404")).toThrow();
+  });
+
+  it("of one version come with its package's time and the latest tag", () => {
+    const time = { "3.1.0": "2024-01-01T00:00:00.000Z", "3.1.1": "2024-02-01T00:00:00.000Z" };
+    const output = JSON.stringify({
+      name: "whatwg-encoding",
+      version: "3.1.1",
+      time,
+      deprecated: "Use @exodus/bytes",
+      "dist-tags.latest": "3.1.1"
+    });
+    expect(script.parseVersionView(output, "3.1.1")).toEqual({
+      time,
+      deprecated: "Use @exodus/bytes",
+      latest: "3.1.1"
+    });
+    expect(() => script.parseVersionView("", "3.1.1")).toThrow();
+    expect(() =>
+      script.parseVersionView(JSON.stringify({ name: "a", version: "3.1.0" }), "3.1.1")
+    ).toThrow();
+  });
+});
+
 describe("the tree's packages", () => {
   const registry = (name: string) => `https://registry.npmjs.org/${name}/-/${name}.tgz`;
   const tree = {
@@ -597,6 +807,185 @@ describe("the lockfile after the update", () => {
   });
 });
 
+describe("a deprecated version in the lockfile after the update", () => {
+  const registry = (name: string) => `https://registry.npmjs.org/${name}/-/${name}.tgz`;
+  const at = (version: string, name?: string): TreeEntry => ({
+    ...(name ? { name } : {}),
+    version,
+    resolved: registry(name ?? "package")
+  });
+  const eol = "Old versions of glob are not supported";
+  const before: Record<string, TreeEntry> = {
+    "": { version: "1.0.0" },
+    "node_modules/glob": at("10.4.5"),
+    "node_modules/jest/node_modules/moved": at("2.0.0"),
+    "node_modules/string-width-cjs": at("4.2.3", "string-width"),
+    "node_modules/whatwg-encoding": at("3.1.0")
+  };
+  const after: Record<string, TreeEntry> = {
+    "": { version: "1.0.0" },
+    "node_modules/glob": at("10.5.0"),
+    "node_modules/moved": at("2.0.0"),
+    // An alias: string-width installed as string-width-cjs (another package on npm).
+    "node_modules/string-width-cjs": at("4.2.4", "string-width"),
+    "node_modules/inflight": at("1.0.6"),
+    "node_modules/whatwg-encoding": at("3.1.1"),
+    "node_modules/local": { version: "1.0.0", link: true },
+    "node_modules/uniffi": { version: "0.1.0", resolved: "git+https://github.com/a/b.git#0123" }
+  };
+  const deprecations = new Map<string, unknown>([
+    ["glob@10.4.5", eol],
+    ["glob@10.5.0", eol],
+    ["moved@2.0.0", "Moved only"],
+    ["string-width@4.2.3", undefined],
+    ["string-width@4.2.4", "Broken release"],
+    ["inflight@1.0.6", "Leaks memory"],
+    ["whatwg-encoding@3.1.0", "Use @exodus/bytes"],
+    ["whatwg-encoding@3.1.1", "Use @exodus/bytes instead"],
+    ["uniffi@0.1.0", "Not from npm's registry"]
+  ]);
+
+  it("fails the check, but a copy only moved, or a package <ref> had under the same notice", () => {
+    expect(script.deprecatedArrivals({ before, after, deprecations })).toEqual({
+      failing: [
+        { name: "inflight", version: "1.0.6", notice: "Leaks memory" },
+        // The alias, by the package it installs.
+        { name: "string-width", version: "4.2.4", notice: "Broken release" },
+        // Another notice than <ref>'s version had.
+        { name: "whatwg-encoding", version: "3.1.1", notice: "Use @exodus/bytes instead" }
+      ],
+      accepted: [],
+      unused: []
+    });
+  });
+
+  it("passes when accepted by hand, which the report notes, and an unused acceptance is named", () => {
+    const accepted = script.parseAccepted(
+      "inflight@1.0.6  @scope/none@1.0.0\n whatwg-encoding@3.1.1 glob@10.5.0"
+    );
+    expect(script.deprecatedArrivals({ before, after, deprecations, accepted })).toEqual({
+      failing: [{ name: "string-width", version: "4.2.4", notice: "Broken release" }],
+      accepted: [
+        { name: "inflight", version: "1.0.6", notice: "Leaks memory" },
+        { name: "whatwg-encoding", version: "3.1.1", notice: "Use @exodus/bytes instead" }
+      ],
+      unused: ["@scope/none@1.0.0"]
+    });
+  });
+
+  it("is accepted by its name@version, a scoped name's included", () => {
+    expect([...script.parseAccepted("@types/glob@8.1.0,inflight@1.0.6")]).toEqual([
+      "@types/glob@8.1.0",
+      "inflight@1.0.6"
+    ]);
+    expect(script.parseAccepted(undefined).size).toBe(0);
+    expect(script.parseAccepted("  ").size).toBe(0);
+    for (const wrong of ["inflight", "@types/glob", "inflight@"]) {
+      expect(() => script.parseAccepted(wrong)).toThrow("is not name@version");
+    }
+  });
+});
+
+describe("the packages to replace", () => {
+  const registry = (name: string) => `https://registry.npmjs.org/${name}/-/${name}.tgz`;
+  const at = (version: string, dependencies?: Record<string, string>): TreeEntry => ({
+    version,
+    resolved: registry("package"),
+    ...(dependencies ? { dependencies } : {})
+  });
+  const eslint = "This version is no longer supported.";
+  const glob = "Old versions of glob are not supported";
+  const encoding = "Use @exodus/bytes instead";
+  const users = Object.fromEntries(
+    ["u7", "u2", "u1", "u4", "u3", "u6", "u5"].map((name) => [
+      `node_modules/${name}`,
+      name === "u6"
+        ? { ...at("1.0.0"), optionalDependencies: { "whatwg-encoding": "^3.1.1" } }
+        : at("1.0.0", { "whatwg-encoding": "^3.1.1" })
+    ])
+  );
+  const tree: Record<string, TreeEntry> = {
+    "": {
+      version: "1.0.0",
+      dependencies: { expo: "58.1.2" },
+      devDependencies: { eslint: "9.39.5", jest: "30.0.0" }
+    },
+    "node_modules/eslint": at("9.39.5"),
+    "node_modules/@typescript-eslint/utils": at("8.0.0", { eslint: "^9.0.0" }),
+    "node_modules/expo": at("58.1.2", { "@expo/cli": "58.1.24" }),
+    "node_modules/@expo/cli": at("58.1.24", { glob: "^13.0.0" }),
+    "node_modules/@expo/cli/node_modules/glob": at("13.0.7"),
+    "node_modules/glob": at("14.0.0"),
+    // Resolves to node_modules/glob, which is not deprecated: no user of a copy to replace.
+    "node_modules/fresh": at("1.0.0", { glob: "^14.0.0" }),
+    "node_modules/jest": at("30.0.0", { glob: "^10.3.10" }),
+    "node_modules/jest/node_modules/glob": at("10.5.0"),
+    "node_modules/rimraf": at("3.0.2", { glob: "^7.1.3" }),
+    "node_modules/rimraf/node_modules/glob": at("7.2.3", { inflight: "^1.0.4" }),
+    "node_modules/inflight": at("1.0.6"),
+    "node_modules/whatwg-encoding": at("3.1.1"),
+    ...users
+  };
+  const deprecations = new Map<string, unknown>([
+    ["eslint@9.39.5", eslint],
+    ["eslint@10.0.0", undefined],
+    ["glob@13.0.7", glob],
+    ["glob@10.5.0", glob],
+    ["glob@7.2.3", glob],
+    ["glob@14.0.0", undefined],
+    ["inflight@1.0.6", "Leaks memory"],
+    ["whatwg-encoding@3.1.1", encoding]
+  ]);
+  const latest = new Map([
+    ["eslint", "10.0.0"],
+    ["glob", "14.0.0"],
+    ["inflight", "1.0.6"],
+    ["whatwg-encoding", "3.1.1"]
+  ]);
+
+  it("list each deprecated package, direct or not, its users and the version to install instead", () => {
+    expect(script.toReplaceList({ tree, deprecations, latest })).toEqual([
+      {
+        name: "eslint",
+        installed: ["9.39.5"],
+        usedBy: "the app, @typescript-eslint/utils",
+        supported: "10.0.0",
+        notices: [eslint]
+      },
+      {
+        // Every deprecated copy on one line, by the users that resolve to them.
+        name: "glob",
+        installed: ["13.0.7", "10.5.0", "7.2.3"],
+        usedBy: "@expo/cli, jest, rimraf",
+        supported: "14.0.0",
+        notices: [glob]
+      },
+      // Its latest is deprecated too: none to install instead.
+      {
+        name: "inflight",
+        installed: ["1.0.6"],
+        usedBy: "glob",
+        supported: null,
+        notices: ["Leaks memory"]
+      },
+      {
+        name: "whatwg-encoding",
+        installed: ["3.1.1"],
+        usedBy: "u1, u2, u3, u4, u5, +2",
+        supported: null,
+        notices: [encoding]
+      }
+    ]);
+  });
+
+  it("name no version to install instead whose deprecation is unknown", () => {
+    const unknown = new Map(deprecations);
+    unknown.delete("eslint@10.0.0");
+    const [first] = script.toReplaceList({ tree, deprecations: unknown, latest });
+    expect(first).toMatchObject({ name: "eslint", supported: null });
+  });
+});
+
 describe("the pull request's tables", () => {
   it("list each update and what was not applied, by name, with no duplicate", () => {
     const tables = script.reportTables({
@@ -621,6 +1010,10 @@ describe("the pull request's tables", () => {
         "| Package | Version | Why |",
         "| --- | --- | --- |",
         "| typescript | 7.0.2 | a \\| b |",
+        "",
+        "### To replace",
+        "",
+        "Nothing.",
         ""
       ].join("\n")
     );
@@ -636,6 +1029,58 @@ describe("the pull request's tables", () => {
     expect(row).toBe("| a\\\\\\|b | 1.0.0 | C:\\\\dir\\\\ \\| x\\\\ next line |");
     // GitHub splits a row on each pipe that no backslash precedes: 3 cells, 4 separators.
     expect(row?.split(/(?<!\\)\|/)).toHaveLength(5);
+  });
+
+  it("list what to replace, each author's notice as plain text kept in its cell", () => {
+    const notice =
+      "Use @someone's fork: [click](https://example.com) <img src=x onerror=alert(1)> `rm -rf` " +
+      `a | b\nnext line ${"x".repeat(300)}`;
+    const tables = script.reportTables({
+      changes: [],
+      notApplied: [],
+      toReplace: [
+        {
+          name: "whatwg-encoding",
+          installed: ["3.1.1"],
+          usedBy: "jsdom",
+          supported: null,
+          notices: [notice]
+        },
+        {
+          name: "glob",
+          installed: ["13.0.7", "10.5.0"],
+          usedBy: "the app, jest",
+          supported: "14.0.0",
+          notices: ["Old"]
+        }
+      ]
+    });
+    const lines = tables.split("\n");
+    const section = lines.slice(lines.indexOf("### To replace"));
+    expect(section.slice(0, 5)).toEqual([
+      "### To replace",
+      "",
+      "| Package | Installed | Used by | Supported version | Author's notice |",
+      "| --- | --- | --- | --- | --- |",
+      "| glob | 13.0.7, 10.5.0 | the app, jest | 14.0.0 | `Old` |"
+    ]);
+    // The row ends the section: the notice's line break broke none.
+    expect(section.slice(6)).toEqual([""]);
+    // GitHub splits a row on each pipe that no backslash precedes: 5 cells.
+    const cells = section[5]
+      .split(/(?<!\\)\|/)
+      .slice(1, -1)
+      .map((text) => text.trim());
+    expect(cells.slice(0, 4)).toEqual(["whatwg-encoding", "3.1.1", "jsdom", "none"]);
+    // One code span: no backtick of the notice closes it, so no mention, link nor HTML renders.
+    expect(cells[4]).toMatch(/^`[^`\n]+`$/);
+    expect(cells[4]).toContain(
+      "`Use @someone's fork: [click](https://example.com) <img src=x onerror=alert(1)> " +
+        "'rm -rf' a \\| b next line xxx"
+    );
+    // 200 characters at most.
+    expect(Array.from(script.noticeText(notice))).toHaveLength(201);
+    expect(cells[4].endsWith("x…`")).toBe(true);
   });
 });
 

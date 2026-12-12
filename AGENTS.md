@@ -56,9 +56,10 @@ Dependencies (`dependencies.test.ts`): `@breeztech/*`, `@noble/*`, `@scure/*`,
 `allowScripts` (`package.json`) approves it at its version (`npm approve-scripts <package>`).
 After a dependency change, `npm ls --all` and `npm run doctor` pass. Dependencies are updated
 once a week, all in one change (`npm run deps:update`): a version waits 7 days after its
-publication, 14 for a new major, but a security fix. Expo's newer patches are taken then, or when
-a release is prepared (`npm run doctor:latest`, `release-notes/README.md`), not because the CI
-asks: it checks against the installed `expo` only.
+publication, 14 for a new major, but a security fix. A deprecated version is never installed: a
+deprecated package is replaced, not updated (the report's To replace). Expo's newer patches are
+taken then, or when a release is prepared (`npm run doctor:latest`, `release-notes/README.md`), not
+because the CI asks: it checks against the installed `expo` only.
 
 ## Layout
 

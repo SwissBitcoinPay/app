@@ -9,6 +9,13 @@
 # whatever their age: `npm audit`'s (with an override for a package of the tree) and Node.js's
 # security releases. The versions are chosen by scripts/update-deps.js, which documents each rule.
 #
+# A deprecated version (npm's `deprecated`) is never installed: a deprecated package is replaced,
+# not updated, and the report lists each one of the app under To replace. The one exception is a
+# security fix of a deprecated line under the very same notice, when that line has no other fix.
+# A deprecated version that comes in all the same with another package fails the checks, unless
+# <ref> had that package under the same notice, or it is accepted by hand, which the report notes:
+#   DEPS_ACCEPT_DEPRECATED="name@version name@version" npm run deps:update
+#
 # Usage, from a clean checkout of origin/main, with .nvmrc's Node, `gh` signed in:
 #   npm run deps:update [-- YYYY-MM-DD]      (the day the cutoffs count from, today by default)
 #
