@@ -65,6 +65,7 @@ import {
 } from "@/theme";
 
 import { AddCardDialog } from "./AddCardDialog";
+import { addCardRequestOf } from "./add-card-href";
 import { AppStoreLink, pairOnPhoneKey, storePhoneOf } from "./AppStoreLink";
 import { CardCarousel, CarouselDots, type CarouselCard } from "./CardCarousel";
 import { CardOrderSheet } from "./CardOrderSheet";
@@ -125,13 +126,21 @@ export function CardsScreen() {
   // Of this screen's own route: "Cards" stays mounted while another destination shows (AppShell),
   // whose route the router's setParams would change.
   const navigation = useNavigation<{
-    setParams: (params: AddedParams | PrintedParams) => void;
+    setParams: (params: AddedParams | PrintedParams | AddParams) => void;
   }>();
   const focused = useIsFocused();
   const visits = useVisits();
   // A card "Add a card" just added (PairCardScreen.tsx), once: the parameters go once shown, a
-  // later visit opening nothing. So does the card a v2 card's printed link names.
-  const { added, open, at, printed, scan } = useLocalSearchParams<AddedParams & PrintedParams>();
+  // later visit opening nothing. So does the card a v2 card's printed link names, and "Add a card"
+  // asked by the address (add-card-href.ts).
+  const {
+    added,
+    open,
+    at,
+    printed,
+    scan,
+    add: addParam
+  } = useLocalSearchParams<AddedParams & PrintedParams & AddParams>();
   // Left before it showed (another destination chosen while the cards were read): it shows nothing,
   // never a panel at a later visit, nor "Add a card".
   useEffect(() => {
@@ -144,6 +153,9 @@ export function CardsScreen() {
       navigation.setParams({ printed: undefined, scan: undefined });
     }
   }, [focused, printed, navigation]);
+  useEffect(() => {
+    if (!focused && addParam !== undefined) navigation.setParams({ add: undefined });
+  }, [focused, addParam, navigation]);
   // Cards are programmed by the phone, held to it: the web app has no NFC, nor has an iPad
   // (useReadsCards).
   const native = Platform.OS !== "web";
@@ -161,6 +173,18 @@ export function CardsScreen() {
       }
     : null;
   const addFromHeader = add ?? (desktop ? askAdding : null);
+  // "Add a card" asked by the address (addCardHref): as the header's button, once a request, its
+  // parameter cleared at once. Where the page has none (the web app on a phone), nothing: the
+  // guide of the first card shows.
+  const addRequest = focused ? addCardRequestOf(addParam) : null;
+  const addTaken = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focused || addParam === undefined) return;
+    navigation.setParams({ add: undefined });
+    if (addRequest === null || addTaken.current === addRequest) return;
+    addTaken.current = addRequest;
+    addFromHeader?.();
+  }, [focused, addParam, addRequest, addFromHeader, navigation]);
   const ordering = useCardOrdering();
   // "Organise": from two cards. On a phone, its panel (CardOrderSheet.tsx, asked anew at each
   // press); on a desktop, the row of cards itself, "Cancel" and "Save" in the header meanwhile.
@@ -368,6 +392,9 @@ function walletsOfKey(key: string): CardWalletOf[] {
 
 /** "Cards" opened on a card just added: chosen, its "Top up" open (`open`). */
 type AddedParams = { added?: string; open?: string; at?: string };
+
+/** "Cards" opened to add a card (addCardHref): which request. Untrusted: addCardRequestOf. */
+type AddParams = { add?: string | string[] };
 
 /**
  * "Cards" opened by the link printed on a v2 card (src/app/+native-intent.ts, printedCardHref): its

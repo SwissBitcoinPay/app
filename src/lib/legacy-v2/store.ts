@@ -12,6 +12,9 @@ import {
   type LegacyRole,
   type LegacyTokens
 } from "./data";
+import type { LegacyMigrationRequest } from "./handoff";
+
+export type { LegacyMigrationRequest } from "./handoff";
 
 /*
  * The v2 app's values on this device (data.ts), read with the library that wrote them:
@@ -158,7 +161,7 @@ export async function forgetLegacyWords(): Promise<boolean> {
  */
 
 /** Nothing to ask on a phone: the migration starts at once. */
-export function askLegacyWallet(): Promise<boolean> {
+export function askLegacyWallet(_request?: LegacyMigrationRequest): Promise<boolean> {
   return Promise.resolve(false);
 }
 
@@ -171,6 +174,6 @@ export function legacyWebWallet(): string | null {
 export function forgetLegacyWebWallet(): void {}
 
 /** No v2 web app asks for the migration on a phone. */
-export function takeLegacyMigrationRequest(): boolean {
-  return false;
+export function takeLegacyMigrationRequest(): LegacyMigrationRequest | null {
+  return null;
 }

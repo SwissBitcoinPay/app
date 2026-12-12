@@ -184,6 +184,18 @@ export const DOCK_SLOTS = 4;
  */
 export const DEFAULT_DOCK: readonly Destination[] = ["pos", "wallet", "employees", "settings"];
 
+/**
+ * The same for an account whose owner holds cards too ("Both" of the migration's choice,
+ * src/app/migration/choice.tsx: `withCards`): "Cards" in place of "Employees", which stays in
+ * "More".
+ */
+export const CARDS_DOCK: readonly Destination[] = ["pos", "wallet", "cards", "settings"];
+
+/** The dock of a device that never customised it, for an account that holds cards or not. */
+export function defaultDock(withCards: boolean): readonly Destination[] {
+  return withCards ? CARDS_DOCK : DEFAULT_DOCK;
+}
+
 /** A stored dock: four distinct destinations, anything else counts as none (the default). */
 export function parseDock(value: unknown): Destination[] | null {
   if (!Array.isArray(value) || value.length !== DOCK_SLOTS) return null;

@@ -284,9 +284,26 @@ const fi: Translations = {
   },
   migration: {
     amount: "{{btc}} (noin {{fiat}})",
-    entry: "Siirrä Swiss\u00a0Bitcoin\u00a0Pay -tilini",
+    entry: "Siirry Swiss\u00a0Bitcoin\u00a0Paystä",
     // Before the brand's wordmark (MigrateAccountEntry); `entry` is what screen readers say.
     entryLead: "Tuo tili",
+    // "What do you want to migrate?" (src/app/migration/choice.tsx).
+    choice: {
+      title: "Mitä haluat siirtää?",
+      lead: "Valitse, mitä käytit Swiss\u00a0Bitcoin\u00a0Payssä.",
+      merchant: {
+        title: "Kauppiastili",
+        description: "Vastaanotan maksuja Swiss\u00a0Bitcoin\u00a0Payllä"
+      },
+      card: {
+        title: "Kortti",
+        description: "Maksan Swiss\u00a0Bitcoin\u00a0Pay -kortilla"
+      },
+      both: {
+        title: "Molemmat",
+        description: "Ensin tilini, sitten korttini"
+      }
+    },
     home: {
       badge: "Swiss\u00a0Bitcoin\u00a0Pay on nyt sattle.me",
       title: "Hei, {{business}}",
@@ -446,6 +463,7 @@ const fi: Translations = {
         "Sen sisältö jää vanhaan Swiss Bitcoin Pay -lompakkoosi. Voit siirtää sen myöhemmin 12 sanallasi täällä tai missä tahansa tavallisessa bitcoin-lompakossa."
     },
     done: {
+      addCard: "Lisää korttini",
       title: "Tilisi on ajan tasalla",
       todoTitle: "Vielä tehtävää, jos se koskee sinua",
       employees: "Kutsu työntekijäsi uudelleen",

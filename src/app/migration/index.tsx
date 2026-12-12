@@ -57,14 +57,20 @@ import { makeStyles, sans, type, useTheme } from "@/theme";
  *
  * Only for such a device: opened otherwise (a link), it leads to the launch screen. A till's device
  * comes here when its user says they are the business's owner (`owner`, employee.tsx: an owner who
- * had logged in as a till). The welcome screen's "Migrate my Swiss Bitcoin Pay account" (`manual`)
- * brings any other device here, the web app's included: nothing of the v2
+ * had logged in as a till). The migration's choice (choice.tsx: "A merchant account", "Both")
+ * brings any other device here (`manual`), the web app's included: nothing of the v2
  * app on it, the password reads the v2 account, and the v2 wallet's words are typed at the end
- * when the v2 server lists a wallet the v2 app created (done.tsx).
+ * when the v2 server lists a wallet the v2 app created (done.tsx). "Both" says its owner also
+ * holds cards (`cards`), for such a device only: "Add a card" opens once the account is set up.
  */
 export default function MigrationScreen() {
   const styles = useStyles();
-  const { owner, manual } = useLocalSearchParams<{ owner?: string; manual?: string }>();
+  // Untrusted (a link): only "1" says so; a list (a key given twice) says nothing.
+  const { owner, manual, cards } = useLocalSearchParams<{
+    owner?: string;
+    manual?: string;
+    cards?: string | string[];
+  }>();
   const profile = useTerminalProfile({ follow: false });
   const legacy = useLegacyState(profile === null);
   // Read from the device's storage and keychain: an instant.
@@ -73,9 +79,15 @@ export default function MigrationScreen() {
   }
   if (profile) return <Redirect href="/" />;
   // What the v2 app left on this device first: its session spares the password.
-  if (!legacy) return manual === "1" ? <OwnerMigration legacy={MANUAL} /> : <Redirect href="/" />;
+  if (!legacy) {
+    return manual === "1" ? (
+      <OwnerMigration legacy={MANUAL} cards={cards === "1"} />
+    ) : (
+      <Redirect href="/" />
+    );
+  }
   if (legacy.role !== "owner" && owner !== "1") return <Redirect href="/" />;
-  return <OwnerMigration legacy={legacy} />;
+  return <OwnerMigration legacy={legacy} cards={false} />;
 }
 
 /** A migration without the v2 app on this device: its owner says who they are by the password. */
@@ -107,12 +119,12 @@ function snapshot() {
   };
 }
 
-function OwnerMigration({ legacy }: { legacy: LegacyState }) {
+function OwnerMigration({ legacy, cards }: { legacy: LegacyState; cards: boolean }) {
   const { t } = useTranslation();
   const styles = useStyles();
   const passkey = useMigrationAccount();
   const [view, setView] = useState(() => {
-    resumeMigration(legacy);
+    resumeMigration(legacy, { cards });
     return snapshot();
   });
   const sync = () => setView(snapshot());

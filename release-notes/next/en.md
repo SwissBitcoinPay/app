@@ -1,3 +1,7 @@
+### New
+
+- **Migrate from Swiss Bitcoin Pay**: the app first asks what you migrate, a merchant account, a card or both. With "Both", your account is migrated first, then "Add my card" opens the adding of your card, and "Cards" takes the place of "Employees" in the bottom bar.
+
 ### Improved
 
 - **Cards**: a Swiss Bitcoin Pay card that can't be migrated yet no longer shows "Card not blank": the app says it is a Swiss Bitcoin Pay card, that nothing was changed, and gives a code to pass on to support.

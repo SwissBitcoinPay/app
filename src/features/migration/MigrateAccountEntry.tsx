@@ -19,25 +19,23 @@ const LOGO_HEIGHT = 20;
 const LOGO_WIDTH = Math.round((LOGO_HEIGHT * SBP_LOGO_WIDTH) / SBP_LOGO_HEIGHT);
 
 /**
- * "Migrate from [Swiss Bitcoin Pay]" on the welcome screen: a v2 owner whose device holds nothing
- * of the v2 app (another phone, the web app, the v2 app logged out) reaches the migration
- * (src/app/migration/, `manual`). An ink button, its icon on the left, the v2 brand's logo in its
- * sentence (swiss-bitcoin-pay-logo.ts), so that its owner finds it. The wordmark takes the label's
- * colour (disabled too); the tile keeps its red and its white cross. A short sentence before it:
- * "Migrate my account" and the wordmark do not fit a 360 px wide phone (measured on the web), the
- * label cut. Screen readers say the whole sentence ("Migrate my Swiss Bitcoin Pay account").
+ * "Migrate from [Swiss Bitcoin Pay]" on the welcome screen: a v2 user whose device holds nothing
+ * of the v2 app (another phone, the web app, the v2 app logged out) is asked what they migrate (a
+ * merchant account, a card or both: src/app/migration/choice.tsx), then reaches its migration. An
+ * ink button, its icon on the left, the v2 brand's logo in its sentence
+ * (swiss-bitcoin-pay-logo.ts), so that its user finds it. The wordmark takes the label's colour
+ * (disabled too); the tile keeps its red and its white cross. A short sentence before it: a longer
+ * one and the wordmark do not fit a 360 px wide phone (measured on the web), the label cut. Screen
+ * readers say the whole sentence ("Migrate from Swiss Bitcoin Pay").
  */
 export function MigrateAccountEntry({
   onPress,
   disabled,
-  loading,
   fullWidth,
   style
 }: {
   onPress: () => void;
   disabled?: boolean;
-  /** The web app asks the v2 web app for its wallet before the migration opens (store.web.ts). */
-  loading?: boolean;
   fullWidth?: boolean;
   style?: Parameters<typeof Button>[0]["style"];
 }) {
@@ -50,7 +48,6 @@ export function MigrateAccountEntry({
       fullWidth={fullWidth}
       onPress={onPress}
       disabled={disabled}
-      loading={loading}
       accessibilityLabel={t("migration.entry")}
       accessory={(color) => (
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

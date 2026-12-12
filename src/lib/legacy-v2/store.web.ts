@@ -24,9 +24,12 @@ import {
   parseLegacyTill,
   type LegacyHandoff,
   type LegacyHandoffPending,
+  type LegacyMigrationRequest,
   type LegacyWalletHandoff,
   type LegacyWebApp
 } from "./handoff";
+
+export type { LegacyMigrationRequest } from "./handoff";
 
 /*
  * Same API as store.ts, in the browser. The v2 web app's storage belongs to its own domain, which
@@ -36,15 +39,17 @@ import {
  * keeps (handoff.ts). Taken once, as the page loads (captureLegacyHandoff, before Expo Router reads
  * the URL), its fragment removed from the address bar at once. A till's is kept in this browser
  * (its screen waits for the owner's invitation), an owner's in memory only, its session's token
- * with it. Without a hand-off, nothing: "Migrate my Swiss Bitcoin Pay account" on the welcome
- * screen asks the password.
+ * with it. Without a hand-off, nothing: "Migrate from Swiss Bitcoin Pay" on the welcome screen
+ * asks the password.
  *
  * That button first asks the v2 web app of `app.` for the wallet it created in this browser
  * (askLegacyWallet, handoff.ts's version 2), when it answers such requests (its image,
  * LEGACY_V2_RELAY_PROBE_PATH): the value comes back sealed for this tab's key, is opened at once, and
  * stays in memory only, still encrypted by the v2 account's password (legacyWebWallet); the key is
  * forgotten. The welcome screen then leads to the migration (takeLegacyMigrationRequest), whose
- * password opens it at the end (src/features/migration/web-wallet.ts). A reload forgets it.
+ * password opens it at the end (src/features/migration/web-wallet.ts). A reload forgets it. The
+ * tab's request also keeps whether its owner holds cards ("Both", src/app/migration/choice.tsx):
+ * the migration goes on with them.
  */
 
 export type LegacyState = {
@@ -69,10 +74,10 @@ let owner: LegacyHandoff | null = null;
 let webWallet: string | null = null;
 
 /**
- * Whether this page's load answers "Migrate my Swiss Bitcoin Pay account" (a wallet's request,
- * answered or not): the welcome screen leads to the migration then, once.
+ * What this page's load answers of "Migrate" (a wallet's request, answered or not), null when
+ * none: the welcome screen leads to the migration then, once.
  */
-let migrationAsked = false;
+let migrationAsked: LegacyMigrationRequest | null = null;
 
 /**
  * The tab's request awaiting its hand-off (handoff.ts, step 2): its own storage, gone with the tab.
@@ -154,7 +159,8 @@ export function captureLegacyHandoff(): void {
 
 /**
  * The v2 wallet's hand-off, answering this tab's request (`pending`): its value opened and kept in
- * memory (webWallet), the request's secret key wiped, and the migration asked for.
+ * memory (webWallet), the request's secret key wiped, and the migration asked for, with the cards
+ * its owner holds when the request said so.
  */
 function takeWallet(found: LegacyWalletHandoff, pending: LegacyHandoffPending): void {
   const key = pending.walletKey;
@@ -164,13 +170,13 @@ function takeWallet(found: LegacyWalletHandoff, pending: LegacyHandoffPending): 
   } finally {
     key?.fill(0);
   }
-  migrationAsked = true;
+  migrationAsked = { cards: pending.cards === true };
 }
 
 /**
  * Step 2: keeps a new nonce in the tab, then sends it to the v2 web app `app` for the hand-off.
  * Without the tab's storage (blocked), nothing: the hand-off could not be taken, the welcome screen
- * shows ("Migrate my Swiss Bitcoin Pay account" asks the password).
+ * shows ("Migrate from Swiss Bitcoin Pay" asks the password).
  */
 function fetchHandoff(app: LegacyWebApp): void {
   let nonce: string;
@@ -247,14 +253,16 @@ export function probeLegacyRelay(
 }
 
 /**
- * "Migrate my Swiss Bitcoin Pay account" (the welcome screen): asks the v2 web app of `app.` for the
- * wallet it created in this browser (handoff.ts, version 2), a new nonce and key pair kept in the
- * tab, the browser sent there. True when it leaves (the page unloads: the answer brings it back,
+ * "A merchant account" and "Both" of the migration's choice (src/app/migration/choice.tsx): asks
+ * the v2 web app of `app.` for the wallet it created in this browser (handoff.ts, version 2), a new
+ * nonce and key pair kept in the tab with `request` (whether its owner holds cards), the browser
+ * sent there. True when it leaves (the page unloads: the answer brings it back,
  * captureLegacyHandoff); false when the migration starts here at once, without it: an installed
  * web app (the answer would open in the browser, not in its window), a v2 web app that does not
  * answer such requests (`probe`), no tab storage. Never rejects.
  */
 export async function askLegacyWallet(
+  request: LegacyMigrationRequest = { cards: false },
   probe: () => Promise<boolean> = probeLegacyRelay
 ): Promise<boolean> {
   if (runsStandalone() || !(await probe())) return false;
@@ -266,7 +274,12 @@ export async function askLegacyWallet(
     secretKey = pair.secretKey;
     window.sessionStorage.setItem(
       LEGACY_HANDOFF_PENDING_KEY,
-      legacyHandoffPendingText({ nonce, at: Date.now(), walletKey: pair.secretKey })
+      legacyHandoffPendingText({
+        nonce,
+        at: Date.now(),
+        walletKey: pair.secretKey,
+        ...(request.cards ? { cards: true } : {})
+      })
     );
     url = legacyWalletHandoffFetchUrl(pair.publicKey, nonce);
   } catch (error) {
@@ -295,12 +308,12 @@ export function forgetLegacyWebWallet(): void {
 }
 
 /**
- * Whether this page's load answers "Migrate my Swiss Bitcoin Pay account" (askLegacyWallet): true
- * once, then false. The welcome screen leads to the migration then.
+ * What this page's load answers of "Migrate" (askLegacyWallet): the request once, then null. The
+ * welcome screen leads to the migration then, with the cards its owner holds.
  */
-export function takeLegacyMigrationRequest(): boolean {
+export function takeLegacyMigrationRequest(): LegacyMigrationRequest | null {
   const asked = migrationAsked;
-  migrationAsked = false;
+  migrationAsked = null;
   return asked;
 }
 

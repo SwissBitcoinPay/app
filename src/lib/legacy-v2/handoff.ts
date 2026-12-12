@@ -47,8 +47,8 @@ import {
  *
  * The v2 wallet (version 2): the v2 web app of `app.` also hands over the words of the wallet it
  * created, as its browser keeps them (`localStorage["settings.wallet.mnemonicWords"]`: still
- * encrypted by the v2 account's password), when the welcome screen's "Migrate my Swiss Bitcoin Pay
- * account" asks for them. Step 2 then carries a P-256 public key of this tab's (`k`, in the query:
+ * encrypted by the v2 account's password), when the migration's choice ("A merchant account",
+ * "Both": src/app/migration/choice.tsx) asks for them. Step 2 then carries a P-256 public key of this tab's (`k`, in the query:
  * the v2 web app reads it before its router), and the answer seals the value for it:
  *
  *   2. <v2 web app>/sattleme?k=<base64url, unpadded, of the uncompressed point (65 bytes)>#n=<nonce>
@@ -174,19 +174,39 @@ export function newLegacyWalletHandoffKey(random: (length: number) => Uint8Array
 
 /**
  * The request a tab waits for (step 2), as it keeps it: a wallet's keeps the secret key of its
- * request (`walletKey`), without which the answer cannot be opened.
+ * request (`walletKey`), without which the answer cannot be opened, and whether its owner also
+ * holds cards (`cards`: "Both" of the migration's choice, src/app/migration/choice.tsx).
  */
-export type LegacyHandoffPending = { nonce: string; at: number; walletKey?: Uint8Array };
+export type LegacyHandoffPending = {
+  nonce: string;
+  at: number;
+  walletKey?: Uint8Array;
+  cards?: true;
+};
+
+/**
+ * What "Migrate" asked for, brought back by the v2 web app's answer (store.web.ts): whether its
+ * owner also holds cards.
+ */
+export type LegacyMigrationRequest = { cards: boolean };
 
 /**
  * The text a pending request is kept as in the tab: `{ nonce, at }`, and a wallet's
- * `purpose: "wallet"` with its secret key (`key`, base64url). IRREVERSIBLE: a tab may wait across an
- * update of the web app.
+ * `purpose: "wallet"` with its secret key (`key`, base64url), then `cards: true` when its owner
+ * also holds cards. IRREVERSIBLE: a tab may wait across an update of the web app.
  */
 export function legacyHandoffPendingText(pending: LegacyHandoffPending): string {
-  const { nonce, at, walletKey } = pending;
+  const { nonce, at, walletKey, cards } = pending;
   return JSON.stringify(
-    walletKey ? { nonce, at, purpose: "wallet", key: bytesToBase64Url(walletKey) } : { nonce, at }
+    walletKey
+      ? {
+          nonce,
+          at,
+          purpose: "wallet",
+          key: bytesToBase64Url(walletKey),
+          ...(cards ? { cards: true } : {})
+        }
+      : { nonce, at }
   );
 }
 
@@ -214,7 +234,8 @@ export function parseLegacyHandoffPending(
   const walletKey = base64UrlToBytes(value.key);
   if (walletKey?.length !== SECRET_KEY_BYTES || !p256.utils.isValidSecretKey(walletKey))
     return null;
-  return { nonce: value.nonce, at, walletKey };
+  // Only `true` says the owner holds cards; anything else (an app of before wrote none) does not.
+  return { nonce: value.nonce, at, walletKey, ...(value.cards === true ? { cards: true } : {}) };
 }
 
 /**
@@ -334,7 +355,7 @@ export function legacyHandoffFragment(payload: Record<string, unknown>): string 
  * A till's hand-off is kept in this browser (store.web.ts): its screen waits for the owner's
  * invitation, a reload or a later visit included, until the browser joins
  * a team. An owner's stays in memory, the session's token with it: a reload leads to the welcome
- * screen, whose "Migrate my Swiss Bitcoin Pay account" asks the password.
+ * screen, whose "Migrate from Swiss Bitcoin Pay" asks the password.
  *
  * IRREVERSIBLE: the key's name (removed by "Log out" on the web, device-wipe.web.ts, as all
  * of this browser's) and the format: a change needs a new `version`, and a value of a newer one is

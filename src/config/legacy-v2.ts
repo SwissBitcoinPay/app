@@ -86,8 +86,9 @@ export const LEGACY_V2_HANDOFF_PATH = "/sattleme";
 export const LEGACY_V2_RELAY_PROBE_PATH = "/sattleme-relay.png";
 
 /**
- * How long the welcome screen waits for that image after "Migrate my Swiss Bitcoin Pay account":
- * past it (offline, slow), the migration starts without the v2 wallet's hand-off.
+ * How long the migration's choice waits for that image after "A merchant account" or "Both"
+ * (src/app/migration/choice.tsx): past it (offline, slow), the migration starts without the v2
+ * wallet's hand-off.
  */
 export const LEGACY_V2_RELAY_PROBE_TIMEOUT_MS = 3_000;
 

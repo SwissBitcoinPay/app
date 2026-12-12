@@ -176,7 +176,9 @@ Desktop bundle, or self-hosted. **An assistant never pays.**
 A device that ran the Swiss Bitcoin Pay app opens on the migration: the old account is read once,
 then frozen on the old server, its coins move to the new account's wallet, employees are re-invited
 and its history is copied for reference. Any other device starts it from the welcome screen
-("Migrate my Swiss Bitcoin Pay account"). On the web, that button first asks the old web app
+("Migrate from Swiss Bitcoin Pay"), which first asks what is migrated: a merchant account, a card,
+or both (the account first, then "Add a card" opens, and "Cards" takes a place in the phone's
+bottom bar). On the web, an account's migration first asks the old web app
 (`app.swiss-bitcoin-pay.ch`) for the wallet it created in this browser, through the URL's fragment,
 sealed for the tab and still encrypted by the account's password: when it holds money, the end of
 the migration moves it in one click with the password already typed, kept in memory only.

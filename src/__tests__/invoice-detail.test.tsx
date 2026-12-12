@@ -88,7 +88,8 @@ const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const mailComposer = jest.requireMock<typeof MailComposerFake>("expo-mail-composer");
 
 const settings: MerchantSettings = {
-  version: 21,
+  version: 22,
+  withCards: false,
   domain: null,
   fullLogo: null,
   fullLogoOnDark: null,

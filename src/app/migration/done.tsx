@@ -8,6 +8,7 @@ import { ScreenTitle } from "@/components/ui/Heading";
 import { Text } from "@/components/ui/Text";
 import { getAccountSettings, getAccountWalletId } from "@/features/account/session";
 import { isAccountWalletOpen, useAccountWallet } from "@/features/account/wallet-access";
+import { addCardHref } from "@/features/card/add-card-href";
 import {
   accountStep,
   freezeStep,
@@ -60,7 +61,9 @@ import { makeStyles, proseLineHeight, sans, type } from "@/theme";
  * left, the password typed for the v2 account opening it; "Don't move", confirmed, leaves it to its
  * 12 words. Then what is left for the owner to do, which only they can (their
  * employees, their online shop: two buttons, their labels on several lines; the cards are
- * "Cards"'s), and "What changes". "Start accepting payments" opens the point of sale.
+ * "Cards"'s), and "What changes". "Start accepting payments" opens the point of sale; for an owner
+ * who also holds cards ("Both" of choice.tsx: `withCards`), "Add my card" opens "Add a card" over
+ * "Cards" instead (addCardHref).
  *
  * The steps one under the other (MigrationTimeline, end-steps.tsx), titled "Updating your
  * account" while one runs. Nothing to press while a step runs (a business's history copies in a
@@ -156,7 +159,7 @@ function Done({ settings }: { settings: MerchantSettings }) {
     release();
     endMigration();
     router.dismissTo("/");
-    router.replace("/pos");
+    router.replace(settings.withCards ? addCardHref() : "/pos");
   };
   // Every step ended (see above): the freeze, the history it hands on, the check of the v2 wallet,
   // its transfer (started as the screen opens when this device holds its words).
@@ -207,7 +210,7 @@ function Done({ settings }: { settings: MerchantSettings }) {
         {settled ? null : <Text style={styles.lead}>{t("migration.done.lead")}</Text>}
       </View>
       <MigrationTimeline steps={steps} testID="migration-done-steps" />
-      {settled ? <Next go={go} finish={finish} /> : null}
+      {settled ? <Next go={go} finish={finish} withCards={settings.withCards} /> : null}
       {hasWallet ? (
         <LegacyTransferSheet
           choice={balance === undefined ? null : choice}
@@ -239,8 +242,19 @@ function Done({ settings }: { settings: MerchantSettings }) {
   );
 }
 
-/** What is left to do, "What changes" and "Start accepting payments": once every step ended. */
-function Next({ go, finish }: { go: (href: Href) => void; finish: () => void }) {
+/**
+ * What is left to do, "What changes" and "Start accepting payments" ("Add my card" when the owner
+ * holds cards too): once every step ended.
+ */
+function Next({
+  go,
+  finish,
+  withCards
+}: {
+  go: (href: Href) => void;
+  finish: () => void;
+  withCards: boolean;
+}) {
   const { t } = useTranslation();
   const styles = useStyles();
   return (
@@ -278,8 +292,8 @@ function Next({ go, finish }: { go: (href: Href) => void; finish: () => void }) 
           {t("migration.done.changes")}
         </Button>
       </View>
-      <Button icon="store" onPress={finish} testID="migration-finish">
-        {t("common.startCharging")}
+      <Button icon={withCards ? "credit-card" : "store"} onPress={finish} testID="migration-finish">
+        {t(withCards ? "migration.done.addCard" : "common.startCharging")}
       </Button>
     </>
   );

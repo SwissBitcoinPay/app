@@ -278,9 +278,26 @@ const en: Translations = {
   },
   migration: {
     amount: "{{btc}} (about {{fiat}})",
-    entry: "Migrate my Swiss\u00a0Bitcoin\u00a0Pay account",
+    entry: "Migrate from Swiss\u00a0Bitcoin\u00a0Pay",
     // Before the brand's wordmark (MigrateAccountEntry); `entry` is what screen readers say.
     entryLead: "Migrate from",
+    // "What do you want to migrate?" (src/app/migration/choice.tsx).
+    choice: {
+      title: "What do you want to migrate?",
+      lead: "Choose what you used with Swiss\u00a0Bitcoin\u00a0Pay.",
+      merchant: {
+        title: "A merchant account",
+        description: "I accept payments with Swiss\u00a0Bitcoin\u00a0Pay"
+      },
+      card: {
+        title: "A card",
+        description: "I pay with a Swiss\u00a0Bitcoin\u00a0Pay card"
+      },
+      both: {
+        title: "Both",
+        description: "My account first, then my card"
+      }
+    },
     home: {
       badge: "Swiss\u00a0Bitcoin\u00a0Pay becomes sattle.me",
       title: "Hello, {{business}}",
@@ -439,6 +456,7 @@ const en: Translations = {
         "What it holds stays in your old Swiss Bitcoin Pay wallet. You can move it later with your 12 words, here or in any standard bitcoin wallet."
     },
     done: {
+      addCard: "Add my card",
       title: "Your account is up to date",
       todoTitle: "Still to do, if it applies to you",
       employees: "Invite your employees again",

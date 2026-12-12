@@ -4,14 +4,24 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
+import { closeAccount, updateAccount } from "@/features/account/session";
 import type { NavigationProps } from "@/features/navigation/AppShell";
 import { DockAreaProvider } from "@/features/navigation/dock-area";
-import type { Destination } from "@/features/navigation/destinations";
+import {
+  CARDS_DOCK,
+  DEFAULT_DOCK,
+  defaultDock,
+  type Destination
+} from "@/features/navigation/destinations";
 import { DOCK } from "@/features/navigation/dock-layout";
+import { saveDock } from "@/features/navigation/dock-store";
 import { MobileNavigation } from "@/features/navigation/MobileNavigation";
 import { motion } from "@/theme";
 
+import { openMerchantAccount } from "../../jest/account";
 import { getAnimatedStyle } from "../../jest/animated-style";
+import type * as FileSystemFake from "../../jest/expo-file-system";
+import type * as SecureStoreFake from "../../jest/expo-secure-store";
 
 // Reanimated runs for real here (driven by fake timers); only Reduce Motion is switchable.
 jest.mock("react-native-reanimated", () => ({
@@ -161,5 +171,72 @@ describe("MobileNavigation (an owner's dock, mobile)", () => {
 
     await fireEvent.press(screen.getByTestId("dock-slot-2"));
     expect(navigate).toHaveBeenCalledWith("employees");
+  });
+});
+
+describe("the dock of a device that never customised it", () => {
+  const fileSystem = jest.requireMock<typeof FileSystemFake>("expo-file-system");
+  const secureStore = jest.requireMock<typeof SecureStoreFake>("expo-secure-store");
+
+  beforeEach(() => {
+    fileSystem.resetFileSystem();
+    secureStore.resetSecureStore();
+  });
+
+  afterEach(() => {
+    closeAccount();
+  });
+
+  /** The destination each of the four slots opens, as pressed. */
+  async function slots(): Promise<Destination[]> {
+    const navigate = jest.fn();
+    await render(dock({ current: "pos", unlocked: true, navigate }));
+    // The stored dock read (none here unless a test saved one).
+    await act(async () => undefined);
+    for (const slot of [0, 1, 2, 3]) {
+      await fireEvent.press(screen.getByTestId(`dock-slot-${slot}`));
+    }
+    return navigate.mock.calls.map(([destination]) => destination as Destination);
+  }
+
+  it("is the default one: Charge, Wallet, Employees, Settings", async () => {
+    expect(defaultDock(false)).toBe(DEFAULT_DOCK);
+    await openMerchantAccount();
+    await expect(slots()).resolves.toEqual(["pos", "wallet", "employees", "settings"]);
+  });
+
+  it('has "Cards" in place of "Employees", which stays in "More", for an account that holds cards', async () => {
+    expect(defaultDock(true)).toBe(CARDS_DOCK);
+    await openMerchantAccount({ withCards: true });
+    await expect(slots()).resolves.toEqual(["pos", "wallet", "cards", "settings"]);
+    await fireEvent.press(screen.getByTestId("dock-more"));
+    expect(screen.getByTestId("more-employees")).toBeTruthy();
+    expect(screen.queryByTestId("more-cards")).toBeNull();
+  });
+
+  it("follows the account's settings as they come (another device's)", async () => {
+    await openMerchantAccount();
+    const navigate = jest.fn();
+    await render(dock({ current: "pos", unlocked: true, navigate }));
+    await act(async () => {
+      await updateAccount({ withCards: true });
+    });
+    await fireEvent.press(screen.getByTestId("dock-slot-2"));
+    expect(navigate).toHaveBeenCalledWith("cards");
+  });
+
+  it("keeps the dock this device saved, the account holding cards or not", async () => {
+    await saveDock(["pos", "articles", "wallet", "settings"]);
+    await openMerchantAccount({ withCards: true });
+    await expect(slots()).resolves.toEqual(["pos", "articles", "wallet", "settings"]);
+  });
+
+  it("shows the till mode's layer as ever: Charge and Settings, without the passkey", async () => {
+    await openMerchantAccount({ withCards: true });
+    await render(dock({ current: "pos" }));
+    expect(screen.getByTestId("dock-charge")).toBeTruthy();
+    expect(screen.getByTestId("dock-settings")).toBeTruthy();
+    const slotsArea = screen.getByTestId("dock-slot-0", hidden).parent!.parent as Node;
+    expect(StyleSheet.flatten(slotsArea.props.style).pointerEvents).toBe("none");
   });
 });

@@ -32,6 +32,13 @@ import { migrationPlan, type MigrationPlan } from "./plan";
 
 type Migration = {
   legacy: LegacyState;
+  /**
+   * Whether its owner also holds cards ("Both" of the migration's choice,
+   * src/app/migration/choice.tsx): the account is created with them said (plan.ts `withCards`),
+   * and "Add a card" opens once it is set up. Set again each time the account's card shows
+   * (resumeMigration): another choice made meanwhile replaces it.
+   */
+  cards: boolean;
   /** The v2 account as its owner's session read it; null when it could not be. */
   account: LegacyAccount | null;
   /**
@@ -86,12 +93,14 @@ const password = { refusals: 0, secondFactor: false, changed: false };
 export const MAX_PASSWORD_REFUSALS = 2;
 
 /**
- * Starts the migration of the device's v2 app (`legacy`, an owner's). The password's screen starts
- * with the e-mail of the v2 app's copy of the account, when it has one.
+ * Starts the migration of the device's v2 app (`legacy`, an owner's), its owner holding cards too
+ * when `cards`. The password's screen starts with the e-mail of the v2 app's copy of the account,
+ * when it has one.
  */
-export function beginMigration(legacy: LegacyState): void {
+export function beginMigration(legacy: LegacyState, { cards = false } = {}): void {
   current = {
     legacy,
+    cards,
     account: null,
     createdWalletId: null,
     email: legacy.account?.email ?? "",
@@ -107,11 +116,21 @@ export function beginMigration(legacy: LegacyState): void {
 /**
  * The migration of `legacy` (what the v2 app left, or a migration without it): the one under way
  * when it is of that very state (the card shown again: back from "Forgot your password", after a
- * new password), else a new one (beginMigration).
+ * new password), else a new one (beginMigration). Whether its owner holds cards is the choice
+ * made last (`cards`), the migration under way's included.
  */
-export function resumeMigration(legacy: LegacyState): Readonly<Migration> {
-  if (current?.legacy !== legacy) beginMigration(legacy);
+export function resumeMigration(
+  legacy: LegacyState,
+  { cards = false }: { cards?: boolean } = {}
+): Readonly<Migration> {
+  if (current?.legacy !== legacy) beginMigration(legacy, { cards });
+  else current.cards = cards;
   return current!;
+}
+
+/** Whether the owner of the migration under way also holds cards (see `cards`). */
+export function migrationWithCards(): boolean {
+  return current?.cards ?? false;
 }
 
 /**
@@ -217,9 +236,11 @@ export function resetMigration(): void {
   password.changed = false;
 }
 
-/** The new account's settings, from what the migration read. */
+/** The new account's settings, from what the migration read and the cards its owner holds. */
 export function currentPlan(): MigrationPlan | null {
-  return current ? migrationPlan(legacyAccountCopy(), current.account) : null;
+  return current
+    ? migrationPlan(legacyAccountCopy(), current.account, { withCards: current.cards })
+    : null;
 }
 
 /**

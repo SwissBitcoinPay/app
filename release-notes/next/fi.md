@@ -1,3 +1,7 @@
+### Uutta
+
+- **Siirry Swiss Bitcoin Paystä**: sovellus kysyy ensin, mitä siirrät: kauppiastilin, kortin vai molemmat. Valinnalla ”Molemmat” tilisi siirretään ensin, sitten ”Lisää korttini” avaa korttisi lisäämisen, ja ”Kortit” korvaa ”Työntekijät” alapalkissa.
+
 ### Parannettu
 
 - **Kortit**: Swiss Bitcoin Pay -kortti, jota ei vielä voi siirtää, ei enää näytä ilmoitusta ”Kortti ei ole tyhjä”: sovellus kertoo, että kyseessä on Swiss Bitcoin Pay -kortti, ettei mitään muutettu, ja antaa koodin tukeen välitettäväksi.

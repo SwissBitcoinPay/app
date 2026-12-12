@@ -26,9 +26,10 @@ import { openLegacyWebWords } from "@/lib/legacy-v2/web-words";
 /*
  * The v2 wallet's hand-off (handoff.ts, version 2): the v2 web app of `app.` hands the words of the
  * wallet it created in its browser, still encrypted by the v2 account's password, sealed for the
- * key of the tab that asked ("Migrate my Swiss Bitcoin Pay account", store.web.ts). Its vectors
- * (fixtures/legacy-v2-handoff.json, `wallet`) were sealed with WebCrypto, as the v2 web app seals;
- * the same vectors are the v2 web app's own (SwissBitcoinPay/app, `migration-relais-v2.json`).
+ * key of the tab that asked ("A merchant account" or "Both" of the migration's choice,
+ * store.web.ts). Its vectors (fixtures/legacy-v2-handoff.json, `wallet`) were sealed with
+ * WebCrypto, as the v2 web app seals; the same vectors are the v2 web app's own
+ * (SwissBitcoinPay/app, `migration-relais-v2.json`).
  */
 
 const wallet = vectors.wallet;
@@ -223,6 +224,37 @@ describe("a wallet's request awaiting its answer", () => {
     expect(parseLegacyHandoffPending(text, now + TTL + 1)).toBeNull();
   });
 
+  it("keeps whether its owner holds cards, only as `true`", () => {
+    const text = legacyHandoffPendingText({ nonce: NONCE, at: now, walletKey, cards: true });
+    expect(JSON.parse(text)).toEqual({
+      nonce: NONCE,
+      at: now,
+      purpose: "wallet",
+      key: wallet.secretKey,
+      cards: true
+    });
+    expect(parseLegacyHandoffPending(text, now)).toEqual({
+      nonce: NONCE,
+      at: now,
+      walletKey,
+      cards: true
+    });
+    // Any other value says nothing of cards, the request still awaited.
+    const kept = { nonce: NONCE, at: now, purpose: "wallet", key: wallet.secretKey };
+    for (const cards of [false, "true", 1, null, {}]) {
+      expect(parseLegacyHandoffPending(JSON.stringify({ ...kept, cards }), now)).toEqual({
+        nonce: NONCE,
+        at: now,
+        walletKey
+      });
+    }
+    // An account's request never says it.
+    expect(JSON.parse(legacyHandoffPendingText({ nonce: NONCE, at: now, cards: true }))).toEqual({
+      nonce: NONCE,
+      at: now
+    });
+  });
+
   it("still reads an account's request as kept before", () => {
     expect(parseLegacyHandoffPending(JSON.stringify({ nonce: NONCE, at: now }), now)).toEqual({
       nonce: NONCE,
@@ -263,9 +295,14 @@ describe("the v2 wallet's hand-off in the browser", () => {
     web.captureLegacyHandoff();
   }
 
-  /** "Migrate my Swiss Bitcoin Pay account" pressed: the URL the browser is sent to. */
-  async function ask(): Promise<{ publicKey: Uint8Array; nonce: string }> {
-    await expect(web.askLegacyWallet()).resolves.toBe(true);
+  /**
+   * "A merchant account" (or "Both", `cards`) of the migration's choice pressed: the URL the
+   * browser is sent to.
+   */
+  async function ask(
+    request?: Parameters<typeof web.askLegacyWallet>[0]
+  ): Promise<{ publicKey: Uint8Array; nonce: string }> {
+    await expect(web.askLegacyWallet(request)).resolves.toBe(true);
     const url = new URL(left.at(-1) ?? "");
     expect(`${url.origin}${url.pathname}`).toBe(
       `${LEGACY_V2_WEB_ORIGINS.app}${LEGACY_V2_HANDOFF_PATH}`
@@ -365,13 +402,33 @@ describe("the v2 wallet's hand-off in the browser", () => {
     // Spent: its key forgotten with it.
     expect(session.size).toBe(0);
     // The welcome screen leads to the migration, once.
-    expect(web.takeLegacyMigrationRequest()).toBe(true);
-    expect(web.takeLegacyMigrationRequest()).toBe(false);
+    expect(web.takeLegacyMigrationRequest()).toEqual({ cards: false });
+    expect(web.takeLegacyMigrationRequest()).toBeNull();
     // Nothing of an owner's hand-off: the password reads the v2 account.
     await expect(web.readLegacyState()).resolves.toBeNull();
 
     web.forgetLegacyWebWallet();
     expect(web.legacyWebWallet()).toBeNull();
+  });
+
+  it('goes on with the cards its owner holds ("Both"), once, the wallet taken back as well', async () => {
+    const { publicKey, nonce } = await ask({ cards: true });
+    expect(JSON.parse(session.get("legacy-v2-handoff-request") ?? "{}")).toMatchObject({
+      nonce,
+      purpose: "wallet",
+      cards: true
+    });
+    const sealed = await sealLikeTheV2App(wallet.stored, publicKey, nonce);
+    open(`https://web.example/${legacyHandoffFragment({ v: 2, nonce, wallet: sealed })}`);
+    expect(web.legacyWebWallet()).toBe(wallet.stored);
+    expect(web.takeLegacyMigrationRequest()).toEqual({ cards: true });
+    expect(web.takeLegacyMigrationRequest()).toBeNull();
+  });
+
+  it("keeps the cards its owner holds through a load without an answer", async () => {
+    await ask({ cards: true });
+    open("https://web.example/");
+    expect(web.takeLegacyMigrationRequest()).toEqual({ cards: true });
   });
 
   it("forgets it at a reload", async () => {
@@ -381,14 +438,14 @@ describe("the v2 wallet's hand-off in the browser", () => {
     expect(web.legacyWebWallet()).toBe(wallet.stored);
     open(page.href);
     expect(web.legacyWebWallet()).toBeNull();
-    expect(web.takeLegacyMigrationRequest()).toBe(false);
+    expect(web.takeLegacyMigrationRequest()).toBeNull();
   });
 
   it("goes on without a wallet when the browser keeps none", async () => {
     const { nonce } = await ask();
     open(`https://web.example/${legacyHandoffFragment({ v: 2, nonce, wallet: null })}`);
     expect(web.legacyWebWallet()).toBeNull();
-    expect(web.takeLegacyMigrationRequest()).toBe(true);
+    expect(web.takeLegacyMigrationRequest()).toEqual({ cards: false });
     expect(session.size).toBe(0);
   });
 
@@ -397,10 +454,10 @@ describe("the v2 wallet's hand-off in the browser", () => {
     open("https://web.example/");
     expect(replaced).toEqual([]);
     expect(web.legacyWebWallet()).toBeNull();
-    expect(web.takeLegacyMigrationRequest()).toBe(true);
+    expect(web.takeLegacyMigrationRequest()).toEqual({ cards: false });
     expect(session.size).toBe(0);
     open("https://web.example/");
-    expect(web.takeLegacyMigrationRequest()).toBe(false);
+    expect(web.takeLegacyMigrationRequest()).toBeNull();
   });
 
   it("goes on without a wallet whose seal does not open", async () => {
@@ -411,7 +468,7 @@ describe("the v2 wallet's hand-off in the browser", () => {
     const altered = { ...sealed, ct: bytesToBase64Url(ct) };
     open(`https://web.example/${legacyHandoffFragment({ v: 2, nonce, wallet: altered })}`);
     expect(web.legacyWebWallet()).toBeNull();
-    expect(web.takeLegacyMigrationRequest()).toBe(true);
+    expect(web.takeLegacyMigrationRequest()).toEqual({ cards: false });
   });
 
   it("refuses an answer of another nonce, and keeps waiting for its own", async () => {
@@ -420,7 +477,7 @@ describe("the v2 wallet's hand-off in the browser", () => {
     open(`https://web.example/${legacyHandoffFragment({ v: 2, nonce: NONCE, wallet: sealed })}`);
     expect(page.href).toBe("https://web.example/");
     expect(web.legacyWebWallet()).toBeNull();
-    expect(web.takeLegacyMigrationRequest()).toBe(false);
+    expect(web.takeLegacyMigrationRequest()).toBeNull();
     expect(session.size).toBe(1);
     open(`https://web.example/${legacyHandoffFragment({ v: 2, nonce, wallet: sealed })}`);
     expect(web.legacyWebWallet()).toBe(wallet.stored);
@@ -430,7 +487,7 @@ describe("the v2 wallet's hand-off in the browser", () => {
     const { nonce } = await ask();
     open(`https://web.example/${legacyHandoffFragment({ v: 1, nonce, role: "owner" })}`);
     await expect(web.readLegacyState()).resolves.toBeNull();
-    expect(web.takeLegacyMigrationRequest()).toBe(false);
+    expect(web.takeLegacyMigrationRequest()).toBeNull();
 
     session.clear();
     open(`https://web.example/${vectors.requests.app}`);
@@ -439,7 +496,7 @@ describe("the v2 wallet's hand-off in the browser", () => {
     open(
       `https://web.example/${legacyHandoffFragment({ v: 2, nonce: accountNonce, wallet: null })}`
     );
-    expect(web.takeLegacyMigrationRequest()).toBe(false);
+    expect(web.takeLegacyMigrationRequest()).toBeNull();
     expect(session.size).toBe(1);
   });
 
@@ -498,6 +555,6 @@ describe("the v2 wallet's hand-off in the browser", () => {
     const sealed = await sealLikeTheV2App(wallet.stored, pair.publicKey, NONCE);
     open(`https://web.example/${legacyHandoffFragment({ v: 2, nonce: NONCE, wallet: sealed })}`);
     expect(web.legacyWebWallet()).toBeNull();
-    expect(web.takeLegacyMigrationRequest()).toBe(false);
+    expect(web.takeLegacyMigrationRequest()).toBeNull();
   });
 });
