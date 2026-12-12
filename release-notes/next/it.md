@@ -9,3 +9,4 @@
 ### Corretto
 
 - **Carte**: il design stampato della tua carta appare per intero: non è più ingrandito né tagliato.
+- **Migra da Swiss Bitcoin Pay**: dopo «Password dimenticata?», «Continua» ti riporta alla tua migrazione, con la tua e-mail e la tua scelta, invece che alla schermata iniziale.

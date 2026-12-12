@@ -9,3 +9,4 @@
 ### Corregido
 
 - **Tarjetas**: el diseño impreso de tu tarjeta se muestra entero: ya no aparece ampliado ni recortado.
+- **Migrar desde Swiss Bitcoin Pay**: después de «¿Olvidaste tu contraseña?», «Continuar» te devuelve a tu migración, con tu correo electrónico y tu elección, en lugar de la pantalla de inicio.

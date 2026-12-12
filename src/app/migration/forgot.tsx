@@ -10,7 +10,12 @@ import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
 import { SUPPORT_EMAIL } from "@/config/support";
-import { getMigration, migrationEmail, rememberMigrationEmail } from "@/features/migration/flow";
+import {
+  getMigration,
+  migrationEmail,
+  migrationHref,
+  rememberMigrationEmail
+} from "@/features/migration/flow";
 import { MigrationFrame } from "@/features/migration/MigrationFrame";
 import { logFailure } from "@/lib/log/log";
 import { LegacyServerError, requestLegacyPasswordReset } from "@/lib/legacy-v2/server";
@@ -21,11 +26,12 @@ import { makeStyles, sans, type } from "@/theme";
  * then the v2 server sends it a link to this app's "New password" (password.tsx), valid 15 minutes. It answers the same for an
  * e-mail it does not know: the screen says an e-mail leaves only if an account has that address.
  *
- * Only during a migration (index.tsx): opened otherwise, it leads there.
+ * Only during a migration (index.tsx): opened otherwise, it leads there. Back, when nothing is
+ * under it, is the migration's card too (migrationHref): with the parameters it opens with.
  */
 export default function MigrationForgotScreen() {
   const [migration] = useState(getMigration);
-  if (!migration) return <Redirect href="/migration" />;
+  if (!migration) return <Redirect href={migrationHref()} />;
   return <Forgot />;
 }
 
@@ -63,7 +69,7 @@ function Forgot() {
     }
   };
 
-  const back = () => (router.canGoBack() ? router.back() : router.replace("/migration"));
+  const back = () => (router.canGoBack() ? router.back() : router.replace(migrationHref()));
 
   if (sending === "sent") {
     return (

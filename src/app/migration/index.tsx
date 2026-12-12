@@ -20,6 +20,7 @@ import {
   legacySessionBlocked,
   legacySessionPending,
   legacySessionUnreachable,
+  MANUAL_LEGACY,
   migrationEmail,
   readLegacyAccount,
   readLegacySessionOnce,
@@ -81,7 +82,7 @@ export default function MigrationScreen() {
   // What the v2 app left on this device first: its session spares the password.
   if (!legacy) {
     return manual === "1" ? (
-      <OwnerMigration legacy={MANUAL} cards={cards === "1"} />
+      <OwnerMigration legacy={MANUAL_LEGACY} cards={cards === "1"} />
     ) : (
       <Redirect href="/" />
     );
@@ -89,9 +90,6 @@ export default function MigrationScreen() {
   if (legacy.role !== "owner" && owner !== "1") return <Redirect href="/" />;
   return <OwnerMigration legacy={legacy} cards={false} />;
 }
-
-/** A migration without the v2 app on this device: its owner says who they are by the password. */
-const MANUAL: LegacyState = { role: "owner", account: null, tokens: null, hasWallet: false };
 
 /**
  * What the screen draws of the migration under way (flow.ts, module state): read again after each

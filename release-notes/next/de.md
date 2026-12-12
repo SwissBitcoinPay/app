@@ -9,3 +9,4 @@
 ### Behoben
 
 - **Karten**: Das aufgedruckte Design Ihrer Karte erscheint vollständig: nicht mehr vergrößert oder abgeschnitten.
+- **Migrieren von Swiss Bitcoin Pay**: Nach „Passwort vergessen?“ bringt Sie „Weiter“ zurück zu Ihrer Migration, mit Ihrer E-Mail und Ihrer Auswahl, statt zum Startbildschirm.
