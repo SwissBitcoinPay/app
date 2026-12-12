@@ -199,7 +199,7 @@ describe("createPasskeyWallet", () => {
     expect(platform.createPasskey).not.toHaveBeenCalled();
   });
 
-  // Breez SDK 0.28.4: on iOS its JavaScript calls the native check with one argument of two, and
+  // Breez SDK 0.29.0: on iOS its JavaScript calls the native check with one argument of two, and
   // the app aborted (SIGABRT) on both buttons. The system checks the association in the ceremony.
   it("never asks the native module for the domain association", async () => {
     const { createPasskeyWallet, signInWithPasskey, platform } = loadPasskey();

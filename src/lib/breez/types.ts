@@ -46,7 +46,7 @@ export type WalletPayment = {
   lightningAddress?: string;
   /**
    * Received at the wallet's Lightning address: the comment its payer wrote (LUD-12), as the SDK
-   * gives it (`lnurlReceiveMetadata.senderComment`, 0.28.4). The SDK reads it from the LNURL
+   * gives it (`lnurlReceiveMetadata.senderComment`, 0.29.0). The SDK reads it from the LNURL
    * server at a sync, maybe one after the payment's. The payer's text: untrusted.
    */
   senderComment?: string;
@@ -54,7 +54,7 @@ export type WalletPayment = {
   paymentHash?: string;
   /**
    * Lightning: the preimage of `paymentHash` (lowercase hex) once the wallet released it, as the SDK
-   * gives it (`htlcDetails.preimage`, 0.28.4): the proof of a payment received
+   * gives it (`htlcDetails.preimage`, 0.29.0): the proof of a payment received
    * (src/features/payment-link/owner-finals.ts). Absent when the SDK gives none, or one out of shape.
    */
   preimage?: string;
@@ -70,7 +70,7 @@ export type WalletPayment = {
 
 /**
  * An on-chain deposit the wallet holds but has not credited yet (`listPendingDeposits`,
- * `listUnclaimedDeposits` of spark-sdk 0.28.4): the SDK claims it as soon as the provider's fee fits
+ * `listUnclaimedDeposits` of spark-sdk 0.29.0): the SDK claims it as soon as the provider's fee fits
  * MAX_DEPOSIT_CLAIM_FEE_SATS, before its 3rd confirmation too, and tries again at each sync until
  * it does (src/lib/breez/config.ts). Until then its sats are not in the balance nor among the
  * payments. Deposits being refunded are left out: they never come to the wallet.
@@ -89,14 +89,14 @@ export type PendingDeposit = {
   /**
    * Mature, its last claim was refused at a price above MAX_DEPOSIT_CLAIM_FEE_SATS (the provider's
    * quote, not the network's fee rate, config.ts), or at a price out of shape, or as too small to
-   * claim at the current fees (`DepositTooSmall`, spark-sdk 0.28.4: no price). It waits until the
+   * claim at the current fees (`DepositTooSmall`, spark-sdk 0.29.0: no price). It waits until the
    * provider asks less (never more, however long it takes). Not for a price
    * within it: refused under a lower ceiling of an older app, it is claimed at the next sync; nor
    * before maturity: a claim ahead of it refused, it is claimed at maturity (readRefusedClaim).
    */
   waitsForFees: boolean;
   /**
-   * What the provider asked for that refused claim, in sats (`requiredFeeSats`, spark-sdk 0.28.4:
+   * What the provider asked for that refused claim, in sats (`requiredFeeSats`, spark-sdk 0.29.0:
    * the deposit's value less the credit it quoted). The price of the last attempt, which the SDK
    * makes again at each sync. Absent unless `waitsForFees`, when out of shape (readRefusedClaim),
    * and in what useWalletData shows before the SDK's first sync (withoutStaleFees).
@@ -105,7 +105,7 @@ export type PendingDeposit = {
 };
 
 /**
- * How a leaf of a recovery comes back (spark-sdk 0.28.4, `RecoveryMethod`): `cooperative`, one
+ * How a leaf of a recovery comes back (spark-sdk 0.29.0, `RecoveryMethod`): `cooperative`, one
  * transaction the Spark operators co-sign, its fee taken from the leaf; `unilateral`, the leaf's
  * own pre-signed transactions, with timelock waits.
  */
@@ -120,7 +120,7 @@ declare const preparedRecovery: unique symbol;
 export type PreparedRecovery = { readonly [preparedRecovery]: true };
 
 /**
- * A recovery of funds that left the wallet's balance (`prepareRecovery`, spark-sdk 0.28.4
+ * A recovery of funds that left the wallet's balance (`prepareRecovery`, spark-sdk 0.29.0
  * `prepareRecoverFunds`): the leaves it takes, to `destination` at `feeRateSatPerVbyte`, and what
  * it costs in all (`totalFeeSats`: the fees the operators' transactions already took included).
  * `needsFunding`: a step has a CPFP child to pay from Bitcoin outside the wallet, which the app
@@ -140,7 +140,7 @@ export type RecoveryQuote = {
  * now; `unverified` when the chain could not be read for it (sending it is harmless: the network
  * refuses it if it cannot go); `waiting` for a step before it or a timelock; `confirmed` done.
  * `childHex`: its child, signed, which pays its fee out of the leaf (the refund of a leaf received
- * with the watchtower's fee ladder, spark-sdk 0.28.4): the two go together, as a package, the
+ * with the watchtower's fee ladder, spark-sdk 0.29.0): the two go together, as a package, the
  * parent alone paying no fee. Null for a transaction that goes alone.
  */
 export type RecoveryTransaction = {
@@ -156,7 +156,7 @@ export type RecoveryTransaction = {
 };
 
 /**
- * A recovery built and signed (`buildRecovery`, spark-sdk 0.28.4 `recoverFunds`), never
+ * A recovery built and signed (`buildRecovery`, spark-sdk 0.29.0 `recoverFunds`), never
  * broadcast by the SDK: its leaves, its transactions, and the cooperative leaves the operators did
  * not co-sign (`failedLeafIds`: left out of the rest).
  */
@@ -269,7 +269,7 @@ export type SendDestination =
   | {
       /**
        * Another Spark wallet's static address: a Spark transfer,
-       * free in spark-sdk 0.28.4 (`prepare/spark_address.rs`), of the amount typed.
+       * free in spark-sdk 0.29.0 (`prepare/spark_address.rs`), of the amount typed.
        */
       kind: "sparkAddress";
       request: string;
@@ -311,7 +311,7 @@ export type SendQuote = {
  * wallet spends exactly `totalSats`, and the recipient gets what is left once the fees are paid
  * (drainReceivedSats). Only to a Lightning address (an LNURL-pay service), a Bitcoin address or a
  * Spark address (its transfer free, all of it received):
- * what an invoice's recipient would get cannot be told exactly (spark-sdk 0.28.4, an amountless
+ * what an invoice's recipient would get cannot be told exactly (spark-sdk 0.29.0, an amountless
  * invoice's overpaid fee goes to its recipient), and an invoice of its own amount is refused.
  */
 export type DrainQuote = {
@@ -347,7 +347,7 @@ export type PreparedTransfer = { readonly [preparedTransfer]: true };
 
 /**
  * A Spark transfer to another wallet of the account (`prepareTransfer`), ready for `sendTransfer`:
- * what it receives, exactly, and the fee the source pays on top (0 in spark-sdk 0.28.4: a Spark
+ * what it receives, exactly, and the fee the source pays on top (0 in spark-sdk 0.29.0: a Spark
  * transfer is free, `prepare/spark_address.rs`). `walletId` is the destination's.
  */
 export type TransferQuote = {
@@ -387,7 +387,7 @@ export type Wallet = {
    * Its balance, in sats, as the SDK's storage holds it. `ensureSynced`: once the SDK's first sync
    * of the connection has ended (getInfo `ensureSynced`), which is no proof that the network was
    * read: each part of a sync only logs its failure and the sync ends well all the same (sync.rs,
-   * spark-sdk 0.28.4). Offline, the SDK ends it once its sync interval (60 s) has passed, or with a
+   * spark-sdk 0.29.0). Offline, the SDK ends it once its sync interval (60 s) has passed, or with a
    * `sync`, which then ends at once (wallet-sync-sdk.test.ts). Else at once.
    */
   getBalance(ensureSynced: boolean): Promise<bigint>;
@@ -395,7 +395,7 @@ export type Wallet = {
    * Resolves once the SDK told, since this connection, that a sync of its reached the network: its
    * first `Synced`, told once a sync's wallet part (the Spark operators) succeeded and, with the
    * real-time sync of the default config, once its first pull came or failed (events.rs, spark-sdk
-   * 0.28.4); never offline (wallet-sync-sdk.test.ts). What the storage holds then is what that
+   * 0.29.0); never offline (wallet-sync-sdk.test.ts). What the storage holds then is what that
    * sync brought: its balance, its payments unless their own part failed. Not a proof in two cases
    * the SDK tells it with nothing read ("Synced recently, skipping", sync.rs): another instance on
    * the same storage synced less than a sync interval (60 s) before (two tabs of the web app,
@@ -412,7 +412,7 @@ export type Wallet = {
   /**
    * The current on-chain deposit address of the wallet `walletId` (its identity checked), made if
    * it has none: the same until newDepositAddress. Nothing tells whether it was paid (spark-sdk
-   * 0.28.4): the chain does.
+   * 0.29.0): the chain does.
    */
   currentDepositAddress(walletId: string): Promise<string>;
   parseSendInput(text: string): Promise<SendDestination>;
@@ -435,7 +435,7 @@ export type Wallet = {
   sendTransfer(quote: TransferQuote, idempotencyKey: string): Promise<SentPayment>;
   /**
    * A Lightning invoice of `amountSats` to this wallet (BOLT11), checked: this network's, that very
-   * amount, payable `expirySecs` when given (else the SDK's default: 30 days, 0.28.4). `description`
+   * amount, payable `expirySecs` when given (else the SDK's default: 30 days, 0.29.0). `description`
    * is the invoice's.
    */
   receiveInvoice(amountSats: bigint, description: string, expirySecs?: number): Promise<string>;
@@ -454,7 +454,7 @@ export type Wallet = {
   sync(): Promise<void>;
   /**
    * What left its balance for an on-chain output and waits to be recovered, in sats
-   * (`recoverableFundsSats`, spark-sdk 0.28.4: a watchtower's defense, an exit). `ensureSynced`: as
+   * (`recoverableFundsSats`, spark-sdk 0.29.0: a watchtower's defense, an exit). `ensureSynced`: as
    * getBalance's (the SDK reckons it at each sync).
    */
   getRecoverableFunds(ensureSynced: boolean): Promise<bigint>;
@@ -473,12 +473,12 @@ export type Wallet = {
   buildRecovery(quote: RecoveryQuote): Promise<RecoveryBuild>;
   /**
    * Calls `onChange` each time the SDK says its balance, payments or deposits may have changed (its
-   * events, `addEventListener` of spark-sdk 0.28.4: a sync, a payment pending, succeeded or failed,
+   * events, `addEventListener` of spark-sdk 0.29.0: a sync, a payment pending, succeeded or failed,
    * deposits found, claimed or not): with the payment a `PaymentSucceeded` carries, read as
    * `listPaymentsPage` reads its own (null for any other event, or one out of shape). The SDK
    * stores the payment and its balance before it tells it (sdk-doc-spark, "Listening to events").
    * Resolves, once listening, with what stops it; its disconnection stops it too (the SDK's
-   * `disconnect` removes its listeners, 0.28.4). Never calls `onChange` while the SDK's callback
+   * `disconnect` removes its listeners, 0.29.0). Never calls `onChange` while the SDK's callback
    * runs: on a later turn.
    */
   watchChanges(onChange: (succeeded: WalletPayment | null) => void): Promise<() => Promise<void>>;

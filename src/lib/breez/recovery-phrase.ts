@@ -4,7 +4,7 @@ import { BIP39_ENGLISH } from "./bip39-english";
 
 /*
  * The wallet's recovery phrase, as "Recovery phrase" shows it to its owner. A wallet of a passkey
- * has one: Breez 0.28.4 derives its seed as `Seed.Mnemonic`,
+ * has one: Breez 0.29.0 derives its seed as `Seed.Mnemonic`,
  * the 12 English words of the first 16 bytes of the passkey's PRF output, without passphrase
  * (crates/breez-sdk/core/src/passkey/derivation.rs, `prf_to_mnemonic`; recovery-phrase.test.ts
  * checks it with the SDK itself). The SDK reads such a phrase as any BIP-39 wallet does (models

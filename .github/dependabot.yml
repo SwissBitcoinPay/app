@@ -1,8 +1,0 @@
-version: 2
-updates:
-  # Keeps the SHA-pinned actions up to date. npm dependencies are upgraded with
-  # the Expo SDK (`npx expo install --fix`), not package by package.
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly

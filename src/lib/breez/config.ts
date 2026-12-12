@@ -8,7 +8,7 @@ type SdkNetwork = typeof Network;
 
 /**
  * Networks that work with the SDK's `connect()` and default config. Signet is not one of them:
- * in Breez SDK 0.28.4 it needs a custom Spark config (operators, SSP) and chain service.
+ * in Breez SDK 0.29.0 it needs a custom Spark config (operators, SSP) and chain service.
  */
 export const BREEZ_NETWORKS = ["mainnet", "regtest"] as const;
 export type BreezNetwork = (typeof BREEZ_NETWORKS)[number];
@@ -34,7 +34,7 @@ export function toSdkNetwork(Network: SdkNetwork, network: BreezNetwork) {
  * Most the claim of an on-chain deposit takes from it, in sats: the ceiling the SDK compares the
  * provider's fee with before claiming on its own (`maxDepositClaimFee`: `MaxOnchainFee::Fixed`
  * without the proportional part, which `ceiling_sats` gives as is whatever the deposit's value,
- * spark-sdk 0.28.4). 300 sats: 99 sats, 1 sat/vB on the SDK's 99-vbyte claim transaction, left
+ * spark-sdk 0.29.0). 300 sats: 99 sats, 1 sat/vB on the SDK's 99-vbyte claim transaction, left
  * many deposits waiting. In sats so that the fee told to the merchant ("Wallet") is the very
  * ceiling the SDK enforces, never one worked out from a size the SDK keeps to itself
  * (`CLAIM_TX_SIZE_VBYTES`). Never more, however long a deposit waits: the claim fee is taken from
@@ -52,7 +52,7 @@ export const MAX_DEPOSIT_CLAIM_FEE_SATS = 300n;
  * The SDK's own chain service on mainnet (`resolve_chain_service`), built again by the app to wrap
  * it (wallet.ts): mempool.space's REST API. Since spark-sdk 0.27.2 the SDK's own falls back to
  * blockstream.info when none is given; the app's has no fallback, as with 0.26.1. The SDK checks
- * what the app's serves as it does its own's (`ValidatingChainService`, 0.28.4).
+ * what the app's serves as it does its own's (`ValidatingChainService`, 0.29.0).
  */
 export const MAINNET_CHAIN_SERVICE_URL = "https://mempool.space/api";
 

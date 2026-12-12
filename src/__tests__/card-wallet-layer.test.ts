@@ -509,7 +509,7 @@ describe("Log out", () => {
 /*
  * "Empty the card" of a card holder's card (a card holder has no main balance): the
  * card's whole balance to a Lightning address or a Bitcoin address, the fees taken from it (the
- * SDK's FeesIncluded, as spark-sdk 0.28.4 does it: jest/breez-sdk.ts), so that nothing is left.
+ * SDK's FeesIncluded, as spark-sdk 0.29.0 does it: jest/breez-sdk.ts), so that nothing is left.
  */
 describe("a card wallet's drain", () => {
   const apiKey = process.env.EXPO_PUBLIC_BREEZ_API_KEY;

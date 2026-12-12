@@ -6,7 +6,7 @@ import type { LnurlWithdrawRequest, WalletPayment, WithdrawSource } from "./type
 
 /**
  * What both wallet layers (wallet.ts, wallet.web.ts) do the same around the SDK's LNURL-withdraw
- * (LUD-03, `parse` then `lnurlWithdraw` of spark-sdk 0.28.4): check what the service answered,
+ * (LUD-03, `parse` then `lnurlWithdraw` of spark-sdk 0.29.0): check what the service answered,
  * read the SDK's failures, check the invoice the SDK gave the service. The SDK makes the invoice,
  * calls the service's callback with it, then waits for its payment.
  */
@@ -20,12 +20,12 @@ export const WITHDRAW_COMPLETION_TIMEOUT_SECS = 20;
 const MSAT_PER_SAT = 1000n;
 
 /**
- * The text before an LNURL service's own error in the SDK's errors (spark-sdk 0.28.4,
+ * The text before an LNURL service's own error in the SDK's errors (spark-sdk 0.29.0,
  * `LnurlError::EndpointError`'s Display): the service answered `{"status": "ERROR"}` (LUD-06).
  */
 const ENDPOINT_ERROR = "endpoint error: ";
 
-/** `LnurlError::InvalidUri`'s Display (0.28.4): the SDK refused the callback before calling it. */
+/** `LnurlError::InvalidUri`'s Display (0.29.0): the SDK refused the callback before calling it. */
 const INVALID_URI = "lnurl has invalid uri";
 
 /** An https URL with a host, else null. LNURL services must be served over TLS (LUD-01). */
@@ -42,7 +42,7 @@ function httpsUrl(value: unknown): URL | null {
 /**
  * What `parse` read of an LNURL-withdraw (its `LnurlWithdrawRequestDetails`, millisats as bigints)
  * as "Send" receives it, checked: the SDK's parser checks neither its bounds, nor its `k1`, nor its
- * callback's scheme (0.28.4). `url` is the service's URL, set by the parser (never the service's
+ * callback's scheme (0.29.0). `url` is the service's URL, set by the parser (never the service's
  * answer): its host is the domain shown. The bounds become whole sats rounded inwards, the
  * minimum 1 sat at least: whatever amount is asked then fits the service's own bounds. Throws
  * `withdrawInvalid` for an answer out of shape.
@@ -114,7 +114,7 @@ export function isLnurlRefusal(error: unknown): boolean {
 }
 
 /**
- * The `SdkError` variants of spark-sdk 0.28.4 (`SdkError_Tags`) and, for the web build, the start
+ * The `SdkError` variants of spark-sdk 0.29.0 (`SdkError_Tags`) and, for the web build, the start
  * of their Display, which is the message of the plain Error it throws
  * (crates/breez-sdk/wasm/src/error.rs). `lnurlWithdraw` throws every variant but `LnurlError`
  * before it calls the service's callback (sdk/lnurl/mod.rs): the invoice, its metadata, the
@@ -186,7 +186,7 @@ export function lnurlRefusalReason(text: string): string | null {
 }
 
 /**
- * What a failed `lnurlWithdraw` tells (spark-sdk 0.28.4, sdk/lnurl/mod.rs and
+ * What a failed `lnurlWithdraw` tells (spark-sdk 0.29.0, sdk/lnurl/mod.rs and
  * common/src/lnurl/withdraw.rs): an `LnurlError` whose text starts with ENDPOINT_ERROR, the
  * service refused (`refused`, its reason); with INVALID_URI, the SDK refused the callback before
  * calling it (`invalid`); any other `LnurlError` came from the call (no answer: `uncertain`).

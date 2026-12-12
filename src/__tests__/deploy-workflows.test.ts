@@ -1214,7 +1214,10 @@ describe("the F-Droid rehearsal (CI)", () => {
     expect(recipe).toContain('node scripts/fdroid-recipe.js "$dir/fdroiddata" ');
     const npm = ciJob["fdroid-rehearsal-npm"];
     expect(npm.match(/npm ci --no-audit --no-fund\n/g)).toHaveLength(2);
-    expect(npm).toContain("npm install --global --no-audit --no-fund npm@12.2.2\n");
+    // An exact npm 12, which the weekly dependency update moves (scripts/update-deps.js).
+    const npm12 = /npm install --global --no-audit --no-fund npm@(12\.\d+\.\d+)\n/.exec(npm)?.[1];
+    expect(npm12).toBeDefined();
+    expect(npm).toContain(`[ "$(npm --version)" = ${npm12} ]\n`);
     expect(npm).toContain("debian:trixie-slim \\\n            /source/scripts/fdroid-npm-forky.sh");
     expect(npm.match(/git diff --exit-code package-lock\.json\n/g)).toHaveLength(3);
     expect(npm.match(/scripts\/fdroid-npm-manifest\.sh \. > /g)).toHaveLength(3);

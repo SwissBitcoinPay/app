@@ -159,7 +159,7 @@ export function decodeBolt11(input: string): Bolt11 | null {
  * (low-S only), else the key the signature recovers (high-S accepted). Null when the signature
  * holds for no key, or when its `n` field is of the wrong length, more than one, or not the key
  * that signed. Only the key that signed an invoice can be paid by it: the wallet checks the same
- * signature before it pays (spark-sdk 0.28.4 through lightning-invoice).
+ * signature before it pays (spark-sdk 0.29.0 through lightning-invoice).
  */
 export function decodeSignedBolt11(
   input: string

@@ -200,7 +200,7 @@ describe("parseSendInput: an LNURL-withdraw (native)", () => {
   it("tells an LNURL its service refused from one it could not reach", async () => {
     const { fake, connectWallet, parseSendInput, disconnectWallet } = loadNative();
     await connectWallet(seed);
-    // spark-sdk 0.28.4: `parse` gives the service's error as InvalidInput, its text inside.
+    // spark-sdk 0.29.0: `parse` gives the service's error as InvalidInput, its text inside.
     fake.fakeSend.parseErrors.set(
       LNURL,
       fake.sdkError("InvalidInput", ["Lnurl error: endpoint error: Withdraw link already used"])

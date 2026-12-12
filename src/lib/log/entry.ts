@@ -125,7 +125,7 @@ function isNumericCode(value: unknown): value is string {
 }
 
 /*
- * The Breez SDK (0.28.4) tells a failure of the Spark wallet in a text. On iOS and Android its
+ * The Breez SDK (0.29.0) tells a failure of the Spark wallet in a text. On iOS and Android its
  * uniffi bindings throw an `SdkError` whose message is its type and variant only
  * ("SdkError.SparkError", which safeText refuses), its variant in `tag` and the text in
  * `inner[0]` (a frozen array; an object for the variants with fields). On the web the SDK throws

@@ -16,7 +16,7 @@ const LIGHTNING_SCHEME = /^lightning:/i;
 /** user@domain.tld: the shape of a Lightning address (LUD-16), checked before asking its server. */
 const LIGHTNING_ADDRESS_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** The LUD-17 schemes the SDK's `parse` resolves as an LNURL, with or without `//` (0.28.4). */
+/** The LUD-17 schemes the SDK's `parse` resolves as an LNURL, with or without `//` (0.29.0). */
 const LNURL_SCHEME = /^(lnurlp|lnurlw|keyauth):/i;
 
 /** The text to give the SDK's `parse`: trimmed, without a `lightning:` scheme. */
@@ -26,7 +26,7 @@ export function normalizeSendInput(text: string): string {
 
 /**
  * Whether `input` is a Cash App cashtag (`$alice`, `$alice@cash.app`), which the SDK's `parse`
- * resolves as the Lightning address alice@cash.app, asking cash.app (spark-sdk 0.28.4, its input
+ * resolves as the Lightning address alice@cash.app, asking cash.app (spark-sdk 0.29.0, its input
  * parser: anything starting with `$`). Before, it refused such a text without asking anyone.
  * cash.app is not among the third parties the app reaches (AGENTS.md):
  * the wallet layers refuse it before `parse`, as `unrecognized`. Re-check on every Breez upgrade.
@@ -57,7 +57,7 @@ export function parseFailure(input: string, cause: unknown): SendError {
 
 /**
  * Whether the SDK's `parse` takes `input` for an LNURL, and so asks its server (`parse_lnurl` of
- * its input parser, 0.28.4): a bech32 string of HRP `lnurl` (LUD-01) or a LUD-17 scheme, on its own
+ * its input parser, 0.29.0): a bech32 string of HRP `lnurl` (LUD-01) or a LUD-17 scheme, on its own
  * or as the `lightning` parameter of an http(s) URL (LUD-01). Re-check on every Breez upgrade.
  */
 export function isLnurl(input: string): boolean {
@@ -115,7 +115,7 @@ export const SEND_COMPLETION_TIMEOUT_SECS = 20;
 
 /**
  * Refuses a quote whose fees would come out of the amount (`FeesIncluded`): the SDK reports the
- * fee policy it actually applied, which may differ from the one asked (0.28.4). The sheet promises
+ * fee policy it actually applied, which may differ from the one asked (0.29.0). The sheet promises
  * the recipient the amount shown, fees on top.
  */
 export function checkFeesExcluded(feesExcluded: boolean): void {

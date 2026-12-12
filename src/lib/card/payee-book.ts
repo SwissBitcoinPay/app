@@ -65,7 +65,7 @@ export const DEFAULT_CARD_PAYEE_MODE: CardPayeeMode = "approved";
  * again).
  */
 export const MAX_APPROVED_PAYEES = 500;
-/** As breez.tips bounds a description (spark-sdk 0.28.4, `validate_description`). */
+/** As breez.tips bounds a description (spark-sdk 0.29.0, `validate_description`). */
 export const MAX_PAYEE_NAME_LENGTH = 255;
 /** The holder's own name for a merchant, as a business name (merchant.ts). */
 export const MAX_LOCAL_PAYEE_NAME_LENGTH = 60;

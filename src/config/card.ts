@@ -260,7 +260,7 @@ export const LEGACY_NO_ROUTE_REASON = "no_route";
 
 /**
  * How long a Lightning invoice to a card's wallet can be paid ("Top up" by "Lightning invoice"):
- * 24 hours. Asked of the SDK, whose default is 30 days (0.28.4),
+ * 24 hours. Asked of the SDK, whose default is 30 days (0.29.0),
  * and read back from the invoice before it shows.
  */
 export const CARD_INVOICE_EXPIRY_SECS = 24 * 3600;

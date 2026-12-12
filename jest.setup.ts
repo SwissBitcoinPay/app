@@ -1,5 +1,5 @@
 // The Breez SDK is a native (Rust/JSI) module: it cannot load under Jest. Fakes of what the app
-// uses, with the shapes of the 0.28.4 typings, in jest/.
+// uses, with the shapes of the 0.29.0 typings, in jest/.
 /* eslint-disable @typescript-eslint/no-require-imports -- jest.mock factories are synchronous */
 jest.mock("@breeztech/breez-sdk-spark-react-native", () => require("./jest/breez-sdk"));
 jest.mock("@breeztech/breez-sdk-spark-react-native/passkey-prf-provider", () =>

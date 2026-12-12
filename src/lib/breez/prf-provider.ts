@@ -45,7 +45,7 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 
 /**
  * The SDK's `PrfProvider` over its built-in React Native `PasskeyProvider`, which cannot be given
- * to `PasskeyClient` as is in Breez SDK 0.28.4 (checked in the SDK and uniffi sources):
+ * to `PasskeyClient` as is in Breez SDK 0.29.0 (checked in the SDK and uniffi sources):
  * - it throws `PasskeyPrfException`, not `PrfProviderError`. uniffi hands any other error to Rust
  *   as an unexpected callback error, on which Rust panics (`PrfProviderError` has no
  *   `From<UnexpectedUniFFICallbackError>`), and the SDK is built with `panic = "abort"`: a
@@ -279,7 +279,7 @@ export class PasskeyPrfProvider implements PrfProvider {
   };
 
   /**
-   * Never asks the native module (Breez SDK 0.28.4, checked in its sources and React Native's):
+   * Never asks the native module (Breez SDK 0.29.0, checked in its sources and React Native's):
    * - on iOS, its JavaScript passes `rpId` alone where the native method takes `rpId` and
    *   `teamId` before the promise's blocks. React Native's interop layer does not refuse too few
    *   arguments: the `resolve` block lands in `teamId`, bridging it to a Swift `String` raises an

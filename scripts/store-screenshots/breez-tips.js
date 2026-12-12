@@ -1,5 +1,5 @@
 // breez.tips, the merchant's Lightning address, for the store screenshots (capture.mjs): what the
-// page asks it is answered here, as the server does (spark-sdk 0.28.4, as jest/breez-tips.ts
+// page asks it is answered here, as the server does (spark-sdk 0.29.0, as jest/breez-tips.ts
 // describes it): the address's payRequest (LUD-06/16), its callback making an invoice of the
 // amount asked whose description hash is the metadata's, and the LUD-21 verify URL of each
 // invoice made, which tells it settled, with its preimage, once the capture paid it (`settle`).

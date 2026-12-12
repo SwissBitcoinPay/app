@@ -20,7 +20,7 @@ export function createNetworkSync<Sdk extends object>(connection: Connection<Sdk
     /**
      * Listens to `sdk`, just built, before anything else uses it: `listen` adds the SDK's listener
      * that calls `onSynced` on its `Synced`. Removed with the instance (`disconnect` "also
-     * unregisters all event listeners", 0.28.4). Its failure is logged: this connection's sync is
+     * unregisters all event listeners", 0.29.0). Its failure is logged: this connection's sync is
      * then never proven, never shown as such.
      */
     async watch(sdk: Sdk, listen: (onSynced: () => void) => Promise<unknown>): Promise<void> {

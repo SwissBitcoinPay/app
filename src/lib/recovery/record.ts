@@ -17,7 +17,7 @@ import { fundsRecoveryAddressOf, type FundsRecoveryKeys } from "@/lib/team/keys"
  * - the deposit address of the wallet reserved for the recovery (`destination`), the same on every
  *   device and at every attempt: the SDK keeps a cooperative recovery the operators co-signed for
  *   that address, and a new one to another address would have to outbid it on the network
- *   (spark-sdk 0.28.4). Never one of the point of sale's addresses (onchain-pool.ts): a recovery
+ *   (spark-sdk 0.29.0). Never one of the point of sale's addresses (onchain-pool.ts): a recovery
  *   would pay a sale. The first one chosen wins (mergeFundsRecoveries);
  * - the transactions that bring funds back to it (`recoveries`: a cooperative recovery, a sweep),
  *   each with the value of the leaves it recovers, written before they are broadcast: the deposit

@@ -318,7 +318,7 @@ const FDROID_NODE = "24.22.2";
 const FDROID_NPM = "12.2.2";
 
 /** The npm each official Node of .nvmrc ships with (nodejs.org/dist/index.json). */
-const NPM_OF_NODE: Record<string, string> = { "24.23.0": "11.21.3" };
+const NPM_OF_NODE: Record<string, string> = { "24.24.0": "11.21.3" };
 
 /** The lockfile's git dependencies (GitHub's owner/repository), sorted. */
 const GIT_DEPENDENCIES = ["breez/uniffi-bindgen-react-native"];

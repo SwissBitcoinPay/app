@@ -66,7 +66,7 @@ export function walletSendOf(payment: WalletPayment): WalletSend | null {
   if (payment.direction !== "send" || payment.status !== "completed") return null;
   // A withdrawal's reference is its transaction, and a record is written once: none before the
   // SDK gives it. Breez 0.28 storage drops the details of the withdrawals stored before it, until
-  // its next sync fills them in again (spark-sdk 0.28.4, its storage migrations).
+  // its next sync fills them in again (spark-sdk 0.29.0, its storage migrations).
   if (payment.network === "bitcoin" && !payment.txId) return null;
   const lightning = payment.network === "lightning" || payment.network === "spark";
   const text = lightning ? (payment.lightningAddress ?? payment.description?.trim()) : undefined;

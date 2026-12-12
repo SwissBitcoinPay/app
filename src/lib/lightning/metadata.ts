@@ -3,7 +3,7 @@ import { fetchPayRequest, LnurlError, normalizeLightningAddress, type LnurlOptio
 /*
  * Who a Lightning address pays, from its LUD-06 metadata: the JSON array of `[type, value]` pairs
  * whose SHA-256 is the description hash of every invoice the address gives. The Breez LNURL server
- * (breez.tips, spark-sdk 0.28.4, crates/breez-sdk/lnurl/src/routes.rs `get_metadata`) serves
+ * (breez.tips, spark-sdk 0.29.0, crates/breez-sdk/lnurl/src/routes.rs `get_metadata`) serves
  * exactly `[["text/plain", <description>], ["text/identifier", "<name>@<domain>"]]`: the
  * description registered with the address (the business name, address-description.ts) and the
  * address itself. Its invoices are signed by Spark's shared nodes, so their node key names no

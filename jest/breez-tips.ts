@@ -1,5 +1,5 @@
 /**
- * Fake Breez LNURL server (breez.tips) over the tests' fetch, as spark-sdk 0.28.4 serves it: an
+ * Fake Breez LNURL server (breez.tips) over the tests' fetch, as spark-sdk 0.29.0 serves it: an
  * address's payRequest (`/.well-known/lnurlp/<username>`) carries the metadata of the description
  * the fake SDK registered for it (`lightningAddresses` of jest/breez-sdk.ts: registering the same
  * username again replaces it, as the server's `upsert_user`); the LUD-21 verify URL of an invoice

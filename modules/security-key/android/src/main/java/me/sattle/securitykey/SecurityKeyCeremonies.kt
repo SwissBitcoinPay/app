@@ -31,7 +31,7 @@ import java.security.SecureRandom
 
 /**
  * The ceremonies of a passkey on a security key, over CTAP2, as the system's prompt makes them
- * (the SDK's CredentialManagerPrfCore, Breez SDK 0.28.4): same RP, a discoverable credential, user
+ * (the SDK's CredentialManagerPrfCore, Breez SDK 0.29.0): same RP, a discoverable credential, user
  * verification required, PRF evaluated for the same salts (UTF-8 bytes, base64url). yubikit
  * computes the PRF salts as WebAuthn does (SHA-256 of "WebAuthn PRF", 0x00, the input), so a
  * passkey gives the same seeds whichever made the ceremony.

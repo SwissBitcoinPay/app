@@ -110,7 +110,7 @@ type Account = {
   seed: WalletSeed | null;
   /**
    * The id of the passkey that gave `seed`, when the platform named it (the SDK's iOS, Android and
-   * browser providers do, Breez SDK 0.28.4): the passkey asked again while the account is open is
+   * browser providers do, Breez SDK 0.29.0): the passkey asked again while the account is open is
    * pinned to it (`allowCredentials`, wallet-access.ts), so that the password manager offers that
    * one only, not every passkey of the app. Only it can give this seed: a PRF output is a passkey's
    * own. Not a secret (WebAuthn sends it in each assertion): this device also saves it, for the

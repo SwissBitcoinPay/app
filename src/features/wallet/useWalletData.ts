@@ -58,7 +58,7 @@ export type WalletData = {
 /**
  * The deposits without their claim's price: what the SDK stored of the claim's last attempt, which
  * may be days old until a sync of the connection reached the network (it claims at each sync,
- * spark-sdk 0.28.4: `check_and_claim_static_deposits`, a part of the sync of its own, which may
+ * spark-sdk 0.29.0: `check_and_claim_static_deposits`, a part of the sync of its own, which may
  * fail alone, the old price staying then). Never told as the price of now before then; their
  * waiting for fees, still true, stays.
  */
@@ -76,7 +76,7 @@ function withoutStaleFees(deposits: PendingDeposit[]): PendingDeposit[] {
  * network (waitWalletNetworkSync), then each time the SDK says something moved while the screen
  * shows (watchWalletChanges): a payment pending, succeeded or failed, deposits found, claimed or
  * not, and after its syncs, every 60 s while a part of them succeeds (`sync_interval_secs`,
- * spark-sdk 0.28.4: `sync_wallet_internal`, `emit_synced`). The SDK stores what an event says
+ * spark-sdk 0.29.0: `sync_wallet_internal`, `emit_synced`). The SDK stores what an event says
  * before it tells it, a payment's balance included (utils/payments.rs, `record_payment_update`),
  * and hears a payment received at once, from the Spark operators' stream (sdk/runtime/client.rs).
  * When it cannot be listened to, the screen reads it again every WALLET_REFRESH_MS instead.

@@ -16,7 +16,7 @@ const ROOT = join(__dirname, "..", "..");
 const BOLTZ_GIT =
   "git+https://github.com/breez/boltz-client?rev=4dff8864c35b5d8c2543b725e2ef675efeb756b2#4dff8864c35b5d8c2543b725e2ef675efeb756b2";
 
-/** The manifests' lines around boltz-client, as breez/spark-sdk's tag 0.28.4 has them. */
+/** The manifests' lines around boltz-client, as breez/spark-sdk's tag 0.29.0 has them. */
 const MANIFESTS = {
   "Cargo.toml":
     "[workspace.dependencies]\n" +

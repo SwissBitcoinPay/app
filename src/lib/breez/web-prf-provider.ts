@@ -8,7 +8,7 @@ import type {
 
 /**
  * The web SDK's `PrfProvider` over its browser `PasskeyProvider` (WebAuthn). Unlike on native
- * (prf-provider.ts), the web bindings of Breez SDK 0.28.4 take that provider as is: they map its
+ * (prf-provider.ts), the web bindings of Breez SDK 0.29.0 take that provider as is: they map its
  * errors by class name and accept its return values. This wrapper only adds:
  * - the creation of the passkey within `signIn`, as on native (see `expectCreation`);
  * - the last error of the provider: the bindings hand it back as a plain `Error` with a message,
@@ -90,7 +90,7 @@ export class WebPasskeyPrfProvider implements PrfProvider {
 
 /**
  * Whether this browser has WebAuthn at all, the only thing told before the passkey is asked for.
- * Not the provider's `isSupported` of 0.28.4: it is `isUserVerifyingPlatformAuthenticatorAvailable()`,
+ * Not the provider's `isSupported` of 0.29.0: it is `isUserVerifyingPlatformAuthenticatorAvailable()`,
  * which speaks of a passkey built into this device, available right now, only. It is false while
  * the passkey can still be used: on a phone (the browser's QR code), on a security key, in a
  * password manager's extension. Chromium on Linux always answers false (no passkey of its own); an
