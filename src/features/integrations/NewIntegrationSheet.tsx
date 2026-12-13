@@ -239,18 +239,12 @@ const SOURCE_FIXED = 32 + 32 + 4 + 4 + 6 + 6 + SOURCE_MARK + 6;
 export function NewIntegrationSheet({
   visible,
   onClose,
-  onCreated,
-  start = "catalog"
+  onCreated
 }: {
   visible: boolean;
   onClose: () => void;
   /** An integration was created (its key shows until "Done"): the list is read again. */
   onCreated: () => void;
-  /**
-   * Where it opens: its home, or "AI assistant" straight away (from "New invoice"), whose way back
-   * then closes it.
-   */
-  start?: "catalog" | "assistant";
 }) {
   const { t } = useTranslation();
   const ways = assistantWays();
@@ -259,8 +253,7 @@ export function NewIntegrationSheet({
     kind: "assistant",
     via: ways.length === 1 ? ways[0]!.via : null
   };
-  const home = start === "assistant" ? assistantStart : CATALOG;
-  const [screen, setScreen] = useState<Screen>(home);
+  const [screen, setScreen] = useState<Screen>(CATALOG);
   const [busy, setBusy] = useState(false);
   const [shown, setShown] = useState<ShownKey | null>(null);
   /** "Done" pressed: the key is forgotten at once, the panel slides away empty. */
@@ -271,7 +264,7 @@ export function NewIntegrationSheet({
   if (visible !== opened) {
     setOpened(visible);
     if (visible) {
-      setScreen(home);
+      setScreen(CATALOG);
       setBusy(false);
       setShown(null);
       setFinished(false);
@@ -304,16 +297,13 @@ export function NewIntegrationSheet({
         ? SDKS
         : screen.kind === "assistant" && screen.via !== null && ways.length > 1
           ? { kind: "assistant", via: null }
-          : home;
+          : CATALOG;
   // A shop's or a language's source code, in the header.
   const option =
     screen.kind === "shop" ? screen.id : screen.kind === "sdk" ? screen.language.id : null;
   const source = option === null ? null : sourceCodeUrl(option);
   // Where it opened: no way back from there.
-  const atHome =
-    screen.kind === "assistant" && home.kind === "assistant"
-      ? screen.via === home.via
-      : screen.kind === home.kind;
+  const atHome = screen.kind === "catalog";
 
   return (
     <Sheet

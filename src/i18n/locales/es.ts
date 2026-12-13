@@ -5199,7 +5199,7 @@ const es: Translations = {
     linkNote: "Factura {{number}}",
     recipient: {
       title: "¿A quién va dirigida la factura?",
-      assistant: "Hacer sus facturas con una IA",
+      addAddress: "Añadir una dirección",
       name: "Razón social",
       street: "Calle y número",
       postalCode: "Código postal",

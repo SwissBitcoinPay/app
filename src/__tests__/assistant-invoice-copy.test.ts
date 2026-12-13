@@ -131,7 +131,7 @@ describe("an assistant's invoice copied by the owner", () => {
   it("tells a newer format, its own or its invoice's", () => {
     expect(() => parseAssistantInvoiceCopy({ ...copy(), version: 2 })).toThrow(NewerRecordError);
     expect(() =>
-      parseAssistantInvoiceCopy({ ...copy(), invoice: { ...invoice(), version: 2 } })
+      parseAssistantInvoiceCopy({ ...copy(), invoice: { ...invoice(), version: 3 } })
     ).toThrow(NewerRecordError);
   });
 });

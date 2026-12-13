@@ -221,7 +221,7 @@ describe("the business's invoices", () => {
 
   it("never take a newer format of a removed assistant's key for the owner's", async () => {
     await publishAssistant(team, claude, { removedAt: nowUnix() - 3600 });
-    await publishInvoice(keys.invoices, { ...invoice(), version: 2 } as unknown as Invoice);
+    await publishInvoice(keys.invoices, { ...invoice(), version: 3 } as unknown as Invoice);
     // Its key is no longer read: nothing it signs tells the owner of a newer app.
     await expect(loadInvoices()).resolves.toMatchObject({ invoices: [], newerUnreadable: false });
   });
@@ -234,7 +234,7 @@ describe("the business's invoices", () => {
       "unreachable"
     );
     nostr.unreachable.clear();
-    await publishInvoice(keys.invoices, { ...invoice(), version: 2 } as unknown as Invoice);
+    await publishInvoice(keys.invoices, { ...invoice(), version: 3 } as unknown as Invoice);
     await expect(copyAssistantInvoices(team, claude.id, DEFAULT_RELAYS, 1000)).resolves.toBe(
       "newer"
     );

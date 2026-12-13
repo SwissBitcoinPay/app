@@ -5226,7 +5226,7 @@ const it: Translations = {
     linkNote: "Fattura {{number}}",
     recipient: {
       title: "A chi è destinata la fattura?",
-      assistant: "Fare le vostre fatture con un'IA",
+      addAddress: "Aggiungi un indirizzo",
       name: "Ragione sociale",
       street: "Via e numero",
       postalCode: "NPA",

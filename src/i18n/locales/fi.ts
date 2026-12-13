@@ -5125,7 +5125,7 @@ const fi: Translations = {
     linkNote: "Lasku {{number}}",
     recipient: {
       title: "Kenelle lasku lähetetään?",
-      assistant: "Tee laskusi tekoälyllä",
+      addAddress: "Lisää osoite",
       name: "Yrityksen nimi",
       street: "Katu ja numero",
       postalCode: "Postinumero",

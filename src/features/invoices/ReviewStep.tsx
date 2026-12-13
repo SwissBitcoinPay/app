@@ -9,9 +9,9 @@ import { useHover } from "@/components/ui/useHover";
 import type { Language } from "@/i18n/languages";
 import type { InvoiceLine } from "@/lib/invoice/amounts";
 import type { InvoiceRecipient } from "@/lib/invoice/record";
-import { getCountryName } from "@/lib/countries";
 import { makeStyles, radius, sans, stroke, tracked, type, useTheme } from "@/theme";
 
+import { recipientAddressLines } from "./business-details";
 import { dueDateLabel } from "./format";
 import { LinesCard } from "./LinesCard";
 import { StepTitle } from "./WizardFrame";
@@ -46,13 +46,7 @@ export function ReviewStep({
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const desktop = useIsDesktop();
-  const address = [
-    recipient.street,
-    [recipient.postalCode, recipient.city].filter(Boolean).join(" "),
-    getCountryName(recipient.country, i18n.language as Language)
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const address = recipientAddressLines(recipient, i18n.language as Language).join(" · ");
   const notices = [
     { label: t("invoices.terms.conditions"), value: terms.trim() },
     { label: t("invoices.terms.legal"), value: legal.trim() },
@@ -70,7 +64,7 @@ export function ReviewStep({
           testID="invoice-review-recipient"
         >
           <Text style={styles.value}>{recipient.name}</Text>
-          <Text style={styles.secondary}>{address}</Text>
+          {address ? <Text style={styles.secondary}>{address}</Text> : null}
           {recipient.reference ? <Text style={styles.secondary}>{recipient.reference}</Text> : null}
         </StepCard>
         <StepCard

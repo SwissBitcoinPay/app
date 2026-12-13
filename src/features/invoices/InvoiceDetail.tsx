@@ -29,7 +29,6 @@ import { usePushOnce } from "@/features/navigation/push-once";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { usePos } from "@/features/terminal/pos";
 import type { Language } from "@/i18n/languages";
-import { getCountryName } from "@/lib/countries";
 import { invoiceTotals } from "@/lib/invoice/amounts";
 import { formatInvoiceNumber, type Invoice } from "@/lib/invoice/record";
 import { currencyPattern, withCurrency } from "@/lib/locale/currency";
@@ -55,6 +54,7 @@ import {
 } from "@/theme";
 
 import { useInvoiceActions } from "./actions";
+import { recipientAddressLines } from "./business-details";
 import { dueDateLabel, momentLabel, money } from "./format";
 import {
   cancelFailureOf,
@@ -512,11 +512,7 @@ function Detail({
         </Text>
       </View>
     ) : null;
-  const address = [
-    recipient.street,
-    [recipient.postalCode, recipient.city].filter(Boolean).join(" "),
-    getCountryName(recipient.country, i18n.language as Language)
-  ].filter(Boolean);
+  const address = recipientAddressLines(recipient, i18n.language as Language);
   const lines = (
     <LinesCard
       lines={invoice.lines}
@@ -645,7 +641,7 @@ function Detail({
                 </View>
               ))}
             </View>
-            <View style={[styles.card, styles.asideCard]}>
+            <View style={[styles.card, styles.asideCard]} testID="invoice-detail-recipient">
               <Text style={[styles.cardLabel, styles.asideLabel]}>
                 {t("invoices.detail.recipient")}
               </Text>
@@ -722,7 +718,7 @@ function Detail({
             </View>
           ) : null}
         </View>
-        <View style={[styles.card, styles.recipient]}>
+        <View style={[styles.card, styles.recipient]} testID="invoice-detail-recipient">
           <Text style={styles.recipientName}>{recipient.name}</Text>
           {address.length > 0 ? <Text style={styles.secondary}>{address.join(" · ")}</Text> : null}
           {recipient.reference ? <Text style={styles.secondary}>{recipient.reference}</Text> : null}

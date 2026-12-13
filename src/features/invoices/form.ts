@@ -31,6 +31,8 @@ export type WizardState = Omit<InvoiceForm, "lines"> & {
   lines: LineDraft[];
   /** "Add a redirect URL" pressed, or a URL in it. */
   redirectOpen: boolean;
+  /** "Add an address" pressed, or a street, postal code or city in it: never folded again. */
+  addressOpen: boolean;
 };
 
 export function newLineKey(): string {
@@ -100,7 +102,8 @@ export function newWizardState(
     terms: "",
     legal: "",
     redirectUrl: null,
-    redirectOpen: false
+    redirectOpen: false,
+    addressOpen: false
   };
 }
 
@@ -120,8 +123,16 @@ export function wizardStateOf(invoice: Invoice, languageTag: string, copy = fals
     terms: invoice.terms,
     legal: invoice.legal,
     redirectUrl: invoice.redirectUrl,
-    redirectOpen: invoice.redirectUrl !== null
+    redirectOpen: invoice.redirectUrl !== null,
+    addressOpen: hasAddress(invoice.recipient)
   };
+}
+
+/** Whether a street, a postal code or a city is typed: the recipient's address shows unfolded. */
+export function hasAddress(recipient: InvoiceRecipient): boolean {
+  return [recipient.street, recipient.postalCode, recipient.city].some(
+    (field) => field.trim() !== ""
+  );
 }
 
 /** What the wizard holds, as the invoice saves it: the lines read. */

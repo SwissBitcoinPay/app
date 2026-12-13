@@ -8,6 +8,7 @@
 ### Mejorado
 
 - **Tarjetas**: una tarjeta Swiss Bitcoin Pay que aún no se puede migrar ya no muestra «Tarjeta no vacía»: la app indica que es una tarjeta de Swiss Bitcoin Pay, que no se ha modificado nada, y da un código para comunicar al soporte.
+- **Nueva factura**: solo se pide la razón social de tu cliente. Su dirección pasa a ser opcional: «Añadir una dirección» la añade, y el país solo se imprime debajo de una dirección.
 
 ### Corregido
 

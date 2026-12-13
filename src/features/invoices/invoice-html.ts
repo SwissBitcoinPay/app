@@ -1,14 +1,18 @@
 import type { TFunction } from "i18next";
 
 import { qrRuns } from "@/components/ui/qr-modules";
-import { getCountryName } from "@/lib/countries";
 import type { Language } from "@/i18n/languages";
 import { invoiceTotals, lineNetMinor } from "@/lib/invoice/amounts";
 import { formatInvoiceNumber, type Invoice } from "@/lib/invoice/record";
 import { formatDate } from "@/lib/locale/date";
 import { palette } from "@/theme";
 
-import { businessAddressLines, businessNumbers, type BusinessDetails } from "./business-details";
+import {
+  businessAddressLines,
+  businessNumbers,
+  recipientAddressLines,
+  type BusinessDetails
+} from "./business-details";
 import { quantityText } from "./form";
 import { dueDateLabel, money, moneyWithCode, vatLabel } from "./format";
 import type { PageMargins } from "./pdf-page";
@@ -146,11 +150,10 @@ export function invoiceHtml(
         `<div class="number"><span class="label">${text(label)}</span>${text(value)}</div>`
     )
     .join("");
+  // The name, then the address lines typed (the country under an address only).
   const address = [
     recipient.name === "" ? "" : `<strong>${text(recipient.name)}</strong>`,
-    text(recipient.street),
-    text([recipient.postalCode, recipient.city].filter(Boolean).join(" ")),
-    text(getCountryName(recipient.country, language))
+    ...recipientAddressLines(recipient, language).map(text)
   ]
     .filter((line) => line !== "")
     .join("<br>");

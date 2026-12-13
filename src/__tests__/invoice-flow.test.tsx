@@ -154,9 +154,10 @@ async function type(testID: string, text: string) {
   await fireEvent.changeText(screen.getByTestId(testID), text);
 }
 
-/** Step 1, filled: Bastion Coffee LLC, in Geneva. */
+/** Step 1, filled: Bastion Coffee LLC, in Geneva (its address unfolded first). */
 async function fillRecipient() {
   await type("invoice-recipient-name", "Bastion Coffee LLC");
+  await fireEvent.press(screen.getByTestId("invoice-add-address"));
   await type("invoice-recipient-street", "12 Golden Cross Street");
   await type("invoice-recipient-postalCode", "1204");
   await type("invoice-recipient-city", "Geneva");
@@ -248,8 +249,8 @@ describe("New invoice", () => {
     // The whole window: no dock over the wizard.
     expect(screen.queryByLabelText("Wallet")).toBeNull();
 
-    // 1. The recipient: "Continue" once its name and address are typed. No group titles, no
-    // client reference.
+    // 1. The recipient: "Continue" once its name is typed, its address optional. No group titles,
+    // no client reference.
     expect(await screen.findByText("Who is the invoice for?")).toBeTruthy();
     expect(screen.getByTestId("invoice-continue")).toBeDisabled();
     expect(screen.queryByText("Client")).toBeNull();
@@ -441,6 +442,141 @@ describe("New invoice", () => {
     await waitFor(() => expect(router.getPathname()).toBe("/wallet"));
     expect(walletScreens(router)).toEqual(["index"]);
   });
+
+  it('asks the name alone, the address folded under "Add an address" until pressed', async () => {
+    const { router } = await openWallet();
+    await fireEvent.press(await screen.findByTestId("wallet-new-invoice"));
+    await waitFor(() => expect(router.getPathname()).toBe("/wallet/invoice/new"));
+    await screen.findByText("Who is the invoice for?");
+    // Nothing but the name, and no way to the AI assistant from here.
+    for (const testID of [
+      "invoice-recipient-street",
+      "invoice-recipient-postalCode",
+      "invoice-recipient-city",
+      "invoice-recipient-country",
+      "invoice-assistant"
+    ]) {
+      expect(screen.queryByTestId(testID)).toBeNull();
+    }
+    expect(screen.queryByText("Make your invoices with an AI")).toBeNull();
+    expect(screen.getByText("Add an address")).toBeTruthy();
+    // Spaces are no name.
+    await type("invoice-recipient-name", "   ");
+    expect(screen.getByTestId("invoice-continue")).toBeDisabled();
+    await type("invoice-recipient-name", "Bastion Coffee LLC");
+    expect(screen.getByTestId("invoice-continue")).toBeEnabled();
+
+    // Pressed: the street, the postal code and the city, then the country chosen already.
+    await fireEvent.press(screen.getByTestId("invoice-add-address"));
+    for (const testID of [
+      "invoice-recipient-street",
+      "invoice-recipient-postalCode",
+      "invoice-recipient-city",
+      "invoice-recipient-country"
+    ]) {
+      expect(screen.getByTestId(testID)).toBeTruthy();
+    }
+    expect(screen.getByText("Switzerland")).toBeTruthy();
+    expect(screen.queryByTestId("invoice-add-address")).toBeNull();
+    // An address of the city alone is enough, as none.
+    await type("invoice-recipient-city", "Geneva");
+    expect(screen.getByTestId("invoice-continue")).toBeEnabled();
+    await type("invoice-recipient-name", "");
+    expect(screen.getByTestId("invoice-continue")).toBeDisabled();
+
+    // Back from the next step, still unfolded with what was typed.
+    await type("invoice-recipient-name", "Bastion Coffee LLC");
+    await fireEvent.press(screen.getByTestId("invoice-continue"));
+    expect(await screen.findByText("What are you invoicing?")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("invoice-back"));
+    expect(await screen.findByDisplayValue("Geneva")).toBeTruthy();
+    expect(screen.queryByTestId("invoice-add-address")).toBeNull();
+  });
+
+  it("creates an invoice to a recipient of a name alone, without its country, then duplicates it", async () => {
+    // Without an on-chain address (the pool may be empty), checked against the Lightning
+    // address's bounds at the present point: breez.tips and CoinGecko answer.
+    const defaultFetch = jest.mocked(globalThis.fetch).getMockImplementation()!;
+    const hour = Math.floor(Date.now() / 1000 / 3600) * 3600;
+    for (let at = hour - 3 * 3600; at <= hour + 3 * 3600; at += 3600) {
+      setCoingeckoPrice("CHF", at, 50_000);
+    }
+    resetPayRequests();
+    resetBreezTips();
+    lightningAddresses.set("sattleme02c6047f94", "Fine Bakery");
+    jest
+      .mocked(globalThis.fetch)
+      .mockImplementation((input, init) =>
+        new URL(String(input)).host === "breez.tips"
+          ? breezTipsFetch(input)
+          : defaultFetch(input, init)
+      );
+    try {
+      await createWithoutAddress();
+    } finally {
+      lightningAddresses.delete("sattleme02c6047f94");
+      jest.mocked(globalThis.fetch).mockImplementation(defaultFetch);
+    }
+  });
+
+  /** A name alone, a line, then created, then duplicated. */
+  async function createWithoutAddress() {
+    const { router } = await openWallet();
+    await fireEvent.press(await screen.findByTestId("wallet-new-invoice"));
+    await waitFor(() => expect(router.getPathname()).toBe("/wallet/invoice/new"));
+    await screen.findByText("Who is the invoice for?");
+    await type("invoice-recipient-name", "Bastion Coffee LLC");
+    await fireEvent.press(screen.getByTestId("invoice-continue"));
+    await fireEvent.press(await screen.findByTestId("invoice-add-line"));
+    await fireEvent.press(await screen.findByTestId("invoice-picker-manual"));
+    await typeLine("Delivery fee", "1", "45");
+    await fireEvent.press(screen.getByTestId("invoice-continue"));
+    await fireEvent.press(await screen.findByTestId("invoice-continue"));
+    expect(await screen.findByText("Finally, the administrative notes")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("invoice-continue"));
+
+    // Its review: the client's name, no line under it, no country.
+    expect(await screen.findByText("Check the invoice")).toBeTruthy();
+    const client = screen.getByTestId("invoice-review-recipient");
+    expect(within(client).getByText("Bastion Coffee LLC")).toBeTruthy();
+    expect(within(client).queryByText(/Switzerland/)).toBeNull();
+    await fireEvent.press(screen.getByTestId("invoice-create"));
+    expect(
+      await screen.findByText(/^Invoice \d{4}-0001 created$/, undefined, { timeout: 10_000 })
+    ).toBeTruthy();
+
+    // Saved sent in the format of an address left empty, its country kept; its link made.
+    const { invoices } = await act(() => loadInvoices());
+    expect(invoices).toMatchObject([
+      {
+        version: 2,
+        status: "sent",
+        recipient: {
+          name: "Bastion Coffee LLC",
+          street: "",
+          postalCode: "",
+          city: "",
+          country: "CH"
+        }
+      }
+    ]);
+    const ref = parsePaymentLinkFragment(new URL(invoices[0]!.sent!.link.url).hash);
+    await expect(fetchPaymentLink(ref!, "bc")).resolves.toMatchObject({ status: "found" });
+    // Its PDF: the name under "Billed to", no country.
+    await fireEvent.press(screen.getByTestId("invoice-sent-mail"));
+    await waitFor(() => expect(mailComposer.mail.composed).toHaveLength(1));
+    const pdf = mailComposer.mail.composed[0]!.attached[0]!;
+    expect(pdf).toContain("<strong>Bastion Coffee LLC</strong></div>");
+    expect(pdf).not.toContain("Switzerland");
+
+    // Duplicated: the name kept, the address folded, created again.
+    await act(() =>
+      appRouter.replace({ pathname: "/wallet/invoice/new", params: { copy: invoices[0]!.id } })
+    );
+    expect(await screen.findByDisplayValue("Bastion Coffee LLC")).toBeTruthy();
+    expect(screen.getByTestId("invoice-add-address")).toBeTruthy();
+    expect(screen.getByTestId("invoice-continue")).toBeEnabled();
+  }
 
   it('saves a draft from any step, numbered, and goes back to "Wallet"', async () => {
     const { router } = await openWallet();
@@ -1230,6 +1366,28 @@ describe("New invoice", () => {
         (await articles()).map(({ price }) => `${price.minor}/${price.digits}`).sort()
       ).toEqual(["4500/3", "500/2"]);
     });
+  });
+
+  it("previews the recipient's name alone, then its address, its country once a line is typed", async () => {
+    mockDesktop.mockReturnValue(true);
+    await openWallet();
+    await fireEvent.press(await screen.findByTestId("wallet-new-invoice"));
+    await screen.findByText("Who is the invoice for?");
+    const preview = screen.getByTestId("invoice-pdf-preview", { includeHiddenElements: true });
+    const shows = (text: string) =>
+      within(preview).queryByText(text, { includeHiddenElements: true }) !== null;
+    await type("invoice-recipient-name", "Bastion Coffee LLC");
+    expect(shows("Bastion Coffee LLC")).toBe(true);
+    expect(shows("Switzerland")).toBe(false);
+    // Unfolded and empty: bars, the country among them.
+    await fireEvent.press(screen.getByTestId("invoice-add-address"));
+    expect(shows("Switzerland")).toBe(false);
+    // The city alone: it, then the country.
+    await type("invoice-recipient-city", "Geneva");
+    expect(shows("Geneva")).toBe(true);
+    expect(shows("Switzerland")).toBe(true);
+    await type("invoice-recipient-city", "");
+    expect(shows("Switzerland")).toBe(false);
   });
 
   it("shows the PDF's first page beside the form on desktop", async () => {

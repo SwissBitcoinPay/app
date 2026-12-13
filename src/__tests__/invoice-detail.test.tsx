@@ -551,6 +551,42 @@ describe("an invoice's details", () => {
     expect(walletScreens(router)).toEqual(["index", "invoice/[id]", "invoice/new"]);
   });
 
+  /** An invoice sent to Bastion Coffee LLC with `address` (its name alone by default), shown. */
+  async function sentTo(address: { street?: string; postalCode?: string; city?: string } = {}) {
+    const recipient = { ...form().recipient, street: "", postalCode: "", city: "", ...address };
+    const invoice = await act(() =>
+      sendInvoice({
+        form: form({ recipient }),
+        saved: null,
+        known: [],
+        profile,
+        prepared: null,
+        onPrepared: () => undefined,
+        note: (number) => `Invoice ${number}`
+      })
+    );
+    await act(() => refreshInvoices());
+    await show(invoice);
+    return screen.findByTestId("invoice-detail-recipient");
+  }
+
+  it.each([
+    ["on a phone", false],
+    ["on desktop", true]
+  ])("shows a recipient of a name alone without address nor country %s", async (_, desktop) => {
+    mockDesktop.mockReturnValue(desktop);
+    await openWallet();
+    const card = await sentTo();
+    expect(within(card).getByText("Bastion Coffee LLC")).toBeTruthy();
+    expect(within(card).queryByText(/Switzerland/)).toBeNull();
+  });
+
+  it("shows a recipient's city alone, then its country", async () => {
+    await openWallet();
+    const card = await sentTo({ city: "Geneva" });
+    expect(within(card).getByText("Geneva · Switzerland")).toBeTruthy();
+  });
+
   it("lays out the actions, the recipient and the follow-up beside it on desktop", async () => {
     mockDesktop.mockReturnValue(true);
     const { router } = await openWallet();
