@@ -3,6 +3,6 @@
  * never shows a card payment.
  */
 
-export function CardPayments(_props: { walletId: string }) {
+export function CardPayments(_props: { walletId: string; currency: string }) {
   return null;
 }

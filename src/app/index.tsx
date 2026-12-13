@@ -3,11 +3,12 @@ import {
   useFocusEffect,
   useNavigation,
   useRouter,
+  type Href,
   type NativeStackNavigationProp
 } from "expo-router";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Image, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, {
   cancelAnimation,
   clamp,
@@ -53,6 +54,10 @@ import {
   useNotifications
 } from "@/features/notifications/NotificationsProvider";
 import { accountHome, accountRoutes } from "@/features/onboarding/steps";
+import { useLaunchProfiles } from "@/features/profiles/launch";
+import { noteLaunchNoticeTold, useLaunchNotice } from "@/features/profiles/ProfileNotice";
+import { leaveEmptySlot } from "@/features/profiles/remove";
+import { addCardHref } from "@/features/card/add-card-href";
 import { getDeletedAccountNotice } from "@/features/settings/deleted-elsewhere";
 import { onAccountDeleted } from "@/features/settings/deleted-here";
 import { getRemovalNotice } from "@/features/team/member";
@@ -64,7 +69,11 @@ import {
 } from "@/features/welcome/headline";
 import { MERCHANT_SIGN_UP, useBoltCardEntry } from "@/features/welcome/useBoltCardEntry";
 import { isHandheld } from "@/lib/handheld";
+import { printedCardHref } from "@/lib/card/legacy-link";
 import { takeLegacyMigrationRequest } from "@/lib/legacy-v2/store";
+import { logFailure } from "@/lib/log/log";
+import { shownLine } from "@/lib/profiles/registry";
+import { activeSlot } from "@/lib/profiles/slots";
 import { isCardHolderProfile } from "@/lib/terminal/model";
 import {
   cardInset,
@@ -91,16 +100,21 @@ const GUARANTEES: { icon: IconName; key: GuaranteeKey }[] = [
 type GuaranteeKey = "nonCustodial" | "noKyc" | "oneMinute";
 
 /**
- * Launch: the point of sale when this device was prepared for an account (its profile, saved once
- * the sign-up is done), no passkey needed; "Cards" on a card holder's device, which asks it. Else
+ * Launch: the profile shown (src/lib/profiles/: the last one opened), its point of sale when this
+ * device was prepared for an account (its profile, saved once the sign-up is done) or a team, no
+ * passkey needed; a card's page on a card's line or a card holder's device, which asks it. The
+ * step a profile being added was made for (src/features/profiles/add.ts): its invitation, its
+ * card. A profile being added without one: "Add a profile", which goes back to the others. Else
  * the welcome screen.
  */
 export default function LaunchScreen() {
   const styles = useStyles();
   const profile = useTerminalProfile({ follow: false });
+  const { pending, adding } = useLaunchProfiles();
   // What the v2 app (Swiss Bitcoin Pay) left on this device, on a device without a point of sale:
-  // its owner, or its till, is led to the migration instead (src/app/migration/).
-  const legacy = useLegacyState(profile === null);
+  // its owner, or its till, is led to the migration instead (src/app/migration/). Never while a
+  // profile is being added: the device has others.
+  const legacy = useLegacyState(profile === null && adding === null);
   // This load brings the browser back from the v2 web app, which the migration's choice asked for
   // its wallet (the web only: store.web.ts): the migration goes on, once, with the cards its
   // owner holds ("Both").
@@ -113,7 +127,33 @@ export default function LaunchScreen() {
   }, [profile]);
   // Read from the device's storage: an instant, the splash screen's background stays meanwhile.
   if (profile === undefined) return <View style={styles.screen} />;
-  if (profile) return <Redirect href={isCardHolderProfile(profile) ? "/cards" : "/pos"} />;
+  if (profile) {
+    if (pending?.kind === "addCard") return <Redirect href={addCardHref()} />;
+    if (pending?.kind === "printedCard") {
+      return <Redirect href={printedCardHref(pending.number, pending.scan) as Href} />;
+    }
+    // The line shown: a card's page, else the point of sale (a card holder's account: its cards).
+    const line = shownLine();
+    const card = line.slot === activeSlot() ? line.cardId : null;
+    return <Redirect href={isCardHolderProfile(profile) || card !== null ? "/cards" : "/pos"} />;
+  }
+  // A team's slot just made: its invitation (the link received, or the scan).
+  if (pending?.kind === "join") return <Redirect href={pending.url as Href} />;
+  if (adding) {
+    const start =
+      pending?.kind === "create" || pending?.kind === "logIn" || pending?.kind === "boltCard"
+        ? pending.kind
+        : null;
+    // A team's slot left without its invitation, or an account's without its step: "Add a
+    // profile", whose "Back" goes back to the other profiles.
+    if (adding.kind === "member" || start === null) return <Redirect href="/profiles/add" />;
+    return (
+      <NotificationsProvider>
+        <WelcomeScreen adding={{ start }} />
+        <WebUpdateNotice />
+      </NotificationsProvider>
+    );
+  }
   if (legacy === undefined) return <View style={styles.screen} />;
   if (legacy) {
     return <Redirect href={legacy.role === "owner" ? "/migration" : "/migration/employee"} />;
@@ -131,7 +171,7 @@ export default function LaunchScreen() {
   return (
     // The notifications of the welcome screen and its login loading screen.
     <NotificationsProvider>
-      <WelcomeScreen />
+      <WelcomeScreen adding={null} />
       <WebUpdateNotice />
     </NotificationsProvider>
   );
@@ -150,8 +190,13 @@ export default function LaunchScreen() {
  * account usage (or the card's pairing); login resumes an unfinished sign-up where it stopped, or
  * opens the account's home (accountHome: the point of sale, "Cards" for a card holder), or
  * "No account found" when the passkey's account is on none of the device's relays.
+ *
+ * `adding`: the account's slot of a device that keeps other profiles ("Add a profile",
+ * src/features/profiles/add.ts): its own ways in only (no invitation, no migration), "Back" to the
+ * others, and the way chosen there started at once on a phone (a browser asks no passkey without
+ * a press).
  */
-function WelcomeScreen() {
+function WelcomeScreen({ adding }: { adding: { start: "create" | "logIn" | "boltCard" } | null }) {
   const { t } = useTranslation();
   const styles = useStyles();
   const { colors } = useTheme();
@@ -199,21 +244,49 @@ function WelcomeScreen() {
   // "Manage my BoltCard": the card holder's account, or the app on the phone where no card can be
   // programmed (useBoltCardEntry.ts).
   const boltCardEntry = useBoltCardEntry(account.create);
+  // The way chosen in "Add a profile", started once as the screen opens (a phone: its passkey
+  // prompt needs no press).
+  const started = useRef(false);
+  useEffect(() => {
+    if (!adding || started.current || Platform.OS === "web") return;
+    started.current = true;
+    if (adding.start === "create") account.create(MERCHANT_SIGN_UP);
+    else if (adding.start === "logIn") account.logIn();
+    else void boltCardEntry.start();
+  }, [adding, account, boltCardEntry]);
+  const back = () => {
+    leaveEmptySlot().catch((error: unknown) => {
+      logFailure("Leaving a profile being added failed", error);
+    });
+  };
   const loggingIn = account.progress?.action === "logIn" ? account.progress : opening;
 
+  // What the app noted before it reloaded here (src/features/profiles/ProfileNotice.tsx): an
+  // employee's last profile removed, the account deleted here or on another device.
+  const launchNotice = useLaunchNotice();
   // An employee's device the owner just removed from the team (src/features/team/member.ts).
-  const [removedFrom] = useState(getRemovalNotice);
+  const [removedHere] = useState(getRemovalNotice);
+  const removedFrom =
+    removedHere ??
+    (launchNotice && launchNotice.kind !== "deletedHere" && launchNotice.kind !== "deleted"
+      ? launchNotice
+      : null);
   // An owner's device whose account was deleted on another one (deleted-elsewhere.ts).
-  const [deletedAccount] = useState(getDeletedAccountNotice);
+  const [deletedElsewhere] = useState(getDeletedAccountNotice);
+  const deletedAccount =
+    deletedElsewhere ?? (launchNotice?.kind === "deleted" ? launchNotice.business : null);
   // The account just deleted on this device ("Delete account", deleted-here.ts).
   const { notify } = useNotifications();
-  useEffect(
-    () =>
-      onAccountDeleted(() =>
-        notify({ tone: "success", title: t("settings.delete.deleted"), key: "account-deleted" })
-      ),
+  const deletedNow = useCallback(
+    () => notify({ tone: "success", title: t("settings.delete.deleted"), key: "account-deleted" }),
     [notify, t]
   );
+  useEffect(() => onAccountDeleted(deletedNow), [deletedNow]);
+  useEffect(() => {
+    if (!launchNotice) return;
+    noteLaunchNoticeTold();
+    if (launchNotice.kind === "deletedHere") deletedNow();
+  }, [launchNotice, deletedNow]);
 
   if (loggingIn) {
     return <LoginLoading progress={loggingIn} desktop={desktop} />;
@@ -288,7 +361,11 @@ function WelcomeScreen() {
     </View>
   ) : removedFrom ? (
     <ErrorMessage style={styles.status} testID="team-removed">
-      {t("team.removedNotice", { business: removedFrom })}
+      {removedFrom.kind === "removed"
+        ? t("team.removedNotice", { business: removedFrom.business })
+        : `${t("profiles.notices.takenOverTitle", { business: removedFrom.business })}. ${t(
+            "profiles.notices.takenOverBody"
+          )}`}
     </ErrorMessage>
   ) : deletedAccount ? (
     <ErrorMessage style={styles.status} testID="account-deleted">
@@ -322,18 +399,21 @@ function WelcomeScreen() {
           testID="login"
         />
         {/* The icon says how the invitation comes, by the device (not the width): its QR code on
-            a phone or a tablet, its link on a computer. */}
-        <WelcomeRow
-          leading={
-            <Icon name={isHandheld() ? "qrcode" : "link"} size={16} color={colors.text.primary} />
-          }
-          title={t("welcome.have.invitation")}
-          action={t("welcome.joinInvitation")}
-          onPress={() => router.push("/join")}
-          disabled={busy}
-          minHeight={space.row}
-          testID="join-team"
-        />
+            a phone or a tablet, its link on a computer. Not in an account's slot being added: a
+            team is a profile of its own ("Add a profile"). */}
+        {adding ? null : (
+          <WelcomeRow
+            leading={
+              <Icon name={isHandheld() ? "qrcode" : "link"} size={16} color={colors.text.primary} />
+            }
+            title={t("welcome.have.invitation")}
+            action={t("welcome.joinInvitation")}
+            onPress={() => router.push("/join")}
+            disabled={busy}
+            minHeight={space.row}
+            testID="join-team"
+          />
+        )}
         <WelcomeRow
           leading={
             <Image source={boltCard} accessibilityIgnoresInvertColors style={styles.boltCard} />
@@ -347,12 +427,14 @@ function WelcomeScreen() {
         />
       </View>
       {/* A v2 user whose device holds nothing of the v2 app (a till's after "Other options"): what
-          they migrate is asked first. */}
-      <MigrateAccountEntry
-        onPress={() => router.push("/migration/choice")}
-        disabled={busy}
-        style={{ marginTop: space.migrate }}
-      />
+          they migrate is asked first. Not while a profile is being added: the device has others. */}
+      {adding ? null : (
+        <MigrateAccountEntry
+          onPress={() => router.push("/migration/choice")}
+          disabled={busy}
+          style={{ marginTop: space.migrate }}
+        />
+      )}
       <Text style={[styles.terms, { marginTop: 18 }]}>{t("account.passkeyWarning")}</Text>
       <RichText
         style={[styles.terms, { marginTop: 6 }]}
@@ -366,6 +448,18 @@ function WelcomeScreen() {
       {/* A panel over the screen, whichever layout holds these actions. */}
       <BoltCardAppSheet {...boltCardEntry.sheet} />
     </View>
+  );
+
+  // A profile being added: back to the device's other profiles (its slot goes).
+  const backButton = (
+    <IconButton
+      icon="arrow-left"
+      label={t("profiles.addScreen.back")}
+      overhang="left"
+      disabled={busy}
+      onPress={back}
+      testID="adding-back"
+    />
   );
 
   // "Advanced settings": the relays where the sign-in looks for the
@@ -411,6 +505,7 @@ function WelcomeScreen() {
             {/* The text button is as wide as its label, at its row's top (alignSelf): its own
                 row, in the middle of the header's, level with the logo. */}
             <View style={[styles.desktopHeader, styles.desktopCorner]}>
+              {adding ? <View style={styles.desktopBack}>{backButton}</View> : null}
               <View>{advanced}</View>
             </View>
             <ScrollView
@@ -439,6 +534,7 @@ function WelcomeScreen() {
       >
         <View style={styles.mobileTop}>
           <Logo width={MOBILE_LOGO_WIDTH} />
+          {adding ? <View style={styles.mobileBack}>{backButton}</View> : null}
           <View style={styles.mobileCorner}>{advanced}</View>
         </View>
         {pitch(false)}
@@ -807,6 +903,8 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
   },
   // The gear at the right of the centred logo, its target overhanging the gutter (IconButton).
   mobileCorner: { position: "absolute", right: 0, top: 0, bottom: 0, justifyContent: "center" },
+  // "Back" of a profile being added, at the left of the logo, as the gear at its right.
+  mobileBack: { position: "absolute", left: 0, top: 0, bottom: 0, justifyContent: "center" },
   split: { flex: 1, flexDirection: "row" },
   // The brand on the ink of the desktop side bar, deeper in the dark theme: an exception to the
   // two backgrounds per screen, as the side bar.
@@ -825,6 +923,7 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     alignItems: "center"
   },
   desktopCorner: { justifyContent: "flex-end" },
+  desktopBack: { marginRight: "auto" },
   // As much space above as below (DESKTOP_PADDING, or the navigation bar's): the column in the
   // middle of the half under its header, level with the brand's.
   desktopBody: {

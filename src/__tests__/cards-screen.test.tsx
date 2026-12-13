@@ -4,7 +4,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import * as Clipboard from "expo-clipboard";
 import Constants from "expo-constants";
-import { Slot, type Href } from "expo-router";
+import { Slot, router as expoRouter, type Href } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
 import { render } from "@testing-library/react-native";
 import { useState } from "react";
@@ -26,6 +26,8 @@ import CardHistoryRoute from "@/app/(app)/cards/history/[id]";
 import CardsRoute from "@/app/(app)/cards/index";
 import MerchantMapRoute from "@/app/(app)/cards/map";
 import PairCardRoute from "@/app/(app)/cards/pair";
+import AmountScreen from "@/app/(app)/pos/index";
+import AddProfileScreen from "@/app/profiles/add";
 import SettingsLayout from "@/app/(app)/settings/_layout";
 import SettingsIndex from "@/app/(app)/settings/index";
 import { redirectSystemPath } from "@/app/+native-intent";
@@ -310,7 +312,9 @@ const routes = {
   "(app)/cards/index": CardsRoute,
   "(app)/cards/pair": PairCardRoute,
   "(app)/cards/history/[id]": CardHistoryRoute,
-  "(app)/cards/map": MerchantMapRoute
+  "(app)/cards/map": MerchantMapRoute,
+  "(app)/pos/index": AmountScreen,
+  "profiles/add": AddProfileScreen
 };
 
 const HOST = DEFAULT_CARD_RELAY_HOST;
@@ -420,9 +424,60 @@ async function titleSays(text: string) {
   await waitFor(() => expect(screen.getByTestId("card-steps-title")).toHaveTextContent(text), SLOW);
 }
 
-/** Chooses the card in the carousel of "Cards". */
+/**
+ * Shows the card: each card is a profile of its own (src/features/profiles/), the page shows one;
+ * another is chosen in the profiles' list, opened from the dock's chip on a phone, from the side
+ * bar's block on a desktop. Nothing to do for the card shown.
+ */
 async function choose(cardId: string) {
-  await fireEvent.press(await screen.findByTestId(`card-slot-${cardId}`, {}, SLOW));
+  if (screen.queryByTestId(`card-slot-${cardId}`)) return;
+  const line = new RegExp(`^profiles-line-\\d+-${cardId}$`);
+  await fireEvent.press(
+    await screen.findByTestId(mockDesktop() ? "business-card-profiles" : "profile-chip", {}, SLOW)
+  );
+  // Its line in the list; meanwhile, the page may show the card itself (a card added, the line of
+  // the profile shown changed): nothing left to choose then.
+  await waitFor(() => {
+    if (!screen.queryByTestId(`card-slot-${cardId}`) && !screen.queryByTestId(line)) {
+      throw new Error("The profiles' list does not show the card yet");
+    }
+  }, SLOW);
+  if (screen.queryByTestId(line)) await fireEvent.press(screen.getByTestId(line));
+  await screen.findByTestId(`card-slot-${cardId}`, {}, SLOW);
+}
+
+/**
+ * Leaves the card's profile for the business's (its point of sale), from the profiles' list: a
+ * card's dock leads nowhere else.
+ */
+async function leaveCards() {
+  await fireEvent.press(
+    await screen.findByTestId(mockDesktop() ? "business-card-profiles" : "profile-chip", {}, SLOW)
+  );
+  await fireEvent.press(await screen.findByTestId(/^profiles-line-\d+-business$/, {}, SLOW));
+  await waitFor(() => expect(screen.queryByTestId("profiles-panel")).toBeNull(), SLOW);
+}
+
+/** "Add a profile" of the profiles' list, then "Add a card" (src/app/profiles/add.tsx). */
+async function addCardFromProfiles() {
+  await fireEvent.press(
+    await screen.findByTestId(mockDesktop() ? "business-card-profiles" : "profile-chip", {}, SLOW)
+  );
+  await fireEvent.press(await screen.findByTestId("profiles-add", {}, SLOW));
+  await fireEvent.press(await screen.findByTestId("add-profile-addCard", {}, SLOW));
+}
+
+/** The account's cards' ids as the profiles' list shows them, opened and closed again. */
+async function cardLines(): Promise<string[]> {
+  await fireEvent.press(
+    await screen.findByTestId(mockDesktop() ? "business-card-profiles" : "profile-chip", {}, SLOW)
+  );
+  const ids = (await screen.findAllByTestId(/^profiles-line-\d+-[0-9a-f]{32}$/, {}, SLOW)).map(
+    (line) => (line.props.testID as string).replace(/^profiles-line-\d+-/, "")
+  );
+  await fireEvent.press(screen.getByTestId("profiles-scrim"));
+  await waitFor(() => expect(screen.queryByTestId("profiles-panel")).toBeNull(), SLOW);
+  return ids;
 }
 
 /**
@@ -708,48 +763,50 @@ function payee(
 }
 
 describe('the navigation leads to "Cards"', () => {
-  it('from "More" on a phone, no longer from "Settings"', async () => {
+  it('from the profiles\' list on a phone, each card a profile: not from "More" nor "Settings"', async () => {
+    const cardId = await pair();
     const { router } = await open("/settings");
     expect(await screen.findByTestId("settings-card-network")).toBeTruthy();
     expect(screen.queryByText("Cards")).toBeNull();
-
     await fireEvent.press(screen.getByTestId("dock-more"));
-    await fireEvent.press(screen.getByTestId("more-cards"));
+    expect(screen.queryByTestId("more-cards")).toBeNull();
+    await fireEvent.press(screen.getByTestId("more-scrim"));
+
+    await choose(cardId);
     await waitFor(() => expect(router.getPathname()).toBe("/cards"));
-    expect(await screen.findByText("Add your first card", {}, SLOW)).toBeTruthy();
-    // A destination: the dock stays, no way back of its own.
-    expect(screen.getByLabelText("More, current screen: Cards")).toBeTruthy();
+    // The card's profile: its dock its chip and "Card", no way back of its own.
+    expect(screen.getByTestId("dock-slot-0")).toHaveAccessibleName("Card");
+    expect(screen.queryByTestId("dock-more")).toBeNull();
     expect(screen.queryByLabelText("Back")).toBeNull();
   });
 
-  it('from "Manage" in the side bar on a tablet, beside the wallet', async () => {
+  it('from the side bar\'s block on a tablet: no row of the cards in "Manage"', async () => {
     mockDesktop.mockReturnValue(true);
+    const cardId = await pair();
     const { router } = await open("/settings");
     expect(await screen.findByTestId("settings-tabs")).toBeTruthy();
-    // The side bar's row only: "Settings" has no section of the cards any more.
-    expect(screen.getAllByText("Cards")).toHaveLength(1);
     const manage = within(screen.getByTestId("sidebar-group-manage"));
     expect(manage.getAllByRole("button").map((row) => row.props.testID)).toEqual([
       "sidebar-wallet",
-      "sidebar-cards",
       "sidebar-articles",
       "sidebar-employees",
       "sidebar-integrations"
     ]);
 
-    await fireEvent.press(screen.getByTestId("sidebar-cards"));
+    await choose(cardId);
     await waitFor(() => expect(router.getPathname()).toBe("/cards"));
-    expect(await screen.findByText("Add your first card", {}, SLOW)).toBeTruthy();
+    // The card's profile: its page alone in the side bar.
     expect(screen.getByTestId("sidebar-cards").props.accessibilityState.selected).toBe(true);
+    expect(screen.queryByTestId("sidebar-wallet")).toBeNull();
     expect(screen.queryByText("Back")).toBeNull();
   });
 
   it("reads the cards again each time it shows again after another destination", async () => {
     const { router } = await open("/cards");
     expect(await screen.findByText("Add your first card", {}, SLOW)).toBeTruthy();
-    // A point of sale's dock leads to "Settings": not the header, as on a card holder's phone.
+    // No card yet: the business's dock leads to "Settings", not the header.
     expect(screen.queryByTestId("header-settings")).toBeNull();
-    await fireEvent.press(screen.getByTestId("dock-slot-3"));
+    await fireEvent.press(screen.getByTestId("dock-slot-2"));
     await waitFor(() => expect(router.getPathname()).toBe("/settings"));
 
     // Meanwhile, another device of the account paired a card: only the relays have it. (The
@@ -761,8 +818,8 @@ describe('the navigation leads to "Cards"', () => {
       return paired;
     });
 
-    await fireEvent.press(screen.getByTestId("dock-more"));
-    await fireEvent.press(screen.getByTestId("more-cards"));
+    // "Cards" again (a link: the list knows the card once read).
+    await act(async () => expoRouter.navigate("/cards"));
     await waitFor(() => expect(router.getPathname()).toBe("/cards"));
     expect(await screen.findByTestId(`card-slot-${cardId}`, {}, SLOW)).toBeTruthy();
     expect(screen.queryByText("Add your first card")).toBeNull();
@@ -777,7 +834,7 @@ describe('the navigation leads to "Cards"', () => {
     const { router } = await open(`/cards?added=${cardId}&open=recharge&at=1`);
     expect(await screen.findByTestId("cards-loading", {}, SLOW)).toBeTruthy();
     // Another destination chosen before the cards were read.
-    await fireEvent.press(screen.getByTestId("dock-slot-3"));
+    await fireEvent.press(screen.getByTestId("dock-slot-2"));
     await waitFor(() => expect(router.getPathname()).toBe("/settings"));
     release();
     // Read while hidden: its "Top up" not opened there, over "Settings".
@@ -787,8 +844,7 @@ describe('the navigation leads to "Cards"', () => {
     expect(screen.queryByTestId("card-sheet", { includeHiddenElements: true })).toBeNull();
 
     // Nor at the next visit: what was asked then is not asked again now.
-    await fireEvent.press(screen.getByTestId("dock-more"));
-    await fireEvent.press(screen.getByTestId("more-cards"));
+    await act(async () => expoRouter.navigate("/cards"));
     await waitFor(() => expect(router.getPathname()).toBe("/cards"));
     expect(await screen.findByTestId(`card-slot-${cardId}`, {}, SLOW)).toBeTruthy();
     expect(screen.queryByTestId("card-sheet", { includeHiddenElements: true })).toBeNull();
@@ -844,15 +900,16 @@ describe('the link printed on a v2 card opens "Cards" on it', () => {
       .mock.calls.filter(([type]) => type === "url")
       .map(([, listener]) => listener as (event: { url: string }) => void);
     expect(shell).toHaveLength(1);
-    const href = redirectSystemPath({ path: url, initial: false });
+    const href = await redirectSystemPath({ path: url, initial: false });
     await act(async () => {
       shell[0]!({ url });
       appRouter().navigate(href as Href);
     });
   }
 
+  /** Whether the card is the one shown (its profile chosen): the page shows one card. */
   const selected = (cardId: string) =>
-    screen.getByTestId(`card-slot-${cardId}`).props.accessibilityState.selected as boolean;
+    screen.queryByTestId(`card-slot-${cardId}`)?.props.accessibilityState?.selected === true;
 
   it("opens on the card of that number, not the first, then forgets the link", async () => {
     const { firstShown, other } = await twoCards();
@@ -881,10 +938,12 @@ describe('the link printed on a v2 card opens "Cards" on it', () => {
     // The same card scanned again: chosen again.
     await linkReceived(PRINTED);
     await waitFor(() => expect(selected(other)).toBe(true), SLOW);
-    // Another address of the link's host is no screen of the app's: the start (which leads to the
-    // point of sale, not among these routes), never a screen its path would name.
+    // Another address of the link's host is no screen of the app's: the start, which opens the
+    // profile shown (its card's page, the card kept), never a screen its path would name.
     await linkReceived("https://sbpc.ch/1709-1248-5643-8482/more");
-    await waitFor(() => expect(router.getPathname()).toBe("/"), SLOW);
+    await waitFor(() => expect(router.getPathname()).toBe("/cards"), SLOW);
+    expect(router.getSearchParams()).toEqual({});
+    expect(selected(other)).toBe(true);
   });
 
   it('opens "Add a card" once a majority of the relays proved the account has none of it', async () => {
@@ -953,13 +1012,12 @@ describe('the link printed on a v2 card opens "Cards" on it', () => {
     // Still waiting for a list that shows the card.
     expect(router.getSearchParams()).toMatchObject({ printed: NUMBER });
 
-    // Left (another destination): the link goes. Read on a majority at the next visit, nothing
-    // opens then.
+    // Left (the business's profile): the link goes. Read on a majority at the next visit,
+    // nothing opens then.
     nostr.unreachable.clear();
-    await fireEvent.press(screen.getByTestId("dock-slot-3"));
-    await waitFor(() => expect(router.getPathname()).toBe("/settings"));
-    await fireEvent.press(screen.getByTestId("dock-more"));
-    await fireEvent.press(screen.getByTestId("more-cards"));
+    await leaveCards();
+    await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+    await choose(cardId);
     await waitFor(() => expect(router.getPathname()).toBe("/cards"));
     expect(await screen.findByTestId(`card-slot-${cardId}`, {}, SLOW)).toBeTruthy();
     expect(router.getSearchParams()).toEqual({});
@@ -1063,47 +1121,38 @@ describe('"Cards"', () => {
     expect(webView.webViewShown()).toBe(false);
   });
 
-  it("keeps \"Organise\" at the header's edge, the map's icon beside it, from two cards", async () => {
+  it("names its header after the card shown, the map's icon its one action: \"Organise\" is the list's", async () => {
     const first = await pair();
     await pair(new FakeNtag424("04a39493cc8680"));
     await open("/cards");
-    await screen.findByTestId(`card-slot-${first}`, {}, SLOW);
-    const header = screen.getAllByRole("button").map((button) => button.props.testID as string);
-    expect(header.slice(0, 2)).toEqual(["cards-merchant-map", "cards-organize"]);
-    // No card chosen changes it: the header is the page's, not a card's.
     await choose(first);
+    const header = screen.getAllByRole("button").map((button) => button.props.testID as string);
+    expect(header[0]).toBe("cards-merchant-map");
+    expect(screen.queryByTestId("cards-organize")).toBeNull();
+    expect(screen.getAllByText(unnamed(first)).length).toBeGreaterThan(0);
     expect(screen.queryByText("Pay with the card")).toBeNull();
   });
 
-  it("shows the account's cards side by side, each with its relay, then a place to add one", async () => {
+  it("shows one card at a time, each a profile of the list in the order of their ids", async () => {
     const first = await pair();
     const second = await pair(new FakeNtag424("04a39493cc8680"));
     await open("/cards");
-
-    const slots = (await screen.findAllByTestId(/^card-slot-/, {}, SLOW)).map(
-      (slot) => slot.props.testID as string
-    );
-    // In the order of their ids, the same on every device; the last place adds a card.
-    expect(slots).toEqual([
-      ...[first, second].sort().map((cardId) => `card-slot-${cardId}`),
-      "card-slot-add"
-    ]);
-    for (const [n, cardId] of [first, second].sort().entries()) {
-      const slot = screen.getByTestId(`card-slot-${cardId}`);
-      expect(slot.props.accessibilityLabel).toBe(`Card ${n + 1} of 2: ${unnamed(cardId)}`);
-      expect(within(slot).getByText(unnamed(cardId))).toBeTruthy();
+    const sorted = [first, second].sort();
+    // The first by id, alone: no carousel, no place to add one beside it.
+    expect(await screen.findByTestId(`card-slot-${sorted[0]}`, {}, SLOW)).toBeTruthy();
+    expect(screen.getAllByTestId(/^card-slot-/)).toHaveLength(1);
+    expect(screen.queryByTestId("card-slot-add")).toBeNull();
+    // In the order of their ids, the same on every device.
+    expect(await cardLines()).toEqual(sorted);
+    for (const cardId of sorted) {
       await choose(cardId);
-      await waitFor(() => expect(slot.props.accessibilityState.selected).toBe(true));
+      const slot = screen.getByTestId(`card-slot-${cardId}`);
+      expect(slot.props.accessibilityLabel).toBe(unnamed(cardId));
+      expect(slot.props.accessibilityState.selected).toBe(true);
+      expect(within(slot).getByText(unnamed(cardId))).toBeTruthy();
       expect(rowOf("card-advanced")).toBeTruthy();
     }
     expect(screen.queryByText("Add your first card")).toBeNull();
-    // The last place: "New card", "Add a card", and the shop where cards are ordered.
-    await fireEvent.press(screen.getByTestId("card-slot-add"));
-    expect(await screen.findByText("New card")).toBeTruthy();
-    expect(screen.getByTestId("cards-pair")).toBeTruthy();
-    expect(
-      within(screen.getByTestId("cards-add")).getByRole("button", { name: "Order cards" })
-    ).toBeTruthy();
   });
 
   it("shows no card deleted from the account (without it), nor a card reset", async () => {
@@ -2952,12 +3001,11 @@ describe('"Cards"', () => {
     }
   });
 
-  /** "Add a card" from "Cards", through its guide, to the card added. */
+  /** "Add a card" of the profiles' list, through its guide, to the card added. */
   async function addFromCards(router: { getPathname(): string }) {
-    // The carousel's last place adds a card.
-    await fireEvent.press(await screen.findByTestId("card-slot-add", {}, SLOW));
-    await fireEvent.press(await screen.findByTestId("cards-pair", {}, SLOW));
-    await waitFor(() => expect(router.getPathname()).toBe("/cards/pair"));
+    // "Add a profile", then "Add a card": its pairing, the phone programming cards.
+    await addCardFromProfiles();
+    await waitFor(() => expect(router.getPathname()).toBe("/cards/pair"), SLOW);
     // Its guide first: nothing asked of the phone before "Start".
     await fireEvent.press(await screen.findByTestId("add-card-start", {}, SLOW));
     await titleSays("Card added");
@@ -2973,13 +3021,12 @@ describe('"Cards"', () => {
 
     await fireEvent.press(screen.getByText("Later"));
     await waitFor(() => expect(router.getPathname()).toBe("/cards"));
-    expect(await screen.findByTestId(`card-slot-${first}`, {}, SLOW)).toBeTruthy();
-    expect(screen.getAllByTestId(/^card-slot-[0-9a-f]{32}$/)).toHaveLength(2);
-    // The card added is the one chosen, no panel open; the screen's address says nothing more.
+    // The card added is the one shown (its profile), no panel open; the first kept in the list; the
+    // screen's address says nothing more.
     const added = await withCardAccess(async ({ root }) => cardIdOf(root, second.uid));
-    await waitFor(() =>
-      expect(screen.getByTestId(`card-slot-${added}`).props.accessibilityState.selected).toBe(true)
-    );
+    expect(await screen.findByTestId(`card-slot-${added}`, {}, SLOW)).toBeTruthy();
+    expect(screen.getByTestId(`card-slot-${added}`).props.accessibilityState.selected).toBe(true);
+    expect((await cardLines()).sort()).toEqual([first, added].sort());
     expect(screen.queryByTestId("card-sheet")).toBeNull();
     await waitFor(() => expect(router.getSearchParams()).toEqual({}));
   });
@@ -3037,16 +3084,14 @@ describe('"Cards"', () => {
     nfc.holdCard(null);
     nfc.waitForCard();
     const { router } = await open("/cards");
-    await fireEvent.press(await screen.findByTestId("card-slot-add", {}, SLOW));
-    await fireEvent.press(await screen.findByTestId("cards-pair", {}, SLOW));
+    await addCardFromProfiles();
     // Before "Start": "Cards".
     expect(await screen.findByTestId("add-card-start", {}, SLOW)).toBeTruthy();
     await fireEvent.press(screen.getByTestId("pair-card-back"));
     await waitFor(() => expect(router.getPathname()).toBe("/cards"));
 
     // Under way: "Cards" too (the steps to come are the same screen), the card no longer awaited.
-    await fireEvent.press(await screen.findByTestId("card-slot-add", {}, SLOW));
-    await fireEvent.press(await screen.findByTestId("cards-pair", {}, SLOW));
+    await addCardFromProfiles();
     await fireEvent.press(await screen.findByTestId("add-card-start", {}, SLOW));
     await waitFor(() => expect(nfc.awaitingCard()).toBe(true), SLOW);
     await fireEvent.press(screen.getByTestId("pair-card-back"));
@@ -3129,10 +3174,8 @@ describe('"Cards"', () => {
       await screen.findByTestId(`card-slot-${cardId}`, {}, SLOW);
       const icon = screen.getByTestId("cards-merchant-map-header");
       expect(icon).toHaveAccessibleName("Where to pay with your card");
-      const header = screen.getAllByRole("button").map((button) => button.props.testID as string);
-      expect(header.indexOf("cards-merchant-map-header")).toBeLessThan(
-        header.indexOf("cards-add-header")
-      );
+      // The header's one action: "Add a card" is the profiles' list's.
+      expect(screen.queryByTestId("cards-add-header")).toBeNull();
       // No row of its own in the settings' column.
       const aside = await screen.findByTestId("cards-page-aside", {}, SLOW);
       expect(within(aside).queryByText("Where to pay with your card")).toBeNull();
@@ -3148,14 +3191,14 @@ describe('"Cards"', () => {
       await waitFor(() => expect(router.getPathname()).toBe("/cards"));
     });
 
-    it("hides the map's icon while the row of cards is organized", async () => {
-      await pair();
+    it("keeps the map's icon with two cards, no row of cards to organize on the page", async () => {
+      const first = await pair();
       await pair(new FakeNtag424("04a39493cc8680"));
       await open("/cards");
-      await fireEvent.press(await screen.findByTestId("cards-organize-header", {}, SLOW));
-      expect(screen.queryByTestId("cards-merchant-map-header")).toBeNull();
-      await fireEvent.press(screen.getByTestId("cards-order-cancel"));
+      await choose(first);
       expect(screen.getByTestId("cards-merchant-map-header")).toBeTruthy();
+      expect(screen.queryByTestId("cards-organize-header")).toBeNull();
+      expect(screen.queryByTestId("cards-thumbnails")).toBeNull();
     });
 
     it('runs BTC Map\'s page only while "Where to pay" shows, not behind another destination', async () => {
@@ -3167,13 +3210,16 @@ describe('"Cards"', () => {
       await waitFor(() => expect(webView.webViewShown()).toBe(true));
       const mounts = webView.webViewMounts();
 
-      // "Settings" from the side bar: the cards' tab stays mounted, hidden, its map dropped.
-      await fireEvent.press(screen.getByTestId("sidebar-settings"));
-      await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+      // The business's profile from the side bar's block: the cards' tab stays mounted, hidden, its
+      // map dropped.
+      await leaveCards();
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
       await waitFor(() => expect(webView.webViewShown()).toBe(false));
 
-      // Back to "Cards": "Where to pay" again, its page loaded anew.
-      await fireEvent.press(screen.getByTestId("sidebar-cards"));
+      // Back to the card: "Where to pay" again, its page loaded anew.
+      await choose(cardId);
+      await waitFor(() => expect(router.getPathname()).toBe("/cards"));
+      await fireEvent.press(await screen.findByTestId("cards-merchant-map-header", {}, SLOW));
       await waitFor(() => expect(router.getPathname()).toBe("/cards/map"));
       await waitFor(() => expect(webView.webViewShown()).toBe(true));
       expect(webView.webViewMounts()).toBe(mounts + 1);
@@ -3194,12 +3240,11 @@ describe('"Cards"', () => {
       expect(await screen.findByTestId("card-printed-number", {}, SLOW)).toHaveTextContent(
         "4821-0937-5530-1186"
       );
-      // Its thumbnail's face does not write it: the slot says it, as the phone's carousel does.
-      const slot = screen.getByTestId(`card-slot-${cardId}`);
-      expect(within(slot).queryByText("4821-0937-5530-1186")).toBeNull();
-      expect(slot.props.accessibilityLabel).toBe(
-        `Card 1 of 1: ${unnamed(cardId)}, 4821-0937-5530-1186`
-      );
+      // Under the page's face, once: the card shown alone.
+      expect(screen.getAllByTestId("card-printed-number")).toHaveLength(1);
+      expect(
+        within(screen.getByTestId(`card-slot-${cardId}`)).getByTestId("card-printed-number")
+      ).toBeTruthy();
     });
 
     it('reads the card\'s history once as it first shows: the list records its movements, not "Cards" again', async () => {
@@ -3236,17 +3281,14 @@ describe('"Cards"', () => {
       ];
       const { router } = await open("/cards");
 
-      // Side by side, the first chosen, no "Add" after them (the header's): no carousel.
-      expect(await screen.findByTestId("cards-thumbnails", {}, SLOW)).toBeTruthy();
+      // The first by id, alone: neither a row of cards nor a carousel.
+      const slot = await screen.findByTestId(`card-slot-${shown}`, {}, SLOW);
+      expect(screen.queryByTestId("cards-thumbnails")).toBeNull();
       expect(screen.queryByTestId("cards-carousel")).toBeNull();
-      expect(
-        screen.getAllByTestId(/^card-slot-/).map((slot) => slot.props.testID as string)
-      ).toEqual([`card-slot-${shown}`, `card-slot-${other}`]);
-      const slot = screen.getByTestId(`card-slot-${shown}`);
+      expect(screen.getAllByTestId(/^card-slot-/)).toHaveLength(1);
       expect(slot.props.accessibilityState.selected).toBe(true);
-      expect(slot.props.accessibilityLabel).toBe(`Card 1 of 2: ${unnamed(shown)}`);
-      // Its label on its face, and under it.
-      expect(within(slot).getAllByText(unnamed(shown))).toHaveLength(2);
+      // Its label on its face.
+      expect(within(slot).getAllByText(unnamed(shown)).length).toBeGreaterThan(0);
 
       // Its balance beside its face, a small "Top up" under it, as on the phone: nothing to open
       // for its history, which is on the page; "Withdraw", a row of "Card".
@@ -3313,17 +3355,17 @@ describe('"Cards"', () => {
       await historyRead();
       expect(screen.queryByTestId(`card-history-row-m/${shown}/r1`)).toBeNull();
 
-      // "Add a card" in the header: the phone adds the card held to it.
-      await fireEvent.press(screen.getByTestId("cards-add-header"));
-      await waitFor(() => expect(router.getPathname()).toBe("/cards/pair"));
+      // "Add a card" of the profiles' list: the phone adds the card held to it.
+      await addCardFromProfiles();
+      await waitFor(() => expect(router.getPathname()).toBe("/cards/pair"), SLOW);
     });
 
-    it("stripes a paused card in the row of cards and beside its balance, its dot after its name, the others as they are", async () => {
+    it("stripes a paused card beside its balance, a pill saying it, the others as they are", async () => {
       const first = await pair();
       const second = await pair(new FakeNtag424("04a39493cc8680"));
       const [shown, other] = [first, second].sort();
       await open("/cards");
-      expect(await screen.findByTestId("cards-thumbnails", {}, SLOW)).toBeTruthy();
+      expect(await screen.findByTestId(`card-slot-${shown}`, {}, SLOW)).toBeTruthy();
       const hidden = { includeHiddenElements: true };
       expect(screen.queryByTestId("card-face-paused", hidden)).toBeNull();
 
@@ -3337,51 +3379,27 @@ describe('"Cards"', () => {
       expect(StyleSheet.flatten(screen.getByTestId("card-status-balance").props.style).height).toBe(
         pillHeight
       );
-      // Its face in the row and beside its balance: two striped faces, none of the other card.
-      expect(
-        within(screen.getByTestId(`card-slot-${shown}`)).getByTestId("card-face-paused", hidden)
-      ).toBeTruthy();
+      // Its face beside its balance striped, the only face shown.
       expect(
         within(screen.getByTestId("card-page-face")).getByTestId("card-face-paused", hidden)
       ).toBeTruthy();
-      expect(screen.getAllByTestId("card-face-paused", hidden)).toHaveLength(2);
-      expect(
-        within(screen.getByTestId(`card-slot-${other}`)).queryByTestId("card-face-paused", hidden)
-      ).toBeNull();
-      // No badge over a desktop's faces: a dot after the paused card's name in the row, the pill
-      // "Paused" beside its balance.
+      expect(screen.getAllByTestId("card-face-paused", hidden)).toHaveLength(1);
+      // No badge over a desktop's face: the pill "Paused" beside its balance says it.
       expect(screen.queryByTestId("card-face-pause-badge", hidden)).toBeNull();
-      expect(
-        within(screen.getByTestId(`card-slot-${shown}`)).getByTestId(
-          `card-slot-paused-${shown}`,
-          hidden
-        )
-      ).toBeTruthy();
-      expect(screen.getAllByTestId(/^card-slot-paused-/, hidden)).toHaveLength(1);
-      // Out of screen readers' reach: the slot's name says the pause.
-      expect(screen.queryByTestId(`card-slot-paused-${shown}`)).toBeNull();
-      expect(screen.getByTestId(`card-slot-${shown}`).props.accessibilityLabel).toMatch(
-        /, paused$/
-      );
 
-      // The other card chosen: the paused one striped still in the row, not the face shown.
+      // The other card's profile: neither stripes nor pill.
       await choose(other);
       await waitFor(() => expect(screen.queryByTestId("card-status")).toBeNull());
       expect(screen.queryByTestId("card-status-balance")).toBeNull();
       expect(
-        within(screen.getByTestId(`card-slot-${shown}`)).getByTestId("card-face-paused", hidden)
-      ).toBeTruthy();
-      expect(
         within(screen.getByTestId("card-page-face")).queryByTestId("card-face-paused", hidden)
       ).toBeNull();
-      expect(screen.getAllByTestId(/^card-slot-paused-/, hidden)).toHaveLength(1);
 
-      // Paying again: neither stripes nor dot.
+      // Paying again: no stripes left.
       await choose(shown);
       await fireEvent(await screen.findByTestId("card-suspend", {}, SLOW), "valueChange", false);
       await waitFor(() => expect(screen.queryByTestId("card-status")).toBeNull());
       expect(screen.queryByTestId("card-face-paused", hidden)).toBeNull();
-      expect(screen.queryAllByTestId(/^card-slot-paused-/, hidden)).toHaveLength(0);
     });
 
     it("puts the settings under the balance, before the history, in a window narrower than a large desktop's", async () => {
@@ -3396,18 +3414,20 @@ describe('"Cards"', () => {
           .getAllByTestId(/^(card-balance|card-suspend|card-delete|card-history-list)$/)
           .map((element) => element.props.testID as string)
       ).toEqual(["card-balance", "card-suspend", "card-delete", "card-history-list"]);
-      // The rest as wide: the cards side by side, the face beside the balance.
-      expect(screen.getByTestId("cards-thumbnails")).toBeTruthy();
+      // The rest as wide: the face beside the balance, no row of cards.
+      expect(screen.getByTestId("card-page-face")).toBeTruthy();
+      expect(screen.queryByTestId("cards-thumbnails")).toBeNull();
       expect(screen.queryByTestId("card-history")).toBeNull();
     });
 
-    it("adds a card from the header, no place for it beside the cards", async () => {
+    it("adds a card from the profiles' list beside the side bar, no place for it on the page", async () => {
       const cardId = await pair();
       const { router } = await open("/cards");
       expect(await screen.findByTestId(`card-slot-${cardId}`, {}, SLOW)).toBeTruthy();
       expect(screen.queryByTestId("card-slot-add")).toBeNull();
-      await fireEvent.press(screen.getByTestId("cards-add-header"));
-      await waitFor(() => expect(router.getPathname()).toBe("/cards/pair"));
+      expect(screen.queryByTestId("cards-add-header")).toBeNull();
+      await addCardFromProfiles();
+      await waitFor(() => expect(router.getPathname()).toBe("/cards/pair"), SLOW);
     });
 
     it("reads the card's history again once its balance moved while the page shows it", async () => {
@@ -6118,8 +6138,8 @@ describe('"Customise": the card\'s name and look, one save', () => {
     );
     // Said with the card, never written over its visual.
     await waitFor(() =>
-      expect(screen.getByTestId(`card-slot-${cardId}`).props.accessibilityLabel).toMatch(
-        /: Everyday, 4821-0937-5530-1186$/
+      expect(screen.getByTestId(`card-slot-${cardId}`).props.accessibilityLabel).toBe(
+        "Everyday, 4821-0937-5530-1186"
       )
     );
     expect(
@@ -6169,9 +6189,7 @@ describe('"Customise": the card\'s name and look, one save', () => {
     );
     // Said with the card, never written over its design.
     await waitFor(() =>
-      expect(screen.getByTestId(`card-slot-${cardId}`).props.accessibilityLabel).toMatch(
-        /: Everyday$/
-      )
+      expect(screen.getByTestId(`card-slot-${cardId}`).props.accessibilityLabel).toBe("Everyday")
     );
     expect(
       within(screen.getByTestId(`card-slot-${cardId}`)).queryByTestId("card-face-label")
@@ -6880,13 +6898,14 @@ describe('"Cards": the card\'s own wallet', () => {
     expect(account.disconnect).not.toHaveBeenCalled();
 
     // Another destination: disconnected, its keys gone with its SDK object.
-    await fireEvent.press(screen.getByTestId("dock-slot-3"));
-    await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+    // The business's profile, from the list: the card's page left, hidden.
+    await leaveCards();
+    await waitFor(() => expect(router.getPathname()).toBe("/pos"));
     await waitFor(() => expect(account.disconnect).toHaveBeenCalled(), SLOW);
     expect(isAccountWalletOpen()).toBe(false);
     // Back: connected again.
-    await fireEvent.press(screen.getByTestId("dock-more"));
-    await fireEvent.press(screen.getByTestId("more-cards"));
+    // "Cards" again (a link to it, or its card chosen in the list).
+    await act(async () => expoRouter.navigate("/cards"));
     await waitFor(() => expect(router.getPathname()).toBe("/cards"));
     await waitFor(() => expect(isAccountWalletOpen()).toBe(true), SLOW);
     expect(signIn).not.toHaveBeenCalled();
@@ -7471,8 +7490,9 @@ describe('"Cards": the card\'s own wallet', () => {
       const wallet = (await sdk.connect.mock.results[at]!.value) as Record<string, jest.Mock>;
       const connections = sdk.connect.mock.calls.length;
 
-      await fireEvent.press(screen.getByTestId("dock-slot-3"));
-      await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+      // The business's profile, from the list: the card's page left, hidden.
+      await leaveCards();
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
       await waitFor(() => expect(wallet.disconnect).toHaveBeenCalled(), SLOW);
       const reads = wallet.getInfo.mock.calls.length;
       await act(async () => {
@@ -7483,8 +7503,8 @@ describe('"Cards": the card\'s own wallet', () => {
 
       // Back: connected again, what reached it meanwhile read.
       sdk.fakeCardWallet(cardId).balanceSats = 3_300n;
-      await fireEvent.press(screen.getByTestId("dock-more"));
-      await fireEvent.press(screen.getByTestId("more-cards"));
+      // "Cards" again (a link to it, or its card chosen in the list).
+      await act(async () => expoRouter.navigate("/cards"));
       await waitFor(() => expect(router.getPathname()).toBe("/cards"));
       await waitFor(
         () => expect(screen.getByTestId("card-balance-sats")).toHaveTextContent(/^3.300 sats$/),
@@ -7626,8 +7646,9 @@ describe('"Cards": the card\'s own wallet', () => {
       expect(Date.now() - startedAt).toBeLessThan(WALLET_REFRESH_MS);
 
       // Another destination: its wallet let go, its listener with it.
-      await fireEvent.press(screen.getByTestId("dock-slot-3"));
-      await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+      // The business's profile, from the list: the card's page left, hidden.
+      await leaveCards();
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
       await waitFor(() => expect(sdk.sdkListenerCount(wallet)).toBe(0), SLOW);
     } finally {
       jest.useRealTimers();
@@ -7752,8 +7773,9 @@ describe('"Cards": the card\'s own wallet', () => {
       expect(secondWallet.disconnect).not.toHaveBeenCalled();
 
       // Another destination: every card's wallet let go.
-      await fireEvent.press(screen.getByTestId("dock-slot-3"));
-      await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+      // The business's profile, from the list: the card's page left, hidden.
+      await leaveCards();
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
       await waitFor(() => expect(firstWallet.disconnect).toHaveBeenCalled(), SLOW);
       await waitFor(() => expect(secondWallet.disconnect).toHaveBeenCalled(), SLOW);
     } finally {
@@ -7901,8 +7923,9 @@ describe('"Cards": the card\'s own wallet', () => {
       for (const wallet of wallets) {
         await waitFor(() => expect(wallet.getInfo).toHaveBeenCalled(), SLOW);
       }
-      await fireEvent.press(screen.getByTestId("dock-slot-3"));
-      await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+      // The business's profile, from the list: the card's page left, hidden.
+      await leaveCards();
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
       for (const wallet of wallets) {
         await waitFor(() => expect(wallet.disconnect).toHaveBeenCalled(), SLOW);
       }
@@ -9759,16 +9782,15 @@ describe('"Cards" on the web', () => {
     forgetCardPayees();
   });
 
-  it("is a destination of the navigation, as on the phone", async () => {
+  it("opens a card's profile from the profiles' list, as on the phone", async () => {
     const cardId = await pair();
     goWeb();
     const { router } = await open("/settings", web);
     expect(await screen.findByTestId("settings-card-network")).toBeTruthy();
     expect(screen.queryByText("Cards")).toBeNull();
-    await fireEvent.press(screen.getByTestId("dock-more"));
-    await fireEvent.press(screen.getByTestId("more-cards"));
+    await choose(cardId);
     await waitFor(() => expect(router.getPathname()).toBe("/cards"));
-    expect(await screen.findByTestId(`card-slot-${cardId}`, {}, SLOW)).toBeTruthy();
+    expect(screen.getByTestId(`card-slot-${cardId}`)).toBeTruthy();
   });
 
   it("shows the account's cards from its relays, and sends to the phone to add one", async () => {
@@ -9778,8 +9800,10 @@ describe('"Cards" on the web', () => {
     await open("/cards", web);
     const slot = await screen.findByTestId(`card-slot-${cardId}`, {}, SLOW);
     expect(within(slot).getByText(unnamed(cardId))).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("card-slot-add"));
-    expect(await screen.findByTestId("cards-pair-phone")).toHaveTextContent(
+    // "Add a card" of the profiles' list: the page's guide in place of the card, as a phone's
+    // browser cannot program one.
+    await addCardFromProfiles();
+    expect(await screen.findByTestId("cards-pair-phone", {}, SLOW)).toHaveTextContent(
       /open the app on your phone/
     );
     expect(screen.queryByTestId("cards-pair")).toBeNull();
@@ -10491,11 +10515,11 @@ describe('"Cards" on the web', () => {
       );
       expect(screen.queryByTestId("cards-pair")).toBeNull();
       expect(screen.queryByTestId("cards-pair-phone")).toBeNull();
-      // No row of cards: the guide under the header's "Add a card".
+      // No row of cards: the guide; "Add a card" is the profiles' list's.
       expect(screen.queryByTestId("cards-thumbnails")).toBeNull();
       expect(screen.queryByTestId("card-slot-add")).toBeNull();
 
-      await fireEvent.press(screen.getByTestId("cards-add-header"));
+      await addCardFromProfiles();
       const dialog = within(await screen.findByTestId("add-card-dialog"));
       expect(dialog.getByRole("header", { name: "Before you start" })).toBeTruthy();
       await fireEvent.press(screen.getByRole("button", { name: "Close" }));
@@ -10508,7 +10532,7 @@ describe('"Cards" on the web', () => {
       await open("/cards", web);
       expect(await screen.findByTestId(`card-slot-${first}`, {}, SLOW)).toBeTruthy();
       expect(screen.queryByTestId("card-slot-add")).toBeNull();
-      await fireEvent.press(screen.getByTestId("cards-add-header"));
+      await addCardFromProfiles();
       const dialog = within(await screen.findByTestId("add-card-dialog"));
       expect(dialog.getByRole("header", { name: "Before you start" })).toBeTruthy();
     });
@@ -10529,7 +10553,7 @@ describe('"Cards" on the web', () => {
       for (const url of currentRelays()) nostr.unreachable.add(url);
       await open("/cards", web);
       expect(await screen.findByTestId("cards-failed", {}, SLOW)).toBeTruthy();
-      await fireEvent.press(screen.getByTestId("cards-add-header"));
+      await addCardFromProfiles();
       expect(await screen.findByTestId("add-card-dialog")).toBeTruthy();
     });
 
@@ -10541,7 +10565,7 @@ describe('"Cards" on the web', () => {
         goWeb();
         await open("/cards", web);
         expect(await screen.findByTestId(`card-slot-${first}`, {}, SLOW)).toBeTruthy();
-        await fireEvent.press(screen.getByTestId("cards-add-header"));
+        await addCardFromProfiles();
         expect(await screen.findByTestId("add-card-dialog")).toBeTruthy();
 
         // Meanwhile the phone adds a card: only the relays know it.
@@ -10585,7 +10609,7 @@ describe('"Cards" on the web', () => {
         goWeb();
         await open("/cards", web);
         expect(await screen.findByTestId(`card-slot-${first}`, {}, SLOW)).toBeTruthy();
-        await fireEvent.press(screen.getByTestId("cards-add-header"));
+        await addCardFromProfiles();
         expect(await screen.findByTestId("add-card-dialog")).toBeTruthy();
         // The phone migrates a v2 card: its state first, before its balance moves, then in service
         // once programmed.
@@ -10614,9 +10638,13 @@ describe('"Cards" on the web', () => {
         await act(async () => {
           await jest.advanceTimersByTimeAsync(CARD_ADDED_READ_MS);
         });
-        expect(await screen.findByTestId(`card-slot-${added}`, {}, SLOW)).toBeTruthy();
-        // Not added yet: the dialog stays, reading on.
+        // Read, not added yet: the dialog stays, reading on, the card shown still the first.
+        await waitFor(
+          () => expect(knownCardState(TEST_WALLET_ID, added)?.status).toBe("migrating"),
+          SLOW
+        );
         expect(screen.getByTestId("add-card-dialog")).toBeTruthy();
+        expect(screen.getByTestId(`card-slot-${first}`)).toBeTruthy();
         await publish({ ...migrating, status: "active", updatedAt: shown.updatedAt + 20 });
         await act(async () => {
           await jest.advanceTimersByTimeAsync(CARD_ADDED_READ_MS);
@@ -10638,7 +10666,7 @@ describe('"Cards" on the web', () => {
         for (const url of currentRelays()) nostr.unreachable.add(url);
         await open("/cards", web);
         expect(await screen.findByTestId("cards-failed", {}, SLOW)).toBeTruthy();
-        await fireEvent.press(screen.getByTestId("cards-add-header"));
+        await addCardFromProfiles();
         expect(await screen.findByTestId("add-card-dialog")).toBeTruthy();
         nostr.unreachable.clear();
         await act(async () => {
@@ -10659,7 +10687,7 @@ describe('"Cards" on the web', () => {
       const release = nostr.holdQueries();
       await open("/cards", web);
       expect(await screen.findByTestId("cards-loading")).toBeTruthy();
-      await fireEvent.press(screen.getByTestId("cards-add-header"));
+      await addCardFromProfiles();
       const dialog = await screen.findByTestId("add-card-dialog");
       release();
       expect(await screen.findByTestId("cards-screen", {}, SLOW)).toBeTruthy();
@@ -10743,9 +10771,9 @@ describe('"Cards" in the app on a device that reads no card (an iPad)', () => {
       nfc.removeNfc();
       const { router } = await open("/cards");
       expect(await screen.findByTestId(`card-slot-${first}`, {}, SLOW)).toBeTruthy();
-      await fireEvent.press(screen.getByTestId("card-slot-add"));
-      await fireEvent.press(await screen.findByTestId("cards-pair"));
-      const dialog = within(await screen.findByTestId("add-card-dialog"));
+      // "Add a card" of the profiles' list: a device that reads no card opens its dialog.
+      await addCardFromProfiles();
+      const dialog = within(await screen.findByTestId("add-card-dialog", {}, SLOW));
       expect(
         dialog.getByText(
           "This device cannot read NFC cards: a card is added from the app, on your phone, with the card in hand."

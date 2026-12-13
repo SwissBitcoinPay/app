@@ -35,7 +35,7 @@ import {
 import { signedAt } from "@/lib/nostr/record";
 import { nowUnix } from "@/lib/rates/snapshot";
 import { monthEnd, monthOf, monthStart } from "@/lib/registry/archive";
-import { currentRelays } from "@/lib/relays/current";
+import { cardRelays } from "@/lib/relays/current";
 import { sameRelayList } from "@/lib/relays/list";
 import { currencyDigits } from "@/lib/terminal/amount";
 
@@ -208,7 +208,7 @@ export async function readCardLegacyHistory(
 ): Promise<CardLegacyHistory> {
   const keys = deriveLegacyHistoryKeys(access.root);
   try {
-    const read = await readAll(keys, currentRelays());
+    const read = await readAll(keys, cardRelays());
     if (read.conclusive) await refresh(keys, read, wallet, now);
     return cardOf(keys, read, wallet);
   } finally {
@@ -265,7 +265,7 @@ function publishAll(
   events: readonly NostrEvent[],
   relays: readonly string[]
 ): Promise<boolean> {
-  if (!sameRelayList(currentRelays(), relays)) return Promise.resolve(false);
+  if (!sameRelayList(cardRelays(), relays)) return Promise.resolve(false);
   return publishToMajority(events, relays, keys.nostr.secretKey);
 }
 
@@ -342,7 +342,7 @@ async function copyNow(
 ): Promise<LegacyCopyOutcome> {
   const keys = deriveLegacyHistoryKeys(access.root);
   try {
-    const relays = currentRelays();
+    const relays = cardRelays();
     const read = await readAll(keys, relays);
     if (!read.conclusive) {
       logFailure("Copying a card's v2 history failed: no majority of the relays answered");

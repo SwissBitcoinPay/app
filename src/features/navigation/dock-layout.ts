@@ -21,6 +21,12 @@ export const DOCK = {
 
 /** The pill's height. */
 export const DOCK_HEIGHT = DOCK.item + DOCK.padding * 2;
+
+/**
+ * What the profile's chip takes at the start of a dock (src/features/profiles/ProfileChip.tsx):
+ * the dock's padding before it, its item; the pill's own padding follows it.
+ */
+export const PROFILE_ROOM = DOCK.padding + DOCK.item;
 /** Above the dock, between it and the end of the screen's content. */
 export const DOCK_TOP = 14;
 
@@ -49,10 +55,12 @@ export type DockLayoutInput = {
   split: boolean;
   /** Every destination's measured sizes; null until they are known (no name shown then). */
   sizes: Readonly<Record<Destination, PillSizes>> | null;
+  /** What the dock holds before its slots (the profile's chip, PROFILE_ROOM), 0 for nothing. */
+  reserved?: number;
 };
 
 export type DockLayout = {
-  /** Of the unlocked dock. */
+  /** Of the unlocked dock's slots and "More", its padding included (`reserved` left out). */
   width: number;
   /** The slots touch each other. */
   slots: Place[];
@@ -82,14 +90,15 @@ export function dockLayout({
   dock,
   active,
   split,
-  sizes
+  sizes,
+  reserved = 0
 }: DockLayoutInput): DockLayout {
   const others = DOCK_SLOTS * DOCK.minSlot + 2 * DOCK.padding;
   const widest = (pill: PillSpacing) =>
     Math.max(DOCK.split, ...(sizes ? dock.map((d) => pillWidth(sizes[d], pill)) : []));
-  const base = Math.min(windowWidth - 2 * gutter, DOCK.maxWidth);
+  const base = Math.min(windowWidth - 2 * gutter, DOCK.maxWidth) - reserved;
   const needed = others + widest(PILL);
-  const width = needed <= base ? base : Math.min(needed, windowWidth - 2 * DOCK.edge);
+  const width = needed <= base ? base : Math.min(needed, windowWidth - 2 * DOCK.edge - reserved);
   const pill = needed <= width ? PILL : COMPACT_PILL;
   const inner = width - 2 * DOCK.padding;
 

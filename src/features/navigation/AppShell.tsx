@@ -1,8 +1,10 @@
-import { router, usePathname, useRouter } from "expo-router";
+import { router, useGlobalSearchParams, usePathname, useRouter } from "expo-router";
 import { StackActions } from "expo-router/react-navigation";
 import { TabSlot, useTabsWithTriggers, type TabsSlotRenderOptions } from "expo-router/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { AppState, Linking, Platform, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -16,16 +18,24 @@ import { NAV_EASING } from "@/components/ui/easing";
 import { CARD_ADDING_PATH, CARDS_PATH } from "@/config/card";
 import { useAppLockCovered } from "@/features/app-lock/AppLock";
 import { NotificationsOffer } from "@/features/notification-offer/NotificationsOffer";
-import { useNotificationArea } from "@/features/notifications/NotificationsProvider";
+import {
+  useNotificationArea,
+  useOptionalNotifications
+} from "@/features/notifications/NotificationsProvider";
 import { RecoveryCheckFrame } from "@/features/recovery-check/RecoveryCheckBanner";
 import { useWhatsNewOnArrival } from "@/features/release-notes/useWhatsNewOnArrival";
 import { WhatsNewSheet } from "@/features/release-notes/WhatsNewSheet";
+import { ProfilesPanel } from "@/features/profiles/ProfilesPanel";
+import { useCardOrganizer } from "@/features/profiles/CardOrganizer";
 import { subscribeReminderTaps } from "@/features/recovery-check/reminders";
 import { useRecoveryReminders } from "@/features/recovery-check/useRecoveryReminders";
 import { idleMs, reportActivity } from "@/lib/activity";
-import { legacyCardLinkNumber } from "@/lib/card/legacy-link";
+import { legacyCardLinkNumber, printedScanOf } from "@/lib/card/legacy-link";
+import { addCardFrom } from "@/features/profiles/add";
+import { RelaunchRefusedError } from "@/features/profiles/guards";
 import { logFailure } from "@/lib/log/log";
-import { isCardHolderProfile, type AccountProfile } from "@/lib/terminal/model";
+import { launchedByRelaunch } from "@/lib/profiles/registry";
+import type { AccountProfile } from "@/lib/terminal/model";
 import { makeStyles, motion } from "@/theme";
 
 import { AUTO_LOCK_AFTER_MS, useAutoLock } from "./auto-lock";
@@ -41,14 +51,14 @@ import {
   isFullScreenRoute,
   isMobileEdgeToEdgeRoute,
   isMobileFullScreenRoute,
+  navigationOf,
   opensInTillMode,
   type Destination,
   type ShellKind
 } from "./destinations";
-import { HeaderNavigationContext } from "./header-navigation";
 import { endLaunchUnlock, launchUnlockPending } from "./launch-unlock";
 import { accountUnlocked, lockTerminal, useUnlock, useUnlocked } from "./lock";
-import { MemberNavigation } from "./MemberNavigation";
+import { CardNavigation, MemberNavigation } from "./MemberNavigation";
 import { MobileNavigation } from "./MobileNavigation";
 import { Sidebar, SIDEBAR_WIDTH } from "./Sidebar";
 import { ShellUnlockContext } from "./unlock-context";
@@ -100,7 +110,7 @@ function codeDestination(url: string): Destination | null {
 
 /** What the side bar and the dock need from the app. */
 export type NavigationProps = {
-  /** A point of sale's navigation, or a card holder's ("Cards", "Settings"). */
+  /** A point of sale's navigation, a card's profile's, or a card holder's ("Cards", "Settings"). */
   kind: ShellKind;
   /** The destination shown, null on a route outside the navigation. */
   current: Destination | null;
@@ -123,20 +133,24 @@ export type NavigationProps = {
   unlock: (destination: Destination | null) => void;
   /** "Switch to till mode" ("Lock the app" on a card holder's device). */
   lock: () => void;
+  /** The profiles' list open beside the side bar (src/features/profiles/ProfilesPanel.tsx). */
+  profilesOpen: boolean;
+  /** Opens the profiles' list from the side bar's block, or closes it. */
+  onProfiles: () => void;
 };
 
 /**
  * The navigation around the app's screens: the side bar on desktop, the
- * floating dock on mobile. Till mode first: only the point of sale renders until the passkey
- * opened this device's account (lock.ts), and "Settings" as a reduced version
- * (TILL_MODE_DESTINATIONS); again after a while without activity (auto-lock.tsx). A card holder's
- * device (CardHolderProfile) has "Cards" and "Settings" only,
- * no dock on a phone: each leads to the other from its header
- * (header-navigation.ts), the auto-lock locks it again. Locked, "Cards" asks the passkey
- * (LockedCards.tsx), at once as the phone's app opens (launch-unlock.ts), and "Settings" shows
- * reduced; a link to another destination leads to "Cards".
+ * floating dock on mobile, the profile's chip first (src/features/profiles/). Till mode first:
+ * only the point of sale renders until the passkey opened this device's account (lock.ts), and
+ * "Settings" as a reduced version (TILL_MODE_DESTINATIONS); again after a while without activity
+ * (auto-lock.tsx). A card's profile (`kind` "card") has its page only; a card holder's device
+ * (CardHolderProfile) its card's page and "Settings"; the auto-lock locks them again. Locked, the
+ * card's page asks the passkey (LockedCards.tsx), at once as the phone's app opens
+ * (launch-unlock.ts), and "Settings" shows reduced; a link to another destination leads to the
+ * card's page.
  */
-export function AppShell({ profile }: { profile: AccountProfile }) {
+export function AppShell({ profile, kind }: { profile: AccountProfile; kind: ShellKind }) {
   // Left out of the React Compiler: `NavigationContent` (useTabsWithTriggers) hands the tabs'
   // state to `TabSlot`, and must be rendered again at every render of this component. Memoized,
   // its element stayed the same when nothing else in it changed (desktop, a screen pushed within
@@ -145,7 +159,6 @@ export function AppShell({ profile }: { profile: AccountProfile }) {
   const styles = useStyles();
   const desktop = useIsDesktop();
   const pathname = usePathname();
-  const kind: ShellKind = isCardHolderProfile(profile) ? "cardHolder" : "merchant";
   const home = homeOf(kind);
   // A destination of another kind of device (a link, the browser's history) renders nothing while
   // it leads home (below): a card holder's device has no point of sale.
@@ -224,7 +237,7 @@ export function AppShell({ profile }: { profile: AccountProfile }) {
     if (current !== home) show(home);
   };
   const lock = () => lockNow(false);
-  useAutoLock(unlocked, () => lockNow(true), kind === "cardHolder");
+  useAutoLock(unlocked, () => lockNow(true), kind !== "merchant");
 
   // The system passkey prompt; once it opened the account, `destination` shows (null: the screen
   // shown stays). Another asked while the prompt is open: the last wins.
@@ -249,7 +262,7 @@ export function AppShell({ profile }: { profile: AccountProfile }) {
     takeLaunch.current = () => {
       if (!launchUnlockPending() || AppState.currentState !== "active") return;
       endLaunchUnlock();
-      if (kind !== "cardHolder" || accountUnlocked(profile.walletId)) return;
+      if (kind === "merchant" || accountUnlocked(profile.walletId)) return;
       // A code's link asked already keeps its destination (the last wins otherwise).
       unlockTo(asked.current);
     };
@@ -316,7 +329,9 @@ export function AppShell({ profile }: { profile: AccountProfile }) {
       linked.current = codeDestination(url);
       takeLink.current();
     };
-    if (!launchLinkTaken) {
+    // The link the app's process was opened with: a reload of the app's own (relaunch.ts) hands
+    // it over again, already taken by the run before.
+    if (!launchLinkTaken && !launchedByRelaunch()) {
       launchLinkTaken = true;
       Linking.getInitialURL().then(received, (error: unknown) =>
         logFailure("Reading the app's link failed", error)
@@ -346,6 +361,11 @@ export function AppShell({ profile }: { profile: AccountProfile }) {
   const whatsNew = useWhatsNewOnArrival(
     kind === "merchant" && pathname === DESTINATION_HREFS.pos && !covered && !offerShown
   );
+  // The profiles' list beside the side bar (desktop; the dock keeps its own on a phone).
+  const [profilesAsked, setProfilesAsked] = useState(false);
+  // Hidden (a phone's width, a screen of the whole window, an invoice): closed, not opened again.
+  if (profilesAsked && (!desktop || fullScreen || invoiceShown)) setProfilesAsked(false);
+  const profilesOpen = profilesAsked && desktop && !fullScreen && !invoiceShown;
   const props: NavigationProps = {
     kind,
     current,
@@ -354,6 +374,8 @@ export function AppShell({ profile }: { profile: AccountProfile }) {
     preparing,
     invoiceShown,
     fullScreen,
+    profilesOpen,
+    onProfiles: () => setProfilesAsked((now) => !now),
     navigate: (destination) => {
       asked.current = null;
       if (destination !== current) show(destination);
@@ -367,17 +389,9 @@ export function AppShell({ profile }: { profile: AccountProfile }) {
     lock
   };
 
-  // A card holder's phone: no dock, the headers lead from one destination to the other. The
-  // context's value stays the same function (the latest `navigate` behind it): a new one at each of
-  // this shell's renders would render every screen reading it again.
-  const docked = !desktop && kind !== "cardHolder";
-  const latestNavigate = useRef(props.navigate);
-  useEffect(() => {
-    latestNavigate.current = props.navigate;
-  });
-  const [headerNavigate] = useState(
-    () => (destination: Destination) => latestNavigate.current(destination)
-  );
+  // Every profile has its dock on a phone (its chip opens the profiles' list): no header leads
+  // from one destination to another (header-navigation.ts).
+  const docked = !desktop;
   const slot = away ? null : (
     <TabSlot
       style={styles.slot}
@@ -399,25 +413,28 @@ export function AppShell({ profile }: { profile: AccountProfile }) {
         <DockAreaProvider docked={docked} hidden={invoiceShown || fullScreen}>
           <View style={desktop ? styles.desktop : styles.mobile}>
             {desktop && !fullScreen ? <Sidebar {...props} /> : null}
-            <HeaderNavigationContext.Provider
-              value={!desktop && kind === "cardHolder" ? headerNavigate : null}
+            <ShellMain
+              style={styles.main}
+              toWindowEdge={!desktop && isMobileEdgeToEdgeRoute(pathname)}
             >
-              <ShellMain
-                style={styles.main}
-                toWindowEdge={!desktop && isMobileEdgeToEdgeRoute(pathname)}
+              {/* The check of the 12 words due: its banner over
+                  every screen, the app unlocked only (never in till mode), not over the check's
+                  own screens. */}
+              <RecoveryCheckFrame
+                shown={unlocked && !pathname.startsWith("/settings/recovery")}
+                onCheck={() => treeRouter.push("/settings/recovery-check")}
               >
-                {/* The check of the 12 words due: its banner over
-                    every screen, the app unlocked only (never in till mode), not over the check's
-                    own screens. */}
-                <RecoveryCheckFrame
-                  shown={unlocked && !pathname.startsWith("/settings/recovery")}
-                  onCheck={() => treeRouter.push("/settings/recovery-check")}
-                >
-                  {slot}
-                </RecoveryCheckFrame>
-              </ShellMain>
-            </HeaderNavigationContext.Provider>
-            {docked ? <MobileNavigation {...props} /> : null}
+                {slot}
+              </RecoveryCheckFrame>
+            </ShellMain>
+            {!docked ? null : kind === "merchant" ? (
+              <MobileNavigation {...props} />
+            ) : (
+              <CardNavigation {...props} destinations={navigationOf(kind)} />
+            )}
+            {desktop ? (
+              <SidebarProfiles open={profilesOpen} onClose={() => setProfilesAsked(false)} />
+            ) : null}
           </View>
         </DockAreaProvider>
         {/* "Stay informed", once the app is set up: the apps
@@ -452,12 +469,17 @@ export function MemberAppShell() {
   const away = shown !== null && !MEMBER_DESTINATIONS.includes(shown);
   const current = away ? null : shown;
   const fullScreen = isFullScreenRoute(pathname);
+  useCardLinksElsewhere(shown === "cards" ? pathname : null);
   useNotificationArea(desktop && !fullScreen ? SIDEBAR_WIDTH : 0);
   const { NavigationContent, navigation } = useTabsWithTriggers({
     triggers: MEMBER_TRIGGERS,
     backBehavior: "history"
   });
   const invoiceShown = pathname.startsWith("/pos/charge");
+  const [profilesAsked, setProfilesAsked] = useState(false);
+  // Hidden (a phone's width, a screen of the whole window, an invoice): closed, not opened again.
+  if (profilesAsked && (!desktop || fullScreen || invoiceShown)) setProfilesAsked(false);
+  const profilesOpen = profilesAsked && desktop && !fullScreen && !invoiceShown;
   const props: NavigationProps = {
     kind: "merchant",
     current,
@@ -466,6 +488,8 @@ export function MemberAppShell() {
     preparing: false,
     invoiceShown,
     fullScreen,
+    profilesOpen,
+    onProfiles: () => setProfilesAsked((now) => !now),
     navigate: (destination) => {
       if (destination !== current) navigation.jumpTo(destination);
       else if (pathname !== DESTINATION_HREFS[destination])
@@ -491,9 +515,81 @@ export function MemberAppShell() {
             )}
           </ShellMain>
           {desktop ? null : <MemberNavigation {...props} />}
+          {desktop ? (
+            <SidebarProfiles open={profilesOpen} onClose={() => setProfilesAsked(false)} />
+          ) : null}
         </View>
       </DockAreaProvider>
     </NavigationContent>
+  );
+}
+
+/**
+ * A card's link while an employee's profile shows (a code of a computer's "Add a card", the link
+ * printed on a v2 card): the account's cards are its slot's, the app goes there
+ * (src/features/profiles/add.ts) and takes the link up once reloaded. Any other link to "Cards"
+ * leads to the point of sale, as before.
+ */
+function useCardLinksElsewhere(path: string | null): void {
+  const { t } = useTranslation();
+  const notifications = useOptionalNotifications();
+  const { printed, scan } = useGlobalSearchParams<{ printed?: string; scan?: string }>();
+  const taken = useRef<string | null>(null);
+  useEffect(() => {
+    if (path === null) return;
+    const link = printedScanOf(printed, scan);
+    const key = link ? `${link.number}:${link.scan}` : path;
+    if (taken.current === key) return;
+    taken.current = key;
+    const step = link
+      ? ({ kind: "printedCard", number: link.number, scan: Number(link.scan) } as const)
+      : path === CARD_ADDING_PATH
+        ? ({ kind: "addCard" } as const)
+        : null;
+    if (!step) return;
+    addCardFrom(step).catch((error: unknown) => {
+      if (!(error instanceof RelaunchRefusedError)) {
+        logFailure("Opening a card's link in the account's profile failed", error);
+        return;
+      }
+      // A sale or a card's payment under way: the link waits for the user to open it again.
+      notifications?.notify({
+        tone: "warning",
+        title: t(`profiles.refused.${error.reason}Title`),
+        body: t(`profiles.refused.${error.reason}Body`),
+        key: "profile-card-link"
+      });
+    });
+  }, [path, printed, scan, notifications, t]);
+}
+
+/** The profiles' tile's width beside the side bar, and its gap to it. */
+const SIDEBAR_PROFILES_WIDTH = 380;
+const SIDEBAR_PROFILES_GAP = 12;
+
+/**
+ * The profiles' list beside the side bar (desktop), its bottom along the side bar's block that
+ * opened it, without a scrim.
+ */
+function SidebarProfiles({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  const organizer = useCardOrganizer();
+  return (
+    <>
+      <ProfilesPanel
+        open={open}
+        placement={{
+          kind: "sidebar",
+          left: SIDEBAR_WIDTH + SIDEBAR_PROFILES_GAP,
+          bottom: insets.bottom + 16,
+          width: SIDEBAR_PROFILES_WIDTH
+        }}
+        onClose={onClose}
+        onOrganize={organizer.organize}
+        organizeLocked={organizer.locked}
+      />
+      {organizer.sheet}
+    </>
   );
 }
 

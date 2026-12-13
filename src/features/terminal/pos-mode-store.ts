@@ -1,5 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 
+import { slotKey } from "@/lib/profiles/slots";
+
 import {
   POS_MODE_STORE_KEY,
   parseStoredPosMode,
@@ -19,12 +21,12 @@ const OPTIONS: SecureStore.SecureStoreOptions = {
 /** The stored mode, null when none (or unreadable): the keypad's then. */
 export async function loadPosMode(): Promise<PosMode | null> {
   try {
-    return parseStoredPosMode(await SecureStore.getItemAsync(POS_MODE_STORE_KEY, OPTIONS));
+    return parseStoredPosMode(await SecureStore.getItemAsync(slotKey(POS_MODE_STORE_KEY), OPTIONS));
   } catch {
     return null;
   }
 }
 
 export async function savePosMode(mode: PosMode): Promise<void> {
-  await SecureStore.setItemAsync(POS_MODE_STORE_KEY, serializePosMode(mode), OPTIONS);
+  await SecureStore.setItemAsync(slotKey(POS_MODE_STORE_KEY), serializePosMode(mode), OPTIONS);
 }

@@ -57,6 +57,31 @@ beforeEach(async () => {
   // The app in front, as on a device that shows it: React Native's AppState has no native module
   // in Jest (its state null), and the app's lock (src/features/app-lock/) asks in front only.
   (AppState as { currentState: unknown }).currentState = "active";
+  // The device's profiles not read yet, back to slot 0 (src/lib/profiles/registry.ts), no reload
+  // asked (jest/app-reload.ts).
+  jest
+    .requireActual<typeof import("@/lib/profiles/registry")>("./src/lib/profiles/registry")
+    .resetDeviceProfiles();
+  jest.requireActual<typeof import("./jest/app-reload")>("./jest/app-reload").resetAppReloads();
+  jest
+    .requireActual<typeof import("@/features/profiles/account-profile")>(
+      "./src/features/profiles/account-profile"
+    )
+    .resetAccountProfile();
+  jest
+    .requireActual<typeof import("@/features/profiles/card-summary")>(
+      "./src/features/profiles/card-summary"
+    )
+    .resetProfileCards();
+  jest
+    .requireActual<typeof import("@/features/profiles/ProfileNotice")>(
+      "./src/features/profiles/ProfileNotice"
+    )
+    .resetProfileNotice();
+  // No sale waiting: a point of sale of another test told its own (src/features/profiles/guards.ts).
+  jest
+    .requireActual<typeof import("@/features/profiles/guards")>("./src/features/profiles/guards")
+    .resetGuards();
   // Back to the default relays: a test may have given the device a list of its own. Required here,
   // as the team's modules below: their store reads the app group (card-keychain.ts), which a test
   // file mocks (expo-constants).

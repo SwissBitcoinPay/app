@@ -1,12 +1,11 @@
 import { getAccountSettings, getAccountWalletId } from "@/features/account/session";
-import { getTerminalProfile } from "@/features/terminal/profile-cache";
+import { loadAccountProfile } from "@/features/profiles/account-profile";
 import { satsToFiatMinor } from "@/features/wallet/model";
 import type { MovementValue } from "@/lib/card/movement-value";
 import { loadCardPaymentsToValue, setCardPaymentValues } from "@/lib/card/payment-log";
 import { logFailure } from "@/lib/log/log";
 import { HISTORY_DAYS, HOUR_SECONDS, fetchHourPoints, pointHourOf } from "@/lib/rates/sources";
 import { currencyDigits } from "@/lib/terminal/amount";
-import { accountProfile } from "@/lib/terminal/model";
 
 /*
  * What each movement of a card was worth when it happened (src/lib/card/movement-value.ts), worked
@@ -32,7 +31,8 @@ export async function valueCurrency(walletId: string): Promise<string | null> {
     const currency = getAccountSettings()?.displayCurrency;
     if (currency) return currency;
   }
-  const profile = accountProfile(await getTerminalProfile());
+  // The account's own profile, whichever profile shows (src/features/profiles/account-profile.ts).
+  const profile = await loadAccountProfile();
   return profile && same(profile.walletId) ? profile.currency : null;
 }
 

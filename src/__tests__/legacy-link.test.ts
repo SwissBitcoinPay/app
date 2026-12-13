@@ -1,4 +1,11 @@
 import { redirectSystemPath } from "@/app/+native-intent";
+import {
+  RELAUNCH_WINDOW_MS,
+  implicitProfiles,
+  type DeviceProfiles
+} from "@/lib/profiles/registry-format";
+import { resetDeviceProfiles } from "@/lib/profiles/registry";
+import { loadStoredProfiles, saveStoredProfiles } from "@/lib/profiles/registry-store";
 import { LEGACY_CARD_LINK_HOST } from "@/config/card";
 import type { CardState } from "@/lib/card/card-record";
 import {
@@ -149,11 +156,11 @@ describe("the card of a printed number", () => {
 });
 
 describe("the links the app is opened with (+native-intent)", () => {
-  it('leads a printed link to "Cards" on its card, each scan its own, whatever the clock', () => {
+  it('leads a printed link to "Cards" on its card, each scan its own, whatever the clock', async () => {
     const now = jest.spyOn(Date, "now").mockReturnValue(1_790_000_000_000);
     try {
-      const first = redirectSystemPath({ path: PRINTED, initial: true });
-      const second = redirectSystemPath({ path: PRINTED, initial: false });
+      const first = await redirectSystemPath({ path: PRINTED, initial: true });
+      const second = await redirectSystemPath({ path: PRINTED, initial: false });
       const scan = /^\/cards\?printed=1709-1248-5643-8482&scan=(\d+)$/;
       expect(first).toMatch(scan);
       expect(Number(scan.exec(second)?.[1])).toBe(Number(scan.exec(first)?.[1]) + 1);
@@ -162,18 +169,18 @@ describe("the links the app is opened with (+native-intent)", () => {
     }
   });
 
-  it("leads another address of that host to the start: none is a screen of the app's", () => {
+  it("leads another address of that host to the start: none is a screen of the app's", async () => {
     for (const path of [
       "https://sbpc.ch/",
       "https://sbpc.ch/pos",
       "https://sbpc.ch/1709-1248-5643-8482/",
       "https://sbpc.ch/.well-known/lnurlp/someone"
     ]) {
-      expect(redirectSystemPath({ path, initial: true })).toBe("/");
+      expect(await redirectSystemPath({ path, initial: true })).toBe("/");
     }
   });
 
-  it("lets every other link go on as it came", () => {
+  it("lets every other link go on as it came", async () => {
     for (const path of [
       "https://web.example/join#abc.def",
       "https://web.example/cards/pair",
@@ -181,7 +188,48 @@ describe("the links the app is opened with (+native-intent)", () => {
       "/cards",
       "https://sbpc.ch.other.example/1709-1248-5643-8482"
     ]) {
-      expect(redirectSystemPath({ path, initial: false })).toBe(path);
+      expect(await redirectSystemPath({ path, initial: false })).toBe(path);
+    }
+  });
+
+  it("starts on the start after a reload of the app's own, the launch link taken already", async () => {
+    const at = 1_790_000_000_000;
+    const now = jest.spyOn(Date, "now").mockReturnValue(at);
+    try {
+      await saveStoredProfiles({
+        ...implicitProfiles(null),
+        relaunchAt: at - RELAUNCH_WINDOW_MS / 2
+      });
+      resetDeviceProfiles();
+      expect(await redirectSystemPath({ path: "/join#abc.def", initial: true })).toBe("/");
+      // A link the running app gets afterwards, and the next launch's, go on as they came.
+      expect(await redirectSystemPath({ path: "/join#abc.def", initial: false })).toBe(
+        "/join#abc.def"
+      );
+      expect((await loadStoredProfiles()) as DeviceProfiles).not.toHaveProperty("relaunchAt");
+      resetDeviceProfiles();
+      expect(await redirectSystemPath({ path: "/join#abc.def", initial: true })).toBe(
+        "/join#abc.def"
+      );
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("opens the launch link when the reload's mark is old: a later launch of the user's", async () => {
+    const at = 1_790_000_000_000;
+    const now = jest.spyOn(Date, "now").mockReturnValue(at);
+    try {
+      await saveStoredProfiles({
+        ...implicitProfiles(null),
+        relaunchAt: at - RELAUNCH_WINDOW_MS - 1
+      });
+      resetDeviceProfiles();
+      expect(await redirectSystemPath({ path: "/join#abc.def", initial: true })).toBe(
+        "/join#abc.def"
+      );
+    } finally {
+      now.mockRestore();
     }
   });
 });

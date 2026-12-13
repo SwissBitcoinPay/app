@@ -80,8 +80,9 @@ const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const WALLET = "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5";
 
 const settings: MerchantSettings = {
-  version: 22,
+  version: 23,
   withCards: false,
+  memberships: [],
   domain: null,
   fullLogo: null,
   fullLogoOnDark: null,

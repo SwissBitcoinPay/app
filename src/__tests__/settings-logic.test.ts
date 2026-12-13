@@ -31,6 +31,8 @@ import {
 } from "@/features/settings/account-settings";
 import { leaveBusiness, signOut } from "@/features/settings/sign-out";
 import {
+  departTeam,
+  getRemovalNotice,
   joinTeam,
   previewInvite,
   resetMembershipCache,
@@ -97,6 +99,11 @@ import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import { afterMajorityOf, afterMinorityOf, majorityOf } from "../../jest/relay-lists";
+import type * as AppReloadFake from "../../jest/app-reload";
+
+const { expectWipedForNextRun } = jest.requireMock<typeof AppReloadFake>(
+  "@/features/profiles/reload"
+);
 
 jest.mock("../lib/breez/wallet", () => ({
   checkWalletConfig: jest.fn(),
@@ -1435,12 +1442,14 @@ describe("the employee's device record", () => {
     newDevice();
     await joinTeam(await previewInvite(inviteLinkOf(url)!));
     const membership = (await loadMembership())!;
-    // Its departure taken back earlier (publishDeparture): an arrival dated later on every relay.
+    // Its departure taken back earlier (publishDeparture): an arrival dated later on every relay,
+    // naming this installation as the one that holds the profile.
     const device = {
       version: 1 as const,
       deviceId: membership.deviceId,
       platform: "android" as const,
-      joinedAt: membership.joinedAt
+      joinedAt: membership.joinedAt,
+      holder: membership.holder
     };
     await publishMemberRecord(
       keys,
@@ -1468,6 +1477,75 @@ describe("the employee's device record", () => {
     await expect(fetchDevices([{ id: member.id, keys }])).resolves.toEqual(
       new Map([[member.id, expect.objectContaining({ deviceId: membership.deviceId })]])
     );
+  });
+
+  it("leaves when another installation of its owner holds the profile, telling no departure", async () => {
+    await ownerDevice();
+    const { url, member } = await inviteEmployee("Alice");
+    const team = deriveTeamKeys(walletSecret(testSeed()));
+    const keys = deriveMemberKeys(memberSecret(team, member.id));
+    newDevice();
+    await joinTeam(await previewInvite(inviteLinkOf(url)!));
+    const membership = (await loadMembership())!;
+    expect(membership.holder).toMatch(/^[0-9a-f]{32}$/);
+    // Opened again on another phone of its owner's: its device id, another holder, dated later.
+    const other = "f".repeat(32);
+    await publishMemberRecord(
+      keys,
+      deviceEvent(
+        keys,
+        {
+          version: 1,
+          deviceId: membership.deviceId,
+          platform: "ios",
+          joinedAt: membership.joinedAt,
+          holder: other
+        },
+        membership.joinedAt + 60
+      ),
+      DEFAULT_RELAYS
+    );
+    await expect(syncMembership()).resolves.toBe("removed");
+    expect(await loadMembership()).toBeNull();
+    expect(getRemovalNotice()).toMatchObject({ kind: "takenOver" });
+    // No departure published over it: the other phone's record stays the newest.
+    await expect(fetchDevices([{ id: member.id, keys }], DEFAULT_RELAYS)).resolves.toEqual(
+      new Map([[member.id, expect.objectContaining({ holder: other })]])
+    );
+    expect(
+      (await fetchDevices([{ id: member.id, keys }], DEFAULT_RELAYS))?.get(member.id)?.leftAt
+    ).toBeUndefined();
+  });
+
+  it("leaves without a departure from an installation that no longer holds the profile", async () => {
+    await ownerDevice();
+    const { url, member } = await inviteEmployee("Alice");
+    const team = deriveTeamKeys(walletSecret(testSeed()));
+    const keys = deriveMemberKeys(memberSecret(team, member.id));
+    newDevice();
+    await joinTeam(await previewInvite(inviteLinkOf(url)!));
+    const membership = (await loadMembership())!;
+    const other = "f".repeat(32);
+    await publishMemberRecord(
+      keys,
+      deviceEvent(
+        keys,
+        {
+          version: 1,
+          deviceId: membership.deviceId,
+          platform: "ios",
+          joinedAt: membership.joinedAt,
+          holder: other
+        },
+        membership.joinedAt + 60
+      ),
+      DEFAULT_RELAYS
+    );
+    await departTeam();
+    expect(await loadMembership()).toBeNull();
+    const device = (await fetchDevices([{ id: member.id, keys }], DEFAULT_RELAYS))?.get(member.id);
+    expect(device).toMatchObject({ holder: other });
+    expect(device?.leftAt).toBeUndefined();
   });
 });
 
@@ -1588,7 +1666,7 @@ describe("leaving", () => {
     expect(fileSystem.files.size).toBeGreaterThan(0);
     await signOut();
     expect(getAccountSettings()).toBeNull();
-    expect([...secureStore.items.keys()]).toEqual([]);
+    expectWipedForNextRun(secureStore.items);
     expect([...fileSystem.files.keys()]).toEqual([]);
     expect(currentRelays()).toEqual(DEFAULT_RELAYS);
     await expect(getTerminalProfile()).resolves.toBeNull();

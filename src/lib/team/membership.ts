@@ -1,3 +1,4 @@
+import { isHolder } from "./saved-membership";
 import { isName, isPublicKey, isUnixSeconds } from "./shared";
 
 /**
@@ -19,11 +20,27 @@ export type Membership = {
   /** This device's id in the team (MemberDevice). */
   deviceId: string;
   joinedAt: number;
+  /**
+   * This installation, holding the profile (hex, 16 bytes, drawn when it joins or opens it again
+   * from its owner's account: src/features/profiles/memberships.ts); its device record names it
+   * (member-records.ts), so that the installation that held it before leaves. Optional, the format
+   * unchanged, as `leftAt`: absent from an app of before, which ignores it.
+   */
+  holder?: string;
+  /**
+   * Unix seconds: when this installation opened the profile again from its owner's account, after
+   * `joinedAt`: its device record is dated then, after the record of the installation before it.
+   * Optional, the format unchanged, as `holder`; absent, the record is dated `joinedAt`.
+   */
+  arrivedAt?: number;
 };
 
 export const MEMBERSHIP_VERSION = 1;
 
-/** Storage key, on the device only. Never rename it: installed apps keep their data there. */
+/**
+ * Storage key, on the device only. Never rename it: installed apps keep their data there. One per
+ * profile slot (src/lib/profiles/slots.ts: `slotKey`).
+ */
 export const MEMBERSHIP_KEY = "team-membership";
 
 /** Validates a stored membership; anything else counts as none. */
@@ -38,7 +55,9 @@ export function parseMembership(value: unknown): Membership | null {
     !isName(m.name) ||
     typeof m.deviceId !== "string" ||
     !/^[0-9a-f]{32}$/.test(m.deviceId) ||
-    !isUnixSeconds(m.joinedAt)
+    !isUnixSeconds(m.joinedAt) ||
+    (m.holder !== undefined && !isHolder(m.holder)) ||
+    (m.arrivedAt !== undefined && (!isUnixSeconds(m.arrivedAt) || m.arrivedAt < m.joinedAt))
   ) {
     return null;
   }
@@ -48,6 +67,8 @@ export function parseMembership(value: unknown): Membership | null {
     secret: m.secret,
     name: m.name,
     deviceId: m.deviceId,
-    joinedAt: m.joinedAt
+    joinedAt: m.joinedAt,
+    ...(m.holder !== undefined ? { holder: m.holder } : {}),
+    ...(m.arrivedAt !== undefined ? { arrivedAt: m.arrivedAt } : {})
   };
 }

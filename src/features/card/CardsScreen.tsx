@@ -19,7 +19,6 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
-import { outOfReach } from "@/components/ui/reach";
 import { escapeRichText } from "@/components/ui/RichText";
 import { LoadingScene, useLoadingScene } from "@/components/ui/LoadingScene";
 import { Spinner } from "@/components/ui/Spinner";
@@ -31,7 +30,6 @@ import { guideStep } from "@/features/empty-states/guide";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
 import { DockScrollView } from "@/features/navigation/dock-area";
 import { destinationOf } from "@/features/navigation/destinations";
-import { useHeaderNavigation } from "@/features/navigation/header-navigation";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { SettingsGroup, SettingsRow } from "@/features/settings/parts";
 import { PosFrame, type HeaderAction } from "@/features/terminal/PosFrame";
@@ -41,7 +39,6 @@ import { recoverCardFunds } from "@/features/wallet/funds-recovery-sync";
 import { formatSats } from "@/features/wallet/send/amount";
 import { PasskeyError } from "@/lib/breez/errors";
 import { browserDevice } from "@/lib/browser-device";
-import { NewerRecordError } from "@/lib/nostr/record";
 import type { CardState } from "@/lib/card/card-record";
 import { sameCardWallet } from "@/lib/card/keys";
 import { cardOfPrintedNumber, printedScanOf } from "@/lib/card/legacy-link";
@@ -67,8 +64,6 @@ import {
 import { AddCardDialog } from "./AddCardDialog";
 import { addCardRequestOf } from "./add-card-href";
 import { AppStoreLink, pairOnPhoneKey, storePhoneOf } from "./AppStoreLink";
-import { CardCarousel, CarouselDots, type CarouselCard } from "./CardCarousel";
-import { CardOrderSheet } from "./CardOrderSheet";
 import { CardShop } from "./CardShop";
 import { CardFaceView, CardUnderFace } from "./CardFaceView";
 import { CardHistoryList } from "./CardHistoryScreen";
@@ -87,7 +82,6 @@ import {
 } from "./CardRows";
 import { LimitsPreview, useCardLimitLog, type CardLimitRead } from "./LimitsPanel";
 import { CardSheet, type CardTask } from "./CardSheet";
-import { CardThumbnails } from "./CardThumbnails";
 import { NothingToReturnError, type CardWalletOf } from "./card-wallet";
 import {
   useCardWallets,
@@ -101,9 +95,12 @@ import { recordCardMovementsDaily } from "./history-sync";
 import { setCardSuspended } from "./manage";
 import { PairingError } from "./pairing";
 import type { ChannelSync } from "./relay-sync";
-import { withCurrentIds } from "./reorder";
-import { saveCardOrder, withCardAccess } from "./states";
+import { withCardAccess } from "./states";
 import { useCards } from "./useCards";
+import { lineName } from "@/features/profiles/line-text";
+import { useProfileList, useShownLine } from "@/features/profiles/lines";
+import { setActiveLine } from "@/lib/profiles/registry";
+import { activeSlot } from "@/lib/profiles/slots";
 import { useErasedFunds } from "./useErasedFunds";
 import { readsCards, useReadsCards } from "./useReadsCards";
 import { wakeJournalShown } from "./wake-report";
@@ -173,10 +170,19 @@ export function CardsScreen() {
       }
     : null;
   const addFromHeader = add ?? (desktop ? askAdding : null);
+  // Where the page has no way to add a card itself (the web app on a phone): its guide, which says
+  // where to add it (AddCard), in place of the card shown, for the request asked, this visit only.
+  const [guideFor, setGuideFor] = useState<string | null>(null);
+  const [guideSeen, setGuideSeen] = useState<string | null>(null);
+  if (!focused && guideFor !== null) setGuideFor(null);
   // "Add a card" asked by the address (addCardHref): as the header's button, once a request, its
   // parameter cleared at once. Where the page has none (the web app on a phone), nothing: the
   // guide of the first card shows.
   const addRequest = focused ? addCardRequestOf(addParam) : null;
+  if (!addFromHeader && addRequest !== null && addRequest !== guideSeen) {
+    setGuideSeen(addRequest);
+    setGuideFor(addRequest);
+  }
   const addTaken = useRef<string | null>(null);
   useEffect(() => {
     if (!focused || addParam === undefined) return;
@@ -185,15 +191,8 @@ export function CardsScreen() {
     addTaken.current = addRequest;
     addFromHeader?.();
   }, [focused, addParam, addRequest, addFromHeader, navigation]);
-  const ordering = useCardOrdering();
-  // "Organise": from two cards. On a phone, its panel (CardOrderSheet.tsx, asked anew at each
-  // press); on a desktop, the row of cards itself, "Cancel" and "Save" in the header meanwhile.
-  const orderable = ordering.wallets.length >= 2;
-  // A card holder's phone, without a dock: "Settings" on the right, "Organise" on the left.
-  const headerNavigation = useHeaderNavigation();
-  // The merchant map (MerchantMapScreen.tsx): a map's icon in the header, whatever the cards shown
-  // (none yet included). On a phone, beside the header's other action, which keeps the edge; on a
-  // desktop, first of the header's actions, as tall as its buttons.
+  // The merchant map (MerchantMapScreen.tsx): a map's icon in the header, whatever the card shown
+  // (none yet included). On a desktop, as tall as the header's buttons.
   const openMerchantMap = () => router.push("/cards/map");
   const merchantMap: HeaderAction = {
     icon: "map",
@@ -201,43 +200,7 @@ export function CardsScreen() {
     onPress: openMerchantMap,
     testID: "cards-merchant-map"
   };
-  const [orderAsked, setOrderAsked] = useState(0);
-  const [draft, setDraft] = useState<string[] | null>(null);
-  // Left (another destination) or a phone's window: the row's order not saved is dropped.
-  if (draft !== null && (!focused || !desktop)) setDraft(null);
-  const organizing = draft !== null && desktop;
-  const header = organizing ? (
-    <View style={styles.headerActions}>
-      <Button
-        variant="secondary"
-        size="md"
-        fullWidth={false}
-        disabled={ordering.saving}
-        onPress={() => setDraft(null)}
-        testID="cards-order-cancel"
-      >
-        {t("cards.order.cancel")}
-      </Button>
-      <Button
-        size="md"
-        fullWidth={false}
-        loading={ordering.saving}
-        onPress={() => {
-          // The order as it was: nothing to save (as the phone's panel).
-          if (ordering.unchanged(draft)) {
-            setDraft(null);
-            return;
-          }
-          void ordering.save(draft).then((saved) => {
-            if (saved) setDraft(null);
-          });
-        }}
-        testID="cards-order-save-header"
-      >
-        {t("cards.order.save")}
-      </Button>
-    </View>
-  ) : (
+  const header = (
     <View style={styles.headerActions}>
       <IconButton
         icon="map"
@@ -248,55 +211,19 @@ export function CardsScreen() {
         style={styles.headerIcon}
         testID="cards-merchant-map-header"
       />
-      {orderable ? (
-        <Button
-          variant="secondary"
-          // Left and right: on a desktop, the row of cards is ordered in place (the phone's panel,
-          // a column: up and down).
-          icon="arrows-left-right"
-          size="md"
-          fullWidth={false}
-          onPress={() => setDraft(ordering.wallets.map(({ cardId }) => cardId))}
-          testID="cards-organize-header"
-        >
-          {t("cards.order.organize")}
-        </Button>
-      ) : null}
-      {addFromHeader ? (
-        // Filled beside the chosen card's "Top up": an exception to one filled primary button a
-        // screen.
-        <Button
-          icon="plus"
-          size="md"
-          fullWidth={false}
-          onPress={addFromHeader}
-          testID="cards-add-header"
-        >
-          {t("cards.add")}
-        </Button>
-      ) : null}
     </View>
   );
-  const organize: HeaderAction | undefined =
-    orderable && !desktop
-      ? {
-          icon: "arrows-up-down",
-          label: t("cards.order.organizeA11y"),
-          onPress: () => setOrderAsked((count) => count + 1),
-          testID: "cards-organize"
-        }
-      : undefined;
-  const headerEdge = headerNavigation?.settings ?? organize;
+  // The card shown names the page (its profile's line, src/features/profiles/lines.ts): "Cards"
+  // until it is known.
+  const shownCard = useProfileList()?.active;
+  const title = shownCard?.kind === "card" ? lineName(shownCard, t) : t("cards.title");
   return (
     <PosFrame
-      title={t("cards.title")}
-      desktopTitle={t("cards.title")}
-      subtitle={organizing ? t("cards.order.rowLead") : undefined}
+      title={title}
+      desktopTitle={title}
       desktopAside={header}
-      leading={headerNavigation ? organize : undefined}
-      trailing={headerEdge ? [merchantMap, headerEdge] : merchantMap}
-      // On a phone, the gutter inside the scroll view (its sections, the notices), the carousel's
-      // cards beside the chosen one up to the screen's edges.
+      trailing={merchantMap}
+      // On a phone, the gutter inside the scroll view (its sections, the notices).
       flush="mobile"
       // The page from its top, as wide as the window: not the frame's centred body.
       contentStyle={desktop ? styles.desktopContent : undefined}
@@ -314,6 +241,7 @@ export function CardsScreen() {
         onAddPrinted={addFromHeader}
         onAdd={add}
         addAsked={addAsked}
+        guideFor={guideFor}
         onFinishMigration={
           native && reads !== false
             ? (cardId) => router.push({ pathname: "/cards/pair", params: { finish: cardId } })
@@ -324,70 +252,35 @@ export function CardsScreen() {
         }
         onProbe={() => router.push("/cards/extension-test")}
         onWakes={() => router.push("/cards/wake-journal")}
-        onWallets={ordering.onWallets}
-        orderAsked={orderAsked}
-        onSaveOrder={ordering.save}
-        organizing={organizing ? { ids: draft, onMove: setDraft, saving: ordering.saving } : null}
       />
     </PosFrame>
   );
 }
 
 /**
- * The cards' order saved from "Cards" ("Organise"): the cards' wallets "Cards" shows, as CardsHome
- * tells them (`onWallets`, a key: `cardId:generation`, comma-separated), and `save`, which saves
- * `ids` (first to last; the cards shown it does not name after them, as they are), says it in a
- * notification, and resolves whether it was saved.
+ * The card of the profile shown (its line, src/lib/profiles/registry.ts: the slot this run works
+ * in), and a way to show another of the account's: its line becomes the one shown (and opened at
+ * the next launch), as if chosen in the profiles' list.
  */
-function useCardOrdering(): {
-  wallets: CardWalletOf[];
-  onWallets: (key: string) => void;
-  saving: boolean;
-  save: (ids: readonly string[]) => Promise<boolean>;
-  /** Whether `ids` (completed as `save` does) is the order shown now. */
-  unchanged: (ids: readonly string[]) => boolean;
-} {
-  const { t } = useTranslation();
-  const { notify } = useNotifications();
-  const [key, setKey] = useState("");
-  const [saving, setSaving] = useState(false);
-  const wallets = walletsOfKey(key);
-  const shownIds = wallets.map(({ cardId }) => cardId);
-  const unchanged = (ids: readonly string[]) =>
-    withCurrentIds(ids, shownIds).join() === shownIds.join();
-  const save = async (ids: readonly string[]) => {
-    const byId = new Map(wallets.map((wallet) => [wallet.cardId, wallet]));
-    const order = withCurrentIds(ids, shownIds).map((id) => byId.get(id)!);
-    // No card shown (read again meanwhile): nothing to order, never an empty order written.
-    if (order.length === 0) return false;
-    setSaving(true);
-    try {
-      await withCardAccess((access) => saveCardOrder(access, order));
-      notify({ tone: "success", title: t("cards.order.saved"), key: "card-order" });
-      return true;
-    } catch (error) {
-      logFailure("Saving the cards' order failed", error);
-      notify({
-        tone: "error",
-        title: t("cards.order.failedTitle"),
-        body: t(error instanceof NewerRecordError ? "cards.order.newer" : "cards.order.unsaved"),
-        key: "card-order"
-      });
-      return false;
-    } finally {
-      setSaving(false);
-    }
+function useShownCard(): [string | null, (cardId: string | null) => void] {
+  const line = useShownLine();
+  const lineCard = line.slot === activeSlot() ? line.cardId : null;
+  // A card chosen here, shown at once; the device's profiles written after the render.
+  const [asked, setAsked] = useState<{ cardId: string | null } | null>(null);
+  if (asked && asked.cardId === lineCard) setAsked(null);
+  const cardId = asked ? asked.cardId : lineCard;
+  const pending = asked?.cardId;
+  useEffect(() => {
+    if (pending === undefined) return;
+    setActiveLine({ slot: activeSlot(), cardId: pending }, false).catch((error: unknown) => {
+      logFailure("Showing a card's profile failed", error);
+    });
+  }, [pending]);
+  const show = (next: string | null) => {
+    if (next === cardId || next === ADD) return;
+    setAsked({ cardId: next });
   };
-  return { wallets, onWallets: setKey, saving, save, unchanged };
-}
-
-/** The cards' wallets of their key (useCardOrdering): `cardId:generation`, comma-separated. */
-function walletsOfKey(key: string): CardWalletOf[] {
-  if (key === "") return [];
-  return key.split(",").map((wallet) => {
-    const [cardId, generation] = wallet.split(":");
-    return { cardId: cardId!, walletGeneration: Number(generation) };
-  });
+  return [cardId, show];
 }
 
 /** "Cards" opened on a card just added: chosen, its "Top up" open (`open`). */
@@ -456,14 +349,11 @@ function CardsHome({
   onAddPrinted,
   onAdd,
   addAsked,
+  guideFor,
   onFinishMigration,
   onHistory,
   onProbe,
-  onWakes,
-  onWallets,
-  orderAsked,
-  onSaveOrder,
-  organizing
+  onWakes
 }: {
   /** A card just added: chosen, its "Top up" open when asked (`recharge`); `at` tells each. */
   added: { cardId: string; recharge: boolean; at: string } | null;
@@ -487,6 +377,11 @@ function CardsHome({
    */
   addAsked: number;
   /**
+   * "Add a card" asked where the page cannot add one (a phone's browser): its request, whose guide
+   * shows; null for none.
+   */
+  guideFor: string | null;
+  /**
    * "Finish the migration" of a v2 card left half-done (PairCardScreen.tsx); null: the web, a
    * device that reads no card.
    */
@@ -495,35 +390,20 @@ function CardsHome({
   onHistory: (cardId: string) => void;
   onProbe: () => void;
   onWakes: () => void;
-  /** The cards' wallets shown, in their order, as a key (useCardOrdering): "Organise" saves it. */
-  onWallets: (key: string) => void;
-  /** Bumped by the phone's header's "Organise": its panel opens (CardOrderSheet.tsx). */
-  orderAsked: number;
-  /** Saves the cards' order (useCardOrdering); resolves whether it was saved. */
-  onSaveOrder: (ids: readonly string[]) => Promise<boolean>;
-  /** A desktop's "Organise": the row's order being chosen, null otherwise. */
-  organizing: { ids: readonly string[]; onMove: (ids: string[]) => void; saving: boolean } | null;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const desktop = useIsDesktop();
   const wide = useWindowDimensions().width >= COLUMNS_MIN_WIDTH;
   const { view, syncs, reload, accept } = useCards();
-  // The header's "Organise" follows the cards shown (two at least), in their order.
-  const walletsKey =
-    view.phase === "ready"
-      ? view.cards.map((card) => `${card.cardId}:${card.walletGeneration}`).join()
-      : "";
-  useEffect(() => onWallets(walletsKey), [walletsKey, onWallets]);
-  // The phone's "Card order", opened anew at each press of "Organise".
-  const [ordering, setOrdering] = useState(false);
-  const [orderSeen, setOrderSeen] = useState(orderAsked);
-  if (orderSeen !== orderAsked) {
-    setOrderSeen(orderAsked);
-    setOrdering(true);
-  }
-  // By id, not by place: a card added or gone moves the others.
-  const [chosen, setChosen] = useState<string | null>(null);
+  // The card shown: its profile's line (src/features/profiles/lines.ts), by id, not by place: a card
+  // added or gone moves the others. A card chosen here (added, a printed link's, the one in a
+  // deleted card's place) becomes the line shown.
+  const [chosen, setChosen] = useShownCard();
+  // "Add a card"'s guide asked (a phone's browser), until another card is chosen.
+  const [guide, setGuide] = useState<{ request: string; at: string | null } | null>(null);
+  if (guideFor !== null && guide?.request !== guideFor) setGuide({ request: guideFor, at: chosen });
+  const guideShown = guide !== null && guide.request === guideFor && guide.at === chosen;
   // The panel open over "Cards": its card and its task (CardSheet.tsx).
   const [panel, setPanel] = useState<{ cardId: string; task: CardTask } | null>(null);
   // "Add a card" on a computer's web app, or in the app on a device that reads no card
@@ -662,9 +542,30 @@ function CardsHome({
 
   const cards = view.phase === "ready" ? view.cards : NO_CARDS;
   const found = cards.findIndex((card) => card.cardId === chosen);
-  // The first card until one is chosen; the last place ("Add a card") without any.
-  const index = chosen === ADD ? cards.length : Math.max(found, 0);
+  // The card of the line shown; the first one when the line names none (a link to "Cards" from the
+  // business's profile) or a card no longer there; "Add a card" without any.
+  const index = chosen === ADD || guideShown ? cards.length : Math.max(found, 0);
   const current = cards[index] ?? null;
+  // The line shown follows: the card shown is its profile. The last card gone, the business's
+  // profile again (or a card holder's account), this page saying "Add a card".
+  const readyCards = view.phase === "ready";
+  const shownId = current?.cardId ?? null;
+  // Whether this visit showed a card's profile already: its line left for the business's then
+  // (the profiles' list), the page never takes a card again, the app leaving it.
+  const tookCard = useRef(false);
+  // Never while a card's panel shows (its steps end there: a deletion's "Done"), nor while a card
+  // is added from its dialog: the page follows once it closes.
+  const settled = panel === null && !adding && !guideShown;
+  useEffect(() => {
+    if (!focused || !readyCards || !settled) return;
+    if (shownId === null) {
+      if (chosen !== null) setChosen(null);
+      return;
+    }
+    if (chosen === null && tookCard.current) return;
+    tookCard.current = true;
+    if (shownId !== chosen) setChosen(shownId);
+  }, [focused, readyCards, settled, shownId, chosen, setChosen]);
   // Looked up among every state: a card reset (or on its way to new keys) leaves the list, not its
   // panel, which shows how the operation ends.
   const opened =
@@ -733,15 +634,7 @@ function CardsHome({
     );
   }
 
-  const marks = cards.map((card) => statusOf(card, t));
-  const items: CarouselCard[] = cards.map((card, position) => ({
-    card,
-    label: cardLabel(card, t),
-    status: marks[position]?.label ?? null,
-    paused: marks[position]?.kind === "suspended"
-  }));
-  const status = marks[index] ?? null;
-  const choose = (next: number) => setChosen(cards[next]?.cardId ?? ADD);
+  const status = current ? statusOf(current, t) : null;
   const home = current ? (
     <CardHome
       key={current.cardId}
@@ -787,12 +680,6 @@ function CardsHome({
     ) : null;
   const panels = (
     <>
-      <CardOrderSheet
-        visible={ordering && !desktop}
-        cards={items}
-        onSave={onSaveOrder}
-        onClose={() => setOrdering(false)}
-      />
       <CardSheet
         onWriting={setWriting}
         card={opened}
@@ -826,19 +713,14 @@ function CardsHome({
       <>
         <Arrival fade={waited} style={styles.desktopPage} testID="cards-screen">
           <ErasedFundsNotice states={view.states} paused={writing} desktop />
-          {/* Without a card, no row: the guide under the header's "Add a card". */}
-          {cards.length > 0 ? (
-            <CardThumbnails cards={items} index={index} onSelect={choose} organizing={organizing} />
-          ) : null}
-          {/* While the row is organized, the rest of the page waits under a veil: nothing of it
-              changes meanwhile. */}
+          {/* The card shown alone (each card is a profile of its own): its page. */}
           <View
-            {...outOfReach(organizing !== null)}
-            style={[styles.desktopRest, { pointerEvents: organizing ? "none" : "auto" }]}
+            style={styles.desktopRest}
+            accessibilityState={current ? { selected: true } : undefined}
+            testID={current ? `card-slot-${current.cardId}` : undefined}
           >
             {home}
             {probes}
-            {organizing ? <View style={styles.veil} testID="cards-order-veil" /> : null}
           </View>
           {panels}
         </Arrival>
@@ -851,14 +733,33 @@ function CardsHome({
       <Arrival fade={waited} style={styles.arrival}>
         <DockScrollView contentContainerStyle={styles.body} testID="cards-screen">
           <ErasedFundsNotice states={view.states} paused={writing} desktop={false} />
-          {/* Each card's status under its face's right (CardUnderFace), not in a pill here: a
-            pill moved what follows it from one card to the next. Without a card, the guide
-            (FirstCardGuide) in place of the carousel's empty place: its button adds one. */}
-          {cards.length > 0 ? (
-            <>
-              <CardCarousel cards={items} index={index} onSelect={choose} />
-              <CarouselDots count={cards.length} index={index} />
-            </>
+          {/* The card shown alone (each card is a profile of its own): its face, its balance
+              and its sections (CardHome). Without a card, the guide (FirstCardGuide): its button
+              adds one. */}
+          {current ? (
+            <View
+              style={styles.face}
+              accessible
+              // The card shown: the profile chosen in the profiles' list.
+              accessibilityState={{ selected: true }}
+              accessibilityLabel={
+                cardLabel(current, t) +
+                (current.issuer ? `, ${current.issuer.number}` : "") +
+                (status ? `, ${status.label.toLocaleLowerCase()}` : "")
+              }
+              testID={`card-slot-${current.cardId}`}
+            >
+              <CardFaceView
+                card={current}
+                label={cardLabel(current, t)}
+                paused={status?.kind === "suspended"}
+                testID="card-face"
+              />
+              <CardUnderFace
+                number={current.issuer?.number ?? null}
+                status={status?.label ?? null}
+              />
+            </View>
           ) : null}
           <View style={styles.sections}>
             {home}
@@ -1662,6 +1563,8 @@ function CardBalance({
 
 const useStyles = makeStyles(({ colors, shadow }) => ({
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  // The card shown, alone, centred above its balance (a phone).
+  face: { alignItems: "center", marginTop: 12 },
   // The page's scroll fills the screen, as it does unwrapped.
   arrival: { flex: 1 },
   failed: { paddingHorizontal: gutter, paddingTop: space[4], gap: space[5] },

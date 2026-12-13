@@ -3,7 +3,7 @@ import { act, renderHook } from "@testing-library/react-native";
 import { AppState, Platform, type AppStateStatus } from "react-native";
 
 import { DEFAULT_CARD_RELAY_HOST } from "@/config/card";
-import { closeAccount } from "@/features/account/session";
+import { OtherAccountError, closeAccount } from "@/features/account/session";
 import { socketWakeOf, runCardSocketWake } from "@/features/card/background-wake";
 import { deleteCard, reprogramCard } from "@/features/card/manage";
 import { reprogramLegacyCard } from "@/features/card/migration";
@@ -38,8 +38,13 @@ import { fetchRelayInfo, isListenHash, putChannel } from "@/lib/card/relay-clien
 import { loadCardWakes } from "@/lib/card/wake-journal";
 import { readLog } from "@/lib/log/log";
 import { saveTerminalProfile } from "@/lib/terminal/profile";
+import { CARD_PAYMENT_PORTS } from "@/features/card/payment";
+import { loadAccountProfile, resetAccountProfile } from "@/features/profiles/account-profile";
+import { resetTerminalProfileCache } from "@/features/terminal/profile-cache";
+import { addSlot, loadDeviceProfiles, resetDeviceProfiles } from "@/lib/profiles/registry";
+import { setActiveSlot } from "@/lib/profiles/slots";
 
-import { TEST_WALLET_ID, openTestAccount, testBackupKey } from "../../jest/account";
+import { TEST_WALLET_ID, openTestAccount, testBackupKey, testSeed } from "../../jest/account";
 import type * as BreezFake from "../../jest/breez-sdk";
 import {
   breezTips,
@@ -381,6 +386,39 @@ describe("the card socket", () => {
     expect(wake.receivedAt).toEqual(expect.any(Number));
     expect(wake.steps.map(({ name }) => name)).toContain("taken");
     expect(cardSocketStatus()?.connections[0]).toMatchObject({ wakes: 1 });
+  });
+
+  it("pays from the socket while an employee's profile shows: the account read from its slot", async () => {
+    await socket(true);
+    closeAccount();
+    // The device works for a business too, its profile the one shown: the account in slot 0.
+    resetDeviceProfiles();
+    await loadDeviceProfiles();
+    await addSlot("member");
+    setActiveSlot(1);
+    await saveTerminalProfile({
+      version: 3,
+      team: "b".repeat(64),
+      memberName: "Sam",
+      lightningAddress: "sattleme0teamaddr@breez.tips",
+      businessName: "Café du Port",
+      currency: "EUR"
+    });
+    resetTerminalProfileCache();
+    resetAccountProfile();
+    await expect(loadAccountProfile()).resolves.toMatchObject({ walletId: TEST_WALLET_ID });
+    const request = await posWithdraw(card.tap());
+    const { pr, proof } = merchantInvoice(12_500n);
+    await expect(posCallback(request, pr, proof)).resolves.toEqual({ status: "OK" });
+    await socketRuns();
+    expect(sdk.fakeCardWallet(cardId).balanceSats).toBe(500_000n - 12_500n - 3n);
+    // A passkey asked for it is checked against the account's, not the profile shown.
+    await expect(
+      CARD_PAYMENT_PORTS.account!.checkSeed(testSeed(), TEST_WALLET_ID)
+    ).resolves.toBeUndefined();
+    await expect(
+      CARD_PAYMENT_PORTS.account!.checkSeed(testSeed(), "03".padEnd(66, "a"))
+    ).rejects.toBeInstanceOf(OtherAccountError);
   });
 
   it("refills a channel after a payment without asking the relay nor the Keystore anything more", async () => {

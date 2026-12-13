@@ -1,3 +1,5 @@
+import { slotKey } from "@/lib/profiles/slots";
+
 import {
   POS_CURRENCY_STORE_KEY,
   parseStoredPosCurrency,
@@ -9,12 +11,12 @@ import {
 
 export async function loadPosCurrency(): Promise<PosCurrencyChoice | null> {
   try {
-    return parseStoredPosCurrency(localStorage.getItem(POS_CURRENCY_STORE_KEY));
+    return parseStoredPosCurrency(localStorage.getItem(slotKey(POS_CURRENCY_STORE_KEY)));
   } catch {
     return null;
   }
 }
 
 export async function savePosCurrency(choice: PosCurrencyChoice): Promise<void> {
-  localStorage.setItem(POS_CURRENCY_STORE_KEY, serializePosCurrency(choice));
+  localStorage.setItem(slotKey(POS_CURRENCY_STORE_KEY), serializePosCurrency(choice));
 }

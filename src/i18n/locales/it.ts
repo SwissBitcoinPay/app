@@ -2561,6 +2561,92 @@ const it: Translations = {
     prompt: "Sblocca sattle.me",
     cancel: "Annulla"
   },
+  profiles: {
+    title: "Profili",
+    groups: {
+      businesses: "Attività",
+      cards: "Carte"
+    },
+    roles: {
+      business: "La mia attività",
+      member: "Dipendente",
+      card: "Carta",
+      addCard: "Ancora nessuna carta"
+    },
+    addCardLine: "Aggiungi una carta",
+    organize: "Ordina",
+    add: "Aggiungi un profilo",
+    addHint: "Invito o nuova carta",
+    openingCard: "Apertura della tua carta…",
+    chipLabel: "Profili, {{name}}",
+    current: "{{name}}, {{role}}, profilo mostrato",
+    refused: {
+      invoiceTitle: "Fattura in attesa",
+      invoiceBody: "Termina o annulla la vendita prima di cambiare profilo.",
+      cardPaymentTitle: "Pagamento con carta in corso",
+      cardPaymentBody: "Attendi la fine del pagamento prima di cambiare profilo.",
+      frozenTitle: "Profili non disponibili",
+      frozenBody: "Una versione più recente dell'app li ha salvati: aggiorna l'app.",
+      failedTitle: "Impossibile cambiare profilo",
+      failedBody: "Riprova tra un attimo."
+    },
+    addScreen: {
+      title: "Aggiungi un profilo",
+      lead: "Gli altri profili restano su questo dispositivo: passi dall'uno all'altro dalla barra in basso.",
+      invitation: "Un invito",
+      join: "Unisciti con un invito",
+      account: "Un account sattle.me",
+      logIn: "Accedi",
+      boltCard: "Una BoltCard",
+      addCard: "Aggiungi una carta",
+      manageBoltCard: "Gestisci la mia BoltCard",
+      create: "Crea il mio account",
+      oneAccount: "Un solo account per dispositivo.",
+      limitTitle: "Al massimo {{count}} profili",
+      limitBody:
+        "Questo dispositivo ha già {{count}} profili. Lascia un'attività per aggiungerne un altro.",
+      back: "Indietro",
+      failedTitle: "Profilo non aggiunto",
+      failedBody: "Riprova tra un attimo."
+    },
+    lockedCard: {
+      title: "Carta bloccata",
+      body: "Sblocca l'app con la tua passkey per vedere {{card}} e gestirla."
+    },
+    memberships: {
+      title: "Attività dove sono dipendente",
+      here: "Su questo dispositivo",
+      pending: "Non ancora su questo dispositivo",
+      elsewhere: "Su un altro dispositivo",
+      checking: "Verifica…",
+      retry: "Riprova",
+      note: "Conservati con il tuo account: dopo una disconnessione o su un nuovo telefono, tornano appena accedi, senza un nuovo invito.",
+      restoreFailedTitle: "{{business}} non recuperato",
+      restoreFailedBody:
+        "I relay Nostr non hanno risposto. Controlla la connessione a internet, poi riprova.",
+      endedBody: "L'attività ha chiuso questo profilo dipendente: servirà un nuovo invito.",
+      fullBody:
+        "Questo dispositivo ha già il numero massimo di profili. Lascia un'attività per recuperarne un'altra."
+    },
+    signOut: {
+      kept_one:
+        "Il tuo profilo dipendente presso {{businesses}} lascia anche questo dispositivo: torna appena accedi di nuovo, senza nuovo invito.",
+      kept_other:
+        "I tuoi profili dipendente presso {{businesses}} lasciano anche questo dispositivo: tornano appena accedi di nuovo, senza nuovo invito.",
+      incomplete_one:
+        "Il tuo profilo dipendente presso {{businesses}} non è stato conservato con il tuo account: servirà un nuovo invito per recuperarlo.",
+      incomplete_other:
+        "I tuoi profili dipendente presso {{businesses}} non sono stati conservati con il tuo account: serviranno nuovi inviti per recuperarli."
+    },
+    notices: {
+      removedTitle: "Rimosso da {{business}}",
+      removedBody:
+        "L'attività ti ha rimosso dal suo team: questo profilo ha lasciato il dispositivo.",
+      takenOverTitle: "{{business}} aperto altrove",
+      takenOverBody:
+        "Un profilo dipendente funziona su un solo dispositivo alla volta: ha lasciato questo."
+    }
+  },
   navigation: {
     label: "Navigazione",
     destinations: {
@@ -2573,6 +2659,7 @@ const it: Translations = {
       settings: "Impostazioni"
     },
     memberWallet: "La mia attività",
+    card: "Carta",
     groups: {
       sales: "Vendite",
       manage: "Gestire",
@@ -2802,7 +2889,8 @@ const it: Translations = {
           "Questo invito proviene da una versione più recente dell'app. Aggiorna l'app, poi riprova.",
         unreachable: "Connessione impossibile. Verifica la connessione a internet, poi riprova.",
         removed: "Il titolare ha ritirato questo invito.",
-        alreadySetUp: "Questo dispositivo incassa già per un'attività: non può unirsi a un team."
+        alreadySetUp:
+          "Questo dispositivo ha già un profilo dipendente per questa attività: passaci dall'elenco dei profili."
       }
     }
   },

@@ -183,7 +183,9 @@ describe("the dock over the screens (mobile)", () => {
       fullScreen: false,
       navigate: jest.fn(),
       unlock: () => undefined,
-      lock: () => undefined
+      lock: () => undefined,
+      profilesOpen: false,
+      onProfiles: () => undefined
     };
     await render(
       <DockAreaProvider docked hidden={false}>

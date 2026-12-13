@@ -32,7 +32,7 @@ import {
   queryRelaysPaged,
   type RelayCall
 } from "@/lib/nostr/pool";
-import { currentRelays } from "@/lib/relays/current";
+import { cardRelays } from "@/lib/relays/current";
 
 import type { CardAccess } from "./states";
 
@@ -52,7 +52,7 @@ import type { CardAccess } from "./states";
 
 function callOf(keys: CardOwnKeys, timeoutMs: number = CARD_RECORD_TIMEOUT_MS): RelayCall {
   return {
-    relays: currentRelays(),
+    relays: cardRelays(),
     channel: "account",
     timeoutMs,
     authKey: cardOwnAuthKeys(keys)

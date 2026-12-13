@@ -5,6 +5,7 @@ import { Platform } from "react-native";
 
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { RescueClosedError } from "@/features/rescue/closed-error";
+import { noteAccountLogin } from "@/features/profiles/memberships";
 import { prepareThisDevice } from "@/features/terminal/activate";
 import { PasskeyError, WalletError, type PasskeyErrorCode } from "@/lib/breez/errors";
 import {
@@ -237,6 +238,9 @@ export function usePasskeyAccount(
           action === "create" && settings.signUp === "usage" ? { ...created?.(), ...signUp } : null;
         if (patch && Object.keys(patch).length > 0) settings = await updateAccount(patch);
         if (action === "create") onCreated?.(walletId);
+        // Logged in here: the employee's profiles the account keeps come back by themselves as it
+        // opens (src/features/profiles/memberships.ts).
+        else await noteAccountLogin(walletId);
         if (settings.signUp === "done") {
           // A merchant's point of sale, with its business ("Preparing your point of sale…"); a card
           // holder's device is prepared at once, without a wallet nor a business.

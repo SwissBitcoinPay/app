@@ -1,3 +1,5 @@
+import { slotKey } from "@/lib/profiles/slots";
+
 import { RELAYS_KEY, parseStoredRelays, storedRelays } from "./stored";
 
 /**
@@ -5,19 +7,19 @@ import { RELAYS_KEY, parseStoredRelays, storedRelays } from "./stored";
  * this browser only, gone with the site data: the default list applies again until the next login.
  */
 
-export async function loadStoredRelays(): Promise<string[] | null> {
+export async function loadStoredRelays(slot?: number): Promise<string[] | null> {
   try {
-    const stored = localStorage.getItem(RELAYS_KEY);
+    const stored = localStorage.getItem(slotKey(RELAYS_KEY, slot));
     return stored === null ? null : parseStoredRelays(JSON.parse(stored));
   } catch {
     return null;
   }
 }
 
-export async function saveStoredRelays(relays: readonly string[]): Promise<void> {
-  localStorage.setItem(RELAYS_KEY, JSON.stringify(storedRelays(relays)));
+export async function saveStoredRelays(relays: readonly string[], slot?: number): Promise<void> {
+  localStorage.setItem(slotKey(RELAYS_KEY, slot), JSON.stringify(storedRelays(relays)));
 }
 
 export async function clearStoredRelays(): Promise<void> {
-  localStorage.removeItem(RELAYS_KEY);
+  localStorage.removeItem(slotKey(RELAYS_KEY));
 }

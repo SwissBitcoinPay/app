@@ -477,7 +477,12 @@ export function parsePasskeyRecord(value: unknown): PasskeyRecord | null {
   return { version: PASSKEY_RECORD_VERSION, account: r.account, credentialId: r.credentialId };
 }
 
-/** Storage keys, on the device only. Never rename them: installed apps keep their data there. */
+/**
+ * Storage keys, on the device only. Never rename them: installed apps keep their data there. The
+ * profile, the registry key, the options, the branding and the catalogue's keys are kept per
+ * profile slot (src/lib/profiles/slots.ts: `slotKey`), the on-chain addresses and the passkey's
+ * record with the device's one account.
+ */
 export const TERMINAL_PROFILE_KEY = "terminal-profile";
 /**
  * Where a device's on-chain addresses come from (src/features/terminal/onchain-pool.ts): the pool

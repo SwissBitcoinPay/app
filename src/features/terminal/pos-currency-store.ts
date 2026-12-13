@@ -1,5 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 
+import { slotKey } from "@/lib/profiles/slots";
+
 import {
   POS_CURRENCY_STORE_KEY,
   parseStoredPosCurrency,
@@ -19,12 +21,18 @@ const OPTIONS: SecureStore.SecureStoreOptions = {
 /** The stored choice, null when none (or unreadable): the reference currency then. */
 export async function loadPosCurrency(): Promise<PosCurrencyChoice | null> {
   try {
-    return parseStoredPosCurrency(await SecureStore.getItemAsync(POS_CURRENCY_STORE_KEY, OPTIONS));
+    return parseStoredPosCurrency(
+      await SecureStore.getItemAsync(slotKey(POS_CURRENCY_STORE_KEY), OPTIONS)
+    );
   } catch {
     return null;
   }
 }
 
 export async function savePosCurrency(choice: PosCurrencyChoice): Promise<void> {
-  await SecureStore.setItemAsync(POS_CURRENCY_STORE_KEY, serializePosCurrency(choice), OPTIONS);
+  await SecureStore.setItemAsync(
+    slotKey(POS_CURRENCY_STORE_KEY),
+    serializePosCurrency(choice),
+    OPTIONS
+  );
 }

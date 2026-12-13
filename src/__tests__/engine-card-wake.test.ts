@@ -7,6 +7,7 @@ import { Platform } from "react-native";
 
 import * as cardConfig from "@/config/card";
 import { DEFAULT_CARD_RELAY_HOST } from "@/config/card";
+import { DEFAULT_RELAYS } from "@/config/relays";
 import { closeAccount } from "@/features/account/session";
 import { pairCard } from "@/features/card/pairing";
 import { receiveCardWake, resetCardPayments } from "@/features/card/payments";
@@ -23,6 +24,8 @@ import { cardWalletPhrase, deriveCardRoot } from "@/lib/card/keys";
 import { approveCardPayee } from "@/lib/card/payees";
 import { loadCardPayments } from "@/lib/card/payment-log";
 import { runEngineCardWake, type EngineWakeOutcome } from "@/lib/engine/card-wake";
+import { DEVICE_PROFILES_KEY } from "@/lib/profiles/registry-format";
+import * as relaysNow from "@/lib/relays/current";
 import { saveTerminalProfile } from "@/lib/terminal/profile";
 
 import { TEST_WALLET_ID, openTestAccount, testBackupKey, testSeed } from "../../jest/account";
@@ -222,6 +225,35 @@ describe("a card's tap in the extension's engine (card-wake.ts)", () => {
     expect(readExtensionTaps().get(cardId)).toMatchObject({ lastCounter: 2 });
     // Paid by the extension's own SDK instance: none of the app's was used.
     expect(sdk.fakeCardWallet(cardId).balanceSats).toBe(0n);
+  });
+
+  it("reads the account's relays in its profile slot while an employee's profile shows", async () => {
+    // The app shows an employee's profile (slot 0, its employer's relays); the account is slot 2.
+    host.items.set(
+      DEVICE_PROFILES_KEY,
+      JSON.stringify({
+        version: 1,
+        slots: [
+          { slot: 0, kind: "member", state: "ready" },
+          { slot: 2, kind: "account", state: "ready" }
+        ],
+        nextSlot: 3,
+        active: { slot: 0, cardId: null }
+      })
+    );
+    host.items.set(
+      "nostr-relays",
+      JSON.stringify({ version: 1, relays: ["wss://relay.employer.example"] })
+    );
+    host.items.set("nostr-relays.2", JSON.stringify({ version: 1, relays: [...DEFAULT_RELAYS] }));
+    const relays = jest.spyOn(relaysNow, "setCurrentRelays");
+    const { request, packet } = await tap();
+    const { pr, proof } = merchantInvoice(12_500n);
+    const [answer, outcome] = await Promise.all([posCallback(request, pr, proof), wake(packet)]);
+    expect(relays).toHaveBeenCalledWith([...DEFAULT_RELAYS]);
+    expect(relays).not.toHaveBeenCalledWith(["wss://relay.employer.example"]);
+    expect(answer).toEqual({ status: "OK" });
+    expect(outcome).toMatchObject({ outcome: "paid", amountSats: 12_500n });
   });
 
   it("hands a payment its holder must approve over to the app, which takes the same tap", async () => {

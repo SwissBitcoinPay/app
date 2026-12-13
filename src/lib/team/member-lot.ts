@@ -40,7 +40,10 @@ export function splitLotEntry(entry: string): { address: string; tag: string } {
 
 export const MEMBER_LOT_VERSION = 1;
 
-/** Storage key, on the device only. Never rename it: installed apps keep their data there. */
+/**
+ * Storage key, on the device only. Never rename it: installed apps keep their data there. One per
+ * profile slot (src/lib/profiles/slots.ts: `slotKey`).
+ */
 export const MEMBER_LOT_KEY = "team-onchain-lot";
 
 function entries(value: unknown, network: BreezNetwork): string[] | null {

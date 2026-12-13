@@ -15,7 +15,7 @@ import {
 } from "@/lib/card/probe-store";
 import { fetchPayRequest, requestInvoice, sendableSats } from "@/lib/lightning/lnurl";
 import { randomUuid } from "@/lib/random";
-import { currentRelays } from "@/lib/relays/current";
+import { cardRelays } from "@/lib/relays/current";
 
 import { CARD_TEXT_TEST_KEY } from "./paid-notice";
 import { cardPushToken } from "./push";
@@ -167,7 +167,7 @@ export async function launchProbe({
   // runtime's reads the device's relays.
   if (mode === "runtime") {
     try {
-      prepareRuntimeProbe(currentRelays());
+      prepareRuntimeProbe(cardRelays());
     } catch (error) {
       return failed(error instanceof ProbeUnavailableError ? "unavailable" : "storage");
     }

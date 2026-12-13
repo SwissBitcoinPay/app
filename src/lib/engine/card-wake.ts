@@ -28,6 +28,7 @@ import { loadCardPayments } from "@/lib/card/payment-log";
 import { fetchRelayInfo } from "@/lib/card/relay-client";
 import { openWakePacket, parseWakePacket } from "@/lib/card/wake-packet";
 import { logFailure } from "@/lib/log/log";
+import { storedAccountSlot } from "@/lib/profiles/account-slot";
 import { setCurrentRelays } from "@/lib/relays/current";
 import { loadStoredRelays } from "@/lib/relays/store";
 
@@ -168,8 +169,9 @@ export async function runEngineCardWake(
   const wake = openWakePacket(key.secretKey, packet);
   key.secretKey.fill(0);
   if (!wake) return skipped("notOpened");
-  // The device's relays, where the card's own copies are read (the app keeps the list, store.ts).
-  setCurrentRelays(await loadStoredRelays());
+  // The account's relays, where the card's own copies are read (the app keeps the list, store.ts),
+  // in the account's profile slot: an employee's profile may be the one the app shows.
+  setCurrentRelays(await loadStoredRelays(await storedAccountSlot()));
   const states = engineCardStates();
   // The wallet whose cards this phone keeps: the app's copy of their states.
   const walletId = (await loadStoredCardStates())?.walletId;

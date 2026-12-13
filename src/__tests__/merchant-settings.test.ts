@@ -1,3 +1,4 @@
+import { MAX_SAVED_MEMBERSHIPS } from "@/config/profiles";
 import {
   MAX_LEGACY_TRANSFERS,
   NewerSettingsFormatError,
@@ -28,8 +29,9 @@ const SETTINGS_DIR =
   "file:///data/user/0/ch.swissbitcoinpay.checkout.staging/files/merchant-settings";
 
 const allBitcoin: MerchantSettings = {
-  version: 22,
+  version: 23,
   withCards: false,
+  memberships: [],
   domain: null,
   fullLogo: null,
   fullLogoOnDark: null,
@@ -97,6 +99,7 @@ function before18(settings: MerchantSettings): {
     | "fullLogoOnDark"
     | "domain"
     | "withCards"
+    | "memberships"
     | "version"
   > & {
     version: number;
@@ -111,6 +114,7 @@ function before18(settings: MerchantSettings): {
     fullLogoOnDark: _onDark,
     domain: _domain,
     withCards: _cards,
+    memberships: _memberships,
     ...rest
   } = settings;
   return {
@@ -120,7 +124,8 @@ function before18(settings: MerchantSettings): {
       payoutAccountId: null,
       passkeyUserHandle: null,
       domain: null,
-      withCards: false
+      withCards: false,
+      memberships: []
     }
   };
 }
@@ -156,8 +161,9 @@ describe("isMerchantSettings", () => {
       1790000000123
     );
     expect(created).toEqual({
-      version: 22,
+      version: 23,
       withCards: false,
+      memberships: [],
       domain: null,
       fullLogo: null,
       fullLogoOnDark: null,
@@ -265,7 +271,7 @@ describe("parseMerchantSettings", () => {
     const { formerAddressMetadata: _former, ...v11 } = { ...halfFiat, version: 11 };
     expect(parseMerchantSettings(v11)).toBeNull();
     // A newer one still throws: it is never replaced.
-    expect(() => parseMerchantSettings({ ...v11, version: 23 })).toThrow(NewerSettingsFormatError);
+    expect(() => parseMerchantSettings({ ...v11, version: 24 })).toThrow(NewerSettingsFormatError);
   });
 
   it("keeps the former metadata of the address only as the payee's metadata, each once", () => {
@@ -339,7 +345,7 @@ describe("parseMerchantSettings", () => {
   });
 
   it("refuses settings of a newer format", () => {
-    expect(() => parseMerchantSettings({ ...halfFiat, version: 23 })).toThrow(
+    expect(() => parseMerchantSettings({ ...halfFiat, version: 24 })).toThrow(
       NewerSettingsFormatError
     );
   });
@@ -374,8 +380,57 @@ describe("parseMerchantSettings", () => {
     expect(isMerchantSettings(without)).toBe(false);
   });
 
+  it("reads format 22: no employee's profile kept", () => {
+    const { memberships: _kept, ...v22 } = { ...halfFiat, version: 22 };
+    expect(parseMerchantSettings(v22)).toEqual({ ...halfFiat, memberships: [] });
+    // Its date kept: the newest copy still wins (and a backup's date is its event's).
+    expect(parseMerchantSettings(v22)?.updatedAt).toBe(halfFiat.updatedAt);
+    // Format 22 holding a field of format 23: not a file format 22 ever wrote, refused.
+    expect(parseMerchantSettings({ ...v22, memberships: [] })).toBeNull();
+  });
+
+  it("keeps an employee's profiles each whole, a team once, at most MAX_SAVED_MEMBERSHIPS", () => {
+    const saved = {
+      team: "a".repeat(64),
+      secret: "b".repeat(64),
+      name: "Sam",
+      deviceId: "c".repeat(32),
+      joinedAt: 1_790_000_000,
+      businessName: "Café du Port",
+      relays: ["wss://relay.example.ch"],
+      holder: "d".repeat(32),
+      savedAt: 1_790_000_100
+    };
+    expect(parseMerchantSettings({ ...halfFiat, memberships: [saved] })).toEqual({
+      ...halfFiat,
+      memberships: [saved]
+    });
+    // One joined before holders.
+    expect(
+      parseMerchantSettings({ ...halfFiat, memberships: [{ ...saved, holder: null }] })
+    ).not.toBeNull();
+    // A team twice, a field missing, one more, a secret that is not one, too many: refused.
+    expect(parseMerchantSettings({ ...halfFiat, memberships: [saved, saved] })).toBeNull();
+    const { holder: _holder, ...partial } = saved;
+    expect(parseMerchantSettings({ ...halfFiat, memberships: [partial] })).toBeNull();
+    expect(
+      parseMerchantSettings({ ...halfFiat, memberships: [{ ...saved, extra: true }] })
+    ).toBeNull();
+    expect(
+      parseMerchantSettings({ ...halfFiat, memberships: [{ ...saved, secret: "zz" }] })
+    ).toBeNull();
+    const many = Array.from({ length: MAX_SAVED_MEMBERSHIPS + 1 }, (_, index) => ({
+      ...saved,
+      team: index.toString(16).padStart(64, "0")
+    }));
+    expect(parseMerchantSettings({ ...halfFiat, memberships: many })).toBeNull();
+    expect(
+      parseMerchantSettings({ ...halfFiat, memberships: many.slice(0, MAX_SAVED_MEMBERSHIPS) })
+    ).not.toBeNull();
+  });
+
   it("reads format 21: no cards said to be held", () => {
-    const { withCards: _cards, ...v21 } = { ...halfFiat, version: 21 };
+    const { withCards: _cards, memberships: _memberships, ...v21 } = { ...halfFiat, version: 21 };
     expect(parseMerchantSettings(v21)).toEqual({ ...halfFiat, withCards: false });
     // Its date kept: the newest copy still wins (and a backup's date is its event's).
     expect(parseMerchantSettings(v21)?.updatedAt).toBe(halfFiat.updatedAt);
@@ -392,12 +447,17 @@ describe("parseMerchantSettings", () => {
     for (const withCards of [undefined, null, "true", 1, 0, {}]) {
       expect(isMerchantSettings({ ...halfFiat, withCards })).toBe(false);
     }
-    const { withCards: _cards, ...without } = halfFiat;
+    const { withCards: _cards, memberships: _memberships, ...without } = halfFiat;
     expect(isMerchantSettings(without)).toBe(false);
   });
 
   it("reads format 20: no verified domain", () => {
-    const { domain: _domain, withCards: _cards, ...v20 } = { ...halfFiat, version: 20 };
+    const {
+      domain: _domain,
+      withCards: _cards,
+      memberships: _memberships,
+      ...v20
+    } = { ...halfFiat, version: 20 };
     expect(parseMerchantSettings(v20)).toEqual({ ...halfFiat, domain: null });
     // Its date kept: the newest copy still wins (and a backup's date is its event's).
     expect(parseMerchantSettings(v20)?.updatedAt).toBe(halfFiat.updatedAt);
@@ -436,6 +496,7 @@ describe("parseMerchantSettings", () => {
       fullLogoOnDark: _onDark,
       domain: _domain,
       withCards: _cards,
+      memberships: _memberships,
       ...v19
     } = { ...halfFiat, version: 19 };
     expect(parseMerchantSettings(v19)).toEqual(halfFiat);
@@ -480,6 +541,7 @@ describe("parseMerchantSettings", () => {
       fullLogoOnDark: _onDark,
       domain: _domain,
       withCards: _cards,
+      memberships: _memberships,
       ...v18
     } = { ...halfFiat, version: 18 };
     expect(parseMerchantSettings(v18)).toEqual({ ...halfFiat, passkeyUserHandle: null });

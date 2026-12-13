@@ -183,7 +183,7 @@ describe("auto-lock", () => {
     await advance(10 * 60 * 1000);
     expect(warning()).toBeNull();
     await unlock();
-    await fireEvent.press(screen.getByTestId("dock-slot-3"));
+    await fireEvent.press(screen.getByTestId("dock-slot-2"));
     await waitFor(() => expect(router.getPathname()).toBe("/settings"));
 
     await advance(UNTIL_WARNING - 1000);

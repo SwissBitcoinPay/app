@@ -1,4 +1,5 @@
 import type { BreezNetwork } from "@/lib/breez/config";
+import { slotKey } from "@/lib/profiles/slots";
 
 import { MEMBER_LOT_KEY, parseStoredMemberLot, type StoredMemberLot } from "./member-lot";
 
@@ -8,14 +9,14 @@ import { MEMBER_LOT_KEY, parseStoredMemberLot, type StoredMemberLot } from "./me
  */
 
 export async function loadMemberLot(network: BreezNetwork): Promise<StoredMemberLot | null> {
-  const stored = localStorage.getItem(MEMBER_LOT_KEY);
+  const stored = localStorage.getItem(slotKey(MEMBER_LOT_KEY));
   return stored === null ? null : parseStoredMemberLot(JSON.parse(stored), network);
 }
 
 export async function saveMemberLot(lot: StoredMemberLot): Promise<void> {
-  localStorage.setItem(MEMBER_LOT_KEY, JSON.stringify(lot));
+  localStorage.setItem(slotKey(MEMBER_LOT_KEY), JSON.stringify(lot));
 }
 
 export async function clearMemberLot(): Promise<void> {
-  localStorage.removeItem(MEMBER_LOT_KEY);
+  localStorage.removeItem(slotKey(MEMBER_LOT_KEY));
 }

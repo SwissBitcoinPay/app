@@ -8,7 +8,10 @@ import { BTC_UNIT, SATS_UNIT } from "@/lib/terminal/pos-unit";
  * reference currency does not change. "Log out" forgets it (device-wipe.ts).
  */
 
-/** Storage key, on the device only. Never rename it: installed apps keep the choice there. */
+/**
+ * Storage key, on the device only. Never rename it: installed apps keep the choice there. One per
+ * profile slot (src/lib/profiles/slots.ts: `slotKey`).
+ */
 export const POS_CURRENCY_STORE_KEY = "terminal-pos-currency";
 
 /** Format of the stored record. A change of format needs a new version. */

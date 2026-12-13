@@ -11,6 +11,7 @@ import {
   type ImageView
 } from "@/lib/media/image";
 import { parseRelayList } from "@/lib/relays/list";
+import { isSavedMemberships, type SavedMembership } from "@/lib/team/saved-membership";
 
 /**
  * The sign-up steps after the passkey (the screens of src/app/onboarding/), in path order. An
@@ -34,14 +35,15 @@ export type AccountUsage = "merchant" | "card";
  */
 export type MerchantSettings = {
   /**
-   * Format version of the stored file. This one is read, and 21 to 12 converted to it
-   * (`parseMerchantSettings`: the cards held, the verified domain, the business's full logo, the
+   * Format version of the stored file. This one is read, and 22 to 12 converted to it
+   * (`parseMerchantSettings`: the employee's profiles kept, the cards held, the verified domain, the
+   * business's full logo, the
    * passkey's user handle, the bank details dropped, the recovery phrase's check, the split's
    * start and the v2 wallet's transfers, the Bitcoin node and the product lookup, the business's
    * address and numbers); settings of an older format are invalid (no data of before is kept),
    * those of a newer one are never replaced.
    */
-  version: 22;
+  version: 23;
   /**
    * Last change, in Unix seconds, strictly increasing (`touchSettings`): the newest of the device's
    * copy and the backup wins.
@@ -231,11 +233,17 @@ export type MerchantSettings = {
   /**
    * Whether the merchant said they also hold cards: "Both" of the migration's choice
    * (src/app/migration/choice.tsx). Once their account is set up, "Add a card" opens
-   * (src/app/migration/done.tsx, useAccountSetup), and "Cards" takes the place of "Employees" in a
-   * phone's dock that was never customised (MobileNavigation.tsx), on every device of the account.
+   * (src/app/migration/done.tsx, useAccountSetup).
    * Never written for a card holder's account. Format 22, false for an account of before.
    */
   withCards: boolean;
+  /**
+   * The employee's profiles its owner holds on a device (src/lib/team/saved-membership.ts), at most
+   * MAX_SAVED_MEMBERSHIPS, a team once: opened again from "Settings" on another device, or after
+   * "Log out", without a new invitation (src/features/profiles/memberships.ts). Format 23, none
+   * for an account of before.
+   */
+  memberships: SavedMembership[];
 };
 
 /** The business's domain (`MerchantSettings.domain`). */
@@ -503,12 +511,13 @@ export function isMerchantSettings(value: unknown): value is MerchantSettings {
     isRecoveryCheck(settings.recoveryCheck) &&
     (settings.passkeyUserHandle === null || isPasskeyUserHandle(settings.passkeyUserHandle)) &&
     (settings.domain === null || isSettingsDomain(settings.domain)) &&
-    typeof settings.withCards === "boolean";
+    typeof settings.withCards === "boolean" &&
+    isSavedMemberships(settings.memberships);
   return valid && isConsistent(value as MerchantSettings);
 }
 
 /** Format of the settings this version of the app writes. */
-const CURRENT_VERSION = 22;
+const CURRENT_VERSION = 23;
 
 /**
  * A RecoveryCheck: its times each null or Unix seconds, `aboveThresholdAt` Unix seconds or absent,
@@ -660,6 +669,16 @@ function fromFormat21(value: Record<string, unknown>): Record<string, unknown> {
 }
 
 /**
+ * Settings of format 22 as format 23: the same, without an employee's profile kept. Any in format
+ * 22 is none it ever wrote: refused; anything else, the validator judges.
+ */
+function fromFormat22(value: Record<string, unknown>): Record<string, unknown> {
+  return "memberships" in value
+    ? { ...value, version: 23, memberships: undefined }
+    : { ...value, version: 23, memberships: [] };
+}
+
+/**
  * Settings saved by a newer version of the app, in a format this one cannot read (staging gets
  * OTA updates, which can be rolled back): never replace them, they would be lost.
  */
@@ -672,7 +691,7 @@ export class NewerSettingsFormatError extends Error {
 
 /**
  * Settings read back (device, backup). Throws NewerSettingsFormatError for a format newer than this
- * app's; formats 21 to 12 are converted (fromFormat21 to fromFormat12); null when the value is not
+ * app's; formats 22 to 12 are converted (fromFormat22 to fromFormat12); null when the value is not
  * valid settings, those of a format before 12 included
  * (none is converted: no data of before is kept).
  */
@@ -694,7 +713,8 @@ export function parseMerchantSettings(value: unknown): MerchantSettings | null {
     [18, fromFormat18],
     [19, fromFormat19],
     [20, fromFormat20],
-    [21, fromFormat21]
+    [21, fromFormat21],
+    [22, fromFormat22]
   ];
   const current =
     typeof version === "number" && version >= 12 && version < CURRENT_VERSION
@@ -761,7 +781,7 @@ export function initialSettings(
   now: number = Date.now()
 ): MerchantSettings {
   return {
-    version: 22,
+    version: 23,
     updatedAt: unixSeconds(now),
     signUp: "usage",
     businessName,
@@ -790,7 +810,8 @@ export function initialSettings(
     recoveryCheck: { ...NO_RECOVERY_CHECK },
     passkeyUserHandle,
     domain: null,
-    withCards: false
+    withCards: false,
+    memberships: []
   };
 }
 

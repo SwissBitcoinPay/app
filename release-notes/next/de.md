@@ -1,6 +1,8 @@
 ### Neu
 
-- **Migrieren von Swiss Bitcoin Pay**: Die App fragt zuerst, was Sie migrieren: ein Händlerkonto, eine Karte oder beides. Mit „Beides“ wird zuerst Ihr Konto migriert, dann öffnet „Meine Karte hinzufügen“ das Hinzufügen Ihrer Karte, und „Karten“ ersetzt „Mitarbeitende“ in der unteren Leiste.
+- **Profile**: Wechseln Sie von Ihrem Geschäft zu einem Geschäft, in dem Sie arbeiten, oder zu einer Ihrer Karten, über das Symbol der unteren Leiste (den Geschäftsblock am Computer), ohne sich abzumelden. Jede Karte hat ihre eigene Seite, und „Profil hinzufügen“ tritt einem Geschäft bei oder fügt eine Karte hinzu, Ihre anderen Profile bleiben.
+- **Einstellungen**: Die Geschäfte, in denen Sie arbeiten, werden mit Ihrem Konto gespeichert: Nach „Abmelden“ oder auf einem neuen Telefon kehren sie zurück, sobald Sie sich anmelden, ohne neue Einladung.
+- **Migrieren von Swiss Bitcoin Pay**: Die App fragt zuerst, was Sie migrieren: ein Händlerkonto, eine Karte oder beides. Mit „Beides“ wird zuerst Ihr Konto migriert, dann öffnet „Meine Karte hinzufügen“ das Hinzufügen Ihrer Karte.
 - **Migrieren von Swiss Bitcoin Pay**: Ihre IBAN wird nicht mehr als „bereits auf einem anderen Mt-Pelerin-Konto registriert“ abgelehnt. Wird Ihr altes Guthaben noch überwiesen, nehmen Sie ab sofort Zahlungen in Bitcoin an, und „Wallet“ erinnert Sie an das Datum, ab dem Sie Ihr Bankkonto einrichten können.
 
 ### Verbessert

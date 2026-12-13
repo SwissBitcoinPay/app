@@ -1,6 +1,7 @@
 import * as SecureStore from "expo-secure-store";
 
 import { logFailure } from "@/lib/log/log";
+import { slotKey } from "@/lib/profiles/slots";
 
 import { MEMBERSHIP_KEY, parseMembership, type Membership } from "./membership";
 
@@ -14,9 +15,10 @@ const OPTIONS: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY
 };
 
-export async function loadMembership(): Promise<Membership | null> {
+/** The membership of `slot` (the active one by default), null when none or unreadable. */
+export async function loadMembership(slot?: number): Promise<Membership | null> {
   try {
-    const stored = await SecureStore.getItemAsync(MEMBERSHIP_KEY, OPTIONS);
+    const stored = await SecureStore.getItemAsync(slotKey(MEMBERSHIP_KEY, slot), OPTIONS);
     return stored === null ? null : parseMembership(JSON.parse(stored));
   } catch (error) {
     logFailure("Unreadable team membership", error);
@@ -24,10 +26,15 @@ export async function loadMembership(): Promise<Membership | null> {
   }
 }
 
-export async function saveMembership(membership: Membership): Promise<void> {
-  await SecureStore.setItemAsync(MEMBERSHIP_KEY, JSON.stringify(membership), OPTIONS);
+/** Saves `membership` in `slot` (the active one by default). */
+export async function saveMembership(membership: Membership, slot?: number): Promise<void> {
+  await SecureStore.setItemAsync(
+    slotKey(MEMBERSHIP_KEY, slot),
+    JSON.stringify(membership),
+    OPTIONS
+  );
 }
 
 export async function clearMembership(): Promise<void> {
-  await SecureStore.deleteItemAsync(MEMBERSHIP_KEY, OPTIONS);
+  await SecureStore.deleteItemAsync(slotKey(MEMBERSHIP_KEY), OPTIONS);
 }

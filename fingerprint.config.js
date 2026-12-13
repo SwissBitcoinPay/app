@@ -13,7 +13,7 @@ const eas = require("./eas.json");
 // Raise it to start a staging build of both platforms without any native change. The iOS card
 // notification extension's JavaScript (scripts/extension-engine.js) is bundled into the native
 // build and takes no update: a change that must reach the extension on staging devices raises it.
-const STAGING_NATIVE_BUILD = 1;
+const STAGING_NATIVE_BUILD = 2;
 
 /** @type {import("expo/fingerprint").Config} */
 module.exports = {
@@ -68,6 +68,12 @@ module.exports = {
       "src/lib/card/extension-records.ts",
       // The device's relays, moved to the card items (read by the extension).
       "src/lib/relays/store.ts",
+      // The device's profiles, with the card items: the extension reads the account's slot, where
+      // its relays are (src/lib/profiles/).
+      "src/lib/profiles/slots.ts",
+      "src/lib/profiles/registry-format.ts",
+      "src/lib/profiles/registry-store.ts",
+      "src/lib/profiles/account-slot.ts",
       "src/features/rescue/traces.ts"
     ].map((filePath) => ({ type: "file", filePath, reasons: ["card shared storage"] })),
     // What bundles the extension's JavaScript at prebuild, run by the extension's config plugin.

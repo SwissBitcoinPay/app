@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
-import type { TerminalProfile } from "@/lib/terminal/model";
+import { noteSlotProfile } from "@/lib/profiles/registry";
+import { activeSlot } from "@/lib/profiles/slots";
+import { isMemberProfile, type TerminalProfile } from "@/lib/terminal/model";
 import { loadTerminalProfile } from "@/lib/terminal/profile";
 
 /**
@@ -11,10 +13,14 @@ let cached: TerminalProfile | null | undefined;
 let loading: Promise<TerminalProfile | null> | null = null;
 const listeners = new Set<(profile: TerminalProfile | null) => void>();
 
-/** Makes `profile` the current one (just saved by activateTerminal). */
+/**
+ * Makes `profile` the current one (just saved by activateTerminal), the active profile slot's: the
+ * device's profiles note the slot's kind (src/lib/profiles/registry.ts).
+ */
 export function publishTerminalProfile(profile: TerminalProfile | null): void {
   cached = profile;
   for (const listener of listeners) listener(profile);
+  if (profile) void noteSlotProfile(activeSlot(), isMemberProfile(profile) ? "member" : "account");
 }
 
 /** The stored profile (read once, then from memory). */

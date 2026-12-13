@@ -32,6 +32,7 @@ import { vatLabel } from "@/features/invoices/format";
 import { rememberImage, useImageUri } from "@/features/media/images";
 import { pickSquareImage } from "@/features/media/pick-image";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
+import { membershipsOnDevice, saveDeviceMemberships } from "@/features/profiles/memberships";
 import {
   BITCOIN_FEE_PERCENT,
   bitcoinFeeFreeUntilText,
@@ -1080,6 +1081,31 @@ export function LogoutButton({ cardHolder }: { cardHolder: boolean }) {
   const [confirming, setConfirming] = useState(false);
   // "Ask for biometrics…" is one of the device's choices "Log out" loses (the apps).
   const appLock = useAppLockSwitch(usePos().profile, true);
+  // The device's employee's profiles, which "Log out" removes too: kept with the account first
+  // (src/features/profiles/memberships.ts), the dialog says which could not be.
+  const [checking, setChecking] = useState(false);
+  const [members, setMembers] = useState<{ all: string[]; notKept: string[] }>({
+    all: [],
+    notKept: []
+  });
+  const ask = () => {
+    setChecking(true);
+    // Backed up again even when kept already: an earlier backup may have reached no majority.
+    void Promise.all([membershipsOnDevice(), saveDeviceMemberships({ publish: true })])
+      .then(([onDevice, { notKept }]) => {
+        setMembers({ all: onDevice.map((membership) => membership.businessName), notKept });
+      })
+      .catch((error: unknown) => {
+        logFailure("Reading the employee's profiles failed", error);
+      })
+      .finally(() => {
+        setChecking(false);
+        setConfirming(true);
+      });
+  };
+  // Those the account keeps: found again in "Settings" after the next login.
+  const kept = members.all.filter((name) => !members.notKept.includes(name));
+  const listOf = (names: readonly string[]) => names.join(", ");
   const logout = () => {
     setConfirming(false);
     signOut().catch((error: unknown) => {
@@ -1101,7 +1127,8 @@ export function LogoutButton({ cardHolder }: { cardHolder: boolean }) {
           size="md"
           icon="arrow-right-from-bracket"
           fullWidth={!desktop}
-          onPress={() => setConfirming(true)}
+          loading={checking}
+          onPress={ask}
           testID="logout"
         >
           {t("settings.logout")}
@@ -1110,13 +1137,26 @@ export function LogoutButton({ cardHolder }: { cardHolder: boolean }) {
       <ConfirmDialog
         visible={confirming}
         title={t("settings.logoutTitle")}
-        body={t(
-          cardHolder
-            ? "settings.logoutBodyCard"
-            : appLock.visible
-              ? "settings.logoutBody"
-              : "settings.logoutBodyWeb"
-        )}
+        body={[
+          t(
+            cardHolder
+              ? "settings.logoutBodyCard"
+              : appLock.visible
+                ? "settings.logoutBody"
+                : "settings.logoutBodyWeb"
+          ),
+          ...(kept.length > 0
+            ? [t("profiles.signOut.kept", { count: kept.length, businesses: listOf(kept) })]
+            : [])
+        ].join("\n\n")}
+        warning={
+          members.notKept.length > 0
+            ? t("profiles.signOut.incomplete", {
+                count: members.notKept.length,
+                businesses: listOf(members.notKept)
+              })
+            : null
+        }
         confirmLabel={t("settings.logoutConfirm")}
         cancelLabel={t("settings.back")}
         onConfirm={logout}

@@ -27,17 +27,28 @@ export function InvoiceWaitDot({
 }
 
 /**
- * A destination's name: an employee's "Wallet" is "My activity", its own operations.
+ * How a navigation names its destinations: an employee's (`true`, "member"), a card's profile's
+ * ("card"), or the business's (`false`).
  */
-export function destinationName(destination: Destination, t: T, member = false): string {
-  return member && destination === "wallet"
-    ? t("navigation.memberWallet")
-    : t(`navigation.destinations.${destination}`);
+export type Naming = boolean | "member" | "card";
+
+/**
+ * A destination's name: an employee's "Wallet" is "My activity", its own operations; a card's
+ * profile's "Cards" is "Card", its page.
+ */
+export function destinationName(destination: Destination, t: T, member: Naming = false): string {
+  if ((member === true || member === "member") && destination === "wallet") {
+    return t("navigation.memberWallet");
+  }
+  if (member === "card" && destination === "cards") return t("navigation.card");
+  return t(`navigation.destinations.${destination}`);
 }
 
 /** A destination's icon: "My activity" has the history's. */
-export function destinationIcon(destination: Destination, member = false): IconName {
-  return member && destination === "wallet" ? "clock-rotate-left" : DESTINATION_ICONS[destination];
+export function destinationIcon(destination: Destination, member: Naming = false): IconName {
+  return (member === true || member === "member") && destination === "wallet"
+    ? "clock-rotate-left"
+    : DESTINATION_ICONS[destination];
 }
 
 /** A destination's name for screen readers: the point of sale's says what its invoice waits for. */
@@ -45,7 +56,7 @@ export function destinationLabel(
   destination: Destination,
   wait: InvoiceWait,
   t: T,
-  member = false
+  member: Naming = false
 ): string {
   const name = destinationName(destination, t, member);
   if (destination !== "pos" || wait === null) return name;

@@ -40,7 +40,7 @@ import { isValidEvent, type NostrEvent } from "@/lib/nostr/event";
 import { publishToRelays, queryRelays, queryRelaysPaged, type RelayCall } from "@/lib/nostr/pool";
 import { RECORD_KIND } from "@/lib/nostr/record";
 import { nowUnix } from "@/lib/rates/snapshot";
-import { currentRelays } from "@/lib/relays/current";
+import { cardRelays } from "@/lib/relays/current";
 
 import { queryMonthParts } from "./history-copies";
 import { eraseLegacyCopies } from "./legacy-history";
@@ -127,7 +127,7 @@ async function requestDeletion(
  * every request (false: a majority did not answer, or take one). Never rejects.
  */
 async function eraseImages(images: readonly ImageRef[], now: number): Promise<boolean> {
-  const relays = currentRelays();
+  const relays = cardRelays();
   const quorum = majority(relays.length);
   const erased = await Promise.all(
     images.map(async (ref) => {
@@ -202,7 +202,7 @@ export async function eraseCardRecords(
   erased: ReadonlyMap<string, number>,
   now: number = nowUnix()
 ): Promise<boolean> {
-  const relays = currentRelays();
+  const relays = cardRelays();
   const quorum = majority(relays.length);
   const history = deriveHistoryRecordKeys(access.root);
   const parts = deriveMonthPartKeys(access.root);

@@ -44,7 +44,7 @@ export async function forgetDeletedAccount(profile: AccountProfile): Promise<voi
     unsubscribe();
   });
   try {
-    await signOut();
+    await signOut({ kind: "deleted", business: profile.businessName });
   } catch (error) {
     // What could not be removed stays; the welcome screen shows all the same (sign-out.ts).
     logFailure("Forgetting the deleted account failed", error);

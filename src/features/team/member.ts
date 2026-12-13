@@ -48,10 +48,14 @@ import {
   type MemberKeys
 } from "@/lib/team/keys";
 import { sealLinkKeyFor } from "@/lib/payment-link/sealed-key";
+import type { ProfileNotice } from "@/lib/profiles/registry-format";
+import { teamInOtherSlot } from "@/lib/profiles/teams";
+import { removeActiveMemberSlot } from "@/features/profiles/remove";
 import {
   copyMemberDeclarations,
   copyMemberRecords,
   deviceEvent,
+  fetchDevices,
   publishMemberRecord,
   publishMemberRecordAgain,
   publishMemberRecordToMajority,
@@ -98,7 +102,10 @@ export type JoinFailure =
   | "unreachable"
   /** The owner removed this employee before it joined. */
   | "removed"
-  /** This device already takes payments for an account or a team. */
+  /**
+   * The profile shown already takes payments, or the device keeps an employee's profile of this
+   * team (src/lib/profiles/teams.ts).
+   */
   | "alreadySetUp";
 
 export class JoinError extends Error {
@@ -158,6 +165,10 @@ export async function previewInvite(link: InviteLink): Promise<InvitePreview> {
   else if (lookup.status === "closed" && failed && lookup.device === failed.deviceId) {
     invite = failed.invite;
   } else throw new JoinError(lookup.status, `Invitation ${lookup.status}`);
+  // A team the device works for in another profile: one device never joins it twice.
+  if (await teamInOtherSlot(invite.team)) {
+    throw new JoinError("alreadySetUp", "This device already works for this team");
+  }
   const keys = deriveMemberKeys(invite.secret);
   const found = await fetchChannel(
     invite.team,
@@ -213,6 +224,9 @@ export async function joinTeam({
 }: InvitePreview): Promise<MemberTerminalProfile> {
   if (await getTerminalProfile()) {
     throw new JoinError("alreadySetUp", "This device already takes payments");
+  }
+  if (await teamInOtherSlot(invite.team)) {
+    throw new JoinError("alreadySetUp", "This device already works for this team");
   }
   // Read again: another device may have used it since the preview, or it may have ended; or this
   // device used it already, without a majority of the relays taking it (failedJoin).
@@ -282,7 +296,9 @@ export async function joinTeam({
     secret: bytesToHex(invite.secret),
     name: channel.name,
     deviceId,
-    joinedAt
+    joinedAt,
+    // This installation, which its device record names (src/features/profiles/memberships.ts).
+    holder: bytesToHex(secureRandomBytes(16))
   };
   const { onchain, logo, fullLogo, fullLogoOnDark, ...details } = channel.profile;
   const profile: MemberTerminalProfile = {
@@ -516,14 +532,47 @@ function devicePlatform(): MemberDevice["platform"] {
   return Platform.OS === "ios" || Platform.OS === "android" ? Platform.OS : "web";
 }
 
-function publishDevice(membership: Membership, keys: MemberKeys): void {
-  devicePublished = true;
-  const event = deviceEvent(keys, {
+/**
+ * Whether another installation holds this employee's profile now (src/features/profiles/
+ * memberships.ts: opened again from its owner's account): its device record, as a majority of the
+ * relays give it, is of this device's id but names another holder. Null when no majority answered:
+ * not known.
+ */
+async function heldElsewhere(
+  membership: Membership,
+  keys: MemberKeys,
+  relays: readonly string[]
+): Promise<boolean | null> {
+  const devices = await fetchDevices([{ id: membership.deviceId, keys }], relays);
+  if (!devices) return null;
+  const device = devices.get(membership.deviceId) ?? null;
+  return (
+    device !== null &&
+    device.deviceId === membership.deviceId &&
+    (device.holder ?? null) !== (membership.holder ?? null)
+  );
+}
+
+/** This device's record in its team, as it publishes it: the installation holding it named. */
+function memberDeviceOf(membership: Membership): MemberDevice {
+  return {
     version: 1,
     deviceId: membership.deviceId,
     platform: devicePlatform(),
-    joinedAt: membership.joinedAt
-  });
+    joinedAt: membership.joinedAt,
+    ...(membership.holder !== undefined ? { holder: membership.holder } : {})
+  };
+}
+
+function publishDevice(membership: Membership, keys: MemberKeys): void {
+  devicePublished = true;
+  const event = deviceEvent(
+    keys,
+    memberDeviceOf(membership),
+    // A profile opened again on this installation is dated then (restoreMembership): its record
+    // replaces the one the installation before it published.
+    membership.arrivedAt ?? membership.joinedAt
+  );
   const relays = currentRelays();
   // Again: the relays hold it from an earlier launch, or a newer one (an arrival after a departure
   // taken back, publishDeparture).
@@ -566,14 +615,14 @@ async function publishDeparture(): Promise<void> {
   const membership = await getMembership();
   if (!membership) return;
   const keys = deriveMemberKeys(hexToBytes(membership.secret));
-  const device = {
-    version: 1,
-    deviceId: membership.deviceId,
-    platform: devicePlatform(),
-    joinedAt: membership.joinedAt
-  } as const;
+  const device = memberDeviceOf(membership);
   // After the arrival, and after a departure taken back by this launch (below).
-  const leftAt = Math.max(nowUnix(), membership.joinedAt + 1, deviceRecordAt + 1);
+  const leftAt = Math.max(
+    nowUnix(),
+    membership.joinedAt + 1,
+    (membership.arrivedAt ?? 0) + 1,
+    deviceRecordAt + 1
+  );
   deviceRecordAt = leftAt;
   const relays = currentRelays();
   const took = await publishMemberRecord(keys, deviceEvent(keys, { ...device, leftAt }), relays);
@@ -590,6 +639,19 @@ async function publishDeparture(): Promise<void> {
       }
     );
     throw new LeaveError("unreachable", "No majority of the relays took the departure");
+  }
+}
+
+/** Whether the profile is held by another installation now (heldElsewhere); null when unknown. */
+async function departureTakenOver(): Promise<boolean | null> {
+  const membership = await getMembership();
+  if (!membership) return false;
+  try {
+    const keys = deriveMemberKeys(hexToBytes(membership.secret));
+    return await heldElsewhere(membership, keys, liveRelays(currentRelays()));
+  } catch (error) {
+    logFailure("Reading who holds the employee's profile failed", error);
+    return null;
   }
 }
 
@@ -632,7 +694,14 @@ export function departTeam(): Promise<void> {
     try {
       // A sync past its checks would write the business again (its profile too) past leaveTeam.
       await Promise.all(syncs);
-      await publishDeparture();
+      // The profile opened on another installation since: this one leaves without telling the
+      // owner a departure, which would end it there too. Not known (no majority answered): nothing
+      // is published nor forgotten.
+      const takenOver = await departureTakenOver();
+      if (takenOver === null) {
+        throw new LeaveError("unreachable", "No majority of the relays told who holds the profile");
+      }
+      if (!takenOver) await publishDeparture();
       await leaveTeam();
     } finally {
       departure = null;
@@ -645,9 +714,9 @@ export function departTeam(): Promise<void> {
  * The business a removal took this device away from, for the welcome screen to say so (until the
  * app restarts or the device joins again). Null when none.
  */
-let removalNotice: string | null = null;
+let removalNotice: Extract<ProfileNotice, { business: string }> | null = null;
 
-export function getRemovalNotice(): string | null {
+export function getRemovalNotice(): Extract<ProfileNotice, { business: string }> | null {
   return removalNotice;
 }
 
@@ -761,7 +830,7 @@ async function syncChannel(): Promise<MembershipSync> {
       // Its photo and profile once per launch too: relays that lost them get them back.
       void copyOwnAvatar(membership.team, currentRelays());
     }
-    const [found, { lookup: invitation, closed }] = await Promise.all([
+    const [found, { lookup: invitation, closed }, elsewhere] = await Promise.all([
       // On the device's relays but those sattle.me retired (retired.ts): the owner moves the
       // business away from them reading and writing on the others only.
       fetchChannel(membership.team, keys, TEAM_TIMEOUT_MS.background, liveRelays(currentRelays())),
@@ -774,10 +843,28 @@ async function syncChannel(): Promise<MembershipSync> {
         },
         nowUnix(),
         { member: keys }
-      )
+      ),
+      // Which installation holds the profile: its owner may have opened it on another one.
+      heldElsewhere(membership, keys, liveRelays(currentRelays())).catch((error: unknown) => {
+        logFailure("Reading who holds the employee's profile failed", error);
+        return null;
+      })
     ]);
     // Leaving meanwhile (departTeam): nothing of the business written again past leaveTeam.
     if (departure) return "unchanged";
+    // Opened on another installation of its owner's: one at a time, this one leaves, without
+    // telling the owner a departure (the profile goes on there). Told after the reload, or on the
+    // welcome screen (removalNotice).
+    if (elsewhere === true) {
+      removalNotice = { kind: "takenOver", business: profile.businessName };
+      await leaveTeam();
+      await removeActiveMemberSlot({ kind: "takenOver", business: profile.businessName }).catch(
+        (error: unknown) => {
+          logFailure("Removing the employee's profile failed", error);
+        }
+      );
+      return "removed";
+    }
     // Another device used the invitation at the same time, and the relays kept its closed one: that
     // device is the member, this one leaves (it would share its lot of on-chain addresses).
     const otherDevice =
@@ -790,8 +877,15 @@ async function syncChannel(): Promise<MembershipSync> {
       found.status === "deleted" ||
       otherDevice
     ) {
-      removalNotice = profile.businessName;
+      removalNotice = { kind: "removed", business: profile.businessName };
       await leaveTeam();
+      // Its profile leaves the device: the app reloads in another one, which tells why
+      // (src/features/profiles/remove.ts); none left, the welcome screen tells it (removalNotice).
+      await removeActiveMemberSlot({ kind: "removed", business: profile.businessName }).catch(
+        (error: unknown) => {
+          logFailure("Removing the employee's profile failed", error);
+        }
+      );
       return "removed";
     }
     // This device's closed invitation, as signed, to the relays that answered without it (a

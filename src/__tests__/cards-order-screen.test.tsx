@@ -2,16 +2,29 @@ import "@/i18n";
 
 import { hexToBytes } from "@noble/hashes/utils.js";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
-import { Dimensions, Platform, StyleSheet } from "react-native";
+import { Dimensions, StyleSheet } from "react-native";
 
 import AppLayout from "@/app/(app)/_layout";
 import CardsLayout from "@/app/(app)/cards/_layout";
 import CardsRoute from "@/app/(app)/cards/index";
+import AmountScreen from "@/app/(app)/pos/index";
 import LaunchScreen from "@/app/index";
 import { DEFAULT_CARD_RELAY_HOST } from "@/config/card";
-import { closeAccount, getAccountBackupKey, getAccountSettings } from "@/features/account/session";
+import {
+  closeAccount,
+  getAccountBackupKey,
+  getAccountSettings,
+  getAccountWalletId
+} from "@/features/account/session";
 import { resetCardPayments } from "@/features/card/payments";
-import { recordCardState, resetCardStates, withCardAccess } from "@/features/card/states";
+import {
+  recordCardState,
+  resetCardStates,
+  withCardAccess,
+  withCardAccessOf
+} from "@/features/card/states";
+import { resetAccountProfile } from "@/features/profiles/account-profile";
+import { resetProfileCards } from "@/features/profiles/card-summary";
 import { resetChannelSyncs } from "@/features/card/sync";
 import { lockTerminal } from "@/features/navigation/lock";
 import { resetTerminalProfileCache } from "@/features/terminal/profile-cache";
@@ -19,16 +32,26 @@ import { cardOrderEvent, cardOrderFilter, cardOrderOf } from "@/lib/card/card-or
 import { forgetDeviceKey } from "@/lib/card/device-key";
 import { cardIdOf } from "@/lib/card/keys";
 import { publishToRelays, queryRelays } from "@/lib/nostr/pool";
-import { currentRelays } from "@/lib/relays/current";
+import { saveProfileCards } from "@/lib/profiles/card-summary-store";
+import {
+  addSlot,
+  loadDeviceProfiles,
+  noteSlotProfile,
+  resetDeviceProfiles
+} from "@/lib/profiles/registry";
+import { setActiveSlot } from "@/lib/profiles/slots";
+import { cardRelays, currentRelays } from "@/lib/relays/current";
+import { saveMembership } from "@/lib/team/membership-store";
 import type { SavedTerminalProfile } from "@/lib/terminal/model";
 import { saveTerminalProfile } from "@/lib/terminal/profile";
 import { gutter } from "@/theme";
 
-import { TEST_WALLET_ID, openTestAccount, testSeed } from "../../jest/account";
+import { OTHER_TEST_MNEMONIC, TEST_WALLET_ID, openTestAccount, testSeed } from "../../jest/account";
 import { addRelay } from "../../jest/card-relay";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as NfcFake from "../../jest/nfc-manager";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { PasskeyError } from "@/lib/breez/errors";
 import { signInWithPasskey } from "@/lib/breez/passkey";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous
@@ -60,6 +83,7 @@ const signIn = jest.mocked(signInWithPasskey);
 
 const routes = {
   index: LaunchScreen,
+  "(app)/pos/index": AmountScreen,
   "(app)/_layout": AppLayout,
   "(app)/cards/_layout": CardsLayout,
   "(app)/cards/index": CardsRoute
@@ -123,12 +147,26 @@ async function orderOnRelays() {
   );
 }
 
-/** The cards' ids in the order the carousel (or the desktop's row) shows them. */
-function slots(): string[] {
+/** The account's cards' ids in the order the profiles' list shows them (opened: openList). */
+function lines(): string[] {
   return screen
-    .getAllByTestId(/^card-slot-/)
-    .map((slot) => (slot.props.testID as string).replace("card-slot-", ""))
-    .filter((id) => id !== "add");
+    .getAllByTestId(/^profiles-line-0-/)
+    .map((line) => (line.props.testID as string).replace("profiles-line-0-", ""))
+    .filter((id) => /^[0-9a-f]{32}$/.test(id));
+}
+
+/** The profiles' list, opened from the dock's chip (a phone) or the side bar's block (a desktop). */
+async function openList() {
+  await fireEvent.press(
+    await screen.findByTestId(mockDesktop() ? "business-card-profiles" : "profile-chip", {}, SLOW)
+  );
+  await screen.findByTestId("profiles-panel", {}, SLOW);
+}
+
+/** The list closed again (its chip pressed again, or its scrim). */
+async function closeList() {
+  await fireEvent.press(screen.getByTestId("profiles-scrim"));
+  await waitFor(() => expect(screen.queryByTestId("profiles-panel")).toBeNull(), SLOW);
 }
 
 async function open() {
@@ -177,26 +215,29 @@ afterEach(async () => {
   jest.restoreAllMocks();
 });
 
-describe('"Organise" on a phone', () => {
+describe('"Organise" of the profiles\' list, on a phone', () => {
   it("is offered from two cards only", async () => {
     await activeCard("04000000000009", "Only");
     await open();
-    await screen.findAllByTestId(/^card-slot-/, {}, SLOW);
-    expect(screen.queryByTestId("cards-organize")).toBeNull();
+    await openList();
+    await waitFor(() => expect(lines()).toHaveLength(1), SLOW);
+    expect(screen.queryByTestId("profiles-organize")).toBeNull();
   });
 
   it("orders the cards in its panel, a screen reader's actions included, then saves them for every device", async () => {
     await threeCards();
     await open();
-    await waitFor(() => expect(slots()).toEqual(byId), SLOW);
-    const organize = await screen.findByTestId("cards-organize", {}, SLOW);
-    expect(organize).toHaveProp("accessibilityLabel", "Organise cards");
-    // A card holder's phone has no dock: "Organise" on the header's left, the merchant map then
-    // "Settings" on its right.
-    expect(screen.queryByTestId("dock")).toBeNull();
-    const header = screen.getAllByRole("button").map((button) => button.props.testID as string);
-    expect(header.slice(0, 3)).toEqual(["cards-organize", "cards-merchant-map", "header-settings"]);
+    // Each card a profile of its own: the page shows one, the list all of them.
+    expect(screen.queryByTestId("cards-organize")).toBeNull();
+    await openList();
+    await waitFor(() => expect(lines()).toEqual(byId), SLOW);
+    const organize = screen.getByTestId("profiles-organize");
+    expect(within(organize).getByText("Organise")).toBeTruthy();
+    // The account open: no passkey to ask, no padlock.
+    expect(organize).toHaveAccessibleName("Organise");
+    expect(within(organize).queryByTestId("profiles-organize-lock")).toBeNull();
     await fireEvent.press(organize);
+    // The list closes, "Card order" opens over the page.
     const panel = within(await screen.findByTestId("card-order-sheet", {}, SLOW));
     expect(panel.getByText("Card order")).toBeTruthy();
 
@@ -224,16 +265,19 @@ describe('"Organise" on a phone', () => {
     expect(await screen.findByText("Card order saved", {}, SLOW)).toBeTruthy();
     await waitFor(() => expect(screen.queryByTestId("card-order-sheet")).toBeNull(), SLOW);
     const ordered = [last!, first!, byId[1]!];
-    await waitFor(() => expect(slots()).toEqual(ordered), SLOW);
     expect((await orderOnRelays()).order?.cards).toEqual(
       ordered.map((cardId) => ({ cardId, walletGeneration: 1 }))
     );
+    // The list in that order.
+    await openList();
+    await waitFor(() => expect(lines()).toEqual(ordered), SLOW);
   });
 
   it("moves a row dragged by its handle, the others making room", async () => {
     await threeCards();
     await open();
-    await fireEvent.press(await screen.findByTestId("cards-organize", {}, SLOW));
+    await openList();
+    await fireEvent.press(await screen.findByTestId("profiles-organize", {}, SLOW));
     const panel = within(await screen.findByTestId("card-order-sheet", {}, SLOW));
     const [first, second, third] = byId;
     const grip = panel.getByTestId(`card-order-grip-${first}`);
@@ -267,7 +311,8 @@ describe('"Organise" on a phone', () => {
   it("closes without writing when nothing changed", async () => {
     await threeCards();
     await open();
-    await fireEvent.press(await screen.findByTestId("cards-organize", {}, SLOW));
+    await openList();
+    await fireEvent.press(await screen.findByTestId("profiles-organize", {}, SLOW));
     const panel = within(await screen.findByTestId("card-order-sheet", {}, SLOW));
     await fireEvent.press(panel.getByTestId("card-order-save"));
     await waitFor(() => expect(screen.queryByTestId("card-order-sheet")).toBeNull(), SLOW);
@@ -278,7 +323,8 @@ describe('"Organise" on a phone', () => {
   it("stays open, the order kept, when the relays did not take it", async () => {
     await threeCards();
     await open();
-    await fireEvent.press(await screen.findByTestId("cards-organize", {}, SLOW));
+    await openList();
+    await fireEvent.press(await screen.findByTestId("profiles-organize", {}, SLOW));
     const panel = within(await screen.findByTestId("card-order-sheet", {}, SLOW));
     const last = byId[2]!;
     await fireEvent(panel.getByTestId(`card-order-row-${last}`), "accessibilityAction", {
@@ -296,7 +342,7 @@ describe('"Organise" on a phone', () => {
     expect(panel.getByTestId(`card-order-row-${last}`).props.accessibilityLabel).toMatch(
       /, 2 of 3$/
     );
-    expect(slots()).toEqual(byId);
+    expect((await orderOnRelays()).order).toBeNull();
   });
 
   it("shows the cards in the order another device saved", async () => {
@@ -319,11 +365,15 @@ describe('"Organise" on a phone', () => {
     // This device knows nothing of it yet.
     resetCardStates();
     await open();
-    await waitFor(() => expect(slots()).toEqual(ordered), SLOW);
+    await openList();
+    await waitFor(() => expect(lines()).toEqual(ordered), SLOW);
+    // The page opens on the first of them.
+    await closeList();
+    expect(screen.getByTestId(`card-slot-${byName.C}`)).toBeTruthy();
   });
 });
 
-describe('"Organise" on a desktop', () => {
+describe('"Organise" of the profiles\' list, on a desktop', () => {
   beforeEach(async () => {
     mockDesktop.mockReturnValue(true);
     await act(async () =>
@@ -334,151 +384,146 @@ describe('"Organise" on a desktop', () => {
     );
   });
 
-  it("orders the row itself, then saves it from the header", async () => {
+  it("opens the same panel from the tile beside the side bar, no row of cards to order", async () => {
     await threeCards();
     await open();
-    await waitFor(() => expect(slots()).toEqual(byId), SLOW);
-    expect(screen.queryByTestId("cards-organize")).toBeNull();
-    // A row ordered in place: its icon points left and right (Font Awesome arrows-left-right).
-    const organize = await screen.findByTestId("cards-organize-header", {}, SLOW);
-    expect(within(organize).getByText(String.fromCodePoint(0xf07e))).toBeTruthy();
-    await fireEvent.press(organize);
-
-    // The header's actions are the mode's, the rest of the page veiled, "Add" gone.
-    expect(screen.getByTestId("cards-order-save-header")).toBeTruthy();
-    expect(screen.getByTestId("cards-order-cancel")).toBeTruthy();
+    expect(screen.queryByTestId("cards-organize-header")).toBeNull();
     expect(screen.queryByTestId("cards-add-header")).toBeNull();
-    expect(
-      screen.getByText("Drag a card to its place (or ← →). The first one shows on opening.")
-    ).toBeTruthy();
-    // Out of reach of screen readers, as all it covers.
-    expect(screen.getByTestId("cards-order-veil", { includeHiddenElements: true })).toBeTruthy();
-    expect(screen.queryByTestId("card-slot-add")).toBeNull();
-
+    await openList();
+    await waitFor(() => expect(lines()).toEqual(byId), SLOW);
+    await fireEvent.press(screen.getByTestId("profiles-organize"));
+    const panel = within(await screen.findByTestId("card-order-sheet", {}, SLOW));
     const [first, second, third] = byId;
-    const slot = screen.getByTestId(`card-order-slot-${first}`);
-    expect(slot.props.accessibilityActions).toEqual([{ name: "moveRight", label: "Move right" }]);
-    await fireEvent(slot, "accessibilityAction", { nativeEvent: { actionName: "moveRight" } });
-    expect(screen.getByTestId(`card-order-slot-${first}`).props.accessibilityLabel).toMatch(
-      /, 2 of 3$/
-    );
-
-    await fireEvent.press(screen.getByTestId("cards-order-save-header"));
+    await fireEvent(panel.getByTestId(`card-order-row-${first}`), "accessibilityAction", {
+      nativeEvent: { actionName: "moveDown" }
+    });
+    await fireEvent.press(panel.getByTestId("card-order-save"));
     expect(await screen.findByText("Card order saved", {}, SLOW)).toBeTruthy();
-    await waitFor(
-      () =>
-        expect(
-          screen.queryByTestId("cards-order-veil", { includeHiddenElements: true })
-        ).toBeNull(),
-      SLOW
-    );
-    expect(screen.getByTestId("cards-add-header")).toBeTruthy();
-    expect(slots()).toEqual([second, first, third]);
     expect((await orderOnRelays()).order?.cards.map(({ cardId }) => cardId)).toEqual([
       second,
       first,
       third
     ]);
   });
+});
 
-  it("drags a card along the row, and moves one with the arrow keys on the web", async () => {
-    await threeCards();
-    await open();
-    const organize = await screen.findByTestId("cards-organize-header", {}, SLOW);
-    await waitFor(() => expect(slots()).toEqual(byId), SLOW);
-    // Not organized: no shadow drawn behind the faces.
-    expect(screen.queryByTestId(`card-order-shadow-${byId[0]}`)).toBeNull();
-    await fireEvent.press(organize);
-    const [first, second, third] = byId;
-    // Organized, each face has its shadow behind it (faded in by the track once taken).
-    for (const id of byId) expect(screen.getByTestId(`card-order-shadow-${id}`)).toBeTruthy();
-    // Dragged one place and a half to the right (174 px a place): after the second.
-    const slot = screen.getByTestId(`card-order-slot-${first}`);
-    await fireEvent(slot, "responderGrant", { nativeEvent: { pageX: 400 } });
-    await fireEvent(slot, "responderMove", { nativeEvent: { pageX: 600 } });
-    await fireEvent(slot, "responderRelease", { nativeEvent: { pageX: 600 } });
-    const label = (id: string) =>
-      screen.getByTestId(`card-order-slot-${id}`).props.accessibilityLabel as string;
-    await waitFor(() => expect(label(first!)).toMatch(/, 2 of 3$/));
-
-    // The row as the web app draws it: ← → on the card that has the focus.
-    jest.replaceProperty(Platform, "OS", "web");
-    await fireEvent.press(screen.getByTestId("cards-order-cancel"));
-    await fireEvent.press(await screen.findByTestId("cards-organize-header"));
-    const keyed = screen.getByTestId(`card-order-slot-${third}`);
-    expect(keyed.props.tabIndex).toBe(0);
-    const event = { nativeEvent: { key: "ArrowLeft" }, preventDefault: jest.fn() };
-    await fireEvent(keyed, "keyDown", event);
-    expect(event.preventDefault).toHaveBeenCalled();
-    expect(label(third!)).toMatch(/, 2 of 3$/);
-    expect(label(second!)).toMatch(/, 3 of 3$/);
-    // Other keys (Tab to move on) are left to the browser.
-    const tab = { nativeEvent: { key: "Tab" }, preventDefault: jest.fn() };
-    await fireEvent(keyed, "keyDown", tab);
-    expect(tab.preventDefault).not.toHaveBeenCalled();
-  });
-
-  it('drops the order chosen on "Cancel": nothing written', async () => {
-    await threeCards();
-    await open();
-    await fireEvent.press(await screen.findByTestId("cards-organize-header", {}, SLOW));
-    await fireEvent(screen.getByTestId(`card-order-slot-${byId[0]}`), "accessibilityAction", {
-      nativeEvent: { actionName: "moveRight" }
-    });
-    await fireEvent.press(screen.getByTestId("cards-order-cancel"));
-    await waitFor(() => expect(slots()).toEqual(byId), SLOW);
-    expect((await orderOnRelays()).order).toBeNull();
-  });
-
-  it('leaves the mode on "Save" with the order as it was: nothing written', async () => {
-    await threeCards();
-    await open();
-    await fireEvent.press(await screen.findByTestId("cards-organize-header", {}, SLOW));
-    await fireEvent.press(screen.getByTestId("cards-order-save-header"));
-    await waitFor(
-      () =>
-        expect(
-          screen.queryByTestId("cards-order-veil", { includeHiddenElements: true })
-        ).toBeNull(),
-      SLOW
+describe('"Organise" while the account is not open', () => {
+  /** The order the relays hold, read with the account's passkey (the account stays closed). */
+  async function savedOrder() {
+    return withCardAccessOf(testSeed(), TEST_WALLET_ID, async ({ keys }) =>
+      cardOrderOf(
+        keys,
+        await queryRelays(cardOrderFilter(keys), {
+          relays: cardRelays(),
+          channel: "account",
+          timeoutMs: 1_000
+        })
+      )
     );
-    expect(screen.queryByText("Card order saved")).toBeNull();
-    expect((await orderOnRelays()).order).toBeNull();
+  }
+
+  /** The device works for a business too, its employee's profile shown (slot 1). */
+  async function employeeProfileShown() {
+    await saveProfileCards({
+      version: 1,
+      account: TEST_WALLET_ID,
+      cards: byId.map((cardId) => ({
+        cardId,
+        name: Object.entries(byName).find(([, id]) => id === cardId)![0],
+        uid: "04000000000001",
+        look: null,
+        issuer: null,
+        status: "active",
+        suspended: false
+      }))
+    });
+    closeAccount();
+    resetDeviceProfiles();
+    await loadDeviceProfiles();
+    await addSlot("member");
+    setActiveSlot(1);
+    const team = "b".repeat(64);
+    await saveTerminalProfile({
+      version: 3,
+      team,
+      memberName: "Sam",
+      lightningAddress: "sattleme0teamaddr@breez.tips",
+      businessName: "Café du Port",
+      currency: "EUR"
+    });
+    await saveMembership({
+      version: 1,
+      team,
+      secret: "c".repeat(64),
+      name: "Sam",
+      deviceId: "d".repeat(32),
+      joinedAt: 1_790_000_000,
+      holder: "e".repeat(32)
+    });
+    await noteSlotProfile(1, "member");
+    resetTerminalProfileCache();
+    resetAccountProfile();
+    resetProfileCards();
+    resetCardStates();
+    await renderRouter(routes, { initialUrl: "/pos" });
+  }
+
+  it("shows a padlock in till mode: the passkey opens the account first, then the panel", async () => {
+    await threeCards();
+    await lockTerminal();
+    // The passkey a card holder's launch asks, dismissed: the app stays in till mode.
+    signIn.mockClear().mockRejectedValueOnce(new PasskeyError("cancelled", "Dismissed"));
+    // The card's page, locked.
+    await renderRouter(routes, { initialUrl: "/cards" });
+    await waitFor(() => expect(signIn).toHaveBeenCalledTimes(1), SLOW);
+    await openList();
+    const organize = await screen.findByTestId("profiles-organize", {}, SLOW);
+    expect(within(organize).getByTestId("profiles-organize-lock")).toBeTruthy();
+    expect(organize).toHaveAccessibleName("Organise, locked: unlock with your passkey");
+    await fireEvent.press(organize);
+    await screen.findByTestId("card-order-sheet", {}, SLOW);
+    expect(signIn).toHaveBeenCalledTimes(2);
+    expect(getAccountWalletId()).toBe(TEST_WALLET_ID);
   });
 
-  it("keeps the row on one line, arrows over its ends while cards are hidden there", async () => {
+  it("from an employee's profile, orders the account's cards with its passkey, the account closed", async () => {
     await threeCards();
-    await open();
-    await screen.findByTestId(`card-slot-${byId[0]}`, {}, SLOW);
-    const scroll = screen.getByTestId("cards-thumbnails-scroll");
-    // Three cards and "Add" (4 × 174 − 18 + 2 × 38 = 754 px) in 500 px: some hidden after.
-    await fireEvent(scroll, "layout", {
-      nativeEvent: { layout: { x: 0, y: 0, width: 500, height: 151 } }
+    await employeeProfileShown();
+    signIn.mockClear();
+    await openList();
+    const organize = await screen.findByTestId("profiles-organize", {}, SLOW);
+    expect(within(organize).getByTestId("profiles-organize-lock")).toBeTruthy();
+    expect(organize).toHaveAccessibleName("Organise, locked: unlock with your passkey");
+    await fireEvent.press(organize);
+    const panel = within(await screen.findByTestId("card-order-sheet", {}, SLOW));
+    expect(signIn).toHaveBeenCalledTimes(1);
+    const [first, second, third] = byId;
+    await fireEvent(panel.getByTestId(`card-order-row-${first}`), "accessibilityAction", {
+      nativeEvent: { actionName: "moveDown" }
     });
-    expect(await screen.findByTestId("cards-thumbnails-next")).toBeTruthy();
-    expect(screen.queryByTestId("cards-thumbnails-previous")).toBeNull();
-    // Scrolled to its end: hidden before only.
-    await fireEvent.scroll(scroll, {
-      nativeEvent: {
-        contentOffset: { x: 254, y: 0 },
-        contentSize: { width: 754, height: 151 },
-        layoutMeasurement: { width: 500, height: 151 }
-      }
+    await fireEvent.press(panel.getByTestId("card-order-save"));
+    expect(await screen.findByText("Card order saved", {}, SLOW)).toBeTruthy();
+    expect((await savedOrder()).order?.cards.map(({ cardId }) => cardId)).toEqual([
+      second,
+      first,
+      third
+    ]);
+    // Neither the account nor its wallet opened: the employee's point of sale goes on.
+    expect(getAccountWalletId()).toBeNull();
+  });
+
+  it("from an employee's profile, opens nothing with another account's passkey", async () => {
+    await threeCards();
+    await employeeProfileShown();
+    signIn.mockReset().mockResolvedValue({
+      seed: testSeed(OTHER_TEST_MNEMONIC),
+      credentialId: null,
+      userHandle: null
     });
-    expect(await screen.findByTestId("cards-thumbnails-previous")).toBeTruthy();
-    expect(screen.queryByTestId("cards-thumbnails-next")).toBeNull();
-    // Wide enough for all: no arrow.
-    await fireEvent(scroll, "layout", {
-      nativeEvent: { layout: { x: 0, y: 0, width: 1200, height: 151 } }
-    });
-    await fireEvent.scroll(scroll, {
-      nativeEvent: {
-        contentOffset: { x: 0, y: 0 },
-        contentSize: { width: 754, height: 151 },
-        layoutMeasurement: { width: 1200, height: 151 }
-      }
-    });
-    await waitFor(() => expect(screen.queryByTestId("cards-thumbnails-previous")).toBeNull());
-    expect(screen.queryByTestId("cards-thumbnails-next")).toBeNull();
+    await openList();
+    await fireEvent.press(await screen.findByTestId("profiles-organize", {}, SLOW));
+    expect(await screen.findByText("Couldn't unlock", {}, SLOW)).toBeTruthy();
+    expect(screen.getByText("This passkey opens another account than this device's")).toBeTruthy();
+    expect(screen.queryByTestId("card-order-sheet")).toBeNull();
   });
 });

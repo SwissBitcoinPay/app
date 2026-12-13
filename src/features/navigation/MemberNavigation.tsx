@@ -13,6 +13,9 @@ import { NAV_EASING } from "@/components/ui/easing";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { outOfReach } from "@/components/ui/reach";
 import { Text } from "@/components/ui/Text";
+import { ProfileChip } from "@/features/profiles/ProfileChip";
+import { ProfilesPanel } from "@/features/profiles/ProfilesPanel";
+import { useCardOrganizer } from "@/features/profiles/CardOrganizer";
 import { useInvoiceWait } from "@/features/terminal/pos";
 import { makeStyles, motion, palette, radius, sans, tracked, type, useTheme } from "@/theme";
 
@@ -23,11 +26,18 @@ import {
   DOCK,
   DOCK_HEIGHT,
   MEMBER_DOCK,
+  PROFILE_ROOM,
   memberDockLayout,
   type PillSizes,
   type Place
 } from "./dock-layout";
-import { destinationIcon, destinationLabel, destinationName, InvoiceWaitDot } from "./invoice-wait";
+import {
+  destinationIcon,
+  destinationLabel,
+  destinationName,
+  InvoiceWaitDot,
+  type Naming
+} from "./invoice-wait";
 import { useEased, useHeldThroughFade, useSlotMark } from "./motion";
 import { PillMeasures, useMeasuredSizes, type MeasuredSizes } from "./PillMeasures";
 
@@ -36,15 +46,40 @@ const ACTIVE_ICON = 16;
 const ICON = 18;
 
 /**
- * An employee's dock (a minimal navigation): "Charge", "My activity" and "Settings", the screen
- * shown in a sand pill with its
+ * An employee's dock (a minimal navigation): the profile's chip, then "Charge", "My activity" and
+ * "Settings", the screen shown in a sand pill with its
  * name, like "Charge" in the owner's till mode. No padlock, no "More": nothing else is the
  * employee's. It leaves while an invoice is shown and over a screen of the whole window, as the
  * owner's dock.
  */
-export function MemberNavigation({ current, navigate }: NavigationProps) {
+export function MemberNavigation(props: NavigationProps) {
+  return <ChipNavigation {...props} destinations={MEMBER_DESTINATIONS} naming="member" />;
+}
+
+/**
+ * The dock of a card's profile: the profile's chip, then "Card" (and "Settings" on a card holder's
+ * account), as an employee's dock.
+ */
+export function CardNavigation(props: NavigationProps & { destinations: readonly Destination[] }) {
+  return <ChipNavigation {...props} naming="card" />;
+}
+
+/**
+ * A dock of a few destinations, the profile's chip first: it opens the profiles' list
+ * (src/features/profiles/ProfilesPanel.tsx), a tile rising from the dock, never over an invoice.
+ */
+function ChipNavigation({
+  current,
+  navigate,
+  destinations,
+  naming
+}: NavigationProps & { destinations: readonly Destination[]; naming: Naming }) {
   const styles = useStyles();
   const { bottom, hidden, shown } = useShownDockArea();
+  const [profilesAsked, setProfilesAsked] = useState(false);
+  const profilesOpen = profilesAsked && !hidden;
+  const organizer = useCardOrganizer();
+  if (hidden && profilesAsked) setProfilesAsked(false);
   const reduceMotion = useReducedMotion();
   const invoiceWait = useHeldThroughFade(useInvoiceWait(), !hidden, motion.navDock);
   // With Reduce Motion, the dock only fades.
@@ -56,32 +91,46 @@ export function MemberNavigation({ current, navigate }: NavigationProps) {
     [bottom, reduceMotion]
   );
   return (
-    // A plain view whose box-none comes from its sheet: the web applies it from a class, not from
-    // an inline style (Reanimated's there).
-    <View style={[styles.area, { paddingBottom: bottom }]}>
-      <Animated.View
-        // Only the pill takes taps: around it, the screen under the dock. A prop, not a style:
-        // inline (Reanimated's on the web), box-none is no CSS value.
-        pointerEvents={hidden ? "none" : "box-none"}
-        style={[styles.dockRow, dockStyle]}
-        {...outOfReach(hidden)}
-      >
-        <MemberDock
-          destinations={MEMBER_DESTINATIONS}
-          member
-          current={current}
-          invoiceWait={invoiceWait}
-          navigate={navigate}
-        />
-      </Animated.View>
-    </View>
+    <>
+      <ProfilesPanel
+        open={profilesOpen}
+        placement={{ kind: "dock", bottom: bottom + DOCK_HEIGHT + 10 }}
+        onClose={() => setProfilesAsked(false)}
+        onOrganize={organizer.organize}
+        organizeLocked={organizer.locked}
+      />
+      {organizer.sheet}
+      {/* A plain view whose box-none comes from its sheet: the web applies it from a class, not
+          from an inline style (Reanimated's there). */}
+      <View style={[styles.area, { paddingBottom: bottom }]}>
+        <Animated.View
+          // Only the pill takes taps: around it, the screen under the dock. A prop, not a style:
+          // inline (Reanimated's on the web), box-none is no CSS value.
+          pointerEvents={hidden ? "none" : "box-none"}
+          style={[styles.dockRow, dockStyle]}
+          {...outOfReach(hidden)}
+        >
+          <MemberDock
+            destinations={destinations}
+            member={naming}
+            current={current}
+            invoiceWait={invoiceWait}
+            navigate={navigate}
+            profilesOpen={profilesOpen}
+            onProfiles={() => setProfilesAsked((now) => !now)}
+          />
+        </Animated.View>
+      </View>
+    </>
   );
 }
 
 type MemberDockProps = Pick<NavigationProps, "current" | "navigate"> & {
   destinations: readonly Destination[];
-  member: boolean;
+  member: Naming;
   invoiceWait: ReturnType<typeof useInvoiceWait>;
+  profilesOpen: boolean;
+  onProfiles: () => void;
 };
 
 /**
@@ -99,9 +148,12 @@ function MemberDock(props: MemberDockProps) {
     <View
       role="navigation"
       accessibilityLabel={t("navigation.label")}
-      style={styles.dock}
+      style={[styles.dock, styles.withChip]}
       testID="dock"
     >
+      <View style={styles.chip}>
+        <ProfileChip open={props.profilesOpen} onPress={props.onProfiles} />
+      </View>
       <MemberDockBody key={sizes ? "measured" : "unmeasured"} {...props} sizes={sizes} />
       {/* The icons as the slot of the screen shown draws them, beside its name. */}
       <PillMeasures
@@ -140,8 +192,9 @@ function MemberDockBody({
   const reduceMotion = useReducedMotion();
   const { width: windowWidth } = useWindowDimensions();
   const active = current === null ? -1 : destinations.indexOf(current);
-  // Down to 12 px from the screen's edges (the row's padding), then the name is cut.
-  const maxWidth = windowWidth - 2 * DOCK.edge;
+  // Down to 12 px from the screen's edges (the row's padding), then the name is cut; the profile's
+  // chip before the slots.
+  const maxWidth = windowWidth - 2 * DOCK.edge - PROFILE_ROOM;
   const layout = memberDockLayout(destinations.length, active, sizes, maxWidth);
   // Eased like the slots: its edges follow the first and the last, never clip them.
   const width = useEased(layout.width, { animate: !reduceMotion });
@@ -188,7 +241,7 @@ function MemberSlot({
 }: {
   index: number;
   destination: Destination;
-  member: boolean;
+  member: Naming;
   place: Place;
   /** The screen shown. */
   active: boolean;
@@ -340,6 +393,9 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     backgroundColor: colors.background.surface,
     boxShadow: shadow.card
   },
+  // The profile's chip, then the slots (PROFILE_ROOM).
+  withChip: { flexDirection: "row" },
+  chip: { paddingLeft: DOCK.padding, paddingTop: DOCK.padding },
   // The slots are placed by the dock's layout, in a body as wide as they are.
   body: { height: DOCK_HEIGHT },
   mark: {

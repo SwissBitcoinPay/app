@@ -640,7 +640,8 @@ export async function deleteAccount(
 
     onStep({ step: "device" });
     try {
-      await signOut();
+      // The welcome screen of the next run says the deletion is done (deleted-here.ts).
+      await signOut({ kind: "deletedHere" });
     } catch (error) {
       logFailure("Wiping the device failed", error);
       throw new DeletionError("deviceNotWiped", "This device could not be wiped");

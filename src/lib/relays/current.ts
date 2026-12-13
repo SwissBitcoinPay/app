@@ -14,9 +14,36 @@ import { sameRelayList } from "./list";
 let list: readonly string[] | null = null;
 const listeners = new Set<() => void>();
 
+/**
+ * The account's list when another profile shows (an employee's: src/lib/profiles/slots.ts), read
+ * at launch from the account's slot (src/features/relays/device-relays.ts); null when the
+ * account's slot is the one shown, or the device keeps no account: its cards then follow the
+ * device's list.
+ */
+let cardList: { relays: readonly string[] | null } | null = null;
+
 /** The device's relays: read at each call, so that a list changed since is the one used. */
 export function currentRelays(): readonly string[] {
   return list ?? DEFAULT_RELAYS;
+}
+
+/**
+ * The relays of the device's account, whatever profile shows: where its cards' records are read
+ * and written (src/features/card/, src/lib/card/), never an employer's, so that a card pays as
+ * usual while an employee's profile shows. The device's list when the account's profile shows.
+ */
+export function cardRelays(): readonly string[] {
+  if (!cardList) return currentRelays();
+  return cardList.relays ?? DEFAULT_RELAYS;
+}
+
+/**
+ * Sets the account's list for its cards while another profile shows (`relays`: its slot's list,
+ * null for DEFAULT_RELAYS); `follow` again when the account's profile is the one shown (or the
+ * device keeps no account).
+ */
+export function setCardRelays(next: { relays: readonly string[] | null } | "follow"): void {
+  cardList = next === "follow" ? null : { relays: next.relays ? [...next.relays] : null };
 }
 
 /** Whether the device has a list of its own (else DEFAULT_RELAYS apply). */

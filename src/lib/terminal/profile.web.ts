@@ -1,4 +1,5 @@
 import type { BreezNetwork } from "@/lib/breez/config";
+import { slotKey } from "@/lib/profiles/slots";
 
 import {
   ONCHAIN_POOL_KEY,
@@ -30,21 +31,22 @@ import {
  * the site data (Safari clears it after 7 days without a visit, as the merchant settings).
  */
 
-export async function loadTerminalProfile(): Promise<TerminalProfile | null> {
+/** The profile of `slot` (the active one by default), null when none or unreadable. */
+export async function loadTerminalProfile(slot?: number): Promise<TerminalProfile | null> {
   try {
-    const stored = localStorage.getItem(TERMINAL_PROFILE_KEY);
+    const stored = localStorage.getItem(slotKey(TERMINAL_PROFILE_KEY, slot));
     return stored === null ? null : parseTerminalProfile(JSON.parse(stored));
   } catch {
     return null;
   }
 }
 
-export async function saveTerminalProfile(profile: TerminalProfile): Promise<void> {
-  localStorage.setItem(TERMINAL_PROFILE_KEY, JSON.stringify(profile));
+export async function saveTerminalProfile(profile: TerminalProfile, slot?: number): Promise<void> {
+  localStorage.setItem(slotKey(TERMINAL_PROFILE_KEY, slot), JSON.stringify(profile));
 }
 
 export async function clearTerminalProfile(): Promise<void> {
-  localStorage.removeItem(TERMINAL_PROFILE_KEY);
+  localStorage.removeItem(slotKey(TERMINAL_PROFILE_KEY));
 }
 
 export async function loadOnchainPool(network: BreezNetwork): Promise<OnchainPool | null> {
@@ -62,7 +64,7 @@ export async function saveOnchainPool(pool: OnchainPool): Promise<void> {
 
 export async function loadRegistryRecord(): Promise<RegistryRecord | null> {
   try {
-    const stored = localStorage.getItem(REGISTRY_RECORD_KEY);
+    const stored = localStorage.getItem(slotKey(REGISTRY_RECORD_KEY));
     return stored === null ? null : parseRegistryRecord(JSON.parse(stored));
   } catch {
     return null;
@@ -70,12 +72,12 @@ export async function loadRegistryRecord(): Promise<RegistryRecord | null> {
 }
 
 export async function saveRegistryRecord(record: RegistryRecord): Promise<void> {
-  localStorage.setItem(REGISTRY_RECORD_KEY, JSON.stringify(record));
+  localStorage.setItem(slotKey(REGISTRY_RECORD_KEY), JSON.stringify(record));
 }
 
 export async function loadTerminalOptions(): Promise<TerminalOptions | null> {
   try {
-    const stored = localStorage.getItem(TERMINAL_OPTIONS_KEY);
+    const stored = localStorage.getItem(slotKey(TERMINAL_OPTIONS_KEY));
     return stored === null ? null : parseTerminalOptions(JSON.parse(stored));
   } catch {
     return null;
@@ -83,13 +85,13 @@ export async function loadTerminalOptions(): Promise<TerminalOptions | null> {
 }
 
 export async function saveTerminalOptions(options: TerminalOptions): Promise<void> {
-  localStorage.setItem(TERMINAL_OPTIONS_KEY, JSON.stringify(options));
+  localStorage.setItem(slotKey(TERMINAL_OPTIONS_KEY), JSON.stringify(options));
 }
 
 /** The business's logo and the user's photo saved in this browser (model.ts), null when none. */
 export async function loadBrandingRecord(): Promise<BrandingRecord | null> {
   try {
-    const stored = localStorage.getItem(BRANDING_RECORD_KEY);
+    const stored = localStorage.getItem(slotKey(BRANDING_RECORD_KEY));
     return stored === null ? null : parseBrandingRecord(JSON.parse(stored));
   } catch {
     return null;
@@ -97,12 +99,12 @@ export async function loadBrandingRecord(): Promise<BrandingRecord | null> {
 }
 
 export async function saveBrandingRecord(record: BrandingRecord): Promise<void> {
-  localStorage.setItem(BRANDING_RECORD_KEY, JSON.stringify(record));
+  localStorage.setItem(slotKey(BRANDING_RECORD_KEY), JSON.stringify(record));
 }
 
 export async function loadCatalogRecord(): Promise<CatalogRecord | null> {
   try {
-    const stored = localStorage.getItem(CATALOG_RECORD_KEY);
+    const stored = localStorage.getItem(slotKey(CATALOG_RECORD_KEY));
     return stored === null ? null : parseCatalogRecord(JSON.parse(stored));
   } catch {
     return null;
@@ -110,7 +112,7 @@ export async function loadCatalogRecord(): Promise<CatalogRecord | null> {
 }
 
 export async function saveCatalogRecord(record: CatalogRecord): Promise<void> {
-  localStorage.setItem(CATALOG_RECORD_KEY, JSON.stringify(record));
+  localStorage.setItem(slotKey(CATALOG_RECORD_KEY), JSON.stringify(record));
 }
 
 export async function loadPasskeyRecord(): Promise<PasskeyRecord | null> {

@@ -536,7 +536,7 @@ describe("the copies of a card's months", () => {
     );
     const left = currentRelays();
     const next = ["wss://relay-a.bakery.example", "wss://relay-b.bakery.example"];
-    // The account's relays change once the round's first head is written.
+    // The account's relays (its cards', cardRelays) change once the round's first head is written.
     let moved = false;
     const publishEvent = nostr.publishEvent;
     jest.spyOn(nostr, "publishEvent").mockImplementation(async (url, event, options) => {
@@ -544,7 +544,7 @@ describe("the copies of a card's months", () => {
       if (event.pubkey === historyKeys.nostr.publicKey) moved = true;
       return taken;
     });
-    jest.spyOn(relaysOfAccount, "currentRelays").mockImplementation(() => (moved ? next : left));
+    jest.spyOn(relaysOfAccount, "cardRelays").mockImplementation(() => (moved ? next : left));
     try {
       await expect(copy()).resolves.toBe(1);
     } finally {
@@ -563,7 +563,7 @@ describe("the copies of a card's months", () => {
     expect(history.relays).toEqual(left);
     // Saved while the round read: the round's reads and writes are the list's it left.
     const next = ["wss://relay-a.bakery.example", "wss://relay-b.bakery.example"];
-    jest.spyOn(relaysOfAccount, "currentRelays").mockReturnValue(next);
+    jest.spyOn(relaysOfAccount, "cardRelays").mockReturnValue(next);
     const before = nostr.calls.length;
     try {
       await expect(withCardAccess((access) => copyCardHistory(access, history))).resolves.toBe(0);

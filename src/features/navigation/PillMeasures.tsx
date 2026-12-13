@@ -14,7 +14,7 @@ import { Text } from "@/components/ui/Text";
 
 import type { Destination } from "./destinations";
 import type { PillSizes } from "./dock-layout";
-import { destinationIcon, destinationName } from "./invoice-wait";
+import { destinationIcon, destinationName, type Naming } from "./invoice-wait";
 
 /** What the dock measured so far: a destination's icon, its name, or both. */
 export type MeasuredSizes = Partial<Record<Destination, Partial<PillSizes>>>;
@@ -48,7 +48,7 @@ export function PillMeasures({
   destinations: readonly Destination[];
   iconSize: number;
   labelStyle: StyleProp<TextStyle>;
-  member?: boolean;
+  member?: Naming;
   onSize: OnSize;
 }) {
   const { t } = useTranslation();

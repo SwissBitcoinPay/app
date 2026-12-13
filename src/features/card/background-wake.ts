@@ -4,14 +4,13 @@ import { AppState } from "react-native";
 
 import { CARD_WAKE_MAX_MS } from "@/config/card";
 import { getAccountWalletId } from "@/features/account/session";
+import { loadAccountProfile } from "@/features/profiles/account-profile";
 import { loadDeviceRelays } from "@/features/relays/device-relays";
-import { getTerminalProfile } from "@/features/terminal/profile-cache";
 import i18n from "@/i18n";
 import { addCardWakeStep, beginCardWake, endCardWake, isWakeCode } from "@/lib/card/wake-journal";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { logFailure } from "@/lib/log/log";
 import { secureRandomBytes } from "@/lib/random";
-import { accountProfile } from "@/lib/terminal/model";
 import { within } from "@/lib/within";
 
 import { CARD_WAKE_NOTICE, cardAskNotice, cardRefusedNotice } from "./card-notices";
@@ -243,11 +242,13 @@ export async function runCardSocketWake(payload: unknown): Promise<void> {
   const journal = journalOf(wake, startedAt);
   let payment: CardPayment | null = null;
   try {
-    const profile = accountProfile(await getTerminalProfile());
+    // The device's account, whatever profile the app shows (an employee's included): its slot
+    // read from the device's profiles (src/lib/profiles/registry.ts, never rejects).
+    const profile = await loadAccountProfile();
     if (profile) {
       // The app closed, its JavaScript started without any screen: the root layout, which reads
       // the device's relays, never ran. Read now (never rejects), or the cards' own copies would be
-      // read on DEFAULT_RELAYS, not the account's (own-copies.ts, currentRelays).
+      // read on DEFAULT_RELAYS, not the account's (own-copies.ts, cardRelays).
       await loadDeviceRelays();
       payment = await receiveCardWake(wake.packet, wake.receivedAt, profile.walletId);
     }

@@ -4,10 +4,12 @@ import type { IconName } from "@/components/ui/Icon";
 
 /**
  * The app's destinations. "Invoices" is merged into "Wallet": the business's sales and payment
- * links are listed there. "Cards" is one, in "Manage". Only the point of sale and "Settings" open
- * in till mode, the latter as a reduced version (TILL_MODE_DESTINATIONS): every other
- * destination needs the passkey. A stored dock that still holds a former destination (the
- * referral page, "Invoices") is the default again (parseDock).
+ * links are listed there. "Cards" is a card's page: each card of the account is a profile of its
+ * own (src/features/profiles/), which shows it alone; the business's navigation has no "Cards"
+ * (MERCHANT_DESTINATIONS), its route stays for the links that lead to a card. Only the point of
+ * sale and "Settings" open in till mode, the latter as a reduced version (TILL_MODE_DESTINATIONS):
+ * every other destination needs the passkey. A stored dock that still holds a former destination
+ * (the referral page, "Invoices", "Cards") is the default again (parseDock).
  */
 export const DESTINATIONS = [
   "pos",
@@ -28,35 +30,58 @@ export type Destination = (typeof DESTINATIONS)[number];
 export const TILL_MODE_DESTINATIONS: readonly Destination[] = ["pos", "settings"];
 
 /**
- * The kind of an owner's device: a point of sale ("merchant"), or a card holder's (an account
- * opened to manage cards has "Cards" and "Settings" only,
- * no point of sale nor wallet of its own).
+ * The navigation of an account's profile: its point of sale ("merchant"), one of its cards
+ * ("card": its page only), or a card holder's account (an account opened to manage cards has
+ * "Cards" and "Settings" only, no point of sale nor wallet of its own).
  */
-export type ShellKind = "merchant" | "cardHolder";
+export type ShellKind = "merchant" | "card" | "cardHolder";
+
+/**
+ * What the business's navigation shows: every destination but "Cards", whose page is a card's
+ * profile (src/features/profiles/). Its route stays reachable (a code's link, "Add a card").
+ */
+export const MERCHANT_DESTINATIONS: readonly Destination[] = DESTINATIONS.filter(
+  (destination) => destination !== "cards"
+);
+
+/** A card's profile of a merchant's account: its page. */
+export const CARD_DESTINATIONS: readonly Destination[] = ["cards"];
 
 /** A card holder's device: "Cards", then "Settings". */
 export const CARD_HOLDER_DESTINATIONS: readonly Destination[] = ["cards", "settings"];
 
-/** The destinations of a device of `kind`. */
+/** The destinations a device of `kind` may show. */
 export function destinationsOf(kind: ShellKind): readonly Destination[] {
-  return kind === "cardHolder" ? CARD_HOLDER_DESTINATIONS : DESTINATIONS;
+  switch (kind) {
+    case "cardHolder":
+      return CARD_HOLDER_DESTINATIONS;
+    case "card":
+      return CARD_DESTINATIONS;
+    case "merchant":
+      return DESTINATIONS;
+  }
+}
+
+/** What the navigation of `kind` lists (destinationsOf without the routes it only keeps). */
+export function navigationOf(kind: ShellKind): readonly Destination[] {
+  return kind === "merchant" ? MERCHANT_DESTINATIONS : destinationsOf(kind);
 }
 
 /**
  * Where a device of `kind` opens, and goes back to when it locks: the point of sale, or "Cards"
- * on a card holder's (which asks the passkey there, LockedCards.tsx).
+ * on a card's profile or a card holder's (which asks the passkey there, LockedCards.tsx).
  */
 export function homeOf(kind: ShellKind): Destination {
-  return kind === "cardHolder" ? "cards" : "pos";
+  return kind === "merchant" ? "pos" : "cards";
 }
 
 /**
  * Whether `destination` (a destination's or a tab's name) opens in till mode on a device of
- * `kind`: on a card holder's, both of its destinations do, "Cards" as a screen that asks the
- * passkey (nothing of the cards shows before it), "Settings" reduced, as an owner's.
+ * `kind`: on a card's profile or a card holder's, their destinations do, "Cards" as a screen that
+ * asks the passkey (nothing of the cards shows before it), "Settings" reduced, as an owner's.
  */
 export function opensInTillMode(destination: string, kind: ShellKind = "merchant"): boolean {
-  const open = kind === "cardHolder" ? CARD_HOLDER_DESTINATIONS : TILL_MODE_DESTINATIONS;
+  const open = kind === "merchant" ? TILL_MODE_DESTINATIONS : destinationsOf(kind);
   return (open as readonly string[]).includes(destination);
 }
 
@@ -146,14 +171,19 @@ export function isMobileEdgeToEdgeRoute(pathname: string): boolean {
 }
 
 /**
- * Desktop side bar: three groups, no customisation; "Wallet" in "Manage", then "Cards" (beside
- * the wallet, whose balance tops up the cards'), then "Items".
+ * Desktop side bar: three groups, no customisation; "Wallet" in "Manage", then "Items". The
+ * cards are profiles of their own (the side bar's block, src/features/profiles/).
  */
-export type SidebarGroup = { key: "sales" | "manage" | "account"; items: Destination[] };
+/** A group of the side bar: its title shown above its rows unless `titled` is false. */
+export type SidebarGroup = {
+  key: "sales" | "manage" | "account";
+  items: Destination[];
+  titled?: false;
+};
 
 export const SIDEBAR_GROUPS: SidebarGroup[] = [
   { key: "sales", items: ["pos"] },
-  { key: "manage", items: ["wallet", "cards", "articles", "employees", "integrations"] },
+  { key: "manage", items: ["wallet", "articles", "employees", "integrations"] },
   { key: "account", items: ["settings"] }
 ];
 
@@ -169,45 +199,46 @@ export const CARD_HOLDER_SIDEBAR_GROUPS: SidebarGroup[] = [
   { key: "account", items: ["settings"] }
 ];
 
+/** A card's profile's side bar (CARD_DESTINATIONS): its page alone, one row without a title. */
+export const CARD_SIDEBAR_GROUPS: SidebarGroup[] = [
+  { key: "manage", items: ["cards"], titled: false }
+];
+
 export const MEMBER_SIDEBAR_GROUPS: SidebarGroup[] = [
   { key: "sales", items: ["pos"] },
   { key: "manage", items: ["wallet"] },
   { key: "account", items: ["settings"] }
 ];
 
-/** Mobile dock, unlocked: four free slots, then "More". */
-export const DOCK_SLOTS = 4;
+/**
+ * Mobile dock, unlocked: the profile's chip, three free slots, then "More": four would leave
+ * each slot under the touch floor (DOCK.minSlot) on a 390 px wide phone.
+ */
+export const DOCK_SLOTS = 3;
 
 /**
  * The dock of a device that never customised it ("Invoices" being merged into "Wallet",
- * "Settings" takes its slot).
+ * "Settings" takes its slot; "Employees" is in "More").
  */
-export const DEFAULT_DOCK: readonly Destination[] = ["pos", "wallet", "employees", "settings"];
+export const DEFAULT_DOCK: readonly Destination[] = ["pos", "wallet", "settings"];
 
 /**
- * The same for an account whose owner holds cards too ("Both" of the migration's choice,
- * src/app/migration/choice.tsx: `withCards`): "Cards" in place of "Employees", which stays in
- * "More".
+ * A stored dock: three distinct destinations of the business's navigation. One stored with four
+ * slots (before the profile's chip) keeps its first three, the fourth goes to "More". One that
+ * holds a destination the navigation no longer has ("Cards") counts as none (the default), as
+ * anything else.
  */
-export const CARDS_DOCK: readonly Destination[] = ["pos", "wallet", "cards", "settings"];
-
-/** The dock of a device that never customised it, for an account that holds cards or not. */
-export function defaultDock(withCards: boolean): readonly Destination[] {
-  return withCards ? CARDS_DOCK : DEFAULT_DOCK;
-}
-
-/** A stored dock: four distinct destinations, anything else counts as none (the default). */
 export function parseDock(value: unknown): Destination[] | null {
-  if (!Array.isArray(value) || value.length !== DOCK_SLOTS) return null;
+  if (!Array.isArray(value) || (value.length !== DOCK_SLOTS && value.length !== 4)) return null;
   const isDestination = (item: unknown): item is Destination =>
-    (DESTINATIONS as readonly unknown[]).includes(item);
-  if (!value.every(isDestination) || new Set(value).size !== DOCK_SLOTS) return null;
-  return [...value];
+    (MERCHANT_DESTINATIONS as readonly unknown[]).includes(item);
+  if (!value.every(isDestination) || new Set(value).size !== value.length) return null;
+  return value.slice(0, DOCK_SLOTS);
 }
 
 /** The destinations out of the dock, in their order: the "More" panel's grid. */
 export function restOf(dock: readonly Destination[]): Destination[] {
-  return DESTINATIONS.filter((destination) => !dock.includes(destination));
+  return MERCHANT_DESTINATIONS.filter((destination) => !dock.includes(destination));
 }
 
 /**

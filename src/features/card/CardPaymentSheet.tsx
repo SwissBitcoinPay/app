@@ -21,9 +21,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
 import { unlockFailureMessage } from "@/features/account/usePasskeyAccount";
 import { AutoReturnRing } from "@/features/terminal/AutoReturnRing";
-import { usePos } from "@/features/terminal/pos";
 import { formatSats } from "@/features/wallet/send/amount";
-import { useWalletFormat } from "@/features/wallet/format";
 import type { CardInvoice } from "@/lib/card/card-invoice";
 import type { CardPayeeView } from "@/lib/card/payee-decision";
 import { formatDate } from "@/lib/locale/date";
@@ -35,6 +33,7 @@ import { answerDelay } from "./card-notices";
 import { nodeName, payeeKindText, payeeName } from "./payee-label";
 import { PayeeMark } from "./PayeeMark";
 import type { CardPayment, CardPaymentFailure, CardPaymentView, PaidCard } from "./payment";
+import { useCardMoney } from "./payment-money";
 import { closeCardPayment, currentCardPayment, subscribeCardPayments } from "./payments";
 
 /*
@@ -450,7 +449,7 @@ function payeeCardLine(payee: CardPayeeView, card: PaidCard | null, t: TFunction
 /** The amount in sats, in the device locale's grouping. */
 function Sats({ sats }: { sats: bigint }) {
   const styles = useStyles();
-  const { languageTag } = usePos();
+  const { languageTag } = useCardMoney();
   return <Text style={styles.value}>{formatSats(sats, languageTag)}</Text>;
 }
 
@@ -509,9 +508,8 @@ function Amount({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
-  const format = useWalletFormat();
-  const fiat = format.fiat(invoice.amountSats);
+  const { languageTag, fiat: toFiat } = useCardMoney();
+  const fiat = toFiat(invoice.amountSats);
   const sats = formatSats(invoice.amountSats, languageTag);
   const under =
     fiat === null || busy
@@ -614,7 +612,7 @@ function PayeeRow({ payee }: { payee: CardPayeeView }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = useCardMoney();
   const name = payeeName(payee, t);
   const chip = chipText(payee, t, languageTag);
   const { icon } = CHIPS[payee.status];
@@ -727,9 +725,8 @@ function Homonym({ payee }: { payee: CardPayeeView }) {
 
 /** "CHF 12.50" at the current rate, else its sats. */
 function useAmountWords(sats: bigint): string {
-  const { languageTag } = usePos();
-  const format = useWalletFormat();
-  return format.fiat(sats) ?? formatSats(sats, languageTag);
+  const { languageTag, fiat } = useCardMoney();
+  return fiat(sats) ?? formatSats(sats, languageTag);
 }
 
 function PayButton({

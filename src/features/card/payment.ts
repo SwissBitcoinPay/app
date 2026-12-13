@@ -6,14 +6,13 @@ import {
 } from "@/features/account/session";
 import { toUnlockFailure } from "@/features/account/usePasskeyAccount";
 import { confirmAccountPasskey } from "@/features/account/wallet-access";
-import { getTerminalProfile } from "@/features/terminal/profile-cache";
+import { loadAccountProfile } from "@/features/profiles/account-profile";
 import i18n from "@/i18n";
 import { signInWithPasskey } from "@/lib/breez/passkey";
 import { loadCardPasses } from "@/lib/card/card-pass-store";
 import { loadDeviceKey } from "@/lib/card/device-key";
 import { approveCardPayee, loadCardPayees, loadPayeeBooks, noteCardPayee } from "@/lib/card/payees";
 import { loadCardPayments, logCardPayment } from "@/lib/card/payment-log";
-import { accountProfile } from "@/lib/terminal/model";
 
 import { syncCardPasses } from "./card-passes";
 import { leaseCardWallet } from "./card-wallet";
@@ -90,7 +89,8 @@ export const CARD_PAYMENT_PORTS: CardPaymentPorts = {
     confirmPasskey: (options) => confirmAccountPasskey(options),
     signIn: async (walletId) => signInWithPasskey(await devicePasskeyOf(walletId)),
     checkSeed: async (seed, walletId) => {
-      const profile = accountProfile(await getTerminalProfile());
+      // The device's account, whatever profile shows (an employee's included).
+      const profile = await loadAccountProfile();
       if (!profile || profile.walletId.toLowerCase() !== walletId.toLowerCase()) {
         throw new OtherAccountError();
       }

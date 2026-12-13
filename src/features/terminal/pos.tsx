@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 
 import { settingsHaveMainWallet } from "@/features/account/main-wallet";
 import { useCanScanBarcodes } from "@/features/catalog/camera-available";
+import { noteInvoiceWait } from "@/features/profiles/guards";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
 import type { CatalogEntry } from "@/lib/catalog/article";
 import { getDeviceLocale } from "@/lib/locale/device";
@@ -185,6 +186,11 @@ export function PosProvider({
   const [note, setNote] = useState("");
   const [sale, setSale] = useState<Sale | null>(null);
   const [invoiceWait, setInvoiceWait] = useState<InvoiceWait>(null);
+  // What a reload of the app would cut short (src/features/profiles/guards.ts).
+  useEffect(() => {
+    noteInvoiceWait(invoiceWait);
+    return () => noteInvoiceWait(null);
+  }, [invoiceWait]);
   const digits = currencyDigits(profile.currency);
   const [languageTag] = useState(() => getDeviceLocale().languageTag);
   const { catalog, noteEntry } = usePosCatalog(profile);

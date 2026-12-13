@@ -27,6 +27,9 @@ import { Text } from "@/components/ui/Text";
 import { useHover } from "@/components/ui/useHover";
 import { VersionTag } from "@/components/VersionLabel";
 import { useImageUri } from "@/features/media/images";
+import { lineName, lineRole } from "@/features/profiles/line-text";
+import { useProfileList } from "@/features/profiles/lines";
+import { ProfileMark } from "@/features/profiles/ProfileMark";
 import { useBranding } from "@/features/terminal/branding";
 import { useInvoiceWait, usePos, type InvoiceWait } from "@/features/terminal/pos";
 import { makeStyles, motion, palette, radius, sans, tracked, type, useTheme } from "@/theme";
@@ -34,6 +37,7 @@ import { makeStyles, motion, palette, radius, sans, tracked, type, useTheme } fr
 import type { NavigationProps } from "./AppShell";
 import {
   CARD_HOLDER_SIDEBAR_GROUPS,
+  CARD_SIDEBAR_GROUPS,
   MEMBER_SIDEBAR_GROUPS,
   SIDEBAR_GROUPS,
   homeOf,
@@ -42,7 +46,13 @@ import {
   type SidebarGroup
 } from "./destinations";
 import { ICON_GESTURES } from "./icon-gestures";
-import { destinationIcon, destinationLabel, destinationName, InvoiceWaitDot } from "./invoice-wait";
+import {
+  destinationIcon,
+  destinationLabel,
+  destinationName,
+  InvoiceWaitDot,
+  type Naming
+} from "./invoice-wait";
 import { markDuration, useEased } from "./motion";
 
 export const SIDEBAR_WIDTH = 248;
@@ -63,9 +73,11 @@ const GESTURE_EASING = Easing.bezier(0.3, 0, 0.2, 1);
  * and a click asks for the passkey, then shows that row's screen; unlocked, the padlocks fade out
  * one after the other and the business card's padlock fades in. No
  * customisation. An employee's device (`member`): "Charge", "My activity" and "Settings"
- * only, never locked, no till mode: its business card has no padlock. A card holder's (`kind`):
- * "Cards" and "Settings", both shown locked ("Cards" asks the passkey in its screen), no business
- * card (the account has no business) and "Lock the app" in its place once unlocked.
+ * only, never locked, no till mode: its business card has no padlock. A card's profile (`kind`
+ * "card"): its page only; a card holder's: its card's page and "Settings", both shown locked (the
+ * card's page asks the passkey in its screen), "Lock the app" over the card's block once
+ * unlocked. The block at the bottom (the business, or the card shown) opens the profiles' list
+ * (src/features/profiles/), beside the side bar.
  */
 export function Sidebar({
   kind,
@@ -77,6 +89,8 @@ export function Sidebar({
   navigate,
   unlock,
   lock,
+  profilesOpen,
+  onProfiles,
   member = false
 }: NavigationProps & { member?: boolean }) {
   const styles = useStyles();
@@ -84,7 +98,9 @@ export function Sidebar({
     ? MEMBER_SIDEBAR_GROUPS
     : kind === "cardHolder"
       ? CARD_HOLDER_SIDEBAR_GROUPS
-      : SIDEBAR_GROUPS;
+      : kind === "card"
+        ? CARD_SIDEBAR_GROUPS
+        : SIDEBAR_GROUPS;
   const home = member ? "pos" : homeOf(kind);
   const rowOrder = groupsShown.flatMap((group) => group.items);
   const { t } = useTranslation();
@@ -135,11 +151,13 @@ export function Sidebar({
   // rows are laid out, the row shown draws its own active look too, as the pill will.
   const pill = !reduceMotion && placed !== null ? placed : null;
 
+  // How the rows name their destinations: a card's profile's "Cards" is its page, "Card".
+  const naming: Naming = member ? true : kind === "card" ? "card" : false;
   const rowProps = (destination: Destination) => {
     const locked = !unlocked && !opensInTillMode(destination, kind);
     return {
       destination,
-      member,
+      member: naming,
       locked,
       pulsing: unlocking && asked === destination,
       preparing: locked && preparing,
@@ -233,11 +251,14 @@ export function Sidebar({
         <View style={styles.push} />
         {/* The terms and the privacy policy, from every screen (LegalLinks.tsx). */}
         <LegalLinks onDark align="start" style={styles.legal} testID="sidebar-legal" />
-        {kind === "cardHolder" ? (
+        {/* A card's profile: its page asks the passkey itself, nothing to lock from here. */}
+        {kind === "merchant" || kind === "card" ? null : (
           <LockAppAction shown={unlocked} onPress={lock} />
-        ) : (
-          <BusinessCard till={member ? null : { shown: unlocked, onPress: lock }} />
         )}
+        <BusinessCard
+          till={member || kind !== "merchant" ? null : { shown: unlocked, onPress: lock }}
+          profiles={{ open: profilesOpen, onPress: onProfiles }}
+        />
       </ScrollView>
     </View>
   );
@@ -261,9 +282,11 @@ function Group({
   const { t } = useTranslation();
   return (
     <View style={styles.group} testID={testID} onLayout={onLayout}>
-      <Text style={[styles.groupLabel, !first && styles.groupLabelNext]}>
-        {t(`navigation.groups.${group.key}`)}
-      </Text>
+      {group.titled === false ? null : (
+        <Text style={[styles.groupLabel, !first && styles.groupLabelNext]}>
+          {t(`navigation.groups.${group.key}`)}
+        </Text>
+      )}
       {children}
     </View>
   );
@@ -311,7 +334,7 @@ function Mark({
 type RowState = {
   destination: Destination;
   /** An employee's device: "My activity" for "Wallet". */
-  member: boolean;
+  member: Naming;
   locked: boolean;
   pulsing: boolean;
   /** Web: locked while the SDK loads, the padlock is a spinner and a click does nothing. */
@@ -471,7 +494,7 @@ function RowContent({
       {/* Never locked on an employee's device: no room kept for a padlock, the name gets it ("A
           minha atividade" was cut). The owner's rows keep it, their names do not move as the
           padlocks fade out. */}
-      {member ? null : (
+      {member === true || member === "member" ? null : (
         <Animated.View style={padlockStyle} testID={`${testPrefix}-padlock`}>
           {preparing ? (
             <Spinner size={12} rail={colors.onDark.ring} testID={`${testPrefix}-spinner`} />
@@ -602,23 +625,57 @@ function LockAppAction({ shown, onPress }: { shown: boolean; onPress: () => void
 }
 
 /**
- * The business (avatar and name), at the bottom of the side bar; on the owner's device (`till`),
- * "Switch to till mode" at its end (TillModeButton). Not a button itself: nothing to edit there.
+ * The profile shown, at the bottom of the side bar: the business (avatar and name) or the card
+ * shown (in miniature, its name); pressed, the profiles' list opens beside the side bar (ringed
+ * while it is open). On the owner's point of sale (`till`), "Switch to till mode" at its end
+ * (TillModeButton).
  */
-function BusinessCard({ till }: { till: { shown: boolean; onPress: () => void } | null }) {
+function BusinessCard({
+  till,
+  profiles
+}: {
+  till: { shown: boolean; onPress: () => void } | null;
+  profiles: { open: boolean; onPress: () => void };
+}) {
   const styles = useStyles();
+  const { t } = useTranslation();
   const { profile } = usePos();
   // The business's logo ("Settings"), else its initials.
   const logo = useImageUri(useBranding(profile)?.logo ?? null);
+  const active = useProfileList()?.active ?? null;
+  const card = active?.kind === "card" || active?.kind === "addCard" ? active : null;
+  const name = card ? lineName(card, t) : profile.businessName;
   return (
-    <View style={[styles.card, till === null && styles.cardAlone]} testID="business-card">
-      {/* Its initials would be read before the name they repeat. */}
-      <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Avatar name={profile.businessName} image={logo} size={28} testID="business-avatar" />
-      </View>
-      <Text numberOfLines={1} style={styles.business}>
-        {profile.businessName}
-      </Text>
+    <View
+      style={[styles.card, till === null && styles.cardAlone, profiles.open && styles.cardOpen]}
+      testID="business-card"
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("profiles.chipLabel", {
+          name: active ? `${lineName(active, t)}, ${lineRole(active, t)}` : name
+        })}
+        accessibilityState={{ expanded: profiles.open }}
+        onPress={profiles.onPress}
+        style={styles.cardProfile}
+        testID="business-card-profiles"
+      >
+        {/* Its initials would be read before the name they repeat. */}
+        <View
+          aria-hidden
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {card ? (
+            <ProfileMark line={card} size={28} testID="business-card-mark" />
+          ) : (
+            <Avatar name={profile.businessName} image={logo} size={28} testID="business-avatar" />
+          )}
+        </View>
+        <Text numberOfLines={1} style={styles.business}>
+          {name}
+        </Text>
+      </Pressable>
       {till ? <TillModeButton {...till} /> : null}
     </View>
   );
@@ -780,6 +837,9 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   // An employee's device: no padlock at its end.
   cardAlone: { paddingRight: 14 },
+  // The profiles' list open beside it.
+  cardOpen: { boxShadow: `inset 0 0 0 1.5px ${colors.onDark.ring}` },
+  cardProfile: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 },
   till: {
     width: ROW_HEIGHT,
     height: ROW_HEIGHT,

@@ -56,7 +56,9 @@ function sidebar(
     fullScreen: false,
     navigate: jest.fn(),
     unlock: jest.fn(),
-    lock
+    lock,
+    profilesOpen: false,
+    onProfiles: jest.fn()
   };
   return (
     <PosProvider profile={PROFILE}>
@@ -433,14 +435,29 @@ describe("Sidebar's business card", () => {
     expect(screen.queryByTestId("till-mode", HIDDEN)).toBeNull();
   });
 
-  it('gives way to "Lock the app" on a card holder\'s device, which has no business', async () => {
+  it("puts \"Lock the app\" over the profile's block of a card's profile, no till there", async () => {
     const lock = jest.fn();
     await render(sidebar("cards", false, { kind: "cardHolder", lock }));
-    expect(screen.queryByTestId("business-card")).toBeNull();
+    // The block of the profile shown, which opens the profiles' list: no padlock of a till in it.
+    const block = screen.getByTestId("business-card");
+    expect(within(block).queryByTestId("till-mode-wrap")).toBeNull();
+    expect(within(block).getByTestId("business-card-profiles")).toBeTruthy();
     const action = screen.getByTestId("till-mode");
     expect(within(action).getByText("Lock the app")).toBeTruthy();
     await fireEvent.press(action);
     expect(lock).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a card\'s page as one row, "Card", without a group\'s title nor "Lock the app"', async () => {
+    await render(sidebar("cards", false, { kind: "card" }));
+    expect(screen.getByText("Card")).toBeTruthy();
+    expect(screen.queryByText("Cards")).toBeNull();
+    expect(screen.queryByText("Manage")).toBeNull();
+    expect(screen.queryByTestId("till-mode", HIDDEN)).toBeNull();
+    expect(screen.queryByText("Lock the app", HIDDEN)).toBeNull();
+    expect(
+      within(screen.getByTestId("business-card")).getByTestId("business-card-profiles")
+    ).toBeTruthy();
   });
 });
 

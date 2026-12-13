@@ -6,7 +6,10 @@
  */
 export type PosMode = "amount" | "articles" | "scan";
 
-/** Storage key, on the device only. Never rename it: installed apps keep the choice there. */
+/**
+ * Storage key, on the device only. Never rename it: installed apps keep the choice there. One per
+ * profile slot (src/lib/profiles/slots.ts: `slotKey`).
+ */
 export const POS_MODE_STORE_KEY = "terminal-pos-mode";
 
 /**

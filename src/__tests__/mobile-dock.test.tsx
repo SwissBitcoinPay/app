@@ -7,12 +7,7 @@ import { useReducedMotion } from "react-native-reanimated";
 import { closeAccount, updateAccount } from "@/features/account/session";
 import type { NavigationProps } from "@/features/navigation/AppShell";
 import { DockAreaProvider } from "@/features/navigation/dock-area";
-import {
-  CARDS_DOCK,
-  DEFAULT_DOCK,
-  defaultDock,
-  type Destination
-} from "@/features/navigation/destinations";
+import { DEFAULT_DOCK, type Destination } from "@/features/navigation/destinations";
 import { DOCK } from "@/features/navigation/dock-layout";
 import { saveDock } from "@/features/navigation/dock-store";
 import { MobileNavigation } from "@/features/navigation/MobileNavigation";
@@ -58,7 +53,9 @@ function dock({
     fullScreen: false,
     navigate,
     unlock: () => undefined,
-    lock: () => undefined
+    lock: () => undefined,
+    profilesOpen: false,
+    onProfiles: () => undefined
   };
   // As the shell draws it (AppShell): in its dock's area.
   return (
@@ -170,7 +167,7 @@ describe("MobileNavigation (an owner's dock, mobile)", () => {
     expect(entries()[0]).toBe(boxNone);
 
     await fireEvent.press(screen.getByTestId("dock-slot-2"));
-    expect(navigate).toHaveBeenCalledWith("employees");
+    expect(navigate).toHaveBeenCalledWith("settings");
   });
 });
 
@@ -187,34 +184,37 @@ describe("the dock of a device that never customised it", () => {
     closeAccount();
   });
 
-  /** The destination each of the four slots opens, as pressed. */
+  /** The destination each of the three slots opens, as pressed. */
   async function slots(): Promise<Destination[]> {
     const navigate = jest.fn();
     await render(dock({ current: "pos", unlocked: true, navigate }));
     // The stored dock read (none here unless a test saved one).
     await act(async () => undefined);
-    for (const slot of [0, 1, 2, 3]) {
+    for (const slot of [0, 1, 2]) {
       await fireEvent.press(screen.getByTestId(`dock-slot-${slot}`));
     }
+    expect(screen.queryByTestId("dock-slot-3")).toBeNull();
     return navigate.mock.calls.map(([destination]) => destination as Destination);
   }
 
-  it("is the default one: Charge, Wallet, Employees, Settings", async () => {
-    expect(defaultDock(false)).toBe(DEFAULT_DOCK);
+  it("is the default one: Charge, Wallet, Settings, the profile's chip first", async () => {
     await openMerchantAccount();
-    await expect(slots()).resolves.toEqual(["pos", "wallet", "employees", "settings"]);
+    await expect(slots()).resolves.toEqual(["pos", "wallet", "settings"]);
+    expect(DEFAULT_DOCK).toEqual(["pos", "wallet", "settings"]);
+    expect(screen.getByTestId("profile-chip")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("dock-more"));
+    expect(screen.getByTestId("more-employees")).toBeTruthy();
   });
 
-  it('has "Cards" in place of "Employees", which stays in "More", for an account that holds cards', async () => {
-    expect(defaultDock(true)).toBe(CARDS_DOCK);
+  it('is the same for an account that holds cards: no "Cards", each card a profile of its own', async () => {
     await openMerchantAccount({ withCards: true });
-    await expect(slots()).resolves.toEqual(["pos", "wallet", "cards", "settings"]);
+    await expect(slots()).resolves.toEqual(["pos", "wallet", "settings"]);
     await fireEvent.press(screen.getByTestId("dock-more"));
     expect(screen.getByTestId("more-employees")).toBeTruthy();
     expect(screen.queryByTestId("more-cards")).toBeNull();
   });
 
-  it("follows the account's settings as they come (another device's)", async () => {
+  it("stays the default one as the account's settings come (another device's)", async () => {
     await openMerchantAccount();
     const navigate = jest.fn();
     await render(dock({ current: "pos", unlocked: true, navigate }));
@@ -222,13 +222,13 @@ describe("the dock of a device that never customised it", () => {
       await updateAccount({ withCards: true });
     });
     await fireEvent.press(screen.getByTestId("dock-slot-2"));
-    expect(navigate).toHaveBeenCalledWith("cards");
+    expect(navigate).toHaveBeenCalledWith("settings");
   });
 
-  it("keeps the dock this device saved, the account holding cards or not", async () => {
-    await saveDock(["pos", "articles", "wallet", "settings"]);
+  it("keeps the dock this device saved, its first three slots of a dock of four", async () => {
+    await saveDock(["pos", "articles", "wallet"]);
     await openMerchantAccount({ withCards: true });
-    await expect(slots()).resolves.toEqual(["pos", "articles", "wallet", "settings"]);
+    await expect(slots()).resolves.toEqual(["pos", "articles", "wallet"]);
   });
 
   it("shows the till mode's layer as ever: Charge and Settings, without the passkey", async () => {

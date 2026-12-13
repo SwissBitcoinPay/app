@@ -97,6 +97,11 @@ export function useNotifications(): NotificationsApi {
   return api;
 }
 
+/** The notifications where a provider is above, null elsewhere (a part drawn on its own). */
+export function useOptionalNotifications(): NotificationsApi | null {
+  return useContext(NotificationsContext);
+}
+
 /**
  * Desktop: the content area starts `left` points from the window's left edge (the side bar), and
  * the notifications centre on it while the calling screen is mounted.
