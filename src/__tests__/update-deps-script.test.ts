@@ -74,7 +74,9 @@ const script = jest.requireActual<{
     tree: Record<string, LockEntry>;
     planned: Planned;
     satisfies(version: string, range: string): boolean;
+    lifted?: Set<string>;
   }): string | null;
+  liftedNames(overrides?: Record<string, unknown>): Set<string>;
   packageName(location: string): string;
   registryName(location: string, entry: { name?: string }): string;
   commonVersion(picks: string[][]): string | null;
@@ -359,6 +361,60 @@ describe("the tree's peers", () => {
     expect(
       script.peerConflict({ name: "typescript", version: "7.0.2", tree, planned, satisfies })
     ).toBeNull();
+  });
+
+  // An override `"name": "$name"` gives the whole tree the direct dependency's version: a range on
+  // that package is no conflict, the version's own nor a dependent's (dependencies.test.ts).
+  it("leave out a range on a package an override gives its direct version", () => {
+    const lifted = script.liftedNames({ typescript: "$typescript" });
+    expect(
+      script.peerConflict({
+        name: "typescript",
+        version: "7.0.2",
+        tree,
+        planned: new Map(),
+        satisfies,
+        lifted
+      })
+    ).toBeNull();
+    expect(
+      script.peerConflict({
+        name: "typescript",
+        version: "7.0.2",
+        tree,
+        planned: new Map(),
+        satisfies,
+        lifted: script.liftedNames({ "@babel/core": "$@babel/core" })
+      })
+    ).toBe("@typescript-eslint/parser 8.72.2 accepts typescript >=4.8.4 <6.1.0 only");
+
+    const peers = { "@babel/core": "^8.0.0" };
+    const candidate = { name: "@babel/plugin-transform-modules-commonjs", version: "8.1.4", peers };
+    expect(
+      script.peerConflict({
+        ...candidate,
+        tree,
+        planned: new Map(),
+        satisfies,
+        lifted: script.liftedNames({ "@babel/core": "$@babel/core" })
+      })
+    ).toBeNull();
+    expect(script.peerConflict({ ...candidate, tree, planned: new Map(), satisfies, lifted })).toBe(
+      "needs @babel/core ^8.0.0, the tree has 7.29.17"
+    );
+  });
+
+  it("lift only the overrides that name the direct dependency's own version", () => {
+    expect(
+      script.liftedNames({
+        eslint: "$eslint",
+        glob: "14.0.6",
+        jsdom: "$eslint",
+        "@scope/a": "$@scope/a",
+        b: { ".": "$b" }
+      })
+    ).toEqual(new Set(["eslint", "@scope/a"]));
+    expect(script.liftedNames()).toEqual(new Set());
   });
 
   it("name a nested package by its own name", () => {

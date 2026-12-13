@@ -54,7 +54,9 @@ Dependencies (`dependencies.test.ts`): `@breeztech/*`, `@noble/*`, `@scure/*`,
 `react-native-keychain`, `barcode-detector` and `zxing-wasm` are pinned exactly. Node 24 from
 `.nvmrc` and its npm 11, or npm 12 (`.npmrc`). A dependency's install script runs once
 `allowScripts` (`package.json`) approves it at its version (`npm approve-scripts <package>`).
-After a dependency change, `npm ls --all` and `npm run doctor` pass. Dependencies are updated
+After a dependency change, `npm ls --all` and `npm run doctor` pass. A deprecated package of the
+tree is replaced by an override on a direct dependency (`"name": "$name"`), kept only while a
+dependent refuses that version (`dependencies.test.ts`). Dependencies are updated
 once a week, all in one change (`npm run deps:update`): a version waits 7 days after its
 publication, 14 for a new major, but a security fix. A deprecated version is never installed: a
 deprecated package is replaced, not updated (the report's To replace). Expo's newer patches are

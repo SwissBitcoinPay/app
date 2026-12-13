@@ -1,3 +1,6 @@
+/**
+ * @jest-environment ./jest/jsdom-environment.js
+ */
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 
 import { pngSize } from "@/features/media/logo-image";
@@ -83,7 +86,7 @@ describe("an SVG drawn in the page", () => {
   const saved: Record<string, unknown> = {};
 
   beforeAll(() => {
-    const { JSDOM } = jest.requireActual<typeof import("jsdom")>("jsdom");
+    const { JSDOM } = globalThis as unknown as typeof import("jsdom");
     const { window } = new JSDOM("<!doctype html><body></body>");
     const blobs = new Map<string, string>();
     const page = {

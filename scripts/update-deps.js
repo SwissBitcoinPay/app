@@ -335,18 +335,22 @@ function refusedEntry({ version, kind, reason }) {
  * Why the tree refuses `name@version` (a sentence), or null: a package of the tree whose peer range
  * leaves that version out, or a peer of the version (`peers`) that the tree gives outside its
  * range. `tree` is the lockfile's packages; `planned` maps a direct dependency set to a new version
- * to that version and its manifest, which then stand for the lockfile's.
+ * to that version and its manifest, which then stand for the lockfile's. A range on a package of
+ * `lifted` (liftedNames()) does not count, the version's own or a dependent's: npm gives every
+ * package of the tree the direct dependency's version, whatever their range.
  */
-function peerConflict({ name, version, peers = {}, tree, planned, satisfies }) {
+function peerConflict({ name, version, peers = {}, tree, planned, satisfies, lifted = new Set() }) {
   const installed = (dependency) =>
     planned.get(dependency)?.version ?? tree[`node_modules/${dependency}`]?.version;
   for (const [peer, range] of Object.entries(peers)) {
+    if (lifted.has(peer)) continue;
     const have = installed(peer);
     if (have === undefined) continue; // npm installs a missing peer itself, or it is optional.
     if (!satisfies(have, range)) {
       return `needs ${peer} ${range}, the tree has ${have}`;
     }
   }
+  if (lifted.has(name)) return null;
   for (const [location, entry] of Object.entries(tree)) {
     if (location === "") continue;
     const dependent = packageName(location);
@@ -363,6 +367,19 @@ function peerConflict({ name, version, peers = {}, tree, planned, satisfies }) {
     }
   }
   return null;
+}
+
+/**
+ * The packages that package.json's overrides give the direct dependency's own version
+ * (`"name": "$name"`): npm installs that version even where a range of the tree refuses it
+ * (dependencies.test.ts).
+ */
+function liftedNames(overrides = {}) {
+  return new Set(
+    Object.entries(overrides)
+      .filter(([name, spec]) => spec === `$${name}`)
+      .map(([name]) => name)
+  );
 }
 
 /**
@@ -932,6 +949,7 @@ function commandPackages({ cut, state }) {
     if (!manifests.has(key)) manifests.set(key, manifestOf(name, version));
     return manifests.get(key);
   };
+  const lifted = liftedNames(manifest.overrides);
   const conflict = (name, version) =>
     peerConflict({
       name,
@@ -939,7 +957,8 @@ function commandPackages({ cut, state }) {
       peers: manifestAt(name, version).peerDependencies,
       tree,
       planned,
-      satisfies
+      satisfies,
+      lifted
     });
   const plan = (name, version) => {
     if (version === direct.get(name).spec) planned.delete(name);
@@ -1745,6 +1764,7 @@ module.exports = {
   candidates,
   pickVersion,
   peerConflict,
+  liftedNames,
   packageName,
   registryName,
   commonVersion,

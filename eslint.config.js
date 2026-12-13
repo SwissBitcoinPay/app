@@ -5,6 +5,9 @@ const prettierConfig = require("eslint-config-prettier");
 
 module.exports = defineConfig([
   expoConfig,
+  // eslint-plugin-react's `version: "detect"` reads the linted file's name with
+  // `context.getFilename()`, which ESLint 10 no longer has: the version installed instead.
+  { settings: { react: { version: require("react/package.json").version } } },
   // Formatting is Prettier's job (`npm run format:check`); disable conflicting rules.
   prettierConfig,
   {

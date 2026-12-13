@@ -145,6 +145,41 @@ describe("dependencies", () => {
     }
   });
 
+  // A deprecated package of the tree is replaced by a newer version that some dependents' ranges
+  // refuse: a direct dependency, given to the whole tree by an override (`"name": "$name"`, which
+  // the weekly update moves on). ESLint 9 is out of support, and Expo's lint config and plugins
+  // accept up to 9 only. Every glob below 14 is deprecated, and Jest asks for 13 and 10, its
+  // coverage's test-exclude for 10 and 7 (with inflight). jsdom below 27.4 depends on the
+  // deprecated whatwg-encoding, and jest-expo's environment asks for 26. Each override goes once no
+  // range of the tree refuses the version.
+  it("lifts the tree's ranges on the replaced packages only while one refuses their version", () => {
+    const { devDependencies, overrides = {} } = packageJson as {
+      devDependencies: Record<string, string>;
+      overrides?: Record<string, string>;
+    };
+    const packages = Object.entries(lockfile().packages).filter(([location]) => location !== "");
+    for (const name of LIFTED) {
+      const installed = installedVersion(name);
+      const refused = packages.filter(([, entry]) =>
+        [entry.dependencies, entry.optionalDependencies, entry.peerDependencies].some(
+          (ranges) => ranges?.[name] !== undefined && !satisfies(installed, ranges[name])
+        )
+      );
+      if (refused.length > 0) {
+        expect([name, overrides[name]]).toEqual([name, `$${name}`]);
+        expect([name, devDependencies[name]]).toEqual([name, installed]);
+        const copies = packages
+          .filter(([location, entry]) => (entry.name ?? packageName(location)) === name)
+          .map(([location]) => location);
+        expect([name, copies]).toEqual([name, [`node_modules/${name}`]]);
+      } else {
+        expect([name, overrides[name]]).toEqual([name, undefined]);
+        // Only there for the override: no code of the project uses it.
+        if (name === "glob") expect([name, devDependencies[name]]).toEqual([name, undefined]);
+      }
+    }
+  });
+
   // One Node everywhere: .nvmrc for the GitHub jobs (setup-node) and nvm, eas.json for EAS Build,
   // each EAS workflow's `defaults.tools.node` for its other jobs (fingerprint, update, submit: they
   // run on the image's own Node otherwise, and eas.json's `node` does not reach them).
@@ -356,7 +391,23 @@ function nvmrc(): string {
   return readFileSync(join(ROOT, ".nvmrc"), "utf8").trim();
 }
 
-type LockEntry = { version?: string; resolved?: string; hasInstallScript?: boolean };
+/** The packages given to the whole tree by an override while a range refuses their version. */
+const LIFTED = ["eslint", "glob", "jsdom"];
+
+type LockEntry = {
+  name?: string;
+  version?: string;
+  resolved?: string;
+  hasInstallScript?: boolean;
+  dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+};
+
+/** The package name of a lockfile location ("node_modules/a/node_modules/@b/c" → "@b/c"). */
+function packageName(location: string): string {
+  return location.slice(location.lastIndexOf("node_modules/") + "node_modules/".length);
+}
 
 function lockfile(): { packages: Record<string, LockEntry> } {
   return JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8")) as {
