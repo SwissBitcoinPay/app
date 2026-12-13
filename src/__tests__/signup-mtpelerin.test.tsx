@@ -9,7 +9,7 @@ import SetupScreen from "@/app/onboarding/setup";
 import SplitScreen from "@/app/onboarding/split";
 import PendingScreen from "@/app/pending";
 import { closeAccount, getAccountSettings } from "@/features/account/session";
-import { accountMtpAccess } from "@/features/sell/account-flow";
+import { accountMtpAccess, signUpMtpAccess } from "@/features/sell/account-flow";
 import { loadMerchantSettings } from "@/lib/settings/store";
 
 import { openTestAccount } from "../../jest/account";
@@ -72,6 +72,9 @@ const SLOW = { timeout: 5000 };
 /** A fictitious Swiss mobile number, as typed, and as Mt Pelerin gets it (E.164). */
 const PHONE_TYPED = "79 000 00 00";
 const PHONE = "+41790000000";
+/** The number of another profile of the merchant's at Mt Pelerin. */
+const OTHER_PHONE_TYPED = "79 000 00 01";
+const OTHER_PHONE = "+41790000001";
 const IBAN = "CH9300762011623852957";
 
 /** The bank step of a sign-up at 50 % in francs, from its split. */
@@ -333,15 +336,100 @@ describe("the sign-up's Mt Pelerin before the bank details", () => {
 
     await fireEvent.press(screen.getByTestId("bank-submit"));
 
+    // Said in place of "connected", with "Change number", and on its field.
+    expect(await screen.findByTestId("iban-taken", {}, SLOW)).toBeTruthy();
     expect(
-      await screen.findByText(
-        "This IBAN is already registered on another Mt Pelerin account",
-        {},
-        SLOW
-      )
-    ).toBeTruthy();
+      screen.getAllByText("This IBAN is already registered on another Mt Pelerin account")
+    ).toHaveLength(2);
+    expect(screen.queryByTestId("mtpelerin-connected")).toBeNull();
     expect(router.getPathname()).toBe("/onboarding/bank");
     expect(getAccountSettings()).toMatchObject({ signUp: "bank", payoutAccountId: null });
+  });
+
+  it('"Change number": logged out, the login opened again, then saved with the account of the profile that has the IBAN', async () => {
+    // The merchant's profile at Mt Pelerin, opened with another number, which has the IBAN typed.
+    fake.mtPelerin().seedProfile(OTHER_PHONE);
+    const theirs = fake.mtPelerin().seedAccount(OTHER_PHONE, {
+      type: "external",
+      iban: IBAN,
+      currency: "CHF",
+      owner_companyname: "Fine Bakery LLC",
+      owner_street: "1 Market Street",
+      owner_postcode: "1003",
+      owner_city: "Lausanne",
+      owner_country: "CH",
+      user_is_owner: true,
+      status: "active"
+    }).id as string;
+    const router = await openBankStep();
+    await logInBySms();
+    await giveEmail();
+    await fillBankDetails();
+    await fireEvent.press(screen.getByTestId("bank-submit"));
+    expect(await screen.findByTestId("iban-taken", {}, SLOW)).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("iban-taken-switch"));
+    await fireEvent.press(await screen.findByTestId("iban-taken-switch-confirm", {}, SLOW));
+
+    // Logged out on all the account's devices, the login opened at once on "Connect your account",
+    // never "session expired".
+    expect(await screen.findByTestId("sell-phone", {}, SLOW)).toBeTruthy();
+    expect(screen.getByText("Connect your account")).toBeTruthy();
+    expect(screen.queryByText(/session has expired/)).toBeNull();
+    await expect(signUpMtpAccess()!.sessions.load()).resolves.toMatchObject({
+      refreshToken: null
+    });
+    await fireEvent.changeText(screen.getByTestId("sell-phone"), OTHER_PHONE_TYPED);
+    await fireEvent.press(screen.getByTestId("sell-send-code"));
+    await fireEvent.changeText(
+      await screen.findByTestId("sell-code", {}, SLOW),
+      fake.mtPelerin().smsCode
+    );
+    await fireEvent.press(screen.getByTestId("sell-submit-code"));
+
+    // Its profile complete: the details as typed, saved with that profile's account.
+    await waitFor(() => expect(screen.queryByTestId("mtp-login-sheet")).toBeNull(), SLOW);
+    expect(screen.getByTestId("mtpelerin-connected")).toBeTruthy();
+    expect(screen.queryByTestId("iban-taken")).toBeNull();
+    expect(screen.getByTestId("bank-iban").props.value).toBe("CH93 0076 2011 6238 5295 7");
+    await fireEvent.press(screen.getByTestId("bank-submit"));
+    await waitFor(() => expect(router.getPathname()).toBe("/pos"), SLOW);
+    expect(await loadMerchantSettings(WALLET)).toMatchObject({
+      signUp: "done",
+      payoutAccountId: theirs
+    });
+  });
+
+  it('offers "Log out of Mt Pelerin" in words on the login\'s e-mail step, back to the number', async () => {
+    await openBankStep();
+    await logInBySms();
+    expect(await screen.findByTestId("sell-profile-step", {}, SLOW)).toBeTruthy();
+    // Under "Continue", in words; no icon in the panel's header.
+    const logout = screen.getByTestId("mtp-login-logout");
+    expect(logout).toHaveTextContent("Log out of Mt Pelerin");
+    expect(screen.queryByLabelText("Log out of Mt Pelerin")).toBeNull();
+
+    // Cancelled: nothing changes.
+    await fireEvent.press(logout);
+    expect(await screen.findByText("Log out of Mt Pelerin?", {}, SLOW)).toBeTruthy();
+    await fireEvent.press(screen.getByText("Cancel"));
+    await waitFor(() => expect(screen.queryByText("Log out of Mt Pelerin?")).toBeNull(), SLOW);
+    expect(screen.getByTestId("sell-profile-step")).toBeTruthy();
+
+    // Confirmed: the dialog leaves first, the step under it as it was, still logged in (never cut
+    // short by its page leaving); then logged out, back to the number.
+    await fireEvent.press(screen.getByTestId("mtp-login-logout"));
+    await fireEvent.press(await screen.findByTestId("mtp-login-logout-confirm", {}, SLOW));
+    expect(screen.getByTestId("sell-profile-step")).toBeTruthy();
+    await expect(signUpMtpAccess()!.sessions.load()).resolves.toMatchObject({
+      refreshToken: expect.any(String)
+    });
+    await waitFor(() => expect(screen.queryByText("Log out of Mt Pelerin?")).toBeNull(), SLOW);
+    expect(await screen.findByTestId("sell-phone-step", {}, SLOW)).toBeTruthy();
+    expect(screen.queryByTestId("mtp-login-logout")).toBeNull();
+    await expect(signUpMtpAccess()!.sessions.load()).resolves.toMatchObject({
+      refreshToken: null
+    });
   });
 
   it("saves nothing while Mt Pelerin does not answer, then tries again", async () => {

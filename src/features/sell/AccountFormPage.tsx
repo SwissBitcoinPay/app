@@ -20,6 +20,7 @@ import { isSellCurrency, proposedSellCurrency } from "@/lib/mtpelerin/sale";
 import type { MtpBankAccount } from "@/lib/mtpelerin/types";
 
 import { PayoutCurrencyField } from "./CurrencyField";
+import { flowLogout, IbanTakenSwitch } from "./MtpLogout";
 import { Failure, SellBody } from "./parts";
 import { useSellNav } from "./SellSheet";
 
@@ -31,8 +32,10 @@ import { useSellNav } from "./SellSheet";
  * IBAN, the address that goes with each transfer; then the currency (PayoutCurrencyField), the
  * one proposed (proposedSellCurrency) or the bank step's. Added, the panel goes back to the page
  * under it (the step's next, the accounts). No note above the button.
- * The same IBAN in the same currency is not added twice (flow.ts `accountKnown`). What is typed
- * goes to Mt Pelerin only: the app keeps none of it.
+ * The same IBAN in the same currency is not added twice (flow.ts `accountKnown`). An IBAN another
+ * Mt Pelerin profile has (`ibanTaken`) is said above the fields, with "Change number"
+ * (MtpLogout.tsx), until it is changed: logged out, the panel goes back to the number by itself
+ * (SellSheet.tsx). What is typed goes to Mt Pelerin only: the app keeps none of it.
  *
  * `editing` ("Edit the account"): an account
  * of "Bank accounts", its holder and address as Mt Pelerin has them, to change (flow.ts
@@ -84,8 +87,15 @@ export function AccountFormPage({
     const opened = flow.getState();
     if (opened.busy === null && opened.failure !== null) flow.dismissFailure();
   }, [flow]);
-  const update = (patch: Partial<BankDetails>) =>
+  // Kept while its logout runs (which clears the failure): its button waits meanwhile.
+  const ibanTaken = state.failure?.kind === "ibanTaken" || state.busy === "loggingOut";
+  const update = (patch: Partial<BankDetails>) => {
+    // Another IBAN typed: the refusal was the last one's.
+    if (patch.iban !== undefined && flow.getState().failure?.kind === "ibanTaken") {
+      flow.dismissFailure();
+    }
     setDetails((current) => ({ ...current, ...patch }));
+  };
 
   // Refused, the failure stays under the form.
   const submit = async () => {
@@ -110,6 +120,7 @@ export function AccountFormPage({
       testID={editing ? "sell-account-edit" : "sell-account-form"}
     >
       {editing ? <Lead style={styles.lead}>{t("sell.accountEdit.lead")}</Lead> : null}
+      {ibanTaken ? <IbanTakenSwitch logout={flowLogout(flow)} disabled={busy} /> : null}
       <View style={styles.fields}>
         <BankDetailsFields
           value={details}
@@ -134,7 +145,9 @@ export function AccountFormPage({
           />
         )}
       </View>
-      {state.failure ? <Failure failure={state.failure} testID="sell-account-failure" /> : null}
+      {state.failure && !ibanTaken ? (
+        <Failure failure={state.failure} testID="sell-account-failure" />
+      ) : null}
     </SellBody>
   );
 }

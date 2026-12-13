@@ -5,6 +5,7 @@ import {
   payoutAccountsIn
 } from "@/features/settings/payout-accounts";
 import { formatIban } from "@/lib/iban";
+import { readLog } from "@/lib/log/log";
 import { hasIncompleteAddress } from "@/lib/mtpelerin/accounts";
 import { createMtPelerinApi } from "@/lib/mtpelerin/api";
 import { MtPelerinError } from "@/lib/mtpelerin/errors";
@@ -291,11 +292,34 @@ describe("payoutAccounts.register", () => {
     ).resolves.toMatchObject({ kind: "registered" });
   });
 
-  it("says an IBAN another profile registered", async () => {
+  it("says an IBAN another profile registered, and logs it without the IBAN", async () => {
     const { server, accounts } = setUp();
     server.seedOtherProfileAccount(bank(OTHER_IBAN));
 
     await expect(accounts.register(COMPANY_INPUT)).resolves.toEqual({ kind: "ibanTaken" });
+    expect(readLog().entries).toMatchObject([
+      {
+        event: "Mt Pelerin refused a bank account: its IBAN is another profile's",
+        error: { code: "conflict", message: null }
+      }
+    ]);
+    expect(JSON.stringify(readLog())).not.toContain(OTHER_IBAN);
+  });
+
+  it("logs out: the session forgotten, nothing asked of Mt Pelerin afterwards", async () => {
+    const { server, sessions, accounts } = setUp();
+    await expect(accounts.connected()).resolves.toBe(true);
+    await accounts.read();
+
+    await accounts.logout();
+
+    expect(sessions.state().refreshToken).toBeNull();
+    await expect(accounts.connected()).resolves.toBe(false);
+    const asked = server.requests.length;
+    await expect(accounts.read()).resolves.toEqual({ connected: false });
+    await expect(accounts.register(COMPANY_INPUT)).resolves.toEqual({ kind: "notConnected" });
+    expect(server.requests).toHaveLength(asked);
+    expect(readLog().entries.at(-1)).toMatchObject({ event: "Logged out of Mt Pelerin" });
   });
 
   it("says Mt Pelerin is not connected without a session", async () => {

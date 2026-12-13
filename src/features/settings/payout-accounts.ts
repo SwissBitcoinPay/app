@@ -14,7 +14,7 @@ import {
   type BankAccountInput
 } from "@/lib/mtpelerin/accounts";
 import { MtPelerinError, isAccountRefusal, isDuplicateAccount } from "@/lib/mtpelerin/errors";
-import { logFailure } from "@/lib/log/log";
+import { logEvent, logFailure } from "@/lib/log/log";
 import { sellAccountsOf } from "@/lib/mtpelerin/sale";
 import { createMtpSession, MtpSessionLostError, type MtpSession } from "@/lib/mtpelerin/session";
 import type { MtpBankAccount, MtpUnreadableAccount } from "@/lib/mtpelerin/types";
@@ -76,6 +76,11 @@ export type PayoutAccounts = {
   register(
     input: BankAccountInput & { currency: SellCurrency }
   ): Promise<PayoutAccountRegistration>;
+  /**
+   * "Log out of Mt Pelerin" (as "Sell"'s, flow.ts): the account's session forgotten on all its
+   * devices; nothing is asked of Mt Pelerin afterwards (`connected` false).
+   */
+  logout(): Promise<void>;
 };
 
 /** Mt Pelerin's bank accounts of the open merchant's account, over `access`'s session. */
@@ -183,8 +188,19 @@ export function payoutAccounts(access: Pick<AccountMtpAccess, "api" | "sessions"
         // The IBAN may be one of the merchant's own accounts the guards could not read: never
         // told another profile's then.
         if (unreadable[0]) throw unreadableAccountError(unreadable[0]);
+        logFailure(
+          "Mt Pelerin refused a bank account: its IBAN is another profile's",
+          error,
+          false
+        );
         return { kind: "ibanTaken" };
       }
+    },
+    async logout() {
+      await (await opened()).logout();
+      // Read again by the next call: logged out, its token is none.
+      session = null;
+      logEvent("Logged out of Mt Pelerin");
     }
   };
 }

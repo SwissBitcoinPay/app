@@ -44,6 +44,17 @@ export type MtpGate = {
   openLogin(intent: MtpLoginIntent): void;
   /** Mt Pelerin refused the session (`notConnected`): back to the login. */
   lost(): void;
+  /**
+   * "Change number" (an IBAN another profile has, MtpLogout.tsx): the session forgotten on all
+   * the account's devices; false when it could not be (logged), nothing changed then. The screen
+   * stays as it is until `relogin`.
+   */
+  logout(): Promise<boolean>;
+  /**
+   * Logged out (`logout`): back to the login, its panel opened at once, as "I already have a Mt
+   * Pelerin account" opens it. Never "session expired": the merchant asked for it.
+   */
+  relogin(): void;
   /** The login's panel, rendered by the screen. */
   sheet: ReactNode;
 };
@@ -98,6 +109,23 @@ export function useMtpGate(access: AccountMtpAccess | null, enabled: boolean): M
       setConnection("signedOut");
       setAccounts(payoutAccounts(access));
       setGeneration((count) => count + 1);
+    },
+    logout: async () => {
+      try {
+        await accounts.logout();
+        return true;
+      } catch (error) {
+        logFailure("Logging out of Mt Pelerin failed", error);
+        return false;
+      }
+    },
+    relogin: () => {
+      setSessionLost(false);
+      setConnection("signedOut");
+      setAccounts(payoutAccounts(access));
+      setGeneration((count) => count + 1);
+      setIntent("existing");
+      setLoginOpen(true);
     },
     sheet: (
       <MtpLoginSheet

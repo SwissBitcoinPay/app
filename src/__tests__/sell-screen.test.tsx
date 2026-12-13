@@ -3,7 +3,7 @@ import "@/i18n";
 import { Slot } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
 import { useState } from "react";
-import { Pressable, StyleSheet } from "react-native";
+import { Pressable, ScrollView, StyleSheet } from "react-native";
 
 import AppLayout from "@/app/(app)/_layout";
 import WalletLayout from "@/app/(app)/wallet/_layout";
@@ -15,6 +15,7 @@ import { SellSheet } from "@/features/sell/SellSheet";
 import { resetTerminalProfileCache } from "@/features/terminal/profile-cache";
 import { reportActivity } from "@/lib/activity";
 import { getAppInfo, type AppInfo } from "@/lib/app-info";
+import { formatIban } from "@/lib/iban";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatInteger } from "@/lib/locale/format";
 import { formatFiat } from "@/lib/terminal/amount";
@@ -616,6 +617,97 @@ describe('"Sell"\'s steps', () => {
     await press("sell-unread-logout");
     expect(await screen.findByTestId("sell-phone-step", {}, SLOW)).toBeTruthy();
     expect(screen.queryByTestId("sell-failure")).toBeNull();
+  });
+
+  it('says an IBAN another profile has above the form, and "Change number" logs out, confirmed', async () => {
+    await merchantDevice();
+    await openSell("noBank", (server) =>
+      server.seedOtherProfileAccount({
+        type: "external",
+        iban: SCENARIO_IBAN,
+        currency: "CHF",
+        status: "active"
+      })
+    );
+    await press("sell-bank-add");
+    await fillAccountForm();
+    // React Native's fake ScrollView: one `scrollTo` mock shared by its instances.
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
+    scrollTo.mockClear();
+    await press("sell-account-submit");
+
+    // Said once, in full, in the callout above the fields, with its way out: no other sentence.
+    const taken = await screen.findByTestId("iban-taken", {}, SLOW);
+    // The form scrolled back to its top, where it is (its button is at the bottom), once.
+    expect(scrollTo.mock.calls).toEqual([[{ y: 0, animated: true }]]);
+    expect(taken).toHaveTextContent(
+      has("This IBAN is already registered on another Mt Pelerin account")
+    );
+    expect(within(taken).getByTestId("iban-taken-switch")).toHaveTextContent(has("Change number"));
+    expect(
+      within(taken)
+        .getAllByText(/\w/)
+        .map((text) => text.props.children)
+    ).toEqual(["This IBAN is already registered on another Mt Pelerin account", "Change number"]);
+    expect(screen.getAllByText(/already registered on another Mt Pelerin account/)).toHaveLength(1);
+    expect(screen.queryByTestId("sell-account-failure")).toBeNull();
+
+    // Cancelled: nothing changes.
+    await press("iban-taken-switch");
+    expect(await screen.findByText("Log out of Mt Pelerin?", {}, SLOW)).toBeTruthy();
+    await fireEvent.press(screen.getByText("Cancel"));
+    await waitFor(() => expect(screen.queryByText("Log out of Mt Pelerin?")).toBeNull(), SLOW);
+    expect(screen.getByTestId("iban-taken")).toBeTruthy();
+    expect(screen.getByTestId("sell-account-form")).toBeTruthy();
+    expect(screen.getByTestId("sell-account-iban").props.value).toBe(formatIban(SCENARIO_IBAN));
+
+    // Another IBAN typed: the refusal was the last one's.
+    await type("sell-account-iban", fakeIban(7031));
+    await waitFor(() => expect(screen.queryByTestId("iban-taken")).toBeNull());
+    await type("sell-account-iban", SCENARIO_IBAN);
+    await press("sell-account-submit");
+    expect(await screen.findByTestId("iban-taken", {}, SLOW)).toBeTruthy();
+
+    // Confirmed: the dialog leaves first, the form under it as it was (never cut short by its page
+    // leaving); then logged out, back to the number.
+    await press("iban-taken-switch");
+    await press("iban-taken-switch-confirm");
+    expect(screen.getByTestId("sell-account-form")).toBeTruthy();
+    expect(screen.queryByTestId("sell-phone-step")).toBeNull();
+    await waitFor(() => expect(screen.queryByText("Log out of Mt Pelerin?")).toBeNull(), SLOW);
+    expect(await screen.findByTestId("sell-phone-step", {}, SLOW)).toBeTruthy();
+    expect(screen.queryByTestId("iban-taken")).toBeNull();
+    expect(screen.queryByText(/session has expired/)).toBeNull();
+  });
+
+  it("never holds a logout icon in the header of its steps: the gear once ready", async () => {
+    await merchantDevice();
+    const server = fake.startScenario("newCustomer", ADDRESS);
+    await renderRouter(routes, { initialUrl: "/wallet" });
+    await type("sell-phone", "79 123 45 67");
+    await press("sell-send-code");
+    await type("sell-code", server.smsCode);
+    await press("sell-submit-code");
+    // The e-mail's step: its button only ("Sell"'s steps lead on to the bank account).
+    expect(await screen.findByTestId("sell-profile-step", {}, SLOW)).toBeTruthy();
+    expect(screen.queryByLabelText("Log out of Mt Pelerin")).toBeNull();
+    expect(screen.queryByTestId("mtp-login-logout")).toBeNull();
+    await type("sell-email", "alice@example.com");
+    await press("sell-save-profile");
+    expect(await screen.findByTestId("sell-validation-step", {}, SLOW)).toBeTruthy();
+    expect(screen.queryByLabelText("Log out of Mt Pelerin")).toBeNull();
+    await press("sell-pay-validation");
+    await press("sell-pending-bank");
+    expect(await screen.findByTestId("sell-bank-step", {}, SLOW)).toBeTruthy();
+    expect(screen.queryByLabelText("Log out of Mt Pelerin")).toBeNull();
+  });
+
+  it("keeps its gear once ready", async () => {
+    await merchantDevice();
+    await openSell();
+    expect(await screen.findByTestId("sell-sale", {}, SLOW)).toBeTruthy();
+    expect(screen.getByTestId("sell-settings-open")).toBeTruthy();
+    expect(screen.queryByLabelText("Log out of Mt Pelerin")).toBeNull();
   });
 
   it('says "Incomplete address" of an account Mt Pelerin lacks its holder\'s address for', async () => {

@@ -1,7 +1,7 @@
 import "@/i18n";
 
 import { fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
-import { StyleSheet } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
 
 import AppLayout from "@/app/(app)/_layout";
 import AmountScreen from "@/app/(app)/pos/index";
@@ -16,6 +16,7 @@ import { closeAccount, getAccountBackupKey, getAccountSettings } from "@/feature
 import { resetImages } from "@/features/media/images";
 import { resetRelayStatuses } from "@/features/relays/relay-test";
 import { accountMtpAccess } from "@/features/sell/account-flow";
+import { formatIban } from "@/lib/iban";
 import { resetPayRequests } from "@/features/terminal/invoice";
 import { resetTerminalProfileCache } from "@/features/terminal/profile-cache";
 import { currentRelays } from "@/lib/relays/current";
@@ -61,11 +62,13 @@ jest.mock("../lib/breez/config", () => ({
   ...jest.requireActual("../lib/breez/config"),
   getBreezNetwork: () => "mainnet"
 }));
-// The staging app: Mt Pelerin's dev/test environment (src/lib/mtpelerin/environment.ts).
+// The staging app: Mt Pelerin's dev/test environment (src/lib/mtpelerin/environment.ts), unless a
+// test logs in by SMS (the production app's).
+let mockVariant = "staging";
 jest.mock("../lib/app-info", () => ({
   ...jest.requireActual("../lib/app-info"),
   getAppInfo: () => ({
-    variant: "staging",
+    variant: mockVariant,
     version: "3.0.0",
     buildNumber: "3000000",
     commit: "f82ecab",
@@ -165,7 +168,8 @@ async function ownerDevice({
   };
   await saveTerminalProfile(profile);
   resetTerminalProfileCache();
-  const server: FakeMtPelerin = fake.testMtPelerin();
+  const server: FakeMtPelerin =
+    mockVariant === "production" ? fake.mtPelerin() : fake.testMtPelerin();
   const ids: string[] = [];
   server.onNewPhone = (phone) => {
     server.seedProfile(phone);
@@ -216,6 +220,7 @@ async function typeAccount(iban: string = SETTINGS_IBAN) {
 jest.setTimeout(30_000);
 
 beforeEach(() => {
+  mockVariant = "staging";
   resetPayRequests();
   closeAccount();
   relays.resetRelays();
@@ -403,16 +408,92 @@ describe('"Bank account" with Mt Pelerin connected', () => {
     await fireEvent.changeText(screen.getByTestId("bank-address"), "3 New Street");
     await fireEvent.changeText(screen.getByTestId("bank-postal-code"), "1000");
     await fireEvent.changeText(screen.getByTestId("bank-city"), "Lausanne");
+    // React Native's fake ScrollView (KeyboardAwareScrollView's too): one `scrollTo` mock.
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
+    scrollTo.mockClear();
     await fireEvent.press(screen.getByTestId("bank-submit"));
 
+    // Above the form, with "Change number", and on its field; the screen scrolled back to its top.
+    expect(await screen.findByTestId("iban-taken", {}, SLOW)).toBeTruthy();
+    expect(scrollTo.mock.calls).toEqual([[{ y: 0, animated: true }]]);
     expect(
-      await screen.findByText(
-        "This IBAN is already registered on another Mt Pelerin account",
-        {},
-        SLOW
-      )
-    ).toBeTruthy();
+      screen.getAllByText("This IBAN is already registered on another Mt Pelerin account")
+    ).toHaveLength(2);
     expect(settingsAccount()).toBe(SETTINGS_ACCOUNT_ID);
+    // Cancelled: nothing changes, the session kept.
+    await fireEvent.press(screen.getByTestId("iban-taken-switch"));
+    expect(await screen.findByText("Log out of Mt Pelerin?", {}, SLOW)).toBeTruthy();
+    await fireEvent.press(screen.getByText("Cancel"));
+    await waitFor(() => expect(screen.queryByText("Log out of Mt Pelerin?")).toBeNull(), SLOW);
+    expect(screen.getByTestId("iban-taken")).toBeTruthy();
+    expect(screen.getByTestId("bank-iban").props.value).toBe(formatIban(NEW_IBAN));
+    await expect(accountMtpAccess()!.sessions.load()).resolves.toMatchObject({
+      refreshToken: expect.any(String)
+    });
+    // Another IBAN typed: the refusal was the last one's.
+    await fireEvent.changeText(screen.getByTestId("bank-iban"), OTHER_IBAN);
+    expect(screen.queryByTestId("iban-taken")).toBeNull();
+  });
+
+  describe('"Change number" of an IBAN another profile has (the production app, by SMS)', () => {
+    /** The number of the merchant's other profile at Mt Pelerin. */
+    const OTHER_PHONE = "+41790000001";
+
+    /** The form, typed with NEW_IBAN, refused; then "Change number", confirmed. */
+    async function changeNumber(server: FakeMtPelerin) {
+      await openBank();
+      expect(await screen.findByTestId("bank-iban", {}, SLOW)).toBeTruthy();
+      await typeAccount(NEW_IBAN);
+      await fireEvent.press(screen.getByTestId("bank-submit"));
+      expect(await screen.findByTestId("iban-taken", {}, SLOW)).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("iban-taken-switch"));
+      await fireEvent.press(await screen.findByTestId("iban-taken-switch-confirm", {}, SLOW));
+      // The login at once, on "Connect your account", never "session expired".
+      expect(await screen.findByTestId("sell-phone", {}, SLOW)).toBeTruthy();
+      expect(screen.getByText("Connect your account")).toBeTruthy();
+      expect(screen.queryByText(/session has expired/)).toBeNull();
+      await expect(accountMtpAccess()!.sessions.load()).resolves.toMatchObject({
+        refreshToken: null
+      });
+      await fireEvent.changeText(screen.getByTestId("sell-phone"), "79 000 00 01");
+      await fireEvent.press(screen.getByTestId("sell-send-code"));
+      await fireEvent.changeText(await screen.findByTestId("sell-code", {}, SLOW), server.smsCode);
+      await fireEvent.press(screen.getByTestId("sell-submit-code"));
+      await waitFor(() => expect(screen.queryByTestId("mtp-login-sheet")).toBeNull(), SLOW);
+    }
+
+    it("offers that profile's accounts, and saves the one chosen", async () => {
+      mockVariant = "production";
+      const { server } = await ownerDevice();
+      server.seedProfile(OTHER_PHONE);
+      const theirs = server.seedAccount(OTHER_PHONE, mtpBank(NEW_IBAN)).id as string;
+      await changeNumber(server);
+
+      // That profile's account in the currency chosen, offered; chosen, saved.
+      await fireEvent.press(await screen.findByTestId(`bank-account-${theirs}`, {}, SLOW));
+      await fireEvent.press(screen.getByTestId("bank-submit"));
+      await waitFor(() => expect(settingsAccount()).toBe(theirs), SLOW);
+      expect(created(server)).toHaveLength(1);
+    });
+
+    it("keeps the form as typed when that profile has no account in the currency", async () => {
+      mockVariant = "production";
+      const { server } = await ownerDevice();
+      server.seedProfile(OTHER_PHONE);
+      // The IBAN there in euros only: taken for the first profile, none in francs on this one.
+      server.seedAccount(OTHER_PHONE, mtpBank(NEW_IBAN, { currency: "EUR" }));
+      await changeNumber(server);
+
+      expect((await screen.findByTestId("bank-iban", {}, SLOW)).props.value).toBe(
+        formatIban(NEW_IBAN)
+      );
+      expect(screen.getByTestId("bank-company").props.value).toBe("Fine Bakery LLC");
+      expect(screen.queryByTestId("iban-taken")).toBeNull();
+      // Saved: registered in francs on that profile.
+      await fireEvent.press(screen.getByTestId("bank-submit"));
+      await waitFor(() => expect(settingsAccount()).toBe(idOf(server, NEW_IBAN)), SLOW);
+      expect(settingsAccount()).toEqual(expect.any(String));
+    });
   });
 
   it("saves nothing when Mt Pelerin does not take the new account", async () => {

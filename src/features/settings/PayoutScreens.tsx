@@ -28,6 +28,7 @@ import { SplitFees } from "@/features/onboarding/SplitFees";
 import { MtpIntro, MtpLoginActions, useMtpGate } from "@/features/onboarding/mtp-gate";
 import { accountMtpAccess, merchantProfileMtpAccess } from "@/features/sell/account-flow";
 import { sellFailureKind, type SellFailureKind } from "@/features/sell/flow";
+import { IbanTakenSwitch } from "@/features/sell/MtpLogout";
 import { Failure, Waiting } from "@/features/sell/parts";
 import { usePos } from "@/features/terminal/pos";
 import { getDeviceLocale } from "@/lib/locale/device";
@@ -261,6 +262,8 @@ export function PayoutBankScreen({ merchant = false }: { merchant?: boolean } = 
           merchant={merchant}
           mtp={gate.accounts}
           onSessionLost={gate.lost}
+          logout={gate.logout}
+          onLoggedOut={gate.relogin}
         />
         {gate.sheet}
       </>
@@ -305,16 +308,23 @@ export function PayoutBankScreen({ merchant = false }: { merchant?: boolean } = 
  * session Mt Pelerin refuses leads back to the login (`onSessionLost`); while it does not answer,
  * "Try again", with the settings' account to keep as it is meanwhile (a change of the split is
  * not held up by Mt Pelerin), never for a profile being created
- * (`merchant`: its account must be Mt Pelerin's).
+ * (`merchant`: its account must be Mt Pelerin's). An IBAN another Mt Pelerin profile has is said
+ * above the form, with "Change number" (MtpLogout.tsx): `logout`, then `onLoggedOut`, the login
+ * (mtp-gate.tsx), after which this screen opens again on that profile's accounts, the form as
+ * typed when it has none in the currency (the draft keeps it).
  */
 function BankAccountScreen({
   merchant,
   mtp,
-  onSessionLost
+  onSessionLost,
+  logout,
+  onLoggedOut
 }: {
   merchant: boolean;
   mtp: PayoutAccounts;
   onSessionLost: () => void;
+  logout: () => Promise<boolean>;
+  onLoggedOut: () => void;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -592,6 +602,12 @@ function BankAccountScreen({
             {t("sell.accounts.unreadable", { count: unreadable })}
           </Callout>
         ) : null}
+        {/* The field says it too, until another IBAN is typed. */}
+        {refused === "taken" && shown === "form" ? (
+          <View style={styles.block}>
+            <IbanTakenSwitch logout={logout} onLoggedOut={onLoggedOut} disabled={checking} />
+          </View>
+        ) : null}
         {shown === "reading" ? (
           <View style={styles.status}>
             <Waiting label={t("sell.busy.reading")} testID="bank-accounts-reading" />
@@ -697,6 +713,7 @@ const useStyles = makeStyles(({ colors }) => ({
   frame: { flex: 1, backgroundColor: colors.background.app },
   leadDesktop: { marginTop: 12, fontSize: 15, lineHeight: 15 * 1.5 },
   lead: { marginTop: 8 },
+  block: { marginTop: 16 },
   fields: { gap: 8, marginTop: 10, paddingBottom: 6 },
   accounts: { gap: 8, marginTop: 10, paddingBottom: 6 },
   choices: { gap: 10 },

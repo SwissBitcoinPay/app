@@ -4240,6 +4240,9 @@ const de: Translations = {
       body: "Ihre Lightning-Adresse ist auf einem anderen Mt-Pelerin-Konto registriert. Melden Sie sich mit der Nummer dieses Kontos an.",
       switch: "Konto wechseln"
     },
+    ibanTaken: {
+      switch: "Nummer wechseln"
+    },
     unavailable: "Der Verkauf von Sats über Lightning ist derzeit nicht verfügbar",
     sale: {
       amount: "Betrag",

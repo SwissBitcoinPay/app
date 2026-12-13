@@ -25,6 +25,7 @@ import { useFinishSignUp } from "@/features/onboarding/useFinishSignUp";
 import { signUpMtpAccess } from "@/features/sell/account-flow";
 import type { SellFailureKind } from "@/features/sell/flow";
 import { Waiting } from "@/features/sell/parts";
+import { IbanTakenSwitch } from "@/features/sell/MtpLogout";
 import { formatPercent } from "@/lib/locale/format";
 
 /**
@@ -40,7 +41,9 @@ import { formatPercent } from "@/lib/locale/format";
  * accepting payments" registers the account at Mt Pelerin first (as "Settings › Bank account": one it
  * has already is not sent again, its holder and address changed there when typed otherwise), then
  * saves the settings with its id only, never its details: refused
- * there, nothing is saved. A
+ * there, nothing is saved. An IBAN another Mt Pelerin profile has is said in place of "connected",
+ * with "Change number" (MtpLogout.tsx): logged out, the login opens again, for the number of the
+ * profile that has it, the details typed kept. A
  * session refused meanwhile leads back to the login. Nothing is sold here: the app offers each sale
  * of the share, the merchant makes it (no automatic sale), after
  * "Sell" has proven the Lightning address by 1 sat.
@@ -150,7 +153,20 @@ export default function BankScreen() {
               ? `${t("bank.transferSchedule")} ${t("bank.editableLater")}`
               : t("bank.transferSchedule")}
           </Lead>
-          <MtpConnected />
+          {refusal?.kind === "ibanTaken" ? (
+            <View style={styles.block}>
+              <IbanTakenSwitch
+                logout={gate.logout}
+                onLoggedOut={() => {
+                  setRefusal(null);
+                  gate.relogin();
+                }}
+                disabled={busy}
+              />
+            </View>
+          ) : (
+            <MtpConnected />
+          )}
           <View style={[styles.fields, desktop && styles.fieldsDesktop]}>
             <BankDetailsFields
               value={bank}
@@ -173,6 +189,7 @@ export default function BankScreen() {
 
 const styles = StyleSheet.create({
   lead: { marginTop: 8 },
+  block: { marginTop: 16 },
   status: { marginTop: 24 },
   fields: { gap: 8, marginTop: 10, paddingBottom: 6 },
   fieldsDesktop: { gap: 12, marginTop: 24, paddingBottom: 0 },

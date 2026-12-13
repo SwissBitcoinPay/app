@@ -48,6 +48,12 @@ type ConfirmDialogProps = {
    */
   working?: boolean;
   onCancel: () => void;
+  /**
+   * Once the dialog has left, out of sight: what must wait for it ("Log out of Mt Pelerin": the
+   * page under it changes then, never cutting its exit short; a panel opened after it, iOS
+   * presenting a Modal only from the one presented last).
+   */
+  onHidden?: () => void;
   testID?: string;
   confirmTestID?: string;
 };
@@ -72,6 +78,7 @@ export function ConfirmDialog({
   onConfirm,
   working = false,
   onCancel,
+  onHidden,
   testID,
   confirmTestID
 }: ConfirmDialogProps) {
@@ -82,7 +89,7 @@ export function ConfirmDialog({
     if (!working) onCancel();
   };
   // Outlives `visible` by the exit animation (useOverlay), with the texts it showed.
-  const { mounted, progress } = useOverlay(visible, DIALOG_EASING);
+  const { mounted, progress } = useOverlay(visible, DIALOG_EASING, true, undefined, onHidden);
   const [shown, setShown] = useState({ title, body, confirmLabel });
   if (
     visible &&

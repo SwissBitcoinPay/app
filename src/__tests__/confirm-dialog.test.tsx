@@ -234,4 +234,32 @@ describe("ConfirmDialog", () => {
     await advance(motion.sheet + 100);
     expect(screen.queryByTestId("dialog", { includeHiddenElements: true })).toBeNull();
   });
+
+  // "Change number": the Mt Pelerin login opens once the dialog is out of sight, iOS presenting a
+  // Modal only from the one presented last.
+  it("says once it has left, out of sight", async () => {
+    const onHidden = jest.fn();
+    const shown = (visible: boolean) => (
+      <ConfirmDialog
+        visible={visible}
+        title="Log out of Mt Pelerin?"
+        body="On all your devices."
+        confirmLabel="Log out"
+        cancelLabel="Cancel"
+        onConfirm={jest.fn()}
+        onCancel={jest.fn()}
+        onHidden={onHidden}
+        testID="dialog"
+      />
+    );
+    const view = await render(shown(true));
+    await advance(motion.sheet + 100);
+    expect(onHidden).not.toHaveBeenCalled();
+
+    await view.rerender(shown(false));
+    expect(onHidden).not.toHaveBeenCalled();
+    await advance(motion.sheet + 100);
+    expect(screen.queryByTestId("dialog", { includeHiddenElements: true })).toBeNull();
+    expect(onHidden).toHaveBeenCalledTimes(1);
+  });
 });

@@ -1,10 +1,14 @@
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { View } from "react-native";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import {
+  KeyboardAwareScrollView,
+  type KeyboardAwareScrollViewRef
+} from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { gutter, makeStyles } from "@/theme";
 
+import { ContentScrollContext } from "./content-scroll";
 import { useIsDesktop } from "./useIsDesktop";
 
 /**
@@ -39,7 +43,8 @@ type StepScreenProps = {
  *
  * Neither iOS nor Android (edge-to-edge) resizes the screen for the keyboard: the scroll view of
  * react-native-keyboard-controller scrolls the focused field above it, and lets the content, the
- * pinned action included, scroll past it (no layout change while the keyboard moves).
+ * pinned action included, scroll past it (no layout change while the keyboard moves). What
+ * appears at the top of the content may scroll it back there (useScrollToContentTop).
  */
 export function StepScreen({
   children,
@@ -51,11 +56,13 @@ export function StepScreen({
   const styles = useStyles();
   const desktop = useIsDesktop();
   const insets = useSafeAreaInsets();
+  const scroll = useRef<KeyboardAwareScrollViewRef>(null);
 
   if (desktop) {
     return (
       <View style={styles.screen} testID={testID}>
         <KeyboardAwareScrollView
+          ref={scroll}
           contentContainerStyle={[
             styles.desktopBody,
             { paddingBottom: Math.max(insets.bottom, DESKTOP_PADDING_VERTICAL) }
@@ -64,7 +71,7 @@ export function StepScreen({
           bottomOffset={KEYBOARD_GAP}
         >
           <View style={[styles.desktopColumn, fill && styles.desktopFill]}>
-            {children}
+            <ContentScrollContext.Provider value={scroll}>{children}</ContentScrollContext.Provider>
             {footer ? <View style={styles.desktopFooter}>{footer}</View> : null}
           </View>
         </KeyboardAwareScrollView>
@@ -75,6 +82,7 @@ export function StepScreen({
   return (
     <View style={styles.screen} testID={testID}>
       <KeyboardAwareScrollView
+        ref={scroll}
         contentContainerStyle={[
           styles.mobileBody,
           { paddingBottom: Math.max(insetBelow ? 0 : insets.bottom, 20) }
@@ -82,7 +90,7 @@ export function StepScreen({
         keyboardShouldPersistTaps="handled"
         bottomOffset={KEYBOARD_GAP}
       >
-        {children}
+        <ContentScrollContext.Provider value={scroll}>{children}</ContentScrollContext.Provider>
         <View style={styles.push} />
         {footer}
       </KeyboardAwareScrollView>

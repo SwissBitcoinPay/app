@@ -4197,6 +4197,9 @@ const it: Translations = {
       body: "Il tuo indirizzo Lightning è registrato su un altro conto Mt Pelerin. Accedi con il numero di quel conto.",
       switch: "Cambia conto"
     },
+    ibanTaken: {
+      switch: "Cambia numero"
+    },
     unavailable: "La vendita di sats tramite Lightning non è disponibile per ora",
     sale: {
       amount: "Importo",

@@ -35,6 +35,7 @@ import {
   timeText
 } from "./parts";
 import { useSellLogin } from "./login-context";
+import { LogoutButton } from "./MtpLogout";
 import { useSellNav } from "./SellSheet";
 
 /*
@@ -401,7 +402,7 @@ function CodeStep({ view }: { view: Extract<SellView, { name: "code" }> }) {
 function ProfileStep({ view }: { view: Extract<SellView, { name: "profile" }> }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { flow, state } = useSellLogin();
+  const { flow, state, profileLogout = false } = useSellLogin();
   const [email, setEmail] = useState(view.person?.email ?? "");
   const [emailTouched, setEmailTouched] = useState(false);
   const [phone, setPhone] = useState(view.person?.phone ?? "");
@@ -418,14 +419,19 @@ function ProfileStep({ view }: { view: Extract<SellView, { name: "profile" }> })
     <Step
       testID="sell-profile-step"
       footer={
-        <Button
-          disabled={!emailValid || !phoneValid}
-          loading={state.busy === "savingProfile"}
-          onPress={submit}
-          testID="sell-save-profile"
-        >
-          {t("sell.profile.submit")}
-        </Button>
+        <>
+          <Button
+            disabled={!emailValid || !phoneValid}
+            loading={state.busy === "savingProfile"}
+            onPress={submit}
+            testID="sell-save-profile"
+          >
+            {t("sell.profile.submit")}
+          </Button>
+          {profileLogout ? (
+            <LogoutButton flow={flow} disabled={state.busy === "savingProfile"} />
+          ) : null}
+        </>
       }
     >
       <ScreenTitle>{t("sell.profile.title")}</ScreenTitle>

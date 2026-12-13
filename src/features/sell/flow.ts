@@ -6,7 +6,7 @@ import {
   VALIDATION_SYNC_WINDOW_MS
 } from "@/config/mtpelerin";
 import { normalizeLightningAddress } from "@/lib/lightning/lnurl";
-import { logFailure } from "@/lib/log/log";
+import { logEvent, logFailure } from "@/lib/log/log";
 import {
   bankAccountChange,
   bankAccountsOf,
@@ -810,6 +810,11 @@ export class SellFlow {
       } catch (error) {
         if (!isDuplicateAccount(error)) throw error;
         if (!isCurrent()) return;
+        logFailure(
+          "Mt Pelerin refused the Lightning address: it is another profile's",
+          error,
+          false
+        );
         this.set({ view: { name: "addressTaken" } });
         return;
       }
@@ -973,6 +978,11 @@ export class SellFlow {
           if (unreadable) throw unreadableAccountError(unreadable);
           if (!isCurrent()) return;
           // The same IBAN cannot be registered as owned by another user.
+          logFailure(
+            "Mt Pelerin refused a bank account: its IBAN is another profile's",
+            error,
+            false
+          );
           this.set({ failure: { kind: "ibanTaken", retry: null } });
           return;
         }
@@ -1355,7 +1365,10 @@ export class SellFlow {
 
   /**
    * "Log out of Mt Pelerin": the account's session forgotten on all its devices, nothing
-   * at Mt Pelerin (its API has no way to end a session).
+   * at Mt Pelerin (its API has no way to end a session). Reached from "Sale settings", from an
+   * IBAN or an address another profile has ("Change number", "Change account"), from the e-mail's
+   * step of the settings' and the sign-up's login, and from Mt Pelerin's answers unread. The
+   * journal says so, for support.
    */
   logout(): Promise<void> {
     return this.run(
@@ -1368,6 +1381,7 @@ export class SellFlow {
         this.unreadableBanks = [];
         this.device = null;
         this.loginPhone = null;
+        logEvent("Logged out of Mt Pelerin");
         this.set({ view: this.loginView(), sessionLost: false });
       },
       () => void this.logout()
