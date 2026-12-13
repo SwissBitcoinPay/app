@@ -31,6 +31,7 @@ import {
 } from "@/features/account/wallet-access";
 import { lockTerminal } from "@/features/navigation/lock";
 import { PasskeyError } from "@/lib/breez/errors";
+import { readLog } from "@/lib/log/log";
 import { signInWithPasskey } from "@/lib/breez/passkey";
 import type { WalletSeed } from "@/lib/breez/types";
 import { connectWallet, disconnectWallet, isWalletConnected } from "@/lib/breez/wallet";
@@ -339,6 +340,21 @@ async function openWalletScreen() {
   return { router };
 }
 
+/** The journal's events, oldest first. */
+const logged = () => readLog().entries.map((entry) => entry.event);
+
+/** The next connection of the SDK waits until the function returned is called. */
+function holdConnection(): () => void {
+  let connected!: () => void;
+  const connecting = new Promise<void>((resolve) => (connected = resolve));
+  const connect = sdk.connect.getMockImplementation()!;
+  sdk.connect.mockImplementationOnce(async (...args: unknown[]) => {
+    await connecting;
+    return connect(...args);
+  });
+  return connected;
+}
+
 jest.setTimeout(20_000);
 
 describe("a screen that needs the wallet (useAccountWallet)", () => {
@@ -387,8 +403,9 @@ describe("a screen that needs the wallet (useAccountWallet)", () => {
     await fireEvent.press(screen.getByLabelText("Wallet"));
     await waitFor(() => expect(router.getPathname()).toBe("/wallet"));
     expect(screen.getByTestId("wallet-state")).toHaveTextContent("closed");
-    // Left on purpose: not a failure.
+    // Left on purpose: not a failure, neither on screen nor in the journal.
     expect(screen.queryByTestId("wallet-failure")).toBeNull();
+    expect(logged()).not.toContain("Opening the wallet failed");
   });
 
   it("says no failure when the screen is left and shown again while it connects", async () => {
@@ -414,6 +431,7 @@ describe("a screen that needs the wallet (useAccountWallet)", () => {
     await waitFor(() => expect(instance.uniffiDestroy).toHaveBeenCalledTimes(1));
     await act(async () => undefined);
     expect(screen.queryByTestId("wallet-failure")).toBeNull();
+    expect(logged()).not.toContain("Opening the wallet failed");
 
     // This visit opens it again.
     await fireEvent.press(screen.getByTestId("wallet-open"));
@@ -449,6 +467,45 @@ describe("a screen that needs the wallet (useAccountWallet)", () => {
     await waitFor(() => expect(instance.uniffiDestroy).toHaveBeenCalledTimes(1));
     expect(getAccountWalletId()).toBeNull();
     expect(getAccountSeed()).toBeNull();
+    // Closed on purpose: no failure in the journal.
+    expect(logged()).not.toContain("Opening the wallet failed");
+  });
+
+  it("tells no failure when till mode comes while it connects", async () => {
+    const { router } = await openWalletScreen();
+    const connected = holdConnection();
+
+    await fireEvent.press(screen.getByTestId("wallet-open"));
+    await waitFor(() => expect(sdk.connect).toHaveBeenCalled());
+    await fireEvent.press(screen.getByTestId("dock-more"));
+    await fireEvent.press(screen.getAllByTestId("till-mode")[0]);
+    await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+    await act(async () => connected());
+    const instance = await lastInstance();
+
+    await waitFor(() => expect(instance.uniffiDestroy).toHaveBeenCalledTimes(1));
+    await act(async () => undefined);
+    expect(isWalletConnected()).toBe(false);
+    expect(getAccountWalletId()).toBeNull();
+    expect(logged()).not.toContain("Opening the wallet failed");
+  });
+
+  it("tells and shows a failure when another flow closes it while it connects, the screen shown", async () => {
+    await openWalletScreen();
+    const connected = holdConnection();
+
+    await fireEvent.press(screen.getByTestId("wallet-open"));
+    await waitFor(() => expect(sdk.connect).toHaveBeenCalled());
+    // Stands for another flow that disconnects the wallet: the screen still shows, the account
+    // is still open.
+    const closing = disconnectWallet();
+    await act(async () => connected());
+    await act(() => closing);
+
+    expect(await screen.findByTestId("wallet-failure")).toHaveTextContent("failed");
+    expect(screen.getByTestId("wallet-state")).toHaveTextContent("closed");
+    expect(getAccountWalletId()).toBe(TEST_WALLET_ID);
+    expect(logged()).toContain("Opening the wallet failed");
   });
 
   it("says why it did not connect, until the next tap or the screen is left", async () => {
@@ -458,6 +515,8 @@ describe("a screen that needs the wallet (useAccountWallet)", () => {
     await fireEvent.press(screen.getByTestId("wallet-open"));
     expect(await screen.findByTestId("wallet-failure")).toHaveTextContent("connectFailed");
     expect(screen.getByTestId("wallet-state")).toHaveTextContent("closed");
+    // A real failure: in the journal.
+    expect(logged()).toContain("Opening the wallet failed");
 
     // Left, then shown again: the failure went.
     await fireEvent.press(screen.getByLabelText("Settings"));

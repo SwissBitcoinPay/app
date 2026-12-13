@@ -690,6 +690,25 @@ describe("wallet screen", () => {
     expect(screen.getByText(/· Lightning address$/)).toBeTruthy();
   });
 
+  it("tells the journal no failure when till mode closes it, only the lock", async () => {
+    const { router } = await openWalletScreen();
+    expect(await screen.findByText("Till B")).toBeTruthy();
+    const instance = await walletInstance();
+
+    await fireEvent.press(screen.getByTestId("dock-more"));
+    await fireEvent.press(screen.getAllByTestId("till-mode")[0]);
+    await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+    await waitFor(() => expect(instance.uniffiDestroy).toHaveBeenCalledTimes(1));
+    await act(async () => undefined);
+
+    expect(getAccountWalletId()).toBeNull();
+    const events = readLog().entries.map((entry) => entry.event);
+    expect(events).toContain("Account locked");
+    expect(events).not.toContain("Reading the wallet failed");
+    expect(events).not.toContain("Reading the pending deposits failed");
+    expect(events).not.toContain("Opening the wallet failed");
+  });
+
   it("shows a payment received as soon as the SDK tells it, and stops listening once left", async () => {
     await openWalletScreen();
     expect(await screen.findByText("Till B")).toBeTruthy();

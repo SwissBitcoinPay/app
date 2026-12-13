@@ -2,6 +2,7 @@ import { useIsFocused } from "expo-router";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { releaseWallet } from "@/features/terminal/activate";
+import { WalletError } from "@/lib/breez/errors";
 import { signInWithPasskey, type PasskeyWallet } from "@/lib/breez/passkey";
 import { recoveryPhraseOf } from "@/lib/breez/seed";
 import {
@@ -41,6 +42,18 @@ class WalletClosedError extends Error {
     super("The wallet was closed while it was being opened");
     this.name = "WalletClosedError";
   }
+}
+
+/**
+ * Whether `error` says the connection being made was closed: WalletClosedError, or `notConnected`
+ * (connectWallet closed while it waited for the previous instance, connection.ts; getWalletId on
+ * a connection closed meanwhile).
+ */
+function isClosedError(error: unknown): boolean {
+  return (
+    error instanceof WalletClosedError ||
+    (error instanceof WalletError && error.code === "notConnected")
+  );
 }
 
 /** The connection in progress (openAccountWallet), shared by the calls that come meanwhile. */
@@ -214,6 +227,9 @@ export function useAccountWallet() {
     if (running.current) return;
     running.current = true;
     const started = visit.current;
+    // The account whose wallet this attempt opens: closed (till mode) or replaced meanwhile, it
+    // ended the attempt.
+    const account = getAccountWalletId();
     setFailure(null);
     setOpening(true);
     try {
@@ -221,13 +237,20 @@ export function useAccountWallet() {
       // Left at the very end of the connection, after its own checks: it goes too.
       if (!active.current) await releaseWallet();
     } catch (error) {
-      logFailure("Opening the wallet failed", error);
-      // Left meanwhile (its release ended this attempt), shown again or not: nothing to say, the
-      // visit shown opens it again.
-      if (!active.current || visit.current !== started) return;
-      // Closed meanwhile while the screen still shows (by another flow): a failure too (`failed`),
-      // with its "Try again", rather than a screen waiting for nothing. No passkey was asked: never
-      // a passkey's message (a wallet that is not the account's is `failed` too).
+      // Left meanwhile (its release ended this attempt), shown again or not.
+      const left = !active.current || visit.current !== started;
+      // Ended on purpose: the connection was closed because the screen was left or the account
+      // closed. Nothing failed: the journal keeps the real failures only, a closing by another
+      // flow while the screen shows and the account is open included.
+      const now = getAccountWalletId();
+      const ended = isClosedError(error) && (left || now === null || now !== account);
+      if (!ended) logFailure("Opening the wallet failed", error);
+      // Left: nothing to say, the visit shown opens it again.
+      if (left) return;
+      // Closed meanwhile while the screen still shows (the account closed, or another flow): a
+      // failure too (`failed`), with its "Try again", rather than a screen that would open it again
+      // and again. No passkey was asked: never a passkey's message (a wallet that is not the
+      // account's is `failed` too).
       setFailure(toFailure(error));
     } finally {
       running.current = false;
