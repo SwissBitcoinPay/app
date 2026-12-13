@@ -526,6 +526,44 @@ const de: Translations = {
         wallet: "Altes Portemonnaie"
       }
     },
+    // The release of the v2 IBAN at the bank step (src/features/migration/bank-release.ts).
+    bankRelease: {
+      checking: "Ihr altes Konto wird geprüft…",
+      busy: "Ihr altes Konto schließt einen Vorgang ab. Versuchen Sie es in einigen Minuten erneut.",
+      failed:
+        "Ihr altes Konto konnte nicht geprüft werden. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+      passwordLead:
+        "Um Ihre IBAN freizugeben, melden Sie sich ein letztes Mal bei Ihrem alten Konto an.",
+      transferTitle: "Ihr altes Guthaben ist <accent>unterwegs</accent>",
+      lead: "Sie können ab sofort Zahlungen in Bitcoin annehmen.",
+      frozenDetail: "nimmt nichts mehr an",
+      transfer: "Überweisung von {{amount}}",
+      transferUnknown: "Überweisung Ihres alten Guthabens",
+      transferDetail: "läuft",
+      bank: "Bankkonto",
+      bankFrom: "ab dem {{date}}",
+      message:
+        "Ihr bisheriges Swiss-Bitcoin-Pay-Guthaben von {{amount}} wird auf Ihre IBAN mit der Endung {{last4}} überwiesen. Sie können ab sofort Zahlungen in Bitcoin annehmen. Kommen Sie ab dem {{date}} zurück, um Ihr Bankkonto einzurichten.",
+      messageNoAmount:
+        "Ihr bisheriges Swiss-Bitcoin-Pay-Guthaben wird auf Ihre IBAN mit der Endung {{last4}} überwiesen. Sie können ab sofort Zahlungen in Bitcoin annehmen. Kommen Sie ab dem {{date}} zurück, um Ihr Bankkonto einzurichten.",
+      startBitcoin: "Mit Bitcoin starten",
+      supportTitle: "Ihr altes Konto muss <accent>geprüft</accent> werden",
+      supportCallout: "Kontaktieren Sie den Support",
+      supportBody:
+        "Unser Team muss Ihr altes Swiss-Bitcoin-Pay-Konto prüfen, bevor Sie Ihr Bankkonto einrichten können.",
+      doneTitle: "Bankkonto ab dem {{date}}",
+      doneTransfer:
+        "Ihr bisheriges Guthaben von {{amount}} ist unterwegs zu Ihrer IBAN mit der Endung {{last4}}.",
+      doneTransferNoAmount:
+        "Ihr bisheriges Guthaben ist unterwegs zu Ihrer IBAN mit der Endung {{last4}}.",
+      doneConfigure:
+        "Richten Sie Ihr Bankkonto ab dem {{date}} unter $t(navigation.destinations.settings) › $t(settings.split) ein.",
+      reminder: "Ihr Bankkonto kann ab dem {{date}} eingerichtet werden.",
+      reminderDue: "Sie können Ihr Bankkonto jetzt einrichten.",
+      configure: "Einrichten",
+      hide: "Ausblenden",
+      ibanFrom: "Ihre IBAN ist ab dem {{date}} verfügbar."
+    },
     changes: {
       title: "Was sich ändert",
       lead: "Sobald Ihr sattle.me-Konto erstellt ist:",

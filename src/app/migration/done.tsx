@@ -10,7 +10,13 @@ import { getAccountSettings, getAccountWalletId } from "@/features/account/sessi
 import { isAccountWalletOpen, useAccountWallet } from "@/features/account/wallet-access";
 import { addCardHref } from "@/features/card/add-card-href";
 import {
+  releaseDue,
+  toldBankTransfer,
+  useBankReleaseDate
+} from "@/features/migration/bank-release";
+import {
   accountStep,
+  bankStep,
   freezeStep,
   historyStep,
   walletStep,
@@ -65,6 +71,10 @@ import { makeStyles, proseLineHeight, sans, type } from "@/theme";
  * who also holds cards ("Both" of choice.tsx: `withCards`), "Add my card" opens "Add a card" over
  * "Cards" instead (addCardHref).
  *
+ * The bank step started in bitcoin while the v2 account's balance is wired to its IBAN
+ * (bank-release.ts): a last step says from when the bank account can be configured, while that
+ * day has not come.
+ *
  * The steps one under the other (MigrationTimeline, end-steps.tsx), titled "Updating your
  * account" while one runs. Nothing to press while a step runs (a business's history copies in a
  * few seconds): neither what is left to do, nor "Start accepting payments", nor a step's "Try
@@ -106,6 +116,10 @@ function Done({ settings }: { settings: MerchantSettings }) {
   const { freeze, historyCopy, retry, release } = useLegacyFreeze();
   const history = useHistoryImport();
   const [languageTag] = useState(() => getDeviceLocale().languageTag);
+  // The date the v2 IBAN is free, kept by the bank step's "Start in bitcoin" (read once shown).
+  const [walletId] = useState(getAccountWalletId);
+  const bankFrom = useBankReleaseDate(walletId);
+  const [now] = useState(Date.now);
   // Without the words on this device: whether they would move money (words-needed.ts), once.
   const [wordsNeeded, setWordsNeeded] = useState<WordsNeeded | null>(
     hasWallet ? { status: "none" } : null
@@ -200,6 +214,9 @@ function Done({ settings }: { settings: MerchantSettings }) {
       : {}
   );
   if (walletLine) steps.push(walletLine);
+  if (typeof bankFrom === "number" && !releaseDue(bankFrom, now)) {
+    steps.push(bankStep(t, { from: bankFrom, transfer: toldBankTransfer(walletId), languageTag }));
+  }
 
   return (
     <MigrationFrame testID="migration-done">

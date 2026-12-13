@@ -432,15 +432,16 @@ describe("an owner's device", () => {
         .find((account) => account.iban === IBAN)?.id
     });
     expect(await savedSettings()).not.toHaveProperty("bank");
-    // The v2 session: renewed, the account read, then frozen for the new account's Lightning
-    // address, its history copied (the account's name read again first: its notes), then
-    // closed; never with an API key.
+    // The v2 session: renewed, the account read, the v2 IBAN released at the bank step, then
+    // frozen for the new account's Lightning address, its history copied (the account's name read
+    // again first: its notes), then closed; never with an API key.
     await waitFor(() => expect(legacyV2.loggedOut).toEqual([REFRESH]));
     // The wallet's balance read beside, anonymously, for the offer of its transfer.
     const calls = legacyV2.calls.map(({ method, path }) => `${method} ${path}`);
     expect(calls.filter((call) => call !== "GET /v1/accounts/xpub-balance")).toEqual([
       "POST /api/auth/v1/refresh",
       "GET /account",
+      "POST /v1/accounts/migrate/prepare",
       "POST /v1/accounts/migrate",
       "GET /account",
       "GET /api/records/v1/apipayments",
@@ -611,6 +612,55 @@ describe("an owner's device", () => {
     expect(mtp.requests.some(({ path }) => path.includes("/ln/"))).toBe(false);
     expect(await savedSettings()).toMatchObject({ signUp: "done", bitcoinPercent: 40 });
     await waitFor(() => expect(legacyV2.migratedTo).toBe(LIGHTNING_ADDRESS));
+  });
+
+  it("starts in bitcoin while the v2 balance is wired to the IBAN, and says from when to set up the bank", async () => {
+    v2Owner({ wallet: false });
+    v2Account({ wallets: [] });
+    acceptSession(REFRESH);
+    // The IBAN free in a week; the v2 balance wired to it meanwhile.
+    const from = Math.floor(Date.now() / 1000) + 7 * 24 * 3600;
+    legacyV2.prepareAnswers = [
+      {
+        body: {
+          status: "transferring",
+          amount: "37.40",
+          currency: "CHF",
+          iban_last4: "2957",
+          retry_after: from
+        }
+      }
+    ];
+    const router = await renderRouter(routes, { initialUrl: "/migration" });
+    await waitFor(() => expect(screen.getByTestId("migration-confirm-iban")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("migration-migrate"));
+    await waitFor(() => expect(router.getPathname()).toBe("/onboarding/bank"), SLOW);
+    await confirmBankStep();
+
+    // Nothing registered at Mt Pelerin: the IBAN is still Swiss Bitcoin Pay's.
+    expect(await screen.findByTestId("bank-release-transfer", {}, SLOW)).toHaveTextContent(/2957/);
+    const mtp = jest.requireMock<typeof MtPelerinFake>("@/lib/mtpelerin/transport").testMtPelerin();
+    expect(mtp.accountsOfUser().filter(({ type }) => type === "external")).toEqual([]);
+    await fireEvent.press(screen.getByTestId("bank-start-bitcoin"));
+
+    // The sign-up done all in bitcoin, then the migration's end as always, a last step added.
+    await waitFor(() => expect(router.getPathname()).toBe("/migration/done"), SLOW);
+    expect(await savedSettings()).toMatchObject({
+      signUp: "done",
+      bitcoinPercent: 100,
+      payoutAccountId: null
+    });
+    await waitFor(() => expect(screen.getByTestId("migration-finish")).toBeTruthy(), SLOW);
+    expect(screen.getByTestId("migration-done-bank")).toHaveTextContent(
+      // Its disc numbered: the fourth step.
+      /^4Bank account from \S+Your previous balance of .*37[.,]40.* is on its way to your IBAN ending in 2957\. Set up your bank account from \S+, in Settings › Split\.$/
+    );
+    // The v2 account frozen afterwards with the same session, which the IBAN's release left held.
+    await waitFor(() => expect(legacyV2.migratedTo).toBe(LIGHTNING_ADDRESS));
+    const paths = legacyV2.calls.map(({ path }) => path);
+    expect(paths.indexOf("/v1/accounts/migrate")).toBeGreaterThan(
+      paths.indexOf("/v1/accounts/migrate/prepare")
+    );
   });
 
   it("offers nothing to press until the freeze and the history's copy ended", async () => {

@@ -1,6 +1,7 @@
 ### Novedades
 
 - **Migrar desde Swiss Bitcoin Pay**: la app pregunta primero qué migras: una cuenta de comercio, una tarjeta o las dos. Con «Las dos», primero se migra tu cuenta, luego «Añadir mi tarjeta» abre el añadido de tu tarjeta, y «Tarjetas» ocupa el lugar de «Empleados» en la barra inferior.
+- **Migrar desde Swiss Bitcoin Pay**: tu IBAN ya no se rechaza como «ya registrado en otra cuenta Mt Pelerin». Si tu antiguo saldo aún se está transfiriendo, cobras en bitcoin desde ahora, y «Monedero» te recuerda la fecha a partir de la cual configurar tu cuenta bancaria.
 
 ### Mejorado
 

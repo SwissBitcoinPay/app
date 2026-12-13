@@ -1,6 +1,7 @@
 ### New
 
 - **Migrate from Swiss Bitcoin Pay**: the app first asks what you migrate, a merchant account, a card or both. With "Both", your account is migrated first, then "Add my card" opens the adding of your card, and "Cards" takes the place of "Employees" in the bottom bar.
+- **Migrate from Swiss Bitcoin Pay**: your IBAN is no longer refused as "already registered on another Mt Pelerin account". If your old balance is still being transferred, you accept payments in bitcoin right away, and "Wallet" reminds you of the date from which to set up your bank account.
 
 ### Improved
 

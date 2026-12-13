@@ -9,9 +9,15 @@ import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Lead, ScreenTitle } from "@/components/ui/Heading";
-import { getAccountSettings } from "@/features/account/session";
+import { Sheet } from "@/components/ui/Sheet";
+import { SUPPORT_EMAIL } from "@/config/support";
+import { getAccountSettings, getAccountWalletId } from "@/features/account/session";
 import { BankDetailsFields } from "@/features/bank/BankDetailsFields";
 import { bankDetailsComplete } from "@/features/bank/bank-details";
+import { forgetBankRelease, noteBankTransfer } from "@/features/migration/bank-release";
+import { BankReleaseSupport, BankReleaseTransfer } from "@/features/migration/BankReleaseViews";
+import { LegacyPasswordForm } from "@/features/migration/LegacyHistorySetting";
+import { useBankStepRelease } from "@/features/migration/useBankStepRelease";
 import {
   MtpConnected,
   MtpIntro,
@@ -48,6 +54,17 @@ import { formatPercent } from "@/lib/locale/format";
  * of the share, the merchant makes it (no automatic sale), after
  * "Sell" has proven the Lightning address by 1 sat.
  *
+ * A v2 owner's migration (its v2 account's freeze still owed on this device): before Mt Pelerin,
+ * the v2 server is asked to release the v2 IBAN, which Swiss Bitcoin Pay's own Mt Pelerin profile
+ * still holds (useBankStepRelease.ts, with the session that read the v2 account, left held; after
+ * a restart of the app, its e-mail and password asked in a panel, then asked again at once).
+ * "Checking your old account…" meanwhile, asked again every 5 s while an operation of the v2
+ * account ends, for a minute at most ("try again in a few minutes"). Its balance still wired to that
+ * IBAN, the form gives way to where the transfer stands and "Start in bitcoin": the sign-up done
+ * all in bitcoin, no bank account, the date the IBAN is free kept on the device for the reminder
+ * (bank-release.ts). Only support can go on: said, with "Contact support" and "Start in bitcoin".
+ * Nothing is registered at Mt Pelerin in either case.
+ *
  * An IBAN is required whatever the currency and the country.
  * The country is the holder's country of residence, indicative only: it closes
  * the address instead of sitting next to the IBAN, so that it does not read as the bank's country.
@@ -72,6 +89,7 @@ export default function BankScreen() {
   const gate = useMtpGate(access, hasFiat);
   const [registering, setRegistering] = useState(false);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const legacy = useBankStepRelease();
 
   if (!hasFiat) return <Redirect href="/onboarding/split" />;
   // Not a merchant's sign-up (a card holder's, opened by a link): where its account stands.
@@ -87,18 +105,29 @@ export default function BankScreen() {
     : // A currency removed from the payout currencies since: its code.
       payoutCurrency;
 
-  /** The account registered at Mt Pelerin, then the sign-up finished (useFinishSignUp). */
+  /**
+   * The v2 IBAN released first (a migration's), then the account registered at Mt Pelerin, then
+   * the sign-up finished (useFinishSignUp).
+   */
   const submit = async () => {
     if (busy || !complete) return;
     setRefusal(null);
     setRegistering(true);
+    if (!(await legacy.release())) {
+      setRegistering(false);
+      return;
+    }
     const registration = await registerAtMtPelerin(gate.accounts, bank, payoutCurrency);
     setRegistering(false);
     switch (registration.kind) {
-      case "registered":
-        // Only its id is saved: its details are Mt Pelerin's.
+      case "registered": {
+        // Only its id is saved: its details are Mt Pelerin's. A bank account registered: no
+        // reminder of the v2 IBAN's release.
+        const walletId = getAccountWalletId();
+        if (walletId) void forgetBankRelease(walletId);
         finish(registration.accountId);
         return;
+      }
       case "ibanTaken":
         setRefusal({ kind: "ibanTaken" });
         return;
@@ -110,12 +139,60 @@ export default function BankScreen() {
     }
   };
 
+  // The v2 IBAN not free now: where it stands, and "Start in bitcoin" (see above).
+  if (legacy.state.phase === "transferring" || legacy.state.phase === "support") {
+    const transfer = legacy.state.phase === "transferring" ? legacy.state.transfer : null;
+    const startInBitcoin = async () => {
+      if (saving) return;
+      const walletId = getAccountWalletId();
+      // The date the IBAN is free, for the reminder; never its details.
+      if (transfer && walletId) await noteBankTransfer(walletId, transfer);
+      finish(null, { bitcoinPercent: 100 });
+    };
+    return (
+      <StepScreen
+        footer={
+          <>
+            {failed ? <ErrorMessage style={styles.error}>{t(errorKey)}</ErrorMessage> : null}
+            <Button
+              icon="bitcoin-sign"
+              loading={saving}
+              onPress={() => void startInBitcoin()}
+              testID="bank-start-bitcoin"
+            >
+              {t("migration.bankRelease.startBitcoin")}
+            </Button>
+          </>
+        }
+      >
+        {transfer ? <BankReleaseTransfer transfer={transfer} /> : <BankReleaseSupport />}
+      </StepScreen>
+    );
+  }
+
+  const releaseFailure =
+    legacy.state.phase === "busy"
+      ? t("migration.bankRelease.busy")
+      : legacy.state.phase === "failed"
+        ? legacy.state.blocked
+          ? t("migration.login.errors.blocked", { email: SUPPORT_EMAIL })
+          : t("migration.bankRelease.failed")
+        : null;
+
   const footer =
     gate.connection === "checking" ? null : gate.connection === "signedOut" ? (
       <MtpLoginActions gate={gate} />
     ) : (
       <>
-        {refusal?.kind === "failure" ? (
+        {legacy.state.phase === "checking" ? (
+          <View style={styles.error}>
+            <Waiting label={t("migration.bankRelease.checking")} testID="bank-release-checking" />
+          </View>
+        ) : releaseFailure ? (
+          <ErrorMessage style={styles.error} testID="bank-release-failure">
+            {releaseFailure}
+          </ErrorMessage>
+        ) : refusal?.kind === "failure" ? (
           <ErrorMessage style={styles.error}>{t(`sell.failures.${refusal.failure}`)}</ErrorMessage>
         ) : failed ? (
           <ErrorMessage style={styles.error}>{t(errorKey)}</ErrorMessage>
@@ -183,6 +260,25 @@ export default function BankScreen() {
       )}
 
       {gate.sheet}
+      {/* The v2 account's e-mail and password, its session gone (the app restarted): once it
+          opens one, the release is asked at once. */}
+      <Sheet
+        title={t("migration.freeze.settingTitle")}
+        closeLabel={t("common.cancel")}
+        visible={legacy.state.phase === "password"}
+        onClose={legacy.closePassword}
+        testID="bank-release-sheet"
+      >
+        <LegacyPasswordForm
+          lead={t("migration.bankRelease.passwordLead")}
+          submitLabel={t("common.continue")}
+          testIDPrefix="bank-release"
+          onSession={(session) => {
+            legacy.withSession(session);
+            void submit();
+          }}
+        />
+      </Sheet>
     </StepScreen>
   );
 }

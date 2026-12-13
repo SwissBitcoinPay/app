@@ -504,6 +504,40 @@ const fi: Translations = {
         wallet: "Vanha lompakko"
       }
     },
+    // The release of the v2 IBAN at the bank step (src/features/migration/bank-release.ts).
+    bankRelease: {
+      checking: "Vanhaa tiliäsi tarkistetaan…",
+      busy: "Vanha tilisi viimeistelee toimenpidettä. Yritä uudelleen muutaman minuutin kuluttua.",
+      failed: "Vanhaa tiliäsi ei voitu tarkistaa. Tarkista yhteys ja yritä uudelleen.",
+      passwordLead: "Vapauttaaksesi IBANisi kirjaudu vielä kerran vanhalle tilillesi.",
+      transferTitle: "Vanha saldosi on <accent>matkalla</accent>",
+      lead: "Voit aloittaa maksujen vastaanoton bitcoineina heti.",
+      frozenDetail: "ei enää ota maksuja vastaan",
+      transfer: "Siirto {{amount}}",
+      transferUnknown: "Vanhan saldosi siirto",
+      transferDetail: "käynnissä",
+      bank: "Pankkitili",
+      bankFrom: "{{date}} alkaen",
+      message:
+        "Aiempi Swiss\u00a0Bitcoin\u00a0Pay -saldosi {{amount}} siirretään IBANillesi, joka päättyy {{last4}}. Voit aloittaa maksujen vastaanoton bitcoineina heti. Palaa {{date}} alkaen määrittämään pankkitilisi.",
+      messageNoAmount:
+        "Aiempi Swiss\u00a0Bitcoin\u00a0Pay -saldosi siirretään IBANillesi, joka päättyy {{last4}}. Voit aloittaa maksujen vastaanoton bitcoineina heti. Palaa {{date}} alkaen määrittämään pankkitilisi.",
+      startBitcoin: "Aloita bitcoinilla",
+      supportTitle: "Vanha tilisi vaatii <accent>tarkistuksen</accent>",
+      supportCallout: "Ota yhteyttä tukeen",
+      supportBody:
+        "Tiimimme on tarkistettava vanha Swiss\u00a0Bitcoin\u00a0Pay -tilisi, ennen kuin voit määrittää pankkitilisi.",
+      doneTitle: "Pankkitili {{date}} alkaen",
+      doneTransfer: "Aiempi saldosi {{amount}} on matkalla IBANillesi, joka päättyy {{last4}}.",
+      doneTransferNoAmount: "Aiempi saldosi on matkalla IBANillesi, joka päättyy {{last4}}.",
+      doneConfigure:
+        "Määritä pankkitilisi {{date}} alkaen kohdassa $t(navigation.destinations.settings) › $t(settings.split).",
+      reminder: "Pankkitilisi voidaan määrittää {{date}} alkaen.",
+      reminderDue: "Voit nyt määrittää pankkitilisi.",
+      configure: "Määritä",
+      hide: "Piilota",
+      ibanFrom: "IBANisi on käytettävissä {{date}} alkaen."
+    },
     changes: {
       title: "Mikä muuttuu",
       lead: "Heti kun sattle.me-tilisi on luotu:",

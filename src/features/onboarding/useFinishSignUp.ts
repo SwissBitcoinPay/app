@@ -18,10 +18,20 @@ export function useFinishSignUp() {
 
   return {
     ...step,
-    /** `payoutAccountId`: the Mt Pelerin bank account of a fiat share (its id), none without. */
-    finish: (payoutAccountId: string | null = null) =>
+    /**
+     * `payoutAccountId`: the Mt Pelerin bank account of a fiat share (its id), none without.
+     * `bitcoinPercent`: the share saved, when not the one chosen (the bank step's "Start in
+     * bitcoin": all in bitcoin, no bank account).
+     */
+    finish: (
+      payoutAccountId: string | null = null,
+      { bitcoinPercent = onboarding.bitcoinPercent }: { bitcoinPercent?: number } = {}
+    ) =>
       step.save(
-        finishedSignUp(onboarding, payoutAccountId),
+        finishedSignUp(
+          { bitcoinPercent, payoutCurrency: onboarding.payoutCurrency },
+          payoutAccountId
+        ),
         () => {
           if (step.mounted.current) router.push("/onboarding/setup");
         },

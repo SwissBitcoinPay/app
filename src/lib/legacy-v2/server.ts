@@ -610,3 +610,125 @@ export async function migrateLegacyAccount(
   if (status === 400) throw new LegacyServerError("network", `${path}: address not checked`);
   throw refusal(status, path, body);
 }
+
+/**
+ * Where the release of the v2 account's IBAN stands (`POST /v1/accounts/migrate/prepare`): the
+ * IBAN is registered on Swiss Bitcoin Pay's own Mt Pelerin profile, which refuses it to the
+ * merchant's until the v2 server replaced it there.
+ * - `none`: the v2 account has no bank account there: nothing to release, nothing changed.
+ * - `released`: the IBAN is free.
+ * - `transferring`: what the v2 account still owed in fiat is wired to that IBAN (or is about to
+ *   be); the IBAN is free from `retryAfter` (Unix seconds). `amount` (a decimal text, a point) and
+ *   `currency` (ISO 4217): that balance, before the fee Swiss Bitcoin Pay adds; null when unsaid.
+ *   `ibanLast4`: the end of the IBAN the money goes to.
+ * - `pending`: an operation of the v2 account ends (a sale, the nightly run): asked again shortly.
+ * - `unavailable`: only its support can go on (funds held, a sale to check, a refusal).
+ */
+export type LegacyPreparation =
+  | { status: "none" }
+  | { status: "released" }
+  | {
+      status: "transferring";
+      amount: string | null;
+      currency: string | null;
+      ibanLast4: string;
+      retryAfter: number;
+    }
+  | { status: "pending" }
+  | { status: "unavailable" };
+
+/** The balance's decimal text, as the v2 server writes it (a point, no sign nor exponent). */
+const DECIMAL_AMOUNT = /^\d+(\.\d+)?$/;
+/** The IBAN's last four characters, in electronic format. */
+const IBAN_LAST4 = /^[A-Z0-9]{4}$/;
+/** Longer than this, an amount is no balance (an exact decimal: 15 digits before the point). */
+const MAX_AMOUNT_LENGTH = 40;
+
+/** The answer of `POST /v1/accounts/migrate/prepare`, as far as the app reads it; null when out of shape. */
+export function parseLegacyPreparation(body: unknown): LegacyPreparation | null {
+  if (!isObject(body)) return null;
+  switch (body.status) {
+    case "none":
+    case "released":
+    case "pending":
+    case "unavailable":
+      return { status: body.status };
+    case "transferring": {
+      const {
+        amount,
+        currency,
+        iban_last4: ibanLast4,
+        retry_after: retryAfter
+      } = body as Record<string, unknown>;
+      const amountRead =
+        amount === null
+          ? null
+          : typeof amount === "string" &&
+              amount.length <= MAX_AMOUNT_LENGTH &&
+              DECIMAL_AMOUNT.test(amount)
+            ? amount
+            : undefined;
+      const currencyRead =
+        currency === null
+          ? null
+          : typeof currency === "string" && CURRENCY.test(currency)
+            ? currency
+            : undefined;
+      if (amountRead === undefined || currencyRead === undefined) return null;
+      if (typeof ibanLast4 !== "string" || !IBAN_LAST4.test(ibanLast4)) return null;
+      if (typeof retryAfter !== "number" || !Number.isSafeInteger(retryAfter) || retryAfter <= 0) {
+        return null;
+      }
+      return {
+        status: "transferring",
+        amount: amountRead,
+        currency: currencyRead,
+        ibanLast4,
+        retryAfter
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * The release of the v2 account's IBAN (LegacyPreparation): a route of the v2 server cut at 20 s,
+ * which does at most a step of the release per call. Long enough to hear its answer.
+ */
+const PREPARE_TIMEOUT_MS = 25_000;
+
+/**
+ * Asks the v2 server to release the IBAN of the v2 account of `session`
+ * (`POST /v1/accounts/migrate/prepare`, the owner's session alone, no body), before the bank step
+ * registers it at the merchant's Mt Pelerin profile. From the first call, the v2 account takes no
+ * payment any more, unless it answers `none` (nothing to release) or `unavailable`. Asked again, it
+ * answers where the release stands and takes it one step further, never paying nor replacing
+ * twice. `refused` when the session's token expired (renew it, refreshLegacySession, and ask
+ * again); `rejected` for an account its compliance suspended (403 `account_suspended`), `blocked`
+ * for any other 403; `invalidResponse` for an answer out of shape; `network` otherwise.
+ */
+export async function prepareLegacyMigration(
+  session: LegacySession,
+  options: LegacyServerOptions = {}
+): Promise<LegacyPreparation> {
+  const path = "/v1/accounts/migrate/prepare";
+  const { status, body } = await request(
+    path,
+    { method: "POST", headers: { Authorization: `Bearer ${session.authToken}` } },
+    { timeoutMs: PREPARE_TIMEOUT_MS, ...options }
+  );
+  if (status === 200) {
+    const preparation = parseLegacyPreparation(body);
+    if (!preparation) throw new LegacyServerError("invalidResponse", `${path}: out of shape`);
+    return preparation;
+  }
+  if (status === 401) throw new LegacyServerError("refused", `${path}: refused`);
+  if (status === 403) {
+    if (errorKey(body) === "account_suspended") {
+      throw new LegacyServerError("rejected", `${path}: refused`);
+    }
+    throw new LegacyServerError("blocked", `${path}: HTTP 403`);
+  }
+  throw new LegacyServerError("network", `${path}: HTTP ${status}`);
+}

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { SUPPORT_EMAIL } from "@/config/support";
 import { formatInteger } from "@/lib/locale/format";
 
+import { releaseDateText, transferAmountText, type BankTransfer } from "./bank-release";
 import type { LegacyFreeze } from "./freeze";
 import type { HistoryImportStatus } from "./history-import";
 import type { TimelineStep } from "./MigrationTimeline";
@@ -96,6 +97,37 @@ export function freezeStep(
         testID: "migration-freeze-failed"
       };
   }
+}
+
+/**
+ * The bank account, when the bank step started in bitcoin while the v2 account's balance is wired
+ * to its IBAN (bank-release.ts): configurable from `from` (Unix seconds), in "Settings › Split".
+ * The transfer told to the bank step in this run (`transfer`: its amount, the IBAN's end) said
+ * first when known.
+ */
+export function bankStep(
+  t: TFunction,
+  {
+    from,
+    transfer,
+    languageTag
+  }: { from: number; transfer: BankTransfer | null; languageTag: string }
+): TimelineStep {
+  const date = releaseDateText(from, languageTag);
+  const amount = transfer ? transferAmountText(transfer, languageTag) : null;
+  const told = transfer
+    ? amount
+      ? t("migration.bankRelease.doneTransfer", { amount, last4: transfer.ibanLast4 })
+      : t("migration.bankRelease.doneTransferNoAmount", { last4: transfer.ibanLast4 })
+    : null;
+  const configure = t("migration.bankRelease.doneConfigure", { date });
+  return {
+    key: "bank",
+    state: "pending",
+    title: t("migration.bankRelease.doneTitle", { date }),
+    caption: told ? `${told} ${configure}` : configure,
+    testID: "migration-done-bank"
+  };
 }
 
 /**
