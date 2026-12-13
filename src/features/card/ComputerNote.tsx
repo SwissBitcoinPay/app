@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { View } from "react-native";
 
 import { Icon } from "@/components/ui/Icon";
@@ -6,15 +7,19 @@ import { makeStyles, radius, sans, useTheme } from "@/theme";
 
 /**
  * What a computer leaves to the phone: a computer reads no NFC card, nor does an iPad
- * (useReadsCards.ts).
+ * (useReadsCards.ts). `footer`: under the words, in their column ("Add a card": where to get the
+ * app, AddCardDialog.tsx).
  */
-export function ComputerNote({ children }: { children: string }) {
+export function ComputerNote({ children, footer }: { children: string; footer?: ReactNode }) {
   const { colors } = useTheme();
   const styles = useStyles();
   return (
     <View style={styles.note}>
       <Icon name="mobile-screen-button" size={15} color={colors.text.secondary} />
-      <Text style={styles.text}>{children}</Text>
+      <View style={styles.words}>
+        <Text style={styles.text}>{children}</Text>
+        {footer}
+      </View>
     </View>
   );
 }
@@ -29,5 +34,6 @@ const useStyles = makeStyles(({ colors }) => ({
     borderRadius: radius.md,
     backgroundColor: colors.background.app
   },
-  text: { ...sans(500), flex: 1, fontSize: 13, lineHeight: 20, color: colors.text.note }
+  words: { flex: 1, minWidth: 0 },
+  text: { ...sans(500), fontSize: 13, lineHeight: 20, color: colors.text.note }
 }));

@@ -139,20 +139,25 @@ export function CardsScreen() {
     add: addParam
   } = useLocalSearchParams<AddedParams & PrintedParams & AddParams>();
   // Left before it showed (another destination chosen while the cards were read): it shows nothing,
-  // never a panel at a later visit, nor "Add a card".
+  // never a panel at a later visit, nor "Add a card". In the apps, not before it was shown once:
+  // mounted as the account opens in till mode, before AppShell shows it, it keeps what the passkey
+  // was asked for (a v2 card's printed link, "Add a card"); AppShell drops it if refused. The web
+  // app asks no passkey by itself: nothing to keep there.
+  const [shownOnce, setShownOnce] = useState(focused || Platform.OS === "web");
+  if (focused && !shownOnce) setShownOnce(true);
   useEffect(() => {
     if (!focused && added !== undefined) {
       navigation.setParams({ added: undefined, open: undefined, at: undefined });
     }
   }, [focused, added, navigation]);
   useEffect(() => {
-    if (!focused && printed !== undefined) {
+    if (!focused && shownOnce && printed !== undefined) {
       navigation.setParams({ printed: undefined, scan: undefined });
     }
-  }, [focused, printed, navigation]);
+  }, [focused, shownOnce, printed, navigation]);
   useEffect(() => {
-    if (!focused && addParam !== undefined) navigation.setParams({ add: undefined });
-  }, [focused, addParam, navigation]);
+    if (!focused && shownOnce && addParam !== undefined) navigation.setParams({ add: undefined });
+  }, [focused, shownOnce, addParam, navigation]);
   // Cards are programmed by the phone, held to it: the web app has no NFC, nor has an iPad
   // (useReadsCards).
   const native = Platform.OS !== "web";

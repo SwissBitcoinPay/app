@@ -1109,7 +1109,8 @@ const es: Translations = {
         where: "Contra el teléfono",
         whereBody: "Mantén la tarjeta quieta hasta el final, unos segundos.",
         code: "Código QR que abre « Añadir una tarjeta » en la aplicación de tu teléfono",
-        scan: "Escanea este código con tu teléfono: abre « Añadir una tarjeta » en la aplicación."
+        scan: "Escanea este código con tu teléfono: abre « Añadir una tarjeta » en la aplicación.",
+        noApp: "¿Aún no tienes la aplicación?"
       },
       steps: {
         label: "Pasos para añadir la tarjeta",
@@ -2581,6 +2582,7 @@ const es: Translations = {
       boltCard: "Una BoltCard",
       addCard: "Añadir una tarjeta",
       manageBoltCard: "Gestionar mi BoltCard",
+      onPhone: "Con la aplicación en tu teléfono",
       create: "Crear mi cuenta",
       oneAccount: "Una sola cuenta por dispositivo.",
       limitTitle: "{{count}} perfiles como máximo",

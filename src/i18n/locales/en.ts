@@ -1082,7 +1082,8 @@ const en: Translations = {
         where: "Against the phone",
         whereBody: "Keep the card in place until the end, a few seconds.",
         code: "QR code that opens “Add a card” in the app on your phone",
-        scan: "Scan this code with your phone: it opens “Add a card” in the app."
+        scan: "Scan this code with your phone: it opens “Add a card” in the app.",
+        noApp: "Don't have the app yet?"
       },
       steps: {
         label: "Steps of adding the card",
@@ -2544,6 +2545,7 @@ const en: Translations = {
       boltCard: "A BoltCard",
       addCard: "Add a card",
       manageBoltCard: "Manage my BoltCard",
+      onPhone: "With the app on your phone",
       create: "Create my account",
       oneAccount: "One account per device.",
       limitTitle: "{{count}} profiles at most",

@@ -1090,7 +1090,8 @@ const fi: Translations = {
         where: "Puhelinta vasten",
         whereBody: "Pidä kortti paikallaan loppuun asti, muutaman sekunnin.",
         code: "QR-koodi, joka avaa puhelimesi sovelluksessa toiminnon « Lisää kortti »",
-        scan: "Skannaa tämä koodi puhelimellasi: se avaa sovelluksessa toiminnon « Lisää kortti »."
+        scan: "Skannaa tämä koodi puhelimellasi: se avaa sovelluksessa toiminnon « Lisää kortti ».",
+        noApp: "Eikö sinulla ole vielä sovellusta?"
       },
       steps: {
         label: "Kortin lisäämisen vaiheet",
@@ -2549,6 +2550,7 @@ const fi: Translations = {
       boltCard: "BoltCard",
       addCard: "Lisää kortti",
       manageBoltCard: "Hallitse BoltCardiani",
+      onPhone: "Puhelimesi sovelluksella",
       create: "Luo tilini",
       oneAccount: "Yksi tili laitetta kohden.",
       limitTitle: "Enintään {{count}} profiilia",

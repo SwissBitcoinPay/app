@@ -1,6 +1,6 @@
 import "@/i18n";
 
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import { Dimensions, Linking, Platform, StyleSheet } from "react-native";
 
 import { ANDROID_APP_URL, IOS_APP_URL } from "@/config/app-stores";
@@ -108,6 +108,28 @@ describe('"Add a card" on a computer', () => {
     }
   });
 
+  it("offers both stores under the note to one without the app yet, in the browser", async () => {
+    const opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    try {
+      await render(<AddCardDialog visible onClose={jest.fn()} />);
+      const stores = within(screen.getByTestId("add-card-stores"));
+      expect(stores.getByText("Don't have the app yet?")).toBeTruthy();
+      const appStore = stores.getByRole("button", { name: "Get the app on the App Store" });
+      // Labelled with the store's name, its icons beside it.
+      expect(within(appStore).getByText("App Store")).toBeTruthy();
+      const googlePlay = stores.getByRole("button", { name: "Get the app on Google Play" });
+      expect(within(googlePlay).getByText("Google Play")).toBeTruthy();
+      await fireEvent.press(appStore);
+      expect(opened).toHaveBeenLastCalledWith(IOS_APP_URL);
+      await fireEvent.press(googlePlay);
+      expect(opened).toHaveBeenLastCalledWith(ANDROID_APP_URL);
+      // The code stays: it opens "Add a card" in the app once installed.
+      expect(screen.getByTestId("qr-value")).toHaveTextContent("https://web.example/cards/pair");
+    } finally {
+      opened.mockRestore();
+    }
+  });
+
   it("gives no code where the build has no web app for the phone to open (no RP ID)", async () => {
     mockOrigin.value = null;
     await render(<AddCardDialog visible onClose={jest.fn()} />);
@@ -146,6 +168,16 @@ describe('"Add a card" on a computer', () => {
     await advance(3 * CARD_ADDED_READ_MS);
     expect(cardReads()).toBe(closed);
   });
+
+  it("reads nothing when told not to follow the cards (the account closed, for it)", async () => {
+    jest.useFakeTimers({ advanceTimers: true });
+    // Open here: what it reads would show.
+    const before = cardReads();
+    await render(<AddCardDialog visible onClose={jest.fn()} follow={false} />);
+    await advance(3 * CARD_ADDED_READ_MS);
+    expect(cardReads()).toBe(before);
+    expect(screen.getByTestId("add-card-dialog")).toBeTruthy();
+  });
 });
 
 /*
@@ -172,25 +204,33 @@ describe("Add a card in a phone's or a tablet's browser", () => {
       store: "Get the app on the App Store",
       url: IOS_APP_URL
     }
-  ])("on $device, sends to its app and its store, without a code", async (phone) => {
-    const opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
-    try {
-      mockBrowser.device = phone.device;
-      await render(<AddCardDialog visible onClose={jest.fn()} />);
-      expect(screen.getByText(phone.says)).toBeTruthy();
-      expect(screen.queryByText(/A computer/)).toBeNull();
-      expect(screen.queryByTestId("add-card-code")).toBeNull();
-      expect(screen.queryByTestId("qr-value")).toBeNull();
-      // What to have before starting stays said.
-      expect(screen.getByRole("header", { name: "Before you start" })).toBeTruthy();
-      await fireEvent.press(screen.getByRole("link", { name: phone.store }));
-      expect(opened).toHaveBeenCalledWith(phone.url);
-    } finally {
-      opened.mockRestore();
+  ])(
+    "on $device, sends to its app and its own store in the note, without a code",
+    async (phone) => {
+      const opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+      try {
+        mockBrowser.device = phone.device;
+        await render(<AddCardDialog visible onClose={jest.fn()} />);
+        expect(screen.getByText(phone.says)).toBeTruthy();
+        expect(screen.queryByText(/A computer/)).toBeNull();
+        expect(screen.queryByTestId("add-card-code")).toBeNull();
+        expect(screen.queryByTestId("qr-value")).toBeNull();
+        // What to have before starting stays said.
+        expect(screen.getByRole("header", { name: "Before you start" })).toBeTruthy();
+        // Its store only, in the note: no link of its own under it.
+        const stores = within(screen.getByTestId("add-card-stores"));
+        expect(stores.getByText("Don't have the app yet?")).toBeTruthy();
+        expect(stores.getAllByRole("button")).toHaveLength(1);
+        expect(screen.queryByTestId("app-store-link")).toBeNull();
+        await fireEvent.press(stores.getByRole("button", { name: phone.store }));
+        expect(opened).toHaveBeenCalledWith(phone.url);
+      } finally {
+        opened.mockRestore();
+      }
     }
-  });
+  );
 
-  it("on an iPad, says it of the device and gives the code, no store", async () => {
+  it("on an iPad, says it of the device and gives the code, and both stores", async () => {
     mockBrowser.device = "ipad";
     await render(<AddCardDialog visible onClose={jest.fn()} />);
     expect(
@@ -199,10 +239,11 @@ describe("Add a card in a phone's or a tablet's browser", () => {
       )
     ).toBeTruthy();
     expect(screen.getByTestId("qr-value")).toHaveTextContent("https://web.example/cards/pair");
-    expect(screen.queryByTestId("app-store-link")).toBeNull();
+    expect(screen.getByTestId("add-card-store-ios")).toBeTruthy();
+    expect(screen.getByTestId("add-card-store-android")).toBeTruthy();
   });
 
-  it("on a computer, says it of a computer, no store", async () => {
+  it("on a computer, says it of a computer, and both stores", async () => {
     mockBrowser.device = "other";
     await render(<AddCardDialog visible onClose={jest.fn()} />);
     expect(
@@ -211,7 +252,8 @@ describe("Add a card in a phone's or a tablet's browser", () => {
       )
     ).toBeTruthy();
     expect(screen.getByTestId("qr-value")).toBeTruthy();
-    expect(screen.queryByTestId("app-store-link")).toBeNull();
+    expect(screen.getByTestId("add-card-store-ios")).toBeTruthy();
+    expect(screen.getByTestId("add-card-store-android")).toBeTruthy();
   });
 });
 
@@ -240,6 +282,9 @@ describe("Add a card in the app on a device that reads no card (an iPad)", () =>
     expect(screen.queryByText(/A computer/)).toBeNull();
     expect(screen.getByTestId("qr-value")).toHaveTextContent("https://web.example/cards/pair");
     expect(StyleSheet.flatten(screen.getByTestId("add-card-code").props.style).width).toBe(200);
+    // The app for the phone that adds the card: either store.
+    expect(screen.getByTestId("add-card-store-ios")).toBeTruthy();
+    expect(screen.getByTestId("add-card-store-android")).toBeTruthy();
   });
 
   it("puts the code under the guide on a narrow window, across the sheet", async () => {

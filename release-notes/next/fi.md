@@ -8,6 +8,7 @@
 ### Parannettu
 
 - **Kortit**: Swiss Bitcoin Pay -kortti, jota ei vielä voi siirtää, ei enää näytä ilmoitusta ”Kortti ei ole tyhjä”: sovellus kertoo, että kyseessä on Swiss Bitcoin Pay -kortti, ettei mitään muutettu, ja antaa koodin tukeen välitettäväksi.
+- **Kortit**: Tietokoneella ”Lisää kortti” tarjoaa sovelluksen latausta App Storesta tai Google Playsta, jos sitä ei vielä ole puhelimessasi.
 - **Uusi lasku**: asiakkaaltasi kysytään vain yrityksen nimi. Osoite on nyt vapaaehtoinen: ”Lisää osoite” lisää sen, ja maa tulostetaan vain osoitteen alle.
 
 ### Korjattu

@@ -12,7 +12,11 @@ import { IconButton } from "@/components/ui/IconButton";
 import { ListRow } from "@/components/ui/ListRow";
 import { Text } from "@/components/ui/Text";
 import { MAX_PROFILE_SLOTS } from "@/config/profiles";
+import { AddCardDialog } from "@/features/card/AddCardDialog";
 import { addCardHref } from "@/features/card/add-card-href";
+import { BoltCardAppSheet } from "@/features/card/BoltCardAppSheet";
+import { readsCards, useReadsCards } from "@/features/card/useReadsCards";
+import { accountUnlocked } from "@/features/navigation/lock";
 import {
   NotificationsProvider,
   useNotifications
@@ -24,6 +28,7 @@ import { leaveEmptySlot } from "@/features/profiles/remove";
 import { useTerminalProfile } from "@/features/terminal/profile-cache";
 import { logFailure } from "@/lib/log/log";
 import { TooManyProfilesError } from "@/lib/profiles/registry";
+import { isMemberProfile } from "@/lib/terminal/model";
 import {
   cardInset,
   gutter,
@@ -47,6 +52,13 @@ const ROW_HEIGHT = 68;
  * account (an employee's phone), the account's own ways in, "Create my account" first. Past
  * MAX_PROFILE_SLOTS, it says so, its rows disabled. "Back" leads back to the profile shown, or,
  * in a profile being added, to the one shown before (its slot goes).
+ *
+ * A card is programmed by a phone that reads it (useReadsCards.ts): on a device that reads none
+ * (the web app, an iPad), its row says so, and nothing it cannot finish starts here. A card for the
+ * account: "Add a card" over this screen (AddCardDialog.tsx) while the account is not open in the
+ * profile shown, which "Cards" would need (till mode leads back to the till, an employee's profile
+ * would reload in the account's); open there, "Cards" and its dialog, which follows the card
+ * added. Without an account: the app's stores (BoltCardAppSheet.tsx), no account's slot made.
  */
 export default function AddProfileScreen() {
   return (
@@ -66,7 +78,10 @@ function AddProfile() {
   const { notify } = useNotifications();
   const profile = useTerminalProfile({ follow: false });
   const list = useProfileList();
+  const reads = useReadsCards();
   const [busy, setBusy] = useState(false);
+  // What shows over this screen on a device that reads no card (above).
+  const [shown, setShown] = useState<"addCard" | "boltCard" | null>(null);
   // In a profile being added (its slot holds none): "Back" goes back to the profile before it.
   const empty = profile === null;
   const back = () => {
@@ -102,6 +117,17 @@ function AddProfile() {
       key: "profile-add"
     });
   };
+  // The account open in the profile shown: its own, unlocked by its passkey (lock.ts).
+  const accountOpenHere = () =>
+    !!profile && !isMemberProfile(profile) && accountUnlocked(profile.walletId);
+  const addCard = () => {
+    addCardFrom().then((where) => {
+      if (where === "here") {
+        setBusy(false);
+        router.replace(addCardHref());
+      } else if (where === "noAccount") void addProfile("boltCard").catch(failed);
+    }, failed);
+  };
   const take = (entry: AddEntry) => {
     if (busy) return;
     // A profile being added already: its own step here, nothing to make.
@@ -110,13 +136,17 @@ function AddProfile() {
       return;
     }
     setBusy(true);
-    if (entry === "addCard") {
-      addCardFrom().then((where) => {
-        if (where === "here") {
-          setBusy(false);
-          router.replace(addCardHref());
-        } else if (where === "noAccount") void addProfile("boltCard").catch(failed);
-      }, failed);
+    if (entry === "addCard" || entry === "boltCard") {
+      // Known at once after the first ask (the web app: at once); never rejects.
+      void readsCards().then((present) => {
+        if (present || (entry === "addCard" && accountOpenHere())) {
+          if (entry === "addCard") addCard();
+          else addProfile(entry).catch(failed);
+          return;
+        }
+        setBusy(false);
+        setShown(entry);
+      });
       return;
     }
     addProfile(entry).catch(failed);
@@ -145,19 +175,23 @@ function AddProfile() {
             title: t("profiles.addScreen.account"),
             action: t("profiles.addScreen.logIn")
           };
+        // A device that reads no card says where a card is added (as long as it is not known,
+        // the app's words).
         case "boltCard":
           return {
             entry,
             icon: "credit-card",
             title: t("profiles.addScreen.boltCard"),
-            action: t("profiles.addScreen.manageBoltCard")
+            action: t(
+              reads === false ? "profiles.addScreen.onPhone" : "profiles.addScreen.manageBoltCard"
+            )
           };
         case "addCard":
           return {
             entry,
             icon: "credit-card",
             title: t("profiles.addScreen.boltCard"),
-            action: t("profiles.addScreen.addCard")
+            action: t(reads === false ? "profiles.addScreen.onPhone" : "profiles.addScreen.addCard")
           };
       }
     });
@@ -255,6 +289,9 @@ function AddProfile() {
           ) : null}
         </View>
       </ScrollView>
+      {/* The account closed here: its cards cannot be read, the card added is not followed. */}
+      <AddCardDialog visible={shown === "addCard"} onClose={() => setShown(null)} follow={false} />
+      <BoltCardAppSheet visible={shown === "boltCard"} onClose={() => setShown(null)} />
     </View>
   );
 }
