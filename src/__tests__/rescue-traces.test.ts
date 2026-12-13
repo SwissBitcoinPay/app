@@ -16,6 +16,7 @@ import { deriveBackupKeys } from "@/lib/backup/keys";
 import { fetchBackup } from "@/lib/backup/settings-backup";
 import { walletSecret } from "@/lib/breez/seed";
 import { CARD_STATES_KEY } from "@/lib/card/card-store";
+import { setActiveSlot } from "@/lib/profiles/slots";
 import { currentRelays, hasOwnRelays } from "@/lib/relays/current";
 import { RELAYS_KEY } from "@/lib/relays/stored";
 
@@ -286,6 +287,23 @@ describe("a rescue in the browser (traces.web.ts)", () => {
 
     expect(entries).toEqual(before);
     expect([...databases]).toEqual(["breez-sdk-spark/bitcoin/another"]);
+  });
+
+  it("takes back the relays of the profile's slot it opened in, the others' untouched", async () => {
+    setActiveSlot(2);
+    try {
+      entries.set(RELAYS_KEY, '{"version":1,"relays":["wss://slot-zero.example"]}');
+      entries.set(`${RELAYS_KEY}.2`, '{"version":1,"relays":["wss://own.example"]}');
+      await web.noteTracesBeforeRescue();
+      entries.set(`${RELAYS_KEY}.2`, '{"version":1,"relays":["wss://rescued.example"]}');
+
+      await web.removeRescueTraces();
+
+      expect(entries.get(`${RELAYS_KEY}.2`)).toBe('{"version":1,"relays":["wss://own.example"]}');
+      expect(entries.get(RELAYS_KEY)).toBe('{"version":1,"relays":["wss://slot-zero.example"]}');
+    } finally {
+      setActiveSlot(0);
+    }
   });
 
   it("is taken back at the next load when the tab closed before it", async () => {

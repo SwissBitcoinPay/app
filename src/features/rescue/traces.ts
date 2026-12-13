@@ -7,6 +7,7 @@ import { deleteCardItem, getCardItem, setCardItem } from "@/lib/card/card-keycha
 import { CARD_STATES_KEY } from "@/lib/card/card-store";
 import { APP_LOG_DIR_NAME } from "@/lib/log/journal";
 import { logFailure } from "@/lib/log/log";
+import { slotKey } from "@/lib/profiles/slots";
 import { setCurrentRelays } from "@/lib/relays/current";
 import { RELAYS_KEY, parseStoredRelays } from "@/lib/relays/stored";
 import { SETTINGS_DIR_NAME } from "@/lib/settings/store";
@@ -58,7 +59,11 @@ const WATCHED_KEYS = [RELAYS_KEY, CARD_STATES_KEY] as const;
 
 type Watched = (typeof WATCHED_KEYS)[number];
 
-/** Each watched entry where its module keeps it: both with the card items (card-keychain.ts). */
+/**
+ * Each watched entry where its module keeps it: both with the card items (card-keychain.ts), the
+ * relays those of the active profile slot (src/lib/profiles/slots.ts: set before this runs at
+ * launch, _layout.tsx), the note naming them by their slot 0 name.
+ */
 const watched: Record<
   Watched,
   {
@@ -68,9 +73,9 @@ const watched: Record<
   }
 > = {
   [RELAYS_KEY]: {
-    get: () => getCardItem(RELAYS_KEY),
-    set: (value) => setCardItem(RELAYS_KEY, value),
-    delete: () => deleteCardItem(RELAYS_KEY)
+    get: () => getCardItem(slotKey(RELAYS_KEY)),
+    set: (value) => setCardItem(slotKey(RELAYS_KEY), value),
+    delete: () => deleteCardItem(slotKey(RELAYS_KEY))
   },
   [CARD_STATES_KEY]: {
     get: () => getCardItem(CARD_STATES_KEY),

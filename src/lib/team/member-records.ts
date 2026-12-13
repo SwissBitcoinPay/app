@@ -28,6 +28,7 @@ import { ONCHAIN_PAYMENT_DECLARATIONS } from "@/lib/registry/onchain-payments";
 import { copyDeclarations, sumCopies, type DeclarationsCopy } from "@/lib/registry/registry";
 import { parseRelayList } from "@/lib/relays/list";
 
+import { isHolder } from "./saved-membership";
 import { recordAddress, type MemberKeys } from "./keys";
 import { isIssueTag } from "./onchain-lot";
 import { TEAM_TIMEOUT_MS, isUnixSeconds } from "./shared";
@@ -76,6 +77,13 @@ export type MemberDevice = {
    * the format unchanged: an older app ignores it (the employee shows as active).
    */
   leftAt?: number;
+  /**
+   * The installation that holds the profile (Membership.holder): one that opened it again from its
+   * owner's account publishes its arrival again, dated then, naming itself; the one that held it
+   * before leaves (src/features/team/member.ts). Optional, the format unchanged, as `leftAt`: an
+   * older app ignores it.
+   */
+  holder?: string;
 };
 
 /** Whether the employee left the business from this device ("Leave the business"). */
@@ -308,12 +316,14 @@ function parseDevice(value: unknown, event: NostrEvent): MemberDevice | null {
   ) {
     return null;
   }
+  if (v.holder !== undefined && !isHolder(v.holder)) return null;
   return {
     version: RECORD_VERSION,
     deviceId: v.deviceId,
     platform: v.platform,
     joinedAt: v.joinedAt,
-    ...(v.leftAt !== undefined ? { leftAt: v.leftAt } : {})
+    ...(v.leftAt !== undefined ? { leftAt: v.leftAt } : {}),
+    ...(v.holder !== undefined ? { holder: v.holder } : {})
   };
 }
 

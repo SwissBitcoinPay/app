@@ -2505,6 +2505,89 @@ const en: Translations = {
     prompt: "Unlock sattle.me",
     cancel: "Cancel"
   },
+  profiles: {
+    title: "Profiles",
+    groups: {
+      businesses: "Businesses",
+      cards: "Cards"
+    },
+    roles: {
+      business: "My business",
+      member: "Employee",
+      card: "Card",
+      addCard: "No card yet"
+    },
+    addCardLine: "Add a card",
+    organize: "Organise",
+    add: "Add a profile",
+    addHint: "Invitation or new card",
+    openingCard: "Opening your card…",
+    chipLabel: "Profiles, {{name}}",
+    current: "{{name}}, {{role}}, profile shown",
+    refused: {
+      invoiceTitle: "Invoice pending",
+      invoiceBody: "Finish or cancel the sale before switching profiles.",
+      cardPaymentTitle: "Card payment in progress",
+      cardPaymentBody: "Wait for the payment to end before switching profiles.",
+      frozenTitle: "Profiles unavailable",
+      frozenBody: "A newer version of the app saved them: update the app.",
+      failedTitle: "Could not switch profiles",
+      failedBody: "Try again in a moment."
+    },
+    addScreen: {
+      title: "Add a profile",
+      lead: "Your other profiles stay on this device: switch between them from the bottom bar.",
+      invitation: "An invitation",
+      join: "Join by invitation",
+      account: "A sattle.me account",
+      logIn: "Log in",
+      boltCard: "A BoltCard",
+      addCard: "Add a card",
+      manageBoltCard: "Manage my BoltCard",
+      create: "Create my account",
+      oneAccount: "One account per device.",
+      limitTitle: "{{count}} profiles at most",
+      limitBody: "This device already has {{count}} profiles. Leave a business to add another one.",
+      back: "Back",
+      failedTitle: "Profile not added",
+      failedBody: "Try again in a moment."
+    },
+    lockedCard: {
+      title: "Card locked",
+      body: "Unlock the app with your passkey to see {{card}} and manage it."
+    },
+    memberships: {
+      title: "Businesses I work for",
+      here: "On this device",
+      pending: "Not on this device yet",
+      elsewhere: "On another device",
+      checking: "Checking…",
+      retry: "Try again",
+      note: "Kept with your account: after logging out or on a new phone, they come back as soon as you log in, without a new invitation.",
+      restoreFailedTitle: "{{business}} not restored",
+      restoreFailedBody:
+        "The Nostr relays did not answer. Check your internet connection, then try again.",
+      endedBody: "The business ended this employee profile: a new invitation will be needed.",
+      fullBody:
+        "This device already has the most profiles it can hold. Leave a business to restore another one."
+    },
+    signOut: {
+      kept_one:
+        "Your employee profile at {{businesses}} leaves this device too: it comes back as soon as you log in again, without a new invitation.",
+      kept_other:
+        "Your employee profiles at {{businesses}} leave this device too: they come back as soon as you log in again, without a new invitation.",
+      incomplete_one:
+        "Your employee profile at {{businesses}} could not be kept with your account: a new invitation will be needed to get it back.",
+      incomplete_other:
+        "Your employee profiles at {{businesses}} could not be kept with your account: new invitations will be needed to get them back."
+    },
+    notices: {
+      removedTitle: "Removed from {{business}}",
+      removedBody: "The business removed you from its team: this profile left this device.",
+      takenOverTitle: "{{business}} opened elsewhere",
+      takenOverBody: "An employee profile works on one device at a time: it left this one."
+    }
+  },
   navigation: {
     label: "Navigation",
     destinations: {
@@ -2517,6 +2600,7 @@ const en: Translations = {
       settings: "Settings"
     },
     memberWallet: "My activity",
+    card: "Card",
     groups: {
       sales: "Sales",
       manage: "Manage",
@@ -2742,7 +2826,8 @@ const en: Translations = {
           "This invitation comes from a newer version of the app. Update the app, then try again.",
         unreachable: "Cannot connect. Check your internet connection, then try again.",
         removed: "The owner withdrew this invitation.",
-        alreadySetUp: "This device already takes payments for a business: it cannot join a team."
+        alreadySetUp:
+          "This device already has an employee profile for this business: switch to it from the profiles list."
       }
     }
   },

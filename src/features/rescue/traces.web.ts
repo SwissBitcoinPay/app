@@ -1,5 +1,6 @@
 import { CARD_WALLETS_NAME } from "@/lib/breez/card-wallet-names";
 import { logFailure } from "@/lib/log/log";
+import { slotKey } from "@/lib/profiles/slots";
 import { setCurrentRelays } from "@/lib/relays/current";
 import { RELAYS_KEY, parseStoredRelays } from "@/lib/relays/stored";
 
@@ -93,7 +94,7 @@ export async function noteTracesBeforeRescue(): Promise<void> {
   const traces: Traces = {
     version: TRACES_VERSION,
     keys: settingsKeys(),
-    relays: localStorage.getItem(RELAYS_KEY),
+    relays: localStorage.getItem(slotKey(RELAYS_KEY)),
     databases: await breezDatabases()
   };
   pending = traces;
@@ -136,8 +137,8 @@ export async function removeRescueTraces(): Promise<void> {
     }
   });
   await attempt("the relays", () => {
-    if (before.relays === null) localStorage.removeItem(RELAYS_KEY);
-    else localStorage.setItem(RELAYS_KEY, before.relays);
+    if (before.relays === null) localStorage.removeItem(slotKey(RELAYS_KEY));
+    else localStorage.setItem(slotKey(RELAYS_KEY), before.relays);
     setCurrentRelays(before.relays === null ? null : readRelays(before.relays));
   });
   await attempt("the databases", async () => {

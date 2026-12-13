@@ -2651,6 +2651,103 @@ const fr = {
     prompt: "Déverrouiller sattle.me",
     cancel: "Annuler"
   },
+  // The profiles' list (src/features/profiles/): the account's business, the businesses the device
+  // works for, the account's cards.
+  profiles: {
+    title: "Profils",
+    groups: {
+      businesses: "Commerces",
+      cards: "Cartes"
+    },
+    // Under each profile's name.
+    roles: {
+      business: "Mon commerce",
+      member: "Employé",
+      card: "Carte",
+      addCard: "Aucune carte pour l'instant"
+    },
+    // The line of a card holder's account without a card.
+    addCardLine: "Ajouter une carte",
+    organize: "Organiser",
+    add: "Ajouter un profil",
+    addHint: "Invitation ou nouvelle carte",
+    // Over the screens while the app reloads in a card's profile (SwitchingScreen.tsx).
+    openingCard: "Ouverture de votre carte…",
+    // The dock's chip and the side bar's block, for screen readers.
+    chipLabel: "Profils, {{name}}",
+    current: "{{name}}, {{role}}, profil affiché",
+    // A switch to another profile refused, or failed (a notification).
+    refused: {
+      invoiceTitle: "Facture en attente",
+      invoiceBody: "Terminez ou annulez la vente avant de changer de profil.",
+      cardPaymentTitle: "Paiement par carte en cours",
+      cardPaymentBody: "Attendez la fin du paiement avant de changer de profil.",
+      frozenTitle: "Profils indisponibles",
+      frozenBody: "Une version plus récente de l'app les a enregistrés : mettez l'app à jour.",
+      failedTitle: "Changement de profil impossible",
+      failedBody: "Réessayez dans un instant."
+    },
+    // "Add a profile" (src/app/profiles/add.tsx).
+    addScreen: {
+      title: "Ajouter un profil",
+      lead: "Vos autres profils restent sur cet appareil : vous passez de l'un à l'autre depuis la barre du bas.",
+      invitation: "Une invitation",
+      join: "Rejoindre par invitation",
+      account: "Un compte sattle.me",
+      logIn: "Connexion",
+      boltCard: "Une BoltCard",
+      addCard: "Ajouter une carte",
+      manageBoltCard: "Gérer ma BoltCard",
+      create: "Créer mon compte",
+      oneAccount: "Un seul compte par appareil.",
+      limitTitle: "{{count}} profils au plus",
+      limitBody:
+        "Cet appareil a déjà {{count}} profils. Quittez un commerce pour en ajouter un autre.",
+      back: "Retour",
+      failedTitle: "Profil non ajouté",
+      failedBody: "Réessayez dans un instant."
+    },
+    // A card's page before the passkey.
+    lockedCard: {
+      title: "Carte verrouillée",
+      body: "Déverrouillez l'app avec votre passkey pour voir {{card}} et la gérer."
+    },
+    // The account's settings: the businesses its owner works for, kept with the account.
+    memberships: {
+      title: "Commerces où je suis employé",
+      here: "Sur cet appareil",
+      pending: "Pas encore sur cet appareil",
+      elsewhere: "Sur un autre appareil",
+      checking: "Vérification…",
+      retry: "Réessayer",
+      note: "Gardés avec votre compte : après une déconnexion ou sur un nouveau téléphone, ils reviennent dès que vous vous connectez, sans nouvelle invitation.",
+      restoreFailedTitle: "{{business}} non retrouvé",
+      restoreFailedBody:
+        "Les relais Nostr n'ont pas répondu. Vérifiez votre connexion à internet, puis réessayez.",
+      endedBody: "Le commerce a mis fin à ce profil employé : il faudra une nouvelle invitation.",
+      fullBody:
+        "Cet appareil a déjà le nombre maximum de profils. Quittez un commerce pour en retrouver un autre."
+    },
+    // "Log out" with the device's employee's profiles: after the text of the device's own choices.
+    signOut: {
+      kept_one:
+        "Votre profil employé chez {{businesses}} quitte aussi cet appareil : il revient dès votre prochaine connexion, sans nouvelle invitation.",
+      kept_other:
+        "Vos profils employé chez {{businesses}} quittent aussi cet appareil : ils reviennent dès votre prochaine connexion, sans nouvelle invitation.",
+      incomplete_one:
+        "Votre profil employé chez {{businesses}} n'a pas pu être gardé dans votre compte : il faudra une nouvelle invitation pour le retrouver.",
+      incomplete_other:
+        "Vos profils employé chez {{businesses}} n'ont pas pu être gardés dans votre compte : il faudra de nouvelles invitations pour les retrouver."
+    },
+    // Told once after the app reloaded.
+    notices: {
+      removedTitle: "Retiré de {{business}}",
+      removedBody: "Le commerce vous a retiré de son équipe : ce profil a quitté cet appareil.",
+      takenOverTitle: "{{business}} ouvert ailleurs",
+      takenOverBody:
+        "Ce profil employé ne fonctionne que sur un appareil à la fois : il a quitté celui-ci."
+    }
+  },
   navigation: {
     label: "Navigation",
     destinations: {
@@ -2666,6 +2763,8 @@ const fr = {
     },
     // An employee's "Wallet": its own operations only.
     memberWallet: "Mon activité",
+    // The destination of a card's page, in the dock of a card's profile.
+    card: "Carte",
     groups: {
       // Not "Charge", the name of its first row.
       sales: "Ventes",
@@ -2912,7 +3011,7 @@ const fr = {
         unreachable: "Connexion impossible. Vérifiez votre connexion à internet, puis réessayez.",
         removed: "Le propriétaire a retiré cette invitation.",
         alreadySetUp:
-          "Cet appareil encaisse déjà pour un commerce : il ne peut pas rejoindre une équipe."
+          "Cet appareil a déjà un profil employé pour ce commerce : passez-y depuis la liste des profils."
       }
     }
   },

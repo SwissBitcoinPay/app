@@ -475,9 +475,16 @@ export type SettingsEntryGroup = {
  * its title and what it holds now; a row opens its rubric's page. The groups' titles show when
  * there are several: a lone group (a card holder's, an employee's) is a card alone.
  */
-export function SettingsEntries({ groups }: { groups: readonly SettingsEntryGroup[] }) {
+export function SettingsEntries({
+  groups,
+  titled: titledAsked
+}: {
+  groups: readonly SettingsEntryGroup[];
+  /** Each group under its label: by default when there are several (a list split in two). */
+  titled?: boolean;
+}) {
   const shown = groups.filter((group) => group.entries.length > 0);
-  const titled = shown.length > 1;
+  const titled = titledAsked ?? shown.length > 1;
   return (
     <>
       {shown.map((group) => {

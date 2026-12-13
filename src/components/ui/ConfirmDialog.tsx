@@ -5,6 +5,7 @@ import Animated, { clamp, useAnimatedStyle, useReducedMotion } from "react-nativ
 import { makeStyles, proseLineHeight, radius, sans, space, tracked, type } from "@/theme";
 
 import { Button } from "./Button";
+import { Callout } from "./Callout";
 import type { IconName } from "./Icon";
 import { DIALOG_EASING, DIALOG_RISE, OverlayModal, Scrim, useOverlay } from "./overlay";
 import { RichText } from "./RichText";
@@ -37,6 +38,11 @@ type ConfirmDialogProps = {
    * must come first ("Empty Daily first": "Withdraw", its key: the passkey).
    */
   tone?: "destructive" | "primary";
+  /**
+   * A warning under the body, in a small callout ("Log out": an employee's profile the account could
+   * not keep). None by default.
+   */
+  warning?: string | null;
   /** The way back, "Back". */
   cancelLabel: string;
   /** With `confirmLabel`. */
@@ -74,6 +80,7 @@ export function ConfirmDialog({
   confirmIcon,
   confirmWrap = false,
   tone = "destructive",
+  warning = null,
   cancelLabel,
   onConfirm,
   working = false,
@@ -128,6 +135,11 @@ export function ConfirmDialog({
             {shown.title}
           </Line>
           <Line style={styles.body}>{shown.body}</Line>
+          {warning ? (
+            <Callout tone="warning" small testID={testID && `${testID}-warning`}>
+              {warning}
+            </Callout>
+          ) : null}
           <View style={styles.actions}>
             <Button
               variant="secondary"

@@ -12,7 +12,7 @@ import { CARD_PAYMENTS_KEPT_MS, type CardPaymentEntry } from "@/lib/card/payment
 import { loadCardPayments } from "@/lib/card/payment-log";
 import { deviceCalendar } from "@/lib/locale/calendar";
 import { logFailure } from "@/lib/log/log";
-import { currentRelays } from "@/lib/relays/current";
+import { cardRelays } from "@/lib/relays/current";
 
 import {
   leaseCardWallet,
@@ -337,7 +337,7 @@ export function useCardHistory(card: CardWalletOf, printed: string | null = null
             team,
             lease.walletId,
             { kind: "card", cardId, walletGeneration },
-            currentRelays()
+            cardRelays()
           )
             .then((found) => {
               if (found) update((value) => ({ ...value, recovered: new Set(found.keys()) }));

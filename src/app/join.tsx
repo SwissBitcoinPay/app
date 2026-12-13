@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,6 +8,7 @@ import { Logo } from "@/components/layout/Logo";
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { BusinessMark } from "@/components/ui/BusinessMark";
 import { Button } from "@/components/ui/Button";
+import { Callout } from "@/components/ui/Callout";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Lead, ScreenTitle } from "@/components/ui/Heading";
 import { Icon } from "@/components/ui/Icon";
@@ -16,12 +17,21 @@ import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
 import { useUrlFragment } from "@/features/linking/useUrlFragment";
+import { joinInNewSlot } from "@/features/profiles/add";
 import { useImageUri } from "@/features/media/images";
 import { InviteScanner, canScanInApp } from "@/features/team/InviteScanner";
 import type { InvitePreview } from "@/features/team/member";
 import { useJoin } from "@/features/team/useJoin";
+import { useTerminalProfile } from "@/features/terminal/profile-cache";
+import { MAX_PROFILE_SLOTS } from "@/config/profiles";
+import { INVITE_PATH } from "@/config/team";
+import { RelaunchRefusedError } from "@/features/profiles/guards";
+import { logFailure } from "@/lib/log/log";
+import { NewerProfilesError, TooManyProfilesError, deviceProfiles } from "@/lib/profiles/registry";
+import { activeSlot } from "@/lib/profiles/slots";
 import { currentRelays } from "@/lib/relays/current";
 import { unionRelays } from "@/lib/relays/list";
+import type { TerminalProfile } from "@/lib/terminal/model";
 import { gutter, makeStyles, proseLineHeight, sans, tracked, type, useTheme } from "@/theme";
 
 const SCANNER_SIZE = 260;
@@ -35,8 +45,107 @@ const BUSINESS_DISC_SIZE = 88;
  */
 export default function JoinScreen() {
   const fragment = useUrlFragment();
+  const profile = useTerminalProfile({ follow: false });
+  const elsewhere = useJoinsElsewhere(profile, fragment);
+  if (elsewhere.failure) return <JoinElsewhereFailed failure={elsewhere.failure} />;
+  // Read from the device's storage: an instant. A team joined in a new profile: the app reloads.
+  if (profile === undefined || elsewhere.joining) return <JoinLoading />;
   // Another link opened meanwhile starts afresh.
   return <Join key={fragment} fragment={fragment} />;
+}
+
+/** Why the invitation's profile could not be made (nothing changed). */
+type ElsewhereFailure =
+  | { kind: "limit" }
+  | { kind: "refused"; reason: RelaunchRefusedError["reason"] }
+  | { kind: "frozen" }
+  | { kind: "failed" };
+
+function elsewhereFailureOf(error: unknown): ElsewhereFailure {
+  if (error instanceof TooManyProfilesError) return { kind: "limit" };
+  if (error instanceof RelaunchRefusedError) return { kind: "refused", reason: error.reason };
+  if (error instanceof NewerProfilesError) return { kind: "frozen" };
+  return { kind: "failed" };
+}
+
+/**
+ * Whether the invitation goes to a profile of its own (src/features/profiles/add.ts): the profile
+ * shown takes payments already, or is the account's being made. The link is then noted for a new
+ * slot, where the app reloads and opens it once; `failure` when it could not be.
+ */
+function useJoinsElsewhere(
+  profile: TerminalProfile | null | undefined,
+  fragment: string
+): { joining: boolean; failure: ElsewhereFailure | null } {
+  const joining =
+    profile !== undefined &&
+    (profile !== null ||
+      deviceProfiles()?.slots.find((entry) => entry.slot === activeSlot())?.kind === "account");
+  const asked = useRef(false);
+  const [failure, setFailure] = useState<ElsewhereFailure | null>(null);
+  useEffect(() => {
+    if (!joining || asked.current) return;
+    asked.current = true;
+    joinInNewSlot(`${INVITE_PATH}${fragment}`).catch((error: unknown) => {
+      if (!(error instanceof RelaunchRefusedError)) {
+        logFailure("Joining a team in a new profile failed", error);
+      }
+      setFailure(elsewhereFailureOf(error));
+    });
+  }, [joining, fragment]);
+  return { joining, failure };
+}
+
+/** The invitation's profile not made: why, and the way back to the profile shown. */
+function JoinElsewhereFailed({ failure }: { failure: ElsewhereFailure }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const [title, body] =
+    failure.kind === "limit"
+      ? [
+          t("profiles.addScreen.limitTitle", { count: MAX_PROFILE_SLOTS }),
+          t("profiles.addScreen.limitBody", { count: MAX_PROFILE_SLOTS })
+        ]
+      : failure.kind === "refused"
+        ? [
+            t(`profiles.refused.${failure.reason}Title`),
+            t(`profiles.refused.${failure.reason}Body`)
+          ]
+        : failure.kind === "frozen"
+          ? [t("profiles.refused.frozenTitle"), t("profiles.refused.frozenBody")]
+          : [t("profiles.addScreen.failedTitle"), t("profiles.addScreen.failedBody")];
+  const leave = () => (router.canGoBack() ? router.back() : router.replace("/"));
+  return (
+    <View
+      style={[
+        styles.screen,
+        styles.centred,
+        { paddingTop: insets.top + 20, paddingBottom: Math.max(insets.bottom, 24) }
+      ]}
+      testID="join-elsewhere-failed"
+    >
+      <View style={[styles.column, styles.section, styles.failedColumn]}>
+        <ScreenTitle>{t("team.join.title")}</ScreenTitle>
+        <Callout tone="warning" title={title}>
+          {body}
+        </Callout>
+        <Button variant="text" size="md" onPress={leave} testID="join-elsewhere-back">
+          {t("common.back")}
+        </Button>
+      </View>
+    </View>
+  );
+}
+
+function JoinLoading() {
+  const styles = useStyles();
+  return (
+    <View style={[styles.screen, styles.centred]} testID="join-elsewhere">
+      <Spinner />
+    </View>
+  );
 }
 
 function Join({ fragment }: { fragment: string }) {
@@ -221,8 +330,10 @@ function Preview({
 
 const useStyles = makeStyles(({ colors }) => ({
   screen: { flex: 1, backgroundColor: colors.background.app },
+  centred: { alignItems: "center", justifyContent: "center" },
   body: { flexGrow: 1, alignItems: "center", paddingHorizontal: gutter },
   column: { width: 440, maxWidth: "100%", flexGrow: 1 },
+  failedColumn: { flexGrow: 0, paddingHorizontal: gutter },
   logo: { alignItems: "center", marginBottom: 28 },
   section: { gap: 18 },
   waiting: {

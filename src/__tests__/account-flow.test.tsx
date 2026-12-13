@@ -15,6 +15,7 @@ import PendingScreen from "@/app/pending";
 import { DEFAULT_RELAYS as BACKUP_RELAYS } from "@/config/relays";
 import * as detection from "@/features/account/detection";
 import { getAccountCredentialId, getAccountSettings } from "@/features/account/session";
+import * as memberships from "@/features/profiles/memberships";
 import { deriveBackupKeys } from "@/lib/backup/keys";
 import { backupEvent, publishBackup } from "@/lib/backup/settings-backup";
 import { PasskeyError, WalletError } from "@/lib/breez/errors";
@@ -81,8 +82,9 @@ const signedInKeys = deriveBackupKeys(walletSecret(signedInSeed));
  * fixed date: a backup unchanged for 30 days is dated again at sign-in (session.ts, reconcile).
  */
 const finished: MerchantSettings = {
-  version: 22,
+  version: 23,
   withCards: false,
+  memberships: [],
   domain: null,
   fullLogo: null,
   fullLogoOnDark: null,
@@ -198,6 +200,7 @@ describe("account creation and login with a passkey", () => {
   });
 
   it("creates the passkey, names its account without opening any wallet, then opens its split", async () => {
+    const noted = jest.spyOn(memberships, "noteAccountLogin");
     const { router } = await renderWelcome();
 
     await fireEvent.press(screen.getByTestId("create-account"));
@@ -219,6 +222,8 @@ describe("account creation and login with a passkey", () => {
     expect(disconnect.mock.invocationCallOrder[0]).toBeLessThan(idOf.mock.invocationCallOrder[0]);
     expect(idOf).toHaveBeenCalledWith(createdSeed);
     expect(connect).not.toHaveBeenCalled();
+    // A new account keeps no employee's profile to bring back.
+    expect(noted).not.toHaveBeenCalled();
   });
 
   it("detects the payout currency as soon as the passkey is created, while the account opens", async () => {
@@ -274,6 +279,7 @@ describe("account creation and login with a passkey", () => {
 
   it("logs in with a passkey, then opens the app once the sign-up is done", async () => {
     await saveMerchantSettings(SIGNED_IN_WALLET, finished);
+    const noted = jest.spyOn(memberships, "noteAccountLogin");
     const { router } = await renderWelcome();
 
     await fireEvent.press(screen.getByTestId("login"));
@@ -281,6 +287,8 @@ describe("account creation and login with a passkey", () => {
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
     expect(signIn).toHaveBeenCalledWith();
     expect(create).not.toHaveBeenCalled();
+    // A login: the employee's profiles the account keeps come back by themselves.
+    expect(noted).toHaveBeenCalledWith(SIGNED_IN_WALLET);
     expect(connect).toHaveBeenCalledWith(signedInSeed);
     // This device can now take payments without a passkey.
     await expect(loadTerminalProfile()).resolves.toEqual({

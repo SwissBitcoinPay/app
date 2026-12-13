@@ -287,13 +287,15 @@ export function cardImagesOf(state: CardState): ImageRef[] {
   return images;
 }
 
-function lookValue(look: CardLook): Record<string, unknown> {
+/** A look as a record holds it. */
+export function lookValue(look: CardLook): Record<string, unknown> {
   return look.kind === "color"
     ? { kind: "color", color: look.color }
     : { kind: "image", image: { key: look.image.key, hash: look.image.hash }, ink: look.ink };
 }
 
-function issuerValue(issuer: CardIssuer): Record<string, unknown> {
+/** An issuer's visual as a record holds it. */
+export function issuerValue(issuer: CardIssuer): Record<string, unknown> {
   return {
     image: { key: issuer.image.key, hash: issuer.image.hash },
     number: issuer.number,
@@ -306,7 +308,7 @@ function isCardColor(value: unknown): value is CardColor {
 }
 
 /** A record's look: null, or one of its shapes; undefined when out of shape. */
-function parseLook(value: unknown): CardLook | null | undefined {
+export function parseLook(value: unknown): CardLook | null | undefined {
   if (value === null) return null;
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const v = value as Record<string, unknown>;
@@ -325,7 +327,7 @@ function parseLook(value: unknown): CardLook | null | undefined {
 export const ISSUER_NUMBER = /^[0-9A-Za-z]{4}(?:-[0-9A-Za-z]{4}){3}$/;
 
 /** A record's issuer visual: null, or its shape; undefined when out of shape. */
-function parseIssuer(value: unknown): CardIssuer | null | undefined {
+export function parseIssuer(value: unknown): CardIssuer | null | undefined {
   if (value === null) return null;
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const v = value as Record<string, unknown>;

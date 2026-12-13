@@ -7,6 +7,12 @@ import { ActivityDetector } from "@/features/navigation/ActivityDetector";
 import { AppShell } from "@/features/navigation/AppShell";
 import { WebUpdateNotice } from "@/features/navigation/WebUpdateNotice";
 import { NotificationsProvider } from "@/features/notifications/NotificationsProvider";
+import { useAccountProfile } from "@/features/profiles/account-profile";
+import { useCardSummaryKeeper, useProfileCards } from "@/features/profiles/card-summary";
+import { useMembershipsKeeper } from "@/features/profiles/memberships";
+import { shownCardOf, useShownLine } from "@/features/profiles/lines";
+import { ProfileNotice } from "@/features/profiles/ProfileNotice";
+import { SwitchingScreen } from "@/features/profiles/SwitchingScreen";
 import { OwnerLinksFinalizer } from "@/features/payment-link/OwnerLinksFinalizer";
 import { PendingLinksFinalizer } from "@/features/payment-link/PendingLinksFinalizer";
 import { useRelaysMoveWatch } from "@/features/relays/moved-notice";
@@ -18,25 +24,34 @@ import { PosProvider } from "@/features/terminal/pos";
 import { SalesFollower } from "@/features/terminal/SalesFollower";
 import { useDeviceKindSync } from "@/features/terminal/device-kind";
 import { useTerminalProfile } from "@/features/terminal/profile-cache";
+import { activeSlot } from "@/lib/profiles/slots";
 import {
+  accountProfile,
   isCardHolderProfile,
   isMemberProfile,
   profileAccount,
+  type AccountProfile,
   type CardHolderProfile,
-  type OwnerTerminalProfile
+  type OwnerTerminalProfile,
+  type TerminalProfile
 } from "@/lib/terminal/model";
 import { useTheme } from "@/theme";
 
 /**
  * The app of a prepared device: the point of sale and the other destinations, inside the
  * navigation (side bar on desktop, dock on mobile). Opens without a passkey
- * from this device's profile (activateTerminal), in till mode; without one, the welcome screen. An
- * employee's device (src/features/team/) only has the point of sale and "My activity"; a card
- * holder's (prepareCardHolder) only "Cards" and "Settings".
+ * from the profile shown (activateTerminal, src/lib/profiles/), in till mode; without one, the
+ * welcome screen. An employee's profile (src/features/team/) only has the point of sale and "My
+ * activity"; a card of the account its page (the line shown, src/features/profiles/lines.ts); a
+ * card holder's account (prepareCardHolder) only its card's page and "Settings". The account's
+ * cards pay whatever profile shows (CardPayments).
  */
 export default function AppLayout() {
   const { colors } = useTheme();
   const profile = useTerminalProfile();
+  // The summary of the account's cards the profiles' list reads (card-summary.ts), kept in step
+  // with them whatever screen shows them.
+  useCardSummaryKeeper();
   if (profile === undefined)
     return <View style={{ flex: 1, backgroundColor: colors.background.app }} />;
   if (!profile) return <Redirect href="/" />;
@@ -57,6 +72,11 @@ export default function AppLayout() {
             <OwnerShell profile={profile} />
           )}
         </PosProvider>
+        {/* A tap of one of the account's cards at a point of sale: its payment, over the app,
+            whatever profile shows (an employee's included). */}
+        <AccountCardPayments profile={profile} />
+        {/* Told once after a reload: removed from a team, or its profile opened elsewhere. */}
+        <ProfileNotice />
         {/* The final versions of this device's payment links, once their sales are settled. */}
         <PendingLinksFinalizer />
         {/* The verdicts of the point of sale's on-chain sales left before them (sale-follow.ts),
@@ -64,9 +84,31 @@ export default function AppLayout() {
         <SalesFollower key={`sales:${profileAccount(profile)}`} profile={profile} />
         {/* The web app deployed again while this page is open: "Update". */}
         <WebUpdateNotice />
+        {/* A switch to another profile while the app reloads in its slot. */}
+        <SwitchingScreen />
       </NotificationsProvider>
     </ActivityDetector>
   );
+}
+
+/**
+ * The payments of the device's account's cards (CardPayments), mounted once: the account's profile
+ * when it is the one shown, else read from its slot (an employee's profile shown). Nothing on a
+ * device without an account.
+ */
+function AccountCardPayments({ profile }: { profile: TerminalProfile }) {
+  const shown = accountProfile(profile);
+  const other = useAccountProfile();
+  const account: AccountProfile | null = shown ?? other ?? null;
+  if (!account) return null;
+  return (
+    <CardPayments key={account.walletId} walletId={account.walletId} currency={account.currency} />
+  );
+}
+
+/** The card of the line shown (shownCardOf), followed. */
+function useShownCard(walletId: string): string | null {
+  return shownCardOf(useShownLine(), activeSlot(), useProfileCards(), walletId);
 }
 
 function OwnerShell({ profile }: { profile: OwnerTerminalProfile }) {
@@ -81,35 +123,33 @@ function OwnerShell({ profile }: { profile: OwnerTerminalProfile }) {
   useRelaysMoveWatch(profile);
   // The account deleted on another of the owner's devices: this one forgets it.
   useAccountDeletionWatch(profile);
+  // The device's employee's profiles kept with the account at each of its openings.
+  useMembershipsKeeper(profile.walletId);
+  // A card of the account shown: its page (a profile of its own), else the point of sale.
+  const card = useShownCard(profile.walletId);
   return (
     <>
-      <AppShell profile={profile} />
+      <AppShell profile={profile} kind={card === null ? "merchant" : "card"} />
       {/* The final versions of the employees' payment links their devices did not publish. */}
       <OwnerLinksFinalizer
         walletId={profile.walletId}
         lightningAddress={profile.lightningAddress}
       />
-      {/* A tap of the owner's card at a point of sale: its payment, over the app. */}
-      <CardPayments walletId={profile.walletId} />
     </>
   );
 }
 
 /**
- * A card holder's device: "Cards" and "Settings" (AppShell), no team, no point of sale, no
- * wallet of the account's (src/features/account/main-wallet.ts). A tap of a card pays from the
- * card's own wallet (CardPayments).
+ * A card holder's device: its card's page and "Settings" (AppShell), no team, no point of sale,
+ * no wallet of the account's (src/features/account/main-wallet.ts). A tap of a card pays from the
+ * card's own wallet (CardPayments, AppLayout).
  */
 function CardHolderShell({ profile }: { profile: CardHolderProfile }) {
   // An account made a merchant's on another device ("Create my merchant profile").
   useDeviceKindSync(profile);
   // The account deleted on another of the owner's devices: this one forgets it.
   useAccountDeletionWatch(profile);
-  return (
-    <>
-      <AppShell profile={profile} />
-      {/* A tap of the holder's card at a point of sale: its payment, over the app. */}
-      <CardPayments walletId={profile.walletId} />
-    </>
-  );
+  // The device's employee's profiles kept with the account at each of its openings.
+  useMembershipsKeeper(profile.walletId);
+  return <AppShell profile={profile} kind="cardHolder" />;
 }

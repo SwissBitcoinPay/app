@@ -39,7 +39,7 @@ import {
   queryRelays,
   type RelayCall
 } from "@/lib/nostr/pool";
-import { currentRelays } from "@/lib/relays/current";
+import { cardRelays } from "@/lib/relays/current";
 import { sameRelayList } from "@/lib/relays/list";
 
 import { readCardHistory, type CardHistory } from "./history-sync";
@@ -83,7 +83,7 @@ let lastRound: { walletId: string; at: number } | null = null;
 
 function relayCall(authKey: Uint8Array): RelayCall {
   return {
-    relays: currentRelays(),
+    relays: cardRelays(),
     channel: "account",
     timeoutMs: CARD_RECORD_TIMEOUT_MS,
     authKey
@@ -329,7 +329,7 @@ export async function copyCardHistory(
   // The list the history was read on: a round never writes to another one (a change of the
   // account's relays since the read ends it, the next round copies on the new list).
   const { relays } = history;
-  const listLeft = () => !sameRelayList(currentRelays(), relays);
+  const listLeft = () => !sameRelayList(cardRelays(), relays);
   let written = 0;
   try {
     // The records of each card's wallet's months that are over.
@@ -471,7 +471,7 @@ export async function readCardHistoryMonth(
 ): Promise<MonthCopyRead | null> {
   const partKeys = deriveMonthPartKeys(access.root);
   try {
-    return await readCopy(partKeys, head, currentRelays());
+    return await readCopy(partKeys, head, cardRelays());
   } catch (error) {
     logFailure("Reading a card's month failed", error);
     return null;

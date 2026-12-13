@@ -2539,6 +2539,90 @@ const pt: Translations = {
     prompt: "Desbloquear sattle.me",
     cancel: "Cancelar"
   },
+  profiles: {
+    title: "Perfis",
+    groups: {
+      businesses: "Negócios",
+      cards: "Cartões"
+    },
+    roles: {
+      business: "O meu negócio",
+      member: "Funcionário",
+      card: "Cartão",
+      addCard: "Ainda sem cartão"
+    },
+    addCardLine: "Adicionar um cartão",
+    organize: "Organizar",
+    add: "Adicionar um perfil",
+    addHint: "Convite ou novo cartão",
+    openingCard: "A abrir o seu cartão…",
+    chipLabel: "Perfis, {{name}}",
+    current: "{{name}}, {{role}}, perfil mostrado",
+    refused: {
+      invoiceTitle: "Fatura pendente",
+      invoiceBody: "Termine ou cancele a venda antes de mudar de perfil.",
+      cardPaymentTitle: "Pagamento com cartão em curso",
+      cardPaymentBody: "Aguarde o fim do pagamento antes de mudar de perfil.",
+      frozenTitle: "Perfis indisponíveis",
+      frozenBody: "Uma versão mais recente da app guardou-os: atualize a app.",
+      failedTitle: "Não foi possível mudar de perfil",
+      failedBody: "Tente novamente daqui a pouco."
+    },
+    addScreen: {
+      title: "Adicionar um perfil",
+      lead: "Os seus outros perfis ficam neste dispositivo: passe de um para outro a partir da barra inferior.",
+      invitation: "Um convite",
+      join: "Juntar-se por convite",
+      account: "Uma conta sattle.me",
+      logIn: "Iniciar sessão",
+      boltCard: "Um BoltCard",
+      addCard: "Adicionar um cartão",
+      manageBoltCard: "Gerir o meu BoltCard",
+      create: "Criar a minha conta",
+      oneAccount: "Uma só conta por dispositivo.",
+      limitTitle: "{{count}} perfis no máximo",
+      limitBody:
+        "Este dispositivo já tem {{count}} perfis. Saia de um negócio para adicionar outro.",
+      back: "Voltar",
+      failedTitle: "Perfil não adicionado",
+      failedBody: "Tente novamente daqui a pouco."
+    },
+    lockedCard: {
+      title: "Cartão bloqueado",
+      body: "Desbloqueie a app com a sua passkey para ver {{card}} e geri-lo."
+    },
+    memberships: {
+      title: "Negócios onde sou funcionário",
+      here: "Neste dispositivo",
+      pending: "Ainda não neste dispositivo",
+      elsewhere: "Noutro dispositivo",
+      checking: "A verificar…",
+      retry: "Tentar novamente",
+      note: "Guardados com a sua conta: após terminar sessão ou num telemóvel novo, voltam assim que se liga, sem novo convite.",
+      restoreFailedTitle: "{{business}} não recuperado",
+      restoreFailedBody:
+        "Os relays Nostr não responderam. Verifique a sua ligação à internet e tente novamente.",
+      endedBody: "O negócio terminou este perfil de funcionário: será preciso um novo convite.",
+      fullBody:
+        "Este dispositivo já tem o número máximo de perfis. Saia de um negócio para recuperar outro."
+    },
+    signOut: {
+      kept_one:
+        "O seu perfil de funcionário em {{businesses}} também sai deste dispositivo: volta assim que se ligar de novo, sem novo convite.",
+      kept_other:
+        "Os seus perfis de funcionário em {{businesses}} também saem deste dispositivo: voltam assim que se ligar de novo, sem novo convite.",
+      incomplete_one:
+        "O seu perfil de funcionário em {{businesses}} não pôde ser guardado com a sua conta: será preciso um novo convite para o recuperar.",
+      incomplete_other:
+        "Os seus perfis de funcionário em {{businesses}} não puderam ser guardados com a sua conta: serão precisos novos convites para os recuperar."
+    },
+    notices: {
+      removedTitle: "Removido de {{business}}",
+      removedBody: "O negócio removeu-o da equipa: este perfil saiu deste dispositivo.",
+      takenOverTitle: "{{business}} aberto noutro lado",
+      takenOverBody: "Um perfil de funcionário só funciona num dispositivo de cada vez: saiu deste."
+    }
+  },
   navigation: {
     label: "Navegação",
     destinations: {
@@ -2551,6 +2635,7 @@ const pt: Translations = {
       settings: "Definições"
     },
     memberWallet: "A minha atividade",
+    card: "Cartão",
     groups: {
       sales: "Vendas",
       manage: "Gerir",
@@ -2778,7 +2863,7 @@ const pt: Translations = {
         unreachable: "Sem ligação. Verifique a sua ligação à internet e tente novamente.",
         removed: "O proprietário retirou este convite.",
         alreadySetUp:
-          "Este dispositivo já recebe pagamentos para um negócio: não pode juntar-se a uma equipa."
+          "Este dispositivo já tem um perfil de funcionário para este negócio: mude para ele a partir da lista de perfis."
       }
     }
   },

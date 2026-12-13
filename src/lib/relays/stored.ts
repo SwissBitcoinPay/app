@@ -1,6 +1,9 @@
 import { parseRelayList } from "./list";
 
-/** Storage key, on the device only. Never rename it: installed apps keep their data there. */
+/**
+ * Storage key, on the device only. Never rename it: installed apps keep their data there. One list
+ * per profile slot (src/lib/profiles/slots.ts: `slotKey`).
+ */
 export const RELAYS_KEY = "nostr-relays";
 
 /** Format of the stored record. A change of format needs a new version and a migration. */

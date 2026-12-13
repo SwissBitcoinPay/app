@@ -145,6 +145,11 @@ jest.mock(
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous
 jest.mock("./src/lib/nostr/relay", () => require("./jest/nostr-relays"));
 
+// A switch to another profile slot reloads the app's JavaScript (src/features/profiles/reload.ts):
+// Jest keeps each reload asked (jest/app-reload.ts), a test plays the launch that follows.
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous
+jest.mock("./src/features/profiles/reload", () => require("./jest/app-reload"));
+
 // The Bitcoin chain as mempool.space and Blockstream show it: in memory (jest/mempool.ts).
 // onchain.test.ts and mempool-socket.test.ts test the real clients.
 /* eslint-disable @typescript-eslint/no-require-imports -- jest.mock factories are synchronous */

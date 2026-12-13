@@ -1,9 +1,12 @@
 import { useSyncExternalStore } from "react";
 
 import { sameRelayList } from "@/lib/relays/list";
+import { accountSlot } from "@/lib/profiles/registry";
+import { activeSlot } from "@/lib/profiles/slots";
 import {
   currentRelays,
   hasOwnRelays,
+  setCardRelays,
   setCurrentRelays,
   subscribeRelays
 } from "@/lib/relays/current";
@@ -19,14 +22,22 @@ let loading: Promise<void> | null = null;
 
 /**
  * Reads the device's list into memory (src/lib/relays/current.ts), once: the root layout waits
- * for it before any screen (_layout.tsx, once a rescue's traces are taken back), so that nothing reads or publishes on the default list meanwhile.
- * Never rejects.
+ * for it before any screen (_layout.tsx, once the device's profiles and a rescue's traces are taken
+ * back), so that nothing reads or publishes on the default list meanwhile. The list of the active
+ * profile slot; and, while another profile than the account's shows, the account's for its cards
+ * (cardRelays). Never rejects.
  */
 export function loadDeviceRelays(): Promise<void> {
-  loading ??= loadStoredRelays().then((stored) => {
+  loading ??= (async () => {
+    const account = accountSlot();
+    const [stored, cards] = await Promise.all([
+      loadStoredRelays(),
+      account !== null && account !== activeSlot() ? loadStoredRelays(account) : null
+    ]);
     // A list saved while the storage was read wins over it.
     if (!hasOwnRelays() && stored) setCurrentRelays(stored);
-  });
+    setCardRelays(account !== null && account !== activeSlot() ? { relays: cards } : "follow");
+  })();
   return loading;
 }
 
@@ -52,4 +63,5 @@ export function useDeviceRelays(): readonly string[] {
 export function resetDeviceRelays(): void {
   loading = null;
   setCurrentRelays(null);
+  setCardRelays("follow");
 }

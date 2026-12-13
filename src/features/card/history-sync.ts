@@ -35,7 +35,7 @@ import {
   queryRelaysPaged,
   type RelayCall
 } from "@/lib/nostr/pool";
-import { currentRelays } from "@/lib/relays/current";
+import { cardRelays } from "@/lib/relays/current";
 import { sameRelayList } from "@/lib/relays/list";
 
 import {
@@ -61,7 +61,7 @@ import { CARD_RECORD_TIMEOUT_MS, withCardAccess, type CardAccess } from "./state
 
 function relayCall(keys: HistoryRecordKeys): RelayCall {
   return {
-    relays: currentRelays(),
+    relays: cardRelays(),
     channel: "account",
     timeoutMs: CARD_RECORD_TIMEOUT_MS,
     authKey: keys.nostr.secretKey
@@ -286,7 +286,7 @@ export async function recordCardMovements(
     // are that list's (after a change of the account's relays, the next read records them there).
     const call = { ...relayCall(keys), relays: history.relays };
     for (let start = 0; start < writes.length; start += COPIES_AT_ONCE) {
-      if (!sameRelayList(currentRelays(), history.relays)) break;
+      if (!sameRelayList(cardRelays(), history.relays)) break;
       const batch = writes.slice(start, start + COPIES_AT_ONCE);
       const held = await Promise.all(
         batch.map((copy) => publishAgain(movementEvent(keys, copy), call, { quorum: "majority" }))

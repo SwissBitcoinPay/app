@@ -130,6 +130,11 @@ import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import { makeInvoice, preimagePair } from "../../jest/lightning";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import type * as AppReloadFake from "../../jest/app-reload";
+
+const { expectWipedForNextRun } = jest.requireMock<typeof AppReloadFake>(
+  "@/features/profiles/reload"
+);
 
 /*
  * "Delete account" (account-deletion.ts, account-erasure.ts): the wallet layer is the real
@@ -519,7 +524,7 @@ describe('"Delete account"', () => {
     expect(sdk.lightningAddresses.size).toBe(0);
     // This device: as after "Log out".
     expect(getAccountSettings()).toBeNull();
-    expect([...secureStore.items.keys()]).toEqual([]);
+    expectWipedForNextRun(secureStore.items, { kind: "deletedHere" });
     expect([...fileSystem.files.keys()]).toEqual([]);
     await expect(getTerminalProfile()).resolves.toBeNull();
     // The channels' devices and servers read them as deleted.
@@ -1177,7 +1182,7 @@ describe('"Delete account" and the cards', () => {
     expect(sdk.lightningAddresses.has(username)).toBe(false);
     expect(sdk.accountConnections.count).toBe(0);
     expect(getAccountSettings()).toBeNull();
-    expect([...secureStore.items.keys()]).toEqual([]);
+    expectWipedForNextRun(secureStore.items, { kind: "deletedHere" });
     await expect(getTerminalProfile()).resolves.toBeNull();
   });
 
@@ -1361,7 +1366,7 @@ describe("an employee's device of a deleted account", () => {
     await expect(syncMembership()).resolves.toBe("removed");
     await expect(loadMembership()).resolves.toBeNull();
     await expect(loadTerminalProfile()).resolves.toBeNull();
-    expect(getRemovalNotice()).toBe("Fine Bakery");
+    expect(getRemovalNotice()).toEqual({ kind: "removed", business: "Fine Bakery" });
   });
 
   it("stays when the channel is merely missing, or the request is older than the channel", async () => {
@@ -1470,7 +1475,7 @@ describe("another of the owner's devices", () => {
     const { profile } = await deletedElsewhere();
     await expect(checkDeletedElsewhere(profile)).resolves.toBe(true);
     await expect(getTerminalProfile()).resolves.toBeNull();
-    expect([...secureStore.items.keys()]).toEqual([]);
+    expectWipedForNextRun(secureStore.items, { kind: "deleted", business: "Fine Bakery" });
     expect([...fileSystem.files.keys()]).toEqual([]);
     expect(getDeletedAccountNotice()).toBe("Fine Bakery");
     expect(held()).toEqual([]);

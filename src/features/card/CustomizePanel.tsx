@@ -29,7 +29,7 @@ import {
   type ImageRef
 } from "@/lib/media/image";
 import type { NostrEvent } from "@/lib/nostr/event";
-import { currentRelays } from "@/lib/relays/current";
+import { cardRelays } from "@/lib/relays/current";
 import { makeStyles, palette, radius, sans, space, type, useTheme } from "@/theme";
 
 import { hasPrintedVisual } from "./card-design";
@@ -193,7 +193,7 @@ export function CustomizePanel({
       // The image first, on a majority of the relays: the card's record never names one they lack.
       if (look?.kind === "image" && draft.framed && draft.framed.ref.key === look.image.key) {
         try {
-          await publishImageToMajority(draft.framed.event, draft.framed.ref, currentRelays());
+          await publishImageToMajority(draft.framed.event, draft.framed.ref, cardRelays());
         } catch (error) {
           logFailure("A card's image was not published", error);
           setFailure({ reason: "imageUnpublished", detail: null });

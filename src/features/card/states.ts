@@ -41,7 +41,7 @@ import {
 import type { ImageRef } from "@/lib/media/image";
 import { publishToQuorum, queryRelays, type RelayCall } from "@/lib/nostr/pool";
 import { NewerRecordError } from "@/lib/nostr/record";
-import { currentRelays } from "@/lib/relays/current";
+import { cardRelays } from "@/lib/relays/current";
 
 import { syncOwnCopies } from "./own-copies";
 import { NoAccountError, TapAlreadySeenError } from "./state-errors";
@@ -171,6 +171,11 @@ export function subscribeCardStates(listener: () => void): () => void {
 /** knownCardStates without known states: always the same, a snapshot must not change by itself. */
 const NONE: CardState[] = [];
 
+/** The wallet whose cards' states are known this session, null for none. */
+export function knownCardsWallet(): string | null {
+  return known?.walletId ?? null;
+}
+
 /** The states known of `walletId`'s cards (this session's last refresh or write). */
 export function knownCardStates(walletId: string | null): CardState[] {
   if (!walletId || known?.walletId !== walletId) return NONE;
@@ -201,7 +206,7 @@ export function resetCardStates(): void {
 
 function relayCall(keys: CardRecordKeys): RelayCall {
   return {
-    relays: currentRelays(),
+    relays: cardRelays(),
     channel: "account",
     timeoutMs: CARD_RECORD_TIMEOUT_MS,
     authKey: keys.nostr.secretKey

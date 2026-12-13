@@ -88,7 +88,16 @@ import { inviteLinkOf } from "@/lib/team/invite";
 import { deriveLinkOwner, deriveMemberKeys, deriveTeamKeys, memberSecret } from "@/lib/team/keys";
 import { dnsRecordOf } from "@/lib/domain-proof/keys";
 import { publishMemberRecord, saleEvent } from "@/lib/team/member-records";
-import { loadMembership } from "@/lib/team/membership-store";
+import { loadMembership, saveMembership } from "@/lib/team/membership-store";
+import {
+  addSlot,
+  loadDeviceProfiles,
+  noteSlotProfile,
+  resetDeviceProfiles,
+  setActiveLine
+} from "@/lib/profiles/registry";
+import { setActiveSlot } from "@/lib/profiles/slots";
+import { saveStoredRelays } from "@/lib/relays/store";
 import { BRANDING_RECORD_KEY, type SavedTerminalProfile } from "@/lib/terminal/model";
 import { loadTerminalProfile, saveTerminalProfile } from "@/lib/terminal/profile";
 import { connectWallet, getWalletId, getWalletLightningAddress } from "@/lib/breez/wallet";
@@ -115,6 +124,11 @@ import type * as RelaysFake from "../../jest/nostr-relays";
 import { majorityOf } from "../../jest/relay-lists";
 import type * as MtPelerinFake from "../../jest/mtpelerin";
 import type * as LocalNetworkModule from "../lib/nostr/local-network";
+import type * as AppReloadFake from "../../jest/app-reload";
+
+const { expectWipedForNextRun } = jest.requireMock<typeof AppReloadFake>(
+  "@/features/profiles/reload"
+);
 
 // The browser's local network permission (web): none in the apps, as the real native module.
 jest.mock("../lib/nostr/local-network", () => ({
@@ -323,6 +337,43 @@ async function cardHolderDevice(patch: Parameters<typeof openTestAccount>[0] = {
     businessName: getAccountSettings()?.businessName ?? "",
     currency: "CHF"
   });
+  resetTerminalProfileCache();
+}
+
+/**
+ * The device works for the businesses `names` too: an employee's profile of each in its own slot
+ * (src/lib/profiles/), the account's slot 0 shown.
+ */
+async function employeeProfiles(...names: string[]) {
+  resetDeviceProfiles();
+  await loadDeviceProfiles();
+  for (const [index, businessName] of names.entries()) {
+    const slot = index + 1;
+    const team = (slot + 10).toString(16).repeat(64);
+    await addSlot("member");
+    setActiveSlot(slot);
+    await saveTerminalProfile({
+      version: 3,
+      team,
+      memberName: "Sam",
+      lightningAddress: "sattleme0teamaddr@breez.tips",
+      businessName,
+      currency: "EUR"
+    });
+    await saveStoredRelays(["wss://relay.port.example"]);
+    await saveMembership({
+      version: 1,
+      team,
+      secret: "c".repeat(64),
+      name: "Sam",
+      deviceId: "d".repeat(32),
+      joinedAt: 1_790_000_000,
+      holder: "e".repeat(32)
+    });
+    await noteSlotProfile(slot, "member");
+  }
+  setActiveSlot(0);
+  await setActiveLine({ slot: 0, cardId: null });
   resetTerminalProfileCache();
 }
 
@@ -1562,6 +1613,37 @@ describe("Settings of the owner, on a phone", () => {
     expect(await screen.findByLabelText("Payouts, All in bitcoin")).toBeTruthy();
   });
 
+  it("says \"Log out\" removes the device's employee's profiles too, kept with the account", async () => {
+    await ownerDevice();
+    await employeeProfiles("Café du Port");
+    await open("/settings");
+    await fireEvent.press(await screen.findByTestId("logout"));
+    expect(
+      await screen.findByText(
+        "Your data and your funds stay in your account: your passkey logs you back in. Only the choices made on this device go back to their defaults: the navigation bar, “Discreet” in the Wallet, “Currency shown first”, “Theme”, “Amount” or “Items” in the Point of Sale and biometrics to unlock the app.\n\nYour employee profile at Café du Port leaves this device too: it comes back as soon as you log in again, without a new invitation."
+      )
+    ).toBeTruthy();
+    expect(screen.queryByText(/could not be kept/)).toBeNull();
+    expect(getAccountSettings()?.memberships).toEqual([
+      expect.objectContaining({ businessName: "Café du Port" })
+    ]);
+  });
+
+  it('warns that "Log out" loses an employee\'s profile no majority kept with the account', async () => {
+    await ownerDevice();
+    await employeeProfiles("Café du Port", "Boulangerie Nord");
+    // Every relay refuses the account's backups: kept on this device only.
+    relays.refusedAuthors.add(getAccountBackupKey()!);
+    await open("/settings");
+    await fireEvent.press(await screen.findByTestId("logout"));
+    expect(
+      await screen.findByText(
+        "Your employee profiles at Café du Port, Boulangerie Nord could not be kept with your account: new invitations will be needed to get them back."
+      )
+    ).toBeTruthy();
+    expect(screen.queryByText(/leave this device too/)).toBeNull();
+  });
+
   it('asks before "Log out", then forgets everything and shows the welcome screen', async () => {
     await ownerDevice();
     // "Discreet" of the wallet screen, remembered on the device: forgotten too.
@@ -1583,7 +1665,7 @@ describe("Settings of the owner, on a phone", () => {
     await waitFor(() => expect(router.getPathname()).toBe("/"));
     expect(await screen.findByText("Create my account")).toBeTruthy();
     expect(getAccountSettings()).toBeNull();
-    expect([...secureStore.items.keys()]).toEqual([]);
+    expectWipedForNextRun(secureStore.items);
   });
   it("names on the web the device's choices \"Log out\" loses, without the app's lock", async () => {
     await ownerDevice();
@@ -3209,6 +3291,18 @@ describe("Settings of a card holder", () => {
     expect(
       await screen.findByText(
         "Your data and your funds stay in your account: your passkey logs you back in. Only the choices “Currency shown first” and “Theme” made on this device go back to their defaults."
+      )
+    ).toBeTruthy();
+  });
+
+  it('tells a card holder its employee\'s profiles leave with "Log out", its own choices named', async () => {
+    await cardHolderDevice();
+    await employeeProfiles("Café du Port", "Boulangerie Nord");
+    await open("/settings");
+    await fireEvent.press(await screen.findByTestId("logout"));
+    expect(
+      await screen.findByText(
+        "Your data and your funds stay in your account: your passkey logs you back in. Only the choices “Currency shown first” and “Theme” made on this device go back to their defaults.\n\nYour employee profiles at Café du Port, Boulangerie Nord leave this device too: they come back as soon as you log in again, without a new invitation."
       )
     ).toBeTruthy();
   });

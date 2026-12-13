@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Text } from "@/components/ui/Text";
 import { useImageUri } from "@/features/media/images";
 import type { CardState } from "@/lib/card/card-record";
+import { cardRelays } from "@/lib/relays/current";
 import {
   lightShadow,
   makeStyles,
@@ -89,7 +90,7 @@ export function CardFaceView({
   const { colors } = useTheme();
   const styles = useStyles();
   const face = cardFace(card);
-  const kept = useImageUri(storedImage(face));
+  const kept = useImageUri(storedImage(face), cardRelays());
   const { source, fill, ink } = drawing(face, kept, legacy, colors);
   const written = !showsVisual(face, source, legacy);
   // Never over a visual: only over the card's colour, its image not downloaded.
@@ -264,7 +265,7 @@ export function useShowsPrintedVisual(
 ): boolean {
   const { colors } = useTheme();
   const face = card ? cardFace(card) : null;
-  const kept = useImageUri(face ? storedImage(face) : null);
+  const kept = useImageUri(face ? storedImage(face) : null, cardRelays());
   if (!face) return false;
   return showsVisual(face, drawing(face, kept, null, colors).source, null);
 }
@@ -340,7 +341,10 @@ export function CardMini({
   const { colors } = useTheme();
   const styles = useStyles();
   const face = cardFace(card);
-  const uri = useImageUri(face.kind === "color" || face.kind === "design" ? null : face.image);
+  const uri = useImageUri(
+    face.kind === "color" || face.kind === "design" ? null : face.image,
+    cardRelays()
+  );
   const source = face.kind === "design" ? face.source : uri ? { uri } : null;
   return (
     <View

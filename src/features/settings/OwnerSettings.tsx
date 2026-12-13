@@ -8,6 +8,7 @@ import { Tabs } from "@/components/ui/Tabs";
 import { useThemePreferenceChoice } from "@/features/appearance/theme-preference";
 import { DockScrollView } from "@/features/navigation/dock-area";
 import { useHeaderNavigation } from "@/features/navigation/header-navigation";
+import { SavedMembershipsBlock } from "@/features/profiles/SavedMemberships";
 import { SupportPanel } from "@/features/support/SupportSettings";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { usePos } from "@/features/terminal/pos";
@@ -229,7 +230,13 @@ export function RubricContent({
     case "help":
       return <SupportPanel />;
     case "account":
-      return <AccountActions cardHolder={cardHolder} />;
+      return (
+        <>
+          {/* The employee's profiles kept with the account (a phone shows them on "Settings"). */}
+          {desktop ? <SavedMembershipsBlock settings={settings} /> : null}
+          <AccountActions cardHolder={cardHolder} />
+        </>
+      );
   }
 }
 
@@ -282,7 +289,16 @@ function OwnerHub({ settings, cardHolder }: { settings: MerchantSettings; cardHo
           <View ref={content} collapsable={false} style={styles.column}>
             <PhoneSettingsSearch search={search} onSelect={select} onSearch={() => request(null)}>
               {cardHolder ? <MerchantProfileBlock /> : null}
-              <SettingsEntries groups={groups} />
+              <SettingsEntries
+                groups={groups.filter((group) => group.key !== "app")}
+                titled={groups.length > 1}
+              />
+              {/* The employee's profiles kept with the account, before the app's rubrics. */}
+              <SavedMembershipsBlock settings={settings} />
+              <SettingsEntries
+                groups={groups.filter((group) => group.key === "app")}
+                titled={groups.length > 1}
+              />
               <View style={styles.push} />
               <MobileFooter>
                 <LogoutButton cardHolder={cardHolder} />

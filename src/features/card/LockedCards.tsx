@@ -7,6 +7,8 @@ import { Icon } from "@/components/ui/Icon";
 import { Lead } from "@/components/ui/Heading";
 import { Text } from "@/components/ui/Text";
 import { useHeaderNavigation } from "@/features/navigation/header-navigation";
+import { lineName } from "@/features/profiles/line-text";
+import { useProfileList } from "@/features/profiles/lines";
 import { useShellUnlock } from "@/features/navigation/unlock-context";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { makeStyles, radius, sans, space, tracked, type, useTheme } from "@/theme";
@@ -27,10 +29,13 @@ export function LockedCards() {
   const desktop = useIsDesktop();
   const shell = useShellUnlock();
   const headerNavigation = useHeaderNavigation();
+  // The card of the profile shown, by its name (nothing of it but what the profiles' list shows).
+  const shown = useProfileList()?.active;
+  const card = shown?.kind === "card" ? lineName(shown, t) : null;
   return (
     <PosFrame
-      title={t("cards.title")}
-      desktopTitle={t("cards.title")}
+      title={card ?? t("cards.title")}
+      desktopTitle={card ?? t("cards.title")}
       trailing={headerNavigation?.settings}
     >
       <View style={styles.body} testID="cards-locked">
@@ -38,9 +43,11 @@ export function LockedCards() {
           <Icon name="lock" size={22} color={colors.text.secondary} />
         </View>
         <Text accessibilityRole="header" style={styles.title}>
-          {t("cards.locked.title")}
+          {card ? t("profiles.lockedCard.title") : t("cards.locked.title")}
         </Text>
-        <Lead style={styles.lead}>{t("cards.locked.body")}</Lead>
+        <Lead style={styles.lead}>
+          {card ? t("profiles.lockedCard.body", { card }) : t("cards.locked.body")}
+        </Lead>
         <Button
           icon="lock-open"
           fullWidth={!desktop}

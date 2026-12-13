@@ -2542,6 +2542,89 @@ const es: Translations = {
     prompt: "Desbloquear sattle.me",
     cancel: "Cancelar"
   },
+  profiles: {
+    title: "Perfiles",
+    groups: {
+      businesses: "Comercios",
+      cards: "Tarjetas"
+    },
+    roles: {
+      business: "Mi comercio",
+      member: "Empleado",
+      card: "Tarjeta",
+      addCard: "Aún sin tarjeta"
+    },
+    addCardLine: "Añadir una tarjeta",
+    organize: "Ordenar",
+    add: "Añadir un perfil",
+    addHint: "Invitación o nueva tarjeta",
+    openingCard: "Abriendo tu tarjeta…",
+    chipLabel: "Perfiles, {{name}}",
+    current: "{{name}}, {{role}}, perfil mostrado",
+    refused: {
+      invoiceTitle: "Factura pendiente",
+      invoiceBody: "Termine o cancele la venta antes de cambiar de perfil.",
+      cardPaymentTitle: "Pago con tarjeta en curso",
+      cardPaymentBody: "Espere a que termine el pago antes de cambiar de perfil.",
+      frozenTitle: "Perfiles no disponibles",
+      frozenBody: "Una versión más reciente de la app los guardó: actualice la app.",
+      failedTitle: "No se pudo cambiar de perfil",
+      failedBody: "Inténtelo de nuevo en un momento."
+    },
+    addScreen: {
+      title: "Añadir un perfil",
+      lead: "Sus otros perfiles se quedan en este dispositivo: pase de uno a otro desde la barra inferior.",
+      invitation: "Una invitación",
+      join: "Unirse por invitación",
+      account: "Una cuenta sattle.me",
+      logIn: "Iniciar sesión",
+      boltCard: "Una BoltCard",
+      addCard: "Añadir una tarjeta",
+      manageBoltCard: "Gestionar mi BoltCard",
+      create: "Crear mi cuenta",
+      oneAccount: "Una sola cuenta por dispositivo.",
+      limitTitle: "{{count}} perfiles como máximo",
+      limitBody: "Este dispositivo ya tiene {{count}} perfiles. Deje un comercio para añadir otro.",
+      back: "Volver",
+      failedTitle: "Perfil no añadido",
+      failedBody: "Inténtelo de nuevo en un momento."
+    },
+    lockedCard: {
+      title: "Tarjeta bloqueada",
+      body: "Desbloquee la app con su passkey para ver {{card}} y gestionarla."
+    },
+    memberships: {
+      title: "Comercios donde soy empleado",
+      here: "En este dispositivo",
+      pending: "Aún no en este dispositivo",
+      elsewhere: "En otro dispositivo",
+      checking: "Verificando…",
+      retry: "Reintentar",
+      note: "Guardados con su cuenta: tras cerrar sesión o en un teléfono nuevo, vuelven en cuanto se conecta, sin nueva invitación.",
+      restoreFailedTitle: "{{business}} no recuperado",
+      restoreFailedBody:
+        "Los relés Nostr no respondieron. Compruebe su conexión a internet y vuelva a intentarlo.",
+      endedBody: "El comercio puso fin a este perfil de empleado: hará falta una nueva invitación.",
+      fullBody:
+        "Este dispositivo ya tiene el máximo de perfiles. Deje un comercio para recuperar otro."
+    },
+    signOut: {
+      kept_one:
+        "Tu perfil de empleado en {{businesses}} también sale de este dispositivo: vuelve en cuanto te conectes de nuevo, sin nueva invitación.",
+      kept_other:
+        "Tus perfiles de empleado en {{businesses}} también salen de este dispositivo: vuelven en cuanto te conectes de nuevo, sin nueva invitación.",
+      incomplete_one:
+        "Tu perfil de empleado en {{businesses}} no se pudo guardar con tu cuenta: hará falta una nueva invitación para recuperarlo.",
+      incomplete_other:
+        "Tus perfiles de empleado en {{businesses}} no se pudieron guardar con tu cuenta: harán falta nuevas invitaciones para recuperarlos."
+    },
+    notices: {
+      removedTitle: "Retirado de {{business}}",
+      removedBody: "El comercio le retiró de su equipo: este perfil dejó este dispositivo.",
+      takenOverTitle: "{{business}} abierto en otro lugar",
+      takenOverBody: "Un perfil de empleado solo funciona en un dispositivo a la vez: dejó este."
+    }
+  },
   navigation: {
     label: "Navegación",
     destinations: {
@@ -2554,6 +2637,7 @@ const es: Translations = {
       settings: "Ajustes"
     },
     memberWallet: "Mi actividad",
+    card: "Tarjeta",
     groups: {
       sales: "Ventas",
       manage: "Gestionar",
@@ -2783,7 +2867,8 @@ const es: Translations = {
           "Esta invitación viene de una versión más reciente de la app. Actualiza la app y vuelve a intentarlo.",
         unreachable: "Sin conexión. Comprueba tu conexión a internet y vuelve a intentarlo.",
         removed: "El propietario ha retirado esta invitación.",
-        alreadySetUp: "Este dispositivo ya cobra para un negocio: no puede unirse a un equipo."
+        alreadySetUp:
+          "Este dispositivo ya tiene un perfil de empleado para este comercio: cambie a él desde la lista de perfiles."
       }
     }
   },

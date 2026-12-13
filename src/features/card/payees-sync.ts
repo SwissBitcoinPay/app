@@ -25,7 +25,7 @@ import {
 import { updatePayeeBooks } from "@/lib/card/payees";
 import type { NostrEvent } from "@/lib/nostr/event";
 import { COPIES_AT_ONCE, publishAgain, queryRelaysPaged, type RelayCall } from "@/lib/nostr/pool";
-import { currentRelays } from "@/lib/relays/current";
+import { cardRelays } from "@/lib/relays/current";
 
 import { syncCardPasses } from "./card-passes";
 import { syncOwnCopies } from "./own-copies";
@@ -60,7 +60,7 @@ export type PayeesRefresh = {
 
 function relayCall(keys: PayeeRecordKeys): RelayCall {
   return {
-    relays: currentRelays(),
+    relays: cardRelays(),
     channel: "account",
     timeoutMs: CARD_RECORD_TIMEOUT_MS,
     authKey: keys.nostr.secretKey

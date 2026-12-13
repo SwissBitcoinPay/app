@@ -14,10 +14,14 @@ import { useThemePreferenceChoice } from "@/features/appearance/theme-preference
 import { showNoNotificationInFront } from "@/features/card/paid-notice";
 import { useCardSync } from "@/features/card/sync";
 import { followInstallPrompt } from "@/features/install/install-offer";
+import { getProfileCards } from "@/features/profiles/card-summary";
+import { finishSlotRemovals } from "@/features/profiles/remove";
+import { followProfilesOfOtherTabs } from "@/features/profiles/web-tabs";
 import { loadDeviceRelays } from "@/features/relays/device-relays";
 import { removeRescueTraces } from "@/features/rescue/traces";
 import { SecurityKeySheet } from "@/features/security-key/SecurityKeySheet";
 import { getAppInfo } from "@/lib/app-info";
+import { loadDeviceProfiles } from "@/lib/profiles/registry";
 import { startAppLog } from "@/lib/log/lifecycle";
 import { markObservedFirstRender, startObserve } from "@/lib/observe/observe";
 import { useTheme } from "@/theme";
@@ -90,16 +94,23 @@ export default function RootLayout() {
 }
 
 /**
- * Whether the device's storage is ready: what a rescue the app could not close left taken back
- * first (src/features/rescue/traces.ts: its relays among it), then the device's relays read. Never
- * stays false: neither step rejects.
+ * Whether the device's storage is ready: the device's profiles read first, which set the profile
+ * slot this run works in (src/lib/profiles/), and the removals of a profile a stop interrupted
+ * finished; then what a rescue the app could not close left taken back
+ * (src/features/rescue/traces.ts: its relays among it), then the device's relays read, and the
+ * summary of the account's cards (the shell of a card's profile follows it). Never stays false: no
+ * step rejects.
  */
 function useDeviceStorageReady(): boolean {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     let alive = true;
-    void removeRescueTraces()
+    void loadDeviceProfiles()
+      .then(finishSlotRemovals)
+      .then(removeRescueTraces)
       .then(loadDeviceRelays)
+      .then(followProfilesOfOtherTabs)
+      .then(getProfileCards)
       .then(() => {
         if (alive) setReady(true);
       });

@@ -2510,6 +2510,91 @@ const fi: Translations = {
     prompt: "Avaa sattle.me",
     cancel: "Peruuta"
   },
+  profiles: {
+    title: "Profiilit",
+    groups: {
+      businesses: "Yritykset",
+      cards: "Kortit"
+    },
+    roles: {
+      business: "Oma yritykseni",
+      member: "Työntekijä",
+      card: "Kortti",
+      addCard: "Ei vielä korttia"
+    },
+    addCardLine: "Lisää kortti",
+    organize: "Järjestä",
+    add: "Lisää profiili",
+    addHint: "Kutsu tai uusi kortti",
+    openingCard: "Korttiasi avataan…",
+    chipLabel: "Profiilit, {{name}}",
+    current: "{{name}}, {{role}}, näytettävä profiili",
+    refused: {
+      invoiceTitle: "Lasku odottaa",
+      invoiceBody: "Viimeistele tai peru myynti ennen profiilin vaihtoa.",
+      cardPaymentTitle: "Korttimaksu käynnissä",
+      cardPaymentBody: "Odota maksun päättymistä ennen profiilin vaihtoa.",
+      frozenTitle: "Profiilit eivät ole käytettävissä",
+      frozenBody: "Sovelluksen uudempi versio tallensi ne: päivitä sovellus.",
+      failedTitle: "Profiilia ei voitu vaihtaa",
+      failedBody: "Yritä hetken kuluttua uudelleen."
+    },
+    addScreen: {
+      title: "Lisää profiili",
+      lead: "Muut profiilisi pysyvät tällä laitteella: vaihdat niiden välillä alapalkista.",
+      invitation: "Kutsu",
+      join: "Liity kutsulla",
+      account: "sattle.me-tili",
+      logIn: "Kirjaudu",
+      boltCard: "BoltCard",
+      addCard: "Lisää kortti",
+      manageBoltCard: "Hallitse BoltCardiani",
+      create: "Luo tilini",
+      oneAccount: "Yksi tili laitetta kohden.",
+      limitTitle: "Enintään {{count}} profiilia",
+      limitBody:
+        "Tällä laitteella on jo {{count}} profiilia. Poistu yrityksestä lisätäksesi uuden.",
+      back: "Takaisin",
+      failedTitle: "Profiilia ei lisätty",
+      failedBody: "Yritä hetken kuluttua uudelleen."
+    },
+    lockedCard: {
+      title: "Kortti lukittu",
+      body: "Avaa sovellus passkeylläsi nähdäksesi kortin {{card}} ja hallitaksesi sitä."
+    },
+    memberships: {
+      title: "Yritykset, joissa olen töissä",
+      here: "Tällä laitteella",
+      pending: "Ei vielä tällä laitteella",
+      elsewhere: "Toisella laitteella",
+      checking: "Tarkistetaan…",
+      retry: "Yritä uudelleen",
+      note: "Tallennettu tilisi mukana: uloskirjautumisen jälkeen tai uudella puhelimella ne palaavat heti, kun kirjaudut sisään, ilman uutta kutsua.",
+      restoreFailedTitle: "{{business}} ei palautettu",
+      restoreFailedBody:
+        "Nostr-välittimet eivät vastanneet. Tarkista internetyhteys ja yritä uudelleen.",
+      endedBody: "Yritys päätti tämän työntekijäprofiilin: tarvitaan uusi kutsu.",
+      fullBody:
+        "Tällä laitteella on jo enimmäismäärä profiileja. Poistu yrityksestä palauttaaksesi toisen."
+    },
+    signOut: {
+      kept_one:
+        "Työntekijäprofiilisi yrityksessä {{businesses}} poistuu myös tältä laitteelta: se palaa heti, kun kirjaudut uudelleen, ilman uutta kutsua.",
+      kept_other:
+        "Työntekijäprofiilisi yrityksissä {{businesses}} poistuvat myös tältä laitteelta: ne palaavat heti, kun kirjaudut uudelleen, ilman uutta kutsua.",
+      incomplete_one:
+        "Työntekijäprofiiliasi yrityksessä {{businesses}} ei voitu tallentaa tilisi mukana: sen palauttamiseen tarvitaan uusi kutsu.",
+      incomplete_other:
+        "Työntekijäprofiilejasi yrityksissä {{businesses}} ei voitu tallentaa tilisi mukana: niiden palauttamiseen tarvitaan uudet kutsut."
+    },
+    notices: {
+      removedTitle: "Poistettu yrityksestä {{business}}",
+      removedBody: "Yritys poisti sinut tiimistään: tämä profiili poistui laitteelta.",
+      takenOverTitle: "{{business}} avattu muualla",
+      takenOverBody:
+        "Työntekijäprofiili toimii vain yhdellä laitteella kerrallaan: se poistui tältä."
+    }
+  },
   navigation: {
     label: "Navigointi",
     destinations: {
@@ -2522,6 +2607,7 @@ const fi: Translations = {
       settings: "Asetukset"
     },
     memberWallet: "Oma toimintani",
+    card: "Kortti",
     groups: {
       sales: "Myynti",
       manage: "Hallinta",
@@ -2748,7 +2834,8 @@ const fi: Translations = {
           "Tämä kutsu on sovelluksen uudemmasta versiosta. Päivitä sovellus ja yritä uudelleen.",
         unreachable: "Ei yhteyttä. Tarkista internetyhteytesi ja yritä uudelleen.",
         removed: "Omistaja on perunut tämän kutsun.",
-        alreadySetUp: "Tämä laite ottaa jo vastaan maksuja yritykselle: se ei voi liittyä tiimiin."
+        alreadySetUp:
+          "Tällä laitteella on jo työntekijäprofiili tähän yritykseen: vaihda siihen profiililuettelosta."
       }
     }
   },

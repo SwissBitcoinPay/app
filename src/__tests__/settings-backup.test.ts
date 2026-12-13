@@ -26,8 +26,9 @@ const keys = deriveBackupKeys(encodeWalletSecret({ mnemonic: MNEMONIC }));
 const otherKeys = deriveBackupKeys(encodeWalletSecret({ mnemonic: `${MNEMONIC} zoo` }));
 
 const settings: MerchantSettings = {
-  version: 22,
+  version: 23,
   withCards: false,
+  memberships: [],
   domain: null,
   fullLogo: null,
   fullLogoOnDark: null,
@@ -218,6 +219,7 @@ describe("settings backup", () => {
       fullLogoOnDark: _onDark,
       domain: _domain,
       withCards: _cards,
+      memberships: _memberships,
       ...v17
     } = {
       ...settings,
@@ -246,6 +248,7 @@ describe("settings backup", () => {
       fullLogoOnDark: _onDark12,
       domain: _domain12,
       withCards: _cards12,
+      memberships: _memberships12,
       ...rest
     } = settings;
     const v12 = {

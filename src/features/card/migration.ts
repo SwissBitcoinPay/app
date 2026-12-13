@@ -29,7 +29,7 @@ import {
   type WithdrawRequest
 } from "@/lib/lightning/lnurl";
 import { logFailure } from "@/lib/log/log";
-import { currentRelays } from "@/lib/relays/current";
+import { cardRelays } from "@/lib/relays/current";
 
 import { cardInvoice, leaseCardWallet } from "./card-wallet";
 import { keepIssuerVisual } from "./issuer-visual";
@@ -221,7 +221,7 @@ async function recordMigration(
     const previous = states.find((state) => state.cardId === card.cardId);
     const migrating = previous?.status === "migrating" ? previous : undefined;
     const kept = keptSettings(previous);
-    const issuer = kept.issuer ?? (visual ? await keepIssuerVisual(visual, currentRelays()) : null);
+    const issuer = kept.issuer ?? (visual ? await keepIssuerVisual(visual, cardRelays()) : null);
     let next: Omit<CardState, "updatedAt">;
     if (migrating) {
       const { updatedAt: _updatedAt, ...state } = migrating;

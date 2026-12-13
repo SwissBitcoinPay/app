@@ -1,8 +1,24 @@
 import { resetThemePreference } from "@/features/appearance/theme-preference";
 import { RELEASE_NOTES_SEEN_KEY } from "@/features/release-notes/seen-format";
+import { POS_CURRENCY_STORE_KEY } from "@/features/terminal/pos-currency-format";
+import { POS_MODE_STORE_KEY } from "@/features/terminal/pos-mode-format";
+import { forgetAccountSales } from "@/features/terminal/sale-follow";
 import { CARD_WALLETS_NAME } from "@/lib/breez/card-wallet-names";
 import { clearLog } from "@/lib/log/log";
 import { forgetMtpSession } from "@/lib/mtpelerin/session-store";
+import { clearDeviceProfiles } from "@/lib/profiles/registry";
+import { slotKey } from "@/lib/profiles/slots";
+import { RELAYS_KEY } from "@/lib/relays/stored";
+import { MEMBER_LOT_KEY } from "@/lib/team/member-lot";
+import { MEMBERSHIP_KEY } from "@/lib/team/membership";
+import { loadMembership } from "@/lib/team/membership-store";
+import {
+  BRANDING_RECORD_KEY,
+  CATALOG_RECORD_KEY,
+  REGISTRY_RECORD_KEY,
+  TERMINAL_OPTIONS_KEY,
+  TERMINAL_PROFILE_KEY
+} from "@/lib/terminal/model";
 
 import { resetAmountUnit } from "./amount-unit";
 
@@ -37,6 +53,8 @@ export async function wipeDevice(): Promise<void> {
   const seen = localStorage.getItem(RELEASE_NOTES_SEEN_KEY);
   localStorage.clear();
   if (seen !== null) localStorage.setItem(RELEASE_NOTES_SEEN_KEY, seen);
+  // The device's profiles went with it: in memory too (registry.ts).
+  await clearDeviceProfiles();
   // "Currency shown first" read again once its entry is gone: the default (amount-unit.ts).
   resetAmountUnit();
   // "Theme" too: the device's own theme again, at once (src/features/appearance/).
@@ -52,4 +70,25 @@ export async function wipeDevice(): Promise<void> {
       )
       .map(deleteDatabase)
   );
+}
+
+/** The entries kept per profile slot (src/lib/profiles/slots.ts), as device-wipe.ts' SLOT_KEYS. */
+const SLOT_KEYS = [
+  TERMINAL_PROFILE_KEY,
+  REGISTRY_RECORD_KEY,
+  TERMINAL_OPTIONS_KEY,
+  BRANDING_RECORD_KEY,
+  CATALOG_RECORD_KEY,
+  POS_MODE_STORE_KEY,
+  POS_CURRENCY_STORE_KEY,
+  MEMBERSHIP_KEY,
+  MEMBER_LOT_KEY,
+  RELAYS_KEY
+] as const;
+
+/** Same as device-wipe.ts' wipeSlot, in this browser's `localStorage`. */
+export async function wipeSlot(slot: number): Promise<void> {
+  const membership = await loadMembership(slot);
+  if (membership) await forgetAccountSales(membership.team.toLowerCase());
+  for (const key of SLOT_KEYS) localStorage.removeItem(slotKey(key, slot));
 }

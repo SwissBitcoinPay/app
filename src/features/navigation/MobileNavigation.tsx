@@ -29,7 +29,9 @@ import { outOfReach } from "@/components/ui/reach";
 import { RichText } from "@/components/ui/RichText";
 import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
-import { useAccountSettings } from "@/features/settings/useAccountSettings";
+import { ProfileChip } from "@/features/profiles/ProfileChip";
+import { ProfilesPanel } from "@/features/profiles/ProfilesPanel";
+import { useCardOrganizer } from "@/features/profiles/CardOrganizer";
 import { useInvoiceWait, type InvoiceWait } from "@/features/terminal/pos";
 import { logFailure } from "@/lib/log/log";
 import {
@@ -46,10 +48,10 @@ import {
 
 import type { NavigationProps } from "./AppShell";
 import {
-  defaultDock,
+  DEFAULT_DOCK,
   DESTINATION_ICONS,
-  DESTINATIONS,
   DOCK_SLOTS,
+  MERCHANT_DESTINATIONS,
   keepPlaces,
   restOf,
   swapInDock,
@@ -59,6 +61,7 @@ import { useShownDockArea } from "./dock-area";
 import {
   DOCK,
   DOCK_HEIGHT,
+  PROFILE_ROOM,
   dockLayout,
   type DockLayout,
   type PillSizes,
@@ -96,13 +99,14 @@ type Panel = "closed" | "more" | "customize";
 type Sizes = Readonly<Record<Destination, PillSizes>>;
 
 /**
- * Mobile navigation: a floating white dock over the safe area.
+ * Mobile navigation: a floating white dock over the safe area, the profile's chip first in both
+ *   modes: it opens the profiles' list (src/features/profiles/), a tile rising from the dock as
+ *   "More" does.
  * - Till mode: "Charge" and a padlock only; the padlock asks for the passkey at once.
  *   Between them, "Settings", reduced, without the passkey.
- * - Unlocked: "Charge" leaves the dock, morphing into four free slots and "More"; the
- *   screen stays the till. Default: Charge, Wallet, Employees, Settings; Cards in place of
- *   Employees for an account that holds cards (`withCards`, on all its devices: its settings). The
- *   slot of the screen shown also shows its name, like "Charge" in till mode (dock-layout.ts).
+ * - Unlocked: "Charge" leaves the dock, morphing into three free slots and "More"; the
+ *   screen stays the till. Default: Charge, Wallet, Settings. The slot of the screen shown also
+ *   shows its name, like "Charge" in till mode (dock-layout.ts).
  * - "More": the destinations out of the dock, "Customize" and "Switch to till mode".
  * - Personnaliser (mobile only): the slot of the screen shown is selected (orange ring); tap a
  *   slot, then a destination: they swap. Saved on this device.
@@ -124,11 +128,15 @@ export function MobileNavigation(navigation: NavigationProps) {
   // The dock this device saved, null while none (or not read yet): the default then, which follows
   // the account's settings as they come (another device's, from the relays).
   const [saved, setSaved] = useState<readonly Destination[] | null>(null);
-  const withCards = useAccountSettings()?.withCards ?? false;
-  const dock = saved ?? defaultDock(withCards);
+  const dock = saved ?? DEFAULT_DOCK;
   const [panel, setPanel] = useState<Panel>("closed");
   const [selected, setSelected] = useState(0);
   const open = panel !== "closed" && unlocked && !hidden;
+  // The profiles' list (ProfilesPanel), in till mode too; never over an invoice (the dock hidden).
+  const [profilesAsked, setProfilesAsked] = useState(false);
+  const profilesOpen = profilesAsked && !hidden;
+  const organizer = useCardOrganizer();
+  if (hidden && profilesAsked) setProfilesAsked(false);
 
   useEffect(() => {
     let alive = true;
@@ -188,6 +196,14 @@ export function MobileNavigation(navigation: NavigationProps) {
 
   return (
     <>
+      <ProfilesPanel
+        open={profilesOpen}
+        placement={{ kind: "dock", bottom: bottom + DOCK_HEIGHT + 10 }}
+        onClose={() => setProfilesAsked(false)}
+        onOrganize={organizer.organize}
+        organizeLocked={organizer.locked}
+      />
+      {organizer.sheet}
       <MorePanel
         open={open}
         mode={panel === "customize" ? "customize" : "more"}
@@ -229,7 +245,15 @@ export function MobileNavigation(navigation: NavigationProps) {
             selected={selected}
             onSelect={setSelected}
             onGo={go}
-            onMore={() => setPanel((now) => (now === "closed" ? "more" : "closed"))}
+            onMore={() => {
+              setProfilesAsked(false);
+              setPanel((now) => (now === "closed" ? "more" : "closed"));
+            }}
+            profilesOpen={profilesOpen}
+            onProfiles={() => {
+              setPanel("closed");
+              setProfilesAsked((now) => !now);
+            }}
           />
         </Animated.View>
       </View>
@@ -246,6 +270,9 @@ type DockProps = NavigationProps & {
   onSelect: (slot: number) => void;
   onGo: (destination: Destination) => void;
   onMore: () => void;
+  /** The profiles' list is open (the chip in sand). */
+  profilesOpen: boolean;
+  onProfiles: () => void;
 };
 
 /**
@@ -273,15 +300,19 @@ function Dock(props: DockProps) {
     dock,
     active: activeSlot,
     split: outOfDock !== null,
-    sizes
+    sizes,
+    reserved: PROFILE_ROOM
   });
   return (
     <View
       role="navigation"
       accessibilityLabel={t("navigation.label")}
-      style={styles.dock}
+      style={[styles.dock, styles.withChip]}
       testID="dock"
     >
+      <View style={styles.chip}>
+        <ProfileChip open={props.profilesOpen} onPress={props.onProfiles} />
+      </View>
       <DockBody
         key={sizes ? "measured" : "unmeasured"}
         {...props}
@@ -293,7 +324,7 @@ function Dock(props: DockProps) {
         onLockedWidth={setLockedWidth}
       />
       <PillMeasures
-        destinations={DESTINATIONS}
+        destinations={MERCHANT_DESTINATIONS}
         iconSize={18}
         labelStyle={styles.slotLabel}
         onSize={onSize}
@@ -304,7 +335,7 @@ function Dock(props: DockProps) {
 
 function completeSizes(measured: MeasuredSizes): Sizes | null {
   const sizes: Partial<Record<Destination, PillSizes>> = {};
-  for (const destination of DESTINATIONS) {
+  for (const destination of MERCHANT_DESTINATIONS) {
     const { icon, label } = measured[destination] ?? {};
     if (icon === undefined || label === undefined) return null;
     sizes[destination] = { icon, label };
@@ -1377,6 +1408,9 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     backgroundColor: colors.background.surface,
     boxShadow: shadow.card
   },
+  // The profile's chip, then the pill's layers (PROFILE_ROOM): the pill's own padding parts them.
+  withChip: { flexDirection: "row" },
+  chip: { paddingLeft: DOCK.padding, paddingTop: DOCK.padding },
   pillInner: { height: DOCK_HEIGHT, overflow: "hidden", borderRadius: radius.pill },
   layer: {
     position: "absolute",

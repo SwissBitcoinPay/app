@@ -36,7 +36,10 @@ type Source = {
 type Fingerprint = { sources: Source[] };
 type EasJson = { build: { base: unknown; staging: unknown } };
 
-/** Where the card items and files are, which the app and the iOS extension both read. */
+/**
+ * Where the card items and files are, which the app and the iOS extension both read: the device's
+ * profiles among them (which slot is the account's, where its relays are).
+ */
 const CARD_SHARED_STORAGE = [
   "src/features/rescue/traces.ts",
   "src/lib/card/app-group-name.ts",
@@ -45,6 +48,10 @@ const CARD_SHARED_STORAGE = [
   "src/lib/card/card-keychain.ts",
   "src/lib/card/extension-dir.ts",
   "src/lib/card/extension-records.ts",
+  "src/lib/profiles/account-slot.ts",
+  "src/lib/profiles/registry-format.ts",
+  "src/lib/profiles/registry-store.ts",
+  "src/lib/profiles/slots.ts",
   "src/lib/relays/store.ts"
 ];
 

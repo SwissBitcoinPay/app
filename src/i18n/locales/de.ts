@@ -2596,6 +2596,94 @@ const de: Translations = {
     prompt: "sattle.me entsperren",
     cancel: "Abbrechen"
   },
+  profiles: {
+    title: "Profile",
+    groups: {
+      businesses: "Geschäfte",
+      cards: "Karten"
+    },
+    roles: {
+      business: "Mein Geschäft",
+      member: "Mitarbeiter",
+      card: "Karte",
+      addCard: "Noch keine Karte"
+    },
+    addCardLine: "Karte hinzufügen",
+    organize: "Ordnen",
+    add: "Profil hinzufügen",
+    addHint: "Einladung oder neue Karte",
+    openingCard: "Ihre Karte wird geöffnet…",
+    chipLabel: "Profile, {{name}}",
+    current: "{{name}}, {{role}}, angezeigtes Profil",
+    refused: {
+      invoiceTitle: "Offene Rechnung",
+      invoiceBody:
+        "Schließen Sie den Verkauf ab oder brechen Sie ihn ab, bevor Sie das Profil wechseln.",
+      cardPaymentTitle: "Kartenzahlung läuft",
+      cardPaymentBody: "Warten Sie das Ende der Zahlung ab, bevor Sie das Profil wechseln.",
+      frozenTitle: "Profile nicht verfügbar",
+      frozenBody: "Eine neuere Version der App hat sie gespeichert: Aktualisieren Sie die App.",
+      failedTitle: "Profilwechsel nicht möglich",
+      failedBody: "Versuchen Sie es gleich noch einmal."
+    },
+    addScreen: {
+      title: "Profil hinzufügen",
+      lead: "Ihre anderen Profile bleiben auf diesem Gerät: Sie wechseln über die untere Leiste zwischen ihnen.",
+      invitation: "Eine Einladung",
+      join: "Per Einladung beitreten",
+      account: "Ein sattle.me-Konto",
+      logIn: "Anmelden",
+      boltCard: "Eine BoltCard",
+      addCard: "Karte hinzufügen",
+      manageBoltCard: "Meine BoltCard verwalten",
+      create: "Mein Konto erstellen",
+      oneAccount: "Ein Konto pro Gerät.",
+      limitTitle: "Höchstens {{count}} Profile",
+      limitBody:
+        "Dieses Gerät hat bereits {{count}} Profile. Verlassen Sie ein Geschäft, um ein weiteres hinzuzufügen.",
+      back: "Zurück",
+      failedTitle: "Profil nicht hinzugefügt",
+      failedBody: "Versuchen Sie es gleich noch einmal."
+    },
+    lockedCard: {
+      title: "Karte gesperrt",
+      body: "Entsperren Sie die App mit Ihrem Passkey, um {{card}} zu sehen und zu verwalten."
+    },
+    memberships: {
+      title: "Geschäfte, in denen ich arbeite",
+      here: "Auf diesem Gerät",
+      pending: "Noch nicht auf diesem Gerät",
+      elsewhere: "Auf einem anderen Gerät",
+      checking: "Wird geprüft…",
+      retry: "Erneut versuchen",
+      note: "Mit Ihrem Konto gespeichert: Nach einer Abmeldung oder auf einem neuen Telefon kehren sie zurück, sobald Sie sich anmelden, ohne neue Einladung.",
+      restoreFailedTitle: "{{business}} nicht wiederhergestellt",
+      restoreFailedBody:
+        "Die Nostr-Relays haben nicht geantwortet. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
+      endedBody:
+        "Das Geschäft hat dieses Mitarbeiterprofil beendet: Eine neue Einladung ist nötig.",
+      fullBody:
+        "Dieses Gerät hat bereits die höchste Zahl an Profilen. Verlassen Sie ein Geschäft, um ein anderes wiederherzustellen."
+    },
+    signOut: {
+      kept_one:
+        "Ihr Mitarbeiterprofil bei {{businesses}} verlässt dieses Gerät ebenfalls: Es kehrt bei Ihrer nächsten Anmeldung zurück, ohne neue Einladung.",
+      kept_other:
+        "Ihre Mitarbeiterprofile bei {{businesses}} verlassen dieses Gerät ebenfalls: Sie kehren bei Ihrer nächsten Anmeldung zurück, ohne neue Einladung.",
+      incomplete_one:
+        "Ihr Mitarbeiterprofil bei {{businesses}} konnte nicht mit Ihrem Konto gespeichert werden: Für die Rückkehr ist eine neue Einladung nötig.",
+      incomplete_other:
+        "Ihre Mitarbeiterprofile bei {{businesses}} konnten nicht mit Ihrem Konto gespeichert werden: Für die Rückkehr sind neue Einladungen nötig."
+    },
+    notices: {
+      removedTitle: "Aus {{business}} entfernt",
+      removedBody:
+        "Das Geschäft hat Sie aus seinem Team entfernt: Dieses Profil hat das Gerät verlassen.",
+      takenOverTitle: "{{business}} anderswo geöffnet",
+      takenOverBody:
+        "Ein Mitarbeiterprofil funktioniert jeweils nur auf einem Gerät: Es hat dieses verlassen."
+    }
+  },
   navigation: {
     label: "Navigation",
     destinations: {
@@ -2608,6 +2696,7 @@ const de: Translations = {
       settings: "Einstellungen"
     },
     memberWallet: "Meine Aktivität",
+    card: "Karte",
     groups: {
       sales: "Verkauf",
       manage: "Verwalten",
@@ -2845,7 +2934,7 @@ const de: Translations = {
           "Keine Verbindung. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
         removed: "Die Inhaberin oder der Inhaber hat diese Einladung zurückgezogen.",
         alreadySetUp:
-          "Dieses Gerät kassiert bereits für ein Geschäft: Es kann keinem Team beitreten."
+          "Dieses Gerät hat bereits ein Mitarbeiterprofil für dieses Geschäft: Wechseln Sie über die Profilliste dorthin."
       }
     }
   },

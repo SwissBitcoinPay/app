@@ -36,11 +36,18 @@ import { MTPELERIN_SESSION_KEY } from "@/lib/mtpelerin/session-format";
 import { OBSERVE_CHOICE_KEY } from "@/lib/observe/choice-format";
 import { resetObserveChoice } from "@/lib/observe/observe";
 import { clearPendingLinks } from "@/lib/payment-link/pending";
+import { forgetAccountSales } from "@/features/terminal/sale-follow";
+import { PROFILE_CARDS_KEY } from "@/lib/profiles/card-summary";
+import { UNKNOWN_SLOTS } from "@/lib/profiles/registry-format";
+import { clearDeviceProfiles, deviceProfiles } from "@/lib/profiles/registry";
+import { loadStoredProfiles } from "@/lib/profiles/registry-store";
+import { slotKey } from "@/lib/profiles/slots";
 import { MOVES_DIR_NAME } from "@/lib/registry/moves-store";
 import { FOLLOWED_SALES_DIR_NAME } from "@/lib/terminal/followed-sales-store";
 import { RELAYS_KEY } from "@/lib/relays/stored";
 import { MEMBER_LOT_KEY } from "@/lib/team/member-lot";
 import { MEMBERSHIP_KEY } from "@/lib/team/membership";
+import { loadMembership } from "@/lib/team/membership-store";
 import { OWNER_DEVICE_KEY } from "@/lib/team/owner-device";
 import { cancelRecoveryReminders } from "@/features/recovery-check/reminders";
 import { RESCUE_TRACES_KEY } from "@/features/rescue/traces";
@@ -116,11 +123,44 @@ const SECURE_KEYS = [
   LEGACY_FREEZE_OWED_KEY,
   LEGACY_BANK_RELEASE_KEY,
   LEGACY_WALLET_OWNER_KEY,
-  ASSISTANT_ALERTS_KEY
+  ASSISTANT_ALERTS_KEY,
+  PROFILE_CARDS_KEY
+] as const;
+
+/**
+ * The keys of SECURE_KEYS kept per profile slot (src/lib/profiles/slots.ts): slot 0's are those
+ * above, slot n's `<key>.<n>`.
+ */
+const SLOT_KEYS = [
+  TERMINAL_PROFILE_KEY,
+  REGISTRY_RECORD_KEY,
+  TERMINAL_OPTIONS_KEY,
+  BRANDING_RECORD_KEY,
+  CATALOG_RECORD_KEY,
+  POS_MODE_STORE_KEY,
+  POS_CURRENCY_STORE_KEY,
+  MEMBERSHIP_KEY,
+  MEMBER_LOT_KEY
 ] as const;
 
 /** The keys of SECURE_KEYS shared with the iOS extension where the build has it (card-keychain.ts). */
 const SHARED_CARD_KEYS = [CARD_DEVICE_KEY, CARD_STATES_KEY, CARD_PASSES_KEY, RELAYS_KEY] as const;
+
+/** The shared card keys kept per profile slot (as SLOT_KEYS). */
+const SLOT_CARD_KEYS = [RELAYS_KEY] as const;
+
+/** The slots past slot 0 the device may have used: 1 to its next slot's number, excluded. */
+async function usedSlots(): Promise<number[]> {
+  let next = deviceProfiles()?.nextSlot ?? 0;
+  try {
+    const stored = await loadStoredProfiles();
+    if (stored === "unreadable" || stored === "newer") next = Math.max(next, UNKNOWN_SLOTS);
+    else if (stored) next = Math.max(next, stored.nextSlot);
+  } catch {
+    next = Math.max(next, UNKNOWN_SLOTS);
+  }
+  return Array.from({ length: Math.max(0, next - 1) }, (_, index) => index + 1);
+}
 
 /**
  * The directories of DIRECTORIES in the app group's container there (card-files.ts), and the
@@ -147,6 +187,8 @@ const DIRECTORIES = [
 
 /** Removes everything the app keeps on this device. Rejects when something could not be removed. */
 export async function wipeDevice(): Promise<void> {
+  // Read first: the device's profiles, which name the other slots, go with the card items.
+  const slots = await usedSlots();
   const failures: unknown[] = [];
   const attempt = async (remove: () => unknown) => {
     try {
@@ -183,6 +225,13 @@ export async function wipeDevice(): Promise<void> {
   // card-files.ts), in the app group's keychain group and container: the extension's own files
   // with them.
   for (const key of SHARED_CARD_KEYS) await attempt(() => deleteCardItem(key));
+  // The other profile slots' keys (src/lib/profiles/slots.ts).
+  for (const slot of slots) {
+    for (const key of SLOT_KEYS) {
+      await attempt(() => SecureStore.deleteItemAsync(slotKey(key, slot), OPTIONS));
+    }
+    for (const key of SLOT_CARD_KEYS) await attempt(() => deleteCardItem(slotKey(key, slot)));
+  }
   await attempt(() => forgetSharedCardDirectories(SHARED_CARD_DIRECTORIES));
   // The iOS notification service extension's test (staging, iPhone): its own keychain group and
   // container, outside the documents directory.
@@ -191,6 +240,36 @@ export async function wipeDevice(): Promise<void> {
   // outside the documents directory (modules/card-socket).
   await attempt(() => forgetCardSocket());
   if (failures.length > 0) {
+    // The device's profiles stay: they name the slots a next wipe removes.
     throw new Error(`The device could not be wiped: ${failures.map(String).join("; ")}`);
+  }
+  // Last, a card item too (registry-store.ts), in memory with it (registry.ts).
+  await clearDeviceProfiles();
+}
+
+/**
+ * Removes what the device keeps for the employee's profile of `slot` (src/lib/profiles/slots.ts):
+ * its slot's keys (SLOT_KEYS, its relays), and the sales it follows for their verdict. Its pending
+ * payment links stay: they carry their relays, and any profile finishes them (finalize.ts). Never
+ * the account's slot: its data is the device's (wipeDevice). Rejects when something could not be
+ * removed (removeSlot tries again at the next launch).
+ */
+export async function wipeSlot(slot: number): Promise<void> {
+  const failures: unknown[] = [];
+  const attempt = async (remove: () => unknown) => {
+    try {
+      await remove();
+    } catch (error) {
+      failures.push(error);
+    }
+  };
+  const membership = await loadMembership(slot);
+  if (membership) await attempt(() => forgetAccountSales(membership.team.toLowerCase()));
+  for (const key of SLOT_KEYS) {
+    await attempt(() => SecureStore.deleteItemAsync(slotKey(key, slot), OPTIONS));
+  }
+  for (const key of SLOT_CARD_KEYS) await attempt(() => deleteCardItem(slotKey(key, slot)));
+  if (failures.length > 0) {
+    throw new Error(`The profile could not be wiped: ${failures.map(String).join("; ")}`);
   }
 }

@@ -1975,7 +1975,7 @@ describe("team", () => {
 
     await expect(syncMembership()).resolves.toBe("removed");
     await expect(loadTerminalProfile()).resolves.toBeNull();
-    expect(getRemovalNotice()).toBe(business);
+    expect(getRemovalNotice()).toEqual({ kind: "removed", business });
   });
 
   it("stays when someone holding only the link names another device in the invitation", async () => {
@@ -2220,7 +2220,7 @@ describe("team", () => {
     await expect(loadMembership()).resolves.toBeNull();
     // Nor the catalogue's keys: nothing of the business's articles stays on it.
     expect((await loadCatalogRecord())?.reader ?? null).toBeNull();
-    expect(getRemovalNotice()).toBe(ownerProfile?.businessName);
+    expect(getRemovalNotice()).toEqual({ kind: "removed", business: ownerProfile?.businessName });
     await renderRouter(routes, { initialUrl: "/" });
     expect(
       await screen.findByText(
