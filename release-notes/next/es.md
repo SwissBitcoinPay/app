@@ -1,6 +1,6 @@
 ### Novedades
 
-- **Perfiles**: pasa de tu comercio a un comercio donde trabajas, o a una de tus tarjetas, desde la pastilla de la barra inferior (el bloque del comercio en un ordenador), sin cerrar sesión. Cada tarjeta tiene su propia página, y «Añadir un perfil» se une a un comercio o añade una tarjeta, manteniendo tus otros perfiles.
+- **Perfiles**: pasa de tu comercio a un comercio donde trabajas, o a una de tus tarjetas, desde «Ajustes» en el teléfono (el bloque del comercio en un ordenador), sin cerrar sesión. Cada tarjeta tiene su propia página, y «Añadir un perfil» se une a un comercio o añade una tarjeta, manteniendo tus otros perfiles.
 - **Ajustes**: los comercios donde trabajas se guardan con tu cuenta: tras «Cerrar sesión» o en un teléfono nuevo, vuelven en cuanto te conectas, sin nueva invitación.
 - **Migrar desde Swiss Bitcoin Pay**: la app pregunta primero qué migras: una cuenta de comercio, una tarjeta o las dos. Con «Las dos», primero se migra tu cuenta, luego «Añadir mi tarjeta» abre el añadido de tu tarjeta.
 - **Migrar desde Swiss Bitcoin Pay**: tu IBAN ya no se rechaza como «ya registrado en otra cuenta Mt Pelerin». Si tu antiguo saldo aún se está transfiriendo, cobras en bitcoin desde ahora, y «Monedero» te recuerda la fecha a partir de la cual configurar tu cuenta bancaria.

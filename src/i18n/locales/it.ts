@@ -2581,6 +2581,13 @@ const it: Translations = {
     openingCard: "Apertura della tua carta…",
     chipLabel: "Profili, {{name}}",
     current: "{{name}}, {{role}}, profilo mostrato",
+    shown: "Profilo mostrato",
+    change: "Cambia",
+    changeLabel: "Cambia profilo, {{name}}",
+    hint: {
+      title: "Le tue carte sono qui",
+      label: "Le tue carte sono qui: passa dall'una all'altra dall'elenco dei profili."
+    },
     refused: {
       invoiceTitle: "Fattura in attesa",
       invoiceBody: "Termina o annulla la vendita prima di cambiare profilo.",
@@ -2593,7 +2600,7 @@ const it: Translations = {
     },
     addScreen: {
       title: "Aggiungi un profilo",
-      lead: "Gli altri profili restano su questo dispositivo: passi dall'uno all'altro dalla barra in basso.",
+      lead: "Gli altri profili restano su questo dispositivo: passi dall'uno all'altro in qualsiasi momento.",
       invitation: "Un invito",
       join: "Unisciti con un invito",
       account: "Un account sattle.me",

@@ -48,6 +48,12 @@ export type ProfileList = {
   full: boolean;
   /** A newer app's record: neither added nor switched (registry.ts). */
   frozen: boolean;
+  /**
+   * The account's cards are known: the summary read is the account's (card-summary.ts), its lines
+   * listed (none when it holds none). False while the device keeps no account, or before the
+   * account first opened since the summary existed.
+   */
+  cardsKnown: boolean;
 };
 
 /** Whether two lines are the same: one slot, one card (or none). */
@@ -120,12 +126,11 @@ export function profileListOf(
 ): ProfileList {
   const account = accountSlotOf(profiles);
   const accountProfile = account === null ? null : (slotProfiles.get(account) ?? null);
-  const cards =
-    accountProfile &&
+  const cardsKnown =
+    !!accountProfile &&
     !isMemberProfile(accountProfile) &&
-    summary?.account === accountProfile.walletId
-      ? summary.cards
-      : [];
+    summary?.account === accountProfile.walletId;
+  const cards = cardsKnown ? summary.cards : [];
   const lines = readySlots(profiles)
     .flatMap((entry) =>
       linesOf(entry.slot, slotProfiles.get(entry.slot) ?? null, entry.slot === account ? cards : [])
@@ -140,7 +145,8 @@ export function profileListOf(
     // are offered again (add.ts removes it first).
     hasAccount: account !== null && accountProfile !== null,
     full: readySlots(profiles).length >= MAX_PROFILE_SLOTS,
-    frozen
+    frozen,
+    cardsKnown
   };
 }
 

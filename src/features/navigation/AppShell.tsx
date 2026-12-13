@@ -28,6 +28,9 @@ import { useWhatsNewOnArrival } from "@/features/release-notes/useWhatsNewOnArri
 import { WhatsNewSheet } from "@/features/release-notes/WhatsNewSheet";
 import { ProfilesPanel } from "@/features/profiles/ProfilesPanel";
 import { useCardOrganizer } from "@/features/profiles/CardOrganizer";
+import { useProfilesHint } from "@/features/profiles/hint";
+import { HINT_GAP, HintBubble } from "@/features/profiles/HintBubble";
+import { ProfilesOpenerContext } from "@/features/profiles/opener";
 import { subscribeReminderTaps } from "@/features/recovery-check/reminders";
 import { useRecoveryReminders } from "@/features/recovery-check/useRecoveryReminders";
 import { idleMs, reportActivity } from "@/lib/activity";
@@ -61,7 +64,14 @@ import { endLaunchUnlock, launchUnlockPending } from "./launch-unlock";
 import { accountUnlocked, lockTerminal, useUnlock, useUnlocked } from "./lock";
 import { CardNavigation, MemberNavigation } from "./MemberNavigation";
 import { MobileNavigation } from "./MobileNavigation";
-import { Sidebar, SIDEBAR_WIDTH } from "./Sidebar";
+import {
+  Sidebar,
+  SIDEBAR_BOTTOM,
+  SIDEBAR_CARD_HEIGHT,
+  SIDEBAR_CARD_MARK,
+  SIDEBAR_INSET,
+  SIDEBAR_WIDTH
+} from "./Sidebar";
 import { ShellUnlockContext } from "./unlock-context";
 
 /** One tab per destination: each keeps its screen (the keypad's amount) while another shows. */
@@ -149,15 +159,26 @@ export type NavigationProps = {
   unlock: (destination: Destination | null) => void;
   /** "Switch to till mode" ("Lock the app" on a card holder's device). */
   lock: () => void;
-  /** The profiles' list open beside the side bar (src/features/profiles/ProfilesPanel.tsx). */
+  /**
+   * The profiles' list open (src/features/profiles/ProfilesPanel.tsx): above the dock on a phone,
+   * beside the side bar on a computer. One for the shell: a phone's "Settings" opens it too
+   * (ProfilesOpenerContext).
+   */
   profilesOpen: boolean;
-  /** Opens the profiles' list from the side bar's block, or closes it. */
-  onProfiles: () => void;
+  /** Opens the profiles' list (the chip, the side bar's block), or closes it. */
+  onProfiles: (open: boolean) => void;
+  /**
+   * The navigation is calm enough for the hint "Your cards are here" (src/features/profiles/hint.ts):
+   * nothing over it ("What's new", "Stay informed", the app's lock, the profiles' list), the
+   * navigation shown (no invoice, no screen of the whole window).
+   */
+  hintAllowed: boolean;
 };
 
 /**
  * The navigation around the app's screens: the side bar on desktop, the
- * floating dock on mobile, the profile's chip first (src/features/profiles/). Till mode first:
+ * floating dock on mobile; the profiles' list (src/features/profiles/) from the side bar's block,
+ * from "Settings" on a phone, or from the chip of a card's dock. Till mode first:
  * only the point of sale renders until the passkey opened this device's account (lock.ts), and
  * "Settings" as a reduced version (TILL_MODE_DESTINATIONS); again after a while without activity
  * (auto-lock.tsx). A card's profile (`kind` "card") has its page only; a card holder's device
@@ -432,11 +453,20 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
   const whatsNew = useWhatsNewOnArrival(
     kind === "merchant" && pathname === DESTINATION_HREFS.pos && !covered && !offerShown
   );
-  // The profiles' list beside the side bar (desktop; the dock keeps its own on a phone).
+  // The profiles' list, above the dock (a phone) or beside the side bar (a computer).
   const [profilesAsked, setProfilesAsked] = useState(false);
-  // Hidden (a phone's width, a screen of the whole window, an invoice): closed, not opened again.
-  if (profilesAsked && (!desktop || fullScreen || invoiceShown)) setProfilesAsked(false);
-  const profilesOpen = profilesAsked && desktop && !fullScreen && !invoiceShown;
+  // Hidden (a screen of the whole window, an invoice): closed, not opened again.
+  if (profilesAsked && (fullScreen || invoiceShown)) setProfilesAsked(false);
+  const profilesOpen = profilesAsked && !fullScreen && !invoiceShown;
+  const opener = { open: () => setProfilesAsked(true), shown: profilesOpen };
+  const hintAllowed =
+    !whatsNew.visible &&
+    !whatsNew.holding &&
+    !offerShown &&
+    !covered &&
+    !invoiceShown &&
+    !fullScreen &&
+    !profilesOpen;
   const props: NavigationProps = {
     kind,
     current,
@@ -446,7 +476,8 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
     invoiceShown,
     fullScreen,
     profilesOpen,
-    onProfiles: () => setProfilesAsked((now) => !now),
+    onProfiles: setProfilesAsked,
+    hintAllowed,
     navigate: (destination) => {
       asked.current = null;
       if (destination !== current) show(destination);
@@ -460,8 +491,8 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
     lock
   };
 
-  // Every profile has its dock on a phone (its chip opens the profiles' list): no header leads
-  // from one destination to another (header-navigation.ts).
+  // Every profile has its dock on a phone: no header leads from one destination to another
+  // (header-navigation.ts).
   const docked = !desktop;
   const slot = away ? null : (
     <TabSlot
@@ -476,47 +507,56 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
 
   return (
     <NavigationContent>
-      <ShellUnlockContext.Provider value={{ unlock: unlockTo, unlocking, preparing }}>
-        {/* One tree for both layouts: the screens keep their place when the window crosses the
+      <ProfilesOpenerContext.Provider value={opener}>
+        <ShellUnlockContext.Provider value={{ unlock: unlockTo, unlocking, preparing }}>
+          {/* One tree for both layouts: the screens keep their place when the window crosses the
           desktop width (resized, a tablet turned), so they are never mounted again (an invoice
           shown would be requested anew, and a payment of the first one never seen). */}
-        {/* Mobile: the dock floats over the bottom of the screens (dock-area.tsx). */}
-        <DockAreaProvider docked={docked} hidden={invoiceShown || fullScreen}>
-          <View style={desktop ? styles.desktop : styles.mobile}>
-            {desktop && !fullScreen ? <Sidebar {...props} /> : null}
-            <ShellMain
-              style={styles.main}
-              toWindowEdge={!desktop && isMobileEdgeToEdgeRoute(pathname)}
-            >
-              {/* The check of the 12 words due: its banner over
+          {/* Mobile: the dock floats over the bottom of the screens (dock-area.tsx). */}
+          <DockAreaProvider docked={docked} hidden={invoiceShown || fullScreen}>
+            <View style={desktop ? styles.desktop : styles.mobile}>
+              {desktop && !fullScreen ? <Sidebar {...props} /> : null}
+              <ShellMain
+                style={styles.main}
+                toWindowEdge={!desktop && isMobileEdgeToEdgeRoute(pathname)}
+              >
+                {/* The check of the 12 words due: its banner over
                   every screen, the app unlocked only (never in till mode), not over the check's
                   own screens. */}
-              <RecoveryCheckFrame
-                shown={unlocked && !pathname.startsWith("/settings/recovery")}
-                onCheck={() => treeRouter.push("/settings/recovery-check")}
-              >
-                {slot}
-              </RecoveryCheckFrame>
-            </ShellMain>
-            {!docked ? null : kind === "merchant" ? (
-              <MobileNavigation {...props} />
-            ) : (
-              <CardNavigation {...props} destinations={navigationOf(kind)} />
-            )}
-            {desktop ? (
-              <SidebarProfiles open={profilesOpen} onClose={() => setProfilesAsked(false)} />
-            ) : null}
-          </View>
-        </DockAreaProvider>
-        {/* "Stay informed", once the app is set up: the apps
+                <RecoveryCheckFrame
+                  shown={unlocked && !pathname.startsWith("/settings/recovery")}
+                  onCheck={() => treeRouter.push("/settings/recovery-check")}
+                >
+                  {slot}
+                </RecoveryCheckFrame>
+              </ShellMain>
+              {!docked ? null : kind === "merchant" ? (
+                <MobileNavigation {...props} />
+              ) : (
+                <CardNavigation {...props} destinations={navigationOf(kind)} />
+              )}
+              {desktop ? (
+                <SidebarProfiles open={profilesOpen} onClose={() => setProfilesAsked(false)} />
+              ) : null}
+              {desktop && !fullScreen ? (
+                <SidebarHint allowed={hintAllowed} onOpen={() => setProfilesAsked(true)} />
+              ) : null}
+            </View>
+          </DockAreaProvider>
+          {/* "Stay informed", once the app is set up: the apps
             only, unlocked, never in till mode, before a customer, nor under the app's lock, nor
             while "What's new" opens by itself. */}
-        <NotificationsOffer
-          open={Platform.OS !== "web" && unlocked && !covered && !whatsNew.holding}
-          onShownChange={setOfferShown}
-        />
-        <WhatsNewSheet visible={whatsNew.visible} onClose={whatsNew.close} fresh={whatsNew.fresh} />
-      </ShellUnlockContext.Provider>
+          <NotificationsOffer
+            open={Platform.OS !== "web" && unlocked && !covered && !whatsNew.holding}
+            onShownChange={setOfferShown}
+          />
+          <WhatsNewSheet
+            visible={whatsNew.visible}
+            onClose={whatsNew.close}
+            fresh={whatsNew.fresh}
+          />
+        </ShellUnlockContext.Provider>
+      </ProfilesOpenerContext.Provider>
     </NavigationContent>
   );
 }
@@ -547,10 +587,12 @@ export function MemberAppShell() {
     backBehavior: "history"
   });
   const invoiceShown = pathname.startsWith("/pos/charge");
+  // The profiles' list, as the owner's shell's.
   const [profilesAsked, setProfilesAsked] = useState(false);
-  // Hidden (a phone's width, a screen of the whole window, an invoice): closed, not opened again.
-  if (profilesAsked && (!desktop || fullScreen || invoiceShown)) setProfilesAsked(false);
-  const profilesOpen = profilesAsked && desktop && !fullScreen && !invoiceShown;
+  if (profilesAsked && (fullScreen || invoiceShown)) setProfilesAsked(false);
+  const profilesOpen = profilesAsked && !fullScreen && !invoiceShown;
+  const opener = { open: () => setProfilesAsked(true), shown: profilesOpen };
+  const hintAllowed = !invoiceShown && !fullScreen && !profilesOpen;
   const props: NavigationProps = {
     kind: "merchant",
     current,
@@ -560,7 +602,8 @@ export function MemberAppShell() {
     invoiceShown,
     fullScreen,
     profilesOpen,
-    onProfiles: () => setProfilesAsked((now) => !now),
+    onProfiles: setProfilesAsked,
+    hintAllowed,
     navigate: (destination) => {
       if (destination !== current) navigation.jumpTo(destination);
       else if (pathname !== DESTINATION_HREFS[destination])
@@ -571,26 +614,31 @@ export function MemberAppShell() {
   };
   return (
     <NavigationContent>
-      <DockAreaProvider docked={!desktop} hidden={invoiceShown || fullScreen}>
-        <View style={desktop ? styles.desktop : styles.mobile}>
-          {desktop && !fullScreen ? <Sidebar {...props} member /> : null}
-          <ShellMain style={styles.main}>
-            {away ? null : (
-              <TabSlot
-                style={styles.slot}
-                detachInactiveScreens={false}
-                renderFn={(descriptor, options) =>
-                  renderScreen(descriptor.route.name, descriptor.render(), options, true)
-                }
-              />
-            )}
-          </ShellMain>
-          {desktop ? null : <MemberNavigation {...props} />}
-          {desktop ? (
-            <SidebarProfiles open={profilesOpen} onClose={() => setProfilesAsked(false)} />
-          ) : null}
-        </View>
-      </DockAreaProvider>
+      <ProfilesOpenerContext.Provider value={opener}>
+        <DockAreaProvider docked={!desktop} hidden={invoiceShown || fullScreen}>
+          <View style={desktop ? styles.desktop : styles.mobile}>
+            {desktop && !fullScreen ? <Sidebar {...props} member /> : null}
+            <ShellMain style={styles.main}>
+              {away ? null : (
+                <TabSlot
+                  style={styles.slot}
+                  detachInactiveScreens={false}
+                  renderFn={(descriptor, options) =>
+                    renderScreen(descriptor.route.name, descriptor.render(), options, true)
+                  }
+                />
+              )}
+            </ShellMain>
+            {desktop ? null : <MemberNavigation {...props} />}
+            {desktop ? (
+              <SidebarProfiles open={profilesOpen} onClose={() => setProfilesAsked(false)} />
+            ) : null}
+            {desktop && !fullScreen ? (
+              <SidebarHint allowed={hintAllowed} onOpen={() => setProfilesAsked(true)} />
+            ) : null}
+          </View>
+        </DockAreaProvider>
+      </ProfilesOpenerContext.Provider>
     </NavigationContent>
   );
 }
@@ -661,6 +709,32 @@ function SidebarProfiles({ open, onClose }: { open: boolean; onClose: () => void
       />
       {organizer.sheet}
     </>
+  );
+}
+
+/**
+ * The hint "Your cards are here" on a computer (src/features/profiles/hint.ts): its bubble above
+ * the side bar's block, its caret on the profile's mark (the dot is the block's: Sidebar.tsx), out
+ * of the side bar's scroll view; pressed, it opens the profiles' list. Over the legal links: it is
+ * not modal and leaves by itself.
+ */
+function SidebarHint({ allowed, onOpen }: { allowed: boolean; onOpen: () => void }) {
+  const insets = useSafeAreaInsets();
+  const hint = useProfilesHint(allowed);
+  return (
+    <HintBubble
+      visible={hint.bubble}
+      anchor="left"
+      target={SIDEBAR_CARD_MARK}
+      onPress={() => {
+        hint.dismiss();
+        onOpen();
+      }}
+      style={{
+        left: SIDEBAR_INSET,
+        bottom: insets.bottom + SIDEBAR_BOTTOM + SIDEBAR_CARD_HEIGHT + HINT_GAP
+      }}
+    />
   );
 }
 

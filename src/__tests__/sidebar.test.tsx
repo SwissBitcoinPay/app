@@ -58,7 +58,8 @@ function sidebar(
     unlock: jest.fn(),
     lock,
     profilesOpen: false,
-    onProfiles: jest.fn()
+    onProfiles: jest.fn(),
+    hintAllowed: false
   };
   return (
     <PosProvider profile={PROFILE}>

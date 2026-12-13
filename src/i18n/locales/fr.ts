@@ -2677,6 +2677,16 @@ const fr = {
     // The dock's chip and the side bar's block, for screen readers.
     chipLabel: "Profils, {{name}}",
     current: "{{name}}, {{role}}, profil affiché",
+    // "Profile shown", first on a phone's "Settings" (ShownProfileCard.tsx): its title, its action,
+    // and the whole card for screen readers.
+    shown: "Profil affiché",
+    change: "Changer",
+    changeLabel: "Changer de profil, {{name}}",
+    // Once, where the cards are now (hint.ts): its bubble, and what screen readers say of it.
+    hint: {
+      title: "Vos cartes sont ici",
+      label: "Vos cartes sont ici : passez de l'une à l'autre depuis la liste des profils."
+    },
     // A switch to another profile refused, or failed (a notification).
     refused: {
       invoiceTitle: "Facture en attente",
@@ -2691,7 +2701,7 @@ const fr = {
     // "Add a profile" (src/app/profiles/add.tsx).
     addScreen: {
       title: "Ajouter un profil",
-      lead: "Vos autres profils restent sur cet appareil : vous passez de l'un à l'autre depuis la barre du bas.",
+      lead: "Vos autres profils restent sur cet appareil : vous passez de l'un à l'autre à tout moment.",
       invitation: "Une invitation",
       join: "Rejoindre par invitation",
       account: "Un compte sattle.me",

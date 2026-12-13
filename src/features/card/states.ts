@@ -148,6 +148,12 @@ type Known = {
   order: CardOrder | null;
   /** A relay holds the order in a newer format: never written over. */
   orderNewer: boolean;
+  /**
+   * A read of this session had a majority of the relays answer (`conclusive`): a card absent from
+   * `states` has no record there. Until then, an absence (no state on the device, none read) tells
+   * nothing.
+   */
+  conclusive: boolean;
 };
 
 let known: Known | null = null;
@@ -191,6 +197,14 @@ export function knownCardStates(walletId: string | null): CardState[] {
  */
 export function knownCardOrder(walletId: string | null): CardOrder | null {
   return walletId && known?.walletId === walletId ? known.order : null;
+}
+
+/**
+ * Whether a read of `walletId`'s cards had a majority of the relays answer this session: only then
+ * does the absence of a card from the states known prove it has no record (`Known.conclusive`).
+ */
+export function knownCardsConclusive(walletId: string): boolean {
+  return known?.walletId === walletId && known.conclusive;
 }
 
 /** The state known of one of `walletId`'s cards. */
@@ -248,7 +262,8 @@ async function loadDeviceOf(walletId: string, root: Uint8Array | null = null): P
     unpublished,
     newer: new Set(),
     order: null,
-    orderNewer: false
+    orderNewer: false,
+    conclusive: false
   };
 }
 
@@ -467,7 +482,8 @@ export async function refreshCardStates(
       unpublished: lacking,
       newer: new Set([...current.newer, ...read.newer]),
       order: newerCardOrder(current.order, orderRead.order),
-      orderNewer: current.orderNewer || orderRead.newer
+      orderNewer: current.orderNewer || orderRead.newer,
+      conclusive: current.conclusive || conclusive
     };
   });
   onRead?.({ states: [...merged.states.values()], order: merged.order, conclusive });

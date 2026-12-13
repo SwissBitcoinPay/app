@@ -78,6 +78,10 @@ beforeEach(async () => {
       "./src/features/profiles/ProfileNotice"
     )
     .resetProfileNotice();
+  // The hint "Your cards are here" not read yet (src/features/profiles/hint.ts).
+  jest
+    .requireActual<typeof import("@/features/profiles/hint")>("./src/features/profiles/hint")
+    .resetProfilesHint();
   // No sale waiting: a point of sale of another test told its own (src/features/profiles/guards.ts).
   jest
     .requireActual<typeof import("@/features/profiles/guards")>("./src/features/profiles/guards")

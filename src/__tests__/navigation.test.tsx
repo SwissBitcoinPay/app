@@ -40,6 +40,7 @@ import * as cardWakes from "@/features/card/useCardWakes";
 import { resetAccountProfile } from "@/features/profiles/account-profile";
 import { getProfileCards, resetProfileCards } from "@/features/profiles/card-summary";
 import { saveProfileCards } from "@/lib/profiles/card-summary-store";
+import { parseStoredHint, PROFILES_HINT_KEY } from "@/features/profiles/hint-format";
 import {
   addSlot,
   launchedByRelaunch,
@@ -84,7 +85,6 @@ import {
   DOCK_TOP,
   dockLayout,
   PILL,
-  PROFILE_ROOM,
   type PillSizes
 } from "@/features/navigation/dock-layout";
 import { parseStoredDock, serializeDock } from "@/features/navigation/dock-format";
@@ -535,9 +535,9 @@ describe("navigation", () => {
       await fireEvent.press(screen.getByTestId("dock-unlock"));
       await screen.findByLabelText("Wallet");
       await fireEvent.press(screen.getByTestId("dock-more"));
-      // Three tiles out of the dock, one full row: no empty cell, no "Cards".
-      expect(tiles()).toEqual(["articles", "employees", "integrations"]);
-      expect(screen.queryAllByTestId("more-empty-cell")).toHaveLength(0);
+      // Two tiles out of the dock, the row's last cell empty: no "Cards".
+      expect(tiles()).toEqual(["articles", "integrations"]);
+      expect(screen.queryAllByTestId("more-empty-cell")).toHaveLength(1);
       expect(screen.queryByTestId("more-cards")).toBeNull();
 
       // Back to till mode: nothing of the cards shows.
@@ -1082,7 +1082,7 @@ describe("navigation", () => {
       expect(screen.getByTestId("more-wallet")).toBeTruthy();
       await fireEvent.press(screen.getByTestId("customize-done"));
       expect(screen.getByTestId("customize")).toBeTruthy();
-      expect(await loadDock()).toEqual(["pos", "integrations", "settings"]);
+      expect(await loadDock()).toEqual(["pos", "integrations", "employees", "settings"]);
     });
 
     it('shares "More" with a screen out of the dock until one of the dock is chosen', async () => {
@@ -1147,19 +1147,19 @@ describe("navigation", () => {
       await fireEvent.press(screen.getByTestId("dock-unlock"));
       await screen.findByLabelText("Wallet");
       await fireEvent.press(screen.getByTestId("dock-more"));
-      expect(tiles()).toEqual(["articles", "employees", "integrations"]);
+      expect(tiles()).toEqual(["articles", "integrations"]);
       await fireEvent.press(screen.getByTestId("customize"));
       await fireEvent.press(screen.getByTestId("dock-slot-1"));
       await fireEvent.press(screen.getByTestId("more-integrations"));
 
       // Wallet takes the place of Integrations.
-      expect(tiles()).toEqual(["articles", "employees", "wallet"]);
+      expect(tiles()).toEqual(["articles", "wallet"]);
       await fireEvent.press(screen.getByTestId("customize-done"));
       await fireEvent.press(screen.getByTestId("dock-more"));
       await waitFor(() => expect(screen.queryByTestId("more-panel")).toBeNull());
 
       await fireEvent.press(screen.getByTestId("dock-more"));
-      expect(tiles()).toEqual(["wallet", "articles", "employees"]);
+      expect(tiles()).toEqual(["wallet", "articles"]);
     });
 
     it('sorts the grid again when "More" opens while it still fades out', async () => {
@@ -1170,13 +1170,13 @@ describe("navigation", () => {
       await fireEvent.press(screen.getByTestId("customize"));
       await fireEvent.press(screen.getByTestId("dock-slot-1"));
       await fireEvent.press(screen.getByTestId("more-integrations"));
-      expect(tiles()).toEqual(["articles", "employees", "wallet"]);
+      expect(tiles()).toEqual(["articles", "wallet"]);
 
       // Closed and opened again at once: the card is still there, its content is new.
       await fireEvent.press(screen.getByTestId("dock-more"));
       expect(screen.getByTestId("more-panel")).toBeTruthy();
       await fireEvent.press(screen.getByTestId("dock-more"));
-      expect(tiles()).toEqual(["wallet", "articles", "employees"]);
+      expect(tiles()).toEqual(["wallet", "articles"]);
       expect(screen.getByTestId("customize")).toBeTruthy();
     });
 
@@ -1196,7 +1196,7 @@ describe("navigation", () => {
     });
 
     it("never shows the name of the point of sale in till mode, whatever the dock", async () => {
-      await saveDock(["settings", "wallet", "integrations"]);
+      await saveDock(["settings", "wallet", "integrations", "employees"]);
       await openApp();
       await act(async () => undefined);
       expect(screen.queryByTestId("dock-name")).toBeNull();
@@ -1213,6 +1213,133 @@ describe("navigation", () => {
       await fireEvent.press(screen.getByTestId("dock-more"));
       expect(screen.getByTestId("more-employees")).toBeTruthy();
       expect(screen.queryByTestId("more-settings")).toBeNull();
+    });
+  });
+
+  describe('the hint "Your cards are here"', () => {
+    const CARD = "1".repeat(32);
+    const HIDDEN = { includeHiddenElements: true };
+    const stored = () => parseStoredHint(secureStore.items.get(PROFILES_HINT_KEY) ?? null);
+
+    // No cards known from an earlier test's account: their summary would be written from them.
+    beforeEach(() => {
+      resetCardStates();
+    });
+
+    /** The account's cards known on this device: their summary, written once the account opened. */
+    async function cardsKnown(cards: string[]) {
+      await saveProfileCards({
+        version: 1,
+        account: WALLET,
+        cards: cards.map((cardId) => ({
+          cardId,
+          name: "",
+          uid: "04a39493cc8680",
+          look: null,
+          issuer: null,
+          status: "active",
+          suspended: false
+        }))
+      });
+      resetProfileCards();
+      await getProfileCards();
+    }
+
+    /** "What's new", opened by itself at the point of sale (an app of 3.0.0), closed. */
+    async function closeWhatsNew() {
+      expect(await screen.findByTestId(LATEST_NOTES)).toBeTruthy();
+      // Nothing over it meanwhile.
+      expect(screen.queryByTestId("profiles-hint", HIDDEN)).toBeNull();
+      await fireEvent.press(screen.getAllByLabelText("Close")[0]!);
+      await waitFor(() => expect(screen.queryByTestId("whats-new", HIDDEN)).toBeNull());
+    }
+
+    it('points at "Settings" once on a phone, then marks the way until the list opens', async () => {
+      await cardsKnown([CARD]);
+      const { router } = await openApp();
+      await closeWhatsNew();
+      const bubble = await screen.findByTestId("profiles-hint");
+      expect(bubble).toHaveAccessibleName(
+        "Your cards are here: switch between them from the profiles' list."
+      );
+      expect(screen.getByText("Your cards are here")).toBeTruthy();
+      expect(stored()).toBe("shown");
+      // Its dot on "Settings" of the till's dock, which has no profile's chip.
+      expect(screen.getByTestId("dock-settings-hint", HIDDEN)).toBeTruthy();
+      expect(screen.queryByTestId("profile-chip", HIDDEN)).toBeNull();
+
+      // Pressed: "Settings", where "Profile shown" opens the list; its dot after "Change".
+      await fireEvent.press(bubble);
+      await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+      expect(await screen.findByTestId("shown-profile-hint", HIDDEN)).toBeTruthy();
+      await waitFor(() => expect(screen.queryByTestId("profiles-hint", HIDDEN)).toBeNull());
+      // "Settings" opened ends nothing.
+      expect(screen.getByTestId("dock-settings-hint", HIDDEN)).toBeTruthy();
+      expect(stored()).toBe("shown");
+
+      // The profiles' list opened, without the passkey: over for good.
+      await fireEvent.press(screen.getByTestId("shown-profile"));
+      expect(await screen.findByTestId("profiles-panel")).toBeTruthy();
+      expect(signIn).not.toHaveBeenCalled();
+      await waitFor(() => expect(screen.queryByTestId("shown-profile-hint", HIDDEN)).toBeNull());
+      expect(screen.queryByTestId("dock-settings-hint", HIDDEN)).toBeNull();
+      await waitFor(() => expect(stored()).toBe("done"));
+      // The list and "More" are never open together: the dock's "Settings" closes nothing else.
+      await fireEvent.press(screen.getByTestId("profiles-scrim"));
+      await waitFor(() => expect(screen.queryByTestId("profiles-panel")).toBeNull());
+    });
+
+    it("points at the side bar's block on a computer, which opens the list once pressed", async () => {
+      mockDesktop.mockReturnValue(true);
+      await cardsKnown([CARD]);
+      await openApp();
+      await closeWhatsNew();
+      const bubble = await screen.findByTestId("profiles-hint");
+      // Its dot on the profile's mark, in the block at the bottom of the side bar.
+      expect(
+        within(screen.getByTestId("business-card")).getByTestId("business-card-hint", HIDDEN)
+      ).toBeTruthy();
+      await fireEvent.press(bubble);
+      expect(await screen.findByTestId("profiles-panel")).toBeTruthy();
+      await waitFor(() => expect(screen.queryByTestId("business-card-hint", HIDDEN)).toBeNull());
+      await waitFor(() => expect(stored()).toBe("done"));
+    });
+
+    it("never shows on a device whose account holds no card", async () => {
+      await cardsKnown([]);
+      await openApp();
+      await closeWhatsNew();
+      await waitFor(() => expect(stored()).toBe("done"));
+      expect(screen.queryByTestId("profiles-hint", HIDDEN)).toBeNull();
+      expect(screen.queryByTestId("dock-settings-hint", HIDDEN)).toBeNull();
+    });
+
+    it("never shows over an invoice: once back at the keypad", async () => {
+      // The LNURL server never answers: the invoice stays shown.
+      jest.mocked(globalThis.fetch).mockImplementation(() => new Promise<Response>(() => {}));
+      const { router } = await openApp();
+      await closeWhatsNew();
+      for (const key of ["5", "0", "0"]) await fireEvent.press(screen.getByTestId(`key-${key}`));
+      await fireEvent.press(screen.getByTestId("charge"));
+      await waitFor(() => expect(router.getPathname()).toBe("/pos/charge"));
+      expect(await screen.findByTestId("charge-back")).toBeTruthy();
+      // The cards known meanwhile (the account opened on another screen): it waits.
+      await act(async () => cardsKnown([CARD]));
+      await act(async () => undefined);
+      expect(screen.queryByTestId("profiles-hint", HIDDEN)).toBeNull();
+      expect(stored()).toBeNull();
+
+      await fireEvent.press(screen.getByTestId("charge-back"));
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+      expect(await screen.findByTestId("profiles-hint")).toBeTruthy();
+    });
+
+    it("waits for the account's cards to be known: nothing shown at the first launch", async () => {
+      await openApp();
+      await closeWhatsNew();
+      await act(async () => undefined);
+      expect(screen.queryByTestId("profiles-hint", HIDDEN)).toBeNull();
+      expect(stored()).toBeNull();
     });
   });
 
@@ -1245,8 +1372,13 @@ describe("navigation", () => {
         space[6] + space[5] + DOCK_TOP + DOCK_HEIGHT
       );
       expect(getAccountWalletId()).toBeNull();
-      // What the till shows already, nothing more: no payout nor bank account, greyed.
-      expect(screen.getByTestId("business-name")).toHaveTextContent("Fine Bakery");
+      // What the till shows already, nothing more: no payout nor bank account, greyed. The
+      // profile shown first, which switches profiles without the passkey.
+      expect(await screen.findByTestId("shown-profile-name")).toHaveTextContent("Fine Bakery");
+      expect(screen.getByTestId("shown-profile")).toHaveAccessibleName(
+        "Switch profile, Fine Bakery"
+      );
+      expect(screen.queryByTestId("business-name")).toBeNull();
       // Its rubrics' cards greyed, opening nothing, without their values, but the business's name
       // and the display currency, which the till shows; "Help" works as unlocked.
       expect(screen.getByTestId("settings-card-identity")).toHaveAccessibleName(
@@ -2835,23 +2967,25 @@ describe("destinations", () => {
   });
 
   it("swaps a destination into a slot, or two slots", () => {
-    expect(DEFAULT_DOCK).toEqual(["pos", "wallet", "settings"]);
+    expect(DEFAULT_DOCK).toEqual(["pos", "wallet", "employees", "settings"]);
     expect(swapInDock(DEFAULT_DOCK, 0, "integrations")).toEqual([
       "integrations",
       "wallet",
+      "employees",
       "settings"
     ]);
-    expect(swapInDock(DEFAULT_DOCK, 0, "wallet")).toEqual(["wallet", "pos", "settings"]);
-    expect(restOf(DEFAULT_DOCK)).toEqual(["articles", "employees", "integrations"]);
+    expect(swapInDock(DEFAULT_DOCK, 0, "wallet")).toEqual([
+      "wallet",
+      "pos",
+      "employees",
+      "settings"
+    ]);
+    expect(restOf(DEFAULT_DOCK)).toEqual(["articles", "integrations"]);
   });
 
   it("keeps the grid's places on a swap, its usual order otherwise", () => {
     const after = swapInDock(DEFAULT_DOCK, 1, "integrations");
-    expect(keepPlaces(restOf(DEFAULT_DOCK), DEFAULT_DOCK, after)).toEqual([
-      "articles",
-      "employees",
-      "wallet"
-    ]);
+    expect(keepPlaces(restOf(DEFAULT_DOCK), DEFAULT_DOCK, after)).toEqual(["articles", "wallet"]);
     // Two slots swapped: nothing left the dock, the grid stays.
     const swapped = swapInDock(DEFAULT_DOCK, 0, "wallet");
     expect(keepPlaces(restOf(DEFAULT_DOCK), DEFAULT_DOCK, swapped)).toEqual(restOf(DEFAULT_DOCK));
@@ -2859,23 +2993,22 @@ describe("destinations", () => {
     expect(keepPlaces(["settings"], DEFAULT_DOCK, after)).toEqual(restOf(after));
   });
 
-  it("only accepts a stored dock of three distinct destinations of the business", () => {
-    expect(parseDock(["pos", "wallet", "settings"])).toEqual(DEFAULT_DOCK);
-    expect(parseDock(["pos", "pos", "wallet"])).toBeNull();
-    expect(parseDock(["pos", "wallet"])).toBeNull();
-    expect(parseDock(["pos", "wallet", "activity"])).toBeNull();
+  it("only accepts a stored dock of four distinct destinations of the business", () => {
+    expect(parseDock(["pos", "wallet", "employees", "settings"])).toEqual(DEFAULT_DOCK);
+    expect(parseDock(["pos", "pos", "wallet", "employees"])).toBeNull();
+    expect(parseDock(["pos", "wallet", "employees", "activity"])).toBeNull();
     expect(parseStoredDock(serializeDock(DEFAULT_DOCK))).toEqual(DEFAULT_DOCK);
-    expect(parseStoredDock('{"version":2,"slots":["pos","wallet","settings"]}')).toBe(null);
+    expect(parseStoredDock('{"version":2,"slots":["pos","wallet","employees","settings"]}')).toBe(
+      null
+    );
     expect(parseStoredDock("not json")).toBeNull();
-    // One of four slots (before the profile's chip): its first three, the fourth in "More".
-    expect(parseDock(["pos", "wallet", "employees", "settings"])).toEqual([
-      "pos",
-      "wallet",
-      "employees"
-    ]);
+    // A dock customised by an installed app: kept as it is.
     expect(
       parseStoredDock('{"version":1,"slots":["wallet","pos","integrations","settings"]}')
-    ).toEqual(["wallet", "pos", "integrations"]);
+    ).toEqual(["wallet", "pos", "integrations", "settings"]);
+    // One of three slots (saved beside a profile's chip): the default.
+    expect(parseDock(["pos", "wallet", "employees"])).toBeNull();
+    expect(parseStoredDock('{"version":1,"slots":["pos","articles","wallet"]}')).toBeNull();
     // "Cards", a profile of its own now: a dock that held it is the default again.
     expect(parseDock(["pos", "wallet", "cards", "settings"])).toBeNull();
     // The invoices, merged into "Wallet", are no destination: the default.
@@ -2900,22 +3033,20 @@ describe("dock layout", () => {
       dock,
       active: dock.indexOf(current),
       split: !dock.includes(current),
-      sizes: sizesOf(names),
-      // The profile's chip before the slots, as MobileNavigation lays it out.
-      reserved: PROFILE_ROOM
+      sizes: sizesOf(names)
     });
   const right = (layout: ReturnType<typeof dockLayout>) =>
     layout.plus.left + layout.plus.width + 2 * DOCK.padding;
 
   it("names the screen shown in its slot, the others sharing the rest", () => {
     const layout = layoutAt(390, FR_NAMES, "wallet");
-    // As wide as the screen's gutters, the profile's chip apart.
-    expect(layout.width).toBe(346 - PROFILE_ROOM);
+    // As wide as the screen's gutters.
+    expect(layout.width).toBe(346);
     expect(layout.pill).toEqual(PILL);
     expect(layout.labelled).toBe(1);
     expect(layout.labelWidth).toBeCloseTo(79.1);
     expect(layout.slots[1]!.width).toBeCloseTo(2 * 17 + 18 + 8 + 79.1);
-    const others = [0, 2].map((i) => layout.slots[i]!.width);
+    const others = [0, 2, 3].map((i) => layout.slots[i]!.width);
     expect(new Set(others).size).toBe(1);
     expect(layout.plus.width).toBeCloseTo(others[0]!);
     expect(others[0]).toBeGreaterThanOrEqual(DOCK.minSlot);
@@ -2924,22 +3055,21 @@ describe("dock layout", () => {
 
   it("keeps its width from one screen to another", () => {
     const widths = DEFAULT_DOCK.map((d) => layoutAt(390, FR_NAMES, d).width);
-    expect(new Set(widths)).toEqual(new Set([346 - PROFILE_ROOM]));
+    expect(new Set(widths)).toEqual(new Set([346]));
   });
 
   it('shares "More" with a screen out of the dock, no name in the slots', () => {
     const layout = layoutAt(390, FR_NAMES, "integrations");
     expect(layout.labelled).toBe(-1);
     expect(layout.plus.width).toBe(DOCK.split);
-    const inner = 346 - PROFILE_ROOM - 2 * DOCK.padding;
-    expect(layout.slots.map((slot) => slot.width)).toEqual(Array(3).fill((inner - 92) / 3));
+    expect(layout.slots.map((slot) => slot.width)).toEqual(Array(4).fill((334 - 92) / 4));
   });
 
   it("widens beyond the gutters only as much as a long name needs", () => {
-    // German, 390 pt: "Einstellungen" needs 298.5 px, past the 292 the gutters leave.
+    // German, 390 pt: "Mitarbeitende" needs 351.2 px.
     const layout = layoutAt(390, DE_NAMES, "settings");
-    expect(layout.width).toBeCloseTo(12 + 3 * 44 + 2 * 17 + 18 + 8 + 94.5);
-    expect(layout.width).toBeLessThanOrEqual(390 - 2 * DOCK.edge - PROFILE_ROOM);
+    expect(layout.width).toBeCloseTo(12 + 4 * 44 + 2 * 17 + 22.5 + 8 + 98.7);
+    expect(layout.width).toBeLessThanOrEqual(390 - 2 * DOCK.edge);
     expect(layout.labelWidth).toBeCloseTo(94.5);
   });
 
@@ -2951,19 +3081,13 @@ describe("dock layout", () => {
         : swapInDock(DEFAULT_DOCK, 1, destination);
       const layout = layoutAt(360, FR_NAMES, destination, dock);
       expect(layout.labelWidth).toBeCloseTo(FR_NAMES[destination]);
-      expect(layout.width).toBeLessThanOrEqual(336 - PROFILE_ROOM);
+      expect(layout.width).toBeLessThanOrEqual(336);
     }
-    // German, 360 pt: tighter pill; "Mitarbeitende" cut, "Wallet" whole.
-    const employees = layoutAt(
-      360,
-      DE_NAMES,
-      "employees",
-      swapInDock(DEFAULT_DOCK, 1, "employees")
-    );
-    expect(employees.width).toBe(336 - PROFILE_ROOM);
+    // German, 360 pt: tighter pill; "Mitarbeitende" cut by 3.2 px, "Wallet" whole.
+    const employees = layoutAt(360, DE_NAMES, "employees");
+    expect(employees.width).toBe(336);
     expect(employees.pill).toEqual(COMPACT_PILL);
-    expect(employees.labelWidth).toBeCloseTo(336 - PROFILE_ROOM - 12 - 3 * 44 - 2 * 12 - 22.5 - 6);
-    expect(employees.labelWidth).toBeLessThan(DE_NAMES.employees);
+    expect(employees.labelWidth).toBeCloseTo(324 - 4 * 44 - 2 * 12 - 22.5 - 6);
     expect(layoutAt(360, DE_NAMES, "wallet").labelWidth).toBeCloseTo(DE_NAMES.wallet);
     for (const layout of [employees, layoutAt(360, DE_NAMES, "wallet")]) {
       const others = layout.slots.filter((_, i) => i !== layout.labelled);
@@ -2976,19 +3100,17 @@ describe("dock layout", () => {
 
   it("stays 400 px wide at most (tablets), with no name before they are measured", () => {
     const tablet = layoutAt(820, FR_NAMES, "pos");
-    expect(tablet.width).toBe(DOCK.maxWidth - PROFILE_ROOM);
+    expect(tablet.width).toBe(DOCK.maxWidth);
     const unmeasured = dockLayout({
       windowWidth: 390,
       gutter: 22,
       dock: DEFAULT_DOCK,
       active: 0,
       split: false,
-      sizes: null,
-      reserved: PROFILE_ROOM
+      sizes: null
     });
     expect(unmeasured.labelled).toBe(-1);
-    const inner = 346 - PROFILE_ROOM - 2 * DOCK.padding;
-    expect(unmeasured.slots.map((slot) => slot.width)).toEqual(Array(3).fill(inner / 4));
+    expect(unmeasured.slots.map((slot) => slot.width)).toEqual(Array(4).fill(334 / 5));
   });
 });
 
@@ -3028,6 +3150,20 @@ describe("the profile shown", () => {
     // Read before the shells show, as the root layout does.
     await getProfileCards();
   }
+
+  it("points at the chip of a card's dock, the way back to the business, which opens the list", async () => {
+    const hidden = { includeHiddenElements: true };
+    // The passkey asked as the card's page opens stays open: the account stays closed.
+    signIn.mockReset().mockImplementation(() => new Promise(() => undefined));
+    await cardLineShown([CARD, "2".repeat(32)]);
+    await openApp("/", { home: "/cards" });
+    // Once the list is read: the card shown, and another card.
+    const bubble = await screen.findByTestId("profiles-hint", {}, { timeout: 8000 });
+    expect(screen.getByTestId("profile-chip-hint", hidden)).toBeTruthy();
+    await fireEvent.press(bubble);
+    expect(await screen.findByTestId("profiles-panel")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId("profile-chip-hint", hidden)).toBeNull());
+  });
 
   it("is the business's again once that card left the account: its point of sale reachable", async () => {
     await cardLineShown([]);

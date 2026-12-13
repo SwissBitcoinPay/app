@@ -155,11 +155,29 @@ function lines(): string[] {
     .filter((id) => /^[0-9a-f]{32}$/.test(id));
 }
 
-/** The profiles' list, opened from the dock's chip (a phone) or the side bar's block (a desktop). */
+/**
+ * Opens the profiles' list: from the side bar's block on a desktop; on a phone, from the chip of a
+ * card's dock, or from "Profile shown" of the business's "Settings" (its dock has no chip).
+ */
+async function openProfiles() {
+  if (mockDesktop()) {
+    await fireEvent.press(await screen.findByTestId("business-card-profiles", {}, SLOW));
+    return;
+  }
+  const chip = screen.queryByTestId("profile-chip");
+  if (chip) {
+    await fireEvent.press(chip);
+    return;
+  }
+  if (!screen.queryByTestId("shown-profile")) {
+    await fireEvent.press(await screen.findByLabelText("Settings", {}, SLOW));
+  }
+  await fireEvent.press(await screen.findByTestId("shown-profile", {}, SLOW));
+}
+
+/** The profiles' list, opened (openProfiles). */
 async function openList() {
-  await fireEvent.press(
-    await screen.findByTestId(mockDesktop() ? "business-card-profiles" : "profile-chip", {}, SLOW)
-  );
+  await openProfiles();
   await screen.findByTestId("profiles-panel", {}, SLOW);
 }
 

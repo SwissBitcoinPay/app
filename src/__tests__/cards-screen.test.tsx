@@ -425,16 +425,33 @@ async function titleSays(text: string) {
 }
 
 /**
+ * Opens the profiles' list: from the side bar's block on a desktop; on a phone, from the chip of a
+ * card's dock, or from "Profile shown" of the business's "Settings" (its dock has no chip).
+ */
+async function openProfiles() {
+  if (mockDesktop()) {
+    await fireEvent.press(await screen.findByTestId("business-card-profiles", {}, SLOW));
+    return;
+  }
+  const chip = screen.queryByTestId("profile-chip");
+  if (chip) {
+    await fireEvent.press(chip);
+    return;
+  }
+  if (!screen.queryByTestId("shown-profile")) {
+    await fireEvent.press(await screen.findByLabelText("Settings", {}, SLOW));
+  }
+  await fireEvent.press(await screen.findByTestId("shown-profile", {}, SLOW));
+}
+
+/**
  * Shows the card: each card is a profile of its own (src/features/profiles/), the page shows one;
- * another is chosen in the profiles' list, opened from the dock's chip on a phone, from the side
- * bar's block on a desktop. Nothing to do for the card shown.
+ * another is chosen in the profiles' list (openProfiles). Nothing to do for the card shown.
  */
 async function choose(cardId: string) {
   if (screen.queryByTestId(`card-slot-${cardId}`)) return;
   const line = new RegExp(`^profiles-line-\\d+-${cardId}$`);
-  await fireEvent.press(
-    await screen.findByTestId(mockDesktop() ? "business-card-profiles" : "profile-chip", {}, SLOW)
-  );
+  await openProfiles();
   // Its line in the list; meanwhile, the page may show the card itself (a card added, the line of
   // the profile shown changed): nothing left to choose then.
   await waitFor(() => {
@@ -451,27 +468,21 @@ async function choose(cardId: string) {
  * card's dock leads nowhere else.
  */
 async function leaveCards() {
-  await fireEvent.press(
-    await screen.findByTestId(mockDesktop() ? "business-card-profiles" : "profile-chip", {}, SLOW)
-  );
+  await openProfiles();
   await fireEvent.press(await screen.findByTestId(/^profiles-line-\d+-business$/, {}, SLOW));
   await waitFor(() => expect(screen.queryByTestId("profiles-panel")).toBeNull(), SLOW);
 }
 
 /** "Add a profile" of the profiles' list, then "Add a card" (src/app/profiles/add.tsx). */
 async function addCardFromProfiles() {
-  await fireEvent.press(
-    await screen.findByTestId(mockDesktop() ? "business-card-profiles" : "profile-chip", {}, SLOW)
-  );
+  await openProfiles();
   await fireEvent.press(await screen.findByTestId("profiles-add", {}, SLOW));
   await fireEvent.press(await screen.findByTestId("add-profile-addCard", {}, SLOW));
 }
 
 /** The account's cards' ids as the profiles' list shows them, opened and closed again. */
 async function cardLines(): Promise<string[]> {
-  await fireEvent.press(
-    await screen.findByTestId(mockDesktop() ? "business-card-profiles" : "profile-chip", {}, SLOW)
-  );
+  await openProfiles();
   const ids = (await screen.findAllByTestId(/^profiles-line-\d+-[0-9a-f]{32}$/, {}, SLOW)).map(
     (line) => (line.props.testID as string).replace(/^profiles-line-\d+-/, "")
   );
@@ -763,7 +774,7 @@ function payee(
 }
 
 describe('the navigation leads to "Cards"', () => {
-  it('from the profiles\' list on a phone, each card a profile: not from "More" nor "Settings"', async () => {
+  it('from the profiles\' list of "Settings" on a phone, each card a profile: not from "More"', async () => {
     const cardId = await pair();
     const { router } = await open("/settings");
     expect(await screen.findByTestId("settings-card-network")).toBeTruthy();
@@ -771,6 +782,8 @@ describe('the navigation leads to "Cards"', () => {
     await fireEvent.press(screen.getByTestId("dock-more"));
     expect(screen.queryByTestId("more-cards")).toBeNull();
     await fireEvent.press(screen.getByTestId("more-scrim"));
+    // The business's dock has no chip: "Profile shown" opens the list.
+    expect(screen.queryByTestId("profile-chip")).toBeNull();
 
     await choose(cardId);
     await waitFor(() => expect(router.getPathname()).toBe("/cards"));
@@ -806,7 +819,7 @@ describe('the navigation leads to "Cards"', () => {
     expect(await screen.findByText("Add your first card", {}, SLOW)).toBeTruthy();
     // No card yet: the business's dock leads to "Settings", not the header.
     expect(screen.queryByTestId("header-settings")).toBeNull();
-    await fireEvent.press(screen.getByTestId("dock-slot-2"));
+    await fireEvent.press(screen.getByTestId("dock-slot-3"));
     await waitFor(() => expect(router.getPathname()).toBe("/settings"));
 
     // Meanwhile, another device of the account paired a card: only the relays have it. (The
@@ -834,7 +847,7 @@ describe('the navigation leads to "Cards"', () => {
     const { router } = await open(`/cards?added=${cardId}&open=recharge&at=1`);
     expect(await screen.findByTestId("cards-loading", {}, SLOW)).toBeTruthy();
     // Another destination chosen before the cards were read.
-    await fireEvent.press(screen.getByTestId("dock-slot-2"));
+    await fireEvent.press(screen.getByTestId("dock-slot-3"));
     await waitFor(() => expect(router.getPathname()).toBe("/settings"));
     release();
     // Read while hidden: its "Top up" not opened there, over "Settings".

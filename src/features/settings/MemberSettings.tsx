@@ -15,6 +15,7 @@ import { rememberImage, useImageUri } from "@/features/media/images";
 import { pickSquareImage } from "@/features/media/pick-image";
 import { DockScrollView } from "@/features/navigation/dock-area";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
+import { ShownProfileCard } from "@/features/profiles/ShownProfileCard";
 import { ReadOnlyRelays, useTestOnce } from "@/features/relays/RelaysEditor";
 import { InstallSetting } from "@/features/install/InstallSetting";
 import { useDeviceRelays } from "@/features/relays/device-relays";
@@ -56,7 +57,8 @@ import { leaveBusiness } from "./sign-out";
 
 /*
  * "Settings" of an employee (laid out as the owner's: tabs on a computer, rows on a phone): the
- * business's logo and name, read only; the employee's photo, which it changes or removes, under
+ * business's logo and name, read only (a phone: the profile shown, which opens the profiles' list,
+ * ShownProfileCard); the employee's photo, which it changes or removes, under
  * its name, which the owner set; the business's relays with their lights, read only; "Help";
  * "Leave the business" (in place of "Log out"), confirmed. A photo
  * is saved once a relay took the profile naming it: its loader
@@ -152,7 +154,8 @@ function MemberHub({ profile }: { profile: MemberTerminalProfile }) {
         >
           <View ref={content} collapsable={false} style={styles.column}>
             <PhoneSettingsSearch search={search} onSelect={select} onSearch={() => request(null)}>
-              <BusinessIdentity profile={profile} size={56} />
+              {/* The business, its name: the profile shown. */}
+              <ShownProfileCard />
               {/* One group, without a title: "Leave the business", its "Account", is the
                   screen's last button. */}
               <SettingsEntries

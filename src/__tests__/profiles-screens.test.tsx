@@ -96,9 +96,7 @@ describe('"Add a profile"', () => {
     expect(screen.queryByTestId("add-profile-logIn")).toBeNull();
     expect(screen.queryByTestId("add-profile-create")).toBeNull();
     expect(
-      screen.getByText(
-        "Your other profiles stay on this device: switch between them from the bottom bar."
-      )
+      screen.getByText("Your other profiles stay on this device: switch between them at any time.")
     ).toBeTruthy();
   });
 

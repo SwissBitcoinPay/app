@@ -27,6 +27,7 @@ import { Text } from "@/components/ui/Text";
 import { useHover } from "@/components/ui/useHover";
 import { VersionTag } from "@/components/VersionLabel";
 import { useImageUri } from "@/features/media/images";
+import { HINT_DOT, HintDot } from "@/features/profiles/HintBubble";
 import { lineName, lineRole } from "@/features/profiles/line-text";
 import { useProfileList } from "@/features/profiles/lines";
 import { ProfileMark } from "@/features/profiles/ProfileMark";
@@ -57,6 +58,14 @@ import { markDuration, useEased } from "./motion";
 
 export const SIDEBAR_WIDTH = 248;
 const ROW_HEIGHT = 44;
+/** The side bar's padding on its sides, and under its business card (the safe area's added). */
+export const SIDEBAR_INSET = 16;
+export const SIDEBAR_BOTTOM = 22;
+/** The business card at the bottom: its height, and its mark's centre from its left edge. */
+export const SIDEBAR_CARD_HEIGHT = ROW_HEIGHT + 12;
+const CARD_PADDING = 12;
+const CARD_MARK = 28;
+export const SIDEBAR_CARD_MARK = CARD_PADDING + CARD_MARK / 2;
 
 /** The ease of an icon's gesture over its keyframes (ICON_GESTURES), "gesture" kind. */
 const GESTURE_EASING = Easing.bezier(0.3, 0, 0.2, 1);
@@ -181,7 +190,7 @@ export function Sidebar({
         // Still while it fits (iOS bounces a scroll view by default).
         alwaysBounceVertical={false}
         indicatorStyle="white"
-        contentContainerStyle={[styles.content, { paddingBottom: 22 + insets.bottom }]}
+        contentContainerStyle={[styles.content, { paddingBottom: SIDEBAR_BOTTOM + insets.bottom }]}
         testID="sidebar"
       >
         <View style={styles.logo} testID="sidebar-logo">
@@ -257,7 +266,7 @@ export function Sidebar({
         )}
         <BusinessCard
           till={member || kind !== "merchant" ? null : { shown: unlocked, onPress: lock }}
-          profiles={{ open: profilesOpen, onPress: onProfiles }}
+          profiles={{ open: profilesOpen, onPress: () => onProfiles(!profilesOpen) }}
         />
       </ScrollView>
     </View>
@@ -627,8 +636,8 @@ function LockAppAction({ shown, onPress }: { shown: boolean; onPress: () => void
 /**
  * The profile shown, at the bottom of the side bar: the business (avatar and name) or the card
  * shown (in miniature, its name); pressed, the profiles' list opens beside the side bar (ringed
- * while it is open). On the owner's point of sale (`till`), "Switch to till mode" at its end
- * (TillModeButton).
+ * while it is open). The dot of the hint "Your cards are here" on its mark (AppShell's SidebarHint).
+ * On the owner's point of sale (`till`), "Switch to till mode" at its end (TillModeButton).
  */
 function BusinessCard({
   till,
@@ -667,10 +676,16 @@ function BusinessCard({
           importantForAccessibility="no-hide-descendants"
         >
           {card ? (
-            <ProfileMark line={card} size={28} testID="business-card-mark" />
+            <ProfileMark line={card} size={CARD_MARK} testID="business-card-mark" />
           ) : (
-            <Avatar name={profile.businessName} image={logo} size={28} testID="business-avatar" />
+            <Avatar
+              name={profile.businessName}
+              image={logo}
+              size={CARD_MARK}
+              testID="business-avatar"
+            />
           )}
+          <HintDot onDark style={styles.cardDot} testID="business-card-hint" />
         </View>
         <Text numberOfLines={1} style={styles.business}>
           {name}
@@ -745,7 +760,7 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   root: { flex: 1, backgroundColor: colors.sidebar.bg },
   // At least the window's height: `push` keeps the business card at the bottom.
-  content: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 22 },
+  content: { flexGrow: 1, paddingHorizontal: SIDEBAR_INSET, paddingTop: 22 },
   // The build right of the logo, along its bottom; the logo keeps its width, the build may shorten.
   logo: {
     marginTop: 4,
@@ -825,16 +840,18 @@ const useStyles = makeStyles(({ colors }) => ({
   // On the rows' icons.
   legal: { paddingLeft: 14 },
   card: {
-    minHeight: ROW_HEIGHT + 12,
+    minHeight: SIDEBAR_CARD_HEIGHT,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
     paddingVertical: 6,
-    paddingLeft: 12,
+    paddingLeft: CARD_PADDING,
     paddingRight: 6,
     borderRadius: radius.md,
     backgroundColor: colors.sidebar.card
   },
+  // Its dot 3 px past the mark's top right corner, its ring around it.
+  cardDot: { top: -3 - (HINT_DOT - 10) / 2, right: -3 - (HINT_DOT - 10) / 2 },
   // An employee's device: no padlock at its end.
   cardAlone: { paddingRight: 14 },
   // The profiles' list open beside it.

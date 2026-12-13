@@ -16,6 +16,8 @@ import { Text } from "@/components/ui/Text";
 import { ProfileChip } from "@/features/profiles/ProfileChip";
 import { ProfilesPanel } from "@/features/profiles/ProfilesPanel";
 import { useCardOrganizer } from "@/features/profiles/CardOrganizer";
+import { useProfilesHint } from "@/features/profiles/hint";
+import { HINT_GAP, HintBubble } from "@/features/profiles/HintBubble";
 import { useInvoiceWait } from "@/features/terminal/pos";
 import { makeStyles, motion, palette, radius, sans, tracked, type, useTheme } from "@/theme";
 
@@ -66,20 +68,24 @@ export function CardNavigation(props: NavigationProps & { destinations: readonly
 
 /**
  * A dock of a few destinations, the profile's chip first: it opens the profiles' list
- * (src/features/profiles/ProfilesPanel.tsx), a tile rising from the dock, never over an invoice.
+ * (src/features/profiles/ProfilesPanel.tsx, the shell's), a tile rising from the dock, never over
+ * an invoice. A card's profile has no "Settings" of the business: the chip is its way back to it,
+ * and where the hint "Your cards are here" points (src/features/profiles/hint.ts), its bubble
+ * pressed opening the list.
  */
 function ChipNavigation({
   current,
   navigate,
   destinations,
-  naming
+  naming,
+  profilesOpen,
+  onProfiles,
+  hintAllowed
 }: NavigationProps & { destinations: readonly Destination[]; naming: Naming }) {
   const styles = useStyles();
   const { bottom, hidden, shown } = useShownDockArea();
-  const [profilesAsked, setProfilesAsked] = useState(false);
-  const profilesOpen = profilesAsked && !hidden;
   const organizer = useCardOrganizer();
-  if (hidden && profilesAsked) setProfilesAsked(false);
+  const hint = useProfilesHint(hintAllowed);
   const reduceMotion = useReducedMotion();
   const invoiceWait = useHeldThroughFade(useInvoiceWait(), !hidden, motion.navDock);
   // With Reduce Motion, the dock only fades.
@@ -95,7 +101,7 @@ function ChipNavigation({
       <ProfilesPanel
         open={profilesOpen}
         placement={{ kind: "dock", bottom: bottom + DOCK_HEIGHT + 10 }}
-        onClose={() => setProfilesAsked(false)}
+        onClose={() => onProfiles(false)}
         onOrganize={organizer.organize}
         organizeLocked={organizer.locked}
       />
@@ -117,7 +123,12 @@ function ChipNavigation({
             invoiceWait={invoiceWait}
             navigate={navigate}
             profilesOpen={profilesOpen}
-            onProfiles={() => setProfilesAsked((now) => !now)}
+            onProfiles={() => onProfiles(!profilesOpen)}
+            hint={hint.bubble}
+            onHint={() => {
+              hint.dismiss();
+              onProfiles(true);
+            }}
           />
         </Animated.View>
       </View>
@@ -131,6 +142,9 @@ type MemberDockProps = Pick<NavigationProps, "current" | "navigate"> & {
   invoiceWait: ReturnType<typeof useInvoiceWait>;
   profilesOpen: boolean;
   onProfiles: () => void;
+  /** The bubble "Your cards are here" shows, pressed: `onHint`. */
+  hint: boolean;
+  onHint: () => void;
 };
 
 /**
@@ -151,6 +165,13 @@ function MemberDock(props: MemberDockProps) {
       style={[styles.dock, styles.withChip]}
       testID="dock"
     >
+      <HintBubble
+        visible={props.hint}
+        anchor="left"
+        target={DOCK.padding + DOCK.item / 2}
+        onPress={props.onHint}
+        style={styles.hint}
+      />
       <View style={styles.chip}>
         <ProfileChip open={props.profilesOpen} onPress={props.onProfiles} />
       </View>
@@ -396,6 +417,8 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
   // The profile's chip, then the slots (PROFILE_ROOM).
   withChip: { flexDirection: "row" },
   chip: { paddingLeft: DOCK.padding, paddingTop: DOCK.padding },
+  // The hint's bubble: above the pill, its caret on the chip.
+  hint: { left: 0, bottom: DOCK_HEIGHT + HINT_GAP },
   // The slots are placed by the dock's layout, in a body as wide as they are.
   body: { height: DOCK_HEIGHT },
   mark: {
