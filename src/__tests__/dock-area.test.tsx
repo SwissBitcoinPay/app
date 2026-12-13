@@ -185,7 +185,8 @@ describe("the dock over the screens (mobile)", () => {
       unlock: () => undefined,
       lock: () => undefined,
       profilesOpen: false,
-      onProfiles: () => undefined
+      onProfiles: () => undefined,
+      hintAllowed: false
     };
     await render(
       <DockAreaProvider docked hidden={false}>

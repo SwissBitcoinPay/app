@@ -562,12 +562,15 @@ describe("Settings of the owner, on a phone", () => {
         })
       );
     }
-    // Under three titles: the business, what it takes and pays out, then the app's.
+    // The profile shown first (which opens the profiles' list), then three titles: the business,
+    // what it takes and pays out, then the app's.
+    await screen.findByTestId("shown-profile");
     expect(
       within(screen.getByTestId("settings"))
         .getAllByRole("header")
         .map((header) => header.props.children)
-    ).toEqual(["Business", "Payments & payouts", "App"]);
+    ).toEqual(["Profile shown", "Business", "Payments & payouts", "App"]);
+    expect(screen.getByTestId("shown-profile")).toHaveAccessibleName(`Switch profile, ${name}`);
     expect(testIDsInOrder().filter((id) => /^settings-card-[a-z]+$/.test(id))).toEqual([
       "settings-card-identity",
       "settings-card-address",
@@ -1684,6 +1687,42 @@ describe("Settings of the owner, on a phone", () => {
   });
 });
 
+describe('"Profile shown" of a phone\'s Settings', () => {
+  it("opens the profiles' list above the dock, and leaves the screen while a search shows", async () => {
+    await ownerDevice();
+    await open("/settings");
+    const name = getAccountSettings()!.businessName;
+    const card = await screen.findByTestId("shown-profile");
+    expect(card).toHaveAccessibleName(`Switch profile, ${name}`);
+    expect(within(card).getByText("Switch")).toBeTruthy();
+    expect(within(card).getByText("My business")).toBeTruthy();
+    // First of the screen, before the rubrics.
+    const ids = testIDsInOrder();
+    expect(ids.indexOf("shown-profile")).toBeLessThan(ids.indexOf("settings-card-identity"));
+
+    await fireEvent.press(card);
+    expect(await screen.findByTestId("profiles-panel")).toBeTruthy();
+    expect(screen.getByTestId("shown-profile").props.accessibilityState).toMatchObject({
+      expanded: true
+    });
+    await fireEvent.press(screen.getByTestId("profiles-scrim"));
+    await waitFor(() => expect(screen.queryByTestId("profiles-panel")).toBeNull());
+
+    // A search: its results only.
+    await fireEvent.changeText(screen.getByTestId("settings-search"), "relays");
+    await waitFor(() => expect(screen.queryByTestId("shown-profile")).toBeNull());
+  });
+
+  it("is a phone's only: a computer opens the list from the side bar's block", async () => {
+    mockDesktop.mockReturnValue(true);
+    await ownerDevice();
+    await open("/settings");
+    expect(await screen.findByTestId("settings-tabs")).toBeTruthy();
+    expect(screen.queryByTestId("shown-profile")).toBeNull();
+    expect(screen.getByTestId("business-card-profiles")).toBeTruthy();
+  });
+});
+
 describe("Settings > Identity: the verified domain, on a phone", () => {
   /** The TXT record the page gives, created at the domain's host (on every resolver). */
   function createRecord(present = true) {
@@ -2253,7 +2292,9 @@ describe("Settings of an employee", () => {
     expect(screen.queryByTestId("whats-new-next")).toBeNull();
     // The employee's dock: the point of sale, its activity and its settings.
     await fireEvent.press(await screen.findByLabelText("Settings"));
-    expect(await screen.findByTestId("business-name")).toHaveTextContent(business);
+    // The business as the profile shown, which opens the profiles' list.
+    expect(await screen.findByTestId("shown-profile-name")).toHaveTextContent(business);
+    expect(screen.queryByTestId("business-name")).toBeNull();
     expect(screen.getByTestId("settings-card-profile")).toHaveTextContent("Alice", {
       exact: false
     });
@@ -2261,14 +2302,19 @@ describe("Settings of an employee", () => {
       exact: false
     });
     expect(screen.getByTestId("settings-card-help")).toBeTruthy();
-    // One card, without a title; "Leave the business" under it, the screen's last button.
+    // One card, without a title but the profile shown's; "Leave the business" under it, the
+    // screen's last button.
     expect(testIDsInOrder().filter((id) => /^settings-card-[a-z]+$/.test(id))).toEqual([
       "settings-card-profile",
       "settings-card-display",
       "settings-card-network",
       "settings-card-help"
     ]);
-    expect(within(screen.getByTestId("settings")).queryAllByRole("header")).toHaveLength(0);
+    expect(
+      within(screen.getByTestId("settings"))
+        .queryAllByRole("header")
+        .map((header) => header.props.children)
+    ).toEqual(["Profile shown"]);
     const FOOTER = [
       "settings-card-help",
       "leave-business",

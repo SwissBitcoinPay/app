@@ -4,6 +4,7 @@ import { getAccountWalletId, subscribeAccount } from "@/features/account/session
 import {
   knownCardOrder,
   knownCardStates,
+  knownCardsConclusive,
   knownCardsWallet,
   refreshCardStates,
   subscribeCardStates,
@@ -98,11 +99,18 @@ export function summaryOfCards(
 
 let writing: Promise<void> = Promise.resolve();
 
-/** Writes the summary of the cards known now, when it changed. */
+/**
+ * Writes the summary of the cards known now, when it changed. An absence is told only from a
+ * majority's answers: with no card's state known (none on the device, a read the relays left
+ * unanswered), nothing is written until a read had a majority answer (knownCardsConclusive). A
+ * summary without any card says the account holds none (the hint "Your cards are here" is over for
+ * good then: hint.ts).
+ */
 function keep(): void {
   const walletId = knownCardsWallet();
   if (!walletId) return;
   const states = knownCardStates(walletId);
+  if (states.length === 0 && !knownCardsConclusive(walletId)) return;
   const order = knownCardOrder(walletId);
   writing = writing.then(async () => {
     const previous = await getProfileCards();

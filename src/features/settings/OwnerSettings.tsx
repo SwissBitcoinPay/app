@@ -9,6 +9,7 @@ import { useThemePreferenceChoice } from "@/features/appearance/theme-preference
 import { DockScrollView } from "@/features/navigation/dock-area";
 import { useHeaderNavigation } from "@/features/navigation/header-navigation";
 import { SavedMembershipsBlock } from "@/features/profiles/SavedMemberships";
+import { ShownProfileCard } from "@/features/profiles/ShownProfileCard";
 import { SupportPanel } from "@/features/support/SupportSettings";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { usePos } from "@/features/terminal/pos";
@@ -107,6 +108,7 @@ export function ownerSections(cardHolder: boolean): readonly OwnerSection[] {
 
 /**
  * "Settings" of the owner. A computer: tabs, each a rubric's settings in a column. A phone: the
+ * profile shown first (ShownProfileCard, which opens the profiles' list), then the
  * rubrics as rows grouped by theme (ownerSections), each opening its page ("Account" too, the
  * deletion of the account in it), then "Log out" at the bottom. A computer has "Log out" at the
  * title's right. The rubrics themselves are OwnerRubrics.tsx. `tab`: the computer's tab shown
@@ -288,6 +290,7 @@ function OwnerHub({ settings, cardHolder }: { settings: MerchantSettings; cardHo
         >
           <View ref={content} collapsable={false} style={styles.column}>
             <PhoneSettingsSearch search={search} onSelect={select} onSearch={() => request(null)}>
+              <ShownProfileCard />
               {cardHolder ? <MerchantProfileBlock /> : null}
               <SettingsEntries
                 groups={groups.filter((group) => group.key !== "app")}

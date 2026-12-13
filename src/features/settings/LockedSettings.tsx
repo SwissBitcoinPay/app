@@ -11,6 +11,7 @@ import { useAppLockSwitch } from "@/features/app-lock/useAppLockSwitch";
 import { DockScrollView } from "@/features/navigation/dock-area";
 import { useHeaderNavigation } from "@/features/navigation/header-navigation";
 import { useShellUnlock } from "@/features/navigation/unlock-context";
+import { ShownProfileCard } from "@/features/profiles/ShownProfileCard";
 import { SupportPanel } from "@/features/support/SupportSettings";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { isCardHolderProfile, type AccountProfile } from "@/lib/terminal/model";
@@ -46,8 +47,9 @@ import {
  * version, laid out as unlocked: tabs on a computer, rows grouped by theme on
  * a phone): "Unlock" first (a computer: at the title's right), then the rubrics without their
  * values (nothing of the business shows that the till
- * does not: its payouts, its bank account, its relays), changed once the app is unlocked. A phone's
- * rows on sand, "Account" too; a computer's tabs with a padlock, as the side bar's rows: a press
+ * does not: its payouts, its bank account, its relays), changed once the app is unlocked. A phone
+ * shows the profile shown first, which switches profiles without the passkey (ShownProfileCard),
+ * its rows on sand, "Account" too; a computer's tabs with a padlock, as the side bar's rows: a press
  * asks the passkey, then shows that tab (greyed alone, they would not read as locked). The
  * business and its display currency show as the point of sale shows them.
  * "Help" works as unlocked (the app's journal is the device's), "Send crash
@@ -221,7 +223,7 @@ function LockedHub({ profile, unlock }: { profile: AccountProfile; unlock: () =>
         >
           <View ref={content} collapsable={false} style={styles.column}>
             <PhoneSettingsSearch search={search} locked={lockedResult} onSelect={select}>
-              {cardHolder ? null : <BusinessIdentity profile={profile} size={56} />}
+              <ShownProfileCard />
               <SettingsCard>
                 <View style={styles.lockedCard}>
                   <UnlockBlock profile={profile} unlock={unlock} />

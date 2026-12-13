@@ -2530,6 +2530,13 @@ const fi: Translations = {
     openingCard: "Korttiasi avataan…",
     chipLabel: "Profiilit, {{name}}",
     current: "{{name}}, {{role}}, näytettävä profiili",
+    shown: "Näytettävä profiili",
+    change: "Vaihda",
+    changeLabel: "Vaihda profiilia, {{name}}",
+    hint: {
+      title: "Korttisi ovat täällä",
+      label: "Korttisi ovat täällä: vaihda niiden välillä profiililuettelosta."
+    },
     refused: {
       invoiceTitle: "Lasku odottaa",
       invoiceBody: "Viimeistele tai peru myynti ennen profiilin vaihtoa.",
@@ -2542,7 +2549,7 @@ const fi: Translations = {
     },
     addScreen: {
       title: "Lisää profiili",
-      lead: "Muut profiilisi pysyvät tällä laitteella: vaihdat niiden välillä alapalkista.",
+      lead: "Muut profiilisi pysyvät tällä laitteella: vaihdat niiden välillä milloin tahansa.",
       invitation: "Kutsu",
       join: "Liity kutsulla",
       account: "sattle.me-tili",

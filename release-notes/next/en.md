@@ -1,6 +1,6 @@
 ### New
 
-- **Profiles**: switch from your business to a business you work for, or to one of your cards, from the chip of the bottom bar (the business's block on a computer), without logging out. Each card has a page of its own, and "Add a profile" joins a business or adds a card, your other profiles kept.
+- **Profiles**: switch from your business to a business you work for, or to one of your cards, from "Settings" on a phone (the business's block on a computer), without logging out. Each card has a page of its own, and "Add a profile" joins a business or adds a card, your other profiles kept.
 - **Settings**: the businesses you work for are kept with your account: after "Log out" or on a new phone, they come back as soon as you log in, without a new invitation.
 - **Migrate from Swiss Bitcoin Pay**: the app first asks what you migrate, a merchant account, a card or both. With "Both", your account is migrated first, then "Add my card" opens the adding of your card.
 - **Migrate from Swiss Bitcoin Pay**: your IBAN is no longer refused as "already registered on another Mt Pelerin account". If your old balance is still being transferred, you accept payments in bitcoin right away, and "Wallet" reminds you of the date from which to set up your bank account.

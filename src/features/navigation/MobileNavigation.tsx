@@ -29,9 +29,10 @@ import { outOfReach } from "@/components/ui/reach";
 import { RichText } from "@/components/ui/RichText";
 import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
-import { ProfileChip } from "@/features/profiles/ProfileChip";
 import { ProfilesPanel } from "@/features/profiles/ProfilesPanel";
 import { useCardOrganizer } from "@/features/profiles/CardOrganizer";
+import { useProfilesHint } from "@/features/profiles/hint";
+import { HINT_DOT, HINT_GAP, HintBubble, HintDot } from "@/features/profiles/HintBubble";
 import { useInvoiceWait, type InvoiceWait } from "@/features/terminal/pos";
 import { logFailure } from "@/lib/log/log";
 import {
@@ -61,7 +62,6 @@ import { useShownDockArea } from "./dock-area";
 import {
   DOCK,
   DOCK_HEIGHT,
-  PROFILE_ROOM,
   dockLayout,
   type DockLayout,
   type PillSizes,
@@ -99,17 +99,20 @@ type Panel = "closed" | "more" | "customize";
 type Sizes = Readonly<Record<Destination, PillSizes>>;
 
 /**
- * Mobile navigation: a floating white dock over the safe area, the profile's chip first in both
- *   modes: it opens the profiles' list (src/features/profiles/), a tile rising from the dock as
- *   "More" does.
+ * Mobile navigation: a floating white dock over the safe area.
  * - Till mode: "Charge" and a padlock only; the padlock asks for the passkey at once.
  *   Between them, "Settings", reduced, without the passkey.
- * - Unlocked: "Charge" leaves the dock, morphing into three free slots and "More"; the
- *   screen stays the till. Default: Charge, Wallet, Settings. The slot of the screen shown also
- *   shows its name, like "Charge" in till mode (dock-layout.ts).
+ * - Unlocked: "Charge" leaves the dock, morphing into four free slots and "More"; the
+ *   screen stays the till. Default: Charge, Wallet, Employees, Settings. The slot of the screen
+ *   shown also shows its name, like "Charge" in till mode (dock-layout.ts).
  * - "More": the destinations out of the dock, "Customize" and "Switch to till mode".
  * - Personnaliser (mobile only): the slot of the screen shown is selected (orange ring); tap a
  *   slot, then a destination: they swap. Saved on this device.
+ * - The profiles' list (src/features/profiles/), opened from "Settings" (ShownProfileCard.tsx): a
+ *   tile rising from the dock as "More" does, in till mode too; one or the other is open.
+ * - "Your cards are here" (src/features/profiles/hint.ts): a bubble above "Settings" (above "More"
+ *   when "Settings" is not in the dock), pressed, it shows "Settings"; a dot then stays on it (on
+ *   its tile in "More") until the profiles' list opens.
  * The dock leaves while an invoice is shown (`invoiceShown`): the payment has the whole screen.
  * Drawn over the bottom of the screens (AppShell, dock-area.tsx), what they scroll passing under it;
  * the panel and its scrim cover them.
@@ -132,11 +135,12 @@ export function MobileNavigation(navigation: NavigationProps) {
   const [panel, setPanel] = useState<Panel>("closed");
   const [selected, setSelected] = useState(0);
   const open = panel !== "closed" && unlocked && !hidden;
-  // The profiles' list (ProfilesPanel), in till mode too; never over an invoice (the dock hidden).
-  const [profilesAsked, setProfilesAsked] = useState(false);
-  const profilesOpen = profilesAsked && !hidden;
+  // The profiles' list (ProfilesPanel), the shell's: in till mode too, never over an invoice (the
+  // shell closes it then). Opened, "More" closes (adjusted while rendering).
+  const { profilesOpen, onProfiles } = navigation;
   const organizer = useCardOrganizer();
-  if (hidden && profilesAsked) setProfilesAsked(false);
+  if (profilesOpen && panel !== "closed") setPanel("closed");
+  const hint = useProfilesHint(navigation.hintAllowed && panel === "closed");
 
   useEffect(() => {
     let alive = true;
@@ -199,7 +203,7 @@ export function MobileNavigation(navigation: NavigationProps) {
       <ProfilesPanel
         open={profilesOpen}
         placement={{ kind: "dock", bottom: bottom + DOCK_HEIGHT + 10 }}
-        onClose={() => setProfilesAsked(false)}
+        onClose={() => onProfiles(false)}
         onOrganize={organizer.organize}
         organizeLocked={organizer.locked}
       />
@@ -246,13 +250,13 @@ export function MobileNavigation(navigation: NavigationProps) {
             onSelect={setSelected}
             onGo={go}
             onMore={() => {
-              setProfilesAsked(false);
+              onProfiles(false);
               setPanel((now) => (now === "closed" ? "more" : "closed"));
             }}
-            profilesOpen={profilesOpen}
-            onProfiles={() => {
-              setPanel("closed");
-              setProfilesAsked((now) => !now);
+            hint={hint.bubble}
+            onHint={() => {
+              hint.dismiss();
+              go("settings");
             }}
           />
         </Animated.View>
@@ -270,9 +274,9 @@ type DockProps = NavigationProps & {
   onSelect: (slot: number) => void;
   onGo: (destination: Destination) => void;
   onMore: () => void;
-  /** The profiles' list is open (the chip in sand). */
-  profilesOpen: boolean;
-  onProfiles: () => void;
+  /** The bubble "Your cards are here" shows, pressed: `onHint`. */
+  hint: boolean;
+  onHint: () => void;
 };
 
 /**
@@ -300,19 +304,15 @@ function Dock(props: DockProps) {
     dock,
     active: activeSlot,
     split: outOfDock !== null,
-    sizes,
-    reserved: PROFILE_ROOM
+    sizes
   });
   return (
     <View
       role="navigation"
       accessibilityLabel={t("navigation.label")}
-      style={[styles.dock, styles.withChip]}
+      style={styles.dock}
       testID="dock"
     >
-      <View style={styles.chip}>
-        <ProfileChip open={props.profilesOpen} onPress={props.onProfiles} />
-      </View>
       <DockBody
         key={sizes ? "measured" : "unmeasured"}
         {...props}
@@ -357,6 +357,8 @@ function DockBody({
   onSelect,
   onGo,
   onMore,
+  hint,
+  onHint,
   activeSlot,
   outOfDock,
   layout,
@@ -442,10 +444,39 @@ function DockBody({
     width: markWidth.get()
   }));
 
+  // What the hint's bubble points at, from the pill's right edge (where it is aligned): "Settings"
+  // (its icon), or "More" (its menu) when "Settings" is out of the dock.
+  const settingsSlot = dock.indexOf("settings");
+  let hintTarget: number;
+  if (!unlocked) {
+    const settings = tillPlaces.settings ?? {
+      left: lockedWidth - DOCK.padding - 2 * DOCK.lock - 4,
+      width: DOCK.lock
+    };
+    hintTarget = lockedWidth - (settings.left + settings.width / 2);
+  } else if (settingsSlot !== -1) {
+    const place = layout.slots[settingsSlot]!;
+    // Labelled, its icon leads its name, centred together in the slot.
+    const icon =
+      settingsSlot === layout.labelled && sizes
+        ? place.width / 2 - (layout.pill.gap + layout.labelWidth) / 2
+        : place.width / 2;
+    hintTarget = layout.width - (DOCK.padding + place.left + icon);
+  } else {
+    hintTarget = DOCK.padding + (split ? MENU_WIDTH / 2 : layout.plus.width / 2);
+  }
+
   return (
     <>
       <NameBubble
-        destination={split && panel === "closed" && flash === outOfDock ? outOfDock : null}
+        destination={split && panel === "closed" && flash === outOfDock && !hint ? outOfDock : null}
+      />
+      <HintBubble
+        visible={hint}
+        anchor="right"
+        target={hintTarget}
+        onPress={onHint}
+        style={styles.hintBubble}
       />
       <Animated.View style={[styles.pillInner, pillStyle]}>
         {/* Till mode: "Charge" (labelled), "Settings" and the padlock. */}
@@ -485,11 +516,18 @@ function DockBody({
             onLayout={(event) => onTillPlace("settings", event)}
             testID="dock-settings"
           >
-            <Icon
-              name={DESTINATION_ICONS.settings}
-              size={17}
-              color={current === "settings" ? colors.text.primary : colors.text.secondary}
-            />
+            <View>
+              <Icon
+                name={DESTINATION_ICONS.settings}
+                size={17}
+                color={current === "settings" ? colors.text.primary : colors.text.secondary}
+              />
+              <HintDot
+                ring={current === "settings" ? colors.background.subtle : colors.background.surface}
+                style={styles.iconHint}
+                testID="dock-settings-hint"
+              />
+            </View>
           </Pressable>
           <LockButton
             unlocked={unlocked}
@@ -721,9 +759,18 @@ function Slot({
               size={18}
               color={color}
               wait={invoiceWait}
+              hint={shown === "settings" && !active}
+              hintRing={ringed ? colors.background.accentSubtle : colors.background.surface}
               testID={`dock-slot-${index}-pending`}
             />
           )}
+        />
+        {/* The hint's dot in the pill's corner while "Settings" shows. */}
+        <HintDot
+          here={destination === "settings" && active}
+          ring={colors.background.subtle}
+          style={styles.pillHint}
+          testID={`dock-slot-${index}-hint`}
         />
         <Animated.View style={[styles.labelRoom, roomStyle]}>
           {named !== null ? (
@@ -1232,6 +1279,8 @@ function Tile({
                 size={18}
                 color={current ? palette.orange : colors.text.secondary}
                 wait={invoiceWait}
+                hint={shown === "settings"}
+                hintRing={current ? colors.background.subtle : colors.background.app}
                 testID={`more-${shown}-pending`}
               />
               <Text
@@ -1359,11 +1408,25 @@ type WaitIconProps = {
   color: string;
   /** What the point of sale's invoice waits for (`InvoiceWait`): its dot, at the top right. */
   wait: InvoiceWait;
+  /** The dot of the hint "Your cards are here" (HintDot) at its top right, ringed in `hintRing`. */
+  hint?: boolean;
+  hintRing?: string;
   testID: string;
 };
 
-/** An icon carrying the dot of the point of sale's invoice while it waits. */
-function WaitIcon({ name, size, color, wait, testID }: WaitIconProps & { name: IconName }) {
+/**
+ * An icon carrying the dot of the point of sale's invoice while it waits, or the hint's ("Settings":
+ * the two are never on the same icon).
+ */
+function WaitIcon({
+  name,
+  size,
+  color,
+  wait,
+  hint = false,
+  hintRing,
+  testID
+}: WaitIconProps & { name: IconName }) {
   const styles = useStyles();
   return (
     <View>
@@ -1371,6 +1434,7 @@ function WaitIcon({ name, size, color, wait, testID }: WaitIconProps & { name: I
       {wait ? (
         <InvoiceWaitDot wait={wait} style={[styles.iconDot, styles.passThrough]} testID={testID} />
       ) : null}
+      {hint ? <HintDot ring={hintRing} style={styles.iconHint} testID={`${testID}-hint`} /> : null}
     </View>
   );
 }
@@ -1408,9 +1472,6 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     backgroundColor: colors.background.surface,
     boxShadow: shadow.card
   },
-  // The profile's chip, then the pill's layers (PROFILE_ROOM): the pill's own padding parts them.
-  withChip: { flexDirection: "row" },
-  chip: { paddingLeft: DOCK.padding, paddingTop: DOCK.padding },
   pillInner: { height: DOCK_HEIGHT, overflow: "hidden", borderRadius: radius.pill },
   layer: {
     position: "absolute",
@@ -1516,6 +1577,13 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
   },
   // At the icon's top right corner, a little apart from the glyph.
   iconDot: { position: "absolute", top: -2, right: -8 },
+  // The hint's dot (its ring included): at the icon's top right corner, past the glyph.
+  iconHint: { top: -4 - (HINT_DOT - 10) / 2, right: -9 - (HINT_DOT - 10) / 2 },
+  // In the pill's top right corner, the slot of the screen shown.
+  pillHint: { top: 6 - (HINT_DOT - 10) / 2, right: 10 - (HINT_DOT - 10) / 2 },
+  // The hint's bubble: above the pill, aligned on its right edge (HintBubble moves it along when
+  // what it points at is too far for its caret).
+  hintBubble: { right: 0, bottom: DOCK_HEIGHT + HINT_GAP },
   lock: { width: DOCK.lock, height: DOCK.item, alignItems: "center", justifyContent: "center" },
   slotMark: {
     position: "absolute",

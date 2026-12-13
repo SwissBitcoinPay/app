@@ -36,6 +36,7 @@ import { MTPELERIN_SESSION_KEY } from "@/lib/mtpelerin/session-format";
 import { OBSERVE_CHOICE_KEY } from "@/lib/observe/choice-format";
 import { resetObserveChoice } from "@/lib/observe/observe";
 import { clearPendingLinks } from "@/lib/payment-link/pending";
+import { PROFILES_HINT_KEY } from "@/features/profiles/hint-format";
 import { forgetAccountSales } from "@/features/terminal/sale-follow";
 import { PROFILE_CARDS_KEY } from "@/lib/profiles/card-summary";
 import { UNKNOWN_SLOTS } from "@/lib/profiles/registry-format";
@@ -124,7 +125,8 @@ const SECURE_KEYS = [
   LEGACY_BANK_RELEASE_KEY,
   LEGACY_WALLET_OWNER_KEY,
   ASSISTANT_ALERTS_KEY,
-  PROFILE_CARDS_KEY
+  PROFILE_CARDS_KEY,
+  PROFILES_HINT_KEY
 ] as const;
 
 /**

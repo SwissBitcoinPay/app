@@ -35,6 +35,7 @@ import {
   useTheme
 } from "@/theme";
 
+import { markProfilesHintDone } from "./hint";
 import { lineName, lineRole } from "./line-text";
 import { sameLine, useProfileList, type ProfileLineView } from "./lines";
 import { ProfileMark } from "./ProfileMark";
@@ -58,7 +59,8 @@ export type ProfilesPlacement =
  * account's, then those the device works for), its cards ("Organise" from two), then "Add a
  * profile". The profile shown is checked. Choosing another within the slot shown opens it at once;
  * in another slot, the app reloads in it, the switching screen meanwhile (SwitchingScreen), unless
- * a sale or a card's payment is under way (switch.ts): told, the tile stays open.
+ * a sale or a card's payment is under way (switch.ts): told, the tile stays open. Its first
+ * opening ends the hint "Your cards are here" on this device (hint.ts).
  */
 export function ProfilesPanel({
   open,
@@ -95,6 +97,9 @@ export function ProfilesPanel({
     const timer = setTimeout(() => setMounted(false), motion.navPanel);
     return () => clearTimeout(timer);
   }, [open, mounted]);
+  useEffect(() => {
+    if (open) markProfilesHintDone();
+  }, [open]);
 
   // Android's back button and the web's Escape close it, as "More".
   useEffect(() => {

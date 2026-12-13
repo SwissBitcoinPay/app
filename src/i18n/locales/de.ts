@@ -2616,6 +2616,13 @@ const de: Translations = {
     openingCard: "Ihre Karte wird geöffnet…",
     chipLabel: "Profile, {{name}}",
     current: "{{name}}, {{role}}, angezeigtes Profil",
+    shown: "Angezeigtes Profil",
+    change: "Wechseln",
+    changeLabel: "Profil wechseln, {{name}}",
+    hint: {
+      title: "Ihre Karten sind hier",
+      label: "Ihre Karten sind hier: Wechseln Sie in der Profilliste zwischen ihnen."
+    },
     refused: {
       invoiceTitle: "Offene Rechnung",
       invoiceBody:
@@ -2629,7 +2636,7 @@ const de: Translations = {
     },
     addScreen: {
       title: "Profil hinzufügen",
-      lead: "Ihre anderen Profile bleiben auf diesem Gerät: Sie wechseln über die untere Leiste zwischen ihnen.",
+      lead: "Ihre anderen Profile bleiben auf diesem Gerät: Sie wechseln jederzeit zwischen ihnen.",
       invitation: "Eine Einladung",
       join: "Per Einladung beitreten",
       account: "Ein sattle.me-Konto",

@@ -100,7 +100,8 @@ function dock(current: Destination | null, navigate = jest.fn()) {
     unlock: () => undefined,
     lock: () => undefined,
     profilesOpen: false,
-    onProfiles: () => undefined
+    onProfiles: () => undefined,
+    hintAllowed: false
   };
   // As the shell draws it (AppShell): in its dock's area.
   return (

@@ -210,30 +210,26 @@ export const MEMBER_SIDEBAR_GROUPS: SidebarGroup[] = [
   { key: "account", items: ["settings"] }
 ];
 
-/**
- * Mobile dock, unlocked: the profile's chip, three free slots, then "More": four would leave
- * each slot under the touch floor (DOCK.minSlot) on a 390 px wide phone.
- */
-export const DOCK_SLOTS = 3;
+/** Mobile dock, unlocked: four free slots, then "More". */
+export const DOCK_SLOTS = 4;
 
 /**
  * The dock of a device that never customised it ("Invoices" being merged into "Wallet",
- * "Settings" takes its slot; "Employees" is in "More").
+ * "Settings" takes its slot).
  */
-export const DEFAULT_DOCK: readonly Destination[] = ["pos", "wallet", "settings"];
+export const DEFAULT_DOCK: readonly Destination[] = ["pos", "wallet", "employees", "settings"];
 
 /**
- * A stored dock: three distinct destinations of the business's navigation. One stored with four
- * slots (before the profile's chip) keeps its first three, the fourth goes to "More". One that
- * holds a destination the navigation no longer has ("Cards") counts as none (the default), as
- * anything else.
+ * A stored dock: four distinct destinations of the business's navigation. Anything else counts as
+ * none (the default): a dock of another length, or one that holds a destination the navigation no
+ * longer has ("Cards").
  */
 export function parseDock(value: unknown): Destination[] | null {
-  if (!Array.isArray(value) || (value.length !== DOCK_SLOTS && value.length !== 4)) return null;
+  if (!Array.isArray(value) || value.length !== DOCK_SLOTS) return null;
   const isDestination = (item: unknown): item is Destination =>
     (MERCHANT_DESTINATIONS as readonly unknown[]).includes(item);
-  if (!value.every(isDestination) || new Set(value).size !== value.length) return null;
-  return value.slice(0, DOCK_SLOTS);
+  if (!value.every(isDestination) || new Set(value).size !== DOCK_SLOTS) return null;
+  return [...value];
 }
 
 /** The destinations out of the dock, in their order: the "More" panel's grid. */

@@ -2525,6 +2525,13 @@ const en: Translations = {
     openingCard: "Opening your card…",
     chipLabel: "Profiles, {{name}}",
     current: "{{name}}, {{role}}, profile shown",
+    shown: "Profile shown",
+    change: "Switch",
+    changeLabel: "Switch profile, {{name}}",
+    hint: {
+      title: "Your cards are here",
+      label: "Your cards are here: switch between them from the profiles' list."
+    },
     refused: {
       invoiceTitle: "Invoice pending",
       invoiceBody: "Finish or cancel the sale before switching profiles.",
@@ -2537,7 +2544,7 @@ const en: Translations = {
     },
     addScreen: {
       title: "Add a profile",
-      lead: "Your other profiles stay on this device: switch between them from the bottom bar.",
+      lead: "Your other profiles stay on this device: switch between them at any time.",
       invitation: "An invitation",
       join: "Join by invitation",
       account: "A sattle.me account",
