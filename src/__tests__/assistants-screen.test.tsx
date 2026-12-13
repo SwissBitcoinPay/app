@@ -8,8 +8,6 @@ import AppLayout from "@/app/(app)/_layout";
 import IntegrationsRoute from "@/app/(app)/integrations";
 import AmountScreen from "@/app/(app)/pos/index";
 import PosLayout from "@/app/(app)/pos/_layout";
-import WalletLayout from "@/app/(app)/wallet/_layout";
-import NewInvoice from "@/app/(app)/wallet/invoice/new";
 import LaunchScreen from "@/app/index";
 import type { AssistantConnections } from "@/config/assistants";
 import { DEFAULT_RELAYS } from "@/config/relays";
@@ -113,9 +111,7 @@ const routes = {
   "(app)/_layout": AppLayout,
   "(app)/pos/_layout": PosLayout,
   "(app)/pos/index": AmountScreen,
-  "(app)/integrations": IntegrationsRoute,
-  "(app)/wallet/_layout": WalletLayout,
-  "(app)/wallet/invoice/new": NewInvoice
+  "(app)/integrations": IntegrationsRoute
 };
 
 async function ownerDevice(): Promise<void> {
@@ -283,25 +279,6 @@ describe('"AI assistant" in "New integration"', () => {
     expect(within(row).getByText(/^AI assistant · created on /)).toBeTruthy();
     expect(within(row).getByTestId(`assistant-avatar-${assistant.id}`)).toBeTruthy();
     expect(screen.queryByText(secretKey)).toBeNull();
-  });
-
-  it('opens from "New invoice", straight on its steps, and closes back on the invoice', async () => {
-    await ownerDevice();
-    await renderRouter(routes, { initialUrl: "/wallet/invoice/new" });
-    await fireEvent.press(await screen.findByTestId("invoice-assistant"));
-    const sheet = await screen.findByTestId("integration-create-sheet");
-    expect(within(sheet).getByText("AI assistant")).toBeTruthy();
-    expect(screen.getByTestId("assistant-steps-hosted")).toBeTruthy();
-    // Opened there: no way back to the integrations' list.
-    expect(screen.queryByTestId("sheet-back")).toBeNull();
-    await fireEvent.changeText(screen.getByTestId("integration-name"), "Carol's assistant");
-    await fireEvent.press(screen.getByTestId("integration-create"));
-    await screen.findByTestId("integration-key");
-    expect(await assistants()).toHaveLength(1);
-    await fireEvent.press(screen.getByTestId("integration-done"));
-    // Back on the invoice's first step, as it was.
-    await waitFor(() => expect(screen.queryByTestId("integration-key")).toBeNull());
-    expect(screen.getByTestId("invoice-step-1")).toBeTruthy();
   });
 
   it("fills the new assistant's lot of on-chain addresses at once, not at the next unlock", async () => {

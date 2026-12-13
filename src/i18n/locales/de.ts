@@ -5290,7 +5290,7 @@ const de: Translations = {
     linkNote: "Rechnung {{number}}",
     recipient: {
       title: "An wen geht die Rechnung?",
-      assistant: "Ihre Rechnungen mit einer KI erstellen",
+      addAddress: "Adresse hinzufügen",
       name: "Firmenname",
       street: "Straße und Nummer",
       postalCode: "PLZ",

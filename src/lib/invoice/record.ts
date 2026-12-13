@@ -44,8 +44,15 @@ import { isPayable, isValidLine, type InvoiceLine } from "./amounts";
 
 const RECORD_TYPE = "invoice";
 
-/** Format of an invoice's value. */
+/** Format of an invoice's value, and of a draft's removal. */
 export const INVOICE_VERSION = 1;
+/**
+ * Format of a sent invoice whose recipient's street, postal code or city is empty (a recipient of a
+ * name alone): version 1 refuses it once sent. Written only for such an invoice
+ * (invoiceVersionOf), version 1 otherwise, so that an app from before and the assistant's server
+ * (sattleme/mcp-server, SPEC.md §7) keep reading every other invoice. Both are read.
+ */
+export const INVOICE_OPEN_ADDRESS_VERSION = 2;
 
 /** Plaintexts are padded to multiples of this: the size tells little of what is in it. */
 const BLOCK = 1024;
@@ -78,7 +85,8 @@ export type InvoiceLink = {
 };
 
 export type Invoice = {
-  version: typeof INVOICE_VERSION;
+  /** INVOICE_VERSION, or INVOICE_OPEN_ADDRESS_VERSION (invoiceVersionOf). */
+  version: typeof INVOICE_VERSION | typeof INVOICE_OPEN_ADDRESS_VERSION;
   /** 32 hex digits, random: its `d` tag derives from it. */
   id: string;
   number: InvoiceNumber;
@@ -200,16 +208,24 @@ function parseNumber(value: unknown): InvoiceNumber | null {
   return { year: n.year as number, sequence: n.sequence as number };
 }
 
-/** A recipient; in a draft its texts may be empty, sent its name, street, postal code, city not. */
-function parseRecipient(value: unknown, sent: boolean): InvoiceRecipient | null {
+/**
+ * A recipient; in a draft its texts may be empty. Sent, its name is not; nor are its street, postal
+ * code and city in version 1, which version 2 leaves free.
+ */
+function parseRecipient(
+  value: unknown,
+  sent: boolean,
+  version: Invoice["version"]
+): InvoiceRecipient | null {
   if (value === null || typeof value !== "object") return null;
   const r = value as Record<string, unknown>;
-  const field = sent ? isFilledText : isText;
+  const name = sent ? isFilledText : isText;
+  const address = sent && version === INVOICE_VERSION ? isFilledText : isText;
   if (
-    !field(r.name, RECIPIENT_FIELD_MAX_LENGTH) ||
-    !field(r.street, RECIPIENT_FIELD_MAX_LENGTH) ||
-    !field(r.postalCode, RECIPIENT_FIELD_MAX_LENGTH) ||
-    !field(r.city, RECIPIENT_FIELD_MAX_LENGTH) ||
+    !name(r.name, RECIPIENT_FIELD_MAX_LENGTH) ||
+    !address(r.street, RECIPIENT_FIELD_MAX_LENGTH) ||
+    !address(r.postalCode, RECIPIENT_FIELD_MAX_LENGTH) ||
+    !address(r.city, RECIPIENT_FIELD_MAX_LENGTH) ||
     !isText(r.reference, RECIPIENT_FIELD_MAX_LENGTH) ||
     typeof r.country !== "string" ||
     !COUNTRY.test(r.country)
@@ -268,11 +284,28 @@ function parseLink(value: unknown): InvoiceLink | null {
   return { id: l.id, key: l.key, relays, url: l.url };
 }
 
-/** What an invoice's record holds, the invoice or its removal; null when invalid. */
+/**
+ * The version an invoice is written in: INVOICE_OPEN_ADDRESS_VERSION when sent with its street,
+ * postal code or city blank, INVOICE_VERSION otherwise (a draft, a whole address).
+ */
+export function invoiceVersionOf(
+  invoice: Pick<Invoice, "status" | "recipient">
+): Invoice["version"] {
+  const { street, postalCode, city } = invoice.recipient;
+  const open = [street, postalCode, city].some((field) => field.trim() === "");
+  return invoice.status === "sent" && open ? INVOICE_OPEN_ADDRESS_VERSION : INVOICE_VERSION;
+}
+
+/**
+ * What an invoice's record holds, the invoice (version 1 or 2) or its removal (version 1); null when
+ * invalid. Throws for a version above 2.
+ */
 export function parseInvoiceEntry(value: unknown): InvoiceEntry | null {
   if (value === null || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
-  if (typeof v.version === "number" && v.version > INVOICE_VERSION) throw new NewerRecordError();
+  if (typeof v.version === "number" && v.version > INVOICE_OPEN_ADDRESS_VERSION) {
+    throw new NewerRecordError();
+  }
   if (v.removed === undefined) return parseInvoice(value);
   if (
     v.version !== INVOICE_VERSION ||
@@ -287,15 +320,20 @@ export function parseInvoiceEntry(value: unknown): InvoiceEntry | null {
 }
 
 /**
- * An invoice's value as a record holds it; null when invalid. A draft may be half typed; a sent
- * invoice is whole: its recipient, its lines (payable: isPayable), its due date and its link.
- * Throws for a newer version.
+ * An invoice's value as a record holds it, of version 1 or 2, its version kept (a record signed
+ * again keeps it: upkeep.ts); null when invalid. A draft may be half typed; a sent invoice is whole:
+ * its recipient (in version 2 its name alone), its lines (payable: isPayable), its due date and its
+ * link. Throws for a version above 2.
  */
 export function parseInvoice(value: unknown): Invoice | null {
   if (value === null || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
-  if (typeof v.version === "number" && v.version > INVOICE_VERSION) throw new NewerRecordError();
-  if (v.version !== INVOICE_VERSION || (v.status !== "draft" && v.status !== "sent")) return null;
+  if (typeof v.version === "number" && v.version > INVOICE_OPEN_ADDRESS_VERSION) {
+    throw new NewerRecordError();
+  }
+  const version = v.version;
+  if (version !== INVOICE_VERSION && version !== INVOICE_OPEN_ADDRESS_VERSION) return null;
+  if (v.status !== "draft" && v.status !== "sent") return null;
   const sent = v.status === "sent";
   const currency = v.currency as Record<string, unknown> | null;
   if (
@@ -321,7 +359,7 @@ export function parseInvoice(value: unknown): Invoice | null {
   }
   const digits = currency.digits as number;
   const number = parseNumber(v.number);
-  const recipient = parseRecipient(v.recipient, sent);
+  const recipient = parseRecipient(v.recipient, sent, version);
   const lines = (v.lines as unknown[]).map((line) => parseLine(line, digits, sent));
   if (!number || !recipient || lines.some((line) => line === null)) return null;
   const valid = lines as InvoiceLine[];
@@ -352,7 +390,7 @@ export function parseInvoice(value: unknown): Invoice | null {
     return null;
   }
   return {
-    version: INVOICE_VERSION,
+    version,
     id: v.id,
     number,
     status: sent ? "sent" : "draft",

@@ -13,8 +13,8 @@ import { outOfReach } from "./reach";
 import { useEased } from "./useEased";
 
 /** The ease of the folds (cubic-bezier(0.2, 0, 0, 1)) and of the fades. */
-const FOLD_EASING = Easing.bezier(0.2, 0, 0, 1);
-const FADE_EASING = Easing.ease;
+export const FOLD_EASING = Easing.bezier(0.2, 0, 0, 1);
+export const FADE_EASING = Easing.ease;
 
 /** A fold's height (or width) easing to `target`; at once when `animate` is false. */
 export function useFolded(target: number, animate: boolean): SharedValue<number> {

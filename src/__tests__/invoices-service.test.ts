@@ -195,6 +195,8 @@ describe("sending", () => {
       note
     });
     expect(sent).toMatchObject({
+      // A whole address: the format every app reads.
+      version: 1,
       status: "sent",
       number: { year: 2026, sequence: 1 },
       dueAt: endOfDay("2026-11-08"),
@@ -297,9 +299,44 @@ describe("sending", () => {
     expect((await loadInvoices()).invoices).toEqual([sent]);
   });
 
+  it("sends an invoice to a recipient of a name alone, in the format of an address left empty", async () => {
+    const named = { ...form().recipient, street: " ", postalCode: "", city: "" };
+    const draft = await saveDraft(form({ recipient: named }), null, []);
+    // A draft stays in the format every app reads.
+    expect(draft).toMatchObject({ version: 1, recipient: { street: "" } });
+    const sent = await sendInvoice({
+      form: form({ recipient: named }),
+      saved: draft,
+      known: [draft],
+      profile,
+      prepared: null,
+      onPrepared: () => undefined,
+      note
+    });
+    expect(sent).toMatchObject({
+      version: 2,
+      status: "sent",
+      recipient: { name: "Bastion Coffee LLC", street: "", postalCode: "", city: "", country: "CH" }
+    });
+    const ref = parsePaymentLinkFragment(new URL(sent.sent!.link.url).hash);
+    await expect(fetchPaymentLink(ref!, "bc")).resolves.toMatchObject({ status: "found" });
+    expect((await loadInvoices()).invoices).toEqual([sent]);
+    // The city alone: version 2 as well.
+    const city = await sendInvoice({
+      form: form({ recipient: { ...named, city: "Geneva" } }),
+      saved: null,
+      known: [sent],
+      profile,
+      prepared: null,
+      onPrepared: () => undefined,
+      note
+    });
+    expect(city).toMatchObject({ version: 2, recipient: { city: "Geneva" } });
+  });
+
   it("refuses an invoice that is not whole: nothing numbered nor made", async () => {
     const attempts = [
-      form({ recipient: { ...form().recipient, city: " " } }),
+      form({ recipient: { ...form().recipient, name: " " } }),
       form({ lines: [] }),
       form({ dueDate: null }),
       form({ dueDate: "2027-07-10" }),

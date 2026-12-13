@@ -5122,7 +5122,7 @@ const en: Translations = {
     linkNote: "Invoice {{number}}",
     recipient: {
       title: "Who is the invoice for?",
-      assistant: "Make your invoices with an AI",
+      addAddress: "Add an address",
       name: "Company name",
       street: "Street and number",
       postalCode: "Postcode",

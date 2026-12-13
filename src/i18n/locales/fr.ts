@@ -5473,8 +5473,8 @@ const fr = {
     linkNote: "Facture {{number}}",
     recipient: {
       title: "À qui adresser la facture ?",
-      // "AI assistant" from "New invoice".
-      assistant: "Faire vos factures avec une IA",
+      // The recipient's postal address, folded until pressed.
+      addAddress: "Ajouter une adresse",
       name: "Raison sociale",
       street: "Rue et numéro",
       postalCode: "NPA",

@@ -21,6 +21,7 @@ import {
   takeInvoiceNumber
 } from "@/lib/invoice/counter";
 import {
+  INVOICE_OPEN_ADDRESS_VERSION,
   INVOICE_VERSION,
   fetchInvoices,
   invoiceAddress,
@@ -217,7 +218,7 @@ describe("the copy of the invoices, before the change", () => {
     const newer = await publish(
       sealRecord({
         type: "invoice",
-        value: { version: INVOICE_VERSION + 1, id: "ab".repeat(16) },
+        value: { version: INVOICE_OPEN_ADDRESS_VERSION + 1, id: "ab".repeat(16) },
         signer: invoiceKeys.nostr.secretKey,
         encryptionKey: invoiceKeys.encryptionKey,
         address: invoiceAddress(invoiceKeys, "ab".repeat(16)),
@@ -400,6 +401,45 @@ describe("the upkeep of the invoices, at each opening of the account", () => {
     }
     const read = await loadInvoices();
     expect(read.invoices.find(({ id }) => id === old.id)).toEqual(old);
+  });
+
+  it("signs a sent invoice without an address again in its own version", async () => {
+    const at = nowUnix() - INVOICE_REFRESH_SECONDS - 3600;
+    const { recipient, currency, lines, terms, legal, redirectUrl } = form();
+    const sent: Invoice = {
+      version: INVOICE_OPEN_ADDRESS_VERSION,
+      id: newInvoiceId(),
+      number: { year: new Date(at * 1000).getFullYear(), sequence: 8 },
+      status: "sent",
+      recipient: { ...recipient, street: "", postalCode: "", city: "" },
+      currency,
+      lines,
+      dueDate: "2025-12-31",
+      dueAt: at + 30 * 86_400,
+      terms,
+      legal,
+      redirectUrl,
+      createdAt: at,
+      updatedAt: at,
+      sent: {
+        at,
+        link: {
+          id: "ab".repeat(32),
+          key: "cd".repeat(32),
+          relays: [...DEFAULT_RELAYS],
+          url: "https://web.example/pay#x"
+        }
+      }
+    };
+    await publish(invoiceEvent(invoiceKeys, sent));
+    const now = nowUnix();
+    await keepInvoices(now);
+    const address = invoiceAddress(invoiceKeys, sent.id);
+    for (const relay of DEFAULT_RELAYS) {
+      expect(heldAt(relay, address)!.created_at).toBe(now - REFRESH_BACKDATE_SECONDS);
+    }
+    const read = await loadInvoices();
+    expect(read.invoices.find(({ id }) => id === sent.id)).toEqual(sent);
   });
 
   it("never wins over a change another device makes meanwhile", async () => {

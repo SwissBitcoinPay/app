@@ -30,6 +30,7 @@ import {
   formatInvoiceNumber,
   invoiceAddress,
   invoiceEvent,
+  invoiceVersionOf,
   isCalendarDate,
   newInvoiceId,
   parseInvoice,
@@ -186,6 +187,19 @@ describe("invoice amounts", () => {
     ).toThrow();
   });
 
+  it("unfold the recipient's address once a street, a postal code or a city is typed", () => {
+    const named = { ...invoice().recipient, street: "", postalCode: "", city: "" };
+    expect(wizardStateOf(invoice(), "fr-CH").addressOpen).toBe(true);
+    expect(wizardStateOf(invoice(), "fr-CH", true).addressOpen).toBe(true);
+    expect(wizardStateOf(invoice({ recipient: named }), "fr-CH", true).addressOpen).toBe(false);
+    expect(
+      wizardStateOf(invoice({ recipient: { ...named, city: " " } }), "fr-CH").addressOpen
+    ).toBe(false);
+    expect(
+      wizardStateOf(invoice({ recipient: { ...named, postalCode: "1204" } }), "fr-CH").addressOpen
+    ).toBe(true);
+  });
+
   it("leave the client's reference out of a copy, which has no field for it; a draft keeps it", () => {
     const ordered = invoice({ recipient: { ...invoice().recipient, reference: "PO-2026-118" } });
     expect(wizardStateOf(ordered, "fr-CH", true).recipient).toEqual({
@@ -260,6 +274,40 @@ describe("invoice records", () => {
     expect(parseInvoice({ ...invoice(), sent: { at: NOW, link: LINK } })).toBeNull();
   });
 
+  it("read a sent invoice of version 2 without an address, its version kept", () => {
+    const sent = invoice({ status: "sent", sent: { at: NOW, link: LINK } });
+    const named = { ...sent.recipient, street: "", postalCode: "", city: "" };
+    const open: Invoice = { ...sent, version: 2, recipient: named };
+    expect(parseInvoice(open)).toEqual(open);
+    expect(parseInvoiceEntry(open)).toEqual(open);
+    const city = { ...named, city: "Geneva" };
+    expect(parseInvoice({ ...open, recipient: city })).toEqual({ ...open, recipient: city });
+    // A whole address too, and a draft.
+    expect(parseInvoice({ ...sent, version: 2 })).toEqual({ ...sent, version: 2 });
+    expect(parseInvoice({ ...invoice(), version: 2 })).toMatchObject({ version: 2 });
+    // Its recipient still named.
+    expect(parseInvoice({ ...open, recipient: { ...named, name: " " } })).toBeNull();
+    // Version 1 sent: its address whole, as before.
+    for (const field of ["street", "postalCode", "city"]) {
+      expect(parseInvoice({ ...sent, recipient: { ...sent.recipient, [field]: " " } })).toBeNull();
+    }
+    // A removal is of version 1 only.
+    const removal = { version: 2, id: sent.id, removed: true, updatedAt: NOW };
+    expect(parseInvoiceEntry(removal)).toBeNull();
+    expect(() => parseInvoiceEntry({ ...removal, version: 3 })).toThrow(NewerRecordError);
+  });
+
+  it("write version 2 for a sent invoice whose street, postal code or city is blank only", () => {
+    const { recipient } = invoice();
+    const named = { ...recipient, street: "", postalCode: "", city: "" };
+    expect(invoiceVersionOf({ status: "sent", recipient })).toBe(1);
+    expect(invoiceVersionOf({ status: "sent", recipient: named })).toBe(2);
+    expect(invoiceVersionOf({ status: "sent", recipient: { ...recipient, city: "" } })).toBe(2);
+    expect(invoiceVersionOf({ status: "sent", recipient: { ...recipient, street: "  " } })).toBe(2);
+    // A draft is of version 1, whatever it holds.
+    expect(invoiceVersionOf({ status: "draft", recipient: named })).toBe(1);
+  });
+
   it("refuse anything else malformed", () => {
     const base = invoice();
     expect(parseInvoice({ ...base, id: "x" })).toBeNull();
@@ -276,7 +324,7 @@ describe("invoice records", () => {
     expect(parseInvoice({ ...base, lines: [{ ...LINES[0]!, quantity: 1.5 }] })).toBeNull();
     expect(parseInvoice({ ...base, updatedAt: NOW - 1 })).toBeNull();
     expect(parseInvoice({ ...base, terms: "x".repeat(1001) })).toBeNull();
-    expect(() => parseInvoice({ ...base, version: 2 })).toThrow(NewerRecordError);
+    expect(() => parseInvoice({ ...base, version: 3 })).toThrow(NewerRecordError);
     const removal = { version: 1, id: base.id, removed: true, updatedAt: NOW };
     expect(parseInvoiceEntry(removal)).toEqual(removal);
     expect(parseInvoiceEntry({ ...removal, removed: false })).toBeNull();
@@ -346,7 +394,7 @@ describe("invoice records", () => {
     await publishInvoice(invoiceEvent(keys, saved), call);
     const newer = sealRecord({
       type: "invoice",
-      value: { ...saved, version: 2 },
+      value: { ...saved, version: 3 },
       signer: keys.nostr.secretKey,
       encryptionKey: keys.encryptionKey,
       address: invoiceAddress(keys, saved.id),

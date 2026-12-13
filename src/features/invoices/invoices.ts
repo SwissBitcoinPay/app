@@ -43,6 +43,7 @@ import {
   invoiceEvent,
   invoicesFilter,
   invoicesOf,
+  invoiceVersionOf,
   isCalendarDate,
   newInvoiceId,
   parseInvoice,
@@ -540,11 +541,12 @@ export function defaultDueDate(today: Date = new Date()): string {
   return calendarDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 30));
 }
 
-/** Whether the recipient's name, street, postal code and city are filled (an invoice sent). */
-export function isRecipientComplete(recipient: InvoiceRecipient): boolean {
-  return [recipient.name, recipient.street, recipient.postalCode, recipient.city].every(
-    (field) => field.trim() !== ""
-  );
+/**
+ * Whether the recipient is named, all an invoice sent needs of it: its street, postal code and city
+ * may be empty (invoiceVersionOf).
+ */
+export function isRecipientNamed(recipient: InvoiceRecipient): boolean {
+  return recipient.name.trim() !== "";
 }
 
 /** The form's texts trimmed, as they are saved. */
@@ -869,7 +871,7 @@ export async function sendInvoice({
   }
   const values = trimmed(form);
   if (
-    !isRecipientComplete(values.recipient) ||
+    !isRecipientNamed(values.recipient) ||
     !isPayable(values.lines, values.currency.digits) ||
     values.dueDate === null ||
     !isDueDateOffered(values.dueDate)
@@ -931,7 +933,7 @@ export async function sendInvoice({
   const at = nowUnix();
   const updatedAt = changedAt(saved);
   return save(open, {
-    version: INVOICE_VERSION,
+    version: invoiceVersionOf({ status: "sent", recipient: values.recipient }),
     id,
     number: made.number,
     status: "sent",

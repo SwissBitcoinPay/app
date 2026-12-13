@@ -448,7 +448,7 @@ describe("removing an assistant", () => {
     const shown = await createAssistant("Claude");
     await publishAs(keysOf(shown.assistant).invoices, {
       ...assistantInvoice(),
-      version: 2
+      version: 3
     } as unknown as Invoice);
     await expect(removeAssistant(shown.assistant)).rejects.toMatchObject({
       code: "invoicesNewer"

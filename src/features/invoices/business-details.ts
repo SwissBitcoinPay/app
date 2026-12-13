@@ -2,11 +2,13 @@ import type { TFunction } from "i18next";
 
 import type { Language } from "@/i18n/languages";
 import { getCountryName } from "@/lib/countries";
+import type { InvoiceRecipient } from "@/lib/invoice/record";
 import type { BusinessAddress, MerchantSettings } from "@/lib/settings/merchant";
 
 /*
  * Who issues an invoice, under its name ("Settings › Business"):
- * its address and its numbers, on the PDF (invoice-html.ts) and its preview (RecipientStep.tsx).
+ * its address and its numbers, on the PDF (invoice-html.ts) and its preview (RecipientStep.tsx);
+ * and the address of who it is for, under the recipient's name (recipientAddressLines).
  * Each number is named as the business's country names it, in the app's language (the device's,
  * English when the app does not speak it: src/i18n/languages.ts): in Switzerland "IDE" in French,
  * "UID" in German and English, "IDI" in Italian (uid.admin.ch), and the VAT number "TVA", "MWST" or
@@ -65,6 +67,28 @@ export function businessAddressLines(
 ): string[] {
   if (!address) return [];
   const { street, postalCode, city, country } = address;
+  return postalLines(street, postalCode, city, country, language);
+}
+
+/**
+ * The recipient's address as its lines under its name, wherever an invoice shows it (its PDF, its
+ * review, its page): the street, the postal code and the city, the country; none while neither the
+ * street, the postal code nor the city is typed, as the business's: the country, always chosen, is
+ * no address. Texts of spaces only count as empty (a draft's, being typed).
+ */
+export function recipientAddressLines(recipient: InvoiceRecipient, language: Language): string[] {
+  const { street, postalCode, city, country } = recipient;
+  return postalLines(street.trim(), postalCode.trim(), city.trim(), country, language);
+}
+
+/** An address's lines, empty ones left out: none while its street, postal code and city are empty. */
+function postalLines(
+  street: string,
+  postalCode: string,
+  city: string,
+  country: string | null,
+  language: Language
+): string[] {
   if (street === "" && postalCode === "" && city === "") return [];
   return [
     street,

@@ -154,6 +154,32 @@ describe("invoiceHtml", () => {
     ).toContain("&lt;b&gt;Street&lt;/b&gt; &amp; Co");
   });
 
+  it("writes the recipient's address lines typed under its name, its country under an address only", () => {
+    const billed = (recipient: Partial<Invoice["recipient"]>) => {
+      const page = body(
+        html(invoice({ version: 2, recipient: { ...invoice().recipient, ...recipient } }))
+      );
+      return page.slice(
+        page.indexOf('<div class="recipient">'),
+        page.indexOf("</div>", page.indexOf('<div class="recipient">')) + 6
+      );
+    };
+    expect(billed({})).toBe(
+      '<div class="recipient"><span class="label">Billed to</span><strong>Bastion Coffee LLC</strong><br>12 Golden Cross Street<br>1204 Geneva<br>Switzerland</div>'
+    );
+    // A name alone: no empty line, no country.
+    expect(billed({ street: "", postalCode: "", city: "" })).toBe(
+      '<div class="recipient"><span class="label">Billed to</span><strong>Bastion Coffee LLC</strong></div>'
+    );
+    // A city alone: it, then the country.
+    expect(billed({ street: "", postalCode: "", city: "Geneva" })).toBe(
+      '<div class="recipient"><span class="label">Billed to</span><strong>Bastion Coffee LLC</strong><br>Geneva<br>Switzerland</div>'
+    );
+    expect(billed({ street: "12 Golden Cross Street", postalCode: "", city: "" })).toBe(
+      '<div class="recipient"><span class="label">Billed to</span><strong>Bastion Coffee LLC</strong><br>12 Golden Cross Street<br>Switzerland</div>'
+    );
+  });
+
   it("writes the business's numbers under its address, named as its country names them", () => {
     const address = {
       street: "4 Market Street",

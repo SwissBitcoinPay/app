@@ -11,7 +11,6 @@ import { getAccountSettings } from "@/features/account/session";
 import { Failed, Waiting } from "@/features/activity/parts";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { TakingsSuspendedError } from "@/features/recovery-check/policy";
-import { NewIntegrationSheet } from "@/features/integrations/NewIntegrationSheet";
 import { usePos } from "@/features/terminal/pos";
 import type { Invoice } from "@/lib/invoice/record";
 import { getDeviceLocale } from "@/lib/locale/device";
@@ -27,7 +26,7 @@ import {
   InvoiceError,
   defaultVatRate,
   isDueDateOffered,
-  isRecipientComplete,
+  isRecipientNamed,
   relayErrorCode,
   saveDraft,
   sendInvoice,
@@ -120,8 +119,6 @@ function Wizard({ source, copy }: { source: Invoice | null; copy: boolean }) {
   const [creating, setCreating] = useState(false);
   const [prepared, setPrepared] = useState<PreparedInvoice | null>(null);
   const [sent, setSent] = useState<Invoice | null>(null);
-  // "AI assistant", opened from the first step of a new invoice.
-  const [assistantOpen, setAssistantOpen] = useState(false);
   const busy = saving || creating;
   // A line saving to the catalogue keeps the lines' step (its answer, SameNameSheet, shows there).
   const lineSaving = useLineSaving(lineSaves);
@@ -221,7 +218,7 @@ function Wizard({ source, copy }: { source: Invoice | null; copy: boolean }) {
   }
 
   const ready = [
-    isRecipientComplete(state.recipient),
+    isRecipientNamed(state.recipient),
     linesReady(state.lines, digits),
     state.dueDate !== null && isDueDateOffered(state.dueDate),
     redirectValid(state.redirectUrl),
@@ -283,12 +280,13 @@ function Wizard({ source, copy }: { source: Invoice | null; copy: boolean }) {
         <RecipientStep
           recipient={state.recipient}
           onChange={(patch) => update({ recipient: { ...state.recipient, ...patch } })}
+          addressOpen={state.addressOpen}
+          onOpenAddress={() => update({ addressOpen: true })}
           suggestedCountry={settings?.detectedCountry ?? null}
           businessName={owner?.businessName ?? settings?.businessName ?? ""}
           business={settings}
           today={today}
           disabled={busy}
-          onAssistant={source === null ? () => setAssistantOpen(true) : null}
         />
       );
       break;
@@ -355,13 +353,6 @@ function Wizard({ source, copy }: { source: Invoice | null; copy: boolean }) {
       testID={`invoice-step-${step + 1}`}
     >
       {body}
-      <NewIntegrationSheet
-        start="assistant"
-        visible={assistantOpen}
-        onClose={() => setAssistantOpen(false)}
-        // Listed in "Integrations", read there when it opens.
-        onCreated={() => undefined}
-      />
     </WizardFrame>
   );
 }

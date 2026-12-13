@@ -5188,7 +5188,7 @@ const pt: Translations = {
     linkNote: "Fatura {{number}}",
     recipient: {
       title: "A quem se destina a fatura?",
-      assistant: "Fazer as suas faturas com uma IA",
+      addAddress: "Adicionar um endereço",
       name: "Denominação social",
       street: "Rua e número",
       postalCode: "Código postal",
