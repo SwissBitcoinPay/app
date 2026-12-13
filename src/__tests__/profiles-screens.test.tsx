@@ -1,13 +1,14 @@
 import "@/i18n";
 
 import { fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
-import { Text } from "react-native";
+import { Platform, Text } from "react-native";
 
 import { render } from "@testing-library/react-native";
 
 import LaunchScreen from "@/app/index";
 import JoinScreen from "@/app/join";
 import AddProfileScreen from "@/app/profiles/add";
+import { resetReadsCards } from "@/features/card/useReadsCards";
 import { NotificationsProvider } from "@/features/notifications/NotificationsProvider";
 import { noteInvoiceWait } from "@/features/profiles/guards";
 import * as session from "@/features/account/session";
@@ -25,13 +26,22 @@ import {
   noteSlotProfile,
   resetDeviceProfiles
 } from "@/lib/profiles/registry";
+import * as passkey from "@/lib/breez/passkey";
 import { setActiveSlot } from "@/lib/profiles/slots";
 import type { MemberTerminalProfile, OwnerTerminalProfile } from "@/lib/terminal/model";
 import { saveTerminalProfile } from "@/lib/terminal/profile";
 
 import type * as AppReloadFake from "../../jest/app-reload";
+import type * as NfcFake from "../../jest/nfc-manager";
+import type * as RelaysFake from "../../jest/nostr-relays";
+
+// A phone that programs cards, unless a test takes its NFC away.
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous
+jest.mock("react-native-nfc-manager", () => require("../../jest/nfc-manager"));
 
 const appReload = jest.requireMock<typeof AppReloadFake>("@/features/profiles/reload");
+const nfc = jest.requireMock<typeof NfcFake>("react-native-nfc-manager");
+const nostr = jest.requireMock<typeof RelaysFake>("@/lib/nostr/relay");
 
 const OWNER: OwnerTerminalProfile = {
   version: 2,
@@ -67,6 +77,11 @@ async function launch(profile: OwnerTerminalProfile | MemberTerminalProfile) {
 }
 
 const SLOW = { timeout: 8000 };
+
+beforeEach(() => {
+  nfc.resetNfcManager();
+  resetReadsCards();
+});
 
 describe('"Add a profile"', () => {
   it("offers an invitation and a card on a device with an account, nothing of a second account", async () => {
@@ -152,6 +167,115 @@ describe('"Add a profile"', () => {
       slots: [{ slot: 0, kind: "account", state: "ready" }],
       active: { slot: 0, cardId: null }
     });
+  });
+});
+
+/*
+ * A device that programs no card (the web app, an iPad): its row says the card is added with the
+ * app on a phone, and nothing it cannot finish starts. The account closed in the profile shown,
+ * "Add a card" over the screen; without an account, the app's stores.
+ */
+describe('"A BoltCard" of "Add a profile" on a device that programs no card', () => {
+  let web: jest.ReplaceProperty<typeof Platform.OS> | null = null;
+  beforeEach(() => {
+    session.closeAccount();
+    nostr.resetRelays();
+    web = jest.replaceProperty(Platform, "OS", "web");
+  });
+  afterEach(() => {
+    web?.restore();
+    web = null;
+    jest.restoreAllMocks();
+  });
+
+  /** The relays' reads and writes so far. */
+  const relayCalls = () => nostr.calls.length;
+
+  it('opens "Add a card" over the screen in till mode: no passkey, nothing read, no reload', async () => {
+    const signIn = jest.spyOn(passkey, "signInWithPasskey");
+    await launch(OWNER);
+    const { getPathname } = await renderRouter(routes, { initialUrl: "/profiles/add" });
+    const row = await screen.findByTestId("add-profile-addCard", {}, SLOW);
+    expect(row).toHaveAccessibleName("A BoltCard, With the app on your phone");
+    const before = relayCalls();
+    await fireEvent.press(row);
+    const dialog = await screen.findByTestId("add-card-dialog", {}, SLOW);
+    expect(
+      within(dialog).getByRole("button", { name: "Get the app on the App Store" })
+    ).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Get the app on Google Play" })).toBeTruthy();
+    expect(getPathname()).toBe("/profiles/add");
+    expect(screen.queryByTestId("cards")).toBeNull();
+    expect(appReload.reloads).toEqual([]);
+    expect(signIn).not.toHaveBeenCalled();
+    expect(relayCalls()).toBe(before);
+    expect(deviceProfiles()).toMatchObject({ active: { slot: 0, cardId: null } });
+    expect(deviceProfiles()?.pending).toBeUndefined();
+    // The rows stay as they were, the dialog closed.
+    await fireEvent.press(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByTestId("add-card-dialog")).toBeNull(), SLOW);
+    expect(screen.getByTestId("add-profile-addCard")).not.toBeDisabled();
+    expect(getPathname()).toBe("/profiles/add");
+  });
+
+  it("opens it over the screen from an employee's profile: no reload in the account's", async () => {
+    await launch(OWNER);
+    await addSlot("member");
+    setActiveSlot(1);
+    await saveTerminalProfile(MEMBER);
+    await noteSlotProfile(1, "member");
+    resetTerminalProfileCache();
+    const shown = deviceProfiles();
+    const { getPathname } = await renderRouter(routes, { initialUrl: "/profiles/add" });
+    const row = await screen.findByTestId("add-profile-addCard", {}, SLOW);
+    expect(row).toHaveAccessibleName("A BoltCard, With the app on your phone");
+    await fireEvent.press(row);
+    expect(await screen.findByTestId("add-card-dialog", {}, SLOW)).toBeTruthy();
+    expect(getPathname()).toBe("/profiles/add");
+    expect(appReload.reloads).toEqual([]);
+    expect(deviceProfiles()).toEqual(shown);
+  });
+
+  it('leads to "Cards" as before with the account open: its dialog follows the card added there', async () => {
+    jest.spyOn(session, "getAccountWalletId").mockReturnValue(OWNER.walletId);
+    await launch(OWNER);
+    const { getPathname } = await renderRouter(routes, { initialUrl: "/profiles/add" });
+    await fireEvent.press(await screen.findByTestId("add-profile-addCard", {}, SLOW));
+    await waitFor(() => expect(getPathname()).toBe("/cards"), SLOW);
+    expect(screen.queryByTestId("add-card-dialog")).toBeNull();
+  });
+
+  it("offers the app's stores on a device without an account: no account's profile made", async () => {
+    await launch(MEMBER);
+    const { getPathname } = await renderRouter(routes, { initialUrl: "/profiles/add" });
+    const row = await screen.findByTestId("add-profile-boltCard", {}, SLOW);
+    expect(row).toHaveAccessibleName("A BoltCard, With the app on your phone");
+    const slots = deviceProfiles()?.slots;
+    await fireEvent.press(row);
+    expect(await screen.findByTestId("boltcard-app", {}, SLOW)).toBeTruthy();
+    expect(getPathname()).toBe("/profiles/add");
+    expect(appReload.reloads).toEqual([]);
+    expect(deviceProfiles()?.slots).toEqual(slots);
+    expect(deviceProfiles()?.pending).toBeUndefined();
+  });
+
+  it("does so in the app on a device without NFC (an iPad) too", async () => {
+    web?.restore();
+    web = null;
+    nfc.removeNfc();
+    await launch(OWNER);
+    const { getPathname } = await renderRouter(routes, { initialUrl: "/profiles/add" });
+    await waitFor(
+      () =>
+        expect(screen.getByTestId("add-profile-addCard")).toHaveAccessibleName(
+          "A BoltCard, With the app on your phone"
+        ),
+      SLOW
+    );
+    await fireEvent.press(screen.getByTestId("add-profile-addCard"));
+    expect(await screen.findByTestId("add-card-dialog", {}, SLOW)).toBeTruthy();
+    expect(getPathname()).toBe("/profiles/add");
+    expect(appReload.reloads).toEqual([]);
   });
 });
 

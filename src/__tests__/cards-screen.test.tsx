@@ -1050,6 +1050,21 @@ describe('"Cards" opened to add a card (addCardHref: the end of the migration\'s
     expect(nfc.calls).toEqual([]);
   });
 
+  it('asks the passkey at once in till mode, from "Add a profile", then opens "Add a card"', async () => {
+    // The account closed: the phone in till mode, as it is most of the time.
+    await lockTerminal();
+    signIn.mockClear();
+    const { router } = await open("/profiles/add");
+    expect(await screen.findByTestId("add-profile-addCard", {}, SLOW)).toHaveAccessibleName(
+      "A BoltCard, Add a card"
+    );
+    await fireEvent.press(screen.getByTestId("add-profile-addCard"));
+    await waitFor(() => expect(signIn).toHaveBeenCalledTimes(1), SLOW);
+    await waitFor(() => expect(router.getPathname()).toBe("/cards/pair"), SLOW);
+    expect(await screen.findByTestId("add-card-start", {}, SLOW)).toBeTruthy();
+    expect(signIn).toHaveBeenCalledTimes(1);
+  });
+
   it.each(["/cards?add=soon", "/cards?add=1&add=2", "/cards?add="])(
     "takes nothing from %s",
     async (url) => {

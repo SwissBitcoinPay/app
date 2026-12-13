@@ -8,6 +8,7 @@
 ### Amélioré
 
 - **Cartes** : une carte Swiss Bitcoin Pay qui ne peut pas encore être migrée n'affiche plus « Carte non vierge » : l'app indique que c'est bien une carte Swiss Bitcoin Pay, que rien n'a été modifié, et donne un code à transmettre au support.
+- **Cartes** : sur ordinateur, « Ajouter une carte » propose de télécharger l'app sur l'App Store ou Google Play, si vous ne l'avez pas encore sur votre téléphone.
 - **Nouvelle facture** : seule la raison sociale de votre client est demandée. Son adresse devient facultative : « Ajouter une adresse » l'ajoute, et le pays n'est imprimé que sous une adresse.
 
 ### Corrigé

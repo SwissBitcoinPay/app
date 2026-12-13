@@ -8,6 +8,7 @@
 ### Verbessert
 
 - **Karten**: Eine Swiss Bitcoin Pay Karte, die noch nicht migriert werden kann, zeigt nicht mehr „Karte nicht leer“ an: Die App sagt, dass es eine Karte von Swiss Bitcoin Pay ist, dass nichts geändert wurde, und nennt einen Code für den Support.
+- **Karten**: Auf einem Computer bietet „Karte hinzufügen“ an, die App aus dem App Store oder von Google Play herunterzuladen, falls Sie sie noch nicht auf Ihrem Telefon haben.
 - **Neue Rechnung**: Nur der Firmenname Ihres Kunden wird verlangt. Seine Adresse ist freiwillig: „Adresse hinzufügen“ fügt sie hinzu, und das Land wird nur unter einer Adresse gedruckt.
 
 ### Behoben

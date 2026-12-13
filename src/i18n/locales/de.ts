@@ -1143,7 +1143,8 @@ const de: Translations = {
         where: "Am Telefon",
         whereBody: "Lassen Sie die Karte bis zum Ende liegen, einige Sekunden.",
         code: "QR-Code, der „Karte hinzufügen“ in der App auf Ihrem Telefon öffnet",
-        scan: "Scannen Sie diesen Code mit Ihrem Telefon: Er öffnet „Karte hinzufügen“ in der App."
+        scan: "Scannen Sie diesen Code mit Ihrem Telefon: Er öffnet „Karte hinzufügen“ in der App.",
+        noApp: "Noch keine App?"
       },
       steps: {
         label: "Schritte des Hinzufügens",
@@ -2636,6 +2637,7 @@ const de: Translations = {
       boltCard: "Eine BoltCard",
       addCard: "Karte hinzufügen",
       manageBoltCard: "Meine BoltCard verwalten",
+      onPhone: "Mit der App auf Ihrem Telefon",
       create: "Mein Konto erstellen",
       oneAccount: "Ein Konto pro Gerät.",
       limitTitle: "Höchstens {{count}} Profile",

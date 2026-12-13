@@ -2,6 +2,7 @@
 import { resources } from "@/i18n";
 
 import { CARD_ADDING_PATH } from "@/config/card";
+import { addCardHref } from "@/features/card/add-card-href";
 import { printedCardHref } from "@/lib/card/legacy-link";
 import { DEFAULT_RELAYS } from "@/config/relays";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
@@ -676,6 +677,112 @@ describe("navigation", () => {
         listener({ url: "https://web.example/pos" });
       });
       expect(signIn).toHaveBeenCalledTimes(1);
+    });
+
+    describe('"Add a card" asked in the app in till mode (addCardHref)', () => {
+      /** The tabs' "Cards", as the router keeps it while the till shows. */
+      function cardsTab(router: { getRouterState(): unknown }) {
+        type Route = { name: string; params?: object; state?: { routes: Route[] } };
+        const find = (routes: Route[] = []): Route | undefined => {
+          for (const route of routes) {
+            if (route.name === "cards") return route;
+            const found = find(route.state?.routes);
+            if (found) return found;
+          }
+          return undefined;
+        };
+        return find((router.getRouterState() as { routes: Route[] }).routes);
+      }
+
+      it('asks the passkey at once, then shows "Cards", which takes it', async () => {
+        let confirm!: () => void;
+        signIn.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              confirm = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
+            })
+        );
+        const { router } = await openApp();
+        // "Add a profile", then "A BoltCard", on a phone that programs cards.
+        await act(async () => {
+          appRouter().replace(addCardHref());
+        });
+        // The till while the passkey is asked.
+        await waitFor(() => expect(signIn).toHaveBeenCalledTimes(1));
+        expect(router.getPathname()).toBe("/pos");
+        confirm();
+        await waitFor(() => expect(getAccountWalletId()).toBe(WALLET));
+        // "Cards" takes the request: on this phone, which reads no card (no NFC here), its dialog
+        // (on one that does, the pairing: cards-screen.test.tsx).
+        await waitFor(() => expect(router.getPathname()).toBe("/cards"));
+        expect(await screen.findByTestId("add-card-dialog", {}, { timeout: 8000 })).toBeTruthy();
+        expect(signIn).toHaveBeenCalledTimes(1);
+      });
+
+      it("stays on the till when the passkey is refused, the request dropped: a later unlock opens nothing", async () => {
+        signIn.mockRejectedValueOnce(new PasskeyError("cancelled", "The user cancelled"));
+        const { router } = await openApp();
+        await act(async () => {
+          appRouter().replace(addCardHref());
+        });
+        await waitFor(() => expect(signIn).toHaveBeenCalledTimes(1));
+        expect(router.getPathname()).toBe("/pos");
+        expect(getAccountWalletId()).toBeNull();
+        // "Cards" keeps nothing of it.
+        await waitFor(() => expect(JSON.stringify(cardsTab(router) ?? {})).not.toContain("add"));
+        // Said by the passkey's own notification only: nothing more.
+        expect(screen.queryByText("Add a card")).toBeNull();
+
+        await fireEvent.press(screen.getByTestId("dock-unlock"));
+        await waitFor(() => expect(getAccountWalletId()).toBe(WALLET));
+        await screen.findByLabelText("Wallet");
+        expect(router.getPathname()).toBe("/pos");
+        expect(signIn).toHaveBeenCalledTimes(2);
+      });
+
+      it("opens nothing by itself in the app on the web: browsers ask no passkey without a press", async () => {
+        const web = jest.replaceProperty(Platform, "OS", "web");
+        try {
+          const { router } = await openApp();
+          await act(async () => {
+            appRouter().replace(addCardHref());
+          });
+          await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+          await act(async () => undefined);
+          expect(signIn).not.toHaveBeenCalled();
+        } finally {
+          web.restore();
+        }
+      });
+
+      it("asks it as the app opens in the account's profile, reloaded from an employee's for a card", async () => {
+        // "Add a card" from an employee's profile: the app reloaded in the account's, its step noted
+        // (src/features/profiles/add.ts).
+        await saveStoredProfiles({
+          version: 1,
+          slots: [],
+          nextSlot: 1,
+          active: { slot: 0, cardId: null },
+          pending: { kind: "addCard" },
+          relaunchAt: Date.now()
+        });
+        resetDeviceProfiles();
+        await loadDeviceProfiles();
+        let confirm!: () => void;
+        signIn.mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              confirm = () => resolve({ seed: testSeed(), credentialId: null, userHandle: null });
+            })
+        );
+        const { router } = await openApp();
+        await waitFor(() => expect(signIn).toHaveBeenCalledTimes(1));
+        expect(router.getPathname()).toBe("/pos");
+        confirm();
+        await waitFor(() => expect(router.getPathname()).toBe("/cards"));
+        expect(await screen.findByTestId("add-card-dialog", {}, { timeout: 8000 })).toBeTruthy();
+        expect(signIn).toHaveBeenCalledTimes(1);
+      });
     });
 
     it("asks nothing for a link to a locked destination no code shows: the till stays", async () => {

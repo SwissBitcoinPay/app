@@ -1,5 +1,5 @@
 import { router, useGlobalSearchParams, usePathname, useRouter } from "expo-router";
-import { StackActions } from "expo-router/react-navigation";
+import { CommonActions, StackActions } from "expo-router/react-navigation";
 import { TabSlot, useTabsWithTriggers, type TabsSlotRenderOptions } from "expo-router/ui";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -16,6 +16,7 @@ import Animated, {
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { NAV_EASING } from "@/components/ui/easing";
 import { CARD_ADDING_PATH, CARDS_PATH } from "@/config/card";
+import { addCardRequestOf } from "@/features/card/add-card-href";
 import { useAppLockCovered } from "@/features/app-lock/AppLock";
 import { NotificationsOffer } from "@/features/notification-offer/NotificationsOffer";
 import {
@@ -106,6 +107,21 @@ function codeDestination(url: string): Destination | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Which request "Cards"' address makes (add-card-href.ts, a v2 card's printed link), each told
+ * apart from the others; null for none. Untrusted: checked as "Cards" checks them.
+ */
+function requestKeyOf(
+  add: string | string[] | undefined,
+  printed: string | string[] | undefined,
+  scan: string | string[] | undefined
+): string | null {
+  const request = addCardRequestOf(add);
+  if (request !== null) return `add:${request}`;
+  const link = printedScanOf(printed, scan);
+  return link ? `printed:${link.number}:${link.scan}` : null;
 }
 
 /** What the side bar and the dock need from the app. */
@@ -239,17 +255,48 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
   const lock = () => lockNow(false);
   useAutoLock(unlocked, () => lockNow(true), kind !== "merchant");
 
+  // A request of "Cards"' address in the app with the account closed (below), waiting for the
+  // passkey's outcome; and the unlocks asked and not ended yet (`unlock` ends a second one at once,
+  // false, while the first one's prompt is open).
+  const requestWaiting = useRef(false);
+  const unlocksRunning = useRef(0);
+
+  // "Cards" back to its first screen, without what its address asked: its tab's state goes (the
+  // screen is not mounted: nothing of it renders in till mode).
+  const dropCardsRequest = () => {
+    const state = navigation.getState();
+    navigation.dispatch(
+      CommonActions.reset({
+        ...state,
+        routes: state.routes.map((route) =>
+          route.name === "cards" ? { key: route.key, name: route.name } : route
+        )
+      })
+    );
+  };
+
   // The system passkey prompt; once it opened the account, `destination` shows (null: the screen
   // shown stays). Another asked while the prompt is open: the last wins.
   const unlockTo = (destination: Destination | null) => {
     asked.current = destination;
+    unlocksRunning.current += 1;
     void unlock().then((opened) => {
+      unlocksRunning.current -= 1;
       const next = asked.current;
-      if (!opened || next === null) return;
-      asked.current = null;
-      // The account is open already (session.ts tells it before `openAccount` resolves): the
-      // destination renders, and the till's redirect (`lockedAway`) does not send it back.
-      show(next);
+      if (opened && next !== null) {
+        asked.current = null;
+        // The account is open already (session.ts tells it before `openAccount` resolves): the
+        // destination renders, and the till's redirect (`lockedAway`) does not send it back.
+        show(next);
+        // "Cards" takes the request of its address once shown (CardsScreen.tsx).
+        if (next === "cards") requestWaiting.current = false;
+      }
+      // Refused, or another destination chosen meanwhile: the request goes, so that "Cards"
+      // opens nothing by itself when shown later (another unlock, a card's profile).
+      if (requestWaiting.current && unlocksRunning.current === 0) {
+        requestWaiting.current = false;
+        dropCardsRequest();
+      }
     });
   };
 
@@ -297,6 +344,30 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
   useEffect(() => {
     if (!covered) takeLink.current();
   }, [covered]);
+
+  // "Add a card" asked in the app ("Add a profile", or the launch in the account's profile it
+  // reloaded in: addCardHref), or the card of a v2 card's printed link (that launch too:
+  // printedCardHref), while the account is closed: the till shows (lockedAway), and the passkey is
+  // asked at once, as for a code's link (above), then "Cards" takes the request. Refused: the till
+  // stays, the request dropped (unlockTo). Phones and tablets only: browsers ask no passkey without
+  // a press, and "Add a profile" opens its dialog over itself there.
+  const params = useGlobalSearchParams<{
+    add?: string | string[];
+    printed?: string | string[];
+    scan?: string | string[];
+  }>();
+  const cardsRequest =
+    Platform.OS !== "web" && lockedAway && current === "cards"
+      ? requestKeyOf(params.add, params.printed, params.scan)
+      : null;
+  const requestTaken = useRef<string | null>(null);
+  useEffect(() => {
+    if (cardsRequest === null || requestTaken.current === cardsRequest) return;
+    requestTaken.current = cardsRequest;
+    requestWaiting.current = true;
+    linked.current = "cards";
+    takeLink.current();
+  }, [cardsRequest]);
 
   // A notification of the check of the 12 words tapped: "Check your 12 words" once the account is
   // open, the passkey asked at once as a code's link asks it

@@ -1105,7 +1105,8 @@ const pt: Translations = {
         where: "Contra o telemóvel",
         whereBody: "Mantenha o cartão no lugar até ao fim, alguns segundos.",
         code: "Código QR que abre « Adicionar um cartão » na app do telemóvel",
-        scan: "Digitalize este código com o telemóvel: abre « Adicionar um cartão » na app."
+        scan: "Digitalize este código com o telemóvel: abre « Adicionar um cartão » na app.",
+        noApp: "Ainda não tem a app?"
       },
       steps: {
         label: "Passos para adicionar o cartão",
@@ -2578,6 +2579,7 @@ const pt: Translations = {
       boltCard: "Um BoltCard",
       addCard: "Adicionar um cartão",
       manageBoltCard: "Gerir o meu BoltCard",
+      onPhone: "Com a app no telemóvel",
       create: "Criar a minha conta",
       oneAccount: "Uma só conta por dispositivo.",
       limitTitle: "{{count}} perfis no máximo",

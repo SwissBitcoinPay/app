@@ -8,6 +8,7 @@
 ### Improved
 
 - **Cards**: a Swiss Bitcoin Pay card that can't be migrated yet no longer shows "Card not blank": the app says it is a Swiss Bitcoin Pay card, that nothing was changed, and gives a code to pass on to support.
+- **Cards**: on a computer, "Add a card" offers to download the app from the App Store or Google Play, if you don't have it on your phone yet.
 - **New invoice**: only your client's company name is asked. Their address becomes optional: "Add an address" adds it, and the country is printed under an address only.
 
 ### Fixed

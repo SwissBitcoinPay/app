@@ -1161,7 +1161,8 @@ const fr = {
         where: "Contre le téléphone",
         whereBody: "Gardez la carte en place jusqu'à la fin, quelques secondes.",
         code: "QR code qui ouvre « Ajouter une carte » dans l'app sur votre téléphone",
-        scan: "Scannez ce code avec votre téléphone : il ouvre « Ajouter une carte » dans l'app."
+        scan: "Scannez ce code avec votre téléphone : il ouvre « Ajouter une carte » dans l'app.",
+        noApp: "Pas encore l'app ?"
       },
       steps: {
         label: "Étapes de l'ajout",
@@ -2698,6 +2699,7 @@ const fr = {
       boltCard: "Une BoltCard",
       addCard: "Ajouter une carte",
       manageBoltCard: "Gérer ma BoltCard",
+      onPhone: "Avec l'app sur votre téléphone",
       create: "Créer mon compte",
       oneAccount: "Un seul compte par appareil.",
       limitTitle: "{{count}} profils au plus",
