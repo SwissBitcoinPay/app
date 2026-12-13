@@ -145,7 +145,8 @@ describe("the request that has Claude write a store's notes", () => {
         `<notes language="${language}">\n${appNotes[language]}\n</notes>`
       );
     }
-    expect(request.messages[0].content).not.toContain("refused");
+    // The faults' paragraph, not the word: a version's notes can say "refused" themselves.
+    expect(request.messages[0].content).not.toContain("A first answer was refused");
   });
 
   it("tells each store's rules", () => {
