@@ -511,6 +511,43 @@ const it: Translations = {
         wallet: "Vecchio portafoglio"
       }
     },
+    // The release of the v2 IBAN at the bank step (src/features/migration/bank-release.ts).
+    bankRelease: {
+      checking: "Verifica del tuo vecchio account…",
+      busy: "Il tuo vecchio account sta terminando un'operazione. Riprova tra qualche minuto.",
+      failed:
+        "Non è stato possibile verificare il tuo vecchio account. Controlla la connessione e riprova.",
+      passwordLead: "Per liberare il tuo IBAN, accedi un'ultima volta al tuo vecchio account.",
+      transferTitle: "Il tuo vecchio saldo è <accent>in arrivo</accent>",
+      lead: "Puoi iniziare subito a incassare in bitcoin.",
+      frozenDetail: "non incassa più",
+      transfer: "Bonifico di {{amount}}",
+      transferUnknown: "Bonifico del tuo vecchio saldo",
+      transferDetail: "in corso",
+      bank: "Conto bancario",
+      bankFrom: "dal {{date}}",
+      message:
+        "Il tuo precedente saldo Swiss\u00a0Bitcoin\u00a0Pay di {{amount}} è in corso di trasferimento verso il tuo IBAN che termina con {{last4}}. Puoi iniziare subito a incassare in bitcoin. Torna dal {{date}} per configurare il tuo conto bancario.",
+      messageNoAmount:
+        "Il tuo precedente saldo Swiss\u00a0Bitcoin\u00a0Pay è in corso di trasferimento verso il tuo IBAN che termina con {{last4}}. Puoi iniziare subito a incassare in bitcoin. Torna dal {{date}} per configurare il tuo conto bancario.",
+      startBitcoin: "Inizia in bitcoin",
+      supportTitle: "Il tuo vecchio account richiede una <accent>verifica</accent>",
+      supportCallout: "Contatta l'assistenza",
+      supportBody:
+        "Il nostro team deve verificare il tuo vecchio account Swiss\u00a0Bitcoin\u00a0Pay prima che tu possa configurare il tuo conto bancario.",
+      doneTitle: "Conto bancario dal {{date}}",
+      doneTransfer:
+        "Il tuo precedente saldo di {{amount}} è in arrivo sul tuo IBAN che termina con {{last4}}.",
+      doneTransferNoAmount:
+        "Il tuo precedente saldo è in arrivo sul tuo IBAN che termina con {{last4}}.",
+      doneConfigure:
+        "Configura il tuo conto bancario dal {{date}}, in $t(navigation.destinations.settings) › $t(settings.split).",
+      reminder: "Il tuo conto bancario potrà essere configurato dal {{date}}.",
+      reminderDue: "Ora puoi configurare il tuo conto bancario.",
+      configure: "Configura",
+      hide: "Nascondi",
+      ibanFrom: "Il tuo IBAN sarà disponibile dal {{date}}."
+    },
     changes: {
       title: "Cosa cambia",
       lead: "Dalla creazione del tuo conto sattle.me:",

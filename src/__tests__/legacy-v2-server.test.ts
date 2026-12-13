@@ -6,7 +6,9 @@ import {
   logOutLegacy,
   migrateLegacyAccount,
   parseLegacyAccount,
+  parseLegacyPreparation,
   passwordChecks,
+  prepareLegacyMigration,
   refreshLegacySession,
   requestLegacyPasswordReset,
   resetLegacyPassword,
@@ -17,8 +19,8 @@ import {
  * The v2 server's routes the migration asks, as the v2 server serves them: TrailBase's
  * native auth (`/api/auth/v1/refresh`, `login`, `logout`) and `GET /account`, whose answer with the
  * owner's session is the full account (snake_case and camelCase, the bank
- * details read from its payout provider), and the routes it has for sattle.me: the password's reset
- * and the account's migration.
+ * details read from its payout provider), and the routes it has for sattle.me: the password's reset,
+ * the account's migration and the release of its IBAN before it.
  */
 
 const ACCOUNT_ID = "0192a3b4-c5d6-7e8f-9a0b-1c2d3e4f5a6b";
@@ -516,5 +518,127 @@ describe("the account's migration", () => {
         migrateLegacyAccount(session, "a@breez.tips", { fetchImpl: answering(403, body) })
       ).rejects.toMatchObject({ code: "blocked" });
     }
+  });
+});
+
+describe("the release of the v2 IBAN", () => {
+  const session = { authToken: JWT, refreshToken: REFRESH };
+  const transferring = {
+    status: "transferring",
+    amount: "37.40",
+    currency: "CHF",
+    iban_last4: "9012",
+    retry_after: 1_797_724_800
+  };
+
+  it("asks with the owner's session alone, no body", async () => {
+    const fetchImpl = answering(200, { status: "released" });
+    await expect(prepareLegacyMigration(session, { fetchImpl })).resolves.toEqual({
+      status: "released"
+    });
+    const [url, init] = fetchImpl.mock.calls[0]!;
+    expect(url).toBe("https://api.swiss-bitcoin-pay.ch/v1/accounts/migrate/prepare");
+    expect(init!.method).toBe("POST");
+    expect((init!.headers as Record<string, string>).Authorization).toBe(`Bearer ${JWT}`);
+    expect(init!.body).toBeUndefined();
+    expect(init!.credentials).toBe("omit");
+  });
+
+  it("reads each answer of the contract", () => {
+    for (const status of ["none", "released", "pending", "unavailable"]) {
+      expect(parseLegacyPreparation({ status })).toEqual({ status });
+    }
+    expect(parseLegacyPreparation(transferring)).toEqual({
+      status: "transferring",
+      amount: "37.40",
+      currency: "CHF",
+      ibanLast4: "9012",
+      retryAfter: 1_797_724_800
+    });
+    // The balance unsaid (the transfer not read yet).
+    expect(parseLegacyPreparation({ ...transferring, amount: null, currency: null })).toEqual({
+      status: "transferring",
+      amount: null,
+      currency: null,
+      ibanLast4: "9012",
+      retryAfter: 1_797_724_800
+    });
+    expect(parseLegacyPreparation({ ...transferring, amount: "120" })).toMatchObject({
+      amount: "120"
+    });
+  });
+
+  it("refuses an answer out of shape, never a transfer it did not read", () => {
+    for (const body of [
+      null,
+      [],
+      "released",
+      {},
+      { status: "done" },
+      { status: "RELEASED" },
+      { ...transferring, amount: 37.4 },
+      { ...transferring, amount: "37,40" },
+      { ...transferring, amount: "-1" },
+      { ...transferring, amount: "1e3" },
+      { ...transferring, amount: ".5" },
+      { ...transferring, amount: "1".repeat(41) },
+      { ...transferring, currency: "chf" },
+      { ...transferring, currency: "CHFX" },
+      { ...transferring, currency: undefined },
+      { ...transferring, iban_last4: "901" },
+      { ...transferring, iban_last4: "90 2" },
+      { ...transferring, iban_last4: "ab12" },
+      { ...transferring, iban_last4: null },
+      { ...transferring, retry_after: 0 },
+      { ...transferring, retry_after: -5 },
+      { ...transferring, retry_after: 1.5 },
+      { ...transferring, retry_after: "1797724800" },
+      { ...transferring, retry_after: Number.MAX_SAFE_INTEGER + 2 }
+    ]) {
+      expect(parseLegacyPreparation(body)).toBeNull();
+    }
+  });
+
+  it("says an answer out of shape as such", async () => {
+    await expect(
+      prepareLegacyMigration(session, { fetchImpl: answering(200, { status: "done" }) })
+    ).rejects.toMatchObject({ code: "invalidResponse" });
+    await expect(
+      prepareLegacyMigration(session, { fetchImpl: answering(200, "<html>") })
+    ).rejects.toMatchObject({ code: "invalidResponse" });
+  });
+
+  it.each([
+    [401, "refused"],
+    [403, "blocked"],
+    [404, "network"],
+    [500, "network"],
+    [503, "network"]
+  ])("says HTTP %i as %s", async (status, code) => {
+    await expect(
+      prepareLegacyMigration(session, { fetchImpl: answering(status, { error: "x" }) })
+    ).rejects.toMatchObject({ code });
+  });
+
+  it("takes only a suspended account's 403 for a refusal for good", async () => {
+    await expect(
+      prepareLegacyMigration(session, {
+        fetchImpl: answering(403, { error: "account_suspended" })
+      })
+    ).rejects.toMatchObject({ code: "rejected" });
+    for (const body of [FIREWALL_PAGE, "", { error: "forbidden" }, { error: "account_migrated" }]) {
+      await expect(
+        prepareLegacyMigration(session, { fetchImpl: answering(403, body) })
+      ).rejects.toMatchObject({ code: "blocked" });
+    }
+  });
+
+  it("says no answer as a network failure", async () => {
+    const fetchImpl = jest.fn(async () => {
+      throw new TypeError("Network request failed");
+    });
+    await expect(prepareLegacyMigration(session, { fetchImpl })).rejects.toMatchObject({
+      code: "network"
+    });
   });
 });

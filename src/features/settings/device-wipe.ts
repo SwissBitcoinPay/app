@@ -26,6 +26,7 @@ import { CARD_PAYMENTS_DIR_NAME } from "@/lib/card/payment-log";
 import { forgetProbe } from "@/lib/card/probe-store";
 import { CARD_PUSH_MARKS_KEY } from "@/lib/card/push-marks";
 import { CARD_WAKES_DIR_NAME } from "@/lib/card/wake-journal";
+import { LEGACY_BANK_RELEASE_KEY } from "@/lib/legacy-v2/bank-release-format";
 import { LEGACY_FREEZE_OWED_KEY } from "@/lib/legacy-v2/freeze-owed-format";
 import { LEGACY_HISTORY_OWED_KEY } from "@/lib/legacy-v2/history-owed-format";
 import { LEGACY_WALLET_OWNER_KEY } from "@/lib/legacy-v2/wallet-owner-format";
@@ -113,6 +114,7 @@ const SECURE_KEYS = [
   LEGACY_WATCH_KEY,
   LEGACY_HISTORY_OWED_KEY,
   LEGACY_FREEZE_OWED_KEY,
+  LEGACY_BANK_RELEASE_KEY,
   LEGACY_WALLET_OWNER_KEY,
   ASSISTANT_ALERTS_KEY
 ] as const;

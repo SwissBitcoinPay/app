@@ -14,6 +14,11 @@ import SettingsSplit from "@/app/(app)/settings/split";
 import LaunchScreen from "@/app/index";
 import { closeAccount, getAccountBackupKey, getAccountSettings } from "@/features/account/session";
 import { resetImages } from "@/features/media/images";
+import {
+  forgetBankRelease,
+  noteBankTransfer,
+  readBankRelease
+} from "@/features/migration/bank-release";
 import { resetRelayStatuses } from "@/features/relays/relay-test";
 import { accountMtpAccess } from "@/features/sell/account-flow";
 import { formatIban } from "@/lib/iban";
@@ -433,6 +438,67 @@ describe('"Bank account" with Mt Pelerin connected', () => {
     // Another IBAN typed: the refusal was the last one's.
     await fireEvent.changeText(screen.getByTestId("bank-iban"), OTHER_IBAN);
     expect(screen.queryByTestId("iban-taken")).toBeNull();
+  });
+
+  describe("the v2 IBAN still being released (the migration started in bitcoin)", () => {
+    const DAY_S = 24 * 3600;
+    /** The device's note of the migration's bank step: the IBAN free at `from` (Unix seconds). */
+    const noteRelease = (from: number) =>
+      noteBankTransfer(TEST_WALLET_ID, {
+        amount: "37.40",
+        currency: "CHF",
+        ibanLast4: "7022",
+        retryAfter: from
+      });
+
+    afterEach(() => forgetBankRelease(TEST_WALLET_ID));
+
+    async function addTakenIban() {
+      await fireEvent.press(await screen.findByTestId("bank-account-add", {}, SLOW));
+      await fireEvent.press(screen.getByTestId("bank-holder-company"));
+      await fireEvent.changeText(screen.getByTestId("bank-company"), "New Studio Ltd");
+      await fireEvent.changeText(screen.getByTestId("bank-iban"), NEW_IBAN);
+      await fireEvent.changeText(screen.getByTestId("bank-address"), "3 New Street");
+      await fireEvent.changeText(screen.getByTestId("bank-postal-code"), "1000");
+      await fireEvent.changeText(screen.getByTestId("bank-city"), "Lausanne");
+      await fireEvent.press(screen.getByTestId("bank-submit"));
+    }
+
+    it('says from when the IBAN is free in place of "Change number", until that day', async () => {
+      const { server } = await ownerDevice({ accounts: [SETTINGS_AT_MTP] });
+      server.seedOtherProfileAccount(mtpBank(NEW_IBAN));
+      await noteRelease(Math.floor(Date.now() / 1000) + 3 * DAY_S);
+      await openBank();
+      await addTakenIban();
+
+      expect(await screen.findByTestId("bank-iban-release", {}, SLOW)).toHaveTextContent(
+        /Your IBAN will be available from \S+\.$/
+      );
+      expect(screen.getAllByText(/^Your IBAN will be available from \S+\.$/)).toHaveLength(2);
+      expect(screen.queryByTestId("iban-taken")).toBeNull();
+      expect(settingsAccount()).toBe(SETTINGS_ACCOUNT_ID);
+    });
+
+    it("says it as before once that day came", async () => {
+      const { server } = await ownerDevice({ accounts: [SETTINGS_AT_MTP] });
+      server.seedOtherProfileAccount(mtpBank(NEW_IBAN));
+      await noteRelease(Math.floor(Date.now() / 1000) - 2 * DAY_S);
+      await openBank();
+      await addTakenIban();
+
+      expect(await screen.findByTestId("iban-taken", {}, SLOW)).toBeTruthy();
+      expect(screen.queryByTestId("bank-iban-release")).toBeNull();
+    });
+
+    it("is forgotten once a bank account is saved", async () => {
+      await ownerDevice({ accounts: [SETTINGS_AT_MTP] });
+      await noteRelease(Math.floor(Date.now() / 1000) + 3 * DAY_S);
+      const router = await openBank();
+      await fireEvent.press(await screen.findByTestId("bank-submit", {}, SLOW));
+      await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+      // Asked after the save's forgetting (the notes' reads and writes go one at a time).
+      await expect(readBankRelease(TEST_WALLET_ID)).resolves.toBeNull();
+    });
   });
 
   describe('"Change number" of an IBAN another profile has (the production app, by SMS)', () => {

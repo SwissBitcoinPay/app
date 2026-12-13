@@ -27,6 +27,7 @@ import { unlockFailureMessage } from "@/features/account/usePasskeyAccount";
 import { isAccountWalletOpen } from "@/features/account/wallet-access";
 import { guideStep } from "@/features/empty-states/guide";
 import { AssistantAlertDialog } from "@/features/invoices/AssistantAlertDialog";
+import { useBankReleaseNotice } from "@/features/migration/useBankReleaseNotice";
 import { useLegacyWalletNotice } from "@/features/migration/useLegacyWalletNotice";
 import { usePushOnce } from "@/features/navigation/push-once";
 import { useAmountUnit } from "@/features/settings/amount-unit";
@@ -117,6 +118,9 @@ export function WalletScreen() {
       return isAccountWalletOpen();
     }
   });
+  // The bank account to configure once the v2 IBAN is free (the migration started in bitcoin
+  // meanwhile, src/features/migration/bank-release.ts).
+  const bankNotice = useBankReleaseNotice({ enabled: data !== null });
   // "Sell": Mt Pelerin buys the sats, wires francs; every step in its panel (SellSheet), which goes
   // with the wallet too.
   const [selling, setSelling] = useState(false);
@@ -146,13 +150,16 @@ export function WalletScreen() {
   useEffect(() => {
     if (kept !== null) noteWalletKept(kept);
   }, [kept]);
-  const notices = [syncNotice, split.notice, legacyNotice].filter((shown) => shown !== null);
+  const notices = [syncNotice, split.notice, legacyNotice, bankNotice].filter(
+    (shown) => shown !== null
+  );
   const notice =
     notices.length > 1 ? (
       <View style={styles.notices}>
         {syncNotice}
         {split.notice}
         {legacyNotice}
+        {bankNotice}
       </View>
     ) : (
       (notices[0] ?? null)

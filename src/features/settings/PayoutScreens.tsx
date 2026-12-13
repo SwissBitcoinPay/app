@@ -14,13 +14,19 @@ import { Lead, ScreenTitle } from "@/components/ui/Heading";
 import { Icon } from "@/components/ui/Icon";
 import { OptionCard } from "@/components/ui/OptionCard";
 import { PAYOUT_CURRENCIES, isPayoutCurrency } from "@/config/payout-currencies";
-import { getAccountSettings } from "@/features/account/session";
+import { getAccountSettings, getAccountWalletId } from "@/features/account/session";
 import { BankDetailsFields } from "@/features/bank/BankDetailsFields";
 import {
   bankAccountInputOf,
   bankDetailsComplete,
   emptyBankDetails
 } from "@/features/bank/bank-details";
+import {
+  forgetBankRelease,
+  releaseDateText,
+  releaseDue,
+  useBankReleaseDate
+} from "@/features/migration/bank-release";
 import { useDockArea } from "@/features/navigation/dock-area";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { SplitBar } from "@/features/onboarding/SplitBar";
@@ -311,7 +317,10 @@ export function PayoutBankScreen({ merchant = false }: { merchant?: boolean } = 
  * (`merchant`: its account must be Mt Pelerin's). An IBAN another Mt Pelerin profile has is said
  * above the form, with "Change number" (MtpLogout.tsx): `logout`, then `onLoggedOut`, the login
  * (mtp-gate.tsx), after which this screen opens again on that profile's accounts, the form as
- * typed when it has none in the currency (the draft keeps it).
+ * typed when it has none in the currency (the draft keeps it). That IBAN still Swiss Bitcoin Pay's
+ * own while the v2 server releases it (the migration started in bitcoin meanwhile,
+ * src/features/migration/bank-release.ts): from when it is free, said in place of "Change number",
+ * until that day. A bank account saved, the reminder of that release is forgotten.
  */
 function BankAccountScreen({
   merchant,
@@ -357,6 +366,15 @@ function BankAccountScreen({
   });
   // The shell keeps the band below its hidden dock (dock-area.tsx).
   const dockBelow = useDockArea() !== null;
+  // When the v2 IBAN is free, as the migration's bank step noted it on this device (null: none).
+  const [walletId] = useState(getAccountWalletId);
+  const bankFrom = useBankReleaseDate(walletId);
+  const releasing =
+    typeof bankFrom === "number" && !releaseDue(bankFrom)
+      ? t("migration.bankRelease.ibanFrom", {
+          date: releaseDateText(bankFrom, device.languageTag)
+        })
+      : null;
 
   useEffect(() => {
     let live = true;
@@ -431,6 +449,8 @@ function BankAccountScreen({
       payoutCurrency: draft.payoutCurrency,
       payoutAccountId: accountId
     });
+    // A bank account saved for the account: no reminder of the v2 IBAN's release.
+    if (walletId) void forgetBankRelease(walletId);
     notify({
       tone: "success",
       title: t("settings.splitSavedTitle"),
@@ -605,7 +625,13 @@ function BankAccountScreen({
         {/* The field says it too, until another IBAN is typed. */}
         {refused === "taken" && shown === "form" ? (
           <View style={styles.block}>
-            <IbanTakenSwitch logout={logout} onLoggedOut={onLoggedOut} disabled={checking} />
+            {releasing ? (
+              <Callout tone="warning" icon="clock-regular" testID="bank-iban-release">
+                {releasing}
+              </Callout>
+            ) : (
+              <IbanTakenSwitch logout={logout} onLoggedOut={onLoggedOut} disabled={checking} />
+            )}
           </View>
         ) : null}
         {shown === "reading" ? (
@@ -697,7 +723,7 @@ function BankAccountScreen({
                 refused === "checksum"
                   ? t("settings.ibanRefused")
                   : refused === "taken"
-                    ? t("sell.failures.ibanTaken")
+                    ? (releasing ?? t("sell.failures.ibanTaken"))
                     : null
               }
               suggestedCountry={draft.detectedCountry}

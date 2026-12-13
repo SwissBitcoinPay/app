@@ -10,7 +10,9 @@ import { LEGACY_V2_HOST } from "../src/config/legacy-v2";
  * for the keys it holds (an unknown key: an empty wallet; `balanceDown`: its 503). The password's
  * reset (`POST /v1/auth/reset-password/request`, then `…/reset-password` with a code of
  * `resetCodes`) and the migration (`POST /v1/accounts/migrate`, `migratedTo`) as the v2 server
- * answers them. A v2 card's history (`GET /v1/apipayments/by-card`, the
+ * answers them, and the release of the v2 IBAN (`POST /v1/accounts/migrate/prepare`: the answers
+ * of `prepareAnswers` in order, the last one repeated; `{ "status": "none" }` without any). A v2
+ * card's history (`GET /v1/apipayments/by-card`, the
  * card named by its printed number in `card-id`) for the cards of `cards`: its payments newest
  * first, by `limit` (at most 200) from `offset`, its PIN asked when it has one (`pin_required`,
  * `invalid_pin`, then `pin_locked` after five wrong ones), as the v2 server answers.
@@ -85,6 +87,11 @@ export const legacyV2 = {
   /** What the migration's call says of the payout it made (`payout`). */
   migratePayout: "sent" as "sent" | "pending" | "none",
   /**
+   * The answers of `POST /v1/accounts/migrate/prepare` to a valid session, in order, the last one
+   * repeated (`status`: 200 unless said); `{ "status": "none" }` when empty.
+   */
+  prepareAnswers: [] as { status?: number; body: unknown }[],
+  /**
    * A slow server: a request of one of these paths is answered once its promise settles (`hold`),
    * as it would be then.
    */
@@ -117,6 +124,7 @@ export function resetLegacyV2Server(): void {
   legacyV2.migrateStatus = null;
   legacyV2.migrateError = "internal";
   legacyV2.migratePayout = "sent";
+  legacyV2.prepareAnswers = [];
   legacyV2.holds.clear();
   legacyV2.counter = 0;
 }
@@ -178,6 +186,7 @@ export function tryFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
     path !== "/v1/rates/history" &&
     path !== "/v1/apipayments/by-card" &&
     path !== "/v1/accounts/migrate" &&
+    path !== "/v1/accounts/migrate/prepare" &&
     path !== "/v1/auth/reset-password/request" &&
     path !== "/v1/auth/reset-password" &&
     !path.startsWith("/api/auth/v1/")
@@ -299,6 +308,18 @@ function answerRequest(
           payout: legacyV2.migratePayout
         })
       );
+    }
+    case "POST /v1/accounts/migrate/prepare": {
+      if (headerOf(init, "api-key") !== null) {
+        return Promise.resolve(answer(403, { error: "forbidden" }));
+      }
+      const token = authorization?.replace(/^Bearer /, "") ?? "";
+      if (!legacyV2.authTokens.has(token)) return Promise.resolve(answer(401, null));
+      const next =
+        legacyV2.prepareAnswers.length > 1
+          ? legacyV2.prepareAnswers.shift()!
+          : (legacyV2.prepareAnswers[0] ?? { body: { status: "none" } });
+      return Promise.resolve(answer(next.status ?? 200, next.body));
     }
     case "GET /v1/accounts/xpub-balance": {
       if (legacyV2.balanceDown) return Promise.resolve(answer(503, { error: "chain_unavailable" }));

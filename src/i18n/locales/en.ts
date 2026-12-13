@@ -498,6 +498,41 @@ const en: Translations = {
         wallet: "Old wallet"
       }
     },
+    // The release of the v2 IBAN at the bank step (src/features/migration/bank-release.ts).
+    bankRelease: {
+      checking: "Checking your old account…",
+      busy: "Your old account is finishing an operation. Try again in a few minutes.",
+      failed: "Your old account could not be checked. Check your connection and try again.",
+      passwordLead: "To release your IBAN, log in to your old account one last time.",
+      transferTitle: "Your old balance is <accent>on its way</accent>",
+      lead: "You can start accepting payments in bitcoin right away.",
+      frozenDetail: "no longer accepts payments",
+      transfer: "Transfer of {{amount}}",
+      transferUnknown: "Transfer of your old balance",
+      transferDetail: "in progress",
+      bank: "Bank account",
+      bankFrom: "from {{date}}",
+      message:
+        "Your previous Swiss\u00a0Bitcoin\u00a0Pay balance of {{amount}} is being transferred to your IBAN ending in {{last4}}. You can start accepting payments in bitcoin right away. Come back from {{date}} to set up your bank account.",
+      messageNoAmount:
+        "Your previous Swiss\u00a0Bitcoin\u00a0Pay balance is being transferred to your IBAN ending in {{last4}}. You can start accepting payments in bitcoin right away. Come back from {{date}} to set up your bank account.",
+      startBitcoin: "Start in bitcoin",
+      supportTitle: "Your old account needs a <accent>check</accent>",
+      supportCallout: "Contact support",
+      supportBody:
+        "Our team needs to check your old Swiss\u00a0Bitcoin\u00a0Pay account before you can set up your bank account.",
+      doneTitle: "Bank account from {{date}}",
+      doneTransfer:
+        "Your previous balance of {{amount}} is on its way to your IBAN ending in {{last4}}.",
+      doneTransferNoAmount: "Your previous balance is on its way to your IBAN ending in {{last4}}.",
+      doneConfigure:
+        "Set up your bank account from {{date}}, in $t(navigation.destinations.settings) › $t(settings.split).",
+      reminder: "Your bank account can be set up from {{date}}.",
+      reminderDue: "You can now set up your bank account.",
+      configure: "Set up",
+      hide: "Hide",
+      ibanFrom: "Your IBAN will be available from {{date}}."
+    },
     changes: {
       title: "What changes",
       lead: "As soon as your sattle.me account is created:",

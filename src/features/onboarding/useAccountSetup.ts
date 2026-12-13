@@ -5,6 +5,7 @@ import { BackHandler } from "react-native";
 import { getAccountSettings, getAccountWalletId } from "@/features/account/session";
 import { addCardHref } from "@/features/card/add-card-href";
 import { migrationCreated } from "@/features/migration/flow";
+import { freezeWithHeldSession } from "@/features/migration/late-freeze";
 import { prepareThisDevice } from "@/features/terminal/activate";
 import { logFailure } from "@/lib/log/log";
 
@@ -65,7 +66,11 @@ export function useAccountSetup(): { failed: boolean; retry: () => void } {
         const settings = getAccountSettings();
         const usage = settings?.usage ?? null;
         // A v2 owner's migration ends on its last screen (src/app/migration/done.tsx).
-        if (migrationCreated(getAccountWalletId())) router.replace("/migration/done");
+        const migrated = migrationCreated(getAccountWalletId());
+        // Else, one whose bank step asked the v2 password after a restart of the app: its v2
+        // account frozen and its history copied with that session, in the background.
+        if (!migrated) void freezeWithHeldSession();
+        if (migrated) router.replace("/migration/done");
         else if (usage === "card" && recharge) {
           router.replace({
             pathname: "/cards",

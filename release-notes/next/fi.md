@@ -1,6 +1,7 @@
 ### Uutta
 
 - **Siirry Swiss Bitcoin Paystä**: sovellus kysyy ensin, mitä siirrät: kauppiastilin, kortin vai molemmat. Valinnalla ”Molemmat” tilisi siirretään ensin, sitten ”Lisää korttini” avaa korttisi lisäämisen, ja ”Kortit” korvaa ”Työntekijät” alapalkissa.
+- **Siirry Swiss Bitcoin Paystä**: IBANiasi ei enää hylätä ”jo rekisteröity toiselle Mt Pelerin -tilille” -ilmoituksella. Jos vanhaa saldoasi siirretään vielä, otat maksuja vastaan bitcoineina heti, ja ”Lompakko” muistuttaa päivästä, josta alkaen voit määrittää pankkitilisi.
 
 ### Parannettu
 

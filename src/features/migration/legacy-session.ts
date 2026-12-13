@@ -15,6 +15,31 @@ export function holdLegacySession(session: LegacySession): void {
   held = session;
 }
 
+/**
+ * The session held, left held: the release of the v2 IBAN asks with it (bank-release.ts), the
+ * freeze and the copy of the history still take it after. Null when none.
+ */
+export function heldLegacySession(): LegacySession | null {
+  return held;
+}
+
+/**
+ * `renewed` held in place of `previous`, its token renewed (refreshLegacySession keeps the
+ * refresh token): `previous` is not closed, which would end `renewed` too. Nothing when another
+ * session is held meanwhile.
+ */
+export function renewHeldLegacySession(previous: LegacySession, renewed: LegacySession): void {
+  if (held === previous) held = renewed;
+}
+
+/**
+ * The session held dropped, not closed: the v2 server refused it (ended), nothing to close. Nothing
+ * when another session is held meanwhile.
+ */
+export function dropHeldLegacySession(session: LegacySession): void {
+  if (held === session) held = null;
+}
+
 /** The session held, given to whoever takes it (it closes it once done); null when none. */
 export function takeLegacySession(): LegacySession | null {
   const session = held;
