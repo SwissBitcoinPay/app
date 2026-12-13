@@ -82,6 +82,15 @@ export class PasskeyError extends Error {
   }
 }
 
+/**
+ * Whether `error` itself is a PasskeyError of a prompt the user closed, or that closed on its
+ * timeout: nothing failed. `error` only, never its causes: an error over a dismissed prompt failed
+ * for its own reason, and `createdNotDerived` over one still leaves a passkey without its account.
+ */
+export function isPasskeyDismissal(error: unknown): boolean {
+  return error instanceof PasskeyError && (error.code === "cancelled" || error.code === "timedOut");
+}
+
 export type SendErrorCode =
   /** Neither a Lightning address, a Lightning invoice, an LNURL nor a Bitcoin address. */
   | "unrecognized"

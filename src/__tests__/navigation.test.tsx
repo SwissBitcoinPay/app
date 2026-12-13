@@ -80,6 +80,7 @@ import { PasskeyError } from "@/lib/breez/errors";
 import { passkeysReady, preparePasskeys, signInWithPasskey } from "@/lib/breez/passkey";
 import { connectWallet, disconnectWallet, getWalletId } from "@/lib/breez/wallet";
 import { nowUnix } from "@/lib/clock";
+import { clearLog, readLog } from "@/lib/log/log";
 import type { MerchantSettings } from "@/lib/settings/merchant";
 import { loadMerchantSettings, saveMerchantSettings } from "@/lib/settings/store";
 import {
@@ -858,6 +859,7 @@ describe("navigation", () => {
     it("says nothing when the passkey prompt is dismissed", async () => {
       signIn.mockRejectedValue(new PasskeyError("cancelled", "Dismissed"));
       await openApp();
+      clearLog();
       await fireEvent.press(screen.getByTestId("dock-unlock"));
       await waitFor(() => expect(signIn).toHaveBeenCalled());
       await waitFor(() =>
@@ -865,6 +867,12 @@ describe("navigation", () => {
       );
       expect(screen.queryByTestId("notification")).toBeNull();
       expect(getAccountWalletId()).toBeNull();
+      // Noted for support as what happened: nothing failed.
+      expect(
+        readLog()
+          .entries.filter((entry) => entry.event === "Unlocking failed")
+          .map(({ level, error }) => ({ level, kind: error?.kind, code: error?.code }))
+      ).toEqual([{ level: "info", kind: "PasskeyError", code: "cancelled" }]);
     });
 
     it("shows a spinner on the padlock until the SDK is loaded (web), then unlocks", async () => {

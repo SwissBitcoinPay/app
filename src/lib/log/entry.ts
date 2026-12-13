@@ -6,8 +6,9 @@
  * kept out as far as their words show them (safeText). A text that could hold one is left out
  * whole, never cut or masked. The one exception, an error of the Breez SDK: its text is a chain
  * of causes ("Service error: request error: status: …"), of which the journal keeps the start, up
- * to its first part that is not plain words, and the code of a refusal of the Spark operators
- * (sdkDetail). Pure.
+ * to its first part that is not plain words, the code of a refusal of the Spark operators, and the
+ * type of a failure of Android's Credential Manager (sdkDetail). Its errors that wrap another
+ * (PasskeyError.Prf) have it as their cause. Pure.
  */
 
 export type LogLevel = "info" | "warning" | "error";
@@ -26,7 +27,9 @@ export type LoggedError = {
   /**
    * What caused it (`cause`), described the same way, MAX_CAUSES levels at most. Of an error of
    * the Breez SDK that the Spark operators refused, their gRPC status instead (kind GrpcStatus,
-   * its code, its message when plain words), told by its text only.
+   * its code, its message when plain words), told by its text only; of one that tells a failure of
+   * Android's Credential Manager, its type the same way (kind CredentialManager). Of an error of
+   * the SDK that wraps another of its errors in `inner[0]` (PasskeyError.Prf), that one.
    */
   cause: LoggedError | null;
 };
@@ -133,9 +136,16 @@ function isNumericCode(value: unknown): value is string {
  * crates/breez-sdk/wasm/src/error.rs), without `tag`. The text is Rust's Display of the error: its
  * causes, each after ": " ("Service error: ", "Tree service error: ", "Operator RPC error: "…),
  * and for a refusal of the Spark operators tonic's Status (tonic 0.12.3): `status: <Code>,
- * message: "<text>", details: […], metadata: MetadataMap { … }`. Both to read again on each
- * update of the SDK: tonic 0.13 and later write `code: '…'`, and the status is then not read (the
- * chain before it still is).
+ * message: "<text>", details: […], metadata: MetadataMap { … }`. On Android, a failure of
+ * Credential Manager that the SDK's passkey module does not classify comes as
+ * PrfProviderError.Generic (PasskeyError.Prf's `inner[0]`), its text `<type>: <message>`
+ * (CredentialManagerPrfCore's toCoreException): the exception's type, a constant of Credential
+ * Manager ("android.credentials.GetCredentialException.TYPE_UNKNOWN",
+ * "androidx.credentials.TYPE_GET_CREDENTIAL_UNSUPPORTED_EXCEPTION"), or for a WebAuthn error two
+ * joined by "/" (DomExceptionUtils' SEPARATOR: "…TYPE_GET_PUBLIC_KEY_CREDENTIAL_DOM_EXCEPTION/
+ * androidx.credentials.TYPE_NOT_ALLOWED_ERROR"). All to read again on each update of the SDK:
+ * tonic 0.13 and later write `code: '…'`, and the status is then not read (the chain before it
+ * still is); another text of Credential Manager's failures is read as a chain.
  */
 const SPARK_SDK_ERROR_PREFIX = "SparkSdkError: ";
 /** The code of an error of the web SDK read by its prefix, the variant the bindings would name. */
@@ -168,6 +178,17 @@ const GRPC_CODES: readonly string[] = [
 const GRPC_STATUS = /(?:^|: )status: ([A-Za-z]{1,20}), message: "([^"\\]*)(["\\])/;
 /** The kind of the status of a refusal of the Spark operators, below the SDK's error. */
 const GRPC_STATUS_KIND = "GrpcStatus";
+/**
+ * A type of Credential Manager's exceptions, in its own namespaces only: a provider's own type
+ * (GetCredentialCustomException) is any text.
+ */
+const CREDENTIAL_TYPE = "(?:android|androidx)\\.credentials\\.[A-Za-z0-9_.]{1,100}";
+/** Credential Manager's type at the start of the text, or two joined by "/", then ": ". */
+const CREDENTIAL_MANAGER_TYPE = new RegExp(`^(${CREDENTIAL_TYPE})(?:/(${CREDENTIAL_TYPE}))?: `);
+/** The constant a type ends with: "TYPE_NOT_ALLOWED_ERROR". */
+const CREDENTIAL_CONSTANT = /^TYPE_[A-Z_]+$/;
+/** The kind of the type of a failure of Credential Manager, below the SDK's error. */
+const CREDENTIAL_MANAGER_KIND = "CredentialManager";
 const FIRST_LETTER = new RegExp(`[${LETTER}]`);
 
 /**
@@ -181,6 +202,23 @@ function nativeSdkText(error: object): string | null {
     if (!Array.isArray(inner)) return null;
     const text: unknown = inner[0];
     return typeof text === "string" ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The error a variant of the Breez SDK wraps, without a `cause` (uniffi sets none): its `inner[0]`
+ * when it is an object whose own `tag` names a variant (PasskeyError.Prf: its PrfProviderError).
+ * Never throws, like nativeSdkText.
+ */
+function nativeSdkInner(error: object): object | null {
+  try {
+    const { inner } = error as { inner?: unknown };
+    if (!Array.isArray(inner)) return null;
+    const wrapped: unknown = inner[0];
+    if (typeof wrapped !== "object" || wrapped === null) return null;
+    return isName((wrapped as { tag?: unknown }).tag) ? wrapped : null;
   } catch {
     return null;
   }
@@ -218,15 +256,40 @@ function sdkChain(text: string): string | null {
 }
 
 /**
+ * The type of a failure of Credential Manager that starts `text` (see above), null without one:
+ * its code the constant of its last type, without "TYPE_" nor "_EXCEPTION" ("NOT_ALLOWED_ERROR",
+ * "GET_CREDENTIAL_UNSUPPORTED"), null when that is no name; its message the start of the rest as
+ * a chain (sdkChain).
+ */
+function credentialManagerStatus(text: string, messages: boolean): LoggedError | null {
+  const found = CREDENTIAL_MANAGER_TYPE.exec(text);
+  if (!found) return null;
+  const type = found[2] ?? found[1]!;
+  const constant = type.slice(type.lastIndexOf(".") + 1);
+  const code = CREDENTIAL_CONSTANT.test(constant)
+    ? constant.slice("TYPE_".length).replace(/_EXCEPTION$/, "")
+    : null;
+  return {
+    kind: CREDENTIAL_MANAGER_KIND,
+    code: isName(code) ? code : null,
+    message: messages ? sdkChain(text.slice(found[0].length)) : null,
+    cause: null
+  };
+}
+
+/**
  * What the journal keeps of the text of an error of the Breez SDK (see above): the start of its
  * chain of causes (sdkChain), before the operators' status if there is one; and that status, its
- * first one only, when its code is one of gRPC's: its message when plain words and unescaped.
+ * first one only, when its code is one of gRPC's: its message when plain words and unescaped. Of a
+ * failure of Credential Manager, its type (credentialManagerStatus) and no chain.
  */
 function sdkDetail(
   text: string,
   messages: boolean
 ): { chain: string | null; status: LoggedError | null } {
   const spaced = text.replace(/\s+/g, " ").trimStart();
+  const credential = credentialManagerStatus(spaced, messages);
+  if (credential) return { chain: null, status: credential };
   const found = GRPC_STATUS.exec(spaced);
   if (!found || !GRPC_CODES.includes(found[1]!)) {
     return { chain: messages ? sdkChain(spaced) : null, status: null };
@@ -246,7 +309,8 @@ function sdkDetail(
 /**
  * What the journal keeps of `error`: its kind, its code, its message when plain (`messages` false:
  * none, an error that may repeat what someone typed), its causes. Of an error of the Breez SDK,
- * the start of its chain and the operators' status (sdkDetail).
+ * the start of its chain and the operators' status or Credential Manager's type (sdkDetail), or
+ * the error it wraps (nativeSdkInner).
  */
 export function describeError(error: unknown, messages = true, depth = 0): LoggedError | null {
   if (error === undefined || error === null) return null;
@@ -275,12 +339,13 @@ export function describeError(error: unknown, messages = true, depth = 0): Logge
     sdkText = message.slice(SPARK_SDK_ERROR_PREFIX.length);
   }
   const sdk = sdkText === null ? null : sdkDetail(sdkText, messages);
+  const below = cause ?? (isName(tag) ? nativeSdkInner(error) : null);
   return {
     kind: isName(name) ? name : "Error",
     code: ownCode,
     message: sdk ? sdk.chain : messages ? safeText(message, "elsewhere") : null,
-    // The operators' status counts as a level of causes.
-    cause: depth < MAX_CAUSES ? (sdk?.status ?? describeError(cause, messages, depth + 1)) : null
+    // The operators' status, or Credential Manager's type, counts as a level of causes.
+    cause: depth < MAX_CAUSES ? (sdk?.status ?? describeError(below, messages, depth + 1)) : null
   };
 }
 

@@ -1,4 +1,4 @@
-import { WalletError } from "@/lib/breez/errors";
+import { PasskeyError, WalletError } from "@/lib/breez/errors";
 import { LEFT_OUT_MESSAGE, MAX_FRAMES, safeErrorCopy } from "@/lib/log/safe-error";
 
 import type * as BreezFake from "../../jest/breez-sdk";
@@ -115,6 +115,22 @@ describe("safeErrorCopy", () => {
       "requestFailed: Could not send the payment (caused by Error: SparkError: Service error: request error (caused by GrpcStatus: FailedPrecondition: leaf is locked))"
     );
     expect(sent(copy)).not.toMatch(/metadata|application/);
+  });
+
+  it("keeps what the journal keeps of a passkey's failure: the SDK's variants, Android's type", () => {
+    const prf = new breez.PasskeyError.Prf(
+      new breez.PrfProviderError.Generic(
+        `androidx.credentials.TYPE_GET_PUBLIC_KEY_CREDENTIAL_DOM_EXCEPTION/androidx.credentials.TYPE_NOT_ALLOWED_ERROR: No passkey for ${ADDRESS}`
+      )
+    );
+    const copy = safeErrorCopy(new PasskeyError("failed", prf.message, { cause: prf }));
+
+    expect(copy.name).toBe("PasskeyError");
+    expect(copy.message).toBe(
+      "failed (caused by Error: Prf (caused by Error: Generic (caused by CredentialManager: NOT_ALLOWED_ERROR)))"
+    );
+    expect(sent(copy)).not.toContain(ADDRESS);
+    expect(sent(copy)).not.toMatch(/androidx|DOM_EXCEPTION/);
   });
 
   it("carries nothing else of the error: React's component stack, its own properties", () => {

@@ -5,7 +5,7 @@ import { AppState, Platform, Text } from "react-native";
 import { LogRenderErrors } from "@/components/LogRenderErrors";
 import { wipeDevice } from "@/features/settings/device-wipe";
 import { logUnhandledRejections } from "@/lib/log/crashes";
-import { WalletError } from "@/lib/breez/errors";
+import { PasskeyError, WalletError, type PasskeyErrorCode } from "@/lib/breez/errors";
 import {
   describeError,
   MAX_TEXT_LENGTH,
@@ -450,8 +450,14 @@ describe("describeError, of the Breez SDK", () => {
     expect(
       describeError(breez.sdkError("InsufficientFunds", { tokenIdentifier: undefined }))
     ).toEqual({ kind: "Error", code: "InsufficientFunds", message: null, cause: null });
+    // A variant that wraps another error of the SDK: that one as its cause, nothing more.
     const prf = new breez.PasskeyError.Prf(new breez.PrfProviderError.UserCancelled());
-    expect(describeError(prf)).toEqual({ kind: "Error", code: "Prf", message: null, cause: null });
+    expect(describeError(prf)).toEqual({
+      kind: "Error",
+      code: "Prf",
+      message: null,
+      cause: { kind: "Error", code: "UserCancelled", message: null, cause: null }
+    });
     expect(describeError(breez.sdkError("Generic", [42]))).toMatchObject({ message: null });
     expect(
       describeError(Object.assign(new Error("Request timed out"), { inner: ["Alice"] }))
@@ -521,6 +527,323 @@ describe("describeError, of the Breez SDK", () => {
         cause: grpc("FailedPrecondition", "leaf is locked")
       }
     });
+  });
+});
+
+describe("describeError, of a passkey", () => {
+  type ProviderError = ConstructorParameters<typeof breez.PasskeyError.Prf>[0];
+  /** PasskeyError.Prf, as Rust throws it for an error of the app's provider (prf-provider.ts). */
+  const prf = (inner: ProviderError) => new breez.PasskeyError.Prf(inner);
+  /**
+   * A failure of Credential Manager that the SDK's Android module leaves unclassified, as the
+   * provider hands it on: PrfProviderError.Generic of its text.
+   */
+  const android = (text: string) => prf(new breez.PrfProviderError.Generic(text));
+  const NOT_ALLOWED =
+    "androidx.credentials.TYPE_GET_PUBLIC_KEY_CREDENTIAL_DOM_EXCEPTION/androidx.credentials.TYPE_NOT_ALLOWED_ERROR";
+  const credentialManager = (code: string | null, message: string | null) => ({
+    kind: "CredentialManager",
+    code,
+    message,
+    cause: null
+  });
+  /** What the journal keeps below PasskeyError.Prf and Generic: Credential Manager's type. */
+  const typeOf = (text: string, messages = true) =>
+    describeError(android(text), messages)?.cause?.cause;
+
+  it("describes the error PasskeyError.Prf wraps as its cause: its variant, its text", () => {
+    expect(describeError(prf(new breez.PrfProviderError.UserCancelled()))).toEqual({
+      kind: "Error",
+      code: "Prf",
+      message: null,
+      cause: { kind: "Error", code: "UserCancelled", message: null, cause: null }
+    });
+    for (const [text, message] of [
+      ["no results", "no results"],
+      ["empty result", "empty result"],
+      ["No credential response", "No credential response"],
+      ["No current activity available", "No current activity available"],
+      [`Unknown credential ${ID}`, null],
+      [ADDRESS, null]
+    ] as const) {
+      expect([text, describeError(android(text))?.cause]).toEqual([
+        text,
+        { kind: "Error", code: "Generic", message, cause: null }
+      ]);
+    }
+    expect(
+      describeError(prf(new breez.PrfProviderError.AuthenticationFailed("No credential response")))
+        ?.cause
+    ).toEqual({
+      kind: "Error",
+      code: "AuthenticationFailed",
+      message: "No credential response",
+      cause: null
+    });
+    // Without messages: each kind and code.
+    expect(describeError(android("no results"), false)).toEqual({
+      kind: "Error",
+      code: "Prf",
+      message: null,
+      cause: { kind: "Error", code: "Generic", message: null, cause: null }
+    });
+  });
+
+  it("keeps an error's own cause, and follows only what an error of the SDK wraps", () => {
+    const cancelled = new breez.PrfProviderError.UserCancelled();
+    // A cause of its own comes first.
+    expect(
+      describeError(
+        Object.assign(new Error("x"), {
+          tag: "Prf",
+          inner: [cancelled],
+          cause: new TypeError("Network request failed")
+        })
+      )?.cause
+    ).toMatchObject({ kind: "TypeError", message: "Network request failed" });
+    // No `tag` of its own, or a wrapped value without a `tag` that is a name: nothing below.
+    for (const error of [
+      Object.assign(new Error("Request timed out"), { inner: [cancelled] }),
+      Object.assign(new Error("x"), { tag: "Prf", inner: [{ tag: KEY }] }),
+      Object.assign(new Error("x"), { tag: "Prf", inner: [{ message: "Request timed out" }] }),
+      Object.assign(new Error("x"), { tag: "Prf", inner: { 0: cancelled } })
+    ]) {
+      expect(describeError(error)?.cause).toBeNull();
+    }
+  });
+
+  it("reads the type of a failure of Credential Manager on Android, as a code", () => {
+    expect(describeError(android(`${NOT_ALLOWED}: The request is not allowed`))?.cause).toEqual({
+      kind: "Error",
+      code: "Generic",
+      message: null,
+      cause: credentialManager("NOT_ALLOWED_ERROR", "The request is not allowed")
+    });
+    for (const [type, code] of [
+      ["android.credentials.GetCredentialException.TYPE_UNKNOWN", "UNKNOWN"],
+      ["android.credentials.GetCredentialException.TYPE_INTERRUPTED", "INTERRUPTED"],
+      ["android.credentials.CreateCredentialException.TYPE_NO_CREATE_OPTIONS", "NO_CREATE_OPTIONS"],
+      [NOT_ALLOWED, "NOT_ALLOWED_ERROR"],
+      [
+        "androidx.credentials.TYPE_CREATE_PUBLIC_KEY_CREDENTIAL_DOM_EXCEPTION/androidx.credentials.TYPE_NOT_SUPPORTED_ERROR",
+        "NOT_SUPPORTED_ERROR"
+      ],
+      [
+        "androidx.credentials.TYPE_GET_CREDENTIAL_PROVIDER_CONFIGURATION_EXCEPTION",
+        "GET_CREDENTIAL_PROVIDER_CONFIGURATION"
+      ],
+      // 40 characters: the longest code kept.
+      [
+        "androidx.credentials.TYPE_CREATE_CREDENTIAL_PROVIDER_CONFIGURATION_EXCEPTION",
+        "CREATE_CREDENTIAL_PROVIDER_CONFIGURATION"
+      ],
+      [
+        "androidx.credentials.TYPE_GET_CREDENTIAL_UNSUPPORTED_EXCEPTION",
+        "GET_CREDENTIAL_UNSUPPORTED"
+      ]
+    ] as const) {
+      expect([type, typeOf(`${type}: Unknown error`)]).toEqual([
+        type,
+        credentialManager(code, "Unknown error")
+      ]);
+    }
+    expect("CREATE_CREDENTIAL_PROVIDER_CONFIGURATION").toHaveLength(40);
+    // A type whose constant is no name: the kind only.
+    for (const type of [
+      "androidx.credentials.GetCredentialException",
+      "androidx.credentials.TYPE_ERROR_404",
+      "androidx.credentials.TYPE_GET_RESTORE_CREDENTIAL_PROVIDER_CONFIGURATION_EXCEPTION"
+    ]) {
+      expect([type, typeOf(`${type}: Unknown error`)]).toEqual([
+        type,
+        credentialManager(null, "Unknown error")
+      ]);
+    }
+  });
+
+  it("keeps of its message the start that is plain words, and its code always", () => {
+    for (const message of [
+      "Cannot reach accounts.google.com",
+      "Failed after 12345 ms",
+      "No passkey for Alice",
+      `Invalid credential ${ID}`,
+      INVOICE,
+      "getCredentialAsync no provider dependencies found",
+      ""
+    ]) {
+      expect([message, typeOf(`${NOT_ALLOWED}: ${message}`)]).toEqual([
+        message,
+        credentialManager("NOT_ALLOWED_ERROR", null)
+      ]);
+    }
+    expect(typeOf(`${NOT_ALLOWED}: The operation was not allowed: ${ADDRESS}`)).toEqual(
+      credentialManager("NOT_ALLOWED_ERROR", "The operation was not allowed")
+    );
+    // Without messages: the code only.
+    expect(typeOf(`${NOT_ALLOWED}: The request is not allowed`, false)).toEqual(
+      credentialManager("NOT_ALLOWED_ERROR", null)
+    );
+  });
+
+  it("reads no type out of Credential Manager's namespaces, nor anywhere but at the start", () => {
+    for (const text of [
+      // A provider's own type (GetCredentialCustomException).
+      "com.example.TYPE_X: Custom failure",
+      "android.credentials.GetCredentialException.TYPE_UNKNOWN/com.example.TYPE_X: Custom failure",
+      "androidx.credentialsX.TYPE_UNKNOWN: Unknown error",
+      "androidx.credentials.TYPE_A/androidx.credentials.TYPE_B/androidx.credentials.TYPE_C: x",
+      // No message after it.
+      "android.credentials.GetCredentialException.TYPE_UNKNOWN",
+      "Passkey failed: android.credentials.GetCredentialException.TYPE_UNKNOWN: Unknown error"
+    ]) {
+      expect([text, typeOf(text)]).toEqual([text, null]);
+    }
+    expect(
+      describeError(
+        android(
+          "Passkey failed: android.credentials.GetCredentialException.TYPE_UNKNOWN: Unknown error"
+        )
+      )?.cause
+    ).toEqual({ kind: "Error", code: "Generic", message: "Passkey failed", cause: null });
+  });
+
+  it("never throws for an error the SDK's error wraps that does", () => {
+    const throwingTag = Object.defineProperty({}, "tag", {
+      get() {
+        throw new Error("No");
+      }
+    });
+    const { proxy: revoked, revoke } = Proxy.revocable({}, {});
+    revoke();
+    const throwingArray = new Proxy([], {
+      get(target, key) {
+        if (key === "0") throw new Error("No");
+        return Reflect.get(target, key) as unknown;
+      }
+    });
+    for (const inner of [[throwingTag], [revoked], throwingArray]) {
+      const error = Object.assign(new Error("PasskeyError.Prf"), { tag: "Prf", inner });
+      expect(describeError(error)).toEqual({
+        kind: "Error",
+        code: "Prf",
+        message: null,
+        cause: null
+      });
+    }
+  });
+
+  it("is in the journal of a failed unlocking, read back as it was written", () => {
+    const sdkError = android(`${NOT_ALLOWED}: The request is not allowed`);
+    logFailure(
+      "Unlocking failed",
+      new PasskeyError("failed", sdkError.message, { cause: sdkError })
+    );
+    const [entry] = readLog().entries;
+    expect(entry).toEqual({
+      at: expect.any(Number),
+      level: "warning",
+      event: "Unlocking failed",
+      error: {
+        kind: "PasskeyError",
+        code: "failed",
+        message: null,
+        cause: {
+          kind: "Error",
+          code: "Prf",
+          message: null,
+          cause: {
+            kind: "Error",
+            code: "Generic",
+            message: null,
+            cause: credentialManager("NOT_ALLOWED_ERROR", "The request is not allowed")
+          }
+        }
+      },
+      build: null,
+      skipped: 0
+    });
+    expect(parseLogEntry(JSON.parse(JSON.stringify(entry)))).toEqual(entry);
+    // From its file, when the app starts again.
+    resetLog();
+    expect(readLog().entries).toEqual([entry]);
+    // Its four levels fill MAX_CAUSES: one more above leaves out the last.
+    const wrapped = new Error("Above", {
+      cause: new PasskeyError("failed", sdkError.message, { cause: sdkError })
+    });
+    expect(describeError(wrapped)?.cause?.cause?.cause).toEqual({
+      kind: "Error",
+      code: "Generic",
+      message: null,
+      cause: null
+    });
+  });
+});
+
+describe("the level of a failure", () => {
+  /** The level of the entry logFailure writes for `error`. */
+  function levelOf(error: unknown): string | undefined {
+    resetLog();
+    fileSystem.resetFileSystem();
+    logFailure("Passkey logIn failed", error);
+    return readLog().entries.at(-1)?.level;
+  }
+  const prompt = (code: "cancelled" | "timedOut") =>
+    new breez.PasskeyError.Prf(
+      code === "cancelled"
+        ? new breez.PrfProviderError.UserCancelled()
+        : new breez.PrfProviderError.UserTimedOut()
+    );
+
+  it("notes a passkey prompt closed by the user, or on its timeout, as an info", () => {
+    for (const code of ["cancelled", "timedOut"] as const) {
+      const error = new PasskeyError(code, "PasskeyError.Prf", { cause: prompt(code) });
+      expect([code, levelOf(error)]).toEqual([code, "info"]);
+      // Written as it is, its causes too.
+      expect(readLog().entries.at(-1)).toMatchObject({
+        event: "Passkey logIn failed",
+        error: describeError(error)
+      });
+    }
+  });
+
+  it("notes every other failure as a warning, a dismissal below another error too", () => {
+    const codes: PasskeyErrorCode[] = [
+      "failed",
+      "noCredential",
+      "prfUnsupported",
+      "createdNotDerived",
+      "alreadyExists",
+      "notAssociated",
+      "notConfigured",
+      "unsupported"
+    ];
+    for (const code of codes) {
+      expect([code, levelOf(new PasskeyError(code, "x"))]).toEqual([code, "warning"]);
+    }
+    // The passkey exists, its account is not finished: whatever closed the second prompt.
+    expect(
+      levelOf(new PasskeyError("createdNotDerived", "x", { cause: prompt("cancelled") }))
+    ).toBe("warning");
+    // The error logged only counts, never its causes.
+    expect(
+      levelOf(new WalletError("requestFailed", "x", { cause: new PasskeyError("cancelled", "x") }))
+    ).toBe("warning");
+    expect(levelOf(prompt("cancelled"))).toBe("warning");
+    // Not the app's PasskeyError.
+    expect(
+      levelOf(Object.assign(new Error("x"), { name: "PasskeyError", code: "cancelled" }))
+    ).toBe("warning");
+    expect(levelOf(undefined)).toBe("warning");
+    // Never throws, for an error that cannot even be told apart.
+    const { proxy: revoked, revoke } = Proxy.revocable({}, {});
+    revoke();
+    expect(() => logFailure("Passkey logIn failed", revoked)).not.toThrow();
+  });
+
+  it("tells the console of development as before", () => {
+    const error = new PasskeyError("cancelled", "Dismissed");
+    logFailure("Unlocking failed", error);
+    expect(console.warn).toHaveBeenCalledWith("Unlocking failed", error);
   });
 });
 
