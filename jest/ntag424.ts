@@ -702,8 +702,9 @@ export class FakeNtag424 {
  * v2 SDM keys (K0, K1, K2; K3/K4 the factory zeros), SDM on over an NDEF file holding
  * `lnurlw://<host>/cards?p=&c=`, which the card mirrors at each read with K1 (PICCData) and K2 (MAC)
  * — as sattleme/app's cards were. `uid` is 7 bytes, lowercase hex. `versions`, the keys' versions
- * (1, 1, 1, 0, 0 by default), and `randomId` (on by default) for cards programmed otherwise: the
- * keys stay the ones given, whatever versions they show.
+ * (1, 1, 1, 0, 0 by default), `key3` and `key4` (the factory zeros by default), and `randomId` (on
+ * by default) for cards programmed otherwise: the keys stay the ones given, whatever versions they
+ * show.
  */
 export function legacyNtag424({
   uid,
@@ -713,6 +714,8 @@ export function legacyNtag424({
   meta,
   file,
   versions = [1, 1, 1, 0, 0],
+  key3,
+  key4,
   randomId = true
 }: {
   uid: string;
@@ -724,6 +727,9 @@ export function legacyNtag424({
   file: Uint8Array;
   /** K0 to K4's versions. */
   versions?: readonly number[];
+  /** K3 and K4 (the factory zeros when not given). */
+  key3?: Uint8Array;
+  key4?: Uint8Array;
   /** Whether anticollision gives a random UID (a fixed 7-byte one otherwise). */
   randomId?: boolean;
 }): FakeNtag424 {
@@ -758,6 +764,8 @@ export function legacyNtag424({
   card.keys[0] = master.slice();
   card.keys[1] = meta.slice();
   card.keys[2] = file.slice();
+  if (key3) card.keys[3] = key3.slice();
+  if (key4) card.keys[4] = key4.slice();
   versions.forEach((version, keyNo) => {
     card.keyVersions[keyNo] = version;
   });

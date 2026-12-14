@@ -25,6 +25,7 @@ import { cardStatesFilter, cardStatesOf, type CardState } from "@/lib/card/card-
 import { CARD_STATES_KEY } from "@/lib/card/card-store";
 import {
   LegacyCardRefusedError,
+  LegacyServerUnavailableError,
   LegacyWipeError,
   detectLegacyCard,
   inspectLegacyCard,
@@ -118,14 +119,18 @@ function legacyOf(uid = UID): LegacyCard {
 const CHANGING = [0x8d, 0x5f, 0xc4, 0x5c];
 
 /**
- * A v2 card whose erase stopped once its `step`-th change was handled: 0 K1 blank, 1 K2 too, 2 K0
- * too (SDM still on), 3 SDM off, the v2 URL still in its file.
+ * A v2 card (`make`: v2Card by default) whose erase stopped once its `step`-th change was handled:
+ * 0 K1 blank, 1 K2 too, 2 K0 too (SDM still on), 3 SDM off, the v2 URL still in its file.
  */
-async function halfWiped(step = 0, uid = UID): Promise<FakeNtag424> {
-  const probe = v2Card(uid);
+async function halfWiped(
+  step = 0,
+  uid = UID,
+  make: (uid: string) => FakeNtag424 = v2Card
+): Promise<FakeNtag424> {
+  const probe = make(uid);
   await wipeLegacyCard(new Ntag424(probe.transceive), uid);
   const changes = probe.received.flatMap((apdu, i) => (CHANGING.includes(apdu[1]) ? [i] : []));
-  const card = v2Card(uid);
+  const card = make(uid);
   card.interruptAt(changes[step], true);
   await expect(wipeLegacyCard(new Ntag424(card.transceive), uid)).rejects.toMatchObject({
     code: "connection"
@@ -393,7 +398,7 @@ describe("a card naming the v2 service, not recognized", () => {
   }
 
   it.each([
-    [[0, 0, 0, 0, 0], "VS-OOOOO-F"],
+    [[0, 0, 0, 1, 0], "VS-OOOXO-F"],
     [[1, 1, 1, 1, 1], "VS-XXXXX-F"],
     [[0, 1, 1, 0, 0], "VS-OXXOO-F"]
   ])(
@@ -415,13 +420,13 @@ describe("a card naming the v2 service, not recognized", () => {
   );
 
   it("is no v2 card to detectLegacyCard, which tells the server nothing of it", async () => {
-    const card = firstSeries([0, 0, 0, 0, 0]);
+    const card = firstSeries([1, 1, 1, 1, 1]);
     expect(await detectLegacyCard(new Ntag424(card.transceive), root)).toBeNull();
     expect(await inspectLegacyCard(new Ntag424(card.transceive), root)).toMatchObject({
       refusal: {
         gate: false,
         outcome: "unprobed",
-        versions: [false, false, false, false, false],
+        versions: [true, true, true, true, true],
         fixedId: true
       }
     });
@@ -569,7 +574,7 @@ describe("a card naming the v2 service, not recognized", () => {
   });
 
   it("shows its code on the screen and journals it, nothing of the card with it", async () => {
-    const card = firstSeries([0, 0, 0, 0, 0]);
+    const card = firstSeries([1, 1, 1, 1, 1]);
     nfc.holdCard(card);
     const { result } = await renderHook(() => useCardPairing({ enabled: true, another: true }));
     await act(async () => result.current.start());
@@ -577,16 +582,16 @@ describe("a card naming the v2 service, not recognized", () => {
     expect(result.current.view).toMatchObject({
       phase: "failed",
       reason: "migrationCardUnrecognized",
-      code: "VS-OOOOO-F"
+      code: "VS-XXXXX-F"
     });
     const entries = readLog().entries.filter(
-      (entry) => entry.event === "Card pairing failed" && entry.error?.cause?.code === "VS-OOOOO-F"
+      (entry) => entry.event === "Card pairing failed" && entry.error?.cause?.code === "VS-XXXXX-F"
     );
     expect(entries).toMatchObject([
       {
         error: {
           kind: "PairingError",
-          cause: { kind: "LegacyCardRefusedError", code: "VS-OOOOO-F" }
+          cause: { kind: "LegacyCardRefusedError", code: "VS-XXXXX-F" }
         }
       }
     ]);
@@ -1705,6 +1710,460 @@ describe("the pairing screen's migration", () => {
     expect(server.submitted).toHaveLength(1);
     expect(card.keyVersions).toEqual([1, 1, 1, 1, 1]);
     expect(fakeCardWallet(legacyOf().cardId).balanceSats).toBe(BigInt(30_000));
+  });
+});
+
+describe("a card of the first series, its keys at version 0", () => {
+  const FIXED_ID = "TESTFIXEDID00000000001";
+  const OTHER = hexToBytes("ffffffffffffffffffffffffffffffff");
+
+  /**
+   * A card of the first series as the v2 service programmed it: the v2 keys written at version 0,
+   * as a blank card's, its fixed id in its path, a fixed 7-byte UID (no Random ID).
+   */
+  function zeroVersionCard(
+    options: Partial<Parameters<typeof legacyNtag424>[0]> = {}
+  ): FakeNtag424 {
+    return legacyNtag424({
+      uid: UID,
+      host: V2_HOST,
+      path: `/card/${FIXED_ID}`,
+      master: hexToBytes(MASTER),
+      meta: hexToBytes(META),
+      file: hexToBytes(FILE),
+      versions: [0, 0, 0, 0, 0],
+      randomId: false,
+      ...options
+    });
+  }
+
+  /** Such a card whose chip the server knows by its fixed id alone, not bound yet. */
+  function unboundCard(options: Partial<Parameters<typeof legacyNtag424>[0]> = {}): FakeNtag424 {
+    server.unknown.add(UID.toUpperCase());
+    server.fixedIds.set(FIXED_ID, null);
+    return zeroVersionCard(options);
+  }
+
+  /** Such a card whose chip the server bound to its fixed id already (a payment's tap). */
+  function boundCard(): FakeNtag424 {
+    server.fixedIds.set(FIXED_ID, UID.toUpperCase());
+    return zeroVersionCard();
+  }
+
+  function isBlank(key: Uint8Array): boolean {
+    return key.every((byte) => byte === 0);
+  }
+
+  function cardIdForUid(): string {
+    return cardIdOf(root, hexToBytes(UID));
+  }
+
+  /** What "Add a card" runs: the pairing, then the migration it offers, or the one it finishes. */
+  async function addAsTheScreen() {
+    try {
+      return await pairCard({ ...OPTIONS, relayHost: DEFAULT_CARD_RELAY_HOST });
+    } catch (error) {
+      if (!(error instanceof LegacyCardError)) throw error;
+      if (error.resume) return finishLegacyMigration(error.card.cardId, OPTIONS);
+      await drainLegacyCard(error.card);
+      return reprogramLegacyCard(error.card, OPTIONS);
+    }
+  }
+
+  it("is offered its migration through the server, its chip bound, nothing changed", async () => {
+    const card = unboundCard();
+    nfc.holdCard(card);
+    const error = await pairCard({ ...OPTIONS, relayHost: DEFAULT_CARD_RELAY_HOST }).then(
+      () => null,
+      (e: unknown) => e
+    );
+    expect(error).toBeInstanceOf(LegacyCardError);
+    expect((error as LegacyCardError).resume).toBe(false);
+    expect((error as LegacyCardError).card).toMatchObject({
+      uid: UID,
+      cardId: cardIdForUid(),
+      closed: false
+    });
+    // Its tap told once, its fixed id with it: the chip bound to its card.
+    expect(server.resetCalls.filter((call) => call.step === "start")).toEqual([
+      { step: "start", body: expect.objectContaining({ fixed_id: FIXED_ID }) }
+    ]);
+    expect(server.fixedIds.get(FIXED_ID)).toBe(UID.toUpperCase());
+    // Nothing changed on it, no key it refused, its v2 card not closed.
+    expect(card.keyVersions).toEqual([0, 0, 0, 0, 0]);
+    expect(card.received.some((apdu) => CHANGING.includes(apdu[1]))).toBe(false);
+    expect(card.failedAuthentications).toBe(0);
+    expect(server.closed.size).toBe(0);
+    expect(await detectLegacyCard(new Ntag424(card.transceive), root)).toMatchObject({ uid: UID });
+  });
+
+  it('shows its balance in "Add a card", then is migrated: the balance in the card\'s wallet', async () => {
+    server.balanceMsat = BigInt(25_000_000);
+    const card = unboundCard();
+    nfc.holdCard(card);
+    const { result } = await renderHook(() => useCardPairing({ enabled: true, another: true }));
+    await act(async () => result.current.start());
+    await waitFor(() => expect(result.current.view.phase).toBe("legacy"), { timeout: 8000 });
+    expect(result.current.view).toMatchObject({ phase: "legacy", amountSats: BigInt(25_000) });
+    await act(async () => result.current.confirmMigration());
+    await waitFor(() => expect(result.current.view.phase).toBe("paired"), { timeout: 8000 });
+    expect(fakeCardWallet(cardIdForUid()).balanceSats).toBe(BigInt(25_000));
+    expect(card.keyVersions).toEqual([1, 1, 1, 1, 1]);
+    expect(await onRelays(cardIdForUid())).toMatchObject({ status: "active", keyVersion: 1 });
+    expect(card.failedAuthentications).toBe(0);
+  });
+
+  it.each([`/card/${FIXED_ID}`, "/cards"])(
+    "is migrated whole from %s: its balance transferred, then erased and programmed",
+    async (path) => {
+      server.balanceMsat = BigInt(40_000_000);
+      if (path !== "/cards") server.fixedIds.set(FIXED_ID, UID.toUpperCase());
+      const card = zeroVersionCard({ path });
+      nfc.holdCard(card);
+      const paired = await addAsTheScreen();
+      expect(paired.state).toMatchObject({
+        cardId: cardIdForUid(),
+        uid: UID,
+        status: "active",
+        keyVersion: 1
+      });
+      expect(card.keyVersions).toEqual([1, 1, 1, 1, 1]);
+      expect(fakeCardWallet(cardIdForUid()).balanceSats).toBe(BigInt(40_000));
+      // Its balance read, then drained, from its own URL; its v2 card closed by the erase.
+      const reads = server.calls.filter((call) => call.leg === 1);
+      expect(reads.length).toBeGreaterThan(0);
+      for (const read of reads) expect(new URL(read.url).pathname).toBe(path);
+      expect(server.submitted).toHaveLength(1);
+      expect(server.closed.has(UID.toUpperCase())).toBe(true);
+      expect(card.failedAuthentications).toBe(0);
+    }
+  );
+
+  it("is refused as the server answers its tap, no key tried, nothing changed", async () => {
+    const cases: [string, () => FakeNtag424][] = [
+      // Its tap does not verify with the v2 keys: another issuer's card.
+      ["VT-OOOOO-C", () => zeroVersionCard({ path: "/cards", meta: OTHER, file: OTHER })],
+      // A chip the server binds to no card.
+      [
+        "VN-OOOOO-F",
+        () => {
+          server.unknown.add(UID.toUpperCase());
+          return zeroVersionCard();
+        }
+      ],
+      // The server has no v2 keys: migration off there.
+      [
+        "VO-OOOOO-C",
+        () => {
+          server.v2Keys = null;
+          return zeroVersionCard({ path: "/cards" });
+        }
+      ]
+    ];
+    for (const [code, make] of cases) {
+      server = addLegacyServer(V2_HOST);
+      server.v2Keys = {
+        master: hexToBytes(MASTER),
+        meta: hexToBytes(META),
+        file: hexToBytes(FILE)
+      };
+      const card = make();
+      expect(await refusedPairing(card)).toEqual({ reason: "migrationCardUnrecognized", code });
+      expect(authenticated(card)).toBe(false);
+      expect(card.keyVersions).toEqual([0, 0, 0, 0, 0]);
+      expect(server.resetCalls.map((call) => call.step)).toEqual(["start"]);
+    }
+  });
+
+  it("says the server did not answer, the card untouched, when it is unreachable", async () => {
+    server.resetDown = true;
+    const card = boundCard();
+    expect(await refusedPairing(card)).toEqual({
+      reason: "migrationServerUnreachable",
+      code: undefined
+    });
+    expect(authenticated(card)).toBe(false);
+    expect(card.keyVersions).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it("is refused when its master key is not the v2 one: that key refused, no other tried", async () => {
+    // This very card's migration on the account: the resumption of an erase would try the blank
+    // key 0.
+    await drainLegacyCard(legacyOf());
+    anotherDevice();
+    const card = unboundCard({ master: OTHER });
+    expect(await refusedPairing(card)).toEqual({
+      reason: "migrationCardUnrecognized",
+      code: "VM-OOOOO-F"
+    });
+    expect(card.received.filter((apdu) => apdu[1] === 0x71)).toHaveLength(1);
+    expect(card.failedAuthentications).toBe(1);
+    expect(card.keyVersions).toEqual([0, 0, 0, 0, 0]);
+    expect(card.received.some((apdu) => CHANGING.includes(apdu[1]))).toBe(false);
+  });
+
+  it.each(["key3", "key4"] as const)(
+    "is refused before anything moves when its %s is not blank, nothing changed",
+    async (slot) => {
+      server.balanceMsat = BigInt(40_000_000);
+      const card = unboundCard(slot === "key3" ? { key3: OTHER } : { key4: OTHER });
+      expect(await refusedPairing(card)).toEqual({
+        reason: "migrationCardUnrecognized",
+        code: "VE-OOOOO-F"
+      });
+      expect(card.keyVersions).toEqual([0, 0, 0, 0, 0]);
+      expect(card.received.some((apdu) => CHANGING.includes(apdu[1]))).toBe(false);
+      expect(card.failedAuthentications).toBe(1);
+      // Its v2 card not closed, nothing transferred.
+      expect(server.closed.size).toBe(0);
+      expect(server.calls).toHaveLength(0);
+      expect(server.balanceMsat).toBe(BigInt(40_000_000));
+    }
+  );
+
+  it('is refused by "Finish the migration" too when its K4 is not blank, nothing sent to it', async () => {
+    await drainLegacyCard(legacyOf());
+    server.fixedIds.set(FIXED_ID, UID.toUpperCase());
+    const card = zeroVersionCard({ key4: OTHER });
+    nfc.holdCard(card);
+    const error = await finishLegacyMigration(cardIdForUid(), OPTIONS).then(
+      () => null,
+      (e: unknown) => e
+    );
+    expect(error).toBeInstanceOf(PairingError);
+    expect((error as PairingError).reason).toBe("migrationCardUnrecognized");
+    expect((error as PairingError).cause).toMatchObject({ code: "VE-OOOOO-F" });
+    expect(card.received.some((apdu) => CHANGING.includes(apdu[1]))).toBe(false);
+    expect(server.closed.size).toBe(0);
+    expect(await onRelays(cardIdForUid())).toMatchObject({ status: "migrating" });
+  });
+
+  it("resumes its erase wherever it stopped, the blank key refused once only where K0 is still the v2 one", async () => {
+    const probe = boundCard();
+    await wipeLegacyCard(new Ntag424(probe.transceive), UID);
+    expect(probe.keys.every(isBlank)).toBe(true);
+    const count = probe.received.length;
+    for (let at = 0; at < count; at++) {
+      for (const handled of [false, true]) {
+        const card = boundCard();
+        card.interruptAt(at, handled);
+        await expect(wipeLegacyCard(new Ntag424(card.transceive), UID)).rejects.toBeTruthy();
+        // K1 and K2 blank, K0 still the v2 one: its tap is a blank one, its master key is not.
+        const v2Master = isBlank(card.keys[1]) && isBlank(card.keys[2]) && !isBlank(card.keys[0]);
+        card.powerCycle();
+        await wipeLegacyCard(new Ntag424(card.transceive), UID);
+        expect(card.keys.every(isBlank)).toBe(true);
+        expect(card.keyVersions).toEqual([0, 0, 0, 0, 0]);
+        expect(card.ndefSettings.sdm).toBe(false);
+        expect(card.failedAuthentications).toBe(v2Master ? 1 : 0);
+      }
+    }
+  });
+
+  // 0: K1 blank (its tap the server's to tell, its card closed); 1: K2 too, K0 still the v2 one;
+  // 2: K0 blank too, SDM on; 3: SDM off.
+  it.each(
+    [0, 1, 2, 3].flatMap((step) => [
+      [step, "the pairing"],
+      [step, '"Finish the migration"']
+    ])
+  )(
+    "is finished from step %i of its erase by %s, its balance kept, nothing transferred again",
+    async (step, by) => {
+      server.balanceMsat = BigInt(40_000_000);
+      server.fixedIds.set(FIXED_ID, UID.toUpperCase());
+      await drainLegacyCard(legacyOf());
+      anotherDevice();
+      const card = await halfWiped(Number(step), UID, () => zeroVersionCard());
+      nfc.holdCard(card);
+      const paired =
+        by === "the pairing"
+          ? await addAsTheScreen()
+          : await finishLegacyMigration(cardIdForUid(), OPTIONS);
+      expect(paired.state).toMatchObject({
+        cardId: cardIdForUid(),
+        status: "active",
+        keyVersion: 1
+      });
+      expect(card.keyVersions).toEqual([1, 1, 1, 1, 1]);
+      expect(fakeCardWallet(cardIdForUid()).balanceSats).toBe(BigInt(40_000));
+      expect(server.submitted).toHaveLength(1);
+      // The blank key 0 refused once, where the v2 master key was still on the card only.
+      expect(card.failedAuthentications).toBe(step === 1 ? 1 : 0);
+    }
+  );
+
+  it("is recognized closed by the server once K1 is blank: no transfer, then erased", async () => {
+    server.balanceMsat = BigInt(40_000_000);
+    server.fixedIds.set(FIXED_ID, UID.toUpperCase());
+    await drainLegacyCard(legacyOf());
+    const card = await halfWiped(0, UID, () => zeroVersionCard());
+    nfc.holdCard(card);
+    const error = await pairCard({ ...OPTIONS, relayHost: DEFAULT_CARD_RELAY_HOST }).then(
+      () => null,
+      (e: unknown) => e
+    );
+    expect(error).toBeInstanceOf(LegacyCardError);
+    expect((error as LegacyCardError).card).toMatchObject({ uid: UID, closed: true });
+    expect((await readLegacyBalance((error as LegacyCardError).card)).drain).toBe(false);
+    expect(card.failedAuthentications).toBe(0);
+  });
+
+  it("is never taken for an erase to resume while its transfer did not happen: migrated afresh", async () => {
+    server.fixedIds.set(FIXED_ID, UID.toUpperCase());
+    server.unreachable = true;
+    expect(await reason(drainLegacyCard(legacyOf()))).toBe("migrationDrainFailed");
+    server.unreachable = false;
+    server.balanceMsat = BigInt(50_000_000);
+    anotherDevice();
+    const card = zeroVersionCard();
+    for (const attempt of [
+      () => pairCard({ ...OPTIONS, relayHost: DEFAULT_CARD_RELAY_HOST }),
+      () => finishLegacyMigration(cardIdForUid(), OPTIONS)
+    ]) {
+      nfc.holdCard(card);
+      const error = await attempt().then(
+        () => null,
+        (e: unknown) => e
+      );
+      expect(error).toBeInstanceOf(LegacyCardError);
+      expect((error as LegacyCardError).resume).toBe(false);
+    }
+    expect(card.keyVersions).toEqual([0, 0, 0, 0, 0]);
+    expect(card.received.some((apdu) => CHANGING.includes(apdu[1]))).toBe(false);
+    expect(card.failedAuthentications).toBe(0);
+    expect(server.submitted).toHaveLength(0);
+
+    // Migrated then, its balance first.
+    nfc.holdCard(card);
+    const paired = await addAsTheScreen();
+    expect(paired.state).toMatchObject({ cardId: cardIdForUid(), status: "active" });
+    expect(fakeCardWallet(cardIdForUid()).balanceSats).toBe(BigInt(50_000));
+    expect(card.keyVersions).toEqual([1, 1, 1, 1, 1]);
+    expect(card.failedAuthentications).toBe(0);
+  });
+
+  /**
+   * Its erase stopped once SDM was off (every key blank), its file keeping its last tap under a
+   * template other than zeros: `p` and `c` as written, which no keys verify.
+   */
+  async function keptTapCard(): Promise<FakeNtag424> {
+    const card = await halfWiped(3, UID, () => zeroVersionCard());
+    const text = String.fromCharCode(...card.files[2]);
+    const ascii = (char: string, count: number) =>
+      Array.from(char.repeat(count), (c) => c.charCodeAt(0));
+    card.files[2].set(ascii("1", 32), text.indexOf("?p=") + 3);
+    card.files[2].set(ascii("2", 16), text.indexOf("&c=") + 3);
+    expect(card.ndefSettings.sdm).toBe(false);
+    expect(card.keys.every(isBlank)).toBe(true);
+    return card;
+  }
+
+  it("ends an erase whose file kept a tap no keys verify, SDM off, by its blank key 0", async () => {
+    server.fixedIds.set(FIXED_ID, UID.toUpperCase());
+    const card = await keptTapCard();
+    server.resetCalls.length = 0;
+    await wipeLegacyCard(new Ntag424(card.transceive), UID);
+    expect(card.keyVersions).toEqual([0, 0, 0, 0, 0]);
+    expect(card.tap()).toBe("");
+    // The server asked once, its start refused; no key refused.
+    expect(server.resetCalls.map((call) => call.step)).toEqual(["start"]);
+    expect(card.failedAuthentications).toBe(0);
+  });
+
+  it.each(["the pairing", '"Finish the migration"'])(
+    "is finished by %s when its file kept a tap no keys verify, its balance kept",
+    async (by) => {
+      server.balanceMsat = BigInt(40_000_000);
+      server.fixedIds.set(FIXED_ID, UID.toUpperCase());
+      await drainLegacyCard(legacyOf());
+      anotherDevice();
+      const card = await keptTapCard();
+      nfc.holdCard(card);
+      const paired =
+        by === "the pairing"
+          ? await addAsTheScreen()
+          : await finishLegacyMigration(cardIdForUid(), OPTIONS);
+      expect(paired.state).toMatchObject({
+        cardId: cardIdForUid(),
+        status: "active",
+        keyVersion: 1
+      });
+      expect(card.keyVersions).toEqual([1, 1, 1, 1, 1]);
+      expect(fakeCardWallet(cardIdForUid()).balanceSats).toBe(BigInt(40_000));
+      expect(server.submitted).toHaveLength(1);
+      expect(card.failedAuthentications).toBe(0);
+    }
+  );
+
+  it("refuses another card of the first series held at the erase, no key tried on it", async () => {
+    // Another card at version 0, with Random ID: its UID is told by its tap only.
+    const otherUid = "04ffffffffffff";
+    const other = () => zeroVersionCard({ uid: otherUid, path: "/cards", randomId: true });
+
+    const held = other();
+    const error = await wipeLegacyCard(new Ntag424(held.transceive), UID).then(
+      () => null,
+      (e: unknown) => e
+    );
+    expect(error).toBeInstanceOf(LegacyWipeError);
+    expect((error as LegacyWipeError).code).toBe("otherCard");
+
+    // At the re-encoding of the card migrated: "notThisCard", the migration still to finish.
+    const card = other();
+    nfc.holdCard(card);
+    expect(await reason(reprogramLegacyCard(legacyOf(), OPTIONS))).toBe("notThisCard");
+    expect(await onRelays(cardIdForUid())).toMatchObject({ status: "migrating" });
+
+    for (const tried of [held, card]) {
+      expect(authenticated(tried)).toBe(false);
+      expect(tried.received.some((apdu) => CHANGING.includes(apdu[1]))).toBe(false);
+      expect(tried.keyVersions).toEqual([0, 0, 0, 0, 0]);
+    }
+    // Its v2 card not closed.
+    expect(server.closed.has(otherUid.toUpperCase())).toBe(false);
+  });
+
+  it("names another card one whose file is still and whose blank key 0 refuses", async () => {
+    // Another issuer's card at version 0, SDM off, its file naming the v2 service with a tap no
+    // keys verify: its key 0 is not blank.
+    const card = zeroVersionCard({
+      path: "/cards",
+      master: OTHER,
+      meta: OTHER,
+      file: OTHER
+    });
+    card.ndefSettings = { ...card.ndefSettings, sdm: false };
+    const text = String.fromCharCode(...card.files[2]);
+    card.files[2].set(
+      Array.from("3".repeat(32), (c) => c.charCodeAt(0)),
+      text.indexOf("?p=") + 3
+    );
+    const error = await wipeLegacyCard(new Ntag424(card.transceive), UID).then(
+      () => null,
+      (e: unknown) => e
+    );
+    expect(error).toBeInstanceOf(LegacyWipeError);
+    expect((error as LegacyWipeError).code).toBe("otherCard");
+    expect(card.failedAuthentications).toBe(1);
+    expect(card.received.some((apdu) => CHANGING.includes(apdu[1]))).toBe(false);
+  });
+
+  it("sends nothing to the card when the server's commands are not those of the keys its tap shows", async () => {
+    // Its K1 the v2 one (its PICCData does not open with the blank key): K1, K2, then K0 only.
+    for (const keys of [[2, 0], [0], [1, 0], [1, 2]]) {
+      server.wipeKeys = keys;
+      const card = boundCard();
+      const error = await wipeLegacyCard(new Ntag424(card.transceive), UID).then(
+        () => null,
+        (e: unknown) => e
+      );
+      expect(error).toBeInstanceOf(LegacyServerUnavailableError);
+      expect(card.received.some((apdu) => CHANGING.includes(apdu[1]))).toBe(false);
+      // K0, K1 and K2 still the v2 ones.
+      expect(card.keys.slice(0, 3).some(isBlank)).toBe(false);
+      expect(card.failedAuthentications).toBe(0);
+    }
   });
 });
 

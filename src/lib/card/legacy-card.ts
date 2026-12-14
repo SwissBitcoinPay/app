@@ -4,7 +4,7 @@ import { hexToBytes } from "@noble/hashes/utils.js";
 import { LEGACY_CARD_HOST } from "@/config/card";
 import { lnurlToUrl } from "@/lib/lightning/lnurl";
 
-import { NDEF_FILE_NO } from "./card-url";
+import { MAX_FILE_CONTENT, NDEF_FILE_NO } from "./card-url";
 import { cardIdOf } from "./keys";
 import {
   CardResetError,
@@ -35,6 +35,14 @@ import { decryptPiccData, parseSunParams, verifySun, type SunParams } from "./su
  * card and the server, and does with no key what needs none: reading the card's state, the steps
  * after its master key is blank (SDM off, file emptied), checking that it ended blank. The server
  * also closes the v2 card for good before giving the commands, on a balance of zero only.
+ *
+ * Most v2 cards hold their three keys at a version other than 0, which tells their state without a
+ * key. The cards of the v2 service's first series hold the same keys written at version 0, as a
+ * blank card's, and the erase's ChangeKey commands write version 0 too: on a card whose five keys
+ * are at version 0 (a "zero-version card"), the versions tell nothing, so its state is read from
+ * the tap it mirrors (zeroVersionTapOf): a tap that verifies with blank keys 1 and 2, a tap the v2
+ * server alone can tell, or none. K3 and K4, which the versions no longer prove blank either, are
+ * checked with the blank key once the server has recognized the card, before anything moves.
  *
  * Not verified on a device (no card, no real funds in the container): the whole NFC exchange with
  * the server, on a real v2 card.
@@ -124,6 +132,33 @@ function blankTapUid(tap: LegacyTap): Uint8Array | null {
   return verifySun(ZERO_KEY, ZERO_KEY, tap.sun.p, tap.sun.c)?.uid ?? null;
 }
 
+/**
+ * What the tap of a zero-version card tells without any key (its keys' versions telling nothing):
+ * - "none": no tap that can be read, or `p` and `c` all zeros, the template a file holds once the
+ *   card no longer mirrors (SDM off);
+ * - "blank": a tap its blank keys 1 and 2 verify (blankTapUid), and the UID it gives: an erase's,
+ *   its K1 and K2 blank;
+ * - "live": any other tap, which only the v2 server can tell: a first series card as the v2 service
+ *   programmed it, one whose erase blanked K1 alone, or another issuer's card.
+ */
+type ZeroVersionTap =
+  | { kind: "none" }
+  | { kind: "blank"; tap: LegacyTap; uid: Uint8Array }
+  | { kind: "live"; tap: LegacyTap };
+
+function zeroVersionTapOf(tap: LegacyTap | null): ZeroVersionTap {
+  if (!tap || (tap.sun.p.every((b) => b === 0) && tap.sun.c.every((b) => b === 0))) {
+    return { kind: "none" };
+  }
+  const uid = blankTapUid(tap);
+  return uid ? { kind: "blank", tap, uid } : { kind: "live", tap };
+}
+
+/** Whether all five keys are at version 0: their versions tell nothing of the keys they hold. */
+function zeroVersions(state: LegacyState): boolean {
+  return state.versions.every((v) => v === 0);
+}
+
 /** Whether the NDEF file still holds the v2 service's URL (mirrored or not). */
 function namesLegacyHost(state: LegacyState): boolean {
   const parsed = state.url === null ? null : lnurlToUrl(state.url);
@@ -187,7 +222,10 @@ const NOT_OURS: Partial<Record<CardResetErrorCode, LegacyRefusalOutcome>> = {
  * letter of its code (legacyRefusalCode).
  */
 export type LegacyRefusalOutcome =
-  /** Its keys' versions are not the v2 ones: its tap is still to be told to the server (S, U). */
+  /**
+   * Its keys' versions are not the v2 ones, nor all at 0 with a tap only the server can tell: its
+   * tap is still to be told to the server (S, U).
+   */
   | "unprobed"
   /** The server took its tap (the reset's start alone): S. */
   | "accepted"
@@ -201,6 +239,11 @@ export type LegacyRefusalOutcome =
   | "unanswered"
   /** The card refused the v2 master key the server answered its challenge with: M. */
   | "masterKeyRefused"
+  /**
+   * A zero-version card the server recognized, whose K3 or K4 refused the blank key: the erase,
+   * which never changes them, could not leave it blank. E.
+   */
+  | "sideKeyRefused"
   /** Its file names the v2 service, but holds no tap that can be read: X. */
   | "noTap";
 
@@ -236,14 +279,16 @@ const OUTCOME_LETTERS: Record<Exclude<LegacyRefusalOutcome, "unprobed">, string>
   notConfigured: "O",
   unanswered: "U",
   masterKeyRefused: "M",
+  sideKeyRefused: "E",
   noTap: "X"
 };
 
 /**
  * The refusal's code, the same on the screen and in the journal: `K` (its keys' versions the v2
- * ones) or `V`, the outcome's letter, `-`, for K0 to K4 `O` (version 0) or `X`, `-`, then `F` (a
- * path of the first series) or `C`: `VS-OOOXX-F`. Letters and dashes only, so the journal keeps it
- * as an error's code (no digit), and nothing of the card: no UID, tap, link nor fixed id.
+ * ones) or `V` (any other versions, a zero-version card's included), the outcome's letter, `-`, for
+ * K0 to K4 `O` (version 0) or `X`, `-`, then `F` (a path of the first series) or `C`: `VS-OOOXX-F`,
+ * `VE-OOOOO-F`. Letters and dashes only, so the journal keeps it as an error's code (no digit), and
+ * nothing of the card: no UID, tap, link nor fixed id.
  */
 function legacyRefusalCode(refusal: LegacyRefusal): string {
   const outcome = refusal.outcome === "unprobed" ? "unanswered" : refusal.outcome;
@@ -274,14 +319,18 @@ export class LegacyCardRefusedError extends Error {
  * issuer's card, or not a BoltCard: the pairing's usual "this card is not blank").
  *
  * A v2 card: its keys' versions are the v2 ones (K0 to K2 changed, K3 and K4 at the factory's 0:
- * the erase can clear it), and the v2 server, given its tap, finds it one of its cards, opens it
- * with the v2 master key and reads its UID. A locked or banned v2 card is LegacyCardDisabledError;
- * a server that cannot answer, LegacyServerUnavailableError.
+ * the erase can clear it), or all at 0 with a live tap (zeroVersionTapOf: a first series card),
+ * and the v2 server, given its tap, finds it one of its cards, opens it with the v2 master key and
+ * reads its UID; a zero-version card's K3 and K4 then open with the blank key. A locked or banned
+ * v2 card is LegacyCardDisabledError; a server that cannot answer, LegacyServerUnavailableError.
  *
- * Refused: its file holds no tap that can be read ("noTap"), or its keys' versions are not the v2
- * ones ("unprobed": no key is tried on such a card, neither the v2 master key nor a blank one; the
+ * Refused: its file holds no tap that can be read ("noTap"), or its keys' versions are neither
+ * ("unprobed": no key is tried on such a card, neither the v2 master key nor a blank one; the
  * caller may tell its tap to the server, refusedLegacyCard), or the server refuses its tap, finds
- * no card of it, has no v2 keys (migration off there), or the card refuses the v2 master key.
+ * no card of it, has no v2 keys (migration off there), or the card refuses the v2 master key, or a
+ * zero-version card's K3 or K4 refuses the blank key ("sideKeyRefused": nothing changed, its v2
+ * card not closed). The server checks the tap before any key is tried: a tap it refuses costs the
+ * card no authentication.
  *
  * `root` is the open wallet's card root (deriveCardRoot): the UID gives the v3 card's id, so the
  * wallet the drained sats go to is the very one the re-encoded card will pay from.
@@ -314,7 +363,11 @@ export async function inspectLegacyCard(
     }
   });
   if (!tap) return refused("noTap");
-  if (!gate) return refused("unprobed");
+  // A zero-version card whose tap only the server can tell: a first series card's, its keys
+  // written at version 0, is told to it as any v2 card's. A blank tap, or none, is an erase's, left
+  // to the resumption (wipedLegacyUid) or to the refusal (refusedLegacyCard).
+  const zero = zeroVersions(state);
+  if (!gate && !(zero && zeroVersionTapOf(tap).kind === "live")) return refused("unprobed");
   let identified: IdentifiedCard;
   try {
     identified = await throughServer(card, tap, undefined, identifyCard);
@@ -333,6 +386,22 @@ export async function inspectLegacyCard(
   } finally {
     // Ends the authentication, whatever came of it.
     await card.selectApplication().catch(() => undefined);
+  }
+  if (zero) {
+    // K3 and K4 at version 0 are not proven blank: the erase never changes them, and a card left
+    // with either would never end blank. Tried once the server recognized the card, before
+    // anything is transferred or changed.
+    try {
+      await card.authenticate(3, ZERO_KEY);
+      await card.authenticate(4, ZERO_KEY);
+    } catch (error) {
+      if (error instanceof CardError && error.code === "authFailed") {
+        return refused("sideKeyRefused", error);
+      }
+      throw error;
+    } finally {
+      await card.selectApplication().catch(() => undefined);
+    }
   }
   const uid = hexToBytes(identified.uid);
   try {
@@ -448,6 +517,77 @@ async function sendAll(card: Ntag424, commands: ResetCommand[]): Promise<void> {
 }
 
 /**
+ * The server's part of the erase, the card's master key still the v2 one: the reset's start from
+ * the tap the card mirrors and the UID expected (the server refuses any other card's tap before
+ * trying a key), then the ChangeKey commands it gives, sent as they come once their keys are one of
+ * the lists `admitted` — the keys still the v2 ones, K0 last (its change ends the session): a
+ * ChangeKey's first data byte is its key number, in clear. Any other list, nothing is sent (the
+ * card stays as it is, closed: a later attempt goes on). Its errors as they come (wipeFailure).
+ */
+async function wipeThroughServer(
+  card: Ntag424,
+  tap: LegacyTap,
+  uidHex: string,
+  admitted: readonly (readonly number[])[]
+): Promise<void> {
+  await throughServer(card, tap, uidHex, async (session, response) => {
+    const wipe = await wipeCardKeys(session, response);
+    if (wipe.uid !== uidHex.toLowerCase()) throw new LegacyWipeError("otherCard");
+    const keys = wipe.commands.map((command) => command.data[0]);
+    const listed = admitted.some(
+      (list) => list.length === keys.length && list.every((keyNo, i) => keyNo === keys[i])
+    );
+    if (!listed) {
+      throw new CardResetError("invalidResponse", "card-reset finish: unexpected keys");
+    }
+    await sendAll(card, wipe.commands);
+  });
+}
+
+/** The erase's error for a failure of its server's part (wipeThroughServer). */
+function wipeFailure(error: unknown): unknown {
+  if (error instanceof CardResetError) {
+    if (
+      error.code === "tapInvalid" ||
+      error.code === "responseInvalid" ||
+      error.code === "notFound"
+    ) {
+      return new LegacyWipeError("otherCard", error);
+    }
+    if (error.code === "notAuthenticated") return new LegacyWipeError("masterKeyRefused", error);
+    if (error.code === "balanceNotEmpty") return new LegacyWipeError("balanceRemains", error);
+    if (error.code === "paymentPending") return new LegacyWipeError("paymentPending", error);
+    if (error.code === "disabled") return new LegacyCardDisabledError(error);
+    return new LegacyServerUnavailableError(error);
+  }
+  if (error instanceof CardError && error.code === "authFailed") {
+    return new LegacyWipeError("masterKeyRefused", error);
+  }
+  return error;
+}
+
+/**
+ * Whether the card mirrors a new tap at each read (SDM on): its file read again, unauthenticated,
+ * the application selected anew (a read counted apart from the last), names another URL than
+ * `state`'s, read before. A file no card mirrors into reads the same.
+ */
+async function mirrorsTaps(card: Ntag424, state: LegacyState): Promise<boolean> {
+  await card.selectApplication();
+  return ndefUrlOf(await card.readData(NDEF_FILE_NO, 0, MAX_FILE_CONTENT)) !== state.url;
+}
+
+/** Whether the blank master key opens the card (its refusal counted by the card), authenticated. */
+async function opensWithBlankKey(card: Ntag424): Promise<boolean> {
+  try {
+    await card.authenticate(0, ZERO_KEY);
+    return true;
+  } catch (error) {
+    if (error instanceof CardError && error.code === "authFailed") return false;
+    throw error;
+  }
+}
+
+/**
  * Resets a v2 card held to the phone to a blank card (every key back to the factory zeros at
  * version 0, SDM off, the NDEF file emptied), so that programCard can then program it as a v3 card
  * of the open wallet.
@@ -460,82 +600,98 @@ async function sendAll(card: Ntag424, commands: ResetCommand[]): Promise<void> {
  * of the keys still to blank — K1, K2, then K0 —, which are sent as they come. The rest needs no
  * key: the blank master key opens the card, its UID read back must be the one migrated, then SDM
  * off and the file emptied. K3 and K4 must be the factory zeros already (the v2 service set
- * three): a card where they are not is refused before anything changes ("notBlank"). The card is
- * read back afterwards and must be fully blank: every key version 0 and an empty NDEF file.
+ * three): a card where they are not is refused before anything changes ("notBlank"; a
+ * zero-version card's are checked at its recognition, inspectLegacyCard). The card is read back
+ * afterwards and must be fully blank: every key version 0 and an empty NDEF file.
+ *
+ * Which keys are still the v2 ones is told by their versions, or, on a zero-version card (a first
+ * series card's keys are at version 0 from the start, and the erase writes 0), by its tap
+ * (zeroVersionTapOf): a live tap is the server's to open (its keys K1, K2 and K0, or K2 and K0 once
+ * K1 is blank, which its PICCData opening with the blank key allows); a blank tap is an erase's
+ * whose K0 is blank, or still the v2 one when the blank key is refused (once, then the server
+ * blanks it); no tap, an erase's that turned SDM off. A live tap the server finds no card of may be
+ * the last one mirrored before SDM went off, its file kept: when the file reads the same again (SDM
+ * off), the blank key 0 tells, by the UID read back before anything is written; a card that still
+ * mirrors, or refuses that key, is another card ("otherCard").
  *
  * RESUMABLE, the card identifiable at every step: K1 and K2 first, SDM still on (its tap verifies
  * with the keys it holds, v2 or blank), K0 last of the keys, then SDM off and the file emptied.
  * A card pulled from the field anywhere is recognized at the next attempt (wipedLegacyUid, through
- * its "migrating" record), and this goes on from there.
+ * its "migrating" record, or the server, for a zero-version card whose K1 alone is blank), and this
+ * goes on from there.
  */
 export async function wipeLegacyCard(card: Ntag424, uidHex: string): Promise<void> {
   const uid = hexToBytes(uidHex);
   const state = await readLegacyState(card);
   // Already blank (an earlier wipe that had ended): nothing to do.
-  if (state.versions.every((v) => v === 0) && state.nlen === 0) return;
+  if (zeroVersions(state) && state.nlen === 0) return;
   if (state.versions[3] !== 0 || state.versions[4] !== 0) throw new LegacyWipeError("notBlank");
 
+  // Whether the blank master key opened the card already (a zero-version card's blank tap).
+  let opened = false;
+  // Whether nothing names the card the one expected before its blank key 0 is tried (a live tap the
+  // server did not take): a refusal of that key then says another card.
+  let unproven = false;
   if (state.versions[0] !== 0) {
-    // The v2 master key still on the card: the server's part. Its tap, still mirrored (SDM
-    // goes off only once every key is blank), names the card.
+    // The v2 master key still on the card: the server's part. Its tap, still mirrored (SDM goes
+    // off only once every key is blank), names the card; its versions, the keys still to blank.
     const tap = legacyTapOf(state);
     if (!tap) throw new LegacyWipeError("otherCard");
-    try {
-      await throughServer(card, tap, uidHex, async (session, response) => {
-        const wipe = await wipeCardKeys(session, response);
-        if (wipe.uid !== uidHex.toLowerCase()) throw new LegacyWipeError("otherCard");
-        // The keys the card's versions say are still the v2 ones, K0 last (its change ends the
-        // session): a ChangeKey's first data byte is its key number, in clear. Anything else, nothing
-        // is sent (the card stays as it is, closed: a later attempt goes on).
-        const expected = [1, 2].filter((keyNo) => state.versions[keyNo] !== 0).concat(0);
-        const keys = wipe.commands.map((command) => command.data[0]);
-        if (keys.length !== expected.length || keys.some((keyNo, i) => keyNo !== expected[i])) {
-          throw new CardResetError("invalidResponse", "card-reset finish: unexpected keys");
-        }
-        await sendAll(card, wipe.commands);
-      });
-    } catch (error) {
-      if (error instanceof CardResetError) {
-        if (
-          error.code === "tapInvalid" ||
-          error.code === "responseInvalid" ||
-          error.code === "notFound"
-        ) {
-          throw new LegacyWipeError("otherCard", error);
-        }
-        if (error.code === "notAuthenticated") throw new LegacyWipeError("masterKeyRefused", error);
-        if (error.code === "balanceNotEmpty") throw new LegacyWipeError("balanceRemains", error);
-        if (error.code === "paymentPending") throw new LegacyWipeError("paymentPending", error);
-        if (error.code === "disabled") throw new LegacyCardDisabledError(error);
-        throw new LegacyServerUnavailableError(error);
-      }
-      if (error instanceof CardError && error.code === "authFailed") {
-        throw new LegacyWipeError("masterKeyRefused", error);
-      }
-      throw error;
-    }
+    const expected = [1, 2].filter((keyNo) => state.versions[keyNo] !== 0).concat(0);
+    await wipeThroughServer(card, tap, uidHex, [expected]).catch((error: unknown) => {
+      throw wipeFailure(error);
+    });
     // Every command accepted (91 00): K1, K2 and K0 are blank now, and the server read the card's
     // UID in its session, the one expected. The blank master key opens it from here.
   } else {
-    // The master key is blank: it changes last of the keys, so K1 and K2 are blank too, or the
-    // card is not in a state an erase leaves.
+    // K0 at version 0: K1 and K2 too (K0 changes last of the keys), or the card is not in a state
+    // an erase or the first series leave. Every key's version is 0: its tap tells the rest.
     if (state.versions[1] !== 0 || state.versions[2] !== 0) throw new LegacyWipeError("notBlank");
-    // Named before any key is tried: by the tap it still mirrors (blank keys, SDM still on), else
-    // — SDM already off, its file still holding the v2 URL with the last tap mirrored, which no
-    // longer verifies — by the UID its blank key 0 gives (checked below).
-    const tap = legacyTapOf(state);
-    const shown = tap ? blankTapUid(tap) : null;
-    if (shown ? !equalBytes(shown, uid) : !namesLegacyHost(state)) {
+    const shown = zeroVersionTapOf(legacyTapOf(state));
+    if (shown.kind === "live") {
+      // K1 and K2 the v2 ones (a first series card), or K2 alone once its PICCData opens with the
+      // blank key (a necessary condition only: the server's list decides).
+      const admitted = [[1, 2, 0]];
+      if (decryptPiccData(ZERO_KEY, shown.tap.sun.p)) admitted.push([2, 0]);
+      try {
+        await wipeThroughServer(card, shown.tap, uidHex, admitted);
+      } catch (error) {
+        if (!(error instanceof CardResetError && error.code === "tapInvalid")) {
+          throw wipeFailure(error);
+        }
+        // The server knows no card of this UID with this tap (nothing was sent to the card): the
+        // last tap mirrored before SDM went off, kept under a template other than zeros, or
+        // another card. A card still mirroring (another card of the v2 service, another issuer's)
+        // is refused with no key tried; otherwise the blank key 0 tells, by the UID it gives
+        // (checked below), and its refusal names another card too.
+        if (await mirrorsTaps(card, state)) throw new LegacyWipeError("otherCard");
+        unproven = true;
+      }
+    } else if (shown.kind === "blank") {
+      // Named before any key is tried: by the tap it still mirrors (blank keys, SDM still on).
+      if (!equalBytes(shown.uid, uid)) throw new LegacyWipeError("otherCard");
+      opened = await opensWithBlankKey(card);
+      // Refused once: K0 still the v2 one, the erase stopped after K1 and K2. The server's part.
+      if (!opened) {
+        await wipeThroughServer(card, shown.tap, uidHex, [[0]]).catch((error: unknown) => {
+          throw wipeFailure(error);
+        });
+      }
+    } else if (!namesLegacyHost(state)) {
+      // SDM already off, its file still holding the v2 URL: named by the UID its blank key 0
+      // gives (checked below).
       throw new LegacyWipeError("otherCard");
     }
   }
-  try {
-    await card.authenticate(0, ZERO_KEY);
-  } catch (error) {
-    if (error instanceof CardError && error.code === "authFailed") {
-      throw new LegacyWipeError("masterKeyRefused", error);
+  if (!opened) {
+    try {
+      await card.authenticate(0, ZERO_KEY);
+    } catch (error) {
+      if (error instanceof CardError && error.code === "authFailed") {
+        throw new LegacyWipeError(unproven ? "otherCard" : "masterKeyRefused", error);
+      }
+      throw error;
     }
-    throw error;
   }
   if (!equalBytes(await card.getCardUid(), uid)) {
     throw new LegacyWipeError("otherCard");
@@ -547,7 +703,7 @@ export async function wipeLegacyCard(card: Ntag424, uidHex: string): Promise<voi
 
   // The card must be blank now: re-read (selecting ends the authentication).
   const after = await readLegacyState(card);
-  if (!after.versions.every((v) => v === 0) || after.nlen !== 0) {
+  if (!zeroVersions(after) || after.nlen !== 0) {
     throw new LegacyWipeError("notBlank");
   }
 }

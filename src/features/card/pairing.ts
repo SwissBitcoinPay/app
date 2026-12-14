@@ -15,7 +15,8 @@ import {
   inspectLegacyCard,
   refusedLegacyCard,
   wipedLegacyUid,
-  type LegacyCard
+  type LegacyCard,
+  type LegacyRefusalOutcome
 } from "@/lib/card/legacy-card";
 import { FIRST_CARD_WALLET_GENERATION, MAX_KEY_VERSION, cardIdOf } from "@/lib/card/keys";
 import {
@@ -510,15 +511,30 @@ export async function activateProgrammedCard(
 }
 
 /**
+ * The refusals that prove the card mirrors a tap the v2 server verified with the v2 keys (K2, and
+ * K1 unless an erase blanked it): an erase blanks K0 last, so its K0 is not blank, and
+ * resumedLegacyCard, which would try the blank key 0 on it, is not asked. One authentication
+ * refused at most per card held.
+ */
+const FLEET_TAP_REFUSALS: ReadonlySet<LegacyRefusalOutcome> = new Set<LegacyRefusalOutcome>([
+  "notFound",
+  "notAuthenticated",
+  "responseInvalid",
+  "masterKeyRefused",
+  "sideKeyRefused"
+]);
+
+/**
  * Whether the not-blank card held to the phone is a v2 card, as a LegacyCardError for the screen
  * to migrate it, or a card that names the v2 service but is not recognized, as a
  * LegacyCardRefusedError for the screen to say why (its code), or null (a card of another issuer:
  * the usual "not blank"). A fresh v2 card is recognized through the v2 server (its tap, then its
  * master key: inspectLegacyCard), which may refuse it as locked or banned
  * (LegacyCardDisabledError) or not answer (LegacyServerUnavailableError); a migration left
- * half-done (its erase interrupted) by the UID the card still tells (resumedLegacyCard). Only then
- * is a card refused, its tap first told to the v2 server when its keys' versions are not the v2
- * ones (refusedLegacyCard): never for a migration to resume.
+ * half-done (its erase interrupted) by the UID the card still tells (resumedLegacyCard), unless the
+ * server took its tap as one of its cards' (FLEET_TAP_REFUSALS): one authentication refused at most
+ * per card held. Only then is a card refused, its tap first told to the v2 server when it was not
+ * yet (refusedLegacyCard): never for a migration to resume.
  */
 async function recognizeLegacyCard(
   access: CardAccess,
@@ -529,8 +545,10 @@ async function recognizeLegacyCard(
   // to the v2 server, which alone can open it.
   const inspection = await inspectLegacyCard(card, access.root);
   if (inspection && "card" in inspection) return new LegacyCardError(inspection.card);
-  const resumed = await resumedLegacyCard(access, card, states);
-  if (resumed) return resumed;
+  if (!inspection || !FLEET_TAP_REFUSALS.has(inspection.refusal.outcome)) {
+    const resumed = await resumedLegacyCard(access, card, states);
+    if (resumed) return resumed;
+  }
   return inspection ? refusedLegacyCard(inspection.refusal) : null;
 }
 
