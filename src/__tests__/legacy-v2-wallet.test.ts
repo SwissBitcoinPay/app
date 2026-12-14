@@ -4,6 +4,7 @@ import { Transaction } from "@scure/btc-signer";
 import { LEGACY_WALLET_GAP_LIMIT, LEGACY_WALLET_MAX_INPUTS } from "@/config/legacy-v2";
 import { MEMPOOL_API_URL } from "@/config/onchain";
 import { fetchAddressCoins, type AddressCoins } from "@/lib/onchain/address-coins";
+import { explorerRefusal } from "@/lib/onchain/esplora";
 import {
   MIN_TRANSFER_OUTPUT_SATS,
   TransferTooSmallError,
@@ -17,7 +18,8 @@ import {
   scanLegacyWallet,
   transferableSats,
   wipeLegacyKey,
-  type LegacyCoin
+  type LegacyCoin,
+  type LegacyScanPoint
 } from "@/lib/legacy-v2/wallet";
 
 /*
@@ -140,6 +142,63 @@ describe("scanLegacyWallet", () => {
     expect(scan).toEqual({ coins: [], next: { 0: 30, 1: 2 } });
     expect(asked).not.toContain(legacyAddress(account, 0, 29));
     expect(asked[0]).toBe(legacyAddress(account, 0, 30));
+  });
+
+  it("takes up a look that stopped, from its last used address, with the coins it found", async () => {
+    const account = await legacyAccountKey(WORDS);
+    const used = (sats: bigint, n: number, confirmed = true): AddressCoins => ({
+      used: true,
+      coins: sats === 0n ? [] : [{ txid: txid(n), vout: 0, sats, confirmed }]
+    });
+    // Receive addresses 0 to 39 used, 10 and 30 holding coins, 25 a coin not confirmed yet.
+    const byAddress = new Map<string, AddressCoins>(
+      Array.from({ length: 40 }, (_, index) => [
+        legacyAddress(account, 0, index),
+        index === 10
+          ? used(4_000n, 10)
+          : index === 25
+            ? used(900n, 25, false)
+            : index === 30
+              ? used(6_000n, 30)
+              : used(0n, 0)
+      ])
+    );
+    // The explorer fails at address 36: the look rejects after its batch.
+    const point: LegacyScanPoint = {};
+    const failing = jest.fn(async (address: string) => {
+      if (address === legacyAddress(account, 0, 36)) throw new Error("explorer down");
+      return byAddress.get(address) ?? { used: false, coins: [] };
+    });
+    await expect(scanLegacyWallet(account, failing, undefined, point)).rejects.toThrow(
+      "explorer down"
+    );
+    // Where it stopped: past the batches read whole (0 to 35).
+    expect(point[0]?.next).toBe(36);
+    expect(point[0]?.coins.map(({ index }) => index)).toEqual([10, 25, 30]);
+    expect(point[1]).toBeUndefined();
+
+    // Meanwhile, the coin at 25 was confirmed, and 45 was paid.
+    byAddress.set(legacyAddress(account, 0, 25), used(900n, 25));
+    byAddress.set(legacyAddress(account, 0, 45), used(1_000n, 45));
+    const { read, asked } = explorer(byAddress);
+    const scan = await scanLegacyWallet(account, read, undefined, point);
+    // Read again from the coin not confirmed then (25), never below it.
+    expect(asked[0]).toBe(legacyAddress(account, 0, 25));
+    expect(asked).not.toContain(legacyAddress(account, 0, 24));
+    expect(asked).not.toContain(legacyAddress(account, 0, 10));
+    expect(scan.coins.map(({ index, confirmed }) => [index, confirmed])).toEqual([
+      [10, true],
+      [25, true],
+      [30, true],
+      [45, true]
+    ]);
+    expect(scan.next).toEqual({ 0: 46, 1: 0 });
+    // The point holds the look ended: the next one reads the gap after the last used address only.
+    expect(point).toEqual({ 0: { next: 46, coins: scan.coins }, 1: { next: 0, coins: [] } });
+    const after = explorer(byAddress);
+    await expect(scanLegacyWallet(account, after.read, undefined, point)).resolves.toEqual(scan);
+    expect(after.asked[0]).toBe(legacyAddress(account, 0, 46));
+    expect(after.asked).toHaveLength(2 * LEGACY_WALLET_GAP_LIMIT);
   });
 
   it("fails rather than miss an address the explorer did not give", async () => {
@@ -362,6 +421,32 @@ describe("fetchAddressCoins", () => {
     ).rejects.toMatchObject({ code: "invalidResponse" });
     await expect(
       real.fetchAddressCoins(MEMPOOL_API_URL, ADDRESS, { fetchImpl: answers({}) })
-    ).rejects.toMatchObject({ code: "network" });
+    ).rejects.toMatchObject({ code: "network", cause: { name: "HttpStatusError", code: 404 } });
+  });
+
+  it("keeps an explorer's refusal as the cause, with the wait it asked for", async () => {
+    const refusing = jest.fn(
+      async () =>
+        ({
+          ok: false,
+          status: 429,
+          headers: new Headers({ "Retry-After": "12" }),
+          json: async () => null
+        }) as unknown as Response
+    );
+    const failure = await real
+      .fetchAddressCoins(MEMPOOL_API_URL, ADDRESS, { fetchImpl: refusing })
+      .catch((error: unknown) => error);
+    expect(failure).toMatchObject({ name: "ChainError", code: "network" });
+    expect(explorerRefusal(failure)).toEqual({ retryAfterMs: 12_000 });
+    const offline = await real
+      .fetchAddressCoins(MEMPOOL_API_URL, ADDRESS, {
+        fetchImpl: async () => {
+          throw new TypeError("Network request failed");
+        }
+      })
+      .catch((error: unknown) => error);
+    expect(offline).toMatchObject({ code: "network", cause: { name: "TypeError" } });
+    expect(explorerRefusal(offline)).toBeNull();
   });
 });

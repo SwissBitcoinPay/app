@@ -10,8 +10,10 @@ import {
   checkLegacyWallet,
   subscribeLegacyTransfers,
   transferLegacyWallet,
-  type LegacyTransferOutcome
+  type LegacyTransferOutcome,
+  type LegacyTransferProgress
 } from "@/features/migration/transfer";
+import { LONG_TRANSFER_MS } from "@/features/migration/useLegacyTransfer";
 import { useLegacyWalletNotice } from "@/features/migration/useLegacyWalletNotice";
 import { noteLegacyWalletOwner } from "@/features/migration/wallet-owner";
 import { LEGACY_KEYS } from "@/lib/legacy-v2/data";
@@ -114,10 +116,75 @@ describe("useLegacyWalletNotice", () => {
 
     await waitFor(() => expect(screen.getByTestId("migration-transfer-sent")).toBeTruthy());
     expect(open).toHaveBeenCalledTimes(1);
-    expect(transferLegacyWallet).toHaveBeenCalledWith({
-      title: "Open your old wallet",
-      cancel: "Cancel"
-    });
+    expect(transferLegacyWallet).toHaveBeenCalledWith(
+      { title: "Open your old wallet", cancel: "Cancel" },
+      expect.any(Function)
+    );
+  });
+
+  it("says how far the transfer read, then waits for the explorer's pause and goes on", async () => {
+    jest.useFakeTimers({ now: 1_790_000_000_000 });
+    try {
+      await putOwnWords();
+      jest
+        .mocked(checkLegacyWallet)
+        .mockResolvedValue({ status: "funds", confirmedSats: 120_000n, waitingSats: 0n });
+      let tell: (progress: LegacyTransferProgress) => void = () => undefined;
+      let finish: (outcome: LegacyTransferOutcome) => void = () => undefined;
+      jest.mocked(transferLegacyWallet).mockImplementation(async (_prompt, onProgress) => {
+        tell = onProgress!;
+        return new Promise((resolve) => {
+          finish = resolve;
+        });
+      });
+      await render(<Notice />);
+      await waitFor(() => expect(screen.getByTestId("legacy-wallet-transfer")).toBeTruthy());
+      await fireEvent.press(screen.getByTestId("legacy-wallet-transfer"));
+
+      // Reading: the title and its bar only, for the first seconds.
+      await waitFor(() => expect(screen.getByTestId("migration-transfer-running")).toBeTruthy());
+      const running = () => screen.getByTestId("migration-transfer-running");
+      expect(running()).toHaveTextContent("Moving your money…");
+      expect(screen.queryByTestId("migration-transfer-running-caption")).toBeNull();
+      await act(async () => tell({ read: 1_142, pause: null }));
+      await act(async () => jest.advanceTimersByTime(LONG_TRANSFER_MS));
+      expect(screen.getByTestId("migration-transfer-running-caption")).toHaveTextContent(
+        // In the device's number format (en-CH here).
+        /^1.142 addresses read\. This can take a few minutes\. Keep the app open\.$/
+      );
+      expect(running().props.accessibilityValue).toBeUndefined();
+
+      // Paused: the time left, why, and that it goes on by itself (after the content's fade).
+      const now = Date.now();
+      await act(async () => tell({ read: 1_142, pause: { since: now, until: now + 40_000 } }));
+      await act(async () => jest.advanceTimersByTime(200));
+      expect(running()).toHaveTextContent(/Paused, resuming in 0:40/);
+      expect(screen.getByTestId("migration-transfer-running-paused")).toBeTruthy();
+      expect(screen.getByTestId("migration-transfer-running-caption")).toHaveTextContent(
+        "The service that reads your old wallet is very busy. Nothing has been sent. Keep the app open: reading resumes on its own."
+      );
+      expect(screen.queryByTestId("migration-transfer-retry")).toBeNull();
+      await act(async () => jest.advanceTimersByTime(1_000));
+      expect(running()).toHaveTextContent(/Paused, resuming in 0:39/);
+      expect(running().props.accessibilityValue).toEqual({ min: 0, max: 40, now: 1 });
+
+      // Over: reading again, then the outcome.
+      await act(async () => tell({ read: 1_150, pause: null }));
+      await act(async () => jest.advanceTimersByTime(200));
+      expect(running()).toHaveTextContent(/1.150 addresses read/);
+      await act(async () =>
+        finish({
+          status: "sent",
+          txid: "b".repeat(64),
+          outputSats: 119_000n,
+          feeSats: 1_000n,
+          waitingSats: 0n
+        })
+      );
+      await waitFor(() => expect(screen.getByTestId("migration-transfer-sent")).toBeTruthy());
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("offers to look on a phone whose v2 wallet was never looked at with its words", async () => {

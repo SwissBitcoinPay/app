@@ -4,11 +4,11 @@ import { StyleSheet, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
-import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
 import { LEGACY_CARD_SERVICE_END, LEGACY_MERCHANT_SERVICE_END } from "@/config/legacy-v2";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatDate } from "@/lib/locale/date";
 
+import { TransferProgress } from "./TransferProgress";
 import type { LegacyTransferPhase } from "./useLegacyTransfer";
 
 const LONG_DATE: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" };
@@ -22,7 +22,8 @@ export function useServiceEnds(): { merchant: string; card: string } {
 }
 
 /**
- * Where a transfer of the v2 wallet stands (useLegacyTransfer), in words: running, what it moved
+ * Where a transfer of the v2 wallet stands (useLegacyTransfer), in words: running (how far it read,
+ * the explorer's pause: TransferProgress), what it moved
  * ("on its way" until the account's wallet is credited: never "received"), or why nothing moved,
  * with "Try again" where trying again can help (`onRetry`; none on "Type my 12 words", whose field
  * stays). Words the phone could not read offer to type them (`onTypeWords`). `amount` says sats as
@@ -42,7 +43,7 @@ export function TransferStatus({
   const { t } = useTranslation();
   if (state.phase === "idle" || state.phase === "invalid") return null;
   if (state.phase === "running") {
-    return <WaitingIndicator label={t("migration.transfer.running")} />;
+    return <TransferProgress state={state} testID="migration-transfer-running" />;
   }
   const { outcome } = state;
   // The words the v2 app left on this device, erased after the transfer (transfer.ts).

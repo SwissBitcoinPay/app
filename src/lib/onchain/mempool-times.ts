@@ -1,7 +1,7 @@
 import { MEMPOOL_API_URL } from "@/config/onchain";
 import { getWithTimeout } from "@/lib/http";
 
-import { CHAIN_TIMEOUT_MS, ChainError, type ChainOptions } from "./esplora";
+import { CHAIN_TIMEOUT_MS, ChainError, httpStatusError, type ChainOptions } from "./esplora";
 
 /*
  * When mempool.space first saw a transaction in its mempool (broadcast-time.ts):
@@ -44,12 +44,16 @@ export async function fetchFirstSeen(
   let body: unknown;
   try {
     body = await getWithTimeout(url, fetchImpl, timeoutMs, async (res): Promise<unknown> => {
-      if (!res.ok) throw new ChainError("network", `${url} → ${res.status}`);
+      if (!res.ok) {
+        throw new ChainError("network", `${url} → ${res.status}`, { cause: httpStatusError(res) });
+      }
       return res.json();
     });
   } catch (error) {
     if (error instanceof ChainError) throw error;
-    throw new ChainError("network", error instanceof Error ? error.message : String(error));
+    throw new ChainError("network", error instanceof Error ? error.message : String(error), {
+      cause: error
+    });
   }
   if (!Array.isArray(body) || body.length !== 1) {
     throw new ChainError("invalidResponse", `GET ${url}: out of shape`);

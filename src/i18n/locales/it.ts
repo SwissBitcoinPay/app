@@ -421,6 +421,12 @@ const it: Translations = {
     transfer: {
       prompt: "Apri il tuo vecchio portafoglio",
       running: "Trasferimento dei tuoi soldi…",
+      read_one: "{{formatted}} indirizzo letto.",
+      read_other: "{{formatted}} indirizzi letti.",
+      runningLong: "Può richiedere qualche minuto. Tieni l'app aperta.",
+      paused: "In pausa, riprende tra {{time}}",
+      pausedBody:
+        "Il servizio che legge il tuo vecchio portafoglio è molto sollecitato. Non è partito nulla. Tieni l'app aperta: la lettura riprende da sola.",
       retry: "Riprova",
       sentTitle: "{{amount}} in arrivo sul tuo nuovo account",
       sent: "Appariranno in «$t(navigation.destinations.wallet)» quando la rete li avrà confermati, di solito entro un'ora. Commissione di rete: {{fee}}.",

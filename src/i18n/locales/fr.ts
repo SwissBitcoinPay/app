@@ -443,6 +443,14 @@ const fr = {
       // The system's prompt over the v2 wallet's words (Face ID, fingerprint).
       prompt: "Ouvrir votre ancien portefeuille",
       running: "Transfert de votre argent…",
+      // While the old wallet's addresses are read: how many so far, said past 10 s with
+      // runningLong; the pause the explorer asked for ({{time}}: m:ss left), then they go on.
+      read_one: "{{formatted}} adresse lue.",
+      read_other: "{{formatted}} adresses lues.",
+      runningLong: "Cela peut prendre quelques minutes. Gardez l'application ouverte.",
+      paused: "En pause, reprise dans {{time}}",
+      pausedBody:
+        "Le service qui lit votre ancien portefeuille est très sollicité. Rien n'est parti. Gardez l'application ouverte, la lecture reprend toute seule.",
       retry: "Réessayer",
       sentTitle: "{{amount}} en route vers votre nouveau compte",
       sent: "Ils apparaîtront dans « $t(navigation.destinations.wallet) » une fois confirmés par le réseau, en général dans l'heure. Frais du réseau : {{fee}}.",

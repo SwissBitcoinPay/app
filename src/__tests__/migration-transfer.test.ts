@@ -12,19 +12,26 @@ import { acceptPassword, legacyV2 } from "../../jest/legacy-v2-server";
 import type * as MempoolFake from "../../jest/mempool";
 import type * as AccountSession from "@/features/account/session";
 import { keychain, putLegacyValue } from "../../jest/react-native-keychain";
-import { LEGACY_WALLET_MAX_INPUTS, LEGACY_WALLET_WATCH_INTERVAL_MS } from "@/config/legacy-v2";
+import {
+  LEGACY_WALLET_GAP_LIMIT,
+  LEGACY_WALLET_MAX_INPUTS,
+  LEGACY_WALLET_SCAN_RESUME_MS,
+  LEGACY_WALLET_WATCH_INTERVAL_MS
+} from "@/config/legacy-v2";
 import { closeAccount, getAccountSettings } from "@/features/account/session";
 import { beginMigration, readWithPassword, resetMigration } from "@/features/migration/flow";
 import { forgetFreezeOwed, noteFreezeOwed } from "@/features/migration/freeze";
 import { noteLegacyWalletOwner } from "@/features/migration/wallet-owner";
 import {
+  ADDRESS_RETRY_MS,
   checkLegacyWallet,
   eraseLegacyWallet,
   resetLegacyWalletCheck,
   subscribeLegacyTransfers,
   transferLegacyWallet,
   transferTypedWords,
-  typedLegacyWords
+  typedLegacyWords,
+  type LegacyTransferProgress
 } from "@/features/migration/transfer";
 import { accountRecoveryWallet, connectWallet, disconnectWallet } from "@/lib/breez/wallet";
 import { wipeDevice } from "@/features/settings/device-wipe";
@@ -32,6 +39,9 @@ import { LEGACY_KEYS } from "@/lib/legacy-v2/data";
 import { hasLegacyWallet } from "@/lib/legacy-v2/store";
 import { legacyAccountKey, legacyAddress, legacyWatchKey } from "@/lib/legacy-v2/wallet";
 import { loadLegacyWatch } from "@/lib/legacy-v2/watch-store";
+import { readLog, resetLog } from "@/lib/log/log";
+import * as explorer from "@/features/onchain/explorer";
+import { chainSourcesOf } from "@/features/onchain/explorer";
 import { parseDepositAddress } from "@/lib/onchain/address";
 
 /*
@@ -41,9 +51,11 @@ import { parseDepositAddress } from "@/lib/onchain/address";
  */
 
 // One transaction spends a few coins here (500 in the app): a wallet holding more is quick to make.
+// The reads go without waiting but for a refusal (onchain-pace.test.ts tests the pace).
 jest.mock("../config/legacy-v2", () => ({
   ...jest.requireActual("../config/legacy-v2"),
-  LEGACY_WALLET_MAX_INPUTS: 3
+  LEGACY_WALLET_MAX_INPUTS: 3,
+  LEGACY_WALLET_SCAN_BURST: 1_000_000
 }));
 jest.mock("expo-constants", () => ({
   __esModule: true,
@@ -404,6 +416,301 @@ describe("a later transfer", () => {
       jest.useRealTimers();
     }
   });
+});
+
+describe("when the explorer asks to slow down, or fails", () => {
+  const MEMPOOL = "https://mempool.space/api";
+  const coins = () =>
+    jest.requireMock<{ fetchAddressCoins: jest.Mock }>("@/lib/onchain/address-coins");
+  const fake = () => jest.requireActual<typeof MempoolFake>("../../jest/mempool");
+
+  beforeEach(() => {
+    jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    resetLog();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  /** Whether `promise` settled yet. */
+  function settles(promise: Promise<unknown>): () => boolean {
+    let settled = false;
+    void promise.finally(() => {
+      settled = true;
+    });
+    return () => settled;
+  }
+
+  /** Receive addresses 0 to `count` - 1 of the v2 wallet, each paid 1 000 sats, confirmed. */
+  async function paidAddresses(count: number) {
+    for (let index = 0; index < count; index += 1) mempool.pay(await v2Address(0, index), 1_000n);
+    mempool.mine();
+  }
+
+  const readPaths = () => mempool.chain.calls.map(({ path }) => path);
+
+  it("waits for the pause and goes on: the transfer is sent, without a failure", async () => {
+    mempool.pay(await v2Address(0, 0), 40_000n);
+    mempool.mine();
+    // The first two reads refused together (HTTP 429, no Retry-After): one pause.
+    mempool.chain.addressRefusals.push(null, null);
+    const progress: LegacyTransferProgress[] = [];
+    const transfer = transferLegacyWallet(PROMPT, (step) => progress.push(step));
+    await jest.advanceTimersByTimeAsync(1_000);
+    const start = progress.find(({ pause }) => pause !== null)?.pause;
+    expect(start?.until).toBe(start!.since + 5_000);
+
+    await jest.advanceTimersByTimeAsync(120_000);
+    await expect(transfer).resolves.toMatchObject({ status: "sent" });
+    // Told while it read: the pause, then its end, then each address read.
+    expect(progress.at(-1)).toEqual({ read: 2 * LEGACY_WALLET_GAP_LIMIT + 4, pause: null });
+    expect(progress.map(({ read }) => read)).toEqual(
+      [...progress.map(({ read }) => read)].sort((a, b) => a - b)
+    );
+    // One pause noted (the two refusals together), and no failure of the transfer.
+    const events = readLog().entries.map(({ event }) => event);
+    expect(events.filter((event) => event === "The explorer asked to slow down")).toHaveLength(1);
+    expect(events).not.toContain("Transferring the v2 wallet failed");
+  });
+
+  it("never fails for refusals, however many: nothing sent meanwhile, the words stay", async () => {
+    mempool.pay(await v2Address(0, 0), 40_000n);
+    mempool.mine();
+    mempool.chain.addressRefusals.push(...Array.from({ length: 8 }, () => null));
+    const progress: LegacyTransferProgress[] = [];
+    const transfer = transferLegacyWallet(PROMPT, (step) => progress.push(step));
+    const settled = settles(transfer);
+    // Pauses of 5, 10, 20, 40 s: still reading, paused.
+    await jest.advanceTimersByTimeAsync(80_000);
+    expect(settled()).toBe(false);
+    expect(progress.at(-1)?.pause).not.toBeNull();
+    expect(mempool.chain.broadcasts).toEqual([]);
+    await expect(hasLegacyWallet()).resolves.toBe(true);
+
+    await jest.advanceTimersByTimeAsync(300_000);
+    await expect(transfer).resolves.toMatchObject({ status: "sent" });
+    expect(readLog().entries.map(({ event }) => event)).not.toContain(
+      "Transferring the v2 wallet failed"
+    );
+  });
+
+  it("fails within seconds without network, and says why in the journal", async () => {
+    mempool.pay(await v2Address(0, 0), 40_000n);
+    mempool.mine();
+    mempool.chain.down.add(MEMPOOL);
+    const progress: LegacyTransferProgress[] = [];
+    const transfer = transferLegacyWallet(PROMPT, (step) => progress.push(step));
+    await jest.advanceTimersByTimeAsync(ADDRESS_RETRY_MS);
+    await expect(transfer).resolves.toEqual({ status: "failed" });
+    expect(progress.every(({ pause }) => pause === null)).toBe(true);
+    expect(mempool.chain.broadcasts).toEqual([]);
+    const failed = readLog().entries.find(
+      ({ event }) => event === "Transferring the v2 wallet failed"
+    );
+    expect(failed?.error).toEqual({
+      kind: "ChainError",
+      code: "network",
+      message: null,
+      cause: { kind: "TypeError", code: null, message: "Network request failed", cause: null }
+    });
+  });
+
+  /** Reads of `address` fail (no network), both tries, while `failing` holds. */
+  function failingAt(address: string) {
+    const state = { failing: true };
+    jest.spyOn(coins(), "fetchAddressCoins").mockImplementation(async (...args) => {
+      const [base, asked] = args as [string, string];
+      if (state.failing && asked === address) {
+        throw new mempool.ChainError("network", "GET failed", {
+          cause: new TypeError("Network request failed")
+        });
+      }
+      return fake().fetchAddressCoins(base, asked);
+    });
+    return state;
+  }
+
+  it('takes up where the last attempt stopped: "Try again" reads no address twice', async () => {
+    await paidAddresses(30);
+    const failing = failingAt(await v2Address(0, 29));
+    const first = transferLegacyWallet(PROMPT);
+    await jest.advanceTimersByTimeAsync(5_000);
+    await expect(first).resolves.toEqual({ status: "failed" });
+
+    failing.failing = false;
+    mempool.chain.calls.length = 0;
+    const progress: LegacyTransferProgress[] = [];
+    const again = transferLegacyWallet(PROMPT, (step) => progress.push(step));
+    await jest.advanceTimersByTimeAsync(5_000);
+    await expect(again).resolves.toMatchObject({ status: "sent" });
+    // From the batch that failed (28 to 31) on, never what was read whole before it.
+    expect(readPaths()[0]).toBe(`/address/${await v2Address(0, 28)}`);
+    expect(readPaths()).not.toContain(`/address/${await v2Address(0, 27)}`);
+    expect(readPaths()).not.toContain(`/address/${await v2Address(0, 0)}`);
+    // The count goes on from the first attempt's.
+    expect(progress[0]!.read).toBeGreaterThanOrEqual(28);
+    // Every coin moved, those found by the first attempt included (3 a transaction here).
+    expect(mempool.chain.broadcasts).toHaveLength(1);
+  });
+
+  it("reads from the start again past half an hour", async () => {
+    await paidAddresses(30);
+    const failing = failingAt(await v2Address(0, 29));
+    const first = transferLegacyWallet(PROMPT);
+    await jest.advanceTimersByTimeAsync(5_000);
+    await expect(first).resolves.toEqual({ status: "failed" });
+    failing.failing = false;
+    jest.setSystemTime(Date.now() + LEGACY_WALLET_SCAN_RESUME_MS);
+    mempool.chain.calls.length = 0;
+    const again = transferLegacyWallet(PROMPT);
+    await jest.advanceTimersByTimeAsync(5_000);
+    await expect(again).resolves.toMatchObject({ status: "sent" });
+    expect(readPaths()[0]).toBe(`/address/${await v2Address(0, 0)}`);
+  });
+
+  it("transfers right after a look reading only the end of the chains", async () => {
+    mempool.pay(await v2Address(0, 0), 40_000n);
+    mempool.mine();
+    const setup = transferLegacyWallet(PROMPT);
+    await jest.advanceTimersByTimeAsync(1_000);
+    await expect(setup).resolves.toMatchObject({ status: "sent" });
+    // Later payouts on addresses 1 to 10, seen by a look.
+    for (let index = 1; index <= 10; index += 1) mempool.pay(await v2Address(0, index), 2_000n);
+    mempool.mine();
+    const look = checkLegacyWallet({ force: true });
+    await jest.advanceTimersByTimeAsync(1_000);
+    await expect(look).resolves.toMatchObject({ status: "funds" });
+
+    mempool.chain.calls.length = 0;
+    const transfer = transferLegacyWallet(PROMPT);
+    await jest.advanceTimersByTimeAsync(1_000);
+    await expect(transfer).resolves.toMatchObject({ status: "sent" });
+    expect(readPaths()[0]).toBe(`/address/${await v2Address(0, 11)}`);
+    expect(readPaths()).toHaveLength(2 * LEGACY_WALLET_GAP_LIMIT);
+  });
+
+  it("fails as without network when the merchant's own node is unavailable, never paused", async () => {
+    mempool.pay(await v2Address(0, 0), 40_000n);
+    mempool.mine();
+    const node = { url: "https://192.168.1.20:3006", fallback: "none", payers: false } as const;
+    const own = chainSourcesOf(node)[0]!.api;
+    jest.spyOn(explorer, "deviceChainSources").mockResolvedValue(chainSourcesOf(node));
+    // A proxy before the node stopped: HTTP 503, which mempool.space's overload is too.
+    jest.spyOn(coins(), "fetchAddressCoins").mockImplementation(async (...args) => {
+      const [base, asked] = args as [string, string];
+      if (base === own) {
+        throw new mempool.ChainError("network", "GET failed", {
+          cause: new mempool.HttpStatusError(503)
+        });
+      }
+      return fake().fetchAddressCoins(base, asked);
+    });
+    const progress: LegacyTransferProgress[] = [];
+    const transfer = transferLegacyWallet(PROMPT, (step) => progress.push(step));
+    await jest.advanceTimersByTimeAsync(ADDRESS_RETRY_MS);
+    await expect(transfer).resolves.toEqual({ status: "failed" });
+    expect(progress.every(({ pause }) => pause === null)).toBe(true);
+    expect(readLog().entries.map(({ event }) => event)).not.toContain(
+      "The explorer asked to slow down"
+    );
+
+    // With mempool.space after it, mempool.space moves the money.
+    jest
+      .spyOn(explorer, "deviceChainSources")
+      .mockResolvedValue(chainSourcesOf({ ...node, fallback: "mempool" }));
+    const fallback = transferLegacyWallet(PROMPT);
+    await jest.advanceTimersByTimeAsync(ADDRESS_RETRY_MS);
+    await expect(fallback).resolves.toMatchObject({ status: "sent" });
+  });
+
+  it("answers the asks of a look with the look running, never past what made it stale", async () => {
+    mempool.pay(await v2Address(0, 0), 40_000n);
+    mempool.mine();
+    const setup = transferLegacyWallet(PROMPT);
+    await jest.advanceTimersByTimeAsync(1_000);
+    await expect(setup).resolves.toMatchObject({ status: "sent" });
+    mempool.pay(await v2Address(0, 1), 20_000n);
+    mempool.mine();
+    // A long look: its first read refused, a pause of 5 s.
+    mempool.chain.addressRefusals.push(null);
+    mempool.chain.calls.length = 0;
+    const first = checkLegacyWallet({ force: true });
+    await jest.advanceTimersByTimeAsync(100);
+    const second = checkLegacyWallet();
+    await jest.advanceTimersByTimeAsync(30_000);
+    await expect(first).resolves.toMatchObject({ status: "funds", confirmedSats: 20_000n });
+    await expect(second).resolves.toEqual(await first);
+    // One look read the wallet.
+    const twoOne = `/address/${await v2Address(0, 2)}`;
+    expect(readPaths().filter((path) => path === twoOne)).toHaveLength(1);
+
+    // Its words erased meanwhile: the next ask looks again, and the look running then keeps
+    // nothing (the watch stays erased) nor tells what it read (it may be gone).
+    mempool.chain.addressRefusals.push(null);
+    const third = checkLegacyWallet({ force: true });
+    await jest.advanceTimersByTimeAsync(100);
+    const erased = eraseLegacyWallet();
+    await jest.advanceTimersByTimeAsync(100);
+    await expect(erased).resolves.toBe(true);
+    const fourth = checkLegacyWallet();
+    await jest.advanceTimersByTimeAsync(100);
+    await expect(fourth).resolves.toEqual({ status: "unchecked" });
+    const done = settles(third);
+    for (let wait = 0; wait < 20 && !done(); wait += 1) {
+      await jest.advanceTimersByTimeAsync(5_000);
+    }
+    await expect(third).resolves.toEqual({ status: "unknown" });
+    await expect(loadLegacyWatch()).resolves.toEqual({ watch: null, newer: false });
+    await expect(checkLegacyWallet()).resolves.toEqual({ status: "unchecked" });
+  });
+
+  it.each([
+    ["the network refused it (its coins spent elsewhere)", "refused"],
+    ["it got no answer (a node may have taken it)", "noAnswer"]
+  ] as const)(
+    "reads the coins' addresses again after a transfer whose broadcast %s",
+    async (_name, broadcast) => {
+      mempool.pay(await v2Address(0, 0), 40_000n);
+      mempool.mine();
+      const setup = transferLegacyWallet(PROMPT);
+      await jest.advanceTimersByTimeAsync(1_000);
+      await expect(setup).resolves.toMatchObject({ status: "sent" });
+      mempool.pay(await v2Address(0, 1), 20_000n);
+      mempool.mine();
+      const look = checkLegacyWallet({ force: true });
+      await jest.advanceTimersByTimeAsync(1_000);
+      await expect(look).resolves.toMatchObject({ status: "funds" });
+
+      const refusing = jest
+        .spyOn(mempool.chain.broadcastAnswers, "get")
+        .mockImplementation(() => "refused");
+      if (broadcast === "noAnswer") {
+        refusing.mockRestore();
+        mempool.chain.broadcastFails = true;
+      }
+      const failed = transferLegacyWallet(PROMPT);
+      await jest.advanceTimersByTimeAsync(1_000);
+      await expect(failed).resolves.toEqual({ status: "failed" });
+      refusing.mockRestore();
+      mempool.chain.broadcastFails = false;
+      // The watch starts where it did: only the looks' points could skip the coin's address.
+      expect((await loadLegacyWatch()).watch?.from).toEqual({ 0: 1, 1: 0 });
+
+      // The next look reads it again, never a point of before; the transfer after it moves it.
+      mempool.chain.calls.length = 0;
+      const after = checkLegacyWallet({ force: true });
+      await jest.advanceTimersByTimeAsync(1_000);
+      await expect(after).resolves.toMatchObject({ status: "funds" });
+      expect(readPaths()[0]).toBe(`/address/${await v2Address(0, 1)}`);
+      const again = transferLegacyWallet(PROMPT);
+      await jest.advanceTimersByTimeAsync(1_000);
+      const moved = await again;
+      if (moved.status !== "sent") throw new Error("not sent");
+      expect(moved.outputSats + moved.feeSats).toBe(20_000n);
+    }
+  );
 });
 
 describe("checkLegacyWallet", () => {

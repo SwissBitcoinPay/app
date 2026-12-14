@@ -63,10 +63,17 @@ describe("broadcastTransaction", () => {
     await expect(broadcastTransaction(HEX, TXID, { fetchImpl: down })).rejects.toBeInstanceOf(
       ChainError
     );
+    // What failed is its cause, for the journal: the network, or the HTTP status.
+    await expect(broadcastTransaction(HEX, TXID, { fetchImpl: down })).rejects.toMatchObject({
+      cause: { name: "TypeError" }
+    });
     for (const status of [429, 500, 503]) {
       await expect(
         broadcastTransaction(HEX, TXID, { fetchImpl: answering(status, "Too many requests") })
-      ).rejects.toMatchObject({ code: "network" });
+      ).rejects.toMatchObject({
+        code: "network",
+        cause: { name: "HttpStatusError", code: status }
+      });
     }
   });
 
@@ -182,7 +189,11 @@ describe("broadcastPackage", () => {
         broadcastPackage(HEX, TXID, CHILD, {
           fetchImpl: answering(status, "endpoint does not exist")
         })
-      ).rejects.toMatchObject({ name: "ChainError", code: "network" });
+      ).rejects.toMatchObject({
+        name: "ChainError",
+        code: "network",
+        cause: { name: "HttpStatusError", code: status }
+      });
     }
     await expect(
       broadcastPackage(HEX, "not-a-txid", CHILD, { fetchImpl: answering(200, "") })

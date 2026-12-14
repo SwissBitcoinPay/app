@@ -8,19 +8,29 @@ import { currencyDigits, formatBtc } from "@/lib/terminal/amount";
 import { formatSignedFiat, satsToFiatMinor } from "@/features/wallet/model";
 import { useRate } from "@/features/terminal/useRate";
 
+import type { PacePause } from "@/lib/onchain/pace";
+
 import {
   subscribeLegacyTransfers,
   transferLegacyWallet,
   transferTypedWords,
   typedLegacyWords,
-  type LegacyTransferOutcome
+  type LegacyTransferOutcome,
+  type LegacyTransferProgress
 } from "./transfer";
+
+/** Past this, a transfer still running says it may take minutes and the app must stay open. */
+export const LONG_TRANSFER_MS = 10_000;
 
 /** A transfer of the v2 wallet (transfer.ts) as a screen follows it. */
 export type LegacyTransferPhase =
   | { phase: "idle" }
-  /** The account's wallet connects, then the biometric prompt, the look, the transaction. */
-  | { phase: "running" }
+  /**
+   * The account's wallet connects, then the biometric prompt, the look, the transaction. `read`
+   * and `pause`: how far the look went (LegacyTransferProgress); `long`: running for
+   * LONG_TRANSFER_MS already; `now`: the clock, told again each second while paused.
+   */
+  | { phase: "running"; read: number; pause: PacePause | null; long: boolean; now: number }
   | { phase: "done"; outcome: LegacyTransferOutcome }
   /**
    * The words typed ("Type my 12 words") are no wallet's (`words`: nothing connected nor asked),
@@ -62,12 +72,44 @@ export function useLegacyTransfer(openWallet: () => Promise<boolean>) {
     []
   );
 
+  // While it runs: past LONG_TRANSFER_MS, it says so; paused, its clock ticks each second.
+  const runningFor = state.phase === "running" && !state.long;
+  const paused = state.phase === "running" && state.pause !== null;
+  const startedAt = useRef(0);
+  useEffect(() => {
+    if (!runningFor) return;
+    const timer = setTimeout(
+      () =>
+        setState((current) => (current.phase === "running" ? { ...current, long: true } : current)),
+      Math.max(0, startedAt.current + LONG_TRANSFER_MS - Date.now())
+    );
+    return () => clearTimeout(timer);
+  }, [runningFor]);
+  useEffect(() => {
+    if (!paused) return;
+    const timer = setInterval(
+      () =>
+        setState((current) =>
+          current.phase === "running" ? { ...current, now: Date.now() } : current
+        ),
+      1_000
+    );
+    return () => clearInterval(timer);
+  }, [paused]);
+
   // `source`: the words typed (startTyped) or a promise of them (startFrom: null when they could
   // not be had), else read from the v2 app's keychain.
   const run = useCallback(
     async (source: string[] | (() => Promise<string[] | null>) | null) => {
       running.current = true;
-      setState({ phase: "running" });
+      startedAt.current = Date.now();
+      setState({ phase: "running", read: 0, pause: null, long: false, now: startedAt.current });
+      const onProgress = ({ read, pause }: LegacyTransferProgress) => {
+        if (!mounted.current) return;
+        setState((current) =>
+          current.phase === "running" ? { ...current, read, pause, now: Date.now() } : current
+        );
+      };
       try {
         let outcome: LegacyTransferOutcome;
         const words = typeof source === "function" ? await source() : source;
@@ -77,12 +119,12 @@ export function useLegacyTransfer(openWallet: () => Promise<boolean>) {
           words?.fill("");
           outcome = { status: "failed" };
         } else if (words) {
-          outcome = await transferTypedWords(words);
+          outcome = await transferTypedWords(words, onProgress);
         } else {
-          outcome = await transferLegacyWallet({
-            title: t("migration.transfer.prompt"),
-            cancel: t("common.cancel")
-          });
+          outcome = await transferLegacyWallet(
+            { title: t("migration.transfer.prompt"), cancel: t("common.cancel") },
+            onProgress
+          );
         }
         if (!mounted.current) return;
         setState(

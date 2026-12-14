@@ -30,7 +30,9 @@ import { resetLegacyState } from "@/features/migration/legacy-state";
 import {
   eraseLegacyWallet,
   transferLegacyWallet,
-  transferTypedWords
+  transferTypedWords,
+  type LegacyTransferOutcome,
+  type LegacyTransferProgress
 } from "@/features/migration/transfer";
 import { ownsLegacyWallet } from "@/features/migration/wallet-owner";
 import { LEGACY_KEYS } from "@/lib/legacy-v2/data";
@@ -727,12 +729,13 @@ describe("an owner's device", () => {
     acceptSession(REFRESH);
     legacyV2.migrateStatus = 503;
     let moved: (outcome: Awaited<ReturnType<typeof transferLegacyWallet>>) => void = () => {};
-    jest.mocked(transferLegacyWallet).mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          moved = resolve;
-        })
-    );
+    let tell: (progress: LegacyTransferProgress) => void = () => undefined;
+    jest.mocked(transferLegacyWallet).mockImplementationOnce((_prompt, onProgress) => {
+      tell = onProgress!;
+      return new Promise((resolve) => {
+        moved = resolve;
+      });
+    });
     await renderRouter(routes, { initialUrl: "/migration" });
     await migrate();
     await waitFor(() => expect(screen.getByTestId("migration-freeze-failed")).toBeTruthy());
@@ -741,6 +744,19 @@ describe("an owner's device", () => {
     expect(screen.queryByTestId("migration-freeze-retry")).toBeNull();
     expect(screen.queryByTestId("migration-finish")).toBeNull();
     expect(screen.queryByTestId("migration-done-next")).toBeNull();
+    // Its step says it reads, then the explorer's pause, with nothing to press still.
+    expect(screen.getByTestId("migration-transfer-running")).toHaveTextContent(
+      /^Moving your money…$/
+    );
+    const now = Date.now();
+    await act(async () => tell({ read: 12, pause: { since: now, until: now + 5_000 } }));
+    await waitFor(() =>
+      expect(screen.getByTestId("migration-transfer-running")).toHaveTextContent(
+        /Paused, resuming in 0:0(5|4)The service that reads your old wallet is very busy\./
+      )
+    );
+    expect(screen.queryByTestId("migration-transfer-retry")).toBeNull();
+    expect(screen.queryByTestId("migration-finish")).toBeNull();
 
     await act(async () =>
       moved({
@@ -2037,11 +2053,41 @@ describe('a device without the v2 app ("Migrate from Swiss Bitcoin Pay")', () =>
     expect(transferTypedWords).not.toHaveBeenCalled();
 
     // In capitals, across lines: the wallet's words, forgotten by the field as the transfer starts.
+    let tell: (progress: LegacyTransferProgress) => void = () => undefined;
+    let moved: (outcome: LegacyTransferOutcome) => void = () => undefined;
+    jest.mocked(transferTypedWords).mockImplementationOnce((_words, onProgress) => {
+      tell = onProgress!;
+      return new Promise((resolve) => {
+        moved = resolve;
+      });
+    });
     await fireEvent.changeText(
       screen.getByTestId("migration-words-field"),
       ` ${WORDS.toUpperCase().split(" ").slice(0, 6).join(" ")}\n${WORDS.split(" ").slice(6).join("  ")} `
     );
     await fireEvent.press(screen.getByTestId("migration-words-submit"));
+    // While it runs, under the warning: reading, then waiting for the explorer, by itself.
+    await waitFor(() => expect(screen.getByTestId("migration-transfer-running")).toBeTruthy());
+    expect(screen.getByTestId("migration-transfer-running")).toHaveTextContent(
+      /^Moving your money…$/
+    );
+    const now = Date.now();
+    await act(async () => tell({ read: 30, pause: { since: now, until: now + 40_000 } }));
+    await waitFor(() =>
+      expect(screen.getByTestId("migration-transfer-running")).toHaveTextContent(
+        /Paused, resuming in 0:(40|39)The service that reads your old wallet is very busy\./
+      )
+    );
+    expect(screen.queryByTestId("migration-transfer-retry")).toBeNull();
+    await act(async () =>
+      moved({
+        status: "sent",
+        txid: "b".repeat(64),
+        outputSats: 70_000n,
+        feeSats: 1_000n,
+        waitingSats: 0n
+      })
+    );
     await waitFor(() => expect(screen.getByTestId("migration-transfer-sent")).toBeTruthy());
     expect(transferTypedWords).toHaveBeenCalledTimes(1);
     // The words as checked: lowercase, one each (the real transfer empties them once used).

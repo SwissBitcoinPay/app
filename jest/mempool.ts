@@ -12,7 +12,31 @@ import type { AddressWatchHandlers, AddressWatchOptions } from "../src/lib/oncha
 const actual = jest.requireActual<typeof import("../src/lib/onchain/esplora")>(
   "../src/lib/onchain/esplora"
 );
-export const { ChainError, parseChainTx, CHAIN_TIMEOUT_MS } = actual;
+export const {
+  ChainError,
+  HttpStatusError,
+  parseChainTx,
+  CHAIN_TIMEOUT_MS,
+  explorerRefusal,
+  getChain,
+  httpStatusError,
+  parseRetryAfter
+} = actual;
+
+/** An explorer's failure as the real clients reject it: ChainError `network`, and its cause. */
+function failure(url: string, cause: Error) {
+  return new actual.ChainError("network", `GET ${url} failed: ${String(cause)}`, { cause });
+}
+
+/** No network: what fetch rejects with on a phone offline. */
+function unreachable(url: string) {
+  return failure(url, new TypeError("Network request failed"));
+}
+
+/** An HTTP error of the explorer: its status, and how long it asks to wait (`Retry-After`). */
+function httpError(url: string, status: number, retryAfterMs: number | null = null) {
+  return failure(url, new actual.HttpStatusError(status, retryAfterMs));
+}
 
 type FakeTx = {
   txid: string;
@@ -37,6 +61,12 @@ export const chain = {
   noAddressIndex: new Set<string>(),
   /** Addresses whose transactions every explorer refuses (HTTP 429: too many requests). */
   refusedAddresses: new Set<string>(),
+  /**
+   * The next reads of an address's coins (fetchAddressCoins) the explorers refuse, one each, in
+   * order: HTTP 429 (too many requests), asking to wait this many ms (`Retry-After`), or saying
+   * nothing (null).
+   */
+  addressRefusals: [] as (number | null)[],
   /** Watches open, by address. */
   watchers: new Map<string, Set<AddressWatchHandlers>>(),
   /** The WebSockets each watch was given, in its order (mempool.space's when none was). */
@@ -96,6 +126,7 @@ export function resetMempool() {
   chain.tipAgeSeconds = 120;
   chain.noAddressIndex.clear();
   chain.refusedAddresses.clear();
+  chain.addressRefusals.length = 0;
   chain.watchers.clear();
   chain.socketUrls.length = 0;
   chain.calls.length = 0;
@@ -124,7 +155,9 @@ export async function broadcastTransaction(
   txid: string
 ): Promise<"sent" | "known" | "refused"> {
   if (chain.broadcastFails) {
-    throw new actual.ChainError("network", "POST https://mempool.space/api/tx failed");
+    throw new actual.ChainError("network", "POST https://mempool.space/api/tx failed", {
+      cause: new TypeError("Network request failed")
+    });
   }
   chain.broadcasts.push({ txid, hex });
   return chain.broadcastAnswers.get(txid) ?? "sent";
@@ -137,7 +170,9 @@ export async function broadcastPackage(
   childHex: string
 ): Promise<"sent" | "known" | "refused"> {
   if (chain.broadcastFails) {
-    throw new actual.ChainError("network", "POST https://mempool.space/api/txs/package failed");
+    throw new actual.ChainError("network", "POST https://mempool.space/api/txs/package failed", {
+      cause: new TypeError("Network request failed")
+    });
   }
   chain.broadcasts.push({ txid, hex, childHex });
   return chain.broadcastAnswers.get(txid) ?? "sent";
@@ -234,16 +269,14 @@ async function reach(base: string, path: string) {
   chain.calls.push({ base, path });
   const delay = chain.slow.get(base);
   if (delay !== undefined) await new Promise((resolve) => setTimeout(resolve, delay));
-  if (chain.down.has(base)) throw new ChainError("network", `GET ${base}${path} failed`);
+  if (chain.down.has(base)) throw unreachable(`${base}${path}`);
 }
 
 export async function fetchAddressTxs(base: string, address: string): Promise<ChainTx[]> {
   await reach(base, `/address/${address}/txs`);
-  if (chain.noAddressIndex.has(base)) {
-    throw new ChainError("network", `GET ${base}/address/${address}/txs failed: HTTP 500`);
-  }
+  if (chain.noAddressIndex.has(base)) throw httpError(`${base}/address/${address}/txs`, 500);
   if (chain.refusedAddresses.has(address)) {
-    throw new ChainError("network", `GET ${base}/address/${address}/txs failed: HTTP 429`);
+    throw httpError(`${base}/address/${address}/txs`, 429);
   }
   return chain.txs
     .map((tx) => view(tx, address))
@@ -254,7 +287,7 @@ export async function fetchAddressTxs(base: string, address: string): Promise<Ch
 export async function fetchTx(base: string, txid: string, address: string): Promise<ChainTx> {
   await reach(base, `/tx/${txid}`);
   const tx = chain.txs.find((other) => other.txid === txid);
-  if (!tx) throw new ChainError("network", `GET ${base}/tx/${txid} failed with HTTP 404`);
+  if (!tx) throw httpError(`${base}/tx/${txid}`, 404);
   return view(tx, address);
 }
 
@@ -377,7 +410,10 @@ export async function fetchAddressCoins(
   address: string
 ): Promise<import("../src/lib/onchain/address-coins").AddressCoins> {
   chain.calls.push({ base, path: `/address/${address}` });
-  if (chain.down.has(base)) throw new actual.ChainError("network", `GET ${base} failed`);
+  if (chain.down.has(base)) throw unreachable(`${base}/address/${address}`);
+  if (chain.addressRefusals.length > 0) {
+    throw httpError(`${base}/address/${address}`, 429, chain.addressRefusals.shift()!);
+  }
   const spent = new Set(chain.txs.flatMap((tx) => tx.inputs));
   const coins: import("../src/lib/onchain/address-coins").AddressCoin[] = [];
   let used = false;
