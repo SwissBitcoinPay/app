@@ -9,7 +9,8 @@ import {
 import { isCardShown, type CardState } from "@/lib/card/card-record";
 import {
   LegacyWipeError,
-  detectLegacyCard,
+  inspectLegacyCard,
+  refusedLegacyCard,
   wipeLegacyCard,
   type LegacyCard
 } from "@/lib/card/legacy-card";
@@ -529,8 +530,18 @@ async function reencode(
             });
             if (programmed) return programmed;
             // Only reads (and an authentication through the v2 server): a card it could not open
-            // was never offered a migration (detectLegacyCard), so has none to finish.
-            const legacy = await detectLegacyCard(nfc, access.root);
+            // was never offered a migration (inspectLegacyCard), so has none to finish.
+            const inspection = await inspectLegacyCard(nfc, access.root);
+            // A v2 card whose K3 or K4 is not blank: the erase could not leave it blank. Refused
+            // as the pairing refuses it, its code with it, nothing sent to it.
+            if (
+              inspection &&
+              "refusal" in inspection &&
+              inspection.refusal.outcome === "sideKeyRefused"
+            ) {
+              throw await refusedLegacyCard(inspection.refusal);
+            }
+            const legacy = inspection && "card" in inspection ? inspection.card : null;
             // Another v2 card held: never migrated in this one's place.
             if (legacy && legacy.cardId !== card.cardId) {
               throw new PairingError("notThisCard", new Error("Another v2 card"));

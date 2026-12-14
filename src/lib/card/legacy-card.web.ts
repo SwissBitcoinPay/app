@@ -38,6 +38,7 @@ export type LegacyRefusalOutcome =
   | "notConfigured"
   | "unanswered"
   | "masterKeyRefused"
+  | "sideKeyRefused"
   | "noTap";
 
 export type LegacyRefusal = {
