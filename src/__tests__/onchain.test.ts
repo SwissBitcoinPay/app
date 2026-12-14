@@ -2,13 +2,17 @@ import { taprootAddress } from "../../jest/bitcoin";
 import { formatBtcAmount, paymentUri } from "../lib/onchain/bip21";
 import {
   ChainError,
+  HttpStatusError,
+  explorerRefusal,
   fetchAddressTxs,
   fetchTipHeight,
   fetchTipTime,
   fetchTx,
   parseChainTx,
+  parseRetryAfter,
   type ChainTx
 } from "../lib/onchain/esplora";
+import { describeError } from "../lib/log/entry";
 import { confirmationsOf, onchainStatus } from "../lib/onchain/payment";
 
 // The real client (hoisted by Jest): jest.setup.ts replaces it with the chain of jest/mempool.ts.
@@ -46,10 +50,16 @@ function esploraTx(txid: string, outputs: [string, number][], height: number | n
   };
 }
 
-function response(body: unknown, status = 200, text?: string): Response {
+function response(
+  body: unknown,
+  status = 200,
+  text?: string,
+  headers: Record<string, string> = {}
+): Response {
   return {
     ok: status < 400,
     status,
+    headers: new Headers(headers),
     json: async () => body,
     text: async () => text ?? JSON.stringify(body)
   } as Response;
@@ -269,6 +279,66 @@ describe("Esplora client", () => {
     await expect(
       fetchTipHeight(API, { fetchImpl: hanging as typeof fetch, timeoutMs: 10 })
     ).rejects.toMatchObject({ code: "network" });
+  });
+
+  it("keeps what failed as the cause: the HTTP status and its wait, a timeout, the network", async () => {
+    const failing = async (fetchImpl: typeof fetch, timeoutMs?: number) => {
+      try {
+        await fetchAddressTxs(API, ADDRESS, { fetchImpl, timeoutMs });
+      } catch (error) {
+        return error as ChainError;
+      }
+      throw new Error("no failure");
+    };
+    const busy = await failing(async () => response(null, 429, "", { "Retry-After": "30" }));
+    expect(busy).toMatchObject({ name: "ChainError", code: "network" });
+    expect(busy.cause).toBeInstanceOf(HttpStatusError);
+    expect(busy.cause).toMatchObject({ code: 429, retryAfterMs: 30_000 });
+    expect(explorerRefusal(busy)).toEqual({ retryAfterMs: 30_000 });
+    // The journal keeps the status, never the URL nor the address the message names.
+    expect(describeError(busy)).toEqual({
+      kind: "ChainError",
+      code: "network",
+      message: null,
+      cause: { kind: "HttpStatusError", code: "429", message: null, cause: null }
+    });
+
+    const overloaded = await failing(async () => response(null, 503, "busy"));
+    expect(explorerRefusal(overloaded)).toEqual({ retryAfterMs: null });
+    const missing = await failing(async () => response(null, 500, "oops"));
+    expect(missing.cause).toMatchObject({ code: 500, retryAfterMs: null });
+    expect(explorerRefusal(missing)).toBeNull();
+
+    const offline = await failing(async () => {
+      throw new TypeError("Network request failed");
+    });
+    expect(describeError(offline)?.cause).toMatchObject({ kind: "TypeError" });
+    expect(explorerRefusal(offline)).toBeNull();
+
+    const hanging = (_url: unknown, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () =>
+          reject(Object.assign(new Error("The operation was aborted"), { name: "AbortError" }))
+        );
+      });
+    const late = await failing(hanging as typeof fetch, 10);
+    expect(describeError(late)?.cause).toMatchObject({ kind: "AbortError" });
+    expect(explorerRefusal(late)).toBeNull();
+    // Out of shape: no refusal either.
+    expect(explorerRefusal(new ChainError("invalidResponse", "x"))).toBeNull();
+    expect(explorerRefusal(new HttpStatusError(429))).toBeNull();
+  });
+
+  it("reads a Retry-After as seconds or as a date, nothing else", () => {
+    const now = Date.parse("Sun, 06 Nov 1994 08:49:37 GMT");
+    expect(parseRetryAfter("120", now)).toBe(120_000);
+    expect(parseRetryAfter(" 0 ", now)).toBe(0);
+    expect(parseRetryAfter("Sun, 06 Nov 1994 08:50:07 GMT", now)).toBe(30_000);
+    // Past, out of shape, absent: nothing said.
+    expect(parseRetryAfter("Sun, 06 Nov 1994 08:49:00 GMT", now)).toBeNull();
+    for (const value of [null, "", "-5", "1.5", "soon", "1994-11-06T08:50:07Z", "9999999999"]) {
+      expect(parseRetryAfter(value, now)).toBeNull();
+    }
   });
 
   it("reads the transactions the WebSocket pushes the same way", () => {

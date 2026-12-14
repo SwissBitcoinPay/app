@@ -201,7 +201,8 @@ function Done({ settings }: { settings: MerchantSettings }) {
       wordsNeeded: web.wordsNeeded(wordsNeeded),
       showTransfer: hasWallet || web.choice !== null || state.phase !== "idle",
       skipped,
-      amount
+      amount,
+      languageTag
     },
     settled
       ? {

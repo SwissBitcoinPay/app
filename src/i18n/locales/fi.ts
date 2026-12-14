@@ -415,6 +415,12 @@ const fi: Translations = {
     transfer: {
       prompt: "Avaa vanha lompakkosi",
       running: "Rahojasi siirretään…",
+      read_one: "{{formatted}} osoite luettu.",
+      read_other: "{{formatted}} osoitetta luettu.",
+      runningLong: "Tämä voi kestää muutaman minuutin. Pidä sovellus auki.",
+      paused: "Tauolla, jatkuu {{time}} kuluttua",
+      pausedBody:
+        "Vanhaa lompakkoasi lukeva palvelu on hyvin kuormittunut. Mitään ei ole lähetetty. Pidä sovellus auki: lukeminen jatkuu itsestään.",
       retry: "Yritä uudelleen",
       sentTitle: "{{amount}} matkalla uudelle tilillesi",
       sent: "Summa näkyy kohdassa « $t(navigation.destinations.wallet) », kun verkko on vahvistanut sen, yleensä tunnin kuluessa. Verkkomaksu: {{fee}}.",

@@ -420,6 +420,12 @@ const pt: Translations = {
     transfer: {
       prompt: "Abrir a sua antiga carteira",
       running: "A transferir o seu dinheiro…",
+      read_one: "{{formatted}} endereço lido.",
+      read_other: "{{formatted}} endereços lidos.",
+      runningLong: "Pode demorar alguns minutos. Mantenha a app aberta.",
+      paused: "Em pausa, retoma dentro de {{time}}",
+      pausedBody:
+        "O serviço que lê a sua antiga carteira está muito sobrecarregado. Nada foi enviado. Mantenha a app aberta: a leitura retoma sozinha.",
       retry: "Tentar novamente",
       sentTitle: "{{amount}} a caminho da sua nova conta",
       sent: "Vão aparecer em «$t(navigation.destinations.wallet)» quando a rede os confirmar, normalmente numa hora. Taxa de rede: {{fee}}.",

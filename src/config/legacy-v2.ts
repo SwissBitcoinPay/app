@@ -45,6 +45,40 @@ export const LEGACY_WALLET_GAP_LIMIT = 20;
  */
 export const LEGACY_WALLET_SCAN_CONCURRENCY = 4;
 
+/*
+ * The pace of the reads of the v2 wallet's addresses (src/lib/onchain/pace.ts): mempool.space
+ * limits each device's requests, and publishes neither its limits nor how long it bans past them
+ * (its documentation names HTTP 429 only). Estimates, not measured: the journal's "The explorer
+ * asked to slow down" tells whether they hold.
+ */
+
+/** Addresses read at once, without waiting: a wallet used little reads as fast as ever. */
+export const LEGACY_WALLET_SCAN_BURST = 60;
+
+/** Past the burst, one address read every this many ms... */
+export const LEGACY_WALLET_SCAN_SPACING_MS = 250;
+
+/** ...doubled at each refusal of the explorer, up to this. */
+export const LEGACY_WALLET_SCAN_MAX_SPACING_MS = 2_000;
+
+/**
+ * The pauses after the explorer refused a read without saying how long to wait (`Retry-After`),
+ * one after the other, the last one again; back to the first after a read it answered.
+ */
+export const LEGACY_WALLET_SCAN_COOLDOWNS_MS: readonly number[] = [
+  5_000, 10_000, 20_000, 40_000, 60_000
+];
+
+/** The longest wait of an explorer's `Retry-After` taken: one asking more waits this. */
+export const LEGACY_WALLET_SCAN_MAX_RETRY_AFTER_MS = 120_000;
+
+/**
+ * How long a look over the v2 wallet that did not end (a failure, the app sent to the background)
+ * is taken up where it stopped by the next one, from its start: past it, the next one reads from
+ * the start. In memory only: an app stopped reads from the start.
+ */
+export const LEGACY_WALLET_SCAN_RESUME_MS = 30 * 60_000;
+
 /**
  * Most addresses read on a chain of the v2 wallet: far above what years of daily payouts made
  * (each payout one address), a bound against an explorer that would say every address is used.

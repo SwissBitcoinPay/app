@@ -1,6 +1,6 @@
 import { MEMPOOL_API_URL } from "@/config/onchain";
 
-import { CHAIN_TIMEOUT_MS, ChainError, type ChainOptions } from "./esplora";
+import { CHAIN_TIMEOUT_MS, ChainError, HttpStatusError, type ChainOptions } from "./esplora";
 
 /*
  * Broadcasting a signed transaction through mempool.space (`POST /api/tx`: the raw transaction in
@@ -50,7 +50,7 @@ async function post(
     });
     return { status: response.status, body: (await response.text()).trim() };
   } catch (error) {
-    throw new ChainError("network", `POST ${url} failed: ${String(error)}`);
+    throw new ChainError("network", `POST ${url} failed: ${String(error)}`, { cause: error });
   } finally {
     clearTimeout(timer);
   }
@@ -78,7 +78,9 @@ export async function broadcastTransaction(
   }
   // The node's refusal: mempool.space passes it on as an HTTP 400.
   if (status === 400) return KNOWN.test(body) ? "known" : "refused";
-  throw new ChainError("network", `POST ${url}: HTTP ${status}`);
+  throw new ChainError("network", `POST ${url}: HTTP ${status}`, {
+    cause: new HttpStatusError(status)
+  });
 }
 
 /**
@@ -110,7 +112,11 @@ export async function broadcastPackage(
   // A refusal of the package as a whole (one that does not parse, a topology Bitcoin Core does not
   // take): mempool's backend answers it as an HTTP 400.
   if (status === 400) return "refused";
-  if (status < 200 || status >= 300) throw new ChainError("network", `POST ${url}: HTTP ${status}`);
+  if (status < 200 || status >= 300) {
+    throw new ChainError("network", `POST ${url}: HTTP ${status}`, {
+      cause: new HttpStatusError(status)
+    });
+  }
   const errors = packageErrors(body, parentTxid);
   if (errors === null) {
     throw new ChainError("invalidResponse", `POST ${url}: not the package's answer`);

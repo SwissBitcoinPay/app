@@ -1,8 +1,9 @@
-import { render, screen } from "@testing-library/react-native";
+import { render, screen, waitFor } from "@testing-library/react-native";
 
 import i18n from "@/i18n";
 import { freezeStep, historyStep, walletStep } from "@/features/migration/end-steps";
 import { MigrationTimeline, type TimelineStep } from "@/features/migration/MigrationTimeline";
+import type { LegacyTransferPhase } from "@/features/migration/useLegacyTransfer";
 
 /*
  * The steps of "Your account is up to date" (end-steps.tsx) as each outcome says them, and the
@@ -100,7 +101,7 @@ describe("the v2 wallet's step", () => {
   };
 
   it("is none without a v2 wallet to speak of", () => {
-    const none = { state: { phase: "idle" as const }, showTransfer: false, amount };
+    const none = { state: { phase: "idle" as const }, showTransfer: false, amount, ...LOCALE };
     expect(walletStep(t, { ...none, wordsNeeded: { status: "none" } }, {})).toBeNull();
     expect(walletStep(t, { ...none, wordsNeeded: null }, {})).toMatchObject({
       state: "running",
@@ -109,7 +110,11 @@ describe("the v2 wallet's step", () => {
   });
 
   it("is done once sent, a warning while more is on its way to the old wallet", () => {
-    const step = walletStep(t, { state: sent, wordsNeeded: null, showTransfer: true, amount }, {});
+    const step = walletStep(
+      t,
+      { state: sent, wordsNeeded: null, showTransfer: true, amount, ...LOCALE },
+      {}
+    );
     expect(step).toMatchObject({
       state: "done",
       title: "49000 sats on its way to your new account"
@@ -120,7 +125,8 @@ describe("the v2 wallet's step", () => {
         state: { ...sent, outcome: { ...sent.outcome, waitingSats: 5_000n } },
         wordsNeeded: null,
         showTransfer: true,
-        amount
+        amount,
+        ...LOCALE
       },
       {}
     );
@@ -135,7 +141,8 @@ describe("the v2 wallet's step", () => {
         state: { ...sent, outcome: { ...sent.outcome, erased: true } },
         wordsNeeded: null,
         showTransfer: true,
-        amount
+        amount,
+        ...LOCALE
       },
       {}
     );
@@ -149,7 +156,8 @@ describe("the v2 wallet's step", () => {
         },
         wordsNeeded: null,
         showTransfer: true,
-        amount
+        amount,
+        ...LOCALE
       },
       {}
     );
@@ -163,7 +171,8 @@ describe("the v2 wallet's step", () => {
       state: { phase: "idle" as const },
       wordsNeeded: null,
       showTransfer: true,
-      amount
+      amount,
+      ...LOCALE
     };
     expect(walletStep(t, idle, {})).toMatchObject({
       state: "running",
@@ -181,12 +190,52 @@ describe("the v2 wallet's step", () => {
     ).toBeTruthy();
   });
 
+  it("says how far the look read past a few seconds, and the explorer's pause", () => {
+    const running: Extract<LegacyTransferPhase, { phase: "running" }> = {
+      phase: "running",
+      read: 0,
+      pause: null,
+      long: false,
+      now: 1_790_000_000_000
+    };
+    const step = (state: LegacyTransferPhase) =>
+      walletStep(t, { state, wordsNeeded: null, showTransfer: true, amount, ...LOCALE }, {});
+    expect(step(running)).toMatchObject({
+      state: "running",
+      title: "Moving your money…",
+      caption: undefined,
+      transfer: { pause: null },
+      phase: "reading",
+      testID: "migration-transfer-running"
+    });
+    expect(step({ ...running, long: true })?.caption).toBe(
+      "This can take a few minutes. Keep the app open."
+    );
+    expect(step({ ...running, long: true, read: 1 })?.caption).toBe(
+      "1 address read. This can take a few minutes. Keep the app open."
+    );
+    const pause = { since: running.now - 20_000, until: running.now + 100_500 };
+    expect(step({ ...running, read: 142, pause })).toMatchObject({
+      state: "warning",
+      icon: "clock-regular",
+      // 100.5 s left, rounded up.
+      title: "Paused, resuming in 1:41",
+      caption:
+        "The service that reads your old wallet is very busy. Nothing has been sent. Keep the app open: reading resumes on its own.",
+      transfer: { pause, now: running.now },
+      phase: "paused"
+    });
+    // Never "Try again" while it runs.
+    expect(step({ ...running, pause })?.actions).toBeUndefined();
+  });
+
   it("offers the words' screen only when asked to", () => {
     const funds = {
       state: { phase: "idle" as const },
       wordsNeeded: { status: "funds" as const, sats: 70_000n },
       showTransfer: false,
-      amount
+      amount,
+      ...LOCALE
     };
     expect(walletStep(t, funds, {})?.actions).toBeUndefined();
     expect(walletStep(t, funds, { typeWords: () => undefined })?.actions).toBeTruthy();
@@ -215,5 +264,39 @@ describe("MigrationTimeline", () => {
     expect(running.props.accessibilityValue).toEqual({ min: 0, max: 1392, now: 840 });
     // A pending step shows its number.
     expect(screen.getByTestId("step-c")).toHaveTextContent(/^3Next$/);
+  });
+
+  it("reads a transfer's step as a progress bar, a pause counted in seconds", async () => {
+    const now = 1_790_000_000_000;
+    const reading: TimelineStep = {
+      key: "wallet",
+      state: "running",
+      title: "Moving your money…",
+      transfer: { pause: null, now },
+      phase: "reading"
+    };
+    const { rerender } = await render(<MigrationTimeline steps={[reading]} />);
+    const step = () => screen.getByRole("progressbar");
+    expect(step().props.accessibilityLabel).toBe("Moving your money…");
+    expect(step().props.accessibilityValue).toBeUndefined();
+    await rerender(
+      <MigrationTimeline
+        steps={[
+          {
+            ...reading,
+            state: "warning",
+            icon: "clock-regular",
+            title: "Paused, resuming in 0:30",
+            caption: "Busy.",
+            transfer: { pause: { since: now - 10_000, until: now + 30_000 }, now },
+            phase: "paused"
+          }
+        ]}
+      />
+    );
+    expect(step().props.accessibilityLabel).toBe("Paused, resuming in 0:30. Busy.");
+    expect(step().props.accessibilityValue).toEqual({ min: 0, max: 40, now: 10 });
+    // Its words fade into the pause's.
+    await waitFor(() => expect(screen.getByText("Paused, resuming in 0:30")).toBeTruthy());
   });
 });

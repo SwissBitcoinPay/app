@@ -10,6 +10,7 @@ import {
 } from "@/features/onchain/explorer";
 import { savePosOptions } from "@/features/terminal/options";
 import { publishTerminalProfile } from "@/features/terminal/profile-cache";
+import { readLog, resetLog } from "@/lib/log/log";
 import { ChainError } from "@/lib/onchain/esplora";
 
 const NODE = { url: "https://192.168.1.20:3006", fallback: "mempool", payers: false } as const;
@@ -74,6 +75,7 @@ describe("readChain", () => {
   });
 
   it("still asks a node that failed when it is the only one, and rejects with its failure", async () => {
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
     const sources = chainSourcesOf({ ...NODE, fallback: "none" });
     const failure = new ChainError("network", "unreachable");
     const read = jest.fn(async () => {
@@ -82,6 +84,24 @@ describe("readChain", () => {
     await expect(readChain(sources, read)).rejects.toBe(failure);
     await expect(readChain(sources, read)).rejects.toBe(failure);
     expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells the journal which explorer failed: the node's failure is noted as the node's", async () => {
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    resetLog();
+    const failure = new ChainError("network", "unreachable", { cause: new TypeError("offline") });
+    const failing = async () => {
+      throw failure;
+    };
+    // The node alone: noted as the node's.
+    await expect(readChain(chainSourcesOf({ ...NODE, fallback: "none" }), failing)).rejects.toBe(
+      failure
+    );
+    // mempool.space alone: nothing of a node.
+    await expect(readChain(PUBLIC_SOURCES, failing)).rejects.toBe(failure);
+    expect(readLog().entries.map(({ event, error }) => [event, error?.cause?.kind])).toEqual([
+      ["The merchant's Bitcoin node did not answer", "TypeError"]
+    ]);
   });
 
   it("passes over an answer out of shape as a node that does not answer", async () => {

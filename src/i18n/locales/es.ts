@@ -420,6 +420,12 @@ const es: Translations = {
     transfer: {
       prompt: "Abrir tu antiguo monedero",
       running: "Transfiriendo tu dinero…",
+      read_one: "{{formatted}} dirección leída.",
+      read_other: "{{formatted}} direcciones leídas.",
+      runningLong: "Puede tardar unos minutos. Mantén la app abierta.",
+      paused: "En pausa, se reanuda en {{time}}",
+      pausedBody:
+        "El servicio que lee tu antiguo monedero está muy saturado. No se ha enviado nada. Mantén la app abierta: la lectura se reanuda sola.",
       retry: "Reintentar",
       sentTitle: "{{amount}} en camino a tu nueva cuenta",
       sent: "Aparecerán en «$t(navigation.destinations.wallet)» cuando la red los confirme, normalmente en una hora. Comisión de red: {{fee}}.",

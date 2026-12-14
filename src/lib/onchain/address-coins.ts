@@ -1,6 +1,4 @@
-import { getWithTimeout } from "@/lib/http";
-
-import { CHAIN_TIMEOUT_MS, ChainError, type ChainOptions } from "./esplora";
+import { ChainError, getChain, type ChainOptions } from "./esplora";
 import { MAX_VOUT } from "./replacement";
 
 /*
@@ -42,20 +40,8 @@ function wholeNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
-async function getJson(url: string, options: ChainOptions): Promise<unknown> {
-  try {
-    return await getWithTimeout(
-      url,
-      options.fetchImpl ?? fetch,
-      options.timeoutMs ?? CHAIN_TIMEOUT_MS,
-      async (response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return (await response.json()) as unknown;
-      }
-    );
-  } catch (error) {
-    throw new ChainError("network", `GET ${url} failed: ${String(error)}`);
-  }
+function getJson(url: string, options: ChainOptions): Promise<unknown> {
+  return getChain(url, options, (response) => response.json() as Promise<unknown>);
 }
 
 /** Esplora's `chain_stats` or `mempool_stats` of an address: its transactions, its coins left. */

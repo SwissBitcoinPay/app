@@ -4,6 +4,7 @@ import { View } from "react-native";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
+import type { PacePause } from "@/lib/onchain/pace";
 import {
   makeStyles,
   palette,
@@ -14,6 +15,8 @@ import {
   type,
   useTheme
 } from "@/theme";
+
+import { PhaseFade, TransferBar, pauseValue } from "./TransferProgress";
 
 /*
  * The steps of the migration's end, one under the other ("Your account is up to date"): each a
@@ -27,10 +30,22 @@ export type TimelineState = "done" | "running" | "pending" | "warning" | "error"
 export type TimelineStep = {
   key: string;
   state: TimelineState;
+  /** The disc's glyph instead of its state's ("clock-regular": a pause, a warning only of time). */
+  icon?: IconName;
   title: string;
   caption?: string;
   /** How far a running step is, when it is counted: a bar, told to screen readers too. */
   progress?: { now: number; max: number };
+  /**
+   * The bar of a transfer of the v2 wallet (TransferBar), instead: its look reading, or waiting for
+   * the explorer's `pause` (told to screen readers), at `now`.
+   */
+  transfer?: { pause: PacePause | null; now: number };
+  /**
+   * What the step shows of itself (a transfer reading, paused): at a change, its disc and its
+   * words fade into the new ones (PhaseFade).
+   */
+  phase?: string;
   /** What its owner may do about it ("Try again", "Type my 12 words"). */
   actions?: ReactNode;
   testID?: string;
@@ -59,14 +74,28 @@ export function MigrationTimeline({
   testID?: string;
 }) {
   const styles = useStyles();
+  const { colors } = useTheme();
   return (
     <View accessibilityRole="list" style={styles.list} testID={testID}>
       {steps.map((step, at) => {
         const last = at === steps.length - 1;
+        const value = step.progress
+          ? { min: 0, max: step.progress.max, now: step.progress.now }
+          : step.transfer
+            ? pauseValue(step.transfer.pause, step.transfer.now)
+            : undefined;
+        const disc = <Disc state={step.state} icon={step.icon} number={at + 1} />;
+        const words = (
+          <>
+            <Text style={styles.title}>{step.title}</Text>
+            {step.progress ? <Bar {...step.progress} /> : null}
+          </>
+        );
+        const caption = step.caption ? <Text style={styles.caption}>{step.caption}</Text> : null;
         return (
           <View key={step.key} style={styles.row} testID={step.testID}>
             <View style={styles.rail}>
-              <Disc state={step.state} number={at + 1} />
+              {step.phase ? <PhaseFade phase={step.phase}>{disc}</PhaseFade> : disc}
               {last ? null : (
                 <View
                   style={[
@@ -79,18 +108,35 @@ export function MigrationTimeline({
             <View style={[styles.body, last ? null : styles.bodySpaced]}>
               <View
                 accessible
-                accessibilityRole={step.progress ? "progressbar" : "text"}
+                accessibilityRole={step.progress || step.transfer ? "progressbar" : "text"}
                 accessibilityLabel={step.caption ? `${step.title}. ${step.caption}` : step.title}
-                accessibilityValue={
-                  step.progress
-                    ? { min: 0, max: step.progress.max, now: step.progress.now }
-                    : undefined
-                }
-                style={styles.words}
+                accessibilityValue={value}
+                style={step.phase ? null : styles.words}
               >
-                <Text style={styles.title}>{step.title}</Text>
-                {step.progress ? <Bar {...step.progress} /> : null}
-                {step.caption ? <Text style={styles.caption}>{step.caption}</Text> : null}
+                {step.phase ? (
+                  // Spaced by margins: a caption not shown leaves no gap.
+                  <>
+                    <PhaseFade phase={step.phase}>{words}</PhaseFade>
+                    {step.transfer ? (
+                      <View style={styles.spaced}>
+                        <TransferBar {...step.transfer} track={colors.background.subtle} />
+                      </View>
+                    ) : null}
+                    <PhaseFade phase={step.phase}>
+                      {step.caption ? (
+                        <Text style={[styles.caption, styles.spaced]}>{step.caption}</Text>
+                      ) : null}
+                    </PhaseFade>
+                  </>
+                ) : (
+                  <>
+                    {words}
+                    {step.transfer ? (
+                      <TransferBar {...step.transfer} track={colors.background.subtle} />
+                    ) : null}
+                    {caption}
+                  </>
+                )}
               </View>
               {step.actions ? <View style={styles.actions}>{step.actions}</View> : null}
             </View>
@@ -101,7 +147,15 @@ export function MigrationTimeline({
   );
 }
 
-function Disc({ state, number }: { state: TimelineState; number: number }) {
+function Disc({
+  state,
+  icon: glyph,
+  number
+}: {
+  state: TimelineState;
+  icon?: IconName;
+  number: number;
+}) {
   const { colors } = useTheme();
   const styles = useStyles();
   if (state === "running") {
@@ -111,7 +165,8 @@ function Disc({ state, number }: { state: TimelineState; number: number }) {
       </View>
     );
   }
-  const { bg, fg, icon } = discs(colors)[state];
+  const { bg, fg, icon: own } = discs(colors)[state];
+  const icon = glyph ?? own;
   return (
     <View style={[styles.disc, { backgroundColor: bg }]}>
       {icon ? (
@@ -152,6 +207,7 @@ const useStyles = makeStyles(({ colors }) => ({
   body: { flex: 1, gap: 10, paddingTop: (DISC - 22) / 2 },
   bodySpaced: { paddingBottom: 22 },
   words: { gap: 6 },
+  spaced: { marginTop: 6 },
   title: {
     ...sans(700),
     fontSize: type.action,

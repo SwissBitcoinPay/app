@@ -36,6 +36,13 @@ export type LegacyCoin = AddressCoin & { chain: LegacyChain; index: number };
 /** Reads an address's coins (fetchAddressCoins, of the explorer the caller chose). */
 export type CoinsReader = (address: string) => Promise<AddressCoins>;
 
+/**
+ * Where a look over the v2 wallet stands, by chain (none: not started), as scanLegacyWallet leaves
+ * it after each batch of addresses read whole: `next`, the index of the first address after the
+ * last used one found; `coins`, those found below it. A later look given it goes on from there.
+ */
+export type LegacyScanPoint = Partial<Record<LegacyChain, { next: number; coins: LegacyCoin[] }>>;
+
 /** What a look over the v2 wallet found. */
 export type LegacyScan = {
   /** Its coins not spent yet, confirmed or not. */
@@ -160,16 +167,28 @@ export function legacyAddress(account: HDKey, chain: LegacyChain, index: number)
  * one cannot be read: a look that missed an address would miss its coins. A batch is waited for
  * whole before it rejects (with the failure of its first address that failed): a look that ended
  * leaves no read of its own running, nor retrying, behind it.
+ *
+ * Where `point` holds the chain, it goes on from there: from its `next` (the unused addresses
+ * after it are read again: a payment since is seen), or from its first coin not confirmed then (it
+ * may be since), with the coins found below. `point` is updated after each batch read whole.
  */
 async function scanChain(
   account: HDKey,
   chain: LegacyChain,
   from: number,
-  read: CoinsReader
+  read: CoinsReader,
+  point: LegacyScanPoint
 ): Promise<{ coins: LegacyCoin[]; next: number }> {
-  const coins: LegacyCoin[] = [];
-  let next = from;
+  const resumed = point[chain];
   let index = from;
+  let next = from;
+  const coins: LegacyCoin[] = [];
+  if (resumed) {
+    const unconfirmed = resumed.coins.filter((coin) => !coin.confirmed).map((coin) => coin.index);
+    index = Math.min(resumed.next, ...unconfirmed);
+    next = resumed.next;
+    coins.push(...resumed.coins.filter((coin) => coin.index < index));
+  }
   while (index - next < LEGACY_WALLET_GAP_LIMIT) {
     if (index >= LEGACY_WALLET_MAX_ADDRESSES) throw new Error("Too many addresses used");
     const batch = Array.from(
@@ -189,6 +208,7 @@ async function scanChain(
       for (const coin of found.coins) coins.push({ ...coin, chain, index: at });
     }
     index += batch.length;
+    point[chain] = { next, coins: [...coins] };
   }
   return { coins, next };
 }
@@ -196,14 +216,17 @@ async function scanChain(
 /**
  * The v2 wallet's coins, from the indexes of `from` on (a first look: 0 on both chains). Both
  * chains: the v2 server paid to the receive chain, the v2 app's own sends left change on the other.
+ * `point`: where an earlier look from the same `from` stopped, taken up (scanChain), and updated
+ * as this one goes, whether it ends or rejects.
  */
 export async function scanLegacyWallet(
   account: HDKey,
   read: CoinsReader,
-  from: Record<LegacyChain, number> = { 0: 0, 1: 0 }
+  from: Record<LegacyChain, number> = { 0: 0, 1: 0 },
+  point: LegacyScanPoint = {}
 ): Promise<LegacyScan> {
-  const receive = await scanChain(account, 0, from[0], read);
-  const change = await scanChain(account, 1, from[1], read);
+  const receive = await scanChain(account, 0, from[0], read, point);
+  const change = await scanChain(account, 1, from[1], read, point);
   return { coins: [...receive.coins, ...change.coins], next: { 0: receive.next, 1: change.next } };
 }
 

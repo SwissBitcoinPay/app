@@ -8,6 +8,7 @@ import { releaseDateText, transferAmountText, type BankTransfer } from "./bank-r
 import type { LegacyFreeze } from "./freeze";
 import type { HistoryImportStatus } from "./history-import";
 import type { TimelineStep } from "./MigrationTimeline";
+import { transferProgressText } from "./TransferProgress";
 import type { HistoryCopy } from "./useLegacyFreeze";
 import type { LegacyTransferPhase } from "./useLegacyTransfer";
 import type { WordsNeeded } from "./words-needed";
@@ -236,7 +237,8 @@ export function walletStep(
     wordsNeeded,
     showTransfer,
     skipped = null,
-    amount
+    amount,
+    languageTag
   }: {
     state: LegacyTransferPhase;
     wordsNeeded: WordsNeeded | null;
@@ -244,6 +246,8 @@ export function walletStep(
     showTransfer: boolean;
     skipped?: LegacyWordsSkip | null;
     amount: (sats: bigint) => string;
+    /** The device's locale: the addresses read are counted in it. */
+    languageTag: string;
   },
   actions: { retry?: () => void; typeWords?: () => void; eraseAgain?: () => void }
 ): TimelineStep | null {
@@ -331,8 +335,21 @@ export function walletStep(
     // The offer shows over the screen (LegacyTransferSheet.tsx): its answer awaited.
     case "idle":
       return { key, state: "running", title };
-    case "running":
-      return { key, state: "running", title: t("migration.transfer.running") };
+    // Its look reading, or waiting for the explorer's pause (a warning of time only, the clock):
+    // the bar says it, the step's words fade into each other (TransferProgress.tsx).
+    case "running": {
+      const { title: running, caption } = transferProgressText(t, state, languageTag);
+      return {
+        key,
+        state: state.pause ? "warning" : "running",
+        icon: state.pause ? "clock-regular" : undefined,
+        title: running,
+        caption,
+        transfer: { pause: state.pause, now: state.now },
+        phase: state.pause ? "paused" : "reading",
+        testID: "migration-transfer-running"
+      };
+    }
     case "invalid":
       return null;
   }

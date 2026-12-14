@@ -1,7 +1,7 @@
 import { BLOCKCYPHER_API_URL } from "@/config/onchain";
 import { getWithTimeout } from "@/lib/http";
 
-import { CHAIN_TIMEOUT_MS, ChainError, type ChainOptions } from "./esplora";
+import { CHAIN_TIMEOUT_MS, ChainError, httpStatusError, type ChainOptions } from "./esplora";
 import { MAX_VOUT, outpoint } from "./replacement";
 
 /*
@@ -71,12 +71,16 @@ export async function fetchTxReceived(
   try {
     body = await getWithTimeout(url, fetchImpl, timeoutMs, async (res): Promise<unknown> => {
       if (res.status === 404) return null;
-      if (!res.ok) throw new ChainError("network", `${url} → ${res.status}`);
+      if (!res.ok) {
+        throw new ChainError("network", `${url} → ${res.status}`, { cause: httpStatusError(res) });
+      }
       return res.json();
     });
   } catch (error) {
     if (error instanceof ChainError) throw error;
-    throw new ChainError("network", error instanceof Error ? error.message : String(error));
+    throw new ChainError("network", error instanceof Error ? error.message : String(error), {
+      cause: error
+    });
   }
   if (body === null) return null;
   const tx = body as { hash?: unknown; received?: unknown };
@@ -182,12 +186,18 @@ export async function fetchTxDetails(
     try {
       body = await getWithTimeout(url, fetchImpl, timeoutMs, async (res): Promise<unknown> => {
         if (res.status === 404) return null;
-        if (!res.ok) throw new ChainError("network", `${url} → ${res.status}`);
+        if (!res.ok) {
+          throw new ChainError("network", `${url} → ${res.status}`, {
+            cause: httpStatusError(res)
+          });
+        }
         return res.json();
       });
     } catch (error) {
       if (error instanceof ChainError) throw error;
-      throw new ChainError("network", error instanceof Error ? error.message : String(error));
+      throw new ChainError("network", error instanceof Error ? error.message : String(error), {
+        cause: error
+      });
     }
     if (body === null) return null;
     read = parseDetails(body, txid);

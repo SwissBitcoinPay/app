@@ -432,6 +432,12 @@ const de: Translations = {
     transfer: {
       prompt: "Ihr altes Portemonnaie öffnen",
       running: "Ihr Geld wird übertragen…",
+      read_one: "{{formatted}} Adresse gelesen.",
+      read_other: "{{formatted}} Adressen gelesen.",
+      runningLong: "Das kann einige Minuten dauern. Lassen Sie die App geöffnet.",
+      paused: "Pausiert, weiter in {{time}}",
+      pausedBody:
+        "Der Dienst, der Ihr altes Portemonnaie liest, ist stark ausgelastet. Es wurde nichts gesendet. Lassen Sie die App geöffnet: Das Lesen geht von selbst weiter.",
       retry: "Erneut versuchen",
       sentTitle: "{{amount}} unterwegs auf Ihr neues Konto",
       sent: "Der Betrag erscheint in „$t(navigation.destinations.wallet)“, sobald das Netzwerk ihn bestätigt, meist innerhalb einer Stunde. Netzwerkgebühr: {{fee}}.",

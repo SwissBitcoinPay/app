@@ -111,11 +111,15 @@ export async function readChain<T>(
     } catch (error) {
       failure = error;
       failedAt.set(source.api, Date.now());
+      // Which explorer failed: a failure the caller logs without one of these entries just before
+      // is the public explorer's.
       if (source.own && index < order.length - 1) {
         logFailure(
           "The merchant's Bitcoin node did not answer: the public explorer instead",
           error
         );
+      } else if (source.own) {
+        logFailure("The merchant's Bitcoin node did not answer", error);
       }
     }
   }

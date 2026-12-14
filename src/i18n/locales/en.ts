@@ -409,6 +409,12 @@ const en: Translations = {
     transfer: {
       prompt: "Open your old wallet",
       running: "Moving your money…",
+      read_one: "{{formatted}} address read.",
+      read_other: "{{formatted}} addresses read.",
+      runningLong: "This can take a few minutes. Keep the app open.",
+      paused: "Paused, resuming in {{time}}",
+      pausedBody:
+        "The service that reads your old wallet is very busy. Nothing has been sent. Keep the app open: reading resumes on its own.",
       retry: "Try again",
       sentTitle: "{{amount}} on its way to your new account",
       sent: "It will show in “$t(navigation.destinations.wallet)” once the network confirms it, usually within the hour. Network fee: {{fee}}.",
