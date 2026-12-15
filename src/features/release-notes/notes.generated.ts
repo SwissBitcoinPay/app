@@ -3,6 +3,15 @@
 export type NoteLanguage = "fr" | "en" | "de" | "it" | "es" | "pt" | "fi";
 
 export const NOTES: Readonly<Record<string, Readonly<Record<NoteLanguage, string>>>> = {
+  "next": {
+    "fr": "### Nouveau\n\n- **Réglages › Promotion** : demandez à sattle.me d'annoncer gratuitement votre commerce sur ses réseaux sociaux et son site. L'app prépare le mail, que vous envoyez depuis l'adresse e-mail de votre commerce. Le même bouton peut aussi ouvrir BTC Map, pour y placer votre commerce.",
+    "en": "### New\n\n- **Settings › Promotion**: ask sattle.me to feature your business for free on its social networks and website. The app prepares the email, which you send from your business's email address. The same button can also open BTC Map, to place your business on its map.",
+    "de": "### Neu\n\n- **Einstellungen › Werbung**: Lassen Sie Ihr Geschäft kostenlos in den sozialen Netzwerken und auf der Website von sattle.me vorstellen. Die App bereitet die Mail vor, die Sie von der E-Mail-Adresse Ihres Geschäfts senden. Derselbe Knopf kann auch BTC Map öffnen, um Ihr Geschäft dort einzutragen.",
+    "it": "### Novità\n\n- **Impostazioni › Promozione**: chiedi a sattle.me di annunciare gratis la tua attività sui suoi social network e sul suo sito. L'app prepara la mail, che invii dall'indirizzo e-mail della tua attività. Lo stesso pulsante può anche aprire BTC Map, per posizionarvi la tua attività.",
+    "es": "### Novedades\n\n- **Ajustes › Promoción**: pide a sattle.me que anuncie gratis tu negocio en sus redes sociales y en su sitio web. La app prepara el correo, que envías desde la dirección de correo electrónico de tu negocio. El mismo botón también puede abrir BTC Map para situar allí tu negocio.",
+    "pt": "### Novidades\n\n- **Definições › Promoção**: peça à sattle.me que anuncie gratuitamente o seu negócio nas suas redes sociais e no seu site. A app prepara o email, que envia a partir do endereço de email do seu negócio. O mesmo botão pode também abrir o BTC Map, para lá colocar o seu negócio.",
+    "fi": "### Uutta\n\n- **Asetukset › Mainonta**: pyydä sattle.me:tä esittelemään yrityksesi ilmaiseksi sosiaalisessa mediassa ja verkkosivuillaan. Sovellus valmistelee viestin, jonka lähetät yrityksesi sähköpostiosoitteesta. Sama painike voi myös avata BTC Mapin, jotta voit merkitä yrityksesi sinne."
+  },
   "3.0.9": {
     "fr": "### Corrigé\n\n- **Cartes** : les toutes premières cartes Swiss Bitcoin Pay peuvent maintenant être migrées.\n- **Migrer depuis Swiss Bitcoin Pay** : le transfert d'un ancien portefeuille très utilisé n'échoue plus. L'app le lit plus doucement et, quand le service qui le lit est très sollicité, fait une pause puis reprend toute seule là où elle s'était arrêtée, en indiquant où elle en est.",
     "en": "### Fixed\n\n- **Cards**: the very first Swiss Bitcoin Pay cards can now be migrated.\n- **Migrate from Swiss Bitcoin Pay**: moving an old wallet that was used a lot no longer fails. The app reads it more slowly and, when the service that reads it is very busy, pauses then resumes on its own where it stopped, showing how far it got.",

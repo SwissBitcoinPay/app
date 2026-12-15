@@ -168,6 +168,10 @@ Desktop bundle, or self-hosted. **An assistant never pays.**
 - Light, dark or automatic **theme**; available **languages**: French, English, German (with a Swiss
   variant), Italian, Spanish, Portuguese and Finnish; numbers and dates in the device's locale.
 - **"Contact support"** writes a mail with the app's journal attached (optional).
+- **"Promote my business for free"** (Settings › Promotion): the app writes a mail asking sattle.me
+  to feature the business on its social networks and website, sent by the merchant from the
+  business's own address (which shows that the sender represents it); nothing is stored. Ticked
+  beside it, **BTC Map** opens with the same tap, to add the business to its map.
 - An **installable web app** (Chrome, Edge, Safari "Add to Home Screen" / "Add to Dock"), with no
   service worker.
 

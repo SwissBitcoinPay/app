@@ -38,6 +38,7 @@ const GLYPHS = {
   "bitcoin-sign": { code: 0xe0b4, face: "solid" },
   bolt: { code: 0xf0e7, face: "solid" },
   bookmark: { code: 0xf02e, face: "solid" },
+  bullhorn: { code: 0xf0a1, face: "solid" },
   calculator: { code: 0xf1ec, face: "solid" },
   "calendar-day": { code: 0xf783, face: "solid" },
   camera: { code: 0xf030, face: "solid" },
@@ -86,6 +87,7 @@ const GLYPHS = {
   "hourglass-end": { code: 0xf253, face: "solid" },
   "hourglass-half": { code: 0xf252, face: "solid" },
   image: { code: 0xf03e, face: "solid" },
+  instagram: { code: 0xf16d, face: "brands" },
   key: { code: 0xf084, face: "solid" },
   keyboard: { code: 0xf11c, face: "solid" },
   landmark: { code: 0xf66f, face: "solid" },
@@ -127,6 +129,7 @@ const GLYPHS = {
   users: { code: 0xf0c0, face: "solid" },
   wallet: { code: 0xf555, face: "solid" },
   "wand-magic-sparkles": { code: 0xe2ca, face: "solid" },
+  "x-twitter": { code: 0xe61b, face: "brands" },
   xmark: { code: 0xf00d, face: "solid" }
 } as const;
 

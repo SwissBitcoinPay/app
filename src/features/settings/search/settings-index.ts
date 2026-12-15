@@ -46,6 +46,8 @@ export const SETTING_ANCHORS = [
   "currency",
   "vat",
   "numbers",
+  "promotion",
+  "btc-map",
   "merchant-profile",
   "theme",
   "amount-unit",
@@ -131,6 +133,7 @@ export function searchRubrics(audience: SearchAudience): readonly SearchRubric[]
         "identity",
         "address",
         "billing",
+        "promotion",
         "display",
         "charging",
         "payouts",
@@ -245,6 +248,22 @@ function definitions(t: TFunction, context: SettingsSearchContext): Definition[]
     hidden: ["settings.numbers.description"],
     hiddenText: settings ? [companyNumberLabel(t, country), vatNumberLabel(t, country)] : undefined,
     to: anchor("numbers")
+  });
+
+  // "Promotion": a merchant's, unlocked only (its form starts from the account's settings).
+  add(merchant && settings !== null, {
+    id: "promotion",
+    rubric: "promotion",
+    title: "settings.promotion.title",
+    hidden: ["settings.promotion.sattle.title", "settings.promotion.sattle.caption"],
+    to: anchor("promotion")
+  });
+  add(merchant && settings !== null, {
+    id: "btc-map",
+    rubric: "promotion",
+    title: "settings.promotion.btcMap.title",
+    hidden: ["settings.promotion.btcMap.caption"],
+    to: anchor("btc-map")
   });
 
   // "Display": the device's own choices, and a card holder's display currency.

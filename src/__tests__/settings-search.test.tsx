@@ -10,6 +10,7 @@ import SettingsAccount from "@/app/(app)/settings/account";
 import SettingsAddress from "@/app/(app)/settings/address";
 import SettingsBank from "@/app/(app)/settings/bank";
 import SettingsBilling from "@/app/(app)/settings/billing";
+import SettingsPromotion from "@/app/(app)/settings/promotion";
 import SettingsCharging from "@/app/(app)/settings/charging";
 import SettingsDisplay from "@/app/(app)/settings/display";
 import SettingsDomain from "@/app/(app)/settings/domain";
@@ -116,6 +117,7 @@ const routes = {
   "(app)/settings/identity": SettingsIdentity,
   "(app)/settings/address": SettingsAddress,
   "(app)/settings/billing": SettingsBilling,
+  "(app)/settings/promotion": SettingsPromotion,
   "(app)/settings/display": SettingsDisplay,
   "(app)/settings/charging": SettingsCharging,
   "(app)/settings/payouts": SettingsPayouts,

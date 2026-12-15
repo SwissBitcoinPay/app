@@ -101,7 +101,9 @@ import { parseToleranceText, toleranceLabel, toleranceText } from "./tolerance";
  * notifications replace each other only (their `key`).
  *
  * A merchant's business is in three rubrics: "Identity" (its name, its avatar and its logo),
- * "Address" and "Billing" (the reference currency, the default VAT, the company numbers).
+ * "Address" and "Billing" (the reference currency, the default VAT, the company numbers); then
+ * "Promotion", where it asks sattle.me to announce it (src/features/promotion/), which saves
+ * nothing.
  *
  * A card holder's account has no business: neither its name, avatar and
  * logo, nor what takes payments and pays out, nor a recovery phrase (its words are the main
@@ -114,6 +116,7 @@ export type OwnerRubric =
   | "identity"
   | "address"
   | "billing"
+  | "promotion"
   | "display"
   | "charging"
   | "payouts"
@@ -156,6 +159,8 @@ export function rubricSummary(
         currency: settings.displayCurrency,
         rate: vatLabel(settings.vatRate ?? standardVatRate(settings.detectedCountry), languageTag)
       });
+    case "promotion":
+      return t("settings.rubrics.promotionSummary");
     case "display": {
       // A card holder's: its display currency; a merchant's (whose currency is in "Billing"): its
       // device's "Theme", then what its lists write first ("Currency shown first").

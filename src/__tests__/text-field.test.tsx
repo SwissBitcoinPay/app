@@ -43,4 +43,29 @@ describe("TextField", () => {
     await render(<TextField label="Name" value="" testID="field" />);
     expect(screen.getByTestId("field").props.multiline).toBe(false);
   });
+
+  // "Promote my business for free": the website, X and Instagram rows, framed together.
+  it("draws a row of fields framed together: no frame nor label of its own", async () => {
+    await render(
+      <TextField variant="row" label="X account" icon="x-twitter" value="" testID="field" />
+    );
+    expect(screen.queryByText("X account")).toBeNull();
+    expect(screen.getByLabelText("X account")).toBe(screen.getByTestId("field"));
+    const frame = () => StyleSheet.flatten(screen.getByTestId("field").parent?.props.style);
+    expect(frame()).toMatchObject({ height: 48, borderWidth: 0, paddingHorizontal: 16 });
+
+    await render(
+      <TextField
+        variant="row"
+        label="X account"
+        icon="x-twitter"
+        value="café du lac"
+        error="Enter an X account"
+        testID="field"
+      />
+    );
+    // As high as a framed field, its error inside it.
+    expect(frame().height).toBe(56);
+    expect(screen.getByRole("alert")).toHaveTextContent("Enter an X account");
+  });
 });

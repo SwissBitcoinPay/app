@@ -4697,7 +4697,9 @@ const it: Translations = {
       display: "Visualizzazione",
       network: "Rete",
       // "Account" of "Settings" (the session, the deletion).
-      account: "Account"
+      account: "Account",
+      // "Promote my business for free" (src/features/promotion/).
+      promotion: "Promozione"
     },
     // The titles of a phone's first screen of "Settings", over each theme's rubrics.
     sections: {
@@ -4723,7 +4725,8 @@ const it: Translations = {
         refused: "oltre, la cassa rifiuta la vendita finché i pagamenti onchain sono disattivati"
       },
       splitLabel: "Ripartizione: {{bitcoin}} in bitcoin, {{fiat}} in {{currency}}",
-      editRelays: "Modifica i relay"
+      editRelays: "Modifica i relay",
+      promotionSummary: "Fatti conoscere gratuitamente"
     },
     unlock: {
       title: "Chiedi la biometria per sbloccare l'app",
@@ -4933,6 +4936,69 @@ const it: Translations = {
     logoutBodyCard:
       "I tuoi dati e i tuoi fondi restano sul tuo account: la tua passkey ti riconnette. Solo le scelte «$t(settings.amountUnit.title)» e «$t(settings.theme.title)» fatte su questo dispositivo tornano a quelle predefinite.",
     logoutConfirm: "Esci",
+    promotion: {
+      title: "Promuovere gratis la mia attività",
+      description: "Gratis. Scegli dove far conoscere la tua attività.",
+      sattle: {
+        title: "Promozione gratuita sattle.me",
+        caption: "La annunciamo sui nostri social e sul nostro sito",
+        group: "Per l'annuncio sattle.me"
+      },
+      btcMap: {
+        title: "BTC Map",
+        caption: "La mappa mondiale delle attività bitcoin, indipendente da sattle.me",
+        open: "Apri BTC Map",
+        andOpen: "e apri BTC Map",
+        blockedTitle: "BTC Map non si è aperta",
+        blockedBody: "Il tuo browser ha bloccato la nuova scheda",
+        retry: "Apri"
+      },
+      name: "Nome dell'attività",
+      links: "Almeno un link",
+      website: "Sito web",
+      x: "Account X",
+      instagram: "Account Instagram",
+      sender:
+        "Inviala dall'indirizzo e-mail dell'attività (es. info@{{domain}}): è la nostra prova.",
+      exampleDomain: "tua-attivita.ch",
+      consent: "Inviandola, accetti che sattle.me pubblichi queste informazioni.",
+      manage: "Per modificare o ritirare la tua iscrizione: {{email}}.",
+      prepare: "Prepara la mia mail",
+      chooseOne: "Scegli almeno un'opzione",
+      copy: "Copia il testo della mail",
+      readyTitle: "Mail pronta",
+      readyBody: "Inviala dall'indirizzo e-mail della tua attività per terminare",
+      readyBodyWeb: "Inviala a {{email}} dall'indirizzo e-mail della tua attività per terminare",
+      readyBodyBtcMap:
+        "Inviala dall'indirizzo e-mail della tua attività, poi posizionati su BTC Map",
+      readyBodyBtcMapWeb:
+        "Inviala a {{email}} dall'indirizzo e-mail della tua attività, poi posizionati su BTC Map",
+      noMailTitle: "Nessuna app di posta si è aperta",
+      noMailBody: "Copia il testo della mail e invialo a {{email}}",
+      copiedTitle: "Testo della mail copiato",
+      copiedBody: "Invialo a {{email}} dall'indirizzo e-mail della tua attività",
+      copyFailed: "Testo della mail non copiato",
+      errors: {
+        nameMissing: "Indica il nome dell'attività",
+        tooLong: "Troppo lungo: al massimo {{max}} caratteri",
+        websiteInvalid: "Inserisci l'indirizzo di un sito, per esempio tua-attivita.ch",
+        xInvalid: "Inserisci un account X, per esempio @tuaattivita",
+        instagramInvalid: "Inserisci un account Instagram, per esempio @tuaattivita"
+      },
+      mail: {
+        to: "A: {{email}}",
+        subject: "Oggetto: {{subject}}",
+        greeting: "Buongiorno,",
+        consent:
+          "Rappresento questa attività e accetto che sattle.me pubblichi le informazioni qui sotto, insieme al logo o alla foto allegati, sui suoi social network (X, LinkedIn, Instagram) e su sattle.me, per annunciare che accetta bitcoin.",
+        name: "Attività: {{value}}",
+        website: "Sito web: {{value}}",
+        x: "X: @{{value}}",
+        instagram: "Instagram: @{{value}}",
+        attach: "Se lo desidero, allego un logo o una foto della mia attività.",
+        sender: "Questa mail deve essere inviata dall'indirizzo e-mail dell'attività."
+      }
+    },
     support: {
       group: "Aiuto",
       section: "Assistenza",

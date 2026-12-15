@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { useUnlocked } from "@/features/navigation/lock";
+import { PromotionPage } from "@/features/promotion/PromotionSettings";
 import { SupportPanel } from "@/features/support/SupportSettings";
 import { usePos } from "@/features/terminal/pos";
 import { isCardHolderProfile, isMemberProfile } from "@/lib/terminal/model";
@@ -37,8 +38,14 @@ export function OwnerRubricScreen({ rubric }: { rubric: Exclude<OwnerRubric, "he
   ) {
     return <Redirect href="/settings" />;
   }
+  const title = t(RUBRIC_LABELS[rubric]);
+  const testID = `settings-page-${rubric}`;
+  // "Promotion" has an action of its own, in a bar under its page.
+  if (rubric === "promotion") {
+    return <PromotionPage settings={settings} title={title} focus={focus} testID={testID} />;
+  }
   return (
-    <SettingsPage title={t(RUBRIC_LABELS[rubric])} focus={focus} testID={`settings-page-${rubric}`}>
+    <SettingsPage title={title} focus={focus} testID={testID}>
       <RubricContent
         rubric={rubric}
         settings={settings}

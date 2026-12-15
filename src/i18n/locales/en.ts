@@ -4596,7 +4596,9 @@ const en: Translations = {
       display: "Display",
       network: "Network",
       // "Account" of "Settings" (the session, the deletion).
-      account: "Account"
+      account: "Account",
+      // "Promote my business for free" (src/features/promotion/).
+      promotion: "Promotion"
     },
     // The titles of a phone's first screen of "Settings", over each theme's rubrics.
     sections: {
@@ -4622,7 +4624,8 @@ const en: Translations = {
           "above it, the point of sale refuses the sale while on-chain payments are turned off"
       },
       splitLabel: "Split: {{bitcoin}} in bitcoin, {{fiat}} in {{currency}}",
-      editRelays: "Edit the relays"
+      editRelays: "Edit the relays",
+      promotionSummary: "Get known for free"
     },
     unlock: {
       title: "Ask for biometrics to unlock the app",
@@ -4828,6 +4831,69 @@ const en: Translations = {
     logoutBodyCard:
       "Your data and your funds stay in your account: your passkey logs you back in. Only the choices “$t(settings.amountUnit.title)” and “$t(settings.theme.title)” made on this device go back to their defaults.",
     logoutConfirm: "Log out",
+    promotion: {
+      title: "Promote my business for free",
+      description: "Free. Choose where to make your business known.",
+      sattle: {
+        title: "Free sattle.me promotion",
+        caption: "We announce it on our networks and our website",
+        group: "For the sattle.me announcement"
+      },
+      btcMap: {
+        title: "BTC Map",
+        caption: "The world map of bitcoin businesses, independent of sattle.me",
+        open: "Open BTC Map",
+        andOpen: "and open BTC Map",
+        blockedTitle: "BTC Map didn't open",
+        blockedBody: "Your browser blocked the new tab",
+        retry: "Open"
+      },
+      name: "Business name",
+      links: "At least one link",
+      website: "Website",
+      x: "X account",
+      instagram: "Instagram account",
+      sender:
+        "Send it from the business's email address (e.g. contact@{{domain}}): that's our proof.",
+      exampleDomain: "your-business.com",
+      consent: "By sending it, you agree that sattle.me may publish this information.",
+      manage: "To change or withdraw your listing: {{email}}.",
+      prepare: "Prepare my email",
+      chooseOne: "Choose at least one option",
+      copy: "Copy the email's text",
+      readyTitle: "Email ready",
+      readyBody: "Send it from your business's email address to finish",
+      readyBodyWeb: "Send it to {{email}} from your business's email address to finish",
+      readyBodyBtcMap:
+        "Send it from your business's email address, then put your business on BTC Map",
+      readyBodyBtcMapWeb:
+        "Send it to {{email}} from your business's email address, then put your business on BTC Map",
+      noMailTitle: "No email app opened",
+      noMailBody: "Copy the email's text and send it to {{email}}",
+      copiedTitle: "Email's text copied",
+      copiedBody: "Send it to {{email}} from your business's email address",
+      copyFailed: "Email's text not copied",
+      errors: {
+        nameMissing: "Enter the business's name",
+        tooLong: "Too long: {{max}} characters at most",
+        websiteInvalid: "Enter a website's address, for example your-business.com",
+        xInvalid: "Enter an X account, for example @yourbusiness",
+        instagramInvalid: "Enter an Instagram account, for example @yourbusiness"
+      },
+      mail: {
+        to: "To: {{email}}",
+        subject: "Subject: {{subject}}",
+        greeting: "Hello,",
+        consent:
+          "I represent this business and I agree that sattle.me may publish the information below, along with the attached logo or photo, on its social networks (X, LinkedIn, Instagram) and on sattle.me, to announce that it accepts bitcoin.",
+        name: "Business: {{value}}",
+        website: "Website: {{value}}",
+        x: "X: @{{value}}",
+        instagram: "Instagram: @{{value}}",
+        attach: "If I wish, I attach a logo or a photo of my business.",
+        sender: "This email must be sent from the business's email address."
+      }
+    },
     support: {
       group: "Help",
       section: "Support",

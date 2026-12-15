@@ -10,6 +10,7 @@ import { DockScrollView } from "@/features/navigation/dock-area";
 import { useHeaderNavigation } from "@/features/navigation/header-navigation";
 import { SavedMembershipsBlock } from "@/features/profiles/SavedMemberships";
 import { ShownProfileCard } from "@/features/profiles/ShownProfileCard";
+import { PromotionRubric } from "@/features/promotion/PromotionSettings";
 import { SupportPanel } from "@/features/support/SupportSettings";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { usePos } from "@/features/terminal/pos";
@@ -56,6 +57,7 @@ const RUBRIC_PAGES: Record<OwnerRubric, Href> = {
   identity: "/settings/identity",
   address: "/settings/address",
   billing: "/settings/billing",
+  promotion: "/settings/promotion",
   display: "/settings/display",
   charging: "/settings/charging",
   payouts: "/settings/payouts",
@@ -67,7 +69,8 @@ const RUBRIC_PAGES: Record<OwnerRubric, Href> = {
 
 /**
  * The rubrics of a merchant's account, and of a card holder's (no business: OwnerRubrics.tsx), its
- * "Security" its recovery phrase and its check only.
+ * "Security" its recovery phrase and its check only. "Promotion" is a merchant's, unlocked only
+ * (LockedSettings.tsx).
  */
 export function ownerRubrics(cardHolder: boolean): OwnerRubric[] {
   return cardHolder
@@ -76,6 +79,7 @@ export function ownerRubrics(cardHolder: boolean): OwnerRubric[] {
         "identity",
         "address",
         "billing",
+        "promotion",
         "display",
         "charging",
         "payouts",
@@ -100,7 +104,7 @@ export function ownerSections(cardHolder: boolean): readonly OwnerSection[] {
   return cardHolder
     ? [{ key: "app", rubrics: app }]
     : [
-        { key: "business", rubrics: ["identity", "address", "billing"] },
+        { key: "business", rubrics: ["identity", "address", "billing", "promotion"] },
         { key: "payments", rubrics: ["charging", "payouts"] },
         { key: "app", rubrics: app }
       ];
@@ -213,6 +217,8 @@ export function RubricContent({
       return <AddressRubric settings={settings} />;
     case "billing":
       return <BillingRubric settings={settings} />;
+    case "promotion":
+      return <PromotionRubric settings={settings} />;
     case "display":
       return (
         <>

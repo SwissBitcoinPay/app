@@ -4743,7 +4743,9 @@ const de: Translations = {
       display: "Anzeige",
       network: "Netzwerk",
       // "Account" of "Settings" (the session, the deletion).
-      account: "Konto"
+      account: "Konto",
+      // "Promote my business for free" (src/features/promotion/).
+      promotion: "Werbung"
     },
     // The titles of a phone's first screen of "Settings", over each theme's rubrics.
     sections: {
@@ -4770,7 +4772,8 @@ const de: Translations = {
           "darüber lehnt die Kasse den Verkauf ab, solange Onchain-Zahlungen deaktiviert sind"
       },
       splitLabel: "Aufteilung: {{bitcoin}} in Bitcoin, {{fiat}} in {{currency}}",
-      editRelays: "Relais bearbeiten"
+      editRelays: "Relais bearbeiten",
+      promotionSummary: "Kostenlos bekannt werden"
     },
     unlock: {
       title: "Biometrie zum Entsperren der App verlangen",
@@ -4986,6 +4989,71 @@ const de: Translations = {
     logoutBodyCard:
       "Ihre Daten und Ihr Guthaben bleiben in Ihrem Konto: Mit Ihrem Passkey melden Sie sich wieder an. Nur die Einstellungen „$t(settings.amountUnit.title)“ und „$t(settings.theme.title)“ auf diesem Gerät werden zurückgesetzt.",
     logoutConfirm: "Abmelden",
+    promotion: {
+      title: "Mein Geschäft kostenlos bewerben",
+      description: "Kostenlos. Wählen Sie, wo Sie Ihr Geschäft bekannt machen.",
+      sattle: {
+        title: "Kostenlose Werbung von sattle.me",
+        caption: "Wir stellen es in unseren Netzwerken und auf unserer Website vor",
+        group: "Für die Vorstellung durch sattle.me"
+      },
+      btcMap: {
+        title: "BTC Map",
+        caption: "Die Weltkarte der Bitcoin-Geschäfte, unabhängig von sattle.me",
+        open: "BTC Map öffnen",
+        andOpen: "und BTC Map öffnen",
+        blockedTitle: "BTC Map hat sich nicht geöffnet",
+        blockedBody: "Ihr Browser hat den neuen Tab blockiert",
+        retry: "Öffnen"
+      },
+      name: "Name des Geschäfts",
+      links: "Mindestens ein Link",
+      website: "Website",
+      x: "X-Konto",
+      instagram: "Instagram-Konto",
+      sender:
+        "Senden Sie die Nachricht von der E-Mail-Adresse des Geschäfts (z. B. kontakt@{{domain}}): Das ist unser Nachweis.",
+      exampleDomain: "ihr-geschaeft.ch",
+      consent: "Mit dem Senden stimmen Sie zu, dass sattle.me diese Angaben veröffentlicht.",
+      manage: "Um Ihren Eintrag zu ändern oder zurückzuziehen: {{email}}.",
+      prepare: "Mail vorbereiten",
+      chooseOne: "Wählen Sie mindestens eine Option",
+      copy: "Text der Nachricht kopieren",
+      readyTitle: "Mail bereit",
+      readyBody:
+        "Senden Sie die Nachricht von der E-Mail-Adresse Ihres Geschäfts, um abzuschließen",
+      readyBodyWeb:
+        "Senden Sie die Nachricht an {{email}} von der E-Mail-Adresse Ihres Geschäfts, um abzuschließen",
+      readyBodyBtcMap:
+        "Senden Sie die Nachricht von der E-Mail-Adresse Ihres Geschäfts und tragen Sie sich dann auf BTC Map ein",
+      readyBodyBtcMapWeb:
+        "Senden Sie die Nachricht an {{email}} von der E-Mail-Adresse Ihres Geschäfts und tragen Sie sich dann auf BTC Map ein",
+      noMailTitle: "Keine Mail-App hat sich geöffnet",
+      noMailBody: "Kopieren Sie den Text der Nachricht und senden Sie ihn an {{email}}",
+      copiedTitle: "Text der Nachricht kopiert",
+      copiedBody: "Senden Sie ihn an {{email}} von der E-Mail-Adresse Ihres Geschäfts",
+      copyFailed: "Text der Nachricht nicht kopiert",
+      errors: {
+        nameMissing: "Geben Sie den Namen des Geschäfts ein",
+        tooLong: "Zu lang: höchstens {{max}} Zeichen",
+        websiteInvalid: "Geben Sie die Adresse einer Website ein, zum Beispiel ihr-geschaeft.ch",
+        xInvalid: "Geben Sie ein X-Konto ein, zum Beispiel @ihrgeschaeft",
+        instagramInvalid: "Geben Sie ein Instagram-Konto ein, zum Beispiel @ihrgeschaeft"
+      },
+      mail: {
+        to: "An: {{email}}",
+        subject: "Betreff: {{subject}}",
+        greeting: "Hallo,",
+        consent:
+          "Ich vertrete dieses Geschäft und stimme zu, dass sattle.me die folgenden Angaben sowie das beigefügte Logo oder Foto in seinen sozialen Netzwerken (X, LinkedIn, Instagram) und auf sattle.me veröffentlicht, um bekannt zu geben, dass es Bitcoin akzeptiert.",
+        name: "Geschäft: {{value}}",
+        website: "Website: {{value}}",
+        x: "X: @{{value}}",
+        instagram: "Instagram: @{{value}}",
+        attach: "Falls gewünscht, füge ich ein Logo oder ein Foto meines Geschäfts bei.",
+        sender: "Diese Nachricht muss von der E-Mail-Adresse des Geschäfts gesendet werden."
+      }
+    },
     support: {
       group: "Hilfe",
       section: "Support",

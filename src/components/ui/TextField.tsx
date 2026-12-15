@@ -94,8 +94,13 @@ type TextFieldProps = {
    * "caption": a line of text written in place, without frame nor label (the label names it for
    * screen readers), centred (the keypad's note, NoteCaption.tsx). The caller draws the focus and
    * places it: `style` is the framed field's.
+   *
+   * "row": a row of fields framed together (the website, X and Instagram accounts of "Promote my
+   * business for free"): no frame nor label of its own (the label names it for screen readers),
+   * 48 px high, as high as a framed field with its error. The caller draws the frame around the
+   * rows and its border (its error, its focus: `onFocus`, `onBlur`).
    */
-  variant?: "framed" | "caption";
+  variant?: "framed" | "caption" | "row";
   onBlur?: () => void;
   onFocus?: () => void;
   style?: StyleProp<ViewStyle>;
@@ -190,9 +195,10 @@ export function TextField({
         ? colors.border.accent
         : colors.border.subtle;
   const lines = multiline && multiline > 1 ? multiline : null;
+  const row = variant === "row";
   const weight = filled ? (lines ? 600 : 700) : 500;
 
-  // What both variants give their TextInput.
+  // What every variant gives its TextInput.
   const shared = {
     ...inputProps,
     autoFocus: focusOnShow ? false : autoFocus,
@@ -231,7 +237,7 @@ export function TextField({
 
   return (
     <View style={[styles.root, style]}>
-      {labelAction ? (
+      {row ? null : labelAction ? (
         <View style={styles.labelRow}>
           {label ? <Text style={styles.label}>{label}</Text> : <View />}
           <Pressable
@@ -264,7 +270,9 @@ export function TextField({
             height: lines * MULTILINE_LINE_HEIGHT + 2 * (MULTILINE_PADDING + stroke.control),
             alignItems: "flex-start"
           },
-          disabled && styles.frameDisabled
+          disabled && styles.frameDisabled,
+          row && styles.frameRow,
+          row && hasError && styles.frameRowError
         ]}
       >
         {icon ? (
@@ -317,7 +325,12 @@ export function TextField({
             <Text
               accessibilityRole="alert"
               numberOfLines={1}
-              style={[styles.error, { left: icon ? 42 : 18 }]}
+              style={[
+                styles.error,
+                row
+                  ? { left: icon ? 42 : ROW_PADDING, right: ROW_PADDING }
+                  : { left: icon ? 42 : 18 }
+              ]}
             >
               {error}
             </Text>
@@ -328,6 +341,11 @@ export function TextField({
     </View>
   );
 }
+
+/** A row's sides ("row"): inside the frame drawn around the rows. */
+const ROW_PADDING = 16;
+/** A row's height ("row"), its error's below it raising it to a framed field's. */
+const ROW_HEIGHT = 48;
 
 /** Line height of a multiline field's text (type.body). */
 const MULTILINE_LINE_HEIGHT = 21;
@@ -364,6 +382,14 @@ const useStyles = makeStyles(({ colors }) => ({
     paddingHorizontal: 18
   },
   frameDisabled: { backgroundColor: colors.background.subtle },
+  frameRow: {
+    height: ROW_HEIGHT,
+    borderWidth: 0,
+    borderRadius: 0,
+    backgroundColor: "transparent",
+    paddingHorizontal: ROW_PADDING
+  },
+  frameRowError: { height: control.md },
   prefix: { height: "100%", justifyContent: "center", marginRight: -11 },
   prefixText: { fontSize: type.body, color: colors.text.secondary },
   input: {

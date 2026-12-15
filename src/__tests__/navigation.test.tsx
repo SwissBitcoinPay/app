@@ -1398,6 +1398,8 @@ describe("navigation", () => {
         expect(screen.getByTestId(`settings-card-${card}`)).toBeDisabled();
       }
       expect(screen.getByTestId("settings-card-payouts")).toHaveAccessibleName("Payouts");
+      // "Promotion" starts from the account's settings, which till mode does not read: unlocked only.
+      expect(screen.queryByTestId("settings-card-promotion")).toBeNull();
       // "Account" greyed as the other rubrics, "Delete account" on its page only.
       expect(screen.getByTestId("settings-card-account")).toBeDisabled();
       expect(screen.getByTestId("settings-card-account")).toHaveAccessibleName("Account");
@@ -1437,6 +1439,7 @@ describe("navigation", () => {
       expect(await screen.findByTestId("settings")).toBeTruthy();
       expect(screen.queryByTestId("settings-locked")).toBeNull();
       expect(router.getPathname()).toBe("/settings");
+      expect(screen.getByTestId("settings-card-promotion")).toBeEnabled();
       await fireEvent.press(screen.getByTestId("settings-card-security"));
       await waitFor(() => expect(router.getPathname()).toBe("/settings/security"));
       expect(await screen.findByTestId("unlock-asks-switch")).toBeEnabled();
@@ -1499,6 +1502,8 @@ describe("navigation", () => {
       for (const tab of ["identity", "billing", "help", "account"]) {
         expect(screen.queryByTestId(`settings-tab-${tab}-padlock`)).toBeNull();
       }
+      // "Promotion": unlocked only, no tab here.
+      expect(screen.queryByTestId("settings-tab-promotion")).toBeNull();
       // At the title's right, "Unlock" where "Log out" is unlocked: no other there.
       expect(screen.queryByTestId("logout")).toBeNull();
       await fireEvent.press(screen.getByTestId("settings-tab-account"));
