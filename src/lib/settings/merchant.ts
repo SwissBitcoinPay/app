@@ -11,6 +11,7 @@ import {
   type ImageView
 } from "@/lib/media/image";
 import { parseRelayList } from "@/lib/relays/list";
+import { isBankCardSetting, type BankCardSetting } from "@/lib/tap-to-pay/link";
 import { isSavedMemberships, type SavedMembership } from "@/lib/team/saved-membership";
 
 /**
@@ -43,7 +44,7 @@ export type MerchantSettings = {
    * address and numbers); settings of an older format are invalid (no data of before is kept),
    * those of a newer one are never replaced.
    */
-  version: 23;
+  version: 24;
   /**
    * Last change, in Unix seconds, strictly increasing (`touchSettings`): the newest of the device's
    * copy and the backup wins.
@@ -244,6 +245,13 @@ export type MerchantSettings = {
    * for an account of before.
    */
   memberships: SavedMembership[];
+  /**
+   * "Bank card" (src/features/tap-to-pay/): the business's Stripe account, linked by its restricted
+   * key and a Terminal location (src/lib/tap-to-pay/link.ts), and whether the employees' devices
+   * take bank cards too (their channels carry the link then). Null when not linked. Format 24,
+   * none for an account of before.
+   */
+  bankCard: BankCardSetting | null;
 };
 
 /** The business's domain (`MerchantSettings.domain`). */
@@ -512,12 +520,13 @@ export function isMerchantSettings(value: unknown): value is MerchantSettings {
     (settings.passkeyUserHandle === null || isPasskeyUserHandle(settings.passkeyUserHandle)) &&
     (settings.domain === null || isSettingsDomain(settings.domain)) &&
     typeof settings.withCards === "boolean" &&
-    isSavedMemberships(settings.memberships);
+    isSavedMemberships(settings.memberships) &&
+    (settings.bankCard === null || isBankCardSetting(settings.bankCard));
   return valid && isConsistent(value as MerchantSettings);
 }
 
 /** Format of the settings this version of the app writes. */
-const CURRENT_VERSION = 23;
+const CURRENT_VERSION = 24;
 
 /**
  * A RecoveryCheck: its times each null or Unix seconds, `aboveThresholdAt` Unix seconds or absent,
@@ -679,6 +688,16 @@ function fromFormat22(value: Record<string, unknown>): Record<string, unknown> {
 }
 
 /**
+ * Settings of format 23 as format 24: the same, without Stripe linked. Any link in format 23 is
+ * none it ever wrote: refused; anything else, the validator judges.
+ */
+function fromFormat23(value: Record<string, unknown>): Record<string, unknown> {
+  return "bankCard" in value
+    ? { ...value, version: 24, bankCard: undefined }
+    : { ...value, version: 24, bankCard: null };
+}
+
+/**
  * Settings saved by a newer version of the app, in a format this one cannot read (staging gets
  * OTA updates, which can be rolled back): never replace them, they would be lost.
  */
@@ -691,7 +710,7 @@ export class NewerSettingsFormatError extends Error {
 
 /**
  * Settings read back (device, backup). Throws NewerSettingsFormatError for a format newer than this
- * app's; formats 22 to 12 are converted (fromFormat22 to fromFormat12); null when the value is not
+ * app's; formats 23 to 12 are converted (fromFormat23 to fromFormat12); null when the value is not
  * valid settings, those of a format before 12 included
  * (none is converted: no data of before is kept).
  */
@@ -714,7 +733,8 @@ export function parseMerchantSettings(value: unknown): MerchantSettings | null {
     [19, fromFormat19],
     [20, fromFormat20],
     [21, fromFormat21],
-    [22, fromFormat22]
+    [22, fromFormat22],
+    [23, fromFormat23]
   ];
   const current =
     typeof version === "number" && version >= 12 && version < CURRENT_VERSION
@@ -781,7 +801,7 @@ export function initialSettings(
   now: number = Date.now()
 ): MerchantSettings {
   return {
-    version: 23,
+    version: 24,
     updatedAt: unixSeconds(now),
     signUp: "usage",
     businessName,
@@ -811,7 +831,8 @@ export function initialSettings(
     passkeyUserHandle,
     domain: null,
     withCards: false,
-    memberships: []
+    memberships: [],
+    bankCard: null
   };
 }
 

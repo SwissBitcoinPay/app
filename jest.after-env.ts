@@ -35,6 +35,14 @@ beforeEach(async () => {
     )
     .resetRecordedSightings();
   jest.requireMock<typeof SecureStoreFake>("expo-secure-store").resetSecureStore();
+  // No Stripe account, nor Stripe's SDK in the build, nor a reader prepared (src/lib/tap-to-pay/).
+  jest.requireActual<typeof import("./jest/stripe-api")>("./jest/stripe-api").resetStripeApi();
+  jest
+    .requireMock<typeof import("./jest/stripe-terminal")>("@stripe/stripe-terminal-react-native")
+    .resetStripeTerminal();
+  jest
+    .requireActual<typeof import("@/lib/tap-to-pay/terminal")>("./src/lib/tap-to-pay/terminal")
+    .resetTerminalForTests();
   jest.requireMock<typeof KeychainFake>("react-native-keychain").resetKeychain();
   jest.requireMock<typeof BreezFake>("@breeztech/breez-sdk-spark-react-native").resetFakeWallet();
   jest.requireMock<typeof BreezFake>("@breeztech/breez-sdk-spark-react-native").resetFakeSend();

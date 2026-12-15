@@ -10,7 +10,8 @@ import { useTheme } from "@/theme";
  * "Settings": the screen, then what it opens on top: a phone's rubrics ("Business", "Promotion",
  * "Display", "Payments", "Payouts", "Security", "Account", "Help"), the relays (mobile), the split
  * and the bank account (the sign-up's steps, from the settings), the recovery phrase, "Bitcoin
- * node" (from "Network"), "Verified domain" (from "Identity").
+ * node" (from "Network"), "Verified domain" (from "Identity"), "Bank card" and its steps (from
+ * "Payments").
  * "Cards" is a destination of its own (src/app/(app)/cards/). The screens
  * above the first one take the whole window: no side bar nor dock (AppShell, `isFullScreenRoute`).
  * In till mode "Settings" opens reduced (LockedSettings.tsx), its
@@ -72,6 +73,10 @@ export default function SettingsLayout() {
           <Stack.Screen name="charging" />
           <Stack.Screen name="payouts" />
           <Stack.Screen name="node" />
+          {/* "Bank card" of "Payments", then its steps: the Stripe key, the location. */}
+          <Stack.Screen name="bank-card/index" />
+          <Stack.Screen name="bank-card/key" />
+          <Stack.Screen name="bank-card/location" />
           <Stack.Screen name="split" />
           <Stack.Screen name="bank" />
         </Stack.Protected>

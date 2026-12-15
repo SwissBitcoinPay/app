@@ -3,6 +3,15 @@
 export type NoteLanguage = "fr" | "en" | "de" | "it" | "es" | "pt" | "fi";
 
 export const NOTES: Readonly<Record<string, Readonly<Record<NoteLanguage, string>>>> = {
+  "next": {
+    "fr": "### Nouveau\n\n- **Carte bancaire** : encaissez aussi Visa, Mastercard et les autres cartes, avec le sans contact du téléphone. Reliez votre compte Stripe dans **Réglages › Encaissement › Carte bancaire** ; vos employés encaissent aussi par carte si vous le souhaitez.",
+    "en": "### New\n\n- **Bank card**: also take Visa, Mastercard and other cards, with the phone's contactless. Link your Stripe account in **Settings › Payments › Bank card**; your employees can take cards too if you wish.",
+    "de": "### Neu\n\n- **Bankkarte**: Nehmen Sie auch Visa, Mastercard und andere Karten an, kontaktlos mit dem Telefon. Verbinden Sie Ihr Stripe-Konto unter **Einstellungen › Kassieren › Bankkarte**; auf Wunsch nehmen auch Ihre Mitarbeitenden Karten an.",
+    "it": "### Novità\n\n- **Carta bancaria**: incassa anche con Visa, Mastercard e le altre carte, con il contactless del telefono. Collega il tuo account Stripe in **Impostazioni › Incassi › Carta bancaria**; se vuoi, anche i tuoi dipendenti incassano con carta.",
+    "es": "### Novedades\n\n- **Tarjeta bancaria**: cobra también con Visa, Mastercard y otras tarjetas, con el sin contacto del teléfono. Conecta tu cuenta de Stripe en **Ajustes › Cobros › Tarjeta bancaria**; tus empleados también pueden cobrar con tarjeta si lo deseas.",
+    "pt": "### Novidades\n\n- **Cartão bancário**: receba também com Visa, Mastercard e outros cartões, com o contactless do telemóvel. Ligue a sua conta Stripe em **Definições › Cobranças › Cartão bancário**; se quiser, os seus funcionários também recebem com cartão.",
+    "fi": "### Uutta\n\n- **Pankkikortti**: ota vastaan myös Visa, Mastercard ja muut kortit puhelimen lähimaksulla. Yhdistä Stripe-tilisi kohdassa **Asetukset › Maksujen vastaanotto › Pankkikortti**; halutessasi myös työntekijäsi voivat ottaa vastaan kortteja."
+  },
   "3.0.11": {
     "fr": "### Corrigé\n\n- **Clé de sécurité** : quand « Connexion » ne trouve aucun compte, l'app redemande une fois la même passkey avant de conclure. Certaines clés anciennes ne donnaient pas le bon compte du premier coup.",
     "en": "### Fixed\n\n- **Security key**: when “Log in” finds no account, the app asks for the same passkey once more before concluding. Some older keys did not give the right account the first time.",

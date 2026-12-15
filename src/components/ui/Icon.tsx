@@ -91,6 +91,7 @@ const GLYPHS = {
   key: { code: 0xf084, face: "solid" },
   keyboard: { code: 0xf11c, face: "solid" },
   landmark: { code: 0xf66f, face: "solid" },
+  "link-slash": { code: 0xf127, face: "solid" },
   link: { code: 0xf0c1, face: "solid" },
   lock: { code: 0xf023, face: "solid" },
   "lock-open": { code: 0xf3c1, face: "solid" },

@@ -1,4 +1,4 @@
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -48,6 +48,7 @@ import { getDeviceLocale } from "@/lib/locale/device";
 import { logFailure } from "@/lib/log/log";
 import { canShareUrl, shareUrl } from "@/lib/payment-link/device";
 import { copySecret } from "@/lib/secret-clipboard";
+import { tapToPayUnavailable } from "@/lib/tap-to-pay/terminal";
 import type { ImageRef } from "@/lib/media/image";
 import type { MemberDevice } from "@/lib/team/member-records";
 import type { TeamMember } from "@/lib/team/roster";
@@ -216,6 +217,14 @@ function SalesSettlers({
  * the employees, after those still there, with the date it left; a removed
  * employee is no longer listed. In each group, the latest date shown first.
  */
+/**
+ * Whether removing an employee proposes a new Stripe key: the employees' phones take bank cards
+ * with the account's key, and this device opens its replacement (BankCardScreen.tsx).
+ */
+function offersStripeKeyReplacement(): boolean {
+  return getAccountSettings()?.bankCard?.team === true && tapToPayUnavailable() === null;
+}
+
 export function EmployeesScreen() {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -240,6 +249,14 @@ export function EmployeesScreen() {
   const settlings = useRef(0);
   /** The member whose invitation is being published again, or renewed. */
   const [pendingId, setPendingId] = useState<string | null>(null);
+  const router = useRouter();
+  /**
+   * An employee removed while the employees' phones take bank cards with the account's Stripe key:
+   * "Replace the Stripe key?" (a copy it kept would still take payments), asked once the removal's
+   * dialog is out of sight (iOS presents one Modal at a time).
+   */
+  const replaceKeyAfter = useRef<string | null>(null);
+  const [replaceKeyFor, setReplaceKeyFor] = useState<string | null>(null);
   const loads = useRef(0);
   const business = getAccountSettings()?.businessName ?? "";
   const noWebApp = getInviteOrigin() === null;
@@ -379,6 +396,9 @@ export function EmployeesScreen() {
       (outcome) => {
         setRemoving(false);
         setConfirming(null);
+        if (removal !== "deleteInvite" && offersStripeKeyReplacement()) {
+          replaceKeyAfter.current = name;
+        }
         // Its channel, then its record, on a majority of the relays (removeEmployee); with what
         // could not be canceled of its links, which stay payable until they end.
         notify({
@@ -711,8 +731,30 @@ export function EmployeesScreen() {
         onConfirm={confirmRemoval}
         working={removing}
         onCancel={() => setConfirming(null)}
+        onHidden={() => {
+          if (replaceKeyAfter.current === null) return;
+          setReplaceKeyFor(replaceKeyAfter.current);
+          replaceKeyAfter.current = null;
+        }}
         testID="remove-member"
         confirmTestID="confirm-remove"
+      />
+      <ConfirmDialog
+        visible={replaceKeyFor !== null}
+        title={t("bankCard.settings.removal.title")}
+        body={
+          replaceKeyFor === null ? "" : t("bankCard.settings.removal.body", { name: replaceKeyFor })
+        }
+        confirmLabel={t("bankCard.settings.removal.replace")}
+        tone="primary"
+        cancelLabel={t("bankCard.settings.removal.later")}
+        onConfirm={() => {
+          setReplaceKeyFor(null);
+          router.push("/settings/bank-card/key?replace=1");
+        }}
+        onCancel={() => setReplaceKeyFor(null)}
+        testID="replace-stripe-key"
+        confirmTestID="replace-stripe-key-confirm"
       />
     </>
   );

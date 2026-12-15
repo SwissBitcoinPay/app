@@ -58,6 +58,11 @@ type ButtonProps = {
   /** Drawn after the label, in the label's colour (e.g. the auto-return ring). */
   accessory?: (color: string) => ReactNode;
   /**
+   * Drawn before the label in place of `icon`, given the label's colour: marks that are not
+   * glyphs (the card brands' logos, Apple's Tap to Pay symbol).
+   */
+  leading?: (color: string) => ReactNode;
+  /**
    * A small line under the label, in its colour: where the button leads (the payer's page of a
    * checkout link: "Redirecting to shop.example").
    */
@@ -208,6 +213,7 @@ export function Button({
   icon,
   amount,
   accessory,
+  leading,
   caption,
   disabled: disabledProp = false,
   href,
@@ -294,7 +300,11 @@ export function Button({
     }
     const row = (
       <>
-        {icon ? <Icon name={icon} size={s === "lg" ? 15 : 14} color={color} /> : null}
+        {leading ? (
+          leading(color)
+        ) : icon ? (
+          <Icon name={icon} size={s === "lg" ? 15 : 14} color={color} />
+        ) : null}
         <Text
           numberOfLines={wrap ? undefined : 1}
           style={[

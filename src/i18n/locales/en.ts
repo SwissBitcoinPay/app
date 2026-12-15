@@ -2275,6 +2275,7 @@ const en: Translations = {
           "The card's service did not answer. Present the card again, or have the code scanned.",
         unreadable:
           "This is not a payment card that can be read here. Present it again, or have the code scanned.",
+        bankCardHint: "For a bank card, touch “Tap to Pay on iPhone”.",
         showCode: "Show the code"
       }
     },
@@ -3811,6 +3812,12 @@ const en: Translations = {
       receive: "Received",
       send: "Sent",
       recovered: "Recovery"
+    },
+    bankCard: {
+      label: "Bank card",
+      offBalance: "Not in balance",
+      card: "Card",
+      stripeReference: "Stripe reference"
     },
     titles: {
       link: "Invoice",
@@ -5490,6 +5497,216 @@ const en: Translations = {
       other: "VAT number"
     }
   },
+  bankCard: {
+    pos: {
+      button: "Visa / Mastercard",
+      buttonFrance: "CB / Visa / Mastercard",
+      hint: "The customer holds up their card, phone or watch",
+      tapToPay: "Tap to Pay",
+      tapToPayLabel: "Tap to Pay on iPhone",
+      preparing: "Preparing the card reader…",
+      preparingIos: "Preparing Tap to Pay on iPhone…",
+      declinedTitle: "Card declined",
+      declined: "The card's bank declined the payment. Try another card, or have the code scanned.",
+      failedTitle: "Card payment not possible",
+      timedOutTitle: "Card read timed out",
+      notOfferedTitle: "Bank card not accepted",
+      notOffered: {
+        sats: "A sale in sats or BTC cannot be paid by bank card.",
+        currency: "By bank card, only sales in {{currency}}.",
+        bitcoinPaid: "Part of it is already paid in bitcoin: the rest is paid in bitcoin.",
+        amount: "This amount cannot be paid by bank card."
+      },
+      unresolved:
+        "Check in Stripe. The card payment's answer did not arrive. Check in Stripe before taking payment another way.",
+      unresolvedReference: "Stripe reference: {{id}}",
+      checked: "Checked in Stripe",
+      forgetTitle: "Forget this card payment?",
+      forgetBody:
+        "Only do this once you have checked it in Stripe. It will not appear in the history, and its sale can be paid by card again.",
+      forgetConfirm: "Forget the payment",
+      blockedTitle: "Check in Stripe",
+      blocked:
+        "An earlier card payment is still waiting for Stripe's answer. Check it in Stripe before taking another card; this sale can be paid in bitcoin.",
+      receipt: "Send a receipt",
+      paidPill: "Paid by card",
+      paidLine: "{{card}} · {{time}}",
+      testPaid: "Test mode: simulated payment, no real money, not in the history.",
+      appleTermsTitle: "Tap to Pay not turned on yet",
+      leftRefusedTitle: "Card payment not made"
+    },
+    failure: {
+      unsupportedDevice: "Stripe does not take card payments on this phone.",
+      nfcOff: "Contactless is turned off: turn it on in the phone's settings.",
+      location: "Allow and turn on the phone's location: Stripe requires it to take card payments.",
+      insecure:
+        "Stripe refuses this phone for now: turn off developer options, screen recording and apps that display over other apps.",
+      keyRefused: {
+        owner: "Stripe no longer recognizes the key. Link Stripe again in Settings › Payments.",
+        member: "Stripe no longer recognizes the key. Ask the owner to link Stripe again."
+      },
+      permission: {
+        owner: "The Stripe key is missing a permission. Replace it in Settings › Payments.",
+        member: "The Stripe key is missing a permission. Ask the owner to replace it."
+      },
+      locationUnknown: {
+        owner:
+          "The payment location no longer exists in Stripe. Choose another one in Settings › Payments.",
+        member:
+          "The payment location no longer exists in Stripe. Ask the owner to choose another one."
+      },
+      appleTerms: {
+        owner: "Accept Apple's terms to take payments with Tap to Pay on iPhone.",
+        member: "Ask the owner to open the app on their iPhone and accept Apple's terms."
+      },
+      amountTooSmall: "This amount is below Stripe's minimum for a card payment.",
+      timedOut:
+        "No card was read in time: nothing was charged. Try again, or have the code scanned.",
+      accountRefused: "Stripe refuses card payments for this account: check it in Stripe.",
+      network: "Stripe is not answering. Check the connection, then try again.",
+      other: "The card payment could not start. Try again, or have the code scanned."
+    },
+    receipt: {
+      amount: "Amount: {{amount}}",
+      approved: "Payment approved",
+      declined: "Payment declined",
+      card: "Card: {{card}}",
+      application: "Application: {{application}}",
+      authorization: "Authorization code: {{code}}",
+      response: "Response: {{code}}",
+      reference: "Stripe reference: {{reference}}"
+    },
+    settings: {
+      row: "Bank card",
+      rowNotLinked: "Not linked yet · Visa, Mastercard and other cards, through Stripe",
+      rowReady: "Ready · {{location}}",
+      rowLinked: "Linked · {{location}}",
+      rowTest: "Test mode · {{location}}",
+      rowUnavailable: "Not available in this version",
+      rowWeb: "In the app on your phone",
+      title: "Bank card",
+      heading: "Take card payments on this phone",
+      lead: "The customer holds up their card, phone or watch. The money arrives in your Stripe account, in the currency of its country.",
+      pill: {
+        notReady: "Not ready yet · {{done}} of {{total}}",
+        checking: "Checking…",
+        ready: "Ready to take card payments",
+        test: "Test mode",
+        toFix_one: "To fix · {{count}} item",
+        toFix_other: "To fix · {{count}} items",
+        unavailable: "Not available in this version"
+      },
+      phone: "This phone",
+      compatible: "Compatible",
+      compatibleCaption: "{{system}} {{version}}",
+      nfc: "Contactless",
+      nfcOn: "On",
+      nfcOff: "Off: Stripe requires it to read cards",
+      nfcAction: "Turn on",
+      account: "Stripe account",
+      key: "Stripe key",
+      keyCaption: "Created in Stripe, pasted here",
+      keyAction: "Link",
+      location: "Payment location",
+      locationLocked: "After the key",
+      position: "Phone location",
+      positionCaption: "Required by Stripe while taking a payment",
+      positionGranted: "Allowed",
+      positionDenied: "Denied: Stripe requires it to take payments",
+      positionAction: "Allow",
+      reader: "Contactless reader",
+      readerPreparing: "Preparing…",
+      readerReady: "Ready",
+      readerRetry: "Try again",
+      readerLocationOff: "Phone location off: Stripe requires it to take payments",
+      readerLocationOffIos: "Location denied or off: Stripe requires it to take payments",
+      readerLocationAction: "Turn on",
+      readerSettingsAction: "Settings",
+      team: "Team",
+      teamSwitch: "Also on my employees' phones",
+      teamCaption: "Same Stripe account, nothing for them to set up",
+      replaceKey: "Replace the key",
+      changeLocation: "Change location",
+      disconnect: "Disconnect Stripe",
+      disconnectTitle: "Disconnect Stripe?",
+      disconnectBody:
+        "Your phones and your employees' phones will no longer take card payments. Payments already received stay in Stripe.",
+      disconnected: "Stripe disconnected",
+      linked: "Stripe linked",
+      linkedBody: "Your phones now take card payments.",
+      link: "Link Stripe",
+      testCallout:
+        "Test key: payments are simulated, with no real money, and do not go into the history. Paste an rk_live_ key to take payments.",
+      canada:
+        "In Canada, a debit card payment (Interac) can only be refunded with the customer present, with their card: not from the app yet.",
+      education: "Discover Tap to Pay on iPhone",
+      educationCaption: "How the customer pays, explained by Apple",
+      unavailable: {
+        fdroid:
+          "The F-Droid version of the app does not include Stripe's kit, which is not free software.",
+        fdroidRow: "F-Droid: no bank card",
+        fdroidHint:
+          "To take card payments, install the app from Google Play or from sattle.me's F-Droid repository. Your account and settings come with you.",
+        web: "The web app cannot take card payments: it needs a phone's contactless.",
+        webHint: "Open the app on your phone: your account and settings come with you.",
+        androidVersion: "Stripe takes card payments from Android 13 onwards.",
+        androidVersionHint: "On a newer phone, your account and settings come with you.",
+        notInBuild: "This version of the app cannot take card payments yet.",
+        notInBuildHint: "Update the app: your account and settings are kept.",
+        iosNotEnabled: "Card payments are coming to iPhone soon.",
+        version: "App version"
+      },
+      keyStep: {
+        title: "Stripe key",
+        heading: "Link your Stripe account",
+        lead: "Stripe creates a key that can only take payments into your account: it does not see your payments and cannot move money out.",
+        open: "Open Stripe",
+        openCaption: "The key creation page opens, already filled in.",
+        create: "Create the key",
+        createCaption: "Tap “Create key”, then copy it.",
+        paste: "Paste it here",
+        pasteCaption: "It starts with rk_live_ (or rk_test_ to try it out).",
+        field: "Stripe key",
+        pasteAction: "Paste",
+        verify: "Check the key",
+        empty: "Paste the key created in Stripe.",
+        secret:
+          "This is a secret key: it can do anything on your account. Create a restricted key from the link above.",
+        publishable:
+          "This is a publishable key: it cannot take payments. Create a restricted key from the link above.",
+        invalid: "This is not a restricted Stripe key: one starts with rk_live_ or rk_test_.",
+        unknownKey: "Stripe does not recognize this key. Check that it was copied in full.",
+        permission:
+          "This key is missing a permission ({{permission}}). Create it from the link above, already filled in.",
+        network: "Stripe is not answering. Check the connection, then try again.",
+        refused: "Stripe refuses: {{reason}}",
+        replaced: "Key replaced",
+        replacedBody:
+          "Now delete the old key in Stripe: that is what cuts off any copy that was kept.",
+        oldKeys: "Keys in Stripe"
+      },
+      locationStep: {
+        title: "Payment location",
+        heading: "Where do you take payments?",
+        lead: "Stripe files each payment under a location. Its country sets the currency of the payments.",
+        list: "In your Stripe account",
+        none: "No location in your Stripe account yet.",
+        create: "Create a location",
+        createCaption: "Prefilled with the business's name and address",
+        createNeedsAddress: "First add the business's address in Settings › Business.",
+        createJapan:
+          "In Japan, create the location in Stripe (address in kana and kanji), then come back here.",
+        continue: "Continue",
+        refused: "Stripe refuses this location: {{reason}}"
+      },
+      removal: {
+        title: "Replace the Stripe key?",
+        body: "{{name}} no longer has access to the app. If they kept a copy of the key, they could still take payments into your Stripe account. A new key cuts off that copy.",
+        later: "Later",
+        replace: "Replace the key"
+      }
+    }
+  },
   whatsNew: {
     title: "What's new",
     open: "What's new, {{build}}",
@@ -5516,9 +5733,14 @@ const en: Translations = {
       "settings-search": {
         title: "Find a setting in one word",
         body: "Type a word at the top of Settings to go straight to the right setting."
+      },
+      "bank-card": {
+        title: "Take bank cards too",
+        body: "Visa, Mastercard and other cards, with the phone's contactless: link your Stripe account."
       }
     },
     scenes: {
+      amount: "CHF 24.50",
       business: "Café du Lac",
       rate: "8.1%",
       term: "VAT",

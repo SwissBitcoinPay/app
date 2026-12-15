@@ -50,9 +50,10 @@ const DAY = 24 * 60 * 60;
 const MOST = Math.floor(BACKUP_RELAYS.length / 2) + 1;
 
 const finished: MerchantSettings = {
-  version: 23,
+  version: 24,
   withCards: false,
   memberships: [],
+  bankCard: null,
   domain: null,
   fullLogo: null,
   fullLogoOnDark: null,

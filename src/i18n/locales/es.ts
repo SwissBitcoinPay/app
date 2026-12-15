@@ -2315,6 +2315,7 @@ const es: Translations = {
           "El servicio de la tarjeta no ha respondido. Vuelve a presentar la tarjeta o haz escanear el código.",
         unreadable:
           "No es una tarjeta de pago que se pueda leer aquí. Vuelve a presentarla o haz escanear el código.",
+        bankCardHint: "Para una tarjeta bancaria, toca «Tap to Pay en iPhone».",
         showCode: "Mostrar el código"
       }
     },
@@ -3873,6 +3874,12 @@ const es: Translations = {
       receive: "Recepción",
       send: "Envío",
       recovered: "Recuperación"
+    },
+    bankCard: {
+      label: "Tarjeta bancaria",
+      offBalance: "Fuera del saldo",
+      card: "Tarjeta",
+      stripeReference: "Referencia de Stripe"
     },
     titles: {
       link: "Factura",
@@ -5574,6 +5581,218 @@ const es: Translations = {
       other: "Número de IVA"
     }
   },
+  bankCard: {
+    pos: {
+      button: "Visa / Mastercard",
+      buttonFrance: "CB / Visa / Mastercard",
+      hint: "El cliente acerca su tarjeta, su teléfono o su reloj",
+      tapToPay: "Tap to Pay",
+      tapToPayLabel: "Tap to Pay en iPhone",
+      preparing: "Preparando el lector de tarjetas…",
+      preparingIos: "Preparando Tap to Pay en iPhone…",
+      declinedTitle: "Tarjeta rechazada",
+      declined:
+        "El banco de la tarjeta ha rechazado el pago. Prueba con otra tarjeta o haz escanear el código.",
+      failedTitle: "No se puede pagar con tarjeta",
+      timedOutTitle: "Tiempo de lectura agotado",
+      notOfferedTitle: "Tarjeta bancaria no aceptada",
+      notOffered: {
+        sats: "Una venta en sats o en BTC no se paga con tarjeta bancaria.",
+        currency: "Con tarjeta bancaria, solo las ventas en {{currency}}.",
+        bitcoinPaid: "Una parte ya está pagada en bitcoin: el resto se paga en bitcoin.",
+        amount: "Este importe no se puede pagar con tarjeta bancaria."
+      },
+      unresolved:
+        "Por comprobar en Stripe. No ha llegado la respuesta del pago con tarjeta. Comprueba en Stripe antes de cobrar de otra forma.",
+      unresolvedReference: "Referencia de Stripe: {{id}}",
+      checked: "Comprobado en Stripe",
+      forgetTitle: "¿Olvidar este pago con tarjeta?",
+      forgetBody:
+        "Hazlo solo después de comprobarlo en Stripe. No aparecerá en el historial y su venta podrá volver a pagarse con tarjeta.",
+      forgetConfirm: "Olvidar el pago",
+      blockedTitle: "Por comprobar en Stripe",
+      blocked:
+        "Un pago con tarjeta anterior sigue esperando la respuesta de Stripe. Compruébalo en Stripe antes de cobrar otra tarjeta; esta venta se puede pagar en bitcoin.",
+      receipt: "Enviar un recibo",
+      paidPill: "Pagado con tarjeta",
+      paidLine: "{{card}} · {{time}}",
+      testPaid: "Modo de prueba: pago simulado, sin dinero real, fuera del historial.",
+      appleTermsTitle: "Tap to Pay aún no activado",
+      leftRefusedTitle: "Pago con tarjeta no realizado"
+    },
+    failure: {
+      unsupportedDevice: "Stripe no cobra con tarjeta en este teléfono.",
+      nfcOff: "La función sin contacto está desactivada: actívala en los ajustes del teléfono.",
+      location:
+        "Permite y activa la ubicación del teléfono: Stripe la exige para cobrar con tarjeta.",
+      insecure:
+        "Stripe rechaza este teléfono por ahora: desactiva las opciones para desarrolladores, la grabación de pantalla y las aplicaciones que se muestran sobre otras.",
+      keyRefused: {
+        owner: "Stripe ya no reconoce la clave. Vuelve a vincular Stripe en Ajustes › Cobros.",
+        member: "Stripe ya no reconoce la clave. Pide al propietario que vuelva a vincular Stripe."
+      },
+      permission: {
+        owner: "A la clave de Stripe le falta un permiso. Sustitúyela en Ajustes › Cobros.",
+        member: "A la clave de Stripe le falta un permiso. Pide al propietario que la sustituya."
+      },
+      locationUnknown: {
+        owner: "La ubicación de cobro ya no existe en Stripe. Elige otra en Ajustes › Cobros.",
+        member: "La ubicación de cobro ya no existe en Stripe. Pide al propietario que elija otra."
+      },
+      appleTerms: {
+        owner: "Acepta las condiciones de Apple para cobrar con Tap to Pay en iPhone.",
+        member:
+          "Pide al propietario que abra la app en su iPhone y acepte las condiciones de Apple."
+      },
+      amountTooSmall: "Este importe está por debajo del mínimo de Stripe para un pago con tarjeta.",
+      timedOut:
+        "No se ha leído ninguna tarjeta a tiempo: no se ha cobrado nada. Vuelve a intentarlo o haz escanear el código.",
+      accountRefused: "Stripe rechaza los pagos con tarjeta de esta cuenta: compruébala en Stripe.",
+      network: "Stripe no responde. Comprueba la conexión y vuelve a intentarlo.",
+      other:
+        "No se ha podido iniciar el pago con tarjeta. Vuelve a intentarlo o haz escanear el código."
+    },
+    receipt: {
+      amount: "Importe: {{amount}}",
+      approved: "Pago aprobado",
+      declined: "Pago rechazado",
+      card: "Tarjeta: {{card}}",
+      application: "Aplicación: {{application}}",
+      authorization: "Código de autorización: {{code}}",
+      response: "Respuesta: {{code}}",
+      reference: "Referencia de Stripe: {{reference}}"
+    },
+    settings: {
+      row: "Tarjeta bancaria",
+      rowNotLinked: "Aún no vinculado · Visa, Mastercard y otras tarjetas, a través de Stripe",
+      rowReady: "Listo · {{location}}",
+      rowLinked: "Vinculado · {{location}}",
+      rowTest: "Modo de prueba · {{location}}",
+      rowUnavailable: "No disponible en esta versión",
+      rowWeb: "En la app de tu teléfono",
+      title: "Tarjeta bancaria",
+      heading: "Cobrar con tarjeta en este teléfono",
+      lead: "El cliente acerca su tarjeta, su teléfono o su reloj. El dinero llega a tu cuenta de Stripe, en la moneda de su país.",
+      pill: {
+        notReady: "Aún no está listo · {{done}} de {{total}}",
+        checking: "Verificando…",
+        ready: "Listo para cobrar con tarjeta",
+        test: "Modo de prueba",
+        toFix_one: "Por corregir · {{count}} punto",
+        toFix_other: "Por corregir · {{count}} puntos",
+        unavailable: "No disponible en esta versión"
+      },
+      phone: "Este teléfono",
+      compatible: "Compatible",
+      compatibleCaption: "{{system}} {{version}}",
+      nfc: "Sin contacto",
+      nfcOn: "Activado",
+      nfcOff: "Desactivado: Stripe lo exige para leer las tarjetas",
+      nfcAction: "Activar",
+      account: "Cuenta de Stripe",
+      key: "Clave de Stripe",
+      keyCaption: "Creada en Stripe, pegada aquí",
+      keyAction: "Vincular",
+      location: "Ubicación de cobro",
+      locationLocked: "Después de la clave",
+      position: "Ubicación del teléfono",
+      positionCaption: "Exigida por Stripe durante el cobro",
+      positionGranted: "Permitida",
+      positionDenied: "Denegada: Stripe la exige para cobrar",
+      positionAction: "Permitir",
+      reader: "Lector sin contacto",
+      readerPreparing: "Preparando…",
+      readerReady: "Listo",
+      readerRetry: "Reintentar",
+      readerLocationOff: "Ubicación del teléfono desactivada: Stripe la exige para cobrar",
+      readerLocationOffIos: "Ubicación denegada o desactivada: Stripe la exige para cobrar",
+      readerLocationAction: "Activar",
+      readerSettingsAction: "Ajustes",
+      team: "Equipo",
+      teamSwitch: "También en los teléfonos de mis empleados",
+      teamCaption: "Misma cuenta de Stripe, nada que configurar por su parte",
+      replaceKey: "Sustituir la clave",
+      changeLocation: "Cambiar de ubicación",
+      disconnect: "Desconectar Stripe",
+      disconnectTitle: "¿Desconectar Stripe?",
+      disconnectBody:
+        "Tus teléfonos y los de tus empleados ya no cobrarán con tarjeta. Los pagos ya recibidos se quedan en Stripe.",
+      disconnected: "Stripe desconectado",
+      linked: "Stripe vinculado",
+      linkedBody: "Tus teléfonos ya cobran con tarjeta.",
+      link: "Vincular Stripe",
+      testCallout:
+        "Clave de prueba: los pagos son simulados, sin dinero real, y no entran en el historial. Pega una clave rk_live_ para cobrar.",
+      canada:
+        "En Canadá, un pago con tarjeta de débito (Interac) solo se reembolsa en presencia del cliente, con su tarjeta: todavía no desde la app.",
+      education: "Descubre Tap to Pay en iPhone",
+      educationCaption: "Cómo paga el cliente, explicado por Apple",
+      unavailable: {
+        fdroid:
+          "La versión F-Droid de la app no incluye el kit de Stripe, que no es software libre.",
+        fdroidRow: "F-Droid: sin tarjeta bancaria",
+        fdroidHint:
+          "Para cobrar con tarjeta, instala la app desde Google Play o desde el repositorio F-Droid de sattle.me. Tu cuenta y tus ajustes te acompañan.",
+        web: "La app web no cobra con tarjeta: hace falta la función sin contacto de un teléfono.",
+        webHint: "Abre la app en tu teléfono: tu cuenta y tus ajustes te acompañan.",
+        androidVersion: "Stripe cobra con tarjeta a partir de Android 13.",
+        androidVersionHint: "En un teléfono más reciente, tu cuenta y tus ajustes te acompañan.",
+        notInBuild: "Esta versión de la app todavía no sabe cobrar con tarjeta.",
+        notInBuildHint: "Actualiza la app: tu cuenta y tus ajustes se conservan.",
+        iosNotEnabled: "El cobro con tarjeta llegará pronto al iPhone.",
+        version: "Versión de la app"
+      },
+      keyStep: {
+        title: "Clave de Stripe",
+        heading: "Vincula tu cuenta de Stripe",
+        lead: "Stripe crea una clave que solo sabe cobrar hacia tu cuenta: no ve tus pagos y no saca dinero.",
+        open: "Abrir Stripe",
+        openCaption: "Se abre la página de creación de la clave, ya rellenada.",
+        create: "Crear la clave",
+        createCaption: "Toca «Crear clave» y cópiala.",
+        paste: "Pegarla aquí",
+        pasteCaption: "Empieza por rk_live_ (o rk_test_ para probar).",
+        field: "Clave de Stripe",
+        pasteAction: "Pegar",
+        verify: "Verificar la clave",
+        empty: "Pega la clave creada en Stripe.",
+        secret:
+          "Es una clave secreta: puede hacerlo todo en tu cuenta. Crea una clave restringida desde el enlace de arriba.",
+        publishable:
+          "Es una clave publicable: no puede cobrar. Crea una clave restringida desde el enlace de arriba.",
+        invalid: "No es una clave restringida de Stripe: esta empieza por rk_live_ o rk_test_.",
+        unknownKey: "Stripe no reconoce esta clave. Comprueba que la has copiado entera.",
+        permission:
+          "A esta clave le falta un permiso ({{permission}}). Créala desde el enlace de arriba, ya rellenado.",
+        network: "Stripe no responde. Comprueba la conexión y vuelve a intentarlo.",
+        refused: "Stripe rechaza: {{reason}}",
+        replaced: "Clave sustituida",
+        replacedBody:
+          "Ahora elimina la clave antigua en Stripe: es lo que inutiliza una copia guardada.",
+        oldKeys: "Claves en Stripe"
+      },
+      locationStep: {
+        title: "Ubicación de cobro",
+        heading: "¿Dónde cobras?",
+        lead: "Stripe clasifica cada pago bajo una ubicación. Su país fija la moneda de los pagos.",
+        list: "En tu cuenta de Stripe",
+        none: "Todavía no hay ninguna ubicación en tu cuenta de Stripe.",
+        create: "Crear una ubicación",
+        createCaption: "Rellenada con el nombre y la dirección del negocio",
+        createNeedsAddress: "Añade primero la dirección del negocio en Ajustes › Negocio.",
+        createJapan:
+          "En Japón, crea la ubicación en Stripe (dirección en kana y en kanji) y vuelve aquí.",
+        continue: "Continuar",
+        refused: "Stripe rechaza esta ubicación: {{reason}}"
+      },
+      removal: {
+        title: "¿Sustituir la clave de Stripe?",
+        body: "{{name}} ya no tiene acceso a la app. Si hubiera guardado una copia de la clave, aún podría cobrar hacia tu cuenta de Stripe. Una clave nueva inutiliza esa copia.",
+        later: "Más tarde",
+        replace: "Sustituir la clave"
+      }
+    }
+  },
   whatsNew: {
     title: "Novedades",
     open: "Novedades, {{build}}",
@@ -5600,9 +5819,14 @@ const es: Translations = {
       "settings-search": {
         title: "Encuentra un ajuste con una palabra",
         body: "Escribe una palabra arriba de Ajustes para ir directo al ajuste correcto."
+      },
+      "bank-card": {
+        title: "Cobra también con tarjeta bancaria",
+        body: "Visa, Mastercard y otras tarjetas, con el sin contacto del teléfono: conecta tu cuenta de Stripe."
       }
     },
     scenes: {
+      amount: "24,50 CHF",
       business: "Café du Lac",
       rate: "8,1 %",
       term: "IVA",

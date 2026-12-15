@@ -20,6 +20,7 @@ import { useRetiredRelaysRetry } from "@/features/relays/retired-relays";
 import { useAccountDeletionWatch } from "@/features/settings/deleted-elsewhere";
 import { MemberShell } from "@/features/team/MemberShell";
 import { useTeamChannelsSync } from "@/features/team/useTeamSync";
+import { TapToPayHost } from "@/features/tap-to-pay/TapToPayHost";
 import { PosProvider } from "@/features/terminal/pos";
 import { SalesFollower } from "@/features/terminal/SalesFollower";
 import { useDeviceKindSync } from "@/features/terminal/device-kind";
@@ -82,6 +83,9 @@ export default function AppLayout() {
         {/* The verdicts of the point of sale's on-chain sales left before them (sale-follow.ts),
             for the account's own sales: another account mounts it again. */}
         <SalesFollower key={`sales:${profileAccount(profile)}`} profile={profile} />
+        {/* Stripe Terminal's SDK, while this device takes bank cards for the profile's account
+            (src/features/tap-to-pay/): nothing of Stripe without a link. */}
+        <TapToPayHost key={`tap-to-pay:${profileAccount(profile)}`} profile={profile} />
         {/* The web app deployed again while this page is open: "Update". */}
         <WebUpdateNotice />
         {/* A switch to another profile while the app reloads in its slot. */}

@@ -4,7 +4,7 @@
 
 import { IOSConfig } from "expo/config-plugins";
 
-import appConfig, { cardNotificationExtension } from "../../app.config";
+import appConfig, { cardNotificationExtension, IOS_SIGNING } from "../../app.config";
 import { withEnv } from "../../jest/env";
 
 type Target = {
@@ -35,17 +35,17 @@ const fs = jest.requireActual<{
 const { join } = jest.requireActual<{ join(...segments: string[]): string }>("path");
 const { tmpdir } = jest.requireActual<{ tmpdir(): string }>("os");
 
-const CERTIFICATE = "/eas/env/STAGING_IOS_DIST_CERT";
-const PROFILE = "/eas/env/STAGING_IOS_PROVISIONING_PROFILE";
-const EXTENSION_PROFILE = "/eas/env/STAGING_IOS_CARD_EXTENSION_PROVISIONING_PROFILE";
+const CERTIFICATE = "/eas/env/STAGING_IOS_DEV_CERT";
+const PROFILE = "/eas/env/STAGING_IOS_DEV_PROVISIONING_PROFILE";
+const EXTENSION_PROFILE = "/eas/env/STAGING_IOS_DEV_CARD_EXTENSION_PROVISIONING_PROFILE";
 const STAGING_IOS_BUILD: Env = {
   EAS_BUILD: "true",
   EAS_BUILD_PLATFORM: "ios",
   APP_VARIANT: "staging",
-  STAGING_IOS_DIST_CERT: CERTIFICATE,
-  STAGING_IOS_DIST_CERT_PASSWORD: "p12-password",
-  STAGING_IOS_PROVISIONING_PROFILE: PROFILE,
-  STAGING_IOS_CARD_EXTENSION_PROVISIONING_PROFILE: EXTENSION_PROFILE
+  STAGING_IOS_DEV_CERT: CERTIFICATE,
+  STAGING_IOS_DEV_CERT_PASSWORD: "p12-password",
+  STAGING_IOS_DEV_PROVISIONING_PROFILE: PROFILE,
+  STAGING_IOS_DEV_CARD_EXTENSION_PROVISIONING_PROFILE: EXTENSION_PROFILE
 };
 const aFile = () => 4096;
 
@@ -62,6 +62,19 @@ describe("the staging iOS credentials", () => {
           distributionCertificate
         }
       }
+    });
+  });
+
+  // The staging app is signed for development (app.config.ts, IOS_SIGNING), the only signing
+  // Apple's development grant of Tap to Pay on iPhone covers: its development certificate and
+  // profiles, never a distribution one's.
+  it("are the development certificate and profiles, as the staging app is signed", () => {
+    expect(IOS_SIGNING.staging).toBe("development");
+    expect(VARIABLES).toEqual({
+      certificate: "STAGING_IOS_DEV_CERT",
+      certificatePassword: "STAGING_IOS_DEV_CERT_PASSWORD",
+      profile: "STAGING_IOS_DEV_PROVISIONING_PROFILE",
+      cardExtensionProfile: "STAGING_IOS_DEV_CARD_EXTENSION_PROVISIONING_PROFILE"
     });
   });
 
@@ -145,7 +158,7 @@ describe("the staging iOS credentials", () => {
     });
 
     it("is written for its owner only, and never over an existing one", () => {
-      const certificate = join(dir, "dist.p12");
+      const certificate = join(dir, "development.p12");
       const profile = join(dir, "profile.mobileprovision");
       const extensionProfile = join(dir, "extension.mobileprovision");
       fs.writeFileSync(certificate, "p12 bytes");
@@ -153,9 +166,9 @@ describe("the staging iOS credentials", () => {
       fs.writeFileSync(extensionProfile, "extension profile bytes");
       const env = {
         ...STAGING_IOS_BUILD,
-        STAGING_IOS_DIST_CERT: certificate,
-        STAGING_IOS_PROVISIONING_PROFILE: profile,
-        STAGING_IOS_CARD_EXTENSION_PROVISIONING_PROFILE: extensionProfile
+        STAGING_IOS_DEV_CERT: certificate,
+        STAGING_IOS_DEV_PROVISIONING_PROFILE: profile,
+        STAGING_IOS_DEV_CARD_EXTENSION_PROVISIONING_PROFILE: extensionProfile
       };
       const file = join(dir, "credentials.json");
       withEnv({}, () => writeStagingIosCredentials(env, file));

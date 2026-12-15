@@ -4,26 +4,33 @@
 // requires the Release Manager role or higher"). So, as for Android
 // (staging-android-credentials.js), eas.json (profile staging, `ios.credentialsSource: "local"`)
 // has EAS read them from credentials.json, which this script writes on the EAS Build worker, from
-// the EAS environment preview:
+// the EAS environment preview. The staging app is signed for development (app.config.ts,
+// IOS_SIGNING): the only signing Apple's development grant of Tap to Pay on iPhone covers
+// (IOS_TAP_TO_PAY_GRANTS). EAS exports it as its profiles' kind says (development profiles: method
+// "development"); the devices registered in them install it, with iOS's Developer Mode on.
 //
-//   STAGING_IOS_DIST_CERT              the distribution certificate (.p12), a secret *file*
+//   STAGING_IOS_DEV_CERT               the Apple Development certificate (.p12), a secret *file*
 //                                      variable (EAS sets its path); the staging app's own, never
 //                                      the production app's
-//   STAGING_IOS_DIST_CERT_PASSWORD     secret, the .p12's password
-//   STAGING_IOS_PROVISIONING_PROFILE   the app's ad hoc provisioning profile (.mobileprovision),
-//                                      a secret *file* variable, with the devices that may install
-//   STAGING_IOS_CARD_EXTENSION_PROVISIONING_PROFILE
-//                                      the card notification extension's ad hoc provisioning
-//                                      profile, a secret *file* variable: its own bundle
-//                                      identifier, the same certificate and devices as the app's
+//   STAGING_IOS_DEV_CERT_PASSWORD      secret, the .p12's password
+//   STAGING_IOS_DEV_PROVISIONING_PROFILE
+//                                      the app's development provisioning profile
+//                                      (.mobileprovision), with Tap to Pay on iPhone, a secret
+//                                      *file* variable, with the devices that may install
+//   STAGING_IOS_DEV_CARD_EXTENSION_PROVISIONING_PROFILE
+//                                      the card notification extension's development
+//                                      provisioning profile, a secret *file* variable: its own
+//                                      bundle identifier, the same certificate and devices as the
+//                                      app's
 //
 // The format is Expo's for a project with app extensions ("Local credentials", "Multi-target
 // project": one entry per Xcode target, by its name, each with `provisioningProfilePath` and
-// `distributionCertificate.path` and `.password`, paths absolute or relative to the project). The
-// staging app has the card notification extension (app.config.ts, `cardExtension`): two targets,
-// signed with the same distribution certificate. Secret variables are readable on EAS's servers
-// only (Expo docs, "Environment variables"): no token reads them, not even `eas env:pull`. The
-// production app's credentials stay EAS-managed and protected, never here.
+// `distributionCertificate.path` and `.password`, whatever the certificate's kind, paths absolute
+// or relative to the project). The staging app has the card notification extension
+// (app.config.ts, `cardExtension`): two targets, signed with the same certificate. Secret variables
+// are readable on EAS's servers only (Expo docs, "Environment variables"): no token reads them,
+// not even `eas env:pull`. The production app's credentials stay EAS-managed and protected, never
+// here.
 //
 // Run by the build_ios job of .eas/workflows/deploy-staging.yml (hook after_install_node_modules),
 // before EAS reads the credentials, as the Android one. Refuses anywhere but a staging iOS EAS
@@ -35,10 +42,10 @@ const path = require("node:path");
 const CREDENTIALS_FILE = path.join(__dirname, "..", "credentials.json");
 
 const VARIABLES = {
-  certificate: "STAGING_IOS_DIST_CERT",
-  certificatePassword: "STAGING_IOS_DIST_CERT_PASSWORD",
-  profile: "STAGING_IOS_PROVISIONING_PROFILE",
-  cardExtensionProfile: "STAGING_IOS_CARD_EXTENSION_PROVISIONING_PROFILE"
+  certificate: "STAGING_IOS_DEV_CERT",
+  certificatePassword: "STAGING_IOS_DEV_CERT_PASSWORD",
+  profile: "STAGING_IOS_DEV_PROVISIONING_PROFILE",
+  cardExtensionProfile: "STAGING_IOS_DEV_CARD_EXTENSION_PROVISIONING_PROFILE"
 };
 
 /**

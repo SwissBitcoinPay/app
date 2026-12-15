@@ -16,9 +16,11 @@ react-native-web.
   same application id, higher versionCode, same Android upload key.
 - sattle.me moves real money: no approximated amounts, no real customer data, no secrets in git.
 - **No server code.** The device talks to the Breez SDK, Nostr relays, the merchant's Lightning
-  address (`breez.tips`), CoinGecko and block explorers. The only services sattle.me runs hold no
-  key nor funds: the card relay ([sattleme/relay](https://github.com/sattleme/relay), replaceable
-  by the user) and the hosted MCP assistant ([sattleme/mcp-server](https://github.com/sattleme/mcp-server)).
+  address (`breez.tips`), CoinGecko and block explorers, and Stripe once the merchant linked a
+  Stripe account for bank cards ([docs/bank-card-payments.md](docs/bank-card-payments.md)). The
+  only services sattle.me runs hold no key nor funds: the card relay
+  ([sattleme/relay](https://github.com/sattleme/relay), replaceable by the user) and the hosted MCP
+  assistant ([sattleme/mcp-server](https://github.com/sattleme/mcp-server)).
   Integrations run on the integrator's server ([sattleme/checkout-spec](https://github.com/sattleme/checkout-spec)).
 
 ## Quality bar

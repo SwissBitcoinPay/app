@@ -2414,6 +2414,7 @@ const fr = {
           "Le service de la carte n'a pas répondu. Représentez la carte, ou faites scanner le code.",
         unreadable:
           "Ce n'est pas une carte de paiement lisible ici. Représentez-la, ou faites scanner le code.",
+        bankCardHint: "Pour une carte bancaire, touchez « Tap to Pay sur iPhone ».",
         showCode: "Afficher le code"
       }
     },
@@ -4073,6 +4074,14 @@ const fr = {
       send: "Envoi",
       // Funds that left the balance, back in it (src/features/wallet/funds-recovery.ts).
       recovered: "Récupération"
+    },
+    // A sale paid by bank card (Stripe's Tap to Pay): its money is in Stripe, never in the
+    // balance. "label": its row's line and its details' title; "offBalance": in place of its sats.
+    bankCard: {
+      label: "Carte bancaire",
+      offBalance: "Hors solde",
+      card: "Carte",
+      stripeReference: "Référence Stripe"
     },
     // A payment link without a note (a sale of the point of sale: "—", activity/format.ts).
     titles: {
@@ -5868,6 +5877,227 @@ const fr = {
       other: "Numéro de TVA"
     }
   },
+  // Bank card payments through Stripe's Tap to Pay (src/features/tap-to-pay/). "Tap to Pay sur
+  // iPhone" is Apple's name in French: written as Apple gives it in each language.
+  bankCard: {
+    pos: {
+      button: "Visa / Mastercard",
+      buttonFrance: "CB / Visa / Mastercard",
+      hint: "Le client approche sa carte, son téléphone ou sa montre",
+      tapToPay: "Tap to Pay",
+      tapToPayLabel: "Tap to Pay sur iPhone",
+      preparing: "Préparation du lecteur de carte…",
+      preparingIos: "Préparation de Tap to Pay sur iPhone…",
+      declinedTitle: "Carte refusée",
+      declined:
+        "La banque de la carte a refusé le paiement. Essayez une autre carte, ou faites scanner le code.",
+      failedTitle: "Paiement par carte impossible",
+      timedOutTitle: "Délai de lecture dépassé",
+      notOfferedTitle: "Carte bancaire non acceptée",
+      notOffered: {
+        sats: "Une vente en sats ou en BTC ne se paie pas par carte bancaire.",
+        currency: "Par carte bancaire, seulement les ventes en {{currency}}.",
+        bitcoinPaid: "Une partie est déjà payée en bitcoin : le reste se paie en bitcoin.",
+        amount: "Ce montant ne se paie pas par carte bancaire."
+      },
+      unresolved:
+        "À vérifier dans Stripe. La réponse du paiement par carte n'est pas arrivée. Vérifiez dans Stripe avant de faire payer autrement.",
+      unresolvedReference: "Référence Stripe : {{id}}",
+      checked: "C'est vérifié dans Stripe",
+      forgetTitle: "Oublier ce paiement par carte ?",
+      forgetBody:
+        "Faites-le seulement après l'avoir vérifié dans Stripe. Il n'apparaîtra pas dans l'historique, et sa vente pourra de nouveau être payée par carte.",
+      forgetConfirm: "Oublier le paiement",
+      blockedTitle: "À vérifier dans Stripe",
+      blocked:
+        "Un paiement par carte précédent attend encore la réponse de Stripe. Vérifiez-le dans Stripe avant d'encaisser une autre carte ; cette vente peut être payée en bitcoin.",
+      receipt: "Envoyer un reçu",
+      paidPill: "Payé par carte",
+      paidLine: "{{card}} · {{time}}",
+      testPaid: "Mode test : paiement simulé, sans argent réel, hors historique.",
+      appleTermsTitle: "Tap to Pay pas encore activé",
+      leftRefusedTitle: "Paiement par carte non effectué"
+    },
+    failure: {
+      unsupportedDevice: "Stripe n'encaisse pas les cartes sur ce téléphone.",
+      nfcOff: "Le sans contact est désactivé : activez-le dans les réglages du téléphone.",
+      location:
+        "Autorisez et activez la localisation du téléphone : Stripe l'exige pour encaisser par carte.",
+      insecure:
+        "Stripe refuse ce téléphone pour l'instant : désactivez les options pour les développeurs, l'enregistrement de l'écran et les applications qui s'affichent par-dessus.",
+      keyRefused: {
+        owner:
+          "Stripe ne reconnaît plus la clé. Reliez Stripe à nouveau dans Réglages › Encaissement.",
+        member:
+          "Stripe ne reconnaît plus la clé. Demandez au propriétaire de relier Stripe à nouveau."
+      },
+      permission: {
+        owner:
+          "Il manque une permission à la clé Stripe. Remplacez-la dans Réglages › Encaissement.",
+        member:
+          "Il manque une permission à la clé Stripe. Demandez au propriétaire de la remplacer."
+      },
+      locationUnknown: {
+        owner:
+          "Le lieu d'encaissement n'existe plus dans Stripe. Choisissez-en un autre dans Réglages › Encaissement.",
+        member:
+          "Le lieu d'encaissement n'existe plus dans Stripe. Demandez au propriétaire d'en choisir un autre."
+      },
+      appleTerms: {
+        owner: "Acceptez les conditions d'Apple pour encaisser avec Tap to Pay sur iPhone.",
+        member:
+          "Demandez au propriétaire d'ouvrir l'app sur son iPhone et d'accepter les conditions d'Apple."
+      },
+      amountTooSmall: "Ce montant est sous le minimum de Stripe pour un paiement par carte.",
+      timedOut:
+        "Aucune carte n'a été lue à temps : rien n'a été débité. Réessayez, ou faites scanner le code.",
+      accountRefused:
+        "Stripe refuse les paiements par carte de ce compte : vérifiez-le dans Stripe.",
+      network: "Stripe ne répond pas. Vérifiez la connexion, puis réessayez.",
+      other: "Le paiement par carte n'a pas pu démarrer. Réessayez, ou faites scanner le code."
+    },
+    receipt: {
+      amount: "Montant : {{amount}}",
+      approved: "Paiement accepté",
+      declined: "Paiement refusé",
+      card: "Carte : {{card}}",
+      application: "Application : {{application}}",
+      authorization: "Code d'autorisation : {{code}}",
+      response: "Réponse : {{code}}",
+      reference: "Référence Stripe : {{reference}}"
+    },
+    settings: {
+      row: "Carte bancaire",
+      rowNotLinked: "Pas encore relié · Visa, Mastercard et autres cartes, via Stripe",
+      rowReady: "Prêt · {{location}}",
+      rowLinked: "Relié · {{location}}",
+      rowTest: "Mode test · {{location}}",
+      rowUnavailable: "Indisponible sur cette version",
+      rowWeb: "Sur l'app de votre téléphone",
+      title: "Carte bancaire",
+      heading: "Encaisser par carte sur ce téléphone",
+      lead: "Le client approche sa carte, son téléphone ou sa montre. L'argent arrive sur votre compte Stripe, dans la monnaie de son pays.",
+      pill: {
+        notReady: "Pas encore prêt · {{done}} sur {{total}}",
+        checking: "Vérification…",
+        ready: "Prêt à encaisser par carte",
+        test: "Mode test",
+        toFix_one: "À corriger · {{count}} point",
+        toFix_other: "À corriger · {{count}} points",
+        unavailable: "Indisponible sur cette version"
+      },
+      phone: "Ce téléphone",
+      compatible: "Compatible",
+      compatibleCaption: "{{system}} {{version}}",
+      nfc: "Sans contact",
+      nfcOn: "Activé",
+      nfcOff: "Désactivé : Stripe l'exige pour lire les cartes",
+      nfcAction: "Activer",
+      account: "Compte Stripe",
+      key: "Clé Stripe",
+      keyCaption: "Créée dans Stripe, collée ici",
+      keyAction: "Relier",
+      location: "Lieu d'encaissement",
+      locationLocked: "Après la clé",
+      position: "Position du téléphone",
+      positionCaption: "Exigée par Stripe pendant l'encaissement",
+      positionGranted: "Autorisée",
+      positionDenied: "Refusée : Stripe l'exige pour encaisser",
+      positionAction: "Autoriser",
+      reader: "Lecteur sans contact",
+      readerPreparing: "Préparation…",
+      readerReady: "Prêt",
+      readerRetry: "Réessayer",
+      readerLocationOff: "Localisation du téléphone désactivée : Stripe l'exige pour encaisser",
+      readerLocationOffIos: "Localisation refusée ou désactivée : Stripe l'exige pour encaisser",
+      readerLocationAction: "Activer",
+      readerSettingsAction: "Réglages",
+      team: "Équipe",
+      teamSwitch: "Aussi sur les téléphones de mes employés",
+      teamCaption: "Même compte Stripe, rien à régler de leur côté",
+      replaceKey: "Remplacer la clé",
+      changeLocation: "Changer de lieu",
+      disconnect: "Déconnecter Stripe",
+      disconnectTitle: "Déconnecter Stripe ?",
+      disconnectBody:
+        "Vos téléphones et ceux de vos employés n'encaisseront plus par carte. Les paiements déjà reçus restent dans Stripe.",
+      disconnected: "Stripe déconnecté",
+      linked: "Stripe relié",
+      linkedBody: "Vos téléphones encaissent maintenant par carte.",
+      link: "Relier Stripe",
+      testCallout:
+        "Clé de test : les paiements sont simulés, sans argent réel, et n'entrent pas dans l'historique. Collez une clé rk_live_ pour encaisser.",
+      canada:
+        "Au Canada, un paiement par carte de débit (Interac) ne se rembourse qu'en présence du client, avec sa carte : pas encore depuis l'app.",
+      education: "Découvrir Tap to Pay sur iPhone",
+      educationCaption: "Comment le client paie, expliqué par Apple",
+      unavailable: {
+        fdroid:
+          "La version F-Droid de l'app ne contient pas le kit de Stripe, qui n'est pas un logiciel libre.",
+        fdroidRow: "F-Droid : sans carte bancaire",
+        fdroidHint:
+          "Pour encaisser par carte, installez l'app depuis Google Play ou depuis le dépôt F-Droid de sattle.me. Votre compte et vos réglages vous suivent.",
+        web: "L'app web n'encaisse pas par carte : il faut le sans contact d'un téléphone.",
+        webHint: "Ouvrez l'app sur votre téléphone : votre compte et vos réglages vous suivent.",
+        androidVersion: "Stripe encaisse les cartes à partir d'Android 13.",
+        androidVersionHint:
+          "Sur un téléphone plus récent, votre compte et vos réglages vous suivent.",
+        notInBuild: "Cette version de l'app ne sait pas encore encaisser par carte.",
+        notInBuildHint: "Mettez l'app à jour : votre compte et vos réglages vous suivent.",
+        iosNotEnabled: "L'encaissement par carte arrive bientôt sur iPhone.",
+        version: "Version de l'app"
+      },
+      keyStep: {
+        title: "Clé Stripe",
+        heading: "Relier votre compte Stripe",
+        lead: "Stripe crée une clé qui sait seulement encaisser vers votre compte : elle ne voit pas vos paiements et ne sort pas d'argent.",
+        open: "Ouvrir Stripe",
+        openCaption: "La page de création de clé s'ouvre, déjà remplie.",
+        create: "Créer la clé",
+        createCaption: "Touchez « Créer la clé », puis copiez-la.",
+        paste: "La coller ici",
+        pasteCaption: "Elle commence par rk_live_ (ou rk_test_ pour essayer).",
+        field: "Clé Stripe",
+        pasteAction: "Coller",
+        verify: "Vérifier la clé",
+        empty: "Collez la clé créée dans Stripe.",
+        secret:
+          "C'est une clé secrète : elle peut tout faire sur votre compte. Créez une clé restreinte depuis le lien ci-dessus.",
+        publishable:
+          "C'est une clé publique : elle ne peut pas encaisser. Créez une clé restreinte depuis le lien ci-dessus.",
+        invalid: "Ce n'est pas une clé Stripe restreinte : elle commence par rk_live_ ou rk_test_.",
+        unknownKey: "Stripe ne reconnaît pas cette clé. Vérifiez qu'elle est copiée en entier.",
+        permission:
+          "Il manque une permission à cette clé ({{permission}}). Créez-la depuis le lien ci-dessus, déjà rempli.",
+        network: "Stripe ne répond pas. Vérifiez la connexion, puis réessayez.",
+        refused: "Stripe refuse : {{reason}}",
+        replaced: "Clé remplacée",
+        replacedBody:
+          "Supprimez maintenant l'ancienne clé dans Stripe : c'est ce qui coupe une copie gardée.",
+        oldKeys: "Clés dans Stripe"
+      },
+      locationStep: {
+        title: "Lieu d'encaissement",
+        heading: "Où encaissez-vous ?",
+        lead: "Stripe range chaque paiement sous un lieu. Son pays fixe la monnaie des paiements.",
+        list: "Dans votre compte Stripe",
+        none: "Aucun lieu dans votre compte Stripe pour l'instant.",
+        create: "Créer un lieu",
+        createCaption: "Prérempli avec le nom et l'adresse du commerce",
+        createNeedsAddress: "Ajoutez d'abord l'adresse du commerce dans Réglages › Commerce.",
+        createJapan:
+          "Au Japon, créez le lieu dans Stripe (adresse en kana et en kanji), puis revenez ici.",
+        continue: "Continuer",
+        refused: "Stripe refuse ce lieu : {{reason}}"
+      },
+      removal: {
+        title: "Remplacer la clé Stripe ?",
+        body: "{{name}} n'a plus accès à l'app. S'il avait gardé une copie de la clé, il pourrait encore encaisser vers votre compte Stripe. Une nouvelle clé coupe cette copie.",
+        later: "Plus tard",
+        replace: "Remplacer la clé"
+      }
+    }
+  },
   // "What's new": the window the version's label opens (src/features/release-notes/).
   whatsNew: {
     title: "Nouveautés",
@@ -5896,10 +6126,15 @@ const fr = {
       "settings-search": {
         title: "Trouvez un réglage en un mot",
         body: "Tapez un mot en haut des Réglages pour aller droit au bon réglage."
+      },
+      "bank-card": {
+        title: "Encaissez aussi par carte bancaire",
+        body: "Visa, Mastercard et les autres cartes, avec le sans contact du téléphone : reliez votre compte Stripe."
       }
     },
     // Sample texts of the scenes, never the account's data.
     scenes: {
+      amount: "24,50 CHF",
       business: "Café du Lac",
       rate: "8,1 %",
       term: "TVA",

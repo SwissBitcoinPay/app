@@ -2,6 +2,7 @@ import { schnorr } from "@noble/curves/secp256k1.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import { Platform } from "react-native";
 
 import { MAX_PREVIEWS, duePreviews, type DueOptions } from "@/features/feature-previews/due";
 import { PREVIEWS, isPreviewId, type Audience } from "@/features/feature-previews/registry";
@@ -33,6 +34,8 @@ import {
 } from "@/lib/feature-previews/state-format";
 import { NewerRecordError, RECORD_KIND, sealRecord } from "@/lib/nostr/record";
 import { deriveFeaturePreviewKeys, deriveTeamKeys } from "@/lib/team/keys";
+
+import { installStripeTerminal, uninstallStripeTerminal } from "../../jest/stripe-terminal";
 
 /*
  * Feature previews (src/features/feature-previews/): which ones a version declares, which a device
@@ -263,8 +266,40 @@ describe("the previews due", () => {
         duePreviews({ ...base, layout: "mobile", platform: "android", audience: "member" })
       ).toEqual(["settings-search"]);
       expect(duePreviews({ ...base, layout: "desktop", platform: "android" })).toEqual([]);
+      // Its feature missing from this build or device.
+      registry["settings-search"] = { audiences: ["owner"], available: () => false };
+      expect(duePreviews(base)).toEqual([]);
+      registry["settings-search"] = { audiences: ["owner"], available: () => true };
+      expect(duePreviews(base)).toEqual(["settings-search"]);
     } finally {
       registry["settings-search"] = kept;
+    }
+  });
+
+  // Bank cards are taken on a phone whose build has Stripe's SDK (not the F-Droid build) and, on
+  // an iPhone, Apple's grant (tapToPayUnavailable).
+  it("tell bank card payments on the phones that can take them only", () => {
+    const { OS, Version } = Platform;
+    const phone: DueOptions = {
+      ...base,
+      layout: "mobile",
+      platform: "android",
+      releases: { "3.2.0": ["bank-card"] }
+    };
+    try {
+      Platform.OS = "android";
+      Object.defineProperty(Platform, "Version", { value: 34, configurable: true });
+      installStripeTerminal();
+      expect(duePreviews(phone)).toEqual(["bank-card"]);
+      expect(duePreviews({ ...phone, layout: "desktop" })).toEqual([]);
+      expect(duePreviews({ ...phone, platform: "web" })).toEqual([]);
+      expect(duePreviews({ ...phone, audience: "member" })).toEqual([]);
+      uninstallStripeTerminal();
+      expect(duePreviews(phone)).toEqual([]);
+    } finally {
+      Platform.OS = OS;
+      Object.defineProperty(Platform, "Version", { value: Version, configurable: true });
+      uninstallStripeTerminal();
     }
   });
 

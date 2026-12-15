@@ -42,6 +42,7 @@ import {
 import { ReadOnlyRelays, useTestOnce } from "@/features/relays/RelaysEditor";
 import { RelaysDialog } from "@/features/relays/RelaysPanel";
 import { accountMtpAccess } from "@/features/sell/account-flow";
+import { BankCardSettingsRow, bankCardSettingsShown } from "@/features/tap-to-pay/BankCardScreen";
 import { usePos } from "@/features/terminal/pos";
 import { useLightningMax } from "@/features/terminal/useLightningMax";
 import { useWalletFormat } from "@/features/wallet/format";
@@ -51,6 +52,7 @@ import { parseVatRate } from "@/lib/invoice/amounts";
 import { formatPercent } from "@/lib/locale/format";
 import { logFailure } from "@/lib/log/log";
 import type { MerchantSettings } from "@/lib/settings/merchant";
+import { tapToPayUnavailable } from "@/lib/tap-to-pay/terminal";
 import { formatBtc } from "@/lib/terminal/amount";
 import { isCardHolderProfile } from "@/lib/terminal/model";
 import { currencyColors } from "@/theme/currency-colors";
@@ -617,6 +619,8 @@ export function ChargingRubric({ settings }: { settings: MerchantSettings }) {
       .finally(() => setOnchain(null));
   };
   const onchainSaving = onchain !== null;
+  // "Bank card", through Stripe: none on an iPad nor an iPhone build without (BankCardScreen.tsx).
+  const bankCardRow = bankCardSettingsShown(tapToPayUnavailable());
   // Lightning's ceiling: the most the Lightning address accepts per
   // invoice, read from it (useLightningMax), with its value at the hour's point of the display
   // currency, for scale (rounded down: a ceiling), none without a point for the present. Above it,
@@ -695,9 +699,11 @@ export function ChargingRubric({ settings }: { settings: MerchantSettings }) {
                 testID="onchain-switch"
               />
             }
+            separated={bankCardRow}
             wrap
             testID="onchain-row"
           />
+          {bankCardRow ? <BankCardSettingsRow settings={settings} /> : null}
         </SettingsCard>
       </SettingBlock>
       <SettingBlock

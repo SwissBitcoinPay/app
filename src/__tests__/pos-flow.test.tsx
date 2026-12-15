@@ -3,7 +3,7 @@ import {
   parseStoredPosCurrency,
   serializePosCurrency
 } from "@/features/terminal/pos-currency-format";
-import "@/i18n";
+import i18n from "@/i18n";
 
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { router as expoRouter } from "expo-router";
@@ -12,6 +12,8 @@ import {
   AppState,
   Keyboard,
   Linking,
+  PermissionsAndroid,
+  Platform,
   Share,
   StyleSheet,
   type AppStateStatus,
@@ -41,6 +43,7 @@ import {
   imageViewOf,
   publishImage
 } from "@/lib/media/image";
+import { NOTIFICATION_DURATION } from "@/features/notifications/stack";
 import { FINALIZE_INTERVAL_MS } from "@/features/payment-link/PendingLinksFinalizer";
 import { VEIL_DELAY_MS } from "@/features/terminal/PaidArrival";
 import { SALES_FOLLOW_INTERVAL_MS } from "@/features/terminal/SalesFollower";
@@ -116,7 +119,34 @@ import type { WalletPayment } from "@/lib/breez/types";
 import { loadOnchainPool, saveOnchainPool, saveTerminalProfile } from "@/lib/terminal/profile";
 import { gutter, lightColors as colors, sans } from "@/theme";
 
+import * as tapToPayConfig from "@/config/tap-to-pay";
+import { saveDeviceBankCardLink } from "@/features/tap-to-pay/device-link";
+import * as saleRecord from "@/features/tap-to-pay/sale-record";
+import { UNRESOLVED_RETRY_MS } from "@/features/tap-to-pay/useBankCardPayment";
+import { REFUSAL_SHOWN_MS } from "@/features/terminal/CardRefusalVeil";
+import { getDeviceLocale } from "@/lib/locale/device";
+import { formatPercent } from "@/lib/locale/format";
+import { bankCardLinkId } from "@/lib/tap-to-pay/link";
+import { loadPendingBankCardPayment, savePendingBankCardPayment } from "@/lib/tap-to-pay/store";
+
 import { openTestAccount } from "../../jest/account";
+import { addStripeAccount, tryFetch as stripeFetch } from "../../jest/stripe-api";
+import {
+  calls as stripeCalls,
+  confirming,
+  installConfiguration,
+  installStripeTerminal,
+  intents,
+  releaseConfirm,
+  releaseConnect,
+  reader as stripeReader
+} from "../../jest/stripe-terminal";
+import {
+  educationShown,
+  installTapToPayEducation,
+  resetTapToPayEducation,
+  uninstallTapToPayEducation
+} from "../../jest/tap-to-pay-education";
 import { taprootAddress } from "../../jest/bitcoin";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
 import { posScreens } from "../../jest/router";
@@ -125,6 +155,7 @@ import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as MempoolFake from "../../jest/mempool";
 import { majorityOf, minorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { fakeStripeKey } from "../../jest/stripe-keys";
 
 // The point of each hour (src/lib/rates/ is tested on its own): 50 000 CHF per bitcoin unless a
 // test sets another. A point prices from 5 minutes after its hour, for an hour (pointHourOf).
@@ -212,18 +243,29 @@ jest.mock("@/components/ui/QrPlate", () => {
 });
 // No NFC reader under Jest, unless a test gives one (`mockNfc`): the BoltCard line is hidden. A
 // reader reads `mockNfc.lnurl` once, then waits for a card that never comes.
-const mockNfc = { reading: "none", lnurl: "", read: 0 };
+const mockNfc = { reading: "none", lnurl: "", read: 0, bankCard: false };
 jest.mock("../lib/nfc/boltcard", () => ({
   getCardReading: async () => mockNfc.reading,
   isReadCancelled: () => false,
   readCard: () => ({
-    lnurl: mockNfc.read++ === 0 ? Promise.resolve(mockNfc.lnurl) : new Promise<string>(() => {}),
+    lnurl:
+      mockNfc.read++ !== 0
+        ? new Promise<string>(() => {})
+        : mockNfc.bankCard
+          ? Promise.reject(
+              new (jest.requireActual<typeof import("../lib/nfc/bank-card")>(
+                "../lib/nfc/bank-card"
+              ).BankCardDetected)()
+            )
+          : Promise.resolve(mockNfc.lnurl),
     cancel: () => undefined
-  })
+  }),
+  stopCardReading: async () => undefined
 }));
 afterEach(() => {
   mockNfc.reading = "none";
   mockNfc.read = 0;
+  mockNfc.bankCard = false;
 });
 
 // The in-memory relays and Bitcoin chain of jest.setup.ts.
@@ -5580,5 +5622,469 @@ describe("point of sale, an on-chain sale's verdict", () => {
       const sales = await fetchSales(keys, 0, PAYMENT_LINK_RELAYS);
       expect(sales?.some((sale) => sale.paidAt !== null)).toBe(true);
     });
+  });
+});
+
+describe("point of sale: bank cards through Stripe", () => {
+  const LINK = {
+    key: fakeStripeKey("rk", "live", "51QbXaaaaaaaaaaaaaaaaaaaa7Qx2"),
+    locationId: "tml_Lac",
+    locationName: "Boulangerie du Lac",
+    country: "CH"
+  };
+  const { OS, Version } = Platform;
+
+  beforeEach(() => {
+    mockPoints.clear();
+    closeAccount();
+    resetPayRequests();
+    resetLinkedAddresses();
+    relays.resetRelays();
+    mockLinkOrigin.mockReturnValue("https://web.example");
+    mockDesktop.mockReturnValue(false);
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    installStripeTerminal();
+    addStripeAccount({
+      key: LINK.key,
+      locations: [{ id: LINK.locationId, name: LINK.locationName }]
+    });
+    jest.spyOn(PermissionsAndroid, "check").mockResolvedValue(true);
+    jest.spyOn(PermissionsAndroid, "request").mockResolvedValue("granted");
+  });
+
+  afterEach(() => {
+    Platform.OS = OS;
+    Object.defineProperty(Platform, "Version", { value: Version, configurable: true });
+    uninstallTapToPayEducation();
+    resetTapToPayEducation();
+  });
+
+  function android() {
+    Platform.OS = "android";
+    Object.defineProperty(Platform, "Version", { value: 34, configurable: true });
+  }
+
+  /**
+   * The point of sale's device, linked to Stripe (its copy of the account's link): Stripe's API
+   * answers beside the LNURL service's fake fetch.
+   */
+  async function openLinkedPos(link = LINK) {
+    const answer = jest.mocked(globalThis.fetch).getMockImplementation()!;
+    jest
+      .mocked(globalThis.fetch)
+      .mockImplementation((input, init) => stripeFetch(input, init) ?? answer(input, init));
+    await saveDeviceBankCardLink(WALLET, link);
+    return openPos();
+  }
+
+  async function chargeCard(...keys: string[]) {
+    await type(...keys);
+    await fireEvent.press(screen.getByTestId("charge"));
+    return screen.findByTestId("bank-card-button", undefined, WAIT);
+  }
+
+  it("takes a bank card on Android: its button, Stripe's reader, then paid by card", async () => {
+    lnurlService();
+    android();
+    stripeReader.livemode = true;
+    await openLinkedPos();
+    const button = await chargeCard("2", "4", "5", "0");
+    expect(button).toHaveTextContent("Visa / Mastercard");
+    await fireEvent.press(button);
+    expect(await screen.findByTestId("bank-card-paid-line", undefined, WAIT)).toHaveTextContent(
+      "Visa •••• 4242",
+      { exact: false }
+    );
+    // The amount in Stripe's minor units, captured at once, without any network priority.
+    expect(intents).toEqual([
+      expect.objectContaining({ amount: 2450, currency: "chf", captureMethod: "automatic" })
+    ]);
+    expect(intents[0]).not.toHaveProperty("paymentMethodOptions");
+    expect(intents[0]).not.toHaveProperty("paymentMethodTypes");
+    // Nothing left pending once Stripe confirmed it.
+    expect(await loadPendingBankCardPayment()).toBeNull();
+    expect(screen.getByTestId("bank-card-receipt")).toBeTruthy();
+  });
+
+  it("stops going back to the point of sale by itself once a receipt is shared", async () => {
+    lnurlService();
+    android();
+    const share = mockShare();
+    await openLinkedPos();
+    await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+    // The seconds left, in the button's ring.
+    expect(await screen.findByTestId("back-to-pos", undefined, WAIT)).toHaveTextContent(/\d/);
+    await fireEvent.press(screen.getByTestId("bank-card-receipt"));
+    expect(share).toHaveBeenCalled();
+    expect(screen.getByTestId("back-to-pos")).not.toHaveTextContent(/\d/);
+  });
+
+  it("shows CB beside Visa and Mastercard for a French account", async () => {
+    lnurlService();
+    android();
+    await openLinkedPos({ ...LINK, country: "FR" });
+    // The sale in euros: the French account's currency.
+    await fireEvent.press(await screen.findByTestId("pos-currency"));
+    await fireEvent.press(await screen.findByTestId("pos-currency-EUR"));
+    await waitFor(() => expect(screen.queryByTestId("pos-currency-sheet")).toBeNull());
+    const button = await chargeCard("1", "0", "0", "0");
+    expect(button).toHaveTextContent("CB / Visa / Mastercard");
+  });
+
+  it("offers no card for a sale in another currency, and says why to a bank card held", async () => {
+    lnurlService();
+    android();
+    mockNfc.reading = "auto";
+    mockNfc.bankCard = true;
+    await openLinkedPos({ ...LINK, country: "FR" });
+    await type("5", "0", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+    expect(await screen.findByTestId("card-refusal-message", undefined, WAIT)).toHaveTextContent(
+      "EUR",
+      { exact: false }
+    );
+    expect(screen.queryByTestId("bank-card-button")).toBeNull();
+    expect(intents).toEqual([]);
+  });
+
+  it("says a declined card, with its receipt, and keeps the code", async () => {
+    lnurlService();
+    android();
+    stripeReader.confirm = "decline";
+    await openLinkedPos();
+    await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+    expect(await screen.findByTestId("card-refusal", undefined, WAIT)).toBeTruthy();
+    expect(screen.getByTestId("bank-card-declined-receipt")).toBeTruthy();
+    expect(await loadPendingBankCardPayment()).toBeNull();
+    await fireEvent.press(screen.getByTestId("card-refusal-show-code"));
+    expect(screen.getByTestId("qr-code")).toBeTruthy();
+  });
+
+  it("keeps a payment Stripe did not answer, to check in Stripe, and charges no card again", async () => {
+    lnurlService();
+    android();
+    stripeReader.confirm = "noAnswer";
+    await openLinkedPos();
+    await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+    expect(await screen.findByTestId("bank-card-unresolved", undefined, WAIT)).toBeTruthy();
+    expect(await loadPendingBankCardPayment()).toMatchObject({ minor: 2450, currency: "CHF" });
+    expect(screen.queryByTestId("bank-card-button")).toBeNull();
+  });
+
+  it("charges no other sale's card while Stripe has not answered, then records both", async () => {
+    lnurlService();
+    android();
+    const record = jest.spyOn(saleRecord, "recordBankCardSale");
+    stripeReader.livemode = true;
+    stripeReader.confirm = "noAnswer";
+    stripeReader.retrieve = "noAnswer";
+    const { router } = await openLinkedPos();
+    await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+    // Its reference, for Stripe's dashboard.
+    expect(await screen.findByTestId("bank-card-unresolved", undefined, WAIT)).toHaveTextContent(
+      "pi_Fake1",
+      { exact: false }
+    );
+    const pending = await loadPendingBankCardPayment();
+    expect(pending).toMatchObject({ paymentIntentId: "pi_Fake1", minor: 2450 });
+
+    // Another sale: its card waits for the first one's answer.
+    await fireEvent.press(screen.getByTestId("charge-back"));
+    await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+    stripeReader.confirm = "succeed";
+    await fireEvent.press(await chargeCard("0"));
+    const blocked = await screen.findByTestId("card-refusal-message", undefined, WAIT);
+    expect(blocked).toHaveTextContent(i18n.t("bankCard.pos.blocked"), { exact: false });
+    // The reference of the payment that stops it, to find in Stripe.
+    expect(blocked).toHaveTextContent("pi_Fake1", { exact: false });
+    expect(intents).toHaveLength(1);
+    expect(await loadPendingBankCardPayment()).toEqual(pending);
+
+    // Stripe answers again: the first payment, paid, is recorded as sent; then the second one.
+    stripeReader.retrieve = "answer";
+    await fireEvent.press(screen.getByTestId("card-refusal-show-code"));
+    await fireEvent.press(await screen.findByTestId("bank-card-button", undefined, WAIT));
+    expect(await screen.findByTestId("bank-card-paid-line", undefined, WAIT)).toBeTruthy();
+    expect(record.mock.calls.map(([call]) => [call.stripe.paymentIntent, call.sale.minor])).toEqual(
+      [
+        ["pi_Fake1", 2450],
+        ["pi_Fake2", 24500]
+      ]
+    );
+    expect(record.mock.calls[0]![0].paidAt).toBe(Math.floor(pending!.sentAt / 1000));
+    expect(await loadPendingBankCardPayment()).toBeNull();
+  });
+
+  it("never reads again nor cancels the payment being confirmed as the app comes back", async () => {
+    lnurlService();
+    android();
+    const listeners = new Set<(state: AppStateStatus) => void>();
+    jest.spyOn(AppState, "addEventListener").mockImplementation((type, listener) => {
+      if (type !== "change") return { remove: () => undefined };
+      const changed = listener as (state: AppStateStatus) => void;
+      listeners.add(changed);
+      return { remove: () => listeners.delete(changed) };
+    });
+    stripeReader.confirmHeld = true;
+    await openLinkedPos();
+    await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+    await waitFor(() => expect(confirming()).toBe(true), WAIT);
+    expect(await loadPendingBankCardPayment()).toMatchObject({ paymentIntentId: "pi_Fake1" });
+    // Stripe's screen closes: the app comes back to the foreground while the payment confirms.
+    await act(async () => {
+      for (const listener of [...listeners]) listener("active");
+    });
+    await act(async () => jest.advanceTimersByTimeAsync(1000));
+    expect(stripeCalls).not.toContain("retrievePaymentIntent");
+    expect(stripeCalls).not.toContain("cancelPaymentIntent");
+    releaseConfirm();
+    expect(await screen.findByTestId("bank-card-paid-line", undefined, WAIT)).toBeTruthy();
+    expect(stripeCalls).not.toContain("cancelPaymentIntent");
+    expect(await loadPendingBankCardPayment()).toBeNull();
+  });
+
+  describe("a card payment declined after Stripe's answer was lost", () => {
+    /** The app's returns to the foreground, sent by `comeBack`. */
+    function watchAppState() {
+      const listeners = new Set<(state: AppStateStatus) => void>();
+      jest.spyOn(AppState, "addEventListener").mockImplementation((type, listener) => {
+        if (type !== "change") return { remove: () => undefined };
+        const changed = listener as (state: AppStateStatus) => void;
+        listeners.add(changed);
+        return { remove: () => listeners.delete(changed) };
+      });
+      return async () => {
+        await act(async () => {
+          for (const listener of [...listeners]) listener("active");
+        });
+      };
+    }
+    const title = () => i18n.t("bankCard.pos.leftRefusedTitle");
+
+    it("is told over the app once its sale's screen was left, with its amount, once", async () => {
+      lnurlService();
+      android();
+      const comeBack = watchAppState();
+      stripeReader.confirm = "declineLost";
+      stripeReader.retrieve = "noAnswer";
+      const { router } = await openLinkedPos();
+      await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+      expect(await screen.findByTestId("bank-card-unresolved", undefined, WAIT)).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("charge-back"));
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+      // Stripe still out of reach: nothing told.
+      await comeBack();
+      await act(async () => jest.advanceTimersByTimeAsync(1000));
+      expect(screen.queryByText(title())).toBeNull();
+      expect(await loadPendingBankCardPayment()).toMatchObject({ paymentIntentId: "pi_Fake1" });
+
+      stripeReader.retrieve = "answer";
+      await comeBack();
+      const notification = await screen.findByTestId("notification", undefined, WAIT);
+      expect(notification).toHaveTextContent(title(), { exact: false });
+      expect(notification).toHaveTextContent("24.50 CHF", { exact: false });
+      expect(await loadPendingBankCardPayment()).toBeNull();
+      // Until dismissed, past a notification's usual time.
+      await act(async () => jest.advanceTimersByTimeAsync(NOTIFICATION_DURATION * 2));
+      expect(screen.getAllByText(title())).toHaveLength(1);
+      await comeBack();
+      await act(async () => jest.advanceTimersByTimeAsync(1000));
+      expect(screen.getAllByText(title())).toHaveLength(1);
+    });
+
+    it("is told on its sale's screen only while that screen shows it", async () => {
+      lnurlService();
+      android();
+      const comeBack = watchAppState();
+      stripeReader.confirm = "declineLost";
+      stripeReader.retrieve = "noAnswer";
+      await openLinkedPos();
+      await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+      expect(await screen.findByTestId("bank-card-unresolved", undefined, WAIT)).toBeTruthy();
+      // Read again as the app comes back: forgotten, not told over the app.
+      stripeReader.retrieve = "answer";
+      await comeBack();
+      await waitFor(async () => expect(await loadPendingBankCardPayment()).toBeNull(), WAIT);
+      expect(screen.queryByText(title())).toBeNull();
+      // The screen reads it again itself: declined, on it.
+      await act(async () => jest.advanceTimersByTimeAsync(UNRESOLVED_RETRY_MS));
+      expect(await screen.findByTestId("card-refusal", undefined, WAIT)).toBeTruthy();
+      expect(screen.queryByText(title())).toBeNull();
+    });
+  });
+
+  it("forgets the payment left unanswered once checked in Stripe, recording nothing", async () => {
+    lnurlService();
+    android();
+    const record = jest.spyOn(saleRecord, "recordBankCardSale");
+    stripeReader.livemode = true;
+    stripeReader.confirm = "noAnswer";
+    stripeReader.retrieve = "noAnswer";
+    await openLinkedPos();
+    await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+    expect(await screen.findByTestId("bank-card-unresolved", undefined, WAIT)).toBeTruthy();
+    // Asked first: kept when the merchant goes back.
+    await fireEvent.press(screen.getByTestId("bank-card-checked"));
+    expect(await screen.findByTestId("bank-card-forget-dialog")).toHaveTextContent(
+      i18n.t("bankCard.pos.forgetBody"),
+      { exact: false }
+    );
+    await fireEvent.press(screen.getByText(i18n.t("common.cancel")));
+    expect(await loadPendingBankCardPayment()).toMatchObject({ paymentIntentId: "pi_Fake1" });
+    await fireEvent.press(screen.getByTestId("bank-card-checked"));
+    await fireEvent.press(await screen.findByTestId("bank-card-forget-confirm"));
+    // The sale may be paid by card again.
+    expect(await screen.findByTestId("bank-card-button", undefined, WAIT)).toBeTruthy();
+    expect(screen.queryByTestId("bank-card-unresolved")).toBeNull();
+    expect(await loadPendingBankCardPayment()).toBeNull();
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["at once", 0],
+    ["after the veil went by itself", REFUSAL_SHOWN_MS + 1000]
+  ])(
+    "frees the other sales' cards once the payment that stops them is checked in Stripe, confirmed %s",
+    async (_, wait) => {
+      lnurlService();
+      android();
+      const record = jest.spyOn(saleRecord, "recordBankCardSale");
+      stripeReader.livemode = true;
+      stripeReader.confirm = "noAnswer";
+      stripeReader.retrieve = "noAnswer";
+      const { router } = await openLinkedPos();
+      await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+      expect(await screen.findByTestId("bank-card-unresolved", undefined, WAIT)).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("charge-back"));
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+      stripeReader.confirm = "succeed";
+      await fireEvent.press(await chargeCard("0"));
+      expect(await screen.findByTestId("card-refusal-message", undefined, WAIT)).toHaveTextContent(
+        i18n.t("bankCard.pos.blocked"),
+        { exact: false }
+      );
+      await fireEvent.press(screen.getByTestId("bank-card-blocked-checked"));
+      expect(await screen.findByTestId("bank-card-forget-dialog")).toBeTruthy();
+      // The merchant reads the dialog: the veil may go meanwhile, the payment asked about stays.
+      await act(async () => jest.advanceTimersByTimeAsync(wait));
+      if (wait > REFUSAL_SHOWN_MS) expect(screen.queryByTestId("card-refusal")).toBeNull();
+      expect(await loadPendingBankCardPayment()).toMatchObject({ paymentIntentId: "pi_Fake1" });
+      await fireEvent.press(screen.getByTestId("bank-card-forget-confirm"));
+      await waitFor(() => expect(screen.queryByTestId("bank-card-forget-dialog")).toBeNull(), WAIT);
+      expect(await loadPendingBankCardPayment()).toBeNull();
+      await fireEvent.press(await screen.findByTestId("bank-card-button", undefined, WAIT));
+      expect(await screen.findByTestId("bank-card-paid-line", undefined, WAIT)).toBeTruthy();
+      expect(record.mock.calls.map(([call]) => call.stripe.paymentIntent)).toEqual(["pi_Fake2"]);
+    }
+  );
+
+  it("stops no other sale's card for a payment left with another Stripe link", async () => {
+    lnurlService();
+    android();
+    stripeReader.retrieve = "noAnswer";
+    // Taken with the account's former key and location: Stripe cannot be asked about it any more.
+    await savePendingBankCardPayment({
+      version: 1,
+      account: WALLET,
+      link: bankCardLinkId({
+        key: fakeStripeKey("rk", "live", "51QbXbbbbbbbbbbbbbbbbbbbb9Zz1"),
+        locationId: "tml_Old"
+      }),
+      paymentIntentId: "pi_3Old",
+      clientSecret: "pi_3Old_secret_Old",
+      saleKey: "c".repeat(64),
+      minor: 990,
+      digits: 2,
+      currency: "CHF",
+      note: "",
+      sentAt: Date.now(),
+      test: false
+    });
+    await openLinkedPos();
+    await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+    expect(await screen.findByTestId("bank-card-paid-line", undefined, WAIT)).toBeTruthy();
+    expect(screen.queryByTestId("card-refusal-message")).toBeNull();
+    expect(intents).toHaveLength(1);
+  });
+
+  it("keeps a payment the SDK gave no client secret for to check in Stripe, never failed", async () => {
+    lnurlService();
+    android();
+    stripeReader.clientSecret = false;
+    stripeReader.confirm = "noAnswer";
+    await openLinkedPos();
+    await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+    expect(await screen.findByTestId("bank-card-unresolved", undefined, WAIT)).toHaveTextContent(
+      "pi_Fake1",
+      { exact: false }
+    );
+    expect(screen.queryByTestId("card-refusal")).toBeNull();
+    expect(screen.queryByTestId("bank-card-button")).toBeNull();
+    expect(await loadPendingBankCardPayment()).toMatchObject({
+      paymentIntentId: "pi_Fake1",
+      clientSecret: null,
+      minor: 2450
+    });
+  });
+
+  it("shows no Tap to Pay button on an iPhone without a Stripe link, then one once linked", async () => {
+    lnurlService();
+    jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(true);
+    await openPos();
+    await type("2", "4", "5", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+    expect(await screen.findByTestId("qr-code", undefined, WAIT)).toBeTruthy();
+    expect(screen.queryByTestId("tap-to-pay-button")).toBeNull();
+    expect(screen.queryByTestId("bank-card-button")).toBeNull();
+  });
+
+  it("puts the Tap to Pay button on a linked iPhone, never Android's button", async () => {
+    lnurlService();
+    jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(true);
+    await openLinkedPos();
+    await type("2", "4", "5", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+    expect(await screen.findByTestId("tap-to-pay-button", undefined, WAIT)).toBeTruthy();
+    expect(screen.queryByTestId("bank-card-button")).toBeNull();
+  });
+
+  it("keeps Tap to Pay usable while it is configured, then tells its progress once pressed", async () => {
+    lnurlService();
+    jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(true);
+    stripeReader.connect = "hold";
+    await openLinkedPos();
+    await type("2", "4", "5", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+    const button = await screen.findByTestId("tap-to-pay-button", undefined, WAIT);
+    // Never greyed nor disabled while the reader is prepared (Apple's rules).
+    expect(button.props.accessibilityState).toMatchObject({ disabled: false, busy: false });
+    await fireEvent.press(button);
+    expect(await screen.findByTestId("bank-card-busy", undefined, WAIT)).toHaveTextContent(
+      "Preparing Tap to Pay on iPhone…"
+    );
+    await act(async () => installConfiguration(0, 0.42));
+    expect(screen.getByTestId("bank-card-busy")).toHaveTextContent(
+      `Preparing Tap to Pay on iPhone… ${formatPercent(42, getDeviceLocale().languageTag)}`
+    );
+    stripeReader.connect = "now";
+    await act(async () => releaseConnect());
+    expect(await screen.findByTestId("bank-card-paid-line", undefined, WAIT)).toHaveTextContent(
+      "Visa •••• 4242",
+      { exact: false }
+    );
+  });
+
+  it("shows Apple's education once on the owner's iPhone, its reader first connected", async () => {
+    lnurlService();
+    installTapToPayEducation();
+    jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(true);
+    await openLinkedPos();
+    await waitFor(() => expect(educationShown()).toBe(1), WAIT);
+    screen.unmount();
+    await openPos();
+    await type("2", "4", "5", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+    expect(await screen.findByTestId("tap-to-pay-button", undefined, WAIT)).toBeTruthy();
+    expect(educationShown()).toBe(1);
   });
 });

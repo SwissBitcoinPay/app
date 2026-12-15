@@ -114,6 +114,11 @@ require("./jest/passkey-signal").installPasskeySignal();
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded before the test's modules
 require("./jest/card-socket").installCardSocket();
 
+// Stripe Terminal's SDK (src/features/tap-to-pay/TapToPayHost.tsx): loaded only where its native
+// module is in the build, which a test puts there (jest/stripe-terminal.tsx).
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous
+jest.mock("@stripe/stripe-terminal-react-native", () => require("./jest/stripe-terminal"));
+
 // jail-monkey, which reads signs of a modified system (Android, src/lib/device-integrity.ts): a
 // phone neither rooted nor hooked unless a test says so (jest/jail-monkey.ts).
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous
@@ -222,6 +227,13 @@ globalThis.fetch = jest.fn((input: RequestInfo | URL, init?: RequestInit) => {
     init
   );
   if (dns) return dns;
+  // Stripe's API, called with a merchant's restricted key (jest/stripe-api.ts).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded on use, as the mocks above
+  const stripe = (require("./jest/stripe-api") as typeof import("./jest/stripe-api")).tryFetch(
+    input,
+    init
+  );
+  if (stripe) return stripe;
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded on use, as the mocks above
   const legacy = (
     require("./jest/legacy-card-server") as typeof import("./jest/legacy-card-server")

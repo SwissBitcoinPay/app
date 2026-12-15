@@ -87,9 +87,10 @@ const signedInKeys = deriveBackupKeys(walletSecret(signedInSeed));
  * fixed date: a backup unchanged for 30 days is dated again at sign-in (session.ts, reconcile).
  */
 const finished: MerchantSettings = {
-  version: 23,
+  version: 24,
   withCards: false,
   memberships: [],
+  bankCard: null,
   domain: null,
   fullLogo: null,
   fullLogoOnDark: null,

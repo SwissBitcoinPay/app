@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 
 import type { PreviewId } from "./registry";
+import { BankCardScene } from "./scenes/BankCardScene";
 import { PromotionScene } from "./scenes/PromotionScene";
 import type { SceneProps } from "./scenes/Scene";
 import { SettingsSearchScene } from "./scenes/SettingsSearchScene";
@@ -8,5 +9,6 @@ import { SettingsSearchScene } from "./scenes/SettingsSearchScene";
 /** Each preview's scene (scenes/Scene.tsx): one per id of the registry. */
 export const SCENES: Readonly<Record<PreviewId, ComponentType<SceneProps>>> = {
   promotion: PromotionScene,
-  "settings-search": SettingsSearchScene
+  "settings-search": SettingsSearchScene,
+  "bank-card": BankCardScene
 };

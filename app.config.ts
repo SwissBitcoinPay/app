@@ -3,6 +3,7 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 import { version } from "./package.json";
 // A type only: Expo evaluates this file alone, it cannot import another TypeScript file's values.
 import type { CardNotificationExtensionProps } from "./plugins/card-notification-extension/app.plugin";
+import type { TapToPayProps } from "./plugins/tap-to-pay/app.plugin";
 
 /**
  * Single source of truth for the native app configuration.
@@ -51,12 +52,6 @@ const FACE_ID_USAGE =
   "sattle.me uses Face ID to unlock the app when you open it, if you turn this on in its settings.";
 
 /**
- * iOS location usage description (App Review, guideline 5.1.1), "Where to pay with your card"
- * (src/features/card/MerchantMap.tsx): BTC Map's map, in a WebView, asks for the position only
- * when its "locate" button is tapped, and WKWebView needs this key to ask at all.
- * While the app is in use only: no "always" key, no background location (`blockedPermissions`).
- */
-/**
  * iOS's "Local Network" prompt (iOS 14+, NSLocalNetworkUsageDescription): the merchant's own
  * Bitcoin node, which a basic Umbrel serves on the local network ("Bitcoin node",
  * src/lib/onchain/node.ts). The app reaches no other device of the
@@ -65,14 +60,36 @@ const FACE_ID_USAGE =
 const LOCAL_NETWORK_USAGE =
   "sattle.me connects to your own Bitcoin node on your local network, when you name it in Network > Bitcoin node, to follow your on-chain payments.";
 
+/**
+ * iOS location usage description (App Review, guideline 5.1.1), naming each use:
+ * - "Where to pay with your card" (src/features/card/MerchantMap.tsx): BTC Map's map, in a
+ *   WebView, asks for the position only when its "locate" button is tapped, and WKWebView needs
+ *   this key to ask at all;
+ * - bank card payments on the iPhone (Tap to Pay, src/lib/tap-to-pay/): Stripe's SDK asks for the
+ *   position while it takes a payment, which Stripe refuses without it.
+ * While the app is in use only: no "always" key, no background location (`blockedPermissions`).
+ */
 const LOCATION_USAGE =
-  'sattle.me uses your location only when you ask the "Where to pay with your card" map (BTC Map) to show the merchants near you that accept your BoltCard. The map, btcmap.org, receives it; sattle.me does not keep it.';
+  'sattle.me uses your location only when you ask the "Where to pay with your card" map (BTC Map) to show the merchants near you that accept your BoltCard, and while you take a bank card payment on this iPhone, which Stripe requires to accept it. The map (btcmap.org) or Stripe receives it; sattle.me does not keep it.';
+
+/**
+ * iOS Bluetooth usage description (NSBluetoothAlwaysUsageDescription). The app uses no Bluetooth
+ * device, but Stripe's iOS SDK (bank card payments, src/lib/tap-to-pay/) links Core Bluetooth for
+ * the card readers it also supports: App Store Connect wants the key of an app whose binary does,
+ * and the SDK asserts it is there each time it looks for a reader, Tap to Pay's included (Stripe's
+ * "Set up your integration", iOS). Its text says what that use is.
+ */
+const BLUETOOTH_USAGE =
+  "sattle.me does not use Bluetooth. The Stripe library with which you take bank card payments on this iPhone can also connect to Bluetooth card readers, which sattle.me does not offer.";
 
 /**
  * Android's location permissions, for the same map: its WebView asks for the precise one
  * (react-native-webview 14.0.1), which Android 12+ only asks the user for when the approximate one
  * is declared too (Android's "Request location permissions", and its permission controller's
- * LocationGrantBehavior: precise or approximate offered).
+ * LocationGrantBehavior: precise or approximate offered). Stripe's SDK (bank card payments, the
+ * stores' build) reads the approximate one from Android 12, the precise one before; its library
+ * declares the precise one up to Android 11 only, which plugins/tap-to-pay keeps from limiting
+ * the app's.
  */
 const LOCATION_PERMISSIONS = [
   "android.permission.ACCESS_COARSE_LOCATION",
@@ -103,6 +120,14 @@ const LEGACY_CARD_LINK_PATH = "/....-....-....-....";
  * load this project's TypeScript config plugins, and the build stops.
  */
 const IOS_USES_NON_EXEMPT_ENCRYPTION = false;
+
+/**
+ * The app's languages (LANGUAGES, src/i18n/languages.ts: a test keeps both the same), declared to
+ * iOS (Info.plist `CFBundleLocalizations`): its texts are the app's own, not the bundle's, and the
+ * system's screens in the app (Apple's Tap to Pay on iPhone screens and education, the permission
+ * dialogs) then speak the device's language when the app does, else English.
+ */
+export const IOS_LOCALIZATIONS = ["fr", "en", "de", "de-CH", "it", "es", "pt", "fi"] as const;
 
 /**
  * The app's own privacy manifest (PrivacyInfo.xcprivacy, written by prebuild): a reason for each
@@ -168,6 +193,36 @@ function getAppVariant(): AppVariant {
     throw new Error(`Invalid APP_VARIANT "${value}". Expected one of: ${APP_VARIANTS.join(", ")}.`);
   }
   return value as AppVariant;
+}
+
+/**
+ * How each variant's iOS app is signed: the staging app with an Apple Development certificate and
+ * development provisioning profiles (scripts/staging-ios-credentials.js: the devices registered in
+ * them install it, with iOS's Developer Mode on), the production app for the App Store.
+ */
+export const IOS_SIGNING: Readonly<Record<AppVariant, "development" | "distribution">> = {
+  staging: "development",
+  production: "distribution"
+};
+
+/**
+ * Apple's Tap to Pay on iPhone grant of each variant's App ID (src/lib/tap-to-pay/): its app
+ * carries the entitlement (plugins/tap-to-pay) in development provisioning profiles only
+ * ("development", Apple's development entitlement), or in every profile ("publishing", once Apple
+ * reviewed the app). A build carrying the entitlement that its App ID's grant does not cover
+ * cannot be signed: a variant is listed only once Apple granted it. An iPhone build without the
+ * entitlement offers no bank card payment (`extra.tapToPayIos`). Android needs no such grant.
+ */
+export const IOS_TAP_TO_PAY_GRANTS: Readonly<
+  Partial<Record<AppVariant, "development" | "publishing">>
+> = { staging: "development" };
+
+/** Whether the iPhone app of `variant` carries Tap to Pay on iPhone: its grant covers its signing. */
+export function iosTapToPay(variant: AppVariant): boolean {
+  const grant = IOS_TAP_TO_PAY_GRANTS[variant];
+  return (
+    grant === "publishing" || (grant === "development" && IOS_SIGNING[variant] === "development")
+  );
 }
 
 /**
@@ -400,6 +455,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     `applinks:${LEGACY_CARD_LINK_HOST}`
   ];
   const cardExtension = v.cardExtension ? cardNotificationExtension(v.appId) : undefined;
+  const tapToPayIos = iosTapToPay(variant);
 
   const appConfig: ExpoConfig = {
     ...config,
@@ -423,7 +479,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       supportsTablet: true,
       infoPlist: {
         ITSAppUsesNonExemptEncryption: IOS_USES_NON_EXEMPT_ENCRYPTION,
+        CFBundleLocalizations: [...IOS_LOCALIZATIONS],
         NSLocationWhenInUseUsageDescription: LOCATION_USAGE,
+        NSBluetoothAlwaysUsageDescription: BLUETOOTH_USAGE,
         // App Transport Security: HTTPS everywhere but local addresses (IP addresses, `.local`
         // names), as Expo's template has it (SDK 58's prebuild): written
         // here so that it never depends on it. The app's own code asks the merchant's node over
@@ -657,6 +715,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       distribution === "fdroid"
         ? "./plugins/fdroid/app.plugin"
         : "./plugins/google-stubs/app.plugin",
+      // Bank card payments on the phone (Stripe Terminal's Tap to Pay, src/lib/tap-to-pay/): its
+      // Android SDK's needs in the stores' build only, whose dependencies hold Stripe's (the F-Droid
+      // build's do not: scripts/fdroid-prepare.js); Apple's entitlement in the iPhone app of a
+      // build its variant's grant covers (IOS_TAP_TO_PAY_GRANTS).
+      [
+        "./plugins/tap-to-pay/app.plugin",
+        { android: distribution === "stores", iosEntitlement: tapToPayIos }
+      ] satisfies [string, TapToPayProps],
       // androidx.credentials at one version for every Android module, in every distribution: the
       // Breez SDK's passkeys, compiled from its sources, call the Credential Manager the app runs
       // with, not an older one whose constructors it no longer has.
@@ -686,6 +752,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     extra: {
       appVariant: variant,
       breezNetwork: v.breezNetwork,
+      // Where this build is distributed: the F-Droid build has no Stripe SDK
+      // (src/lib/tap-to-pay/terminal.ts tells the merchant why there are no bank card payments).
+      appDistribution: distribution,
+      // Whether the iPhone app may take bank card payments (IOS_TAP_TO_PAY_GRANTS).
+      tapToPayIos,
       // The app finds the container it shares with the extension by it (Paths.appleSharedContainers).
       ...(cardExtension ? { cardAppGroup: cardExtension.appGroup } : {}),
       ...(passkeyRpId ? { passkeyRpId } : {}),

@@ -1,5 +1,7 @@
 import type { Href } from "expo-router";
 
+import { tapToPayUnavailable } from "@/lib/tap-to-pay/terminal";
+
 /*
  * Feature previews: a small window per notable new feature of a version, an animation drawn in the
  * app (scenes.ts), a title, a sentence, "Try it" and a cross. A version declares its previews in
@@ -29,13 +31,27 @@ export type Preview = {
   platforms?: readonly PreviewPlatform[];
   /** Where "Try it" leads: a destination open to each of its audiences. Absent: no "Try it". */
   action?: Href;
+  /**
+   * Whether this build and device have its feature, beyond its layouts and platforms (a build
+   * without it, a device that cannot); absent: wherever its targets are.
+   */
+  available?: () => boolean;
 };
 
 export const PREVIEWS = {
   // "Promote my business for free" (Settings › Promotion, src/features/promotion/).
   promotion: { audiences: ["owner"], action: "/settings/promotion" },
   // The search at the top of "Settings" (src/features/settings/search/).
-  "settings-search": { audiences: ["owner"], action: "/settings" }
+  "settings-search": { audiences: ["owner"], action: "/settings" },
+  // Bank card payments (Settings › Payments › Bank card, src/features/tap-to-pay/): on the phones
+  // that can take them (not the F-Droid build, an iPhone build without Apple's grant, an iPad).
+  "bank-card": {
+    audiences: ["owner"],
+    layouts: ["mobile"],
+    platforms: ["ios", "android"],
+    action: "/settings/bank-card",
+    available: () => tapToPayUnavailable() === null
+  }
 } as const satisfies Record<string, Preview>;
 
 export type PreviewId = keyof typeof PREVIEWS;

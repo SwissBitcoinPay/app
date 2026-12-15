@@ -84,9 +84,11 @@ import {
 } from "@/theme";
 
 import {
+  bankCardText,
   EMPTY_CELL,
   PILL_SIGNS,
   SOURCE_ICONS,
+  sourceIcon,
   statusKey,
   type ActivityFormat,
   type AmountTone,
@@ -100,6 +102,7 @@ import {
   MovementAmounts,
   MovementDay,
   MovementRow,
+  OffBalanceCaption,
   WaitingCaption,
   type MovementIcon
 } from "./MovementList";
@@ -641,11 +644,11 @@ function rowIcon(item: ActivityItem, format: ActivityFormat, colors: ThemeColors
   if (pill === null || item.state === null) {
     return item.source === "send"
       ? { name: SOURCE_ICONS.send, bg: colors.background.subtle, fg: colors.text.primary }
-      : { name: SOURCE_ICONS[item.source], bg: colors.success.bg, fg: colors.success.fg };
+      : { name: sourceIcon(item), bg: colors.success.bg, fg: colors.success.fg };
   }
   const state = colors.state[pill.state];
   return {
-    name: STATE_GLYPHS[item.state] ?? SOURCE_ICONS[item.source],
+    name: STATE_GLYPHS[item.state] ?? sourceIcon(item),
     bg: state.bg,
     fg: state.fg
   };
@@ -674,7 +677,8 @@ function rowCaption(
  * its value (francs) or its sats, signed "−" when sent, in the colour of its tone; the other
  * unsigned under it. Its value unknown (a rate outage, a transfer whose rate is not read yet), its
  * sats alone; nothing moved yet (an invoice open), its amount alone. Paid but not credited
- * (pendingCredit): after a clock, in grey, "not in balance yet" under it.
+ * (pendingCredit): after a clock, in grey, "not in balance yet" under it. Paid by bank card: its
+ * amount, "Not in balance" under it in place of sats (its money is in Stripe), whatever the unit.
  */
 function RowAmounts({
   item,
@@ -692,6 +696,16 @@ function RowAmounts({
   const sats = item.sats === null ? null : `${formatInteger(item.sats, languageTag)} sats`;
   const value = format.amount(item);
   const testID = `${item.pendingCredit ? "activity-pending-amount" : "activity-amount"}-${item.id}`;
+  if (item.bankCard) {
+    return value === null ? null : (
+      <MovementAmounts
+        primary={value}
+        color={amountColors(colors)[format.tone(item)]}
+        secondary={<OffBalanceCaption>{t("activity.bankCard.offBalance")}</OffBalanceCaption>}
+        testID={testID}
+      />
+    );
+  }
   if (item.pendingCredit) {
     const primary = value ?? (sats === null ? null : `${sign}${sats}`);
     return primary === null ? null : (
@@ -728,10 +742,11 @@ function RowAmounts({
 
 /**
  * What a row adds to its day's net (day-net.ts): only what is proven, done and credited (no state,
- * no credit waiting), received ("+") or sent ("−"), its sats and its value.
+ * no credit waiting), received ("+") or sent ("−"), its sats and its value. Never a sale paid by
+ * bank card: its money is in Stripe, not in the balance.
  */
-function netPartOf(item: ActivityItem, format: ActivityFormat): NetPart | null {
-  if (item.state !== null || item.pendingCredit || item.sats === null) return null;
+export function netPartOf(item: ActivityItem, format: ActivityFormat): NetPart | null {
+  if (item.bankCard || item.state !== null || item.pendingCredit || item.sats === null) return null;
   return { way: item.source === "send" ? "out" : "in", sats: item.sats, value: format.value(item) };
 }
 
@@ -943,10 +958,14 @@ function useTableColumns(
           id: "source",
           label: t("activity.columns.source"),
           sort: { kind: "text", key: format.source },
-          value: (item) => ({ key: item.source, label: format.source(item) }),
+          // A sale paid by bank card a value of its own ("Bank card").
+          value: (item) => ({
+            key: item.bankCard ? "bankCard" : item.source,
+            label: format.source(item)
+          }),
           renderValue: (item) => (
             <>
-              <Icon name={SOURCE_ICONS[item.source]} size={11} color={colors.text.secondary} />
+              <Icon name={sourceIcon(item)} size={11} color={colors.text.secondary} />
               <ColumnValueText>{format.source(item)}</ColumnValueText>
             </>
           )
@@ -1167,7 +1186,7 @@ function ActivityTableRow({
       </Text>
       {columns.source !== null ? (
         <View style={[styles.cellSource, { width: columns.source }]}>
-          <Icon name={SOURCE_ICONS[item.source]} size={11} color={colors.text.secondary} />
+          <Icon name={sourceIcon(item)} size={11} color={colors.text.secondary} />
           <Text numberOfLines={1} style={styles.cellMutedText}>
             {format.source(item)}
           </Text>
@@ -1353,6 +1372,14 @@ export function ActivitySheet({
                     />
                   </View>
                 ) : null}
+                {/* Paid by bank card: its money is in Stripe, said where its sats would be. */}
+                {shown.bankCard ? (
+                  <View style={styles.detailValueUnder}>
+                    <Text style={styles.detailValueSmall} testID="activity-detail-off-balance">
+                      {t("activity.bankCard.offBalance")}
+                    </Text>
+                  </View>
+                ) : null}
               </>
             )}
             {credit ? (
@@ -1492,6 +1519,7 @@ export function ActivitySheet({
                   <Text style={styles.detailValue}>{shown.payments.length}</Text>
                 </DetailRow>
               ) : null}
+              {shown.bankCard ? <BankCardRows card={shown.bankCard} /> : null}
               {reference !== null ? (
                 <DetailRow label={t("wallet.detail.reference")}>
                   <View style={styles.reference}>
@@ -1537,6 +1565,36 @@ export function ActivitySheet({
         </>
       ) : null}
     </Sheet>
+  );
+}
+
+/**
+ * The details of a sale paid by bank card: the card ("Visa •••• 4242", when the SDK told its brand
+ * or digits), and Stripe's reference of the payment (its PaymentIntent, `pi_…`), to find it in the
+ * merchant's Stripe dashboard: shortened, copied whole.
+ */
+function BankCardRows({ card }: { card: NonNullable<ActivityItem["bankCard"]> }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const text = bankCardText(card);
+  return (
+    <>
+      {text !== null ? (
+        <DetailRow label={t("activity.bankCard.card")}>
+          <Text style={styles.detailValue} testID="activity-detail-bank-card">
+            {text}
+          </Text>
+        </DetailRow>
+      ) : null}
+      <DetailRow label={t("activity.bankCard.stripeReference")}>
+        <View style={styles.reference}>
+          <Text style={styles.referenceText} selectable testID="activity-detail-stripe-reference">
+            {shortReference(card.paymentIntent)}
+          </Text>
+          <CopyReference key={card.paymentIntent} reference={card.paymentIntent} />
+        </View>
+      </DetailRow>
+    </>
   );
 }
 

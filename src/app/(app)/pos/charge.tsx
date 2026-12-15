@@ -10,7 +10,7 @@ import {
   type Ref
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, View, type ViewInstance } from "react-native";
+import { Platform, ScrollView, View, type ViewInstance } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
@@ -19,6 +19,7 @@ import { BusinessLogo } from "@/components/ui/BusinessLogo";
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { CodePlate } from "@/components/ui/CodePlate";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Countdown } from "@/components/ui/Countdown";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Icon, type IconName } from "@/components/ui/Icon";
@@ -27,7 +28,25 @@ import { Text } from "@/components/ui/Text";
 import { VerifiedDomainBadge } from "@/components/ui/VerifiedDomainBadge";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
 import { useShownDomain } from "@/features/domain-proof/device-domain";
+import { useOptionalNotifications } from "@/features/notifications/NotificationsProvider";
 import { AutoReturnRing } from "@/features/terminal/AutoReturnRing";
+import {
+  BankCardBusyLine,
+  BankCardButton,
+  BankCardUnresolved,
+  TapToPayButton,
+  bankCardReceiptText,
+  bankCardRefusalOf,
+  brandName,
+  notOfferedRefusal,
+  shareBankCardReceipt
+} from "@/features/tap-to-pay/BankCardParts";
+import { useReaderState } from "@/features/tap-to-pay/reader-state";
+import {
+  useBankCardPayment,
+  type BankCardOffer,
+  type BankCardState
+} from "@/features/tap-to-pay/useBankCardPayment";
 import { BoltCardReader } from "@/features/terminal/BoltCardReader";
 import type { CardRefusal } from "@/features/terminal/card-refusal";
 import { CardRefusalVeil } from "@/features/terminal/CardRefusalVeil";
@@ -371,7 +390,22 @@ function Charge({ sale }: { sale: Sale }) {
   const paidNow = paidIn(state.phase);
   const [paidHeld, setPaidHeld] = useState(false);
   if (paidNow !== undefined && paidNow !== paidHeld) setPaidHeld(paidNow);
-  const paid = paidNow ?? paidHeld;
+  // The sale's bank card payment (src/features/tap-to-pay/), apart from its bitcoin payments:
+  // offered while nothing reached it in bitcoin; a card reading is stopped once a bitcoin payment
+  // is seen before the card is presented.
+  const bankCard = useBankCardPayment({
+    profile,
+    sale,
+    bitcoinPaid: paidNow ?? paidHeld,
+    bitcoinSeen: state.phase === "checking" && state.paymentSeen
+  });
+  const paidByCard = bankCard.state.phase === "paid";
+  // A receipt being shared from the paid sale: the system's sheet stays over it, so the screen
+  // no longer returns to the point of sale by itself.
+  const [receiptSharedFor, setReceiptSharedFor] = useState<number | null>(null);
+  const receiptShared = receiptSharedFor === sale.tappedAt;
+  // Paid by card: the sale is over as if paid in bitcoin (its keypad or basket emptied).
+  const paid = (paidNow ?? paidHeld) || paidByCard;
   const counted = useRef(false);
   useEffect(() => {
     if (paid === counted.current) return;
@@ -401,7 +435,7 @@ function Charge({ sale }: { sale: Sale }) {
   // What its sale still waits for: the navigation's dot on "Charge", seen from another
   // destination (an invoice left open there shows again as it was); nothing once accepted.
   // A sale refused (suspended) waits for nothing.
-  const wait = accepted || refused === true ? null : invoiceWaitOf(state.phase);
+  const wait = accepted || refused === true || paidByCard ? null : invoiceWaitOf(state.phase);
   useEffect(() => {
     setInvoiceWait(wait);
   }, [wait, setInvoiceWait]);
@@ -524,8 +558,88 @@ function Charge({ sale }: { sale: Sale }) {
       plateRef={arrival.plateRef}
       leaving={arrival.waiting}
       logo={desktop ? businessLogo(LOGO_BOX.desktop, "left") : undefined}
+      bankCard={bankCard}
+      owner={!isMemberProfile(profile)}
+      receipt={(paidCard) =>
+        shareBankCardReceipt(
+          bankCardReceiptText({
+            t,
+            languageTag,
+            businessName: profile.businessName,
+            amount: `${amount} ${currency}`,
+            at: new Date(),
+            paid: paidCard,
+            receipt: bankCard.state.phase === "declined" ? bankCard.state.receipt : null,
+            reference: null
+          })
+        )
+      }
+      languageTag={languageTag}
     />
   );
+
+  if (bankCard.state.phase === "paid") {
+    const { payment, paidAt } = bankCard.state;
+    const card = [brandName(payment.brand), payment.last4 ? `•••• ${payment.last4}` : null]
+      .filter(Boolean)
+      .join(" ");
+    const time = formatDate(paidAt, languageTag, { timeStyle: "medium" });
+    return (
+      <ChargeFrame subtitle={subtitle}>
+        <Outcome
+          desktop={desktop}
+          state="settled"
+          icon="check"
+          pill={t("bankCard.pos.paidPill")}
+          pillOnDesktop
+          amount={amount}
+          currency={currency}
+          note={sale.note}
+          detail={
+            <View style={styles.paidLine} testID="bank-card-paid-line">
+              <Icon name="credit-card" size={13} color={palette.orange} />
+              <Text style={styles.paidText}>
+                {card === "" ? time : t("bankCard.pos.paidLine", { card, time })}
+              </Text>
+            </View>
+          }
+          notice={bankCard.state.test ? t("bankCard.pos.testPaid") : undefined}
+          footer={
+            <>
+              <Button
+                variant="text"
+                size="md"
+                icon="share-nodes"
+                onPress={() => {
+                  setReceiptSharedFor(sale.tappedAt);
+                  shareBankCardReceipt(
+                    bankCardReceiptText({
+                      t,
+                      languageTag,
+                      businessName: profile.businessName,
+                      amount: `${amount} ${currency}`,
+                      at: paidAt,
+                      paid: true,
+                      receipt: payment.receipt,
+                      reference: payment.paymentIntentId || null
+                    })
+                  );
+                }}
+                testID="bank-card-receipt"
+              >
+                {t("bankCard.pos.receipt")}
+              </Button>
+              <AutoReturnButton
+                onReturn={afterPayment}
+                label={t("pos.backToPos")}
+                stopped={receiptShared}
+              />
+            </>
+          }
+        />
+      </ChargeFrame>
+    );
+  }
 
   if (refused === true) {
     return (
@@ -971,7 +1085,11 @@ function Waiting({
   explorer,
   plateRef,
   leaving,
-  logo
+  logo,
+  bankCard,
+  owner,
+  receipt,
+  languageTag
 }: {
   state: WaitingState;
   now: number;
@@ -997,6 +1115,21 @@ function Waiting({
   leaving?: WaitingLeave;
   /** Desktop: the business's full logo, at the top of the amount's column; none without one. */
   logo?: ReactNode;
+  /** The sale's bank card payment (useBankCardPayment). */
+  bankCard: {
+    offer: BankCardOffer;
+    state: BankCardState;
+    start: () => void;
+    dismiss: () => void;
+    leftSale: string | null;
+    forget: (saleKey: string) => Promise<void>;
+  };
+  /** The owner's device (an employee's asks the owner what only the owner can do). */
+  owner: boolean;
+  /** Shares the receipt of a declined card payment. */
+  receipt: (paid: boolean) => void;
+  /** The device's locale, for the figures shown. */
+  languageTag: string;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -1022,6 +1155,87 @@ function Waiting({
   );
   const pr = open?.invoice?.pr ?? null;
   const refusal = refused !== null && refused.pr === pr ? refused : null;
+  // A card being read or its payment confirmed: the code blurred under the spinner, the payment
+  // methods' buttons gone meanwhile.
+  const cardBusy = bankCard.state.phase === "reading" || bankCard.state.phase === "processing";
+  const reader = useReaderState();
+  const ios = Platform.OS === "ios";
+  const android = Platform.OS === "android";
+  // An employee's iPhone whose Tap to Pay is not turned on yet (Apple's terms, accepted on the
+  // owner's iPhone): told over the screen as it shows, the code and the BoltCard still usable.
+  const appleTerms =
+    ios &&
+    !owner &&
+    bankCard.offer.kind !== "none" &&
+    reader.status === "failed" &&
+    reader.reason === "appleTerms";
+  const notifications = useOptionalNotifications();
+  useEffect(() => {
+    if (!appleTerms || !notifications) return;
+    notifications.notify({
+      key: "bank-card-apple-terms",
+      tone: "warning",
+      title: t("bankCard.pos.appleTermsTitle"),
+      body: t("bankCard.failure.appleTerms.member")
+    });
+    // Told once each time it becomes true.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appleTerms]);
+  // A bank card's refusal or failure, over the code until "Show the code" (its own key: shown
+  // anew for each).
+  const bankRefusal = bankCardRefusalOf(bankCard.state, owner, t);
+  const bankRefusalAt =
+    bankCard.state.phase === "declined" ||
+    bankCard.state.phase === "failed" ||
+    bankCard.state.phase === "blocked"
+      ? bankCard.state.at
+      : null;
+  /**
+   * A bank card presented to a sale it cannot pay (Android's detection, iPhone's button), at `at`
+   * (ms).
+   */
+  const refuseBankCard = (at: number) => {
+    if (bankCard.offer.kind !== "refused" || cardInvoice === null) return;
+    setRefused({
+      pr: cardInvoice.pr,
+      refusal: notOfferedRefusal(bankCard.offer.reason, bankCard.offer.currency, t),
+      at
+    });
+  };
+  // A BoltCard asking its service to pay the invoice: no bank card payment starts meanwhile (the
+  // sale is charged once).
+  const [boltCardPaying, setBoltCardPaying] = useState(false);
+  const pressBankCard = (at: number) => {
+    if (boltCardPaying) return;
+    if (bankCard.offer.kind === "offered") bankCard.start();
+    else refuseBankCard(at);
+  };
+  // "Checked in Stripe": the card payment left without Stripe's answer is forgotten once confirmed
+  // (useBankCardPayment's `forget`). Its sale is taken when the merchant is asked: the blocked
+  // veil goes by itself (CardRefusalVeil) while the dialog is open.
+  const [forgetting, setForgetting] = useState<{ sale: string; working: boolean } | null>(null);
+  const askForget = () => {
+    if (bankCard.leftSale !== null) setForgetting({ sale: bankCard.leftSale, working: false });
+  };
+  const forgetLeft = () => {
+    if (forgetting === null || forgetting.working) return;
+    setForgetting({ ...forgetting, working: true });
+    void bankCard.forget(forgetting.sale).finally(() => setForgetting(null));
+  };
+  const forgetDialog = (
+    <ConfirmDialog
+      visible={forgetting !== null}
+      title={t("bankCard.pos.forgetTitle")}
+      body={t("bankCard.pos.forgetBody")}
+      confirmLabel={t("bankCard.pos.forgetConfirm")}
+      cancelLabel={t("common.cancel")}
+      onConfirm={forgetLeft}
+      working={forgetting?.working ?? false}
+      onCancel={() => setForgetting(null)}
+      testID="bank-card-forget-dialog"
+      confirmTestID="bank-card-forget-confirm"
+    />
+  );
 
   const code = (
     // Centred by its row: the plate aligns itself to the start (QrPlate).
@@ -1029,7 +1243,7 @@ function Waiting({
       <CodePlate
         value={value}
         size={size}
-        blurred={veiled}
+        blurred={veiled || cardBusy}
         ended={
           late ? (
             <EndedRequest desktop={desktop} />
@@ -1038,7 +1252,33 @@ function Waiting({
           ) : undefined
         }
         notice={
-          refusal ? (
+          bankRefusal && bankRefusalAt !== null ? (
+            <CardRefusalVeil
+              key={`bank-${bankRefusalAt}`}
+              refusal={bankRefusal}
+              desktop={desktop}
+              onDone={bankCard.dismiss}
+              // A declined card's receipt (Apple's requirement: accepted or declined); a payment
+              // left unanswered that stops this one, forgotten once checked in Stripe.
+              action={
+                bankCard.state.phase === "declined"
+                  ? {
+                      label: t("bankCard.pos.receipt"),
+                      icon: "share-nodes",
+                      onPress: () => receipt(false),
+                      testID: "bank-card-declined-receipt"
+                    }
+                  : bankCard.state.phase === "blocked"
+                    ? {
+                        label: t("bankCard.pos.checked"),
+                        icon: "circle-check",
+                        onPress: askForget,
+                        testID: "bank-card-blocked-checked"
+                      }
+                    : undefined
+              }
+            />
+          ) : refusal ? (
             <CardRefusalVeil
               key={refusal.at}
               refusal={refusal.refusal}
@@ -1049,6 +1289,7 @@ function Waiting({
         }
         plateRef={plateRef}
       />
+      {forgetDialog}
     </View>
   );
   const networks = (
@@ -1069,15 +1310,73 @@ function Waiting({
   // Leaving (the sale paid): the line stays as it was, but no card pays the invoice any more.
   // A card pays an invoice: none above the most the Lightning address accepts.
   const cardInvoice = open?.invoice ?? null;
-  const card = cardInvoice ? (
+  // Android: a bank card presented to the BoltCard's reading is recognised (a ready Stripe link
+  // only) and opens Stripe's screen, where it is presented again.
+  const boltCard = cardInvoice ? (
     <BoltCardReader
       invoice={cardInvoice}
       stopped={leaving?.active}
+      paused={cardBusy}
+      bankCards={android && bankCard.offer.kind !== "none" && reader.status !== "failed"}
+      onBankCard={() => pressBankCard(Date.now())}
+      onPaying={setBoltCardPaying}
+      bankCardHint={ios && bankCard.offer.kind !== "none"}
       onRefusal={(next) =>
         setRefused(next ? { pr: cardInvoice.pr, refusal: next, at: Date.now() } : null)
       }
     />
   ) : null;
+  // The bank card's way in: Android's button under the BoltCard's line; the iPhone's "Tap to Pay
+  // on iPhone" beside it, never hidden nor greyed once Stripe is linked (Apple's rules), even for a
+  // sale it cannot pay (its press says why). Its line while the reader is prepared and a card
+  // read; Stripe's answer never come: check in Stripe, no other card payment for the sale.
+  const bankCardLine =
+    bankCard.offer.kind === "none" || !open ? null : cardBusy ? (
+      <BankCardBusyLine reader={reader} languageTag={languageTag} />
+    ) : bankCard.state.phase === "unresolved" ? (
+      <View style={styles.unresolved}>
+        <BankCardUnresolved reference={bankCard.state.paymentIntentId} />
+        <View style={styles.unresolvedAction}>
+          <Button
+            variant="text"
+            size="sm"
+            icon="circle-check"
+            onPress={askForget}
+            testID="bank-card-checked"
+          >
+            {t("bankCard.pos.checked")}
+          </Button>
+        </View>
+      </View>
+    ) : null;
+  const card =
+    ios && bankCard.offer.kind !== "none" && open && !cardBusy ? (
+      <View style={styles.methodsPair}>
+        {bankCard.state.phase === "unresolved" ? null : (
+          <TapToPayButton
+            brands={bankCard.offer.kind === "offered" ? bankCard.offer.brands : null}
+            onPress={() => pressBankCard(Date.now())}
+          />
+        )}
+        <View style={styles.methodsPairBolt}>{boltCard}</View>
+      </View>
+    ) : (
+      <>
+        {cardBusy ? null : boltCard}
+        {android &&
+        bankCard.offer.kind === "offered" &&
+        open &&
+        !cardBusy &&
+        bankCard.state.phase !== "unresolved" ? (
+          <View style={styles.bankCardButton}>
+            <BankCardButton
+              brands={bankCard.offer.brands}
+              onPress={() => pressBankCard(Date.now())}
+            />
+          </View>
+        ) : null}
+      </>
+    );
   const countdown = late ? (
     <LateCountdown lateUntil={late.lateUntil} now={now} />
   ) : (
@@ -1134,6 +1433,7 @@ function Waiting({
           {networks}
           {warning}
           {card}
+          {bankCardLine}
         </View>
       </View>
     );
@@ -1164,6 +1464,7 @@ function Waiting({
         {networks}
         {warning}
         {card}
+        {bankCardLine}
       </Animated.View>
       <View style={styles.push} />
       <Animated.View style={[styles.waitingGroup, leaving?.others]}>
@@ -1613,9 +1914,19 @@ function Underpaid({
 }
 
 /** "Back to the Point of Sale", which goes back on its own once its ring is empty. */
-function AutoReturnButton({ onReturn, label }: { onReturn: () => void; label: string }) {
+/** "Back to the point of sale", pressed by itself once its time is up, unless `stopped`. */
+function AutoReturnButton({
+  onReturn,
+  label,
+  stopped = false
+}: {
+  onReturn: () => void;
+  label: string;
+  stopped?: boolean;
+}) {
   const [secondsLeft, setSecondsLeft] = useState(AUTO_RETURN_MS / 1000);
   useEffect(() => {
+    if (stopped) return;
     const started = Date.now();
     const timer = setInterval(() => {
       const left = Math.max(0, Math.ceil((AUTO_RETURN_MS - (Date.now() - started)) / 1000));
@@ -1626,16 +1937,20 @@ function AutoReturnButton({ onReturn, label }: { onReturn: () => void; label: st
       }
     }, 250);
     return () => clearInterval(timer);
-    // Started once, when the payment is seen.
+    // Started once, when the payment is seen; stopped for good.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [stopped]);
   return (
     <Button
       onPress={onReturn}
       accessibilityHint={label}
-      accessory={(color) => (
-        <AutoReturnRing durationMs={AUTO_RETURN_MS} secondsLeft={secondsLeft} color={color} />
-      )}
+      accessory={
+        stopped
+          ? undefined
+          : (color) => (
+              <AutoReturnRing durationMs={AUTO_RETURN_MS} secondsLeft={secondsLeft} color={color} />
+            )
+      }
       testID="back-to-pos"
     >
       {label}
@@ -1678,6 +1993,14 @@ const useStyles = makeStyles(({ colors }) => ({
   domain: { maxWidth: "100%", flexDirection: "row", justifyContent: "center", marginBottom: 2 },
   domainDesktop: { justifyContent: "flex-start", marginBottom: 0 },
   warning: { alignSelf: "stretch" },
+  // "Check in Stripe", then the action once checked, centred under it.
+  unresolved: { alignSelf: "stretch", gap: 4 },
+  unresolvedAction: { alignItems: "center" },
+  // iPhone: "Tap to Pay on iPhone" and the BoltCard side by side, aligned at their top (France's
+  // brands under the first).
+  methodsPair: { alignSelf: "stretch", flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  methodsPairBolt: { flex: 1 },
+  bankCardButton: { alignSelf: "stretch" },
   // As wide as the code's plate (CodePlate: the code and its quiet zone).
   warningDesktop: { width: QR_DESKTOP + qr.quietZone * 2 },
   desktopRow: {

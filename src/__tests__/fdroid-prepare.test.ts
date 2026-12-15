@@ -11,6 +11,7 @@ type SourceChanges = {
 type PrepareScript = {
   EXPO_APPLICATION: SourceChanges;
   EXPO_NOTIFICATIONS: SourceChanges;
+  STRIPE_PACKAGE: string;
   STUB_MODULES: string[];
   googleCodeLeft(dir: string): string[];
   googleLibrariesLeft(dir: string): string[];
@@ -20,6 +21,7 @@ type PrepareScript = {
   patchSources(dir: string, changes: SourceChanges, label: string): void;
   removeLocalMavenRepos(modules: string): void;
   replaceOnce(text: string, from: string, to: string, label: string): string;
+  stripeLibrariesLeft(dir: string): string[];
 };
 const { join } = jest.requireActual<{ join(...segments: string[]): string }>("path");
 const fs = jest.requireActual<{
@@ -35,6 +37,9 @@ const fs = jest.requireActual<{
 }>("fs");
 const { tmpdir } = jest.requireActual<{ tmpdir(): string }>("os");
 const script = jest.requireActual<PrepareScript>("../../scripts/fdroid-prepare.js");
+const { dependencies } = jest.requireActual<{ dependencies: Record<string, string> }>(
+  "../../package.json"
+);
 
 const ROOT = join(__dirname, "..", "..");
 const read = (...segments: string[]) => fs.readFileSync(join(ROOT, ...segments), "utf8");
@@ -273,7 +278,12 @@ describe("the F-Droid build's preparation", () => {
       expo: { autolinking: { android: { exclude: string[]; buildFromSource: string[] } } };
     };
     expect(pkg.expo.autolinking.android).toEqual({
-      exclude: ["expo-camera", "firebase-messaging-stub", "install-referrer-stub"],
+      exclude: [
+        "expo-camera",
+        "firebase-messaging-stub",
+        "install-referrer-stub",
+        "@stripe/stripe-terminal-react-native"
+      ],
       buildFromSource: [".*"]
     });
     // Linked as local modules by their folder's name (modules/), which `exclude` names.
@@ -281,6 +291,27 @@ describe("the F-Droid build's preparation", () => {
       expect(fs.existsSync(join(ROOT, "modules", stub, "expo-module.config.json"))).toBe(true);
     }
     expect(() => script.patchPackageJson(JSON.stringify(pkg))).toThrow(/not as expected/);
+  });
+
+  // Stripe's Android SDK (bank card payments, the stores' build only) is published as binaries
+  // only, and its Tap to Pay library needs Google Play's Integrity API: its React Native module is
+  // not linked (autolinking's `exclude`, above) and its Android code removed, which is all of the
+  // package's Android build; no other package names Stripe's SDK.
+  it("leaves Stripe's SDK out of the Android app, its build files with it", () => {
+    expect(script.STRIPE_PACKAGE).toBe("@stripe/stripe-terminal-react-native");
+    expect(Object.keys(dependencies)).toContain(script.STRIPE_PACKAGE);
+    withCopyOf(script.STRIPE_PACKAGE, (dir) => {
+      const named = script.stripeLibrariesLeft(dir);
+      expect(named.length).toBeGreaterThan(0);
+      for (const line of named) expect(line).toMatch(/[/\\]android[/\\]build\.gradle:\d+: /);
+      expect(named.join("\n")).toContain("com.stripe:stripeterminal-taptopay");
+      fs.rmSync(join(dir, "android"), { recursive: true, force: true });
+      expect(script.stripeLibrariesLeft(dir)).toEqual([]);
+    });
+    const elsewhere = script
+      .stripeLibrariesLeft(join(ROOT, "node_modules"))
+      .filter((line) => !line.startsWith(`node_modules/${script.STRIPE_PACKAGE}/android/`));
+    expect(elsewhere).toEqual([]);
   });
 
   it("removes the module of Firebase's topics from expo-notifications' modules, and only it", () => {

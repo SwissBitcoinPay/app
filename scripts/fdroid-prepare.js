@@ -20,11 +20,16 @@
 // - every Expo module built from its sources, not from the AAR it ships (`local-maven-repo`);
 // - expo-camera's Android code removed: the apps' camera is VisionCamera's, expo-camera is the web
 //   app's only (package.json `expo.autolinking`);
-// then it fails if any Android build file of node_modules still names a Google library, or if the
-// Android sources of expo-notifications or expo-application still name Firebase, Google Play
-// services or the Install Referrer. Every change expects the text it changes exactly as the pinned
-// versions ship it (a file it removes or rewrites, by its SHA-256): an upgrade that moves it fails
-// here, never builds with Google code left in.
+// - Stripe Terminal's React Native SDK (bank card payments, src/lib/tap-to-pay/) left out of the
+//   Android app and its Android code removed: Stripe's Android SDK is published as binaries only,
+//   which F-Droid cannot build from source, and its Tap to Pay library needs Google Play's
+//   Integrity API. The app tells the merchant this build has no bank card payments
+//   (`extra.appDistribution`);
+// then it fails if any Android build file of node_modules still names a Google library or Stripe's
+// SDK, or if the Android sources of expo-notifications or expo-application still name Firebase,
+// Google Play services or the Install Referrer. Every change expects the text it changes exactly as
+// the pinned versions ship it (a file it removes or rewrites, by its SHA-256): an upgrade that moves
+// it fails here, never builds with Google code left in.
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -43,8 +48,14 @@ const BREEZ_SDK_SOURCE = { tag: "0.29.0", commit: "9deac1b8ec7bfd338d59b66618ff0
 const GOOGLE_LIBRARIES =
   /com\.google\.android\.gms|com\.google\.firebase|com\.google\.mlkit|com\.google\.android\.play|play-services|com\.android\.installreferrer/;
 
+/** Coordinates of Stripe's Android SDK, as a build file names them. */
+const STRIPE_LIBRARIES = /com\.stripe[:.]/;
+
 /** The stubs of Google's libraries (modules/), which the stores' builds only compile against. */
 const STUB_MODULES = ["firebase-messaging-stub", "install-referrer-stub"];
+
+/** Stripe Terminal's React Native SDK: not linked into the F-Droid build's Android app. */
+const STRIPE_PACKAGE = "@stripe/stripe-terminal-react-native";
 
 /** Written once the checkout is prepared: a second run would find nothing to change, and fail. */
 const PREPARED_MARK = path.join(MODULES, ".fdroid-prepared");
@@ -527,7 +538,8 @@ function googleCodeLeft(dir) {
 /**
  * package.json with every Expo module built from its sources on Android, not only those that the
  * stores' builds compile against the stubs, and the stubs left out (modules/*-stub, linked as
- * local modules by their folder's name).
+ * local modules by their folder's name), and Stripe's SDK (autolinking's `exclude` leaves out a
+ * React Native module too).
  */
 function patchPackageJson(text) {
   const pkg = JSON.parse(text);
@@ -539,7 +551,7 @@ function patchPackageJson(text) {
   ) {
     throw new Error("package.json: expo.autolinking.android is not as expected.");
   }
-  android.exclude = [...android.exclude, ...STUB_MODULES];
+  android.exclude = [...android.exclude, ...STUB_MODULES, STRIPE_PACKAGE];
   android.buildFromSource = [".*"];
   return `${JSON.stringify(pkg, null, 2)}\n`;
 }
@@ -597,19 +609,29 @@ function androidBuildFiles(dir) {
   return found;
 }
 
-/** The Android build files under `dir` that still name a Google library, with the line. */
-function googleLibrariesLeft(dir) {
+/** The Android build files under `dir` that still name a library of `libraries`, with the line. */
+function librariesLeft(dir, libraries) {
   const left = [];
   for (const file of androidBuildFiles(dir)) {
     fs.readFileSync(file, "utf8")
       .split("\n")
       .forEach((line, index) => {
-        if (GOOGLE_LIBRARIES.test(line)) {
+        if (libraries.test(line)) {
           left.push(`${path.relative(ROOT, file)}:${index + 1}: ${line.trim()}`);
         }
       });
   }
   return left;
+}
+
+/** The Android build files under `dir` that still name a Google library, with the line. */
+function googleLibrariesLeft(dir) {
+  return librariesLeft(dir, GOOGLE_LIBRARIES);
+}
+
+/** The Android build files under `dir` that still name Stripe's Android SDK, with the line. */
+function stripeLibrariesLeft(dir) {
+  return librariesLeft(dir, STRIPE_LIBRARIES);
 }
 
 function edit(file, patch) {
@@ -642,10 +664,15 @@ function main() {
   removeLocalMavenRepos(MODULES);
 
   fs.rmSync(path.join(MODULES, "expo-camera", "android"), { recursive: true, force: true });
+  fs.rmSync(path.join(MODULES, STRIPE_PACKAGE, "android"), { recursive: true, force: true });
 
   const left = googleLibrariesLeft(MODULES);
   if (left.length > 0) {
     throw new Error(`Google libraries are still named:\n${left.join("\n")}`);
+  }
+  const stripe = stripeLibrariesLeft(MODULES);
+  if (stripe.length > 0) {
+    throw new Error(`Stripe's SDK is still named:\n${stripe.join("\n")}`);
   }
   const code = [notifications, application].flatMap((dir) =>
     googleCodeLeft(path.join(dir, "android"))
@@ -670,6 +697,7 @@ module.exports = {
   BREEZ_SDK_SOURCE,
   EXPO_APPLICATION,
   EXPO_NOTIFICATIONS,
+  STRIPE_PACKAGE,
   STUB_MODULES,
   googleCodeLeft,
   googleLibrariesLeft,
@@ -678,5 +706,6 @@ module.exports = {
   patchPackageJson,
   patchSources,
   removeLocalMavenRepos,
-  replaceOnce
+  replaceOnce,
+  stripeLibrariesLeft
 };

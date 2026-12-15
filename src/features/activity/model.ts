@@ -37,6 +37,9 @@
  * - A payment to a bitcoin address "Receive" showed (the owner's, src/features/wallet/receive/):
  *   the owner's device saw it on the explorer and recorded it; "Confirming" until the wallet
  *   credits it, then the wallet's own row.
+ * - A sale of the point of sale paid by bank card (Stripe's Tap to Pay): its device's record alone
+ *   tells it (`team-sale-card`), a row of its own, its money in Stripe: no sats, never in the
+ *   balance, a day's net nor "Export". The invoices shown before for that sale are not listed.
  */
 
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -49,6 +52,7 @@ import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
 import { SATS_CURRENCY, deriveSaleKeys } from "@/lib/registry/registry";
 import type { ImageRef } from "@/lib/media/image";
 import { coversWith } from "@/lib/onchain/tolerance";
+import type { BankCardPaymentRef } from "@/lib/team/member-records";
 import { splitFiat } from "@/lib/terminal/amount";
 
 import type { AcceptTarget, AcceptanceState } from "./acceptance";
@@ -187,6 +191,12 @@ export type ActivityItem = {
   acceptTarget?: AcceptTarget;
   /** What was read of that acceptance (acceptance.ts, applyAcceptances); absent: not read. */
   acceptance?: AcceptanceState;
+  /**
+   * A sale paid by bank card (bankCardItem): Stripe's reference of the payment, the card's brand and
+   * last 4 digits. Its money is in Stripe: no sats, no payment of the wallet, never in the balance,
+   * a day's net nor "Export". Absent for any other row.
+   */
+  bankCard?: BankCardPaymentRef;
 };
 
 /**
@@ -318,6 +328,54 @@ export type RecordedSale = {
   } | null;
   by: ActivityBy | null;
 };
+
+/**
+ * A sale of the point of sale paid by bank card, as its device recorded it (`team-sale-card`,
+ * member-records.ts), as a row needs it.
+ */
+export type BankCardSale = {
+  /** Hex: its sale's registry identity, as the records of the invoices shown before name it. */
+  sale: string;
+  /** Never in sats: a card pays an amount in its Stripe account's currency. */
+  fiat: Fiat;
+  note: string;
+  /** Unix seconds: when Stripe confirmed it. */
+  paidAt: number;
+  stripe: BankCardPaymentRef;
+  /** The owner's view: who took it; null in an employee's view. */
+  by: ActivityBy | null;
+};
+
+/**
+ * The row of a sale paid by bank card: its own (`bank-card:<PaymentIntent>`), a sale of the point
+ * of sale, its amount as typed, without sats nor a payment of the wallet (its money is in Stripe).
+ */
+function bankCardItem(sale: BankCardSale): ActivityItem {
+  return {
+    id: `bank-card:${sale.stripe.paymentIntent}`,
+    source: "pos",
+    timestamp: sale.paidAt,
+    note: sale.note,
+    fiat: sale.fiat,
+    sats: null,
+    state: null,
+    rest: null,
+    by: sale.by,
+    payments: [],
+    link: null,
+    bankCard: { ...sale.stripe }
+  };
+}
+
+/** The rows of `sales`, each payment once (a copy read twice, from two devices' records). */
+function bankCardItems(sales: readonly BankCardSale[]): ActivityItem[] {
+  const rows = new Map<string, ActivityItem>();
+  for (const sale of sales) {
+    const row = bankCardItem(sale);
+    if (!rows.has(row.id)) rows.set(row.id, row);
+  }
+  return [...rows.values()];
+}
 
 /**
  * The row of a sale's record, open then paid (its id stays): its invoice's, or the hour's that
@@ -604,8 +662,9 @@ function walletState(payment: WalletPayment): ActivityState | null {
  * useSale.ts), and one left unpaid is not listed (a point of sale's sale has no final version,
  * unlike a link). Left out, as listed otherwise: `known` payment hashes (the wallet's payments, the
  * invoices that paid a link), and the invoices of `listedSales` (by their sale's registry identity:
- * a sale shared as a link is the link's row; a sale paid, its paid row; another invoice of a sale
- * recorded paid, which useSaleRecord does not publish again).
+ * a sale shared as a link is the link's row; a sale paid, its paid row; a sale paid by bank card,
+ * its card's row; another invoice of a sale recorded paid, which useSaleRecord does not publish
+ * again).
  */
 function openSaleItems(
   sales: readonly RecordedSale[],
@@ -728,6 +787,7 @@ export function ownerActivity({
   deposits = [],
   links,
   sales,
+  bankCardSales = [],
   members = new Map(),
   integrations = new Map(),
   removed = new Map(),
@@ -751,6 +811,11 @@ export function ownerActivity({
   deposits?: readonly PendingDeposit[];
   links: readonly LinkInfo[];
   sales: readonly RecordedSale[];
+  /**
+   * The sales paid by bank card the points of sale recorded (their own rows, bankCardItem): the
+   * wallet knows nothing of them. "Export" leaves them out (src/features/wallet/export/).
+   */
+  bankCardSales?: readonly BankCardSale[];
   /** The team's employees by id ("By"): a declaration's taker names one. */
   members?: ReadonlyMap<string, ActivityBy>;
   /** The account's integrations by id ("By"), as the roster names them. */
@@ -1194,16 +1259,19 @@ export function ownerActivity({
         : item
     );
   }
+  // The sales paid by bank card: their own rows, outside the wallet.
+  items.push(...bankCardItems(bankCardSales));
   const known = new Set([
     ...payments.flatMap((payment) => (payment.paymentHash ? [payment.paymentHash] : [])),
     ...linkOfHash.keys()
   ]);
   // A sale with payments in the wallet is its row; a sale shared as a link, the link's; a sale
-  // whose records tell its state, its row from them.
+  // whose records tell its state, its row from them; a sale paid by bank card, its card's row.
   const listedSales = new Set([
     ...bySale.keys(),
     ...links.map((link) => link.saleAuthor),
-    ...recordedRows
+    ...recordedRows,
+    ...bankCardSales.map(({ sale }) => sale)
   ]);
   items.push(...openSaleItems(sales, known, listedSales, now));
   return items.sort(byNewest);
@@ -1271,17 +1339,20 @@ function pendingPayment(deposit: PendingDeposit, paidAt: number): WalletPayment 
 }
 
 /**
- * An employee's list: its sales seen paid, those whose invoice is still shown (openSaleItems), and
- * its payment links. A sale paid through one of its links shows once, as the link (its final
+ * An employee's list: its sales seen paid, those paid by bank card, those whose invoice is still
+ * shown (openSaleItems), and its payment links. A sale paid through one of its links shows once, as the link (its final
  * version names the invoice that paid it).
  */
 export function memberActivity({
   sales,
   links,
+  bankCardSales = [],
   now
 }: {
   sales: readonly RecordedSale[];
   links: readonly LinkInfo[];
+  /** Its sales paid by bank card (bankCardItem). */
+  bankCardSales?: readonly BankCardSale[];
   now: number;
 }): ActivityItem[] {
   const ofLinks = new Set(links.flatMap((link) => link.final?.lightning ?? []));
@@ -1324,7 +1395,13 @@ export function memberActivity({
     items.push(item);
     recordedRows.add(author);
   }
-  items.push(...openSaleItems(sales, ofLinks, new Set([...linkSales, ...recordedRows]), now));
+  items.push(...bankCardItems(bankCardSales));
+  const listedSales = new Set([
+    ...linkSales,
+    ...recordedRows,
+    ...bankCardSales.map(({ sale }) => sale)
+  ]);
+  items.push(...openSaleItems(sales, ofLinks, listedSales, now));
   return items.sort(byNewest);
 }
 

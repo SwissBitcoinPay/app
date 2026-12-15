@@ -14,6 +14,7 @@ import {
   saveBusinessRegistry
 } from "@/features/terminal/registry-key";
 import { saveCatalogKeys } from "@/features/terminal/catalog-key";
+import { saveDeviceBankCardLink } from "@/features/tap-to-pay/device-link";
 import { forgetAccountSales } from "@/features/terminal/sale-follow";
 import { notePreviewsArrival } from "@/lib/feature-previews/arrival";
 import { logFailure } from "@/lib/log/log";
@@ -321,6 +322,8 @@ export async function joinTeam({
   holdMemberEpochs(keys.records.encryptionKey, channel.registryReader, channel.exportEpoch ?? null);
   // The catalogue's reading keys: its articles at the point of sale from the start.
   await saveCatalogKeys(invite.team, channel.catalog ?? null);
+  // The business's Stripe link, while its owner lets the employees take bank cards.
+  await saveDeviceBankCardLink(invite.team, channel.bankCard ?? null);
   await savePosOptions(invite.team, {
     onchain,
     onchainTolerance: channel.onchainTolerance ?? 0,
@@ -950,6 +953,9 @@ async function syncChannel(): Promise<MembershipSync> {
     // The catalogue's reading keys: its articles at the point of sale (none from an older owner's
     // app).
     await saveCatalogKeys(membership.team, channel.catalog ?? null);
+    // The business's Stripe link: gone once the owner disconnects Stripe or keeps it to their own
+    // devices.
+    await saveDeviceBankCardLink(membership.team, channel.bankCard ?? null);
     // Whether its invoices offer an on-chain address ("On-chain payments" of the owner), the
     // tolerance of on-chain underpayments its new sales hold, the
     // merchant's own Bitcoin node, and when the business takes no new payment any more (its point
@@ -1000,6 +1006,8 @@ export async function leaveTeam(): Promise<void> {
   // business's articles.
   const membership = await getMembership();
   if (membership) await saveCatalogKeys(membership.team, null);
+  // Nor the business's Stripe key.
+  if (membership) await saveDeviceBankCardLink(membership.team, null);
   // Nor its keys of the account's export epochs.
   releaseMemberEpochs();
   // Its sales kept for their verdict: nothing signs them any more on this device.
@@ -1117,7 +1125,7 @@ const RECORD_RETRY_MS = [30_000, 2 * 60_000, 10 * 60_000] as const;
  * signs that account's records with the same keys (recordSigner); then logged, the next record
  * of this device's sales or links being published as well. Never rejects.
  */
-async function publishUntilHeld(
+export async function publishUntilHeld(
   profile: TerminalProfile,
   keys: MemberKeys,
   event: NostrEvent

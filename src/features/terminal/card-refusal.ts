@@ -50,3 +50,15 @@ export function cardRefusalOf(error: unknown, t: TFunction): CardRefusal {
   // Not read (the NFC reading failed), not an LNURL-withdraw, or a service's answer out of shape.
   return { title: t("pos.boltcard.refusal.unread"), message: t("pos.boltcard.refusal.unreadable") };
 }
+
+/**
+ * A card the iPhone's tap reading could not read, on a point of sale that takes bank cards with
+ * Tap to Pay on iPhone: that reading reads BoltCards only, a bank card goes through the other
+ * button.
+ */
+export function bankCardHintRefusal(t: TFunction): CardRefusal {
+  return {
+    title: t("pos.boltcard.refusal.unread"),
+    message: t("pos.boltcard.refusal.bankCardHint")
+  };
+}

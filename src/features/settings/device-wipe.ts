@@ -45,6 +45,8 @@ import { clearDeviceProfiles, deviceProfiles } from "@/lib/profiles/registry";
 import { loadStoredProfiles } from "@/lib/profiles/registry-store";
 import { slotKey } from "@/lib/profiles/slots";
 import { MOVES_DIR_NAME } from "@/lib/registry/moves-store";
+import { TAP_TO_PAY_EDUCATION_KEY } from "@/lib/tap-to-pay/education";
+import { BANK_CARD_PENDING_KEY, BANK_CARD_RECORD_KEY } from "@/lib/tap-to-pay/store-format";
 import { FOLLOWED_SALES_DIR_NAME } from "@/lib/terminal/followed-sales-store";
 import { RELAYS_KEY } from "@/lib/relays/stored";
 import { MEMBER_LOT_KEY } from "@/lib/team/member-lot";
@@ -128,7 +130,10 @@ const SECURE_KEYS = [
   ASSISTANT_ALERTS_KEY,
   PROFILE_CARDS_KEY,
   PROFILES_HINT_KEY,
-  FEATURE_PREVIEWS_KEY
+  FEATURE_PREVIEWS_KEY,
+  BANK_CARD_RECORD_KEY,
+  BANK_CARD_PENDING_KEY,
+  TAP_TO_PAY_EDUCATION_KEY
 ] as const;
 
 /**
@@ -145,7 +150,9 @@ const SLOT_KEYS = [
   POS_CURRENCY_STORE_KEY,
   MEMBERSHIP_KEY,
   MEMBER_LOT_KEY,
-  FEATURE_PREVIEWS_KEY
+  FEATURE_PREVIEWS_KEY,
+  BANK_CARD_RECORD_KEY,
+  BANK_CARD_PENDING_KEY
 ] as const;
 
 /** The keys of SECURE_KEYS shared with the iOS extension where the build has it (card-keychain.ts). */

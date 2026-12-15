@@ -44,6 +44,7 @@ import {
   removedKey,
   type ActivityBy,
   type ActivityItem,
+  type BankCardSale,
   type DeclaredSale,
   type LinkInfo,
   type RecordedSale,
@@ -65,6 +66,7 @@ export const ACTIVITY_RETRY_MS = 30_000;
 
 const NONE_SALES: readonly RecordedSale[] = [];
 const NONE_LINKS: readonly LinkInfo[] = [];
+const NONE_BANK_CARD_SALES: readonly BankCardSale[] = [];
 const NO_LINKS: ReturnType<typeof sentLinks> = [];
 const NO_ORDERS: readonly IntegrationOrder[] = [];
 const NO_ITEMS: readonly ActivityItem[] = [];
@@ -552,6 +554,7 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
 
   const links = records?.links ?? NONE_LINKS;
   const sales = records?.sales ?? NONE_SALES;
+  const bankCardSales = records?.bankCardSales ?? NONE_BANK_CARD_SALES;
   const now = useActivityNow(sales, links);
   // The payments listed: those of the last read, or of the list as it was while "Show more"'s rows
   // wait for their sales (see above).
@@ -597,6 +600,7 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
             deposits: deposits ?? [],
             links,
             sales,
+            bankCardSales,
             ...activityPeople(records),
             integrationOrders: orders,
             recovered,
@@ -613,6 +617,7 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
       deposits,
       links,
       sales,
+      bankCardSales,
       records,
       orders,
       recovered,
@@ -775,7 +780,14 @@ export function useMemberActivity() {
   }, [focused, attempt]);
 
   const now = useActivityNow(data?.sales ?? NONE_SALES, data?.links ?? NONE_LINKS);
-  const built = data ? memberActivity({ sales: data.sales, links: data.links, now }) : null;
+  const built = data
+    ? memberActivity({
+        sales: data.sales,
+        links: data.links,
+        bankCardSales: data.bankCardSales,
+        now
+      })
+    : null;
   // The owner's acceptances of its sales "Underpaid" (acceptance.ts), signed by the owner's key of
   // each sale, which the business's link owner key gives (its channel's).
   const registry = useBusinessRegistry(usePos().profile);

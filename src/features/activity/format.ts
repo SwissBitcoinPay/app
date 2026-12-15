@@ -19,6 +19,7 @@ import { withCurrency } from "@/lib/locale/currency";
 import { formatDate } from "@/lib/locale/date";
 import { formatInteger } from "@/lib/locale/format";
 import type { PaymentRate } from "@/lib/rates/payment-rates";
+import type { BankCardPaymentRef } from "@/lib/team/member-records";
 import { currencyDigits, formatSatsGrouped, rescaleMinor, sumMinor } from "@/lib/terminal/amount";
 import type { PaymentState } from "@/theme";
 
@@ -41,6 +42,46 @@ export const SOURCE_ICONS: Record<ActivitySource, IconName> = {
   // Funds the operators' watchtower defended, back in the balance.
   recovered: "shield-halved"
 };
+
+/** A row's icon: its source's, a card's for a sale paid by bank card. */
+export function sourceIcon(item: Pick<ActivityItem, "source" | "bankCard">): IconName {
+  return item.bankCard ? "credit-card" : SOURCE_ICONS[item.source];
+}
+
+/**
+ * Card brands' names as the cards write them, never translated, by the Stripe SDK's name of the
+ * brand in lower case without separators ("cartes_bancaires", "cartesBancaires": "cartesbancaires").
+ */
+const CARD_BRAND_NAMES: ReadonlyMap<string, string> = new Map([
+  ["visa", "Visa"],
+  ["mastercard", "Mastercard"],
+  ["maestro", "Maestro"],
+  ["amex", "American Express"],
+  ["americanexpress", "American Express"],
+  ["cartesbancaires", "CB"],
+  ["interac", "Interac"],
+  ["discover", "Discover"],
+  ["jcb", "JCB"],
+  ["unionpay", "UnionPay"],
+  ["diners", "Diners Club"],
+  ["dinersclub", "Diners Club"],
+  ["eftpos", "eftpos"],
+  ["eftposau", "eftpos"]
+]);
+
+/**
+ * "Visa •••• 4242": the card that paid a sale (ActivityItem.bankCard), its brand's name (as the SDK
+ * names it when not known) and its last 4 digits, each when told; null when neither is.
+ */
+export function bankCardText(card: Pick<BankCardPaymentRef, "brand" | "last4">): string | null {
+  const brand =
+    card.brand === null
+      ? null
+      : (CARD_BRAND_NAMES.get(card.brand.toLowerCase().replace(/[^a-z0-9]/g, "")) ?? card.brand);
+  const digits = card.last4 === null ? null : `•••• ${card.last4}`;
+  const parts = [brand, digits].filter((part): part is string => part !== null);
+  return parts.length === 0 ? null : parts.join(" ");
+}
 
 /**
  * The pill of each state (theme `colors.state`): "Failed" and "Canceled" in the canceled red, as
@@ -331,7 +372,9 @@ export function useActivityFormat() {
     return text;
   };
 
-  const source = (item: ActivityItem): string => t(`activity.sources.${item.source}`);
+  /** Where a row comes from: its source, "Bank card" for a sale paid by bank card. */
+  const source = (item: ActivityItem): string =>
+    item.bankCard ? t("activity.bankCard.label") : t(`activity.sources.${item.source}`);
 
   const by = (item: ActivityItem): string | null => {
     if (!item.by) return null;
@@ -363,7 +406,8 @@ export function useActivityFormat() {
   /**
    * The second line of a mobile row, on one line: its time, then who took it (the device's name,
    * the integration's, "You"), its time alone when no record names one. Not where it comes from
-   * ("Point of sale"…): its icon says it, its details too.
+   * ("Point of sale"…): its icon says it, its details too; but "Bank card" for a sale paid by bank
+   * card, whose amount is not in the balance.
    */
   const meta = (item: ActivityItem): string => {
     const [payment] = item.payments;
@@ -373,10 +417,11 @@ export function useActivityFormat() {
       if (kind === null) return wallet.time(item.timestamp);
       return t("wallet.meta", { time: wallet.time(item.timestamp), kind });
     }
+    const when = item.bankCard
+      ? t("wallet.meta", { time: wallet.time(item.timestamp), kind: source(item) })
+      : wallet.time(item.timestamp);
     const taker = by(item);
-    return taker === null
-      ? wallet.time(item.timestamp)
-      : `${wallet.time(item.timestamp)} · ${taker}`;
+    return taker === null ? when : `${when} · ${taker}`;
   };
 
   /**

@@ -1,12 +1,16 @@
 import type { FakeNtag424 } from "./ntag424";
 
 /*
- * A fake of react-native-nfc-manager 4.2.0, for the tests that hold a card to the phone
+ * A fake of react-native-nfc-manager 4.3.0, for the tests that hold a card to the phone
  * (src/lib/card/nfc-session.ts): `jest.mock("react-native-nfc-manager", () =>
  * require("../../jest/nfc-manager"))` in the test file. Not registered for every test: the point
  * of sale's reading (src/lib/nfc/boltcard.ts) keeps seeing no NFC elsewhere.
  *
- * `holdCard(card)` puts a FakeNtag424 in the field: the next `requestTechnology(IsoDep)` gets it.
+ * `holdCard(card)` puts a FakeNtag424, or another tag (FakeTag: jest/nfc-tags.ts), in the field:
+ * the next request gets it. A request of several technologies connects the first of them the tag
+ * has, in the request's order, and answers it (null for none), as the library does on Android;
+ * `transceive` needs ISO-DEP connected. A FakeNtag424 has NDEF and ISO-DEP, its NDEF message not
+ * given by `getTag` (its file is read over ISO-DEP).
  * `cancelNextRequest()` makes the next request end as the holder closing the iOS sheet would.
  * `waitForCard()` makes a request without a card in the field wait, as a phone does, until a card
  * is held (`holdCard`) or the request is cancelled (`cancelTechnologyRequest`). `turnNfcOff()`:
@@ -25,7 +29,25 @@ class UserCancel extends NfcErrorBase {}
 export const NfcError = { NfcErrorBase, UserCancel };
 export const NfcTech = { Ndef: "Ndef", IsoDep: "IsoDep" } as const;
 
-let card: FakeNtag424 | null = null;
+/** An NDEF record as the library gives it (`getTag().ndefMessage`). */
+export type FakeNdefRecord = { tnf: number; type: number[] | string; payload: number[] };
+
+/** A tag other than a FakeNtag424. */
+export type FakeTag = {
+  /** Its technologies (NfcTech's names). */
+  readonly techs: readonly string[];
+  /** The NDEF message Android read as it found the tag; none without NDEF. */
+  readonly ndefMessage?: readonly FakeNdefRecord[];
+  /** A new field (a new tap). */
+  powerCycle(): void;
+  /** The UID it gave at anticollision (`tag.id`). */
+  anticollisionUid(): Uint8Array;
+  transceive(apdu: Uint8Array): Promise<Uint8Array>;
+};
+
+let card: FakeNtag424 | FakeTag | null = null;
+/** The technology the request connected. */
+let connected: string | null = null;
 let cancelNext = false;
 let active = false;
 let waitsForCard = false;
@@ -39,7 +61,7 @@ let closing: (() => void) | null = null;
 
 export const calls: string[] = [];
 
-export function holdCard(next: FakeNtag424 | null): void {
+export function holdCard(next: FakeNtag424 | FakeTag | null): void {
   card = next;
   if (next && waiting && !closing) {
     const request = waiting;
@@ -99,6 +121,7 @@ function endSession(): Promise<void> {
   if (closing) return Promise.reject(new Error("Duplicated registration"));
   const open = active || waiting !== null;
   active = false;
+  connected = null;
   if (!closesLater || !open) {
     endWaitingRequest();
     return Promise.resolve();
@@ -110,6 +133,7 @@ function endSession(): Promise<void> {
 
 export function resetNfcManager(): void {
   card = null;
+  connected = null;
   cancelNext = false;
   active = false;
   waitsForCard = false;
@@ -125,6 +149,14 @@ export function resetNfcManager(): void {
 
 export function requestActive(): boolean {
   return active;
+}
+
+function isFakeTag(tag: FakeNtag424 | FakeTag): tag is FakeTag {
+  return "techs" in tag;
+}
+
+function techsOf(tag: FakeNtag424 | FakeTag): readonly string[] {
+  return isFakeTag(tag) ? tag.techs : [NfcTech.Ndef, NfcTech.IsoDep];
 }
 
 const manager = {
@@ -147,20 +179,23 @@ const manager = {
     if (!card) throw new Error("No tag in the field");
     active = true;
     card.powerCycle();
-    return tech;
+    const has = techsOf(card);
+    connected = (typeof tech === "string" ? [tech] : tech).find((t) => has.includes(t)) ?? null;
+    return connected;
   },
-  getTag: async () =>
-    card
-      ? {
-          // Its anticollision UID: random with Random ID.
-          id: Array.from(card.anticollisionUid(), (b) => b.toString(16).padStart(2, "0"))
-            .join("")
-            .toUpperCase()
-        }
-      : null,
+  getTag: async () => {
+    if (!card) return null;
+    // Its anticollision UID: random with Random ID.
+    const id = Array.from(card.anticollisionUid(), (b) => b.toString(16).padStart(2, "0"))
+      .join("")
+      .toUpperCase();
+    const message = isFakeTag(card) ? card.ndefMessage : undefined;
+    return message ? { id, ndefMessage: message.map((record) => ({ ...record })) } : { id };
+  },
   isoDepHandler: {
     transceive: async (bytes: number[]) => {
       if (!active || !card) throw new Error("Not connected");
+      if (connected !== NfcTech.IsoDep) throw new Error("Transceive not supported");
       return Array.from(await card.transceive(Uint8Array.from(bytes)));
     }
   },
