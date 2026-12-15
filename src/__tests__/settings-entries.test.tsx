@@ -128,9 +128,9 @@ describe("ownerSections (a phone's rubrics, by theme)", () => {
     expect([...rubrics].sort()).toEqual([...ownerRubrics(cardHolder)].sort());
   });
 
-  it("groups a merchant's by business, payments and app, a card holder's in one", () => {
+  it("groups a merchant's by business (its promotion too), payments and app, a card holder's in one", () => {
     expect(ownerSections(false)).toEqual([
-      { key: "business", rubrics: ["identity", "address", "billing"] },
+      { key: "business", rubrics: ["identity", "address", "billing", "promotion"] },
       { key: "payments", rubrics: ["charging", "payouts"] },
       { key: "app", rubrics: ["display", "network", "security", "account", "help"] }
     ]);

@@ -84,6 +84,12 @@ function needsAccount(rubric: OwnerRubric, cardHolder: boolean): boolean {
   return !["identity", "billing", "help", "account"].includes(rubric);
 }
 
+/**
+ * Whether till mode shows a rubric of the owner's: all but "Promotion", whose form starts from the
+ * account's settings, which till mode does not read. It shows unlocked only.
+ */
+const shownInTillMode = (rubric: OwnerRubric) => rubric !== "promotion";
+
 /** A search's result that needs the account open: greyed, opening nothing; "Help" opens. */
 const lockedResult = (setting: IndexedSetting) => setting.rubric !== "help";
 
@@ -102,7 +108,7 @@ function LockedDesktop({
   const { t } = useTranslation();
   const shell = useShellUnlock();
   const cardHolder = isCardHolderProfile(profile);
-  const rubrics = ownerRubrics(cardHolder);
+  const rubrics = ownerRubrics(cardHolder).filter(shownInTillMode);
   const [tab, setTab] = useState<OwnerRubric>(rubrics[0]);
   // As "Unlock": no prompt to ask outside an owner's shell, nor while the SDK loads.
   const unlockable = shell !== null && !shell.preparing;
@@ -234,7 +240,7 @@ function LockedHub({ profile, unlock }: { profile: AccountProfile; unlock: () =>
                 groups={ownerSections(cardHolder).map(({ key, rubrics }) => ({
                   key,
                   label: t(SECTION_LABELS[key]),
-                  entries: rubrics.map((rubric) => ({
+                  entries: rubrics.filter(shownInTillMode).map((rubric) => ({
                     key: rubric,
                     title: t(RUBRIC_LABELS[rubric]),
                     summary: summaryOf(rubric),

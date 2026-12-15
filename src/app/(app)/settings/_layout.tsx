@@ -7,10 +7,10 @@ import { isCardHolderProfile, isMemberProfile } from "@/lib/terminal/model";
 import { useTheme } from "@/theme";
 
 /**
- * "Settings": the screen, then what it opens on top: a phone's rubrics ("Business", "Display",
- * "Payments", "Payouts", "Security", "Account", "Help"), the relays (mobile), the split and the
- * bank account (the sign-up's steps, from the settings), the recovery phrase, "Bitcoin node" (from
- * "Network"), "Verified domain" (from "Identity").
+ * "Settings": the screen, then what it opens on top: a phone's rubrics ("Business", "Promotion",
+ * "Display", "Payments", "Payouts", "Security", "Account", "Help"), the relays (mobile), the split
+ * and the bank account (the sign-up's steps, from the settings), the recovery phrase, "Bitcoin
+ * node" (from "Network"), "Verified domain" (from "Identity").
  * "Cards" is a destination of its own (src/app/(app)/cards/). The screens
  * above the first one take the whole window: no side bar nor dock (AppShell, `isFullScreenRoute`).
  * In till mode "Settings" opens reduced (LockedSettings.tsx), its
@@ -68,6 +68,7 @@ export default function SettingsLayout() {
           <Stack.Screen name="domain" />
           <Stack.Screen name="address" />
           <Stack.Screen name="billing" />
+          <Stack.Screen name="promotion" />
           <Stack.Screen name="charging" />
           <Stack.Screen name="payouts" />
           <Stack.Screen name="node" />

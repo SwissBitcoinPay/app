@@ -68,6 +68,8 @@ describe("The index of Settings", () => {
       "address",
       "vat",
       "numbers",
+      "promotion",
+      "btc-map",
       "methods",
       "lightning",
       "onchain",
@@ -118,6 +120,23 @@ describe("The index of Settings", () => {
       "crash-reports",
       "leave"
     ]);
+  });
+
+  it('gives "Promotion" to a merchant\'s account open only: its form starts from it', () => {
+    const promotion = settingsIndex(en, context("merchant")).filter(
+      (setting) => setting.rubric === "promotion"
+    );
+    expect(promotion.map((setting) => [setting.id, setting.title, setting.to])).toEqual([
+      ["promotion", "Promote my business for free", { kind: "anchor", anchor: "promotion" }],
+      ["btc-map", "BTC Map", { kind: "anchor", anchor: "btc-map" }]
+    ]);
+    // Right after "Billing", as its card and its tab.
+    const rubrics = searchRubrics("merchant");
+    expect(rubrics.indexOf("promotion")).toBe(rubrics.indexOf("billing") + 1);
+    // Till mode reads no account: no "Promotion" to find there.
+    const till = ids(settingsIndex(en, context("merchant", { settings: null })));
+    expect(till).not.toContain("promotion");
+    expect(till).not.toContain("btc-map");
   });
 
   it('orders a merchant\'s "Display" as its page: the theme first', () => {

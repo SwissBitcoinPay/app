@@ -1,4 +1,5 @@
 import { SUPPORT_EMAIL } from "@/config/support";
+import { mailtoLink } from "@/lib/mailto";
 import { openUri } from "@/lib/payment-link/device";
 
 import { REPORT_FILE_NAME } from "./report";
@@ -29,9 +30,7 @@ function download(name: string, text: string): void {
 
 /** The `mailto:` of a mail to support. Line breaks as CRLF (RFC 6068). */
 export function supportMailto(subject: string, body: string): string {
-  const text = body.replace(/\r?\n/g, "\r\n");
-  const query = `subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
-  return `mailto:${SUPPORT_EMAIL}?${query}`;
+  return mailtoLink(SUPPORT_EMAIL, subject, body);
 }
 
 /** Downloads the journal's copy (when there is one), then opens the mail client. */

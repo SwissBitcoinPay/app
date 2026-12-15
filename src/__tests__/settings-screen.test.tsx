@@ -15,6 +15,7 @@ import SettingsAccount from "@/app/(app)/settings/account";
 import SettingsBank from "@/app/(app)/settings/bank";
 import SettingsAddress from "@/app/(app)/settings/address";
 import SettingsBilling from "@/app/(app)/settings/billing";
+import SettingsPromotion from "@/app/(app)/settings/promotion";
 import SettingsCharging from "@/app/(app)/settings/charging";
 import SettingsDisplay from "@/app/(app)/settings/display";
 import SettingsHelp from "@/app/(app)/settings/help";
@@ -264,6 +265,7 @@ const routes = {
   "(app)/settings/identity": SettingsIdentity,
   "(app)/settings/address": SettingsAddress,
   "(app)/settings/billing": SettingsBilling,
+  "(app)/settings/promotion": SettingsPromotion,
   "(app)/settings/display": SettingsDisplay,
   "(app)/settings/charging": SettingsCharging,
   "(app)/settings/payouts": SettingsPayouts,
@@ -527,6 +529,7 @@ describe("Settings of the owner, on a phone", () => {
       "identity",
       "address",
       "billing",
+      "promotion",
       "charging",
       "account",
       "help"
@@ -543,10 +546,11 @@ describe("Settings of the owner, on a phone", () => {
     await open("/settings");
     const name = getAccountSettings()!.businessName;
     // Each with what it holds now: the business in three ("Identity", "Address", "Billing"), its
-    // currency and its standard VAT (the detected country's), no address yet.
+    // currency and its standard VAT (the detected country's), no address yet; then "Promotion".
     for (const [card, summary] of [
       ["identity", name],
       ["billing", /CHF · VAT 8\.1\s?%/],
+      ["promotion", "Get known for free"],
       ["display", "Automatic theme · CHF first"],
       ["charging", "Lightning and on-chain"],
       ["payouts", "All in bitcoin"],
@@ -575,6 +579,7 @@ describe("Settings of the owner, on a phone", () => {
       "settings-card-identity",
       "settings-card-address",
       "settings-card-billing",
+      "settings-card-promotion",
       "settings-card-charging",
       "settings-card-payouts",
       "settings-card-display",

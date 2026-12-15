@@ -388,12 +388,18 @@ export function TabPanel({
 export function SettingsPage({
   title,
   focus = null,
+  footer,
   children,
   testID
 }: {
   title: string;
   /** Where a search's result leads (search/focus.tsx): scrolled to and lit as the page opens. */
   focus?: SettingFocus | null;
+  /**
+   * A bar under the column, which stays as the column scrolls ("Promotion": "Prepare my email"):
+   * the page's action, apart from settings saved one by one.
+   */
+  footer?: ReactNode;
   children: ReactNode;
   testID?: string;
 }) {
@@ -442,6 +448,7 @@ export function SettingsPage({
             {children}
           </View>
         </KeyboardAwareScrollView>
+        {footer ? <View style={styles.pageFooter}>{footer}</View> : null}
       </SettingFocusProvider>
     </PosFrame>
   );
@@ -742,6 +749,14 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     paddingHorizontal: gutter
   },
   pageColumn: { flexGrow: 1, gap: 30 },
+  pageFooter: {
+    gap: space[1],
+    paddingTop: space[5],
+    paddingHorizontal: gutter,
+    borderTopWidth: stroke.hairline,
+    borderTopColor: colors.border.faint,
+    backgroundColor: colors.background.app
+  },
   pageBodyLit: { paddingTop: space[5] },
   identity: { flexDirection: "row", alignItems: "center", gap: 16 },
   businessName: {

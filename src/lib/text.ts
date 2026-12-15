@@ -26,6 +26,16 @@ const INVISIBLE =
 const BREAKS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
 
 /**
+ * A text typed by the holder, on one line (a field of a mail the app writes): without invisible
+ * characters, controls nor line breaks, spaces collapsed, trimmed, each lone surrogate as U+FFFD
+ * (a field cut inside a pair), so that it can neither start a line of its own nor break
+ * `encodeURIComponent`.
+ */
+export function oneLine(text: string): string {
+  return wellFormed(text).replace(INVISIBLE, "").replace(BREAKS, " ").replace(/\s+/g, " ").trim();
+}
+
+/**
  * A service's text as shown (a card service's reason, an LNURL service's description or refusal):
  * its words unchanged, without invisible characters nor line breaks, spaces collapsed, cut at
  * MAX_REFUSAL_LENGTH (never inside a surrogate pair, "…" then ending it). Empty when nothing

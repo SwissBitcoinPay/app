@@ -48,4 +48,16 @@ describe("QuietAction", () => {
       minHeight: control.min
     });
   });
+
+  it("waits paler while not available, pressing nothing", async () => {
+    const onPress = jest.fn();
+    await render(<QuietAction label={LABEL} onPress={onPress} disabled testID="q" />);
+    const action = screen.getByTestId("q");
+    expect(action).toBeDisabled();
+    expect(labelStyle().color).toBe(colors.text.tertiary);
+    await fireEvent(action, "hoverIn");
+    expect(labelStyle().color).toBe(colors.text.tertiary);
+    await fireEvent.press(action);
+    expect(onPress).not.toHaveBeenCalled();
+  });
 });

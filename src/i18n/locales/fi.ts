@@ -4603,7 +4603,9 @@ const fi: Translations = {
       display: "Näyttö",
       network: "Verkko",
       // "Account" of "Settings" (the session, the deletion).
-      account: "Tili"
+      account: "Tili",
+      // "Promote my business for free" (src/features/promotion/).
+      promotion: "Mainonta"
     },
     // The titles of a phone's first screen of "Settings", over each theme's rubrics.
     sections: {
@@ -4627,7 +4629,8 @@ const fi: Translations = {
         refused: "sen yli kassa hylkää myynnin niin kauan kuin onchain-maksut ovat pois käytöstä"
       },
       splitLabel: "Jako: {{bitcoin}} bitcoinina, {{fiat}} valuuttana {{currency}}",
-      editRelays: "Muokkaa releitä"
+      editRelays: "Muokkaa releitä",
+      promotionSummary: "Tule tunnetuksi ilmaiseksi"
     },
     unlock: {
       title: "Pyydä biometriikkaa sovelluksen avaamiseen",
@@ -4834,6 +4837,70 @@ const fi: Translations = {
     logoutBodyCard:
       "Tietosi ja varasi pysyvät tililläsi: pääsyavaimellasi kirjaudut takaisin. Vain tällä laitteella tehdyt valinnat « $t(settings.amountUnit.title) » ja « $t(settings.theme.title) » palautuvat oletuksiin.",
     logoutConfirm: "Kirjaudu ulos",
+    promotion: {
+      title: "Mainosta yritystäni ilmaiseksi",
+      description: "Ilmaista. Valitse, missä teet yrityksesi tunnetuksi.",
+      sattle: {
+        title: "Ilmainen sattle.me-mainonta",
+        caption: "Kerromme siitä kanavillamme ja verkkosivuillamme",
+        group: "sattle.me-ilmoitusta varten"
+      },
+      btcMap: {
+        title: "BTC Map",
+        caption: "Maailmanlaajuinen bitcoin-yritysten kartta, sattle.me:stä riippumaton",
+        open: "Avaa BTC Map",
+        andOpen: "ja avaa BTC Map",
+        blockedTitle: "BTC Map ei auennut",
+        blockedBody: "Selaimesi esti uuden välilehden",
+        retry: "Avaa"
+      },
+      name: "Yrityksen nimi",
+      links: "Vähintään yksi linkki",
+      website: "Verkkosivusto",
+      x: "X-tili",
+      instagram: "Instagram-tili",
+      sender:
+        "Lähetä se yrityksen sähköpostiosoitteesta (esim. info@{{domain}}): se on todisteemme.",
+      exampleDomain: "yrityksesi.fi",
+      consent: "Lähettämällä sen hyväksyt, että sattle.me julkaisee nämä tiedot.",
+      manage: "Ilmoittautumisen muuttaminen tai poistaminen: {{email}}.",
+      prepare: "Valmistele viestini",
+      chooseOne: "Valitse vähintään yksi vaihtoehto",
+      copy: "Kopioi viestin teksti",
+      readyTitle: "Viesti valmis",
+      readyBody: "Lähetä se yrityksesi sähköpostiosoitteesta, niin olet valmis",
+      readyBodyWeb:
+        "Lähetä se osoitteeseen {{email}} yrityksesi sähköpostiosoitteesta, niin olet valmis",
+      readyBodyBtcMap:
+        "Lähetä se yrityksesi sähköpostiosoitteesta ja merkitse sitten yrityksesi BTC Mapiin",
+      readyBodyBtcMapWeb:
+        "Lähetä se osoitteeseen {{email}} yrityksesi sähköpostiosoitteesta ja merkitse sitten yrityksesi BTC Mapiin",
+      noMailTitle: "Mikään sähköpostisovellus ei auennut",
+      noMailBody: "Kopioi viestin teksti ja lähetä se osoitteeseen {{email}}",
+      copiedTitle: "Viestin teksti kopioitu",
+      copiedBody: "Lähetä se osoitteeseen {{email}} yrityksesi sähköpostiosoitteesta",
+      copyFailed: "Viestin tekstiä ei kopioitu",
+      errors: {
+        nameMissing: "Anna yrityksen nimi",
+        tooLong: "Liian pitkä: enintään {{max}} merkkiä",
+        websiteInvalid: "Anna verkkosivuston osoite, esimerkiksi yrityksesi.fi",
+        xInvalid: "Anna X-tili, esimerkiksi @yrityksesi",
+        instagramInvalid: "Anna Instagram-tili, esimerkiksi @yrityksesi"
+      },
+      mail: {
+        to: "Vastaanottaja: {{email}}",
+        subject: "Aihe: {{subject}}",
+        greeting: "Hei,",
+        consent:
+          "Edustan tätä yritystä ja hyväksyn, että sattle.me julkaisee alla olevat tiedot sekä liitetyn logon tai kuvan sosiaalisen median kanavillaan (X, LinkedIn, Instagram) ja sattle.me-sivustolla kertoakseen, että yritys hyväksyy bitcoinin.",
+        name: "Yritys: {{value}}",
+        website: "Verkkosivusto: {{value}}",
+        x: "X: @{{value}}",
+        instagram: "Instagram: @{{value}}",
+        attach: "Liitän halutessani yritykseni logon tai kuvan.",
+        sender: "Tämä viesti on lähetettävä yrityksen sähköpostiosoitteesta."
+      }
+    },
     support: {
       group: "Ohje",
       section: "Tuki",

@@ -4657,7 +4657,9 @@ const pt: Translations = {
       display: "Visualização",
       network: "Rede",
       // "Account" of "Settings" (the session, the deletion).
-      account: "Conta"
+      account: "Conta",
+      // "Promote my business for free" (src/features/promotion/).
+      promotion: "Promoção"
     },
     // The titles of a phone's first screen of "Settings", over each theme's rubrics.
     sections: {
@@ -4684,7 +4686,8 @@ const pt: Translations = {
           "acima disso, o ponto de venda recusa a venda enquanto os pagamentos onchain estiverem desativados"
       },
       splitLabel: "Repartição: {{bitcoin}} em bitcoin, {{fiat}} em {{currency}}",
-      editRelays: "Alterar os relays"
+      editRelays: "Alterar os relays",
+      promotionSummary: "Dê-se a conhecer gratuitamente"
     },
     unlock: {
       title: "Pedir a biometria para desbloquear a app",
@@ -4892,6 +4895,70 @@ const pt: Translations = {
     logoutBodyCard:
       "Os seus dados e os seus fundos continuam na sua conta: a sua passkey volta a ligá-lo. Só as escolhas «$t(settings.amountUnit.title)» e «$t(settings.theme.title)» feitas neste dispositivo voltam ao valor predefinido.",
     logoutConfirm: "Terminar sessão",
+    promotion: {
+      title: "Promover gratuitamente o meu negócio",
+      description: "Grátis. Escolha onde dar a conhecer o seu negócio.",
+      sattle: {
+        title: "Promoção gratuita sattle.me",
+        caption: "Anunciamo-lo nas nossas redes e no nosso site",
+        group: "Para o anúncio sattle.me"
+      },
+      btcMap: {
+        title: "BTC Map",
+        caption: "O mapa mundial dos negócios bitcoin, independente da sattle.me",
+        open: "Abrir o BTC Map",
+        andOpen: "e abrir o BTC Map",
+        blockedTitle: "O BTC Map não abriu",
+        blockedBody: "O seu navegador bloqueou o novo separador",
+        retry: "Abrir"
+      },
+      name: "Nome do negócio",
+      links: "Pelo menos um link",
+      website: "Site",
+      x: "Conta X",
+      instagram: "Conta Instagram",
+      sender:
+        "Envie-o a partir do endereço de email do negócio (ex. contacto@{{domain}}): é a nossa prova.",
+      exampleDomain: "o-seu-negocio.pt",
+      consent: "Ao enviá-lo, aceita que a sattle.me publique estas informações.",
+      manage: "Para alterar ou retirar a sua inscrição: {{email}}.",
+      prepare: "Preparar o meu email",
+      chooseOne: "Escolha pelo menos uma opção",
+      copy: "Copiar o texto do email",
+      readyTitle: "Email pronto",
+      readyBody: "Envie-o a partir do endereço de email do seu negócio para concluir",
+      readyBodyWeb:
+        "Envie-o para {{email}} a partir do endereço de email do seu negócio para concluir",
+      readyBodyBtcMap:
+        "Envie-o a partir do endereço de email do seu negócio e depois coloque o seu negócio no BTC Map",
+      readyBodyBtcMapWeb:
+        "Envie-o para {{email}} a partir do endereço de email do seu negócio e depois coloque o seu negócio no BTC Map",
+      noMailTitle: "Nenhuma app de email abriu",
+      noMailBody: "Copie o texto do email e envie-o para {{email}}",
+      copiedTitle: "Texto do email copiado",
+      copiedBody: "Envie-o para {{email}} a partir do endereço de email do seu negócio",
+      copyFailed: "Texto do email não copiado",
+      errors: {
+        nameMissing: "Indique o nome do negócio",
+        tooLong: "Demasiado longo: {{max}} caracteres no máximo",
+        websiteInvalid: "Introduza o endereço de um site, por exemplo o-seu-negocio.pt",
+        xInvalid: "Introduza uma conta X, por exemplo @oseunegocio",
+        instagramInvalid: "Introduza uma conta Instagram, por exemplo @oseunegocio"
+      },
+      mail: {
+        to: "Para: {{email}}",
+        subject: "Assunto: {{subject}}",
+        greeting: "Olá,",
+        consent:
+          "Represento este negócio e aceito que a sattle.me publique as informações abaixo, bem como o logótipo ou a foto em anexo, nas suas redes sociais (X, LinkedIn, Instagram) e em sattle.me, para anunciar que aceita bitcoin.",
+        name: "Negócio: {{value}}",
+        website: "Site: {{value}}",
+        x: "X: @{{value}}",
+        instagram: "Instagram: @{{value}}",
+        attach: "Se o desejar, anexo um logótipo ou uma foto do meu negócio.",
+        sender: "Este email deve ser enviado a partir do endereço de email do negócio."
+      }
+    },
     support: {
       group: "Ajuda",
       section: "Apoio",

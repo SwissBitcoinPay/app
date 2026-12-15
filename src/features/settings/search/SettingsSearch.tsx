@@ -137,6 +137,7 @@ const RUBRIC_PAGES = {
   identity: "/settings/identity",
   address: "/settings/address",
   billing: "/settings/billing",
+  promotion: "/settings/promotion",
   display: "/settings/display",
   charging: "/settings/charging",
   payouts: "/settings/payouts",

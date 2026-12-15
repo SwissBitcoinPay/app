@@ -8,6 +8,8 @@ import { useHover } from "./useHover";
 type QuietActionProps = {
   label: string;
   onPress: () => void;
+  /** Not available yet ("Copy the email's text" while the form is wrong): paler, no press. */
+  disabled?: boolean;
   testID?: string;
   /** Where it stands (its margins, its alignment), never how it looks. */
   style?: StyleProp<ViewStyle>;
@@ -20,19 +22,24 @@ type QuietActionProps = {
  * size. Its 44 px touch floor is its own height (react-native-web ignores `hitSlop`); one line,
  * ending in "…" when too long.
  */
-export function QuietAction({ label, onPress, testID, style }: QuietActionProps) {
+export function QuietAction({ label, onPress, disabled = false, testID, style }: QuietActionProps) {
   const styles = useStyles();
   const { hovered, hoverProps } = useHover();
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       onPress={onPress}
+      disabled={disabled}
       testID={testID}
       {...hoverProps}
       style={[styles.root, style]}
     >
       {({ pressed }) => (
-        <Text numberOfLines={1} style={[styles.label, (hovered || pressed) && styles.active]}>
+        <Text
+          numberOfLines={1}
+          style={[styles.label, disabled ? styles.disabled : (hovered || pressed) && styles.active]}
+        >
           {label}
         </Text>
       )}
@@ -48,5 +55,6 @@ const useStyles = makeStyles(({ colors }) => ({
     paddingHorizontal: space[5]
   },
   label: { ...sans(500), fontSize: type.caption, color: colors.text.secondary },
-  active: { color: colors.text.primary }
+  active: { color: colors.text.primary },
+  disabled: { color: colors.text.tertiary }
 }));
