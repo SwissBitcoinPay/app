@@ -168,7 +168,9 @@ describe("the assistants' vectors", () => {
     expect(states?.get(ASSISTANT)).toEqual({
       lot: vectors.lot.value,
       used: vectors.used.value,
-      newer: false
+      newer: false,
+      event: vectors.lot.event,
+      copies: new Map(RELAYS.map((relay) => [relay, vectors.lot.event.created_at]))
     });
   });
 
@@ -187,7 +189,9 @@ describe("the assistants' vectors", () => {
     expect(states?.get(ASSISTANT)).toEqual({
       lot: vectors.lotV2.value,
       used: vectors.usedV2.value,
-      newer: false
+      newer: false,
+      event: vectors.lotV2.event,
+      copies: new Map(RELAYS.map((relay) => [relay, vectors.lotV2.event.created_at]))
     });
     // An employee's device never takes it: its secure store keeps 20 addresses at most.
     await expect(fetchLot(team.publicKey, keys.member, "mainnet", RELAYS)).resolves.toBeNull();

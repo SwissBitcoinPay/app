@@ -35,6 +35,11 @@ import { TEAM_TIMEOUT_MS, isUnixSeconds } from "./shared";
  * address, where a shared list with "reserved" flags would need an atomic reservation relays do
  * not offer. An assistant holds a lot the same way, its MCP
  * server in the employee's device's place (sattleme/mcp-server, SPEC.md §10).
+ *
+ * The device and the MCP server read the lot on the relays the channel names, until a majority of
+ * them answered: a change of the account's relays copies it, as it is, to a majority of the new
+ * list before the channel names that list (src/features/team/owner.ts moveTeam), and each filling
+ * gives it to the relays of the account's list that lack it (owner-addresses.ts).
  */
 
 const LOT_TYPE = "team-onchain-lot";
@@ -272,6 +277,13 @@ export async function fetchLot(
 /** What the owner reads of an employee (or an assistant): its lot and the addresses it used. */
 export type MemberLotState = {
   lot: MemberLot | null;
+  /** The event of `lot`, as a relay sent it: given as it is to a relay that lacks it. */
+  event: NostrEvent | null;
+  /**
+   * The relays that answered the read of the lots, each with the `created_at` of the newest valid
+   * copy of this lot it holds (null: none): those that lack `lot` (newestRecord).
+   */
+  copies: Map<string, number | null>;
   used: MemberUsedAddresses | null;
   /**
    * The newest copy of the lot or of the addresses used is of a newer format (a newer app of the
@@ -332,6 +344,8 @@ export async function fetchLotStates(
         id,
         {
           lot: lot.newest?.value ?? null,
+          event: lot.newest?.event ?? null,
+          copies: lot.copies,
           used: usedRead.newest?.value ?? null,
           newer: newerThanRead(lot) || newerThanRead(usedRead)
         }

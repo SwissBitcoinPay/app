@@ -899,12 +899,15 @@ describe("the owner fills the integrations' lots", () => {
     const integration = await integrationOf(team);
     await syncIntegrationAddresses();
     const before = await lotOf(team, integration);
+    const copies = lotCopies(team, integration).length;
     jest.mocked(connectWallet).mockClear();
 
     await syncIntegrationAddresses();
 
     expect(await lotOf(team, integration)).toEqual(before);
     expect(connectWallet).not.toHaveBeenCalled();
+    // Every relay holds it: nothing to give any of them.
+    expect(lotCopies(team, integration)).toHaveLength(copies);
   });
 
   it("takes out the addresses its witnesses name, asking no explorer", async () => {

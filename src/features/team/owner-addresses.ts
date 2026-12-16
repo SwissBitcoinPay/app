@@ -11,6 +11,7 @@ import {
 import { getBreezNetwork } from "@/lib/breez/config";
 import { newDepositAddress } from "@/lib/breez/wallet";
 import { logFailure } from "@/lib/log/log";
+import type { NostrEvent } from "@/lib/nostr/event";
 import { publishToRelays } from "@/lib/nostr/pool";
 import { nowUnix } from "@/lib/rates/snapshot";
 import { deriveIssueKey, type MemberKeys } from "@/lib/team/keys";
@@ -27,7 +28,8 @@ import {
 import { makesInvoices } from "@/lib/team/roster";
 
 import { assistantKeysOf } from "./assistants";
-import { TeamError, inviteEndsOf, keysOf, openTeam, relayCall } from "./owner";
+import { TeamError, inviteEndsOf, keysOf, openTeam, relayCall, teamMovedFrom } from "./owner";
+import { giveMissingCopies } from "./repairs";
 import { readRoster } from "./roster";
 
 /*
@@ -51,6 +53,15 @@ import { readRoster } from "./roster";
  * No time limit, as for the integrations' lots (integration-addresses.ts):
  * the wallet is waited for, then gives the addresses missing, one after the other, for as long as
  * it takes, while the account stays open and the connection stays this filling's.
+ *
+ * As an integration's lot, a lot left as it is is given, as it is, to the relays of the account's
+ * list that do not hold it (giveMissingCopies, repairs.ts), a full one at once: the device and the
+ * MCP server read it on the relays their channel names, until a majority of them answered. A
+ * change of relays copies the lots before the channels name the new list (owner.ts moveTeam); this
+ * repairs an account whose change left them behind, and a filling the change met while it ran is
+ * followed by another, on the new list. A device that followed a change which left its lot behind
+ * keeps the lot it holds, and tells the addresses it used on the new list: with no lot there, it
+ * gets a new one, of new addresses only.
  */
 
 type Plan = {
@@ -60,6 +71,18 @@ type Plan = {
   size: number;
   version: LotVersion;
   lot: MemberLot | null;
+  /** The event of `lot`, and the date of the copy each relay that answered holds (null: none). */
+  event: NostrEvent | null;
+  copies: ReadonlyMap<string, number | null>;
+  /** The lot as read, given to the relays that lack it (repair): once. */
+  repairing: Promise<void> | null;
+  /**
+   * `updatedAt` of the lot its device holds, as its used addresses tell: a lot this filling
+   * publishes is newer, else the device would not take it (a lot is often dated a second ahead,
+   * each copy strictly after the one before). Its device's own word: a date ahead of the clock
+   * delays its own lot only.
+   */
+  heldAt: number;
   /** The lot's addresses the employee's device (or the assistant) did not use. */
   left: string[];
   fresh: string[];
@@ -112,6 +135,8 @@ export function syncEmployeeAddresses({
 }
 
 async function fillLots(now: () => number): Promise<void> {
+  // The account's relays this filling read and wrote.
+  let read: readonly string[] | null = null;
   try {
     if (!isOnchainAvailable()) return;
     await whenAccountSynced();
@@ -119,6 +144,7 @@ async function fillLots(now: () => number): Promise<void> {
     const at = now();
     const call = relayCall(team);
     const { authKey, relays } = call;
+    read = relays;
     // The employees and the assistants as the relays and this device know them: none read, none
     // filled.
     const roster = await readRoster(team, relays);
@@ -173,12 +199,16 @@ async function fillLots(now: () => number): Promise<void> {
     const states = await fetchLotStates(team, holders, getBreezNetwork(), authKey, relays);
     if (!states) return;
     const plans: Plan[] = holders.flatMap(({ id, keys, size, version }) => {
-      const { lot, used, newer } = states.get(id) ?? { lot: null, used: null, newer: false };
+      const state = states.get(id);
+      const { lot, used, newer } = state ?? { lot: null, used: null, newer: false };
       // A lot, or used addresses, of a newer format: left as it is.
       if (newer) return [];
-      // The device holds a newer lot than the relays that answered: this one may hold addresses
-      // the newer one dropped as used. Filled at the next login or unlock, from the newer one.
-      if (used && used.lotAt > (lot?.updatedAt ?? 0)) return [];
+      // The device holds a newer lot than the one the relays that answered gave: this one may hold
+      // addresses the newer one dropped as used. Filled at the next login or unlock, from the newer
+      // one; never given to the other relays. A majority that gave none (a change of relays left it
+      // behind) is no older lot: a new one is made, of new addresses only (the device's are not
+      // known), dated after the device's; the addresses it used stay given.
+      if (lot && used && used.lotAt > lot.updatedAt) return [];
       const usedSet = new Set(used?.used ?? []);
       return [
         {
@@ -187,6 +217,10 @@ async function fillLots(now: () => number): Promise<void> {
           size,
           version,
           lot,
+          event: state?.event ?? null,
+          copies: state?.copies ?? new Map(),
+          repairing: null,
+          heldAt: used?.lotAt ?? 0,
           left: (lot?.addresses ?? []).filter((a) => !usedSet.has(a)),
           fresh: [],
           sent: null,
@@ -198,7 +232,7 @@ async function fillLots(now: () => number): Promise<void> {
     // employee's sales, without keeping a list.
     const issueKey = deriveIssueKey(team);
     const lastUpdate = (plan: Plan) =>
-      Math.max(plan.lot?.updatedAt ?? 0, plan.sent?.updatedAt ?? 0);
+      Math.max(plan.lot?.updatedAt ?? 0, plan.heldAt, plan.sent?.updatedAt ?? 0);
     // A copy of the lot as it is now, after those already on their way. One a newer copy replaced
     // while it waited is not published: the newer one carries all its addresses.
     const publish = (plan: Plan, updatedAt: number) => {
@@ -229,6 +263,18 @@ async function fillLots(now: () => number): Promise<void> {
           logFailure("Publishing an employee's on-chain addresses failed", error);
         });
     };
+    // A lot left as it is, as read, to the relays of the list that lack it: never the wallet, never
+    // a new address.
+    const repair = (plan: Plan) => {
+      if (plan.repairing || !plan.event) return;
+      plan.repairing = giveMissingCopies(plan.event, plan.copies, call).then((held) => {
+        // Given again at the next login or unlock.
+        if (!held) logFailure("No majority of the relays took an employee's on-chain addresses");
+      });
+    };
+    // A full lot none of whose addresses was used stays as it is: given at once, while the wallet
+    // fills the others.
+    for (const plan of plans) if (plan.left.length >= plan.size) repair(plan);
     if (plans.some((plan) => plan.left.length < plan.size)) {
       // Every address a lot holds or its employee's device used (a lot left as it is included):
       // one the wallet hands out again is never given twice.
@@ -279,7 +325,12 @@ async function fillLots(now: () => number): Promise<void> {
         // Already on a majority of the relays as it is (a copy published while it filled), or
         // unchanged: a copy published that no majority took is published again.
         const same = plan.sent?.held ? plan.sent.addresses : plan.sent ? null : plan.lot?.addresses;
-        if (same && addresses.join() === same.join()) return;
+        if (same && addresses.join() === same.join()) {
+          // Left as it is, as read: to the relays that lack it.
+          if (!plan.sent) repair(plan);
+          await plan.repairing;
+          return;
+        }
         if (addresses.length === 0 && !plan.lot) return;
         publish(plan, Math.max(now(), lastUpdate(plan) + 1));
         await plan.publishing;
@@ -295,4 +346,7 @@ async function fillLots(now: () => number): Promise<void> {
       logFailure("Filling the employees' on-chain addresses failed", error);
     }
   }
+  // The account changed its relays meanwhile (owner.ts moveTeam): what this filling read, gave and
+  // published was on the list left. Another one follows, on the new list.
+  if (read && teamMovedFrom(read)) void syncEmployeeAddresses({ again: true, now });
 }
