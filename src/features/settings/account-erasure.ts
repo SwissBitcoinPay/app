@@ -26,6 +26,7 @@ import {
   catalogReaderAt,
   deriveArchiveKeys,
   deriveCatalogKeys,
+  deriveFeaturePreviewKeys,
   deriveFundsRecoveryKeys,
   deriveInvoiceKeys,
   deriveLinkOwner,
@@ -387,6 +388,8 @@ function fixedAuthors(
     { keys: derivePaymentRateKeys(team).nostr, addresses: [] },
     // Each payment the wallet sent, for the assistants' export (src/lib/wallet-sends/record.ts).
     { keys: deriveWalletSendKeys(team).nostr, addresses: [] },
+    // The feature previews seen on any of the account's devices (src/lib/feature-previews/record.ts).
+    { keys: deriveFeaturePreviewKeys(team).nostr, addresses: [] },
     // Each sale to Mt Pelerin, as agreed (src/lib/mtpelerin/sale-record.ts).
     { keys: deriveMtpSaleKeys(team).nostr, addresses: [] },
     // The recoveries of the wallets' funds that left their balance (src/lib/recovery/record.ts).

@@ -41,6 +41,8 @@ import { resetAccountProfile } from "@/features/profiles/account-profile";
 import { getProfileCards, resetProfileCards } from "@/features/profiles/card-summary";
 import { saveProfileCards } from "@/lib/profiles/card-summary-store";
 import { parseStoredHint, PROFILES_HINT_KEY } from "@/features/profiles/hint-format";
+import { ARRIVAL_DELAY_MS } from "@/features/feature-previews/usePreviews";
+import { FEATURE_PREVIEWS_KEY, parseStoredPreviews } from "@/lib/feature-previews/state-format";
 import {
   addSlot,
   launchedByRelaunch,
@@ -1340,6 +1342,93 @@ describe("navigation", () => {
       await act(async () => undefined);
       expect(screen.queryByTestId("profiles-hint", HIDDEN)).toBeNull();
       expect(stored()).toBeNull();
+    });
+  });
+
+  // The small windows of a version's new features (src/features/feature-previews/): this staging app
+  // of 3.0.0 shows those of the next version, an account of before them.
+  describe("the feature previews", () => {
+    const HIDDEN = { includeHiddenElements: true };
+    const ARRIVED = { timeout: ARRIVAL_DELAY_MS + 3000 };
+    const seen = () => parseStoredPreviews(secureStore.items.get(FEATURE_PREVIEWS_KEY) ?? null);
+
+    beforeEach(() => {
+      expect(shownReleases({ variant: "staging", version: "3.0.0" })[0]!.key).toBe("next");
+    });
+
+    /** "What's new", opened by itself at the point of sale (an app of 3.0.0), closed. */
+    async function closeWhatsNew() {
+      expect(await screen.findByTestId(LATEST_NOTES)).toBeTruthy();
+      await fireEvent.press(screen.getAllByLabelText("Close")[0]!);
+      await waitFor(() => expect(screen.queryByTestId("whats-new", HIDDEN)).toBeNull());
+    }
+
+    it('come as a dot on "More" on a phone, then at the top of its panel, until seen', async () => {
+      const { router } = await openApp();
+      await closeWhatsNew();
+      // Till mode: the account closed, nothing to show.
+      await fireEvent.press(screen.getByTestId("dock-unlock"));
+      await waitFor(() => expect(getAccountWalletId()).toBe(WALLET));
+      expect(await screen.findByTestId("dock-more-preview", HIDDEN, ARRIVED)).toBeTruthy();
+      expect(screen.getByTestId("dock-more")).toHaveAccessibleName("More, 2 new features");
+      expect(screen.queryByTestId("feature-preview-deck", HIDDEN)).toBeNull();
+
+      await fireEvent.press(screen.getByTestId("dock-more"));
+      const block = await screen.findByTestId("feature-preview-block");
+      expect(within(block).getByText("Make your business known, for free")).toBeTruthy();
+      expect(within(block).getByText("New · 1 of 2")).toBeTruthy();
+      // Its dot goes while the panel is open.
+      expect(screen.queryByTestId("dock-more-preview", HIDDEN)).toBeNull();
+
+      // Closed: seen for good, the next one shown.
+      await fireEvent.press(screen.getByTestId("feature-preview-close-promotion"));
+      await waitFor(() => expect(seen()).toEqual({ since: null, seen: ["promotion"] }));
+      await waitFor(() =>
+        expect(screen.queryByTestId("feature-preview-promotion", HIDDEN)).toBeNull()
+      );
+      expect(screen.getByText("Find a setting in one word")).toBeTruthy();
+
+      // "Try it": its screen, the panel closed, the last one seen.
+      await fireEvent.press(screen.getByTestId("feature-preview-try-settings-search"));
+      await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+      await waitFor(() =>
+        expect(seen()).toEqual({ since: null, seen: ["promotion", "settings-search"] })
+      );
+      await act(async () => undefined);
+      expect(screen.queryByTestId("dock-more-preview", HIDDEN)).toBeNull();
+      expect(screen.getByTestId("dock-more")).toHaveAccessibleName("More");
+    });
+
+    it("come as a stack at the bottom right on a computer, the next one behind", async () => {
+      mockDesktop.mockReturnValue(true);
+      const { router } = await openApp();
+      await closeWhatsNew();
+      expect(screen.queryByTestId("feature-preview-deck", HIDDEN)).toBeNull();
+      // The point of sale's column leaves no room beside it below 1440 wide: elsewhere only.
+      await fireEvent.press(screen.getByTestId("sidebar-wallet"));
+      await waitFor(() => expect(getAccountWalletId()).toBe(WALLET));
+      await waitFor(() => expect(router.getPathname()).toBe("/wallet"));
+      const deck = await screen.findByTestId("feature-preview-deck", {}, ARRIVED);
+      expect(within(deck).getByTestId("feature-preview-promotion")).toBeTruthy();
+      expect(within(deck).getByTestId("feature-preview-behind", HIDDEN)).toBeTruthy();
+
+      await fireEvent.press(within(deck).getByTestId("feature-preview-close-promotion"));
+      expect(await screen.findByTestId("feature-preview-settings-search")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("feature-preview-try-settings-search"));
+      await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+      await waitFor(() =>
+        expect(seen()).toEqual({ since: null, seen: ["promotion", "settings-search"] })
+      );
+      await waitFor(() => expect(screen.queryByTestId("feature-preview-deck", HIDDEN)).toBeNull());
+    });
+
+    it("never come in till mode", async () => {
+      await openApp();
+      await closeWhatsNew();
+      // The router's tests run on fake timers (renderRouter): well past the arrival's delay.
+      await act(async () => jest.advanceTimersByTime(ARRIVAL_DELAY_MS * 2));
+      expect(screen.queryByTestId("dock-more-preview", HIDDEN)).toBeNull();
+      expect(seen()).toBeNull();
     });
   });
 

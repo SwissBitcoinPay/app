@@ -1,6 +1,7 @@
 ### Novidades
 
 - **Definições › Promoção**: peça à sattle.me que anuncie gratuitamente o seu negócio nas suas redes sociais e no seu site. A app prepara o email, que envia a partir do endereço de email do seu negócio. O mesmo botão pode também abrir o BTC Map, para lá colocar o seu negócio.
+- **Novidades animadas**: depois de uma atualização, cada novidade importante apresenta-se numa pequena janela animada, com um botão para a experimentar: em baixo à direita no computador, no topo de «Mais» no telemóvel. Uma janela fechada não volta, em nenhum dispositivo da sua conta.
 
 ### Corrigido
 

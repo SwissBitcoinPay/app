@@ -22,6 +22,7 @@ import {
 import {
   HINT_BUBBLE_MS,
   hintEligibility,
+  useHintBubbleShown,
   markProfilesHintDone,
   resetProfilesHint,
   useProfilesHint,
@@ -253,6 +254,21 @@ describe("the hint's bubble", () => {
       jest.advanceTimersByTime(1);
     });
     expect(result.current.bubble).toBe(false);
+  });
+
+  it("tells what waits for it (the feature previews) while its bubble shows", async () => {
+    await business([CARD]);
+    const { result, rerender } = await renderHook(
+      ({ allowed }: { allowed: boolean }) => ({
+        hint: useProfilesHint(allowed),
+        shown: useHintBubbleShown()
+      }),
+      { initialProps: { allowed: true } }
+    );
+    await read();
+    expect(result.current).toMatchObject({ hint: { bubble: true }, shown: true });
+    await rerender({ allowed: false });
+    expect(result.current).toMatchObject({ hint: { bubble: false }, shown: false });
   });
 
   it("leaves as soon as the navigation is no longer calm, never to come back", async () => {

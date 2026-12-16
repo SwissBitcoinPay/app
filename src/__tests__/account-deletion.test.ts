@@ -51,6 +51,7 @@ import {
 import { getTerminalProfile, resetTerminalProfileCache } from "@/features/terminal/profile-cache";
 import { accountDeletionOf, fetchAccountDeletion } from "@/lib/backup/deletion";
 import { deriveBackupKeys } from "@/lib/backup/keys";
+import { syncFeaturePreviews } from "@/features/feature-previews/sync";
 import { backupEvent } from "@/lib/backup/settings-backup";
 import { walletSecret } from "@/lib/breez/seed";
 import { disconnectWallet } from "@/lib/breez/wallet";
@@ -94,6 +95,7 @@ import {
   deriveArchiveKeys,
   deriveBusinessRegistry,
   deriveCatalogKeys,
+  deriveFeaturePreviewKeys,
   deriveFundsRecoveryKeys,
   deriveInvoiceKeys,
   deriveLinkOwner,
@@ -494,6 +496,8 @@ describe('"Delete account"', () => {
         )
       );
     }
+    // The feature previews seen (src/features/feature-previews/sync.ts), under their own author.
+    await syncFeaturePreviews("account");
     await expect(checkAccountDeletion()).resolves.toEqual({
       employees: 1,
       integrations: 1,
@@ -502,6 +506,7 @@ describe('"Delete account"', () => {
     const authors = new Set(held().map((event) => event.pubkey));
     // The claim of the business's domain and its voucher, under their own author.
     expect(authors.has(domainProofAuthor(deriveLinkOwner(team).publicKey))).toBe(true);
+    expect(authors.has(deriveFeaturePreviewKeys(team).nostr.publicKey)).toBe(true);
     // The backup, the team, the catalogue, Alice and her invitation, Bob's invitation, the images,
     // three sales and the owner's final version at least.
     expect(authors.size).toBeGreaterThanOrEqual(11);

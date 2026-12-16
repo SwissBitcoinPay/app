@@ -1,6 +1,7 @@
 ### New
 
 - **Settings › Promotion**: ask sattle.me to feature your business for free on its social networks and website. The app prepares the email, which you send from your business's email address. The same button can also open BTC Map, to place your business on its map.
+- **Animated new features**: after an update, each notable new feature presents itself in a small animated window, with a button to try it: at the bottom right on a computer, at the top of “More” on a phone. A window closed never comes back, on any device of your account.
 
 ### Fixed
 

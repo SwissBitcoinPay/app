@@ -17,6 +17,7 @@ import {
   withCardAccessOf,
   type CardIdsRead
 } from "@/features/card/states";
+import { holdFeaturePreviews } from "@/features/feature-previews/sync";
 import { logFailure } from "@/lib/log/log";
 import { within } from "@/lib/within";
 import {
@@ -601,9 +602,12 @@ export async function deleteAccount(
     const resumeRates = await holdPaymentRates();
     // So would a payment sent's record (src/features/wallet/wallet-sends.ts).
     const resumeSends = await holdWalletSends();
+    // And the feature previews seen (src/features/feature-previews/sync.ts).
+    const resumePreviews = await holdFeaturePreviews();
     resume = () => {
       resumeRates();
       resumeSends();
+      resumePreviews();
     };
     const outcome = await eraseAccountRecords({
       keys: {

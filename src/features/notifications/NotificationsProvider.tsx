@@ -14,6 +14,7 @@ import {
   AccessibilityInfo,
   Platform,
   StyleSheet,
+  useWindowDimensions,
   View,
   type GestureResponderEvent,
   type ViewStyle
@@ -83,6 +84,23 @@ type NotificationsApi = {
 
 const NotificationsContext = createContext<NotificationsApi | null>(null);
 const AreaContext = createContext<(left: number) => void>(() => undefined);
+/**
+ * Desktop: a box at the bottom right of the window the stack keeps clear of (the feature previews'
+ * cards, src/features/feature-previews/PreviewDeck.tsx): `right` and `bottom` from the window's
+ * edges, its `width` and `height`. A notification still shows whole: drawn over it, and raised
+ * above it when they would overlap.
+ */
+export type NotificationClearance = {
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+};
+const ClearanceContext = createContext<(box: NotificationClearance | null) => void>(
+  () => undefined
+);
+/** Whether a panel (Sheet, ConfirmDialog) shows over the screens. */
+const PanelShownContext = createContext(false);
 /** Called by a panel's layer while the panel shows (`OverModals`); returns its release. */
 const ClaimContext = createContext<(host: string) => () => void>(() => () => undefined);
 /** The panel whose Modal draws the stack (none: the app does), and the stack. */
@@ -114,6 +132,31 @@ export function useNotificationArea(left: number) {
   }, [left, setLeft]);
 }
 
+/**
+ * Desktop: the stack keeps clear of `box` (NotificationClearance) while the calling component shows
+ * it; null: nothing to keep clear of.
+ */
+export function useNotificationClearance(box: NotificationClearance | null) {
+  const setBox = useContext(ClearanceContext);
+  const right = box?.right;
+  const bottom = box?.bottom;
+  const width = box?.width;
+  const height = box?.height;
+  useEffect(() => {
+    setBox(
+      right === undefined || bottom === undefined || width === undefined || height === undefined
+        ? null
+        : { right, bottom, width, height }
+    );
+    return () => setBox(null);
+  }, [right, bottom, width, height, setBox]);
+}
+
+/** Whether a panel (Sheet, ConfirmDialog: an OverlayModal) shows over the screens. */
+export function usePanelShown(): boolean {
+  return useContext(PanelShownContext);
+}
+
 type Timer = { handle?: ReturnType<typeof setTimeout>; left: number; since: number };
 
 /**
@@ -132,6 +175,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [entries, setEntries] = useState<NotificationEntry[]>([]);
   const [heights, setHeights] = useState<Record<number, number>>({});
   const [areaLeft, setAreaLeft] = useState(0);
+  const [clearance, setClearance] = useState<NotificationClearance | null>(null);
   // The panels shown, in the order they opened: the last one draws the stack.
   const [hosts, setHosts] = useState<string[]>([]);
   // The notifications that came in: drawn again elsewhere, they show at once.
@@ -258,6 +302,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         entries={entries}
         heights={heights}
         areaLeft={areaLeft}
+        clearance={clearance}
         entered={entered}
         onHeight={measure}
         onEntered={enter}
@@ -266,7 +311,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         onHold={hold}
       />
     ),
-    [entries, heights, areaLeft, entered, measure, enter, dismiss, drop, hold]
+    [entries, heights, areaLeft, clearance, entered, measure, enter, dismiss, drop, hold]
   );
   const host = hosts.at(-1);
   const placed = useMemo(() => ({ host, stack }), [host, stack]);
@@ -274,14 +319,18 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   return (
     <NotificationsContext.Provider value={api}>
       <AreaContext.Provider value={setAreaLeft}>
-        <ClaimContext.Provider value={claim}>
-          <PlacedContext.Provider value={placed}>
-            <OverModalsContext.Provider value={overModals}>
-              {children}
-              {host === undefined && stack}
-            </OverModalsContext.Provider>
-          </PlacedContext.Provider>
-        </ClaimContext.Provider>
+        <ClearanceContext.Provider value={setClearance}>
+          <PanelShownContext.Provider value={host !== undefined}>
+            <ClaimContext.Provider value={claim}>
+              <PlacedContext.Provider value={placed}>
+                <OverModalsContext.Provider value={overModals}>
+                  {children}
+                  {host === undefined && stack}
+                </OverModalsContext.Provider>
+              </PlacedContext.Provider>
+            </ClaimContext.Provider>
+          </PanelShownContext.Provider>
+        </ClearanceContext.Provider>
       </AreaContext.Provider>
     </NotificationsContext.Provider>
   );
@@ -305,6 +354,7 @@ type StackProps = {
   entries: NotificationEntry[];
   heights: Record<number, number>;
   areaLeft: number;
+  clearance: NotificationClearance | null;
   entered: ReadonlySet<number>;
   onHeight: (id: number, height: number) => void;
   onEntered: (id: number) => void;
@@ -317,6 +367,7 @@ function NotificationStack({
   entries,
   heights,
   areaLeft,
+  clearance,
   entered,
   onHeight,
   onEntered,
@@ -326,6 +377,8 @@ function NotificationStack({
 }: StackProps) {
   const desktop = useIsDesktop();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const bottom = insets.bottom + desktopBottom(windowWidth, areaLeft, clearance);
   const offsets = stackOffsets(entries, heights);
   // The stack's own height, so that every shown notification sits inside it (Android only
   // delivers touches inside a view's bounds).
@@ -339,7 +392,7 @@ function NotificationStack({
         style={[
           styles.area,
           desktop
-            ? { left: areaLeft, right: 0, bottom: insets.bottom + DESKTOP_BOTTOM }
+            ? { left: areaLeft, right: 0, bottom }
             : { left: MOBILE_SIDE, right: MOBILE_SIDE, top: insets.top + MOBILE_TOP }
         ]}
       >
@@ -362,6 +415,26 @@ function NotificationStack({
       </View>
     </View>
   );
+}
+
+/** Room between a box the stack keeps clear of and the notification raised above it. */
+const CLEARANCE_GAP = space[5];
+
+/**
+ * Desktop: the stack's bottom above the window's (its safe area apart). DESKTOP_BOTTOM, or above
+ * `clearance` when the stack, centred on the content from `areaLeft`, would overlap it.
+ */
+export function desktopBottom(
+  windowWidth: number,
+  areaLeft: number,
+  clearance: NotificationClearance | null
+): number {
+  if (!clearance) return DESKTOP_BOTTOM;
+  const area = Math.max(0, windowWidth - areaLeft);
+  const stackRight = areaLeft + area / 2 + Math.min(MAX_WIDTH, area) / 2;
+  const boxLeft = windowWidth - clearance.right - clearance.width;
+  if (stackRight <= boxLeft) return DESKTOP_BOTTOM;
+  return Math.max(DESKTOP_BOTTOM, clearance.bottom + clearance.height + CLEARANCE_GAP);
 }
 
 type ItemProps = {

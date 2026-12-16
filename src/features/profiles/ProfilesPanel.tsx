@@ -1,5 +1,5 @@
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import {
   BackHandler,
@@ -67,7 +67,8 @@ export function ProfilesPanel({
   placement,
   onClose,
   onOrganize,
-  organizeLocked = false
+  organizeLocked = false,
+  top = null
 }: {
   open: boolean;
   placement: ProfilesPlacement;
@@ -76,6 +77,11 @@ export function ProfilesPanel({
   onOrganize: (() => void) | null;
   /** "Organise" asks the passkey first (CardOrganizer.tsx): a padlock says so. */
   organizeLocked?: boolean;
+  /**
+   * Shown above the list (a phone's dock without "More": the previews of the new features,
+   * src/features/feature-previews/PreviewPhone.tsx).
+   */
+  top?: ReactNode;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -174,6 +180,7 @@ export function ProfilesPanel({
           onClose={onClose}
           onOrganize={onOrganize}
           organizeLocked={organizeLocked}
+          top={top}
         />
       </Animated.View>
     </>
@@ -185,12 +192,14 @@ function ProfilesBody({
   round,
   onClose,
   onOrganize,
-  organizeLocked
+  organizeLocked,
+  top
 }: {
   round: number;
   onClose: () => void;
   onOrganize: (() => void) | null;
   organizeLocked: boolean;
+  top: ReactNode;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -247,6 +256,7 @@ function ProfilesBody({
   return (
     <>
       <ScrollView bounces={false} contentContainerStyle={styles.body}>
+        {top}
         <Text accessibilityRole="header" style={styles.title}>
           {t("profiles.title")}
         </Text>

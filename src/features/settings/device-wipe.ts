@@ -26,6 +26,7 @@ import { CARD_PAYMENTS_DIR_NAME } from "@/lib/card/payment-log";
 import { forgetProbe } from "@/lib/card/probe-store";
 import { CARD_PUSH_MARKS_KEY } from "@/lib/card/push-marks";
 import { CARD_WAKES_DIR_NAME } from "@/lib/card/wake-journal";
+import { FEATURE_PREVIEWS_KEY } from "@/lib/feature-previews/state-format";
 import { LEGACY_BANK_RELEASE_KEY } from "@/lib/legacy-v2/bank-release-format";
 import { LEGACY_FREEZE_OWED_KEY } from "@/lib/legacy-v2/freeze-owed-format";
 import { LEGACY_HISTORY_OWED_KEY } from "@/lib/legacy-v2/history-owed-format";
@@ -126,7 +127,8 @@ const SECURE_KEYS = [
   LEGACY_WALLET_OWNER_KEY,
   ASSISTANT_ALERTS_KEY,
   PROFILE_CARDS_KEY,
-  PROFILES_HINT_KEY
+  PROFILES_HINT_KEY,
+  FEATURE_PREVIEWS_KEY
 ] as const;
 
 /**
@@ -142,7 +144,8 @@ const SLOT_KEYS = [
   POS_MODE_STORE_KEY,
   POS_CURRENCY_STORE_KEY,
   MEMBERSHIP_KEY,
-  MEMBER_LOT_KEY
+  MEMBER_LOT_KEY,
+  FEATURE_PREVIEWS_KEY
 ] as const;
 
 /** The keys of SECURE_KEYS shared with the iOS extension where the build has it (card-keychain.ts). */

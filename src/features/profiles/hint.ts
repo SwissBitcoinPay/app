@@ -23,6 +23,32 @@ let saving: Promise<void> = Promise.resolve();
 /** Bumped by resetProfilesHint: what a read or a save of before finds no longer applies. */
 let generation = 0;
 const listeners = new Set<() => void>();
+/** A navigation shows the bubble now (useProfilesHint): what would show beside it waits. */
+let bubbleShown = false;
+const bubbleListeners = new Set<() => void>();
+
+function setBubbleShown(shown: boolean): void {
+  if (bubbleShown === shown) return;
+  bubbleShown = shown;
+  for (const listener of bubbleListeners) listener();
+}
+
+function subscribeBubble(listener: () => void): () => void {
+  bubbleListeners.add(listener);
+  return () => {
+    bubbleListeners.delete(listener);
+  };
+}
+
+const bubbleNow = () => bubbleShown;
+
+/**
+ * Whether the bubble shows now, in any navigation: the feature previews come in once it is gone
+ * (src/features/feature-previews/PreviewHost.tsx).
+ */
+export function useHintBubbleShown(): boolean {
+  return useSyncExternalStore(subscribeBubble, bubbleNow, bubbleNow);
+}
 
 function set(next: HintState | null | undefined): void {
   state = next;
@@ -142,8 +168,12 @@ export function useProfilesHint(allowed: boolean): ProfilesHint {
   useEffect(() => {
     if (!bubble) return;
     advance("shown");
+    setBubbleShown(true);
     const timer = setTimeout(() => setBubble(false), HINT_BUBBLE_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      setBubbleShown(false);
+    };
   }, [bubble]);
 
   return { bubble, dismiss: () => setBubble(false) };
@@ -156,4 +186,5 @@ export function resetProfilesHint(): void {
   reading = null;
   saving = Promise.resolve();
   set(undefined);
+  setBubbleShown(false);
 }

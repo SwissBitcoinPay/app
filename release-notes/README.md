@@ -29,6 +29,24 @@ the tests:
 Then run `npm run release-notes`: it writes the notes into the app
 (`src/features/release-notes/notes.generated.ts`). A test fails until it is run.
 
+## Feature previews
+
+A notable new feature or improvement, never a fix, also presents itself in a small animated window
+after the update (`src/features/feature-previews/`). Its change adds, with its line of notes:
+
+- its id to `next/previews.json`, a JSON array of ids (`^[a-z][a-z0-9-]{0,31}$`), the most
+  important first;
+- its targets to `PREVIEWS` (`src/features/feature-previews/registry.ts`): the audiences (owner,
+  employee, card holder), the layouts (computer, phone) and the platforms (web, iOS, Android) where
+  the feature exists, and the screen "Try it" opens;
+- its scene to `SCENES` (`src/features/feature-previews/scenes.ts`), drawn in the app with
+  Reanimated (`scenes/Scene.tsx`), and its texts in every language (`featurePreviews.items.<id>`).
+
+`npm run release-notes` writes the ids into the app
+(`src/features/feature-previews/releases.generated.ts`). Nothing more at a release: the file moves
+with `next/`. An id is never used again, nor removed from a released version: the accounts keep
+the ids they saw.
+
 ## The GitHub release
 
 The description of a version's GitHub release is its English notes, `en.md` as it is, written by

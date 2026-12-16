@@ -5653,6 +5653,34 @@ const de: Translations = {
     source: "Quellcode",
     close: "Schließen",
     empty: "Hier erscheinen die Neuigkeiten jeder Version."
+  },
+  featurePreviews: {
+    region: "Neuheiten entdecken",
+    new: "Neu",
+    newCount: "Neu · {{index}} von {{count}}",
+    try: "Ausprobieren",
+    close: "Schließen",
+    withCount_one: "{{label}}, {{count}} Neuheit",
+    withCount_other: "{{label}}, {{count}} Neuheiten",
+    items: {
+      promotion: {
+        title: "Machen Sie Ihr Geschäft kostenlos bekannt",
+        body: "sattle.me stellt es in seinen Netzwerken und auf seiner Website vor: Die App bereitet die Mail für Sie vor."
+      },
+      "settings-search": {
+        title: "Eine Einstellung mit einem Wort finden",
+        body: "Tippen Sie oben in den Einstellungen ein Wort ein, um direkt zur richtigen Einstellung zu gelangen."
+      }
+    },
+    scenes: {
+      business: "Café du Lac",
+      rate: "8,1 %",
+      term: "MwSt.",
+      vatRate: "MwSt.-Satz",
+      chargingVat: "Beleg mit MwSt.",
+      sattle: "sattle.me",
+      mail: "Mail"
+    }
   }
 };
 

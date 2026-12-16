@@ -340,6 +340,21 @@ export const SWISS_WORDINGS: SwissWordings<Translations> = {
         "Sprache des E-Mails: {{language}}. Ändern"
       ]
     }
+  },
+  featurePreviews: {
+    items: {
+      promotion: {
+        body: [
+          "sattle.me stellt es in seinen Netzwerken und auf seiner Website vor: Die App bereitet die Mail für Sie vor.",
+          "sattle.me stellt es in seinen Netzwerken und auf seiner Website vor: Die App bereitet das Mail für Sie vor."
+        ]
+      }
+    },
+    scenes: {
+      term: ["MwSt.", "MWST"],
+      vatRate: ["MwSt.-Satz", "MWST-Satz"],
+      chargingVat: ["Beleg mit MwSt.", "Beleg mit MWST"]
+    }
   }
 };
 

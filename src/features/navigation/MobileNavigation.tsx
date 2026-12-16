@@ -29,6 +29,8 @@ import { outOfReach } from "@/components/ui/reach";
 import { RichText } from "@/components/ui/RichText";
 import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
+import { useFeaturePreviews } from "@/features/feature-previews/PreviewHost";
+import { PreviewBlock, PreviewDot } from "@/features/feature-previews/PreviewPhone";
 import { ProfilesPanel } from "@/features/profiles/ProfilesPanel";
 import { useCardOrganizer } from "@/features/profiles/CardOrganizer";
 import { useProfilesHint } from "@/features/profiles/hint";
@@ -113,6 +115,8 @@ type Sizes = Readonly<Record<Destination, PillSizes>>;
  * - "Your cards are here" (src/features/profiles/hint.ts): a bubble above "Settings" (above "More"
  *   when "Settings" is not in the dock), pressed, it shows "Settings"; a dot then stays on it (on
  *   its tile in "More") until the profiles' list opens.
+ * - The previews of the new features (src/features/feature-previews/): an orange dot on "More",
+ *   and the previews at the top of its panel.
  * The dock leaves while an invoice is shown (`invoiceShown`): the payment has the whole screen.
  * Drawn over the bottom of the screens (AppShell, dock-area.tsx), what they scroll passing under it;
  * the panel and its scrim cover them.
@@ -822,6 +826,9 @@ function MoreButton({
   const styles = useStyles();
   const { t } = useTranslation();
   const reduceMotion = useReducedMotion();
+  // The previews of the new features come in: their dot on the menu, until the panel opens.
+  const previews = useFeaturePreviews();
+  const previewDot = previews.arrived && !open;
   // Kept while the pill narrows back: the icon fades out instead of vanishing.
   const [shownIcon, setShownIcon] = useState(outOfDock);
   if (outOfDock !== null && outOfDock !== shownIcon) setShownIcon(outOfDock);
@@ -838,11 +845,14 @@ function MoreButton({
     outOfDock !== null
       ? t("navigation.moreWith", { name: t(`navigation.destinations.${outOfDock}`) })
       : t("navigation.more");
+  const closed = wait
+    ? t("navigation.moreWithWait", { more, name: destinationLabel("pos", wait, t) })
+    : more;
   const label = open
     ? t("navigation.close")
-    : wait
-      ? t("navigation.moreWithWait", { more, name: destinationLabel("pos", wait, t) })
-      : more;
+    : previewDot
+      ? t("featurePreviews.withCount", { label: closed, count: previews.due.length })
+      : closed;
   return (
     <Animated.View style={[styles.slotPlace, style]}>
       <Pressable
@@ -873,6 +883,7 @@ function MoreButton({
               color={open ? colors.text.primary : colors.text.secondary}
               // Open, the tile of "Charge" carries it.
               wait={open ? null : wait}
+              preview={previewDot}
               testID="dock-more-pending"
             />
           </SwapIn>
@@ -997,7 +1008,7 @@ function MorePanel({ open, mode, bottom, onClose, ...body }: MorePanelProps) {
         style={[styles.card, { bottom, pointerEvents: open ? "auto" : "none" }, cardStyle]}
         testID="more-panel"
       >
-        <PanelBody key={opening} mode={shownMode} {...body} />
+        <PanelBody key={opening} mode={shownMode} open={open} onLeave={onClose} {...body} />
       </Animated.View>
     </>
   );
@@ -1010,6 +1021,7 @@ function MorePanel({ open, mode, bottom, onClose, ...body }: MorePanelProps) {
  */
 function PanelBody({
   mode,
+  open,
   dock,
   current,
   invoiceWait,
@@ -1018,11 +1030,16 @@ function PanelBody({
   onDone,
   onGo,
   onSwap,
-  onLock
-}: Omit<MorePanelProps, "open" | "bottom" | "onClose">) {
+  onLock,
+  onLeave
+}: Omit<MorePanelProps, "bottom" | "onClose"> & {
+  /** "Try it" of a preview: the panel closes as its screen opens. */
+  onLeave: () => void;
+}) {
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
+  const previews = useFeaturePreviews();
   const content = useSharedValue(0);
   useEffect(() => {
     content.set(
@@ -1048,6 +1065,8 @@ function PanelBody({
   const selectedName = t(`navigation.destinations.${dock[selected]!}`);
   return (
     <Animated.View style={contentStyle}>
+      {/* The previews of the new features, above "More" (not while customising the bar). */}
+      {customizing ? null : <PreviewBlock previews={previews} open={open} onLeave={onLeave} />}
       <View style={styles.cardHeader}>
         <Crossfade
           index={customizing ? 1 : 0}
@@ -1411,6 +1430,8 @@ type WaitIconProps = {
   /** The dot of the hint "Your cards are here" (HintDot) at its top right, ringed in `hintRing`. */
   hint?: boolean;
   hintRing?: string;
+  /** The dot of the previews of the new features (PreviewDot), at the same place ("More" only). */
+  preview?: boolean;
   testID: string;
 };
 
@@ -1425,12 +1446,16 @@ function WaitIcon({
   wait,
   hint = false,
   hintRing,
+  preview,
   testID
 }: WaitIconProps & { name: IconName }) {
   const styles = useStyles();
   return (
     <View>
       <Icon name={name} size={size} color={color} />
+      {preview !== undefined ? (
+        <PreviewDot shown={preview} style={styles.iconHint} testID="dock-more-preview" />
+      ) : null}
       {wait ? (
         <InvoiceWaitDot wait={wait} style={[styles.iconDot, styles.passThrough]} testID={testID} />
       ) : null}

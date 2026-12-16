@@ -1,6 +1,7 @@
 ### Nouveau
 
 - **Réglages › Promotion** : demandez à sattle.me d'annoncer gratuitement votre commerce sur ses réseaux sociaux et son site. L'app prépare le mail, que vous envoyez depuis l'adresse e-mail de votre commerce. Le même bouton peut aussi ouvrir BTC Map, pour y placer votre commerce.
+- **Nouveautés animées** : après une mise à jour, chaque nouveauté marquante se présente dans une petite fenêtre animée, avec un bouton pour l'essayer : en bas à droite sur ordinateur, en haut de « Plus » sur téléphone. Une fenêtre fermée ne revient plus, sur aucun appareil de votre compte.
 
 ### Corrigé
 

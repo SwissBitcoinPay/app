@@ -437,6 +437,31 @@ export function deriveWalletSendKeys(team: TeamKeys): WalletSendKeys {
 }
 
 /**
+ * The keys of the record of the feature previews the account saw (src/lib/feature-previews/
+ * record.ts: the small windows that present a version's new features), written and read by the
+ * owner's devices only (the author's secret derives from the team's root). Their own author: a read
+ * by author lists that record alone, and "Delete account" or a change of relays takes it by author.
+ */
+export type FeaturePreviewKeys = {
+  /** Signs the record: readers ask the relays for this author's events only. */
+  nostr: NostrKeys;
+  /** NIP-44 key of the record. */
+  encryptionKey: Uint8Array;
+  /** The record's `d` tag: 32 bytes, hex, that tell nothing of it. */
+  address: string;
+};
+
+/** IRREVERSIBLE: the `info` strings (vector in feature-previews.test.ts). */
+export function deriveFeaturePreviewKeys(team: TeamKeys): FeaturePreviewKeys {
+  const root = usableTeamKeys(team).root;
+  return {
+    nostr: nostrKeys(deriveKey(root, TEAM_SALT, "feature-previews/author/v1")),
+    encryptionKey: deriveKey(root, TEAM_SALT, "feature-previews/encryption-key/v1"),
+    address: bytesToHex(deriveKey(root, TEAM_SALT, "feature-previews/address/v1"))
+  };
+}
+
+/**
  * The keys of the record of each sale to Mt Pelerin (src/lib/mtpelerin/sale-record.ts: a sale
  * keeps its rate, its amount wired, its bank account…): written and
  * read by the owner's devices only (the author's secret derives from the team's root), never given

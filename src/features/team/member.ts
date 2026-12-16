@@ -15,6 +15,7 @@ import {
 } from "@/features/terminal/registry-key";
 import { saveCatalogKeys } from "@/features/terminal/catalog-key";
 import { forgetAccountSales } from "@/features/terminal/sale-follow";
+import { notePreviewsArrival } from "@/lib/feature-previews/arrival";
 import { logFailure } from "@/lib/log/log";
 import {
   copyImageTo,
@@ -310,6 +311,8 @@ export async function joinTeam({
   // The business's relays become the device's: its channel, its sales, its links go there.
   await saveDeviceRelays(channel.relays);
   await saveMembership(membership);
+  // A profile new to the device: the feature previews of this version and earlier are not new to it.
+  await notePreviewsArrival();
   // What the business's sales are declared with (src/lib/registry/), whether they offer an
   // on-chain address and with which tolerance: before the profile, which makes the device take
   // payments.
