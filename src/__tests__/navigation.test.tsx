@@ -178,6 +178,11 @@ jest.mock("../lib/app-info", () => ({
     updates: null
   })
 }));
+// The previews of a version being made, whether release-notes/next/ exists or not: this staging
+// app of 3.0.0 shows them, the released versions' being after its own.
+jest.mock("../features/feature-previews/releases.generated", () => ({
+  PREVIEW_RELEASES: { next: ["promotion", "settings-search"] }
+}));
 // The notes this staging app of 3.0.0 shows first: the next version's while release-notes/next/
 // exists, else the latest released.
 const LATEST_NOTES = `whats-new-${shownReleases({ variant: "staging", version: "3.0.0" })[0]!.key}`;
@@ -1351,10 +1356,6 @@ describe("navigation", () => {
     const HIDDEN = { includeHiddenElements: true };
     const ARRIVED = { timeout: ARRIVAL_DELAY_MS + 3000 };
     const seen = () => parseStoredPreviews(secureStore.items.get(FEATURE_PREVIEWS_KEY) ?? null);
-
-    beforeEach(() => {
-      expect(shownReleases({ variant: "staging", version: "3.0.0" })[0]!.key).toBe("next");
-    });
 
     /** "What's new", opened by itself at the point of sale (an app of 3.0.0), closed. */
     async function closeWhatsNew() {
