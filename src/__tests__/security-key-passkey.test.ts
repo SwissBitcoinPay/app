@@ -1,6 +1,7 @@
 import type * as PasskeyModule from "../lib/breez/passkey";
 import type * as ProviderFake from "../../jest/breez-passkey-prf-provider";
 import type * as Failures from "../lib/security-key/failures";
+import * as signal from "../../jest/passkey-signal";
 
 /*
  * The passkey flows through a security key the app talks to itself (src/lib/security-key/), as
@@ -209,16 +210,62 @@ describe("after the system's prompt gave no PRF", () => {
     });
   });
 
-  it("tells the system's failure, not a passkey to recover, when the key's panel is cancelled", async () => {
+  it("replaces a passkey whose password manager does not recognize PRF, asking it nothing more", async () => {
     const loaded = load();
-    createdWithoutPrf(loaded);
-    loaded.platform.deriveSeeds.mockRejectedValue(noPrf(loaded));
-    loaded.key.create.mockRejectedValueOnce(new loaded.failures.SecurityKeyError("cancelled"));
+    const expected = await loaded.signInWithPasskey();
+    signal.answerPasskeyCreations(async () => ({
+      credentialId: new Uint8Array([7, 7]),
+      prfSupported: false,
+      outputs: []
+    }));
 
     await onAndroid(async () => {
-      await expect(loaded.createPasskeyWallet()).rejects.toMatchObject({ code: "prfUnsupported" });
+      const wallet = await loaded.createPasskeyWallet();
+
+      expect(wallet.seed).toEqual(expected.seed);
+      expect(bytes(wallet.credentialId)).toEqual(KEY_CREDENTIAL);
+      const [, request, options] = loaded.key.create.mock.calls[0];
+      expect(bytes(request.replaced)).toEqual([7, 7]);
+      expect(options).toEqual({ reason: "fallback" });
     });
+    expect(loaded.platform.deriveSeeds).toHaveBeenCalledTimes(1);
+    // The key's passkey replaced it: nothing left to report.
+    expect(signal.unknownPasskeySignals()).toEqual([]);
   });
+
+  it.each([
+    ["no PRF when asserted", false],
+    ["no PRF recognized at creation", true]
+  ])(
+    "tells the passkey made cannot give a wallet, and reports it, when the key's panel is cancelled (%s)",
+    async (_case, unrecognized) => {
+      const loaded = load();
+      if (unrecognized) {
+        signal.answerPasskeyCreations(async () => ({
+          credentialId: new Uint8Array([7, 7]),
+          prfSupported: false,
+          outputs: []
+        }));
+      } else {
+        createdWithoutPrf(loaded);
+        loaded.platform.deriveSeeds.mockRejectedValue(noPrf(loaded));
+      }
+      loaded.key.create.mockRejectedValueOnce(new loaded.failures.SecurityKeyError("cancelled"));
+
+      await onAndroid(async () => {
+        await expect(
+          loaded.createPasskeyWallet(new Date(2026, 10, 28, 18, 44))
+        ).rejects.toMatchObject({
+          code: "createdUnusable",
+          passkeyName: "sattle.me 2026-11-28 18:44:00",
+          credentialId: null
+        });
+      });
+      expect(signal.unknownPasskeySignals()).toEqual([
+        { rpId: "passkeys.example.com", credentialId: "0707" }
+      ]);
+    }
+  );
 });
 
 describe("with a key plugged as the user taps", () => {

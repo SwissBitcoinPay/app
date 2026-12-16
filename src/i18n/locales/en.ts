@@ -67,7 +67,11 @@ const en: Translations = {
       unsupported:
         "This device or browser cannot use a sattle.me passkey. Use a recent browser, or the app on iPhone, iPad or Android.",
       prfUnsupported:
-        "Your passkey manager is not compatible: use Apple's Passwords app or Google Password Manager.",
+        "Your password manager is not compatible with sattle.me: use Apple's Passwords app, Google Password Manager or a security key.",
+      prfUnsupportedIos:
+        "Your password manager is not compatible with sattle.me: use Apple's Passwords app.",
+      prfUnsupportedAndroid:
+        "Your password manager is not compatible with sattle.me: use Google Password Manager or a security key.",
       notAssociated: "Passkeys are not enabled yet for this version of the app. Try again later.",
       notConfigured: "This version of the app is not configured to open a wallet.",
       cancelled: "Passkey cancelled. Tap the button again to retry.",
@@ -80,6 +84,7 @@ const en: Translations = {
       alreadyExists: "A passkey already exists on this device: use “$t(welcome.login)”.",
       createdNotDerived:
         "Your passkey was created, but your wallet could not be opened. Tap “$t(welcome.createAccount)” to finish with this passkey.",
+      createdUnusable: "Password manager not compatible",
       connectFailed:
         "Your wallet could not be opened. Check your internet connection, then try again.",
       settingsTooNew:
@@ -89,6 +94,13 @@ const en: Translations = {
         "Your point of sale could not be prepared. Check your internet connection, then try again.",
       deviceFailed: "Your account could not be prepared on this device. Try again.",
       failed: "Something went wrong. Try again."
+    },
+    unusable: {
+      ios: "Turn on Apple's Passwords app in Settings > General > AutoFill & Passwords, then try again, saving your passkey there.",
+      android: "Try again, saving your passkey in Google Password Manager or on a security key.",
+      web: "Try again, saving your passkey in Apple's Passwords app, Google Password Manager or on a security key.",
+      passkey:
+        "You can delete the passkey <strong>{{passkey}}</strong> created just now: it is of no use."
     }
   },
   // A passkey on a security key, asked by the app itself (src/features/security-key/).

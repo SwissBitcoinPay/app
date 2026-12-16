@@ -13,7 +13,9 @@ import { PasskeyError } from "./errors";
  * WebAuthn's signalCurrentUserDetails (modules/passkey-signal: AuthenticationServices on iOS 26+,
  * androidx.credentials on Android). The passkey is named by its user handle, which the account
  * keeps from its creation (MerchantSettings.passkeyUserHandle), or reads once with a prompt of its
- * own (readPasskeyUserHandle): the Breez SDK's logins do not give it.
+ * own (readPasskeyUserHandle): the Breez SDK's logins do not give it. The same API reports a
+ * passkey the app just created but can never use as unknown (signalUnknownPasskey,
+ * signalUnknownCredential): a password manager may then remove it.
  *
  * A report, not a command: the platform passes it to every password manager enabled on the device
  * and never tells whether one renamed a passkey (Google Password Manager and Apple Passwords do;
@@ -33,6 +35,8 @@ type PasskeySignalModule = {
   isSupported(): boolean;
   /** True once taken; false where the OS has no such API. */
   signalCurrentUserDetails(rpId: string, userHandle: string, name: string): Promise<boolean>;
+  /** Same answers; absent from a binary built before it. */
+  signalUnknownCredential?(rpId: string, credentialId: string): Promise<boolean>;
   /** Rejects with the code ERR_PASSKEY_CANCELLED for a dismissed prompt. */
   readUserHandle(rpId: string, credentialId: string, challenge: string): Promise<PasskeyAnswer>;
 };
@@ -64,6 +68,23 @@ export async function signalPasskeyName(
     PASSKEY_SIGNAL_TIMEOUT_MS
   );
   if (taken === null) throw new Error("The platform did not take the passkey's new name in time");
+  return taken ? "sent" : "unsupported";
+}
+
+/**
+ * Reports the passkey `credentialId` of the RP ID of this build as unknown: a passkey created just
+ * now that can never open a wallet (PasskeyError `createdUnusable`), never the account's. Same
+ * answers as signalPasskeyName.
+ */
+export async function signalUnknownPasskey(
+  credentialId: ArrayBuffer
+): Promise<PasskeySignalOutcome> {
+  if (typeof native?.signalUnknownCredential !== "function") return "unsupported";
+  const taken = await within(
+    native.signalUnknownCredential(getPasskeyRpId(), bytesToHex(new Uint8Array(credentialId))),
+    PASSKEY_SIGNAL_TIMEOUT_MS
+  );
+  if (taken === null) throw new Error("The platform did not take the unknown passkey in time");
   return taken ? "sent" : "unsupported";
 }
 

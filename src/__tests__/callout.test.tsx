@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react-native";
 import { StyleSheet, Text } from "react-native";
 
 import { Callout } from "@/components/ui/Callout";
-import { lightColors as colors, palette } from "@/theme";
+import { lightColors as colors, palette, sans } from "@/theme";
 
 /** Font Awesome's glyphs (Icon.tsx). */
 const GLYPHS = {
@@ -176,5 +176,25 @@ describe("Callout", () => {
     await render(<Callout tone="error">Text</Callout>);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByTestId("callout-detail")).toBeNull();
+  });
+
+  it("shows markup as paragraphs in the tone's colour, announced as one", async () => {
+    await render(
+      <Callout tone="error" title="Title" rich alert testID="callout">
+        {"First <strong>bold</strong> line.\nSecond line."}
+      </Callout>
+    );
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("First bold line.Second line.");
+    // The title stays outside: a heading, then the failure.
+    expect(alert).not.toHaveTextContent("Title", { exact: false });
+    expect(screen.queryByText(/<strong>/)).toBeNull();
+    expect(styleOf(screen.getByText("bold"))).toMatchObject(sans(700));
+    expect(styleOf(screen.getByText("Second line.")).color).toBe(colors.danger.fg);
+  });
+
+  it("shows markup as it is written unless asked", async () => {
+    await render(<Callout tone="error">{"A <strong>tag</strong>"}</Callout>);
+    expect(screen.getByText("A <strong>tag</strong>")).toBeTruthy();
   });
 });

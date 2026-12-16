@@ -53,6 +53,12 @@ export type PasskeyErrorCode =
    * `credentialId`: creating another passkey would leave this one behind.
    */
   | "createdNotDerived"
+  /**
+   * The passkey was created by a password manager that does not implement the PRF extension: it
+   * can never give a wallet, nothing to recover with it. The next try creates another passkey, in
+   * another password manager. `passkeyName` names the one left behind, for the user to delete it.
+   */
+  | "createdUnusable"
   /** Any other failure; the SDK or provider error is the `cause`. */
   | "failed";
 
@@ -66,17 +72,25 @@ export class PasskeyError extends Error {
    * (PasskeyWallet.userHandle): a login with it does not give it again. Null when not known.
    */
   readonly userHandle: string | null;
+  /** With `createdUnusable`, the name of the passkey left behind (passkeyUserName); else null. */
+  readonly passkeyName: string | null;
 
   constructor(
     code: PasskeyErrorCode,
     message: string,
-    options?: { cause?: unknown; credentialId?: ArrayBuffer; userHandle?: string | null }
+    options?: {
+      cause?: unknown;
+      credentialId?: ArrayBuffer;
+      userHandle?: string | null;
+      passkeyName?: string | null;
+    }
   ) {
     super(message);
     this.name = "PasskeyError";
     this.code = code;
     this.credentialId = options?.credentialId ?? null;
     this.userHandle = options?.userHandle ?? null;
+    this.passkeyName = options?.passkeyName ?? null;
     // By hand, like WalletError.
     if (options && "cause" in options) this.cause = options.cause;
   }

@@ -296,6 +296,29 @@ describe('"What do you want to migrate?"', () => {
       await waitFor(() => expect(router.getPathname()).toBe("/onboarding/card"));
     });
 
+    it("tells at once a passkey created by a password manager without PRF, and names it", async () => {
+      jest.mocked(createPasskeyWallet).mockRejectedValueOnce(
+        new PasskeyError("createdUnusable", "Created without PRF", {
+          passkeyName: "sattle.me 2026-12-16 13:20:05"
+        })
+      );
+      const router = await openChoice();
+      await fireEvent.press(screen.getByTestId("migration-choice-card"));
+      const failure = await screen.findByTestId("migration-choice-failure");
+      expect(within(failure).getByText("Password manager not compatible")).toBeTruthy();
+      expect(within(failure).getByRole("alert")).toHaveTextContent(
+        "Turn on Apple's Passwords app in Settings > General > AutoFill & Passwords, then try " +
+          "again, saving your passkey there.You can delete the passkey sattle.me 2026-12-16 " +
+          "13:20:05 created just now: it is of no use."
+      );
+      expectActions(true);
+
+      // Again: a new passkey.
+      await fireEvent.press(screen.getByTestId("migration-choice-card"));
+      await waitFor(() => expect(router.getPathname()).toBe("/onboarding/card"));
+      expect(createPasskeyWallet).toHaveBeenCalledTimes(2);
+    });
+
     it("says nothing of a dismissed prompt: the choices back", async () => {
       jest
         .mocked(createPasskeyWallet)

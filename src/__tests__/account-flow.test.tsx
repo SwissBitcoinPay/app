@@ -35,6 +35,7 @@ import { unixSeconds, type MerchantSettings } from "@/lib/settings/merchant";
 import { currentRelays } from "@/lib/relays/current";
 import { loadMerchantSettings, saveMerchantSettings } from "@/lib/settings/store";
 import { loadTerminalProfile, saveTerminalProfile } from "@/lib/terminal/profile";
+import { sans } from "@/theme";
 import { clearLog, readLog } from "@/lib/log/log";
 
 import { OTHER_TEST_MNEMONIC, testSeed } from "../../jest/account";
@@ -985,7 +986,7 @@ describe("account creation and login with a passkey", () => {
   it.each([
     [
       new PasskeyError("prfUnsupported", "PRF not supported by authenticator"),
-      "Your passkey manager is not compatible: use Apple's Passwords app or Google Password Manager."
+      "Your password manager is not compatible with sattle.me: use Apple's Passwords app."
     ],
     [
       new PasskeyError("noCredential", "No credential"),
@@ -1010,6 +1011,50 @@ describe("account creation and login with a passkey", () => {
     expect(create).toHaveBeenCalledTimes(2);
     expect(signIn).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    [
+      "ios",
+      "Turn on Apple's Passwords app in Settings > General > AutoFill & Passwords, then try again, saving your passkey there."
+    ],
+    ["android", "Try again, saving your passkey in Google Password Manager or on a security key."]
+  ] as const)(
+    "tells at once a passkey created by a password manager without PRF, names it, and creates another (%s)",
+    async (os, instruction) => {
+      // Restored here: nothing restores replaced properties between this file's tests.
+      const platform = jest.replaceProperty(Platform, "OS", os);
+      try {
+        create.mockRejectedValueOnce(
+          new PasskeyError("createdUnusable", "Created without PRF", {
+            passkeyName: "sattle.me 2026-12-16 13:20:05"
+          })
+        );
+        const { router } = await renderWelcome();
+
+        await fireEvent.press(screen.getByTestId("create-account"));
+        // One callout, announced: the problem, what to do, the passkey to delete in bold.
+        expect(await screen.findByText("Password manager not compatible")).toBeTruthy();
+        const alert = screen.getByRole("alert");
+        expect(alert).toHaveTextContent(instruction, { exact: false });
+        expect(alert).toHaveTextContent(
+          "You can delete the passkey sattle.me 2026-12-16 13:20:05 created just now: it is of no use.",
+          { exact: false }
+        );
+        expect(screen.getByText("sattle.me 2026-12-16 13:20:05")).toHaveStyle(sans(700));
+        // Neither a missing passkey (nor its battery saver), nor 12 words to open an account with.
+        expect(screen.queryByText(/No sattle\.me passkey was offered/)).toBeNull();
+        expect(screen.queryByTestId("rescue-offer")).toBeNull();
+
+        // The next tap creates a new passkey: nothing to finish with the one left behind.
+        await fireEvent.press(screen.getByTestId("create-account"));
+        await waitFor(() => expect(router.getPathname()).toBe("/onboarding/split"));
+        expect(create).toHaveBeenCalledTimes(2);
+        expect(signIn).not.toHaveBeenCalled();
+      } finally {
+        platform.restore();
+      }
+    }
+  );
 
   it("keeps the id of the passkey created with the account", async () => {
     create.mockResolvedValueOnce({

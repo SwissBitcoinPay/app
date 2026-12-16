@@ -37,6 +37,7 @@ import {
 import { ownsLegacyWallet } from "@/features/migration/wallet-owner";
 import { LEGACY_KEYS } from "@/lib/legacy-v2/data";
 import * as legacyStore from "@/lib/legacy-v2/store";
+import { PasskeyError } from "@/lib/breez/errors";
 import { getWalletLightningAddress } from "@/lib/breez/wallet";
 import { signInWithPasskey } from "@/lib/breez/passkey";
 import { readLog } from "@/lib/log/log";
@@ -1082,6 +1083,38 @@ describe("an owner's device", () => {
     await waitFor(() => expect(screen.getByTestId("migration-login-stopped")).toBeTruthy());
     expect(screen.queryByTestId("migration-password")).toBeNull();
     expect(legacyV2.calls.filter(({ path }) => path === "/api/auth/v1/login")).toHaveLength(2);
+  });
+
+  it("tells at once a passkey created by a password manager without PRF, and creates another", async () => {
+    v2Owner({ wallet: false });
+    v2Account();
+    acceptSession(REFRESH);
+    const { createPasskeyWallet } =
+      jest.requireMock<typeof import("../lib/breez/passkey")>("../lib/breez/passkey");
+    jest.mocked(createPasskeyWallet).mockClear();
+    jest.mocked(signInWithPasskey).mockClear();
+    jest.mocked(createPasskeyWallet).mockRejectedValueOnce(
+      new PasskeyError("createdUnusable", "Created without PRF", {
+        passkeyName: "sattle.me 2026-12-16 13:20:05"
+      })
+    );
+    const router = await renderRouter(routes, { initialUrl: "/migration" });
+    await migrate();
+
+    const failure = await screen.findByTestId("migration-failure");
+    expect(within(failure).getByText("Password manager not compatible")).toBeTruthy();
+    expect(within(failure).getByRole("alert")).toHaveTextContent(
+      "You can delete the passkey sattle.me 2026-12-16 13:20:05 created just now: it is of no use.",
+      { exact: false }
+    );
+    expect(router.getPathname()).toBe("/migration");
+    expect(getAccountSettings()).toBeNull();
+
+    // Again: a new passkey, never the one left behind.
+    await fireEvent.press(screen.getByTestId("migration-migrate"));
+    await waitFor(() => expect(screen.queryByTestId("migration-failure")).toBeNull(), SLOW);
+    expect(createPasskeyWallet).toHaveBeenCalledTimes(2);
+    expect(signInWithPasskey).not.toHaveBeenCalled();
   });
 
   it("forgets the v2 session as soon as the account exists, its point of sale prepared or not", async () => {

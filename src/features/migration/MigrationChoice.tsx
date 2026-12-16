@@ -6,12 +6,12 @@ import { Image, View } from "react-native";
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
 import { ChoiceCard } from "@/components/ui/ChoiceCard";
-import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Lead, ScreenTitle } from "@/components/ui/Heading";
 import { Icon } from "@/components/ui/Icon";
 import { Text } from "@/components/ui/Text";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
-import { accountFailureMessage, usePasskeyAccount } from "@/features/account/usePasskeyAccount";
+import { AccountFailureMessage } from "@/features/account/AccountFailureMessage";
+import { usePasskeyAccount } from "@/features/account/usePasskeyAccount";
 import { BoltCardAppSheet } from "@/features/card/BoltCardAppSheet";
 import { useBoltCardImage } from "@/features/card/boltcard-image";
 import { accountHome, accountRoutes } from "@/features/onboarding/steps";
@@ -97,9 +97,11 @@ export function MigrationChoice() {
   const status = account.progress ? (
     <WaitingIndicator label={t(migrationProgressKey(account.progress))} />
   ) : account.failure ? (
-    <ErrorMessage testID="migration-choice-failure">
-      {accountFailureMessage(account.failure, t)}
-    </ErrorMessage>
+    <AccountFailureMessage
+      failure={account.failure}
+      passkeyName={account.passkeyName}
+      testID="migration-choice-failure"
+    />
   ) : null;
 
   const store = (size: number) => <Icon name="store" size={size} color={colors.text.primary} />;

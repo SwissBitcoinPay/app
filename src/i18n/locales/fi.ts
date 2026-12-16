@@ -67,7 +67,11 @@ const fi: Translations = {
       unsupported:
         "Tällä laitteella tai selaimella ei voi käyttää sattle.me-pääsyavainta. Käytä uutta selainta tai sovellusta iPhonella, iPadilla tai Androidilla.",
       prfUnsupported:
-        "Pääsyavainten hallintasovelluksesi ei ole yhteensopiva: käytä Applen Salasanat-appia tai Googlen salasanojen ylläpitoa.",
+        "Salasanojen hallintasovelluksesi ei ole yhteensopiva sattle.me:n kanssa: käytä Applen Salasanat-appia, Googlen salasanojen ylläpitoa tai suojausavainta.",
+      prfUnsupportedIos:
+        "Salasanojen hallintasovelluksesi ei ole yhteensopiva sattle.me:n kanssa: käytä Applen Salasanat-appia.",
+      prfUnsupportedAndroid:
+        "Salasanojen hallintasovelluksesi ei ole yhteensopiva sattle.me:n kanssa: käytä Googlen salasanojen ylläpitoa tai suojausavainta.",
       notAssociated:
         "Pääsyavaimet eivät ole vielä käytössä tässä sovelluksen versiossa. Yritä myöhemmin uudelleen.",
       notConfigured: "Tätä sovelluksen versiota ei ole määritetty avaamaan lompakkoa.",
@@ -81,6 +85,7 @@ const fi: Translations = {
       alreadyExists: "Tällä laitteella on jo pääsyavain: käytä kohtaa ”$t(welcome.login)”.",
       createdNotDerived:
         "Pääsyavaimesi luotiin, mutta lompakkoa ei voitu avata. Viimeistele napauttamalla ”$t(welcome.createAccount)” tällä pääsyavaimella.",
+      createdUnusable: "Salasanojen hallintasovellus ei ole yhteensopiva",
       connectFailed: "Lompakkoa ei voitu avata. Tarkista internetyhteytesi ja yritä uudelleen.",
       settingsTooNew:
         "Asetuksesi on tallennettu sovelluksen uudemmalla versiolla. Päivitä sovellus ja yritä uudelleen.",
@@ -88,6 +93,14 @@ const fi: Translations = {
       terminalFailed: "Kassaasi ei voitu valmistella. Tarkista internetyhteys ja yritä uudelleen.",
       deviceFailed: "Tiliäsi ei voitu valmistella tälle laitteelle. Yritä uudelleen.",
       failed: "Tapahtui virhe. Yritä uudelleen."
+    },
+    unusable: {
+      ios: "Ota Applen Salasanat-appi käyttöön kohdassa Asetukset > Yleiset > Automaattitäyttö ja salasanat ja yritä sitten uudelleen tallentamalla pääsyavaimesi sinne.",
+      android:
+        "Yritä uudelleen ja tallenna pääsyavaimesi Googlen salasanojen ylläpitoon tai suojausavaimelle.",
+      web: "Yritä uudelleen ja tallenna pääsyavaimesi Applen Salasanat-appiin, Googlen salasanojen ylläpitoon tai suojausavaimelle.",
+      passkey:
+        "Voit poistaa juuri luodun pääsyavaimen <strong>{{passkey}}</strong>: siitä ei ole hyötyä."
     }
   },
   // A passkey on a security key, asked by the app itself (src/features/security-key/).

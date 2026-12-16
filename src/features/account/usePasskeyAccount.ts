@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform } from "react-native";
 
+import { escapeRichText } from "@/components/ui/RichText";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { RescueClosedError } from "@/features/rescue/closed-error";
 import { noteAccountLogin } from "@/features/profiles/memberships";
@@ -105,12 +106,48 @@ export function toUnlockFailure(error: unknown): UnlockFailure | null {
 
 /**
  * What a failure says. No passkey offered on Android is also a password manager whose network a
- * battery saver cut (said on Android only).
+ * battery saver cut (said on Android only). A password manager without PRF is told with the one
+ * to use instead, the platform's (on the web, any browser: the three). `createdUnusable`: the
+ * title of its callout only (accountFailureNotice).
  */
 export function accountFailureMessage(failure: AccountFailure, t: TFunction): string {
-  return failure === "noCredential" && Platform.OS === "android"
-    ? t("account.errors.noCredentialAndroid")
-    : t(`account.errors.${failure}`);
+  if (failure === "noCredential" && Platform.OS === "android") {
+    return t("account.errors.noCredentialAndroid");
+  }
+  if (failure === "prfUnsupported" && Platform.OS === "ios") {
+    return t("account.errors.prfUnsupportedIos");
+  }
+  if (failure === "prfUnsupported" && Platform.OS === "android") {
+    return t("account.errors.prfUnsupportedAndroid");
+  }
+  return t(`account.errors.${failure}`);
+}
+
+/**
+ * A failure as its message shows it (AccountFailureMessage): a title and RichText for a passkey
+ * created by a password manager without PRF (`createdUnusable`): what to do on this platform, then
+ * the passkey left behind, named (`passkeyName`, from the user, escaped) for the user to delete
+ * it, the two as paragraphs; else no title, the plain text of accountFailureMessage.
+ */
+export function accountFailureNotice(
+  failure: AccountFailure,
+  t: TFunction,
+  { passkeyName }: { passkeyName: string | null }
+): { title: string | null; text: string } {
+  if (failure !== "createdUnusable") {
+    return { title: null, text: accountFailureMessage(failure, t) };
+  }
+  const instruction =
+    Platform.OS === "ios"
+      ? t("account.unusable.ios")
+      : Platform.OS === "android"
+        ? t("account.unusable.android")
+        : t("account.unusable.web");
+  const paragraphs = [instruction];
+  if (passkeyName) {
+    paragraphs.push(t("account.unusable.passkey", { passkey: escapeRichText(passkeyName) }));
+  }
+  return { title: t("account.errors.createdUnusable"), text: paragraphs.join("\n") };
 }
 
 /** What an unlock failure says (the dock's and side bar's padlocks, the wallet screen). */
@@ -179,6 +216,8 @@ export function usePasskeyAccount(
   const cancelled = useRef<number | null>(null);
   const [progress, setProgress] = useState<AccountProgress | null>(null);
   const [failure, setFailure] = useState<Exclude<AccountFailure, "cancelled"> | null>(null);
+  // With `createdUnusable`: the passkey left behind, which its message names.
+  const [passkeyName, setPasskeyName] = useState<string | null>(null);
   // Refs: a double tap must not start a second flow before the first re-render.
   const running = useRef(false);
   const recovery = useRef<Recovery | null>(null);
@@ -192,6 +231,7 @@ export function usePasskeyAccount(
     if (cancelled.current !== null) dismiss(cancelled.current);
     cancelled.current = null;
     setFailure(null);
+    setPasskeyName(null);
     clearAccountNotFound();
     // A recovery resumes the action that started it; the other action starts afresh.
     const resume = recovery.current?.action === action ? recovery.current : null;
@@ -302,6 +342,11 @@ export function usePasskeyAccount(
       const finishing =
         recovery.current !== null && "credentialId" in recovery.current && failure !== "timedOut";
       setFailure(finishing ? "createdNotDerived" : failure === "cancelled" ? null : failure);
+      // A passkey that can never give a wallet leaves nothing to finish with (no `credentialId`):
+      // the next tap creates another one, never asking for this one again.
+      if (!finishing && error instanceof PasskeyError && error.code === "createdUnusable") {
+        setPasskeyName(error.passkeyName);
+      }
       if (failure === "cancelled")
         cancelled.current = notify({
           tone: "info",
@@ -318,6 +363,7 @@ export function usePasskeyAccount(
   return {
     progress,
     failure,
+    passkeyName,
     create: (signUp?: SettingsPatch) => void run("create", signUp),
     logIn: () => void run("logIn")
   };

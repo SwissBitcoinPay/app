@@ -1,10 +1,12 @@
 import type { PasskeyClient } from "@breeztech/breez-sdk-spark-react-native";
 import { bytesToHex } from "@noble/hashes/utils.js";
 
+import { logFailure } from "@/lib/log/log";
 import { withSystemUi } from "@/lib/system-ui";
 
 import { PASSKEY_RP_NAME, WALLET_LABEL, getPasskeyRpId, passkeyUserName } from "./config";
 import { PasskeyError, type PasskeyErrorCode } from "./errors";
+import { signalUnknownPasskey } from "./passkey-signal";
 import { PasskeyPrfProvider } from "./prf-provider";
 import type { WalletSeed } from "./types";
 
@@ -51,7 +53,9 @@ export function passkeysReady(): boolean {
 
 /**
  * Creates a passkey and derives its wallet: one biometric prompt where the platform evaluates PRF
- * in the create ceremony, two otherwise (same as the SDK's `register()`).
+ * in the create ceremony, two otherwise (same as the SDK's `register()`). A password manager that
+ * cannot evaluate PRF ends it as `createdUnusable`: its passkey is reported as unknown to the
+ * device's password managers (reportUnusable), and named in the error for the user to delete it.
  *
  * Not `PasskeyClient.register()`: it always publishes the wallet label, in clear, to public Nostr
  * relays and the Breez relay, for a multi-wallet discovery this app does not use: nothing is
@@ -120,16 +124,30 @@ async function withPasskeyClient<T>(
     // No Breez API key and no config: they only serve the label store, never used here.
     client = new sdk.PasskeyClient(provider, undefined, undefined);
   } catch (error) {
-    throw toPasskeyError(sdk, error, null);
+    throw toPasskeyError(sdk, error, null, userName);
   }
   try {
     await ensureAvailable(sdk, client);
     return await flow(client, provider);
   } catch (error) {
-    throw toPasskeyError(sdk, error, provider.createdCredentialId, provider.createdUserHandle);
+    const failure = toPasskeyError(sdk, error, provider, userName);
+    if (failure.code === "createdUnusable") reportUnusable(provider.unusableCredentialId);
+    throw failure;
   } finally {
     client.uniffiDestroy();
   }
+}
+
+/**
+ * Reports the passkey just created that can never give a wallet as unknown to the device's
+ * password managers, without waiting: a report many of them ignore, so the failure's message
+ * always says it can be deleted. Never rejects.
+ */
+function reportUnusable(credentialId: ArrayBuffer | null): void {
+  if (!credentialId) return;
+  signalUnknownPasskey(credentialId).catch((error: unknown) => {
+    logFailure("Reporting an unusable passkey failed", error);
+  });
 }
 
 /**
@@ -144,24 +162,34 @@ async function ensureAvailable(sdk: BreezSdk, client: PasskeyClient): Promise<vo
   }
 }
 
-/** SDK errors to the codes of the passkey layer. */
+/**
+ * SDK errors to the codes of the passkey layer. `userName`: the name of the passkey a creation
+ * makes (undefined at a login).
+ */
 function toPasskeyError(
   sdk: BreezSdk,
   error: unknown,
-  createdCredentialId: ArrayBuffer | null,
-  createdUserHandle: ArrayBuffer | null = null
+  provider: PasskeyPrfProvider | null,
+  userName: string | undefined
 ): PasskeyError {
   if (error instanceof PasskeyError) return error;
   const message = error instanceof Error ? error.message : String(error);
   const code = passkeyErrorCode(sdk, error);
-  // Whatever failed after the creation, the passkey exists: never create another one. Unless its
-  // password manager cannot evaluate PRF: signing in with that passkey would fail the same way,
-  // the merchant has to use another password manager.
-  if (createdCredentialId && code !== "prfUnsupported") {
+  const createdCredentialId = provider?.createdCredentialId ?? null;
+  if (createdCredentialId) {
+    // Its password manager cannot evaluate PRF: signing in with that passkey would fail the same
+    // way, nothing to finish with. The merchant has to use another password manager.
+    if (code === "prfUnsupported") {
+      return new PasskeyError("createdUnusable", message, {
+        cause: error,
+        passkeyName: userName ?? null
+      });
+    }
+    // Whatever else failed after the creation, the passkey exists: never create another one.
     return new PasskeyError("createdNotDerived", message, {
       cause: error,
       credentialId: createdCredentialId,
-      userHandle: userHandleOf(createdUserHandle)
+      userHandle: userHandleOf(provider?.createdUserHandle ?? null)
     });
   }
   return new PasskeyError(code, message, { cause: error });

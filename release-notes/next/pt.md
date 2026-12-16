@@ -7,3 +7,4 @@
 
 - **Chave de segurança (Android)**: o início de sessão também funciona quando a chave tem várias contas, uma delas sem nome, e uma falha inesperada mostra um código a enviar ao apoio.
 - **Relays Nostr**: depois de uma mudança de relays, a sua loja online, os seus assistentes e as caixas dos seus funcionários continuam a propor o pagamento on-chain.
+- **Criação de conta**: com um gestor de palavras-passe não compatível, a app indica-o logo na criação da passkey, sem um segundo pedido, e nomeia a passkey inútil a eliminar. O botão cria depois uma nova passkey.

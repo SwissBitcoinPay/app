@@ -8,9 +8,9 @@ import { getPasskeyRpId } from "./config";
 import { PasskeyError } from "./errors";
 
 /*
- * Same API as passkey-signal.ts: the browser's PublicKeyCredential.signalCurrentUserDetails
- * (Chrome and Edge 132, Safari 26; not Firefox), and its WebAuthn ceremony to read a passkey's
- * user handle. The browser checks the RP ID against the page's origin as for any ceremony, and
+ * Same API as passkey-signal.ts: the browser's PublicKeyCredential.signalCurrentUserDetails and
+ * signalUnknownCredential (Chrome and Edge 132, Safari 26; not Firefox), and its WebAuthn ceremony
+ * to read a passkey's user handle. The browser checks the RP ID against the page's origin as for any ceremony, and
  * resolves a signal once its options are well formed, never telling whether a password manager
  * renamed a passkey.
  */
@@ -25,6 +25,7 @@ const PROMPT_TIMEOUT_MS = 120_000;
 
 type SignalApi = {
   signalCurrentUserDetails?: (options: CurrentUserDetailsOptions) => Promise<void>;
+  signalUnknownCredential?: (options: UnknownCredentialOptions) => Promise<void>;
 };
 
 function signalApi(): SignalApi | undefined {
@@ -56,6 +57,25 @@ export async function signalPasskeyName(
     PASSKEY_SIGNAL_TIMEOUT_MS
   );
   if (taken === null) throw new Error("The browser did not take the passkey's new name in time");
+  return "sent";
+}
+
+/** Same as passkey-signal.ts. */
+export async function signalUnknownPasskey(
+  credentialId: ArrayBuffer
+): Promise<PasskeySignalOutcome> {
+  const api = signalApi();
+  if (typeof api?.signalUnknownCredential !== "function") return "unsupported";
+  const options: UnknownCredentialOptions = {
+    rpId: getPasskeyRpId(),
+    credentialId: bytesToBase64Url(new Uint8Array(credentialId))
+  };
+  // Never awaited without a limit, as signalCurrentUserDetails.
+  const taken = await within(
+    api.signalUnknownCredential(options).then(() => true),
+    PASSKEY_SIGNAL_TIMEOUT_MS
+  );
+  if (taken === null) throw new Error("The browser did not take the unknown passkey in time");
   return "sent";
 }
 

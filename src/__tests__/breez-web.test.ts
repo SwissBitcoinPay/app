@@ -42,6 +42,10 @@ function load(options: { loadError?: Error; passkeyRpId?: string; loaded?: boole
     return { sdk: fake, passkeys: fake };
   });
   jest.doMock(WEB_SDK, () => ({ loadBreezWeb, isBreezWebLoaded: () => options.loaded ?? true }));
+  // The browser's Signal API, as the web build resolves the module.
+  jest.doMock("../lib/breez/passkey-signal", () =>
+    jest.requireActual("../lib/breez/passkey-signal.web")
+  );
   return {
     fake,
     loadBreezWeb,
@@ -64,6 +68,13 @@ function withWebAuthn(without?: "PublicKeyCredential" | "credentials") {
     credentials: without === "credentials" ? undefined : { get: jest.fn(), create: jest.fn() }
   };
   return () => Object.assign(page, before);
+}
+
+/** The browser's `PublicKeyCredential.signalUnknownCredential`, each report taken. */
+function withUnknownSignal(): jest.Mock {
+  const signalUnknownCredential = jest.fn(async () => undefined);
+  Object.assign(globalThis.PublicKeyCredential, { signalUnknownCredential });
+  return signalUnknownCredential;
 }
 
 describe("passkeys on the web", () => {
@@ -160,6 +171,7 @@ describe("passkeys on the web", () => {
 
   it("tells when the password manager creating the passkey has no PRF", async () => {
     const { createPasskeyWallet, fake } = load();
+    const signalUnknown = withUnknownSignal();
     fake.platform.createPasskey.mockRejectedValueOnce(
       new Error(
         "Passkey created, but the active credential provider does not support the WebAuthn PRF " +
@@ -169,7 +181,14 @@ describe("passkeys on the web", () => {
       )
     );
 
-    await expect(createPasskeyWallet()).rejects.toMatchObject({ code: "prfUnsupported" });
+    await expect(createPasskeyWallet(new Date(2026, 11, 16, 13, 20, 5))).rejects.toMatchObject({
+      code: "createdUnusable",
+      // The passkey to delete, by its name: nothing to sign in with.
+      passkeyName: "sattle.me 2026-12-16 13:20:05",
+      credentialId: null
+    });
+    // The provider never gave the passkey's id: nothing to report.
+    expect(signalUnknown).not.toHaveBeenCalled();
   });
 
   it("tells when this origin may not use the passkeys of the RP ID", async () => {
@@ -216,8 +235,9 @@ describe("passkeys on the web", () => {
     expect(error).toMatchObject({ userHandle: "09" });
   });
 
-  it("says so when the created passkey gives no PRF output", async () => {
+  it("says so when the created passkey gives no PRF output, and reports it", async () => {
     const { createPasskeyWallet, fake } = load();
+    const signalUnknown = withUnknownSignal();
     fake.platform.createPasskey.mockImplementationOnce(async () => ({
       credential: {
         credentialId: new Uint8Array([7, 7]),
@@ -234,8 +254,13 @@ describe("passkeys on the web", () => {
     const error = await createPasskeyWallet().catch((e: unknown) => e);
 
     // Signing in with that passkey would fail the same way: nothing to recover with it.
-    expect(error).toMatchObject({ name: "PasskeyError", code: "prfUnsupported" });
+    expect(error).toMatchObject({ name: "PasskeyError", code: "createdUnusable" });
     expect((error as { credentialId: ArrayBuffer | null }).credentialId).toBeNull();
+    // Reported as unknown to the browser's password managers.
+    expect(signalUnknown).toHaveBeenCalledWith({
+      rpId: "passkeys.example.com",
+      credentialId: "Bwc"
+    });
   });
 
   it.each(["PublicKeyCredential", "credentials"] as const)(

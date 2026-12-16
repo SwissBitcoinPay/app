@@ -142,6 +142,97 @@ describe("signalPasskeyName (web)", () => {
   });
 });
 
+describe("signalUnknownPasskey (apps)", () => {
+  const CREDENTIAL = new Uint8Array([7, 7, 0xab]).buffer;
+
+  it("reports the passkey as unknown, for the RP ID of the build", async () => {
+    const { native, fake } = load();
+
+    await expect(native.signalUnknownPasskey(CREDENTIAL)).resolves.toBe("sent");
+
+    expect(fake.unknownPasskeySignals()).toEqual([
+      { rpId: "passkeys.example.com", credentialId: "0707ab" }
+    ]);
+  });
+
+  it("sends nothing on an OS without the API, nor from a binary without it", async () => {
+    const { native, fake } = load();
+    fake.answerPasskeySignals(async () => false);
+    await expect(native.signalUnknownPasskey(CREDENTIAL)).resolves.toBe("unsupported");
+
+    // A binary whose module came before the report, and one without the module.
+    const older = load({ native: { isSupported: () => true } });
+    await expect(older.native.signalUnknownPasskey(CREDENTIAL)).resolves.toBe("unsupported");
+    const without = load({ native: null });
+    await expect(without.native.signalUnknownPasskey(CREDENTIAL)).resolves.toBe("unsupported");
+  });
+
+  it("rejects when the platform refuses the report, or does not answer in time", async () => {
+    const { native, fake } = load();
+    fake.answerPasskeySignals(() => Promise.reject(new Error("Refused")));
+    await expect(native.signalUnknownPasskey(CREDENTIAL)).rejects.toThrow("Refused");
+
+    jest.useFakeTimers();
+    fake.answerPasskeySignals(() => new Promise<boolean>(() => undefined));
+    const pending = native.signalUnknownPasskey(CREDENTIAL);
+    const outcome = expect(pending).rejects.toThrow("did not take the unknown passkey in time");
+    await jest.advanceTimersByTimeAsync(native.PASSKEY_SIGNAL_TIMEOUT_MS);
+    await outcome;
+  });
+
+  it("sends nothing from a build without RP ID", async () => {
+    const { native, fake } = load({ rpId: undefined });
+
+    await expect(native.signalUnknownPasskey(CREDENTIAL)).rejects.toMatchObject({
+      name: "PasskeyError",
+      code: "notConfigured"
+    });
+    expect(fake.unknownPasskeySignals()).toEqual([]);
+  });
+});
+
+describe("signalUnknownPasskey (web)", () => {
+  const CREDENTIAL = new Uint8Array([7, 7, 0xab]).buffer;
+
+  function browserApi(call: (options: UnknownCredentialOptions) => Promise<void>) {
+    const signalUnknownCredential = jest.fn(call);
+    (globalThis as { PublicKeyCredential?: unknown }).PublicKeyCredential = {
+      signalUnknownCredential
+    };
+    return signalUnknownCredential;
+  }
+
+  it("asks the browser, the passkey's id in base64url", async () => {
+    const { web } = load();
+    const signal = browserApi(async () => undefined);
+
+    await expect(web.signalUnknownPasskey(CREDENTIAL)).resolves.toBe("sent");
+
+    expect(signal).toHaveBeenCalledWith({ rpId: "passkeys.example.com", credentialId: "Bwer" });
+  });
+
+  it("sends nothing from a browser without the API (Firefox) or without WebAuthn", async () => {
+    const { web } = load();
+    await expect(web.signalUnknownPasskey(CREDENTIAL)).resolves.toBe("unsupported");
+
+    (globalThis as { PublicKeyCredential?: unknown }).PublicKeyCredential = {};
+    await expect(web.signalUnknownPasskey(CREDENTIAL)).resolves.toBe("unsupported");
+  });
+
+  it("rejects when the browser refuses the report, or never settles it", async () => {
+    const { web } = load();
+    browserApi(() => Promise.reject(new DOMException("Not this origin's", "SecurityError")));
+    await expect(web.signalUnknownPasskey(CREDENTIAL)).rejects.toThrow("Not this origin's");
+
+    jest.useFakeTimers();
+    browserApi(() => new Promise<void>(() => undefined));
+    const pending = web.signalUnknownPasskey(CREDENTIAL);
+    const outcome = expect(pending).rejects.toThrow("did not take the unknown passkey in time");
+    await jest.advanceTimersByTimeAsync(web.PASSKEY_SIGNAL_TIMEOUT_MS);
+    await outcome;
+  });
+});
+
 describe("renameAccountPasskey", () => {
   it("names the account's passkey after the business", async () => {
     const { name, fake } = load();
