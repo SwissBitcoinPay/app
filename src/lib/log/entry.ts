@@ -114,7 +114,7 @@ export function safeText(value: unknown, from: TextSource): string | null {
  * An error's kind or code: one word ("TypeError", "requestFailed", "ERR_NETWORK"), 3 digits at
  * most: never an identifier nor a value.
  */
-function isName(value: unknown): value is string {
+export function isName(value: unknown): value is string {
   return (
     typeof value === "string" &&
     /^[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(value) &&

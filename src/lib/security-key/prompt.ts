@@ -18,8 +18,11 @@ export type SecurityKeyStep =
   | { step: "pin"; wrong: boolean; retries: number | null }
   /** Several accounts of the app on the key: their passkeys' names. */
   | { step: "choose"; names: string[] }
-  /** It failed: shown until closed. */
-  | { step: "failed"; failure: SecurityKeyFailure };
+  /**
+   * It failed: shown until closed. `code`: what failed, for support (`ctap-27`), shown with the
+   * failures the panel tells without a message of their own; null when unknown.
+   */
+  | { step: "failed"; failure: SecurityKeyFailure; code: string | null };
 
 type Answer =
   | { kind: "pin"; pin: string }

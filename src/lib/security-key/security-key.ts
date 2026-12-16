@@ -4,7 +4,14 @@ import { Platform } from "react-native";
 import { base64UrlToBytes, bytesToBase64Url } from "@/lib/base64";
 import { logFailure } from "@/lib/log/log";
 
-import { SecurityKeyError, failureOf, retriesOf, type SecurityKeyFailure } from "./failures";
+import {
+  SecurityKeyError,
+  failureOf,
+  retriesOf,
+  toSecurityKeyError,
+  toldAs,
+  type SecurityKeyFailure
+} from "./failures";
 import { openSecurityKeyPrompt, type PromptSession, type SecurityKeyReason } from "./prompt";
 
 /*
@@ -147,7 +154,8 @@ function requireNative(): SecurityKeyModule {
 /**
  * Runs `run` on a key until it succeeds, asking the PIN when the key wants it, and again when the
  * key was taken away too early or did not recognise the finger. Every other failure is shown in
- * the panel (but the `quiet` ones), then thrown as a SecurityKeyError. A cancel while the key
+ * the panel (but the `quiet` ones), then thrown as a SecurityKeyError; one the panel tells without
+ * a message of its own goes to the journal, with what failed (detailOf). A cancel while the key
  * works waits for its answer: what the key already did stands (a passkey created is never lost).
  */
 async function ceremony<T>(
@@ -202,19 +210,33 @@ async function ceremony<T>(
           notice = failure === "connectionLost" ? "keyMoved" : "uvInvalid";
           continue;
         }
+        const failed = toSecurityKeyError(error);
         if (failure !== "cancelled" && !options.quiet?.includes(failure)) {
-          if (failure === "failed") logFailure("A ceremony on a security key failed", error);
-          await Promise.race([session.ask({ step: "failed", failure }), cancelled]).catch(
-            () => undefined
-          );
+          // Told without a message of its own: what failed goes to the journal, for support.
+          if (toldAs(failure) === "failed") {
+            logFailure("A ceremony on a security key failed", failed);
+          }
+          await Promise.race([
+            session.ask({ step: "failed", failure, code: supportCode(failed) }),
+            cancelled
+          ]).catch(() => undefined);
         }
-        throw error instanceof SecurityKeyError ? error : new SecurityKeyError(failure);
+        throw failed;
       }
     }
   } finally {
     found.remove();
     session.close();
   }
+}
+
+/**
+ * The code the panel shows for support, with the failures it tells without a message of their own
+ * (SecurityKeySheet.tsx): what the native module told failed, else the failure's name
+ * ("connectionLost": a binary built before the module told more), else none.
+ */
+function supportCode(error: SecurityKeyError): string | null {
+  return error.detail ?? (error.failure === "failed" ? null : error.failure);
 }
 
 function toBase64Url(buffer: ArrayBuffer): string {

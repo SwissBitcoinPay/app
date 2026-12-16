@@ -109,7 +109,8 @@ class SecurityKeyModule : Module() {
         promise.resolve(pick?.invoke(index))
       } catch (error: Throwable) {
         val code = SecurityKeyCeremonies.codeOf(error)
-        promise.reject(code, code, null)
+        // The code and what failed (causeOf) only: never a value of the ceremony.
+        promise.reject(code, SecurityKeyCeremonies.causeOf(error), null)
       }
     }
 
@@ -173,8 +174,9 @@ class SecurityKeyModule : Module() {
     } catch (error: Throwable) {
       val code = SecurityKeyCeremonies.codeOf(error)
       val retries = SecurityKeyCeremonies.retriesOf(error)
-      // The code and the retries left only: never a value of the ceremony.
-      settle(ceremony) { it.reject(code, retries?.toString() ?: code, null) }
+      // The code, and the retries left or what failed (causeOf): never a value of the ceremony.
+      val message = retries?.toString() ?: SecurityKeyCeremonies.causeOf(error)
+      settle(ceremony) { it.reject(code, message, null) }
     }
   }
 

@@ -137,7 +137,8 @@ const de: Translations = {
         "Zeit abgelaufen. Versuchen Sie es erneut und berühren Sie den Schlüssel, wenn er blinkt.",
       prfUnsupported:
         "Dieser Schlüssel kann kein Wallet öffnen: Er benötigt die FIDO2-Erweiterung hmac-secret.",
-      failed: "Der Schlüssel hat nicht wie erwartet geantwortet. Versuchen Sie es erneut."
+      failed: "Der Schlüssel hat nicht wie erwartet geantwortet. Versuchen Sie es erneut.",
+      code: "Code für den Support"
     }
   },
   noAccount: {
