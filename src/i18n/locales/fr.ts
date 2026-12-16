@@ -94,17 +94,20 @@ const fr = {
       timedOut:
         "Délai dépassé. Réessayez, puis validez avec votre visage, votre empreinte ou le code de l'appareil.",
       // Not "no passkey": a password manager that could not answer looks the same to the app.
-      // On Android, its network cut by a battery saver (seen with Proton Pass):
-      // noCredentialAndroid, chosen by accountFailureMessage.
+      // On Android, one turned off in the phone's settings, or whose network a battery saver cut
+      // (seen with Proton Pass): noCredentialAndroid, chosen by accountFailureMessage, after the
+      // security key's panel (securityKey.notice.noPasskey).
       noCredential:
         "Aucune passkey sattle.me n'a été proposée sur cet appareil. Vérifiez que vos passkeys sont synchronisées sur cet appareil.",
       noCredentialAndroid:
-        "Aucune passkey sattle.me n'a été proposée sur cet appareil. Vérifiez que votre gestionnaire de mots de passe n'est pas limité par l'économiseur de batterie.",
+        "Aucune passkey sattle.me n'a été proposée sur cet appareil. Vérifiez que votre gestionnaire de mots de passe est activé dans les réglages du téléphone et qu'il n'est pas limité par l'économiseur de batterie.",
       alreadyExists: "Une passkey existe déjà sur cet appareil : utilisez « $t(welcome.login) ».",
       createdNotDerived:
         "Votre passkey a été créée, mais votre portefeuille n'a pas pu être ouvert. Touchez « $t(welcome.createAccount) » pour terminer avec cette passkey.",
       // The title of its callout, whose text is account.unusable (AccountFailureMessage).
       createdUnusable: "Gestionnaire de mots de passe non compatible",
+      // The title of its callout, whose text is account.noProvider (AccountFailureMessage).
+      noProvider: "Aucun gestionnaire de mots de passe prêt",
       connectFailed:
         "Votre portefeuille n'a pas pu être ouvert. Vérifiez votre connexion à internet, puis réessayez.",
       settingsTooNew:
@@ -125,6 +128,14 @@ const fr = {
       web: "Réessayez en enregistrant votre passkey dans l'app Mots de passe d'Apple, le Gestionnaire de mots de passe de Google ou sur une clé de sécurité.",
       passkey:
         "Vous pouvez supprimer la passkey <strong>{{passkey}}</strong> créée à l'instant : elle ne sert à rien."
+    },
+    // No password manager to save the passkey (noProvider, Android only): what to do, then the
+    // security key, when the app opens its panel after the tap (securityKeyAfterNoProvider).
+    noProvider: {
+      android:
+        "Activez le Gestionnaire de mots de passe de Google dans les réglages du téléphone, ou installez-en un autre compatible, par exemple <strong>Proton Pass</strong>, puis réessayez.",
+      securityKey:
+        "Vous pouvez aussi utiliser une clé de sécurité : touchez « $t(welcome.createAccount) », puis branchez-la ou tenez-la contre le dos du téléphone."
     }
   },
   // A passkey on a security key, asked by the app itself (src/features/security-key/).
@@ -135,11 +146,17 @@ const fr = {
     connect: {
       plugged:
         "Autorisez sattle.me à utiliser votre clé si le téléphone le demande, puis touchez-la.",
-      fallback: "Branchez votre clé de sécurité, ou tenez-la contre le dos du téléphone."
+      fallback: "Branchez votre clé de sécurité, ou tenez-la contre le dos du téléphone.",
+      noProvider: "$t(securityKey.connect.fallback)",
+      noPasskey:
+        "Si votre passkey est sur une clé de sécurité, branchez-la ou tenez-la contre le dos du téléphone."
     },
     notice: {
       keyMoved: "La clé s'est éloignée trop tôt : gardez-la en place jusqu'à la fin.",
-      uvInvalid: "Empreinte non reconnue : réessayez."
+      uvInvalid: "Empreinte non reconnue : réessayez.",
+      noProvider:
+        "Aucun gestionnaire de mots de passe n'est prêt à enregistrer votre passkey sur ce téléphone.",
+      noPasskey: "Ce téléphone ne propose aucune passkey sattle.me."
     },
     touch:
       "Touchez votre clé, ou posez votre doigt sur son capteur. Gardez-la en place jusqu'à la fin.",

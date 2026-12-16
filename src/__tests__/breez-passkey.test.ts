@@ -348,6 +348,31 @@ describe("createPasskeyWallet", () => {
     expect(signal.unknownPasskeySignals()).toEqual([]);
   });
 
+  it("tells a creation no password manager offered to save on Android: nothing to finish", async () => {
+    // No security key module in this binary: the message alone.
+    const { createPasskeyWallet, platform } = loadPasskey();
+    signal.answerPasskeyCreations(async () => {
+      throw signal.noPasskeyProvider();
+    });
+
+    await onAndroid(async () => {
+      const error = await createPasskeyWallet(new Date(2026, 11, 16, 13, 20)).catch(
+        (e: unknown) => e
+      );
+
+      // No passkey was made: none to finish with, to name nor to report.
+      expect(error).toMatchObject({
+        name: "PasskeyError",
+        code: "noProvider",
+        credentialId: null,
+        passkeyName: null
+      });
+    });
+    expect(signal.passkeyCreations()).toHaveLength(1);
+    expect(platform.deriveSeeds).not.toHaveBeenCalled();
+    expect(signal.unknownPasskeySignals()).toEqual([]);
+  });
+
   it("does not create a passkey where passkeys are not supported", async () => {
     const { createPasskeyWallet, platform } = loadPasskey();
     platform.isSupported.mockResolvedValueOnce(false);
@@ -400,6 +425,21 @@ describe("createPasskeyWallet", () => {
 
       expect(platform.deriveSeeds).toHaveBeenCalledTimes(1);
       expect(Date.now() - started).toBeLessThan(IOS_POST_CREATE_GRACE_MS);
+    });
+
+    it("tells a creation without any password manager as a failure, as before (Android)", async () => {
+      // The SDK says it as any failure of the system's creation: only the app's module tells it.
+      const { createPasskeyWallet, platform, provider } = loadPasskey();
+      platform.createPasskey.mockRejectedValueOnce(
+        new provider.PasskeyPrfException("unknown", "No create options available.")
+      );
+
+      await onAndroid(async () => {
+        await expect(createPasskeyWallet()).rejects.toMatchObject({
+          code: "failed",
+          credentialId: null
+        });
+      });
     });
 
     it("reports a domain the system finds not associated during the ceremony", async () => {

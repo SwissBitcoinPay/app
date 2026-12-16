@@ -40,9 +40,13 @@ export type DevicePasskey = {
   seeds: Uint8Array[] | null;
 };
 
-/** The codes of the SDK's `PasskeyPrfException` a creation can end with. */
+/**
+ * The codes of the SDK's `PasskeyPrfException` a creation can end with, and the app's own
+ * "noProvider": no password manager of the device offered to save the passkey (Android only,
+ * nothing was created).
+ */
 export type DevicePasskeyFailure =
-  "userCancelled" | "userTimedOut" | "credentialAlreadyExists" | "unknown";
+  "userCancelled" | "userTimedOut" | "credentialAlreadyExists" | "noProvider" | "unknown";
 
 /** A creation that failed: no passkey was made, or none whose id the platform gave. */
 export class DevicePasskeyError extends Error {
@@ -269,6 +273,11 @@ function creationError(error: unknown, elapsedMs: number): DevicePasskeyError {
   }
   if (code === "ERR_PASSKEY_EXISTS") {
     return new DevicePasskeyError("credentialAlreadyExists", "A passkey is already there", {
+      cause: error
+    });
+  }
+  if (code === "ERR_PASSKEY_NO_PROVIDER") {
+    return new DevicePasskeyError("noProvider", "No password manager can save the passkey", {
       cause: error
     });
   }

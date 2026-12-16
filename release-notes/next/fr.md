@@ -8,3 +8,4 @@
 - **Clé de sécurité (Android)** : la connexion aboutit aussi quand la clé porte plusieurs comptes dont un sans nom, et un échec inattendu affiche un code à transmettre au support.
 - **Relais Nostr** : après un changement de relais, votre boutique en ligne, vos assistants et les caisses de vos employés continuent de proposer le paiement on-chain.
 - **Création de compte** : avec un gestionnaire de mots de passe non compatible, l'app le dit dès la création de la passkey, sans seconde demande, et nomme la passkey inutile, à supprimer. Le bouton crée ensuite une nouvelle passkey.
+- **Android sans gestionnaire de mots de passe** : la création du compte dit qu'aucun gestionnaire ne peut enregistrer la passkey et comment en activer un, et propose la clé de sécurité, branchée ou tenue contre le téléphone. Un compte sur clé de sécurité se rouvre de la même façon.

@@ -8,3 +8,4 @@
 - **Sicherheitsschlüssel (Android)**: Die Anmeldung gelingt auch, wenn der Schlüssel mehrere Konten trägt, darunter eines ohne Namen, und ein unerwarteter Fehler zeigt einen Code für den Support an.
 - **Nostr-Relais**: Nach einem Wechsel der Relais bieten Ihr Onlineshop, Ihre Assistenten und die Kassen Ihrer Mitarbeitenden weiterhin die On-Chain-Zahlung an.
 - **Kontoerstellung**: Mit einem nicht kompatiblen Passwortmanager sagt die App es gleich beim Erstellen des Passkeys, ohne zweite Abfrage, und nennt den nutzlosen Passkey, den Sie löschen können. Die Schaltfläche erstellt danach einen neuen Passkey.
+- **Android ohne Passwortmanager**: Die Kontoerstellung sagt, dass kein Passwortmanager den Passkey speichern kann und wie Sie einen aktivieren, und bietet den Sicherheitsschlüssel an, eingesteckt oder an das Telefon gehalten. Ein Konto auf einem Sicherheitsschlüssel öffnet sich auf die gleiche Weise wieder.

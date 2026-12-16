@@ -5,9 +5,9 @@ import * as signal from "../../jest/passkey-signal";
 
 /*
  * The passkey flows through a security key the app talks to itself (src/lib/security-key/), as
- * PasskeyPrfProvider routes them: after the system's prompt when it gave no PRF (microG), and at
- * once when a key is plugged. The key's module is faked here; its own logic is tested in
- * security-key.test.ts.
+ * PasskeyPrfProvider routes them: after the system's prompt when it gave no PRF (microG), found no
+ * password manager to save the passkey, or offered none at a sign-in, and at once when a key is
+ * plugged. The key's module is faked here; its own logic is tested in security-key.test.ts.
  */
 
 const BREEZ_SDK = "@breeztech/breez-sdk-spark-react-native";
@@ -70,13 +70,16 @@ function bytes(buffer: ArrayBuffer | null | undefined): number[] {
   return buffer ? Array.from(new Uint8Array(buffer)) : [];
 }
 
-async function onAndroid(run: () => Promise<void>): Promise<void> {
+/** Runs `run` as on Android, at the API level `version` (14 by default). */
+async function onAndroid(run: () => Promise<void>, version = 34): Promise<void> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- same module graph
   const { Platform } = require("react-native") as typeof import("react-native");
   const android = jest.replaceProperty(Platform, "OS", "android");
+  const level = jest.spyOn(Platform, "Version", "get").mockReturnValue(version);
   try {
     await run();
   } finally {
+    level.mockRestore();
     android.restore();
   }
 }
@@ -84,6 +87,18 @@ async function onAndroid(run: () => Promise<void>): Promise<void> {
 /** What microG answers to a security key's ceremony: no PRF. */
 function noPrf(loaded: ReturnType<typeof load>) {
   return new loaded.provider.PasskeyPrfException("prfNotSupported", "PRF not supported");
+}
+
+/** What the system answers a sign-in where no password manager offered a passkey of the app. */
+function noPasskey(loaded: ReturnType<typeof load>) {
+  return new loaded.provider.PasskeyPrfException("noCredential", "No credentials available");
+}
+
+/** No password manager of the device offers to save the account's passkey (the app's module). */
+function noProvider(): void {
+  signal.answerPasskeyCreations(async () => {
+    throw signal.noPasskeyProvider();
+  });
 }
 
 /** A creation through the system's prompt that gave no PRF, of the passkey [7, 7]. */
@@ -266,6 +281,175 @@ describe("after the system's prompt gave no PRF", () => {
       ]);
     }
   );
+});
+
+describe("after the system found no password manager to save the passkey", () => {
+  it("creates the account's passkey on the key, the same wallet as the system's prompt gives", async () => {
+    const loaded = load();
+    const expected = await loaded.signInWithPasskey();
+    noProvider();
+
+    await onAndroid(async () => {
+      const wallet = await loaded.createPasskeyWallet(new Date(2026, 11, 16, 13, 20));
+
+      expect(wallet.seed).toEqual(expected.seed);
+      expect(bytes(wallet.credentialId)).toEqual(KEY_CREDENTIAL);
+      expect(wallet.userHandle).toBe("4b45");
+      const [account, request, options] = loaded.key.create.mock.calls[0];
+      expect(account.userName).toBe("sattle.me 2026-12-16 13:20:00");
+      expect(request.salts).toEqual(SALTS);
+      // Nothing to replace: the system created no passkey.
+      expect(request.replaced).toBeNull();
+      expect(options).toEqual({ reason: "noProvider" });
+    });
+    expect(loaded.platform.deriveSeeds).toHaveBeenCalledTimes(1);
+    expect(signal.unknownPasskeySignals()).toEqual([]);
+  });
+
+  it.each(["cancelled", "pinBlocked"] as const)(
+    "tells no password manager could save it when the key gives nothing (%s)",
+    async (failure) => {
+      const loaded = load();
+      noProvider();
+      loaded.key.create.mockRejectedValueOnce(new loaded.failures.SecurityKeyError(failure));
+
+      await onAndroid(async () => {
+        await expect(loaded.createPasskeyWallet()).rejects.toMatchObject({
+          name: "PasskeyError",
+          code: "noProvider",
+          credentialId: null,
+          passkeyName: null
+        });
+      });
+      expect(signal.unknownPasskeySignals()).toEqual([]);
+    }
+  );
+
+  it("keeps the key's passkey to recover when its PRF could not be read", async () => {
+    const loaded = load();
+    noProvider();
+    loaded.key.create.mockResolvedValueOnce({
+      credentialId: toBuffer(new Uint8Array(KEY_CREDENTIAL)),
+      userId: toBuffer(new Uint8Array(KEY_USER_HANDLE)),
+      seeds: null
+    });
+
+    await onAndroid(async () => {
+      const error = await loaded.createPasskeyWallet().catch((caught: unknown) => caught);
+      expect(error).toMatchObject({ code: "createdNotDerived", userHandle: "4b45" });
+      expect(bytes((error as { credentialId: ArrayBuffer }).credentialId)).toEqual(KEY_CREDENTIAL);
+    });
+  });
+
+  it("opens no second panel once a plugged key's panel was cancelled", async () => {
+    const loaded = load();
+    loaded.key.plugged = true;
+    loaded.key.create.mockRejectedValueOnce(new loaded.failures.SecurityKeyError("cancelled"));
+    noProvider();
+
+    await onAndroid(async () => {
+      await expect(loaded.createPasskeyWallet()).rejects.toMatchObject({ code: "noProvider" });
+    });
+    expect(loaded.key.create.mock.calls.map(([, , options]) => options.reason)).toEqual([
+      "plugged"
+    ]);
+    expect(signal.passkeyCreations()).toHaveLength(1);
+  });
+
+  it("opens no panel before Android 14, on iOS, nor with a binary built without the module", async () => {
+    const loaded = load();
+    noProvider();
+
+    await onAndroid(async () => {
+      await expect(loaded.createPasskeyWallet()).rejects.toMatchObject({ code: "noProvider" });
+    }, 33);
+    await expect(loaded.createPasskeyWallet()).rejects.toMatchObject({ code: "noProvider" });
+    loaded.key.available = false;
+    await onAndroid(async () => {
+      await expect(loaded.createPasskeyWallet()).rejects.toMatchObject({ code: "noProvider" });
+    });
+    expect(loaded.key.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("at a sign-in where the system offered no passkey of the app", () => {
+  it.each([
+    ["any passkey of the app", null],
+    ["the account's passkey", [7, 7]]
+  ])("signs in on the key, asked for %s", async (_case, pinned) => {
+    const loaded = load();
+    const expected = await loaded.signInWithPasskey();
+    loaded.platform.deriveSeeds.mockRejectedValueOnce(noPasskey(loaded));
+
+    await onAndroid(async () => {
+      const wallet = await loaded.signInWithPasskey(
+        pinned ? toBuffer(new Uint8Array(pinned)) : undefined
+      );
+
+      expect(wallet.seed).toEqual(expected.seed);
+      expect(bytes(wallet.credentialId)).toEqual(KEY_CREDENTIAL);
+      const [, request, options] = loaded.key.signIn.mock.calls[0];
+      expect(request.salts).toEqual(SALTS);
+      expect(request.allowCredentials.map(bytes)).toEqual(pinned ? [pinned] : []);
+      expect(options).toEqual({ reason: "noPasskey", quiet: [] });
+    });
+  });
+
+  it.each(["cancelled", "noCredential"] as const)(
+    "keeps the system's failure when the key gives nothing (%s)",
+    async (failure) => {
+      const loaded = load();
+      loaded.platform.deriveSeeds.mockRejectedValueOnce(noPasskey(loaded));
+      loaded.key.signIn.mockRejectedValueOnce(new loaded.failures.SecurityKeyError(failure));
+
+      await onAndroid(async () => {
+        await expect(loaded.signInWithPasskey()).rejects.toMatchObject({ code: "noCredential" });
+      });
+    }
+  );
+
+  it("opens no second panel once a plugged key was asked", async () => {
+    const loaded = load();
+    loaded.key.plugged = true;
+    loaded.key.signIn.mockRejectedValueOnce(new loaded.failures.SecurityKeyError("noCredential"));
+    loaded.platform.deriveSeeds.mockRejectedValueOnce(noPasskey(loaded));
+
+    await onAndroid(async () => {
+      await expect(loaded.signInWithPasskey()).rejects.toMatchObject({ code: "noCredential" });
+    });
+    expect(loaded.key.signIn.mock.calls.map(([, , options]) => options.reason)).toEqual([
+      "plugged"
+    ]);
+  });
+
+  it("never asks a key on iOS, nor with a binary built without the module", async () => {
+    const loaded = load();
+    loaded.platform.deriveSeeds.mockRejectedValueOnce(noPasskey(loaded));
+    await expect(loaded.signInWithPasskey()).rejects.toMatchObject({ code: "noCredential" });
+
+    loaded.key.available = false;
+    loaded.platform.deriveSeeds.mockRejectedValueOnce(noPasskey(loaded));
+    await onAndroid(async () => {
+      await expect(loaded.signInWithPasskey()).rejects.toMatchObject({ code: "noCredential" });
+    });
+    expect(loaded.key.signIn).not.toHaveBeenCalled();
+  });
+
+  it("never for the passkey just created, which the system does not list yet", async () => {
+    // The SDK's creation: no grace of the app's to wait through.
+    signal.setPasskeyCreationSupported(false);
+    const loaded = load();
+    createdWithoutPrf(loaded);
+    loaded.platform.deriveSeeds.mockRejectedValue(noPasskey(loaded));
+
+    await onAndroid(async () => {
+      await expect(loaded.createPasskeyWallet()).rejects.toMatchObject({
+        code: "createdNotDerived"
+      });
+    });
+    expect(loaded.key.signIn).not.toHaveBeenCalled();
+    expect(loaded.key.create).not.toHaveBeenCalled();
+  });
 });
 
 describe("with a key plugged as the user taps", () => {

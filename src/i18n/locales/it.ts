@@ -82,11 +82,12 @@ const it: Translations = {
       noCredential:
         "Nessuna passkey sattle.me è stata proposta su questo dispositivo. Verifica che le tue passkey siano sincronizzate su questo dispositivo.",
       noCredentialAndroid:
-        "Nessuna passkey sattle.me è stata proposta su questo dispositivo. Verifica che il tuo gestore delle password non sia limitato dal risparmio batteria.",
+        "Nessuna passkey sattle.me è stata proposta su questo dispositivo. Verifica che il tuo gestore delle password sia attivato nelle impostazioni del telefono e non sia limitato dal risparmio batteria.",
       alreadyExists: "Su questo dispositivo esiste già una passkey: usa «$t(welcome.login)».",
       createdNotDerived:
         "La tua passkey è stata creata, ma non è stato possibile aprire il tuo portafoglio. Tocca «$t(welcome.createAccount)» per completare con questa passkey.",
       createdUnusable: "Gestore delle password non compatibile",
+      noProvider: "Nessun gestore delle password pronto",
       connectFailed:
         "Non è stato possibile aprire il tuo portafoglio. Controlla la connessione a internet, poi riprova.",
       settingsTooNew:
@@ -105,6 +106,12 @@ const it: Translations = {
       web: "Riprova salvando la tua passkey nell'app Password di Apple, nel Gestore delle password di Google o su una chiave di sicurezza.",
       passkey:
         "Puoi eliminare la passkey <strong>{{passkey}}</strong> appena creata: non serve a nulla."
+    },
+    noProvider: {
+      android:
+        "Attiva il Gestore delle password di Google nelle impostazioni del telefono, o installane un altro compatibile, per esempio <strong>Proton Pass</strong>, poi riprova.",
+      securityKey:
+        "Puoi anche usare una chiave di sicurezza: tocca «$t(welcome.createAccount)», poi collegala o tienila contro il retro del telefono."
     }
   },
   // A passkey on a security key, asked by the app itself (src/features/security-key/).
@@ -114,11 +121,17 @@ const it: Translations = {
     close: "Chiudi",
     connect: {
       plugged: "Consenti a sattle.me di usare la tua chiave se il telefono lo chiede, poi toccala.",
-      fallback: "Collega la tua chiave di sicurezza, o tienila contro il retro del telefono."
+      fallback: "Collega la tua chiave di sicurezza, o tienila contro il retro del telefono.",
+      noProvider: "$t(securityKey.connect.fallback)",
+      noPasskey:
+        "Se la tua passkey è su una chiave di sicurezza, collegala o tienila contro il retro del telefono."
     },
     notice: {
       keyMoved: "La chiave si è allontanata troppo presto: tienila in posizione fino alla fine.",
-      uvInvalid: "Impronta non riconosciuta: riprova."
+      uvInvalid: "Impronta non riconosciuta: riprova.",
+      noProvider:
+        "Nessun gestore delle password è pronto a salvare la tua passkey su questo telefono.",
+      noPasskey: "Questo telefono non propone alcuna passkey sattle.me."
     },
     touch:
       "Tocca la tua chiave, o appoggia il dito sul suo sensore. Tienila in posizione fino alla fine.",

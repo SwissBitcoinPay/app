@@ -8,7 +8,8 @@ import { openSecurityKeyPrompt, type SecurityKeyStep } from "@/lib/security-key/
 /*
  * The security key's panel (SecurityKeySheet.tsx): a PIN goes to the key only within CTAP2's
  * limits, 4 characters to 63 bytes of UTF-8; a failure without a message of its own comes with
- * its code for support.
+ * its code for support; a panel opened because the system's prompt could not create or offer the
+ * passkey says so first.
  */
 
 async function ask(step: SecurityKeyStep) {
@@ -28,6 +29,45 @@ async function ask(step: SecurityKeyStep) {
 function askPin() {
   return ask({ step: "pin", wrong: false, retries: null });
 }
+
+describe("SecurityKeySheet, waiting for the key", () => {
+  it.each([
+    [
+      "noProvider",
+      "No password manager is ready to save your passkey on this phone.",
+      "Plug in your security key, or hold it against the back of the phone."
+    ],
+    [
+      "noPasskey",
+      "This phone offers no sattle.me passkey.",
+      "If your passkey is on a security key, plug it in or hold it against the back of the phone."
+    ]
+  ] as const)("says first why it opened (%s), then what to do", async (reason, notice, wait) => {
+    const { session } = await ask({ step: "connect", reason, notice: null });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(notice);
+    expect(screen.getByText(wait)).toBeTruthy();
+    expect(screen.getByTestId("security-key-cancel")).toBeTruthy();
+    await act(async () => session.close());
+  });
+
+  it("says why a key is asked again instead", async () => {
+    const { session } = await ask({ step: "connect", reason: "noProvider", notice: "keyMoved" });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The key moved away too early: keep it in place until the end."
+    );
+    expect(screen.queryByText(/No password manager/)).toBeNull();
+    await act(async () => session.close());
+  });
+
+  it.each(["plugged", "fallback"] as const)("says nothing first when %s", async (reason) => {
+    const { session } = await ask({ step: "connect", reason, notice: null });
+
+    expect(screen.queryByTestId("security-key-notice")).toBeNull();
+    await act(async () => session.close());
+  });
+});
 
 describe("SecurityKeySheet, PIN", () => {
   it("submits a PIN within CTAP2's limits", async () => {

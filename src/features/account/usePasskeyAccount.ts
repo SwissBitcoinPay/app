@@ -9,6 +9,7 @@ import { RescueClosedError } from "@/features/rescue/closed-error";
 import { noteAccountLogin } from "@/features/profiles/memberships";
 import { prepareThisDevice } from "@/features/terminal/activate";
 import { PasskeyError, WalletError, type PasskeyErrorCode } from "@/lib/breez/errors";
+import { securityKeyAfterNoProvider } from "@/lib/breez/prf-provider";
 import {
   createPasskeyWallet,
   preparePasskeys,
@@ -127,13 +128,20 @@ export function accountFailureMessage(failure: AccountFailure, t: TFunction): st
  * A failure as its message shows it (AccountFailureMessage): a title and RichText for a passkey
  * created by a password manager without PRF (`createdUnusable`): what to do on this platform, then
  * the passkey left behind, named (`passkeyName`, from the user, escaped) for the user to delete
- * it, the two as paragraphs; else no title, the plain text of accountFailureMessage.
+ * it, the two as paragraphs. The same for no password manager to save the passkey (`noProvider`,
+ * Android): how to get one, then the security key, when its panel opens after the tap. Else no
+ * title, the plain text of accountFailureMessage.
  */
 export function accountFailureNotice(
   failure: AccountFailure,
   t: TFunction,
   { passkeyName }: { passkeyName: string | null }
 ): { title: string | null; text: string } {
+  if (failure === "noProvider") {
+    const paragraphs = [t("account.noProvider.android")];
+    if (securityKeyAfterNoProvider()) paragraphs.push(t("account.noProvider.securityKey"));
+    return { title: t("account.errors.noProvider"), text: paragraphs.join("\n") };
+  }
   if (failure !== "createdUnusable") {
     return { title: null, text: accountFailureMessage(failure, t) };
   }
