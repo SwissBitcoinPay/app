@@ -5,3 +5,4 @@
 ### Behoben
 
 - **Sicherheitsschlüssel (Android)**: Die Anmeldung gelingt auch, wenn der Schlüssel mehrere Konten trägt, darunter eines ohne Namen, und ein unerwarteter Fehler zeigt einen Code für den Support an.
+- **Nostr-Relais**: Nach einem Wechsel der Relais bieten Ihr Onlineshop, Ihre Assistenten und die Kassen Ihrer Mitarbeitenden weiterhin die On-Chain-Zahlung an.

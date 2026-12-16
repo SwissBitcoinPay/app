@@ -5,3 +5,4 @@
 ### Corrigé
 
 - **Clé de sécurité (Android)** : la connexion aboutit aussi quand la clé porte plusieurs comptes dont un sans nom, et un échec inattendu affiche un code à transmettre au support.
+- **Relais Nostr** : après un changement de relais, votre boutique en ligne, vos assistants et les caisses de vos employés continuent de proposer le paiement on-chain.

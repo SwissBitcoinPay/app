@@ -5,3 +5,4 @@
 ### Corretto
 
 - **Chiave di sicurezza (Android)**: l'accesso riesce anche quando la chiave contiene più account, di cui uno senza nome, e un errore imprevisto mostra un codice da comunicare all'assistenza.
+- **Relay Nostr**: dopo un cambio di relay, il tuo negozio online, i tuoi assistenti e le casse dei tuoi dipendenti continuano a proporre il pagamento on-chain.

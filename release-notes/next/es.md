@@ -5,3 +5,4 @@
 ### Corregido
 
 - **Llave de seguridad (Android)**: el inicio de sesión también funciona cuando la llave contiene varias cuentas, una de ellas sin nombre, y un fallo inesperado muestra un código para asistencia.
+- **Relés Nostr**: tras un cambio de relés, tu tienda online, tus asistentes y las cajas de tus empleados siguen ofreciendo el pago on-chain.

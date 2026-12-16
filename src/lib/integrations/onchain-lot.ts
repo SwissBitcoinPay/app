@@ -26,7 +26,11 @@ import type { IntegrationKeys } from "./keys";
  * (src/lib/registry/onchain.ts), and the address is free again once the lease ended, unless it
  * was paid on-chain. The owner takes those out and fills the lot up again at each login or unlock,
  * and fills it once the integration is created (src/features/team/integration-addresses.ts). Its
- * servers never write it: what they lease is in the registry, where the owner reads it.
+ * servers never write it: what they lease is in the registry, where the owner reads it. A server
+ * reads the lot on the relays its channel names, until a majority of them answered (SPEC.md §31):
+ * a change of the account's relays copies it, as it is, to a majority of the new list before the
+ * channel names that list (src/features/team/owner.ts moveTeam), and each filling gives it to the
+ * relays of the account's list that lack it.
  *
  * Never change the record's type, its `d` tag (deriveIntegrationKeys) nor its key: every server
  * reads them (checkout-spec's vectors/app/onchain-lot.json locks them).
@@ -116,6 +120,13 @@ export function openIntegrationLot(
 export type IntegrationLotState = {
   /** The newest valid copy, null when none. */
   lot: IntegrationLot | null;
+  /** The event of `lot`, as a relay sent it: given as it is to a relay that lacks it. */
+  event: NostrEvent | null;
+  /**
+   * The relays that answered, each with the `created_at` of the newest valid copy it holds (null:
+   * none): those that lack `lot` (newestRecord).
+   */
+  copies: Map<string, number | null>;
   /** A copy of a newer format is the newest: the lot is left as it is. */
   newer: boolean;
 };
@@ -150,7 +161,15 @@ export async function fetchIntegrationLots(
       const newer =
         found.newestUnreadable !== null &&
         found.newestUnreadable >= (found.newest?.event.created_at ?? -1);
-      return [id, { lot: found.newest?.value ?? null, newer }];
+      return [
+        id,
+        {
+          lot: found.newest?.value ?? null,
+          event: found.newest?.event ?? null,
+          copies: found.copies,
+          newer
+        }
+      ];
     })
   );
 }

@@ -274,10 +274,17 @@ describe("the employees' lots, at the owner's login or unlock", () => {
       })
     );
 
-    // At the next unlock, only the relays that missed it answer: the lot is left as it is.
+    // At the next unlock, only the relays that missed it answer: the lot is left as it is, and the
+    // copy they gave is given to no other relay.
     for (const relay of majorityOf(TEAM_RELAYS)) relays.unreachable.add(relay);
+    const calls = relays.calls.length;
     await syncEmployeeAddresses();
     relays.unreachable.clear();
+    expect(
+      relays.calls
+        .slice(calls)
+        .filter(({ operation, event }) => operation === "publish" && event?.id === first.id)
+    ).toEqual([]);
     const newest = await fetchLot(team.publicKey, keys, "mainnet");
     expect(newest?.updatedAt).toBe(second.created_at);
     expect(newest?.addresses).not.toContain(taprootAddress(1));
@@ -409,8 +416,12 @@ describe("the employees' lots, at the owner's login or unlock", () => {
     await publishMemberRecord(keys, lotEvent(team, keys, lot([taprootAddress(1)], NOW)));
     expect(JSON.stringify(relays.stored.get(TEAM_RELAYS[0]))).not.toContain(taprootAddress(1));
     const states = await fetchLotStates(team, [{ id: alice.id, keys }], "mainnet", team.secretKey);
+    const held = relays.stored.get(TEAM_RELAYS[0])!.find(({ pubkey }) => pubkey === team.publicKey);
     expect(states?.get(alice.id)).toEqual({
       lot: lot([taprootAddress(1)], NOW),
+      // Its event, and the relays holding it (all of them): what a relay lacking it is given.
+      event: held,
+      copies: new Map(TEAM_RELAYS.map((relay) => [relay, NOW])),
       used: null,
       newer: false
     });
@@ -601,12 +612,20 @@ describe("an assistant's lot", () => {
         createdAt: NOW
       })
     );
-    expect(await stateOf(team)).toEqual({ lot: null, used: null, newer: true });
+    // No lot it reads: none to give any relay.
+    const unread = {
+      lot: null,
+      event: null,
+      copies: new Map(TEAM_RELAYS.map((relay) => [relay, null])),
+      used: null,
+      newer: true
+    };
+    expect(await stateOf(team)).toEqual(unread);
 
     await syncEmployeeAddresses();
 
     expect(connectWallet).not.toHaveBeenCalled();
-    expect(await stateOf(team)).toEqual({ lot: null, used: null, newer: true });
+    expect(await stateOf(team)).toEqual(unread);
 
     // A lot it reads, but used addresses of a newer format: left as it is all the same.
     relays.resetRelays();

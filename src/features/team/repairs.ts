@@ -1,6 +1,6 @@
 import { logFailure } from "@/lib/log/log";
 import type { NostrEvent } from "@/lib/nostr/event";
-import { publishAgain, type RelayCall } from "@/lib/nostr/pool";
+import { publishAgain, publishCopies, type RelayCall } from "@/lib/nostr/pool";
 
 /*
  * The team's sync (syncTeamChannels, owner.ts) gives the relays that lack a record of the team (a
@@ -11,6 +11,9 @@ import { publishAgain, type RelayCall } from "@/lib/nostr/pool";
  *
  * Out of the lock, a repair never undoes a change made meanwhile: its copy keeps its date, and a
  * newer record at its address (a removal) replaces it on a relay, or makes the relay refuse it.
+ *
+ * The fillings of the lots of on-chain addresses (integration-addresses.ts, owner-addresses.ts)
+ * give a lot they leave as it is to the relays that lack it the same way (giveMissingCopies).
  */
 
 /** A record to give again, as it is, to the relays of `call` that lack it. */
@@ -30,4 +33,25 @@ export async function publishRepairs(repairs: readonly Repair[]): Promise<void> 
   const failed = outcomes.find((outcome) => outcome.status === "rejected");
   // The account closed meanwhile (its team keys wiped): at the next sync. Told once.
   if (failed) logFailure("Repairing the team's records failed", failed.reason);
+}
+
+/**
+ * Gives `event`, the newest copy of a record a majority of `call.relays` gave, as it is, to those
+ * of them not known to hold it: `copies` (newestRecord) has, by relay that answered, the date of
+ * the newest copy it holds; a relay that did not answer, that holds none, or that holds an older
+ * one gets it. A relay that holds a newer one keeps it (publishCopies, publishAgain): never written
+ * over. For a lot of on-chain addresses an earlier change of relays left behind
+ * (integration-addresses.ts, owner-addresses.ts): its readers stop at a majority of the list.
+ * Resolves with whether a majority of `call.relays` holds it, the others taking it in the
+ * background; true at once, nothing published, when every one of them holds it. Never rejects.
+ */
+export async function giveMissingCopies(
+  event: NostrEvent,
+  copies: ReadonlyMap<string, number | null>,
+  call: RelayCall
+): Promise<boolean> {
+  const list = [...new Set(call.relays)];
+  const holding = list.filter((relay) => (copies.get(relay) ?? -1) >= event.created_at);
+  if (holding.length === list.length) return true;
+  return (await publishCopies([event], call, list, new Map([[event.id, holding]]))) === 1;
 }

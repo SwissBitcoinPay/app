@@ -326,10 +326,11 @@ export function keysOf(team: TeamKeys, member: TeamMember): MemberKeys {
 
 /**
  * The seats of `roster` in the team: its employees, its integrations and its assistants. An
- * integration's or an assistant's channel syncs, moves and is removed as an employee's; an
- * integration has no invitation, device, profile nor records, and its lot of on-chain addresses is
- * its own (integration-addresses.ts); an assistant has no invitation, device nor profile, its
- * records are its payment links' and its invoices' (assistants.ts).
+ * integration's or an assistant's channel syncs, moves and is removed as an employee's, and its lot
+ * of on-chain addresses moves as an employee's (copyLots); an integration has no invitation,
+ * device, profile nor records, and its lot is filled on its own (integration-addresses.ts); an
+ * assistant has no invitation, device nor profile, its records are its payment links' and its
+ * invoices' (assistants.ts).
  */
 function activeSeats(roster: Roster): Seat[] {
   return [
@@ -452,6 +453,18 @@ function exportEpochOfChannel(team: TeamKeys, id: string): { exportEpoch?: Chann
 /** The relays of the team's records: the account's. */
 export function teamRelays(): string[] {
   return openTeam().settings.relays;
+}
+
+/**
+ * Whether the open account's relays are no longer `relays` (a change of relays, moveTeam, made
+ * while a caller worked on them); false without a finished account.
+ */
+export function teamMovedFrom(relays: readonly string[]): boolean {
+  try {
+    return !sameRelayList(teamRelays(), relays);
+  } catch {
+    return false;
+  }
 }
 
 export const relayCall = (team: TeamKeys) => ({
@@ -1328,13 +1341,16 @@ async function publishRemoval(
  * reads the channel there) and to `next`. Every channel is read first from a majority of them (a
  * removal from another of the owner's devices is on one of them: that member's record says so on
  * both lists, its channel is left as it is); one not read, or held in a newer format (a newer app
- * of the owner's, never written over), and nothing is published. Then, when one channel does not
- * reach a majority, every channel is put back on the relays as they are (on both lists: a device
- * may have followed already) and nothing is saved: TeamError "unreachable" in each case. Then, in
- * the background, the records published meanwhile on the relays as they were follow, and what the
- * owner reads of each member there is copied to `next` (copyTeamRecords), with the records of every
- * holder's payment links (copyLinkRecords), and the recoveries of the wallets' funds
- * (copyFundsRecoveries). What is read and written on the account's relays as they are is on
+ * of the owner's, never written over), and nothing is published. Before any channel names `next`,
+ * the lot of on-chain addresses of each member that moves is on a majority of `next`, as it is
+ * (copyLots): its device, its integration's server or its assistant's MCP server reads it on the
+ * relays its channel names, and stops at a majority of them; else nothing is published. Then, when
+ * one channel does not reach a majority, every channel is put back on the relays as they are (on
+ * both lists: a device may have followed already) and nothing is saved: TeamError "unreachable" in
+ * each case. Then, in the background, the records published meanwhile on the relays as they were
+ * follow (followLate), and what the owner reads of each member there is copied to `next`
+ * (copyTeamRecords), with the records of every holder's payment links (copyLinkRecords), and the
+ * recoveries of the wallets' funds (copyFundsRecoveries). What is read and written on the account's relays as they are is on
  * `leftOf` of them: all of them, but at a replacement of the relays sattle.me retired, those that
  * are not retired (src/lib/relays/retired.ts). Resolves with the settings saved.
  */
@@ -1382,6 +1398,13 @@ export async function moveTeam(
         }
       }
       moving = moves.moving;
+      // No channel names `next` before its member's lot is there.
+      if (!(await copyLots(team, moving, before, next))) {
+        throw new TeamError(
+          "unreachable",
+          "No majority of the relays gave or took a lot of on-chain addresses"
+        );
+      }
       const published = await publishMoves(team, moving, profile, next, before, next);
       if (published.some((held) => !held)) {
         // Every channel back, those under a majority too: a relay may hold any of them.
@@ -1457,7 +1480,8 @@ export async function copyLinkRecords(
 /**
  * After a move (moveTeam), what another of the owner's devices published meanwhile on the relays
  * `before` (an employee invited, an integration created, a removal): its records copied to `next`,
- * the channels of the new seats moved there. Never rejects.
+ * the channels of the new seats moved there, once their lots of on-chain addresses are (copyLots):
+ * none of them moves otherwise. Never rejects.
  */
 async function followLate(
   team: TeamKeys,
@@ -1478,7 +1502,12 @@ async function followLate(
     const lateProfile = profile ?? (await teamProfile(openTeam().settings));
     if (!lateProfile) return;
     const read = await readMoves(team, late, before);
-    if (read) await publishMoves(team, read.moving, lateProfile, next, before, next);
+    if (!read) return;
+    if (!(await copyLots(team, read.moving, before, next))) {
+      logFailure("Copying the late members' lots of on-chain addresses to the new relays failed");
+      return;
+    }
+    await publishMoves(team, read.moving, lateProfile, next, before, next);
   } catch (error) {
     // The account closed meanwhile (its team keys wiped).
     logFailure("Following the team's late changes to the new relays failed", error);
@@ -1531,6 +1560,48 @@ async function readMoves(
 }
 
 /**
+ * Copies the lots of on-chain addresses of `moving` (an employee's or an assistant's at
+ * lotRecordAddress, an integration's at its `lotAddress`), as they are, from the relays `before`
+ * to a majority of `next` (copyEveryEvent), before their channels name `next` (moveTeam,
+ * followLate): an employee's device, an integration's server and an assistant's MCP server read
+ * their lot on the relays their channel names, and stop at a majority of them. As they are (same
+ * id, date and signature): a relay of `next` that holds a newer copy, or one of a newer format,
+ * keeps it. Whether a majority of `before` answered and a majority of `next` holds each lot (true
+ * when none has one, at once when none moves). Never rejects.
+ */
+async function copyLots(
+  team: TeamKeys,
+  moving: readonly Pick<Moving, "keys">[],
+  before: readonly string[],
+  next: readonly string[]
+): Promise<boolean> {
+  if (moving.length === 0) return true;
+  try {
+    return await copyEveryEvent(
+      {
+        kinds: [RECORD_KIND],
+        // Every lot is the team's (onchain-lot.ts, src/lib/integrations/onchain-lot.ts).
+        authors: [team.publicKey],
+        "#d": moving.map(({ keys }) =>
+          "lotAddress" in keys ? keys.lotAddress : lotRecordAddress(keys)
+        )
+      },
+      {
+        channel: "account",
+        relays: before,
+        timeoutMs: TEAM_TIMEOUT_MS.background,
+        authKey: () => usableTeamKeys(team).secretKey
+      },
+      next
+    );
+  } catch (error) {
+    // The account closed meanwhile (its team keys wiped).
+    logFailure("Copying the lots of on-chain addresses to the new relays failed", error);
+    return false;
+  }
+}
+
+/**
  * Publishes the channels of `moving`, naming `relays`, to the relays `before` and `after`,
  * HOLDERS_AT_ONCE at a time (moveTeam). Resolves with, for each, whether a majority of `before`
  * took it. Never rejects.
@@ -1567,11 +1638,11 @@ async function publishMoves(
 
 /**
  * Copies to the relays `next` what the owner reads of the employees and assistants among `seats` on
- * the relays `before`, as it is (copyEvents), after a change of relays (moveTeam): their lots of
- * on-chain addresses, their devices (else a member who joined shows as an ended invitation), their
- * profiles and photos, and the addresses their devices (or an assistant's server) used. Their
- * devices publish them again once they follow (member.ts): this is for the owner's screens
- * meanwhile. An integration has none of these. Never rejects.
+ * the relays `before`, as it is (copyEvents), after a change of relays (moveTeam): their devices
+ * (else a member who joined shows as an ended invitation), their profiles and photos, and the
+ * addresses their devices (or an assistant's server) used. Their devices publish them again once
+ * they follow (member.ts): this is for the owner's screens meanwhile. An integration has none of
+ * these. Their lots of on-chain addresses went before their channels (copyLots). Never rejects.
  */
 async function copyTeamRecords(
   team: TeamKeys,
@@ -1579,7 +1650,7 @@ async function copyTeamRecords(
   before: readonly string[],
   next: readonly string[]
 ): Promise<void> {
-  // An assistant's lot and the addresses it used, as an employee's (it has no device nor profile).
+  // The addresses an assistant used, as an employee's (it has no device nor profile).
   const holders = seats.filter(({ role }) => role === "employee" || role === "assistant");
   if (holders.length === 0 || sameRelayList(before, next)) return;
   try {
@@ -1591,17 +1662,7 @@ async function copyTeamRecords(
           ? assistantKeysOf(team, id).member
           : deriveMemberKeys(memberSecret(team, id))
     }));
-    const authKey = () => usableTeamKeys(team).secretKey;
     const timeoutMs = TEAM_TIMEOUT_MS.background;
-    await copyEvents(
-      {
-        kinds: [RECORD_KIND],
-        authors: [team.publicKey],
-        "#d": listed.map(({ keys }) => lotRecordAddress(keys))
-      },
-      { channel: "account", relays: before, timeoutMs, authKey },
-      next
-    );
     const profiles = await fetchProfiles(listed, before);
     await inBatches(listed, HOLDERS_AT_ONCE, async ({ id, keys }) => {
       await copyEvents(

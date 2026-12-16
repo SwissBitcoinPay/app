@@ -5,3 +5,4 @@
 ### Korjattu
 
 - **Suojausavain (Android)**: kirjautuminen onnistuu myös, kun avaimella on useita tilejä, joista yhdellä ei ole nimeä, ja odottamaton virhe näyttää tuelle annettavan koodin.
+- **Nostr-releet**: releiden vaihdon jälkeen verkkokauppasi, avustajasi ja työntekijöidesi kassat tarjoavat edelleen on-chain-maksun.

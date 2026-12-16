@@ -21,13 +21,15 @@ import {
 } from "@/lib/integrations/onchain-lot";
 import { fetchWitnesses } from "@/lib/integrations/onchain-witness";
 import { logFailure } from "@/lib/log/log";
+import type { NostrEvent } from "@/lib/nostr/event";
 import { publishToRelays } from "@/lib/nostr/pool";
 import { addressHrp } from "@/lib/onchain/address";
 import { nowUnix } from "@/lib/rates/snapshot";
 import { integrationSecretKey } from "@/lib/team/keys";
 import { TEAM_TIMEOUT_MS } from "@/lib/team/shared";
 
-import { TeamError, openTeam, relayCall } from "./owner";
+import { TeamError, openTeam, relayCall, teamMovedFrom } from "./owner";
+import { giveMissingCopies } from "./repairs";
 import { readRoster } from "./roster";
 
 /*
@@ -50,6 +52,14 @@ import { readRoster } from "./roster";
  *
  * No time limit: the wallet gives the addresses missing, one after the
  * other, for as long as it takes, while the account stays open.
+ *
+ * A server reads the lot on the relays its channel names, until a majority of them answered
+ * (SPEC.md §31): a lot left as it is (none of its addresses paid, the wallet giving none) is
+ * given, as it is, to the relays of the account's list that do not hold it (giveMissingCopies,
+ * repairs.ts), a full one at once, without waiting for the wallet: a relay added to the list, or
+ * one that lost it. A change of relays copies the lots before the channels name the new list
+ * (owner.ts moveTeam); this repairs an account whose change left them behind, and a filling the
+ * change met while it ran is followed by another, on the new list.
  */
 
 /**
@@ -61,6 +71,11 @@ export const WITNESS_LOT_LOOKBACK_SECONDS = 7 * 24 * 3600;
 type Plan = {
   keys: IntegrationKeys;
   lot: IntegrationLot | null;
+  /** The event of `lot`, and the date of the copy each relay that answered holds (null: none). */
+  event: NostrEvent | null;
+  copies: ReadonlyMap<string, number | null>;
+  /** The lot as read, given to the relays that lack it (repair): once. */
+  repairing: Promise<void> | null;
   /** The lot's addresses no witness names, in their order. */
   left: string[];
   fresh: string[];
@@ -112,11 +127,14 @@ export function syncIntegrationAddresses({
 }
 
 async function fillLots(now: () => number): Promise<void> {
+  // The account's relays this filling read and wrote.
+  let relays: readonly string[] | null = null;
   try {
     if (!isOnchainAvailable()) return;
     await whenAccountSynced();
     const { team } = openTeam();
     const call = relayCall(team);
+    relays = call.relays;
     const roster = await readRoster(team, call.relays);
     if (roster.status === "unread") return;
     const integrations = roster.roster.integrations.map(({ id }) => ({
@@ -150,6 +168,9 @@ async function fillLots(now: () => number): Promise<void> {
       return {
         keys,
         lot,
+        event: states.get(id)?.event ?? null,
+        copies: states.get(id)?.copies ?? new Map(),
+        repairing: null,
         left: (lot?.addresses ?? []).filter((address) => !used.has(address)),
         fresh: [],
         sent: null,
@@ -187,6 +208,18 @@ async function fillLots(now: () => number): Promise<void> {
           logFailure("Publishing an integration's on-chain addresses failed", error);
         });
     };
+    // A lot left as it is, as read, to the relays of the list that lack it: never the wallet, never
+    // a new address.
+    const repair = (plan: Plan) => {
+      if (plan.repairing || !plan.event) return;
+      plan.repairing = giveMissingCopies(plan.event, plan.copies, call).then((held) => {
+        // Given again at the next login or unlock.
+        if (!held) logFailure("No majority of the relays took an integration's on-chain addresses");
+      });
+    };
+    // A full lot none of whose addresses was paid stays as it is: given at once, while the wallet
+    // fills the others.
+    for (const plan of plans) if (plan.left.length >= INTEGRATION_LOT_SIZE) repair(plan);
     if (plans.some((plan) => plan.left.length < INTEGRATION_LOT_SIZE)) {
       // Every address a lot holds (a lot of a newer format's last copy read too) or its servers saw
       // paid: one the wallet hands out again is never given twice.
@@ -235,7 +268,12 @@ async function fillLots(now: () => number): Promise<void> {
         // Already on a majority of the relays as it is (a copy published while it filled), or
         // unchanged: a copy published that no majority took is published again.
         const same = plan.sent?.held ? plan.sent.addresses : plan.sent ? null : plan.lot?.addresses;
-        if (same && addresses.join() === same.join()) return;
+        if (same && addresses.join() === same.join()) {
+          // Left as it is, as read: to the relays that lack it.
+          if (!plan.sent) repair(plan);
+          await plan.repairing;
+          return;
+        }
         if (addresses.length === 0 && !plan.lot) return;
         publish(plan, Math.max(now(), lastUpdate(plan) + 1));
         await plan.publishing;
@@ -247,4 +285,7 @@ async function fillLots(now: () => number): Promise<void> {
       logFailure("Filling the integrations' on-chain addresses failed", error);
     }
   }
+  // The account changed its relays meanwhile (owner.ts moveTeam): what this filling read, gave and
+  // published was on the list left. Another one follows, on the new list.
+  if (relays && teamMovedFrom(relays)) void syncIntegrationAddresses({ again: true, now });
 }
