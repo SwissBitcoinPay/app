@@ -1,0 +1,51 @@
+import type { Href } from "expo-router";
+
+/*
+ * Feature previews: a small window per notable new feature of a version, an animation drawn in the
+ * app (scenes.ts), a title, a sentence, "Try it" and a cross. A version declares its previews in
+ * release-notes/<version|next>/previews.json (releases.generated.ts), the most important first;
+ * each is described here: who sees it, where it exists, and where "Try it" leads. Its texts are
+ * `featurePreviews.items.<id>` in every language. A test keeps the two lists together
+ * (feature-previews.test.ts): an id is in one version's file and here, or in neither.
+ *
+ * IRREVERSIBLE once released: an id. The accounts' records name the previews seen by it.
+ */
+
+/** Who a preview is for: the account's owner, an employee, a card holder. */
+export type Audience = "owner" | "member" | "cardHolder";
+
+/** The layout the app shows: a computer's (the side bar, from 1024 wide) or a phone's (the dock). */
+export type Layout = "desktop" | "mobile";
+
+/** Where the app runs: `Platform.OS` of the web app, the iPhone and iPad app, the Android app. */
+export type PreviewPlatform = "web" | "ios" | "android";
+
+export type Preview = {
+  /** Who sees it (at least one). */
+  audiences: readonly Audience[];
+  /** The layouts its feature exists in; absent: both. */
+  layouts?: readonly Layout[];
+  /** The platforms its feature exists on; absent: all ("the apps": ios and android). */
+  platforms?: readonly PreviewPlatform[];
+  /** Where "Try it" leads: a destination open to each of its audiences. Absent: no "Try it". */
+  action?: Href;
+};
+
+export const PREVIEWS = {
+  // "Promote my business for free" (Settings › Promotion, src/features/promotion/).
+  promotion: { audiences: ["owner"], action: "/settings/promotion" },
+  // The search at the top of "Settings" (src/features/settings/search/).
+  "settings-search": { audiences: ["owner"], action: "/settings" }
+} as const satisfies Record<string, Preview>;
+
+export type PreviewId = keyof typeof PREVIEWS;
+
+/** Whether `id` is a preview this app knows (an id of a newer app's is not). */
+export function isPreviewId(id: string): id is PreviewId {
+  return Object.prototype.hasOwnProperty.call(PREVIEWS, id);
+}
+
+/** The preview of `id`, with its optional fields. */
+export function previewOf(id: PreviewId): Preview {
+  return PREVIEWS[id];
+}

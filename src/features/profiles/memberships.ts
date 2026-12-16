@@ -12,6 +12,7 @@ import {
   whenBackedUp,
   type BackupOutcome
 } from "@/features/account/session";
+import { notePreviewsArrival } from "@/lib/feature-previews/arrival";
 import { logFailure } from "@/lib/log/log";
 import { readySlots, type PendingMemberships } from "@/lib/profiles/registry-format";
 import {
@@ -333,6 +334,8 @@ async function restore(saved: SavedMembership): Promise<RestoreOutcome> {
   const { lightningAddress, businessName, currency } = channel.profile;
   await saveStoredRelays(relays, slot);
   await saveMembership(membership, slot);
+  // A profile new to the device: the feature previews of this version and earlier are not new to it.
+  await notePreviewsArrival(slot);
   await saveTerminalProfile(
     {
       version: MEMBER_PROFILE_VERSION,

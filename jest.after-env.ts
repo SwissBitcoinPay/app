@@ -132,6 +132,12 @@ beforeEach(async () => {
       "./src/features/release-notes/seen"
     )
     .resetSeenReleaseNotesCache();
+  // Nothing known of the feature previews seen (src/features/feature-previews/sync.ts).
+  jest
+    .requireActual<typeof import("@/features/feature-previews/sync")>(
+      "./src/features/feature-previews/sync"
+    )
+    .resetFeaturePreviews();
   // Nor a v2 card's visual downloaded by an earlier test (src/features/card/issuer-visual.ts).
   jest
     .requireActual<typeof import("@/features/card/issuer-visual")>(

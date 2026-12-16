@@ -5477,6 +5477,34 @@ const fi: Translations = {
     source: "Lähdekoodi",
     close: "Sulje",
     empty: "Jokaisen version uudistukset näkyvät tässä."
+  },
+  featurePreviews: {
+    region: "Uutuuksia tutustuttavaksi",
+    new: "Uutta",
+    newCount: "Uutta · {{index}}/{{count}}",
+    try: "Kokeile",
+    close: "Sulje",
+    withCount_one: "{{label}}, {{count}} uutuus",
+    withCount_other: "{{label}}, {{count}} uutuutta",
+    items: {
+      promotion: {
+        title: "Tee yrityksesi tunnetuksi ilmaiseksi",
+        body: "sattle.me esittelee sen somessaan ja verkkosivuillaan: sovellus valmistelee viestin puolestasi."
+      },
+      "settings-search": {
+        title: "Löydä asetus yhdellä sanalla",
+        body: "Kirjoita sana Asetusten yläreunaan ja siirry suoraan oikeaan asetukseen."
+      }
+    },
+    scenes: {
+      business: "Café du Lac",
+      rate: "8,1 %",
+      term: "ALV",
+      vatRate: "ALV-kanta",
+      chargingVat: "Kuitti ja ALV",
+      sattle: "sattle.me",
+      mail: "Viesti"
+    }
   }
 };
 

@@ -5843,6 +5843,36 @@ const fr = {
     source: "Code source",
     close: "Fermer",
     empty: "Les nouveautés de chaque version s'afficheront ici."
+  },
+  // The feature previews: a small window per notable new feature (src/features/feature-previews/).
+  featurePreviews: {
+    region: "Nouveautés à découvrir",
+    new: "Nouveau",
+    newCount: "Nouveau · {{index}} sur {{count}}",
+    try: "Essayer",
+    close: "Fermer",
+    withCount_one: "{{label}}, {{count}} nouveauté",
+    withCount_other: "{{label}}, {{count}} nouveautés",
+    items: {
+      promotion: {
+        title: "Faites connaître votre commerce, gratuitement",
+        body: "sattle.me l'annonce sur ses réseaux et son site : l'app prépare le mail pour vous."
+      },
+      "settings-search": {
+        title: "Trouvez un réglage en un mot",
+        body: "Tapez un mot en haut des Réglages pour aller droit au bon réglage."
+      }
+    },
+    // Sample texts of the scenes, never the account's data.
+    scenes: {
+      business: "Café du Lac",
+      rate: "8,1 %",
+      term: "TVA",
+      vatRate: "Taux de TVA",
+      chargingVat: "Reçu avec TVA",
+      sattle: "sattle.me",
+      mail: "Mail"
+    }
   }
 };
 

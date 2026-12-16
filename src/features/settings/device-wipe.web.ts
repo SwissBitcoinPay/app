@@ -4,6 +4,7 @@ import { POS_CURRENCY_STORE_KEY } from "@/features/terminal/pos-currency-format"
 import { POS_MODE_STORE_KEY } from "@/features/terminal/pos-mode-format";
 import { forgetAccountSales } from "@/features/terminal/sale-follow";
 import { CARD_WALLETS_NAME } from "@/lib/breez/card-wallet-names";
+import { FEATURE_PREVIEWS_KEY } from "@/lib/feature-previews/state-format";
 import { clearLog } from "@/lib/log/log";
 import { forgetMtpSession } from "@/lib/mtpelerin/session-store";
 import { clearDeviceProfiles } from "@/lib/profiles/registry";
@@ -83,7 +84,8 @@ const SLOT_KEYS = [
   POS_CURRENCY_STORE_KEY,
   MEMBERSHIP_KEY,
   MEMBER_LOT_KEY,
-  RELAYS_KEY
+  RELAYS_KEY,
+  FEATURE_PREVIEWS_KEY
 ] as const;
 
 /** Same as device-wipe.ts' wipeSlot, in this browser's `localStorage`. */

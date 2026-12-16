@@ -18,6 +18,7 @@ import { NAV_EASING } from "@/components/ui/easing";
 import { CARD_ADDING_PATH, CARDS_PATH } from "@/config/card";
 import { addCardRequestOf } from "@/features/card/add-card-href";
 import { useAppLockCovered } from "@/features/app-lock/AppLock";
+import { FeaturePreviewsProvider, PreviewHost } from "@/features/feature-previews/PreviewHost";
 import { NotificationsOffer } from "@/features/notification-offer/NotificationsOffer";
 import {
   useNotificationArea,
@@ -512,37 +513,48 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
           {/* One tree for both layouts: the screens keep their place when the window crosses the
           desktop width (resized, a tablet turned), so they are never mounted again (an invoice
           shown would be requested anew, and a payment of the first one never seen). */}
-          {/* Mobile: the dock floats over the bottom of the screens (dock-area.tsx). */}
-          <DockAreaProvider docked={docked} hidden={invoiceShown || fullScreen}>
-            <View style={desktop ? styles.desktop : styles.mobile}>
-              {desktop && !fullScreen ? <Sidebar {...props} /> : null}
-              <ShellMain
-                style={styles.main}
-                toWindowEdge={!desktop && isMobileEdgeToEdgeRoute(pathname)}
-              >
-                {/* The check of the 12 words due: its banner over
+          {/* The previews of the new features (src/features/feature-previews/): the account
+          unlocked only, once the navigation is calm. */}
+          <FeaturePreviewsProvider
+            audience={kind === "merchant" ? "owner" : "cardHolder"}
+            allowed={unlocked}
+            calm={hintAllowed}
+            pos={current === "pos"}
+            sidebar={SIDEBAR_WIDTH}
+          >
+            {/* Mobile: the dock floats over the bottom of the screens (dock-area.tsx). */}
+            <DockAreaProvider docked={docked} hidden={invoiceShown || fullScreen}>
+              <View style={desktop ? styles.desktop : styles.mobile}>
+                {desktop && !fullScreen ? <Sidebar {...props} /> : null}
+                <ShellMain
+                  style={styles.main}
+                  toWindowEdge={!desktop && isMobileEdgeToEdgeRoute(pathname)}
+                >
+                  {/* The check of the 12 words due: its banner over
                   every screen, the app unlocked only (never in till mode), not over the check's
                   own screens. */}
-                <RecoveryCheckFrame
-                  shown={unlocked && !pathname.startsWith("/settings/recovery")}
-                  onCheck={() => treeRouter.push("/settings/recovery-check")}
-                >
-                  {slot}
-                </RecoveryCheckFrame>
-              </ShellMain>
-              {!docked ? null : kind === "merchant" ? (
-                <MobileNavigation {...props} />
-              ) : (
-                <CardNavigation {...props} destinations={navigationOf(kind)} />
-              )}
-              {desktop ? (
-                <SidebarProfiles open={profilesOpen} onClose={() => setProfilesAsked(false)} />
-              ) : null}
-              {desktop && !fullScreen ? (
-                <SidebarHint allowed={hintAllowed} onOpen={() => setProfilesAsked(true)} />
-              ) : null}
-            </View>
-          </DockAreaProvider>
+                  <RecoveryCheckFrame
+                    shown={unlocked && !pathname.startsWith("/settings/recovery")}
+                    onCheck={() => treeRouter.push("/settings/recovery-check")}
+                  >
+                    {slot}
+                  </RecoveryCheckFrame>
+                </ShellMain>
+                {!docked ? null : kind === "merchant" ? (
+                  <MobileNavigation {...props} />
+                ) : (
+                  <CardNavigation {...props} destinations={navigationOf(kind)} />
+                )}
+                {desktop ? (
+                  <SidebarProfiles open={profilesOpen} onClose={() => setProfilesAsked(false)} />
+                ) : null}
+                {desktop && !fullScreen ? (
+                  <SidebarHint allowed={hintAllowed} onOpen={() => setProfilesAsked(true)} />
+                ) : null}
+                <PreviewHost />
+              </View>
+            </DockAreaProvider>
+          </FeaturePreviewsProvider>
           {/* "Stay informed", once the app is set up: the apps
             only, unlocked, never in till mode, before a customer, nor under the app's lock, nor
             while "What's new" opens by itself. */}
@@ -615,29 +627,38 @@ export function MemberAppShell() {
   return (
     <NavigationContent>
       <ProfilesOpenerContext.Provider value={opener}>
-        <DockAreaProvider docked={!desktop} hidden={invoiceShown || fullScreen}>
-          <View style={desktop ? styles.desktop : styles.mobile}>
-            {desktop && !fullScreen ? <Sidebar {...props} member /> : null}
-            <ShellMain style={styles.main}>
-              {away ? null : (
-                <TabSlot
-                  style={styles.slot}
-                  detachInactiveScreens={false}
-                  renderFn={(descriptor, options) =>
-                    renderScreen(descriptor.route.name, descriptor.render(), options, true)
-                  }
-                />
-              )}
-            </ShellMain>
-            {desktop ? null : <MemberNavigation {...props} />}
-            {desktop ? (
-              <SidebarProfiles open={profilesOpen} onClose={() => setProfilesAsked(false)} />
-            ) : null}
-            {desktop && !fullScreen ? (
-              <SidebarHint allowed={hintAllowed} onOpen={() => setProfilesAsked(true)} />
-            ) : null}
-          </View>
-        </DockAreaProvider>
+        <FeaturePreviewsProvider
+          audience="member"
+          allowed
+          calm={hintAllowed}
+          pos={current === "pos"}
+          sidebar={SIDEBAR_WIDTH}
+        >
+          <DockAreaProvider docked={!desktop} hidden={invoiceShown || fullScreen}>
+            <View style={desktop ? styles.desktop : styles.mobile}>
+              {desktop && !fullScreen ? <Sidebar {...props} member /> : null}
+              <ShellMain style={styles.main}>
+                {away ? null : (
+                  <TabSlot
+                    style={styles.slot}
+                    detachInactiveScreens={false}
+                    renderFn={(descriptor, options) =>
+                      renderScreen(descriptor.route.name, descriptor.render(), options, true)
+                    }
+                  />
+                )}
+              </ShellMain>
+              {desktop ? null : <MemberNavigation {...props} />}
+              {desktop ? (
+                <SidebarProfiles open={profilesOpen} onClose={() => setProfilesAsked(false)} />
+              ) : null}
+              {desktop && !fullScreen ? (
+                <SidebarHint allowed={hintAllowed} onOpen={() => setProfilesAsked(true)} />
+              ) : null}
+              <PreviewHost />
+            </View>
+          </DockAreaProvider>
+        </FeaturePreviewsProvider>
       </ProfilesOpenerContext.Provider>
     </NavigationContent>
   );

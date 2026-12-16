@@ -12,6 +12,7 @@ import {
 import { setChainNodeSource } from "@/lib/breez/chain-node";
 import { walletSecret } from "@/lib/breez/seed";
 import type { WalletSeed } from "@/lib/breez/types";
+import { notePreviewsArrival } from "@/lib/feature-previews/arrival";
 import { logFailure } from "@/lib/log/log";
 import type { Quorum } from "@/lib/nostr/pool";
 import { closeRelayConnections } from "@/lib/nostr/relay";
@@ -441,10 +442,12 @@ export async function openAccount({
   let settings: MerchantSettings;
   let backup: Promise<BackupState> | null = null;
   let deletion: Promise<AccountDeletion> = Promise.resolve("kept");
+  let signedUp = false;
   try {
     if (backupKey !== undefined && keys.publicKey !== backupKey) throw new OtherAccountError();
-    const startSignUp = async () =>
-      initialSettings({
+    const startSignUp = async () => {
+      signedUp = true;
+      return initialSettings({
         businessName: businessName(businessNameWord, walletId),
         relays: currentRelays(),
         // Only the passkey that created the wallet: a login (an account deleted) has none. One the
@@ -453,6 +456,7 @@ export async function openAccount({
           created && isPasskeyUserHandle(passkeyUserHandle) ? passkeyUserHandle : null,
         ...(await detect())
       });
+    };
     const local = await loadLocalSettings(walletId);
     if (created) {
       // A new wallet: no backup to look for.
@@ -515,6 +519,8 @@ export async function openAccount({
       }
     }
     if (settings !== local) await saveMerchantSettings(walletId, settings);
+    // A new account: the feature previews of this version and the earlier ones are not new to it.
+    if (signedUp) await notePreviewsArrival();
     await adoptRelays(settings);
   } catch (error) {
     // The account does not open: its keys go now, a read in progress stops.

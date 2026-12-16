@@ -13,6 +13,8 @@ import { NAV_EASING } from "@/components/ui/easing";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { outOfReach } from "@/components/ui/reach";
 import { Text } from "@/components/ui/Text";
+import { useFeaturePreviews } from "@/features/feature-previews/PreviewHost";
+import { PreviewBlock } from "@/features/feature-previews/PreviewPhone";
 import { ProfileChip } from "@/features/profiles/ProfileChip";
 import { ProfilesPanel } from "@/features/profiles/ProfilesPanel";
 import { useCardOrganizer } from "@/features/profiles/CardOrganizer";
@@ -71,7 +73,8 @@ export function CardNavigation(props: NavigationProps & { destinations: readonly
  * (src/features/profiles/ProfilesPanel.tsx, the shell's), a tile rising from the dock, never over
  * an invoice. A card's profile has no "Settings" of the business: the chip is its way back to it,
  * and where the hint "Your cards are here" points (src/features/profiles/hint.ts), its bubble
- * pressed opening the list.
+ * pressed opening the list. The previews of the new features (src/features/feature-previews/) put
+ * their dot on the chip, and show at the top of the list.
  */
 function ChipNavigation({
   current,
@@ -86,6 +89,7 @@ function ChipNavigation({
   const { bottom, hidden, shown } = useShownDockArea();
   const organizer = useCardOrganizer();
   const hint = useProfilesHint(hintAllowed);
+  const previews = useFeaturePreviews();
   const reduceMotion = useReducedMotion();
   const invoiceWait = useHeldThroughFade(useInvoiceWait(), !hidden, motion.navDock);
   // With Reduce Motion, the dock only fades.
@@ -104,6 +108,9 @@ function ChipNavigation({
         onClose={() => onProfiles(false)}
         onOrganize={organizer.organize}
         organizeLocked={organizer.locked}
+        top={
+          <PreviewBlock previews={previews} open={profilesOpen} onLeave={() => onProfiles(false)} />
+        }
       />
       {organizer.sheet}
       {/* A plain view whose box-none comes from its sheet: the web applies it from a class, not

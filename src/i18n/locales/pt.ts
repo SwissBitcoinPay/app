@@ -5546,6 +5546,34 @@ const pt: Translations = {
     source: "Código-fonte",
     close: "Fechar",
     empty: "As novidades de cada versão vão aparecer aqui."
+  },
+  featurePreviews: {
+    region: "Novidades a descobrir",
+    new: "Novo",
+    newCount: "Novo · {{index}} de {{count}}",
+    try: "Experimentar",
+    close: "Fechar",
+    withCount_one: "{{label}}, {{count}} novidade",
+    withCount_other: "{{label}}, {{count}} novidades",
+    items: {
+      promotion: {
+        title: "Dê a conhecer o seu negócio, gratuitamente",
+        body: "A sattle.me anuncia-o nas suas redes e no seu site: a app prepara o email por si."
+      },
+      "settings-search": {
+        title: "Encontre uma definição numa palavra",
+        body: "Escreva uma palavra no topo das Definições para ir diretamente à definição certa."
+      }
+    },
+    scenes: {
+      business: "Café du Lac",
+      rate: "8,1 %",
+      term: "IVA",
+      vatRate: "Taxa de IVA",
+      chargingVat: "Recibo com IVA",
+      sattle: "sattle.me",
+      mail: "Email"
+    }
   }
 };
 
