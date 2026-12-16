@@ -32,8 +32,18 @@ function preferImmediatelyAvailable(): boolean | undefined {
   return Platform.OS === "android" ? false : undefined;
 }
 
-/** Failures on a key plugged as the user tapped after which the system's prompt opens. */
-const SYSTEM_AFTER_PLUGGED: readonly SecurityKeyFailure[] = ["noCredential", "cancelled"];
+/**
+ * Failures of a sign-in on a key plugged as the user tapped after which the system's prompt opens:
+ * the key has no passkey of the app, its panel was cancelled, or it failed without a message of
+ * its own (its panel told it first), which the system's prompt may not.
+ */
+const SYSTEM_AFTER_PLUGGED: readonly SecurityKeyFailure[] = [
+  "noCredential",
+  "cancelled",
+  "failed",
+  "connectionLost",
+  "uvInvalid"
+];
 
 /** The RP of the passkeys, and the name of the one created, if any (as given to the native module). */
 export type PasskeyAccount = SecurityKeyAccount & { userName: string | undefined };
@@ -152,7 +162,10 @@ export class PasskeyPrfProvider implements PrfProvider {
   /**
    * A plugged key's passkey; null when the key has none of the RP's (or not the one asked), or
    * the user cancelled the key's panel (the device plugged may be no security key: a headset):
-   * the passkey may be in the phone's password manager, its prompt follows.
+   * the passkey may be in the phone's password manager, its prompt follows. Null too once the
+   * panel told an unexpected failure (SYSTEM_AFTER_PLUGGED): the system's prompt talks to the key
+   * its own way. No loop: the key's panel after the system's prompt (`fallback`) ends the sign-in
+   * on its failure.
    */
   private async signInOnPluggedKey(request: DeriveSeedsRequest): Promise<DeriveSeedsOutput | null> {
     try {

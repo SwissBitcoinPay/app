@@ -124,7 +124,8 @@ const en: Translations = {
       excluded: "This key already has a passkey for this account.",
       timedOut: "Time ran out. Try again, and touch the key when it blinks.",
       prfUnsupported: "This key cannot open a wallet: it needs the FIDO2 hmac-secret extension.",
-      failed: "The key did not answer as expected. Try again."
+      failed: "The key did not answer as expected. Try again.",
+      code: "Code to give to support"
     }
   },
   noAccount: {

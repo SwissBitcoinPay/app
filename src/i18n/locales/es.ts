@@ -131,7 +131,8 @@ const es: Translations = {
       timedOut: "Se acabó el tiempo. Inténtalo de nuevo, y toca la llave cuando parpadee.",
       prfUnsupported:
         "Esta llave no puede abrir un monedero: necesita la extensión FIDO2 hmac-secret.",
-      failed: "La llave no respondió como se esperaba. Inténtalo de nuevo."
+      failed: "La llave no respondió como se esperaba. Inténtalo de nuevo.",
+      code: "Código para asistencia"
     }
   },
   noAccount: {

@@ -131,7 +131,8 @@ const it: Translations = {
       timedOut: "Tempo scaduto. Riprova, e tocca la chiave quando lampeggia.",
       prfUnsupported:
         "Questa chiave non può aprire un portafoglio: serve l'estensione FIDO2 hmac-secret.",
-      failed: "La chiave non ha risposto come previsto. Riprova."
+      failed: "La chiave non ha risposto come previsto. Riprova.",
+      code: "Codice da comunicare all'assistenza"
     }
   },
   noAccount: {

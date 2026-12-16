@@ -1,7 +1,17 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { palette, radius, sans, space, type ThemeColors, tracked, type, useTheme } from "@/theme";
+import {
+  mono,
+  palette,
+  radius,
+  sans,
+  space,
+  type ThemeColors,
+  tracked,
+  type,
+  useTheme
+} from "@/theme";
 
 import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
@@ -19,6 +29,9 @@ export type CalloutStep = {
   detail?: string;
   done: boolean;
 };
+
+/** A value told under a callout's text, with its label ("Code to give to support", `ctap-27`). */
+export type CalloutDetail = { label: string; value: string };
 
 type CalloutProps = {
   tone: CalloutTone;
@@ -39,6 +52,13 @@ type CalloutProps = {
    * Mt Pelerin's), its text at the caption's size in a tighter box.
    */
   small?: boolean;
+  /**
+   * Under the text, past a rule: a value to read out or copy, after its label (a failure's code
+   * for support). Not with `steps`, `small` nor `action`.
+   */
+  detail?: CalloutDetail;
+  /** The text is announced to screen readers as it shows: a failure (as ErrorMessage). */
+  alert?: boolean;
   testID?: string;
 };
 
@@ -53,9 +73,10 @@ function tones(colors: ThemeColors): Record<CalloutTone, ToneColors> {
 }
 
 /**
- * An explanation in place, in a box tinted with its tone: its icon and title, or
- * its steps, then its text, and the way out of it when there is one (`action`). Unlike a
- * notification (useNotifications), it stays as long as what it explains: nothing to dismiss.
+ * An explanation in place, in a box tinted with its tone: its icon and title, or its steps, then
+ * its text, and the way out of it when there is one (`action`), or a value to read out under it
+ * (`detail`). Unlike a notification (useNotifications), it stays as long as what it explains:
+ * nothing to dismiss.
  */
 export function Callout({
   tone,
@@ -65,6 +86,8 @@ export function Callout({
   children,
   small,
   action,
+  detail,
+  alert,
   testID
 }: CalloutProps) {
   const { colors } = useTheme();
@@ -82,14 +105,31 @@ export function Callout({
     );
   }
   if (!steps) {
-    return (
-      <View style={[styles.box, styles.row, { backgroundColor: look.bg }]} testID={testID}>
+    const content = (
+      <>
         <Glyph name={icon ?? look.icon} color={look.fg} line={title ? "title" : "body"} />
         <View style={styles.texts}>
           {title ? <Text style={[styles.title, textColor]}>{title}</Text> : null}
-          {children ? <Text style={[styles.body, textColor]}>{children}</Text> : null}
+          {children ? (
+            <Text accessibilityRole={alert ? "alert" : undefined} style={[styles.body, textColor]}>
+              {children}
+            </Text>
+          ) : null}
           {action ? <View style={styles.action}>{action}</View> : null}
         </View>
+      </>
+    );
+    if (detail) {
+      return (
+        <View style={[styles.box, { backgroundColor: look.bg }]} testID={testID}>
+          <View style={styles.row}>{content}</View>
+          <Detail detail={detail} tone={look} testID={testID && `${testID}-detail`} />
+        </View>
+      );
+    }
+    return (
+      <View style={[styles.box, styles.row, { backgroundColor: look.bg }]} testID={testID}>
+        {content}
       </View>
     );
   }
@@ -145,6 +185,41 @@ function Glyph({
       }
     >
       <Icon name={name} size={line === "small" ? SMALL_GLYPH_SIZE : GLYPH_SIZE} color={color} />
+    </View>
+  );
+}
+
+/**
+ * A callout's detail, past a rule as the text under steps: its label in the tone's colour, its
+ * value in mono on the right, or under the label when both do not fit on a line. Read as one
+ * element: its label, then its value. The value can be selected, to copy it.
+ */
+function Detail({
+  detail,
+  tone,
+  testID
+}: {
+  detail: CalloutDetail;
+  tone: ToneColors;
+  testID?: string;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={[styles.divided, styles.detail, { borderTopColor: tone.fg + "33" }]}
+      accessible
+      accessibilityLabel={`${detail.label}, ${detail.value}`}
+      testID={testID}
+    >
+      <Text style={[styles.detailLabel, { color: tone.fg }]}>{detail.label}</Text>
+      <Text
+        style={[styles.detailValue, { color: colors.text.primary }]}
+        numberOfLines={1}
+        selectable
+        testID={testID && `${testID}-value`}
+      >
+        {detail.value}
+      </Text>
     </View>
   );
 }
@@ -216,6 +291,16 @@ const styles = StyleSheet.create({
   smallBody: { ...sans(500), fontSize: type.caption, lineHeight: SMALL_LINE },
   body: { ...sans(500), fontSize: type.label, letterSpacing: tracked.label, lineHeight: BODY_LINE },
   divided: { borderTopWidth: 1, paddingTop: space[5] },
+  detail: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    alignItems: "baseline",
+    columnGap: space[4],
+    rowGap: space[1]
+  },
+  detailLabel: { ...sans(500), fontSize: type.caption, lineHeight: SMALL_LINE },
+  detailValue: { ...mono(500), fontSize: type.caption, lineHeight: SMALL_LINE },
   steps: { gap: 10 },
   step: { flexDirection: "row", alignItems: "center", gap: 10 },
   marker: {

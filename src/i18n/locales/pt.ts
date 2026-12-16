@@ -130,7 +130,8 @@ const pt: Translations = {
       timedOut: "O tempo esgotou. Tente novamente, e toque na chave quando piscar.",
       prfUnsupported:
         "Esta chave não pode abrir uma carteira: precisa da extensão FIDO2 hmac-secret.",
-      failed: "A chave não respondeu como esperado. Tente novamente."
+      failed: "A chave não respondeu como esperado. Tente novamente.",
+      code: "Código a enviar ao apoio"
     }
   },
   noAccount: {

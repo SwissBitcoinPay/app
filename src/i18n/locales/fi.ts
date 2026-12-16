@@ -125,7 +125,8 @@ const fi: Translations = {
       timedOut: "Aika loppui. Yritä uudelleen ja kosketa avainta, kun se vilkkuu.",
       prfUnsupported:
         "Tällä avaimella ei voi avata lompakkoa: se tarvitsee FIDO2-laajennuksen hmac-secret.",
-      failed: "Avain ei vastannut odotetusti. Yritä uudelleen."
+      failed: "Avain ei vastannut odotetusti. Yritä uudelleen.",
+      code: "Tuelle annettava koodi"
     }
   },
   noAccount: {

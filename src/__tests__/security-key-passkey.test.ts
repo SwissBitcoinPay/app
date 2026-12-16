@@ -273,6 +273,54 @@ describe("with a key plugged as the user taps", () => {
     expect(loaded.platform.deriveSeeds).not.toHaveBeenCalled();
   });
 
+  it.each(["failed", "connectionLost", "uvInvalid"] as const)(
+    "opens the system's prompt once the key's panel told an unexpected failure (%s)",
+    async (failure) => {
+      const loaded = load();
+      loaded.key.plugged = true;
+      loaded.key.signIn.mockRejectedValueOnce(
+        new loaded.failures.SecurityKeyError(failure, failure, "ctap-27")
+      );
+
+      await onAndroid(async () => {
+        const wallet = await loaded.signInWithPasskey();
+        expect(bytes(wallet.credentialId)).toEqual([1, 2, 3, 4]);
+      });
+      expect(loaded.platform.deriveSeeds).toHaveBeenCalledTimes(1);
+      expect(loaded.key.signIn).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it("ends the sign-in when the key fails again after the system's prompt: no loop", async () => {
+    const loaded = load();
+    loaded.key.plugged = true;
+    loaded.key.signIn
+      .mockRejectedValueOnce(new loaded.failures.SecurityKeyError("failed"))
+      .mockRejectedValueOnce(new loaded.failures.SecurityKeyError("failed"));
+    loaded.platform.deriveSeeds.mockRejectedValueOnce(noPrf(loaded));
+
+    await onAndroid(async () => {
+      await expect(loaded.signInWithPasskey()).rejects.toMatchObject({ code: "prfUnsupported" });
+    });
+    expect(loaded.platform.deriveSeeds).toHaveBeenCalledTimes(1);
+    expect(loaded.key.signIn.mock.calls.map(([, , options]) => options.reason)).toEqual([
+      "plugged",
+      "fallback"
+    ]);
+  });
+
+  it("creates through no system's prompt after an unexpected failure on the key", async () => {
+    const loaded = load();
+    loaded.key.plugged = true;
+    // A passkey may have been created on the key: never another one through the system.
+    loaded.key.create.mockRejectedValueOnce(new loaded.failures.SecurityKeyError("failed"));
+
+    await onAndroid(async () => {
+      await expect(loaded.createPasskeyWallet()).rejects.toMatchObject({ code: "cancelled" });
+    });
+    expect(loaded.platform.createPasskey).not.toHaveBeenCalled();
+  });
+
   it("creates through the system's prompt when the key's panel is cancelled", async () => {
     const loaded = load();
     loaded.key.plugged = true;

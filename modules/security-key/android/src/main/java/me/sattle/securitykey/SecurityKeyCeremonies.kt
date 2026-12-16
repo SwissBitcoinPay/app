@@ -28,6 +28,7 @@ import com.yubico.yubikit.fido.webauthn.PublicKeyCredentialUserEntity
 import com.yubico.yubikit.fido.webauthn.SerializationType
 import java.io.IOException
 import java.security.SecureRandom
+import java.util.Locale
 
 /**
  * The ceremonies of a passkey on a security key, over CTAP2, as the system's prompt makes them
@@ -133,6 +134,10 @@ internal object SecurityKeyCeremonies {
         try {
           several.users.map { it.name.orEmpty() }
         } catch (_: ClientError) {
+          List(count) { "" }
+        } catch (_: RuntimeException) {
+          // yubikit reads every user at once, and throws on one the key stored without a name or
+          // a display name (NullPointerException): none is named then.
           List(count) { "" }
         }
       Assertion.Several(names) { index ->
@@ -259,6 +264,24 @@ internal object SecurityKeyCeremonies {
 
   /** Retries left, for a wrong PIN or fingerprint; null otherwise. */
   fun retriesOf(error: Throwable): Int? = (error as? AuthInvalidClientError)?.retries
+
+  /**
+   * What failed, for support: the key's CTAP status (`ctap-27`), else yubikit's client error
+   * (`client-OTHER_ERROR`), else the class of the exception (`io-TagLostException`,
+   * `java-NullPointerException`). Letters, digits, `_` and `-` only, 40 characters at most: never
+   * an exception's message nor a value of the ceremony.
+   */
+  fun causeOf(error: Throwable): String {
+    val ctap = error as? CtapException ?: error.cause as? CtapException
+    val cause =
+      when {
+        ctap != null -> "ctap-%02X".format(Locale.ROOT, ctap.ctapError.toInt() and 0xFF)
+        error is ClientError -> "client-" + error.errorCode.name
+        error is IOException -> "io-" + error.javaClass.simpleName
+        else -> "java-" + error.javaClass.simpleName
+      }
+    return cause.filter { it.isLetterOrDigit() || it == '_' || it == '-' }.take(40)
+  }
 
   private fun clientErrorCode(error: ClientError): String {
     val ctap = error.cause as? CtapException

@@ -146,7 +146,8 @@ const fr = {
       timedOut: "Délai dépassé. Réessayez, et touchez la clé quand elle clignote.",
       prfUnsupported:
         "Cette clé ne peut pas ouvrir de portefeuille : il lui faut l'extension FIDO2 hmac-secret.",
-      failed: "La clé n'a pas répondu comme prévu. Réessayez."
+      failed: "La clé n'a pas répondu comme prévu. Réessayez.",
+      code: "Code à transmettre au support"
     }
   },
   // "No account found" (src/app/no-account.tsx): a login whose passkey's account is on none of the

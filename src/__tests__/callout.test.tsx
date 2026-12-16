@@ -132,4 +132,49 @@ describe("Callout", () => {
     expect(column.children.at(-1)).toBe(action.parent);
     expect(styleOf(action.parent!)).toMatchObject({ marginTop: 9, alignItems: "flex-start" });
   });
+
+  it("tells a value under its text, past a rule, read as one element with its label", async () => {
+    await render(
+      <Callout
+        tone="error"
+        alert
+        detail={{ label: "Code to give to support", value: "ctap-27" }}
+        testID="callout"
+      >
+        The key did not answer as expected. Try again.
+      </Callout>
+    );
+    // A failure: announced as it shows.
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The key did not answer as expected. Try again."
+    );
+    expect(styleOf(screen.getByTestId("callout")).backgroundColor).toBe(colors.danger.bg);
+    const detail = screen.getByLabelText("Code to give to support, ctap-27");
+    expect(detail.props.testID).toBe("callout-detail");
+    expect(styleOf(detail)).toMatchObject({
+      borderTopWidth: 1,
+      borderTopColor: colors.danger.fg + "33",
+      flexWrap: "wrap",
+      justifyContent: "space-between"
+    });
+    expect(styleOf(screen.getByText("Code to give to support"))).toMatchObject({
+      color: colors.danger.fg,
+      fontSize: 12.5
+    });
+    // The value in mono, in the primary text's colour, to select and copy.
+    const value = screen.getByTestId("callout-detail-value");
+    expect(value).toHaveTextContent("ctap-27");
+    expect(value.props).toMatchObject({ selectable: true, numberOfLines: 1 });
+    expect(styleOf(value)).toMatchObject({
+      color: colors.text.primary,
+      fontFamily: "JetBrainsMono-Medium",
+      fontSize: 12.5
+    });
+  });
+
+  it("announces nothing, and tells no value, unless asked", async () => {
+    await render(<Callout tone="error">Text</Callout>);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByTestId("callout-detail")).toBeNull();
+  });
 });
