@@ -1056,6 +1056,36 @@ describe("account creation and login with a passkey", () => {
     }
   );
 
+  it("tells no password manager could save the passkey on Android, then creates again", async () => {
+    // Restored here: nothing restores replaced properties between this file's tests.
+    const platform = jest.replaceProperty(Platform, "OS", "android");
+    try {
+      create.mockRejectedValueOnce(new PasskeyError("noProvider", "No create options available."));
+      const { router } = await renderWelcome();
+
+      await fireEvent.press(screen.getByTestId("create-account"));
+      // One callout, announced: the problem, then how to get a password manager, one named in bold.
+      expect(await screen.findByText("No password manager ready")).toBeTruthy();
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Turn on Google Password Manager in the phone's settings, or install another compatible " +
+          "one, such as Proton Pass, then try again.",
+        { exact: false }
+      );
+      expect(screen.getByText("Proton Pass")).toHaveStyle(sans(700));
+      // Neither the generic failure, nor 12 words to open an account with: none exists yet.
+      expect(screen.queryByText("Something went wrong. Try again.")).toBeNull();
+      expect(screen.queryByTestId("rescue-offer")).toBeNull();
+
+      // The next tap creates a passkey again: nothing to finish with.
+      await fireEvent.press(screen.getByTestId("create-account"));
+      await waitFor(() => expect(router.getPathname()).toBe("/onboarding/split"));
+      expect(create).toHaveBeenCalledTimes(2);
+      expect(signIn).not.toHaveBeenCalled();
+    } finally {
+      platform.restore();
+    }
+  });
+
   it("keeps the id of the passkey created with the account", async () => {
     create.mockResolvedValueOnce({
       seed: createdSeed,
@@ -1214,7 +1244,7 @@ describe("account creation and login with a passkey", () => {
     expect(isDisabled("login")).toBe(false);
   });
 
-  it("tells an Android user that a battery saver may keep the passkey from being offered", async () => {
+  it("tells an Android user that a password manager turned off or a battery saver may keep the passkey from being offered", async () => {
     // Restored here: nothing restores replaced properties between this file's tests.
     const os = jest.replaceProperty(Platform, "OS", "android");
     try {
@@ -1225,7 +1255,7 @@ describe("account creation and login with a passkey", () => {
 
       expect(
         await screen.findByText(
-          "No sattle.me passkey was offered on this device. Check that your password manager is not restricted by the battery saver."
+          "No sattle.me passkey was offered on this device. Check that your password manager is turned on in the phone's settings and is not restricted by the battery saver."
         )
       ).toBeTruthy();
     } finally {

@@ -6,8 +6,12 @@ import type { SecurityKeyFailure } from "./failures";
  * ceremony at a time.
  */
 
-/** Why the key is asked: plugged when the user tapped, or after the system's prompt gave no PRF. */
-export type SecurityKeyReason = "plugged" | "fallback";
+/**
+ * Why the key is asked: plugged when the user tapped; after the system's prompt gave no PRF
+ * (`fallback`); after it found no password manager to save the account's passkey (`noProvider`);
+ * after it offered no passkey of the app at a sign-in (`noPasskey`).
+ */
+export type SecurityKeyReason = "plugged" | "fallback" | "noProvider" | "noPasskey";
 
 export type SecurityKeyStep =
   /** Waiting for a key, plugged or held against the phone; `notice`: why it is asked again. */

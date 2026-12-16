@@ -59,6 +59,12 @@ export type PasskeyErrorCode =
    * another password manager. `passkeyName` names the one left behind, for the user to delete it.
    */
   | "createdUnusable"
+  /**
+   * No password manager of the device offered to save the passkey (Android: none enabled, none
+   * installed, or none that answered): nothing was created, nothing to recover. The next try
+   * creates a passkey again.
+   */
+  | "noProvider"
   /** Any other failure; the SDK or provider error is the `cause`. */
   | "failed";
 

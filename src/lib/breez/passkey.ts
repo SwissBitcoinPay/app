@@ -56,6 +56,8 @@ export function passkeysReady(): boolean {
  * in the create ceremony, two otherwise (same as the SDK's `register()`). A password manager that
  * cannot evaluate PRF ends it as `createdUnusable`: its passkey is reported as unknown to the
  * device's password managers (reportUnusable), and named in the error for the user to delete it.
+ * No password manager to save it (Android) ends it as `noProvider`, once the security key's panel,
+ * if any, gave nothing (prf-provider.ts).
  *
  * Not `PasskeyClient.register()`: it always publishes the wallet label, in clear, to public Nostr
  * relays and the Breez relay, for a multi-wallet discovery this app does not use: nothing is
@@ -174,8 +176,13 @@ function toPasskeyError(
 ): PasskeyError {
   if (error instanceof PasskeyError) return error;
   const message = error instanceof Error ? error.message : String(error);
-  const code = passkeyErrorCode(sdk, error);
   const createdCredentialId = provider?.createdCredentialId ?? null;
+  // No password manager offered to save the passkey: nothing was created, nothing to finish. The
+  // SDK only carries it as a generic failure.
+  if (provider?.noProvider && !createdCredentialId) {
+    return new PasskeyError("noProvider", message, { cause: error });
+  }
+  const code = passkeyErrorCode(sdk, error);
   if (createdCredentialId) {
     // Its password manager cannot evaluate PRF: signing in with that passkey would fail the same
     // way, nothing to finish with. The merchant has to use another password manager.

@@ -17,6 +17,9 @@ import androidx.credentials.SignalCurrentUserDetailsRequest
 import androidx.credentials.SignalUnknownCredentialRequest
 import androidx.credentials.exceptions.CreateCredentialCancellationException
 import androidx.credentials.exceptions.CreateCredentialException
+import androidx.credentials.exceptions.CreateCredentialNoCreateOptionException
+import androidx.credentials.exceptions.CreateCredentialProviderConfigurationException
+import androidx.credentials.exceptions.CreateCredentialUnsupportedException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.domerrors.InvalidStateError
@@ -81,8 +84,9 @@ class PasskeySignalModule : Module() {
     // returns the registration's JSON as the provider gave it: the app reads the passkey's id and
     // its PRF answer there (`clientExtensionResults.prf`), which the Breez SDK's own creation does
     // not hand over. A dismissed prompt rejects with ERR_PASSKEY_CANCELLED, a passkey of the
-    // request's `excludeCredentials` already there with ERR_PASSKEY_EXISTS, any other failure with
-    // ERR_PASSKEY_FAILED. On the main thread, as the Breez SDK's own prompts.
+    // request's `excludeCredentials` already there with ERR_PASSKEY_EXISTS, no credential provider
+    // able to save it with ERR_PASSKEY_NO_PROVIDER, any other failure with ERR_PASSKEY_FAILED. On
+    // the main thread, as the Breez SDK's own prompts.
     AsyncFunction("createPasskeyFromJson") { requestJson: String, promise: Promise ->
       val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
       CredentialManager.create(activity).createCredentialAsync(
@@ -104,6 +108,13 @@ class PasskeySignalModule : Module() {
               // WebAuthn's InvalidStateError: a passkey of `excludeCredentials` is already there.
               e is CreatePublicKeyCredentialDomException && e.domError is InvalidStateError ->
                 promise.reject(PasskeyExistsException(e))
+              // No provider of the device offered to save the passkey: none enabled, or none that
+              // answered (the framework's TYPE_NO_CREATE_OPTIONS, Android 14+); no provider at all
+              // (Android 13 or less without Play services); Credential Manager off on the device.
+              e is CreateCredentialNoCreateOptionException ||
+                e is CreateCredentialProviderConfigurationException ||
+                e is CreateCredentialUnsupportedException ->
+                promise.reject(PasskeyNoProviderException(e))
               else -> promise.reject(PasskeyFailedException(e))
             }
           }
@@ -240,6 +251,9 @@ private class PasskeyCancelledException :
 
 private class PasskeyExistsException(cause: Throwable?) :
   CodedException("ERR_PASSKEY_EXISTS", "A passkey of the request's excluded ones is already there", cause)
+
+private class PasskeyNoProviderException(cause: Throwable?) :
+  CodedException("ERR_PASSKEY_NO_PROVIDER", "No credential provider can save the passkey", cause)
 
 private class PasskeyFailedException(cause: Throwable?) :
   CodedException("ERR_PASSKEY_FAILED", "The passkey prompt failed", cause)

@@ -319,6 +319,27 @@ describe('"What do you want to migrate?"', () => {
       expect(createPasskeyWallet).toHaveBeenCalledTimes(2);
     });
 
+    it("tells no password manager could save the passkey, then creates again", async () => {
+      jest
+        .mocked(createPasskeyWallet)
+        .mockRejectedValueOnce(new PasskeyError("noProvider", "No create options available."));
+      const router = await openChoice();
+      await fireEvent.press(screen.getByTestId("migration-choice-card"));
+      const failure = await screen.findByTestId("migration-choice-failure");
+      expect(within(failure).getByText("No password manager ready")).toBeTruthy();
+      expect(within(failure).getByRole("alert")).toHaveTextContent(
+        "Turn on Google Password Manager in the phone's settings, or install another compatible " +
+          "one, such as Proton Pass, then try again.",
+        { exact: false }
+      );
+      expectActions(true);
+
+      // Again: a passkey created anew.
+      await fireEvent.press(screen.getByTestId("migration-choice-card"));
+      await waitFor(() => expect(router.getPathname()).toBe("/onboarding/card"));
+      expect(createPasskeyWallet).toHaveBeenCalledTimes(2);
+    });
+
     it("says nothing of a dismissed prompt: the choices back", async () => {
       jest
         .mocked(createPasskeyWallet)

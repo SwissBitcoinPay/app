@@ -10,11 +10,25 @@ import i18n from "@/i18n";
 const SYNCED =
   "No sattle.me passkey was offered on this device. Check that your passkeys are synced to this device.";
 const BATTERY =
-  "No sattle.me passkey was offered on this device. Check that your password manager is not restricted by the battery saver.";
+  "No sattle.me passkey was offered on this device. Check that your password manager is turned on in the phone's settings and is not restricted by the battery saver.";
+
+// Whether the binary talks to a security key itself (src/lib/security-key/security-key.ts).
+const mockKeys = { available: true };
+jest.mock("@/lib/security-key/security-key", () => ({
+  ...jest.requireActual("@/lib/security-key/security-key"),
+  securityKeysAvailable: () => mockKeys.available
+}));
 
 afterEach(() => {
   jest.restoreAllMocks();
+  mockKeys.available = true;
 });
+
+/** As on Android at the API level `version`. */
+function onAndroid(version: number): void {
+  jest.replaceProperty(Platform, "OS", "android");
+  jest.spyOn(Platform, "Version", "get").mockReturnValue(version);
+}
 
 describe("accountFailureMessage", () => {
   it.each(["ios", "web"] as const)("says nothing of a battery saver on %s", (os) => {
@@ -35,6 +49,39 @@ describe("accountFailureMessage", () => {
     expect(unlockFailureMessage("otherAccount", i18n.t)).toBe(
       i18n.t("navigation.lock.otherAccount")
     );
+  });
+});
+
+describe("no password manager to save the passkey", () => {
+  const GET_ONE =
+    "Turn on Google Password Manager in the phone's settings, or install another compatible one, such as <strong>Proton Pass</strong>, then try again.";
+
+  it("tells how to get one, then the security key its panel takes after the tap", () => {
+    onAndroid(34);
+    expect(accountFailureNotice("noProvider", i18n.t, { passkeyName: null })).toEqual({
+      title: "No password manager ready",
+      text:
+        `${GET_ONE}\n` +
+        "You can also use a security key: tap “Create my account”, then plug it in or hold it against the back of the phone."
+    });
+  });
+
+  it("leaves the security key out where its panel does not open after the tap", () => {
+    onAndroid(33);
+    expect(accountFailureNotice("noProvider", i18n.t, { passkeyName: null })).toEqual({
+      title: "No password manager ready",
+      text: GET_ONE
+    });
+    jest.restoreAllMocks();
+    onAndroid(34);
+    mockKeys.available = false;
+    expect(accountFailureNotice("noProvider", i18n.t, { passkeyName: null }).text).toBe(GET_ONE);
+  });
+
+  it("never says it as a generic failure, a missing passkey nor a password manager without PRF", () => {
+    onAndroid(34);
+    const { title, text } = accountFailureNotice("noProvider", i18n.t, { passkeyName: null });
+    expect(`${title} ${text}`).not.toMatch(/went wrong|offered|not compatible/);
   });
 });
 

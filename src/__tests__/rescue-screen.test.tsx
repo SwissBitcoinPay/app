@@ -13,6 +13,7 @@ import {
 } from "@/features/account/session";
 import { recordCardState, withCardAccess } from "@/features/card/states";
 import { AUTO_LOCK_WARNING_MS } from "@/features/navigation/auto-lock";
+import { rescueOffered } from "@/features/rescue/offer";
 import { closeRescue, isRescueOpen, RESCUE_IDLE_CLOSE_MS } from "@/features/rescue/rescue";
 import { deriveBackupKeys } from "@/lib/backup/keys";
 import { fetchBackup } from "@/lib/backup/settings-backup";
@@ -144,6 +145,13 @@ describe("the offer", () => {
     await waitFor(() => expect(signIn).toHaveBeenCalled());
 
     expect(screen.queryByTestId("rescue-offer")).toBeNull();
+  });
+
+  it("is not offered before any account exists: no password manager to save a passkey", () => {
+    expect(rescueOffered("noProvider")).toBe(false);
+    expect(rescueOffered("createdUnusable")).toBe(false);
+    expect(rescueOffered("noCredential")).toBe(true);
+    expect(rescueOffered("failed")).toBe(true);
   });
 });
 

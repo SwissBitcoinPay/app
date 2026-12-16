@@ -1117,6 +1117,36 @@ describe("an owner's device", () => {
     expect(signInWithPasskey).not.toHaveBeenCalled();
   });
 
+  it("tells no password manager could save the passkey, and creates one again", async () => {
+    v2Owner({ wallet: false });
+    v2Account();
+    acceptSession(REFRESH);
+    const { createPasskeyWallet } =
+      jest.requireMock<typeof import("../lib/breez/passkey")>("../lib/breez/passkey");
+    jest.mocked(createPasskeyWallet).mockClear();
+    jest.mocked(signInWithPasskey).mockClear();
+    jest
+      .mocked(createPasskeyWallet)
+      .mockRejectedValueOnce(new PasskeyError("noProvider", "No create options available."));
+    const router = await renderRouter(routes, { initialUrl: "/migration" });
+    await migrate();
+
+    const failure = await screen.findByTestId("migration-failure");
+    expect(within(failure).getByText("No password manager ready")).toBeTruthy();
+    expect(within(failure).getByRole("alert")).toHaveTextContent(
+      "such as Proton Pass, then try again.",
+      { exact: false }
+    );
+    expect(router.getPathname()).toBe("/migration");
+    expect(getAccountSettings()).toBeNull();
+
+    // Again: a passkey created anew.
+    await fireEvent.press(screen.getByTestId("migration-migrate"));
+    await waitFor(() => expect(screen.queryByTestId("migration-failure")).toBeNull(), SLOW);
+    expect(createPasskeyWallet).toHaveBeenCalledTimes(2);
+    expect(signInWithPasskey).not.toHaveBeenCalled();
+  });
+
   it("forgets the v2 session as soon as the account exists, its point of sale prepared or not", async () => {
     v2Owner({ wallet: false });
     v2Account();

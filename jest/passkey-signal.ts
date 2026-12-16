@@ -11,9 +11,10 @@
  * jest/breez-passkey-prf-provider.ts), so that tests of the SDK's creation drive this one too: its
  * password manager recognizes PRF, and evaluated it unless that answer's `seeds` are null; its
  * failures are the module's (dismissed, already there, failed). A test answers otherwise with
- * `answerPasskeyCreations` (no PRF, a malformed answer), and makes a binary without the creation
- * with `setPasskeyCreationSupported`. Each answer is written as the module writes it: a dictionary
- * of hex on iOS, the registration's JSON on Android.
+ * `answerPasskeyCreations` (no PRF, a malformed answer, no password manager to save it:
+ * `noPasskeyProvider`), and makes a binary without the creation with `setPasskeyCreationSupported`.
+ * Each answer is written as the module writes it: a dictionary of hex on iOS, the registration's
+ * JSON on Android.
  */
 
 export type PasskeyReport = { rpId: string; userHandle: string; name: string };
@@ -279,6 +280,16 @@ export function answerPasskeyPrompts(
 export function dismissedPrompt(): Error {
   return Object.assign(new Error("The passkey prompt was dismissed"), {
     code: "ERR_PASSKEY_CANCELLED"
+  });
+}
+
+/**
+ * A creation no password manager of the device offered to save (Android), as the module rejects it:
+ * for `answerPasskeyCreations`.
+ */
+export function noPasskeyProvider(): Error {
+  return Object.assign(new Error("No credential provider can save the passkey"), {
+    code: "ERR_PASSKEY_NO_PROVIDER"
   });
 }
 

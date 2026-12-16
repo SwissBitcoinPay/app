@@ -252,6 +252,7 @@ describe("createDevicePasskey", () => {
     ["ERR_PASSKEY_CANCELLED", CREATE_TIMED_OUT_AFTER_MS - 1, "userCancelled"],
     ["ERR_PASSKEY_CANCELLED", CREATE_TIMED_OUT_AFTER_MS, "userTimedOut"],
     ["ERR_PASSKEY_EXISTS", 1_000, "credentialAlreadyExists"],
+    ["ERR_PASSKEY_NO_PROVIDER", 1_000, "noProvider"],
     ["ERR_PASSKEY_FAILED", 1_000, "unknown"],
     [undefined, 1_000, "unknown"]
   ])("tells the module's %s after %i ms as %s", async (nativeCode, elapsed, code) => {

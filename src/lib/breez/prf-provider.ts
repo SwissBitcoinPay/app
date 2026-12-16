@@ -10,6 +10,7 @@ import type { PasskeyProvider } from "@breeztech/breez-sdk-spark-react-native/pa
 import { Platform } from "react-native";
 
 import { SecurityKeyError, type SecurityKeyFailure } from "@/lib/security-key/failures";
+import type { SecurityKeyReason } from "@/lib/security-key/prompt";
 import {
   createOnSecurityKey,
   securityKeysAvailable,
@@ -46,6 +47,28 @@ const SYSTEM_AFTER_PLUGGED: readonly SecurityKeyFailure[] = [
   "connectionLost",
   "uvInvalid"
 ];
+
+/**
+ * The first Android API level (14) where a creation without any password manager able to save the
+ * passkey is told apart (`noProvider`, the framework's TYPE_NO_CREATE_OPTIONS) and a sign-in on the
+ * same phone fails as `noCredential`: the key's panel follows both. Below, without Play services,
+ * the sign-in fails without saying so (the SDK's `unknown`): a passkey made on a key held against
+ * the phone could not be signed in with that way. The message alone then.
+ */
+export const NO_PROVIDER_KEY_MIN_API = 34;
+
+/**
+ * Whether the security key's panel opens after a creation that found no password manager to save
+ * the passkey: Android from NO_PROVIDER_KEY_MIN_API, with a binary that talks to a key itself.
+ */
+export function securityKeyAfterNoProvider(): boolean {
+  return (
+    Platform.OS === "android" &&
+    securityKeysAvailable() &&
+    typeof Platform.Version === "number" &&
+    Platform.Version >= NO_PROVIDER_KEY_MIN_API
+  );
+}
 
 /** The RP of the passkeys, and the name of the one created, if any (as given to the native module). */
 export type PasskeyAccount = SecurityKeyAccount & { userName: string | undefined };
@@ -101,7 +124,9 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
  *
  * On Android, it also talks to a security key itself (src/lib/security-key/): at once when one is
  * plugged as the user taps, and after the system's prompt when it gave no PRF (microG answers a
- * security key's ceremony without it).
+ * security key's ceremony without it), found no password manager to save the account's passkey
+ * (a phone without any, `noProvider`), or offered no passkey of the app at a sign-in (the same
+ * phone, whose account's passkey may be on a key held against it: the system offers none).
  */
 export class PasskeyPrfProvider implements PrfProvider {
   /** Set by `expectCreation`, for the next `deriveSeeds` only. */
@@ -121,6 +146,12 @@ export class PasskeyPrfProvider implements PrfProvider {
    * report as unknown (passkey.ts). Null once a security key's passkey replaced it.
    */
   unusableCredentialId: ArrayBuffer | null = null;
+
+  /**
+   * The creation failed because no password manager of the device offered to save the passkey
+   * (Android): nothing was created (passkey.ts). False once a security key's passkey replaced it.
+   */
+  noProvider = false;
 
   constructor(
     private readonly sdk: BreezSdk,
@@ -148,7 +179,8 @@ export class PasskeyPrfProvider implements PrfProvider {
           const created = await this.createOnPluggedKey(request.salts, creation);
           if (created) return created;
         }
-        return await this.create(request.salts, creation);
+        // The plugged key's panel was cancelled: not opened again for the same tap.
+        return await this.create(request.salts, creation, !plugged);
       }
       if (plugged) {
         const derived = await this.signInOnPluggedKey(request);
@@ -161,10 +193,18 @@ export class PasskeyPrfProvider implements PrfProvider {
           request.preferImmediatelyAvailableCredentials ?? preferImmediatelyAvailable()
         );
       } catch (error) {
-        if (!this.noPrfFromSystem(error)) throw error;
-        return await this.onKeyAfter(error, () =>
-          this.signInOnKey(request.salts, request.allowCredentials, "fallback")
-        );
+        if (this.noPrfFromSystem(error)) {
+          return await this.onKeyAfter(error, () =>
+            this.signInOnKey(request.salts, request.allowCredentials, "fallback")
+          );
+        }
+        // The plugged key was asked already: no second panel for the same tap.
+        if (!plugged && this.noPasskeyFromSystem(error)) {
+          return await this.onKeyAfter(error, () =>
+            this.signInOnKey(request.salts, request.allowCredentials, "noPasskey")
+          );
+        }
+        throw error;
       }
     } catch (error) {
       throw this.toPrfProviderError(error);
@@ -174,13 +214,26 @@ export class PasskeyPrfProvider implements PrfProvider {
   /**
    * Through the system's prompt, then the security key itself when the system gave no PRF. A
    * password manager that does not recognize PRF at creation is told at once, without asserting
-   * the passkey it made: it never gives a PRF output.
+   * the passkey it made: it never gives a PRF output. No password manager to save the passkey
+   * (`noProvider`): the key's panel opens, unless `offerKey` is false (a plugged key's panel was
+   * cancelled for this tap).
    */
   private async create(
     salts: string[],
-    creation: { excludeCredentials: Uint8Array[] }
+    creation: { excludeCredentials: Uint8Array[] },
+    offerKey: boolean
   ): Promise<DeriveSeedsOutput> {
-    const created = await this.createThroughSystem(salts, creation);
+    let created: SystemCreation;
+    try {
+      created = await this.createThroughSystem(salts, creation);
+    } catch (error) {
+      if (!this.isNoProvider(error)) throw error;
+      this.noProvider = true;
+      if (!offerKey || !securityKeyAfterNoProvider()) throw error;
+      return await this.onKeyAfter(error, () =>
+        this.createOnKey(salts, creation, null, "noProvider")
+      );
+    }
     const { credentialId } = created;
     this.createdCredentialId = credentialId;
     this.createdUserHandle = created.userHandle;
@@ -285,7 +338,7 @@ export class PasskeyPrfProvider implements PrfProvider {
   private async signInOnKey(
     salts: string[],
     allowCredentials: ArrayBuffer[],
-    reason: "plugged" | "fallback"
+    reason: SecurityKeyReason
   ): Promise<DeriveSeedsOutput> {
     const { seeds, credentialId } = await signInOnSecurityKey(
       this.account,
@@ -299,7 +352,7 @@ export class PasskeyPrfProvider implements PrfProvider {
     salts: string[],
     creation: { excludeCredentials: Uint8Array[] },
     replaced: ArrayBuffer | null,
-    reason: "plugged" | "fallback"
+    reason: SecurityKeyReason
   ): Promise<DeriveSeedsOutput> {
     const { userName } = this.account;
     if (!userName) throw new SecurityKeyError("failed", "No user name for the passkey created");
@@ -314,10 +367,12 @@ export class PasskeyPrfProvider implements PrfProvider {
     );
     // The key's passkey is the account's now, derived or not: never created again
     // (`createdNotDerived` in passkey.ts). Its user handle too, the one the key's passkey keeps.
-    // The system's passkey it replaces is no longer one to report.
+    // The system's passkey it replaces is no longer one to report, nor its missing password manager
+    // one to tell.
     this.createdCredentialId = created.credentialId;
     this.createdUserHandle = created.userId;
     this.unusableCredentialId = null;
+    this.noProvider = false;
     if (!created.seeds) {
       throw new this.sdk.PrfProviderError.PrfEvaluationFailed(
         "The security key's passkey gave no PRF"
@@ -340,9 +395,23 @@ export class PasskeyPrfProvider implements PrfProvider {
   }
 
   /**
+   * The system's prompt offered no passkey of the app at a sign-in, and this binary can ask a key
+   * itself: the passkey may be on a key held against the phone, which the system offers on no
+   * phone without a password manager.
+   */
+  private noPasskeyFromSystem(error: unknown): boolean {
+    return Platform.OS === "android" && securityKeysAvailable() && this.noCredential(error);
+  }
+
+  /** No password manager of the device offered to save the passkey (passkey-create.ts). */
+  private isNoProvider(error: unknown): boolean {
+    return error instanceof this.passkeys.PasskeyPrfException && error.code === "noProvider";
+  }
+
+  /**
    * Runs `onKey` after the system's prompt failed with `systemError`. When the key gives no seeds
    * (the panel cancelled, or its failure shown there), the system's failure stands: its message
-   * tells to use another password manager.
+   * tells what to do on the phone instead.
    */
   private async onKeyAfter(
     systemError: unknown,

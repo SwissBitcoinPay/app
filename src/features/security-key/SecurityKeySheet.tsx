@@ -17,6 +17,7 @@ import {
   currentSecurityKeyStep,
   submitSecurityKeyPin,
   subscribeSecurityKeyPrompt,
+  type SecurityKeyReason,
   type SecurityKeyStep
 } from "@/lib/security-key/prompt";
 import { makeStyles, proseLineHeight, sans, space, type } from "@/theme";
@@ -24,10 +25,11 @@ import { makeStyles, proseLineHeight, sans, space, type } from "@/theme";
 /**
  * "Security key": a passkey's ceremony on a key the app talks to itself
  * (src/lib/security-key/security-key.ts), over whatever the app shows. It asks for the key
- * (plugged, or held against the phone), then its touch or fingerprint, its PIN when the key wants
- * it, the account when the key holds several, and tells what failed: with a code for support when
- * it has no message of its own (toldAs). "Cancel" stops it at any step. Mounted once, at the root:
- * account creation and login come before any account.
+ * (plugged, or held against the phone), first saying why when the system's prompt could not create
+ * or offer the passkey, then its touch or fingerprint, its PIN when the key wants it, the account
+ * when the key holds several, and tells what failed: with a code for support when it has no
+ * message of its own (toldAs). "Cancel" stops it at any step. Mounted once, at the root: account
+ * creation and login come before any account.
  */
 export function SecurityKeySheet() {
   const { t } = useTranslation();
@@ -49,16 +51,20 @@ function StepView({ step }: { step: SecurityKeyStep }) {
   const { t } = useTranslation();
   const styles = useStyles();
   switch (step.step) {
-    case "connect":
+    case "connect": {
+      const notice = step.notice ?? reasonNotice(step.reason);
       return (
         <View style={styles.body}>
-          {step.notice ? (
-            <ErrorMessage>{t(`securityKey.notice.${step.notice}`)}</ErrorMessage>
+          {notice ? (
+            <ErrorMessage testID="security-key-notice">
+              {t(`securityKey.notice.${notice}`)}
+            </ErrorMessage>
           ) : null}
           <Waiting text={t(`securityKey.connect.${step.reason}`)} />
           <Cancel />
         </View>
       );
+    }
     case "touch":
       return (
         <View style={styles.body}>
@@ -112,6 +118,14 @@ function StepView({ step }: { step: SecurityKeyStep }) {
       );
     }
   }
+}
+
+/**
+ * Why the panel opened by itself, above its wait: the system's prompt found no password manager to
+ * save the passkey, or offered none of the app's. A key asked again says why instead (`notice`).
+ */
+function reasonNotice(reason: SecurityKeyReason): "noProvider" | "noPasskey" | null {
+  return reason === "noProvider" || reason === "noPasskey" ? reason : null;
 }
 
 function Waiting({ text }: { text: string }) {

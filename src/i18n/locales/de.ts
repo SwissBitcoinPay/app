@@ -83,12 +83,13 @@ const de: Translations = {
       noCredential:
         "Auf diesem Gerät wurde kein sattle.me-Passkey angeboten. Prüfen Sie, ob Ihre Passkeys mit diesem Gerät synchronisiert sind.",
       noCredentialAndroid:
-        "Auf diesem Gerät wurde kein sattle.me-Passkey angeboten. Stellen Sie sicher, dass Ihr Passwort-Manager nicht durch den Energiesparmodus eingeschränkt ist.",
+        "Auf diesem Gerät wurde kein sattle.me-Passkey angeboten. Stellen Sie sicher, dass Ihr Passwort-Manager in den Einstellungen des Telefons aktiviert ist und nicht durch den Energiesparmodus eingeschränkt wird.",
       alreadyExists:
         "Auf diesem Gerät gibt es bereits einen Passkey: Verwenden Sie „$t(welcome.login)“.",
       createdNotDerived:
         "Ihr Passkey wurde erstellt, aber Ihre Wallet konnte nicht geöffnet werden. Tippen Sie auf „$t(welcome.createAccount)“, um mit diesem Passkey fortzufahren.",
       createdUnusable: "Passwort-Manager nicht kompatibel",
+      noProvider: "Kein Passwort-Manager bereit",
       connectFailed:
         "Ihre Wallet konnte nicht geöffnet werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
       settingsTooNew:
@@ -107,6 +108,12 @@ const de: Translations = {
       web: "Versuchen Sie es erneut und speichern Sie Ihren Passkey in der App Passwörter von Apple, im Google Passwortmanager oder auf einem Sicherheitsschlüssel.",
       passkey:
         "Sie können den soeben erstellten Passkey <strong>{{passkey}}</strong> löschen: Er ist nutzlos."
+    },
+    noProvider: {
+      android:
+        "Aktivieren Sie den Google Passwortmanager in den Einstellungen des Telefons, oder installieren Sie einen anderen kompatiblen, zum Beispiel <strong>Proton Pass</strong>, und versuchen Sie es dann erneut.",
+      securityKey:
+        "Sie können auch einen Sicherheitsschlüssel verwenden: Tippen Sie auf „$t(welcome.createAccount)“ und stecken Sie ihn dann ein, oder halten Sie ihn an die Rückseite des Telefons."
     }
   },
   // A passkey on a security key, asked by the app itself (src/features/security-key/).
@@ -118,11 +125,17 @@ const de: Translations = {
       plugged:
         "Erlauben Sie sattle.me, Ihren Schlüssel zu verwenden, falls das Telefon fragt, und berühren Sie ihn dann.",
       fallback:
-        "Stecken Sie Ihren Sicherheitsschlüssel ein, oder halten Sie ihn an die Rückseite des Telefons."
+        "Stecken Sie Ihren Sicherheitsschlüssel ein, oder halten Sie ihn an die Rückseite des Telefons.",
+      noProvider: "$t(securityKey.connect.fallback)",
+      noPasskey:
+        "Wenn Ihr Passkey auf einem Sicherheitsschlüssel ist, stecken Sie ihn ein, oder halten Sie ihn an die Rückseite des Telefons."
     },
     notice: {
       keyMoved: "Der Schlüssel wurde zu früh entfernt: Halten Sie ihn bis zum Ende in Position.",
-      uvInvalid: "Fingerabdruck nicht erkannt: Versuchen Sie es erneut."
+      uvInvalid: "Fingerabdruck nicht erkannt: Versuchen Sie es erneut.",
+      noProvider:
+        "Kein Passwort-Manager ist bereit, Ihren Passkey auf diesem Telefon zu speichern.",
+      noPasskey: "Dieses Telefon bietet keinen sattle.me-Passkey an."
     },
     touch:
       "Berühren Sie Ihren Schlüssel, oder legen Sie Ihren Finger auf seinen Sensor. Halten Sie ihn bis zum Ende in Position.",

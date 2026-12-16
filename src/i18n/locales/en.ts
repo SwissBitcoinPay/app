@@ -80,11 +80,12 @@ const en: Translations = {
       noCredential:
         "No sattle.me passkey was offered on this device. Check that your passkeys are synced to this device.",
       noCredentialAndroid:
-        "No sattle.me passkey was offered on this device. Check that your password manager is not restricted by the battery saver.",
+        "No sattle.me passkey was offered on this device. Check that your password manager is turned on in the phone's settings and is not restricted by the battery saver.",
       alreadyExists: "A passkey already exists on this device: use “$t(welcome.login)”.",
       createdNotDerived:
         "Your passkey was created, but your wallet could not be opened. Tap “$t(welcome.createAccount)” to finish with this passkey.",
       createdUnusable: "Password manager not compatible",
+      noProvider: "No password manager ready",
       connectFailed:
         "Your wallet could not be opened. Check your internet connection, then try again.",
       settingsTooNew:
@@ -101,6 +102,12 @@ const en: Translations = {
       web: "Try again, saving your passkey in Apple's Passwords app, Google Password Manager or on a security key.",
       passkey:
         "You can delete the passkey <strong>{{passkey}}</strong> created just now: it is of no use."
+    },
+    noProvider: {
+      android:
+        "Turn on Google Password Manager in the phone's settings, or install another compatible one, such as <strong>Proton Pass</strong>, then try again.",
+      securityKey:
+        "You can also use a security key: tap “$t(welcome.createAccount)”, then plug it in or hold it against the back of the phone."
     }
   },
   // A passkey on a security key, asked by the app itself (src/features/security-key/).
@@ -110,11 +117,16 @@ const en: Translations = {
     close: "Close",
     connect: {
       plugged: "Allow sattle.me to use your key if the phone asks, then touch it.",
-      fallback: "Plug in your security key, or hold it against the back of the phone."
+      fallback: "Plug in your security key, or hold it against the back of the phone.",
+      noProvider: "$t(securityKey.connect.fallback)",
+      noPasskey:
+        "If your passkey is on a security key, plug it in or hold it against the back of the phone."
     },
     notice: {
       keyMoved: "The key moved away too early: keep it in place until the end.",
-      uvInvalid: "Fingerprint not recognised: try again."
+      uvInvalid: "Fingerprint not recognised: try again.",
+      noProvider: "No password manager is ready to save your passkey on this phone.",
+      noPasskey: "This phone offers no sattle.me passkey."
     },
     touch: "Touch your key, or put your finger on its sensor. Keep it in place until the end.",
     pin: {

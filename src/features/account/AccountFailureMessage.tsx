@@ -10,7 +10,8 @@ import { accountFailureNotice, type AccountFailure } from "./usePasskeyAccount";
  * The failure of the passkey's flow (usePasskeyAccount), above the action that caused it: the
  * welcome screen's and the migration's. A message, or, for a passkey created by a password
  * manager without PRF (`createdUnusable`), a callout titled with the problem, then what to do and
- * the passkey to delete, the box as wide as the column.
+ * the passkey to delete, the box as wide as the column. The same callout for no password manager
+ * to save the passkey (`noProvider`): how to get one, then the security key.
  */
 export function AccountFailureMessage({
   failure,

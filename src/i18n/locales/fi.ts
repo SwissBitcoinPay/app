@@ -81,11 +81,12 @@ const fi: Translations = {
       noCredential:
         "Tällä laitteella ei tarjottu sattle.me-pääsyavainta. Tarkista, että pääsyavaimesi on synkronoitu tähän laitteeseen.",
       noCredentialAndroid:
-        "Tällä laitteella ei tarjottu sattle.me-pääsyavainta. Tarkista, ettei virransäästö rajoita salasanojen hallintasovellustasi.",
+        "Tällä laitteella ei tarjottu sattle.me-pääsyavainta. Tarkista, että salasanojen hallintasovelluksesi on otettu käyttöön puhelimen asetuksissa ja ettei virransäästö rajoita sitä.",
       alreadyExists: "Tällä laitteella on jo pääsyavain: käytä kohtaa ”$t(welcome.login)”.",
       createdNotDerived:
         "Pääsyavaimesi luotiin, mutta lompakkoa ei voitu avata. Viimeistele napauttamalla ”$t(welcome.createAccount)” tällä pääsyavaimella.",
       createdUnusable: "Salasanojen hallintasovellus ei ole yhteensopiva",
+      noProvider: "Ei valmista salasanojen hallintasovellusta",
       connectFailed: "Lompakkoa ei voitu avata. Tarkista internetyhteytesi ja yritä uudelleen.",
       settingsTooNew:
         "Asetuksesi on tallennettu sovelluksen uudemmalla versiolla. Päivitä sovellus ja yritä uudelleen.",
@@ -101,6 +102,12 @@ const fi: Translations = {
       web: "Yritä uudelleen ja tallenna pääsyavaimesi Applen Salasanat-appiin, Googlen salasanojen ylläpitoon tai suojausavaimelle.",
       passkey:
         "Voit poistaa juuri luodun pääsyavaimen <strong>{{passkey}}</strong>: siitä ei ole hyötyä."
+    },
+    noProvider: {
+      android:
+        "Ota Googlen salasanojen ylläpito käyttöön puhelimen asetuksissa tai asenna toinen yhteensopiva, esimerkiksi <strong>Proton Pass</strong>, ja yritä sitten uudelleen.",
+      securityKey:
+        "Voit myös käyttää suojausavainta: napauta ”$t(welcome.createAccount)” ja liitä avain sitten tai pidä sitä puhelimen takaosaa vasten."
     }
   },
   // A passkey on a security key, asked by the app itself (src/features/security-key/).
@@ -110,11 +117,17 @@ const fi: Translations = {
     close: "Sulje",
     connect: {
       plugged: "Salli sattle.me käyttää avaintasi, jos puhelin kysyy, ja kosketa sitä sitten.",
-      fallback: "Liitä suojausavaimesi, tai pidä sitä puhelimen takaosaa vasten."
+      fallback: "Liitä suojausavaimesi, tai pidä sitä puhelimen takaosaa vasten.",
+      noProvider: "$t(securityKey.connect.fallback)",
+      noPasskey:
+        "Jos pääsyavaimesi on suojausavaimella, liitä avain tai pidä sitä puhelimen takaosaa vasten."
     },
     notice: {
       keyMoved: "Avain siirtyi pois liian aikaisin: pidä se paikallaan loppuun asti.",
-      uvInvalid: "Sormenjälkeä ei tunnistettu: yritä uudelleen."
+      uvInvalid: "Sormenjälkeä ei tunnistettu: yritä uudelleen.",
+      noProvider:
+        "Mikään salasanojen hallintasovellus ei ole valmis tallentamaan pääsyavaintasi tähän puhelimeen.",
+      noPasskey: "Tämä puhelin ei tarjoa yhtään sattle.me-pääsyavainta."
     },
     touch: "Kosketa avaintasi, tai aseta sormesi sen anturille. Pidä se paikallaan loppuun asti.",
     pin: {
