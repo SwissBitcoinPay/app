@@ -2,16 +2,25 @@ package me.sattle.passkeysignal
 
 import android.os.CancellationSignal
 import android.util.Base64
+import androidx.credentials.CreateCredentialResponse
+import androidx.credentials.CreatePublicKeyCredentialRequest
+import androidx.credentials.CreatePublicKeyCredentialResponse
 import androidx.credentials.CredentialManager
 import androidx.credentials.CredentialManagerCallback
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.GetCredentialResponse
 import androidx.credentials.GetPublicKeyCredentialOption
 import androidx.credentials.PublicKeyCredential
+import androidx.credentials.SignalCredentialStateRequest
 import androidx.credentials.SignalCredentialStateResponse
 import androidx.credentials.SignalCurrentUserDetailsRequest
+import androidx.credentials.SignalUnknownCredentialRequest
+import androidx.credentials.exceptions.CreateCredentialCancellationException
+import androidx.credentials.exceptions.CreateCredentialException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.domerrors.InvalidStateError
+import androidx.credentials.exceptions.publickeycredential.CreatePublicKeyCredentialDomException
 import androidx.credentials.exceptions.publickeycredential.SignalCredentialStateException
 import androidx.credentials.exceptions.publickeycredential.SignalCredentialStateProviderConfigurationException
 import expo.modules.kotlin.Promise
@@ -42,37 +51,65 @@ class PasskeySignalModule : Module() {
     AsyncFunction("signalCurrentUserDetails") {
       rpId: String, userHandle: String, name: String, promise: Promise ->
       val handle = bytesOf(userHandle, 64) ?: throw InvalidHexException()
-      val context =
-        appContext.reactContext?.applicationContext ?: throw Exceptions.ReactContextLost()
-      val userId = base64Url(handle)
       // The JSON of WebAuthn's CurrentUserDetailsOptions: the user handle in base64url.
       val request = SignalCurrentUserDetailsRequest(
         JSONObject()
           .put("rpId", rpId)
-          .put("userId", userId)
+          .put("userId", base64Url(handle))
           .put("name", name)
           .put("displayName", name)
           .toString()
       )
-      CredentialManager.create(context).signalCredentialStateAsync(
-        request,
-        // The callback only settles the promise: on whichever thread the provider answers.
+      signal(request, promise)
+    }
+
+    // Reports the passkey `credentialId` (lowercase hex) of the RP `rpId` as unknown to every
+    // credential provider of the device (WebAuthn's signalUnknownCredential, androidx.credentials'
+    // SignalUnknownCredentialRequest): a passkey the app made but can never use, which a password
+    // manager may then remove. Same answers as signalCurrentUserDetails.
+    AsyncFunction("signalUnknownCredential") { rpId: String, credentialId: String, promise: Promise ->
+      val id = bytesOf(credentialId, 1023) ?: throw InvalidHexException()
+      // The JSON of WebAuthn's UnknownCredentialOptions: the credential id in base64url.
+      val request = SignalUnknownCredentialRequest(
+        JSONObject().put("rpId", rpId).put("credentialId", base64Url(id)).toString()
+      )
+      signal(request, promise)
+    }
+
+    // Creates a passkey through the system's prompt from `requestJson`, WebAuthn's
+    // PublicKeyCredentialCreationOptions as JSON (written by src/lib/breez/passkey-create.ts), and
+    // returns the registration's JSON as the provider gave it: the app reads the passkey's id and
+    // its PRF answer there (`clientExtensionResults.prf`), which the Breez SDK's own creation does
+    // not hand over. A dismissed prompt rejects with ERR_PASSKEY_CANCELLED, a passkey of the
+    // request's `excludeCredentials` already there with ERR_PASSKEY_EXISTS, any other failure with
+    // ERR_PASSKEY_FAILED. On the main thread, as the Breez SDK's own prompts.
+    AsyncFunction("createPasskeyFromJson") { requestJson: String, promise: Promise ->
+      val activity = appContext.currentActivity ?: throw Exceptions.MissingActivity()
+      CredentialManager.create(activity).createCredentialAsync(
+        activity,
+        CreatePublicKeyCredentialRequest(requestJson),
+        CancellationSignal(),
         Executor { it.run() },
-        object : CredentialManagerCallback<SignalCredentialStateResponse, SignalCredentialStateException> {
-          override fun onResult(result: SignalCredentialStateResponse) {
-            promise.resolve(true)
+        object : CredentialManagerCallback<CreateCredentialResponse, CreateCredentialException> {
+          override fun onResult(result: CreateCredentialResponse) {
+            val registration = result as? CreatePublicKeyCredentialResponse
+            if (registration == null) promise.reject(PasskeyFailedException(null))
+            else promise.resolve(registration.registrationResponseJson)
           }
 
-          override fun onError(e: SignalCredentialStateException) {
-            if (e is SignalCredentialStateProviderConfigurationException) {
-              promise.resolve(false)
-            } else {
-              promise.reject(SignalFailedException(e))
+          override fun onError(e: CreateCredentialException) {
+            when {
+              e is CreateCredentialCancellationException ->
+                promise.reject(PasskeyCancelledException())
+              // WebAuthn's InvalidStateError: a passkey of `excludeCredentials` is already there.
+              e is CreatePublicKeyCredentialDomException && e.domError is InvalidStateError ->
+                promise.reject(PasskeyExistsException(e))
+              else -> promise.reject(PasskeyFailedException(e))
             }
           }
         }
       )
-    }
+    }.runOnQueue(Queues.MAIN)
 
     // Asks for the passkey `credentialId` of the RP `rpId` (both lowercase hex, `challenge` too),
     // once, without PRF: the system's prompt, pinned to that passkey only and to this device's
@@ -120,6 +157,35 @@ class PasskeySignalModule : Module() {
         }
       )
     }.runOnQueue(Queues.MAIN)
+  }
+
+  /**
+   * Hands `request` to every credential provider of the device: through the framework's Credential
+   * Manager or Play services', whichever androidx.credentials picks. Resolves `promise` with true
+   * once a provider took it (it only tells that the request was well formed and passed on, never
+   * what a password manager did with it), false when the device has no provider for it.
+   */
+  private fun signal(request: SignalCredentialStateRequest, promise: Promise) {
+    val context =
+      appContext.reactContext?.applicationContext ?: throw Exceptions.ReactContextLost()
+    CredentialManager.create(context).signalCredentialStateAsync(
+      request,
+      // The callback only settles the promise: on whichever thread the provider answers.
+      Executor { it.run() },
+      object : CredentialManagerCallback<SignalCredentialStateResponse, SignalCredentialStateException> {
+        override fun onResult(result: SignalCredentialStateResponse) {
+          promise.resolve(true)
+        }
+
+        override fun onError(e: SignalCredentialStateException) {
+          if (e is SignalCredentialStateProviderConfigurationException) {
+            promise.resolve(false)
+          } else {
+            promise.reject(SignalFailedException(e))
+          }
+        }
+      }
+    )
   }
 
   /**
@@ -171,6 +237,9 @@ private class InvalidHexException :
 
 private class PasskeyCancelledException :
   CodedException("ERR_PASSKEY_CANCELLED", "The passkey prompt was dismissed", null)
+
+private class PasskeyExistsException(cause: Throwable?) :
+  CodedException("ERR_PASSKEY_EXISTS", "A passkey of the request's excluded ones is already there", cause)
 
 private class PasskeyFailedException(cause: Throwable?) :
   CodedException("ERR_PASSKEY_FAILED", "The passkey prompt failed", cause)

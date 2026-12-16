@@ -68,7 +68,11 @@ const it: Translations = {
       unsupported:
         "Questo dispositivo o browser non può usare una passkey sattle.me. Usa un browser recente, oppure l'app su iPhone, iPad o Android.",
       prfUnsupported:
-        "Il tuo gestore di passkey non è compatibile: usa l'app Password di Apple o il Gestore delle password di Google.",
+        "Il tuo gestore delle password non è compatibile con sattle.me: usa l'app Password di Apple, il Gestore delle password di Google o una chiave di sicurezza.",
+      prfUnsupportedIos:
+        "Il tuo gestore delle password non è compatibile con sattle.me: usa l'app Password di Apple.",
+      prfUnsupportedAndroid:
+        "Il tuo gestore delle password non è compatibile con sattle.me: usa il Gestore delle password di Google o una chiave di sicurezza.",
       notAssociated:
         "Le passkey non sono ancora attive per questa versione dell'app. Riprova più tardi.",
       notConfigured: "Questa versione dell'app non è configurata per aprire un portafoglio.",
@@ -82,6 +86,7 @@ const it: Translations = {
       alreadyExists: "Su questo dispositivo esiste già una passkey: usa «$t(welcome.login)».",
       createdNotDerived:
         "La tua passkey è stata creata, ma non è stato possibile aprire il tuo portafoglio. Tocca «$t(welcome.createAccount)» per completare con questa passkey.",
+      createdUnusable: "Gestore delle password non compatibile",
       connectFailed:
         "Non è stato possibile aprire il tuo portafoglio. Controlla la connessione a internet, poi riprova.",
       settingsTooNew:
@@ -92,6 +97,14 @@ const it: Translations = {
       deviceFailed:
         "Non è stato possibile preparare il tuo account su questo dispositivo. Riprova.",
       failed: "Si è verificato un errore. Riprova."
+    },
+    unusable: {
+      ios: "Attiva l'app Password di Apple in Impostazioni > Generali > Inserimento automatico e password, poi riprova salvandovi la tua passkey.",
+      android:
+        "Riprova salvando la tua passkey nel Gestore delle password di Google o su una chiave di sicurezza.",
+      web: "Riprova salvando la tua passkey nell'app Password di Apple, nel Gestore delle password di Google o su una chiave di sicurezza.",
+      passkey:
+        "Puoi eliminare la passkey <strong>{{passkey}}</strong> appena creata: non serve a nulla."
     }
   },
   // A passkey on a security key, asked by the app itself (src/features/security-key/).

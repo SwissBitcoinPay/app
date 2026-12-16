@@ -18,6 +18,8 @@ import {
   type SecurityKeyAccount
 } from "@/lib/security-key/security-key";
 
+import { createDevicePasskey, DevicePasskeyError } from "./passkey-create";
+
 type BreezSdk = typeof import("@breeztech/breez-sdk-spark-react-native");
 type PasskeyModule = typeof import("@breeztech/breez-sdk-spark-react-native/passkey-prf-provider");
 
@@ -48,6 +50,35 @@ const SYSTEM_AFTER_PLUGGED: readonly SecurityKeyFailure[] = [
 /** The RP of the passkeys, and the name of the one created, if any (as given to the native module). */
 export type PasskeyAccount = SecurityKeyAccount & { userName: string | undefined };
 
+/*
+ * The grace after a creation the SDK does not arm when the app's module created the passkey
+ * (passkey-create.ts): its `PostCreateGraceTracker` (Breez SDK 0.29.0), armed by its own creation
+ * only, for the assertion that follows when the creation gave no PRF output. A passkey just
+ * created is briefly not ready: on iOS, the SDK waits before asserting it; on Android, it asks again
+ * while Credential Manager does not list it yet, without a prompt (among this device's passkeys).
+ */
+/** iOS: how long after the creation its assertion waits (`PostCreateGraceTracker.defaultTotal`). */
+export const IOS_POST_CREATE_GRACE_MS = 800;
+/** Android: until when after the creation its assertion asks again (`DEFAULT_DURATION_MS`). */
+export const ANDROID_POST_CREATE_GRACE_MS = 5_000;
+/** Android: the gap between those asks (`RETRY_INTERVAL_MS`). */
+export const ANDROID_POST_CREATE_RETRY_MS = 100;
+
+/** The passkey made by the system's prompt, by the app's module or the SDK's. */
+type SystemCreation = {
+  credentialId: ArrayBuffer;
+  userHandle: ArrayBuffer | null;
+  /** "unsupported": its password manager did not recognize PRF (known from the app's module only). */
+  prf: "enabled" | "unsupported";
+  seeds: ArrayBuffer[] | null;
+  /** When the app's module created it, for the grace; null when the SDK did (it waits itself). */
+  createdAt: number | null;
+};
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+}
+
 /** A copy that owns its buffer, as the SDK bindings take `ArrayBuffer`s. */
 function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return new Uint8Array(bytes).buffer;
@@ -65,7 +96,8 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
  *   the call never settles.
  *
  * Its domain check (`checkDomainAssociation`) is left out, see ours. It also creates the passkey
- * of the registration flow, see `expectCreation`.
+ * of the registration flow, see `expectCreation`: through the app's own module when the binary has
+ * it (passkey-create.ts), which tells a password manager without PRF at once.
  *
  * On Android, it also talks to a security key itself (src/lib/security-key/): at once when one is
  * plugged as the user taps, and after the system's prompt when it gave no PRF (microG answers a
@@ -83,6 +115,12 @@ export class PasskeyPrfProvider implements PrfProvider {
    * none.
    */
   createdUserHandle: ArrayBuffer | null = null;
+
+  /**
+   * The passkey just created that can never give a wallet, its password manager without PRF: to
+   * report as unknown (passkey.ts). Null once a security key's passkey replaced it.
+   */
+  unusableCredentialId: ArrayBuffer | null = null;
 
   constructor(
     private readonly sdk: BreezSdk,
@@ -133,23 +171,33 @@ export class PasskeyPrfProvider implements PrfProvider {
     }
   };
 
-  /** Through the system's prompt, then the security key itself when the system gave no PRF. */
+  /**
+   * Through the system's prompt, then the security key itself when the system gave no PRF. A
+   * password manager that does not recognize PRF at creation is told at once, without asserting
+   * the passkey it made: it never gives a PRF output.
+   */
   private async create(
     salts: string[],
     creation: { excludeCredentials: Uint8Array[] }
   ): Promise<DeriveSeedsOutput> {
-    const created = await this.provider.createPasskey(creation.excludeCredentials, salts);
-    const credentialId = toArrayBuffer(created.credential.credentialId);
+    const created = await this.createThroughSystem(salts, creation);
+    const { credentialId } = created;
     this.createdCredentialId = credentialId;
-    const { userId } = created.credential;
-    this.createdUserHandle = userId ? toArrayBuffer(userId) : null;
+    this.createdUserHandle = created.userHandle;
     // Only a complete set is usable: some authenticators drop the second PRF output.
     if (created.seeds && created.seeds.length === salts.length) {
-      return { seeds: created.seeds.map(toArrayBuffer), credentialId };
+      return { seeds: created.seeds, credentialId };
     }
     try {
-      return await this.assertCreated(salts, credentialId);
+      if (created.prf === "unsupported") {
+        throw new this.passkeys.PasskeyPrfException(
+          "prfNotSupported",
+          "Passkey created, but its password manager does not support the WebAuthn PRF extension"
+        );
+      }
+      return await this.assertCreated(salts, credentialId, created.createdAt);
     } catch (error) {
+      if (this.prfNotSupported(error)) this.unusableCredentialId = credentialId;
       if (!this.noPrfFromSystem(error)) throw error;
       // The passkey just made can never give its PRF here: another one, made on the key itself,
       // replaces it (deleted from the key when it is there).
@@ -157,6 +205,49 @@ export class PasskeyPrfProvider implements PrfProvider {
         this.createOnKey(salts, creation, credentialId, "fallback")
       );
     }
+  }
+
+  /**
+   * The system's prompt: the app's module, which reads whether the password manager recognized
+   * PRF, or the SDK's own creation in a binary without it (which reads nothing of it).
+   */
+  private async createThroughSystem(
+    salts: string[],
+    creation: { excludeCredentials: Uint8Array[] }
+  ): Promise<SystemCreation> {
+    const { rpId, rpName, userName } = this.account;
+    if (userName) {
+      let created;
+      try {
+        created = await createDevicePasskey(
+          { rpId, rpName, userName },
+          creation.excludeCredentials,
+          salts
+        );
+      } catch (error) {
+        throw error instanceof DevicePasskeyError
+          ? new this.passkeys.PasskeyPrfException(error.code, error.message)
+          : error;
+      }
+      if (created) {
+        return {
+          credentialId: toArrayBuffer(created.credentialId),
+          userHandle: toArrayBuffer(created.userId),
+          prf: created.prf,
+          seeds: created.seeds?.map(toArrayBuffer) ?? null,
+          createdAt: Date.now()
+        };
+      }
+    }
+    const created = await this.provider.createPasskey(creation.excludeCredentials, salts);
+    const { userId } = created.credential;
+    return {
+      credentialId: toArrayBuffer(created.credential.credentialId),
+      userHandle: userId ? toArrayBuffer(userId) : null,
+      prf: "enabled",
+      seeds: created.seeds?.map(toArrayBuffer) ?? null,
+      createdAt: null
+    };
   }
 
   /**
@@ -223,8 +314,10 @@ export class PasskeyPrfProvider implements PrfProvider {
     );
     // The key's passkey is the account's now, derived or not: never created again
     // (`createdNotDerived` in passkey.ts). Its user handle too, the one the key's passkey keeps.
+    // The system's passkey it replaces is no longer one to report.
     this.createdCredentialId = created.credentialId;
     this.createdUserHandle = created.userId;
+    this.unusableCredentialId = null;
     if (!created.seeds) {
       throw new this.sdk.PrfProviderError.PrfEvaluationFailed(
         "The security key's passkey gave no PRF"
@@ -235,12 +328,15 @@ export class PasskeyPrfProvider implements PrfProvider {
 
   /** The system's prompt answered without the PRF, and this binary can ask a key itself. */
   private noPrfFromSystem(error: unknown): boolean {
-    return (
-      Platform.OS === "android" &&
-      securityKeysAvailable() &&
-      error instanceof this.passkeys.PasskeyPrfException &&
-      error.code === "prfNotSupported"
-    );
+    return Platform.OS === "android" && securityKeysAvailable() && this.prfNotSupported(error);
+  }
+
+  private prfNotSupported(error: unknown): boolean {
+    return error instanceof this.passkeys.PasskeyPrfException && error.code === "prfNotSupported";
+  }
+
+  private noCredential(error: unknown): boolean {
+    return error instanceof this.passkeys.PasskeyPrfException && error.code === "noCredential";
   }
 
   /**
@@ -308,18 +404,49 @@ export class PasskeyPrfProvider implements PrfProvider {
 
   /**
    * The assertion of the passkey just created, pinned to it so that the seed comes from it and
-   * not from another one. Its password manager may not list it yet: on Android, the native module
-   * asks again for a few seconds, among the passkeys of this device only. A security key is never
-   * one of them: on Android, it is offered once that fails.
+   * not from another one. Its password manager may not list it yet: on Android, it is asked again
+   * for a few seconds, among the passkeys of this device only (by the SDK's native module after
+   * its own creation, here after the app's module's, `createdAt`). A security key is never one of
+   * them: on Android, it is offered once that fails.
    */
-  private async assertCreated(salts: string[], credentialId: ArrayBuffer) {
+  private async assertCreated(
+    salts: string[],
+    credentialId: ArrayBuffer,
+    createdAt: number | null
+  ) {
+    if (createdAt !== null && Platform.OS === "ios") {
+      await sleep(createdAt + IOS_POST_CREATE_GRACE_MS - Date.now());
+    }
     try {
-      return await this.assert(salts, [credentialId], undefined);
+      return await this.assertListed(salts, credentialId, createdAt);
     } catch (error) {
-      const notListed =
-        error instanceof this.passkeys.PasskeyPrfException && error.code === "noCredential";
-      if (!notListed || Platform.OS !== "android") throw error;
+      if (!this.noCredential(error) || Platform.OS !== "android") throw error;
       return await this.assert(salts, [credentialId], false);
+    }
+  }
+
+  /**
+   * Android, after the app's module's creation: asks again while the passkey is not listed, until
+   * ANDROID_POST_CREATE_GRACE_MS after it. Each miss is a failure without a prompt, among this
+   * device's passkeys (the native module's default).
+   */
+  private async assertListed(
+    salts: string[],
+    credentialId: ArrayBuffer,
+    createdAt: number | null
+  ): Promise<DeriveSeedsOutput> {
+    for (;;) {
+      try {
+        return await this.assert(salts, [credentialId], undefined);
+      } catch (error) {
+        const graced =
+          createdAt !== null &&
+          Platform.OS === "android" &&
+          this.noCredential(error) &&
+          Date.now() < createdAt + ANDROID_POST_CREATE_GRACE_MS;
+        if (!graced) throw error;
+        await sleep(ANDROID_POST_CREATE_RETRY_MS);
+      }
     }
   }
 

@@ -4,6 +4,8 @@
  * passkey, the app is no longer associated with its domain (its RP ID's host gone), no passkey is
  * found, or it failed without saying why. Never for a dismissed prompt, a passkey of another
  * account, or a failure the app's own steps mend (createdNotDerived, settingsTooNew, the network).
+ * Nor for a passkey just created by a password manager without PRF (createdUnusable): no account
+ * exists yet, nothing for 12 words to open.
  */
 export function rescueOffered(failure: string): boolean {
   return RESCUE_FAILURES.has(failure);

@@ -68,7 +68,11 @@ const pt: Translations = {
       unsupported:
         "Este dispositivo ou navegador não pode usar uma passkey sattle.me. Use um navegador recente ou a app no iPhone, iPad ou Android.",
       prfUnsupported:
-        "O seu gestor de passkeys não é compatível: use a app Palavras-passe da Apple ou o Gestor de Palavras-passe da Google.",
+        "O seu gestor de palavras-passe não é compatível com a sattle.me: use a app Palavras-passe da Apple, o Gestor de Palavras-passe da Google ou uma chave de segurança.",
+      prfUnsupportedIos:
+        "O seu gestor de palavras-passe não é compatível com a sattle.me: use a app Palavras-passe da Apple.",
+      prfUnsupportedAndroid:
+        "O seu gestor de palavras-passe não é compatível com a sattle.me: use o Gestor de Palavras-passe da Google ou uma chave de segurança.",
       notAssociated:
         "As passkeys ainda não estão ativadas nesta versão da app. Tente novamente mais tarde.",
       notConfigured: "Esta versão da app não está configurada para abrir uma carteira.",
@@ -82,6 +86,7 @@ const pt: Translations = {
       alreadyExists: "Já existe uma passkey neste dispositivo: use «$t(welcome.login)».",
       createdNotDerived:
         "A sua passkey foi criada, mas não foi possível abrir a sua carteira. Toque em «$t(welcome.createAccount)» para concluir com esta passkey.",
+      createdUnusable: "Gestor de palavras-passe não compatível",
       connectFailed:
         "Não foi possível abrir a sua carteira. Verifique a ligação à internet e tente novamente.",
       settingsTooNew:
@@ -92,6 +97,14 @@ const pt: Translations = {
         "Não foi possível preparar o seu ponto de venda. Verifique a sua ligação à internet e tente novamente.",
       deviceFailed: "Não foi possível preparar a sua conta neste dispositivo. Tente novamente.",
       failed: "Ocorreu um erro. Tente novamente."
+    },
+    unusable: {
+      ios: "Ative a app Palavras-passe da Apple em Definições > Geral > Preenchimento automático e palavras-passe e tente novamente, guardando lá a sua passkey.",
+      android:
+        "Tente novamente, guardando a sua passkey no Gestor de Palavras-passe da Google ou numa chave de segurança.",
+      web: "Tente novamente, guardando a sua passkey na app Palavras-passe da Apple, no Gestor de Palavras-passe da Google ou numa chave de segurança.",
+      passkey:
+        "Pode eliminar a passkey <strong>{{passkey}}</strong> criada agora mesmo: não serve para nada."
     }
   },
   // A passkey on a security key, asked by the app itself (src/features/security-key/).

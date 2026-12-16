@@ -7,3 +7,4 @@
 
 - **Security key (Android)**: logging in also works when the key holds several accounts, one of them without a name, and an unexpected failure shows a code to give to support.
 - **Nostr relays**: after a change of relays, your online shop, your assistants and your employees' points of sale keep offering on-chain payment.
+- **Account creation**: with a password manager that is not compatible, the app says so as soon as the passkey is created, without a second prompt, and names the useless passkey to delete. The button then creates a new passkey.

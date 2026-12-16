@@ -68,7 +68,11 @@ const de: Translations = {
       unsupported:
         "Dieses Gerät oder dieser Browser kann keinen sattle.me-Passkey verwenden. Nutzen Sie einen aktuellen Browser oder die App auf iPhone, iPad oder Android.",
       prfUnsupported:
-        "Ihr Passkey-Manager ist nicht kompatibel: Verwenden Sie die App Passwörter von Apple oder den Google Passwortmanager.",
+        "Ihr Passwort-Manager ist nicht mit sattle.me kompatibel: Verwenden Sie die App Passwörter von Apple, den Google Passwortmanager oder einen Sicherheitsschlüssel.",
+      prfUnsupportedIos:
+        "Ihr Passwort-Manager ist nicht mit sattle.me kompatibel: Verwenden Sie die App Passwörter von Apple.",
+      prfUnsupportedAndroid:
+        "Ihr Passwort-Manager ist nicht mit sattle.me kompatibel: Verwenden Sie den Google Passwortmanager oder einen Sicherheitsschlüssel.",
       notAssociated:
         "Passkeys sind für diese Version der App noch nicht aktiviert. Versuchen Sie es später erneut.",
       notConfigured: "Diese Version der App ist nicht zum Öffnen einer Wallet konfiguriert.",
@@ -84,6 +88,7 @@ const de: Translations = {
         "Auf diesem Gerät gibt es bereits einen Passkey: Verwenden Sie „$t(welcome.login)“.",
       createdNotDerived:
         "Ihr Passkey wurde erstellt, aber Ihre Wallet konnte nicht geöffnet werden. Tippen Sie auf „$t(welcome.createAccount)“, um mit diesem Passkey fortzufahren.",
+      createdUnusable: "Passwort-Manager nicht kompatibel",
       connectFailed:
         "Ihre Wallet konnte nicht geöffnet werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
       settingsTooNew:
@@ -94,6 +99,14 @@ const de: Translations = {
       deviceFailed:
         "Ihr Konto konnte auf diesem Gerät nicht vorbereitet werden. Versuchen Sie es erneut.",
       failed: "Ein Fehler ist aufgetreten. Versuchen Sie es erneut."
+    },
+    unusable: {
+      ios: "Aktivieren Sie die App Passwörter von Apple unter Einstellungen > Allgemein > Automatisch ausfüllen & Passwörter und versuchen Sie es dann erneut, indem Sie Ihren Passkey dort speichern.",
+      android:
+        "Versuchen Sie es erneut und speichern Sie Ihren Passkey im Google Passwortmanager oder auf einem Sicherheitsschlüssel.",
+      web: "Versuchen Sie es erneut und speichern Sie Ihren Passkey in der App Passwörter von Apple, im Google Passwortmanager oder auf einem Sicherheitsschlüssel.",
+      passkey:
+        "Sie können den soeben erstellten Passkey <strong>{{passkey}}</strong> löschen: Er ist nutzlos."
     }
   },
   // A passkey on a security key, asked by the app itself (src/features/security-key/).

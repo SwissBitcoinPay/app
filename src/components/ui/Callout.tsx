@@ -14,6 +14,7 @@ import {
 } from "@/theme";
 
 import { Icon, type IconName } from "./Icon";
+import { RichText } from "./RichText";
 import { Text } from "./Text";
 
 /**
@@ -43,6 +44,11 @@ type CalloutProps = {
   /** The explanation, under the title, or under the steps. */
   children?: string;
   /**
+   * `children` is RichText's markup (`<strong>` in bold, values escaped with escapeRichText), its
+   * paragraphs on lines of their own ("\n"). Not with `steps` nor `small`.
+   */
+  rich?: boolean;
+  /**
    * What the merchant can do about it, under the title and the text, in their column ("Change
    * number" of an IBAN another Mt Pelerin profile has): a button. Not with `steps` nor `small`.
    */
@@ -57,7 +63,10 @@ type CalloutProps = {
    * for support). Not with `steps`, `small` nor `action`.
    */
   detail?: CalloutDetail;
-  /** The text is announced to screen readers as it shows: a failure (as ErrorMessage). */
+  /**
+   * The text is announced to screen readers as it shows: a failure (as ErrorMessage), its
+   * paragraphs as one when `rich`.
+   */
   alert?: boolean;
   testID?: string;
 };
@@ -84,6 +93,7 @@ export function Callout({
   title,
   steps,
   children,
+  rich,
   small,
   action,
   detail,
@@ -110,7 +120,19 @@ export function Callout({
         <Glyph name={icon ?? look.icon} color={look.fg} line={title ? "title" : "body"} />
         <View style={styles.texts}>
           {title ? <Text style={[styles.title, textColor]}>{title}</Text> : null}
-          {children ? (
+          {children && rich ? (
+            <View
+              accessible={alert || undefined}
+              accessibilityRole={alert ? "alert" : undefined}
+              style={styles.paragraphs}
+            >
+              {children.split("\n").map((paragraph, index) => (
+                <RichText key={index} style={[styles.body, textColor]}>
+                  {paragraph}
+                </RichText>
+              ))}
+            </View>
+          ) : children ? (
             <Text accessibilityRole={alert ? "alert" : undefined} style={[styles.body, textColor]}>
               {children}
             </Text>
@@ -278,6 +300,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", gap: space[5] },
   texts: { flex: 1, minWidth: 0, gap: TEXTS_GAP },
   action: { marginTop: space[5] - TEXTS_GAP, alignItems: "flex-start" },
+  paragraphs: { gap: space[3] },
   title: {
     ...sans(700),
     fontSize: type.sats,

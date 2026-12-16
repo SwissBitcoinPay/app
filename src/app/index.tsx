@@ -35,8 +35,8 @@ import { Text } from "@/components/ui/Text";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
 import { VersionLabel } from "@/components/VersionLabel";
 import { LEGAL_URLS } from "@/config/legal";
+import { AccountFailureMessage } from "@/features/account/AccountFailureMessage";
 import {
-  accountFailureMessage,
   usePasskeyAccount,
   type AccountBusiness,
   type AccountProgress
@@ -344,7 +344,7 @@ function WelcomeScreen({ adding }: { adding: { start: "create" | "logIn" | "bolt
     </View>
   ) : account.failure ? (
     <View style={[styles.status, styles.failure]}>
-      <ErrorMessage>{accountFailureMessage(account.failure, t)}</ErrorMessage>
+      <AccountFailureMessage failure={account.failure} passkeyName={account.passkeyName} />
       {/* A passkey that no longer opens the account: its 12 words still do (src/features/rescue/). */}
       {rescueOffered(account.failure) ? (
         <Button

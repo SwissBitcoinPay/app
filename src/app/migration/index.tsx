@@ -5,13 +5,12 @@ import { View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
-import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Lead, ScreenTitle } from "@/components/ui/Heading";
 import { Icon } from "@/components/ui/Icon";
 import { Text } from "@/components/ui/Text";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
 import { SUPPORT_EMAIL } from "@/config/support";
-import { accountFailureMessage } from "@/features/account/usePasskeyAccount";
+import { AccountFailureMessage } from "@/features/account/AccountFailureMessage";
 import {
   currentPlan,
   forgetLegacyAccount,
@@ -165,9 +164,11 @@ function OwnerMigration({ legacy, cards }: { legacy: LegacyState; cards: boolean
   const status = passkey.progress ? (
     <WaitingIndicator label={t(migrationProgressKey(passkey.progress))} />
   ) : passkey.failure ? (
-    <ErrorMessage testID="migration-failure">
-      {accountFailureMessage(passkey.failure, t)}
-    </ErrorMessage>
+    <AccountFailureMessage
+      failure={passkey.failure}
+      passkeyName={passkey.passkeyName}
+      testID="migration-failure"
+    />
   ) : null;
 
   const name = patch?.businessName ?? account?.name ?? copy?.name ?? null;

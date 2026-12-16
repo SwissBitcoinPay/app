@@ -1,8 +1,11 @@
 import type { PasskeyClient } from "@breeztech/breez-sdk-spark/web";
 import { bytesToHex } from "@noble/hashes/utils.js";
 
+import { logFailure } from "@/lib/log/log";
+
 import { PASSKEY_RP_NAME, WALLET_LABEL, getPasskeyRpId, passkeyUserName } from "./config";
 import { PasskeyError, type PasskeyErrorCode } from "./errors";
+import { signalUnknownPasskey } from "./passkey-signal";
 import type { WalletSeed } from "./types";
 import { WebPasskeyPrfProvider } from "./web-prf-provider";
 import { isBreezWebLoaded, loadBreezWeb, type BreezWeb } from "./web-sdk";
@@ -110,7 +113,7 @@ async function withPasskeyClient<T>(
     // No Breez API key and no config: they only serve the label store, never used here.
     client = new web.sdk.PasskeyClient(provider);
   } catch (error) {
-    throw toPasskeyError(web, provider, error);
+    throw toPasskeyError(web, provider, error, userName);
   }
   try {
     // "prfUnsupported" here is a browser without WebAuthn (see webAuthnAvailable).
@@ -124,24 +127,48 @@ async function withPasskeyClient<T>(
     }
     return await flow(client, provider);
   } catch (error) {
-    throw toPasskeyError(web, provider, error);
+    const failure = toPasskeyError(web, provider, error, userName);
+    // The passkey's id is known when its pinned assertion gave no PRF; not when the provider
+    // refused it at its creation (it does not give it).
+    if (failure.code === "createdUnusable" && provider.createdCredentialId) {
+      reportUnusable(toArrayBuffer(provider.createdCredentialId));
+    }
+    throw failure;
   } finally {
     client.free();
   }
 }
 
-/** Errors of the web SDK to the codes of the passkey layer, from the provider's error class. */
+/** Same as passkey.ts. */
+function reportUnusable(credentialId: ArrayBuffer): void {
+  signalUnknownPasskey(credentialId).catch((error: unknown) => {
+    logFailure("Reporting an unusable passkey failed", error);
+  });
+}
+
+/**
+ * Errors of the web SDK to the codes of the passkey layer, from the provider's error class.
+ * `userName`: the name of the passkey a creation makes (undefined at a login).
+ */
 function toPasskeyError(
   web: BreezWeb,
   provider: WebPasskeyPrfProvider,
-  error: unknown
+  error: unknown,
+  userName: string | undefined
 ): PasskeyError {
   if (error instanceof PasskeyError) return error;
   const message = error instanceof Error ? error.message : String(error);
   const code = passkeyErrorCode(web, provider.lastError);
-  // Whatever failed after the creation, the passkey exists: never create another one. Unless it
-  // gives no PRF output: signing in with it would fail the same way (as passkey.ts).
-  if (provider.createdCredentialId && code !== "prfUnsupported") {
+  // A passkey created by a password manager that gives no PRF output: signing in with it would
+  // fail the same way, nothing to finish with (as passkey.ts).
+  if (code === "prfUnsupported" && (provider.createdCredentialId || createdWithoutPrf(provider))) {
+    return new PasskeyError("createdUnusable", message, {
+      cause: error,
+      passkeyName: userName ?? null
+    });
+  }
+  // Whatever else failed after the creation, the passkey exists: never create another one.
+  if (provider.createdCredentialId) {
     return new PasskeyError("createdNotDerived", message, {
       cause: error,
       credentialId: toArrayBuffer(provider.createdCredentialId),
@@ -149,6 +176,17 @@ function toPasskeyError(
     });
   }
   return new PasskeyError(code, message, { cause: error });
+}
+
+/**
+ * The provider of 0.29.0 created a passkey, then refused it: its password manager does not
+ * recognize PRF (`_registerCredential`). A plain Error, told by its message.
+ */
+const CREATED_WITHOUT_PRF = "Passkey created, but the active credential provider does not support";
+
+function createdWithoutPrf(provider: WebPasskeyPrfProvider): boolean {
+  const { lastError } = provider;
+  return lastError instanceof Error && lastError.message.startsWith(CREATED_WITHOUT_PRF);
 }
 
 function passkeyErrorCode(web: BreezWeb, providerError: unknown): PasskeyErrorCode {
@@ -162,10 +200,7 @@ function passkeyErrorCode(web: BreezWeb, providerError: unknown): PasskeyErrorCo
   const { message } = providerError;
   // No PRF output from the passkey, or from the password manager that has just created one (that
   // passkey is left unused; the provider does not give its id).
-  if (
-    message === "PRF not supported by authenticator" ||
-    message.startsWith("Passkey created, but the active credential provider does not support")
-  ) {
+  if (message === "PRF not supported by authenticator" || message.startsWith(CREATED_WITHOUT_PRF)) {
     return "prfUnsupported";
   }
   // The browser's SecurityError: this origin may not use the RP ID, i.e. it is not listed in the

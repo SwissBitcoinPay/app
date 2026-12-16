@@ -78,8 +78,14 @@ const fr = {
         "Le mode secours s'est fermé : rien n'a été envoyé. Rouvrez-le avec vos 12 mots.",
       unsupported:
         "Cet appareil ou ce navigateur ne permet pas d'utiliser une passkey sattle.me. Utilisez un navigateur récent, ou l'app sur iPhone, iPad ou Android.",
+      // At a login or an unlock (a creation says createdUnusable), by platform:
+      // prfUnsupportedIos and prfUnsupportedAndroid, chosen by accountFailureMessage.
       prfUnsupported:
-        "Votre gestionnaire de passkeys n'est pas compatible : utilisez l'app Mots de passe d'Apple ou le Gestionnaire de mots de passe de Google.",
+        "Votre gestionnaire de mots de passe n'est pas compatible avec sattle.me : utilisez l'app Mots de passe d'Apple, le Gestionnaire de mots de passe de Google ou une clé de sécurité.",
+      prfUnsupportedIos:
+        "Votre gestionnaire de mots de passe n'est pas compatible avec sattle.me : utilisez l'app Mots de passe d'Apple.",
+      prfUnsupportedAndroid:
+        "Votre gestionnaire de mots de passe n'est pas compatible avec sattle.me : utilisez le Gestionnaire de mots de passe de Google ou une clé de sécurité.",
       notAssociated:
         "Les passkeys ne sont pas encore activées pour cette version de l'app. Réessayez plus tard.",
       notConfigured: "Cette version de l'app n'est pas configurée pour ouvrir un portefeuille.",
@@ -97,6 +103,8 @@ const fr = {
       alreadyExists: "Une passkey existe déjà sur cet appareil : utilisez « $t(welcome.login) ».",
       createdNotDerived:
         "Votre passkey a été créée, mais votre portefeuille n'a pas pu être ouvert. Touchez « $t(welcome.createAccount) » pour terminer avec cette passkey.",
+      // The title of its callout, whose text is account.unusable (AccountFailureMessage).
+      createdUnusable: "Gestionnaire de mots de passe non compatible",
       connectFailed:
         "Votre portefeuille n'a pas pu être ouvert. Vérifiez votre connexion à internet, puis réessayez.",
       settingsTooNew:
@@ -107,6 +115,16 @@ const fr = {
         "Votre point de vente n'a pas pu être préparé. Vérifiez votre connexion à internet, puis réessayez.",
       deviceFailed: "Votre compte n'a pas pu être préparé sur cet appareil. Réessayez.",
       failed: "Une erreur est survenue. Réessayez."
+    },
+    // A passkey created by a password manager without PRF (createdUnusable): what to do, by
+    // platform, then the passkey left behind, in bold.
+    unusable: {
+      ios: "Activez l'app Mots de passe d'Apple dans Réglages > Général > Remplissage automatique et mots de passe, puis réessayez en y enregistrant votre passkey.",
+      android:
+        "Réessayez en enregistrant votre passkey dans le Gestionnaire de mots de passe de Google ou sur une clé de sécurité.",
+      web: "Réessayez en enregistrant votre passkey dans l'app Mots de passe d'Apple, le Gestionnaire de mots de passe de Google ou sur une clé de sécurité.",
+      passkey:
+        "Vous pouvez supprimer la passkey <strong>{{passkey}}</strong> créée à l'instant : elle ne sert à rien."
     }
   },
   // A passkey on a security key, asked by the app itself (src/features/security-key/).
