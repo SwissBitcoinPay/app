@@ -3,7 +3,7 @@
 export type NoteLanguage = "fr" | "en" | "de" | "it" | "es" | "pt" | "fi";
 
 export const NOTES: Readonly<Record<string, Readonly<Record<NoteLanguage, string>>>> = {
-  "next": {
+  "3.0.11": {
     "fr": "### Corrigé\n\n- **Clé de sécurité** : quand « Connexion » ne trouve aucun compte, l'app redemande une fois la même passkey avant de conclure. Certaines clés anciennes ne donnaient pas le bon compte du premier coup.",
     "en": "### Fixed\n\n- **Security key**: when “Log in” finds no account, the app asks for the same passkey once more before concluding. Some older keys did not give the right account the first time.",
     "de": "### Behoben\n\n- **Sicherheitsschlüssel**: Findet „Anmelden“ kein Konto, fragt die App ein weiteres Mal nach demselben Passkey, bevor sie entscheidet. Manche älteren Schlüssel lieferten beim ersten Mal nicht das richtige Konto.",
