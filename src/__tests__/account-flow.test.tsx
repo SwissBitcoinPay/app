@@ -34,7 +34,11 @@ import {
 import { unixSeconds, type MerchantSettings } from "@/lib/settings/merchant";
 import { currentRelays } from "@/lib/relays/current";
 import { loadMerchantSettings, saveMerchantSettings } from "@/lib/settings/store";
-import { loadTerminalProfile, saveTerminalProfile } from "@/lib/terminal/profile";
+import {
+  loadPasskeyRecord,
+  loadTerminalProfile,
+  saveTerminalProfile
+} from "@/lib/terminal/profile";
 import { sans } from "@/theme";
 import { clearLog, readLog } from "@/lib/log/log";
 
@@ -162,6 +166,16 @@ function journal(event: string) {
   return readLog()
     .entries.filter((entry) => entry.event === event)
     .map(({ level, error }) => ({ level, kind: error?.kind, code: error?.code }));
+}
+
+/** Saves the signed-in wallet's settings as a newer version of the app would: their file. */
+async function saveNewerSettings(): Promise<string> {
+  await saveMerchantSettings(SIGNED_IN_WALLET, finished);
+  // The settings' file, not another the app wrote meanwhile (its journal, src/lib/log/).
+  const file = [...fileSystem.files.keys()].find((uri) => uri.includes("/merchant-settings/"));
+  if (!file) throw new Error("No settings saved");
+  fileSystem.files.set(file, JSON.stringify({ ...finished, version: finished.version + 1 }));
+  return file;
 }
 
 describe("account creation and login with a passkey", () => {
@@ -779,6 +793,205 @@ describe("account creation and login with a passkey", () => {
       await waitFor(() => expect(router.getPathname()).toBe("/"));
       expect(screen.getByTestId("login")).toBeTruthy();
     });
+
+    describe("the passkey asked again by its id", () => {
+      // The id the login's prompt gave with the wallet of createdSeed, which has no account.
+      const KEY_PASSKEY = new Uint8Array([0xab, 0xcd, 0xef, 0x12]).buffer;
+      const withoutAccount = { seed: createdSeed, credentialId: KEY_PASSKEY, userHandle: null };
+
+      /** Runs `steps` on `os`: nothing restores replaced properties between this file's tests. */
+      async function on(os: typeof Platform.OS, steps: () => Promise<void>) {
+        const platform = jest.replaceProperty(Platform, "OS", os);
+        try {
+          await steps();
+        } finally {
+          platform.restore();
+        }
+      }
+
+      /** Taps "Log in" on `os`, until the screen at `pathname`. */
+      async function logIn(os: typeof Platform.OS, pathname: string) {
+        await on(os, async () => {
+          const { router } = await renderWelcome();
+          await fireEvent.press(screen.getByTestId("login"));
+          await waitFor(() => expect(router.getPathname()).toBe(pathname));
+        });
+      }
+
+      /** The relays' reads so far. */
+      function queries() {
+        return relays.calls.filter(({ operation }) => operation === "query").length;
+      }
+
+      it.each([
+        ["android", KEY_PASSKEY],
+        // The wallet keeps the id it was asked by when the answer gives none.
+        ["web", null]
+      ] as const)("opens the account of the wallet it gives (%s)", async (os, credentialId) => {
+        await publishBackup(finished, signedInKeys);
+        const again = deferred<{ seed: WalletSeed; credentialId: ArrayBuffer | null }>();
+        signIn
+          .mockResolvedValueOnce(withoutAccount)
+          .mockReturnValueOnce(again.promise.then((wallet) => ({ ...wallet, userHandle: null })));
+
+        await on(os, async () => {
+          const { router } = await renderWelcome();
+          await fireEvent.press(screen.getByTestId("login"));
+          // The login's prompt again, without a message of its own.
+          await waitFor(() => expect(signIn).toHaveBeenCalledTimes(2));
+          expect(screen.getByText("Signing in with your passkey…")).toBeTruthy();
+          expect(signIn).toHaveBeenNthCalledWith(1);
+          expect(signIn).toHaveBeenLastCalledWith(KEY_PASSKEY);
+          again.resolve({ seed: signedInSeed, credentialId });
+          await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+        });
+
+        expect(getAccountSettings()?.businessName).toBe("Merchant 36F9");
+        expect(bytesOf(getAccountCredentialId())).toEqual([0xab, 0xcd, 0xef, 0x12]);
+        await expect(loadPasskeyRecord()).resolves.toEqual({
+          version: 1,
+          account: SIGNED_IN_WALLET,
+          credentialId: "abcdef12"
+        });
+      });
+
+      it("finds no account when it gives the same wallet, without reading the relays again", async () => {
+        clearLog();
+        let read = -1;
+        signIn.mockResolvedValueOnce(withoutAccount).mockImplementationOnce(async () => {
+          read = queries();
+          return withoutAccount;
+        });
+
+        await logIn("android", "/no-account");
+
+        expect(screen.getByText("No account found")).toBeTruthy();
+        expect(signIn).toHaveBeenCalledTimes(2);
+        expect(signIn).toHaveBeenLastCalledWith(KEY_PASSKEY);
+        expect(read).toBeGreaterThan(0);
+        expect(queries()).toBe(read);
+        expect(journal("The passkey asked by its id gave the same wallet")).toHaveLength(1);
+      });
+
+      it("finds no account when the wallet it gives has none either", async () => {
+        clearLog();
+        signIn.mockResolvedValueOnce(withoutAccount);
+
+        await logIn("android", "/no-account");
+
+        expect(screen.getByText("No account found")).toBeTruthy();
+        expect(signIn).toHaveBeenCalledTimes(2);
+        expect(idOf).toHaveBeenLastCalledWith(signedInSeed);
+        expect(journal("The passkey asked by its id gave another wallet")).toHaveLength(1);
+        await expect(loadMerchantSettings(SIGNED_IN_WALLET)).resolves.toBeNull();
+        expect(getAccountSettings()).toBeNull();
+      });
+
+      it.each(["cancelled", "timedOut", "noCredential"] as const)(
+        "finds no account when its prompt fails (%s), without a failure",
+        async (code) => {
+          clearLog();
+          signIn
+            .mockResolvedValueOnce(withoutAccount)
+            .mockRejectedValueOnce(new PasskeyError(code, "Asked by its id"));
+
+          await on("android", async () => {
+            const { router } = await renderWelcome();
+            await fireEvent.press(screen.getByTestId("login"));
+            await waitFor(() => expect(router.getPathname()).toBe("/no-account"));
+            expect(screen.getByText("No account found")).toBeTruthy();
+            await fireEvent.press(screen.getByTestId("no-account-back"));
+            await waitFor(() => expect(router.getPathname()).toBe("/"));
+          });
+
+          expect(signIn).toHaveBeenCalledTimes(2);
+          expect(screen.queryByTestId("notification")).toBeNull();
+          expect(
+            screen.queryByText(/Passkey cancelled|Timed out|No sattle\.me passkey|went wrong/)
+          ).toBeNull();
+          expect(journal("Asking the passkey again by its id failed")).toEqual([
+            expect.objectContaining({ kind: "PasskeyError", code })
+          ]);
+        }
+      );
+
+      it("is not asked again when no relay answered", async () => {
+        for (const relay of BACKUP_RELAYS) relays.unreachable.add(relay);
+        signIn.mockResolvedValueOnce(withoutAccount);
+
+        await logIn("android", "/no-account");
+
+        expect(screen.getByText("Relays unreachable")).toBeTruthy();
+        expect(signIn).toHaveBeenCalledTimes(1);
+      });
+
+      it("is not asked again on iOS", async () => {
+        signIn.mockResolvedValueOnce(withoutAccount);
+
+        await logIn("ios", "/no-account");
+
+        expect(signIn).toHaveBeenCalledTimes(1);
+      });
+
+      it("is not asked again without an id", async () => {
+        signIn.mockResolvedValueOnce({ ...withoutAccount, credentialId: null });
+
+        await logIn("android", "/no-account");
+
+        expect(signIn).toHaveBeenCalledTimes(1);
+      });
+
+      it("is not asked again when the account is found", async () => {
+        await publishBackup(finished, signedInKeys);
+        signIn.mockResolvedValueOnce({ ...withoutAccount, seed: signedInSeed });
+
+        await logIn("android", "/pos");
+
+        expect(signIn).toHaveBeenCalledTimes(1);
+      });
+
+      it("retries the account of the wallet it gave without a new prompt after a failure", async () => {
+        const file = await saveNewerSettings();
+        signIn.mockResolvedValueOnce(withoutAccount);
+
+        await on("android", async () => {
+          const { router } = await renderWelcome();
+          await fireEvent.press(screen.getByTestId("login"));
+          expect(
+            await screen.findByText(
+              "Your settings were saved by a newer version of the app. Update the app, then try again."
+            )
+          ).toBeTruthy();
+          expect(signIn).toHaveBeenCalledTimes(2);
+
+          // The app updated meanwhile.
+          fileSystem.files.set(file, JSON.stringify(finished));
+          await fireEvent.press(screen.getByTestId("login"));
+          await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+        });
+
+        expect(signIn).toHaveBeenCalledTimes(2);
+        expect(idOf).toHaveBeenLastCalledWith(signedInSeed);
+        expect(bytesOf(getAccountCredentialId())).toEqual([0xab, 0xcd, 0xef, 0x12]);
+      });
+
+      it("writes neither the passkey's id nor a seed in the journal", async () => {
+        clearLog();
+        await publishBackup(finished, signedInKeys);
+        signIn.mockResolvedValueOnce(withoutAccount);
+
+        await logIn("android", "/pos");
+
+        expect(journal("Login found no account: its passkey is asked again by its id")).toEqual([
+          { level: "info", kind: undefined, code: undefined }
+        ]);
+        expect(journal("The passkey asked by its id gave another wallet")).toHaveLength(1);
+        const written = JSON.stringify(readLog());
+        for (const secret of ["abcdef12", "abandon", "zoo", CREATED_WALLET, SIGNED_IN_WALLET]) {
+          expect(written).not.toContain(secret);
+        }
+      });
+    });
   });
 
   it("opens the device's settings while no relay answers", async () => {
@@ -792,11 +1005,7 @@ describe("account creation and login with a passkey", () => {
   });
 
   it("never replaces settings saved by a newer version of the app", async () => {
-    await saveMerchantSettings(SIGNED_IN_WALLET, finished);
-    // The settings' file, not another the app wrote meanwhile (its journal, src/lib/log/).
-    const file = [...fileSystem.files.keys()].find((uri) => uri.includes("/merchant-settings/"));
-    if (!file) throw new Error("No settings saved");
-    fileSystem.files.set(file, JSON.stringify({ ...finished, version: finished.version + 1 }));
+    const file = await saveNewerSettings();
     await renderWelcome();
 
     await fireEvent.press(screen.getByTestId("login"));
@@ -981,6 +1190,43 @@ describe("account creation and login with a passkey", () => {
     await waitFor(() => expect(router.getPathname()).toBe("/onboarding/split"));
     expect(create).toHaveBeenCalledTimes(1);
     expect(signIn).toHaveBeenLastCalledWith(credentialId);
+  });
+
+  it("still finishes with the created passkey after its login asked for it again by its id", async () => {
+    // Restored here: nothing restores replaced properties between this file's tests.
+    const platform = jest.replaceProperty(Platform, "OS", "android");
+    try {
+      const credentialId = new Uint8Array([7, 7]).buffer;
+      create.mockRejectedValueOnce(
+        new PasskeyError("createdNotDerived", "Derive failed", { credentialId })
+      );
+      signIn.mockResolvedValue({ seed: signedInSeed, credentialId, userHandle: null });
+      const router = await renderRouter(
+        { ...routes, _layout: () => <Stack screenOptions={{ headerShown: false }} /> },
+        { initialUrl: "/" }
+      );
+      await fireEvent.press(screen.getByTestId("create-account"));
+      const instruction =
+        "Your passkey was created, but your wallet could not be opened. Tap “Create my account” to finish with this passkey.";
+      expect(await screen.findByText(instruction)).toBeTruthy();
+
+      // "Log in" with the created passkey, then asked by its id: it has no account yet.
+      await fireEvent.press(screen.getByTestId("login"));
+      await waitFor(() => expect(router.getPathname()).toBe("/no-account"));
+      expect(signIn).toHaveBeenCalledTimes(2);
+      expect(signIn).toHaveBeenLastCalledWith(credentialId);
+      await fireEvent.press(screen.getByTestId("no-account-back"));
+      await waitFor(() => expect(router.getPathname()).toBe("/"));
+      expect(await screen.findByText(instruction)).toBeTruthy();
+
+      await fireEvent.press(screen.getByTestId("create-account"));
+      await waitFor(() => expect(router.getPathname()).toBe("/onboarding/split"));
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(signIn).toHaveBeenCalledTimes(3);
+      expect(signIn).toHaveBeenLastCalledWith(credentialId);
+    } finally {
+      platform.restore();
+    }
   });
 
   it.each([

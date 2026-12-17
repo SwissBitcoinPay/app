@@ -17,7 +17,7 @@ import {
   type PasskeyWallet
 } from "@/lib/breez/passkey";
 import { checkWalletConfig, disconnectWallet, walletIdOf } from "@/lib/breez/wallet";
-import { logFailure } from "@/lib/log/log";
+import { logEvent, logFailure } from "@/lib/log/log";
 import type { ImageRef } from "@/lib/media/image";
 import type { MerchantSettings, SettingsPatch } from "@/lib/settings/merchant";
 
@@ -188,6 +188,33 @@ export function toFailure(error: unknown): AccountFailure {
 }
 
 /**
+ * The wallet of a login's passkey asked again by its id (`credentialId`), once `wallet`, from the
+ * prompt without an id, found no account. Null for the same wallet, or when the prompt failed or
+ * was dismissed: "No account found" stands. Its id goes with it, the account's passkey from then
+ * on. Only wallet ids are compared, never seeds.
+ */
+async function walletAskedById(
+  wallet: PasskeyWallet,
+  credentialId: ArrayBuffer
+): Promise<PasskeyWallet | null> {
+  logEvent("Login found no account: its passkey is asked again by its id");
+  try {
+    const again = await signInWithPasskey(credentialId);
+    const before = await walletIdOf(wallet.seed);
+    const after = await walletIdOf(again.seed);
+    if (before.toLowerCase() === after.toLowerCase()) {
+      logEvent("The passkey asked by its id gave the same wallet");
+      return null;
+    }
+    logEvent("The passkey asked by its id gave another wallet");
+    return { ...again, credentialId: again.credentialId ?? credentialId };
+  } catch (error) {
+    logFailure("Asking the passkey again by its id failed", error);
+    return null;
+  }
+}
+
+/**
  * Account creation and login, both through a passkey: the passkey derives the wallet seed, which
  * names the account (walletIdOf, without connecting its wallet: a card holder's account never has
  * one, main-wallet.ts), then opens it (session.ts): its settings are saved on the device as soon as
@@ -198,6 +225,14 @@ export function toFailure(error: unknown): AccountFailure {
  * says it, gone at the next tap. `onReady` also gets the last step shown: the screen may keep
  * showing it while the next screen opens. A login that finds no account (AccountNotFoundError) is
  * no failure either: it is noted (not-found.ts) for `onNotFound`, which opens "No account found".
+ *
+ * A security key that gives no PRF at creation is asked for the new passkey by its id
+ * (web-prf-provider.ts, SecurityKeyCeremonies.kt), and the device's passkey is asked by its id at
+ * unlocking (lock.ts): an account is the wallet of its passkey asked by its id. The login's prompt
+ * has no id to give, which a security key may answer with another PRF output, so another wallet.
+ * So a login that finds no account asks for the same passkey once more, by its id
+ * (walletAskedById): another wallet's account opens, else "No account found" stands. Not on iOS,
+ * which offers no security key, nor when no relay answered: nothing is known of the account.
  *
  * `created`: what a new account's settings start with besides (the migration of a v2 owner,
  * src/features/migration/: its business and its payout, its sign-up done when nothing is left to
@@ -257,66 +292,95 @@ export function usePasskeyAccount(
             ? await createPasskeyWallet()
             : await signInWithPasskey();
       }
-      const { seed } = wallet;
       setProgress({ action, step: "account" });
       // The payout currency of a new account is detected as soon as it exists: the IP lookup, when
       // needed, overlaps the account's opening.
       const location = action === "create" ? detectSignUpLocation() : null;
-      let settings: MerchantSettings;
-      // The step shown last: the point of sale's for a finished sign-up, else the account's.
-      let reached: AccountProgress = { action, step: "account" };
-      try {
-        // Another account may still be open, after going back to the welcome screen.
-        closeAccount();
-        await disconnectWallet();
-        const walletId = await walletIdOf(seed);
-        settings = await openAccount({
-          seed,
-          // The account asks for that passkey only from then on (wallet-access.ts).
-          credentialId: wallet.credentialId,
-          // A new account keeps it, for "Business name" to rename its passkey.
-          passkeyUserHandle: wallet.userHandle,
-          walletId,
-          created: action === "create",
-          // At login, only for an account deleted ("Delete account"): a new one starts.
-          detect: () => location ?? detectSignUpLocation(),
-          businessNameWord: t("merchantSettings.businessNameWord")
-        });
-        const patch =
-          action === "create" && settings.signUp === "usage" ? { ...created?.(), ...signUp } : null;
-        if (patch && Object.keys(patch).length > 0) settings = await updateAccount(patch);
-        if (action === "create") onCreated?.(walletId);
-        // Logged in here: the employee's profiles the account keeps come back by themselves as it
-        // opens (src/features/profiles/memberships.ts).
-        else await noteAccountLogin(walletId);
-        if (settings.signUp === "done") {
-          // A merchant's point of sale, with its business ("Preparing your point of sale…"); a card
-          // holder's device is prepared at once, without a wallet nor a business.
-          if (settings.usage !== "card") {
-            reached = {
-              action,
-              step: "terminal",
-              business: { name: settings.businessName, logo: settings.logo }
-            };
-            setProgress(reached);
+      // Opens the account of `passkeyWallet`'s seed: its settings, and the step shown last.
+      const open = async (passkeyWallet: PasskeyWallet) => {
+        const { seed } = passkeyWallet;
+        let settings: MerchantSettings;
+        // The step shown last: the point of sale's for a finished sign-up, else the account's.
+        let reached: AccountProgress = { action, step: "account" };
+        try {
+          // Another account may still be open, after going back to the welcome screen.
+          closeAccount();
+          await disconnectWallet();
+          const walletId = await walletIdOf(seed);
+          settings = await openAccount({
+            seed,
+            // The account asks for that passkey only from then on (wallet-access.ts).
+            credentialId: passkeyWallet.credentialId,
+            // A new account keeps it, for "Business name" to rename its passkey.
+            passkeyUserHandle: passkeyWallet.userHandle,
+            walletId,
+            created: action === "create",
+            // At login, only for an account deleted ("Delete account"): a new one starts.
+            detect: () => location ?? detectSignUpLocation(),
+            businessNameWord: t("merchantSettings.businessNameWord")
+          });
+          const patch =
+            action === "create" && settings.signUp === "usage"
+              ? { ...created?.(), ...signUp }
+              : null;
+          if (patch && Object.keys(patch).length > 0) settings = await updateAccount(patch);
+          if (action === "create") onCreated?.(walletId);
+          // Logged in here: the employee's profiles the account keeps come back by themselves as
+          // it opens (src/features/profiles/memberships.ts).
+          else await noteAccountLogin(walletId);
+          if (settings.signUp === "done") {
+            // A merchant's point of sale, with its business ("Preparing your point of sale…"); a
+            // card holder's device is prepared at once, without a wallet nor a business.
+            if (settings.usage !== "card") {
+              reached = {
+                action,
+                step: "terminal",
+                business: { name: settings.businessName, logo: settings.logo }
+              };
+              setProgress(reached);
+            }
+            try {
+              await prepareThisDevice(settings);
+            } catch (error) {
+              throw new TerminalActivationError(error, settings.usage === "card");
+            }
           }
-          try {
-            await prepareThisDevice(settings);
-          } catch (error) {
-            throw new TerminalActivationError(error, settings.usage === "card");
-          }
+        } catch (error) {
+          // No account found: the next login asks for the passkey again, where another one may be
+          // chosen, and no seed waits in memory while the device's relays are changed. A passkey
+          // created but not derived yet (the other action's recovery) stays to finish with:
+          // "Create my account" must not create a second one.
+          if (!(error instanceof AccountNotFoundError))
+            recovery.current = { action, wallet: passkeyWallet };
+          else if (recovery.current?.action === action) recovery.current = null;
+          throw error;
         }
+        return { settings, reached };
+      };
+      let opened: Awaited<ReturnType<typeof open>>;
+      try {
+        opened = await open(wallet);
       } catch (error) {
-        // No account found: the next login asks for the passkey again, where another one may be
-        // chosen, and no seed waits in memory while the device's relays are changed. A passkey
-        // created but not derived yet (the other action's recovery) stays to finish with: "Create
-        // my account" must not create a second one.
-        if (!(error instanceof AccountNotFoundError)) recovery.current = { action, wallet };
-        else if (recovery.current?.action === action) recovery.current = null;
-        throw error;
+        // A passkey chosen in the login's prompt, without an id: asked again by its id (see above).
+        const { credentialId } = wallet;
+        if (
+          !(error instanceof AccountNotFoundError) ||
+          action !== "logIn" ||
+          resume ||
+          !credentialId ||
+          Platform.OS === "ios" ||
+          error.answered.length === 0
+        ) {
+          throw error;
+        }
+        setProgress({ action, step: "passkey" });
+        const again = await walletAskedById(wallet, credentialId);
+        if (!again) throw error;
+        setProgress({ action, step: "account" });
+        opened = await open(again);
       }
       recovery.current = null;
-      onReady(settings, reached);
+      onReady(opened.settings, opened.reached);
     } catch (error) {
       if (error instanceof PasskeyError && error.credentialId) {
         recovery.current = {
