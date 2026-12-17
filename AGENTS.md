@@ -62,8 +62,8 @@ dependent refuses that version (`dependencies.test.ts`). Dependencies are update
 once a week, all in one change (`npm run deps:update`): a version waits 7 days after its
 publication, 14 for a new major, but a security fix. A deprecated version is never installed: a
 deprecated package is replaced, not updated (the report's To replace). Expo's newer patches are
-taken then, or when a release is prepared (`npm run doctor:latest`, `release-notes/README.md`), not
-because the CI asks: it checks against the installed `expo` only.
+taken then, never when a release is prepared, nor because the CI asks: it checks against the
+installed `expo` only.
 
 ## Layout
 
