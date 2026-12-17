@@ -69,7 +69,6 @@ const plugins = (env: Record<string, string | undefined>) =>
   withEnv(
     {
       APP_VARIANT: undefined,
-      APP_DISTRIBUTION: undefined,
       FDROID_ABI: undefined,
       EAS_BUILD: undefined,
       ...env
@@ -78,18 +77,10 @@ const plugins = (env: Record<string, string | undefined>) =>
   );
 
 describe("androidx.credentials at one version", () => {
-  it("is applied to the stores' builds and to F-Droid's, in every variant", () => {
+  it("is applied to the stores' builds and to our F-Droid repository's, in every variant", () => {
     for (const variant of ["staging", "production"]) {
       expect(plugins({ APP_VARIANT: variant })).toContain(PLUGIN);
-      expect(
-        plugins({
-          APP_VARIANT: variant,
-          APP_DISTRIBUTION: "fdroid",
-          FDROID_ABI: "arm64-v8a",
-          PASSKEY_RP_ID: "pay.example.com",
-          EXPO_PUBLIC_BREEZ_API_KEY: "breez-key"
-        })
-      ).toContain(PLUGIN);
+      expect(plugins({ APP_VARIANT: variant, FDROID_ABI: "arm64-v8a" })).toContain(PLUGIN);
     }
   });
 

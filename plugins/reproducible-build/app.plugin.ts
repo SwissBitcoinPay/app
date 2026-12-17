@@ -7,10 +7,11 @@ import {
 } from "expo/config-plugins";
 
 /*
- * The production Android builds (the stores' AAB, built by EAS, and F-Droid's APKs) without what
- * depends on the machine that builds them: two builds of a commit give the same bytes, wherever
- * they run, and anyone can rebuild the published app from its sources and compare (reproducible
- * builds). Each change expects the text of Expo's template exactly, or fails the prebuild.
+ * The production Android builds (the stores' AAB, built by EAS, and our F-Droid repository's APKs)
+ * without what depends on the machine that builds them: two builds of a commit give the same
+ * bytes, wherever they run, and anyone can rebuild the published app from its sources and compare
+ * (reproducible builds). Each change expects the text of Expo's template exactly, or fails the
+ * prebuild.
  */
 
 // Node's types are not loaded (tsconfig `types` only lists jest), and loading them would expose

@@ -113,7 +113,8 @@ account, its wallet or its customers.
   it): the variant's grant then becomes `publishing`.
 - Google Play: the Stripe SDK's permissions (location, Bluetooth, phone state) in the Data safety
   form.
-- F-Droid: the F-Droid build contains no Stripe code (`scripts/fdroid-prepare.js`,
-  `scripts/fdroid-check-apk.sh`) and says so in the settings.
+- F-Droid: our F-Droid repository has the stores' build, Stripe's SDK included (`fdroid/`), and
+  declares it in the app's anti-features. Bank cards need Google services on the phone: without
+  them, Stripe's check of the device fails (`unsupportedDevice`).
 - What needs a real device: Android's detection of a bank card held to the phone, Stripe's reading
   screens, Apple's terms and education.

@@ -6,8 +6,8 @@ import { NativeModules } from "react-native";
  * (src/features/tap-to-pay/TapToPayHost.tsx, src/lib/tap-to-pay/terminal.ts): its provider and
  * the hook's functions, over one simulated Tap to Pay reader. Registered for every test
  * (jest.setup.ts), but the app loads it only where Stripe's native module is in the build:
- * `installStripeTerminal()` puts it there (a build of the stores), `uninstallStripeTerminal()`
- * takes it out (the F-Droid build). Reset before each test (jest.after-env.ts).
+ * `installStripeTerminal()` puts it there, `uninstallStripeTerminal()` takes it out (an older
+ * binary). Reset before each test (jest.after-env.ts).
  *
  * What the reader does next is set on `reader`: `collect` (the card presented and read, the
  * payer closing Stripe's screen, the card declined, no card before the screen timed out, the

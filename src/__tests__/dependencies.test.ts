@@ -257,30 +257,27 @@ describe("dependencies", () => {
   });
 
   // npm checks devEngines before it installs or runs a script, and stops on another Node
-  // (EBADDEVENGINES). The F-Droid build installs Debian's Node (forky: fdroid/README.md), which
-  // may be older than .nvmrc's: the range starts there, on Node 24 only.
-  it("lets npm run on the Node of .nvmrc and on the F-Droid build's, Node 24 only", () => {
+  // (EBADDEVENGINES): Node 24 only, .nvmrc's.
+  it("lets npm run on the Node of .nvmrc, Node 24 only", () => {
     const { runtime } = devEngines();
     expect(runtime).toMatchObject({ name: "node", onFail: "error" });
-    for (const version of [nvmrc(), FDROID_NODE]) {
-      expect([version, satisfies(version, runtime.version)]).toEqual([version, true]);
-    }
+    expect([nvmrc(), satisfies(nvmrc(), runtime.version)]).toEqual([nvmrc(), true]);
     for (const version of ["22.22.2", "23.11.1", "24.22.1", "25.0.0", "26.0.0"]) {
       expect([version, satisfies(version, runtime.version)]).toEqual([version, false]);
     }
   });
 
-  // The npm of .nvmrc's Node (setup-node, EAS Build: neither has a field for npm), and the F-Droid
-  // build's, Debian's npm 12. npm 12 is npm 11 with other defaults for git dependencies and
-  // install scripts, which .npmrc and allowScripts set as npm 11 has them: both install the same
-  // node_modules (ci.yml, fdroid-rehearsal-npm). 11.19.1 is the first npm 11 that reads them.
+  // The npm of .nvmrc's Node (setup-node, EAS Build: neither has a field for npm), or npm 12, which
+  // is npm 11 with other defaults for git dependencies and install scripts: .npmrc and
+  // allowScripts set them as npm 11 has them, both install the same node_modules. 11.19.1 is the
+  // first npm 11 that reads them.
   it("lets npm 11 and npm 12 install, and refuses another npm", () => {
     const npm = devEngines().packageManager;
     expect(npm).toMatchObject({ name: "npm", onFail: "error" });
     // A new .nvmrc names here the npm its Node ships with (nodejs.org/dist/index.json).
     const bundled = NPM_OF_NODE[nvmrc()];
     expect([nvmrc(), bundled]).toEqual([nvmrc(), expect.stringMatching(/^\d+\.\d+\.\d+$/)]);
-    for (const version of ["11.19.1", bundled, FDROID_NPM]) {
+    for (const version of ["11.19.1", bundled, "12.2.2"]) {
       expect([version, satisfies(version, npm.version)]).toEqual([version, true]);
     }
     for (const version of ["10.9.7", "11.19.0", "12.0.0", "13.0.0"]) {
@@ -364,13 +361,6 @@ describe("dependencies", () => {
 });
 
 type Engine = { name: string; version: string; onFail?: string };
-
-/**
- * The F-Droid build's Node and npm: Debian's (forky), which its recipe installs
- * (fdroid/README.md). Debian moves them on: its build logs the versions it installed.
- */
-const FDROID_NODE = "24.22.2";
-const FDROID_NPM = "12.2.2";
 
 /** The npm each official Node of .nvmrc ships with (nodejs.org/dist/index.json). */
 const NPM_OF_NODE: Record<string, string> = { "24.24.0": "11.21.3" };

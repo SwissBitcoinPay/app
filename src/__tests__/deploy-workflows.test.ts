@@ -538,22 +538,26 @@ describe("the production release (GitHub)", () => {
     expect(Object.keys(releaseJob)).toEqual([
       "checks",
       "verify-tag",
+      "approve",
       "config",
       "export-web",
       "release",
-      "fdroid-recipe",
-      "fdroid-recipe-check",
+      "fdroid-plan",
       "fdroid-build",
       "fdroid-sign",
+      "fdroid-publish",
+      "fdroid-index",
+      "fdroid-sign-index",
       "fdroid-verify",
-      "fdroid-publish"
+      "fdroid-deploy"
     ]);
     expect(releaseJob.checks).toContain("uses: ./.github/workflows/ci.yml");
     expect(releaseJob["verify-tag"]).toContain("Tag must match package.json version");
     expect(releaseJob["verify-tag"]).toContain("git merge-base --is-ancestor HEAD origin/main");
     expect(releaseJob["verify-tag"]).not.toContain("if:");
-    expect(releaseJob.config).toContain("needs: [checks, verify-tag]");
-    // The token only where a reviewer approved (environment production).
+    expect(releaseJob.approve).toContain("needs: [checks, verify-tag]");
+    expect(releaseJob.config).toContain("needs: approve\n");
+    // The token only in the environment production, after the approval.
     expect(code(release).match(/secrets\.EXPO_TOKEN/g)).toHaveLength(2);
     for (const id of ["config", "release"]) {
       expect(releaseJob[id]).toContain("environment: production");
@@ -569,12 +573,38 @@ describe("the production release (GitHub)", () => {
           .filter(([, environment]) => environment !== null)
       )
     ).toEqual({
+      approve: { name: "release-approval", deployment: true },
       config: { name: "production", deployment: true },
       release: { name: "production", deployment: true },
-      "fdroid-sign": { name: "fdroid", deployment: true }
+      "fdroid-sign": { name: "fdroid", deployment: true },
+      "fdroid-sign-index": { name: "fdroid", deployment: true },
+      "fdroid-deploy": { name: "github-pages", deployment: true }
     });
-    expect(code(release).match(/^ +environment:/gm)).toHaveLength(3);
+    expect(code(release).match(/^ +environment:/gm)).toHaveLength(6);
     expect(code(release)).not.toContain("deployment:");
+  });
+
+  // One approval per release: approve's environment alone has required reviewers, and every job
+  // after the tag's checks waits for it, the jobs that hold the Expo token or a key included.
+  it("asks for one approval, which every job after the tag's checks waits for", () => {
+    const needs = (id: string) =>
+      (/^ {4}needs: (.+)$/m.exec(releaseJob[id])?.[1] ?? "").replace(/[[\]]/g, "").split(/, */);
+    const waitsFor = (id: string, wanted: string): boolean =>
+      needs(id).some((need) => need === wanted || (need !== "" && waitsFor(need, wanted)));
+    for (const id of Object.keys(releaseJob).filter(
+      (job) => !["checks", "verify-tag", "approve"].includes(job)
+    )) {
+      expect({ id, approved: waitsFor(id, "approve") }).toEqual({ id, approved: true });
+    }
+    expect(release.match(/# Required reviewers/g)).toHaveLength(1);
+    expect(release).toContain(
+      "    # Required reviewers on this environment, restricted to the tags v*.\n" +
+        "    environment: release-approval\n"
+    );
+    const approve = releaseJob.approve;
+    expect(HOLDS_A_SECRET.test(approve) || RUNS_PACKAGES.test(approve)).toBe(false);
+    expect(stepsOf(approve)).toHaveLength(1);
+    expect(approve).toContain('run: echo "$GITHUB_REF_NAME approved."\n');
   });
 
   it("exports the web app without any token, and deploys that export to production", () => {
@@ -844,9 +874,9 @@ describe("the EAS workflows", () => {
   });
 
   // fastlane supply, which submits the Android build, uploads every store listing it finds in
-  // fastlane/metadata/android/ or metadata/ (its default `metadata_path`). The repository's is
-  // F-Droid's (fastlane-changelogs.test.ts), which Google Play must not get: the submission takes
-  // both folders away first, after the passkey check, and uploads the build alone.
+  // fastlane/metadata/android/ or metadata/ (its default `metadata_path`). The repository's is our
+  // F-Droid repository's (fastlane-changelogs.test.ts), which Google Play must not get: the
+  // submission takes both folders away first, after the passkey check, and uploads the build alone.
   it("submit the Android build without F-Droid's store listing", () => {
     expect(fs.existsSync("fastlane/metadata/android")).toBe(true);
     expect(easReleaseJob.submit_android).toMatch(
@@ -858,131 +888,223 @@ describe("the EAS workflows", () => {
   });
 
   // The stores' app is built, signed and submitted through EAS only; the F-Droid APKs only by the
-  // release's F-Droid jobs, with the F-Droid key (the F-Droid release, below). No other file
-  // builds, signs nor submits.
+  // release's F-Droid jobs, with the F-Droid key, and the repository's index with its own key (the
+  // F-Droid repository, below). No other file builds, signs nor submits.
   it("leave no other way to build or submit the production app", () => {
     expect(fs.existsSync(".github/workflows/android-reproducible-build.yml")).toBe(false);
     expect(fs.existsSync(".eas/workflows/deploy-production-web.yml")).toBe(false);
-    expect(code(release)).not.toMatch(/eas (build|submit)\b|ANDROID_UPLOAD_|jarsigner/);
+    expect(code(release)).not.toMatch(/eas (build|submit)\b|ANDROID_UPLOAD_/);
+    expect(Object.keys(releaseJob).filter((id) => releaseJob[id].includes("jarsigner"))).toEqual([
+      "fdroid-sign-index"
+    ]);
   });
 });
 
-describe("the F-Droid release (GitHub)", () => {
-  const FDROID_JOBS = [
-    "fdroid-recipe",
-    "fdroid-recipe-check",
-    "fdroid-build",
-    "fdroid-sign",
-    "fdroid-verify",
-    "fdroid-publish"
-  ];
-  /**
-   * F-Droid's buildserver image, by its tag, as fdroiddata's CI takes it: F-Droid publishes it again
-   * under that tag and drops the image before, which a digest would name in vain.
-   * The digest of the image used goes to the job's log.
-   */
-  const IMAGE = "IMAGE: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie\n";
-  const LOGGED_DIGEST =
-    'echo "F-Droid\'s buildserver image: $(docker image inspect --format \'{{index .RepoDigests 0}}\' "$IMAGE")"';
+describe("the F-Droid repository (GitHub)", () => {
+  const FDROID_JOBS = Object.keys(releaseJob).filter((id) => id.startsWith("fdroid-"));
+  /** The jobs that hold a key, each the environment fdroid's. */
+  const KEY_JOBS = ["fdroid-sign", "fdroid-sign-index"];
 
-  it("builds, signs, verifies, then publishes, each after the one before", () => {
-    expect(releaseJob["fdroid-recipe"]).toContain("needs: config\n");
-    expect(releaseJob["fdroid-build"]).toContain("needs: fdroid-recipe\n");
-    expect(releaseJob["fdroid-sign"]).toContain("needs: fdroid-build\n");
-    expect(releaseJob["fdroid-verify"]).toContain("needs: [fdroid-build, fdroid-sign]\n");
-    expect(releaseJob["fdroid-publish"]).toContain("needs: [fdroid-recipe, fdroid-verify]\n");
+  it("builds, signs, publishes the APKs, then writes, signs, verifies, deploys the index", () => {
+    expect(
+      Object.fromEntries(
+        FDROID_JOBS.map((id) => [id, /^ {4}needs: (.+)$/m.exec(releaseJob[id])?.[1]])
+      )
+    ).toEqual({
+      "fdroid-plan": "config",
+      "fdroid-build": "[config, fdroid-plan]",
+      "fdroid-sign": "fdroid-build",
+      "fdroid-publish": "[fdroid-plan, fdroid-sign]",
+      "fdroid-index": "[fdroid-plan, fdroid-publish]",
+      "fdroid-sign-index": "fdroid-index",
+      "fdroid-verify": "[fdroid-plan, fdroid-sign-index]",
+      "fdroid-deploy": "fdroid-verify"
+    });
     // The stores' release waits for none of them.
     expect(releaseJob.release).toContain("needs: export-web\n");
-  });
-
-  // The recipe's values are config's public outputs; the APKs are built without any secret.
-  it("builds the recipe in F-Droid's image, its digest logged, without any secret", () => {
-    for (const id of ["fdroid-recipe", "fdroid-recipe-check", "fdroid-build", "fdroid-verify"]) {
-      expect({ id, secret: HOLDS_A_SECRET.test(releaseJob[id]) }).toEqual({ id, secret: false });
-      expect(releaseJob[id]).not.toContain("environment:");
+    for (const id of Object.keys(releaseJob).filter((job) => !FDROID_JOBS.includes(job))) {
+      expect({ id, fdroid: releaseJob[id].includes("fdroid-") }).toEqual({ id, fdroid: false });
     }
-    // The recipe alone, which the builds build, and the whole file for fdroiddata beside it.
-    expect(releaseJob["fdroid-recipe"]).toContain(
-      '          node scripts/fdroid-recipe.js "$RUNNER_TEMP/fdroid"\n' +
-        '          node scripts/fdroid-recipe.js "$RUNNER_TEMP/fdroid/fdroiddata" \\\n' +
-        '            "$RUNNER_TEMP/fdroiddata-current.yml"\n'
+  });
+
+  // A key is only in its environment (fdroid), after the release's approval, in a job that runs
+  // nothing of the repository: no checkout, no package, none of its scripts. Every other F-Droid
+  // job is without a key nor an environment, but the Pages deploy's.
+  it("holds each key only where nothing of the repository runs", () => {
+    expect(FDROID_JOBS.filter((id) => /\bsecrets\./.test(releaseJob[id]))).toEqual(KEY_JOBS);
+    for (const id of KEY_JOBS) {
+      const job = releaseJob[id];
+      expect({ id, environment: environmentOf(job) }).toEqual({
+        id,
+        environment: { name: "fdroid", deployment: true }
+      });
+      expect({
+        id,
+        runs: RUNS_PACKAGES.test(job) || /actions\/checkout|scripts\/|\bdocker\b/.test(job)
+      }).toEqual({ id, runs: false });
+      // apksigner is installed before a key is in any step's environment.
+      const steps = stepsOf(job);
+      const install = steps.findIndex((step) => step.startsWith("name: Install apksigner 34\n"));
+      const key = steps.findIndex((step) => /\bsecrets\./.test(step));
+      expect({ id, install: install >= 0 && install < key }).toEqual({ id, install: true });
+    }
+    for (const id of FDROID_JOBS.filter((job) => !KEY_JOBS.includes(job))) {
+      expect({ id, environment: environmentOf(releaseJob[id])?.name ?? null }).toEqual({
+        id,
+        environment: id === "fdroid-deploy" ? "github-pages" : null
+      });
+    }
+  });
+
+  // The stores' production build, from the tag's code with config's public values, its ABI's
+  // native code only: FDROID_ABI changes nothing else (app-config.test.ts).
+  it("builds each APK as the stores' production build, without any secret", () => {
+    const build = releaseJob["fdroid-build"];
+    expect(build).toMatch(
+      /\n {6}matrix:\n {8}include: \$\{\{ fromJSON\(needs\.fdroid-plan\.outputs\.apks\) \}\}\n/
     );
-    // It refuses an F-Droid certificate the passkeys' association file does not list.
-    expect(releaseJob["fdroid-recipe"]).toContain(
-      "PASSKEY_ANDROID_CERT_SHA256: ${{ needs.config.outputs.PASSKEY_ANDROID_CERT_SHA256 }}"
+    for (const name of ["EXPO_PUBLIC_BREEZ_API_KEY", "EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL"]) {
+      expect(build).toContain(`${name}: \${{ needs.config.outputs.${name} }}\n`);
+    }
+    expect(build).toContain("PASSKEY_RP_ID: ${{ needs.config.outputs.PASSKEY_RP_ID }}\n");
+    expect(build).toContain("EXPO_PUBLIC_GIT_COMMIT: ${{ github.sha }}\n");
+    const steps = [
+      "run: npm ci\n",
+      'scripts/fdroid-build-apk.sh "$ABI" "$RUNNER_TEMP/unsigned"\n',
+      'test -f "$RUNNER_TEMP/unsigned/$APK"\n',
+      "name: fdroid-unsigned-${{ matrix.abi }}\n          path: ${{ runner.temp }}/unsigned/${{ matrix.apk }}\n",
+      "name: fdroid-mapping-${{ matrix.abi }}\n          path: ${{ runner.temp }}/unsigned/*.mapping.txt\n"
+    ].map((step) => build.indexOf(step));
+    expect(steps.every((index) => index >= 0)).toBe(true);
+    expect(steps).toEqual([...steps].sort((a, b) => a - b));
+    // The Breez SDK's native binaries and the config's plugins, as on EAS.
+    for (const id of FDROID_JOBS) {
+      expect({
+        id,
+        changed:
+          /EXPO_PUBLIC_SKIP_POSTINSTALL|APP_CONFIG_WITHOUT_PLUGINS|APP_VARIANT|FDROID_ABI/.test(
+            releaseJob[id]
+          )
+      }).toEqual({ id, changed: false });
+    }
+    const script = read("scripts/fdroid-build-apk.sh");
+    for (const line of [
+      "export APP_VARIANT=production\n",
+      'export FDROID_ABI="$1"\n',
+      `GRADLE_OPTS="$(node -p 'require("./eas.json").build.base.android.env.GRADLE_OPTS')"\n`,
+      "npx expo prebuild --platform android --clean --no-install\n",
+      "(cd android && ./gradlew :app:assembleRelease)\n",
+      'cp "$RELEASE/app-release-unsigned.apk" "$APK"\n',
+      'node scripts/fdroid-apk-fixed-values.js "$FIXED/resources.arsc" "$FIXED/app.manifest"\n'
+    ]) {
+      expect({ line, written: script.includes(line) }).toEqual({ line, written: true });
+    }
+    expect(code(script)).not.toMatch(/EXPO_PUBLIC_SKIP_POSTINSTALL|EXPO_TOKEN|KEYSTORE/);
+  });
+
+  // The repository needs its certificate (fdroid/README.md): until it is set, fdroid-plan says so
+  // (fdroid-plan.test.ts) and the jobs from fdroid-index on are skipped, the release green, its
+  // APKs on the GitHub release.
+  it("skips the repository, without failing, until its certificate is set", () => {
+    expect(releaseJob["fdroid-plan"]).toContain(
+      "FDROID_REPO_PUBKEY: ${{ vars.FDROID_REPO_PUBKEY }}\n"
     );
-    expect(releaseJob["fdroid-build"]).toContain(
-      "version-code: ${{ fromJSON(needs.fdroid-recipe.outputs.version-codes) }}"
+    expect(releaseJob["fdroid-plan"]).toContain(
+      "repository: ${{ steps.plan.outputs.repository }}\n"
     );
-    expect(releaseJob["fdroid-verify"]).toContain("/source/scripts/fdroid-verify-apk.sh /signed");
-    // The build job builds in the image through scripts/fdroid-ci-build.sh, which pulls it, logs
-    // its digest, then runs it: the image whose digest the log tells.
-    expect(releaseJob["fdroid-build"]).toContain(IMAGE);
-    expect(releaseJob["fdroid-build"]).toContain("scripts/fdroid-ci-build.sh ");
-    const ciBuild = read("scripts/fdroid-ci-build.sh");
-    const pull = ciBuild.indexOf('docker pull --quiet "$IMAGE"');
-    const logged = ciBuild.indexOf('echo "F-Droid\'s buildserver image: $digest"');
-    const run = ciBuild.indexOf(
-      '"$IMAGE" \\\n  /source/scripts/fdroid-build-apk.sh /recipe "$VERSION_CODE"'
+    expect(releaseJob["fdroid-plan"]).toContain("run: node scripts/fdroid-plan.js\n");
+    expect(releaseJob["fdroid-index"]).toContain(
+      "    if: needs.fdroid-plan.outputs.repository == 'true'\n"
     );
-    expect(pull !== -1 && pull < logged && logged < run).toBe(true);
+    // Skipped with it: none of the jobs after it runs whatever its needs' results.
+    for (const id of FDROID_JOBS.filter((job) => job !== "fdroid-index")) {
+      expect({ id, if: /^ {4}if:/m.test(releaseJob[id]) }).toEqual({ id, if: false });
+    }
+  });
+
+  // As fdroidserver signs them (signindex.py), each JAR once its index is the one entry.json
+  // names: entry.jar, a JAR signature alone, by apksigner; index-v1.jar by jarsigner, SHA1withRSA.
+  // Each JAR's signer is then the repository's certificate.
+  it("signs the index as fdroidserver does, with the repository's key", () => {
+    const sign = stepsOf(releaseJob["fdroid-sign-index"]).find((step) =>
+      step.startsWith("name: Sign the index\n")
+    );
+    for (const name of ["FDROID_REPO_KEYSTORE", "FDROID_REPO_KEYSTORE_PASSWORD"]) {
+      expect(sign).toContain(`${name}: \${{ secrets.${name} }}\n`);
+    }
+    expect(sign).toContain("FDROID_REPO_PUBKEY: ${{ vars.FDROID_REPO_PUBKEY }}\n");
+    expect(sign).toContain(`trap 'rm -f "$keystore"' EXIT\n`);
+    const checked = sign?.indexOf(`[ "$(jq -r '.index.sha256' "$repo/entry.json")" = "$sha256" ]`);
+    const apksigner = sign?.indexOf(
+      '"$apksigner" sign --min-sdk-version 23 --max-sdk-version 24 \\\n' +
+        "            --v1-signing-enabled true --v2-signing-enabled false --v3-signing-enabled false \\\n" +
+        "            --v4-signing-enabled false --ks "
+    );
+    const jarsigner = sign?.indexOf("-digestalg SHA1 -sigalg SHA1withRSA \\\n");
+    const signer = sign?.indexOf('[ "$signer" = "$FDROID_REPO_PUBKEY" ]');
+    expect([checked, apksigner, jarsigner, signer].every((index) => (index ?? -1) >= 0)).toBe(true);
+    expect([checked, apksigner, jarsigner, signer]).toEqual(
+      [checked, apksigner, jarsigner, signer].sort((a, b) => (a ?? 0) - (b ?? 0))
+    );
+  });
+
+  // The site deployed is the one the signed index's job made, read as a client reads it first.
+  it("verifies the repository as a client reads it, then deploys that site", () => {
+    expect(releaseJob["fdroid-index"]).toContain(
+      "debian:trixie-slim /source/scripts/fdroid-index.sh /signed /site\n"
+    );
     const verify = releaseJob["fdroid-verify"];
-    expect(verify.includes(IMAGE)).toBe(true);
-    const verifyPull = verify.indexOf('docker pull --quiet "$IMAGE"');
-    expect(
-      verifyPull !== -1 &&
-        verifyPull < verify.indexOf(LOGGED_DIGEST) &&
-        verify.indexOf(LOGGED_DIGEST) < verify.indexOf('"$IMAGE" \\\n')
-    ).toBe(true);
-    expect(code(release).match(/registry\.gitlab\.com\/fdroid\/fdroidserver\S*/g)).toEqual([
-      "registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie",
-      "registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie"
+    expect(verify).toContain("VERSION_CODES: ${{ needs.fdroid-plan.outputs.version-codes }}\n");
+    expect(verify).toContain(
+      'debian:trixie-slim /source/scripts/fdroid-verify.sh /site "${codes[@]}"'
+    );
+    for (const id of ["fdroid-sign-index", "fdroid-verify", "fdroid-deploy"]) {
+      expect({ id, site: releaseJob[id].includes("name: fdroid-site\n") }).toEqual({
+        id,
+        site: true
+      });
+    }
+    expect(releaseJob["fdroid-deploy"]).toContain(
+      "uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1\n" +
+        "        with:\n" +
+        "          path: ${{ runner.temp }}/site/\n"
+    );
+  });
+
+  // GitHub Pages serves the repository (fdroid/README.md): the release deploys it, nothing else.
+  it("deploys the repository on GitHub Pages from the release only", () => {
+    const deploy = releaseJob["fdroid-deploy"];
+    expect(permissionsOf(deploy, 4)).toEqual({ pages: "write", "id-token": "write" });
+    expect([...deploy.matchAll(/uses: (\S+)/g)].map((match) => match[1].split("@")[0])).toEqual([
+      "actions/download-artifact",
+      "actions/upload-pages-artifact",
+      "actions/deploy-pages"
     ]);
+    expect(deploy).not.toMatch(/\brun:/);
+    for (const file of fs
+      .readdirSync(".github/workflows")
+      .filter((name) => name.endsWith(".yml"))) {
+      const text = code(read(`.github/workflows/${file}`));
+      expect({ file, pages: /pages-artifact@|deploy-pages@|\bpages: write\b/.test(text) }).toEqual({
+        file,
+        pages: file === "release-production.yml"
+      });
+    }
+    expect(code(release).match(/\bpages: write\b/g)).toHaveLength(1);
   });
 
-  it("builds the recipe at its own commit", () => {
-    const calls = [...code(release).matchAll(/scripts\/fdroid-ci-build\.sh (.*)$/gm)].map(
-      (match) => match[1]
+  // Inside the pipeline and the repository, an APK is named by its versionCode
+  // (scripts/fdroid-build-apk.sh); on the GitHub release, by its ABI (fdroid-plan's apk-names): no
+  // versionCode nor ABI written here.
+  it("attaches each APK to the GitHub release under its ABI's name", () => {
+    expect(read("scripts/fdroid-build-apk.sh")).toContain(
+      'APK="$OUTPUT/${APP_ID}_$VERSION_CODE.apk"\n'
     );
-    expect(calls).toEqual(['"$RUNNER_TEMP/fdroid" "$VERSION_CODE" "$RUNNER_TEMP/unsigned"']);
-    // On Docker's default network, as F-Droid's own build has it.
-    expect(code(release)).not.toContain("DOCKER_NETWORK");
-  });
-
-  // Nothing of the build machine in an APK it publishes (plugins/reproducible-build): each unsigned
-  // APK checked before fdroid-publish, which needs this job, as the CI's rehearsal checks them.
-  it("checks each APK's fixed values before it publishes them", () => {
-    const verify = releaseJob["fdroid-verify"];
-    const step = stepsOf(verify).find((item) =>
-      item.startsWith("name: Check each APK's fixed values\n")
-    );
-    expect(step).toContain('for apk in "$RUNNER_TEMP"/unsigned/*.apk; do\n');
-    expect(step).toContain('unzip -p "$apk" resources.arsc > "$dir/resources.arsc" || true\n');
-    expect(step).toContain('unzip -p "$apk" assets/app.manifest > "$dir/app.manifest" || true\n');
-    expect(step).toContain('node scripts/fdroid-apk-fixed-values.js "$dir/resources.arsc" \\\n');
-    expect(step?.endsWith('\n          exit "$status"')).toBe(true);
-    // .nvmrc's Node, no cache, before the check.
-    const node = verify.indexOf("uses: actions/setup-node@");
-    expect(node).toBeGreaterThan(-1);
-    expect(node).toBeLessThan(verify.indexOf("name: Check each APK's fixed values"));
-    expect(verify).toContain("          node-version-file: .nvmrc\n");
-    expect(releaseJob["fdroid-publish"]).toContain("needs: [fdroid-recipe, fdroid-verify]\n");
-  });
-
-  // Inside the pipeline, an APK is named by its versionCode (scripts/fdroid-ci-build.sh, the
-  // artifacts, the checks); on the release, by the name its build's `binary` reads in the recipe,
-  // which scripts/fdroid-recipe.js hands on (apk-names): no versionCode nor ABI written here.
-  it("attaches each APK under the name its build's binary reads", () => {
-    expect(read("scripts/fdroid-ci-build.sh")).toContain(
-      'APK="ch.swissbitcoinpay.checkout_$VERSION_CODE.apk"'
-    );
-    expect(releaseJob["fdroid-recipe"]).toContain(
-      "    outputs:\n" +
-        "      version-codes: ${{ steps.recipe.outputs.version-codes }}\n" +
-        "      apk-names: ${{ steps.recipe.outputs.apk-names }}\n"
+    expect(releaseJob["fdroid-plan"]).toContain(
+      "      apk-names: ${{ steps.plan.outputs.apk-names }}\n"
     );
     const publish = releaseJob["fdroid-publish"];
-    expect(publish).toContain("APK_NAMES: ${{ needs.fdroid-recipe.outputs.apk-names }}\n");
+    expect(publish).toContain("APK_NAMES: ${{ needs.fdroid-plan.outputs.apk-names }}\n");
     expect(publish).toContain(
       'name="$(jq -er --arg code "${code##*_}" \'.[$code]\' <<< "$APK_NAMES")"\n'
     );
@@ -996,7 +1118,6 @@ describe("the F-Droid release (GitHub)", () => {
     );
     expect(publish).not.toMatch(/--clobber|gh release delete/);
     expect(code(release)).not.toMatch(/armeabi|arm64|x86|_%c\b|3000\d{4}/);
-    expect(FDROID_JOBS.every((id) => id in releaseJob)).toBe(true);
   });
 
   // The release's description is the version's English notes (release-notes/README.md), the file
@@ -1034,7 +1155,7 @@ describe("the F-Droid release (GitHub)", () => {
         after: true
       });
     }
-    // So do APKs that are not the recipe's builds.
+    // So do APKs that are not the plan's.
     expect(publish.indexOf('jq length <<< "$APK_NAMES"')).toBeGreaterThan(check);
     expect(publish.indexOf('cp "$apk" "$RUNNER_TEMP/release/$name"')).toBeLessThan(
       publish.indexOf("gh release create")
@@ -1067,35 +1188,38 @@ describe("the F-Droid release (GitHub)", () => {
   });
 });
 
-// A pull request that changes the F-Droid build rehearses the release's F-Droid jobs (ci.yml,
-// fdroid/README.md): its code runs there, with no secret but the read-only token that lists its
-// files, in a job that runs nothing of the repository.
+// A pull request that changes what the F-Droid repository is made of rehearses the release's
+// F-Droid jobs (ci.yml, fdroid/README.md): its code runs there, with no secret but the read-only
+// token that lists its files, in a job that runs nothing of the repository.
 describe("the F-Droid rehearsal (CI)", () => {
   const ci = read(".github/workflows/ci.yml");
   const ciJob = jobsOf(ci);
-  const REHEARSAL = [
-    "fdroid-rehearsal-recipe",
-    "fdroid-rehearsal-npm",
-    "fdroid-rehearsal-build",
-    "fdroid-rehearsal-check"
-  ];
+  const rehearsal = ciJob["fdroid-rehearsal"];
 
-  it("runs on a pull request from this repository that changes the F-Droid build only", () => {
+  it("runs on a pull request from this repository that changes the F-Droid repository only", () => {
+    expect(Object.keys(ciJob).filter((id) => id.startsWith("fdroid-"))).toEqual([
+      "fdroid-scope",
+      "fdroid-rehearsal"
+    ]);
     const scope = ciJob["fdroid-scope"];
     expect(scope).toContain("if: github.event_name == 'pull_request'\n");
     expect(scope).toContain('if [ "$HEAD_REPOSITORY" = "$GITHUB_REPOSITORY" ]; then');
     expect(scope).toContain('if grep -qE "$FDROID_BUILD_PATHS" <<< "$files"; then');
-    // What the F-Droid build is made of; nothing else of the app.
+    // What the repository is made of; nothing else of the app.
     const paths = new RegExp(
       /\n {10}FDROID_BUILD_PATHS: >-\n {12}(\S+)\n/.exec(scope)?.[1] ?? "$^"
     );
     for (const file of [
+      "fdroid/config.yml",
       "fdroid/metadata/ch.swissbitcoinpay.checkout.yml",
       "scripts/fdroid-build-apk.sh",
-      "plugins/fdroid/app.plugin.ts",
+      "scripts/fdroid-index.sh",
+      "fastlane/metadata/android/en-US/full_description.txt",
+      "plugins/unsigned-release/app.plugin.ts",
       "plugins/google-stubs/app.plugin.ts",
       "modules/card-socket/android/build.gradle",
       "app.config.ts",
+      "eas.json",
       "package.json",
       "package-lock.json",
       ".nvmrc",
@@ -1114,16 +1238,10 @@ describe("the F-Droid rehearsal (CI)", () => {
     ]) {
       expect({ file, rehearsed: paths.test(file) }).toEqual({ file, rehearsed: false });
     }
-    for (const id of REHEARSAL) {
-      expect({ id, pullRequest: /\bgithub\.event_name == 'pull_request'/.test(ciJob[id]) }).toEqual(
-        {
-          id,
-          pullRequest: true
-        }
-      );
-    }
-    expect(ciJob["fdroid-rehearsal-recipe"]).toContain("needs: fdroid-scope\n");
-    expect(ciJob["fdroid-rehearsal-npm"]).toContain("needs: fdroid-scope\n");
+    expect(rehearsal).toContain("needs: fdroid-scope\n");
+    expect(rehearsal).toContain(
+      "if: github.event_name == 'pull_request' && needs.fdroid-scope.outputs.run == 'true'\n"
+    );
     // Not among the checks main's protection requires.
     expect(ciJob.result).toContain("needs: [checks, tests]\n");
   });
@@ -1133,129 +1251,120 @@ describe("the F-Droid rehearsal (CI)", () => {
     expect(scope).toMatch(/\n {4}permissions:\n {6}pull-requests: read\n {4}outputs:\n/);
     expect(scope).not.toMatch(/actions\/checkout|scripts\/[\w-]+\.(?:sh|js)|: write\b/);
     expect(scope).not.toMatch(RUNS_PACKAGES);
-    for (const id of REHEARSAL) {
-      expect({ id, secret: HOLDS_A_SECRET.test(ciJob[id]) }).toEqual({ id, secret: false });
-      expect(ciJob[id]).not.toContain("environment:");
-      expect(ciJob[id]).not.toContain("permissions:");
+    expect(HOLDS_A_SECRET.test(rehearsal)).toBe(false);
+    expect(rehearsal).not.toMatch(/environment:|permissions:|\bvars\./);
+    // Nothing published nor deployed.
+    expect(rehearsal).not.toMatch(/gh release|pages-artifact|deploy-pages/);
+  });
+
+  // The release's steps with their very commands, in the release's order, for one ABI: the keys
+  // and values the release reads from its secrets and variables are the job's own here, throwaway
+  // keys and stand-in values, its APK and versionCode the plan's.
+  it("rehearses the release's steps with their very commands", () => {
+    const named = (job: string, name: string) =>
+      stepsOf(job).find((step) => step.startsWith(`name: ${name}\n`));
+    const run = (step: string | undefined) => {
+      const index = step?.indexOf("\n        run: ") ?? -1;
+      return index < 0 ? undefined : step?.slice(index).trimEnd();
+    };
+    const steps: [string, string][] = [
+      ["fdroid-build", "Free the runner's disk"],
+      ["fdroid-build", "Build the APK"],
+      ["fdroid-sign", "Install apksigner 34"],
+      ["fdroid-sign", "Sign the APKs"],
+      ["fdroid-index", "Write the index"],
+      ["fdroid-sign-index", "Install apksigner 34"],
+      ["fdroid-sign-index", "Sign the index"],
+      ["fdroid-verify", "Verify the repository"]
+    ];
+    for (const [id, name] of steps) {
+      const theirs = run(named(releaseJob[id], name));
+      expect({ id, name, found: theirs !== undefined }).toEqual({ id, name, found: true });
+      expect({ id, name, run: run(named(rehearsal, name)) }).toEqual({ id, name, run: theirs });
     }
-  });
+    expect(stepsOf(rehearsal).map((step) => step.split("\n")[0].replace(/@.*$/, ""))).toEqual([
+      "name: Use the runner's own temporary directory",
+      "uses: actions/checkout",
+      "uses: actions/setup-node",
+      "name: Free the runner's disk",
+      "run: npm ci",
+      "name: Make throwaway keys",
+      "name: Plan the APK",
+      "name: Build the APK",
+      "name: Install apksigner 34",
+      "name: Sign the APKs",
+      "name: Write the index",
+      "name: Sign the index",
+      "name: Verify the repository",
+      "uses: actions/upload-artifact"
+    ]);
 
-  // As the release builds them (same script, image and disk), twice each, at the pull request's
-  // commit, which F-Droid's build fetches from this repository; then compared and checked.
-  // One job per APK, which builds it twice in a row, each build in a container of its own, and
-  // fails unless both give the same bytes.
-  it("builds each APK twice as the release builds it, then compares and checks them", () => {
-    const build = ciJob["fdroid-rehearsal-build"];
-    expect(build).toContain("    name: F-Droid APK ${{ matrix.version-code }}\n");
-    expect(build).toMatch(
-      /\n {6}matrix:\n {8}version-code: \$\{\{ fromJSON\(needs\.fdroid-rehearsal-recipe\.outputs\.version-codes\) \}\}\n {4}steps:\n/
+    expect(rehearsal).toContain("      ABI: arm64-v8a\n");
+    expect(rehearsal).toContain(
+      'apks="$(GITHUB_OUTPUT="" node scripts/fdroid-plan.js | sed -n \'s/^apks=//p\')"\n'
     );
-    expect(build).toContain("COMMIT: ${{ github.event.pull_request.head.sha }}\n");
-    expect(build).toContain("IMAGE: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie\n");
-    expect(build).toContain(
-      "          for build in first second; do\n" +
-        '            network=""\n' +
-        '            if [ "$build" = second ]; then network=fdroid-second-build; fi\n' +
-        '            DOCKER_NETWORK="$network" scripts/fdroid-ci-build.sh "$RUNNER_TEMP/recipes/build" \\\n' +
-        '              "$VERSION_CODE" "$RUNNER_TEMP/$build" "$COMMIT"\n'
-    );
-    expect(build).toContain(
-      'if ! cmp -s "$RUNNER_TEMP/first/$apk" "$RUNNER_TEMP/second/$apk"; then'
-    );
-    expect(build).toMatch(
-      /\n {8}with:\n {10}name: fdroid-rehearsal-\$\{\{ matrix\.version-code \}\}\n {10}path: \$\{\{ runner\.temp \}\}\/first\/\n/
-    );
-    // The second build on a network of its own, whose subnet is not Docker's default one
-    // (172.17.0.0/16), where the first build and the release's run: an APK that holds its machine's
-    // address differs (plugins/reproducible-build).
-    const network = /\n {10}docker network create --subnet (\S+) fdroid-second-build\n/.exec(build);
-    expect(network?.[1]).toMatch(/^\d+\.\d+\.\d+\.\d+\/\d+$/);
-    expect(network?.[1]).not.toMatch(/^172\.17\./);
-    expect(build.indexOf("docker network create")).toBeLessThan(build.indexOf("for build in"));
-    const ciBuild = read("scripts/fdroid-ci-build.sh");
-    expect(ciBuild).toContain('NETWORK="${DOCKER_NETWORK:-}"\n');
-    expect(ciBuild).toContain('if ! docker run --rm ${NETWORK:+--network "$NETWORK"} \\\n');
-    expect(ciBuild.match(/docker run /g)).toHaveLength(1);
-    // Each build's addresses in its log, and in its annotation.
-    expect(read("scripts/fdroid-build-apk.sh")).toContain(
-      'echo "IPv4 addresses of the build: ${addresses:-unknown}"\n'
-    );
-    expect(ciBuild).toContain('|^IPv4 addresses of the build:\' "$LOG"');
-    const freeDisk = (job: string) =>
-      stepsOf(job).find((step) => step.startsWith("name: Free the runner's disk"));
-    expect(freeDisk(build)).toBeDefined();
-    expect(freeDisk(build)).toBe(freeDisk(releaseJob["fdroid-build"]));
-    const check = ciJob["fdroid-rehearsal-check"];
-    expect(check).toContain("needs: [fdroid-rehearsal-recipe, fdroid-rehearsal-build]\n");
-    expect(check).toContain(
-      'apk="$RUNNER_TEMP/apks/fdroid-rehearsal-$code/ch.swissbitcoinpay.checkout_$code.apk"'
-    );
-    // The Breez library built from its sources has the npm package's interface.
-    expect(check).toContain(
-      'echo "$expected  $RUNNER_TEMP/android-artifacts.zip" | sha256sum -c -'
-    );
-    expect(check).toContain("node scripts/fdroid-breez-interface.js \\\n");
-    expect(check).toContain("debian:trixie-slim /source/scripts/fdroid-check-apk.sh /apks /recipe");
-    // Each APK's fixed values, checked as the release checks its own.
-    const fixed = (job: string) =>
-      stepsOf(job).find((step) => step.startsWith("name: Check each APK's fixed values\n"));
-    expect(fixed(check)).toContain('for apk in "$RUNNER_TEMP"/built/*.apk; do\n');
-    expect(fixed(check)).toContain("        if: ${{ !cancelled() }}\n");
-    expect(fixed(check)?.replace("        if: ${{ !cancelled() }}\n", "")).toBe(
-      fixed(releaseJob["fdroid-verify"])?.replace("/unsigned/*.apk", "/built/*.apk")
-    );
-  });
-
-  it("checks the recipe with fdroiddata's jobs, and npm's install with every npm", () => {
-    const recipe = ciJob["fdroid-rehearsal-recipe"];
-    expect(recipe).toContain("debian:trixie-slim /source/scripts/fdroid-check-recipe.sh");
-    // Three sets of values, each alone and as the whole file for fdroiddata.
-    expect(recipe.match(/^ {10}write [\w-]+ /gm)).toHaveLength(3);
-    expect(recipe).toContain('node scripts/fdroid-recipe.js "$dir/fdroiddata" ');
-    const npm = ciJob["fdroid-rehearsal-npm"];
-    expect(npm.match(/npm ci --no-audit --no-fund\n/g)).toHaveLength(2);
-    // An exact npm 12, which the weekly dependency update moves (scripts/update-deps.js).
-    const npm12 = /npm install --global --no-audit --no-fund npm@(12\.\d+\.\d+)\n/.exec(npm)?.[1];
-    expect(npm12).toBeDefined();
-    expect(npm).toContain(`[ "$(npm --version)" = ${npm12} ]\n`);
-    expect(npm).toContain("debian:trixie-slim \\\n            /source/scripts/fdroid-npm-forky.sh");
-    expect(npm.match(/git diff --exit-code package-lock\.json\n/g)).toHaveLength(3);
-    expect(npm.match(/scripts\/fdroid-npm-manifest\.sh \. > /g)).toHaveLength(3);
-    expect(npm).toContain("for other in npm12 forky; do");
+    expect(rehearsal).toContain("for alias in fdroid repo; do\n");
+    expect(rehearsal).toContain('-keystore "$keys/$alias.p12" -storetype PKCS12');
+    for (const name of [
+      "FDROID_KEYSTORE",
+      "FDROID_KEYSTORE_PASSWORD",
+      "FDROID_SIGNING_CERT_SHA256",
+      "PASSKEY_ANDROID_CERT_SHA256",
+      "FDROID_REPO_KEYSTORE",
+      "FDROID_REPO_KEYSTORE_PASSWORD",
+      "FDROID_REPO_PUBKEY"
+    ]) {
+      expect({ name, written: rehearsal.includes(`echo "${name}=`) }).toEqual({
+        name,
+        written: true
+      });
+    }
   });
 });
 
-// The F-Droid scripts work at the commits of fdroidserver, of the buildserver's git configuration
-// and of fdroiddata that one file names: the build, the signatures' check and fdroiddata's checks
-// run the same code.
+// The scripts that run fdroidserver install it at the commit one file names: the release and the
+// rehearsal write and read the index with the same code.
 describe("the F-Droid scripts", () => {
-  const pins = read("scripts/fdroid-pins.sh");
-
-  it("take their pinned commits from one file", () => {
-    for (const name of ["FDROIDSERVER_COMMIT", "BOOTSTRAP_COMMIT", "FDROIDDATA_COMMIT"]) {
-      expect(pins).toMatch(new RegExp(`^${name}="[0-9a-f]{40}"$`, "m"));
-    }
-    // fdroidserver's master from e9dcaa11 on: the lint rule on subshells, the scanner's classes.
-    expect(pins).toContain('FDROIDSERVER_COMMIT="e9dcaa11bccec6c0376563055756f7d96eb45ce5"');
+  it("run fdroidserver at the commit one file pins", () => {
+    const pins = read("scripts/fdroid-pins.sh");
+    expect(pins).toContain('FDROIDSERVER_COMMIT="e9dcaa11bccec6c0376563055756f7d96eb45ce5"\n');
+    expect(pins).toContain(
+      'git -C "$dir" -c advice.detachedHead=false checkout --quiet "$FDROIDSERVER_COMMIT"\n'
+    );
+    expect(pins).toContain('[ "$(git -C "$dir" rev-parse HEAD)" = "$FDROIDSERVER_COMMIT" ]\n');
     const scripts = fs
       .readdirSync("scripts")
       .filter((file) => /^fdroid-.*\.sh$/.test(file) && file !== "fdroid-pins.sh");
-    const cloning = scripts.filter((file) =>
-      read(`scripts/${file}`).includes("gitlab.com/fdroid/")
-    );
-    expect(cloning.sort()).toEqual([
-      "fdroid-build-apk.sh",
-      "fdroid-check-apk.sh",
-      "fdroid-check-recipe.sh",
-      "fdroid-verify-apk.sh"
-    ]);
-    for (const file of cloning) {
+    expect(
+      scripts.filter((file) => read(`scripts/${file}`).includes("\ninstall_fdroidserver\n")).sort()
+    ).toEqual(["fdroid-index.sh", "fdroid-verify.sh"]);
+    for (const file of scripts) {
       const text = read(`scripts/${file}`);
-      expect({ file, sourced: text.includes('source "$(dirname "$0")/fdroid-pins.sh"') }).toEqual({
+      expect({
         file,
-        sourced: true
-      });
-      expect({ file, own: /_COMMIT="/.test(text) }).toEqual({ file, own: false });
+        clones: text.includes("fdroid/fdroidserver"),
+        own: /_COMMIT="/.test(text)
+      }).toEqual({ file, clones: false, own: false });
+    }
+    for (const file of ["fdroid-index.sh", "fdroid-verify.sh"]) {
+      expect(read(`scripts/${file}`)).toContain(
+        'source "$SOURCE/scripts/fdroid-pins.sh"\ninstall_fdroidserver\n'
+      );
+    }
+  });
+
+  // Docker writes the site as root; the runner's user adds the signed indexes to it.
+  it("gives the site to the owner of its directory, made before the container", () => {
+    expect(read("scripts/fdroid-index.sh")).toContain(
+      'cp -R repo "$SITE/repo"\n' +
+        "# The site goes to whoever owns its directory (the runner's user), who adds the signed " +
+        'indexes.\nchown -R --reference="$SITE" "$SITE"\n'
+    );
+    for (const job of [
+      releaseJob["fdroid-index"],
+      jobsOf(read(".github/workflows/ci.yml"))["fdroid-rehearsal"]
+    ]) {
+      expect(job).toContain('mkdir -p "$RUNNER_TEMP/site"\n');
     }
   });
 });

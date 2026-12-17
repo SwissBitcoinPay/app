@@ -50,10 +50,10 @@ the ids they saw.
 ## The GitHub release
 
 The description of a version's GitHub release is its English notes, `en.md` as it is, written by
-the production release when it creates the release (`fdroid-publish`,
-`.github/workflows/release-production.yml`), or when it finds the release with an empty
-description. A description already written, by hand for example, is never replaced. The release
-fails before touching the GitHub release when the version's `en.md` is missing or empty.
+the production release when it creates the release to attach the APKs of our F-Droid repository
+(`fdroid-publish`, `.github/workflows/release-production.yml`), or when it finds the release with
+an empty description. A description already written, by hand for example, is never replaced. The
+release fails before touching the GitHub release when the version's `en.md` is missing or empty.
 
 ## The stores' notes
 
@@ -67,11 +67,9 @@ review (`scripts/store-notes.js`, `scripts/store-release.js`). The release job's
 1. Rename `next/` after the version (`3.0.0/`).
 2. Add the version and its date to `RELEASES` (`src/features/release-notes/releases.ts`).
 3. Run `npm run release-notes`.
-4. F-Droid: in `fdroid/metadata/ch.swissbitcoinpay.checkout.yml`, each build's `versionName`,
-   `versionCode` and `commit` for the version, `CurrentVersion` and `CurrentVersionCode`, and its
-   changelog in each store language,
+4. The changelog of our F-Droid repository's listing in each store language,
    `fastlane/metadata/android/<locale>/changelogs/<highest versionCode>.txt`
-   (`fdroid-recipe.test.ts` and `fastlane-changelogs.test.ts` fail until they are there).
+   (`fastlane-changelogs.test.ts` fails until they are there).
 
 A release changes no dependency: in `package.json` and `package-lock.json`, only the version
 moves. Expo's patches, like every other package, come with the weekly update

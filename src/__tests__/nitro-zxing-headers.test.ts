@@ -36,7 +36,7 @@ const PODFILE =
 
 const plugins = (env: Record<string, string | undefined>) =>
   withEnv(
-    { APP_VARIANT: "production", APP_DISTRIBUTION: undefined, EAS_BUILD: undefined, ...env },
+    { APP_VARIANT: "production", FDROID_ABI: undefined, EAS_BUILD: undefined, ...env },
     () => appConfig({ config: {} } as Parameters<typeof appConfig>[0]).plugins ?? []
   );
 

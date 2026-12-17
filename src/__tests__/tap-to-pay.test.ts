@@ -372,13 +372,10 @@ describe("availability", () => {
     expect(tapToPayUnavailable()).toBe("ipad");
   });
 
-  it("on Android, needs Android 13 and Stripe's module, which F-Droid's build lacks", () => {
+  it("on Android, needs Android 13 and Stripe's module", () => {
     Platform.OS = "android";
     Object.defineProperty(Platform, "Version", { value: 33, configurable: true });
     expect(tapToPayUnavailable()).toBe("notInBuild");
-    mockExtra.appDistribution = "fdroid";
-    expect(tapToPayUnavailable()).toBe("fdroid");
-    delete mockExtra.appDistribution;
     terminal.installStripeTerminal();
     expect(tapToPayUnavailable()).toBeNull();
     Object.defineProperty(Platform, "Version", { value: 32, configurable: true });

@@ -5721,10 +5721,6 @@ const pt: Translations = {
       education: "Descobrir o Tap to Pay no iPhone",
       educationCaption: "Como o cliente paga, explicado pela Apple",
       unavailable: {
-        fdroid: "A versão F-Droid da app não inclui o kit da Stripe, que não é software livre.",
-        fdroidRow: "F-Droid: sem cartão bancário",
-        fdroidHint:
-          "Para receber pagamentos com cartão, instale a app a partir do Google Play ou do repositório F-Droid da sattle.me. A sua conta e as suas definições vêm consigo.",
         web: "A app web não recebe pagamentos com cartão: é preciso a função sem contacto de um telemóvel.",
         webHint: "Abra a app no seu telemóvel: a sua conta e as suas definições vêm consigo.",
         androidVersion: "A Stripe recebe pagamentos com cartão a partir do Android 13.",

@@ -9,6 +9,7 @@ sattle.me lo sostituisce, ma Android non può installarlo sopra: disinstalla Swi
 • Tre modalità di inserimento al Punto vendita: Importo, Articoli o Scansiona, che aggiunge i tuoi articoli al carrello dal loro codice a barre.
 • Un solo codice QR per farti pagare in Lightning oppure onchain.
 • Il tuo cliente può anche avvicinare la sua carta BoltCard, oppure pagare sul suo telefono la richiesta di pagamento che gli condividi.
+• Anche carte bancarie: Visa, Mastercard e le altre carte, con il contactless del telefono, tramite il tuo account Stripe (telefoni con servizi Google).
 • Ogni vendita seguita in diretta: in conferma, incassata, pagata in parte con quanto resta da pagare, oppure scaduta.
 • Modalità cassa: dopo 5 minuti senza attività, l'app torna al Punto vendita e blocca il resto del tuo account.
 

@@ -5651,11 +5651,6 @@ const fi: Translations = {
       education: "Tutustu iPhonen Tap to Pay -ominaisuuteen",
       educationCaption: "Miten asiakas maksaa, Applen selittämänä",
       unavailable: {
-        fdroid:
-          "Sovelluksen F-Droid-versio ei sisällä Stripen ohjelmistopakettia, koska se ei ole vapaata ohjelmistoa.",
-        fdroidRow: "F-Droid: ei pankkikorttia",
-        fdroidHint:
-          "Jos haluat ottaa vastaan korttimaksuja, asenna sovellus Google Playsta tai sattle.me:n F-Droid-säilöstä. Tilisi ja asetuksesi siirtyvät mukanasi.",
         web: "Verkkosovellus ei ota vastaan korttimaksuja: siihen tarvitaan puhelimen lähimaksutoiminto.",
         webHint: "Avaa sovellus puhelimellasi: tilisi ja asetuksesi siirtyvät mukanasi.",
         androidVersion: "Stripe ottaa vastaan korttimaksuja Android 13:sta alkaen.",

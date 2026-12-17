@@ -9,6 +9,7 @@ sattle.me korvaa sen, mutta Android ei voi asentaa sitä sen päälle: poista Sw
 • Kolme syöttötapaa Kassassa: Summa, Tuotteet tai Skannaa, joka lisää tuotteesi ostoskoriin viivakoodin perusteella.
 • Yksi QR-koodi maksuihin Lightningilla tai onchain.
 • Asiakkaasi voi myös näyttää BoltCard-korttiaan, tai maksaa puhelimellaan maksupyynnön, jonka jaat hänelle.
+• Myös pankkikortit: Visa, Mastercard ja muut kortit puhelimen lähimaksulla Stripe-tilisi kautta (puhelimet, joissa on Googlen palvelut).
 • Jokaista myyntiä seurataan reaaliajassa: vahvistetaan, maksettu, osittain maksettu ja maksamatta oleva osuus, tai vanhentunut.
 • Kassatila: 5 minuutin toimettomuuden jälkeen sovellus palaa Kassaan ja lukitsee muun tilisi.
 

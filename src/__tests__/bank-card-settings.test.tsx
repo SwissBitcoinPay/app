@@ -1,4 +1,4 @@
-import i18n from "@/i18n";
+import i18n, { resources } from "@/i18n";
 
 import * as Clipboard from "expo-clipboard";
 import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
@@ -72,7 +72,7 @@ jest.mock("expo-clipboard", () => ({
   setStringAsync: jest.fn(async () => true),
   getStringAsync: jest.fn(async () => "")
 }));
-/** The build's distribution (app.config.ts, `extra.appDistribution`). */
+/** The build's `extra` (app.config.ts): whether the iPhone app may take bank cards. */
 let mockExtra: Record<string, unknown> = {};
 jest.mock("expo-constants", () => ({
   __esModule: true,
@@ -595,9 +595,8 @@ describe("Settings › Payments › Bank card, the owner's", () => {
     await waitFor(async () => expect(await loadDeviceBankCardLink(profile!)).toBeNull());
   });
 
-  it("says why a build cannot take bank cards: the F-Droid one", async () => {
+  it("says why a build cannot take bank cards: one without Stripe's SDK", async () => {
     await ownerDevice();
-    mockExtra = { appDistribution: "fdroid" };
     uninstallStripeTerminal();
     const router = await open("/settings/charging");
     const row = await screen.findByTestId("bank-card-row");
@@ -605,10 +604,17 @@ describe("Settings › Payments › Bank card, the owner's", () => {
     await fireEvent.press(row);
     await waitFor(() => expect(router.getPathname()).toBe("/settings/bank-card"));
     expect(await screen.findByTestId("bank-card-summary-unavailable")).toHaveTextContent(
-      t("bankCard.settings.unavailable.fdroid"),
+      t("bankCard.settings.unavailable.notInBuild"),
       { exact: false }
     );
     expect(screen.queryByTestId("bank-card-link")).toBeNull();
+    // No language keeps a text of the F-Droid build, which had no Stripe SDK.
+    for (const [language, { translation }] of Object.entries(resources)) {
+      expect({ language, fdroid: /"fdroid\w*":/i.test(JSON.stringify(translation)) }).toEqual({
+        language,
+        fdroid: false
+      });
+    }
   });
 
   it("has no row on an iPad", async () => {

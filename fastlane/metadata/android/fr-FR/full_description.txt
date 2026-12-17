@@ -9,6 +9,7 @@ sattle.me le remplace, mais Android ne peut pas l'installer par-dessus : désins
 • Trois modes de saisie au Point de Vente : Montant, Articles ou Scanner, qui ajoute vos articles au panier par leur code-barres.
 • Un seul QR code pour être payé en Lightning ou en onchain.
 • Votre client peut aussi approcher sa carte BoltCard, ou payer sur son téléphone la demande de paiement que vous lui partagez.
+• Cartes bancaires aussi : Visa, Mastercard et les autres cartes, avec le sans contact du téléphone, via votre compte Stripe (téléphones avec services Google).
 • Chaque vente suivie en direct : en confirmation, encaissée, sous-payée avec le reste à payer, ou expirée.
 • Mode caisse : après 5 minutes sans activité, l'app revient au Point de Vente et verrouille le reste de votre compte.
 

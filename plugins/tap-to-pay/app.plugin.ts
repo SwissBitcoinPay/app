@@ -14,8 +14,7 @@ import {
  * change expects the text of Expo's template exactly: if the template changes, the prebuild stops
  * here.
  *
- * - Android, the stores' build only (the F-Droid build has no Stripe code:
- *   scripts/fdroid-prepare.js): MainApplication starts nothing of the app in Stripe's Tap to Pay
+ * - Android: MainApplication starts nothing of the app in Stripe's Tap to Pay
  *   process, and tells Stripe's SDK of the app's lifecycle in the app's own; the precise location
  *   is declared for every Android version, not up to Android 11 only as Stripe's library has it.
  * - iOS: Apple's Tap to Pay on iPhone entitlement, in a build its variant's grant covers

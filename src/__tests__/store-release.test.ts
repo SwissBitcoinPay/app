@@ -740,7 +740,7 @@ describe("the store release's command line", () => {
 
   it("releases the production app, on the App Store app EAS Submit uploads to", () => {
     const production = withEnv(
-      { APP_VARIANT: "production", APP_DISTRIBUTION: undefined, EAS_BUILD: undefined },
+      { APP_VARIANT: "production", FDROID_ABI: undefined, EAS_BUILD: undefined },
       () => appConfig({ config: {} } as Parameters<typeof appConfig>[0])
     );
     expect(script.PACKAGE_NAME).toBe(production.android?.package);

@@ -1,8 +1,8 @@
 /**
  * The Wix plugin's files that the app's Wix guide copies (src/features/integrations/wix-plugin.ts),
  * those of the release of sattleme/checkout-wix that wix-plugin-release.json pins by each file's
- * SHA-256: every bundle of a commit holds the same files, wherever and whenever it is made (the
- * F-Droid build must give the same bytes as ours, scripts/fdroid-recipe.js). Written into
+ * SHA-256: every bundle of a commit holds the same files, wherever and whenever it is made (a
+ * rebuild from the sources gives the same bytes, README.md "Reproducible builds"). Written into
  * assets/plugins/wix/, which git ignores: each file as `<name>.txt` (Metro's text assets), then
  * release.json, a copy of the pin. Files already there that match the pin are kept, with no
  * network; otherwise each is downloaded from the release, never through GitHub's API (which limits

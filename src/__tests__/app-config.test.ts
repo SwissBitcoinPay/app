@@ -74,7 +74,6 @@ function resolve(
   return withEnv(
     {
       APP_VARIANT: variant,
-      APP_DISTRIBUTION: undefined,
       FDROID_ABI: undefined,
       EAS_BUILD: undefined,
       ...env
@@ -82,13 +81,6 @@ function resolve(
     () => appConfig({ config: staticConfig } as Parameters<typeof appConfig>[0])
   );
 }
-
-/** What the F-Droid recipe sets for every build (fdroid/), but its ABI. */
-const FDROID = {
-  APP_DISTRIBUTION: "fdroid",
-  PASSKEY_RP_ID: "pay.example.com",
-  EXPO_PUBLIC_BREEZ_API_KEY: "breez-key"
-};
 
 /**
  * Options of the expo-splash-screen plugin, for one variant. Typed with the plugin's own props, so
@@ -567,30 +559,28 @@ describe("app.config", () => {
     }
   });
 
-  // Without Google Play services, Android's Credential Manager reaches a passkey provider from
-  // Android 14 (API 34) only: the F-Droid build, which holds no Google code, is offered from there.
-  it("offers the F-Droid build from the Android version whose system serves passkeys", () => {
+  // An APK of our F-Droid repository (fdroid/) is the stores' build but for three things: its ABI's
+  // native code, its versionCode and its release left unsigned (plugins/unsigned-release, which
+  // the release signs with the F-Droid key). The same Android minimum, permissions, plugins and
+  // their options, and `extra`: the same app.
+  it("builds our F-Droid repository's APKs as the stores' build, but for three things", () => {
     for (const variant of ["staging", "production"]) {
-      const config = resolve(variant, {}, { ...FDROID, FDROID_ABI: "arm64-v8a" });
-
-      expect(config.plugins).toContainEqual([
-        "expo-build-properties",
-        expect.objectContaining({ android: expect.objectContaining({ minSdkVersion: 34 }) })
-      ]);
-      // Nothing else changes but the versionCode and the distribution the app reads (its bank card
-      // payments): the stores' build and F-Droid's are the same app.
-      const stores = resolve(variant, {}, { PASSKEY_RP_ID: FDROID.PASSKEY_RP_ID });
-      expect([config.extra?.appDistribution, stores.extra?.appDistribution]).toEqual([
-        "fdroid",
-        "stores"
-      ]);
-      const withoutBuild = (c: ExpoConfig) => ({
-        ...c,
-        plugins: undefined,
-        android: { ...c.android, versionCode: undefined },
-        extra: { ...c.extra, appDistribution: undefined }
-      });
-      expect(withoutBuild(config)).toEqual(withoutBuild(stores));
+      const stores = resolve(variant, {}, { PASSKEY_RP_ID: "pay.example.com" });
+      for (const [abi, digit] of Object.entries(FDROID_ABIS)) {
+        const apk = resolve(variant, {}, { PASSKEY_RP_ID: "pay.example.com", FDROID_ABI: abi });
+        expect(apk).toEqual({
+          ...stores,
+          android: { ...stores.android, versionCode: getBuildNumber(version) * 10 + digit },
+          plugins: [
+            ...(stores.plugins ?? []).map((plugin) =>
+              Array.isArray(plugin) && plugin[0] === "expo-build-properties"
+                ? [plugin[0], { android: { ...plugin[1].android, buildArchs: [abi] } }]
+                : plugin
+            ),
+            "./plugins/unsigned-release/app.plugin"
+          ]
+        });
+      }
     }
   });
 
@@ -598,7 +588,7 @@ describe("app.config", () => {
   // v2's, and the 64-bit one above the 32-bit one, which F-Droid installs on a device of both.
   it("builds one F-Droid APK per ABI, each with its own versionCode", () => {
     const codes = Object.entries(FDROID_ABIS).map(([abi, digit]) => {
-      const config = resolve("production", {}, { ...FDROID, FDROID_ABI: abi });
+      const config = resolve("production", {}, { FDROID_ABI: abi });
       expect(config.plugins).toContainEqual([
         "expo-build-properties",
         expect.objectContaining({ android: expect.objectContaining({ buildArchs: [abi] }) })
@@ -614,68 +604,37 @@ describe("app.config", () => {
     // F-Droid's highest versionCode.
     expect(getBuildNumber("209.999.999") * 10 + 4).toBeLessThanOrEqual(2_100_000_000);
 
-    // The stores' build: one AAB with every ABI, the build number as is.
+    // The stores' build: one AAB with every ABI, the build number as is, signed by EAS.
     const stores = resolve("production");
     expect(stores.android?.versionCode).toBe(getBuildNumber(version));
     expect(JSON.stringify(stores.plugins)).not.toContain("buildArchs");
+    expect(stores.plugins).not.toContain("./plugins/unsigned-release/app.plugin");
   });
 
-  // Made from its recipe, never on EAS: an F-Droid app without them could use no passkey, or no
-  // wallet.
-  it("refuses an F-Droid build without its passkeys' RP ID or its Breez API key", () => {
-    const build = { ...FDROID, FDROID_ABI: "arm64-v8a" };
-    expect(() => resolve("production", {}, { ...build, PASSKEY_RP_ID: undefined })).toThrow(
-      /PASSKEY_RP_ID is not set/
-    );
-    expect(() => resolve("production", {}, { ...build, EXPO_PUBLIC_BREEZ_API_KEY: " " })).toThrow(
-      /EXPO_PUBLIC_BREEZ_API_KEY is not set/
-    );
-    expect(() => resolve("production", {}, build)).not.toThrow();
-  });
-
-  it("refuses an F-Droid build without a known ABI, and an ABI for the stores", () => {
-    expect(() => resolve("production", {}, FDROID)).toThrow(/Invalid FDROID_ABI/);
-    expect(() => resolve("production", {}, { ...FDROID, FDROID_ABI: "mips" })).toThrow(
-      /Invalid FDROID_ABI/
-    );
-    expect(() => resolve("production", {}, { ...FDROID, FDROID_ABI: "toString" })).toThrow(
-      /Invalid FDROID_ABI/
-    );
-    expect(() => resolve("production", {}, { FDROID_ABI: "arm64-v8a" })).toThrow(
-      /APP_DISTRIBUTION=fdroid only/
-    );
-  });
-
-  // The Breez SDK's plugin downloads the library built elsewhere whenever iOS' is missing, over the
-  // one F-Droid builds from source; the F-Droid build's native project has its own changes
-  // (plugins/fdroid, fdroid-plugin.test.ts).
-  it("keeps the F-Droid build's own Breez library, and changes its native project", () => {
-    for (const variant of ["staging", "production"]) {
-      const fdroid = resolve(variant, {}, { ...FDROID, FDROID_ABI: "x86_64" }).plugins ?? [];
-      expect(fdroid).toContainEqual([
-        "@breeztech/breez-sdk-spark-react-native",
-        { skipBinaryDownload: true }
-      ]);
-      expect(fdroid).not.toContain("@breeztech/breez-sdk-spark-react-native");
-      expect(fdroid).toContain("./plugins/fdroid/app.plugin");
-
-      const stores = resolve(variant).plugins ?? [];
-      expect(stores).toContain("@breeztech/breez-sdk-spark-react-native");
-      expect(JSON.stringify(stores)).not.toContain("skipBinaryDownload");
-      expect(stores).not.toContain("./plugins/fdroid/app.plugin");
+  it("refuses an unknown F-Droid ABI", () => {
+    for (const abi of ["", "mips", "toString"]) {
+      expect(() => resolve("production", {}, { FDROID_ABI: abi })).toThrow(/Invalid FDROID_ABI/);
     }
+  });
+
+  // One Android build: the stores' (plugins/tap-to-pay, Stripe's SDK, in every one of them).
+  it("has no other Android distribution", () => {
+    expect(resolve("production", {}, { APP_DISTRIBUTION: "fdroid" })).toEqual(
+      resolve("production")
+    );
+    expect(resolve("production").extra).not.toHaveProperty("appDistribution");
   });
 
   // The production Android builds, the stores' and F-Droid's, without their machine's address nor
   // a random id and time (plugins/reproducible-build, reproducible-build-plugin.test.ts). Not
   // staging: its updates are on, and expo-updates compares an update's time with its embedded
   // manifest's.
-  it("makes the production builds reproducible, in both distributions, not staging", () => {
+  it("makes the production builds reproducible, the F-Droid APKs too, not staging", () => {
     const PLUGIN = "./plugins/reproducible-build/app.plugin";
     for (const variant of ["staging", "production"]) {
       const builds = [
         resolve(variant).plugins ?? [],
-        resolve(variant, {}, { ...FDROID, FDROID_ABI: "arm64-v8a" }).plugins ?? []
+        resolve(variant, {}, { FDROID_ABI: "arm64-v8a" }).plugins ?? []
       ];
       for (const plugins of builds) {
         expect({ variant, reproducible: plugins.includes(PLUGIN) }).toEqual({
@@ -684,12 +643,6 @@ describe("app.config", () => {
         });
       }
     }
-  });
-
-  it("rejects unknown distributions", () => {
-    expect(() => resolve("production", {}, { APP_DISTRIBUTION: "play" })).toThrow(
-      /Invalid APP_DISTRIBUTION/
-    );
   });
 
   // Without it, EAS CLI asks and writes the answer with its own @expo/config, which cannot load the
@@ -766,8 +719,8 @@ describe("app.config", () => {
   // (Google Play's "DEX code optimization"): the exact options, so that nothing weakens it
   // (extraProguardRules: the app's own, ANDROID_R8_RULES, only) nor drops resources loaded by
   // their name (shrinkResources). A class loaded by its name keeps it by its module's own rule
-  // (card-socket.test.ts). Not the F-Droid build, whose every build must give the same bytes.
-  it("builds the stores' Android releases with R8, and F-Droid's without", () => {
+  // (card-socket.test.ts). Our F-Droid repository's APKs too, which are the stores' build.
+  it("builds the Android releases with R8", () => {
     const buildProperties = (config: ExpoConfig) =>
       (
         config.plugins?.find(
@@ -781,13 +734,6 @@ describe("app.config", () => {
         enableMinifyInReleaseBuilds: true,
         extraProguardRules: ANDROID_R8_RULES
       });
-      expect(buildProperties(resolve(variant, {}, { ...FDROID, FDROID_ABI: "arm64-v8a" }))).toEqual(
-        {
-          minSdkVersion: 34,
-          buildArchs: ["arm64-v8a"],
-          enableMinifyInReleaseBuilds: false
-        }
-      );
     }
   });
 
@@ -1023,26 +969,19 @@ describe("app.config", () => {
 
   // Bank card payments on the phone (Stripe Terminal's Tap to Pay, src/lib/tap-to-pay/), through
   // the app's own plugin (plugins/tap-to-pay, tap-to-pay-plugin.test.ts), never Stripe's, which
-  // writes its own usage descriptions over the app's: Stripe's Android SDK in the stores' build
-  // only (the F-Droid build has none: scripts/fdroid-prepare.js), Apple's entitlement in the iPhone
-  // app of a build its variant's grant covers only. The app reads both (`extra`).
+  // writes its own usage descriptions over the app's: Stripe's Android SDK in every Android build,
+  // Apple's entitlement in the iPhone app of a build its variant's grant covers only. The app reads
+  // it (`extra`).
   it("takes bank card payments where the build has Stripe's SDK and Apple's grant", () => {
     const PLUGIN = "./plugins/tap-to-pay/app.plugin";
     const options = (config: ExpoConfig) =>
       config.plugins?.filter((plugin) => Array.isArray(plugin) && plugin[0] === PLUGIN);
     for (const variant of ["staging", "production"] as const) {
       const granted = iosTapToPay(variant);
-      const stores = resolve(variant);
-      const fdroid = resolve(variant, {}, { ...FDROID, FDROID_ABI: "arm64-v8a" });
-      expect(options(stores)).toEqual([[PLUGIN, { android: true, iosEntitlement: granted }]]);
-      expect(options(fdroid)).toEqual([[PLUGIN, { android: false, iosEntitlement: granted }]]);
-      expect(stores.extra).toMatchObject({ appDistribution: "stores", tapToPayIos: granted });
-      expect(fdroid.extra).toMatchObject({ appDistribution: "fdroid", tapToPayIos: granted });
-      for (const config of [stores, fdroid]) {
-        expect(JSON.stringify(config.plugins)).not.toContain(
-          "@stripe/stripe-terminal-react-native"
-        );
-      }
+      const config = resolve(variant);
+      expect(options(config)).toEqual([[PLUGIN, { android: true, iosEntitlement: granted }]]);
+      expect(config.extra).toMatchObject({ tapToPayIos: granted });
+      expect(JSON.stringify(config.plugins)).not.toContain("@stripe/stripe-terminal-react-native");
     }
   });
 

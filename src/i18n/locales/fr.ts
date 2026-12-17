@@ -6032,11 +6032,6 @@ const fr = {
       education: "Découvrir Tap to Pay sur iPhone",
       educationCaption: "Comment le client paie, expliqué par Apple",
       unavailable: {
-        fdroid:
-          "La version F-Droid de l'app ne contient pas le kit de Stripe, qui n'est pas un logiciel libre.",
-        fdroidRow: "F-Droid : sans carte bancaire",
-        fdroidHint:
-          "Pour encaisser par carte, installez l'app depuis Google Play ou depuis le dépôt F-Droid de sattle.me. Votre compte et vos réglages vous suivent.",
         web: "L'app web n'encaisse pas par carte : il faut le sans contact d'un téléphone.",
         webHint: "Ouvrez l'app sur votre téléphone : votre compte et vos réglages vous suivent.",
         androidVersion: "Stripe encaisse les cartes à partir d'Android 13.",

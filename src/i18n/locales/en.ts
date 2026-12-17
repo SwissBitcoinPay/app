@@ -5642,11 +5642,6 @@ const en: Translations = {
       education: "Discover Tap to Pay on iPhone",
       educationCaption: "How the customer pays, explained by Apple",
       unavailable: {
-        fdroid:
-          "The F-Droid version of the app does not include Stripe's kit, which is not free software.",
-        fdroidRow: "F-Droid: no bank card",
-        fdroidHint:
-          "To take card payments, install the app from Google Play or from sattle.me's F-Droid repository. Your account and settings come with you.",
         web: "The web app cannot take card payments: it needs a phone's contactless.",
         webHint: "Open the app on your phone: your account and settings come with you.",
         androidVersion: "Stripe takes card payments from Android 13 onwards.",
