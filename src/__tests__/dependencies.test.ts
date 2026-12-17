@@ -312,8 +312,9 @@ describe("dependencies", () => {
   });
 
   // npm 12 runs a dependency's install script only when package.json's allowScripts approves it;
-  // npm 11 runs it anyway, with a notice. Each one approved at its version, and nothing else: both
-  // run the same scripts, and a new script, or a new version of one, is a reviewed change.
+  // npm 11 runs it anyway, with a notice. Each one approved at its version, and nothing else, but
+  // those left unapproved (UNAPPROVED_SCRIPTS), whose run changes nothing: both npms install the
+  // same node_modules, and a new script, or a new version of one, is a reviewed change.
   it("approves each install script of the lockfile, at its version", () => {
     const withScripts = Object.entries(lockfile().packages)
       .filter(([path, entry]) => path !== "" && entry.hasInstallScript)
@@ -321,8 +322,27 @@ describe("dependencies", () => {
         ([path, entry]) => `${path.slice(path.lastIndexOf("node_modules/") + 13)}@${entry.version}`
       );
     expect(withScripts.length).toBeGreaterThan(0);
+    for (const [key, scripts] of Object.entries(UNAPPROVED_SCRIPTS)) {
+      expect(withScripts).toContain(key);
+      const name = key.slice(0, key.lastIndexOf("@"));
+      const shipped = (
+        JSON.parse(readFileSync(join(ROOT, "node_modules", name, "package.json"), "utf8")) as {
+          scripts?: Record<string, string>;
+        }
+      ).scripts;
+      const install = Object.fromEntries(
+        ["preinstall", "install", "postinstall"].flatMap((hook) =>
+          shipped?.[hook] === undefined ? [] : [[hook, shipped[hook]]]
+        )
+      );
+      expect({ key, install }).toEqual({ key, install: scripts });
+    }
     const { allowScripts } = packageJson as unknown as { allowScripts: Record<string, unknown> };
-    expect(allowScripts).toEqual(Object.fromEntries(withScripts.map((key) => [key, true])));
+    expect(allowScripts).toEqual(
+      Object.fromEntries(
+        withScripts.filter((key) => !(key in UNAPPROVED_SCRIPTS)).map((key) => [key, true])
+      )
+    );
   });
 
   // The iOS extension's engine reads URLs with whatwg-url-minimum (src/lib/engine/runtime/), the
@@ -357,6 +377,18 @@ const NPM_OF_NODE: Record<string, string> = { "24.24.0": "11.21.3" };
 
 /** The lockfile's git dependencies (GitHub's owner/repository), sorted. */
 const GIT_DEPENDENCIES = ["breez/uniffi-bindgen-react-native"];
+
+/**
+ * The lockfile's install scripts left unapproved (allowScripts), by package at its version, each
+ * with the scripts it ships: npm 12 skips them, npm 11 runs them to no effect.
+ * - Stripe Terminal's React Native SDK: its postinstall removes `node_modules/@types/minimatch` in
+ *   its own folder, where the installed package has no node_modules.
+ */
+const UNAPPROVED_SCRIPTS: Record<string, Record<string, string>> = {
+  "@stripe/stripe-terminal-react-native@6.0.0": {
+    postinstall: "rm -rf node_modules/@types/minimatch  # Auto-runs after yarn/npm install"
+  }
+};
 
 /**
  * Each job of a GitHub workflow (`.github/workflows/<file>`) as `[id, its text]`, comment lines

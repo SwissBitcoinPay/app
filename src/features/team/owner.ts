@@ -53,6 +53,7 @@ import {
   publishToRelays
 } from "@/lib/nostr/pool";
 import { sameBitcoinNode, type BitcoinNode } from "@/lib/onchain/node";
+import { linkOf, sameBankCardLink, type BankCardLink } from "@/lib/tap-to-pay/link";
 import { isCheckoutOrigin } from "@/lib/payment-link/checkout";
 import { RECORD_KIND, type NewestRecord } from "@/lib/nostr/record";
 import { nowUnix } from "@/lib/rates/snapshot";
@@ -279,6 +280,11 @@ type ChannelProfile = TeamProfile & {
   suspendedFrom: number | null;
   /** What an assistant's channel copies of the settings (its invoices, invoicingBaseOf). */
   invoicing: InvoicingBase;
+  /**
+   * The Stripe link the employees' devices take bank cards with, while the owner lets them
+   * (MerchantSettings.bankCard's `team`); null otherwise.
+   */
+  bankCard: BankCardLink | null;
 };
 
 /**
@@ -305,7 +311,8 @@ async function teamProfile(settings: MerchantSettings): Promise<ChannelProfile |
     onchainTolerance: settings.onchainTolerance,
     bitcoinNode: settings.bitcoinNode,
     suspendedFrom: takingsSuspendedFrom(settings.recoveryCheck),
-    invoicing: invoicingBaseOf(settings)
+    invoicing: invoicingBaseOf(settings),
+    bankCard: settings.bankCard?.team ? linkOf(settings.bankCard) : null
   };
 }
 
@@ -373,7 +380,7 @@ function invoicingOfChannel(
 function activeChannel(
   team: TeamKeys,
   member: Pick<Seat, "name" | "role" | "id" | "invoicing">,
-  { onchainTolerance, bitcoinNode, suspendedFrom, invoicing, ...profile }: ChannelProfile,
+  { onchainTolerance, bitcoinNode, suspendedFrom, invoicing, bankCard, ...profile }: ChannelProfile,
   relays: readonly string[],
   updatedAt: number,
   /** For an assistant: the roster its writers of numbers come from, else the one known. */
@@ -420,6 +427,9 @@ function activeChannel(
     ...(invoices ? invoicingOfChannel(team, member.id, invoicing, updatedAt, roster) : {}),
     // Every role stops taking payments on its own from then on: its point of sale, its server.
     ...(suspendedFrom !== null ? { suspendedFrom } : {}),
+    // An employee's point of sale takes bank cards with the business's Stripe link, while the
+    // owner lets it; an integration's server and an assistant never get the key.
+    ...(member.role === "employee" && bankCard ? { bankCard } : {}),
     updatedAt
   };
 }
@@ -2114,6 +2124,8 @@ function sameChannel(a: TeamChannel, b: TeamChannel): boolean {
     // An employee's export epoch, raised.
     JSON.stringify(a.exportEpoch ?? null) === JSON.stringify(b.exportEpoch ?? null) &&
     // The deadline of the check of the 12 words, set or moved by a check.
-    (a.suspendedFrom ?? null) === (b.suspendedFrom ?? null)
+    (a.suspendedFrom ?? null) === (b.suspendedFrom ?? null) &&
+    // The Stripe link, linked, replaced, or no longer given to the employees.
+    sameBankCardLink(a.bankCard ?? null, b.bankCard ?? null)
   );
 }

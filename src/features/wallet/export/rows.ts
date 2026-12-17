@@ -10,7 +10,8 @@ import type { TimeRange } from "./period";
 /*
  * The lines of "Export" (everything done): the rows of "Wallet" whose state is final, "Paid" (a
  * sale of the point of sale, an invoice, an integration's), "Received" and "Sent" (the wallet's own
- * transfers), each as the list shows it; never "Funds recovered" (src/features/activity/model.ts).
+ * transfers), each as the list shows it; never "Funds recovered" (src/features/activity/model.ts)
+ * nor a sale paid by bank card (its money is in Stripe).
  * Amounts stay integer sats (hard rule 3); a line's value in a currency (rowValue) is its own
  * amount (ownAmount: a sale's amount typed, a sending's sale to Mt Pelerin's order), else its sats
  * at the price of bitcoin recorded at its payment, rounded to the nearest minor unit: a value told,
@@ -78,6 +79,9 @@ export function exportRows(items: readonly ActivityItem[], range: TimeRange): Ex
     // "Funds recovered": the merchant's own funds back in the balance, never a line: the sales they
     // came from are lines already.
     if (item.source === "recovered") continue;
+    // A sale paid by bank card: its money is in Stripe, never in the wallet, whose statement this
+    // is (Stripe's own exports tell it).
+    if (item.bankCard) continue;
     if (item.state !== null || item.timestamp < range.start || item.timestamp > range.end) continue;
     if (item.sats === null) throw new ExportError("receiving");
     // A row copied from the v2 account has no payment of the wallet: a line all the same.

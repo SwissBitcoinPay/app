@@ -2284,6 +2284,7 @@ const fi: Translations = {
           "Kortin palvelu ei vastannut. Näytä kortti uudelleen tai pyydä skannaamaan koodi.",
         unreadable:
           "Tämä ei ole täällä luettava maksukortti. Näytä se uudelleen tai pyydä skannaamaan koodi.",
+        bankCardHint: "Jos kyseessä on pankkikortti, napauta ”iPhonen Tap to Pay”.",
         showCode: "Näytä koodi"
       }
     },
@@ -3824,6 +3825,12 @@ const fi: Translations = {
       receive: "Vastaanotettu",
       send: "Lähetetty",
       recovered: "Palautus"
+    },
+    bankCard: {
+      label: "Pankkikortti",
+      offBalance: "Ei saldossa",
+      card: "Kortti",
+      stripeReference: "Stripe-viite"
     },
     titles: {
       link: "Lasku",
@@ -5494,6 +5501,222 @@ const fi: Translations = {
       other: "ALV-numero"
     }
   },
+  bankCard: {
+    pos: {
+      button: "Visa / Mastercard",
+      buttonFrance: "CB / Visa / Mastercard",
+      hint: "Asiakas tuo korttinsa, puhelimensa tai kellonsa lähelle",
+      tapToPay: "Tap to Pay",
+      tapToPayLabel: "iPhonen Tap to Pay",
+      preparing: "Valmistellaan kortinlukijaa…",
+      preparingIos: "Valmistellaan iPhonen Tap to Pay -ominaisuutta…",
+      declinedTitle: "Kortti hylätty",
+      declined: "Kortin pankki hylkäsi maksun. Kokeile toista korttia tai pyydä skannaamaan koodi.",
+      failedTitle: "Korttimaksu ei onnistu",
+      timedOutTitle: "Kortin lukuaika umpeutui",
+      notOfferedTitle: "Pankkikorttia ei hyväksytä",
+      notOffered: {
+        sats: "Satseina tai BTC:nä tehtyä myyntiä ei voi maksaa pankkikortilla.",
+        currency: "Pankkikortilla voi maksaa vain myyntejä, joiden valuutta on {{currency}}.",
+        bitcoinPaid: "Osa on jo maksettu bitcoineina: loppu maksetaan bitcoineina.",
+        amount: "Tätä summaa ei voi maksaa pankkikortilla."
+      },
+      unresolved:
+        "Tarkistettava Stripessä. Korttimaksun vastausta ei saatu. Tarkista Stripessä ennen kuin veloitat muulla tavalla.",
+      unresolvedReference: "Stripe-viite: {{id}}",
+      checked: "Tarkistettu Stripessä",
+      forgetTitle: "Unohdetaanko tämä korttimaksu?",
+      forgetBody:
+        "Tee näin vasta, kun olet tarkistanut sen Stripessä. Se ei näy historiassa, ja sen myynnin voi taas maksaa kortilla.",
+      forgetConfirm: "Unohda maksu",
+      blockedTitle: "Tarkistettava Stripessä",
+      blocked:
+        "Aiempi korttimaksu odottaa yhä Stripen vastausta. Tarkista se Stripessä ennen kuin veloitat toisen kortin; tämän myynnin voi maksaa bitcoinilla.",
+      receipt: "Lähetä kuitti",
+      paidPill: "Maksettu kortilla",
+      paidLine: "{{card}} · {{time}}",
+      testPaid: "Testitila: simuloitu maksu, ei oikeaa rahaa, ei näy historiassa.",
+      appleTermsTitle: "Tap to Pay ei ole vielä käytössä",
+      leftRefusedTitle: "Korttimaksua ei tehty"
+    },
+    failure: {
+      unsupportedDevice: "Stripe ei ota vastaan korttimaksuja tällä puhelimella.",
+      nfcOff: "Lähimaksu (NFC) on pois käytöstä: ota se käyttöön puhelimen asetuksissa.",
+      location:
+        "Salli ja ota käyttöön puhelimen sijainti: Stripe vaatii sen korttimaksujen vastaanottamiseen.",
+      insecure:
+        "Stripe hylkää tämän puhelimen toistaiseksi: poista käytöstä kehittäjäasetukset, näytön tallennus ja muiden sovellusten päällä näkyvät sovellukset.",
+      keyRefused: {
+        owner:
+          "Stripe ei enää tunnista avainta. Yhdistä Stripe uudelleen kohdassa Asetukset › Maksujen vastaanotto.",
+        member: "Stripe ei enää tunnista avainta. Pyydä omistajaa yhdistämään Stripe uudelleen."
+      },
+      permission: {
+        owner:
+          "Stripe-avaimelta puuttuu käyttöoikeus. Vaihda se kohdassa Asetukset › Maksujen vastaanotto.",
+        member: "Stripe-avaimelta puuttuu käyttöoikeus. Pyydä omistajaa vaihtamaan se."
+      },
+      locationUnknown: {
+        owner:
+          "Myyntipaikkaa ei enää ole Stripessä. Valitse toinen kohdassa Asetukset › Maksujen vastaanotto.",
+        member: "Myyntipaikkaa ei enää ole Stripessä. Pyydä omistajaa valitsemaan toinen."
+      },
+      appleTerms: {
+        owner:
+          "Hyväksy Applen ehdot, jotta voit ottaa vastaan maksuja iPhonen Tap to Pay -ominaisuudella.",
+        member: "Pyydä omistajaa avaamaan sovellus iPhonellaan ja hyväksymään Applen ehdot."
+      },
+      amountTooSmall: "Tämä summa alittaa Stripen vähimmäissumman korttimaksulle.",
+      timedOut:
+        "Korttia ei luettu ajoissa: mitään ei veloitettu. Yritä uudelleen tai pyydä skannaamaan koodi.",
+      accountRefused: "Stripe hylkää tämän tilin korttimaksut: tarkista tili Stripessä.",
+      network: "Stripe ei vastaa. Tarkista yhteys ja yritä uudelleen.",
+      other: "Korttimaksua ei voitu aloittaa. Yritä uudelleen tai pyydä skannaamaan koodi."
+    },
+    receipt: {
+      amount: "Summa: {{amount}}",
+      approved: "Maksu hyväksytty",
+      declined: "Maksu hylätty",
+      card: "Kortti: {{card}}",
+      application: "Sovellus: {{application}}",
+      authorization: "Valtuutuskoodi: {{code}}",
+      response: "Vastaus: {{code}}",
+      reference: "Stripe-viite: {{reference}}"
+    },
+    settings: {
+      row: "Pankkikortti",
+      rowNotLinked: "Ei vielä yhdistetty · Visa, Mastercard ja muut kortit Stripen kautta",
+      rowReady: "Valmis · {{location}}",
+      rowLinked: "Yhdistetty · {{location}}",
+      rowTest: "Testitila · {{location}}",
+      rowUnavailable: "Ei käytettävissä tässä versiossa",
+      rowWeb: "Puhelimesi sovelluksessa",
+      title: "Pankkikortti",
+      heading: "Ota vastaan korttimaksuja tällä puhelimella",
+      lead: "Asiakas tuo korttinsa, puhelimensa tai kellonsa lähelle. Rahat tulevat Stripe-tilillesi tilin maan valuutassa.",
+      pill: {
+        notReady: "Ei vielä valmis · {{done}}/{{total}}",
+        checking: "Tarkistetaan…",
+        ready: "Valmis ottamaan vastaan korttimaksuja",
+        test: "Testitila",
+        toFix_one: "Korjattavaa · {{count}} kohta",
+        toFix_other: "Korjattavaa · {{count}} kohtaa",
+        unavailable: "Ei käytettävissä tässä versiossa"
+      },
+      phone: "Tämä puhelin",
+      compatible: "Yhteensopiva",
+      compatibleCaption: "{{system}} {{version}}",
+      nfc: "Lähimaksu",
+      nfcOn: "Käytössä",
+      nfcOff: "Pois käytöstä: Stripe vaatii sen korttien lukemiseen",
+      nfcAction: "Ota käyttöön",
+      account: "Stripe-tili",
+      key: "Stripe-avain",
+      keyCaption: "Luotu Stripessä, liitetty tähän",
+      keyAction: "Yhdistä",
+      location: "Myyntipaikka",
+      locationLocked: "Avaimen jälkeen",
+      position: "Puhelimen sijainti",
+      positionCaption: "Stripe vaatii sen maksun aikana",
+      positionGranted: "Sallittu",
+      positionDenied: "Estetty: Stripe vaatii sen maksujen vastaanottamiseen",
+      positionAction: "Salli",
+      reader: "Lähimaksulukija",
+      readerPreparing: "Valmistellaan…",
+      readerReady: "Valmis",
+      readerRetry: "Yritä uudelleen",
+      readerLocationOff:
+        "Puhelimen sijainti pois käytöstä: Stripe vaatii sen maksujen vastaanottamiseen",
+      readerLocationOffIos:
+        "Sijainti estetty tai pois käytöstä: Stripe vaatii sen maksujen vastaanottamiseen",
+      readerLocationAction: "Ota käyttöön",
+      readerSettingsAction: "Asetukset",
+      team: "Tiimi",
+      teamSwitch: "Myös työntekijöideni puhelimissa",
+      teamCaption: "Sama Stripe-tili, heidän ei tarvitse asettaa mitään",
+      replaceKey: "Vaihda avain",
+      changeLocation: "Vaihda myyntipaikka",
+      disconnect: "Katkaise yhteys Stripeen",
+      disconnectTitle: "Katkaistaanko yhteys Stripeen?",
+      disconnectBody:
+        "Puhelimesi ja työntekijöidesi puhelimet eivät enää ota vastaan korttimaksuja. Jo vastaanotetut maksut jäävät Stripeen.",
+      disconnected: "Yhteys Stripeen katkaistu",
+      linked: "Stripe yhdistetty",
+      linkedBody: "Puhelimesi ottavat nyt vastaan korttimaksuja.",
+      link: "Yhdistä Stripe",
+      testCallout:
+        "Testiavain: maksut ovat simuloituja, ilman oikeaa rahaa, eivätkä ne näy historiassa. Liitä rk_live_-avain, jotta voit ottaa vastaan maksuja.",
+      canada:
+        "Kanadassa debit-korttimaksun (Interac) voi palauttaa vain asiakkaan läsnä ollessa hänen kortillaan: ei vielä sovelluksesta.",
+      education: "Tutustu iPhonen Tap to Pay -ominaisuuteen",
+      educationCaption: "Miten asiakas maksaa, Applen selittämänä",
+      unavailable: {
+        fdroid:
+          "Sovelluksen F-Droid-versio ei sisällä Stripen ohjelmistopakettia, koska se ei ole vapaata ohjelmistoa.",
+        fdroidRow: "F-Droid: ei pankkikorttia",
+        fdroidHint:
+          "Jos haluat ottaa vastaan korttimaksuja, asenna sovellus Google Playsta tai sattle.me:n F-Droid-säilöstä. Tilisi ja asetuksesi siirtyvät mukanasi.",
+        web: "Verkkosovellus ei ota vastaan korttimaksuja: siihen tarvitaan puhelimen lähimaksutoiminto.",
+        webHint: "Avaa sovellus puhelimellasi: tilisi ja asetuksesi siirtyvät mukanasi.",
+        androidVersion: "Stripe ottaa vastaan korttimaksuja Android 13:sta alkaen.",
+        androidVersionHint: "Uudemmalla puhelimella tilisi ja asetuksesi siirtyvät mukanasi.",
+        notInBuild: "Tämä sovelluksen versio ei vielä osaa ottaa vastaan korttimaksuja.",
+        notInBuildHint: "Päivitä sovellus: tilisi ja asetuksesi säilyvät.",
+        iosNotEnabled: "Korttimaksut tulevat pian iPhoneen.",
+        version: "Sovelluksen versio"
+      },
+      keyStep: {
+        title: "Stripe-avain",
+        heading: "Yhdistä Stripe-tilisi",
+        lead: "Stripe luo avaimen, jolla voi vain ottaa vastaan maksuja tilillesi: se ei näe maksujasi eikä voi siirtää rahaa pois.",
+        open: "Avaa Stripe",
+        openCaption: "Avaimen luontisivu avautuu valmiiksi täytettynä.",
+        create: "Luo avain",
+        createCaption: "Napauta avaimen luontipainiketta ja kopioi avain.",
+        paste: "Liitä se tähän",
+        pasteCaption: "Se alkaa merkeillä rk_live_ (tai rk_test_ kokeilua varten).",
+        field: "Stripe-avain",
+        pasteAction: "Liitä",
+        verify: "Tarkista avain",
+        empty: "Liitä Stripessä luotu avain.",
+        secret:
+          "Tämä on salainen avain: sillä voi tehdä tililläsi mitä tahansa. Luo rajoitettu avain yllä olevan linkin kautta.",
+        publishable:
+          "Tämä on julkinen avain: sillä ei voi ottaa vastaan maksuja. Luo rajoitettu avain yllä olevan linkin kautta.",
+        invalid:
+          "Tämä ei ole rajoitettu Stripe-avain: sellainen alkaa merkeillä rk_live_ tai rk_test_.",
+        unknownKey: "Stripe ei tunnista tätä avainta. Tarkista, että se on kopioitu kokonaan.",
+        permission:
+          "Tältä avaimelta puuttuu käyttöoikeus ({{permission}}). Luo avain yllä olevan linkin kautta, valmiiksi täytettynä.",
+        network: "Stripe ei vastaa. Tarkista yhteys ja yritä uudelleen.",
+        refused: "Stripe hylkää: {{reason}}",
+        replaced: "Avain vaihdettu",
+        replacedBody:
+          "Poista nyt vanha avain Stripessä: vasta se tekee tallessa olevasta kopiosta käyttökelvottoman.",
+        oldKeys: "Avaimet Stripessä"
+      },
+      locationStep: {
+        title: "Myyntipaikka",
+        heading: "Missä otat vastaan maksuja?",
+        lead: "Stripe kirjaa jokaisen maksun jollekin myyntipaikalle. Sen maa määrää maksujen valuutan.",
+        list: "Stripe-tililläsi",
+        none: "Stripe-tililläsi ei ole vielä myyntipaikkoja.",
+        create: "Luo myyntipaikka",
+        createCaption: "Esitäytetty yrityksen nimellä ja osoitteella",
+        createNeedsAddress: "Lisää ensin yrityksen osoite kohdassa Asetukset › Yritys.",
+        createJapan:
+          "Japanissa luo myyntipaikka Stripessä (osoite kanoina ja kanjeina) ja palaa sitten tänne.",
+        continue: "Jatka",
+        refused: "Stripe hylkää tämän myyntipaikan: {{reason}}"
+      },
+      removal: {
+        title: "Vaihdetaanko Stripe-avain?",
+        body: "{{name}} ei enää pääse sovellukseen. Jos hän on säilyttänyt kopion avaimesta, hän voisi yhä ottaa vastaan maksuja Stripe-tilillesi. Uusi avain tekee kopiosta käyttökelvottoman.",
+        later: "Myöhemmin",
+        replace: "Vaihda avain"
+      }
+    }
+  },
   whatsNew: {
     title: "Uutta",
     open: "Uutta, {{build}}",
@@ -5520,9 +5743,14 @@ const fi: Translations = {
       "settings-search": {
         title: "Löydä asetus yhdellä sanalla",
         body: "Kirjoita sana Asetusten yläreunaan ja siirry suoraan oikeaan asetukseen."
+      },
+      "bank-card": {
+        title: "Ota vastaan myös pankkikortteja",
+        body: "Visa, Mastercard ja muut kortit puhelimen lähimaksulla: yhdistä Stripe-tilisi."
       }
     },
     scenes: {
+      amount: "24,50 CHF",
       business: "Café du Lac",
       rate: "8,1 %",
       term: "ALV",

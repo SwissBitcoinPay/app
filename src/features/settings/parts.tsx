@@ -145,6 +145,7 @@ export function GroupLabel({ children }: { children: string }) {
  * `wrap`: its label and caption whole, on several lines, the row as tall as they need.
  * `captionWarning`: the caption is a warning, the yellow triangle at its left (as CardRows' caption
  * warning), on its first line.
+ * `danger`: an action that takes something away ("Disconnect Stripe"), its icon and label in red.
  */
 export function SettingsRow({
   icon,
@@ -159,6 +160,7 @@ export function SettingsRow({
   entry = false,
   wrap = false,
   separated = false,
+  danger = false,
   highlights,
   accessibleLabel,
   testID
@@ -177,6 +179,7 @@ export function SettingsRow({
   entry?: boolean;
   wrap?: boolean;
   separated?: boolean;
+  danger?: boolean;
   /** What a screen reader says for `label` when the row reads as one (disabled), if it differs. */
   accessibleLabel?: string;
   testID?: string;
@@ -190,13 +193,13 @@ export function SettingsRow({
         <Icon
           name={icon}
           size={icon === "bitcoin" ? 15 : 14}
-          color={off ? colors.text.tertiary : colors.text.secondary}
+          color={off ? colors.text.tertiary : danger ? colors.danger.fg : colors.text.secondary}
         />
       </View>
       <View style={styles.rowTexts}>
         <Text
           numberOfLines={wrap ? undefined : 1}
-          style={[styles.rowLabel, off && styles.rowLabelDisabled]}
+          style={[styles.rowLabel, danger && styles.rowLabelDanger, off && styles.rowLabelDisabled]}
         >
           {highlights && highlights.length > 0
             ? highlighted(label, highlights, off ? colors.text.disabled : colors.text.accent)
@@ -707,6 +710,7 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     color: colors.text.primary
   },
   rowLabelDisabled: { color: colors.text.disabled },
+  rowLabelDanger: { color: colors.danger.fg },
   rowLocked: { backgroundColor: colors.background.subtle },
   rowCaption: { ...sans(500), fontSize: type.caption, color: colors.text.secondary },
   rowCaptionLine: { flexDirection: "row", alignItems: "flex-start", gap: 6 },

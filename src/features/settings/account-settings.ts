@@ -25,6 +25,7 @@ import { findUnsettled } from "@/features/team/unsettled";
 import { refreshTerminalDetails } from "@/features/terminal/activate";
 import { renameAccountPasskey } from "@/features/account/passkey-name";
 import { syncAddressDescription } from "@/features/terminal/address-description";
+import { saveDeviceBankCardLink } from "@/features/tap-to-pay/device-link";
 import { saveBranding } from "@/features/terminal/branding";
 import { savePosOptions } from "@/features/terminal/options";
 import { copyPaymentRates } from "@/features/wallet/payment-rates";
@@ -40,6 +41,12 @@ import { parseBitcoinNode, type BitcoinNode } from "@/lib/onchain/node";
 import { MAX_ONCHAIN_TOLERANCE } from "@/lib/onchain/tolerance";
 import { nowUnix } from "@/lib/rates/snapshot";
 import { parseRelayList, sameRelayList } from "@/lib/relays/list";
+import {
+  isBankCardSetting,
+  linkOf,
+  type BankCardLink,
+  type BankCardSetting
+} from "@/lib/tap-to-pay/link";
 import {
   chosenRelays,
   liveRelays,
@@ -135,6 +142,8 @@ export async function applyToThisDevice(settings: MerchantSettings): Promise<voi
       avatar: null,
       ...fullLogoViews(settings)
     });
+    // The Stripe link: the point of sale takes bank cards in till mode too.
+    await saveDeviceBankCardLink(walletId, settings.bankCard ? linkOf(settings.bankCard) : null);
   } catch (error) {
     logFailure("Applying the settings to this device failed", error);
   }
@@ -383,6 +392,35 @@ export function changeBitcoinNode(bitcoinNode: BitcoinNode | null): Promise<Merc
  */
 export function changeProductLookup(productLookup: boolean): Promise<MerchantSettings> {
   return save(() => ({ productLookup }));
+}
+
+/**
+ * "Bank card" (src/features/tap-to-pay/): links the business's Stripe account, its key and the
+ * location chosen, checked by the screen before (stripe-api.ts). `team`: whether the employees'
+ * devices take bank cards too; a new link turns it on, a replaced key keeps it.
+ */
+export function linkBankCard(link: BankCardLink, team?: boolean): Promise<MerchantSettings> {
+  return save((settings) => {
+    const setting: BankCardSetting = {
+      ...link,
+      team: team ?? settings.bankCard?.team ?? true
+    };
+    if (!isBankCardSetting(setting)) throw new SettingsError("invalid", "Not a Stripe link");
+    return { bankCard: setting };
+  });
+}
+
+/** "Also on my employees' phones": whether the employees' channels carry the Stripe link. */
+export function changeBankCardTeam(team: boolean): Promise<MerchantSettings> {
+  return save((settings) => {
+    if (!settings.bankCard) throw new SettingsError("invalid", "Stripe is not linked");
+    return { bankCard: { ...settings.bankCard, team } };
+  });
+}
+
+/** "Disconnect Stripe": the link leaves the settings, hence the owner's devices and the team's. */
+export function disconnectBankCard(): Promise<MerchantSettings> {
+  return save(() => ({ bankCard: null }));
 }
 
 /**

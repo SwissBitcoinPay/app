@@ -128,6 +128,7 @@ export function isFullScreenRoute(pathname: string): boolean {
     "/settings/promotion",
     "/settings/display",
     "/settings/charging",
+    "/settings/bank-card",
     "/settings/payouts",
     "/settings/security",
     "/settings/account",

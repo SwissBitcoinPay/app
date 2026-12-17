@@ -5,6 +5,10 @@ import appConfig, {
   cardNotificationExtension,
   FDROID_ABIS,
   getBuildNumber,
+  IOS_LOCALIZATIONS,
+  IOS_SIGNING,
+  IOS_TAP_TO_PAY_GRANTS,
+  iosTapToPay,
   parsePasskeyRpId
 } from "../../app.config";
 import { checkProps } from "../../plugins/card-notification-extension/app.plugin";
@@ -12,6 +16,7 @@ import { withEnv } from "../../jest/env";
 import { readPng } from "../../jest/png";
 import { dependencies, version } from "../../package.json";
 import { LEGACY_CARD_LINK_HOST } from "../config/card";
+import { LANGUAGES } from "../i18n/languages";
 import { BREEZ_NETWORKS } from "../lib/breez/config";
 import { legacyCardLinkNumber } from "../lib/card/legacy-link";
 import { darkColors } from "../theme/tokens";
@@ -571,12 +576,18 @@ describe("app.config", () => {
         "expo-build-properties",
         expect.objectContaining({ android: expect.objectContaining({ minSdkVersion: 34 }) })
       ]);
-      // Nothing else changes but the versionCode: the stores' build and F-Droid's are the same app.
+      // Nothing else changes but the versionCode and the distribution the app reads (its bank card
+      // payments): the stores' build and F-Droid's are the same app.
       const stores = resolve(variant, {}, { PASSKEY_RP_ID: FDROID.PASSKEY_RP_ID });
+      expect([config.extra?.appDistribution, stores.extra?.appDistribution]).toEqual([
+        "fdroid",
+        "stores"
+      ]);
       const withoutBuild = (c: ExpoConfig) => ({
         ...c,
         plugins: undefined,
-        android: { ...c.android, versionCode: undefined }
+        android: { ...c.android, versionCode: undefined },
+        extra: { ...c.extra, appDistribution: undefined }
       });
       expect(withoutBuild(config)).toEqual(withoutBuild(stores));
     }
@@ -685,6 +696,17 @@ describe("app.config", () => {
   it("answers Apple's export compliance question itself: only exempt encryption, as v2", () => {
     for (const variant of ["staging", "production"]) {
       expect(resolve(variant).ios?.infoPlist?.ITSAppUsesNonExemptEncryption).toBe(false);
+    }
+  });
+
+  // Apple's Tap to Pay on iPhone screens, its education and the permission dialogs speak the app's
+  // localizations only: English everywhere without them.
+  it("declares the app's languages to iOS, for the system's screens in the app", () => {
+    expect([...IOS_LOCALIZATIONS].sort()).toEqual([...LANGUAGES].sort());
+    for (const variant of ["staging", "production"]) {
+      expect(resolve(variant).ios?.infoPlist?.CFBundleLocalizations).toEqual([
+        ...IOS_LOCALIZATIONS
+      ]);
     }
   });
 
@@ -962,13 +984,16 @@ describe("app.config", () => {
   });
 
   // "Where to pay with your card" (src/features/card/MerchantMap.tsx): BTC Map's map asks for the
-  // position when its "locate" button is tapped, while the app is in use only.
-  it('asks for the position while the app is in use only, for "Where to pay"\'s map', () => {
+  // position when its "locate" button is tapped; Stripe's SDK while it takes a bank card payment
+  // (src/lib/tap-to-pay/). While the app is in use only; the usage description names both.
+  it('asks for the position while the app is in use only, for "Where to pay"\'s map and card payments', () => {
     for (const variant of ["staging", "production"]) {
       const config = resolve(variant);
       const infoPlist = config.ios?.infoPlist ?? {};
       expect(infoPlist.NSLocationWhenInUseUsageDescription).toEqual(
-        expect.stringMatching(/^sattle\.me uses your location only when you ask .*BTC Map/)
+        expect.stringMatching(
+          /^sattle\.me uses your location only when you ask .*BTC Map.*, and while you take a bank card payment on this iPhone, which Stripe requires/
+        )
       );
       // Never "always": no key that would let iOS ask for the position in the background.
       expect(
@@ -983,6 +1008,65 @@ describe("app.config", () => {
       expect(config.android?.blockedPermissions).toContain(
         "android.permission.ACCESS_BACKGROUND_LOCATION"
       );
+    }
+  });
+
+  // Bank card payments on the phone (Stripe Terminal's Tap to Pay, src/lib/tap-to-pay/), through
+  // the app's own plugin (plugins/tap-to-pay, tap-to-pay-plugin.test.ts), never Stripe's, which
+  // writes its own usage descriptions over the app's: Stripe's Android SDK in the stores' build
+  // only (the F-Droid build has none: scripts/fdroid-prepare.js), Apple's entitlement in the iPhone
+  // app of a build its variant's grant covers only. The app reads both (`extra`).
+  it("takes bank card payments where the build has Stripe's SDK and Apple's grant", () => {
+    const PLUGIN = "./plugins/tap-to-pay/app.plugin";
+    const options = (config: ExpoConfig) =>
+      config.plugins?.filter((plugin) => Array.isArray(plugin) && plugin[0] === PLUGIN);
+    for (const variant of ["staging", "production"] as const) {
+      const granted = iosTapToPay(variant);
+      const stores = resolve(variant);
+      const fdroid = resolve(variant, {}, { ...FDROID, FDROID_ABI: "arm64-v8a" });
+      expect(options(stores)).toEqual([[PLUGIN, { android: true, iosEntitlement: granted }]]);
+      expect(options(fdroid)).toEqual([[PLUGIN, { android: false, iosEntitlement: granted }]]);
+      expect(stores.extra).toMatchObject({ appDistribution: "stores", tapToPayIos: granted });
+      expect(fdroid.extra).toMatchObject({ appDistribution: "fdroid", tapToPayIos: granted });
+      for (const config of [stores, fdroid]) {
+        expect(JSON.stringify(config.plugins)).not.toContain(
+          "@stripe/stripe-terminal-react-native"
+        );
+      }
+    }
+  });
+
+  // Apple granted the staging App ID the development entitlement only (development provisioning
+  // profiles, the Apple team's registered devices): the staging app, signed for development
+  // (scripts/staging-ios-credentials.js), carries it; the production app, signed for the App
+  // Store, not before Apple's publishing grant.
+  it("carries Tap to Pay on iPhone only in a build its App ID's grant covers", () => {
+    expect(IOS_TAP_TO_PAY_GRANTS).toEqual({ staging: "development" });
+    expect(IOS_SIGNING).toEqual({ staging: "development", production: "distribution" });
+    const PLUGIN = "./plugins/tap-to-pay/app.plugin";
+    const entitlement = (config: ExpoConfig) =>
+      config.plugins?.find((plugin) => Array.isArray(plugin) && plugin[0] === PLUGIN)?.[1];
+    const staging = resolve("staging");
+    expect(entitlement(staging)).toEqual({ android: true, iosEntitlement: true });
+    expect(staging.extra).toMatchObject({ tapToPayIos: true });
+    const production = resolve("production");
+    expect(entitlement(production)).toEqual({ android: true, iosEntitlement: false });
+    expect(production.extra).toMatchObject({ tapToPayIos: false });
+    expect(iosTapToPay("staging")).toBe(true);
+    expect(iosTapToPay("production")).toBe(false);
+  });
+
+  // Stripe's iOS SDK links Core Bluetooth for its Bluetooth readers, which the app does not offer:
+  // App Store Connect wants Bluetooth's usage description, and the SDK asserts it is there when it
+  // looks for a reader. Never the background mode of Bluetooth readers, nor the older key.
+  it("says why Stripe's SDK may ask for Bluetooth on iOS, which the app never uses", () => {
+    for (const variant of ["staging", "production"]) {
+      const infoPlist = resolve(variant).ios?.infoPlist ?? {};
+      expect(infoPlist.NSBluetoothAlwaysUsageDescription).toEqual(
+        expect.stringMatching(/^sattle\.me does not use Bluetooth\. .*Stripe/)
+      );
+      expect(infoPlist).not.toHaveProperty("NSBluetoothPeripheralUsageDescription");
+      expect(infoPlist.UIBackgroundModes ?? []).not.toContain("bluetooth-central");
     }
   });
 

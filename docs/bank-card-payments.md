@@ -1,0 +1,119 @@
+# Bank card payments (Stripe Tap to Pay)
+
+The point of sale takes Visa, Mastercard and other bank cards with the phone's own contactless
+reader, through the merchant's Stripe account: Stripe's Tap to Pay on Android, and Apple's Tap to
+Pay on iPhone through Stripe. The money goes to the merchant's Stripe account, in its country's
+currency; sattle.me never holds it, runs no server for it and receives nothing of it.
+
+## 1. Architecture
+
+| Part                         | Where                                                                                   |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| Business rules               | `src/config/tap-to-pay.ts` (countries, currencies, minimum Android API, Stripe's links) |
+| Key and link validation      | `src/lib/tap-to-pay/key.ts`, `src/lib/tap-to-pay/link.ts`                               |
+| Stripe's REST API            | `src/lib/tap-to-pay/stripe-api.ts` (connection tokens, locations)                       |
+| Stripe Terminal's SDK        | `src/lib/tap-to-pay/terminal.ts`, mounted by `src/features/tap-to-pay/TapToPayHost.tsx` |
+| Device copy, pending payment | `src/lib/tap-to-pay/store.ts` (secure store, per profile slot, wiped by `wipeDevice`)   |
+| Owner's settings             | `src/features/tap-to-pay/BankCardScreen.tsx`, `BankCardSteps.tsx`                       |
+| Charge screen                | `src/app/(app)/pos/charge.tsx`, `src/features/tap-to-pay/useBankCardPayment.ts`         |
+| Android card detection       | `src/lib/nfc/boltcard.ts` (`bankCards`), `src/lib/nfc/bank-card.ts`                     |
+| History                      | `team-sale-card` records (`src/lib/team/member-records.ts`), `sale-record.ts`           |
+| Native build                 | `plugins/tap-to-pay/app.plugin.ts`, `modules/tap-to-pay-education/` (iOS)               |
+
+- **The link is the account's.** `MerchantSettings.bankCard` (format 24) holds the restricted key,
+  the Stripe location, its name and country, and whether the employees' phones use it. The owner's
+  devices copy it into their secure store from the settings; employees' devices receive it in
+  their team channel (`bankCard`, employees only, never integrations nor assistants) while the
+  switch is on. "Disconnect Stripe" empties it everywhere.
+- **The key** is a restricted key (`rk_live_` / `rk_test_`) with two permissions only: Terminal
+  connection tokens and Terminal locations, created from a link that fills them in. It cannot
+  read payments, refund nor pay out. A secret or publishable key is refused before Stripe is
+  asked.
+- **Where the key is kept**: in the account's settings, stored as every setting of the account is:
+  on a phone, the settings file of the app's documents directory (part of iCloud's device backups
+  on iPhone; Android's backups are off); in the web app, the browser's `localStorage`; and the
+  account's settings backup, encrypted, on the Nostr relays (`src/lib/backup/`). The owner's
+  phones also copy the link into their secure store, left out of backups; the web app takes no
+  card and keeps no such copy. Whoever reads the key gets its two permissions only. It stops
+  working once deleted in Stripe's dashboard: "Disconnect Stripe" or a new key removes it from the
+  account, not from Stripe.
+- **Nothing of Stripe without a link**: the SDK is required lazily, only where its native module
+  is in the build and the device holds a link; without one, no Stripe code runs and no Stripe call
+  is made.
+- **Money**: amounts stay integer minor units; the app's digits are converted to Stripe's
+  (`stripeAmountOf`, exact or refused), as Stripe writes each currency it documents: whole units
+  for its zero-decimal ones, whole units written with two decimals for ISK and UGX, a last digit 0
+  for its three-decimal ones (`stripeCurrencyDigits`, `stripeAmountMultiple`). No amount is sent
+  in a code of no currency the app knows. A payment counts as paid only when Stripe's confirmation
+  says `succeeded`. A confirmation without an answer is never told paid nor failed: it is kept on
+  the device (its PaymentIntent's id and client secret, either missing when the SDK gives none, and
+  its sale) and read again from Stripe each time the reader is ready and at each return to the
+  foreground (`src/features/tap-to-pay/pending-payment.ts`); paid, it enters the history dated
+  when it was sent. The payment under way on the device is never read again before its
+  confirmation's answer. While it can still be read with the device's link (same key and
+  location, `bankCardLinkId`), no other card payment of the account starts; one whose confirmation
+  never reached Stripe is cancelled, at least 2 minutes after it was sent, before it counts as not
+  charged. Its sale never takes a card again meanwhile, even without a client secret to read it
+  with or taken with another link (then it is checked in Stripe's dashboard, by the id shown).
+  Once checked there, "Checked in Stripe" forgets it, after a confirmation, without recording it.
+- **Capture** is `automatic` in every country. Canada also accepts Interac (`interacPresent`). No
+  network priority is sent: the payer's card chooses (France shows CB, Visa and Mastercard).
+- **Test keys** use Stripe's simulated reader; their payments never enter the history.
+
+## 2. What Stripe receives
+
+From the phone, with the merchant's key: the location's name and address when the merchant
+creates one (the business's name and address), connection tokens, and for each payment its amount,
+currency, the sale's note as description and `metadata.source = sattle.me`. Stripe's SDK reads the
+card and the phone's position (Stripe requires it while taking payments). Nothing else of the
+account, its wallet or its customers.
+
+## 3. Apple's requirements for Tap to Pay on iPhone
+
+- The button "Tap to Pay on iPhone" (Apple's translation of its name, the `wave.3.right.circle`
+  symbol, never Apple's logo) shows on the charge screen as soon as the device holds a Stripe link,
+  never hidden, greyed nor disabled, even while the reader is prepared; its press says why when the
+  sale cannot be paid by card.
+- The reader is prepared at launch and each return to the foreground. Pressed meanwhile, the button
+  shows "Preparing Tap to Pay on iPhone…" until Apple's screen comes, with the configuration's
+  progress as Stripe's SDK reports it (`readerConfigurationProgress`); the settings' reader row
+  shows it too. The iOS app declares its languages (`IOS_LOCALIZATIONS`): Apple's screens speak
+  the device's language when the app does.
+- Apple's terms are accepted by the owner only (`tosAcceptancePermitted`), at the reader's
+  preparation or at a press of the button; an employee's phone says to ask the owner. Their status
+  is read by Stripe's SDK from Apple, never kept by the app; iOS tells them not accepted by their
+  native error codes (`APPLE_TERMS_ERRORS`).
+- An outcome is told apart: approved, declined by the card's bank, or no card read before the
+  reading screen timed out.
+- A payment whose answer the app did not get (the merchant left it meanwhile), then told declined
+  or never confirmed by Stripe, is told over the app until dismissed, with its amount and time, as
+  soon as it is read again (`watchLeftBankCardRefusals`); its sale's screen, while it shows that
+  payment, tells it instead.
+- Apple's merchant education (`ProximityReaderDiscovery`, `modules/tap-to-pay-education`) shows
+  once per device on the owner's iPhone, as soon as its reader first connects with a live key
+  (Apple's terms accepted), and from the settings at any time.
+- A digital receipt can be shared after an accepted or declined payment.
+- An iOS app carries the entitlement only when its variant's grant covers its signing
+  (`IOS_TAP_TO_PAY_GRANTS`, `IOS_SIGNING`, `app.config.ts`): Apple's development grant covers
+  development provisioning profiles only, its publishing grant every profile. A build with the
+  entitlement that the grant does not cover does not sign.
+
+## 4. Outside the code
+
+- Apple: request the Tap to Pay on iPhone entitlement for the App ID, then record its grant in
+  `IOS_TAP_TO_PAY_GRANTS`. The staging App ID holds the development grant: the staging app is
+  signed for development (`IOS_SIGNING`), by the staging deploy's own builds. Its credentials are
+  secret file variables of the EAS environment preview (`scripts/staging-ios-credentials.js`): an
+  Apple Development certificate (`STAGING_IOS_DEV_CERT`, `STAGING_IOS_DEV_CERT_PASSWORD`) and the
+  development profiles of the app, with Tap to Pay on iPhone, and of its card extension
+  (`STAGING_IOS_DEV_PROVISIONING_PROFILE`, `STAGING_IOS_DEV_CARD_EXTENSION_PROVISIONING_PROFILE`).
+  Only the devices registered in those profiles install it, with iOS's Developer Mode on. Apple's
+  publishing grant, after its review of the app (videos of the new user, existing user and checkout
+  flows, and its checklist), lifts the development restriction (the App Store and TestFlight need
+  it): the variant's grant then becomes `publishing`.
+- Google Play: the Stripe SDK's permissions (location, Bluetooth, phone state) in the Data safety
+  form.
+- F-Droid: the F-Droid build contains no Stripe code (`scripts/fdroid-prepare.js`,
+  `scripts/fdroid-check-apk.sh`) and says so in the settings.
+- What needs a real device: Android's detection of a bank card held to the phone, Stripe's reading
+  screens, Apple's terms and education.

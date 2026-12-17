@@ -29,13 +29,25 @@ class CardReadCancelled extends Error {
 export const isReadCancelled: typeof WebReader.isReadCancelled = (error) =>
   error instanceof CardReadCancelled;
 
+/** The readings waiting, for stopCardReading. */
+const cancels = new Set<() => void>();
+
 /** A reading that waits for a card, which never comes, until it is cancelled. */
 export const readCard: typeof WebReader.readCard = () => {
   let cancel = () => {};
   const lnurl = new Promise<string>((_resolve, reject) => {
-    cancel = () => reject(new CardReadCancelled());
+    cancel = () => {
+      cancels.delete(cancel);
+      reject(new CardReadCancelled());
+    };
   });
+  cancels.add(cancel);
   // Not awaited when the screen leaves: its rejection is expected.
   lnurl.catch(() => undefined);
   return { lnurl, cancel: () => cancel() };
+};
+
+/** Cancels the readings waiting: they end at once. */
+export const stopCardReading: typeof WebReader.stopCardReading = async () => {
+  for (const cancel of [...cancels]) cancel();
 };

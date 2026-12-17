@@ -19,6 +19,7 @@ import { parseRelayList } from "@/lib/relays/list";
 
 import type { NostrKeys } from "@/lib/nostr/keys";
 import { parseChannelCatalog, type ChannelCatalog } from "@/lib/catalog/reader";
+import { parseBankCardLink, type BankCardLink } from "@/lib/tap-to-pay/link";
 
 import { parseChannelInvoicing, type ChannelInvoicing } from "./channel-invoicing";
 import { isExportEpoch } from "./export-epoch";
@@ -164,6 +165,14 @@ export type TeamChannel =
        * apps and servers before then ignore it (they take payments still), no new version.
        */
       suspendedFrom?: number;
+      /**
+       * An employee's: the business's Stripe link (src/lib/tap-to-pay/link.ts), while its owner
+       * lets the employees take bank cards ("Also on my employees' phones"): its point of sale
+       * takes them with it. Never an integration's nor an assistant's. Absent otherwise, and from
+       * the channels of apps before then; an absent or invalid one reads as none. An optional
+       * field: apps before then ignore it, no new version.
+       */
+      bankCard?: BankCardLink;
       /** Unix seconds, strictly increasing: the record's `created_at`. */
       updatedAt: number;
     }
@@ -260,6 +269,8 @@ function parseChannel(value: unknown, event: NostrEvent): TeamChannel | null {
   const exportEpoch = v.role === "employee" ? parseChannelEpoch(v.exportEpoch) : null;
   // Absent or invalid: none, and the channel stays valid (SPEC.md §14).
   const suspendedFrom = isUnixSeconds(v.suspendedFrom) ? v.suspendedFrom : null;
+  // An employee's only; absent or invalid: none, and the channel stays valid.
+  const bankCard = v.role === "employee" ? parseBankCardLink(v.bankCard) : null;
   return {
     version: noInvoicing ? NO_INVOICING_CHANNEL_VERSION : CHANNEL_VERSION,
     status: "active",
@@ -278,6 +289,7 @@ function parseChannel(value: unknown, event: NostrEvent): TeamChannel | null {
     ...(invoicing ? { invoicing } : {}),
     ...(exportEpoch ? { exportEpoch } : {}),
     ...(suspendedFrom !== null ? { suspendedFrom } : {}),
+    ...(bankCard ? { bankCard } : {}),
     updatedAt: v.updatedAt
   };
 }

@@ -27,6 +27,7 @@ import { currentRelays } from "@/lib/relays/current";
 import { ONCHAIN_PAYMENT_DECLARATIONS } from "@/lib/registry/onchain-payments";
 import { copyDeclarations, sumCopies, type DeclarationsCopy } from "@/lib/registry/registry";
 import { parseRelayList } from "@/lib/relays/list";
+import { SATS_CURRENCY } from "@/lib/sats";
 
 import { isHolder } from "./saved-membership";
 import { recordAddress, type MemberKeys } from "./keys";
@@ -35,7 +36,7 @@ import { TEAM_TIMEOUT_MS, isUnixSeconds } from "./shared";
 
 /*
  * What a member's device publishes, signed by the member's key and readable by the member and the
- * owner only: the device it joined on, its sales, the payment links it
+ * owner only: the device it joined on, its sales (those paid by bank card too), the payment links it
  * made (the owner finds each by its author, src/features/payment-link/owner-finals.ts)
  * and its profile, its photo (the owner shows it in "Employees").
  * The `d` tags are HMACs of what each record is about: a relay cannot tell a sale from a device.
@@ -55,6 +56,7 @@ import { TEAM_TIMEOUT_MS, isUnixSeconds } from "./shared";
 const DEVICE_TYPE = "team-device";
 const SALE_TYPE = "team-sale";
 const ONCHAIN_SALE_TYPE = "team-sale-onchain";
+const BANK_CARD_SALE_TYPE = "team-sale-card";
 const LINK_TYPE = "team-link";
 const PROFILE_TYPE = "team-profile";
 const SALE_TX_TYPE = "team-sale-tx";
@@ -181,6 +183,43 @@ type SaleRecordFields = {
    * not paid and from one paid on-chain alone.
    */
   lightning?: SaleProof[];
+};
+
+/**
+ * A sale of the member's paid by bank card (Stripe's Tap to Pay, the merchant's own Stripe account,
+ * src/features/tap-to-pay/sale-record.ts): its money is in Stripe, never in the wallet, so the
+ * owner's wallet tells nothing of it and this record is all the history has of it. One record per
+ * payment (its PaymentIntent), published once Stripe confirmed it, dated when it was paid
+ * (`team-sale-card`, at an address of its PaymentIntent): an app from before ignores it (another
+ * type). A payment of Stripe's test mode is never recorded.
+ */
+export type MemberBankCardSale = {
+  version: typeof RECORD_VERSION;
+  /**
+   * Hex: the sale's registry identity (deriveSaleKeys of its key), as the records of the invoices
+   * its point of sale showed before name it (MemberSale.sale): they are left out of the history once
+   * the sale is paid by card.
+   */
+  sale: string;
+  /** Hex: the sale's own key. */
+  saleKey: string;
+  /** The sale's amount, as typed at the keypad: minor units, with the digits of its currency. */
+  fiat: { minor: number; digits: number; currency: string };
+  note: string;
+  /** Unix seconds: when Stripe confirmed the payment. */
+  paidAt: number;
+  stripe: BankCardPaymentRef;
+};
+
+/**
+ * What Stripe tells of a card payment, as recorded: its PaymentIntent's id (`pi_…`, its reference
+ * in the merchant's Stripe dashboard), the card's brand as the SDK names it ("visa",
+ * "mastercard"…) and the last 4 digits of its number; null when the SDK told neither.
+ */
+export type BankCardPaymentRef = {
+  paymentIntent: string;
+  brand: string | null;
+  last4: string | null;
 };
 
 /** A Lightning invoice that paid a sale, and the preimage its payment revealed. */
@@ -371,6 +410,25 @@ function isSaleAddress(address: unknown): address is string {
   );
 }
 
+/** A sale's fiat amount (SaleRecordFields.fiat), checked; null when invalid. */
+function parseFiat(value: unknown): SaleRecordFields["fiat"] | null {
+  const fiat = value as Record<string, unknown> | null | undefined;
+  if (
+    !fiat ||
+    typeof fiat !== "object" ||
+    !Number.isSafeInteger(fiat.minor) ||
+    (fiat.minor as number) <= 0 ||
+    !Number.isInteger(fiat.digits) ||
+    (fiat.digits as number) < 0 ||
+    (fiat.digits as number) > 4 ||
+    typeof fiat.currency !== "string" ||
+    !/^[A-Z]{3}$/.test(fiat.currency)
+  ) {
+    return null;
+  }
+  return { minor: fiat.minor as number, digits: fiat.digits as number, currency: fiat.currency };
+}
+
 /**
  * What every record of a sale says (SaleRecordFields), checked; null when any of it is invalid.
  * `onchainAddress` and `onchainTag` are each type's own.
@@ -378,7 +436,7 @@ function isSaleAddress(address: unknown): address is string {
 function parseSaleFields(
   v: Record<string, unknown>
 ): Omit<SaleRecordFields, "version" | "onchainTag"> | null {
-  const fiat = v.fiat as Record<string, unknown> | null | undefined;
+  const fiat = parseFiat(v.fiat);
   const underpaid = isUnixSeconds(v.createdAt) ? parseUnderpaid(v.underpaid, v.createdAt) : null;
   const lightning = parseProofs(v.lightning, v.paidAt);
   if (
@@ -389,14 +447,6 @@ function parseSaleFields(
     typeof v.sats !== "string" ||
     !/^[1-9][0-9]{0,15}$/.test(v.sats) ||
     !fiat ||
-    typeof fiat !== "object" ||
-    !Number.isSafeInteger(fiat.minor) ||
-    (fiat.minor as number) <= 0 ||
-    !Number.isInteger(fiat.digits) ||
-    (fiat.digits as number) < 0 ||
-    (fiat.digits as number) > 4 ||
-    typeof fiat.currency !== "string" ||
-    !/^[A-Z]{3}$/.test(fiat.currency) ||
     typeof v.note !== "string" ||
     v.note.length > 200 ||
     !isUnixSeconds(v.createdAt) ||
@@ -408,11 +458,7 @@ function parseSaleFields(
   }
   return {
     sats: v.sats,
-    fiat: {
-      minor: fiat.minor as number,
-      digits: fiat.digits as number,
-      currency: fiat.currency
-    },
+    fiat,
     note: v.note,
     createdAt: v.createdAt,
     expiresAt: v.expiresAt,
@@ -473,6 +519,73 @@ function parseOnchainSale(value: unknown): MemberSale | null {
     onchainAddress: v.onchainAddress,
     hour: v.hour as number,
     onchainTag: v.onchainTag as string | null
+  };
+}
+
+/** A Stripe PaymentIntent's id: `pi_` and letters and digits, 255 characters at most. */
+const PAYMENT_INTENT = /^pi_[A-Za-z0-9]{1,252}$/;
+/** A card brand as the Stripe SDK names it ("visa", "mastercard", "cartes_bancaires"…). */
+const CARD_BRAND = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,39}$/;
+/** The last 4 digits of a card's number. */
+const CARD_LAST4 = /^[0-9]{4}$/;
+
+/**
+ * `brand` and `last4` as a record of a card payment may name them (MemberBankCardSale.stripe):
+ * each null when the SDK gave none, or something no record names (its reader would refuse it).
+ */
+export function bankCardDetailsOf(
+  brand: string | null,
+  last4: string | null
+): Pick<BankCardPaymentRef, "brand" | "last4"> {
+  return {
+    brand: brand !== null && CARD_BRAND.test(brand) ? brand : null,
+    last4: last4 !== null && CARD_LAST4.test(last4) ? last4 : null
+  };
+}
+
+/**
+ * A record of a sale paid by bank card (`team-sale-card`), checked; null when any of it is invalid.
+ * Never in sats: a card pays an amount in its Stripe account's currency.
+ */
+export function parseBankCardSale(value: unknown): MemberBankCardSale | null {
+  const v = versionOf(value);
+  const fiat = v ? parseFiat(v.fiat) : null;
+  const stripe = v?.stripe as Record<string, unknown> | null | undefined;
+  if (
+    !v ||
+    !fiat ||
+    fiat.currency === SATS_CURRENCY ||
+    typeof v.sale !== "string" ||
+    !HEX_32.test(v.sale) ||
+    typeof v.saleKey !== "string" ||
+    !HEX_32.test(v.saleKey) ||
+    typeof v.note !== "string" ||
+    v.note.length > 200 ||
+    !isUnixSeconds(v.paidAt) ||
+    !stripe ||
+    typeof stripe !== "object" ||
+    typeof stripe.paymentIntent !== "string" ||
+    !PAYMENT_INTENT.test(stripe.paymentIntent) ||
+    !(
+      stripe.brand === null ||
+      (typeof stripe.brand === "string" && CARD_BRAND.test(stripe.brand))
+    ) ||
+    !(stripe.last4 === null || (typeof stripe.last4 === "string" && CARD_LAST4.test(stripe.last4)))
+  ) {
+    return null;
+  }
+  return {
+    version: RECORD_VERSION,
+    sale: v.sale,
+    saleKey: v.saleKey,
+    fiat,
+    note: v.note,
+    paidAt: v.paidAt,
+    stripe: {
+      paymentIntent: stripe.paymentIntent,
+      brand: stripe.brand as string | null,
+      last4: stripe.last4 as string | null
+    }
   };
 }
 
@@ -603,6 +716,27 @@ function saleAddress(keys: MemberKeys, sale: MemberSale): string {
   return sale.paymentHash === null
     ? recordAddress(keys, `sale-onchain:${sale.sale}:${sale.hour}`)
     : recordAddress(keys, `sale:${sale.paymentHash}`);
+}
+
+/**
+ * The `d` tag of a card payment's record: its PaymentIntent's. Never change it: the records of
+ * every device are there.
+ */
+function bankCardSaleAddress(keys: MemberKeys, paymentIntent: string): string {
+  return recordAddress(keys, `sale-card:${paymentIntent}`);
+}
+
+/** A card payment's record (`team-sale-card`), dated when it was paid. */
+export function bankCardSaleEvent(keys: MemberKeys, sale: MemberBankCardSale): NostrEvent {
+  return sealRecord({
+    type: BANK_CARD_SALE_TYPE,
+    value: sale,
+    signer: keys.nostr.secretKey,
+    encryptionKey: keys.records.encryptionKey,
+    address: bankCardSaleAddress(keys, sale.stripe.paymentIntent),
+    createdAt: sale.paidAt,
+    epoch: epochSealFor(keys.records.encryptionKey)
+  });
 }
 
 function linkAddress(keys: MemberKeys, link: string): string {
@@ -992,10 +1126,16 @@ export async function fetchDevices(
 }
 
 /**
- * A member's sales and payment links, as its records give them (fetchMemberRecords), and the
- * transactions its device recorded paying its sales' addresses (one per address and transaction).
+ * A member's sales and payment links, as its records give them (fetchMemberRecords), the
+ * transactions its device recorded paying its sales' addresses (one per address and transaction),
+ * and its sales paid by bank card (one per payment, the newest first).
  */
-export type MemberRecords = { sales: MemberSale[]; links: MemberLink[]; sightings: SaleSighting[] };
+export type MemberRecords = {
+  sales: MemberSale[];
+  links: MemberLink[];
+  sightings: SaleSighting[];
+  bankCardSales: MemberBankCardSale[];
+};
 
 /**
  * The sales and the payment links of a member since `since` (Unix seconds), from one read: the
@@ -1042,6 +1182,8 @@ export function memberRecordsOf(
   const sales = new Map<string, { sale: MemberSale; createdAt: number }>();
   const links = new Map<string, MemberLink>();
   const sightings = new Map<string, SaleSighting>();
+  // By PaymentIntent: one record per card payment.
+  const bankCardSales = new Map<string, { sale: MemberBankCardSale; createdAt: number }>();
   // One event goes to every relay: identical copies are opened once.
   const seen = new Set<string>();
   for (const value of events) {
@@ -1067,6 +1209,30 @@ export function memberRecordsOf(
       const known = sales.get(key);
       if (!known || sale.event.created_at > known.createdAt) {
         sales.set(key, { sale: sale.value, createdAt: sale.event.created_at });
+      }
+      continue;
+    }
+    const bankCard = !wanted.sales
+      ? null
+      : openRecord(value, {
+          type: BANK_CARD_SALE_TYPE,
+          encryptionKey: keys.records.encryptionKey,
+          // At the address of its own PaymentIntent (bankCardSaleAddress).
+          address: () => true,
+          author: keys.nostr.publicKey,
+          parse: (payload, event) => {
+            const parsed = parseBankCardSale(payload);
+            const address = event.tags.find(([name]) => name === "d")?.[1];
+            return parsed && address === bankCardSaleAddress(keys, parsed.stripe.paymentIntent)
+              ? parsed
+              : null;
+          }
+        });
+    if (bankCard?.status === "ok") {
+      const key = bankCard.value.stripe.paymentIntent;
+      const known = bankCardSales.get(key);
+      if (!known || bankCard.event.created_at > known.createdAt) {
+        bankCardSales.set(key, { sale: bankCard.value, createdAt: bankCard.event.created_at });
       }
       continue;
     }
@@ -1096,7 +1262,10 @@ export function memberRecordsOf(
   return {
     sales: [...sales.values()].map(({ sale }) => sale).sort((a, b) => b.createdAt - a.createdAt),
     links: [...links.values()],
-    sightings: [...sightings.values()]
+    sightings: [...sightings.values()],
+    bankCardSales: [...bankCardSales.values()]
+      .map(({ sale }) => sale)
+      .sort((a, b) => b.paidAt - a.paidAt)
   };
 }
 

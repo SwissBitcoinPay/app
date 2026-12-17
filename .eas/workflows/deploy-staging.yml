@@ -121,9 +121,9 @@ jobs:
       # As Android's: the staging iOS credentials are not EAS-managed (eas.json:
       # ios.credentialsSource "local"), "Protect credentials" keeping those to Release Managers.
       # credentials.json, from secret variables of the EAS environment preview, before EAS reads
-      # the credentials. Fails when one is missing. Internal distribution on iOS is ad hoc: only
-      # the devices in that profile install the build; a new one needs the profile made again, by
-      # hand.
+      # the credentials. Fails when one is missing. The staging iOS app is signed for development
+      # (Tap to Pay on iPhone, app.config.ts IOS_SIGNING): only the devices in its profiles install
+      # the build, with iOS's Developer Mode on; a new one needs the profiles made again, by hand.
       after_install_node_modules:
         - name: Write the staging iOS credentials
           run: node scripts/staging-ios-credentials.js

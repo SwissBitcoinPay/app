@@ -36,7 +36,14 @@ import {
   withLinkedSale,
   type LinkedSale
 } from "./declared-links";
-import type { ActivityBy, DeclaredSale, LinkInfo, LinkOutcome, RecordedSale } from "./model";
+import type {
+  ActivityBy,
+  BankCardSale,
+  DeclaredSale,
+  LinkInfo,
+  LinkOutcome,
+  RecordedSale
+} from "./model";
 import {
   readIntegrationOrders,
   type AddressReads,
@@ -265,6 +272,17 @@ function recordedSales(records: MemberRecords, by: ActivityBy | null): RecordedS
   }));
 }
 
+function bankCardSalesOf(records: MemberRecords, by: ActivityBy | null): BankCardSale[] {
+  return records.bankCardSales.map((sale) => ({
+    sale: sale.sale,
+    fiat: sale.fiat,
+    note: sale.note,
+    paidAt: sale.paidAt,
+    stripe: { ...sale.stripe },
+    by
+  }));
+}
+
 function linkRefs(records: MemberRecords, by: ActivityBy | null): LinkRef[] {
   return records.links.map((link) => ({
     id: link.link,
@@ -294,6 +312,8 @@ function mergeRefs(refs: LinkRef[], more: readonly LinkRef[]): LinkRef[] {
 export type OwnerRecords = {
   sales: RecordedSale[];
   links: LinkInfo[];
+  /** Their sales paid by bank card (`team-sale-card`), which the wallet knows nothing of. */
+  bankCardSales: BankCardSale[];
   /**
    * Employees and devices whose records no relay gave: their sales show without who took them
    * until the next read, their open invoices not at all.
@@ -367,6 +387,7 @@ export async function readOwnerRecords(
     ])
   );
   const sales: RecordedSale[] = [];
+  const bankCardSales: BankCardSale[] = [];
   let refs: LinkRef[] = [];
   let unread = 0;
   for (const { by: holder, records } of read) {
@@ -379,6 +400,7 @@ export async function readOwnerRecords(
       continue;
     }
     sales.push(...recordedSales(records, by));
+    bankCardSales.push(...bankCardSalesOf(records, by));
     refs = mergeRefs(refs, linkRefs(records, by));
   }
   refs = mergeRefs(refs, await pendingRefs(network, { kind: "you" }));
@@ -394,7 +416,7 @@ export async function readOwnerRecords(
     }))
   );
   const links = await readLinks(refs, network, business);
-  return { sales, links, unread, members: people, roster: null };
+  return { sales, links, bankCardSales, unread, members: people, roster: null };
 }
 
 /**
@@ -443,6 +465,7 @@ export function withoutRemoved(
     ...records,
     sales: records.sales.filter((sale) => kept(sale.by)),
     links: records.links.filter((link) => kept(link.by)),
+    bankCardSales: records.bankCardSales.filter((sale) => kept(sale.by)),
     members: new Map([...records.members].filter(([id]) => ids.has(id)))
   };
 }
@@ -677,8 +700,12 @@ export async function loadRecoveredTransactions(
   return readRecoveredTransactions(team, walletId, { kind: "account" }, settings.relays);
 }
 
-/** An employee's own sales and links (memberActivity). */
-export type MemberActivityData = { sales: RecordedSale[]; links: LinkInfo[] };
+/** An employee's own sales (paid by bank card too) and links (memberActivity). */
+export type MemberActivityData = {
+  sales: RecordedSale[];
+  links: LinkInfo[];
+  bankCardSales: BankCardSale[];
+};
 
 /**
  * This employee's sales and payment links of the last ACTIVITY_LOOKBACK_SECONDS, with this device's
@@ -692,5 +719,9 @@ export async function loadMemberActivity(now: number): Promise<MemberActivityDat
   if (!records) return null;
   const refs = mergeRefs(linkRefs(records, null), await pendingRefs(network, null));
   const links = await readLinks(refs, network);
-  return { sales: recordedSales(records, null), links };
+  return {
+    sales: recordedSales(records, null),
+    links,
+    bankCardSales: bankCardSalesOf(records, null)
+  };
 }

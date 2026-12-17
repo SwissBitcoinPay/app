@@ -4,6 +4,7 @@ import { logFailure } from "@/lib/log/log";
 import { withCardPause } from "@/lib/system-ui";
 import { within } from "@/lib/within";
 
+import { BankCardDetected } from "./bank-card";
 import { lnurlFromRecords, type RawRecord } from "./ndef";
 
 type NfcModule = typeof import("react-native-nfc-manager");
@@ -105,19 +106,63 @@ function release(nfc: NfcModule): void {
 }
 
 export type CardRead = {
-  /** The card's LNURL, as written on it; rejects when the reading is cancelled or fails. */
+  /**
+   * The card's LNURL, as written on it; rejects when the reading is cancelled or fails, or with
+   * BankCardDetected (bank-card.ts) for a bank card (`bankCards`).
+   */
   lnurl: Promise<string>;
   cancel: () => void;
 };
 
 /**
+ * SELECT of the contactless payment directory, "2PAY.SYS.DDF01" (PPSE, EMV Book B): every
+ * contactless bank card answers it with 9000, other ISO-DEP tags (transit cards, badges) with an
+ * error (6A82, not found).
+ */
+const SELECT_PPSE = [
+  0x00, 0xa4, 0x04, 0x00, 0x0e, 0x32, 0x50, 0x41, 0x59, 0x2e, 0x53, 0x59, 0x53, 0x2e, 0x44, 0x44,
+  0x46, 0x30, 0x31, 0x00
+];
+
+/**
+ * Whether the tag connected over ISO-DEP answers the payment directory's SELECT with 9000. Only
+ * its status word is looked at: the directory's content (the card's applications) is not kept,
+ * nor is anything else of the card read.
+ */
+async function answersPaymentDirectory(nfc: NfcModule): Promise<boolean> {
+  try {
+    const response = await nfc.default.isoDepHandler.transceive(SELECT_PPSE);
+    return response.length >= 2 && response.at(-2) === 0x90 && response.at(-1) === 0x00;
+  } catch {
+    // Taken away, or not an ISO-DEP tag after all: not told apart from any other tag.
+    return false;
+  }
+}
+
+/** The point of sale's readings under way, for stopCardReading. */
+const readings = new Set<CardRead>();
+
+/**
  * Waits for one card and reads its LNURL-withdraw (NDEF). On iOS, `alertMessage` is the system
  * sheet's instruction.
+ *
+ * `bankCards` (Android, a Stripe link ready on the device): the request also takes ISO-DEP tags,
+ * and one without NDEF that answers the payment directory's SELECT ends the reading with
+ * BankCardDetected, for Stripe's reader to take it. A tag whose NDEF holds an LNURL is a BoltCard
+ * either way: react-native-nfc-manager connects the first technology of the request a tag has,
+ * NDEF before ISO-DEP. iOS reads bank cards with Tap to Pay on iPhone only, from its own button.
  */
-export function readCard({ alertMessage }: { alertMessage: string }): CardRead {
+export function readCard({
+  alertMessage,
+  bankCards = false
+}: {
+  alertMessage: string;
+  bankCards?: boolean;
+}): CardRead {
   const nfc = loadNfc();
   let cancelled = false;
   const cancel = () => {
+    if (cancelled) return;
     cancelled = true;
     if (nfc) release(nfc);
   };
@@ -127,11 +172,22 @@ export function readCard({ alertMessage }: { alertMessage: string }): CardRead {
     // Cancelled meanwhile: no request may outlive the reading (one at a time, it would
     // take the next card).
     if (cancelled) throw new CardReadCancelled();
+    const withBankCards = bankCards && Platform.OS === "android";
     // Android hands the card over in a new intent, which pauses the app (the library's foreground
     // dispatch): that pause only is not its holder leaving it (src/lib/system-ui.ts).
     return withCardPause(async () => {
       try {
-        await nfc.default.requestTechnology(nfc.NfcTech.Ndef, { alertMessage });
+        let connected: string | null;
+        try {
+          connected = await nfc.default.requestTechnology(
+            withBankCards ? [nfc.NfcTech.Ndef, nfc.NfcTech.IsoDep] : nfc.NfcTech.Ndef,
+            { alertMessage }
+          );
+        } catch (error) {
+          // The request a cancel ended (UserCancel on Android) is the cancel's.
+          if (cancelled) throw new CardReadCancelled();
+          throw error;
+        }
         if (cancelled) throw new CardReadCancelled();
         const tag = await nfc.default.getTag();
         const records: RawRecord[] = (tag?.ndefMessage ?? []).map((record) => ({
@@ -140,12 +196,39 @@ export function readCard({ alertMessage }: { alertMessage: string }): CardRead {
           payload: record.payload
         }));
         const found = lnurlFromRecords(records);
-        if (!found) throw new Error("Not a BoltCard");
-        return found;
+        if (found) return found;
+        if (
+          withBankCards &&
+          connected === nfc.NfcTech.IsoDep &&
+          records.length === 0 &&
+          (await answersPaymentDirectory(nfc))
+        ) {
+          if (cancelled) throw new CardReadCancelled();
+          throw new BankCardDetected();
+        }
+        throw new Error("Not a BoltCard");
       } finally {
         release(nfc);
       }
     });
   })();
-  return { lnurl, cancel };
+  const read: CardRead = { lnurl, cancel };
+  readings.add(read);
+  const forget = () => {
+    readings.delete(read);
+  };
+  void lnurl.then(forget, forget);
+  return read;
+}
+
+/**
+ * Cancels the point of sale's readings under way and resolves once their requests ended, as the
+ * next reading waits for (`released`, NFC_CLOSE_WAIT_MS at most each): NFC is then free for
+ * another reader, Stripe's, which takes the next card in its own activity.
+ */
+export async function stopCardReading(): Promise<void> {
+  const ongoing = [...readings];
+  for (const read of ongoing) read.cancel();
+  await Promise.all(ongoing.map((read) => untilClosed(read.lnurl)));
+  await released;
 }

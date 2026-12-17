@@ -421,9 +421,10 @@ describe("sign-up flow", () => {
 
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
     await expect(savedSettings()).resolves.toEqual({
-      version: 23,
+      version: 24,
       withCards: false,
       memberships: [],
+      bankCard: null,
       domain: null,
       fullLogo: null,
       fullLogoOnDark: null,
@@ -569,9 +570,10 @@ describe("sign-up flow", () => {
 
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
     await expect(savedSettings()).resolves.toEqual({
-      version: 23,
+      version: 24,
       withCards: false,
       memberships: [],
+      bankCard: null,
       domain: null,
       fullLogo: null,
       fullLogoOnDark: null,
@@ -848,9 +850,10 @@ describe("sign-up flow", () => {
     // Saved as soon as the account exists, the payout currency and the welcome screen's answer
     // included.
     await expect(savedSettings()).resolves.toEqual({
-      version: 23,
+      version: 24,
       withCards: false,
       memberships: [],
+      bankCard: null,
       domain: null,
       fullLogo: null,
       fullLogoOnDark: null,

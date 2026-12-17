@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { Text } from "@/components/ui/Text";
 import { makeStyles, sans, space, tracked, type, useTheme } from "@/theme";
 
@@ -22,11 +22,14 @@ export const REFUSAL_SHOWN_MS = 8_000;
 export function CardRefusalVeil({
   refusal,
   desktop,
-  onDone
+  onDone,
+  action
 }: {
   refusal: CardRefusal;
   desktop: boolean;
   onDone: () => void;
+  /** Another way out over "Show the code" (a declined bank card's "Send a receipt"). */
+  action?: { label: string; icon: IconName; onPress: () => void; testID?: string };
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
@@ -60,6 +63,17 @@ export function CardRefusalVeil({
           {refusal.message}
         </Text>
       </View>
+      {action ? (
+        <Button
+          variant="text"
+          size="sm"
+          icon={action.icon}
+          onPress={action.onPress}
+          testID={action.testID}
+        >
+          {action.label}
+        </Button>
+      ) : null}
       <Button
         variant="text"
         size="sm"

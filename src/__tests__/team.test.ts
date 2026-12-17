@@ -66,6 +66,7 @@ import { taprootAddress } from "../../jest/bitcoin";
 
 import type * as RelaysFake from "../../jest/nostr-relays";
 import { afterMinorityOf, majorityOf } from "../../jest/relay-lists";
+import { fakeStripeKey } from "../../jest/stripe-keys";
 
 // The in-memory relays of jest.setup.ts.
 const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
@@ -694,6 +695,43 @@ describe("channel", () => {
     }
   });
 
+  it("carries the Stripe link to an employee only, and leaves out an invalid one", async () => {
+    const bankCard = {
+      key: fakeStripeKey("rk", "live", "51QbXaaaaaaaaaaaaaaaaaaaa7Qx2"),
+      locationId: "tml_Lac",
+      locationName: "Boulangerie du Lac",
+      country: "CH"
+    };
+    const withLink = { ...active, bankCard, updatedAt: NOW + 1 } as TeamChannel;
+    await publish(channelEvent(team, keys, withLink));
+    await expect(fetchChannel(team.publicKey, keys)).resolves.toEqual({
+      status: "found",
+      channel: withLink
+    });
+    // Invalid (or with a field of more): none, and the channel stays valid, as an app before it
+    // reads it.
+    for (const [at, value] of [
+      [NOW + 2, { ...bankCard, key: fakeStripeKey("sk", "live", "51QbXaaaaaaaaaaaaaaaaaaaa7Qx2") }],
+      [NOW + 3, { ...bankCard, team: true }],
+      [NOW + 4, { ...bankCard, locationId: "nope" }],
+      [NOW + 5, fakeStripeKey("rk", "live", "51QbXaaaaaaaaaaaaaaaaaaaa7Qx2")]
+    ] as const) {
+      await publish(
+        sealRecord({
+          type: "team-channel",
+          value: { ...active, bankCard: value, updatedAt: at },
+          signer: team.secretKey,
+          encryptionKey: keys.channel.encryptionKey,
+          address: keys.channel.address,
+          createdAt: at
+        })
+      );
+      const found = await fetchChannel(team.publicKey, keys);
+      expect(found).toMatchObject({ status: "found", channel: { updatedAt: at } });
+      expect(found.status === "found" && "bankCard" in found.channel).toBe(false);
+    }
+  });
+
   it("flags a channel of a newer format", async () => {
     const newer = sealRecord({
       type: "team-channel",
@@ -991,7 +1029,8 @@ describe("member records", () => {
     await expect(fetchMemberRecords(keys, NOW)).resolves.toEqual({
       sales: [sale],
       links: [link],
-      sightings: []
+      sightings: [],
+      bankCardSales: []
     });
     const members = [
       { id: MEMBER, keys },

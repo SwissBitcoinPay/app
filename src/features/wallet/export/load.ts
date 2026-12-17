@@ -162,6 +162,7 @@ export async function loadExportRows(
     onchainSales: onchain.sales,
     deposits,
     links: records.links,
+    // Without the sales paid by bank card: their money is in Stripe, never a line (rows.ts).
     sales: records.sales,
     ...activityPeople(records),
     integrationOrders: orders,

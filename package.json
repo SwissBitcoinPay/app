@@ -44,6 +44,7 @@
     "@react-native-community/datetimepicker": "9.2.1",
     "@scure/bip32": "2.4.0",
     "@scure/btc-signer": "2.4.1",
+    "@stripe/stripe-terminal-react-native": "6.0.0",
     "barcode-detector": "3.2.5",
     "country-flag-icons": "1.6.20",
     "expo": "58.1.4",

@@ -2365,6 +2365,7 @@ const de: Translations = {
           "Der Dienst der Karte hat nicht geantwortet. Halten Sie die Karte erneut hin oder lassen Sie den Code scannen.",
         unreadable:
           "Dies ist keine hier lesbare Zahlungskarte. Halten Sie sie erneut hin oder lassen Sie den Code scannen.",
+        bankCardHint: "Für eine Bankkarte tippen Sie auf „Tap to Pay auf dem iPhone“.",
         showCode: "Code anzeigen"
       }
     },
@@ -3944,6 +3945,12 @@ const de: Translations = {
       receive: "Eingang",
       send: "Ausgang",
       recovered: "Rückholung"
+    },
+    bankCard: {
+      label: "Bankkarte",
+      offBalance: "Nicht im Guthaben",
+      card: "Karte",
+      stripeReference: "Stripe-Referenz"
     },
     titles: {
       link: "Rechnung",
@@ -5670,6 +5677,234 @@ const de: Translations = {
       other: "Mehrwertsteuernummer"
     }
   },
+  bankCard: {
+    pos: {
+      button: "Visa / Mastercard",
+      buttonFrance: "CB / Visa / Mastercard",
+      hint: "Die Kundschaft hält ihre Karte, ihr Telefon oder ihre Uhr hin",
+      tapToPay: "Tap to Pay",
+      tapToPayLabel: "Tap to Pay auf dem iPhone",
+      preparing: "Kartenleser wird vorbereitet…",
+      preparingIos: "Tap to Pay auf dem iPhone wird vorbereitet…",
+      declinedTitle: "Karte abgelehnt",
+      declined:
+        "Die Bank der Karte hat die Zahlung abgelehnt. Versuchen Sie eine andere Karte oder lassen Sie den Code scannen.",
+      failedTitle: "Kartenzahlung nicht möglich",
+      timedOutTitle: "Zeitüberschreitung beim Kartenlesen",
+      notOfferedTitle: "Bankkarte nicht akzeptiert",
+      notOffered: {
+        sats: "Ein Verkauf in Sats oder BTC kann nicht mit Bankkarte bezahlt werden.",
+        currency: "Mit Bankkarte nur Verkäufe in {{currency}}.",
+        bitcoinPaid: "Ein Teil ist bereits in Bitcoin bezahlt: Der Rest wird in Bitcoin bezahlt.",
+        amount: "Dieser Betrag kann nicht mit Bankkarte bezahlt werden."
+      },
+      unresolved:
+        "In Stripe prüfen. Die Antwort zur Kartenzahlung ist nicht eingetroffen. Prüfen Sie in Stripe, bevor Sie anders bezahlen lassen.",
+      unresolvedReference: "Stripe-Referenz: {{id}}",
+      checked: "In Stripe geprüft",
+      forgetTitle: "Diese Kartenzahlung vergessen?",
+      forgetBody:
+        "Tun Sie das erst, nachdem Sie sie in Stripe geprüft haben. Sie erscheint nicht im Verlauf, und ihr Verkauf kann wieder mit Karte bezahlt werden.",
+      forgetConfirm: "Zahlung vergessen",
+      blockedTitle: "In Stripe prüfen",
+      blocked:
+        "Eine frühere Kartenzahlung wartet noch auf die Antwort von Stripe. Prüfen Sie sie in Stripe, bevor Sie eine weitere Karte annehmen; dieser Verkauf kann in Bitcoin bezahlt werden.",
+      receipt: "Beleg senden",
+      paidPill: "Mit Karte bezahlt",
+      paidLine: "{{card}} · {{time}}",
+      testPaid: "Testmodus: simulierte Zahlung, ohne echtes Geld, nicht im Verlauf.",
+      appleTermsTitle: "Tap to Pay noch nicht aktiviert",
+      leftRefusedTitle: "Kartenzahlung nicht ausgeführt"
+    },
+    failure: {
+      unsupportedDevice: "Stripe nimmt auf diesem Telefon keine Kartenzahlungen an.",
+      nfcOff:
+        "Kontaktlos (NFC) ist deaktiviert: Aktivieren Sie es in den Einstellungen des Telefons.",
+      location:
+        "Erlauben und aktivieren Sie den Standort des Telefons: Stripe verlangt ihn, um Kartenzahlungen anzunehmen.",
+      insecure:
+        "Stripe lehnt dieses Telefon vorerst ab: Deaktivieren Sie die Entwickleroptionen, die Bildschirmaufnahme und Apps, die über anderen Apps angezeigt werden.",
+      keyRefused: {
+        owner:
+          "Stripe erkennt den Schlüssel nicht mehr. Verknüpfen Sie Stripe erneut unter Einstellungen › Kassieren.",
+        member:
+          "Stripe erkennt den Schlüssel nicht mehr. Bitten Sie die Inhaberin oder den Inhaber, Stripe erneut zu verknüpfen."
+      },
+      permission: {
+        owner:
+          "Dem Stripe-Schlüssel fehlt eine Berechtigung. Ersetzen Sie ihn unter Einstellungen › Kassieren.",
+        member:
+          "Dem Stripe-Schlüssel fehlt eine Berechtigung. Bitten Sie die Inhaberin oder den Inhaber, ihn zu ersetzen."
+      },
+      locationUnknown: {
+        owner:
+          "Der Kassenstandort existiert in Stripe nicht mehr. Wählen Sie unter Einstellungen › Kassieren einen anderen.",
+        member:
+          "Der Kassenstandort existiert in Stripe nicht mehr. Bitten Sie die Inhaberin oder den Inhaber, einen anderen zu wählen."
+      },
+      appleTerms: {
+        owner:
+          "Akzeptieren Sie die Bedingungen von Apple, um mit Tap to Pay auf dem iPhone zu kassieren.",
+        member:
+          "Bitten Sie die Inhaberin oder den Inhaber, die App auf dem eigenen iPhone zu öffnen und die Bedingungen von Apple zu akzeptieren."
+      },
+      amountTooSmall:
+        "Dieser Betrag liegt unter dem Mindestbetrag von Stripe für eine Kartenzahlung.",
+      timedOut:
+        "Es wurde keine Karte rechtzeitig gelesen: Nichts wurde belastet. Versuchen Sie es erneut oder lassen Sie den Code scannen.",
+      accountRefused: "Stripe lehnt Kartenzahlungen für dieses Konto ab: Prüfen Sie es in Stripe.",
+      network: "Stripe antwortet nicht. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
+      other:
+        "Die Kartenzahlung konnte nicht gestartet werden. Versuchen Sie es erneut oder lassen Sie den Code scannen."
+    },
+    receipt: {
+      amount: "Betrag: {{amount}}",
+      approved: "Zahlung genehmigt",
+      declined: "Zahlung abgelehnt",
+      card: "Karte: {{card}}",
+      application: "Anwendung: {{application}}",
+      authorization: "Autorisierungscode: {{code}}",
+      response: "Antwort: {{code}}",
+      reference: "Stripe-Referenz: {{reference}}"
+    },
+    settings: {
+      row: "Bankkarte",
+      rowNotLinked: "Noch nicht verknüpft · Visa, Mastercard und weitere Karten, über Stripe",
+      rowReady: "Bereit · {{location}}",
+      rowLinked: "Verbunden · {{location}}",
+      rowTest: "Testmodus · {{location}}",
+      rowUnavailable: "In dieser Version nicht verfügbar",
+      rowWeb: "In der App auf Ihrem Telefon",
+      title: "Bankkarte",
+      heading: "Kartenzahlungen auf diesem Telefon annehmen",
+      lead: "Die Kundschaft hält ihre Karte, ihr Telefon oder ihre Uhr hin. Das Geld geht auf Ihr Stripe-Konto, in der Währung seines Landes.",
+      pill: {
+        notReady: "Noch nicht bereit · {{done}} von {{total}}",
+        checking: "Wird geprüft…",
+        ready: "Bereit für Kartenzahlungen",
+        test: "Testmodus",
+        toFix_one: "Zu beheben · {{count}} Punkt",
+        toFix_other: "Zu beheben · {{count}} Punkte",
+        unavailable: "In dieser Version nicht verfügbar"
+      },
+      phone: "Dieses Telefon",
+      compatible: "Kompatibel",
+      compatibleCaption: "{{system}} {{version}}",
+      nfc: "Kontaktlos",
+      nfcOn: "Aktiviert",
+      nfcOff: "Deaktiviert: Stripe braucht NFC, um Karten zu lesen",
+      nfcAction: "Aktivieren",
+      account: "Stripe-Konto",
+      key: "Stripe-Schlüssel",
+      keyCaption: "In Stripe erstellt, hier eingefügt",
+      keyAction: "Verknüpfen",
+      location: "Kassenstandort",
+      locationLocked: "Nach dem Schlüssel",
+      position: "Standort des Telefons",
+      positionCaption: "Von Stripe beim Kassieren verlangt",
+      positionGranted: "Erlaubt",
+      positionDenied: "Abgelehnt: Stripe verlangt ihn zum Kassieren",
+      positionAction: "Erlauben",
+      reader: "Kontaktloses Lesegerät",
+      readerPreparing: "Wird vorbereitet…",
+      readerReady: "Bereit",
+      readerRetry: "Erneut versuchen",
+      readerLocationOff: "Standort des Telefons deaktiviert: Stripe verlangt ihn zum Kassieren",
+      readerLocationOffIos:
+        "Standort abgelehnt oder deaktiviert: Stripe verlangt ihn zum Kassieren",
+      readerLocationAction: "Aktivieren",
+      readerSettingsAction: "Einstellungen",
+      team: "Team",
+      teamSwitch: "Auch auf den Telefonen meiner Mitarbeitenden",
+      teamCaption: "Gleiches Stripe-Konto, für sie nichts einzurichten",
+      replaceKey: "Schlüssel ersetzen",
+      changeLocation: "Standort ändern",
+      disconnect: "Stripe trennen",
+      disconnectTitle: "Stripe trennen?",
+      disconnectBody:
+        "Ihre Telefone und die Ihrer Mitarbeitenden nehmen keine Kartenzahlungen mehr an. Bereits erhaltene Zahlungen bleiben in Stripe.",
+      disconnected: "Stripe getrennt",
+      linked: "Stripe verknüpft",
+      linkedBody: "Ihre Telefone nehmen jetzt Kartenzahlungen an.",
+      link: "Stripe verknüpfen",
+      testCallout:
+        "Testschlüssel: Die Zahlungen werden simuliert, ohne echtes Geld, und erscheinen nicht im Verlauf. Fügen Sie einen rk_live_-Schlüssel ein, um zu kassieren.",
+      canada:
+        "In Kanada kann eine Debitkartenzahlung (Interac) nur in Anwesenheit der Kundschaft mit ihrer Karte erstattet werden: noch nicht über die App.",
+      education: "Tap to Pay auf dem iPhone entdecken",
+      educationCaption: "Wie die Kundschaft bezahlt, von Apple erklärt",
+      unavailable: {
+        fdroid:
+          "Die F-Droid-Version der App enthält das Kit von Stripe nicht, da es keine freie Software ist.",
+        fdroidRow: "F-Droid: ohne Bankkarte",
+        fdroidHint:
+          "Um Kartenzahlungen anzunehmen, installieren Sie die App über Google Play oder über das F-Droid-Repository von sattle.me. Ihr Konto und Ihre Einstellungen kommen mit.",
+        web: "Die Web-App kann keine Kartenzahlungen annehmen: Dafür braucht es die NFC-Funktion eines Telefons.",
+        webHint:
+          "Öffnen Sie die App auf Ihrem Telefon: Ihr Konto und Ihre Einstellungen kommen mit.",
+        androidVersion: "Stripe nimmt Kartenzahlungen ab Android 13 an.",
+        androidVersionHint:
+          "Auf einem neueren Telefon kommen Ihr Konto und Ihre Einstellungen mit.",
+        notInBuild: "Diese Version der App kann noch keine Kartenzahlungen annehmen.",
+        notInBuildHint:
+          "Aktualisieren Sie die App: Ihr Konto und Ihre Einstellungen bleiben erhalten.",
+        iosNotEnabled: "Kartenzahlungen kommen bald auf das iPhone.",
+        version: "App-Version"
+      },
+      keyStep: {
+        title: "Stripe-Schlüssel",
+        heading: "Ihr Stripe-Konto verknüpfen",
+        lead: "Stripe erstellt einen Schlüssel, der nur auf Ihr Konto kassieren kann: Er sieht Ihre Zahlungen nicht und kann kein Geld abziehen.",
+        open: "Stripe öffnen",
+        openCaption: "Die Seite zum Erstellen des Schlüssels öffnet sich, bereits ausgefüllt.",
+        create: "Schlüssel erstellen",
+        createCaption: "Tippen Sie auf „Schlüssel erstellen“ und kopieren Sie ihn.",
+        paste: "Hier einfügen",
+        pasteCaption: "Er beginnt mit rk_live_ (oder rk_test_ zum Ausprobieren).",
+        field: "Stripe-Schlüssel",
+        pasteAction: "Einfügen",
+        verify: "Schlüssel prüfen",
+        empty: "Fügen Sie den in Stripe erstellten Schlüssel ein.",
+        secret:
+          "Das ist ein geheimer Schlüssel: Er kann auf Ihrem Konto alles tun. Erstellen Sie über den Link oben einen eingeschränkten Schlüssel.",
+        publishable:
+          "Das ist ein veröffentlichbarer Schlüssel: Er kann nicht kassieren. Erstellen Sie über den Link oben einen eingeschränkten Schlüssel.",
+        invalid:
+          "Das ist kein eingeschränkter Stripe-Schlüssel: Ein solcher beginnt mit rk_live_ oder rk_test_.",
+        unknownKey:
+          "Stripe erkennt diesen Schlüssel nicht. Prüfen Sie, ob er vollständig kopiert wurde.",
+        permission:
+          "Diesem Schlüssel fehlt eine Berechtigung ({{permission}}). Erstellen Sie ihn über den Link oben, der bereits ausgefüllt ist.",
+        network: "Stripe antwortet nicht. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
+        refused: "Stripe lehnt ab: {{reason}}",
+        replaced: "Schlüssel ersetzt",
+        replacedBody:
+          "Löschen Sie jetzt den alten Schlüssel in Stripe: Erst das macht eine aufbewahrte Kopie unbrauchbar.",
+        oldKeys: "Schlüssel in Stripe"
+      },
+      locationStep: {
+        title: "Kassenstandort",
+        heading: "Wo kassieren Sie?",
+        lead: "Stripe ordnet jede Zahlung einem Standort zu. Dessen Land bestimmt die Währung der Zahlungen.",
+        list: "In Ihrem Stripe-Konto",
+        none: "Noch kein Standort in Ihrem Stripe-Konto.",
+        create: "Standort erstellen",
+        createCaption: "Vorausgefüllt mit Name und Adresse des Geschäfts",
+        createNeedsAddress:
+          "Fügen Sie zuerst die Adresse des Geschäfts unter Einstellungen › Geschäft hinzu.",
+        createJapan:
+          "Erstellen Sie den Standort in Japan in Stripe (Adresse in Kana und Kanji) und kehren Sie dann hierher zurück.",
+        continue: "Weiter",
+        refused: "Stripe lehnt diesen Standort ab: {{reason}}"
+      },
+      removal: {
+        title: "Stripe-Schlüssel ersetzen?",
+        body: "{{name}} hat keinen Zugriff mehr auf die App. Mit einer aufbewahrten Kopie des Schlüssels könnte diese Person weiterhin auf Ihr Stripe-Konto kassieren. Ein neuer Schlüssel macht diese Kopie unbrauchbar.",
+        later: "Später",
+        replace: "Schlüssel ersetzen"
+      }
+    }
+  },
   whatsNew: {
     title: "Neuigkeiten",
     open: "Neuigkeiten, {{build}}",
@@ -5696,9 +5931,14 @@ const de: Translations = {
       "settings-search": {
         title: "Eine Einstellung mit einem Wort finden",
         body: "Tippen Sie oben in den Einstellungen ein Wort ein, um direkt zur richtigen Einstellung zu gelangen."
+      },
+      "bank-card": {
+        title: "Nehmen Sie auch Bankkarten an",
+        body: "Visa, Mastercard und andere Karten, kontaktlos mit dem Telefon: Verbinden Sie Ihr Stripe-Konto."
       }
     },
     scenes: {
+      amount: "CHF 24,50",
       business: "Café du Lac",
       rate: "8,1 %",
       term: "MwSt.",

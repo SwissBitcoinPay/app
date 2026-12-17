@@ -1,4 +1,4 @@
-import "@/i18n";
+import i18n from "@/i18n";
 
 import * as Clipboard from "expo-clipboard";
 import { Stack, router as expoRouter } from "expo-router";
@@ -14,6 +14,8 @@ import AmountScreen from "@/app/(app)/pos/index";
 import PosLayout from "@/app/(app)/pos/_layout";
 import LaunchScreen from "@/app/index";
 import NotFound from "@/app/+not-found";
+import SettingsBankCardKey from "@/app/(app)/settings/bank-card/key";
+import SettingsLayout from "@/app/(app)/settings/_layout";
 import JoinScreen from "@/app/join";
 import PaymentLinkScreen from "@/app/pay";
 import { DEFAULT_RELAYS as TEAM_RELAYS } from "@/config/relays";
@@ -24,7 +26,7 @@ import {
   getAccountSettings,
   getAccountTeamKeys
 } from "@/features/account/session";
-import { changeLogo } from "@/features/settings/account-settings";
+import { changeBankCardTeam, changeLogo, linkBankCard } from "@/features/settings/account-settings";
 import { leaveBusiness } from "@/features/settings/sign-out";
 import {
   JOIN_RECHECK_MS,
@@ -50,6 +52,7 @@ import {
   syncTeamChannels
 } from "@/features/team/owner";
 import { loadOnchainPayments, loadPosOptions } from "@/features/terminal/options";
+import { recordBankCardSale } from "@/features/tap-to-pay/sale-record";
 import {
   RECOVERY_CHECK_INTERVAL,
   RECOVERY_CHECK_WINDOW,
@@ -59,6 +62,7 @@ import {
 import { initialsOf } from "@/features/team/EmployeesScreen";
 import { formatDate } from "@/lib/locale/date";
 import { getDeviceLocale } from "@/lib/locale/device";
+import { loadDeviceBankCardLink } from "@/features/tap-to-pay/device-link";
 import { resetTerminalProfileCache } from "@/features/terminal/profile-cache";
 import { loadBusinessRegistry } from "@/features/terminal/registry-key";
 import { getWalletId } from "@/lib/breez/wallet";
@@ -73,6 +77,7 @@ import { channelCatalogOf } from "@/lib/catalog/reader";
 import { setCurrentRelays } from "@/lib/relays/current";
 import { sealRecord } from "@/lib/nostr/record";
 import { channelEvent, fetchChannel } from "@/lib/team/channel";
+import { deriveSaleKeys } from "@/lib/registry/registry";
 import { closedInviteEvent, fetchInvite, inviteLinkOf } from "@/lib/team/invite";
 import {
   deriveBusinessRegistry,
@@ -103,6 +108,7 @@ import {
   saveTerminalProfile
 } from "@/lib/terminal/profile";
 
+import { installStripeTerminal } from "../../jest/stripe-terminal";
 import { openTestAccount } from "../../jest/account";
 import { publishMember, publishRemoved, rosterOn } from "../../jest/roster";
 import { taprootAddress } from "../../jest/bitcoin";
@@ -112,6 +118,7 @@ import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import { afterMajorityOf, afterMinorityOf, majorityOf, minorityOf } from "../../jest/relay-lists";
 import { settlements as mockSettlements } from "../../jest/sale-settler";
+import { fakeStripeKey } from "../../jest/stripe-keys";
 
 jest.mock("../lib/breez/wallet", () => ({
   checkWalletConfig: jest.fn(),
@@ -2286,6 +2293,62 @@ describe("team", () => {
     expect(screen.queryByText("Invitation link disabled")).toBeNull();
   });
 
+  it("offers to replace the Stripe key once an employee who could take bank cards is removed", async () => {
+    const { OS, Version } = Platform;
+    Platform.OS = "android";
+    Object.defineProperty(Platform, "Version", { value: 34, configurable: true });
+    installStripeTerminal();
+    try {
+      const { bob } = await oneLeftOneStayed();
+      await linkBankCard({
+        key: fakeStripeKey("rk", "live", "51QbXaaaaaaaaaaaaaaaaaaaa7Qx2"),
+        locationId: "tml_Lac",
+        locationName: "Boulangerie du Lac",
+        country: "CH"
+      });
+      const router = await renderRouter(
+        {
+          ...routes,
+          "(app)/settings/_layout": SettingsLayout,
+          "(app)/settings/bank-card/key": SettingsBankCardKey
+        },
+        { initialUrl: "/employees" }
+      );
+      await fireEvent.press(await screen.findByTestId(`remove-${bob.id}`));
+      await fireEvent.press(await screen.findByTestId("confirm-remove"));
+      // Once the removal's dialog is gone: "Replace the Stripe key?", which may wait.
+      expect(await screen.findByTestId("replace-stripe-key-confirm")).toBeTruthy();
+      expect(
+        screen.getByText(i18n.t("bankCard.settings.removal.body", { name: "Bob" }))
+      ).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("replace-stripe-key-confirm"));
+      // The key's step, replacing the key linked.
+      expect(await screen.findByTestId("bank-card-key-page")).toBeTruthy();
+      expect(router.getPathname()).toBe("/settings/bank-card/key");
+    } finally {
+      Platform.OS = OS;
+      Object.defineProperty(Platform, "Version", { value: Version, configurable: true });
+    }
+  });
+
+  it("asks nothing of Stripe after a removal while the employees' phones take no bank cards", async () => {
+    const { bob } = await oneLeftOneStayed();
+    await linkBankCard(
+      {
+        key: fakeStripeKey("rk", "live", "51QbXaaaaaaaaaaaaaaaaaaaa7Qx2"),
+        locationId: "tml_Lac",
+        locationName: "Boulangerie du Lac",
+        country: "CH"
+      },
+      false
+    );
+    await renderRouter(routes, { initialUrl: "/employees" });
+    await fireEvent.press(await screen.findByTestId(`remove-${bob.id}`));
+    await fireEvent.press(await screen.findByTestId("confirm-remove"));
+    expect(await screen.findByText("Access removed")).toBeTruthy();
+    expect(screen.queryByTestId("replace-stripe-key")).toBeNull();
+  });
+
   it("shows the owner the platform and the day each employee's device joined", async () => {
     const { bob, alice } = await oneLeftOneStayed();
     const team = await loadTeam();
@@ -2594,6 +2657,54 @@ describe("team", () => {
     });
   });
 
+  it("carries the Stripe link to its employees' devices while the owner wants it, never otherwise", async () => {
+    const ownerProfile = await ownerDevice();
+    const link = {
+      key: fakeStripeKey("rk", "live", "51QbXaaaaaaaaaaaaaaaaaaaa7Qx2"),
+      locationId: "tml_Lac",
+      locationName: "Boulangerie du Lac",
+      country: "CH"
+    };
+    await linkBankCard(link);
+    // The owner's own device holds its copy.
+    await expect(loadDeviceBankCardLink(ownerProfile)).resolves.toEqual(link);
+    const { url, member } = await inviteEmployee("Alice");
+    const team = getAccountTeamKeys()!;
+    const keys = deriveMemberKeys(memberSecret(team, member.id));
+    const found = await fetchChannel(team.publicKey, keys);
+    if (found.status !== "found" || found.channel.status !== "active") {
+      throw new Error("No channel");
+    }
+    // In the channel, without the owner's switch; never in the profile the point of sale shows.
+    expect(found.channel.bankCard).toEqual(link);
+    expect(found.channel.profile).not.toHaveProperty("bankCard");
+
+    secureStore.resetSecureStore();
+    resetTerminalProfileCache();
+    const joined = await joinTeam(await previewInvite(inviteLinkOf(url)!));
+    await expect(loadDeviceBankCardLink(joined)).resolves.toEqual(link);
+
+    // The owner turns the employees' phones off: out of the channel, and off Alice's device.
+    await saveTerminalProfile(ownerProfile);
+    resetTerminalProfileCache();
+    await changeBankCardTeam(false);
+    await syncTeamChannels();
+    await expect(loadDeviceBankCardLink(ownerProfile)).resolves.toEqual(link);
+    const after = await fetchChannel(team.publicKey, keys);
+    expect(after.status === "found" && after.channel).not.toHaveProperty("bankCard");
+    await saveTerminalProfile({
+      version: 3,
+      team: team.publicKey,
+      memberName: "Alice",
+      lightningAddress: ADDRESS,
+      businessName: ownerProfile.businessName,
+      currency: "CHF"
+    });
+    resetTerminalProfileCache();
+    await expect(syncMembership()).resolves.toBe("active");
+    await expect(loadDeviceBankCardLink(joined)).resolves.toBeNull();
+  });
+
   it("never joins without a relay taking the closed invitation", async () => {
     await ownerDevice();
     const { url } = await inviteEmployee("Alice");
@@ -2887,6 +2998,79 @@ describe("team", () => {
       // Only the states that have a row.
       expect(screen.queryByTestId("activity-follow-up-underpaid")).toBeNull();
       expect(screen.queryByTestId("activity-follow-up-unconfirmed")).toBeNull();
+    } finally {
+      mockNetwork.mockReset().mockImplementation(() => {
+        throw new Error("No network in the app config under Jest");
+      });
+    }
+  });
+
+  it('lists an employee\'s sales paid by bank card in "My activity", outside the balance', async () => {
+    mockNetwork.mockReturnValue("mainnet");
+    try {
+      await ownerDevice();
+      const { url, member } = await inviteEmployee("Léa Martin");
+      const keys = deriveMemberKeys(memberSecret(getAccountTeamKeys()!, member.id));
+      newDevice();
+      await joinTeam(await previewInvite(inviteLinkOf(url)!));
+      const profile = (await loadTerminalProfile())!;
+      const now = Math.floor(Date.now() / 1000);
+      const saleKey = new Uint8Array(32).fill(9);
+      // The invoice her point of sale showed first, still open, then the card that paid the sale.
+      recordSale(profile, {
+        paymentHash: "c9".repeat(32),
+        sats: "27700",
+        fiat: { minor: 2450, digits: 2, currency: "CHF" },
+        note: "Table 12",
+        verifyUrl: `https://breez.tips/lnurlpay/verify/${"c9".repeat(32)}`,
+        createdAt: now - 120,
+        expiresAt: now + 480,
+        paidAt: null,
+        onchainAddress: null,
+        sale: deriveSaleKeys(saleKey).nostr.publicKey
+      });
+      await recordBankCardSale({
+        profile,
+        sale: { key: saleKey, minor: 2450, digits: 2, currency: "CHF", note: "Table 12" },
+        paidAt: now - 60,
+        stripe: { paymentIntent: "pi_3QhTestPaymentIntent01", brand: "visa", last4: "4242" }
+      });
+      await eventually(async () => {
+        expect((await fetchSales(keys, 0))?.map((sale) => sale.paymentHash)).toEqual([
+          "c9".repeat(32)
+        ]);
+      });
+
+      const router = await renderRouter(routes, { initialUrl: "/pos" });
+      await fireEvent.press(await screen.findByLabelText("My activity"));
+      await waitFor(() => expect(router.getPathname()).toBe("/wallet"));
+      const row = await screen.findByTestId("activity-row-bank-card:pi_3QhTestPaymentIntent01");
+      expect(within(row).getByText("Table 12")).toBeTruthy();
+      // Its line: its time and "Bank card", nobody named in her own view.
+      expect(within(row).getByText(/^\d\d:\d\d · Bank card$/)).toBeTruthy();
+      // Its amount as typed, "Not in balance" in place of sats.
+      const amounts = screen.getByTestId("activity-amount-bank-card:pi_3QhTestPaymentIntent01");
+      expect(amounts).toHaveTextContent(/24\.50/);
+      expect(within(row).getByText("Not in balance")).toBeTruthy();
+      expect(within(row).queryByText(/sats/)).toBeNull();
+      // The invoice shown for that sale is not listed: nothing to follow up.
+      expect(screen.queryByTestId(`activity-row-sale:${"c9".repeat(32)}`)).toBeNull();
+      expect(screen.queryByText("To follow up")).toBeNull();
+
+      // Its details: the card and Stripe's reference of the payment.
+      await fireEvent.press(row);
+      const detail = await screen.findByTestId("activity-detail");
+      expect(within(detail).getByTestId("activity-detail-off-balance")).toHaveTextContent(
+        "Not in balance"
+      );
+      expect(within(detail).getByText("Card")).toBeTruthy();
+      expect(within(detail).getByTestId("activity-detail-bank-card")).toHaveTextContent(
+        "Visa •••• 4242"
+      );
+      expect(within(detail).getByText("Stripe reference")).toBeTruthy();
+      expect(within(detail).getByTestId("activity-detail-stripe-reference")).toHaveTextContent(
+        "pi_3QhTe…nt01"
+      );
     } finally {
       mockNetwork.mockReset().mockImplementation(() => {
         throw new Error("No network in the app config under Jest");

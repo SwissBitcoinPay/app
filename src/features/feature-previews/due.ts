@@ -12,8 +12,8 @@ import {
 import { PREVIEW_RELEASES } from "./releases.generated";
 
 /*
- * Which feature previews a device shows (registry.ts): pure, so that the rules are tested apart
- * from the screens and the relays.
+ * Which feature previews a device shows (registry.ts): pure but for a preview's `available`, so
+ * that the rules are tested apart from the screens and the relays.
  */
 
 /** The most previews shown at once, counted among those this device may show. */
@@ -51,8 +51,9 @@ function after(key: string, since: string | null): boolean {
 /**
  * The previews to show, in order: the version being made's first (the staging app only), then the
  * released versions up to the app's own, the latest first, each in its file's order. A preview is
- * due when `audience` is among its audiences, `layout` and `platform` among its targets, it is not
- * seen, and its version is after `since`. At most MAX_PREVIEWS. An app whose version is no number
+ * due when `audience` is among its audiences, `layout` and `platform` among its targets, its
+ * feature is in this build and device (`available`), it is not seen, and its version is after
+ * `since`. At most MAX_PREVIEWS. An app whose version is no number
  * ("unknown") counts every version as released, as "What's new" does (shownReleases).
  */
 export function duePreviews({
@@ -85,6 +86,7 @@ export function duePreviews({
       if (!preview.audiences.includes(audience)) continue;
       if (preview.layouts && !preview.layouts.includes(layout)) continue;
       if (preview.platforms && !preview.platforms.includes(platform)) continue;
+      if (preview.available && !preview.available()) continue;
       due.push(id);
     }
   }

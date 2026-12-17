@@ -56,7 +56,11 @@ function toRawRecord(record: NdefRecordLike): RawRecord | null {
   return null;
 }
 
-export function readCard(_options: { alertMessage: string }): CardRead {
+/** The readings under way, for stopCardReading. */
+const readings = new Set<CardRead>();
+
+/** `bankCards` is Android's (boltcard.ts): Web NFC reads NDEF only, never a bank card. */
+export function readCard(_options: { alertMessage: string; bankCards?: boolean }): CardRead {
   const Reader = readerClass();
   const controller = new AbortController();
   const lnurl = new Promise<string>((resolve, reject) => {
@@ -87,5 +91,18 @@ export function readCard(_options: { alertMessage: string }): CardRead {
       controller.abort();
     });
   });
-  return { lnurl, cancel: () => controller.abort() };
+  const read: CardRead = { lnurl, cancel: () => controller.abort() };
+  readings.add(read);
+  const forget = () => {
+    readings.delete(read);
+  };
+  void lnurl.then(forget, forget);
+  return read;
+}
+
+/** Same as boltcard.ts: cancels the readings under way; an aborted scan ends at once. */
+export async function stopCardReading(): Promise<void> {
+  const ongoing = [...readings];
+  for (const read of ongoing) read.cancel();
+  await Promise.all(ongoing.map((read) => read.lnurl.catch(() => undefined)));
 }

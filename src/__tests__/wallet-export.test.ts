@@ -1982,7 +1982,14 @@ describe("the read", () => {
         range,
         {
           ...sources,
-          records: { sales: [], links: [], unread: 0, members: new Map(), roster: null }
+          records: {
+            sales: [],
+            links: [],
+            bankCardSales: [],
+            unread: 0,
+            members: new Map(),
+            roster: null
+          }
         },
         NOW
       )
@@ -1993,7 +2000,14 @@ describe("the read", () => {
   it("makes no statement while a holder's records or the invoices were not read", async () => {
     const range = { start: NOW - 86_400, end: NOW };
     const roster: Roster = { employees: [], integrations: [], assistants: [], removed: [] };
-    const records = { sales: [], links: [], unread: 0, members: new Map(), roster };
+    const records = {
+      sales: [],
+      links: [],
+      bankCardSales: [],
+      unread: 0,
+      members: new Map(),
+      roster
+    };
     // An employee's records no relay gave: its links and who took its sales are not known.
     await expect(
       loadExportRows(range, { records: { ...records, unread: 1 }, orders: [], invoices: [] }, NOW)

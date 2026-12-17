@@ -363,6 +363,7 @@ describe("an assistant's sales", () => {
     const records: OwnerRecords = {
       sales: [],
       links: [link(assistant), link(removed), link({ kind: "you" })],
+      bankCardSales: [],
       unread: 0,
       members: new Map([[removed.id, removed]]),
       roster: null

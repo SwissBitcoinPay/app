@@ -1,0 +1,109 @@
+import { useTranslation } from "react-i18next";
+import { Platform, View } from "react-native";
+
+import { Icon } from "@/components/ui/Icon";
+import { Text } from "@/components/ui/Text";
+import { makeStyles, palette, sans, useTheme } from "@/theme";
+
+import { MiniPill, SceneFrame, SceneImage, Tap, useSceneClock, type SceneProps } from "./Scene";
+
+/*
+ * Bank card payments: a sale's amount, its code and the bank card's button (the iPhone's "Tap to
+ * Pay", Android's "Visa / Mastercard"), the finger on the button, a card held to the phone, then
+ * "Paid by card". The phones only have it: a computer's card draws the same.
+ */
+export function BankCardScene({ playing, layout }: SceneProps) {
+  const clock = useSceneClock(playing);
+  const styles = useStyles();
+  return (
+    <SceneFrame layout={layout}>
+      <SceneImage clock={clock} index={0} style={styles.image}>
+        <Sale />
+      </SceneImage>
+      <SceneImage clock={clock} index={1} style={styles.image}>
+        <Sale tapped clock={clock} />
+      </SceneImage>
+      <SceneImage clock={clock} index={2} style={styles.image}>
+        <CardHeld />
+      </SceneImage>
+      <SceneImage clock={clock} index={3} style={styles.image}>
+        <Paid />
+      </SceneImage>
+    </SceneFrame>
+  );
+}
+
+type Clocked = { clock?: Parameters<typeof Tap>[0]["clock"] };
+
+/** The sale: its amount, its code, the bank card's button (`tapped`: the finger on it). */
+function Sale({ tapped = false, clock }: { tapped?: boolean } & Clocked) {
+  const { t } = useTranslation();
+  const styles = useStyles();
+  const { colors } = useTheme();
+  return (
+    <>
+      <Text numberOfLines={1} style={styles.amount}>
+        {t("featurePreviews.scenes.amount")}
+      </Text>
+      <View style={styles.code}>
+        <Icon name="qrcode" size={30} color={colors.text.primary} />
+      </View>
+      <View>
+        <MiniPill
+          icon="credit-card"
+          label={t(Platform.OS === "ios" ? "bankCard.pos.tapToPay" : "bankCard.pos.button")}
+        />
+        {tapped && clock ? <Tap clock={clock} index={1} size={18} style={styles.tap} /> : null}
+      </View>
+    </>
+  );
+}
+
+/** A bank card held to the phone. */
+function CardHeld() {
+  const styles = useStyles();
+  return (
+    <View style={styles.held}>
+      <Icon name="credit-card" size={34} color={palette.orange} />
+    </View>
+  );
+}
+
+/** "Paid by card", under the sale's amount. */
+function Paid() {
+  const { t } = useTranslation();
+  const styles = useStyles();
+  return (
+    <>
+      <Icon name="circle-check" size={26} color={palette.orange} />
+      <Text numberOfLines={1} style={styles.amount}>
+        {t("featurePreviews.scenes.amount")}
+      </Text>
+      <Text numberOfLines={1} style={styles.paid}>
+        {t("bankCard.pos.paidPill")}
+      </Text>
+    </>
+  );
+}
+
+const useStyles = makeStyles(({ colors }) => ({
+  image: { alignItems: "center", justifyContent: "center" },
+  amount: { ...sans(700), fontSize: 10, color: colors.text.primary },
+  code: {
+    padding: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.border.faint,
+    backgroundColor: colors.background.surface
+  },
+  tap: { right: -4, top: -2 },
+  held: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.background.accentSubtle
+  },
+  paid: { ...sans(600), fontSize: 7.5, color: colors.text.secondary }
+}));

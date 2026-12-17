@@ -73,6 +73,7 @@ describe("The index of Settings", () => {
       "methods",
       "lightning",
       "onchain",
+      "bank-card",
       "tolerance",
       "split",
       "bank-account",

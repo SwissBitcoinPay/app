@@ -199,6 +199,19 @@ export function WaitingCaption({ children }: { children: string }) {
   );
 }
 
+/**
+ * What stands under the amount of a sale paid by bank card, in place of its sats: "Not in
+ * balance", as the sats' line, never masked (it is no amount).
+ */
+export function OffBalanceCaption({ children }: { children: string }) {
+  const styles = useStyles();
+  return (
+    <Text numberOfLines={1} style={styles.secondary}>
+      {children}
+    </Text>
+  );
+}
+
 const useStyles = makeStyles(({ colors, shadow }) => ({
   day: { gap: 9 },
   dayHead: {
