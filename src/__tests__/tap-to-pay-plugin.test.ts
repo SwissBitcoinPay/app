@@ -8,12 +8,10 @@ import { AndroidConfig, compileModsAsync, type ExportedConfig } from "expo/confi
 
 import withTapToPay, {
   FINE_LOCATION,
-  KOTLIN_PACKAGES_RULES,
   TAP_TO_PAY_ENTITLEMENT,
   TEMPLATE_ON_CONFIGURATION_CHANGED,
   TEMPLATE_ON_CREATE,
   withFineLocationOnEveryVersion,
-  withKotlinPackagesKept,
   withTapToPayApplication,
   withTapToPayEntitlement
 } from "../../plugins/tap-to-pay/app.plugin";
@@ -287,29 +285,6 @@ describe("Tap to Pay's iOS entitlement", () => {
   });
 });
 
-describe("R8's rules for Stripe's Android SDK", () => {
-  const TEMPLATE_RULES =
-    "# Add project specific ProGuard rules here.\n" +
-    "-keep class com.swmansion.reanimated.** { *; }\n" +
-    "\n" +
-    "# Add any project specific keep options here:\n";
-
-  // Stripe's library keeps package-private parts of the Kotlin standard library's multi-file
-  // classes: without this rule, R8 moves a part between two of them to another package, which
-  // Android refuses to load at every start of the stores' release builds. Kotlin's packages are
-  // kept, nothing more.
-  it("keeps the Kotlin standard library's classes in their packages, once", () => {
-    expect(KOTLIN_PACKAGES_RULES).toMatch(/^-keeppackagenames kotlin,kotlin\.\*\*$/m);
-    expect(KOTLIN_PACKAGES_RULES.split("\n").filter((line) => line.startsWith("-"))).toEqual([
-      "-keeppackagenames kotlin,kotlin.**"
-    ]);
-    const rules = withKotlinPackagesKept(TEMPLATE_RULES);
-    expect(rules).toBe(`${TEMPLATE_RULES}\n${KOTLIN_PACKAGES_RULES}`);
-    expect(withKotlinPackagesKept(TEMPLATE_RULES.trimEnd())).toBe(rules);
-    expect(() => withKotlinPackagesKept(rules)).toThrow(/there already/);
-  });
-});
-
 describe("the tap-to-pay plugin", () => {
   it("changes the Android app and the iOS entitlements only as its options say", async () => {
     const both = await introspect(prebuilt({ android: true, iosEntitlement: true }), NO_PROJECT);
@@ -329,13 +304,6 @@ describe("the tap-to-pay plugin", () => {
     );
     expect(mods(withTapToPay(bare(), { android: false, iosEntitlement: true }))).not.toContain(
       "mainApplication"
-    );
-    // R8's rules (proguard-rules.pro, KOTLIN_PACKAGES_RULES): a file of the Android project only.
-    expect(mods(withTapToPay(bare(), { android: true, iosEntitlement: false }))).toContain(
-      "dangerous"
-    );
-    expect(mods(withTapToPay(bare(), { android: false, iosEntitlement: true }))).not.toContain(
-      "dangerous"
     );
   });
 

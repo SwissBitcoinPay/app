@@ -2,6 +2,7 @@ import type { ExpoConfig } from "expo/config";
 import type { Props as SplashScreenProps } from "expo-splash-screen/plugin";
 
 import appConfig, {
+  ANDROID_R8_RULES,
   cardNotificationExtension,
   FDROID_ABIS,
   getBuildNumber,
@@ -763,9 +764,9 @@ describe("app.config", () => {
 
   // R8 shrinks, optimizes and obfuscates the stores' release builds with Expo's template rules
   // (Google Play's "DEX code optimization"): the exact options, so that nothing weakens it
-  // (extraProguardRules) nor drops resources loaded by their name (shrinkResources). A class loaded
-  // by its name keeps it by its module's own rule (card-socket.test.ts). Not the F-Droid build,
-  // whose every build must give the same bytes.
+  // (extraProguardRules: the app's own, ANDROID_R8_RULES, only) nor drops resources loaded by
+  // their name (shrinkResources). A class loaded by its name keeps it by its module's own rule
+  // (card-socket.test.ts). Not the F-Droid build, whose every build must give the same bytes.
   it("builds the stores' Android releases with R8, and F-Droid's without", () => {
     const buildProperties = (config: ExpoConfig) =>
       (
@@ -777,7 +778,8 @@ describe("app.config", () => {
     for (const variant of ["staging", "production"]) {
       expect(buildProperties(resolve(variant))).toEqual({
         minSdkVersion: 28,
-        enableMinifyInReleaseBuilds: true
+        enableMinifyInReleaseBuilds: true,
+        extraProguardRules: ANDROID_R8_RULES
       });
       expect(buildProperties(resolve(variant, {}, { ...FDROID, FDROID_ABI: "arm64-v8a" }))).toEqual(
         {
@@ -787,6 +789,14 @@ describe("app.config", () => {
         }
       );
     }
+  });
+
+  // Stripe's Tap to Pay library keeps package-private parts of the Kotlin standard library's
+  // multi-file classes: without this rule, R8 moves a part between two of them to another package,
+  // which Android refuses to load at every start. The app's own rules keep Kotlin's packages,
+  // nothing more: no class nor member kept, no optimization turned off.
+  it("keeps the Kotlin standard library's classes in their packages, and nothing more", () => {
+    expect(ANDROID_R8_RULES).toBe("-keeppackagenames kotlin,kotlin.**");
   });
 
   // HTTPS only: Android refuses the app's unencrypted requests (its default since Android 9, never
