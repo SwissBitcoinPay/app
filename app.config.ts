@@ -122,6 +122,21 @@ const LEGACY_CARD_LINK_PATH = "/....-....-....-....";
 const IOS_USES_NON_EXEMPT_ENCRYPTION = false;
 
 /**
+ * R8's rules of the app itself (`extraProguardRules`, the stores' release builds only): the Kotlin
+ * standard library's classes stay in their packages. Stripe's Tap to Pay library
+ * (com.stripe:stripeterminal-taptopay, src/lib/tap-to-pay/) brings rules that keep some
+ * package-private parts of its multi-file classes (`-keep class
+ * kotlin.collections.CollectionsKt__IterablesKt`, …), which extend each other. Without this rule,
+ * R8 renames a part between two kept ones and moves it to another package: a public class then
+ * extends a package-private one of another package, which Android refuses to load
+ * (IllegalAccessError). Stripe's SDK also brings kotlin-reflect, through which Kotlin loads
+ * `CollectionsKt` at the app's start (WorkManager's initializer, before MainApplication.onCreate):
+ * every start would crash. R8 still shrinks, optimizes and renames these classes, in their
+ * packages.
+ */
+export const ANDROID_R8_RULES = "-keeppackagenames kotlin,kotlin.**";
+
+/**
  * The app's languages (LANGUAGES, src/i18n/languages.ts: a test keeps both the same), declared to
  * iOS (Info.plist `CFBundleLocalizations`): its texts are the app's own, not the bundle's, and the
  * system's screens in the app (Apple's Tap to Pay on iPhone screens and education, the permission
@@ -611,7 +626,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
             // Java/Kotlin stack (fetch, WebSocket, the WebView). The merchant's node is asked over
             // HTTPS only (src/lib/onchain/node.ts), where the
             // Breez SDK's own client, which this rule does not bind, is pointed too.
-            enableMinifyInReleaseBuilds: distribution === "stores"
+            enableMinifyInReleaseBuilds: distribution === "stores",
+            // The app's own R8 rules (ANDROID_R8_RULES), where R8 runs.
+            ...(distribution === "stores" ? { extraProguardRules: ANDROID_R8_RULES } : {})
           }
         }
       ],
