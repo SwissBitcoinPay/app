@@ -233,8 +233,8 @@ describe("dependencies", () => {
   // Expo's would fail every pull request, even one that changes no package. EXPO_OFFLINE, which
   // expo-doctor passes on to it, keeps the installed list only, which the lockfile changes. The
   // CI's `doctor` reads that one, and a check that cannot reach Expo's API warns there instead of
-  // failing; `doctor:latest`, run when a release is prepared (release-notes/README.md), reads the
-  // servers', network errors included. Both run the same exact expo-doctor.
+  // failing; `doctor:latest`, run on demand, reads the servers', network errors included. Both run
+  // the same exact expo-doctor.
   it("checks the packages in CI against the installed expo's list, Expo's servers' on demand", () => {
     const { scripts } = packageJson as { scripts: Record<string, string> };
     const doctor = scriptParts(scripts.doctor);
