@@ -1,10 +1,22 @@
 import {
   AndroidConfig,
   withAndroidManifest,
+  withDangerousMod,
   withEntitlementsPlist,
   withMainApplication,
   type ConfigPlugin
 } from "expo/config-plugins";
+
+// Node's types are not loaded (tsconfig `types` only lists jest), and loading them would expose
+// Node APIs to app code, which runs on Hermes: only what this plugin needs is typed here (as in
+// plugins/card-notification-extension). Expo evaluates this file as CommonJS.
+declare function require(id: "fs"): {
+  readFileSync(file: string, encoding: "utf8"): string;
+  writeFileSync(file: string, data: string): void;
+};
+declare function require(id: "path"): { join(...segments: string[]): string };
+const fs = require("fs");
+const path = require("path");
 
 /*
  * Bank card payments on the phone itself: Stripe Terminal's Tap to Pay
@@ -17,7 +29,8 @@ import {
  * - Android, the stores' build only (the F-Droid build has no Stripe code:
  *   scripts/fdroid-prepare.js): MainApplication starts nothing of the app in Stripe's Tap to Pay
  *   process, and tells Stripe's SDK of the app's lifecycle in the app's own; the precise location
- *   is declared for every Android version, not up to Android 11 only as Stripe's library has it.
+ *   is declared for every Android version, not up to Android 11 only as Stripe's library has it;
+ *   R8 keeps the Kotlin standard library's classes in their packages (KOTLIN_PACKAGES_RULES).
  * - iOS: Apple's Tap to Pay on iPhone entitlement, in a build its variant's grant covers
  *   (app.config.ts, IOS_TAP_TO_PAY_GRANTS).
  *
@@ -158,6 +171,39 @@ export function withFineLocationOnEveryVersion(
   });
 }
 
+/*
+ * Stripe's Tap to Pay library (com.stripe:stripeterminal-taptopay) brings R8 rules that keep some
+ * parts of the Kotlin standard library's multi-file classes (`-keep class
+ * kotlin.collections.CollectionsKt__IterablesKt`, …), which are package-private and extend each
+ * other. Without this rule, R8 renames a part between two kept ones and moves it out of its package
+ * (repackaging): a public class of another package then extends a package-private one, which
+ * Android refuses to load (IllegalAccessError). Stripe's SDK also brings kotlin-reflect, through
+ * which Kotlin loads `CollectionsKt` at the app's start (WorkManager's initializer, before
+ * MainApplication.onCreate): every start of the stores' release builds would crash. R8 still
+ * renames and shrinks these classes; it only keeps them in their packages.
+ */
+export const KOTLIN_PACKAGES_RULES =
+  "# plugins/tap-to-pay: the Kotlin standard library's classes stay in their packages.\n" +
+  "-keeppackagenames kotlin,kotlin.**\n";
+
+/** `rules` (the app's proguard-rules.pro) with KOTLIN_PACKAGES_RULES, once. */
+export function withKotlinPackagesKept(rules: string): string {
+  if (rules.includes(KOTLIN_PACKAGES_RULES)) {
+    throw new Error("proguard-rules.pro: the Kotlin packages' rule is there already.");
+  }
+  return `${rules.endsWith("\n") ? rules : `${rules}\n`}\n${KOTLIN_PACKAGES_RULES}`;
+}
+
+const withKotlinPackagesRules: ConfigPlugin = (config) =>
+  withDangerousMod(config, [
+    "android",
+    (config) => {
+      const file = path.join(config.modRequest.platformProjectRoot, "app", "proguard-rules.pro");
+      fs.writeFileSync(file, withKotlinPackagesKept(fs.readFileSync(file, "utf8")));
+      return config;
+    }
+  ]);
+
 const withTapToPayAndroid: ConfigPlugin = (config) =>
   withAndroidManifest(
     withMainApplication(config, (config) => {
@@ -183,7 +229,7 @@ const withTapToPay: ConfigPlugin<TapToPayProps> = (config, props) => {
   if (typeof props?.android !== "boolean" || typeof props.iosEntitlement !== "boolean") {
     throw new Error("plugins/tap-to-pay: `android` and `iosEntitlement` are required.");
   }
-  const android = props.android ? withTapToPayAndroid(config) : config;
+  const android = props.android ? withKotlinPackagesRules(withTapToPayAndroid(config)) : config;
   return props.iosEntitlement ? withTapToPayIos(android) : android;
 };
 
