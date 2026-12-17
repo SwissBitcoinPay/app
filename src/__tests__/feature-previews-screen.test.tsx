@@ -48,6 +48,11 @@ jest.mock("../lib/app-info", () => ({
   ...jest.requireActual("../lib/app-info"),
   getAppInfo: jest.fn()
 }));
+// The previews of a version being made, whether release-notes/next/ exists or not: this file's
+// staging app of 3.0.0 shows them, the released versions' being after its own.
+jest.mock("../features/feature-previews/releases.generated", () => ({
+  PREVIEW_RELEASES: { next: ["promotion", "settings-search"] }
+}));
 // The bubble "Your cards are here" as a test sets it (src/features/profiles/hint.ts).
 jest.mock("../features/profiles/hint", () => ({
   ...jest.requireActual("../features/profiles/hint"),

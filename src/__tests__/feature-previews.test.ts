@@ -75,8 +75,8 @@ describe("the feature previews declared", () => {
     for (const id of declared) expect([id, isPreviewId(id)]).toEqual([id, true]);
   });
 
-  it("are the first two in the version being made", () => {
-    expect(PREVIEW_RELEASES.next).toEqual(["promotion", "settings-search"]);
+  it("are the first two, released in 3.0.10", () => {
+    expect(PREVIEW_RELEASES["3.0.10"]).toEqual(["promotion", "settings-search"]);
     expect(PREVIEWS.promotion).toEqual({ audiences: ["owner"], action: "/settings/promotion" });
     expect(PREVIEWS["settings-search"]).toEqual({ audiences: ["owner"], action: "/settings" });
   });
