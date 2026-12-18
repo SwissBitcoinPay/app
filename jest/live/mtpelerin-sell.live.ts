@@ -1,7 +1,8 @@
 /**
  * "Sell" with the app's own code against Mt Pelerin's REAL dev/test environment
  * (`https://api-dev.smex.tech`): the login by signature with a key of its own, the profile, the
- * Lightning address as an account and its 1-sat invoice, a bank account, not twice, its holder and
+ * Lightning address's proof (a signature of no wallet of that address: never taken), a bank
+ * account, not twice, its holder and
  * address changed (`PATCH /accounts/{id}`, undocumented), an estimate, the orders'
  * list, and an order, which Mt Pelerin can create although the address is not proven yet: the app
  * checks it as it would before paying it (sale.ts), and pays nothing. Every answer goes through the
@@ -122,13 +123,14 @@ it("goes through \"Sell\"'s calls on Mt Pelerin's dev/test environment", async (
       refreshToken = token;
     },
     refused: async () => null,
-    recordPaid: async () => undefined,
     settled: async () => undefined
   };
   const flow = new SellFlow({
     api,
     sessions,
     lightningAddress: `live${secureRandomBytes(4).join("")}@breez.tips`,
+    // DER in shape, of no wallet: the address has none.
+    proveAddress: async () => `3006020101020101`,
     appVersion: "3.0.0",
     language: "fr",
     network: "bc",
@@ -144,8 +146,11 @@ it("goes through \"Sell\"'s calls on Mt Pelerin's dev/test environment", async (
   await flow.connect();
   expect(flow.getState().view.name).toBe("profile");
   await flow.saveProfile({ email: "sell.live@example.com", phone: "+41790000000" });
-  // The 1-sat invoice asked for and checked (invoice.ts): the step shows what it costs.
-  expect(flow.getState()).toMatchObject({ view: { name: "validation" }, failure: null });
+  // A proof Mt Pelerin cannot take: said, nothing paid.
+  expect(flow.getState()).toMatchObject({
+    view: { name: "unread" },
+    failure: { kind: "unproven" }
+  });
 
   const asset = sellAssetOf(await api.config());
   expect(asset).toEqual({ network: "lightning_mainnet", currency: "sat" });

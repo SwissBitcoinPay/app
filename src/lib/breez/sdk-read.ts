@@ -4,9 +4,9 @@ import { checkNotExpired, invoiceSats } from "./send-input";
 import type { SendDestination, WalletPayment } from "./types";
 
 /*
- * How the app reads what the Breez SDK gives (a payment, a Lightning invoice), whichever build of
- * the SDK gave it: the React Native one (wallet.ts) or the Swift one, in the iOS extension's
- * engine (src/lib/engine/wallet.ts). Each maps its build's objects into these views; the reading
+ * How the app reads what the Breez SDK gives (a payment, a Lightning invoice, a signature),
+ * whichever build of the SDK gave it: the React Native one (wallet.ts), the web one (a signature,
+ * wallet.web.ts) or the Swift one, in the iOS extension's engine (src/lib/engine/wallet.ts). Each maps its build's objects into these views; the reading
  * itself is one, here.
  */
 
@@ -59,6 +59,42 @@ export function sdkSeconds(timestamp: bigint): number {
 /** A preimage as the SDK gives it: 32 bytes in hex, lowercase; undefined otherwise. */
 export function preimageOf(value: string | undefined): string | undefined {
   return value !== undefined && /^[0-9a-f]{64}$/i.test(value) ? value.toLowerCase() : undefined;
+}
+
+/** Whether `hex` is an ECDSA signature in DER: a sequence of two integers (r, s) of 1 to 33 bytes. */
+function isDerSignature(hex: string): boolean {
+  if (!/^(?:[0-9a-f]{2}){8,72}$/.test(hex)) return false;
+  const size = hex.length / 2;
+  const byte = (at: number) => parseInt(hex.slice(at * 2, at * 2 + 2), 16);
+  const r = byte(3);
+  const s = 4 + r;
+  return (
+    byte(0) === 0x30 &&
+    byte(1) === size - 2 &&
+    byte(2) === 0x02 &&
+    r >= 1 &&
+    r <= 33 &&
+    byte(s) === 0x02 &&
+    byte(s + 1) >= 1 &&
+    byte(s + 1) <= 33 &&
+    s + 2 + byte(s + 1) === size
+  );
+}
+
+/**
+ * The SDK's signature of a message (`signMessage`, `compact: false`, spark-sdk 0.29.0: ECDSA over
+ * the message's SHA-256 by the identity key, DER in hex), lowercase; checked to be by the wallet
+ * `walletId` and DER in shape. Anything else is never sent as the wallet's: WalletError.
+ */
+export function readMessageSignature(
+  signed: { pubkey: string; signature: string },
+  walletId: string
+): string {
+  const signature = signed.signature.toLowerCase();
+  if (signed.pubkey.toLowerCase() !== walletId.toLowerCase() || !isDerSignature(signature)) {
+    throw new WalletError("requestFailed", "Unexpected signature");
+  }
+  return signature;
 }
 
 /** Throws `otherNetwork` unless `network` is the Bitcoin network of `build` (config.ts). */

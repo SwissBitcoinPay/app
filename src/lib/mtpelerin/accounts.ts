@@ -18,23 +18,28 @@ import type {
 
 /*
  * The accounts "Sell" creates at Mt Pelerin: the merchant's
- * Lightning address, proven by its 1-sat invoice, and the bank accounts a sale is
+ * Lightning address, proven by its wallet's signature, and the bank accounts a sale is
  * wired to. `user_is_owner` is always `true`: the merchant's own address, the merchant's own
  * accounts, a company's included (as Mt Pelerin answered). A bank account's holder and
  * address can be changed (`PATCH /accounts/{id}`, undocumented), never its IBAN nor its currency.
  * Pure.
  */
 
-/** The merchant's Lightning address, with its verification code. */
+/**
+ * The merchant's Lightning address, with its verification code and the wallet's signature of its
+ * message (verification-code.ts addressProofMessage).
+ */
 export function newLightningAccount(
   address: string,
-  verificationCode: string
+  verificationCode: string,
+  signature: string
 ): MtpNewLightningAccount {
   return {
     type: "lightning",
     ...LIGHTNING_ACCOUNT_FIELDS,
     crypto_address: address,
     verification_code: verificationCode,
+    verification_hash: signature,
     user_is_owner: true
   };
 }

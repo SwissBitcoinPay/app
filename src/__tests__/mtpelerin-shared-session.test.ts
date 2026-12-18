@@ -7,7 +7,7 @@ import { publishToRelays } from "@/lib/nostr/pool";
 import { RECORD_KIND, sealRecord } from "@/lib/nostr/record";
 import { MTP_ENVIRONMENTS } from "@/lib/mtpelerin/environment";
 import { MAX_PAID, type MtpSessionState } from "@/lib/mtpelerin/session-format";
-import { loadMtpSession } from "@/lib/mtpelerin/session-store";
+import { changeMtpSession, loadMtpSession } from "@/lib/mtpelerin/session-store";
 import { mergeSessions, mtpSessionStore } from "@/lib/mtpelerin/session-sync";
 import {
   deriveMtpSessionKeys,
@@ -56,6 +56,14 @@ function held() {
   const { nostr } = deriveMtpSessionKeys(team(), "production");
   return [...relays.stored.values()].flat().filter((event) => event.pubkey === nostr.publicKey);
 }
+
+/** A 1-sat invoice an older app paid on this device, kept as it wrote it (not shared yet). */
+const paidHere = (accountId: string, paidAt: number) =>
+  changeMtpSession(OWNER, (record) => ({
+    ...record,
+    paidValidations: [...record.paidValidations, { accountId, paidAt }],
+    unshared: true
+  }));
 
 const session = (state: Partial<MtpSessionState>): MtpSessionState => ({
   refreshToken: null,
@@ -128,9 +136,9 @@ describe("the account's Mt Pelerin session on its relays", () => {
   });
 
   it("gives another device of the account the session at its first opening", async () => {
+    await paidHere("a1", T0 * 1000);
     const first = device();
     await first.keep("fake.first");
-    await first.recordPaid({ accountId: "a1", paidAt: T0 * 1000 });
     await first.settled();
     const other = otherDevice();
     await expect(other.load()).resolves.toEqual({
@@ -292,12 +300,14 @@ describe("the account's Mt Pelerin session on its relays", () => {
     await expect(device().load()).resolves.toMatchObject({ refreshToken: null });
   });
 
-  it("adds up the invoices paid on each device", async () => {
+  it("adds up the invoices older apps paid on each device, and keeps them", async () => {
+    await paidHere("a1", T0 * 1000);
     const first = device();
-    await first.recordPaid({ accountId: "a1", paidAt: T0 * 1000 });
+    await first.keep("fake.first");
     await first.settled();
     const other = otherDevice();
-    await other.recordPaid({ accountId: "a2", paidAt: T0 * 1000 + 1 });
+    await paidHere("a2", T0 * 1000 + 1);
+    await other.keep("fake.other");
     await other.settled();
     const third = otherDevice();
     await expect(third.load()).resolves.toMatchObject({

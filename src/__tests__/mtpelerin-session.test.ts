@@ -153,9 +153,12 @@ describe("a Mt Pelerin session", () => {
     await expect(session.authed((token) => api().findPerson(token))).resolves.toBeNull();
   });
 
-  it('forgets its tokens at "Log out of Mt Pelerin", the paid invoices kept', async () => {
+  it('forgets its tokens at "Log out of Mt Pelerin", the invoices an older app paid kept', async () => {
     const session = await login();
-    await store().recordPaid({ accountId: "a1", paidAt: 1_790_000_000_000 });
+    await changeMtpSession(OWNER, (record) => ({
+      ...record,
+      paidValidations: [{ accountId: "a1", paidAt: 1_790_000_000_000 }]
+    }));
     await session.logout();
     expect(stored()).toMatchObject({
       walletId: TEST_WALLET_ID,

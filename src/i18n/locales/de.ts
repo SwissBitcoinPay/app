@@ -757,7 +757,7 @@ const de: Translations = {
       bankSub: "Bei unserem Partner hinterlegt, der Ihre Verkäufe dorthin überweist",
       saleTitle: "Nichts wird ohne Sie verkauft",
       saleSub:
-        "Die App schlägt Ihnen den Verkauf dieses Anteils vor, Sie bestätigen mit Ihrem Passkey. Vor dem ersten Verkauf wird Ihre Wallet mit einer Zahlung von 1 Sat geprüft",
+        "Die App schlägt Ihnen den Verkauf dieses Anteils vor, Sie bestätigen mit Ihrem Passkey. Vor dem ersten Verkauf prüft die App Ihre Wallet anhand ihrer Signatur, ohne Zahlung",
       connected: "Mt-Pelerin-Konto verbunden: Dieses Bankkonto wird dort hinterlegt",
       create: "Mein Mt-Pelerin-Konto erstellen",
       existing: "Ich habe bereits ein Mt-Pelerin-Konto",
@@ -4285,9 +4285,7 @@ const de: Translations = {
       sendingCode: "Code wird gesendet…",
       checkingCode: "Code wird geprüft…",
       savingProfile: "Wird gespeichert…",
-      preparingInvoice: "Zahlung von 1 Sat wird vorbereitet…",
-      confirming: "Bestätigung…",
-      paying: "Zahlung…",
+      provingAddress: "Prüfung Ihres Wallets…",
       addingAccount: "Konto wird hinzugefügt…",
       savingAccount: "Konto wird gespeichert…",
       loggingOut: "Abmeldung…"
@@ -4300,6 +4298,8 @@ const de: Translations = {
       refused: "Die Anfrage wurde abgelehnt",
       codeRefused: "Dieser Code ist nicht der richtige",
       codeExpired: "Dieser Code ist abgelaufen: Fordern Sie einen neuen an",
+      unproven:
+        "Ihr Wallet konnte bei Mt Pelerin nicht geprüft werden. Versuchen Sie es gleich noch einmal; falls es weiterhin nicht klappt, kontaktieren Sie den Support",
       malformed: "Die Rechnung des Verkaufs ist nicht die erwartete: Es wurde nichts bezahlt",
       otherNetwork: "Die Rechnung des Verkaufs ist nicht die erwartete: Es wurde nichts bezahlt",
       otherAmount: "Die Rechnung des Verkaufs ist nicht die erwartete: Es wurde nichts bezahlt",
@@ -4342,39 +4342,6 @@ const de: Translations = {
       phoneInvalid: "Geben Sie eine gültige Nummer mit Vorwahl ein",
       phoneCaption: "Die Nummer Ihres Mt-Pelerin-Kontos",
       submit: "Weiter"
-    },
-    validation: {
-      title: "Ihr Wallet prüfen",
-      lead: "Ihr Wallet muss geprüft werden. Zahlen Sie 1 Sat ({{value}}), um diese Prüfung durchzuführen.",
-      toPay: "Zu bezahlen",
-      fee: "Lightning-Gebühren",
-      pay: "1 Sat zahlen",
-      unaffordable:
-        "Ihr Saldo deckt 1 Sat und die Gebühren nicht. Kommen Sie nach Ihrer nächsten Zahlung wieder",
-      leadNoRate:
-        "Ihr Wallet muss geprüft werden. Zahlen Sie 1 Sat, um diese Prüfung durchzuführen.",
-      lessThan: "weniger als {{amount}}",
-      about: "etwa {{amount}}"
-    },
-    pending: {
-      badge: "In Bearbeitung",
-      title: "Prüfung Ihres Wallets",
-      leadNoBank: "Sie können weitermachen: Ihr Bankkonto hängt nicht von dieser Prüfung ab.",
-      leadBank:
-        "Sie können diesen Bildschirm verlassen: Sie können verkaufen, sobald Ihr Wallet geprüft ist (in der Regel weniger als 15 Minuten).",
-      paid: "1 Sat bezahlt",
-      toBank: "Ihr Bankkonto hinzufügen"
-    },
-    verified: {
-      title: "Adresse geprüft",
-      lead: "Ihr Sat ist angekommen. Ihre Verkäufe gehen von {{address}} aus.",
-      account: "Mt-Pelerin-Konto",
-      address: "Lightning-Adresse",
-      addressVerified: "Geprüft",
-      bank: "Bankkonto",
-      toBank: "Ihr Bankkonto hinzufügen",
-      continue: "Weiter",
-      bankTodo: "Offen"
     },
     bank: {
       title: "Wohin Ihre {{currency}} überweisen",

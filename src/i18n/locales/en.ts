@@ -721,7 +721,7 @@ const en: Translations = {
       bankSub: "Registered with our partner, which wires your sales to it",
       saleTitle: "Nothing is sold without you",
       saleSub:
-        "The app offers to sell this share, you confirm with your passkey. Before the first sale, a payment of 1 sat verifies your wallet",
+        "The app offers to sell this share, you confirm with your passkey. Before the first sale, the app verifies your wallet with its signature, without paying anything",
       connected: "Mt Pelerin account connected: this bank account will be registered there",
       create: "Create my Mt Pelerin account",
       existing: "I already have a Mt Pelerin account",
@@ -4148,9 +4148,7 @@ const en: Translations = {
       sendingCode: "Sending the code…",
       checkingCode: "Checking the code…",
       savingProfile: "Saving…",
-      preparingInvoice: "Preparing the 1-sat payment…",
-      confirming: "Confirming…",
-      paying: "Paying…",
+      provingAddress: "Verifying your wallet…",
       addingAccount: "Adding the account…",
       savingAccount: "Saving the account…",
       loggingOut: "Logging out…"
@@ -4161,6 +4159,8 @@ const en: Translations = {
       refused: "The request was refused",
       codeRefused: "This code is not the right one",
       codeExpired: "This code has expired: ask for a new one",
+      unproven:
+        "Your wallet could not be verified with Mt Pelerin. Try again in a moment; if this persists, contact support",
       malformed: "The sale's invoice is not the one expected: nothing was paid",
       otherNetwork: "The sale's invoice is not the one expected: nothing was paid",
       otherAmount: "The sale's invoice is not the one expected: nothing was paid",
@@ -4203,38 +4203,6 @@ const en: Translations = {
       phoneInvalid: "Enter a valid number, with its dial code",
       phoneCaption: "The number of your Mt Pelerin account",
       submit: "Continue"
-    },
-    validation: {
-      title: "Verify your wallet",
-      lead: "Your wallet needs to be verified. Pay 1 sat ({{value}}) to complete this verification.",
-      toPay: "To pay",
-      fee: "Lightning fees",
-      pay: "Pay 1 sat",
-      unaffordable:
-        "Your balance does not cover 1 sat and its fees. Come back after your next payment",
-      leadNoRate: "Your wallet needs to be verified. Pay 1 sat to complete this verification.",
-      lessThan: "less than {{amount}}",
-      about: "about {{amount}}"
-    },
-    pending: {
-      badge: "In progress",
-      title: "Verifying your wallet",
-      leadNoBank: "You can go on: your bank account does not depend on this check.",
-      leadBank:
-        "You can leave this screen: you can sell as soon as your wallet is verified (usually less than 15 minutes).",
-      paid: "1 sat paid",
-      toBank: "Add your bank account"
-    },
-    verified: {
-      title: "Address verified",
-      lead: "Your sat has arrived. Your sales will leave from {{address}}.",
-      account: "Mt Pelerin account",
-      address: "Lightning address",
-      addressVerified: "Verified",
-      bank: "Bank account",
-      toBank: "Add your bank account",
-      continue: "Continue",
-      bankTodo: "To do"
     },
     bank: {
       title: "Where to wire your {{currency}}",

@@ -456,6 +456,25 @@ describe("wallet on the web", () => {
     expect(fake.lightningAddresses.size).toBe(0);
   });
 
+  it("signs with the connected wallet's identity key as the native build does, never another's", async () => {
+    const { connectWallet, signWalletMessage, fake } = load();
+    await connectWallet(seed);
+    await expect(signWalletMessage("02ab", "MtPelerin-4821")).resolves.toBe(
+      fake.fakeMessageSignature("02ab", "MtPelerin-4821")
+    );
+    await expect(signWalletMessage("02cd", "MtPelerin-4821")).rejects.toMatchObject({
+      code: "notConnected"
+    });
+    // A signature of another key: never given as this wallet's.
+    fake.fakeSignedMessage.next = {
+      pubkey: "02cd",
+      signature: fake.fakeMessageSignature("02cd", "MtPelerin-4821")
+    };
+    await expect(signWalletMessage("02ab", "MtPelerin-4821")).rejects.toMatchObject({
+      code: "requestFailed"
+    });
+  });
+
   it("reads the deposits not credited yet, as the native build does", async () => {
     const { connectWallet, listPendingDeposits, fake } = load();
     await expect(listPendingDeposits()).rejects.toMatchObject({ code: "notConnected" });

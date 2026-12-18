@@ -2,8 +2,7 @@ import {
   MTPELERIN_LANGUAGES,
   SELL_RATE_PROBE_SATS,
   SELL_REFERENCE,
-  SPLIT_UNFUNDED_GRACE_SECONDS,
-  VALIDATION_SYNC_WINDOW_MS
+  SPLIT_UNFUNDED_GRACE_SECONDS
 } from "@/config/mtpelerin";
 import { normalizeLightningAddress } from "@/lib/lightning/lnurl";
 import { logEvent, logFailure } from "@/lib/log/log";
@@ -30,14 +29,8 @@ import {
 } from "@/lib/mtpelerin/errors";
 import type { EvmSigner } from "@/lib/mtpelerin/evm-login";
 import { isE164 } from "@/lib/mtpelerin/guards";
-import {
-  readValidationInvoice,
-  validationComment,
-  type CheckedInvoice,
-  type InvoiceIssue
-} from "@/lib/mtpelerin/invoice";
+import type { CheckedInvoice } from "@/lib/mtpelerin/invoice";
 import { createMtpSession, MtpSessionLostError, type MtpSession } from "@/lib/mtpelerin/session";
-import type { PaidValidation } from "@/lib/mtpelerin/session-format";
 import type { MtpSessionStore } from "@/lib/mtpelerin/session-sync";
 import {
   awaitsFunds,
@@ -53,6 +46,7 @@ import { mtpSaleRecordOf, type MtpSaleRecord } from "@/lib/mtpelerin/sale-record
 import { SPLIT_CLOCK_GAP_SECONDS, unfundedSplitOrder } from "@/lib/mtpelerin/split";
 import { transferFeeMinor, type ChfSide } from "@/lib/mtpelerin/transfer-fee";
 import type {
+  MtpAccount,
   MtpBalances,
   MtpBankAccount,
   MtpEstimate,
@@ -69,10 +63,10 @@ import { randomUuid } from "@/lib/random";
 /*
  * "Sell": what
  * the merchant does before a first sale, in order, and what it asks of Mt Pelerin (api.ts) and of
- * the wallet (SellPayer), then the sales themselves. Three steps first: the Mt Pelerin account
- * (its login by SMS; by the account's own signature on Mt Pelerin's dev/test environment,
- * where SMS does not work; then its profile), the Lightning address proven by a 1-sat
- * invoice, a bank account. Each step is derived from Mt Pelerin's answers: a visit
+ * the wallet (SellPayer, `proveAddress`), then the sales themselves. Three steps first: the Mt
+ * Pelerin account (its login by SMS; by the account's own signature on Mt Pelerin's dev/test
+ * environment, where SMS does not work; then its profile), the Lightning address proven by the
+ * wallet's signature, with no screen of its own, a bank account. Each step is derived from Mt Pelerin's answers: a visit
  * starts where the merchant left. No identity verification: the limits of an unverified profile
  * apply.
  *
@@ -85,7 +79,7 @@ import { randomUuid } from "@/lib/random";
 /** A payment from the merchant's wallet: its invoice, checked, and its fees. */
 export type PaymentQuote = { invoice: CheckedInvoice; amountSats: bigint; feeSats: bigint };
 
-/** The payments of "Sell" from the merchant's wallet: the 1-sat invoice, then each sale's. */
+/** The payments of "Sell" from the merchant's wallet: each sale's. */
 export type SellPayer = {
   /** What paying `invoice` takes: its amount and the wallet's fees (its prepared payment). */
   quote(invoice: CheckedInvoice): Promise<{ amountSats: bigint; feeSats: bigint }>;
@@ -111,9 +105,15 @@ export type SellDeps = {
    * The merchant's Lightning address (the point of sale's, getWalletLightningAddress's). Null: the
    * merchant sign-up's login (its bank step), before the point of
    * sale and its address exist: the flow stops once the Mt Pelerin profile is complete
-   * (`signedIn`), never asking for a 1-sat invoice nor paying anything.
+   * (`signedIn`), never proving an address nor paying anything.
    */
   lightningAddress: string | null;
+  /**
+   * The wallet's signature of `addressProofMessage(code)` (verification-code.ts), which proves the
+   * Lightning address to Mt Pelerin with `code`; rejects when the wallet cannot sign. No payment:
+   * no passkey asked.
+   */
+  proveAddress: (code: string) => Promise<string>;
   /** `deviceInfo.version` of the SMS login's device. */
   appVersion: string;
   /** The app's language: Mt Pelerin's e-mails', Finnish as English. */
@@ -147,9 +147,7 @@ export type SellBusy =
   | "sendingCode"
   | "checkingCode"
   | "savingProfile"
-  | "preparingInvoice"
-  | "confirming"
-  | "paying"
+  | "provingAddress"
   | "addingAccount"
   | "savingAccount"
   | "loggingOut";
@@ -164,10 +162,11 @@ export type SellFailureKind =
   /** The SMS code is wrong, or its device's window ended ("Device registration expired"). */
   | "codeRefused"
   | "codeExpired"
-  /** Mt Pelerin's 1-sat invoice is not one of this network (invoice.ts): nothing paid. */
-  | InvoiceIssue
-  /** The wallet could not prepare or send the payment. */
-  | "payment"
+  /**
+   * The Lightning address not proven: the wallet could not sign, or Mt Pelerin refused or did not
+   * take its signature. Nothing paid.
+   */
+  | "unproven"
   /** "Duplicate account" of a bank account: another profile's IBAN. */
   | "ibanTaken"
   /** The profile has that IBAN in that currency already (knownBankAccount): nothing created. */
@@ -198,15 +197,7 @@ export type SellView =
   | { name: "profile"; person: MtpPerson | null; askPhone: boolean }
   /** The sign-up's login done (`lightningAddress` null): the profile is complete, nothing else read. */
   | { name: "signedIn"; person: MtpPerson }
-  /** Step 2: the 1-sat payment to confirm. */
-  | { name: "validation"; account: MtpLightningAccount; quote: PaymentQuote }
-  /** The wallet cannot pay 1 sat and its fees. */
-  | { name: "unaffordable"; account: MtpLightningAccount }
-  /** Paid, Mt Pelerin's sync awaited (every ~11 minutes). */
-  | { name: "validationPending"; account: MtpLightningAccount; paidAt: number; hasBank: boolean }
-  /** The address proven while the merchant waited. */
-  | { name: "verified"; account: MtpLightningAccount; hasBank: boolean }
-  /** Step 3: no bank account yet. */
+  /** Step 3 (step 2, the address's proof, shows nothing but its wait): no bank account yet. */
   | { name: "bank" }
   /** Everything a sale needs. */
   | { name: "ready"; ready: SellReady }
@@ -240,11 +231,6 @@ export function setupStep(view: SellView): 0 | 1 | 2 | null {
     case "code":
     case "profile":
       return 0;
-    case "validation":
-    case "unaffordable":
-    case "validationPending":
-    case "verified":
-      return 1;
     case "bank":
       return 2;
     default:
@@ -355,7 +341,6 @@ export class SellFlow {
   private state: SellState = SELL_STARTING;
   private readonly listeners = new Set<() => void>();
   private session: MtpSession | null = null;
-  private paid: PaidValidation[] = [];
   private person: MtpPerson | null = null;
   private asset: SellAsset | null = null;
   private lightning: MtpLightningAccount | null = null;
@@ -368,8 +353,6 @@ export class SellFlow {
    * The phone of this login: the profile's by default (Mt Pelerin prefers the one used to log in).
    */
   private loginPhone: string | null = null;
-  /** The pending view was shown this visit: its end shows "Address verified". */
-  private awaitingValidation = false;
   /** Bumped by each action: an answer of an earlier one changes nothing. */
   private round = 0;
   private closed = false;
@@ -405,16 +388,6 @@ export class SellFlow {
     if (this.closed) return;
     this.state = { ...this.state, ...next };
     for (const listener of this.listeners) listener();
-  }
-
-  /**
-   * The merchant's Lightning address, for the steps after the login: never reached by the
-   * sign-up's login (`lightningAddress` null), which stops at `signedIn`.
-   */
-  private address(): string {
-    const { lightningAddress } = this.deps;
-    if (lightningAddress === null) throw new Error("No Lightning address at the sign-up's login");
-    return lightningAddress;
   }
 
   /** The login's step, for this build's Mt Pelerin. */
@@ -488,7 +461,6 @@ export class SellFlow {
       async (isCurrent) => {
         const record = await this.deps.sessions.load();
         if (!isCurrent()) return;
-        this.paid = record.paidValidations;
         this.session = createMtpSession(this.deps.api, this.deps.sessions, record.refreshToken);
         if (!this.session.open()) {
           this.set({ view: this.loginView() });
@@ -504,9 +476,8 @@ export class SellFlow {
   /**
    * Reads what is not known yet from Mt Pelerin (and what `reread` names again), in the steps'
    * order, until the view is decided. What is read again replaces what was known only once its
-   * answer came: a read that fails leaves the last one, never "none". The 1-sat invoice of a
-   * Lightning address not proven yet is asked for and prepared at once: its step shows what it
-   * costs.
+   * answer came: a read that fails leaves the last one, never "none". A Lightning address not
+   * proven yet is proven at once (proveAddress), once per read.
    */
   private async advance(
     isCurrent: () => boolean,
@@ -543,19 +514,10 @@ export class SellFlow {
       this.asset = asset;
     }
     if (this.lightning === null || reread.lightning) {
-      const accounts = await this.authed((mtp, token) =>
-        mtp.listAccounts(token, { crypto_address: lightningAddress })
-      );
+      const lightning = await this.readLightning(lightningAddress);
       if (!isCurrent()) return;
-      // The merchant's address only, whatever else the filter let through (Mt Pelerin's answer).
-      const address = normalizeLightningAddress(lightningAddress);
-      const lightning =
-        lightningAccountsOf(accounts).find((account) => account.cryptoAddress === address) ?? null;
-      // An account the guards could not read may be this address: "none" is never told then
-      // (the step would ask Mt Pelerin to add it again, refused as another profile's).
-      const [unreadable] = unreadableAccountsOf(accounts);
-      if (lightning === null && unreadable) throw unreadableAccountError(unreadable);
-      this.lightning = lightning;
+      // Mt Pelerin may list an account it just created later: "none" keeps the one it answered.
+      this.lightning = lightning ?? this.lightning;
     }
     if (this.banks === null || reread.banks) {
       const accounts = await this.authed((mtp, token) =>
@@ -574,33 +536,12 @@ export class SellFlow {
       this.banks = banks;
       this.unreadableBanks = unreadable;
     }
-    const hasBank = sellAccountsOf(this.banks).length > 0;
-    const lightning = this.lightning;
+    let lightning = this.lightning;
     if (lightning === null || lightning.status !== "active") {
-      // A payment past Mt Pelerin's sync window will never be matched: paid again.
-      const syncedSince = this.now() - VALIDATION_SYNC_WINDOW_MS;
-      const paid =
-        lightning === null
-          ? undefined
-          : this.paid.find(
-              (entry) => entry.accountId === lightning.id && entry.paidAt >= syncedSince
-            );
-      if (lightning !== null && paid) {
-        this.awaitingValidation = true;
-        this.set({
-          view: { name: "validationPending", account: lightning, paidAt: paid.paidAt, hasBank }
-        });
-        return;
-      }
-      await this.prepareValidation(isCurrent, lightningAddress);
-      return;
+      lightning = await this.proveAddress(isCurrent, lightningAddress);
+      if (lightning === null) return;
     }
-    if (this.awaitingValidation) {
-      this.awaitingValidation = false;
-      this.set({ view: { name: "verified", account: lightning, hasBank } });
-      return;
-    }
-    if (!hasBank) {
+    if (sellAccountsOf(this.banks).length === 0) {
       this.set({ view: { name: "bank" } });
       return;
     }
@@ -612,7 +553,101 @@ export class SellFlow {
     });
   }
 
-  /** Reads Mt Pelerin's answers again (the pending view's polling, back from a form). */
+  /** The merchant's Lightning account at Mt Pelerin, null for none. */
+  private async readLightning(lightningAddress: string): Promise<MtpLightningAccount | null> {
+    const accounts = await this.authed((mtp, token) =>
+      mtp.listAccounts(token, { crypto_address: lightningAddress })
+    );
+    // The merchant's address only, whatever else the filter let through (Mt Pelerin's answer).
+    const address = normalizeLightningAddress(lightningAddress);
+    const lightning =
+      lightningAccountsOf(accounts).find((account) => account.cryptoAddress === address) ?? null;
+    // An account the guards could not read may be this address: "none" is never told then
+    // (the step would ask Mt Pelerin to add it again, refused as another profile's).
+    const [unreadable] = unreadableAccountsOf(accounts);
+    if (lightning === null && unreadable) throw unreadableAccountError(unreadable);
+    return lightning;
+  }
+
+  /**
+   * The merchant's Lightning address proven by the wallet's signature of a new code's message
+   * (`proveAddress`): its account created with the proof, never without; an account already there
+   * and not `active` (created by an older app, or its proof not taken) proven again
+   * (`proveLightningAccount`). Then read again, unless Mt Pelerin answered it `active`. Resolves
+   * with the account `active`; else null, the view telling why: 409 "Duplicate account" at its
+   * creation, another profile's (`addressTaken`); no signature, or the proof refused or not taken,
+   * `unproven`. Offline, a 5xx or an unreadable answer reject, as any read.
+   */
+  private async proveAddress(
+    isCurrent: () => boolean,
+    lightningAddress: string
+  ): Promise<MtpLightningAccount | null> {
+    // Its own wait, whatever step it follows (the profile's, a read).
+    this.set({ view: { name: "unread" }, busy: "provingAddress" });
+    const code = this.newCode();
+    let signature: string;
+    try {
+      signature = await this.deps.proveAddress(code);
+    } catch (error) {
+      if (!isCurrent()) return null;
+      logFailure("Signing the proof of the Lightning address failed", error);
+      this.unproven();
+      return null;
+    }
+    if (!isCurrent()) return null;
+    const known = this.lightning;
+    let answered: MtpAccount;
+    try {
+      answered = await this.authed((mtp, token) =>
+        known === null
+          ? mtp.createAccount(token, newLightningAccount(lightningAddress, code, signature))
+          : mtp.proveLightningAccount(token, known.id, {
+              verification_code: code,
+              verification_hash: signature
+            })
+      );
+    } catch (error) {
+      if (!isCurrent()) return null;
+      if (known === null && isDuplicateAccount(error)) {
+        logFailure(
+          "Mt Pelerin refused the Lightning address: it is another profile's",
+          error,
+          false
+        );
+        this.set({ view: { name: "addressTaken" } });
+        return null;
+      }
+      if (!isAccountRefusal(error)) throw error;
+      logFailure("Mt Pelerin refused the proof of the Lightning address", error, false);
+      this.unproven();
+      return null;
+    }
+    if (answered.kind !== "lightning") throw new MtPelerinError("malformed");
+    // Mt Pelerin may take the proof after its answer: what it lists then decides, unless it does
+    // not list the account yet (proven again by `proveLightningAccount`, never created twice).
+    const account =
+      answered.status === "active"
+        ? answered
+        : ((await this.readLightning(lightningAddress)) ?? answered);
+    if (!isCurrent()) return null;
+    this.lightning = account;
+    if (account?.status !== "active") {
+      logFailure("Mt Pelerin did not take the proof of the Lightning address");
+      this.unproven();
+      return null;
+    }
+    return account;
+  }
+
+  /** The address not proven: said, "Try again" reads Mt Pelerin again and proves it again. */
+  private unproven(): void {
+    this.set({
+      view: { name: "unread" },
+      failure: { kind: "unproven", retry: () => void this.refresh() }
+    });
+  }
+
+  /** Reads Mt Pelerin's answers again (back from a form, "Try again"). */
   refresh({ quiet = false }: { quiet?: boolean } = {}): Promise<void> {
     if (quiet && this.state.busy !== null) return Promise.resolve();
     return this.run(
@@ -788,150 +823,6 @@ export class SellFlow {
       },
       () => void this.saveProfile(fields)
     );
-  }
-
-  /**
-   * The merchant's Lightning address as its own account, unless it is one already, with a
-   * verification code; 409 "Duplicate account": another profile's. Then its 1-sat invoice,
-   * checked (invoice.ts), and its payment prepared by the wallet.
-   */
-  private async prepareValidation(
-    isCurrent: () => boolean,
-    lightningAddress: string
-  ): Promise<void> {
-    this.set({ busy: "preparingInvoice" });
-    let account = this.lightning;
-    if (account === null) {
-      const body = newLightningAccount(lightningAddress, this.newCode());
-      try {
-        const created = await this.authed((mtp, token) => mtp.createAccount(token, body));
-        if (created.kind !== "lightning") throw new MtPelerinError("malformed");
-        account = created;
-      } catch (error) {
-        if (!isDuplicateAccount(error)) throw error;
-        if (!isCurrent()) return;
-        logFailure(
-          "Mt Pelerin refused the Lightning address: it is another profile's",
-          error,
-          false
-        );
-        this.set({ view: { name: "addressTaken" } });
-        return;
-      }
-      if (!isCurrent()) return;
-      this.lightning = account;
-    }
-    const scopeId = account.scopeId ?? this.person?.scopeId;
-    if (!scopeId) throw new MtPelerinError("malformed");
-    const answer = await this.deps.api.validationInvoice({
-      comment: validationComment(lightningAddress),
-      scopeId,
-      accountId: account.id
-    });
-    if (!isCurrent()) return;
-    const read = readValidationInvoice(answer.paymentRequest, {
-      network: this.deps.network,
-      nowSeconds: Math.floor(this.now() / 1000)
-    });
-    if (!read.ok) {
-      logFailure(`Mt Pelerin's invoice was refused (${read.issue})`);
-      this.set({
-        view: { name: "unread" },
-        failure: { kind: read.issue, retry: () => void this.refresh() }
-      });
-      return;
-    }
-    let quote: PaymentQuote;
-    let covered: boolean;
-    try {
-      const prepared = await this.deps.payer.quote(read.invoice);
-      quote = { invoice: read.invoice, ...prepared };
-      covered = await this.deps.payer.covers(quote);
-    } catch (error) {
-      if (!isCurrent()) return;
-      logFailure("Preparing the 1-sat payment failed", error);
-      this.set({
-        view: { name: "unread" },
-        failure: { kind: "payment", retry: () => void this.refresh() }
-      });
-      return;
-    }
-    if (!isCurrent()) return;
-    this.set({
-      view: covered ? { name: "validation", account, quote } : { name: "unaffordable", account }
-    });
-  }
-
-  /**
-   * "Pay 1 sat": the invoice still valid (else a new one), the passkey, then the payment;
-   * noted on this device and the account's, then Mt Pelerin's sync awaited.
-   */
-  payValidation(): Promise<void> {
-    const { view } = this.state;
-    if (view.name !== "validation") return Promise.resolve();
-    const { account, quote } = view;
-    return this.run(
-      "confirming",
-      async (isCurrent) => {
-        const still = readValidationInvoice(quote.invoice.pr, {
-          network: this.deps.network,
-          nowSeconds: Math.floor(this.now() / 1000)
-        });
-        if (!still.ok) {
-          await this.prepareValidation(isCurrent, this.address());
-          return;
-        }
-        const confirmed = await this.deps.payer.confirm();
-        // Dismissed: nothing left, the same confirmation stays.
-        if (!confirmed || !isCurrent()) return;
-        // The passkey's prompt may have lasted: an invoice ended meanwhile is asked again.
-        const after = readValidationInvoice(quote.invoice.pr, {
-          network: this.deps.network,
-          nowSeconds: Math.floor(this.now() / 1000)
-        });
-        if (!after.ok) {
-          await this.prepareValidation(isCurrent, this.address());
-          return;
-        }
-        this.set({ busy: "paying" });
-        try {
-          await this.deps.payer.pay(quote);
-        } catch (error) {
-          if (!isCurrent()) return;
-          logFailure("Paying the 1-sat invoice failed", error);
-          this.set({ failure: { kind: "payment", retry: null } });
-          return;
-        }
-        const paid = { accountId: account.id, paidAt: this.now() };
-        this.paid = [...this.paid.filter((entry) => entry.accountId !== account.id), paid];
-        // Never rejects: unsaved, only a later visit would offer to pay again.
-        await this.deps.sessions.recordPaid(paid);
-        if (!isCurrent()) return;
-        this.awaitingValidation = true;
-        this.set({
-          view: {
-            name: "validationPending",
-            account,
-            paidAt: paid.paidAt,
-            hasBank: sellAccountsOf(this.banks ?? []).length > 0
-          }
-        });
-      },
-      null
-    );
-  }
-
-  /** From the pending or verified view: on to the bank account, the address awaited meanwhile. */
-  toBank(): void {
-    const { view } = this.state;
-    // Pending: the bank account meanwhile (the address still awaited); proven: what comes next.
-    if (view.name === "validationPending" && !view.hasBank) {
-      // The pending view's reading, if one runs, changes nothing any more (as `back`).
-      this.round += 1;
-      this.set({ view: { name: "bank" }, failure: null, busy: null });
-    } else if (view.name === "verified") {
-      void this.refresh();
-    }
   }
 
   /** The bank accounts known, null before they were read. */

@@ -1,4 +1,3 @@
-import type { TFunction } from "i18next";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
@@ -8,32 +7,19 @@ import { Callout } from "@/components/ui/Callout";
 import { Flag } from "@/components/ui/Flag";
 import { Lead, ScreenTitle } from "@/components/ui/Heading";
 import { Icon, type IconName } from "@/components/ui/Icon";
-import { StatusPill } from "@/components/ui/StatusPill";
 import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { CALLING_CODES, DEFAULT_PHONE_COUNTRY, dialCodeOf } from "@/config/calling-codes";
 import { getAccountSettings } from "@/features/account/session";
 import { usePos } from "@/features/terminal/pos";
-import { satsToFiatMinor } from "@/features/wallet/model";
 import type { Language } from "@/i18n/languages";
 import { getCountryName } from "@/lib/countries";
 import { proposedSellCurrency } from "@/lib/mtpelerin/sale";
-import { currencyDigits } from "@/lib/terminal/amount";
 import { makeStyles, mono, sans, type, useTheme } from "@/theme";
 
 import { CodeField } from "./CodeField";
 import { isEmail, normalizeCode, normalizePhone, type SellView } from "./flow";
-import {
-  Card,
-  Failure,
-  Rows,
-  SellBody,
-  Waiting,
-  busyText,
-  fiatText,
-  satsText,
-  timeText
-} from "./parts";
+import { Card, Failure, SellBody, Waiting, busyText } from "./parts";
 import { useSellLogin } from "./login-context";
 import { LogoutButton } from "./MtpLogout";
 import { useSellNav } from "./SellSheet";
@@ -41,8 +27,8 @@ import { useSellNav } from "./SellSheet";
 /*
  * "Sell"'s three steps before a first sale, in its panel:
  * the Mt Pelerin account (its number and the SMS code, or the account's key on dev/test; its
- * e-mail), the wallet checked by 1 sat paid to Mt Pelerin, a bank account. The panel's header
- * draws the three dots; what each step shows comes from the flow (flow.ts); a failure stays under
+ * e-mail), the wallet checked by its signature (its wait only, flow.ts `provingAddress`), a bank
+ * account. The panel's header draws the three dots; what each step shows comes from the flow (flow.ts); a failure stays under
  * the step's content with its retry.
  */
 
@@ -60,37 +46,6 @@ export function SetupPage() {
     case "profile":
     case "signedIn":
       return <LoginStep />;
-    case "validation":
-    case "unaffordable":
-      return <ValidationStep view={view} />;
-    case "validationPending":
-      return (
-        <Step
-          testID="sell-pending"
-          footer={
-            view.hasBank ? null : (
-              <Button onPress={() => flow.toBank()} testID="sell-pending-bank">
-                {t("sell.pending.toBank")}
-              </Button>
-            )
-          }
-        >
-          <Pending view={view} />
-        </Step>
-      );
-    case "verified":
-      return (
-        <Step
-          testID="sell-verified"
-          footer={
-            <Button onPress={() => flow.toBank()} testID="sell-verified-continue">
-              {view.hasBank ? t("sell.verified.continue") : t("sell.verified.toBank")}
-            </Button>
-          }
-        >
-          <Verified view={view} />
-        </Step>
-      );
     case "bank":
       return <BankStep />;
     case "addressTaken":
@@ -484,146 +439,6 @@ function ProfileStep({ view }: { view: Extract<SellView, { name: "profile" }> })
   );
 }
 
-/**
- * "Pay 1 sat (less than 0.01 CHF)": 1 sat at today's rate, display only; "less
- * than" the smallest unit when it rounds to nothing, no figure without a rate.
- */
-function oneSatLead(t: TFunction, rate: number | undefined, currency: string, languageTag: string) {
-  if (rate === undefined) return t("sell.validation.leadNoRate");
-  const digits = currencyDigits(currency);
-  const minor = satsToFiatMinor(1n, digits, rate);
-  const value =
-    minor === 0n
-      ? t("sell.validation.lessThan", { amount: fiatText(1, currency, languageTag) })
-      : t("sell.validation.about", { amount: fiatText(Number(minor), currency, languageTag) });
-  return t("sell.validation.lead", { value });
-}
-
-function ValidationStep({
-  view
-}: {
-  view: Extract<SellView, { name: "validation" | "unaffordable" }>;
-}) {
-  const styles = useStyles();
-  const { t } = useTranslation();
-  const { flow, state } = useSellNav();
-  const { languageTag, rate, profile } = usePos();
-  const paying = state.busy === "confirming" || state.busy === "paying";
-  return (
-    <Step
-      testID="sell-validation-step"
-      footer={
-        view.name === "validation" ? (
-          <Button
-            icon="fingerprint"
-            loading={paying}
-            onPress={() => void flow.payValidation()}
-            testID="sell-pay-validation"
-          >
-            {t("sell.validation.pay")}
-          </Button>
-        ) : null
-      }
-    >
-      <ScreenTitle>{t("sell.validation.title")}</ScreenTitle>
-      <Lead>{oneSatLead(t, rate.rate, profile.currency, languageTag)}</Lead>
-      <View style={styles.block}>
-        {view.name === "validation" ? (
-          <Rows
-            rows={[
-              {
-                label: t("sell.validation.toPay"),
-                value: satsText(view.quote.amountSats, languageTag)
-              },
-              {
-                label: t("sell.validation.fee"),
-                value: satsText(view.quote.feeSats, languageTag),
-                testID: "sell-validation-fee"
-              }
-            ]}
-          />
-        ) : (
-          <Callout tone="warning" testID="sell-unaffordable">
-            {t("sell.validation.unaffordable")}
-          </Callout>
-        )}
-      </View>
-    </Step>
-  );
-}
-
-function Pending({ view }: { view: Extract<SellView, { name: "validationPending" }> }) {
-  const styles = useStyles();
-  const { t } = useTranslation();
-  const { languageTag } = usePos();
-  return (
-    <>
-      <ScreenTitle>{t("sell.pending.title")}</ScreenTitle>
-      <Lead>{view.hasBank ? t("sell.pending.leadBank") : t("sell.pending.leadNoBank")}</Lead>
-      <View style={styles.block}>
-        <Rows
-          rows={[
-            {
-              label: t("sell.pending.paid"),
-              value: (
-                <View style={styles.inline}>
-                  <StatusPill state="open" label={t("sell.pending.badge")} sign="pulse" size="sm" />
-                  <Text style={styles.value}>
-                    {timeText(Math.floor(view.paidAt / 1000), languageTag)}
-                  </Text>
-                </View>
-              ),
-              testID: "sell-pending-paid"
-            }
-          ]}
-        />
-      </View>
-    </>
-  );
-}
-
-function Verified({ view }: { view: Extract<SellView, { name: "verified" }> }) {
-  const styles = useStyles();
-  const { colors } = useTheme();
-  const { t } = useTranslation();
-  return (
-    <>
-      <View style={styles.hero}>
-        <View style={styles.heroBadge}>
-          <Icon name="check" size={30} color={colors.success.fg} />
-        </View>
-        <ScreenTitle style={styles.centred}>{t("sell.verified.title")}</ScreenTitle>
-        <Lead style={styles.centred}>
-          {t("sell.verified.lead", { address: view.account.cryptoAddress })}
-        </Lead>
-      </View>
-      <View style={styles.block}>
-        <Rows
-          rows={[
-            { label: t("sell.verified.account"), value: <Done /> },
-            { label: t("sell.verified.address"), value: t("sell.verified.addressVerified") },
-            {
-              label: t("sell.verified.bank"),
-              value: view.hasBank ? (
-                <Done />
-              ) : (
-                <StatusPill state="open" label={t("sell.verified.bankTodo")} size="sm" />
-              ),
-              testID: "sell-verified-bank"
-            }
-          ]}
-        />
-      </View>
-    </>
-  );
-}
-
-/** A step done: its check, in the success ink. */
-function Done() {
-  const { colors } = useTheme();
-  return <Icon name="circle-check" size={18} color={colors.success.fg} />;
-}
-
 /** A framed line: its icon, its title and what it is (the sign-up's bank step too). */
 export function Item({
   icon,
@@ -691,7 +506,6 @@ const useStyles = makeStyles(({ colors }) => ({
   fields: { gap: 8, marginTop: 22 },
   block: { marginTop: 20 },
   hint: { ...sans(500), fontSize: type.caption, color: colors.text.secondary },
-  centred: { textAlign: "center" },
   resend: {
     flexDirection: "row",
     alignItems: "center",
@@ -700,25 +514,9 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   dial: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, paddingRight: 4 },
   dialCode: { ...sans(600), fontSize: 15, color: colors.text.primary },
-  inline: { flexDirection: "row", alignItems: "center", gap: 10 },
-  value: {
-    ...sans(600),
-    fontSize: 14.5,
-    fontVariant: ["tabular-nums"],
-    color: colors.text.primary
-  },
   item: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingVertical: 14 },
   itemTexts: { flex: 1, gap: 3 },
   itemTitle: { ...sans(600), fontSize: 15, color: colors.text.primary },
   mono: { ...mono(500), fontSize: 13, color: colors.text.primary },
-  hero: { alignItems: "center", gap: 4, marginTop: 6 },
-  heroBadge: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.success.bg
-  },
   noneRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 18 }
 }));

@@ -4,7 +4,7 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { secureRandomBytes } from "@/lib/random";
 
 /*
- * The fake Mt Pelerin's 1-sat invoices (server.ts): BOLT11 as the app decodes it
+ * The fake Mt Pelerin's invoices (server.ts), a sale's: BOLT11 as the app decodes it
  * (src/lib/lightning/bolt11.ts), its fields chosen, its signature 65 zero bytes, which no node made:
  * no wallet could pay it. A test's payer pays it in the fake only (`payInvoice`).
  */

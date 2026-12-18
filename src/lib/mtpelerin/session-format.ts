@@ -16,7 +16,10 @@ export const MTPELERIN_SESSION_KEY = "mtpelerin-session";
 /** Format of the record. A change of format needs a new version and a migration. */
 export const MTPELERIN_SESSION_VERSION = 1;
 
-/** A 1-sat invoice paid from the account's wallet, for the Lightning account `accountId`. */
+/**
+ * A 1-sat invoice paid from the account's wallet, for the Lightning account `accountId`: written by
+ * older apps only (this one proves the address by the wallet's signature), kept as read for them.
+ */
 export type PaidValidation = { accountId: string; paidAt: number };
 
 /** The session as the account's devices share it (shared-session.ts), and as each one keeps it. */
@@ -37,7 +40,7 @@ export type MtpDeviceRecord = MtpSessionState & {
   /** The Mt Pelerin it is a session of (environment.ts): another one's is never sent. */
   environment: MtpEnvironment;
   /**
-   * A change of this device (its token, an invoice paid) not taken by a majority of the relays
+   * A change of this device (its token) not taken by a majority of the relays
    * yet: shared at the flow's next opening. A token refused only here is never shared (its drop
    * could log out the device that holds the next one).
    */

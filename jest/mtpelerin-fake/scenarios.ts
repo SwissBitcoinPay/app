@@ -14,7 +14,7 @@ export const SCENARIOS = [
   "existingProfile",
   /** A profile, its Lightning address another profile's: 409 "Duplicate account". */
   "addressTaken",
-  /** Its Lightning account paid and waiting for Mt Pelerin's sync. */
+  /** Its Lightning account created without a proof (an older app's), still `pending_validation`. */
   "validationPending",
   /** Its Lightning address proven, no bank account yet. */
   "noBank",

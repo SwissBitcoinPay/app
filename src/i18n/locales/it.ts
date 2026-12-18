@@ -741,7 +741,7 @@ const it: Translations = {
       bankSub: "Registrato presso il nostro partner, che vi vira le tue vendite",
       saleTitle: "Niente viene venduto senza di te",
       saleSub:
-        "L'app ti propone di vendere questa quota, tu confermi con la tua passkey. Prima della prima vendita, un pagamento di 1 sat verifica il tuo portafoglio",
+        "L'app ti propone di vendere questa quota, tu confermi con la tua passkey. Prima della prima vendita, l'app verifica il tuo portafoglio con la sua firma, senza pagare nulla",
       connected: "Conto Mt Pelerin collegato: questo conto bancario vi sarà registrato",
       create: "Crea il mio conto Mt Pelerin",
       existing: "Ho già un conto Mt Pelerin",
@@ -4243,9 +4243,7 @@ const it: Translations = {
       sendingCode: "Invio del codice…",
       checkingCode: "Verifica del codice…",
       savingProfile: "Salvataggio…",
-      preparingInvoice: "Preparazione del pagamento di 1 sat…",
-      confirming: "Conferma…",
-      paying: "Pagamento…",
+      provingAddress: "Verifica del tuo portafoglio…",
       addingAccount: "Aggiunta del conto…",
       savingAccount: "Salvataggio del conto…",
       loggingOut: "Disconnessione…"
@@ -4257,6 +4255,8 @@ const it: Translations = {
       refused: "La richiesta è stata rifiutata",
       codeRefused: "Questo codice non è quello giusto",
       codeExpired: "Questo codice è scaduto: chiedine uno nuovo",
+      unproven:
+        "Non è stato possibile verificare il tuo portafoglio presso Mt Pelerin. Riprova tra un momento; se il problema persiste, contatta l'assistenza",
       malformed: "La fattura della vendita non è quella attesa: non è stato pagato nulla",
       otherNetwork: "La fattura della vendita non è quella attesa: non è stato pagato nulla",
       otherAmount: "La fattura della vendita non è quella attesa: non è stato pagato nulla",
@@ -4299,39 +4299,6 @@ const it: Translations = {
       phoneInvalid: "Inserisci un numero valido, con il prefisso",
       phoneCaption: "Il numero del tuo conto Mt Pelerin",
       submit: "Continua"
-    },
-    validation: {
-      title: "Verificare il suo portafoglio",
-      lead: "Il suo portafoglio deve essere verificato. Paghi 1 sat ({{value}}) per effettuare questa verifica.",
-      toPay: "Da pagare",
-      fee: "Commissioni Lightning",
-      pay: "Paga 1 sat",
-      unaffordable:
-        "Il tuo saldo non copre 1 sat e le commissioni. Torna dopo il tuo prossimo incasso",
-      leadNoRate:
-        "Il suo portafoglio deve essere verificato. Paghi 1 sat per effettuare questa verifica.",
-      lessThan: "meno di {{amount}}",
-      about: "circa {{amount}}"
-    },
-    pending: {
-      badge: "In corso",
-      title: "Verifica del suo portafoglio",
-      leadNoBank: "Puoi continuare: il tuo conto bancario non dipende da questa verifica.",
-      leadBank:
-        "Puoi lasciare questa schermata: potrai vendere appena il tuo portafoglio sarà verificato (di solito meno di 15 minuti).",
-      paid: "1 sat pagato",
-      toBank: "Aggiungi il tuo conto bancario"
-    },
-    verified: {
-      title: "Indirizzo verificato",
-      lead: "Il tuo sat è arrivato. Le tue vendite partiranno da {{address}}.",
-      account: "Conto Mt Pelerin",
-      address: "Indirizzo Lightning",
-      addressVerified: "Verificato",
-      bank: "Conto bancario",
-      toBank: "Aggiungi il tuo conto bancario",
-      continue: "Continua",
-      bankTodo: "Da completare"
     },
     bank: {
       title: "Dove virare i tuoi {{currency}}",

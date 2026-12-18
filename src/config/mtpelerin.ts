@@ -62,10 +62,7 @@ export const DEVICE_PLATFORM = "sattle.me";
  */
 export const MTPELERIN_LANGUAGES = ["fr", "en", "de", "it", "es", "pt"] as const;
 
-/**
- * The balance from which "Sell" is offered: Mt Pelerin's 1-sat invoice that proves the Lightning
- * address and its fees, then a sale of a few sats.
- */
+/** The balance from which "Sell" is offered: a sale of a few sats and its fees. */
 export const SELL_MIN_BALANCE_SATS = 10n;
 
 /**
@@ -178,18 +175,10 @@ export const MTPELERIN_IDENTITY_URL = "https://app.mtpelerin.com";
 export const SELL_REFERENCE = "SATTLEME";
 
 /**
- * How often a screen that waits for Mt Pelerin reads again, while it shows: the 1-sat invoice's
- * sync (every ~11 minutes), a sale's progress. The app's own pace, never shown as
- * Mt Pelerin's delay.
+ * How often a screen that waits for Mt Pelerin reads again, while it shows: a sale's progress. The
+ * app's own pace, never shown as Mt Pelerin's delay.
  */
 export const MTPELERIN_POLL_MS = 60_000;
-
-/**
- * Mt Pelerin's sync matches the 1-sat invoices paid over the last 5 days of payments. A
- * payment older than that, its account still `pending_validation`, will never prove it: "Sell"
- * asks for a new invoice rather than waiting for good.
- */
-export const VALIDATION_SYNC_WINDOW_MS = 5 * 24 * 60 * 60_000;
 
 /** How long after the last key an amount is estimated: one call per pause, not per key. */
 export const SELL_ESTIMATE_DELAY_MS = 600;

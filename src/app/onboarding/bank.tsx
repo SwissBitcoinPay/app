@@ -52,7 +52,7 @@ import { formatPercent } from "@/lib/locale/format";
  * profile that has it, the details typed kept. A
  * session refused meanwhile leads back to the login. Nothing is sold here: the app offers each sale
  * of the share, the merchant makes it (no automatic sale), after
- * "Sell" has proven the Lightning address by 1 sat.
+ * "Sell" has proven the Lightning address by the wallet's signature.
  *
  * A v2 owner's migration (its v2 account's freeze still owed on this device): before Mt Pelerin,
  * the v2 server is asked to release the v2 IBAN, which Swiss Bitcoin Pay's own Mt Pelerin profile

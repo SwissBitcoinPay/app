@@ -30,7 +30,7 @@ export type MtpPersonType = "user" | "company";
 export type MtpPerson = {
   id: string;
   userId: string;
-  /** The user's scope: `extra.uid` of the 1-sat invoice when the account carries none. */
+  /** The user's scope (`scope_id`), which a sale's progress is asked with. */
   scopeId: string;
   type: MtpPersonType;
   /** Null until set. */
@@ -126,9 +126,6 @@ export type MtpConfig = { networks: MtpNetwork[] };
 
 /** A referral, `pending` until Mt Pelerin validates it. */
 export type MtpReferral = { id: string; status: string };
-
-/** The 1-sat invoice: the bolt11 invoice, unchecked (invoice.ts checks it). */
-export type MtpLightningInvoice = { paymentRequest: string };
 
 /** `POST /orders/estimate`: indicative, guaranteed only once the order is created. */
 export type MtpEstimate = {
@@ -250,8 +247,19 @@ export type MtpNewLightningAccount = {
   crypto_address: string;
   /** A random integer between 1000 and 9999, sent as a string (verification-code.ts). */
   verification_code: string;
+  /** The wallet's signature of `MtPelerin-{verification_code}` (verification-code.ts). */
+  verification_hash: string;
   user_is_owner: true;
 };
+
+/**
+ * The proof of a Lightning account created without it, or not taken (`PATCH /accounts/{id}`,
+ * undocumented): a new code and the wallet's signature of its message, as MtpNewLightningAccount's.
+ */
+export type MtpLightningProof = Pick<
+  MtpNewLightningAccount,
+  "verification_code" | "verification_hash"
+>;
 
 /**
  * A bank account to add (`PUT /accounts`). `user_is_owner` is always `true`, a company's

@@ -7,13 +7,14 @@ import { personalSigner } from "@/lib/mtpelerin/evm-login";
 import { isValidIban, compactIban } from "@/lib/iban";
 import { base64ToBytes } from "@/lib/base64";
 
+import { FAKE_IDENTITY_PUBKEY, fakeMessageSignature } from "../breez-sdk";
 import { fakeInvoice } from "./invoice";
 
 /*
  * Mt Pelerin's API in memory, for the tests of "Sell" (src/features/sell/, through
  * jest/mtpelerin.ts): the answers of Mt Pelerin's API, their statuses (401 `token expired`,
  * 404 of `findOne`, 409 of a second `PUT /persons` and of "Duplicate account"), and what Mt Pelerin
- * does on its side, driven by hand (its sync of paid 1-sat invoices every ~11 minutes; a sale's
+ * does on its side, driven by hand (the proof of a Lightning address, `ownership`; a sale's
  * progress). Nothing leaves the device: SMS included (no SMS on dev/test either), its code is
  * `smsCode`. A wallet login checks its signature as Mt Pelerin does (`ecrecover`). The wallet's id,
  * the seed and the merchant's settings never reach it. Its rate and fees are its own (`chfPerBtc`,
@@ -28,8 +29,6 @@ export const ACCESS_TOKEN_MS = 60 * 60_000;
 export const REFRESH_ROTATION_MS = 30 * 24 * 60 * 60_000;
 /** "Currently 15 minutes" to authenticate a device after `POST /devices/add`. */
 export const DEVICE_WINDOW_MS = 15 * 60_000;
-/** "Over the last 5 days of payments". */
-const SYNC_WINDOW_MS = 5 * 24 * 60 * 60_000;
 /** How long the fake's invoices stay payable (its own choice). */
 export const FAKE_INVOICE_EXPIRY_SECONDS = 3600;
 /** "Order creation + 60 min for sell/swap". */
@@ -172,6 +171,23 @@ export class FakeMtPelerin {
   /** An order of another amount than asked (sale.ts "otherOrder"). */
   tamperOrder = false;
   /**
+   * The LNURL server of a Lightning address, as Mt Pelerin asks it (`ownershipVerify`): whether
+   * `signature` is the address's wallet's over `message`. By default, the fake account wallet's
+   * (jest/breez-sdk.ts `signMessage`), whatever the address.
+   */
+  ownership: (address: string, message: string, signature: string) => boolean = (
+    _address,
+    message,
+    signature
+  ) => signature === fakeMessageSignature(FAKE_IDENTITY_PUBKEY, message);
+  /**
+   * A Lightning account's proof (`verification_hash`) refused, 422, as an API that does not take
+   * it: no account created, none proven.
+   */
+  refuseProofs = false;
+  /** The accounts are not listed yet (`GET /accounts`), as a list behind Mt Pelerin's writes. */
+  unlisted = false;
+  /**
    * A sale's invoice paid tells nothing yet of its funds: its order stays as created (`pending`,
    * no transaction) until `fundSale`. False: told at once.
    */
@@ -211,7 +227,7 @@ export class FakeMtPelerin {
   private spent = new Set<string>();
   private invoices = new Map<
     string,
-    { pr: string; accountId: string | null; orderId: string | null; paidAt: number | null }
+    { pr: string; orderId: string | null; paidAt: number | null }
   >();
   private orders: FakeOrder[] = [];
   private referrals: Json[] = [];
@@ -293,25 +309,6 @@ export class FakeMtPelerin {
   approveIdentity(phone: string, level = 2): void {
     const person = this.persons.get(this.userOf(phone));
     if (person) person.kycLevel = level;
-  }
-
-  /**
-   * Mt Pelerin's "incoming-payment sync (every ~11 minutes, over the last 5 days of payments)":
-   * each pending Lightning account whose 1-sat invoice was paid becomes active.
-   */
-  syncPayments(): void {
-    for (const invoice of this.invoices.values()) {
-      if (invoice.paidAt === null || invoice.accountId === null) continue;
-      if (this.now() - invoice.paidAt > SYNC_WINDOW_MS) continue;
-      const entry = this.accounts.find(({ account }) => account.id === invoice.accountId);
-      if (
-        entry &&
-        entry.account.type === "lightning" &&
-        entry.account.status === "pending_validation"
-      ) {
-        entry.account.status = "active";
-      }
-    }
   }
 
   /** A sale's progress at Mt Pelerin (its "three steps"). */
@@ -426,7 +423,6 @@ export class FakeMtPelerin {
     if (method === "POST" && match) return this.authenticate(match[1]!, body);
     if (method === "POST" && path === "/tokens/refresh") return this.refresh(body);
     if (method === "GET" && path === "/forms/mtp-config") return json(200, this.config);
-    if (method === "POST" && path === "/ethereum/ln/pr") return this.validationInvoice(body);
 
     // Authenticated endpoints.
     const user = this.authorize(request.token);
@@ -660,6 +656,7 @@ export class FakeMtPelerin {
         }
         return account[key] === wanted;
       });
+    if (this.unlisted) return json(200, []);
     return json(
       200,
       this.accounts
@@ -679,12 +676,17 @@ export class FakeMtPelerin {
       ) {
         return error(422, "Invalid verification code");
       }
+      if (this.refuseProofs && body.verification_hash !== undefined) {
+        return error(422, "Invalid verification hash");
+      }
       const taken = this.accounts.some(
         ({ account }) =>
           account.crypto_address === body.crypto_address && account.user_is_owner === true
       );
       if (taken && body.user_is_owner === true) return error(409, "Duplicate account");
-      const account = { ...body, id: newId(), scope_id: user, status: "pending_validation" };
+      // Proven by its wallet's signature: active at once; else pending, as without a proof.
+      const status = this.proven(body) ? "active" : "pending_validation";
+      const account = { ...body, id: newId(), scope_id: user, status };
       this.accounts.push({ userId: user, account });
       return json(200, account);
     }
@@ -717,10 +719,22 @@ export class FakeMtPelerin {
     return json(200, account);
   }
 
+  /** Whether `body`'s proof is its Lightning address's wallet's signature of its code's message. */
+  private proven(body: Json): boolean {
+    const { crypto_address: address, verification_code: code, verification_hash: hash } = body;
+    return (
+      typeof address === "string" &&
+      typeof code === "string" &&
+      typeof hash === "string" &&
+      this.ownership(address, `MtPelerin-${code}`, hash)
+    );
+  }
+
   /**
    * `PATCH /accounts/{id}`, undocumented: as Mt Pelerin's dev/test does, the
    * fields sent replace the account's, `null` included, nothing else checked; another profile's
-   * account (or none) is refused "Authorization Required" (a 401, not of the token).
+   * account (or none) is refused "Authorization Required" (a 401, not of the token). A Lightning
+   * account's proof (`verification_hash`): active once its wallet's signature, else as it was.
    */
   private updateAccount(user: string, accountId: string, body: Json): MtpResponse {
     const entry = this.accounts.find(
@@ -735,33 +749,15 @@ export class FakeMtPelerin {
         }
       });
     }
+    if (entry.account.type === "lightning" && body.verification_hash !== undefined) {
+      if (this.refuseProofs) return error(422, "Invalid verification hash");
+      if (this.proven({ ...entry.account, ...body })) {
+        entry.account = { ...entry.account, ...body, status: "active" };
+      }
+      return json(200, entry.account);
+    }
     entry.account = { ...entry.account, ...body, id: accountId };
     return json(200, entry.account);
-  }
-
-  private validationInvoice(body: Json): MtpResponse {
-    if (typeof body.amount !== "number" || !Number.isSafeInteger(body.amount) || body.amount <= 0) {
-      return error(422, "Invalid amount");
-    }
-    const extra = (body.extra ?? {}) as Json;
-    const account = this.accounts.find(
-      ({ account: candidate }) =>
-        candidate.id === extra.from &&
-        candidate.scope_id === extra.uid &&
-        candidate.type === "lightning"
-    );
-    const { pr, paymentHash } = this.invoice(
-      BigInt(body.amount),
-      typeof body.comment === "string" ? body.comment.slice(0, 200) : ""
-    );
-    const validates = account !== undefined && body.amount === 1000;
-    this.invoices.set(paymentHash, {
-      pr,
-      accountId: validates ? (account.account.id as string) : null,
-      orderId: null,
-      paidAt: null
-    });
-    return json(200, { payment_request: pr });
   }
 
   /** An invoice of `amountMsat`, as `tamperInvoice` may spoil it. */
@@ -895,7 +891,7 @@ export class FakeMtPelerin {
       }
     };
     this.orders.push({ userId, order, transaction: null });
-    this.invoices.set(paymentHash, { pr, accountId: null, orderId: id, paidAt: null });
+    this.invoices.set(paymentHash, { pr, orderId: id, paidAt: null });
     return order;
   }
 

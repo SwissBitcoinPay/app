@@ -4,14 +4,8 @@ import { cleanDescription } from "@/lib/card/card-invoice";
 /*
  * Mt Pelerin's invoices, checked before they are shown or paid, as the app's other invoices
  * (src/lib/card/card-invoice.ts): of this build's network, of exactly the amount expected, not
- * expired. The 1-sat invoice that proves the Lightning address (an amount other than 1 sat is
- * treated as a normal payment, not as a validation), and a sale's invoice, which must ask for
- * exactly the sats the
- * merchant agreed to sell. Pure.
+ * expired. A sale's invoice must ask for exactly the sats the merchant agreed to sell. Pure.
  */
-
-/** The 1-sat invoice's amount: 1 sat, its 1000 millisatoshis. */
-export const VALIDATION_SATS = 1n;
 /** Longer than any invoice with a short memo: never decoded. */
 const MAX_INVOICE_LENGTH = 2048;
 /**
@@ -63,20 +57,4 @@ export function readExactInvoice(
       expiresAt
     }
   };
-}
-
-/** The 1-sat invoice that proves the Lightning address. */
-export function readValidationInvoice(
-  pr: unknown,
-  options: { network: string; nowSeconds: number }
-): InvoiceRead {
-  return readExactInvoice(pr, { ...options, amountSats: VALIDATION_SATS });
-}
-
-/**
- * `comment`: the invoice memo, shown by the payer's wallet, as Mt Pelerin's example writes it. The
- * merchant's Lightning address only: no name.
- */
-export function validationComment(lightningAddress: string): string {
-  return `I hereby certify owning ${lightningAddress}`;
 }
