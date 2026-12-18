@@ -5,6 +5,7 @@ import {
   type MtpRequest,
   type MtpResponse
 } from "@/lib/mtpelerin/api";
+import { newLightningAccount } from "@/lib/mtpelerin/accounts";
 import { MtPelerinError, isDuplicateAccount } from "@/lib/mtpelerin/errors";
 import { testLoginSigner } from "@/lib/mtpelerin/evm-login";
 import {
@@ -14,7 +15,6 @@ import {
   readConfig,
   readDevice,
   readEstimate,
-  readLightningInvoice,
   readOrdersPage,
   readPerson,
   readSellOrder,
@@ -452,17 +452,6 @@ describe("the guards of Mt Pelerin's answers", () => {
     expect(() => decimals("3")).toThrow(malformed);
   });
 
-  it("reads the 1-sat invoice's answer, checked as an invoice later", () => {
-    expect(
-      readLightningInvoice({
-        payment_hash: "7d3236b37e3cf497d8e4658e97d5113ae11d99dd695dbcc3a9790b436f25dcc4",
-        payment_request: "lnbc10n1x",
-        lnurl_response: null
-      })
-    ).toEqual({ paymentRequest: "lnbc10n1x" });
-    expect(() => readLightningInvoice({ invoice: "lnbc10n1x" })).toThrow(malformed);
-  });
-
   it("reads an estimate exactly: its amounts and rate as texts, its fees in sats", () => {
     expect(readEstimate(ESTIMATE)).toEqual({
       sourceCurrency: "sat",
@@ -663,25 +652,49 @@ describe("Mt Pelerin's API: its requests and its statuses", () => {
     return { api, requests };
   }
 
-  it("asks for the 1-sat invoice and the accounts as the API takes them", async () => {
-    const { api, requests } = stub({ status: 200, body: { payment_request: "lnbc10n1x" } });
-    await api.validationInvoice({
-      comment: `I hereby certify owning ${ADDRESS}`,
-      scopeId: "s-1",
-      accountId: "a1"
-    });
-    // 1000 millisatoshis, tied to the account by `extra`.
+  it("proves the Lightning account with the wallet's signature and lists the accounts as the API takes them", async () => {
+    const lightning = {
+      type: "lightning",
+      id: "a1",
+      status: "active",
+      crypto_address: ADDRESS,
+      currency: "BTC"
+    };
+    const { api, requests } = stub({ status: 200, body: lightning });
+    await api.createAccount("token", newLightningAccount(ADDRESS, "4821", "3006020101020101"));
     expect(requests).toEqual([
       {
-        method: "POST",
-        path: "/ethereum/ln/pr",
+        method: "PUT",
+        path: "/accounts",
+        token: "token",
         body: {
-          amount: 1000,
-          comment: `I hereby certify owning ${ADDRESS}`,
-          extra: { uid: "s-1", from: "a1" }
+          type: "lightning",
+          bank_code: "BTC",
+          bank_name: "Lightning",
+          currency: "BTC",
+          crypto_address: ADDRESS,
+          verification_code: "4821",
+          verification_hash: "3006020101020101",
+          user_is_owner: true
         }
       }
     ]);
+    // An account already there: proven by `PATCH`, a new code and its signature.
+    const proof = { verification_code: "5932", verification_hash: "3006020102020102" };
+    const patch = stub({ status: 200, body: lightning });
+    await patch.api.proveLightningAccount("token", "a/1", proof);
+    expect(patch.requests).toEqual([
+      { method: "PATCH", path: "/accounts/a%2F1", token: "token", body: proof }
+    ]);
+    // Its refusal of the account, not of the session: "forbidden", as a bank account's change.
+    const refused = stub({
+      status: 401,
+      body: { error: { statusCode: 401, message: "Authorization Required" } }
+    });
+    await expect(refused.api.proveLightningAccount("token", "a1", proof)).rejects.toMatchObject({
+      code: "forbidden",
+      call: "proveLightningAccount"
+    });
     const list = stub({ status: 200, body: [] });
     await list.api.listAccounts("token", { type: "external" });
     expect(list.requests[0]).toEqual({

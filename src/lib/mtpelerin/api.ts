@@ -8,7 +8,6 @@ import {
   readConfig,
   readDevice,
   readEstimate,
-  readLightningInvoice,
   readOrdersPage,
   readPerson,
   readReferral,
@@ -24,7 +23,7 @@ import type {
   MtpConfig,
   MtpDevice,
   MtpEstimate,
-  MtpLightningInvoice,
+  MtpLightningProof,
   MtpNewBankAccount,
   MtpNewLightningAccount,
   MtpNewSellOrder,
@@ -43,12 +42,6 @@ import type {
  * Over a transport (MtpTransport): HTTPS to this build's Mt Pelerin (transport.ts,
  * environment.ts); in Jest, an API in memory (jest/mtpelerin.ts).
  */
-
-/**
- * `amount` in millisatoshis: `1000` = 1 sat, and the amount must be exactly that. A JSON
- * number of a constant: never computed.
- */
-export const VALIDATION_INVOICE_MSAT = 1000;
 
 /** A request, as Mt Pelerin documents it. `path` never holds a token nor a code. */
 export type MtpRequest = {
@@ -108,7 +101,10 @@ export type MtPelerinApi = {
   config(): Promise<MtpConfig>;
   /** The profile's accounts, with its `where` filter. */
   listAccounts(token: string, where: Record<string, unknown>): Promise<MtpAccount[]>;
-  /** Creates a bank account or the Lightning account. */
+  /**
+   * Creates a bank account or the Lightning account, the latter with its proof
+   * (`verification_hash`, the wallet's signature: Mt Pelerin documents it for its widget's URL).
+   */
   createAccount(
     token: string,
     account: MtpNewLightningAccount | MtpNewBankAccount
@@ -125,14 +121,15 @@ export type MtPelerinApi = {
     change: MtpBankAccountChange
   ): Promise<MtpAccount>;
   /**
-   * The 1-sat invoice that validates the Lightning account, public: always of 1000 millisatoshis
-   * (the amount must be exactly that), tied to the account by `extra`.
+   * The Lightning account `accountId` proven by a new code and the wallet's signature
+   * (`PATCH /accounts/{id}`, as updateBankAccount), the account as Mt Pelerin answers it; its
+   * refusal of the account rejects as "forbidden", as updateBankAccount's.
    */
-  validationInvoice(request: {
-    comment: string;
-    scopeId: string;
-    accountId: string;
-  }): Promise<MtpLightningInvoice>;
+  proveLightningAccount(
+    token: string,
+    accountId: string,
+    proof: MtpLightningProof
+  ): Promise<MtpAccount>;
   /** Exactly one of `amount_in` / `amount_out`, here `amount_in`. */
   estimateSell(token: string, request: MtpSellEstimateRequest): Promise<MtpEstimate>;
   /** A sell order on Lightning: the order and the invoice to pay. */
@@ -211,6 +208,33 @@ export function createMtPelerinApi(transport: MtpTransport): MtPelerinApi {
       throw placed(error, { call });
     }
   };
+  /**
+   * `PATCH /accounts/{id}`, undocumented. Its refusal of the account ("Authorization Required" on
+   * dev/test), not of the token: an expired one says "token expired", none "Unauthorized" (the
+   * same day). Read as a 401 of the session, it would be refreshed, refused again and the session
+   * dropped; read as a refusal ("forbidden"), a token truly refused is found by the next call.
+   */
+  const patchAccount = async (
+    call: "updateBankAccount" | "proveLightningAccount",
+    token: string,
+    accountId: string,
+    body: MtpBankAccountChange | MtpLightningProof
+  ): Promise<MtpAccount> => {
+    // An id as Mt Pelerin gives them (guards.ts): nothing of it can leave its path segment.
+    const path = `/accounts/${encodeURIComponent(accountId)}`;
+    try {
+      return await ask(call, { method: "PATCH", path, token, body }, readAccount);
+    } catch (error) {
+      if (
+        error instanceof MtPelerinError &&
+        error.code === "unauthorized" &&
+        error.reason?.includes("authorization required") === true
+      ) {
+        throw new MtPelerinError("forbidden", error.status, error.reason, { call });
+      }
+      throw error;
+    }
+  };
   /** A 404 is no failure here: the entry does not exist yet. */
   const orNull = async <T>(read: () => Promise<T>): Promise<T | null> => {
     try {
@@ -280,38 +304,10 @@ export function createMtPelerinApi(transport: MtpTransport): MtPelerinApi {
       const request: MtpRequest = { method: "PUT", path: "/accounts", token, body: account };
       return ask("createAccount", request, readAccount);
     },
-    async updateBankAccount(token, accountId, change) {
-      // An id as Mt Pelerin gives them (guards.ts): nothing of it can leave its path segment.
-      const path = `/accounts/${encodeURIComponent(accountId)}`;
-      try {
-        const request: MtpRequest = { method: "PATCH", path, token, body: change };
-        return await ask("updateBankAccount", request, readAccount);
-      } catch (error) {
-        // The refusal of the account ("Authorization Required" on dev/test), not of the
-        // token: an expired one says "token expired", none "Unauthorized" (the same
-        // day). Read as a 401 of the session, it would be refreshed, refused again and the session
-        // dropped; read as a refusal, a token truly refused is found by the next call.
-        if (
-          error instanceof MtPelerinError &&
-          error.code === "unauthorized" &&
-          error.reason?.includes("authorization required") === true
-        ) {
-          throw new MtPelerinError("forbidden", error.status, error.reason, {
-            call: "updateBankAccount"
-          });
-        }
-        throw error;
-      }
-    },
-    async validationInvoice({ comment, scopeId, accountId }) {
-      const body = {
-        amount: VALIDATION_INVOICE_MSAT,
-        comment,
-        extra: { uid: scopeId, from: accountId }
-      };
-      const request: MtpRequest = { method: "POST", path: "/ethereum/ln/pr", body };
-      return ask("validationInvoice", request, readLightningInvoice);
-    },
+    updateBankAccount: (token, accountId, change) =>
+      patchAccount("updateBankAccount", token, accountId, change),
+    proveLightningAccount: (token, accountId, proof) =>
+      patchAccount("proveLightningAccount", token, accountId, proof),
     async estimateSell(token, { currencyIn, networkIn, currencyOut, amountIn }) {
       // `source_network` for a crypto, none for a fiat.
       const body = {

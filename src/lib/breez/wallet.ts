@@ -49,6 +49,7 @@ import { SendError, WalletError, WithdrawError } from "./errors";
 import {
   bolt11Destination,
   checkSdkNetwork,
+  readMessageSignature,
   walletPaymentOf,
   type SdkBolt11View,
   type SdkPaymentView
@@ -339,6 +340,22 @@ function createWallet(storageDir: () => string): Wallet {
         // would save this address as the device's point of sale, over the next account's.
         if (!current()) throw new WalletError("notConnected", "The wallet was disconnected");
         return address;
+      });
+    },
+
+    signMessage(walletId, message) {
+      return wallet.use(async (sdk) => {
+        // Another wallet's signature would prove its address, never this one's.
+        if ((await identityOf(sdk)).toLowerCase() !== walletId.toLowerCase()) {
+          throw new WalletError("notConnected", "Another wallet is connected");
+        }
+        let signed: { pubkey: string; signature: string };
+        try {
+          signed = await sdk.signMessage({ message, compact: false });
+        } catch (error) {
+          throw new WalletError("requestFailed", "Could not sign the message", { cause: error });
+        }
+        return readMessageSignature(signed, walletId);
       });
     },
 
@@ -1266,6 +1283,14 @@ export function keepWalletAddressDescription(
  */
 export function getWalletLightningAddress(walletId: string, description: string): Promise<string> {
   return account.getLightningAddress(walletId, description);
+}
+
+/**
+ * The connected wallet's signature of `message` (Wallet.signMessage), when it is the wallet
+ * `walletId` (getWalletId's).
+ */
+export function signWalletMessage(walletId: string, message: string): Promise<string> {
+  return account.signMessage(walletId, message);
 }
 
 /**

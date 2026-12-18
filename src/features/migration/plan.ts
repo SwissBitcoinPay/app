@@ -17,8 +17,8 @@ import type { SettingsPatch } from "@/lib/settings/merchant";
  * account is created at its bank step (src/app/onboarding/bank.tsx), where the merchant logs in to
  * Mt Pelerin (their own account: the v2 server registered the bank accounts under Swiss Bitcoin
  * Pay's) and confirms the v2 bank account, prefilled (`bankDraft`), which is then registered there;
- * without the v2 share, at its split. No 1-sat invoice is asked meanwhile: "Sell" proves the
- * Lightning address before a first sale.
+ * without the v2 share, at its split. No Lightning address is proven meanwhile: "Sell" proves it
+ * before a first sale.
  */
 
 export type MigrationPlan = {

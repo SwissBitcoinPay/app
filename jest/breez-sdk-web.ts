@@ -304,6 +304,17 @@ export function fakeIdentityOf(mnemonic: string): string {
   return `02${bytesToHex(sha256(utf8ToBytes(mnemonic)))}`;
 }
 
+/** As in jest/breez-sdk.ts: the fake's signature of `message` by the wallet of `identity`. */
+export function fakeMessageSignature(identity: string, message: string): string {
+  const part = (text: string) => bytesToHex(sha256(utf8ToBytes(text)));
+  return `30440220${part(`${identity}:${message}`)}0220${part(`${message}:${identity}`)}`;
+}
+
+/** As in jest/breez-sdk.ts: the next `signMessage`'s answer instead of the wallet's own, once. */
+export const fakeSignedMessage: { next: { pubkey: string; signature: string } | null } = {
+  next: null
+};
+
 /** As in jest/breez-sdk.ts: the Spark address of the fake wallet of `identity`. */
 export function fakeSparkAddress(identity: string): string {
   return `spark1${identity}`;
@@ -797,6 +808,14 @@ export const connect = jest.fn(async (request?: unknown) => {
         description: shown
       };
     },
+    signMessage: async ({ message }: { message: string; compact: boolean }) => {
+      const answer = fakeSignedMessage.next ?? {
+        pubkey: identity,
+        signature: fakeMessageSignature(identity, message)
+      };
+      fakeSignedMessage.next = null;
+      return answer;
+    },
     getInfo: async () => ({
       identityPubkey: identity,
       balanceSats: state.balanceSats,
@@ -1090,6 +1109,7 @@ export function setSparkReachable(reachable: boolean): void {
 }
 
 export function resetFakeWallet(): void {
+  fakeSignedMessage.next = null;
   accountIdentity = FAKE_WEB_IDENTITY;
   eventListeners.clear();
   sparkReachable = true;

@@ -21,12 +21,8 @@ import {
   readDecimal,
   type MtpDecimal
 } from "@/lib/mtpelerin/decimal";
-import {
-  INVOICE_MIN_LIFE_SECONDS,
-  readExactInvoice,
-  readValidationInvoice,
-  validationComment
-} from "@/lib/mtpelerin/invoice";
+import { INVOICE_MIN_LIFE_SECONDS, readExactInvoice } from "@/lib/mtpelerin/invoice";
+import { addressProofMessage } from "@/lib/mtpelerin/verification-code";
 import {
   chfLeftMinor,
   countsAgainstLimits,
@@ -75,7 +71,7 @@ function invoice(sats: bigint, { network = "bc", age = 0 } = {}): string {
   return fakeInvoice({
     amountMsat: Number(sats * 1000n),
     network,
-    description: "I hereby certify owning merchant@breez.tips",
+    description: "Sell to Mt Pelerin",
     timestamp: NOW - age,
     expirySeconds: 3600
   }).pr;
@@ -202,20 +198,17 @@ describe("Mt Pelerin's amounts (decimal.ts)", () => {
 
 describe("Mt Pelerin's invoices (invoice.ts)", () => {
   it("takes an invoice of the network and of exactly the sats expected, long enough to pay", () => {
-    const pr = invoice(1n);
-    expect(readValidationInvoice(pr, { network: "bc", nowSeconds: NOW })).toEqual({
+    const pr = invoice(10_000n);
+    expect(readExactInvoice(pr, { network: "bc", nowSeconds: NOW, amountSats: 10_000n })).toEqual({
       ok: true,
       invoice: {
         pr,
-        amountSats: 1n,
+        amountSats: 10_000n,
         paymentHash: expect.stringMatching(/^[0-9a-f]{64}$/),
-        description: "I hereby certify owning merchant@breez.tips",
+        description: "Sell to Mt Pelerin",
         expiresAt: NOW + 3600
       }
     });
-    expect(validationComment("merchant@breez.tips")).toBe(
-      "I hereby certify owning merchant@breez.tips"
-    );
   });
 
   it("refuses another network, another amount, an invoice about to end, or no invoice", () => {
@@ -223,11 +216,6 @@ describe("Mt Pelerin's invoices (invoice.ts)", () => {
       readExactInvoice(pr, { network: "bc", nowSeconds: NOW, amountSats: sats });
     expect(read(invoice(10_000n, { network: "tb" }))).toEqual({ ok: false, issue: "otherNetwork" });
     expect(read(invoice(10_001n))).toEqual({ ok: false, issue: "otherAmount" });
-    // Mt Pelerin's documentation: "An amount other than 1 sat is treated as a normal payment".
-    expect(readValidationInvoice(invoice(2n), { network: "bc", nowSeconds: NOW })).toEqual({
-      ok: false,
-      issue: "otherAmount"
-    });
     expect(read(invoice(10_000n, { age: 3600 - INVOICE_MIN_LIFE_SECONDS + 1 }))).toEqual({
       ok: false,
       issue: "expired"
@@ -801,16 +789,24 @@ describe('the accounts "Sell" creates (accounts.ts)', () => {
     currency: "CHF"
   };
 
-  it("creates the Lightning address as the merchant's own, with its code", () => {
-    expect(newLightningAccount("merchant@breez.tips", "4821")).toEqual({
+  it("creates the Lightning address as the merchant's own, with its code and its proof", () => {
+    expect(newLightningAccount("merchant@breez.tips", "4821", "3006020101020101")).toEqual({
       type: "lightning",
       bank_code: "BTC",
       bank_name: "Lightning",
       currency: "BTC",
       crypto_address: "merchant@breez.tips",
       verification_code: "4821",
+      verification_hash: "3006020101020101",
       user_is_owner: true
     });
+  });
+
+  it("has the wallet sign its code as Mt Pelerin's widget does, never another text", () => {
+    expect(addressProofMessage("4821")).toBe("MtPelerin-4821");
+    for (const code of ["0482", "482", "48210", "4821 ", "", "MtPelerin-4821"]) {
+      expect(() => addressProofMessage(code)).toThrow();
+    }
   });
 
   it("creates a bank account as the merchant's own, a company's included", () => {

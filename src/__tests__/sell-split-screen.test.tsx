@@ -32,6 +32,7 @@ import { saveTerminalProfile } from "@/lib/terminal/profile";
 import { TEST_WALLET_ID, openMerchantAccount } from "../../jest/account";
 import { SCENARIO_IBAN } from "../../jest/mtpelerin-fake/scenarios";
 import { ORDER_LOCK_MS } from "../../jest/mtpelerin-fake/server";
+import type * as BreezSdkFake from "../../jest/breez-sdk";
 import type * as MtPelerinFake from "../../jest/mtpelerin";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
@@ -64,6 +65,11 @@ jest.mock("../components/ui/external-link", () => ({
 let mockBalance = 0n;
 let mockConfirm = async () => true;
 jest.mock("@/features/sell/wallet-payer", () => ({
+  // The wallet's proof of the address, as the fake SDK signs (jest/breez-sdk.ts).
+  walletProver: () => async (code: string) => {
+    const sdk = jest.requireActual<typeof BreezSdkFake>("../../jest/breez-sdk");
+    return sdk.fakeMessageSignature(sdk.FAKE_IDENTITY_PUBKEY, `MtPelerin-${code}`);
+  },
   walletPayer: () => ({
     quote: async (invoice: { amountSats: bigint }) => ({
       amountSats: invoice.amountSats,

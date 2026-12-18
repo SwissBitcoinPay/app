@@ -33,7 +33,7 @@ import type { MtpBankAccount, MtpUnreadableAccount } from "@/lib/mtpelerin/types
  * it, nothing is saved.
  *
  * Only the session and the accounts are read, never "Sell"'s steps (flow.ts): opening the
- * settings asks Mt Pelerin for nothing else (no 1-sat invoice of a Lightning address not proven).
+ * settings asks Mt Pelerin for nothing else (no proof of a Lightning address not proven).
  */
 
 /**

@@ -35,9 +35,6 @@ function memorySessions(): MtpSessionStore {
       state = { ...state, refreshToken, sessionAt: Date.now() };
     },
     refused: async () => null,
-    recordPaid: async (paid) => {
-      state = { ...state, paidValidations: [...state.paidValidations, paid] };
-    },
     settled: async () => undefined
   };
 }
@@ -108,6 +105,8 @@ async function setUp(scenario: Scenario = "ready") {
     api: createMtPelerinApi((request) => server.handle(request)),
     sessions: memorySessions(),
     lightningAddress: ADDRESS,
+    // The scenario's address is proven already.
+    proveAddress: () => Promise.reject(new Error("No proof asked")),
     appVersion: "3.0.0",
     language: "fr",
     network: "bc",

@@ -384,6 +384,11 @@ export type Wallet = {
    */
   getLightningAddress(walletId: string, description: string | undefined): Promise<string>;
   /**
+   * Its signature of `message` by its identity key (sdk-read.ts readMessageSignature), when it is
+   * the wallet `walletId`. No payment: no passkey asked.
+   */
+  signMessage(walletId: string, message: string): Promise<string>;
+  /**
    * Its balance, in sats, as the SDK's storage holds it. `ensureSynced`: once the SDK's first sync
    * of the connection has ended (getInfo `ensureSynced`), which is no proof that the network was
    * read: each part of a sync only logs its failure and the sync ends well all the same (sync.rs,

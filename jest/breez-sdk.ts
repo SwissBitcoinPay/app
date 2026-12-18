@@ -320,6 +320,7 @@ export function setSparkReachable(reachable: boolean): void {
 }
 
 export function resetFakeWallet(): void {
+  fakeSignedMessage.next = null;
   eventListeners.clear();
   receiveFeeSats = BigInt(0);
   fakeWallet.balanceSats = BigInt(0);
@@ -428,6 +429,23 @@ export const Seed = {
 export function fakeIdentityOf(mnemonic: string): string {
   return `02${bytesToHex(sha256(utf8ToBytes(mnemonic)))}`;
 }
+
+/**
+ * The fake's signature of `message` by the wallet of `identity` (`signMessage`): DER in shape, the
+ * same for the same wallet and message, another for any other.
+ */
+export function fakeMessageSignature(identity: string, message: string): string {
+  const part = (text: string) => bytesToHex(sha256(utf8ToBytes(text)));
+  return `30440220${part(`${identity}:${message}`)}0220${part(`${message}:${identity}`)}`;
+}
+
+/**
+ * What the next `signMessage` of a wallet answers instead of its own signature (a lying SDK), once;
+ * null: its own. Back to null at `resetFakeWallet()`.
+ */
+export const fakeSignedMessage: { next: { pubkey: string; signature: string } | null } = {
+  next: null
+};
 
 /** The Spark address of the fake wallet of `identity`: `parse` reads it back. */
 export function fakeSparkAddress(identity: string): string {
@@ -1477,6 +1495,14 @@ export const connect = jest.fn(async (request?: unknown) => {
         username,
         description: shown
       };
+    },
+    signMessage: async ({ message }: { message: string; compact: boolean }) => {
+      const answer = fakeSignedMessage.next ?? {
+        pubkey: identity,
+        signature: fakeMessageSignature(identity, message)
+      };
+      fakeSignedMessage.next = null;
+      return answer;
     },
     getInfo: async (request: { ensureSynced: boolean | undefined }) => {
       if (request.ensureSynced) {

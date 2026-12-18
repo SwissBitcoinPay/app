@@ -1107,3 +1107,57 @@ describe("getWalletLightningAddress", () => {
     });
   });
 });
+
+describe("signWalletMessage", () => {
+  const apiKey = process.env.EXPO_PUBLIC_BREEZ_API_KEY;
+  const FAKE_IDENTITY_PUBKEY = "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5";
+  const OTHER_WALLET = "02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9";
+
+  beforeEach(() => {
+    process.env.EXPO_PUBLIC_BREEZ_API_KEY = "test-api-key";
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    if (apiKey === undefined) delete process.env.EXPO_PUBLIC_BREEZ_API_KEY;
+    else process.env.EXPO_PUBLIC_BREEZ_API_KEY = apiKey;
+  });
+
+  it("signs with the connected wallet's identity key, DER in hex", async () => {
+    const { connectWallet, signWalletMessage } = loadWallet();
+    await connectWallet(seed);
+    const sdk = await lastInstance<{ signMessage: (request: unknown) => Promise<unknown> }>();
+    const signing = jest.spyOn(sdk, "signMessage");
+
+    await expect(signWalletMessage(FAKE_IDENTITY_PUBKEY, "MtPelerin-4821")).resolves.toBe(
+      sdkMock().fakeMessageSignature(FAKE_IDENTITY_PUBKEY, "MtPelerin-4821")
+    );
+    expect(signing).toHaveBeenCalledWith({ message: "MtPelerin-4821", compact: false });
+  });
+
+  it("never signs for another wallet, nor gives a signature of another key or shape", async () => {
+    const { connectWallet, signWalletMessage } = loadWallet();
+    await expect(signWalletMessage(FAKE_IDENTITY_PUBKEY, "MtPelerin-4821")).rejects.toMatchObject({
+      code: "notConnected"
+    });
+    await connectWallet(seed);
+    await expect(signWalletMessage(OTHER_WALLET, "MtPelerin-4821")).rejects.toMatchObject({
+      code: "notConnected"
+    });
+    const { fakeMessageSignature, fakeSignedMessage } = sdkMock();
+    const signature = fakeMessageSignature(FAKE_IDENTITY_PUBKEY, "MtPelerin-4821");
+    for (const answer of [
+      // Another key's.
+      { pubkey: OTHER_WALLET, signature },
+      // Compact, not DER; not hex; longer than any DER signature.
+      { pubkey: FAKE_IDENTITY_PUBKEY, signature: signature.slice(8) },
+      { pubkey: FAKE_IDENTITY_PUBKEY, signature: `${signature.slice(0, -2)}zz` },
+      { pubkey: FAKE_IDENTITY_PUBKEY, signature: `30${"00".repeat(72)}` }
+    ]) {
+      fakeSignedMessage.next = answer;
+      await expect(signWalletMessage(FAKE_IDENTITY_PUBKEY, "MtPelerin-4821")).rejects.toMatchObject(
+        { code: "requestFailed" }
+      );
+    }
+  });
+});

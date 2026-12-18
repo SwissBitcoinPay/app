@@ -6,8 +6,7 @@ import {
   mergePaid,
   type MtpDeviceRecord,
   type MtpSessionOwner,
-  type MtpSessionState,
-  type PaidValidation
+  type MtpSessionState
 } from "./session-format";
 import { changeMtpSession, loadMtpSession } from "./session-store";
 import { fetchSharedSessions, publishSharedSession, type SharedSessions } from "./shared-session";
@@ -15,8 +14,8 @@ import { fetchSharedSessions, publishSharedSession, type SharedSessions } from "
 /*
  * The Mt Pelerin session of the open account: this device's copy (session-store.ts) merged with the
  * account's on the relays (shared-session.ts). The latest token wins, by its date (`sessionAt`),
- * this device's on a tie; the paid invoices add up. What this device changes (a login, a rotation,
- * "Log out of Mt Pelerin", an invoice paid) is kept here at once, then shared in the
+ * this device's on a tie; the 1-sat invoices older apps paid add up, kept for them. What this
+ * device changes (a login, a rotation, "Log out of Mt Pelerin") is kept here at once, then shared in the
  * background, after a read of the relays: dated after every copy read, as the latest change this
  * device knows of. Not taken by a majority of the relays, it is shared at the flow's next opening.
  *
@@ -44,8 +43,6 @@ export type MtpSessionStore = {
    * null (dropped here).
    */
   refused(refreshToken: string): Promise<string | null>;
-  /** The 1-sat invoice paid here. */
-  recordPaid(paid: PaidValidation): Promise<void>;
   /** Settles once what was asked of the relays is done. Never rejects. */
   settled(): Promise<void>;
 };
@@ -202,17 +199,6 @@ export function mtpSessionStore(
         }));
         return null;
       }),
-
-    async recordPaid(paid) {
-      await change((current) => ({
-        ...current,
-        paidValidations: mergePaid(current.paidValidations, [paid]),
-        unshared: true
-      }));
-      void sync(false).catch((error: unknown) =>
-        logFailure("Sharing the Mt Pelerin session failed", error)
-      );
-    },
 
     settled: () => queued(async () => undefined)
   };

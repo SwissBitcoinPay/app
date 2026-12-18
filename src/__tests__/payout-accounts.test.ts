@@ -41,7 +41,6 @@ function memorySessions(refreshToken: string | null) {
       state = { ...state, refreshToken: null };
       return null;
     },
-    recordPaid: async () => undefined,
     settled: async () => undefined
   };
   return { store, state: () => state };

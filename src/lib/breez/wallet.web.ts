@@ -48,6 +48,7 @@ import {
 } from "./recovery";
 import { SendError, WalletError, WithdrawError } from "./errors";
 import { ensureLightningAddress, keepAddressDescription } from "./lightning-address";
+import { readMessageSignature } from "./sdk-read";
 import { createNetworkSync } from "./network-sync";
 import {
   SEND_COMPLETION_TIMEOUT_SECS,
@@ -303,6 +304,22 @@ function createWallet(storageName: string): Wallet {
         // would save this address as the device's point of sale, over the next account's.
         if (!current()) throw new WalletError("notConnected", "The wallet was disconnected");
         return address;
+      });
+    },
+
+    signMessage(walletId, message) {
+      return wallet.use(async (sdk) => {
+        // Another wallet's signature would prove its address, never this one's.
+        if ((await identityOf(sdk)).toLowerCase() !== walletId.toLowerCase()) {
+          throw new WalletError("notConnected", "Another wallet is connected");
+        }
+        let signed: { pubkey: string; signature: string };
+        try {
+          signed = await sdk.signMessage({ message, compact: false });
+        } catch (error) {
+          throw new WalletError("requestFailed", "Could not sign the message", { cause: error });
+        }
+        return readMessageSignature(signed, walletId);
       });
     },
 
@@ -1107,6 +1124,11 @@ export function keepWalletAddressDescription(
 /** Same as wallet.ts: the connected wallet's Lightning address, registered when it has none. */
 export function getWalletLightningAddress(walletId: string, description: string): Promise<string> {
   return account.getLightningAddress(walletId, description);
+}
+
+/** Same as wallet.ts. */
+export function signWalletMessage(walletId: string, message: string): Promise<string> {
+  return account.signMessage(walletId, message);
 }
 
 /** Same as wallet.ts. The web build gives the balance as a `number`: read as a bigint here. */

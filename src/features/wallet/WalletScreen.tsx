@@ -541,10 +541,7 @@ function WalletGuide({ desktop }: { desktop: boolean }) {
   );
 }
 
-/**
- * "Sell" from SELL_MIN_BALANCE_SATS: Mt Pelerin's 1-sat invoice that proves the Lightning address,
- * its fees, then a sale.
- */
+/** "Sell" from SELL_MIN_BALANCE_SATS: a sale and its fees. */
 function canSell(data: WalletData | null): boolean {
   return data !== null && data.balanceSats >= SELL_MIN_BALANCE_SATS;
 }

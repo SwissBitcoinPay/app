@@ -729,7 +729,7 @@ const fi: Translations = {
       bankSub: "Rekisteröity kumppanillemme, joka siirtää myyntisi sinne",
       saleTitle: "Mitään ei myydä ilman sinua",
       saleSub:
-        "Sovellus ehdottaa tämän osuuden myyntiä, ja vahvistat sen pääsyavaimellasi. Ennen ensimmäistä myyntiä lompakkosi vahvistetaan 1 satin maksulla",
+        "Sovellus ehdottaa tämän osuuden myyntiä, ja vahvistat sen pääsyavaimellasi. Ennen ensimmäistä myyntiä sovellus vahvistaa lompakkosi sen allekirjoituksella maksamatta mitään",
       connected: "Mt Pelerin -tili yhdistetty: tämä pankkitili rekisteröidään sinne",
       create: "Luo Mt Pelerin -tilini",
       existing: "Minulla on jo Mt Pelerin -tili",
@@ -4159,9 +4159,7 @@ const fi: Translations = {
       sendingCode: "Koodia lähetetään…",
       checkingCode: "Koodia tarkistetaan…",
       savingProfile: "Tallennetaan…",
-      preparingInvoice: "1 satin maksua valmistellaan…",
-      confirming: "Vahvistetaan…",
-      paying: "Maksetaan…",
+      provingAddress: "Lompakkoasi vahvistetaan…",
       addingAccount: "Tiliä lisätään…",
       savingAccount: "Tiliä tallennetaan…",
       loggingOut: "Kirjaudutaan ulos…"
@@ -4172,6 +4170,8 @@ const fi: Translations = {
       refused: "Pyyntö hylättiin",
       codeRefused: "Tämä koodi ei ole oikea",
       codeExpired: "Tämä koodi on vanhentunut: pyydä uusi",
+      unproven:
+        "Lompakkoasi ei voitu vahvistaa Mt Pelerinillä. Yritä hetken kuluttua uudelleen; jos ongelma jatkuu, ota yhteyttä tukeen",
       malformed: "Myynnin lasku ei ole odotettu: mitään ei maksettu",
       otherNetwork: "Myynnin lasku ei ole odotettu: mitään ei maksettu",
       otherAmount: "Myynnin lasku ei ole odotettu: mitään ei maksettu",
@@ -4214,37 +4214,6 @@ const fi: Translations = {
       phoneInvalid: "Anna kelvollinen numero suuntanumeroineen",
       phoneCaption: "Mt Pelerin -tilisi numero",
       submit: "Jatka"
-    },
-    validation: {
-      title: "Vahvista lompakkosi",
-      lead: "Lompakkosi on vahvistettava. Maksa 1 sat ({{value}}) vahvistuksen tekemiseksi.",
-      toPay: "Maksettava",
-      fee: "Lightning-kulut",
-      pay: "Maksa 1 sat",
-      unaffordable: "Saldosi ei kata 1 satia ja sen kuluja. Palaa seuraavan maksusi jälkeen",
-      leadNoRate: "Lompakkosi on vahvistettava. Maksa 1 sat vahvistuksen tekemiseksi.",
-      lessThan: "alle {{amount}}",
-      about: "noin {{amount}}"
-    },
-    pending: {
-      badge: "Käynnissä",
-      title: "Lompakkoasi vahvistetaan",
-      leadNoBank: "Voit jatkaa: pankkitilisi ei riipu tästä tarkistuksesta.",
-      leadBank:
-        "Voit poistua tästä näkymästä: voit myydä heti, kun lompakkosi on vahvistettu (yleensä alle 15 minuuttia).",
-      paid: "1 sat maksettu",
-      toBank: "Lisää pankkitilisi"
-    },
-    verified: {
-      title: "Osoite tarkistettu",
-      lead: "Satisi on saapunut. Myyntisi lähtevät osoitteesta {{address}}.",
-      account: "Mt Pelerin -tili",
-      address: "Lightning-osoite",
-      addressVerified: "Tarkistettu",
-      bank: "Pankkitili",
-      toBank: "Lisää pankkitilisi",
-      continue: "Jatka",
-      bankTodo: "Täytettävä"
     },
     bank: {
       title: "Minne {{currency}}-varasi siirretään",

@@ -2,9 +2,10 @@ import type { PaymentQuote } from "@/features/sell/flow";
 import {
   PaymentWalletClosedError,
   UnexpectedInvoiceError,
-  walletPayer
+  walletPayer,
+  walletProver
 } from "@/features/sell/wallet-payer";
-import { closeAccount } from "@/features/account/session";
+import { closeAccount, getAccountWalletId } from "@/features/account/session";
 import {
   closeAccountWallet,
   isAccountWalletOpen,
@@ -18,8 +19,9 @@ import { OTHER_TEST_MNEMONIC, openMerchantAccount, testSeed } from "../../jest/a
 import type * as BreezFake from "../../jest/breez-sdk";
 
 /*
- * Mt Pelerin's invoices paid from the account's own wallet (wallet-payer.ts): its 1-sat invoice
- * and each sale's, the real wallet layer over the fake SDK, the passkey's prompt the test's.
+ * Mt Pelerin's invoices paid from the account's own wallet (wallet-payer.ts), each sale's, and its
+ * proof of the Lightning address: the real wallet layer over the fake SDK, the passkey's prompt the
+ * test's.
  */
 
 jest.mock("../lib/breez/config", () => ({
@@ -182,5 +184,28 @@ describe("Mt Pelerin's invoices paid from the account's wallet (wallet-payer.ts)
     const quote = { invoice: read, ...(await payer.quote(read)) };
     sdk.fakeSend.sentStatus = sdk.PaymentStatus.Failed;
     await expect(payer.pay(quote)).rejects.toThrow("Mt Pelerin's payment failed");
+  });
+});
+
+describe("the proof of the Lightning address by the account's wallet (wallet-payer.ts)", () => {
+  it("opens the wallet, then signs the code's message with it, no passkey asked", async () => {
+    await openMerchantAccount();
+    const openWallet = jest.fn(() => openAccountWallet());
+    const prove = walletProver({ openWallet });
+    const walletId = getAccountWalletId()!;
+    await expect(prove("4821")).resolves.toBe(sdk.fakeMessageSignature(walletId, "MtPelerin-4821"));
+    expect(openWallet).toHaveBeenCalledTimes(1);
+    // No payment: no passkey asked.
+    expect(signIn).not.toHaveBeenCalled();
+    expect(sends()).toHaveLength(0);
+  });
+
+  it("signs nothing but a verification code's message, nor when the wallet does not open", async () => {
+    await openMerchantAccount();
+    await expect(
+      walletProver({ openWallet: async () => undefined })("4821")
+    ).rejects.toBeInstanceOf(PaymentWalletClosedError);
+    const prove = walletProver({ openWallet: () => openAccountWallet() });
+    await expect(prove("0123")).rejects.toThrow("Not a verification code");
   });
 });

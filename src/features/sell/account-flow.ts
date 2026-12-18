@@ -18,7 +18,7 @@ import type { OwnerTerminalProfile } from "@/lib/terminal/model";
 
 import { SellFlow, type SellPayer } from "./flow";
 import { recordMtpSale } from "./sale-records";
-import { walletPayer } from "./wallet-payer";
+import { walletPayer, walletProver } from "./wallet-payer";
 
 /**
  * This build's Mt Pelerin (src/lib/mtpelerin/environment.ts) for the open merchant's account: its
@@ -76,7 +76,8 @@ function openAccountMtpAccess(): AccountMtpAccess | null {
  * "Sell"'s flow (flow.ts) for the open merchant's account, over this build's Mt Pelerin
  * (accountMtpAccess): Mt Pelerin itself in the production app, its login by SMS; its dev/test
  * environment in the staging app, where the account logs in with its own signature. The
- * account's wallet pays Mt Pelerin's invoices (wallet-payer.ts), "Wallet"'s connection
+ * account's wallet proves the Lightning address and pays Mt Pelerin's invoices (wallet-payer.ts),
+ * "Wallet"'s connection
  * (`openWallet`), each sale's record written first on the account's relays (sale-records.ts). The
  * Lightning address is the point of sale's. Null without the open owner's account, or for an
  * account without a wallet of its own (main-wallet.ts). Made by "Sell"'s panel
@@ -100,6 +101,7 @@ export function accountSellFlow({
     api,
     sessions,
     lightningAddress: owner.lightningAddress,
+    proveAddress: walletProver({ openWallet: () => openWallet() }),
     appVersion: getAppInfo().version,
     language,
     network: invoiceNetwork(),
@@ -111,9 +113,12 @@ export function accountSellFlow({
   });
 }
 
-/** No payment: the sign-up's login (signUpLoginFlow) never gets that far (flow.ts `signedIn`). */
+/**
+ * No payment nor proof: the sign-up's login (signUpLoginFlow) never gets that far (flow.ts
+ * `signedIn`).
+ */
 function refuse(): Promise<never> {
-  return Promise.reject(new Error("No payment at the sign-up's Mt Pelerin login"));
+  return Promise.reject(new Error("No payment nor proof at the sign-up's Mt Pelerin login"));
 }
 
 const NO_PAYMENTS: SellPayer = {
@@ -140,6 +145,7 @@ export function mtpLoginFlow(access: AccountMtpAccess, language: string): SellFl
     api,
     sessions,
     lightningAddress: null,
+    proveAddress: refuse,
     appVersion: getAppInfo().version,
     language,
     // No invoice is read at this login: a prefix no invoice has, should one ever be.

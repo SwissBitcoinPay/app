@@ -8,13 +8,12 @@ import {
 } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { AppState } from "react-native";
 
 import { CountryPicker } from "@/components/CountryPicker";
 import { CurrencyPicker } from "@/components/CurrencyPicker";
 import { IconButton } from "@/components/ui/IconButton";
 import { Sheet } from "@/components/ui/Sheet";
-import { MTPELERIN_POLL_MS, SELL_CURRENCIES, type SellCurrency } from "@/config/mtpelerin";
+import { SELL_CURRENCIES, type SellCurrency } from "@/config/mtpelerin";
 import type { PayoutCurrency } from "@/config/payout-currencies";
 import { usePos } from "@/features/terminal/pos";
 import type { AmountUnit } from "@/features/wallet/send/amount";
@@ -38,15 +37,13 @@ import { SetupPage } from "./SetupPage";
  * "Sell": every step in one panel over "Wallet", from
  * the tap on "Sell" to the sale sent, its settings, sales and limits included. Its content
  * changes, the panel stays: the steps before a first sale (SetupPage: the Mt Pelerin account, the
- * Lightning address proven by 1 sat, a bank account), then the sale (SalePage), each page pushed
+ * Lightning address proven by the wallet's signature, a bank account), then the sale (SalePage), each page pushed
  * on top of it (a bank account to add, the account of the sale, the quote, the sale sold, the
  * settings…) with the header's arrow back to the one under it. The close button closes the panel
  * whatever the page, but while a payment is asked or sent (`lock`). Mt Pelerin keeps the merchant's
  * progress: reopened, "Sell" starts where Mt Pelerin is. Desktop: the same panel, a dialog.
  *
- * Its flow (flow.ts) is made once for the open merchant's account (account-flow.ts). While the
- * panel shows a payment awaited by Mt Pelerin (the 1-sat invoice's sync), it reads again every
- * MTPELERIN_POLL_MS and when the app comes back to the front, quietly.
+ * Its flow (flow.ts) is made once for the open merchant's account (account-flow.ts).
  */
 
 /** A page pushed over the panel's first one (the steps, or the sale). */
@@ -181,22 +178,9 @@ function SellPanel({ visible, onClose, openWallet, onSold, order = null }: SellS
     return () => flow.close();
   }, [flow, visible]);
 
-  const waits = state.view.name === "validationPending";
-  useEffect(() => {
-    if (!flow || !visible || !waits) return;
-    const timer = setInterval(() => void flow.refresh({ quiet: true }), MTPELERIN_POLL_MS);
-    const appState = AppState.addEventListener("change", (next) => {
-      if (next === "active") void flow.refresh({ quiet: true });
-    });
-    return () => {
-      clearInterval(timer);
-      appState.remove();
-    };
-  }, [flow, visible, waits]);
-
   // Nor can the auto-lock close it while a payment is asked or sent: the passkey's prompt takes no
   // touch of the app, and the payment's outcome would be lost.
-  const paying = locked || state.busy === "confirming" || state.busy === "paying";
+  const paying = locked;
   useEffect(() => {
     if (!paying) return;
     return holdActivity();
@@ -346,8 +330,8 @@ function headerOf(page: SellPage | null, state: SellState, nav: SellNav, t: TFun
 
 /**
  * Which page shows, for the panel's fade from one to the next (Sheet's `page`): a page pushed, or
- * under them the step of the flow (a view that keeps its page: the 1 sat asked for and that cannot
- * be paid, the start before the account is read), then the sale. The page's own context is in what
+ * under them the step of the flow (a view that keeps its page: the start before the account is
+ * read), then the sale. The page's own context is in what
  * the panel keeps of a page left (`SellNavContext` within its children): drawn as it was, never
  * with the new state.
  */
@@ -356,8 +340,6 @@ function pageKey(page: SellPage | null, state: SellState): string {
     switch (state.view.name) {
       case "unread":
         return "starting";
-      case "unaffordable":
-        return "validation";
       default:
         return state.view.name;
     }

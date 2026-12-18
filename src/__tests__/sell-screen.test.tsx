@@ -27,6 +27,7 @@ import { TEST_WALLET_ID, openCardHolderAccount, openMerchantAccount } from "../.
 import { SCENARIO_IBAN } from "../../jest/mtpelerin-fake/scenarios";
 import { fakeIban } from "../../jest/mtpelerin-fake/server";
 import { fieldCalls, resetFieldCalls } from "../../jest/text-input";
+import type * as BreezSdkFake from "../../jest/breez-sdk";
 import type * as MtPelerinFake from "../../jest/mtpelerin";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
@@ -49,7 +50,7 @@ jest.mock("../lib/breez/config", () => ({
   ...jest.requireActual("../lib/breez/config"),
   getBreezNetwork: () => "mainnet"
 }));
-// Mt Pelerin's sync awaited every 300 ms rather than every minute.
+// A sale's progress read again every 300 ms rather than every minute.
 jest.mock("../config/mtpelerin", () => ({
   ...jest.requireActual("../config/mtpelerin"),
   MTPELERIN_POLL_MS: 300
@@ -70,6 +71,11 @@ let mockConfirmed: Promise<boolean> = Promise.resolve(true);
 // The wallet's payments of Mt Pelerin's invoices, by payment hash: sent once paid.
 const mockSent = new Map<string, "completed" | "pending">();
 jest.mock("@/features/sell/wallet-payer", () => ({
+  // The wallet's proof of the address, as the fake SDK signs (jest/breez-sdk.ts).
+  walletProver: () => async (code: string) => {
+    const sdk = jest.requireActual<typeof BreezSdkFake>("../../jest/breez-sdk");
+    return sdk.fakeMessageSignature(sdk.FAKE_IDENTITY_PUBKEY, `MtPelerin-${code}`);
+  },
   walletPayer: () => ({
     quote: async (invoice: { amountSats: bigint }) => ({
       amountSats: invoice.amountSats,
@@ -277,20 +283,10 @@ describe('"Sell"\'s steps', () => {
     await type("sell-email", "alice@example.com");
     await press("sell-save-profile");
 
-    // 1 sat: less than a centime at the app's rate; its fees.
-    const validation = await screen.findByTestId("sell-validation-step", {}, SLOW);
-    expect(validation).toHaveTextContent(/Verify your wallet/);
-    expect(validation).toHaveTextContent(has(`Pay 1 sat (less than ${chf(1)})`));
-    expect(screen.getByTestId("sell-validation-fee")).toHaveTextContent(has(sats(1)));
-    await press("sell-pay-validation");
-
-    // Paid: Mt Pelerin's sync awaited, "In progress" beside the time; the bank account meanwhile.
-    expect(await screen.findByTestId("sell-pending", {}, SLOW)).toHaveTextContent(
-      /Verifying your wallet/
-    );
-    expect(screen.getByTestId("sell-pending-paid")).toHaveTextContent(/In progress/);
-    expect(mockBalance).toBe(100_000n - 2n);
-    await press("sell-pending-bank");
+    // The wallet proven by its signature, nothing paid: straight to the bank account.
+    expect(fake.mtPelerin().accountsOfUser()).toEqual([
+      expect.objectContaining({ type: "lightning", crypto_address: ADDRESS, status: "active" })
+    ]);
     // No account of the settings' to offer (they keep none): one typed, in the merchant's currency,
     // said: wired in Switzerland, no word of SWIFT.
     expect(await screen.findByText("Where to wire your CHF", {}, SLOW)).toBeTruthy();
@@ -313,27 +309,26 @@ describe('"Sell"\'s steps', () => {
         ),
       SLOW
     );
-    // Its bank account there, the panel waits for the sat; then "Address verified".
-    expect(await screen.findByTestId("sell-pending", {}, SLOW)).toBeTruthy();
-    expect(screen.queryByTestId("sell-pending-bank")).toBeNull();
-    await act(async () => fake.mtPelerin().syncPayments());
-    expect(await screen.findByTestId("sell-verified", {}, SLOW)).toHaveTextContent(
-      /Address verified/
-    );
-    await press("sell-verified-continue");
     expect(await screen.findByTestId("sell-sale", {}, SLOW)).toBeTruthy();
+    expect(mockBalance).toBe(100_000n);
     // No steps any more: the sale's settings in the header.
     expect(screen.getByTestId("sell-settings-open")).toBeTruthy();
   });
 
-  it('says "To do" for the bank account once the address is verified without one', async () => {
+  it("says when the wallet could not be verified, pays nothing, and tries again", async () => {
     await merchantDevice();
-    await openSell("existingProfile");
-    await press("sell-pay-validation");
-    expect(await screen.findByTestId("sell-pending-bank", {}, SLOW)).toBeTruthy();
-    await act(async () => fake.mtPelerin().syncPayments());
-    expect(await screen.findByTestId("sell-verified-bank", {}, SLOW)).toHaveTextContent(/To do/);
-    await press("sell-verified-continue");
+    // The address's LNURL server confirms the wallet's signature only once `confirms`.
+    let confirms = false;
+    await openSell("existingProfile", (mtp) => {
+      const ownership = mtp.ownership;
+      mtp.ownership = (...proof) => confirms && ownership(...proof);
+    });
+    expect(await screen.findByTestId("sell-failure", {}, SLOW)).toHaveTextContent(
+      /Your wallet could not be verified with Mt Pelerin/
+    );
+    expect(mockBalance).toBe(100_000n);
+    confirms = true;
+    await press("sell-retry");
     expect(await screen.findByTestId("sell-bank-step", {}, SLOW)).toBeTruthy();
   });
 
@@ -424,7 +419,7 @@ describe('"Sell"\'s steps', () => {
     expect(disabled("sell-save-profile")).toBe(true);
     await type("sell-profile-phone", "079 123 45 67");
     await press("sell-save-profile");
-    expect(await screen.findByTestId("sell-validation-step", {}, SLOW)).toBeTruthy();
+    expect(await screen.findByTestId("sell-bank-step", {}, SLOW)).toBeTruthy();
     // Mt Pelerin's dev/test environment, never Mt Pelerin itself.
     expect(fake.testMtPelerin().person()).toMatchObject({ phone: "+41791234567" });
     expect(fake.mtPelerin().requests).toEqual([]);
@@ -461,14 +456,6 @@ describe('"Sell"\'s steps', () => {
     );
     await press("sell-switch-account");
     expect(await screen.findByTestId("sell-phone-step", {}, SLOW)).toBeTruthy();
-  });
-
-  it("says the wallet cannot pay 1 sat and its fees", async () => {
-    mockBalance = 1n;
-    await merchantDevice();
-    await openSell("existingProfile");
-    expect(await screen.findByTestId("sell-unaffordable", {}, SLOW)).toBeTruthy();
-    expect(screen.queryByTestId("sell-pay-validation")).toBeNull();
   });
 
   it("starts again where Mt Pelerin is once closed and opened again", async () => {
@@ -694,10 +681,6 @@ describe('"Sell"\'s steps', () => {
     expect(screen.queryByTestId("mtp-login-logout")).toBeNull();
     await type("sell-email", "alice@example.com");
     await press("sell-save-profile");
-    expect(await screen.findByTestId("sell-validation-step", {}, SLOW)).toBeTruthy();
-    expect(screen.queryByLabelText("Log out of Mt Pelerin")).toBeNull();
-    await press("sell-pay-validation");
-    await press("sell-pending-bank");
     expect(await screen.findByTestId("sell-bank-step", {}, SLOW)).toBeTruthy();
     expect(screen.queryByLabelText("Log out of Mt Pelerin")).toBeNull();
   });

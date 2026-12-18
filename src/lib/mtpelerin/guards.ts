@@ -11,7 +11,6 @@ import type {
   MtpConfig,
   MtpDevice,
   MtpEstimate,
-  MtpLightningInvoice,
   MtpNetwork,
   MtpOrder,
   MtpOrdersPage,
@@ -323,11 +322,6 @@ export function readConfig(value: unknown): MtpConfig {
 export function readReferral(value: unknown): MtpReferral {
   const v = object(value);
   return { id: id(v.id), status: text(v.status, 32) };
-}
-
-/** `POST /ethereum/ln/pr`: `payment_request`, checked as an invoice later (invoice.ts). */
-export function readLightningInvoice(value: unknown): MtpLightningInvoice {
-  return { paymentRequest: text(object(value).payment_request, 4096) };
 }
 
 function fees(value: unknown): MtpEstimate["fees"] {
