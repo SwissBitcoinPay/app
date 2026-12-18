@@ -1,6 +1,11 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
 
-import { recordBankCardSale, type BankCardSaleInput } from "@/features/tap-to-pay/sale-record";
+import {
+  bankCardSaleRecorded,
+  recordBankCardSale,
+  testBankCardSalesRecorded,
+  type BankCardSaleInput
+} from "@/features/tap-to-pay/sale-record";
 import type { NostrEvent } from "@/lib/nostr/event";
 import { deriveSaleKeys } from "@/lib/registry/registry";
 import { deriveMemberKeys } from "@/lib/team/keys";
@@ -21,6 +26,12 @@ jest.mock("../lib/log/log", () => ({
   logFailure: jest.fn()
 }));
 const { logFailure } = jest.requireMock<{ logFailure: jest.Mock }>("../lib/log/log");
+
+const build = { variant: "production" };
+jest.mock("../lib/app-info", () => ({
+  ...jest.requireActual("../lib/app-info"),
+  getAppInfo: () => ({ variant: build.variant })
+}));
 
 const NOW = 1_790_000_000;
 const keys = deriveMemberKeys(new Uint8Array(32).fill(3));
@@ -118,4 +129,27 @@ describe("recordBankCardSale", () => {
     expect(logFailure).toHaveBeenCalledTimes(2);
     expect(logFailure).toHaveBeenCalledWith("Recording the card payment failed", expect.any(Error));
   });
+});
+
+describe("bankCardSaleRecorded", () => {
+  it.each([
+    // The app's variant, a test key's payment, Stripe's live mode: recorded.
+    ["staging", false, true, true],
+    ["staging", false, false, false],
+    ["staging", true, false, true],
+    ["staging", true, true, true],
+    ["production", false, true, true],
+    ["production", false, false, false],
+    ["production", true, false, false],
+    ["production", true, true, false],
+    // A build without its variant (no app config) is never the staging app.
+    ["unknown", true, false, false]
+  ])(
+    "in the %s app, a test key's payment %s, in live mode %s: recorded %s",
+    (variant, test, livemode, recorded) => {
+      build.variant = variant;
+      expect(bankCardSaleRecorded({ test, livemode })).toBe(recorded);
+      expect(testBankCardSalesRecorded()).toBe(variant === "staging");
+    }
+  );
 });

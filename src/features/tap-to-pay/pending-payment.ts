@@ -5,7 +5,7 @@ import { clearPendingBankCardPayment, loadPendingBankCardPayment } from "@/lib/t
 import { resolveBankCardPayment } from "@/lib/tap-to-pay/terminal";
 import { profileAccount, type TerminalProfile } from "@/lib/terminal/model";
 
-import { recordBankCardSale } from "./sale-record";
+import { bankCardSaleRecorded, recordBankCardSale } from "./sale-record";
 
 /*
  * The card payment a device sent to Stripe without getting its answer (store-format.ts,
@@ -68,8 +68,10 @@ export async function settleLeftBankCardPayment(
   if (!pending || pending.account !== profileAccount(profile)) return null;
   const outcome = await resolveBankCardPayment(pending);
   if (outcome.status === "unresolved" || outcome.status === "failed") return pending;
-  // A test key's payments are simulated: never in the history.
-  if (outcome.status === "paid" && !pending.test && outcome.payment.livemode) {
+  if (
+    outcome.status === "paid" &&
+    bankCardSaleRecorded({ test: pending.test, livemode: outcome.payment.livemode })
+  ) {
     void recordBankCardSale({
       profile,
       sale: {

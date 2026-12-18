@@ -28,7 +28,7 @@ export function isStripeKey(key: unknown): key is string {
   return typeof key === "string" && RESTRICTED_KEY.test(key);
 }
 
-/** A test key's payments are simulated: no real money, no history. */
+/** A test key's payments are simulated: no real money, in the staging app's history only. */
 export function isTestKey(key: string): boolean {
   return key.startsWith("rk_test_");
 }

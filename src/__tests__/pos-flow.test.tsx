@@ -122,6 +122,7 @@ import { gutter, lightColors as colors, sans } from "@/theme";
 import * as tapToPayConfig from "@/config/tap-to-pay";
 import { saveDeviceBankCardLink } from "@/features/tap-to-pay/device-link";
 import * as saleRecord from "@/features/tap-to-pay/sale-record";
+import * as appInfo from "@/lib/app-info";
 import { UNRESOLVED_RETRY_MS } from "@/features/tap-to-pay/useBankCardPayment";
 import { REFUSAL_SHOWN_MS } from "@/features/terminal/CardRefusalVeil";
 import { getDeviceLocale } from "@/lib/locale/device";
@@ -6025,6 +6026,136 @@ describe("point of sale: bank cards through Stripe", () => {
       clientSecret: null,
       minor: 2450
     });
+  });
+
+  describe("in the staging and production apps", () => {
+    const TEST_LINK = {
+      ...LINK,
+      key: fakeStripeKey("rk", "test", "51QbXcccccccccccccccccccc9Lm4")
+    };
+
+    beforeEach(() => {
+      addStripeAccount({
+        key: TEST_LINK.key,
+        locations: [{ id: LINK.locationId, name: LINK.locationName }]
+      });
+      jest.spyOn(appInfo, "getAppInfo");
+    });
+
+    afterEach(() => {
+      jest.mocked(appInfo.getAppInfo).mockRestore();
+    });
+
+    /** The app as built for `variant` (app-info.ts). */
+    function app(variant: "staging" | "production") {
+      jest.mocked(appInfo.getAppInfo).mockReturnValue({ ...appInfo.getAppInfo(), variant });
+    }
+
+    it.each(["staging", "production"] as const)(
+      "records a live key's payment in the %s app",
+      async (variant) => {
+        lnurlService();
+        android();
+        app(variant);
+        const record = jest.spyOn(saleRecord, "recordBankCardSale");
+        stripeReader.livemode = true;
+        await openLinkedPos();
+        await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+        expect(await screen.findByTestId("bank-card-paid-line", undefined, WAIT)).toBeTruthy();
+        expect(record.mock.calls.map(([call]) => call.stripe.paymentIntent)).toEqual(["pi_Fake1"]);
+        expect(screen.queryByText(i18n.t("bankCard.pos.testPaid"))).toBeNull();
+      }
+    );
+
+    it("records a test key's simulated payment in the staging app's history, as a live one", async () => {
+      lnurlService();
+      android();
+      app("staging");
+      const record = jest.spyOn(saleRecord, "recordBankCardSale");
+      await openLinkedPos(TEST_LINK);
+      await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+      expect(await screen.findByTestId("bank-card-paid-line", undefined, WAIT)).toBeTruthy();
+      expect(screen.queryByText(i18n.t("bankCard.pos.testPaid"))).toBeNull();
+      expect(
+        record.mock.calls.map(([call]) => [call.stripe.paymentIntent, call.sale.minor])
+      ).toEqual([["pi_Fake1", 2450]]);
+    });
+
+    it("never records a test key's simulated payment in the production app, said so", async () => {
+      lnurlService();
+      android();
+      app("production");
+      const record = jest.spyOn(saleRecord, "recordBankCardSale");
+      await openLinkedPos(TEST_LINK);
+      await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+      expect(await screen.findByTestId("bank-card-paid-line", undefined, WAIT)).toBeTruthy();
+      expect(screen.getByText(i18n.t("bankCard.pos.testPaid"))).toBeTruthy();
+      expect(record).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["staging", true],
+      ["production", false]
+    ] as const)(
+      "records a test key's payment answered once its screen was left, dated when sent, in the %s app: %s",
+      async (variant, recorded) => {
+        lnurlService();
+        android();
+        app(variant);
+        const record = jest.spyOn(saleRecord, "recordBankCardSale");
+        stripeReader.confirm = "noAnswer";
+        stripeReader.retrieve = "noAnswer";
+        const { router } = await openLinkedPos(TEST_LINK);
+        await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+        expect(await screen.findByTestId("bank-card-unresolved", undefined, WAIT)).toBeTruthy();
+        const pending = await loadPendingBankCardPayment();
+        expect(pending).toMatchObject({ paymentIntentId: "pi_Fake1", test: true });
+        await fireEvent.press(screen.getByTestId("charge-back"));
+        await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+
+        // Stripe answers again: the first payment is read before another sale's card.
+        stripeReader.confirm = "succeed";
+        stripeReader.retrieve = "answer";
+        await fireEvent.press(await chargeCard("0"));
+        expect(await screen.findByTestId("bank-card-paid-line", undefined, WAIT)).toBeTruthy();
+        expect(await loadPendingBankCardPayment()).toBeNull();
+        expect(
+          record.mock.calls.map(([call]) => [
+            call.stripe.paymentIntent,
+            call.sale.minor,
+            call.paidAt
+          ])
+        ).toEqual(
+          recorded
+            ? [
+                ["pi_Fake1", 2450, Math.floor(pending!.sentAt / 1000)],
+                ["pi_Fake2", 24500, expect.any(Number)]
+              ]
+            : []
+        );
+      }
+    );
+
+    it.each([
+      ["declined", { confirm: "decline" }, "card-refusal"],
+      ["cancelled", { collect: "cancel" }, "bank-card-button"]
+    ] as const)(
+      "never records a test key's payment %s in the staging app",
+      async (_, next, shown) => {
+        lnurlService();
+        android();
+        app("staging");
+        const record = jest.spyOn(saleRecord, "recordBankCardSale");
+        Object.assign(stripeReader, next);
+        await openLinkedPos(TEST_LINK);
+        await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+        await waitFor(() => expect(stripeCalls).toContain("collectPaymentMethod"), WAIT);
+        expect(await screen.findByTestId(shown, undefined, WAIT)).toBeTruthy();
+        expect(await loadPendingBankCardPayment()).toBeNull();
+        expect(screen.queryByTestId("bank-card-paid-line")).toBeNull();
+        expect(record).not.toHaveBeenCalled();
+      }
+    );
   });
 
   it("shows no Tap to Pay button on an iPhone without a Stripe link, then one once linked", async () => {

@@ -42,6 +42,7 @@ import {
   shareBankCardReceipt
 } from "@/features/tap-to-pay/BankCardParts";
 import { useReaderState } from "@/features/tap-to-pay/reader-state";
+import { testBankCardSalesRecorded } from "@/features/tap-to-pay/sale-record";
 import {
   useBankCardPayment,
   type BankCardOffer,
@@ -603,7 +604,11 @@ function Charge({ sale }: { sale: Sale }) {
               </Text>
             </View>
           }
-          notice={bankCard.state.test ? t("bankCard.pos.testPaid") : undefined}
+          notice={
+            bankCard.state.test && !testBankCardSalesRecorded()
+              ? t("bankCard.pos.testPaid")
+              : undefined
+          }
           footer={
             <>
               <Button

@@ -32,7 +32,7 @@ import { profileAccount, type TerminalProfile } from "@/lib/terminal/model";
 
 import { useDeviceBankCardLink } from "./device-link";
 import { settleLeftBankCardPayment, showBankCardSale } from "./pending-payment";
-import { recordBankCardSale } from "./sale-record";
+import { bankCardSaleRecorded, recordBankCardSale } from "./sale-record";
 
 /*
  * A sale's bank card payment, on the charge screen (charge.tsx): whether this sale can be paid by
@@ -172,8 +172,7 @@ export function useBankCardPayment({
       case "paid": {
         await clearPendingBankCardPayment(saleKey).catch(() => undefined);
         const paidAt = new Date();
-        // A test key's payments are simulated: never in the history.
-        if (!test && outcome.payment.livemode) {
+        if (bankCardSaleRecorded({ test, livemode: outcome.payment.livemode })) {
           void recordBankCardSale({
             profile,
             sale,

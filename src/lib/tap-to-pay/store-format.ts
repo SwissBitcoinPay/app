@@ -63,7 +63,7 @@ export type PendingBankCardPayment = {
   note: string;
   /** When the payment was sent, Unix milliseconds. */
   sentAt: number;
-  /** Whether it was a test key's (simulated): never recorded in the history then. */
+  /** Whether it was a test key's (simulated): recorded in the staging app's history only then. */
   test: boolean;
 };
 

@@ -58,7 +58,9 @@ currency; sattle.me never holds it, runs no server for it and receives nothing o
   Once checked there, "Checked in Stripe" forgets it, after a confirmation, without recording it.
 - **Capture** is `automatic` in every country. Canada also accepts Interac (`interacPresent`). No
   network priority is sent: the payer's card chooses (France shows CB, Visa and Mastercard).
-- **Test keys** use Stripe's simulated reader; their payments never enter the history.
+- **Test keys** use Stripe's simulated reader. In the production app, their payments never enter
+  the history and the screens say so; in the staging app, they are shown and recorded as a live
+  payment's (`testBankCardSalesRecorded`).
 
 ## 2. What Stripe receives
 
