@@ -5761,11 +5761,6 @@ const it: Translations = {
       education: "Scopri Tap to Pay su iPhone",
       educationCaption: "Come paga il cliente, spiegato da Apple",
       unavailable: {
-        fdroid:
-          "La versione F-Droid dell'app non contiene il kit di Stripe, che non è software libero.",
-        fdroidRow: "F-Droid: senza carta bancaria",
-        fdroidHint:
-          "Per incassare con carta, installa l'app da Google Play o dal repository F-Droid di sattle.me. Il tuo account e le tue impostazioni ti seguono.",
         web: "L'app web non incassa con carta: serve il contactless di un telefono.",
         webHint: "Apri l'app sul tuo telefono: il tuo account e le tue impostazioni ti seguono.",
         androidVersion: "Stripe incassa con carta a partire da Android 13.",

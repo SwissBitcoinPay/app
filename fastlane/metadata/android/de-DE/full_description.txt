@@ -9,6 +9,7 @@ sattle.me ersetzt die App, doch Android kann sattle.me nicht darüber installier
 • Drei Eingabemodi an der Kasse: Betrag, Artikel oder Scannen, das Ihre Artikel per Barcode in den Warenkorb legt.
 • Ein einziger QR-Code für Zahlungen per Lightning oder onchain.
 • Ihre Kundschaft kann auch ihre BoltCard hinhalten oder die Zahlungsanforderung, die Sie ihr teilen, auf dem eigenen Telefon bezahlen.
+• Auch Bankkarten: Visa, Mastercard und andere, kontaktlos mit dem Telefon, über Ihr Stripe-Konto (mit Google-Diensten).
 • Jeder Verkauf live verfolgt: wird bestätigt, bezahlt, teilweise bezahlt mit dem noch offenen Betrag, oder abgelaufen.
 • Kassenmodus: Nach 5 Minuten ohne Aktivität kehrt die App zur Kasse zurück und sperrt den Rest Ihres Kontos.
 

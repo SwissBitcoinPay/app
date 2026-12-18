@@ -1,0 +1,13 @@
+# Our F-Droid repository's configuration (fdroidserver's config.yml), read by `fdroid update` in
+# scripts/fdroid-index.sh, which adds the repository's certificate (`repo_pubkey`, from
+# FDROID_REPO_PUBKEY). Users add the repository by its address and that certificate: neither
+# changes (fdroid/README.md).
+repo_url: https://fdroid.sattle.me/repo
+repo_name: sattle.me
+repo_description: >-
+  The sattle.me app, the same as on Google Play: point of sale, invoices and NFC cards to get paid
+  in bitcoin, and bank cards through Stripe, which need Google services on the phone.
+# assets/images/icon.png, copied to repo/icons/ by scripts/fdroid-index.sh.
+repo_icon: icon.png
+# The repository keeps the last version only, with no archive: the GitHub releases keep them all.
+archive_older: 0

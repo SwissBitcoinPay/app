@@ -1,8 +1,8 @@
 // scripts/wix-plugin.js: the Wix plugin's files of the release its pin holds
 // (scripts/wix-plugin-release.json), fetched when the app is bundled (metro.config.js) unless they
 // are there already, each checked against the pin, never through GitHub's API: every bundle of a
-// commit holds the same files (the F-Droid build gives the same bytes as ours). Its `pin` command
-// takes a release through GitHub's API, checked against its notes. GitHub is a fake here.
+// commit holds the same files. Its `pin` command takes a release through GitHub's API, checked
+// against its notes. GitHub is a fake here.
 import { WIX_PLUGIN } from "@/features/integrations/wix-plugin";
 
 // Node's types are not loaded (tsconfig `types` only lists jest): only what this test needs.

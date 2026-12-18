@@ -315,8 +315,7 @@ describe("the tap-to-pay plugin", () => {
 
   // This project's prebuild (the stores' staging build, the environment's default: Node's own
   // environment, which a test cannot change), Expo's automatic plugins included: the location the
-  // app declares (app.config.ts) is there when the plugin reads the manifest. The F-Droid build
-  // passes `android: false` (app-config.test.ts).
+  // app declares (app.config.ts) is there when the plugin reads the manifest.
   it("declares the precise location on every version in this project's prebuild", async () => {
     const { exp } = await getPrebuildConfigAsync(ROOT, { platforms: ["android", "ios"] });
     const { manifest, entitlements } = await introspect(

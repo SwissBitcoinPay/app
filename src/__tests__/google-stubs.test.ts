@@ -1,11 +1,8 @@
 // Google's libraries that Expo's modules require on Android, though the app uses none of them, out
 // of every Android build: Firebase Cloud Messaging (expo-notifications; the app receives no push
 // on Android) and Google Play's Install Referrer (expo-application; the app never asks where it was
-// installed from). In the stores' builds, their stubs (modules/*-stub) take their place by a
-// dependency substitution (plugins/google-stubs). The F-Droid build, whose APK scanner refuses any
-// class under Google's packages, a stub's too, removes the modules' code that uses them and leaves
-// the stubs out (scripts/fdroid-prepare.js). Read as text: the native build itself is not run by
-// the tests.
+// installed from). Their stubs (modules/*-stub) take their place by a dependency substitution
+// (plugins/google-stubs). Read as text: the native build itself is not run by the tests.
 import appConfig from "../../app.config";
 import { STUBS, SUBSTITUTION, withGoogleStubs } from "../../plugins/google-stubs/app.plugin";
 import { withEnv } from "../../jest/env";
@@ -44,7 +41,6 @@ const plugins = (env: Record<string, string | undefined>) =>
   withEnv(
     {
       APP_VARIANT: "production",
-      APP_DISTRIBUTION: undefined,
       FDROID_ABI: undefined,
       EAS_BUILD: undefined,
       ...env
@@ -53,29 +49,13 @@ const plugins = (env: Record<string, string | undefined>) =>
   );
 
 describe("Google's libraries' stubs", () => {
-  it("take their libraries' place in the stores' builds, not in F-Droid's", () => {
+  // The stores' AAB and our F-Droid repository's APKs alike (app.config.ts, FDROID_ABI).
+  it("take their libraries' place in every Android build", () => {
     expect(plugins({})).toContain(PLUGIN);
-    const fdroid = plugins({
-      APP_DISTRIBUTION: "fdroid",
-      FDROID_ABI: "arm64-v8a",
-      PASSKEY_RP_ID: "pay.example.com",
-      EXPO_PUBLIC_BREEZ_API_KEY: "breez-key"
-    });
-    expect(fdroid).not.toContain(PLUGIN);
-  });
-
-  it("are left out of the F-Droid build only", () => {
-    const prepare = jest.requireActual<{
-      STUB_MODULES: string[];
-      patchPackageJson(text: string): string;
-    }>("../../scripts/fdroid-prepare.js");
-    const stubs = STUB_MODULES.map(({ stub }) => stub);
-    expect(prepare.STUB_MODULES).toEqual(stubs);
-    const fdroid = JSON.parse(
-      prepare.patchPackageJson(fs.readFileSync(join(ROOT, "package.json"), "utf8"))
-    ) as typeof import("../../package.json");
-    expect(fdroid.expo.autolinking.android.exclude).toEqual(expect.arrayContaining(stubs));
-    for (const stub of stubs) expect(expo.autolinking.android.exclude).not.toContain(stub);
+    expect(plugins({ FDROID_ABI: "arm64-v8a" })).toContain(PLUGIN);
+    for (const { stub } of STUB_MODULES) {
+      expect(expo.autolinking.android.exclude).not.toContain(stub);
+    }
   });
 
   it("substitute each stub's project for its library in every project, once", () => {

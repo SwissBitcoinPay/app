@@ -33,7 +33,7 @@
 //   audit-status   lists what `npm audit` still finds; fails when the audit itself fails
 //   allow-scripts  approves each install script of the lockfile, at its version
 //   actions        moves each SHA-pinned GitHub Action to the commit of its tag to install
-//   node           moves Node.js (.nvmrc, eas.json, the EAS workflows) and the CI's npm 12
+//   node           moves Node.js (.nvmrc, eas.json, the EAS workflows)
 //   verify-ages <ref> fails on a version of the lockfile that is not <ref>'s, published after the
 //                  cutoff, and no security fix; or deprecated, and no version of that package was
 //                  under the same notice in <ref>, unless the environment's DEPS_ACCEPT_DEPRECATED
@@ -91,9 +91,6 @@ const DOCTOR = /\bexpo-doctor@(\d+\.\d+\.\d+)\b/;
 /** A SHA-pinned action of a GitHub workflow, with its tag as a comment. */
 const ACTION =
   /^(\s*(?:-\s+)?uses:\s+)([\w.-]+\/[\w.-]+)((?:\/[\w./-]+)?)@([0-9a-f]{40}) # (v?\d+\.\d+\.\d+)\s*$/;
-
-/** The CI's npm 12 (ci.yml, fdroid-rehearsal-npm). */
-const CI_NPM = /\bnpm@(12\.\d+\.\d+)\b/;
 
 // -------------------------------------------------------------------------------------------------
 // Rules: pure functions, tested by src/__tests__/update-deps-script.test.ts.
@@ -441,9 +438,9 @@ function pickActionTag({ current, releases, cut }) {
 
 /**
  * The Node.js version to install from GitHub's releases of nodejs/node: on `current`'s major (the
- * one package.json's devEngines and the F-Droid build accept), the newest release that has waited
- * long enough or, newer still, the newest security release. Also the newest release of a later
- * major that has waited long enough, which the update does not install by itself.
+ * one package.json's devEngines accepts), the newest release that has waited long enough or,
+ * newer still, the newest security release. Also the newest release of a later major that has
+ * waited long enough, which the update does not install by itself.
  */
 function pickNode({ current, releases, cut }) {
   const [major] = parts(current);
@@ -479,8 +476,8 @@ function pickNode({ current, releases, cut }) {
       version: nextMajor.version,
       kind: "major",
       reason:
-        "the F-Droid build installs Debian's Node.js, which package.json's devEngines must accept " +
-        "(fdroid/README.md, dependencies.test.ts): a new major moves both, by hand"
+        "package.json's devEngines accepts the current major only (dependencies.test.ts): a new " +
+        "major moves it and .nvmrc, by hand"
     });
   }
   return { version, reason, notApplied };
@@ -889,8 +886,8 @@ function registryInfo(name) {
 }
 
 /**
- * To replace's entry for a deprecated version that the lockfile does not hold (expo-doctor, the
- * CI's npm 12), from registryInfo()'s data; null when `version` is not deprecated.
+ * To replace's entry for a deprecated version that the lockfile does not hold (expo-doctor), from
+ * registryInfo()'s data; null when `version` is not deprecated.
  */
 function replacementOf({ name, version, usedBy, latest, deprecated }) {
   if (!deprecated[version]) return null;
@@ -923,7 +920,7 @@ function commandExpo({ cut, state }) {
     writePackageJson(manifest);
     console.log(`expo ${current} → ${picked.version} (${picked.kind})`);
     if (picked.kind === "major") {
-      console.log("A new Expo SDK: follow its upgrade guide (native config, plugins, F-Droid).");
+      console.log("A new Expo SDK: follow its upgrade guide (native config, plugins).");
     }
   }
 }
@@ -1396,49 +1393,6 @@ function commandNode({ cut, state }) {
       `node ${current} → ${picked.version}${picked.reason ? ` (${picked.reason})` : ""}, npm ${npm}`
     );
   }
-
-  // The CI's npm 12 (ci.yml), and the README that names it.
-  const ci = path.join(ROOT, ".github", "workflows", "ci.yml");
-  const ciText = fs.readFileSync(ci, "utf8");
-  const npm12 = CI_NPM.exec(ciText)?.[1];
-  if (npm12) {
-    const { time, versions, latest, deprecated } = registryInfo("npm");
-    const lineTime = Object.fromEntries(
-      Object.entries(time).filter(([version]) => parts(version)?.[0] === 12)
-    );
-    const npmPicked = pickVersion({
-      current: npm12,
-      time: lineTime,
-      versions,
-      latest,
-      cut,
-      deprecated
-    });
-    for (const entry of npmPicked.notApplied) {
-      state.notApplied.push({ name: "npm (CI's npm 12)", ...entry });
-    }
-    // Installed by the CI, out of the lockfile: verify-ages does not see it.
-    const replacement = replacementOf({
-      name: "npm (CI's npm 12)",
-      version: npmPicked.version,
-      usedBy: "the CI (ci.yml)",
-      latest,
-      deprecated
-    });
-    if (replacement) state.toReplace.push(replacement);
-    if (npmPicked.version !== npm12) {
-      // On the lines that name npm only: the step's name, its install and its check.
-      const moved = ciText
-        .split("\n")
-        .map((line) => (/\bnpm\b/.test(line) ? line.split(npm12).join(npmPicked.version) : line))
-        .join("\n");
-      fs.writeFileSync(ci, moved);
-      const readme = path.join(ROOT, "fdroid", "README.md");
-      const readmeText = fs.readFileSync(readme, "utf8");
-      fs.writeFileSync(readme, readmeText.split(`npm ${npm12}`).join(`npm ${npmPicked.version}`));
-      console.log(`CI's npm 12: ${npm12} → ${npmPicked.version}`);
-    }
-  }
 }
 
 /** A file of `ref` (git), or null when the ref has none. */
@@ -1564,7 +1518,7 @@ async function commandVerifyAges({ cut, state, ref }) {
   }
   state.acceptedDeprecated = arrivals.accepted;
   const toReplace = toReplaceList({ tree, deprecations, latest });
-  // The entries of the packages out of the lockfile (expo-doctor, the CI's npm 12) stay.
+  // The entries of the packages out of the lockfile (expo-doctor) stay.
   const lockNames = new Set(pairs.map((pair) => pair.name));
   state.toReplace = [
     ...state.toReplace.filter((entry) => !lockNames.has(entry.name)),
@@ -1651,17 +1605,6 @@ function commandReport({ state, ref }) {
     if (was && was.tag !== pin.tag)
       changes.push({ name: repository, from: was.tag, to: pin.tag, kind: "action" });
   }
-  const ciNpm = [
-    CI_NPM.exec(gitShow(ref, path.join(workflows, "ci.yml")) ?? "")?.[1],
-    CI_NPM.exec(fs.readFileSync(path.join(ROOT, workflows, "ci.yml"), "utf8"))?.[1]
-  ];
-  if (ciNpm[0] !== ciNpm[1])
-    changes.push({
-      name: "npm (CI's npm 12)",
-      from: ciNpm[0],
-      to: ciNpm[1],
-      kind: upgradeKind(...ciNpm)
-    });
 
   const lockBefore = JSON.parse(gitShow(ref, "package-lock.json")).packages;
   const lockAfter = readJson("package-lock.json").packages;

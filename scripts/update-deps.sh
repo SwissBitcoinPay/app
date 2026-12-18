@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The weekly dependency update: every dependency of the app in one change, majors and a new Expo
-# SDK included. npm packages, the Expo packages expo-doctor checks, expo-doctor, Node.js, the CI's
-# npm 12, the SHA-pinned GitHub Actions and the fixes of `npm audit`'s advisories.
+# SDK included. npm packages, the Expo packages expo-doctor checks, expo-doctor, Node.js, the
+# SHA-pinned GitHub Actions and the fixes of `npm audit`'s advisories.
 #
 # The 7-day rule: a version is installed once it has been published for 7 days, 14 days when it is
 # a new major (a package's, Expo's SDK, Node.js's): a broken or malicious release is mostly pulled
@@ -23,8 +23,7 @@
 # brought into the lockfile, `npm run check` and `npm run doctor`, and prints the pull request's
 # tables last. What it cannot do by itself, the person running it does: a new major's code changes
 # and tests, a new Expo SDK's upgrade guide, the release notes of the Breez SDK, @noble, @scure,
-# expo and react-native, the F-Droid recipe's pin of the Breez SDK's sources
-# (scripts/fdroid-prepare.js) when its version moves.
+# expo and react-native.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -89,7 +88,7 @@ update allow-scripts
 # Fails when the audit itself fails: a failed audit is never "no advisory".
 update audit-status
 
-echo "== GitHub Actions, Node.js and the CI's npm 12"
+echo "== GitHub Actions and Node.js"
 update actions
 update node
 

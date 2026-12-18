@@ -420,11 +420,17 @@ configured in `app.config.ts` and `plugins/`.
 
 A production release never receives **over-the-air updates**.
 
+On Android, the app is on Google Play, and in our own F-Droid repository with the same build,
+signed with our key: in the F-Droid app, Settings › Repositories › +, add
+`https://fdroid.sattle.me/repo` and check its fingerprint against the one on
+[its page](https://fdroid.sattle.me/repo/) ([`fdroid/README.md`](fdroid/README.md)). Each GitHub
+release also has the version's APKs, one per ABI. Bank cards need Google services on the phone.
+
 ## Reproducible builds
 
 Anyone can rebuild the production Android app from this repository and compare it with the one
 published. What would otherwise depend on the machine that builds it is fixed in every production
-build, the stores' and F-Droid's ([`plugins/reproducible-build`](plugins/reproducible-build)):
+build ([`plugins/reproducible-build`](plugins/reproducible-build)):
 
 - React Native's dev server host (`react_native_dev_server_ip`, in `resources.arsc`) is
   `localhost`, never the build machine's address;
@@ -434,16 +440,13 @@ build, the stores' and F-Droid's ([`plugins/reproducible-build`](plugins/reprodu
 
 A rebuild needs the release tag's commit and the values the production build is given, all public:
 `APP_VARIANT=production`, `PASSKEY_RP_ID`, `EXPO_PUBLIC_BREEZ_API_KEY` and
-`EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL` (fdroiddata's recipe for the app lists them in its build steps).
-Then `npx expo prebuild --platform android` and Gradle (`:app:bundleRelease` for the stores' AAB,
-`:app:assembleRelease` for an F-Droid APK), and a comparison that leaves the signatures out
-(`apksigcopier compare`).
+`EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL`. Then `npx expo prebuild --platform android` and Gradle
+(`:app:bundleRelease` for the stores' AAB, `:app:assembleRelease` with `FDROID_ABI` for an APK of
+our F-Droid repository), and a comparison that leaves the signatures out (`apksigcopier compare`).
 
-- **F-Droid**: every APK is built from the recipe in F-Droid's buildserver image
-  ([`fdroid/README.md`](fdroid/README.md)). A pull request that changes the build rehearses it:
-  each APK built twice, on two networks, must give the same bytes, and the release checks that no
-  APK holds its machine's address before publishing it. F-Droid publishes our signed APKs only
-  when its own build of the recipe gives the same bytes.
+- **Our F-Droid repository**: every APK is built on GitHub's runners by the release, the commands
+  in [`scripts/fdroid-build-apk.sh`](scripts/fdroid-build-apk.sh), which checks that the APK holds
+  no machine's address before it is signed ([`fdroid/README.md`](fdroid/README.md)).
 - **Google Play**: built by EAS Build, on machines we do not control. Its native libraries keep
   paths of EAS's machine, which a rebuild must use too. An independent rebuild (WalletScrutiny)
   reported that, at those paths, the stores' build differed only by the two values fixed above:

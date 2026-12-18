@@ -4,7 +4,6 @@ import type {
   StripeError
 } from "@stripe/stripe-terminal-react-native";
 import { NativeModules, Platform } from "react-native";
-import Constants from "expo-constants";
 
 import {
   INTERAC_COUNTRIES,
@@ -27,9 +26,9 @@ import { StripeApiError, createConnectionToken } from "./stripe-api";
  * (@stripe/stripe-terminal-react-native): its reader is the phone (Tap to Pay), connected at the
  * device's Stripe link (the business's key and location), and its reading screen is Stripe's
  * (Android: an activity of its own process) or Apple's (iPhone: the system's sheet), never the
- * app's. The SDK is loaded only where its native module is in the build (not the F-Droid build,
- * nor the web, nor Jest without its fake): TapToPayHost mounts its provider and registers the
- * SDK's calls here (registerTerminalSdk). docs/bank-card-payments.md.
+ * app's. The SDK is loaded only where its native module is in the build (not the web, nor Jest
+ * without its fake): TapToPayHost mounts its provider and registers the SDK's calls here
+ * (registerTerminalSdk). docs/bank-card-payments.md.
  *
  * Money: a payment is "paid" only once its confirmation answers `succeeded`. A confirmation sent
  * without a known answer is "unresolved", never paid nor failed, and never charged again on its
@@ -44,9 +43,7 @@ export type TapToPayUnavailable =
   | "ipad"
   /** An iOS build without Apple's entitlement (app.config.ts, IOS_TAP_TO_PAY_GRANTS). */
   | "iosNotEnabled"
-  /** The F-Droid build, without Stripe's SDK (not free software). */
-  | "fdroid"
-  /** A build without Stripe's SDK otherwise (an older binary). */
+  /** A build without Stripe's SDK (an older binary). */
   | "notInBuild"
   /** Android before 13. */
   | "androidVersion";
@@ -58,10 +55,7 @@ export function tapToPayUnavailable(): TapToPayUnavailable | null {
     if (Platform.isPad) return "ipad";
     if (!iosTapToPayEnabled()) return "iosNotEnabled";
   }
-  if (!hasTerminalModule()) {
-    const extra = Constants.expoConfig?.extra as { appDistribution?: unknown } | undefined;
-    return extra?.appDistribution === "fdroid" ? "fdroid" : "notInBuild";
-  }
+  if (!hasTerminalModule()) return "notInBuild";
   if (
     Platform.OS === "android" &&
     typeof Platform.Version === "number" &&

@@ -1,145 +1,99 @@
-# F-Droid recipe
+# Our F-Droid repository
 
-F-Droid builds the Android app from source with this recipe (fdroiddata's `metadata/` file for
-`ch.swissbitcoinpay.checkout`), one APK per ABI (`app.config.ts`, `FDROID_ABIS`).
+`https://fdroid.sattle.me/repo`: an F-Droid repository that users add to their F-Droid app, with
+the stores' Android build of each version, one APK per ABI (`app.config.ts`, `FDROID_ABIS`),
+signed with our F-Droid key. Bank cards need Google services on the phone (Stripe's Tap to Pay),
+as on Google Play; the repository's listing says so (`AntiFeatures`).
 
-- `metadata/ch.swissbitcoinpay.checkout.yml`: the app's build entries, with a placeholder
-  (`@NAME@`) for each production value. `node scripts/fdroid-recipe.js <directory>` writes them in
-  from the environment, as fdroiddata lays the files out.
-- `srclibs/`: the source libraries the recipe names. `breez-spark-sdk.yml` is ours; `rustup.yml`
-  is a copy of fdroiddata's, for the release's own builds.
+- `config.yml`: fdroidserver's configuration of the repository (its address, name, description,
+  icon); only the latest version is kept (`archive_older: 0`), the GitHub releases keep them all.
+- `metadata/ch.swissbitcoinpay.checkout.yml`: the app's metadata, without any build: its anti-
+  features, links, and the APK signing key the clients accept (`AllowedAPKSigningKeys`).
+- `index.html`: the site's home page, which sends to fdroidserver's page of the repository
+  (`repo/index.html`, with its address, fingerprint and QR code).
 
-## What a build installs and runs
+The listing's texts, images and changelogs are the stores' (`fastlane/metadata/android/`). The
+production values (`FDROID_REPO_PUBKEY`, `FDROID_SIGNING_CERT_SHA256`) are written in at the
+release (`scripts/fdroid-index.sh`), never in these files.
 
-Every tool comes from Debian, through the recipe's `sudo` commands; the recipe downloads nothing
-itself. Debian trixie's (the buildserver's) first: `gcc`, the C library's headers, and protoc
-3.21.12 with its well-known types (`protobuf-compiler`, `libprotobuf-dev`), which builds the
-Breez SDK's library from its sources (`scripts/fdroid-build-breez.sh`). Then JDK 17 from bookworm,
-which React Native's Gradle plugin asks for. Then Node.js and npm from forky, added last so that
-only they come from it.
+## How a release fills it
 
-The build then installs the dependencies (`npm ci`), takes Google's code out of them
-(`scripts/fdroid-prepare.js`: no class of Firebase, Google Play services nor the Install Referrer
-in the APK, which F-Droid's scanner refuses), builds the Breez library, and the APK with Gradle.
-npm 12 installs the same `node_modules` as npm 11: `.npmrc` (`allow-git=all`) and `allowScripts`
-in `package.json` give it npm 11's defaults.
+`.github/workflows/release-production.yml`, the `fdroid-*` jobs, beside the stores' release, which
+waits for none of them:
 
-## What the build fixes
+1. `fdroid-plan` (`scripts/fdroid-plan.js`): the version's APKs and their versionCodes, and whether
+   the repository is written (not before `FDROID_REPO_PUBKEY` is set).
+2. `fdroid-build`, one job per ABI (`scripts/fdroid-build-apk.sh`): the production variant built
+   by Gradle as an unsigned APK, with `FDROID_ABI` set, which changes three things only: the ABI
+   built, the versionCode (the build number times 10, plus the ABI's digit) and no signing
+   config (`plugins/unsigned-release`). No secret: the values it is given are public.
+3. `fdroid-sign` (environment `fdroid`): the APKs signed with the F-Droid key, alias `fdroid`, by
+   apksigner 34.
+4. `fdroid-publish`: the APKs attached to the tag's GitHub release, one per ABI
+   (`ch.swissbitcoinpay.checkout_<ABI>.apk`).
+5. `fdroid-index` (`scripts/fdroid-index.sh`): `fdroid update --nosign` in `debian:trixie-slim`,
+   with fdroidserver at the commit `scripts/fdroid-pins.sh` names: the site, its indexes
+   unsigned. No key.
+6. `fdroid-sign-index` (environment `fdroid`): `entry.jar` and `index-v1.jar` signed with the
+   repository's key, alias `repo`, by apksigner and jarsigner, as fdroidserver's `signindex` signs
+   them. fdroidserver never runs beside a key.
+7. `fdroid-verify` (`scripts/fdroid-verify.sh`): the site read as a client reads it: the indexes'
+   signatures by the repository's certificate, the versions of this release only, each APK's
+   hash, size and signer.
+8. `fdroid-deploy` (environment `github-pages`): that site on GitHub Pages.
 
-Two builds of a commit must give the same bytes, on any machine. The production variant's native
-project (`plugins/reproducible-build`, the stores' build too) fixes what would otherwise come from
-the machine:
-
-- React Native's dev server host (`react_native_dev_server_ip`, in `resources.arsc`): `localhost`
-  (`reactNativeDevServerIp` in `gradle.properties`), not the machine's first IPv4 address, which
-  in F-Droid's buildserver container is Docker's (`172.17.0.2`). Only the developer tools read it.
-- expo-updates' embedded manifest (`assets/app.manifest`): its id derived from the application id
-  and the versionCode, in a UUID's form, and a `commitTime` of 0, not a random id and the time of
-  the build. The production app's updates are off: expo-updates reads neither.
-
-The Gradle build fails if expo-updates writes another manifest, or if an APK it leaves does not
-hold the fixed one. An APK built without these holds its machine's address: F-Droid's build of its
-recipe never gives its bytes, and F-Droid publishes none of our APKs for that version.
-
-## The file's layout
-
-fdroiddata's CI fails a merge request whose file `fdroid rewritemeta` would change: the recipe is
-kept in the layout it writes (single quotes, values folded at 80 columns, a trailing space where a
-long value starts the next line), out of Prettier's reach (`.prettierignore`). The lines that hold
-a production value are on one line each here: `scripts/fdroid-recipe.js` folds them once the
-values are in, as fdroidserver's YAML emitter does. Never let an editor strip the trailing spaces:
-the tests fail.
-
-## Checks
-
-- `scripts/fdroid-check-recipe.sh`: fdroiddata's jobs "fdroid lint" and "fdroid rewritemeta", in
-  their image and with their packages, on the written recipe. Nothing printed, nothing changed.
-- `scripts/fdroid-check-apk.sh`: fdroiddata's job "check apk" on the APKs, read from fdroiddata's
-  `.gitlab-ci.yml`: no class of a non-free library, nothing critical.
-- `scripts/fdroid-verify-apk.sh`: our signature checked as F-Droid checks it before publishing our
-  APK.
-- `scripts/fdroid-apk-fixed-values.js`: an APK's fixed values (see "What the build fixes"): no IPv4
-  address but `127.0.0.1` in its `resources.arsc`, and the embedded manifest with an id in a UUID's
-  form and a `commitTime` of 0. A dependency that adds a string of that form to the resources fails
-  it: such a value is allowed in `ALLOWED_ADDRESSES`, with its reason.
-
-They and `scripts/fdroid-build-apk.sh` work at the commits of fdroidserver and fdroiddata that
-`scripts/fdroid-pins.sh` names. fdroiddata's CI follows fdroidserver's master: a lint rule added
-after that commit is seen only once the pin moves.
+Until `FDROID_REPO_PUBKEY` is set, the APKs still reach the GitHub release; the jobs from
+`fdroid-index` on are skipped, with a notice, and the release stays green.
 
 ## Rehearsal on a pull request
 
-A pull request from this repository that changes what the F-Droid build is made of (`fdroid/`,
-`scripts/fdroid-*`, `package.json`, `package-lock.json`, `.nvmrc`, `.npmrc`, `app.config.ts`,
-`plugins/`, `modules/`, or the CI and release workflows) rehearses the release in CI (`ci.yml`, the
-`fdroid-*` jobs, outside the required check): the recipe checked with stand-in values, alone and as
-the whole file for fdroiddata; `npm ci` with `.nvmrc`'s npm, npm 12.2.3 and Debian forky's npm,
-which must give the same `node_modules`; each APK built twice in a row in a job of its own, from the
-pull request's commit, the second in a container on a Docker network of its own, on another subnet
-than the first (a build that writes its machine's address into the APK gives other bytes), the two
-compared byte for byte, then checked as fdroiddata checks them, each APK's fixed values checked
-(`scripts/fdroid-apk-fixed-values.js`), and each APK's Breez library compared with the npm
-package's: the same exports and uniffi checksums (`scripts/fdroid-breez-interface.js`). The builds
-take one to three hours. The run's annotations give each result, each build's addresses, the
-Debian versions installed and the APKs' SHA-256.
+A pull request from this repository that changes what the repository is made of (`fdroid/`,
+`scripts/fdroid-*`, the listing, `app.config.ts`, `plugins/`, `modules/`, the dependencies, the CI
+and release workflows) rehearses it in CI (`ci.yml`, `fdroid-rehearsal`, outside the required
+check): the `arm64-v8a` APK built with stand-in values, keys made for the job, then signed, the
+index written, signed and verified with the release's scripts and signing commands
+(`deploy-workflows.test.ts` compares them). The site is the run's artifact
+`fdroid-rehearsal-site`.
 
-Some GitHub runners are refused by the Maven repositories for a while: a build that stops at
-Gradle's first download (`Plugin [id: 'org.gradle.toolchains.foojay-resolver-convention', …] was
-not found`) failed on its runner's network, not on the recipe, and fails again on that runner.
-"Re-run failed jobs" runs it on another runner; the same holds for the release's builds.
+## Once, by hand
 
-## Release
+1. The repository's key, kept offline too:
 
-At each release (`.github/workflows/release-production.yml`, `fdroid-*` jobs), the recipe is built
-as F-Droid builds it (`scripts/fdroid-build-apk.sh`: fdroidserver in F-Droid's buildserver image,
-without any secret, the recipe's `Binaries` and `binary` left out), the APKs are signed with the
-F-Droid key after a reviewer's approval, checked as F-Droid checks them, their fixed values checked
-(`scripts/fdroid-apk-fixed-values.js`, on the unsigned APKs) and attached to the tag's
-GitHub release, one per ABI: `ch.swissbitcoinpay.checkout_<ABI>.apk` (`armeabi-v7a`, `x86`,
-`arm64-v8a`, `x86_64`). Each build of the recipe names its APK there (`binary`, the release's URL of
-that file, `%v` the version); the release attaches each APK under that name
-(`scripts/fdroid-recipe.js`, `apk-names`). F-Droid downloads it and publishes it once its own build
-of the recipe gives the same bytes (`AllowedAPKSigningKeys`): every build of a commit must be
-identical. `Binaries`, the same URL by versionCode, stays for the builds without `binary`, those of
-the releases whose APKs carry their versionCode in their name.
+   ```bash
+   keytool -genkeypair -keystore fdroid-repo.p12 -storetype PKCS12 -alias repo -keyalg RSA \
+     -keysize 4096 -validity 10000 -dname "CN=sattle.me F-Droid repository"
+   base64 -w 0 fdroid-repo.p12            # secret FDROID_REPO_KEYSTORE, environment fdroid
+   keytool -exportcert -keystore fdroid-repo.p12 -storetype PKCS12 -alias repo \
+     | xxd -p -c 100000                   # variable FDROID_REPO_PUBKEY, of the repository
+   ```
 
-The same release checks the recipe with its production values (`fdroid-recipe-check`) and keeps the
-whole file for fdroiddata as its artifact `fdroid-recipe-fdroiddata`: the file of fdroiddata's
-merge request for that version.
+   Its password: secret `FDROID_REPO_KEYSTORE_PASSWORD`, environment `fdroid`.
 
-A version: `release-notes/README.md`, "Releasing a version".
+2. DNS: `fdroid.sattle.me`, a CNAME to `swissbitcoinpay.github.io`.
+3. Settings › Pages: source "GitHub Actions", custom domain `fdroid.sattle.me`, "Enforce HTTPS".
+4. Settings › Environments › `github-pages` and `fdroid`: deployments from the tags `v*` only, no
+   reviewer. The release's one approval is its `approve` job's (`release-production.yml`).
+5. F-Droid: ask for the removal of `ch.swissbitcoinpay.checkout` from fdroiddata
+   (`gitlab.com/fdroid/fdroiddata`), and close any pending request for version 3.
+6. After the first release: add the repository on a phone, install the app, take a real card
+   payment; on a phone without Google services too if possible.
 
-## fdroiddata
+## Losing a key
 
-F-Droid builds from its own copy of the recipe, in fdroiddata (gitlab.com/fdroid/fdroiddata,
-`metadata/ch.swissbitcoinpay.checkout.yml`, with this one's `srclibs/breez-spark-sdk.yml`): this
-file with the production values written in, after fdroiddata's past builds of the app, as they
-are (`node scripts/fdroid-recipe.js <directory> <fdroiddata's file>`, the release's
-`fdroid-recipe-fdroiddata` artifact).
+- The repository's key: the clients refuse an index signed by another key. A new key means a new
+  `FDROID_REPO_PUBKEY`, and every user removes the repository and adds it again, with its new
+  fingerprint. The installed app is kept.
+- The F-Droid key (the APKs'): no update reaches the installed apps; every user uninstalls and
+  installs again, then finds the account again with the passkey. The new key's certificate goes
+  in the passkeys' association (`FDROID_SIGNING_CERT_SHA256`, `PASSKEY_ANDROID_CERT_SHA256`).
 
-At each release tag, F-Droid finds the new version by itself (`UpdateCheckMode`, `UpdateCheckData`:
-this file as the tag has it) and copies its last builds for the new versionCodes
-(`VercodeOperation`), with the tag's commit: only `versionName`, `versionCode` and `commit` change.
-Any other change to the builds (their steps, a pinned source, a production value) reaches F-Droid
-only through a merge request to fdroiddata, with this file as the release renders it: until then,
-F-Droid's build of the new version is not ours, and it publishes none of our APKs.
+## Changing hosts
 
-Each build's `binary` is copied as it is, its `%v` replaced by the new version when F-Droid builds
-it: the APK of an ABI has the same name at every release. Builds copied from a file without
-`binary` (fdroiddata's, until a merge request brings it) look for `…_<versionCode>.apk`, which our
-releases no longer have: that merge request starts from the `fdroid-recipe-fdroiddata` artifact of
-a release whose recipe has `binary`.
+The address is ours, not the host's: point `fdroid.sattle.me` at another host that serves the
+same site over HTTPS (the `fdroid-site` artifact of the release, or the deploy job changed), and
+users change nothing. Only `repo_url` (`config.yml`) and the key are the clients'.
 
-## Risk: forky moves
-
-forky is Debian's testing release: its `nodejs` and `npm`, and what they pull from forky (the C
-library, ICU…), change over time, between our build and F-Droid's.
-
-- A Node.js or npm outside `devEngines` (`package.json`: Node 24 from 24.22.2, npm 11 or 12): the
-  build fails at `npm ci`. A new recipe is needed.
-- A version `devEngines` accepts that installs or builds otherwise: F-Droid's APK is no longer
-  ours, and F-Droid publishes none of our APKs. Remedy: a new version, or F-Droid's build run again
-  while forky has not moved.
-
-Every build logs the Debian versions it installed (`dpkg-query`, at the end of
-`scripts/fdroid-build-apk.sh`; the rehearsal's annotations): compare ours with F-Droid's build log.
+GitHub Pages' limits: a site of 1 GB at most (four APKs of a version make about 450 MB), and a
+soft 100 GB a month of transfer, about 900 downloads of 110 MB, updates included. Pages caches the
+files for 10 minutes: a client that reads an index a release just replaced may ask for an APK no
+longer there, and reads the index again.

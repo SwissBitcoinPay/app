@@ -5834,11 +5834,6 @@ const de: Translations = {
       education: "Tap to Pay auf dem iPhone entdecken",
       educationCaption: "Wie die Kundschaft bezahlt, von Apple erklärt",
       unavailable: {
-        fdroid:
-          "Die F-Droid-Version der App enthält das Kit von Stripe nicht, da es keine freie Software ist.",
-        fdroidRow: "F-Droid: ohne Bankkarte",
-        fdroidHint:
-          "Um Kartenzahlungen anzunehmen, installieren Sie die App über Google Play oder über das F-Droid-Repository von sattle.me. Ihr Konto und Ihre Einstellungen kommen mit.",
         web: "Die Web-App kann keine Kartenzahlungen annehmen: Dafür braucht es die NFC-Funktion eines Telefons.",
         webHint:
           "Öffnen Sie die App auf Ihrem Telefon: Ihr Konto und Ihre Einstellungen kommen mit.",

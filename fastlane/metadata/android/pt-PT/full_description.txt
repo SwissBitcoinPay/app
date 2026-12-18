@@ -9,6 +9,7 @@ O sattle.me substitui-o, mas o Android não o consegue instalar por cima: desins
 • Três modos de introdução no Ponto de venda: Montante, Artigos ou Ler, que junta os seus artigos ao cesto pelo código de barras.
 • Um só código QR para receber em Lightning ou onchain.
 • O seu cliente também pode aproximar o cartão BoltCard, ou pagar no telemóvel o pedido de pagamento que partilha com ele.
+• Também cartões bancários: Visa, Mastercard e outros cartões, com o contactless do telemóvel, através da sua conta Stripe (telemóveis com serviços Google).
 • Cada venda acompanhada em direto: em confirmação, recebida, com pagamento incompleto e o que falta pagar, ou expirada.
 • Modo caixa: após 5 minutos sem atividade, a app volta ao Ponto de venda e bloqueia o resto da sua conta.
 

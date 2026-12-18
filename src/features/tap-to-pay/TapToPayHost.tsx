@@ -35,8 +35,8 @@ type TerminalModule = typeof import("@stripe/stripe-terminal-react-native");
 
 /**
  * Required lazily, and only where Stripe's native module is in the build: the package reads its
- * native module's constants as soon as it is loaded, which the F-Droid build, the web and an older
- * binary do not have.
+ * native module's constants as soon as it is loaded, which the web and an older binary do not
+ * have.
  */
 function loadTerminal(): TerminalModule | null {
   if (!hasTerminalModule()) return null;

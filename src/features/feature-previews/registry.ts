@@ -44,7 +44,7 @@ export const PREVIEWS = {
   // The search at the top of "Settings" (src/features/settings/search/).
   "settings-search": { audiences: ["owner"], action: "/settings" },
   // Bank card payments (Settings › Payments › Bank card, src/features/tap-to-pay/): on the phones
-  // that can take them (not the F-Droid build, an iPhone build without Apple's grant, an iPad).
+  // that can take them (not an older binary, an iPhone build without Apple's grant, an iPad).
   "bank-card": {
     audiences: ["owner"],
     layouts: ["mobile"],

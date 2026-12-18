@@ -9,6 +9,7 @@ sattle.me lo sustituye, pero Android no puede instalarlo encima: desinstala Swis
 • Tres modos de entrada en el Punto de venta: Importe, Artículos o Escanear, que añade tus artículos a la cesta por su código de barras.
 • Un solo código QR para cobrar por Lightning u onchain.
 • Tu cliente también puede acercar su tarjeta BoltCard, o pagar en su teléfono la solicitud de pago que le compartes.
+• También tarjetas bancarias: Visa, Mastercard y otras tarjetas, con el sin contacto del teléfono, a través de tu cuenta de Stripe (teléfonos con servicios de Google).
 • Cada venta seguida en directo: en confirmación, cobrada, con pago incompleto y lo que falta por pagar, o caducada.
 • Modo caja: tras 5 minutos sin actividad, la app vuelve al Punto de venta y bloquea el resto de tu cuenta.
 

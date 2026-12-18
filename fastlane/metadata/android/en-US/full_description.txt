@@ -9,6 +9,7 @@ sattle.me replaces it, but Android cannot install it over it: uninstall Swiss Bi
 • Three entry modes at the Point of Sale: Amount, Items or Scan, which adds your items to the basket by their barcode.
 • One QR code to be paid over Lightning or on-chain.
 • Your customer can also tap their BoltCard, or pay on their phone the payment request you share with them.
+• Bank cards too: Visa, Mastercard and other cards, with the phone's contactless, through your Stripe account (phones with Google services).
 • Every sale followed live: confirming, paid, underpaid with what is left to pay, or expired.
 • Till mode: after 5 minutes without activity, the app goes back to the Point of Sale and locks the rest of your account.
 

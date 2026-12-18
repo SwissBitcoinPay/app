@@ -86,9 +86,7 @@ system · `src/features/` screen logic · `src/lib/` non-UI code · `src/config/
 4. **No secrets in git**: API keys, keystores, mnemonics, passkey association data.
    `EXPO_PUBLIC_*` variables are inlined in the bundle: not secret.
 5. **Never create or edit `android/` or `ios/`** (generated): use `app.config.ts` or `plugins/`.
-6. Keep iPad support and the minimum OS versions (iOS 18.0, Android 9): passkeys need PRF. The
-   F-Droid build starts at Android 14 (`FDROID_ANDROID_MIN_SDK`): without Google Play services,
-   Credential Manager reaches a passkey provider from there only.
+6. Keep iPad support and the minimum OS versions (iOS 18.0, Android 9): passkeys need PRF.
 7. Randomness from `secureRandomBytes` (`src/lib/random.ts`) only; native code (`modules/`) uses
    the platform's own (`SecureRandom`, `SecRandomCopyBytes`). UI with `StyleSheet` and
    `src/theme/` tokens; every modal is `OverlayModal`, every field `TextField`, every text `Text`
@@ -113,11 +111,13 @@ Each is marked at its definition and most are locked by a test.
 
 ## CI and releases
 
-- Production builds are made by EAS from a human-pushed tag; staging follows `main`. The same
-  release builds the F-Droid APKs from the F-Droid recipe (`fdroid/`) in F-Droid's buildserver
-  image, without any secret; only `fdroid-sign` holds the F-Droid key, after a reviewer's approval
-  (environment `fdroid`). F-Droid publishes our signed APKs when its build of the recipe is the
-  same, so every build of the recipe must give the same bytes.
+- Production builds are made by EAS from a human-pushed tag; staging follows `main`. A release
+  has one approval, its `approve` job's (environment `release-approval`): every other job waits for
+  it, those that hold the Expo token or a key too, whose environments have no reviewer; only the
+  maintainers create `v*` tags. The same release builds the APKs of our F-Droid repository
+  (`fdroid/`) on GitHub's runners, the stores' build without any secret; only `fdroid-sign` and
+  `fdroid-sign-index` hold its keys (environment `fdroid`), and fdroidserver never runs beside
+  them.
 - A maintainer can put an open pull request's web app on staging by hand (Deploy staging, run from
   `main` with its number): its code is exported without any token, and the staging apps keep
   following `main` only (`deploy-staging.yml`). That code can write to `main`'s Actions cache, which

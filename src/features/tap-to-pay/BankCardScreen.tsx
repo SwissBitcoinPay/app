@@ -60,8 +60,8 @@ import { useReaderState } from "./reader-state";
  * otherwise; the pill above sums them up. Linked, the switch of the employees' phones, "Replace the
  * key" and "Disconnect Stripe". The link is the account's (linkBankCard): every device of the owner
  * follows it, and the employees' while the switch is on. A device that cannot take bank cards (the
- * web app, the F-Droid build, Android before 13, a build without Stripe's SDK) says why, with no
- * action; an iPad, or an iPhone build without Apple's entitlement, has no such row nor page.
+ * web app, Android before 13, a build without Stripe's SDK) says why, with no action; an iPad, or
+ * an iPhone build without Apple's entitlement, has no such row nor page.
  */
 
 /** Whether this device opens the settings of bank cards: not an iPad, not an iPhone build without. */
@@ -343,11 +343,9 @@ function BankCardOverview({
                   : "bankCard.settings.unavailable.version"
               )}
               caption={
-                unavailable === "fdroid"
-                  ? t("bankCard.settings.unavailable.fdroidRow")
-                  : unavailable === "androidVersion"
-                    ? t("bankCard.settings.compatibleCaption", { system, version })
-                    : t("bankCard.settings.rowUnavailable")
+                unavailable === "androidVersion"
+                  ? t("bankCard.settings.compatibleCaption", { system, version })
+                  : t("bankCard.settings.rowUnavailable")
               }
               captionWarning
               separated={android}
@@ -657,8 +655,6 @@ function PositionRow({
 
 function unavailableLead(reason: TapToPayUnavailable, t: TFunction): string {
   switch (reason) {
-    case "fdroid":
-      return t("bankCard.settings.unavailable.fdroid");
     case "web":
       return t("bankCard.settings.unavailable.web");
     case "androidVersion":
@@ -670,8 +666,6 @@ function unavailableLead(reason: TapToPayUnavailable, t: TFunction): string {
 
 function unavailableHint(reason: TapToPayUnavailable, t: TFunction): string {
   switch (reason) {
-    case "fdroid":
-      return t("bankCard.settings.unavailable.fdroidHint");
     case "web":
       return t("bankCard.settings.unavailable.webHint");
     case "androidVersion":

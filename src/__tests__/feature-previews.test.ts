@@ -276,8 +276,8 @@ describe("the previews due", () => {
     }
   });
 
-  // Bank cards are taken on a phone whose build has Stripe's SDK (not the F-Droid build) and, on
-  // an iPhone, Apple's grant (tapToPayUnavailable).
+  // Bank cards are taken on a phone whose build has Stripe's SDK and, on an iPhone, Apple's grant
+  // (tapToPayUnavailable).
   it("tell bank card payments on the phones that can take them only", () => {
     const { OS, Version } = Platform;
     const phone: DueOptions = {
