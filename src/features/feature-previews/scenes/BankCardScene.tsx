@@ -12,11 +12,11 @@ import { MiniPill, SceneFrame, SceneImage, Tap, useSceneClock, type SceneProps }
  * Pay", Android's "Visa / Mastercard"), the finger on the button, a card held to the phone, then
  * "Paid by card". The phones only have it: a computer's card draws the same.
  */
-export function BankCardScene({ playing, layout }: SceneProps) {
+export function BankCardScene({ playing, layout, style }: SceneProps) {
   const clock = useSceneClock(playing);
   const styles = useStyles();
   return (
-    <SceneFrame layout={layout}>
+    <SceneFrame layout={layout} style={style}>
       <SceneImage clock={clock} index={0} style={styles.image}>
         <Sale />
       </SceneImage>

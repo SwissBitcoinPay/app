@@ -25,10 +25,10 @@ import {
  * finger on it, its two choices and "Prepare my mail", then the mail ready. On a phone, the rubric's
  * tile, its choices, and the mail sent.
  */
-export function PromotionScene({ playing, layout }: SceneProps) {
+export function PromotionScene({ playing, layout, style }: SceneProps) {
   const clock = useSceneClock(playing);
   return (
-    <SceneFrame layout={layout}>
+    <SceneFrame layout={layout} style={style}>
       {layout === "desktop" ? (
         <>
           <SceneImage clock={clock} index={0}>

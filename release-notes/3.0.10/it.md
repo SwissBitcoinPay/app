@@ -1,6 +1,7 @@
 ### Novità
 
-- **Impostazioni › Promozione**: chiedi a sattle.me di annunciare gratis la tua attività sui suoi social network e sul suo sito. L'app prepara la mail, che invii dall'indirizzo e-mail della tua attività. Lo stesso pulsante può anche aprire BTC Map, per posizionarvi la tua attività.
+- **Fai conoscere la tua attività, gratis**: sattle.me la presenta sui suoi social e sul suo sito: l'app prepara la mail per te. <!-- preview:promotion -->
+- **Impostazioni › Promozione**: invii la mail dall'indirizzo e-mail della tua attività. Lo stesso pulsante può anche aprire BTC Map, per posizionarvi la tua attività.
 - **Novità animate**: dopo un aggiornamento, ogni novità importante si presenta in una piccola finestra animata, con un pulsante per provarla: in basso a destra sul computer, in cima ad «Altro» sul telefono. Una finestra chiusa non torna più, su nessun dispositivo del tuo account.
 
 ### Corretto

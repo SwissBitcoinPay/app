@@ -1,13 +1,14 @@
 import "@/i18n";
 
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
+import { router } from "expo-router";
 import type { ReactNode } from "react";
 import { StyleSheet } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 
 import { PreviewDeck } from "@/features/feature-previews/PreviewDeck";
 import { PreviewBlock, PreviewDot } from "@/features/feature-previews/PreviewPhone";
-import { PREVIEWS, type Layout, type PreviewId } from "@/features/feature-previews/registry";
+import { type Layout, type PreviewId } from "@/features/feature-previews/registry";
 import { SCENES } from "@/features/feature-previews/scenes";
 import {
   SCENE_FRAMES,
@@ -24,14 +25,13 @@ import {
 } from "@/features/feature-previews/usePreviews";
 import {
   FeaturePreviewsProvider,
-  posPreviewMinWidth,
   useFeaturePreviews
 } from "@/features/feature-previews/PreviewHost";
 import { desktopBottom } from "@/features/notifications/NotificationsProvider";
 import { useHintBubbleShown } from "@/features/profiles/hint";
-import { syncFeaturePreviews } from "@/features/feature-previews/sync";
+import { resetFeaturePreviews, syncFeaturePreviews } from "@/features/feature-previews/sync";
 import { getAppInfo } from "@/lib/app-info";
-import { FEATURE_PREVIEWS_KEY } from "@/lib/feature-previews/state-format";
+import { FEATURE_PREVIEWS_KEY, serializePreviews } from "@/lib/feature-previews/state-format";
 import { ThemeContext, darkTheme, lightTheme, space, type Theme } from "@/theme";
 
 import { getAnimatedStyle } from "../../jest/animated-style";
@@ -65,6 +65,8 @@ jest.mock("../features/profiles/hint", () => ({
  */
 
 beforeEach(() => {
+  // The account closed (till mode), its device's copy of before the previews.
+  secureStore.items.set(FEATURE_PREVIEWS_KEY, serializePreviews({ since: null, seen: [] }));
   jest.mocked(useReducedMotion).mockReturnValue(false);
   jest.mocked(useHintBubbleShown).mockReturnValue(false);
   jest.mocked(getAppInfo).mockReturnValue({
@@ -165,9 +167,10 @@ describe("a computer's stack of previews", () => {
     await render(<PreviewDeck previews={previews} />);
     const deck = screen.getByTestId("feature-preview-deck");
     expect(deck).toHaveAccessibleName("New features to discover");
+    // Its texts: its line of the notes' (release-notes/3.0.10/en.md).
     expect(screen.getByText("Make your business known, for free")).toBeTruthy();
     expect(screen.getByText(/the app prepares the email for you/)).toBeTruthy();
-    expect(screen.getByText("New")).toBeTruthy();
+    expect(screen.getByText("New · 1 of 2")).toBeTruthy();
     expect(
       screen.getByTestId("feature-preview-behind", { includeHiddenElements: true })
     ).toBeTruthy();
@@ -176,7 +179,38 @@ describe("a computer's stack of previews", () => {
     await fireEvent.press(screen.getByTestId("feature-preview-close-promotion"));
     expect(previews.close).toHaveBeenCalledWith("promotion");
     await fireEvent.press(screen.getByTestId("feature-preview-try-promotion"));
-    expect(previews.act).toHaveBeenCalledWith("promotion");
+    expect(previews.act).toHaveBeenCalledWith("promotion", expect.any(Function));
+  });
+
+  it('says "New" alone for a single preview, no edge behind it', async () => {
+    await render(<PreviewDeck previews={previewsOf(["promotion"])} />);
+    expect(screen.getByText("New")).toBeTruthy();
+    expect(
+      screen.queryByTestId("feature-preview-behind", { includeHiddenElements: true })
+    ).toBeNull();
+  });
+
+  it("lets the card tried leave only once its screen opens, the next one staying", async () => {
+    // "Try it" with the account closed: the passkey first (usePreviews), `onGo` once it opened.
+    let go: (() => void) | undefined;
+    const previews: Previews = {
+      ...previewsOf(["promotion", "settings-search"]),
+      act: jest.fn((_id: PreviewId, onGo?: () => void) => {
+        go = onGo;
+      })
+    };
+    const { rerender } = await render(<PreviewDeck previews={previews} />);
+    await fireEvent.press(screen.getByTestId("feature-preview-try-promotion"));
+    // Waiting for the passkey: the card stays, still in front.
+    expect(screen.getByTestId("feature-preview-promotion")).toBeTruthy();
+    await act(async () => {
+      go?.();
+    });
+    await rerender(<PreviewDeck previews={{ ...previews, due: ["settings-search"] }} />);
+    // The next one in front, the stack still there, the one tried leaving over it.
+    expect(screen.getByTestId("feature-preview-deck")).toBeTruthy();
+    expect(screen.getByTestId("feature-preview-settings-search")).toBeTruthy();
+    expect(screen.getByText("New")).toBeTruthy();
   });
 
   it("is not there before the previews arrived, nor once none is due", async () => {
@@ -196,10 +230,6 @@ describe("a computer's stack of previews", () => {
     } finally {
       jest.useRealTimers();
     }
-  });
-
-  it("finds room beside the point of sale's column from 1440 wide", () => {
-    expect(posPreviewMinWidth(248)).toBe(1440);
   });
 
   it("keeps the notifications clear of it, raised above it where they would overlap", () => {
@@ -239,6 +269,36 @@ describe("a phone's previews", () => {
     expect(previews.act).toHaveBeenCalledWith("promotion");
   });
 
+  it("keep their text whole beside the scene, in a column of its own width", async () => {
+    await render(
+      <PreviewBlock
+        previews={previewsOf(["promotion", "settings-search"])}
+        open
+        onLeave={() => undefined}
+      />
+    );
+    // The block of a 390 pt phone's panel.
+    await fireEvent(screen.getByTestId("feature-preview-block"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width: 314, height: 220 } }
+    });
+    const column = screen.getByTestId("feature-preview-text-promotion");
+    // The page's width less its padding, the scene and the gap: never `flex`, never wider.
+    expect(StyleSheet.flatten(column.props.style)).toMatchObject({
+      width: 314 - 2 * 12 - SCENE_SIZE.mobile.width - 12
+    });
+    // Each page as wide as the block, side by side.
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("feature-preview-settings-search", { includeHiddenElements: true }).props
+          .style
+      )
+    ).toMatchObject({ width: 314 });
+    // Its title and sentence on as many lines as they take: none cut.
+    for (const text of ["Make your business known, for free", /the app prepares the email/]) {
+      expect(screen.getByText(text).props.numberOfLines).toBeUndefined();
+    }
+  });
+
   it("keep 14 pt under the block, folded away with it once the last one is seen", async () => {
     jest.useFakeTimers();
     try {
@@ -276,18 +336,24 @@ describe("a phone's previews", () => {
 });
 
 describe("the previews a profile shows", () => {
+  const owner = (calm = true, allowed = true) => ({
+    audience: "owner" as const,
+    allowed,
+    calm,
+    unlock: null
+  });
+
   it("come once known and calm for ARRIVAL_DELAY_MS, and leave as soon as it is not calm", async () => {
-    const registry = PREVIEWS as unknown as Record<string, unknown>;
-    const kept = registry.promotion;
-    registry.promotion = { audiences: ["member"], action: "/settings/promotion" };
+    expect(ARRIVAL_DELAY_MS).toBeLessThan(1000);
     jest.useFakeTimers();
     try {
       const { result, rerender } = await renderHook(
-        ({ calm }: { calm: boolean }) => usePreviews({ audience: "member", allowed: true, calm }),
+        ({ calm }: { calm: boolean }) => usePreviews(owner(calm)),
         { initialProps: { calm: true } }
       );
-      // Read from the device's copy as it mounts.
-      expect(result.current.due).toEqual(["promotion"]);
+      // The account closed: read from the device's copy as it mounts.
+      await act(async () => undefined);
+      expect(result.current.due).toEqual(["promotion", "settings-search"]);
       expect(result.current.arrived).toBe(false);
       await act(async () => {
         jest.advanceTimersByTime(ARRIVAL_DELAY_MS - 1);
@@ -301,28 +367,24 @@ describe("the previews a profile shows", () => {
       expect(result.current.arrived).toBe(false);
     } finally {
       jest.useRealTimers();
-      registry.promotion = kept;
     }
   });
 
   it('wait for the bubble "Your cards are here" to be gone', async () => {
-    const registry = PREVIEWS as unknown as Record<string, unknown>;
-    const kept = registry.promotion;
-    registry.promotion = { audiences: ["member"] };
     jest.mocked(useHintBubbleShown).mockReturnValue(true);
     jest.useFakeTimers();
     try {
       const { result, rerender } = await renderHook(() => useFeaturePreviews(), {
         wrapper: ({ children }: { children: ReactNode }) => (
-          <FeaturePreviewsProvider audience="member" allowed calm pos={false} sidebar={248}>
+          <FeaturePreviewsProvider audience="owner" allowed calm unlock={null}>
             {children}
           </FeaturePreviewsProvider>
         )
       });
       await act(async () => {
-        await syncFeaturePreviews("device");
+        await syncFeaturePreviews();
       });
-      expect(result.current.due).toEqual(["promotion"]);
+      expect(result.current.due).toEqual(["promotion", "settings-search"]);
       await act(async () => {
         jest.advanceTimersByTime(ARRIVAL_DELAY_MS * 2);
       });
@@ -336,55 +398,114 @@ describe("the previews a profile shows", () => {
       expect(result.current.arrived).toBe(true);
     } finally {
       jest.useRealTimers();
-      registry.promotion = kept;
     }
   });
 
-  it("are an owner's only for an owner's previews: none for an employee nor a card holder", async () => {
+  it("are an owner's only for an owner's previews: none for a card holder", async () => {
+    const { result } = await renderHook(() =>
+      usePreviews({ audience: "cardHolder", allowed: true, calm: true, unlock: null })
+    );
     await act(async () => {
-      await syncFeaturePreviews("device");
+      await syncFeaturePreviews();
     });
-    for (const audience of ["member", "cardHolder"] as const) {
-      const { result, unmount } = await renderHook(() =>
-        usePreviews({ audience, allowed: true, calm: true })
-      );
-      expect([audience, result.current.due]).toEqual([audience, []]);
+    expect(result.current.due).toEqual([]);
+  });
+
+  it("are none while what the profile saw is unknown: no device's copy, or one unreadable", async () => {
+    for (const stored of [null, '{"version":2}']) {
+      resetFeaturePreviews();
+      if (stored === null) secureStore.items.delete(FEATURE_PREVIEWS_KEY);
+      else secureStore.items.set(FEATURE_PREVIEWS_KEY, stored);
+      const { result, unmount } = await renderHook(() => usePreviews(owner()));
+      await act(async () => {
+        await syncFeaturePreviews();
+      });
+      expect([stored, result.current.due]).toEqual([stored, []]);
       await unmount();
     }
   });
 
-  it("are none while what the profile saw is unknown: a device's copy this app cannot read", async () => {
-    secureStore.items.set(FEATURE_PREVIEWS_KEY, '{"version":2}');
-    const registry = PREVIEWS as unknown as Record<string, unknown>;
-    const kept = registry.promotion;
-    registry.promotion = { audiences: ["member"] };
+  it("are none while not allowed (a card holder's account locked)", async () => {
+    const { result } = await renderHook(() => usePreviews(owner(true, false)));
+    await act(async () => {
+      await syncFeaturePreviews();
+    });
+    expect(result.current.due).toEqual([]);
+  });
+
+  it('ask the passkey for "Try it" with the account closed: refused, nothing changes', async () => {
+    const push = jest.spyOn(router, "push").mockImplementation(() => undefined);
     try {
+      const unlock = jest.fn(() => Promise.resolve(false));
+      const onGo = jest.fn();
       const { result } = await renderHook(() =>
-        usePreviews({ audience: "member", allowed: true, calm: true })
+        usePreviews({ audience: "owner", allowed: true, calm: true, unlock })
       );
-      await act(async () => {
-        await syncFeaturePreviews("device");
-      });
-      expect(result.current.due).toEqual([]);
+      await act(async () => undefined);
+      await act(async () => result.current.act("promotion", onGo));
+      expect(unlock).toHaveBeenCalledTimes(1);
+      expect(push).not.toHaveBeenCalled();
+      expect(onGo).not.toHaveBeenCalled();
+      expect(result.current.due).toEqual(["promotion", "settings-search"]);
     } finally {
-      registry.promotion = kept;
+      push.mockRestore();
     }
   });
 
-  it("are none while not allowed (the account locked)", async () => {
-    await act(async () => {
-      await syncFeaturePreviews("device");
-    });
-    const registry = PREVIEWS as unknown as Record<string, unknown>;
-    const kept = registry.promotion;
-    registry.promotion = { audiences: ["member"] };
+  it("open a screen of till mode at once with the account closed, no passkey asked", async () => {
+    const push = jest.spyOn(router, "push").mockImplementation(() => undefined);
     try {
+      const unlock = jest.fn(() => Promise.resolve(true));
+      const onGo = jest.fn();
       const { result } = await renderHook(() =>
-        usePreviews({ audience: "member", allowed: false, calm: true })
+        usePreviews({ audience: "owner", allowed: true, calm: true, unlock })
       );
-      expect(result.current.due).toEqual([]);
+      await act(async () => undefined);
+      await act(async () => result.current.act("settings-search", onGo));
+      expect(unlock).not.toHaveBeenCalled();
+      expect(onGo).toHaveBeenCalledTimes(1);
+      expect(push).toHaveBeenCalledWith("/settings");
+      expect(result.current.due).toEqual(["promotion"]);
     } finally {
-      registry.promotion = kept;
+      push.mockRestore();
+    }
+  });
+
+  it('open the screen of "Try it" once the shell shows the account open, then see it', async () => {
+    const push = jest.spyOn(router, "push").mockImplementation(() => undefined);
+    try {
+      let open: (opened: boolean) => void = () => undefined;
+      const unlock = jest.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            open = resolve;
+          })
+      );
+      const onGo = jest.fn();
+      const { result, rerender } = await renderHook(
+        ({ locked }: { locked: boolean }) =>
+          usePreviews({
+            audience: "owner",
+            allowed: true,
+            calm: true,
+            unlock: locked ? unlock : null
+          }),
+        { initialProps: { locked: true } }
+      );
+      await act(async () => undefined);
+      await act(async () => result.current.act("promotion", onGo));
+      await act(async () => open(true));
+      // The prompt resolved, the shell not yet shown open: its guarded screens not there yet.
+      expect(push).not.toHaveBeenCalled();
+      await rerender({ locked: false });
+      expect(onGo).toHaveBeenCalledTimes(1);
+      expect(push).toHaveBeenCalledWith("/settings/promotion");
+      expect(result.current.due).toEqual(["settings-search"]);
+      expect(secureStore.items.get(FEATURE_PREVIEWS_KEY)).toBe(
+        serializePreviews({ since: null, seen: ["promotion"] })
+      );
+    } finally {
+      push.mockRestore();
     }
   });
 });

@@ -29,7 +29,7 @@ import { TEAM_TIMEOUT_MS } from "@/lib/team/shared";
  * What the profile shown knows of the feature previews (src/lib/feature-previews/): "unknown" until
  * proven, and nothing shows while it is (a preview not read yet is never one not seen).
  *
- * An account's: read from its relays at each opening and each return of the app to the
+ * The account open: read from its relays at each opening and each return of the app to the
  * foreground (usePreviews.ts). A majority of them must answer; the union of every copy they hold and
  * of the device's copy is then known, saved on the device, and published again when a majority of
  * the relays does not hold all of it (dated after the newest copy). A copy of a newer format leaves
@@ -37,17 +37,18 @@ import { TEAM_TIMEOUT_MS } from "@/lib/team/shared";
  * saved on the device first, then published the same way; a failure is logged and the next sync
  * publishes it.
  *
- * An employee's profile has no account: the device's copy alone, read from its slot's store.
+ * The account closed (till mode: its keys are not in memory), the device's copy of the profile's
+ * slot alone; none, or one this app cannot read, leaves it unknown. A preview closed then is saved
+ * on the device, and published at the account's next opening (its sync publishes what the relays
+ * lack). What is known stays known as the account opens or closes, until read again: one device
+ * holds one account (src/lib/profiles/slots.ts), and a preview shown neither leaves nor comes back.
  */
 
-/** Whose previews: the account's (its relays and the device), or the device's copy alone. */
-export type PreviewsSource = "account" | "device";
-
-/** What a device of no profile knows: nothing seen, shown from any version. */
+/** What an account of no copy anywhere knows: nothing seen, shown from any version. */
 const NOTHING: PreviewsKnown = { since: null, seen: [] };
 
 type Run = {
-  /** Whose: the account's team key, or the slot of the device's copy. */
+  /** Whose: the open account's team key, or the slot of the device's copy. */
   scope: string;
   /** Null: unknown. */
   known: PreviewsKnown | null;
@@ -62,10 +63,9 @@ let held: TeamKeys | null = null;
 const signed = new Map<string, number>();
 const listeners = new Set<() => void>();
 
-function scopeOf(source: PreviewsSource): string | null {
-  if (source === "device") return `slot:${activeSlot()}`;
+function scopeOf(): string {
   const team = getAccountTeamKeys();
-  return team ? `account:${team.publicKey}` : null;
+  return team ? `account:${team.publicKey}` : `slot:${activeSlot()}`;
 }
 
 function setKnown(scope: string, known: PreviewsKnown | null): void {
@@ -74,8 +74,9 @@ function setKnown(scope: string, known: PreviewsKnown | null): void {
   for (const listener of listeners) listener();
 }
 
-function knownIn(scope: string): PreviewsKnown | null {
-  return run?.scope === scope ? run.known : null;
+/** What is known, the account open or not (see above). */
+function current(): PreviewsKnown | null {
+  return run?.known ?? null;
 }
 
 function enqueue(task: () => Promise<void>): Promise<void> {
@@ -93,13 +94,9 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** What the profile of `source` knows of its previews; null while unknown. */
-export function useKnownPreviews(source: PreviewsSource): PreviewsKnown | null {
-  const read = () => {
-    const scope = scopeOf(source);
-    return scope === null ? null : knownIn(scope);
-  };
-  return useSyncExternalStore(subscribe, read, read);
+/** What the profile shown knows of its previews; null while unknown. */
+export function useKnownPreviews(): PreviewsKnown | null {
+  return useSyncExternalStore(subscribe, current, current);
 }
 
 function sameKnown(a: PreviewsKnown, b: PreviewsKnown): boolean {
@@ -126,14 +123,14 @@ async function syncDevice(scope: string): Promise<void> {
     setKnown(scope, null);
     return;
   }
-  const memory = knownIn(scope);
-  setKnown(scope, memory ? mergeKnown(stored ?? NOTHING, memory) : (stored ?? NOTHING));
+  const memory = current();
+  setKnown(scope, stored && memory ? mergeKnown(stored, memory) : (stored ?? memory));
 }
 
 async function syncAccount(scope: string): Promise<void> {
   const team = getAccountTeamKeys();
   const settings = getAccountSettings();
-  if (!team || !settings || scopeOf("account") !== scope) return;
+  if (!team || !settings || scopeOf() !== scope) return;
   const stored = await readDevice();
   if (stored === "foreign") {
     setKnown(scope, null);
@@ -145,7 +142,7 @@ async function syncAccount(scope: string): Promise<void> {
   const call = relayCall(keys, relays);
   const answers = await queryRelays(featurePreviewsFilter(keys), call, { quorum: "majority" });
   // Closed, or another account opened, meanwhile: what was read is not this one's any more.
-  if (scopeOf("account") !== scope) return;
+  if (scopeOf() !== scope) return;
   if (answers.size < quorum) return;
   const read = featurePreviewsOf(keys, answers);
   if (read.newer) {
@@ -154,7 +151,7 @@ async function syncAccount(scope: string): Promise<void> {
   }
   // The relays' `since` first (the account's creation), then the device's; every id of the three.
   let known = mergeKnown(read.known ?? NOTHING, stored ?? NOTHING);
-  const memory = knownIn(scope);
+  const memory = current();
   if (memory) known = mergeKnown(known, memory);
   if (!stored || !sameKnown(known, stored)) await saveStoredPreviews(known);
   setKnown(scope, known);
@@ -170,32 +167,31 @@ async function syncAccount(scope: string): Promise<void> {
 }
 
 /**
- * Reads what the profile of `source` knows (see above): the account's relays and the device's copy,
- * or the device's copy alone. One at a time. Never rejects; without an open account, nothing.
+ * Reads what the profile shown knows (see above): the open account's relays and the device's copy,
+ * or the device's copy alone. One at a time. Never rejects.
  */
-export function syncFeaturePreviews(source: PreviewsSource): Promise<void> {
+export function syncFeaturePreviews(): Promise<void> {
   return enqueue(async () => {
-    const scope = scopeOf(source);
-    if (scope === null) return;
-    await (source === "account" ? syncAccount(scope) : syncDevice(scope));
+    const scope = scopeOf();
+    await (getAccountTeamKeys() ? syncAccount(scope) : syncDevice(scope));
   });
 }
 
 /**
  * The preview `id` closed or tried: it leaves at once, saved on the device, then on the account's
- * relays (`source` "account"). Nothing while the profile's previews are unknown (none shows then).
+ * relays once it is open. Nothing while the profile's previews are unknown (none shows then).
  * Never rejects.
  */
-export function markPreviewSeen(id: string, source: PreviewsSource): Promise<void> {
-  const scope = scopeOf(source);
-  const known = scope === null ? null : knownIn(scope);
-  if (scope === null || known === null || known.seen.includes(id)) return Promise.resolve();
+export function markPreviewSeen(id: string): Promise<void> {
+  const scope = scopeOf();
+  const known = current();
+  if (known === null || known.seen.includes(id)) return Promise.resolve();
   setKnown(scope, mergeKnown(known, { since: null, seen: [id] }));
   return enqueue(async () => {
     const stored = await readDevice();
     if (stored === "foreign") return;
     await saveStoredPreviews(mergeKnown(stored ?? NOTHING, { since: null, seen: [id] }));
-    if (source === "account") await syncAccount(scope);
+    await syncAccount(scope);
   });
 }
 

@@ -98,8 +98,9 @@ describe("version label of the welcome screen", () => {
       const version = screen.getByTestId("version");
       expect(version.props.accessibilityRole).toBe("button");
       await fireEvent.press(version);
-      expect(await screen.findByText("What's new")).toBeTruthy();
-      expect(screen.getByTestId(`whats-new-${NEXT}`)).toBeTruthy();
+      expect(await screen.findByTestId(`whats-new-${NEXT}`)).toBeTruthy();
+      // Its title, which the notes may name too.
+      expect(screen.getAllByText("What's new").length).toBeGreaterThan(0);
       expect(openURL).not.toHaveBeenCalled();
 
       const source = screen.getByTestId("whats-new-source");
@@ -299,12 +300,12 @@ describe("What's new from the version", () => {
     await fireEvent.press(screen.getByTestId("tag"));
     const next = await screen.findByTestId(`whats-new-${NEXT}`);
     expect(next).toHaveTextContent(/^Next version/);
-    // The notes of release-notes/next/ as written, whatever they say: English's, not French's.
+    // The notes of release-notes/next/ as written, whatever they say: English's, not French's (the
+    // first run of their first block, a heading's or an item's).
     const firstText = (markdown: string | undefined) =>
-      parseMarkdown(markdown ?? "")
-        .flatMap((block) => (block.kind === "list" ? block.items : [block.spans]))[0]!
-        .map((span) => span.text)
-        .join("");
+      parseMarkdown(markdown ?? "").flatMap((block) =>
+        block.kind === "list" ? block.items.map((item) => item.spans) : [block.spans]
+      )[0]![0]!.text;
     const english = firstText(notesOf("en")[NEXT]);
     const french = firstText(notesOf("fr")[NEXT]);
     expect(english).not.toBe(french);

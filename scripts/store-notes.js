@@ -120,7 +120,9 @@ function systemPrompt(store) {
 function userPrompt(version, notes, faults) {
   const parts = [`The release notes of version ${version}, one per language:`];
   for (const language of NOTE_LANGUAGES) {
-    parts.push(`<notes language="${language}">\n${notes[language]}\n</notes>`);
+    // Without the markers of the feature previews (src/lib/release-notes/markdown.ts).
+    const text = notes[language].replace(/ *<!-- preview:[a-z0-9-]+ -->$/gm, "");
+    parts.push(`<notes language="${language}">\n${text}\n</notes>`);
   }
   if (faults.length > 0) {
     parts.push(

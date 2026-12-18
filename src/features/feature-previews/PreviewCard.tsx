@@ -4,14 +4,16 @@ import { Platform, Pressable, View, type LayoutChangeEvent, type ViewInstance } 
 
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { ProgressDots } from "@/components/ui/ProgressDots";
 import { Text } from "@/components/ui/Text";
+import { noteLanguage, previewTextOf, type PreviewText } from "@/features/release-notes/releases";
 import { makeStyles, palette, radius, sans, useTheme } from "@/theme";
 
 import { previewOf, type PreviewId } from "./registry";
 import { SCENES } from "./scenes";
 
 /** A computer's card: its width, its scene's (SCENE_SIZE) plus its padding. */
-export const PREVIEW_CARD_WIDTH = 272;
+export const PREVIEW_CARD_WIDTH = 256;
 const PADDING = 12;
 /** Its cross: a 30 pt disc in a 44 pt target. */
 const CLOSE_TARGET = 44;
@@ -36,13 +38,21 @@ export function PreviewEyebrow({ index, count }: { index?: number; count?: numbe
   );
 }
 
+/** A preview's title and sentence in the UI's language: its line of the notes (previewTextOf). */
+export function usePreviewText(id: PreviewId): PreviewText {
+  const { i18n } = useTranslation();
+  return previewTextOf(id, noteLanguage(i18n.resolvedLanguage)) ?? { title: "", body: "" };
+}
+
 /**
- * A preview on a computer (PreviewDeck): its scene, "New", its title and sentence, "Try it" when it
- * leads somewhere, and its cross over the scene. Only the card in front plays (`playing`), and takes
- * taps (`interactive`). On the web, Escape closes it while the focus is in it.
+ * A preview on a computer (PreviewDeck): its scene, "New" (of `count`, several to see), its title
+ * and sentence, "Try it" across the card when it leads somewhere, the dots of the previews to see,
+ * and its cross over the scene. Only the card in front plays (`playing`), and takes taps
+ * (`interactive`). On the web, Escape closes it while the focus is in it.
  */
 export function PreviewCard({
   id,
+  count,
   playing,
   interactive = true,
   onClose,
@@ -50,6 +60,7 @@ export function PreviewCard({
   onLayout
 }: {
   id: PreviewId;
+  count: number;
   playing: boolean;
   interactive?: boolean;
   onClose: () => void;
@@ -59,6 +70,7 @@ export function PreviewCard({
   const styles = useStyles();
   const { colors } = useTheme();
   const { t } = useTranslation();
+  const text = usePreviewText(id);
   const Scene = SCENES[id];
   const card = useRef<ViewInstance>(null);
   const closeRef = useRef(onClose);
@@ -86,23 +98,29 @@ export function PreviewCard({
     >
       <Scene playing={playing} layout="desktop" />
       <View style={styles.text}>
-        <PreviewEyebrow />
+        <PreviewEyebrow index={0} count={count} />
         <Text accessibilityRole="header" style={styles.title}>
-          {t(`featurePreviews.items.${id}.title`)}
+          {text.title}
         </Text>
-        <Text style={styles.body}>{t(`featurePreviews.items.${id}.body`)}</Text>
+        <Text style={styles.body}>{text.body}</Text>
       </View>
       {previewOf(id).action !== undefined ? (
         <View style={styles.action}>
           <Button
             variant="secondary"
             size="sm"
+            fullWidth
             onPress={onTry}
             accessory={(color) => <Icon name="arrow-right" size={13} color={color} />}
             testID={`feature-preview-try-${id}`}
           >
             {t("featurePreviews.try")}
           </Button>
+        </View>
+      ) : null}
+      {count > 1 ? (
+        <View style={styles.dots}>
+          <ProgressDots count={count} current={0} />
         </View>
       ) : null}
       <Pressable
@@ -138,9 +156,16 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     color: colors.text.accent,
     flexShrink: 1
   },
-  title: { ...sans(700), fontSize: 15, lineHeight: 20, color: colors.text.primary },
+  title: {
+    ...sans(700),
+    fontSize: 17,
+    lineHeight: 22,
+    letterSpacing: -0.34,
+    color: colors.text.primary
+  },
   body: { ...sans(500), fontSize: 13.5, lineHeight: 19, color: colors.text.secondary },
-  action: { paddingTop: 12, paddingHorizontal: 4, alignItems: "flex-start" },
+  action: { paddingTop: 12 },
+  dots: { paddingTop: 10, alignItems: "center" },
   close: {
     position: "absolute",
     top: PADDING - (CLOSE_TARGET - CLOSE_DISC) / 2 + 2,

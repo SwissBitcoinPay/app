@@ -6079,20 +6079,6 @@ const fr = {
     close: "Fermer",
     withCount_one: "{{label}}, {{count}} nouveauté",
     withCount_other: "{{label}}, {{count}} nouveautés",
-    items: {
-      promotion: {
-        title: "Faites connaître votre commerce, gratuitement",
-        body: "sattle.me l'annonce sur ses réseaux et son site : l'app prépare le mail pour vous."
-      },
-      "settings-search": {
-        title: "Trouvez un réglage en un mot",
-        body: "Tapez un mot en haut des Réglages pour aller droit au bon réglage."
-      },
-      "bank-card": {
-        title: "Encaissez aussi par carte bancaire",
-        body: "Visa, Mastercard et les autres cartes, avec le sans contact du téléphone : reliez votre compte Stripe."
-      }
-    },
     // Sample texts of the scenes, never the account's data.
     scenes: {
       amount: "24,50 CHF",

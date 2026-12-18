@@ -86,7 +86,7 @@ function store(event: NostrEvent, on: readonly string[]) {
 
 /** What the account's previews are known as, as the screens read them. */
 async function known() {
-  const { result, unmount } = await renderHook(() => useKnownPreviews("account"));
+  const { result, unmount } = await renderHook(() => useKnownPreviews());
   const value = result.current;
   await unmount();
   return value;
@@ -116,7 +116,7 @@ describe("the previews seen, kept with the account", () => {
   it("start from the app's version for an account created now, published once read", async () => {
     expect(onDevice()).toEqual({ since: "3.2.0", seen: [] });
     await expect(known()).resolves.toBeNull();
-    await syncFeaturePreviews("account");
+    await syncFeaturePreviews();
     await expect(known()).resolves.toEqual({ since: "3.2.0", seen: [] });
     expect(DEFAULT_RELAYS.filter((relay) => onRelay(relay)?.since === "3.2.0").length).toBe(
       DEFAULT_RELAYS.length
@@ -125,7 +125,7 @@ describe("the previews seen, kept with the account", () => {
 
   it("show from any version for an account of before them: no `since` anywhere", async () => {
     anotherDevice();
-    await syncFeaturePreviews("account");
+    await syncFeaturePreviews();
     await expect(known()).resolves.toEqual({ since: null, seen: [] });
     expect(onDevice()).toEqual({ since: null, seen: [] });
   });
@@ -152,7 +152,7 @@ describe("the previews seen, kept with the account", () => {
       FEATURE_PREVIEWS_KEY,
       serializePreviews({ since: "3.2.0", seen: ["mine"] })
     );
-    await syncFeaturePreviews("account");
+    await syncFeaturePreviews();
     const all = { since: "3.1.0", seen: ["settings-search", "promotion", "later-app", "mine"] };
     await expect(known()).resolves.toEqual(all);
     expect(onDevice()).toEqual(all);
@@ -164,22 +164,22 @@ describe("the previews seen, kept with the account", () => {
     }
     // Nothing written again once a majority holds it.
     relays.calls.length = 0;
-    await syncFeaturePreviews("account");
+    await syncFeaturePreviews();
     expect(published()).toBe(0);
   });
 
   it("stay unknown, nothing shown nor written, until a majority of the relays answers", async () => {
     for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
-    await syncFeaturePreviews("account");
+    await syncFeaturePreviews();
     await expect(known()).resolves.toBeNull();
     expect(published()).toBe(0);
     // A preview closed meanwhile cannot be: none shows.
-    await markPreviewSeen("promotion", "account");
+    await markPreviewSeen("promotion");
     expect(onDevice()).toEqual({ since: "3.2.0", seen: [] });
 
     relays.unreachable.clear();
     for (const relay of minorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
-    await syncFeaturePreviews("account");
+    await syncFeaturePreviews();
     await expect(known()).resolves.toEqual({ since: "3.2.0", seen: [] });
   });
 
@@ -193,7 +193,7 @@ describe("the previews seen, kept with the account", () => {
       createdAt: 1_800_000_000
     });
     store(newer, DEFAULT_RELAYS);
-    await syncFeaturePreviews("account");
+    await syncFeaturePreviews();
     await expect(known()).resolves.toBeNull();
     expect(published()).toBe(0);
     expect(relays.stored.get(DEFAULT_RELAYS[0]!)).toContainEqual(newer);
@@ -201,15 +201,15 @@ describe("the previews seen, kept with the account", () => {
 
   it("stay unknown beside a device's copy this app cannot read, never written over", async () => {
     secureStore.items.set(FEATURE_PREVIEWS_KEY, '{"version":2}');
-    await syncFeaturePreviews("account");
+    await syncFeaturePreviews();
     await expect(known()).resolves.toBeNull();
     expect(secureStore.items.get(FEATURE_PREVIEWS_KEY)).toBe('{"version":2}');
     expect(published()).toBe(0);
   });
 
   it("take a preview closed at once, on the device, then on the relays", async () => {
-    await syncFeaturePreviews("account");
-    const closing = markPreviewSeen("promotion", "account");
+    await syncFeaturePreviews();
+    const closing = markPreviewSeen("promotion");
     await expect(known()).resolves.toEqual({ since: "3.2.0", seen: ["promotion"] });
     await closing;
     expect(onDevice()).toEqual({ since: "3.2.0", seen: ["promotion"] });
@@ -217,9 +217,9 @@ describe("the previews seen, kept with the account", () => {
   });
 
   it("keep a preview closed offline on the device, published at the next sync", async () => {
-    await syncFeaturePreviews("account");
+    await syncFeaturePreviews();
     for (const relay of DEFAULT_RELAYS) relays.unreachable.add(relay);
-    await markPreviewSeen("promotion", "account");
+    await markPreviewSeen("promotion");
     await expect(known()).resolves.toEqual({ since: "3.2.0", seen: ["promotion"] });
     expect(onDevice()).toEqual({ since: "3.2.0", seen: ["promotion"] });
     expect(holding(["promotion"])).toEqual([]);
@@ -227,16 +227,16 @@ describe("the previews seen, kept with the account", () => {
     // The app launched again, the relays back.
     resetFeaturePreviews();
     relays.unreachable.clear();
-    await syncFeaturePreviews("account");
+    await syncFeaturePreviews();
     await expect(known()).resolves.toEqual({ since: "3.2.0", seen: ["promotion"] });
     expect(holding(["promotion"]).length).toBeGreaterThanOrEqual(majorityOf(DEFAULT_RELAYS).length);
   });
 
   it("never show again on another device a preview closed on one", async () => {
-    await syncFeaturePreviews("account");
-    await markPreviewSeen("settings-search", "account");
+    await syncFeaturePreviews();
+    await markPreviewSeen("settings-search");
     anotherDevice();
-    await syncFeaturePreviews("account");
+    await syncFeaturePreviews();
     await expect(known()).resolves.toEqual({ since: "3.2.0", seen: ["settings-search"] });
     expect(onDevice()).toEqual({ since: "3.2.0", seen: ["settings-search"] });
   });
@@ -253,7 +253,7 @@ describe("the previews seen, kept with the account", () => {
       DEFAULT_RELAYS.filter((relay) => !some.includes(relay)).slice(0, others.length)
     );
     anotherDevice();
-    await syncFeaturePreviews("account");
+    await syncFeaturePreviews();
     await expect(known()).resolves.toEqual({
       since: "3.2.0",
       seen: expect.arrayContaining(["promotion", "settings-search"]) as unknown as string[]
@@ -265,25 +265,18 @@ describe("the previews seen, kept with the account", () => {
 
   it("are written nowhere while the account's deletion holds them, then again", async () => {
     const resume = await holdFeaturePreviews();
-    await syncFeaturePreviews("account");
-    await markPreviewSeen("promotion", "account");
+    await syncFeaturePreviews();
+    await markPreviewSeen("promotion");
     await expect(known()).resolves.toEqual({ since: "3.2.0", seen: ["promotion"] });
     expect(published()).toBe(0);
     resume();
-    await syncFeaturePreviews("account");
+    await syncFeaturePreviews();
     expect(holding(["promotion"]).length).toBeGreaterThanOrEqual(majorityOf(DEFAULT_RELAYS).length);
   });
 
-  it("are another account's once it opens: nothing of the closed one's shows", async () => {
-    await syncFeaturePreviews("account");
-    await markPreviewSeen("promotion", "account");
-    closeAccount();
-    await expect(known()).resolves.toBeNull();
-  });
-
   it("follow the account to its new relays", async () => {
-    await syncFeaturePreviews("account");
-    await markPreviewSeen("promotion", "account");
+    await syncFeaturePreviews();
+    await markPreviewSeen("promotion");
     const fresh = "wss://new.example";
     await expect(
       copyFeaturePreviews(getAccountTeamKeys()!, DEFAULT_RELAYS, [...DEFAULT_RELAYS, fresh])
@@ -295,46 +288,95 @@ describe("the previews seen, kept with the account", () => {
   });
 });
 
-describe("an employee's previews seen", () => {
-  /** The account's record's author: never read nor written for an employee. */
+describe("the previews seen, the account closed (till mode)", () => {
+  /** The account's record's author: never read nor written while the account is closed. */
   let author = "";
+  const authorCalls = () =>
+    relays.calls.filter(
+      ({ filter, event }) => filter?.authors?.includes(author) || event?.pubkey === author
+    );
 
   beforeEach(() => {
     author = keys().nostr.publicKey;
     closeAccount();
-    // A device where no profile came yet.
+    relays.calls.length = 0;
+  });
+
+  it("are unknown without the device's copy, or with one this app cannot read", async () => {
+    secureStore.items.delete(FEATURE_PREVIEWS_KEY);
+    await syncFeaturePreviews();
+    await expect(known()).resolves.toBeNull();
+    secureStore.items.set(FEATURE_PREVIEWS_KEY, "{damaged");
+    await syncFeaturePreviews();
+    await expect(known()).resolves.toBeNull();
+  });
+
+  it("are the device's copy, read and written without any relay", async () => {
+    const { result } = await renderHook(() => useKnownPreviews());
+    expect(result.current).toBeNull();
+    await act(() => syncFeaturePreviews());
+    expect(result.current).toEqual({ since: "3.2.0", seen: [] });
+    await act(() => markPreviewSeen("promotion"));
+    expect(result.current).toEqual({ since: "3.2.0", seen: ["promotion"] });
+    expect(onDevice()).toEqual({ since: "3.2.0", seen: ["promotion"] });
+    expect(authorCalls()).toEqual([]);
+  });
+
+  it("stay known as the account opens, then take its relays' and publish what they lack", async () => {
+    await syncFeaturePreviews();
+    await markPreviewSeen("promotion");
+    const { result } = await renderHook(() => useKnownPreviews());
+    const seen: (PreviewsKnown | null)[] = [];
+    seen.push(result.current);
+    await act(() => openTestAccount({ signUp: "done", usage: "merchant" }));
+    seen.push(result.current);
+    await act(() => syncFeaturePreviews());
+    seen.push(result.current);
+    // Never unknown in between: the card neither leaves nor comes back.
+    expect(seen).toEqual([
+      { since: "3.2.0", seen: ["promotion"] },
+      { since: "3.2.0", seen: ["promotion"] },
+      { since: "3.2.0", seen: ["promotion"] }
+    ]);
+    expect(holding(["promotion"])).toEqual(DEFAULT_RELAYS);
+  });
+
+  it("stay known as the account closes", async () => {
+    await openTestAccount({ signUp: "done", usage: "merchant" });
+    await syncFeaturePreviews();
+    const { result } = await renderHook(() => useKnownPreviews());
+    expect(result.current).toEqual({ since: "3.2.0", seen: [] });
+    await act(async () => closeAccount());
+    expect(result.current).toEqual({ since: "3.2.0", seen: [] });
+    await act(() => syncFeaturePreviews());
+    expect(result.current).toEqual({ since: "3.2.0", seen: [] });
+  });
+});
+
+describe("an account's arrival", () => {
+  beforeEach(() => {
+    closeAccount();
     secureStore.items.delete(FEATURE_PREVIEWS_KEY);
   });
 
-  it("are the device's copy alone, read without any relay", async () => {
-    const { result } = await renderHook(() => useKnownPreviews("device"));
-    expect(result.current).toBeNull();
-    await act(() => syncFeaturePreviews("device"));
-    expect(result.current).toEqual({ since: null, seen: [] });
-    await act(() => markPreviewSeen("promotion", "device"));
-    expect(result.current).toEqual({ since: null, seen: ["promotion"] });
-    expect(onDevice()).toEqual({ since: null, seen: ["promotion"] });
-    expect(
-      relays.calls.filter(
-        ({ filter, event }) => filter?.authors?.includes(author) || event?.pubkey === author
-      )
-    ).toEqual([]);
-  });
-
-  it("start from the app's version when the profile comes to the device, kept once there", async () => {
-    await notePreviewsArrival(2);
-    expect(onDevice(2)).toEqual({ since: "3.2.0", seen: [] });
+  it("starts the previews from the app's version, kept once there", async () => {
+    await notePreviewsArrival();
+    expect(onDevice()).toEqual({ since: "3.2.0", seen: [] });
     appVersion("3.3.0");
-    await notePreviewsArrival(2);
-    expect(onDevice(2)).toEqual({ since: "3.2.0", seen: [] });
+    await notePreviewsArrival();
+    expect(onDevice()).toEqual({ since: "3.2.0", seen: [] });
     // An app of no version number: no `since`, every preview new.
+    secureStore.items.delete(FEATURE_PREVIEWS_KEY);
     appVersion("unknown");
-    await notePreviewsArrival(3);
-    expect(onDevice(3)).toEqual({ since: null, seen: [] });
+    await notePreviewsArrival();
+    expect(onDevice()).toEqual({ since: null, seen: [] });
   });
 
-  it("go with the profile removed from the device", async () => {
-    await notePreviewsArrival(2);
+  it("leaves the device's copy with a profile removed from the device", async () => {
+    secureStore.items.set(
+      slotKey(FEATURE_PREVIEWS_KEY, 2),
+      serializePreviews({ since: null, seen: [] })
+    );
     await wipeSlot(2);
     expect(onDevice(2)).toBeNull();
   });

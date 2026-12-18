@@ -5885,20 +5885,6 @@ const de: Translations = {
     close: "Schließen",
     withCount_one: "{{label}}, {{count}} Neuheit",
     withCount_other: "{{label}}, {{count}} Neuheiten",
-    items: {
-      promotion: {
-        title: "Machen Sie Ihr Geschäft kostenlos bekannt",
-        body: "sattle.me stellt es in seinen Netzwerken und auf seiner Website vor: Die App bereitet die Mail für Sie vor."
-      },
-      "settings-search": {
-        title: "Eine Einstellung mit einem Wort finden",
-        body: "Tippen Sie oben in den Einstellungen ein Wort ein, um direkt zur richtigen Einstellung zu gelangen."
-      },
-      "bank-card": {
-        title: "Nehmen Sie auch Bankkarten an",
-        body: "Visa, Mastercard und andere Karten, kontaktlos mit dem Telefon: Verbinden Sie Ihr Stripe-Konto."
-      }
-    },
     scenes: {
       amount: "CHF 24,50",
       business: "Café du Lac",

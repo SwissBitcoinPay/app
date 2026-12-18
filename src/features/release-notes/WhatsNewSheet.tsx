@@ -1,29 +1,49 @@
-import { Fragment } from "react";
+import { createContext, Fragment, useContext, useRef, useState, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, useWindowDimensions, View } from "react-native";
+import { ScrollView, useWindowDimensions, View, type ViewInstance } from "react-native";
 
 import { openExternal } from "@/components/ui/external-link";
 import { IconButton } from "@/components/ui/IconButton";
 import { Sheet } from "@/components/ui/Sheet";
 import { Text } from "@/components/ui/Text";
 import { SOURCE_URL } from "@/config/source";
-import { FALLBACK_LANGUAGE, LANGUAGES, type Language } from "@/i18n/languages";
+import { useAppActive } from "@/features/feature-previews/PreviewDeck";
+import { isPreviewId, type PreviewId } from "@/features/feature-previews/registry";
+import { SCENES } from "@/features/feature-previews/scenes";
 import { getAppInfo } from "@/lib/app-info";
 import { formatDate } from "@/lib/locale/date";
 import { getDeviceLocale } from "@/lib/locale/device";
-import { parseMarkdown, type Span } from "@/lib/release-notes/markdown";
+import { parseMarkdown, previewText, type Item, type Span } from "@/lib/release-notes/markdown";
 import { makeStyles, radius, sans, space, type } from "@/theme";
 
-import { notesOf, shownReleases, type ShownRelease } from "./releases";
+import { noteLanguage, notesOf, shownReleases, type ShownRelease } from "./releases";
 
 /** The notes' column at most this tall, and never more than this share of the window. */
 const NOTES_MAX_HEIGHT = 520;
 const NOTES_WINDOW_SHARE = 0.6;
+/** A preview's scene in the notes: its width over its height. */
+const NOTE_SCENE_RATIO = 326 / 190;
+
+/**
+ * What of the notes' column is in sight, for the scenes in it: whether they may play at all (the
+ * sheet shown, the app in front), the part of the column shown (`top` to `bottom`, in its content),
+ * and the content's view, which they measure themselves against.
+ */
+type Sight = {
+  playing: boolean;
+  top: number;
+  bottom: number;
+  content: RefObject<ViewInstance | null>;
+};
+
+const SightContext = createContext<Sight | null>(null);
 
 /**
  * "What's new": every version's notes this app shows (releases.ts), the latest first, in the UI's
  * language; the source code in the header (GitHub's mark). A bottom sheet on a phone, a dialog on
- * a computer (Sheet). Its notes scroll within it. `fresh`: the notes marked "New".
+ * a computer (Sheet). Its notes scroll within it. `fresh`: the notes marked "New". A line that
+ * presents a feature preview (markdown.ts) shows as the preview does, its title, its sentence, then
+ * its scene, which plays while in sight.
  */
 export function WhatsNewSheet({
   visible,
@@ -51,21 +71,21 @@ export function WhatsNewSheet({
       }
       testID="whats-new"
     >
-      <WhatsNewBody fresh={fresh} />
+      <WhatsNewBody fresh={fresh} visible={visible} />
     </Sheet>
   );
 }
 
-function WhatsNewBody({ fresh }: { fresh: string | null }) {
+function WhatsNewBody({ fresh, visible }: { fresh: string | null; visible: boolean }) {
   const styles = useStyles();
   const { t, i18n } = useTranslation();
   const { height } = useWindowDimensions();
+  const active = useAppActive();
+  const content = useRef<ViewInstance>(null);
+  const [offset, setOffset] = useState(0);
+  const [shownHeight, setShownHeight] = useState(0);
   const releases = shownReleases(getAppInfo());
-  const resolved = i18n.resolvedLanguage ?? "";
-  const language = (LANGUAGES as readonly string[]).includes(resolved)
-    ? (resolved as Language)
-    : FALLBACK_LANGUAGE;
-  const notes = notesOf(language);
+  const notes = notesOf(noteLanguage(i18n.resolvedLanguage));
   const maxHeight = Math.min(NOTES_MAX_HEIGHT, Math.round(height * NOTES_WINDOW_SHARE));
   if (releases.length === 0) {
     return (
@@ -75,17 +95,34 @@ function WhatsNewBody({ fresh }: { fresh: string | null }) {
     );
   }
   return (
-    <ScrollView style={{ maxHeight }} contentContainerStyle={styles.list}>
-      {releases.map((release, index) => (
-        <View
-          key={release.key}
-          style={[styles.release, index > 0 && styles.releaseNext]}
-          testID={`whats-new-${release.key}`}
-        >
-          <ReleaseHeader release={release} fresh={release.key === fresh} />
-          <Notes markdown={notes[release.key] ?? ""} />
+    <ScrollView
+      style={{ maxHeight }}
+      contentContainerStyle={styles.list}
+      onLayout={(event) => setShownHeight(event.nativeEvent.layout.height)}
+      onScroll={(event) => setOffset(event.nativeEvent.contentOffset.y)}
+      scrollEventThrottle={100}
+    >
+      <SightContext.Provider
+        value={{
+          playing: visible && active,
+          top: offset,
+          bottom: offset + shownHeight,
+          content
+        }}
+      >
+        <View ref={content}>
+          {releases.map((release, index) => (
+            <View
+              key={release.key}
+              style={[styles.release, index > 0 && styles.releaseNext]}
+              testID={`whats-new-${release.key}`}
+            >
+              <ReleaseHeader release={release} fresh={release.key === fresh} />
+              <Notes markdown={notes[release.key] ?? ""} />
+            </View>
+          ))}
         </View>
-      ))}
+      </SightContext.Provider>
     </ScrollView>
   );
 }
@@ -146,14 +183,65 @@ function Notes({ markdown }: { markdown: string }) {
                 <Text style={styles.bullet} aria-hidden>
                   •
                 </Text>
-                <Text style={[styles.text, styles.itemText]}>
-                  <Spans spans={item} />
-                </Text>
+                <NoteItem item={item} />
               </View>
             ))}
           </View>
         );
       })}
+    </View>
+  );
+}
+
+/**
+ * A line of the notes: as written, or, for a feature preview this app knows, its title on a line
+ * of its own, its sentence, then its scene.
+ */
+function NoteItem({ item }: { item: Item }) {
+  const styles = useStyles();
+  const id = item.preview !== undefined && isPreviewId(item.preview) ? item.preview : null;
+  const text = id === null ? null : previewText(item);
+  if (id === null || text === null) {
+    return (
+      <Text style={[styles.text, styles.itemText]}>
+        <Spans spans={item.spans} />
+      </Text>
+    );
+  }
+  return (
+    <View style={styles.itemText} testID={`whats-new-preview-${id}`}>
+      <Text style={[styles.text, styles.bold]}>{text.title}</Text>
+      <Text style={styles.text}>{text.body}</Text>
+      <NoteScene id={id} />
+    </View>
+  );
+}
+
+/** A preview's scene in the notes, as wide as their column: it plays while in sight only. */
+function NoteScene({ id }: { id: PreviewId }) {
+  const styles = useStyles();
+  const sight = useContext(SightContext);
+  const scene = useRef<ViewInstance>(null);
+  const [place, setPlace] = useState<{ top: number; bottom: number } | null>(null);
+  const measure = () => {
+    const content = sight?.content.current;
+    if (!scene.current || !content) return;
+    scene.current.measureLayout(
+      content,
+      (_x, y, _width, height) => setPlace({ top: y, bottom: y + height }),
+      () => undefined
+    );
+  };
+  const playing =
+    sight !== null &&
+    sight.playing &&
+    place !== null &&
+    place.bottom > sight.top &&
+    place.top < sight.bottom;
+  const Scene = SCENES[id];
+  return (
+    <View ref={scene} style={styles.scene} onLayout={measure}>
+      <Scene playing={playing} layout="desktop" style={styles.sceneFrame} />
     </View>
   );
 }
@@ -205,5 +293,8 @@ const useStyles = makeStyles(({ colors }) => ({
   item: { flexDirection: "row", gap: space[3] },
   bullet: { ...sans(500), fontSize: type.prose, lineHeight: 21, color: colors.text.secondary },
   itemText: { flex: 1 },
+  scene: { paddingTop: space[4], paddingBottom: space[5] },
+  // A computer's drawing, as wide as the column.
+  sceneFrame: { width: "100%", height: "auto", aspectRatio: NOTE_SCENE_RATIO },
   empty: { ...sans(500), fontSize: type.prose, lineHeight: 21, color: colors.text.secondary }
 }));

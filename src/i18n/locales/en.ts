@@ -5688,20 +5688,6 @@ const en: Translations = {
     close: "Close",
     withCount_one: "{{label}}, {{count}} new feature",
     withCount_other: "{{label}}, {{count}} new features",
-    items: {
-      promotion: {
-        title: "Make your business known, for free",
-        body: "sattle.me announces it on its networks and website: the app prepares the email for you."
-      },
-      "settings-search": {
-        title: "Find a setting in one word",
-        body: "Type a word at the top of Settings to go straight to the right setting."
-      },
-      "bank-card": {
-        title: "Take bank cards too",
-        body: "Visa, Mastercard and other cards, with the phone's contactless: link your Stripe account."
-      }
-    },
     scenes: {
       amount: "CHF 24.50",
       business: "Café du Lac",

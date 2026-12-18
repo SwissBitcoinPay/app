@@ -1,6 +1,7 @@
 ### Uutta
 
-- **Haku asetuksissa**: kirjoita sana Asetusten yläreunaan, niin pääset suoraan oikeaan asetukseen, myös alinäkymässä.
+- **Löydä asetus yhdellä sanalla**: Kirjoita sana Asetusten yläreunaan ja siirry suoraan oikeaan asetukseen. <!-- preview:settings-search -->
+- **Haku asetuksissa**: löytää myös alinäkymien asetukset.
 - **Siirto selaimessa**: kun Swiss Bitcoin Pay -tilisi siirto verkossa päättyy, tähän selaimeen tallennettu vanha lompakko siirtyy yhdellä napsautuksella jo kirjoittamallasi salasanalla.
 
 ### Korjattu

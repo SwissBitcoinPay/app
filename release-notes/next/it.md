@@ -1,7 +1,9 @@
 ### Novità
 
-- **Carta bancaria**: incassa anche con Visa, Mastercard e le altre carte, con il contactless del telefono. Collega il tuo account Stripe in **Impostazioni › Incassi › Carta bancaria**; se vuoi, anche i tuoi dipendenti incassano con carta.
+- **Incassa anche con carta bancaria**: Visa, Mastercard e le altre carte, con il contactless del telefono: collega il tuo account Stripe. <!-- preview:bank-card -->
+- **Carta bancaria**: collega il tuo account Stripe in **Impostazioni › Incassi › Carta bancaria**; se vuoi, anche i tuoi dipendenti incassano con carta.
 
 ### Migliorato
 
 - **Vendere**: il tuo portafoglio viene verificato automaticamente, senza pagare 1 sat né attendere.
+- **Novità**: le schede animate sono più grandi, compaiono sul computer appena si apre l'app e si ritrovano anche in «Novità».

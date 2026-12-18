@@ -1,6 +1,7 @@
 ### Novidades
 
-- **Pesquisa nas Definições**: escreva uma palavra no topo das Definições para ir diretamente à definição certa, mesmo num ecrã secundário.
+- **Encontre uma definição numa palavra**: Escreva uma palavra no topo das Definições para ir diretamente à definição certa. <!-- preview:settings-search -->
+- **Pesquisa nas Definições**: também encontra as definições dos ecrãs secundários.
 - **Migração no navegador**: no fim da migração da sua conta Swiss Bitcoin Pay na web, a antiga carteira guardada neste navegador é transferida com um clique, com a palavra-passe que já escreveu.
 
 ### Corrigido

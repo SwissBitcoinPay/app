@@ -1,6 +1,7 @@
 ### Neu
 
-- **Suche in den Einstellungen**: Geben Sie oben in den Einstellungen ein Wort ein, um direkt zur richtigen Einstellung zu gelangen, auch auf einer Unterseite.
+- **Eine Einstellung mit einem Wort finden**: Tippen Sie oben in den Einstellungen ein Wort ein, um direkt zur richtigen Einstellung zu gelangen. <!-- preview:settings-search -->
+- **Suche in den Einstellungen**: Sie findet auch die Einstellungen der Unterseiten.
 - **Migration im Browser**: Am Ende der Migration Ihres Swiss Bitcoin Pay Kontos im Web wird das alte Portemonnaie, das dieser Browser gespeichert hat, mit einem Klick übertragen, mit dem bereits eingegebenen Passwort.
 
 ### Behoben
