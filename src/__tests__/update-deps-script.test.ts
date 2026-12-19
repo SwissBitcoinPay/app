@@ -124,6 +124,7 @@ const script = jest.requireActual<{
   }): string[];
   notargetPackage(output: string): string | null;
   parseAudit(output: string): { vulnerabilities: Record<string, unknown> };
+  scriptsToApprove(input: { wanted: string[]; base: string[]; approved: Set<string> }): string[];
   recentVersions(input: {
     base: Map<string, string>;
     lock: Map<string, { name: string; version: string }>;
@@ -801,6 +802,18 @@ describe("npm audit's report", () => {
     expect(() => script.parseAudit(JSON.stringify(failed))).toThrow("npm audit gave no report");
     expect(() => script.parseAudit("{}")).toThrow("npm audit gave no report");
     expect(() => script.parseAudit("")).toThrow("npm audit printed no report");
+  });
+});
+
+describe("the install scripts", () => {
+  it("are approved, new ones and new versions too, but those <ref> already left unapproved", () => {
+    expect(
+      script.scriptsToApprove({
+        wanted: ["approved@1.0.1", "kept@2.0.0", "left@6.0.0", "moved@3.1.0", "new@1.0.0"],
+        base: ["approved@1.0.0", "kept@2.0.0", "left@6.0.0", "moved@3.0.0"],
+        approved: new Set(["approved@1.0.0", "kept@2.0.0"])
+      })
+    ).toEqual(["approved@1.0.1", "kept@2.0.0", "moved@3.1.0", "new@1.0.0"]);
   });
 });
 

@@ -1,6 +1,6 @@
 /**
  * Fake of @breeztech/breez-sdk-spark-react-native for Jest (jest.setup.ts): the package is a
- * native (Rust/JSI) module. Only what the app uses, with the shapes of the 0.29.0 typings.
+ * native (Rust/JSI) module. Only what the app uses, with the shapes of the 0.32.0 typings.
  *
  * `PasskeyClient` mimics the Rust flows the app relies on (checkAvailability, signIn on its fast
  * path), calling the host's PrfProvider like the SDK does, including what the SDK cannot take:
@@ -27,7 +27,7 @@ export const defaultConfig = (network: number) => ({
 });
 
 /**
- * Identity public key of the fake wallet: hex of a compressed secp256k1 key, as in 0.29.0. It is
+ * Identity public key of the fake wallet: hex of a compressed secp256k1 key, as in 0.32.0. It is
  * the public key of the private key 2, a well-known test value.
  */
 export const FAKE_IDENTITY_PUBKEY =
@@ -36,7 +36,7 @@ export const FAKE_IDENTITY_PUBKEY =
 /** Lightning addresses registered on the fake LNURL server, by username. */
 export const lightningAddresses = new Map<string, string>();
 
-// The enums of the 0.29.0 bindings: TypeScript numeric enums, in their declaration order.
+// The enums of the 0.32.0 bindings: TypeScript numeric enums, in their declaration order.
 export enum PaymentType {
   Send,
   Receive
@@ -90,7 +90,7 @@ export const fakeWallet: {
    * connecting (a main balance unreachable while the cards' show).
    */
   connectError: Error | null;
-  /** Its leaves that left the balance (spark-sdk 0.29.0, `recoverableFundsSats`): FakeRecovery. */
+  /** Its leaves that left the balance (spark-sdk 0.32.0, `recoverableFundsSats`): FakeRecovery. */
   recovery: FakeRecovery;
 } = {
   balanceSats: BigInt(0),
@@ -101,7 +101,7 @@ export const fakeWallet: {
 };
 
 /**
- * A leaf of a fake wallet that left its balance for an on-chain output (spark-sdk 0.29.0): what the
+ * A leaf of a fake wallet that left its balance for an on-chain output (spark-sdk 0.32.0): what the
  * SDK's recovery calls quote and build for it. `takenFeeSats`: the fee the operators' transaction
  * already took on-chain, counted at any rate. A unilateral leaf's `stage`: its refund waiting out
  * its timelock, its refund ready to send, or its refund confirmed and the sweep ready;
@@ -148,7 +148,7 @@ export const fakeRecoveryBuilds: { state: object; response: Record<string, unkno
 
 /**
  * Resolves once the SDK's first sync has ended: what `getInfo({ ensureSynced: true })` waits for
- * (runtime/client.rs, spark-sdk 0.29.0). That end is no proof that the network was read: each part
+ * (runtime/client.rs, spark-sdk 0.32.0). That end is no proof that the network was read: each part
  * of a sync only logs its failure, the sync ends well all the same (sync.rs), and offline the SDK
  * ends its first sync once its sync interval (60 s) has passed (wallet-sync-sdk.test.ts). This fake
  * keeps one copy of each wallet, the device's and the network's alike: a test models a first sync
@@ -250,7 +250,7 @@ export function holdAddressDeletion(): (outcome?: "done" | "lost") => void {
   return (outcome = "done") => release(outcome);
 }
 
-/** The SDK's events the app listens to (`SdkEvent_Tags`, 0.29.0). */
+/** The SDK's events the app listens to (`SdkEvent_Tags`, 0.32.0). */
 export enum SdkEvent_Tags {
   Synced = "Synced",
   UnclaimedDeposits = "UnclaimedDeposits",
@@ -584,7 +584,7 @@ export const fakeSend: {
   sendError: Error | null;
   /** The preimage a Lightning payment of an invoice releases, by payment hash (`htlcDetails`). */
   preimages: Map<string, string>;
-  /** The fee a Spark transfer quotes: 0, as spark-sdk 0.29.0 does. */
+  /** The fee a Spark transfer quotes: 0, as spark-sdk 0.32.0 does. */
   sparkFeeSats: bigint;
   /** The Lightning addresses `parse` asked cash.app for, from cashtags (cashAppAddress). */
   cashtagsAsked: string[];
@@ -608,7 +608,7 @@ export const fakeSend: {
 };
 
 /**
- * What `lnurlWithdraw` does (spark-sdk 0.29.0, sdk/lnurl/mod.rs): it makes the wallet's invoice,
+ * What `lnurlWithdraw` does (spark-sdk 0.32.0, sdk/lnurl/mod.rs): it makes the wallet's invoice,
  * gives it to the service, then the service pays it at once (`settled`, settleReceivedInvoice
  * before it returns: `payment` given) or later (`pending`: the test settles it, `invoices` keeps
  * them). `error`: thrown instead, the shape of the SDK's (sdkError), before any invoice is made.
@@ -836,7 +836,7 @@ function parseInput(input: string) {
       ]
     };
   }
-  // A Cash App cashtag ($alice, $alice@cash.app), as spark-sdk 0.29.0 parses it: the Lightning
+  // A Cash App cashtag ($alice, $alice@cash.app), as spark-sdk 0.32.0 parses it: the Lightning
   // address alice@cash.app, asked of cash.app (`cash_app_lightning_address`).
   const cashtag = cashAppAddress(input);
   if (cashtag !== null) fakeSend.cashtagsAsked.push(cashtag);
@@ -847,7 +847,7 @@ function parseInput(input: string) {
   return parsed;
 }
 
-/** The Lightning address spark-sdk 0.29.0 reads in a cashtag (common/src/buy/cashapp.rs). */
+/** The Lightning address spark-sdk 0.32.0 reads in a cashtag (common/src/buy/cashapp.rs). */
 function cashAppAddress(input: string): string | null {
   if (!input.startsWith("$")) return null;
   const tag = input.slice(1);
@@ -878,7 +878,7 @@ function sendFake(
     throw new Error("InsufficientFunds");
   }
   const payment = {
-    // As spark-sdk 0.29.0: a payment sent with an idempotency key is known by it (its transfer id,
+    // As spark-sdk 0.32.0: a payment sent with an idempotency key is known by it (its transfer id,
     // send/mod.rs `get_payment_by_id(idempotency_key)`, lightning_sender.rs).
     id: key ?? `sent-${state.payments.length + 1}`,
     paymentType: PaymentType.Send,
@@ -922,7 +922,7 @@ export const MaxOnchainFee = {
   }
 };
 
-// The recovery of funds that left the balance (spark-sdk 0.29.0), as the bindings shape it.
+// The recovery of funds that left the balance (spark-sdk 0.32.0), as the bindings shape it.
 export const ExitLeafSelection = {
   All: class {
     readonly tag = "All";
@@ -1023,7 +1023,7 @@ function fakeRecoveryLeafRecord(leaf: FakeRecoveryLeaf) {
 }
 
 /**
- * `prepareRecoverFunds` of a fake wallet (spark-sdk 0.29.0): the leaves the selection names, or
+ * `prepareRecoverFunds` of a fake wallet (spark-sdk 0.32.0): the leaves the selection names, or
  * those worth recovering at the rate (`RecoverableOnly`), with their fees. A step that needs
  * funding is quoted only with a funding kind: without one, the SDK refuses the whole selection
  * (sdk/unilateral_exit.rs, "A funding kind is needed").
@@ -1072,7 +1072,7 @@ function prepareFakeRecovery(
 }
 
 /**
- * `recoverFunds` of a fake wallet (spark-sdk 0.29.0) for the quote `prepared`: a cooperative
+ * `recoverFunds` of a fake wallet (spark-sdk 0.32.0) for the quote `prepared`: a cooperative
  * recovery per leaf the operators co-sign (one they do not is in `failed`), and for the unilateral
  * leaves their refunds, then one sweep, in broadcast order.
  */
@@ -1159,6 +1159,17 @@ function buildFakeRecovery(recovery: FakeRecovery, prepared: Record<string, unkn
   };
 }
 
+export const Bolt11InvoiceDescription = {
+  Memo: class {
+    readonly tag = "Memo";
+    constructor(readonly inner: { memo: string }) {}
+  },
+  Hash: class {
+    readonly tag = "Hash";
+    constructor(readonly inner: { hash: string }) {}
+  }
+};
+
 export const ReceivePaymentMethod = {
   BitcoinAddress: class {
     readonly tag = "BitcoinAddress";
@@ -1171,7 +1182,7 @@ export const ReceivePaymentMethod = {
     readonly tag = "Bolt11Invoice";
     constructor(
       readonly inner: {
-        description: string;
+        description: { tag: string; inner: { memo?: string } };
         amountSats: bigint | undefined;
         expirySecs: number | undefined;
         paymentHash: string | undefined;
@@ -1223,7 +1234,7 @@ export const newRestChainService = jest.fn(
 );
 
 /**
- * The SDK's builder, as `connect` uses it (spark-sdk 0.29.0): `build` goes through the `connect`
+ * The SDK's builder, as `connect` uses it (spark-sdk 0.32.0): `build` goes through the `connect`
  * mock below, so that tests driving `connect` drive the builder too. The last builder is kept in
  * `SdkBuilder.last`, with the storage and chain service it was given; `uniffiDestroy` frees its
  * Rust object, which holds the seed.
@@ -1306,13 +1317,13 @@ export const defaultExternalSigners = jest.fn(
 
 export const connect = jest.fn(async (request?: unknown) => {
   // The SDK's `disconnect` stops its runtime loop, which holds the sender of its first-sync signal:
-  // a `getInfo({ ensureSynced: true })` still waiting then fails (runtime/client.rs, 0.29.0).
+  // a `getInfo({ ensureSynced: true })` still waiting then fails (runtime/client.rs, 0.32.0).
   let disconnected!: () => void;
   const stopped = new Promise<false>((resolve) => {
     disconnected = () => resolve(false);
   });
   // Any Full sync of the instance ends its first wait, its `syncWallet` too, which ends well
-  // offline (runtime/client.rs, 0.29.0), after the sync already running (sync_coordinator.rs): here
+  // offline (runtime/client.rs, 0.32.0), after the sync already running (sync_coordinator.rs): here
   // the one a test holds.
   let syncWalletEnded!: () => void;
   const syncedByCall = new Promise<true>((resolve) => {
@@ -1342,13 +1353,13 @@ export const connect = jest.fn(async (request?: unknown) => {
   // Connecting syncs: what other wallets sent it meanwhile is claimed.
   if (sparkReachable) claimTransfers(state, incoming);
   // Its listeners, until removed or until it disconnects ("It also unregisters all event
-  // listeners", 0.29.0).
+  // listeners", 0.32.0).
   const listeners = new Map<string, FakeEventListener>();
   const instances = eventListeners.get(state) ?? new Set();
   instances.add(listeners);
   eventListeners.set(state, instances);
   let gone = false;
-  // A sync that reached the Spark operators: its listeners hear `Synced` (events.rs, 0.29.0).
+  // A sync that reached the Spark operators: its listeners hear `Synced` (events.rs, 0.32.0).
   const tellSynced = async () => {
     if (gone || !sparkReachable) return;
     for (const listener of [...listeners.values()]) {
@@ -1445,10 +1456,15 @@ export const connect = jest.fn(async (request?: unknown) => {
       if (paymentMethod.tag === "Bolt11Invoice") {
         const { amountSats, description, expirySecs } = paymentMethod.inner as {
           amountSats: bigint | undefined;
-          description: string;
+          description: { tag: string; inner: { memo?: string } };
           expirySecs: number | undefined;
         };
-        return { paymentRequest: makeBolt11(amountSats, description, expirySecs), fee: BigInt(0) };
+        // A text description is a Memo since 0.32.0: anything else is not one the app makes.
+        if (description.tag !== "Memo" || typeof description.inner.memo !== "string") {
+          throw new Error("A BOLT11 description that is not a memo");
+        }
+        const { memo } = description.inner;
+        return { paymentRequest: makeBolt11(amountSats, memo, expirySecs), fee: BigInt(0) };
       }
       const { newAddress } = paymentMethod.inner as { newAddress: boolean | undefined };
       if (newAddress || depositAddresses.handedOut === 0) {
@@ -1464,7 +1480,7 @@ export const connect = jest.fn(async (request?: unknown) => {
     },
     checkLightningAddressAvailable: async ({ username }: { username: string }) =>
       !lightningAddresses.has(username),
-    // The server keeps the username for this wallet (0.29.0): here, it is free again.
+    // The server keeps the username for this wallet (0.32.0): here, it is free again.
     deleteLightningAddress: async () => {
       const held = addressDeletion;
       addressDeletion = null;
@@ -1485,7 +1501,7 @@ export const connect = jest.fn(async (request?: unknown) => {
       username: string;
       description: string | undefined;
     }) => {
-      // Without a description, the server's own, which the SDK returns (spark-sdk 0.29.0:
+      // Without a description, the server's own, which the SDK returns (spark-sdk 0.32.0:
       // lnurl/src/user.rs `shown_description`, core/src/sdk/lightning_address.rs).
       const shown = description ?? `Pay to ${username}@breez.tips`;
       lightningAddresses.set(username, shown);
@@ -1546,7 +1562,7 @@ export const connect = jest.fn(async (request?: unknown) => {
     parse: async (input: string) => parseInput(input),
     // Claims what other wallets sent it by Spark and tells `Synced` when the Spark operators answer,
     // and ends the instance's first wait either way. Disconnected while it waits for a held sync,
-    // it fails, as the SDK's: its runtime loop is gone (sync_coordinator.rs, 0.29.0).
+    // it fails, as the SDK's: its runtime loop is gone (sync_coordinator.rs, 0.32.0).
     syncWallet: async (_request: Record<string, never>) => {
       if (!(await Promise.race([heldSync().then(() => true), stopped]))) {
         throw new Error("Failed to trigger sync: channel closed");
@@ -1567,7 +1583,7 @@ export const connect = jest.fn(async (request?: unknown) => {
       payRequest: unknown;
       feePolicy?: FeePolicy;
     }) => {
-      // FeesIncluded (spark-sdk 0.29.0, `prepare_fees_included`): the whole is spent, the
+      // FeesIncluded (spark-sdk 0.32.0, `prepare_fees_included`): the whole is spent, the
       // service's invoice asks it less the fee, which must leave something.
       const included = feePolicy === FeePolicy.FeesIncluded;
       const fee = fakeSend.lightningFeeSats;
@@ -1637,7 +1653,7 @@ export const connect = jest.fn(async (request?: unknown) => {
     }) => {
       const parsed = parseInput(paymentRequest.inner.input);
       const included = feePolicy === FeePolicy.FeesIncluded;
-      // As spark-sdk 0.29.0 (prepare/bolt11.rs): an invoice of its own amount takes no FeesIncluded.
+      // As spark-sdk 0.32.0 (prepare/bolt11.rs): an invoice of its own amount takes no FeesIncluded.
       if (
         included &&
         parsed.tag === InputType_Tags.Bolt11Invoice &&
@@ -1651,7 +1667,7 @@ export const connect = jest.fn(async (request?: unknown) => {
         if (amount === undefined) throw new Error("InvalidInput: Amount is required");
         const [details] = parsed.inner as [{ address: string }];
         return {
-          // As spark-sdk 0.29.0 (prepare/spark_address.rs): a Spark transfer, its fee 0 unless a
+          // As spark-sdk 0.32.0 (prepare/spark_address.rs): a Spark transfer, its fee 0 unless a
           // test sets another.
           paymentMethod: {
             tag: SendPaymentMethod_Tags.SparkAddress,
@@ -1777,7 +1793,7 @@ export const connect = jest.fn(async (request?: unknown) => {
             included ? amount - fee : amount,
             fee,
             PaymentMethod.Withdraw,
-            // The address paid, as spark-sdk 0.29.0 records it (`destinationAddress`).
+            // The address paid, as spark-sdk 0.32.0 records it (`destinationAddress`).
             {
               tag: PaymentDetails_Tags.Withdraw,
               inner: {
@@ -1860,7 +1876,7 @@ class FakeUniffiError extends Error {
 }
 
 /**
- * An `SdkError` as the 0.29.0 bindings throw it (`SdkError.<Variant>`): its message the type and
+ * An `SdkError` as the 0.32.0 bindings throw it (`SdkError.<Variant>`): its message the type and
  * variant only ("SdkError.SparkError"), its name "Error", the variant in `tag`, its value in
  * `inner`, frozen: `[text]` for SparkError and the other variants of one text (the Rust error's
  * Display), an object for those with fields (InsufficientFunds: `{ tokenIdentifier }`).
