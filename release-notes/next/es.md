@@ -3,6 +3,7 @@
 - **Cobra también con tarjeta bancaria**: Visa, Mastercard y otras tarjetas, con el sin contacto del teléfono: conecta tu cuenta de Stripe. <!-- preview:bank-card -->
 - **Tus contactos en Enviar**: elige un destinatario guardado y solo queda el importe. Direcciones, LNURL y claves públicas extendidas. <!-- preview:contacts -->
 - **Tarjeta bancaria**: conecta tu cuenta de Stripe en **Ajustes › Cobros › Tarjeta bancaria**; tus empleados también pueden cobrar con tarjeta si lo deseas.
+- **Recarga una tarjeta desde tu banco**: En «Recargar», paga por transferencia o con tarjeta bancaria con Mt Pelerin y sigue la llegada de los sats a la tarjeta. <!-- preview:card-bank-topup -->
 
 ### Mejorado
 

@@ -58,7 +58,9 @@ export const PREVIEWS = {
     action: "/settings/bank-card",
     available: () => tapToPayUnavailable() === null
   },
-  contacts: { audiences: ["owner"], action: "/wallet" }
+  contacts: { audiences: ["owner"], action: "/wallet" },
+  // A card's top-up from the bank through Mt Pelerin ("Cards" › "Top up", src/features/card/).
+  "card-bank-topup": { audiences: ["cardHolder"], action: "/cards" }
 } as const satisfies Record<string, Preview>;
 
 export type PreviewId = keyof typeof PREVIEWS;

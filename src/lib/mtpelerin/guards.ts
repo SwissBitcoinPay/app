@@ -20,6 +20,7 @@ import type {
   MtpReferral,
   MtpSellOrder,
   MtpTokens,
+  MtpTransactionGroup,
   MtpTransactionStatus,
   MtpUnreadableAccount
 } from "./types";
@@ -448,4 +449,42 @@ export function readTransactionStatus(value: unknown): MtpTransactionStatus {
     destCurrency: destAmount === null ? null : assetCode(v.dest_currency),
     destIdentifier: optionalId(v.dest_identifier)
   };
+}
+
+function optionalDecimal(value: unknown): MtpDecimal | null {
+  return value === undefined || value === null ? null : decimal(value);
+}
+
+/** `tags`: words of at most 32 characters; none when absent. */
+function tags(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > 16) return malformed();
+  return value.map((tag) => text(tag, 32));
+}
+
+function transactionGroup(value: unknown): MtpTransactionGroup {
+  const v = object(value);
+  const sourceAmount = optionalDecimal(v.source_amount);
+  const destAmount = optionalDecimal(v.dest_amount);
+  return {
+    id: id(v.id),
+    currentStatus: optionalStatus(v.current_status),
+    inStatus: optionalStatus(v.in_status),
+    outStatus: optionalStatus(v.out_status),
+    tags: tags(v.tags),
+    destIdentifier: optionalId(v.dest_identifier),
+    sourceAmount,
+    sourceCurrency: sourceAmount === null ? null : assetCode(v.source_currency),
+    destAmount,
+    destCurrency: destAmount === null ? null : assetCode(v.dest_currency),
+    rate: optionalRate(v.rate),
+    createdAt: seconds(v.creation_date),
+    outChangedAt: optionalSeconds(v.out_modification_date)
+  };
+}
+
+/** `GET /transaction_groups`: a page of at most 20. */
+export function readTransactionGroups(value: unknown): MtpTransactionGroup[] {
+  if (!Array.isArray(value) || value.length > 20) return malformed();
+  return value.map(transactionGroup);
 }

@@ -1,20 +1,21 @@
 import type { PayoutCurrency } from "./payout-currencies";
 
 /*
- * "Sell" through Mt Pelerin: what the app asks of it and with what. The
- * production app talks to Mt Pelerin, the staging app to its dev/test environment
- * (src/lib/mtpelerin/environment.ts).
+ * "Sell" and a card's top-up from the bank through Mt Pelerin: what the app asks of it and with
+ * what. Every build talks to Mt Pelerin's production, the staging app too
+ * (src/lib/mtpelerin/environment.ts), as a card's top-up opens its own page (its widget), which is
+ * production's.
  */
 
 /**
- * Mt Pelerin's production environment, the production app's. It receives the device's IP
+ * Mt Pelerin's production environment, every build's. It receives the device's IP
  * address and what the merchant sends: phone number, e-mail, Lightning address, bank accounts
  * (their IBAN, holder's name and address) and its sales (privacy policy notes).
  */
 export const MTPELERIN_URL = "https://api.mtpelerin.com";
 
 /**
- * Mt Pelerin's dev/test sandbox, the staging app's. Shared and
+ * Mt Pelerin's dev/test sandbox, its live tests' (jest/live). Shared and
  * unprotected: what is sent there can be read by anyone with access to it, so fictitious data
  * only. It receives the device's IP address and its requests (privacy policy notes).
  */
@@ -192,3 +193,31 @@ export const SELL_RATE_PROBE_SATS = 100_000n;
 
 /** How often "Sell"'s sale reads Mt Pelerin's rate again, while it shows. */
 export const SELL_RATE_REFRESH_MS = 60_000;
+
+/**
+ * Mt Pelerin's page (its widget) where a card is topped up from the bank, in the system's browser:
+ * the purchase is made there, by bank transfer or bank card. It receives what its link holds
+ * (buy-link.ts): the card's Lightning address, the card wallet's signature of a code (its identity
+ * public key, which the address's LNURL server tells), the app's language and the account's
+ * currency, and the phone number of the account's Mt Pelerin profile when one is logged in
+ * (privacy policy notes).
+ */
+export const MTPELERIN_WIDGET_URL = "https://widget.mtpelerin.com/";
+
+/** The currencies a bank card pays in on Mt Pelerin's page; a bank transfer takes SELL_CURRENCIES. */
+export const BUY_CARD_CURRENCIES = ["CHF", "EUR", "GBP", "USD"] as const;
+
+/** Mt Pelerin's support, which delivers a card's top-up: what a card holder writes to. */
+export const MTPELERIN_SUPPORT_EMAIL = "hello@mtpelerin.com";
+
+/**
+ * How long the phone number of the account's Mt Pelerin profile is waited for before a top-up's
+ * link is made without it: never a link held back by a slow answer.
+ */
+export const BUY_PHONE_READ_MS = 3_000;
+
+/**
+ * How far back a card's top-up ordered and not paid yet ("Transfer awaited") is looked for among Mt
+ * Pelerin's orders: the week its orders' list reads by default.
+ */
+export const BUY_AWAITED_MS = 7 * 24 * 60 * 60_000;

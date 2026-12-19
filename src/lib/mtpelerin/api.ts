@@ -14,6 +14,7 @@ import {
   readSellOrder,
   readSmsSent,
   readTokens,
+  readTransactionGroups,
   readTransactionStatus
 } from "./guards";
 import type {
@@ -33,12 +34,13 @@ import type {
   MtpReferral,
   MtpSellOrder,
   MtpTokens,
+  MtpTransactionGroup,
   MtpTransactionStatus
 } from "./types";
 
 /*
- * Mt Pelerin's API as "Sell" uses it: one method per call, its request as Mt Pelerin documents it,
- * its answer through its guard (guards.ts).
+ * Mt Pelerin's API as "Sell" and the tracking of a card's top-ups use it: one method per call, its
+ * request as Mt Pelerin documents it, its answer through its guard (guards.ts).
  * Over a transport (MtpTransport): HTTPS to this build's Mt Pelerin (transport.ts,
  * environment.ts); in Jest, an API in memory (jest/mtpelerin.ts).
  */
@@ -141,6 +143,8 @@ export type MtPelerinApi = {
   transactionStatus(token: string, orderId: string, scopeId: string): Promise<MtpTransactionStatus>;
   /** A page of at most 20 orders. */
   listOrders(token: string, query: MtpOrdersQuery): Promise<MtpOrdersPage>;
+  /** 20 of the profile's transactions from the `skip`-th, newest first. */
+  listTransactionGroups(token: string, skip?: number): Promise<MtpTransactionGroup[]>;
   /** What Mt Pelerin holds for the bank account `beneficiaryId` from its deferred sells. */
   balances(token: string, beneficiaryId: string): Promise<MtpBalances>;
 };
@@ -343,6 +347,16 @@ export function createMtPelerinApi(transport: MtpTransport): MtPelerinApi {
         { method: "GET", path: "/orders/status", token, query },
         readOrdersPage
       );
+    },
+    async listTransactionGroups(token, skip = 0) {
+      // No order by default: newest first asked for.
+      const query = {
+        "filter[limit]": String(ORDERS_PAGE_SIZE),
+        "filter[skip]": String(skip),
+        "filter[order]": "creation_date DESC"
+      };
+      const request: MtpRequest = { method: "GET", path: "/transaction_groups", token, query };
+      return ask("listTransactionGroups", request, readTransactionGroups);
     },
     async balances(token, beneficiaryId) {
       // An id as Mt Pelerin gives them (guards.ts): nothing of it can leave its path segment.

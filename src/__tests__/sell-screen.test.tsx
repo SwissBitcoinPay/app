@@ -92,9 +92,7 @@ jest.mock("@/features/sell/wallet-payer", () => ({
       feeSats: bigint;
     }) => {
       const mtp = jest.requireMock<typeof MtPelerinFake>("@/lib/mtpelerin/transport");
-      if (!mtp.mtPelerin().payInvoice(quote.invoice.pr)) {
-        if (!mtp.testMtPelerin().payInvoice(quote.invoice.pr)) throw new Error("Unknown invoice");
-      }
+      if (!mtp.mtPelerin().payInvoice(quote.invoice.pr)) throw new Error("Unknown invoice");
       mockBalance -= quote.amountSats + quote.feeSats;
       mockSent.set(quote.invoice.paymentHash, "completed");
     }
@@ -406,23 +404,12 @@ describe('"Sell"\'s steps', () => {
     });
   });
 
-  it("logs in with the account's key in the staging app, its number asked with the e-mail", async () => {
+  it("logs in by SMS in the staging app too: Mt Pelerin itself, never its dev/test", async () => {
     jest.mocked(getAppInfo).mockReturnValue(STAGING);
     await merchantDevice();
-    await renderRouter(routes, { initialUrl: "/wallet" });
-    expect(await screen.findByTestId("sell-connect-step", {}, SLOW)).toHaveTextContent(
-      /the key of your sattle.me account/
-    );
-    await press("sell-connect");
-    expect(await screen.findByTestId("sell-profile-step", {}, SLOW)).toBeTruthy();
-    await type("sell-email", "alice@example.com");
-    expect(disabled("sell-save-profile")).toBe(true);
-    await type("sell-profile-phone", "079 123 45 67");
-    await press("sell-save-profile");
-    expect(await screen.findByTestId("sell-bank-step", {}, SLOW)).toBeTruthy();
-    // Mt Pelerin's dev/test environment, never Mt Pelerin itself.
-    expect(fake.testMtPelerin().person()).toMatchObject({ phone: "+41791234567" });
-    expect(fake.mtPelerin().requests).toEqual([]);
+    await openSell();
+    expect(await screen.findByTestId("sell-sale", {}, SLOW)).toBeTruthy();
+    expect(fake.testMtPelerin().requests).toEqual([]);
   });
 
   it("says a wrong code, and when the address is another profile's", async () => {

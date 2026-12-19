@@ -455,13 +455,16 @@ describe("the bank step", () => {
     if (migrated) await noteFreezeOwed(TEST_WALLET_ID);
     if (session) holdLegacySession({ authToken: AUTH, refreshToken: REFRESH });
     const router = await renderRouter(routes, { initialUrl: "/onboarding/bank" });
-    // Mt Pelerin's test profile: the account's key, then an e-mail and a number.
     await fireEvent.press(await screen.findByTestId("mtpelerin-create", {}, SLOW));
+    // Mt Pelerin's login by SMS (every build talks to its production), then the e-mail.
+    await fireEvent.changeText(await screen.findByTestId("sell-phone", {}, SLOW), "79 000 00 00");
+    await fireEvent.press(screen.getByTestId("sell-send-code"));
+    await fireEvent.changeText(await screen.findByTestId("sell-code", {}, SLOW), "123456");
+    await fireEvent.press(screen.getByTestId("sell-submit-code"));
     await fireEvent.changeText(
       await screen.findByTestId("sell-email", {}, SLOW),
       "bakery@example.com"
     );
-    await fireEvent.changeText(screen.getByTestId("sell-profile-phone"), "79 000 00 00");
     await fireEvent.press(screen.getByTestId("sell-save-profile"));
     await screen.findByTestId("mtpelerin-connected", {}, SLOW);
     await fireEvent.press(screen.getByTestId("bank-holder-company"));
@@ -478,7 +481,7 @@ describe("the bank step", () => {
   /** The bank accounts registered at Mt Pelerin's test profile. */
   const registered = () =>
     fake
-      .testMtPelerin()
+      .mtPelerin()
       .accountsOfUser()
       .filter((account) => account.type === "external");
 

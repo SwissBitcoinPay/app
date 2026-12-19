@@ -230,6 +230,33 @@ export type MtpTransactionStatus = {
   destIdentifier: string | null;
 };
 
+/**
+ * `GET /transaction_groups`: one of the profile's transactions (a buy, a sell, a card payment), as
+ * Mt Pelerin's status page reads it. Only `id` and `creation_date` are required: a field it lacks
+ * is null, never guessed.
+ */
+export type MtpTransactionGroup = {
+  id: string;
+  /** `current_status`: `pending`, `onhold`, `finished`, `refunded`… */
+  currentStatus: string | null;
+  inStatus: string | null;
+  outStatus: string | null;
+  /** `card`, `bank` / `onramp`, `offramp`, `swap`. */
+  tags: string[];
+  /** `dest_identifier`: the account the converted funds go to. */
+  destIdentifier: string | null;
+  sourceAmount: MtpDecimal | null;
+  sourceCurrency: string | null;
+  destAmount: MtpDecimal | null;
+  destCurrency: string | null;
+  /** `rate`: the rate applied, destination per source unit. */
+  rate: MtpDecimal | null;
+  /** Unix seconds. */
+  createdAt: number;
+  /** `out_modification_date`, Unix seconds: when its delivery last changed. */
+  outChangedAt: number | null;
+};
+
 /** What the app writes on a profile (`PUT /persons`, `PATCH /persons/{personId}`). */
 export type MtpPersonFields = {
   type?: MtpPersonType;

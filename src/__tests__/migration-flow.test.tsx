@@ -243,16 +243,19 @@ async function migrate() {
 
 /**
  * The bank step of a v2 share in a bank (plan.ts): Mt Pelerin's
- * login (the staging app's under Jest: the account's key, then a fictitious e-mail and number),
+ * login (by SMS, then a fictitious e-mail),
  * then the v2 bank account, prefilled, its holder's kind chosen (the v2 server said one name).
  */
 async function confirmBankStep() {
   await fireEvent.press(await screen.findByTestId("mtpelerin-create", {}, SLOW));
+  await fireEvent.changeText(await screen.findByTestId("sell-phone", {}, SLOW), "79 000 00 00");
+  await fireEvent.press(screen.getByTestId("sell-send-code"));
+  await fireEvent.changeText(await screen.findByTestId("sell-code", {}, SLOW), "123456");
+  await fireEvent.press(screen.getByTestId("sell-submit-code"));
   await fireEvent.changeText(
     await screen.findByTestId("sell-email", {}, SLOW),
     "carol@example.com"
   );
-  await fireEvent.changeText(screen.getByTestId("sell-profile-phone"), "79 000 00 00");
   await fireEvent.press(screen.getByTestId("sell-save-profile"));
   await screen.findByTestId("mtpelerin-connected", {}, SLOW);
   await fireEvent.press(screen.getByTestId("bank-holder-person"));
@@ -430,7 +433,7 @@ describe("an owner's device", () => {
       // v2 name split as typed, plan.ts): never its details.
       payoutAccountId: jest
         .requireMock<typeof MtPelerinFake>("@/lib/mtpelerin/transport")
-        .testMtPelerin()
+        .mtPelerin()
         .accountsOfUser()
         .find((account) => account.iban === IBAN)?.id
     });
@@ -537,11 +540,15 @@ describe("an owner's device", () => {
     // Not frozen before the sign-up's end.
     expect(legacyV2.migratedTo).toBeNull();
     await fireEvent.press(await screen.findByTestId("mtpelerin-create", {}, SLOW));
+    // Mt Pelerin's login by SMS (every build talks to its production), then the e-mail.
+    await fireEvent.changeText(await screen.findByTestId("sell-phone", {}, SLOW), "79 000 00 00");
+    await fireEvent.press(screen.getByTestId("sell-send-code"));
+    await fireEvent.changeText(await screen.findByTestId("sell-code", {}, SLOW), "123456");
+    await fireEvent.press(screen.getByTestId("sell-submit-code"));
     await fireEvent.changeText(
       await screen.findByTestId("sell-email", {}, SLOW),
       "carol@example.com"
     );
-    await fireEvent.changeText(screen.getByTestId("sell-profile-phone"), "79 000 00 00");
     await fireEvent.press(screen.getByTestId("sell-save-profile"));
     await screen.findByTestId("mtpelerin-connected", {}, SLOW);
     expect(screen.getByTestId("bank-iban").props.value).toBe("CH93 0076 2011 6238 5295 7");
@@ -553,7 +560,7 @@ describe("an owner's device", () => {
     // Registered at Mt Pelerin as a person's; the settings keep its id only.
     const registered = jest
       .requireMock<typeof MtPelerinFake>("@/lib/mtpelerin/transport")
-      .testMtPelerin()
+      .mtPelerin()
       .accountsOfUser()
       .find((account) => account.iban === IBAN);
     expect(registered).toMatchObject({ owner_firstname: "Carol", owner_lastname: "Smith" });
@@ -586,11 +593,15 @@ describe("an owner's device", () => {
     expect(await screen.findByTestId("mtpelerin-intro", {}, SLOW)).toBeTruthy();
     expect(screen.queryByTestId("bank-iban")).toBeNull();
     await fireEvent.press(screen.getByTestId("mtpelerin-create"));
+    // Mt Pelerin's login by SMS (every build talks to its production), then the e-mail.
+    await fireEvent.changeText(await screen.findByTestId("sell-phone", {}, SLOW), "79 000 00 00");
+    await fireEvent.press(screen.getByTestId("sell-send-code"));
+    await fireEvent.changeText(await screen.findByTestId("sell-code", {}, SLOW), "123456");
+    await fireEvent.press(screen.getByTestId("sell-submit-code"));
     await fireEvent.changeText(
       await screen.findByTestId("sell-email", {}, SLOW),
       "carol@example.com"
     );
-    await fireEvent.changeText(screen.getByTestId("sell-profile-phone"), "79 000 00 00");
     await fireEvent.press(screen.getByTestId("sell-save-profile"));
     await screen.findByTestId("mtpelerin-connected", {}, SLOW);
 
@@ -608,7 +619,7 @@ describe("an owner's device", () => {
 
     await reachDone(router);
     // Registered at Mt Pelerin, never a Lightning account nor its 1-sat invoice.
-    const mtp = jest.requireMock<typeof MtPelerinFake>("@/lib/mtpelerin/transport").testMtPelerin();
+    const mtp = jest.requireMock<typeof MtPelerinFake>("@/lib/mtpelerin/transport").mtPelerin();
     expect(mtp.accountsOfUser()).toEqual([
       expect.objectContaining({ type: "external", iban: IBAN, currency: "CHF" })
     ]);
@@ -642,7 +653,7 @@ describe("an owner's device", () => {
 
     // Nothing registered at Mt Pelerin: the IBAN is still Swiss Bitcoin Pay's.
     expect(await screen.findByTestId("bank-release-transfer", {}, SLOW)).toHaveTextContent(/2957/);
-    const mtp = jest.requireMock<typeof MtPelerinFake>("@/lib/mtpelerin/transport").testMtPelerin();
+    const mtp = jest.requireMock<typeof MtPelerinFake>("@/lib/mtpelerin/transport").mtPelerin();
     expect(mtp.accountsOfUser().filter(({ type }) => type === "external")).toEqual([]);
     await fireEvent.press(screen.getByTestId("bank-start-bitcoin"));
 

@@ -17,8 +17,8 @@ import type { MtpEnvironment } from "@/lib/mtpelerin/environment";
  * The Mt Pelerin login of an account becoming a merchant's, in a panel, opened before the bank
  * details (mtp-gate.tsx: the sign-up's bank step, "Create my merchant
  * profile"'s): the very steps of "Sell"'s login (SetupPage.tsx LoginStep), in a
- * panel of their own: the number and its SMS code in the production app (the account's key on Mt
- * Pelerin's dev/test, in the staging app), then the e-mail when the profile lacks it. Once the
+ * panel of their own: the number and its SMS code (the account's key on Mt Pelerin's dev/test),
+ * then the e-mail when the profile lacks it. Once the
  * profile is complete (flow.ts `signedIn`), the bank step is told (`onSignedIn`), once. The session
  * is the account's: "Sell" finds it.
  *
@@ -49,7 +49,7 @@ type MtpLoginSheetProps = {
 /** Which of the bank step's two buttons opened the login (mtp-gate.tsx MtpLoginActions). */
 export type MtpLoginIntent = "create" | "existing";
 
-/** The panel's heading for `intent`: by SMS in the production app, by the account's key on dev/test. */
+/** The panel's heading for `intent`: by SMS in production, by the account's key on dev/test. */
 function loginIntro(t: TFunction, intent: MtpLoginIntent, environment: MtpEnvironment) {
   const by = environment === "production" ? "Sms" : "Key";
   return {

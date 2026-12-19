@@ -12,6 +12,8 @@ import { SheetPages } from "@/components/ui/sheet-pages";
 import { Spinner } from "@/components/ui/Spinner";
 import { getAccountWalletId } from "@/features/account/session";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
+import { MtpLoginSheet } from "@/features/onboarding/MtpLoginSheet";
+import { cardMtpAccess, type AccountMtpAccess } from "@/features/sell/account-flow";
 import { useCardHolder } from "@/features/terminal/pos";
 import type { CardImageSource } from "@/features/media/card-image";
 import { holdActivity } from "@/lib/activity";
@@ -141,6 +143,8 @@ export function CardSheet({
   received = 0,
   onWalletChange,
   onWriting,
+  onTopUpsTracked,
+  topUpPending = false,
   onClose
 }: {
   card: CardState | null;
@@ -169,6 +173,10 @@ export function CardSheet({
    * or programmed for another relay. Its record says it deleted or reset meanwhile.
    */
   onWriting?: (writing: boolean) => void;
+  /** The account logged in to Mt Pelerin from a top-up's step: the card's top-ups read again. */
+  onTopUpsTracked?: () => void;
+  /** A top-up of the card from the bank in progress or awaited (CardTopUps): its deletion warns. */
+  topUpPending?: boolean;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -277,6 +285,10 @@ export function CardSheet({
     return () => source.release();
   }, [framing]);
   const cardHolder = useCardHolder();
+  // The account's Mt Pelerin login over a top-up's step ("Track my top-ups"), drawn while asked;
+  // `tracked`, the logins made: its step reads the session again.
+  const [tracking, setTracking] = useState<AccountMtpAccess | null>(null);
+  const [tracked, setTracked] = useState(0);
   // The card's wallet's step: its title and way back (CardWalletFlow.tsx), told with the visit of
   // the wallet they are of (its mode, a new one each time): never an earlier visit's.
   const [walletHeader, setWalletHeader] = useState<{ of: Mode; header: WalletHeader } | null>(null);
@@ -368,7 +380,19 @@ export function CardSheet({
                     : undefined
       }
       over={
-        framed && !framedHere ? (
+        tracking ? (
+          <MtpLoginSheet
+            access={tracking}
+            visible
+            intent="existing"
+            onClose={() => setTracking(null)}
+            onSignedIn={() => {
+              setTracking(null);
+              setTracked((count) => count + 1);
+              onTopUpsTracked?.();
+            }}
+          />
+        ) : framed && !framedHere ? (
           <CardImageFramer
             source={framed}
             label={frameLabel}
@@ -449,6 +473,7 @@ export function CardSheet({
         <DeleteCardPanel
           run={run}
           card={card}
+          topUpPending={topUpPending}
           canHold={reads}
           inHand={deleteChoice.inHand}
           onInHand={(inHand) => setDeleteChoice({ inHand })}
@@ -481,6 +506,8 @@ export function CardSheet({
           sync={sync}
           limits={limits}
           received={received}
+          tracked={tracked}
+          onTrack={() => setTracking(cardMtpAccess())}
         />
       ) : null}
     </Sheet>
@@ -503,7 +530,9 @@ function CardPanel({
   relay,
   sync,
   limits,
-  received
+  received,
+  tracked,
+  onTrack
 }: {
   card: CardState;
   task: CardTask;
@@ -524,6 +553,9 @@ function CardPanel({
   limits: CardLimitRead;
   /** What the card's wallet received, counted (CardSheet's `received`). */
   received: number;
+  /** The Mt Pelerin logins made from its top-up (CardSheet's `tracked`). */
+  tracked: number;
+  onTrack: () => void;
 }) {
   const { t } = useTranslation();
   const reads = useReadsCards() !== false;
@@ -691,6 +723,8 @@ function CardPanel({
             received={received}
             onBusy={setWalletBusy}
             onHeader={onWalletHeader}
+            tracked={tracked}
+            onTrack={onTrack}
             // What its transfers moved was told as each ended (above); what reached it meanwhile is
             // read as the panel closes ("Cards").
             onDone={onClose}

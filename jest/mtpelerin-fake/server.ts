@@ -230,6 +230,8 @@ export class FakeMtPelerin {
     { pr: string; orderId: string | null; paidAt: number | null }
   >();
   private orders: FakeOrder[] = [];
+  /** Transactions told by `GET /transaction_groups`, raw: a card's top-ups (seedTopUp). */
+  private groups: { userId: string; group: Json }[] = [];
   private referrals: Json[] = [];
   /** The user of the last authenticated request: what the controls below act on. */
   private lastUser: string | null = null;
@@ -398,6 +400,55 @@ export class FakeMtPelerin {
     return order;
   }
 
+  /**
+   * A purchase of sats made on Mt Pelerin's page by `phone`'s profile, delivering to its account
+   * `beneficiaryId`, as `GET /orders/status` lists it, raw: its bank transfer awaited while it has
+   * no transaction. Tests of a card's top-ups.
+   */
+  seedBuyOrder(
+    phone: string,
+    { beneficiaryId, at, amount = "100.00" }: { beneficiaryId: string; at: number; amount?: string }
+  ): Json {
+    const order = {
+      id: newId(),
+      short_id: newId().slice(0, 9),
+      type: "buy",
+      status: "pending",
+      source_amount: amount,
+      source_currency: "CHF",
+      dest_amount: "0",
+      dest_currency: "sat",
+      network: "lightning_mainnet",
+      beneficiary_id: beneficiaryId,
+      creation_date: new Date(at).toISOString()
+    };
+    this.orders.push({ userId: this.userOf(phone), order, transaction: null });
+    return order;
+  }
+
+  /**
+   * A transaction of `phone`'s profile, as `GET /transaction_groups` tells it: a purchase
+   * delivering to its account `dest_identifier`, raw fields over a delivered transfer of 100 CHF.
+   */
+  seedTopUp(phone: string, fields: Json): Json {
+    const group = {
+      id: newId(),
+      current_status: "finished",
+      in_status: "finished",
+      out_status: "finished",
+      tags: ["onramp", "bank"],
+      source_amount: "100.00",
+      source_currency: "CHF",
+      dest_amount: "118600",
+      dest_currency: "sat",
+      rate: "1186",
+      creation_date: new Date(this.now()).toISOString(),
+      ...fields
+    };
+    this.groups.push({ userId: this.userOf(phone), group });
+    return group;
+  }
+
   async handle(request: MtpRequest): Promise<MtpResponse> {
     this.requests.push(request);
     if (this.offline) throw new TypeError("Network request failed");
@@ -447,6 +498,9 @@ export class FakeMtPelerin {
     if (method === "GET" && match) return this.balances(user, match[1]!);
     if (method === "GET" && path === "/transactions/status") {
       return this.transactionStatus(user, request.query);
+    }
+    if (method === "GET" && path === "/transaction_groups") {
+      return this.listGroups(user, request.query);
     }
     return error(404, "Not found");
   }
@@ -941,6 +995,19 @@ export class FakeMtPelerin {
       transaction_group_id: transaction.transaction_group_id,
       transaction: { status: transaction.current_status }
     };
+  }
+
+  /** `GET /transaction_groups`: the newest first, `filter[limit]` (20 at most) from `filter[skip]`. */
+  private listGroups(user: string, query: Record<string, string> | undefined): MtpResponse {
+    const skip = Number(query?.["filter[skip]"] ?? "0");
+    const limit = Math.min(Number(query?.["filter[limit]"] ?? "20"), 20);
+    const groups = this.groups
+      .filter(({ userId }) => userId === user)
+      .map(({ group }) => group)
+      .sort(
+        (a, b) => Date.parse(b.creation_date as string) - Date.parse(a.creation_date as string)
+      );
+    return json(200, groups.slice(skip, skip + limit));
   }
 
   /** `GET /orders/status`: by creation date in [fromDate, toDate), 20 a page at most. */

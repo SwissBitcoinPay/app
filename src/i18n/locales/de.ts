@@ -1820,6 +1820,9 @@ const de: Translations = {
       nfcFailure: "Vorgang unterbrochen"
     },
     delete: {
+      topUpTitle: "Eine Aufladung läuft",
+      topUpBody:
+        "Mt Pelerin liefert ihre Sats an die Lightning-Adresse dieser Karte. Gelöscht erhält die Karte sie nicht: Warten Sie, bis die Aufladung abgeschlossen ist, oder schreiben Sie Mt Pelerin.",
       card: {
         drainBody:
           "Sie enthält noch <strong>{{amount}}</strong>. Leeren Sie sie an eine Lightning-, Bitcoin- oder Spark-Adresse, bevor Sie sie löschen.",
@@ -1981,6 +1984,60 @@ const de: Translations = {
       stoppedBodyArriving:
         "Sie erscheint wieder unter „Karten“, mit ihrem Guthaben, sobald Sie sie erneut hinzufügen. {{amount}} bleiben auf ihrer Wallet, und {{arriving}} sind noch an ihre Bitcoin-Adresse unterwegs: Ohne die Karte zahlen Sie sie auf Ihr Hauptguthaben aus."
     },
+    topUps: {
+      title: "Laufende Aufladungen",
+      track: "Meine Aufladungen verfolgen",
+      trackCaption: "Überweisung oder Bankkarte: Anmeldung bei Mt Pelerin, ein einziges Mal",
+      foot: "Mt Pelerin liefert diese Aufladungen auf die Karte. Eine Frage?",
+      unavailable:
+        "Die Verfolgung der Aufladungen konnte nicht gelesen werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
+      row: "{{means}} · {{amount}}",
+      means: {
+        transfer: "Überweisung",
+        card: "Bankkarte",
+        unknown: "Aufladung"
+      },
+      state: {
+        awaited: "Überweisung erwartet",
+        received: "Zahlung erhalten · Versand läuft",
+        delayed: "Lieferung verschoben",
+        review: "In Prüfung bei Mt Pelerin",
+        delivered: "Geliefert",
+        cancelled: "Storniert",
+        refunding: "Rückerstattung läuft",
+        refunded: "Rückerstattet",
+        inProgress: "In Bearbeitung"
+      },
+      note: {
+        awaited:
+          "Mt Pelerin wartet auf Ihre Überweisung. Die Bankdaten und die anzugebende Referenz stehen auf seiner Seite.",
+        received: "Mt Pelerin hat die Zahlung erhalten und sendet die Sats.",
+        delayed: "Mt Pelerin hat die Lieferung verschoben: Sie wird innerhalb der Woche erwartet.",
+        review: "Mt Pelerin prüft diese Aufladung: Sehen Sie in seinen E-Mails nach.",
+        delivered: "Mt Pelerin hat die Sats auf diese Karte geliefert.",
+        cancelled: "Mt Pelerin hat diese Aufladung storniert.",
+        refunding: "Mt Pelerin erstattet diese Zahlung zurück.",
+        refunded: "Mt Pelerin hat diese Zahlung zurückerstattet.",
+        inProgress: "Mt Pelerin bearbeitet diese Aufladung."
+      },
+      detailTitle: {
+        transfer: "Aufladung per Überweisung",
+        card: "Aufladung per Bankkarte",
+        unknown: "Aufladung"
+      },
+      ordered: "Bestellt am {{date}}",
+      delivered: "Geliefert am {{date}}",
+      paid: "Bezahlt",
+      sats: "Auf die Karte geliefert",
+      rate: "Angewandter Kurs",
+      rateValue: "1 BTC = {{price}}",
+      card: "Karte",
+      delivers: "Mt Pelerin liefert die Sats auf diese Karte.",
+      contact: "Eine Frage, ein Problem? Schreiben Sie an",
+      reopen: "Seite von Mt Pelerin erneut öffnen",
+      ended: "Abgeschlossene Aufladungen",
+      endedNone: "Keine kürzlich abgeschlossene Aufladung."
+    },
     wallet: {
       balance: "Guthaben",
       pendingDeposit: "{{amount}} auf einer Bitcoin-Adresse erhalten, noch nicht gutgeschrieben",
@@ -2022,6 +2079,30 @@ const de: Translations = {
       invoiceHint: "Einmal bezahlbar, von jeder Lightning-Wallet, bis {{date}}.",
       readingMain: "Ihr Hauptguthaben wird gelesen…",
       otherWallet: "Andere Wallet",
+      meansIntro: "Wie möchten Sie Sats auf die Karte laden?",
+      bankTransfer: "Überweisung",
+      bankTransferCaption: "Mit Mt Pelerin · die Sats kommen in 1 bis 2 Werktagen an",
+      bankCard: "Bankkarte",
+      bankCardCaption: "Mit Mt Pelerin · die Sats kommen in wenigen Minuten an",
+      anyWallet: "Bitcoin-Wallet",
+      anyWalletCaption: "Lightning-Adresse der Karte, Lightning-Rechnung oder Bitcoin-Adresse",
+      bankTransferPage:
+        "Sie bestellen auf der Seite von Mt Pelerin, unserem Schweizer Partner, die Ihnen die Überweisungsdaten angibt.",
+      bankTransferDelay:
+        "Die Sats kommen auf diese Karte, sobald die Überweisung eingegangen ist, meist innerhalb von 1 bis 2 Werktagen. Behalten Sie diese Karte bis dahin.",
+      bankCardPage: "Sie bezahlen auf der Seite von Mt Pelerin, unserem Schweizer Partner.",
+      bankCardDelay: "Die Sats kommen wenige Minuten nach der Zahlung auf diese Karte.",
+      bankCardIdentity: "Mt Pelerin bittet Sie, Ihre Identität zu bestätigen.",
+      bankContact:
+        "Mt Pelerin zeigt seine Gebühren vor der Zahlung und liefert die Sats. Eine Frage, ein Problem?",
+      bankOpen: "Weiter bei Mt Pelerin",
+      bankOpened: "Schließen Sie den Kauf auf der Seite von Mt Pelerin ab.",
+      bankDone: "Fertig",
+      bankReopen: "Seite von Mt Pelerin erneut öffnen",
+      bankFailed: "Der Link zu Mt Pelerin konnte nicht vorbereitet werden.",
+      bankFailedBody: "Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
+      bankPhone: "Ihre Nummer ist auf der Seite schon ausgefüllt: Es fehlt nur noch der SMS-Code.",
+      bankTrack: "Meine Aufladungen verfolgen",
       confirmRecharge: "Aufladung bestätigen",
       mainAvailable: "{{amount}} verfügbar",
       change: "Ändern",
@@ -6035,7 +6116,11 @@ const de: Translations = {
       // "Send"'s contacts: a person's name, a savings wallet, and their addresses shortened.
       contactName: "Alice",
       contactSavings: "Ersparnisse",
-      contactAddresses: { first: "alice@breez.tips", second: "bc1q7x…k3d0" }
+      contactAddresses: { first: "alice@breez.tips", second: "bc1q7x…k3d0" },
+      cardBefore: "12.400 sats",
+      cardAfter: "135.540 sats",
+      topUpSats: "+123.140 sats",
+      topUpPaid: "Überweisung · CHF 100,00"
     }
   }
 };

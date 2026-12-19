@@ -173,8 +173,7 @@ async function ownerDevice({
   };
   await saveTerminalProfile(profile);
   resetTerminalProfileCache();
-  const server: FakeMtPelerin =
-    mockVariant === "production" ? fake.mtPelerin() : fake.testMtPelerin();
+  const server: FakeMtPelerin = fake.mtPelerin();
   const ids: string[] = [];
   server.onNewPhone = (phone) => {
     server.seedProfile(phone);

@@ -283,14 +283,17 @@ const OWN = "wss://relay.bakery.example";
 /** Clearly fake details: the IBAN is the example of the Swiss IBAN documentation. */
 const IBAN = "CH9300762011623852957";
 
-/** The Mt Pelerin login of the staging app (its dev/test, the account's key), then its profile. */
+/** The Mt Pelerin login, by SMS, then its profile's e-mail. */
 async function logInToMtPelerin() {
   await fireEvent.press(await screen.findByTestId("mtpelerin-create", {}, SLOW));
+  await fireEvent.changeText(await screen.findByTestId("sell-phone", {}, SLOW), "79 000 00 00");
+  await fireEvent.press(screen.getByTestId("sell-send-code"));
+  await fireEvent.changeText(await screen.findByTestId("sell-code", {}, SLOW), "123456");
+  await fireEvent.press(screen.getByTestId("sell-submit-code"));
   await fireEvent.changeText(
     await screen.findByTestId("sell-email", {}, SLOW),
     "bakery@example.com"
   );
-  await fireEvent.changeText(screen.getByTestId("sell-profile-phone"), "79 000 00 00");
   await fireEvent.press(screen.getByTestId("sell-save-profile"));
 }
 
@@ -307,7 +310,7 @@ async function typeBankAccount() {
 /** Mt Pelerin's bank accounts of the profile logged in (dev/test, faked). */
 const mtpBankAccounts = () =>
   mtPelerinFake
-    .testMtPelerin()
+    .mtPelerin()
     .accountsOfUser()
     .filter((account) => account.type === "external");
 
@@ -3431,7 +3434,7 @@ describe("Settings of a card holder", () => {
     expect(await screen.findByTestId("mtpelerin-intro", {}, SLOW)).toBeTruthy();
     expect(screen.queryByTestId("bank-iban")).toBeNull();
     expect(screen.queryByTestId("bank-submit")).toBeNull();
-    // The staging app's Mt Pelerin under Jest: its login by the account's key, then the profile.
+    // Mt Pelerin's login by SMS, then the profile.
     await logInToMtPelerin();
 
     // No account at Mt Pelerin yet: the form, typed.
@@ -3458,7 +3461,7 @@ describe("Settings of a card holder", () => {
     await waitFor(() => expect(router.getPathname()).toBe("/settings/merchant-bank"));
     await logInToMtPelerin();
     await typeBankAccount();
-    mtPelerinFake.testMtPelerin().offline = true;
+    mtPelerinFake.mtPelerin().offline = true;
 
     await fireEvent.press(screen.getByTestId("bank-submit"));
 

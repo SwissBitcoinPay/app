@@ -31,6 +31,8 @@ import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePas
 import { DockScrollView } from "@/features/navigation/dock-area";
 import { destinationOf } from "@/features/navigation/destinations";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
+import { MtpLoginSheet } from "@/features/onboarding/MtpLoginSheet";
+import { cardMtpAccess, type AccountMtpAccess } from "@/features/sell/account-flow";
 import { SettingsGroup, SettingsRow } from "@/features/settings/parts";
 import { PosFrame, type HeaderAction } from "@/features/terminal/PosFrame";
 import { useCardHolder, useMainBalanceOffered, usePos } from "@/features/terminal/pos";
@@ -82,6 +84,7 @@ import {
 } from "./CardRows";
 import { LimitsPreview, useCardLimitLog, type CardLimitRead } from "./LimitsPanel";
 import { CardSheet, type CardTask } from "./CardSheet";
+import { CardTopUps } from "./CardTopUps";
 import { NothingToReturnError, type CardWalletOf } from "./card-wallet";
 import {
   useCardWallets,
@@ -495,6 +498,16 @@ function CardsHome({
   );
   // The card's mode read again under "Advanced settings" once its panel closed.
   const [payeesRound, setPayeesRound] = useState(0);
+  // The card's top-ups from the bank read again (CardTopUps): a login, its top-up's panel closed.
+  const [topUpsRound, setTopUpsRound] = useState(0);
+  const readTopUps = () => setTopUpsRound((round) => round + 1);
+  // The card whose top-up from the bank is in progress or awaited, as its page read it: its
+  // deletion warns.
+  const [pendingTopUp, setPendingTopUp] = useState<string | null>(null);
+  // The account's Mt Pelerin login of "Track my top-ups", kept while its panel slides out.
+  const [tracking, setTracking] = useState<{ access: AccountMtpAccess; visible: boolean } | null>(
+    null
+  );
   // A card being deleted or reprogrammed from its panel: the wallets no card shows wait
   // (ErasedFundsNotice).
   const [writing, setWriting] = useState(false);
@@ -657,6 +670,15 @@ function CardsHome({
         setPanel({ cardId: current.cardId, task });
         if (task === "limits") readAgain();
       }}
+      topUpsRound={topUpsRound}
+      onTopUpPending={(pending) => {
+        const { cardId } = current;
+        setPendingTopUp((was) => (pending ? cardId : was === cardId ? null : was));
+      }}
+      onTrack={() => {
+        const access = cardMtpAccess();
+        if (access) setTracking({ access, visible: true });
+      }}
     />
   ) : (
     <AddCard first={cards.length === 0} onAdd={onAdd} desktop={desktop} />
@@ -699,6 +721,8 @@ function CardsHome({
         onWalletChange={() => {
           if (opened) void walletOf(opened).refresh();
         }}
+        onTopUpsTracked={readTopUps}
+        topUpPending={panel !== null && pendingTopUp === panel.cardId}
         onClose={() => {
           // However it was closed (its button, the scrim, the system's back): read again.
           if (opened && panel && MOVES_SATS.includes(panel.task)) {
@@ -706,9 +730,23 @@ function CardsHome({
           }
           // "Advanced settings": its mode, which its panel may have changed, read again.
           if (panel?.task === "advanced") setPayeesRound((round) => round + 1);
+          // "Top up": a top-up from the bank may have been ordered on Mt Pelerin's page.
+          if (panel?.task === "recharge") readTopUps();
           setPanel(null);
         }}
       />
+      {tracking ? (
+        <MtpLoginSheet
+          access={tracking.access}
+          visible={tracking.visible}
+          intent="existing"
+          onClose={() => setTracking({ ...tracking, visible: false })}
+          onSignedIn={() => {
+            setTracking({ ...tracking, visible: false });
+            readTopUps();
+          }}
+        />
+      ) : null}
     </>
   );
 
@@ -1051,7 +1089,10 @@ function CardHome({
   onBalanceMoved,
   onFinishMigration,
   onHistory,
-  onPanel
+  onPanel,
+  topUpsRound,
+  onTopUpPending,
+  onTrack
 }: {
   card: CardState;
   /**
@@ -1074,6 +1115,12 @@ function CardHome({
   onFinishMigration: (() => void) | null;
   onHistory: () => void;
   onPanel: (task: CardTask) => void;
+  /** Bumped when its top-ups from the bank may have changed: read again (CardTopUps). */
+  topUpsRound: number;
+  /** Whether a top-up of its is in progress or awaited, as read (CardTopUps). */
+  onTopUpPending: (pending: boolean) => void;
+  /** The account's Mt Pelerin login, to track its top-ups. */
+  onTrack: () => void;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -1221,6 +1268,16 @@ function CardHome({
       {...actions}
     />
   );
+  // Its top-ups from the bank under its balance, but for a card being migrated (none goes on it).
+  const topUps = active ? (
+    <CardTopUps
+      lease={wallet.loaded.status === "ready" ? wallet.loaded.lease : null}
+      cardLabel={cardLabel(card, t)}
+      round={topUpsRound}
+      onPending={onTopUpPending}
+      onTrack={onTrack}
+    />
+  ) : null;
   const security = active ? (
     <Group label={t("cards.home.security")}>
       <View style={rowStyle}>
@@ -1374,6 +1431,7 @@ function CardHome({
         <View style={styles.desktopColumn}>
           {migration}
           {balance}
+          {topUps}
           {options}
           {history}
           {drainDialog}
@@ -1385,6 +1443,7 @@ function CardHome({
         <View style={styles.desktopMain}>
           {migration}
           {balance}
+          {topUps}
           {history}
         </View>
         <View style={styles.desktopAside} testID="cards-page-aside">
@@ -1398,6 +1457,7 @@ function CardHome({
     <>
       {migration}
       {balance}
+      {topUps}
       {security}
       {settings}
       {advanced}

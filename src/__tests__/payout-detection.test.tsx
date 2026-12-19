@@ -70,14 +70,17 @@ async function setSplit(bitcoinPercent: number) {
 
 /**
  * The split's "Continue", then the bank step's Mt Pelerin login (src/app/onboarding/bank.tsx):
- * under Jest, the staging app's, by the account's key, then a fictitious e-mail and number.
+ * by SMS (every build talks to Mt Pelerin's production), then a fictitious e-mail.
  */
 async function continueToBankDetails() {
   const slow = { timeout: 5000 };
   await fireEvent.press(screen.getByTestId("split-continue"));
   await fireEvent.press(await screen.findByTestId("mtpelerin-create", {}, slow));
+  await fireEvent.changeText(await screen.findByTestId("sell-phone", {}, slow), "79 000 00 00");
+  await fireEvent.press(screen.getByTestId("sell-send-code"));
+  await fireEvent.changeText(await screen.findByTestId("sell-code", {}, slow), "123456");
+  await fireEvent.press(screen.getByTestId("sell-submit-code"));
   await fireEvent.changeText(await screen.findByTestId("sell-email", {}, slow), "shop@example.com");
-  await fireEvent.changeText(screen.getByTestId("sell-profile-phone"), "79 000 00 00");
   await fireEvent.press(screen.getByTestId("sell-save-profile"));
   await screen.findByTestId("mtpelerin-connected", {}, slow);
 }
