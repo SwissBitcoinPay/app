@@ -349,22 +349,32 @@ describe("Settings › Payments › Bank card, the owner's", () => {
     ).toMatchObject({ disabled: true });
   });
 
-  it("shows a test key as such, its reader simulated", async () => {
-    await ownerDevice();
-    addStripeAccount({ key: TEST_KEY, locations: [{ id: "tml_Lac", name: "Boulangerie du Lac" }] });
-    await act(() =>
-      linkBankCard({
+  it.each([
+    ["production", true],
+    ["staging", false]
+  ])(
+    "shows a test key as such in the %s app (its banner: %s), its reader simulated",
+    async (variant, banner) => {
+      mockExtra = { appVariant: variant };
+      await ownerDevice();
+      addStripeAccount({
         key: TEST_KEY,
-        locationId: "tml_Lac",
-        locationName: "Boulangerie du Lac",
-        country: "CH"
-      })
-    );
-    await open("/settings/bank-card");
-    expect(await screen.findByTestId("bank-card-test")).toBeTruthy();
-    expect(await screen.findByTestId("bank-card-summary-test")).toBeTruthy();
-    await waitFor(() => expect(connects.at(-1)).toMatchObject({ simulated: true }));
-  });
+        locations: [{ id: "tml_Lac", name: "Boulangerie du Lac" }]
+      });
+      await act(() =>
+        linkBankCard({
+          key: TEST_KEY,
+          locationId: "tml_Lac",
+          locationName: "Boulangerie du Lac",
+          country: "CH"
+        })
+      );
+      await open("/settings/bank-card");
+      expect(await screen.findByTestId("bank-card-summary-test")).toBeTruthy();
+      expect(screen.queryByTestId("bank-card-test") !== null).toBe(banner);
+      await waitFor(() => expect(connects.at(-1)).toMatchObject({ simulated: true }));
+    }
+  );
 
   it("asks for the position Stripe requires, and sends to the system's settings once refused for good", async () => {
     await ownerDevice();

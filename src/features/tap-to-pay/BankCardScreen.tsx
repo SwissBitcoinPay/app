@@ -52,6 +52,7 @@ import { makeStyles, proseLineHeight, sans, space, type, useTheme } from "@/them
 import { failureMessage, withConfigurationProgress } from "./BankCardParts";
 import { setLinkDraft, takeKeyReplaced } from "./link-draft";
 import { useReaderState } from "./reader-state";
+import { testBankCardSalesRecorded } from "./sale-record";
 
 /*
  * "Settings › Payments › Bank card", the owner's: whether this phone takes bank cards, and the
@@ -413,7 +414,7 @@ function BankCardOverview({
   return (
     <SettingsPage title={t("bankCard.settings.title")} testID="bank-card-page">
       <Header summary={summary} lead={t("bankCard.settings.lead")} />
-      {link && isTestKey(link.key) ? (
+      {link && isTestKey(link.key) && !testBankCardSalesRecorded() ? (
         <Callout tone="warning" testID="bank-card-test">
           {t("bankCard.settings.testCallout")}
         </Callout>

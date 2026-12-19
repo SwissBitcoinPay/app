@@ -2,6 +2,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 
 import { publishUntilHeld, recordSigner } from "@/features/team/member";
 import type { Sale } from "@/features/terminal/pos";
+import { getAppInfo } from "@/lib/app-info";
 import { logFailure } from "@/lib/log/log";
 import { deriveSaleKeys } from "@/lib/registry/registry";
 import {
@@ -24,8 +25,31 @@ export type BankCardSaleInput = {
 };
 
 /**
- * Records a sale paid by bank card (Stripe's Tap to Pay), once Stripe confirmed its payment in live
- * mode (its caller never records a test payment: it moved no money), as the device's bitcoin sales
+ * Whether this build treats a test key's payments, simulated by Stripe (no money moved), as live
+ * ones: recorded in the history, with no test banner or notice. The staging app only, where the
+ * whole flow is tested as a merchant sees it. The history's readers cannot tell them from real ones.
+ */
+export function testBankCardSalesRecorded(): boolean {
+  return getAppInfo().variant === "staging";
+}
+
+/**
+ * Whether a card payment Stripe confirmed enters the history (recordBankCardSale): a live key's
+ * once Stripe tells it was made in live mode, a test key's in the staging app only.
+ */
+export function bankCardSaleRecorded({
+  test,
+  livemode
+}: {
+  test: boolean;
+  livemode: boolean;
+}): boolean {
+  return test ? testBankCardSalesRecorded() : livemode;
+}
+
+/**
+ * Records a sale paid by bank card (Stripe's Tap to Pay), once Stripe confirmed its payment
+ * (bankCardSaleRecorded: a test key's in the staging app only), as the device's bitcoin sales
  * are (member.ts): signed by this device's keys for the account (an employee's, or one of the
  * owner's devices': recordSigner), readable by the device and the owner only, published until a
  * majority of the relays took it (publishUntilHeld), as the history reads a majority

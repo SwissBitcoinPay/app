@@ -191,7 +191,7 @@ type SaleRecordFields = {
  * owner's wallet tells nothing of it and this record is all the history has of it. One record per
  * payment (its PaymentIntent), published once Stripe confirmed it, dated when it was paid
  * (`team-sale-card`, at an address of its PaymentIntent): an app from before ignores it (another
- * type). A payment of Stripe's test mode is never recorded.
+ * type). A payment of Stripe's test mode is recorded by the staging app only, as a live one.
  */
 export type MemberBankCardSale = {
   version: typeof RECORD_VERSION;
