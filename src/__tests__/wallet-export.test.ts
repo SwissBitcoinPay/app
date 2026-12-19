@@ -800,6 +800,23 @@ describe("the amounts written", () => {
     );
     expect(rowLabel(transfer({ network: "bitcoin", paymentHash: undefined }), t)).toBe("Deposit");
     expect(rowLabel(transfer({}), t)).toBe("");
+    // A sending to a contact: its name as it was then, before what the wallet tells.
+    const contact = {
+      payment: "p",
+      contact: "0f".repeat(16),
+      label: "Alice",
+      icon: "user",
+      color: "lagoon",
+      at: 0
+    };
+    const toContact = (overrides: Partial<WalletPayment>) => {
+      const line = transfer(overrides);
+      return { ...line, item: { ...line.item, source: "send" as const, contact } };
+    };
+    expect(rowLabel(toContact({ lightningAddress: "alice@wallet.example" }), t)).toBe(
+      "Alice · alice@wallet.example"
+    );
+    expect(rowLabel(toContact({}), t)).toBe("Alice");
   });
 
   it("names the file after the business and the period, in characters files take", () => {

@@ -23,7 +23,6 @@ import { beginMigration, readWithPassword, resetMigration } from "@/features/mig
 import { forgetFreezeOwed, noteFreezeOwed } from "@/features/migration/freeze";
 import { noteLegacyWalletOwner } from "@/features/migration/wallet-owner";
 import {
-  ADDRESS_RETRY_MS,
   checkLegacyWallet,
   eraseLegacyWallet,
   resetLegacyWalletCheck,
@@ -33,6 +32,7 @@ import {
   typedLegacyWords,
   type LegacyTransferProgress
 } from "@/features/migration/transfer";
+import { ADDRESS_RETRY_MS } from "@/features/onchain/scan-pace";
 import { accountRecoveryWallet, connectWallet, disconnectWallet } from "@/lib/breez/wallet";
 import { wipeDevice } from "@/features/settings/device-wipe";
 import { LEGACY_KEYS } from "@/lib/legacy-v2/data";

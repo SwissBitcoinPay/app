@@ -1,28 +1,50 @@
 import * as Clipboard from "expo-clipboard";
 import type { TFunction } from "i18next";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
+import { AddAction } from "@/components/ui/AddAction";
 import { SatsAmount } from "@/components/ui/AmountBlock";
 import { Button } from "@/components/ui/Button";
+import { ContactBadge } from "@/components/ui/ContactBadge";
 import { formatClock } from "@/components/ui/Countdown";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
-import { Icon, type IconName } from "@/components/ui/Icon";
+import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { NotificationAmount } from "@/components/ui/Notification";
 import { Sheet } from "@/components/ui/Sheet";
 import { SheetPages } from "@/components/ui/sheet-pages";
+import { SparkMark } from "@/components/ui/SparkMark";
 import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { UnitSwitch } from "@/components/ui/UnitSwitch";
 import { unlockFailureMessage } from "@/features/account/usePasskeyAccount";
+import { CopyButton } from "@/features/activity/parts";
+import { noteContactPayment } from "@/features/contacts/contact-payments";
+import {
+  ContactEditor,
+  contactForm,
+  newContactForm,
+  type ContactForm
+} from "@/features/contacts/ContactEditor";
+import { ContactList, contactsMatching } from "@/features/contacts/ContactList";
+import {
+  catchUp,
+  followKeyPayment,
+  notePaying,
+  type KeyRecipient
+} from "@/features/contacts/extended-key-send";
+import { destinationKind, kindGlyph, KindIcon, targetKind } from "@/features/contacts/kind";
+import { useContacts } from "@/features/contacts/useContacts";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { usePos } from "@/features/terminal/pos";
 import { holdActivity } from "@/lib/activity";
-import type { SendDestination } from "@/lib/breez/types";
+import type { SendDestination, SentPayment } from "@/lib/breez/types";
+import { nowUnix } from "@/lib/clock";
+import { sameTargetText, targetText, type Contact } from "@/lib/contacts/record";
 import { withCurrency } from "@/lib/locale/currency";
 import { logFailure } from "@/lib/log/log";
 import { formatFiat, formatSatsGrouped } from "@/lib/terminal/amount";
@@ -37,17 +59,25 @@ import { SpeedControl } from "./SpeedControl";
 import { useSend, type SendSource, type SendState } from "./useSend";
 import { WithdrawPage } from "./WithdrawPage";
 
+/** A contact's editor in the sheet: its title, and the arrow back to "Send". */
+export type SendHeader = { title: string; back: { label: string; onPress: () => void } };
+
 /**
- * The field's glyph for the kind read: @ for an address, the bitcoin mark on-chain; a Spark
- * address, the arrows of a Spark transfer in the activity.
+ * The contact the payment goes to. `key`, for an extended key's: the address to pay, read from
+ * the wallet's history (extended-key-send.ts).
  */
-const KIND_ICONS: Record<SendDestination["kind"], IconName> = {
-  lightningAddress: "at",
-  lnurlPay: "bolt",
-  bolt11: "file-invoice",
-  bitcoinAddress: "bitcoin",
-  sparkAddress: "right-left"
+type Chosen = {
+  contact: Contact;
+  key:
+    { state: "reading" } | { state: "ready"; recipient: KeyRecipient } | { state: "failed" } | null;
 };
+
+/** The text a contact is saved with for `destination`: its address, or the LNURL typed. */
+function destinationText(destination: SendDestination, recipientText: string): string {
+  return destination.kind === "lnurlPay" || destination.kind === "bolt11"
+    ? recipientText.trim()
+    : destination.address;
+}
 
 /**
  * "Send" of the wallet screen: a bottom sheet on mobile, a centred dialog on desktop. The recipient
@@ -81,6 +111,8 @@ export function SendSheet({
   const [locked, setLocked] = useState(false);
   // An LNURL-withdraw shows: the sheet receives.
   const [receiving, setReceiving] = useState(false);
+  // A contact's editor shows: its title, and the arrow back to "Send".
+  const [header, setHeader] = useState<SendHeader | null>(null);
   const received = (sats: bigint) => {
     const amount = format.fiat(sats) ?? formatSats(sats, languageTag);
     notify({
@@ -96,11 +128,12 @@ export function SendSheet({
   };
   return (
     <Sheet
-      title={receiving ? t("wallet.sendSheet.withdraw.title") : t("wallet.send")}
+      title={header?.title ?? (receiving ? t("wallet.sendSheet.withdraw.title") : t("wallet.send"))}
       closeLabel={t("wallet.sendSheet.close")}
       visible={visible}
       onClose={onClose}
       dismissible={!locked}
+      back={header && !locked ? header.back : undefined}
       dialogWidth={560}
       testID="send-sheet"
     >
@@ -112,6 +145,7 @@ export function SendSheet({
         onLock={setLocked}
         onReceiving={setReceiving}
         onReceived={received}
+        onHeader={setHeader}
       />
     </Sheet>
   );
@@ -125,6 +159,8 @@ export function SendSheet({
  * intro as a subtitle. `initialRecipient`: the recipient of a form shown again, read at once.
  * An LNURL-withdraw, where `source` can receive it (SendSource.withdrawLnurl): WithdrawPage, told
  * by `onReceiving`; once its payment came, `onReceived` with what it credited.
+ * With `onHeader` (the account's "Send"), the owner's contacts: listed under the field while no
+ * recipient is read, chosen, added and edited (ContactEditor, under the title `onHeader` gives).
  */
 export function SendForm({
   desktop,
@@ -138,7 +174,8 @@ export function SendForm({
   underTitle = true,
   initialRecipient,
   onReceiving,
-  onReceived
+  onReceived,
+  onHeader
 }: {
   desktop: boolean;
   balanceSats: bigint;
@@ -153,11 +190,76 @@ export function SendForm({
   initialRecipient?: string;
   onReceiving?: (receiving: boolean) => void;
   onReceived?: (sats: bigint) => void;
+  onHeader?: (header: SendHeader | null) => void;
 }) {
+  const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
+  const { languageTag } = usePos();
   const format = useWalletFormat();
-  const send = useSend({ balanceSats, onSent, source, initialRecipient });
+  const book = useContacts(onHeader !== undefined);
+  const contacts = book.view.state === "ready" ? book.view.contacts : [];
+  // The contact chosen in the list, and for an extended key the address it is paid at this time.
+  const [chosen, setChosen] = useState<Chosen | null>(null);
+  const chooseSeq = useRef(0);
+  // The contact's editor, in place of the form.
+  const [editor, setEditor] = useState<ContactForm | null>(null);
+  // The contact the payment goes to, as the latest render shows it (onSending).
+  const payee = useRef<Chosen | null>(null);
+  // The recipient read again, from the form: set once `send` exists (beforeSend).
+  const retarget = useRef<(text: string) => void>(() => {});
+  // Before it leaves to a contact's extended key, its address checked again against the wallet's
+  // own history (no relay, no explorer): paid meanwhile from another device, the next one shows
+  // with a new quote and nothing leaves. A history that cannot be read keeps the address the
+  // choice found.
+  const beforeSend = useCallback(async (destination: SendDestination) => {
+    const shown = payee.current;
+    const target = shown?.contact.target;
+    if (shown?.key?.state !== "ready" || target?.kind !== "extendedKey") return;
+    const current = shown.key.recipient;
+    if (destination.kind !== "bitcoinAddress" || destination.address !== current.address) return;
+    let next: KeyRecipient;
+    try {
+      next = await catchUp(target);
+    } catch (error) {
+      logFailure("Reading the wallet's payments before paying a contact's key failed", error);
+      return;
+    }
+    if (next.address === current.address) return;
+    chooseSeq.current++;
+    setChosen({ contact: shown.contact, key: { state: "ready", recipient: next } });
+    retarget.current(next.address);
+    throw new Error("The contact's address was paid meanwhile");
+  }, []);
+  const onSending = useCallback((destination: SendDestination, sending: Promise<SentPayment>) => {
+    const shown = payee.current;
+    if (!shown) return;
+    const { contact } = shown;
+    const ready = shown.key?.state === "ready" ? shown.key.recipient : null;
+    // Only the address the form showed: never another one counted as the contact's.
+    const key =
+      ready && destination.kind === "bitcoinAddress" && destination.address === ready.address
+        ? ready
+        : null;
+    if (key) notePaying(key);
+    sending.then(
+      (sent) => {
+        noteContactPayment({
+          payment: sent.id,
+          contact: contact.id,
+          label: contact.label,
+          icon: contact.icon,
+          color: contact.color,
+          at: nowUnix()
+        });
+        if (key) followKeyPayment(contact.id, key, sent.id);
+      },
+      () => {
+        if (key) followKeyPayment(contact.id, key, null);
+      }
+    );
+  }, []);
+  const send = useSend({ balanceSats, onSent, source, initialRecipient, beforeSend, onSending });
   const [scanning, setScanning] = useState(false);
   const [pasteError, setPasteError] = useState<"pasteEmpty" | "pasteFailed" | null>(null);
   const busy = send.phase === "confirming" || send.phase === "sending";
@@ -179,6 +281,81 @@ export function SendForm({
   }, [receiving, onReceiving]);
   // Gone (the sheet closed): "Send" again at the next opening, from its first frame.
   useEffect(() => () => onReceiving?.(false), [onReceiving]);
+  const editorTitle = editor
+    ? t(editor.contact ? "wallet.contacts.editor.editTitle" : "wallet.contacts.editor.newTitle")
+    : null;
+  useEffect(() => {
+    onHeader?.(
+      editorTitle === null
+        ? null
+        : {
+            title: editorTitle,
+            back: {
+              label: t("wallet.contacts.back"),
+              onPress: () => {
+                setScanning(false);
+                setEditor(null);
+              }
+            }
+          }
+    );
+  }, [editorTitle, onHeader, t]);
+  useEffect(() => () => onHeader?.(null), [onHeader]);
+
+  const { changeRecipient } = send;
+  useEffect(() => {
+    retarget.current = (text) => changeRecipient(text, "now");
+  }, [changeRecipient]);
+  const choose = useCallback(
+    (contact: Contact) => {
+      const seq = ++chooseSeq.current;
+      setPasteError(null);
+      const { target } = contact;
+      if (target.kind !== "extendedKey") {
+        setChosen({ contact, key: null });
+        changeRecipient(targetText(target), "now");
+        return;
+      }
+      // An extended key: the next address never paid, from the wallet's own history.
+      setChosen({ contact, key: { state: "reading" } });
+      changeRecipient("", "now");
+      catchUp(target).then(
+        (recipient) => {
+          if (seq !== chooseSeq.current) return;
+          setChosen({ contact, key: { state: "ready", recipient } });
+          changeRecipient(recipient.address, "now");
+        },
+        (error: unknown) => {
+          if (seq !== chooseSeq.current) return;
+          logFailure("Reading the wallet's payments for a contact's key failed", error);
+          setChosen({ contact, key: { state: "failed" } });
+        }
+      );
+    },
+    [changeRecipient, setPasteError]
+  );
+  const unchoose = useCallback(() => {
+    chooseSeq.current++;
+    setChosen(null);
+    changeRecipient("", "now");
+  }, [changeRecipient]);
+
+  // The contact shown in the field: the one chosen, else the first by name whose destination is
+  // the one read (pasted, scanned, typed). Never an invoice: it is paid once.
+  const { destination: readDestination, recipientText } = send;
+  const readText = readDestination ? destinationText(readDestination, recipientText) : null;
+  const matched =
+    readText !== null && readDestination?.kind !== "bolt11"
+      ? (contactsMatching(
+          contacts.filter((contact) => sameTargetText(contact.target, readText)),
+          "",
+          languageTag
+        )[0] ?? null)
+      : null;
+  const shown: Chosen | null = chosen ?? (matched ? { contact: matched, key: null } : null);
+  useEffect(() => {
+    payee.current = shown;
+  });
   const received = useCallback(
     (sats: bigint) => {
       if (onReceived) onReceived(sats);
@@ -207,12 +384,64 @@ export function SendForm({
     send.changeRecipient(text.trim(), "now");
   };
 
-  // The form, its scanner, its outcome: one fades into the other, this form's state kept (Sheet's
-  // pages).
+  // The form, its scanner, its outcome, a contact's editor: one fades into the other, this form's
+  // state kept (Sheet's pages).
+  if (scanning) {
+    return (
+      <SheetPages page="scan">
+        <Scanner
+          onScanned={(data) => {
+            setScanning(false);
+            if (editor) setEditor({ ...editor, text: data });
+            else send.changeRecipient(data, "now");
+          }}
+          onCancel={() => setScanning(false)}
+        />
+      </SheetPages>
+    );
+  }
+
+  if (editor) {
+    return (
+      <SheetPages page="contact">
+        <ContactEditor
+          form={editor}
+          onForm={(change) => setEditor((form) => (form ? change(form) : form))}
+          count={contacts.length}
+          parse={send.wallet.parseSendInput}
+          onScan={() => setScanning(true)}
+          onSaved={(contact) => {
+            book.changed(contact.id, contact);
+            setEditor(null);
+            if (chosen?.contact.id === contact.id) choose(contact);
+          }}
+          onRemoved={(id) => {
+            book.changed(id, null);
+            setEditor(null);
+            if (shown?.contact.id === id) unchoose();
+          }}
+        />
+      </SheetPages>
+    );
+  }
+
+  // "Add to contacts": an address or an LNURL paid that no contact has yet.
+  const canAddContact =
+    book.view.state === "ready" && shown === null && readDestination?.kind !== "bolt11";
+  const addContact =
+    canAddContact && readText !== null ? () => setEditor(newContactForm(readText)) : null;
+
   if (send.phase === "done" && send.sent) {
     return (
       <SheetPages page="result">
-        <Result send={send} format={format} desktop={desktop} onClose={onClose} />
+        <Result
+          send={send}
+          format={format}
+          desktop={desktop}
+          onClose={onClose}
+          contactLabel={shown?.contact.label ?? null}
+          onAddContact={addContact}
+        />
       </SheetPages>
     );
   }
@@ -236,28 +465,19 @@ export function SendForm({
     );
   }
 
-  if (scanning) {
-    return (
-      <SheetPages page="scan">
-        <Scanner
-          onScanned={(data) => {
-            setScanning(false);
-            send.changeRecipient(data, "now");
-          }}
-          onCancel={() => setScanning(false)}
-        />
-      </SheetPages>
-    );
-  }
-
   const { recipient, destination } = send;
+  // A name being typed is no address refused.
+  const naming =
+    recipientText.trim() !== "" &&
+    contactsMatching(contacts, recipientText, languageTag).length > 0;
   const recipientError = pasteError
     ? t(`wallet.sendSheet.recipientErrors.${pasteError}`)
-    : recipient.state === "invalid"
+    : recipient.state === "invalid" && !naming
       ? t(`wallet.sendSheet.recipientErrors.${recipient.code}`)
       : send.expired
         ? t("wallet.sendSheet.recipientErrors.expired")
         : null;
+  const listed = onHeader !== undefined;
 
   return (
     <SheetPages page="form">
@@ -269,48 +489,98 @@ export function SendForm({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {destination ? null : (
+        {destination || shown ? null : (
           <Text style={styles.intro} testID="send-intro">
-            {canScan ? t("wallet.sendSheet.intro") : t("wallet.sendSheet.introNoScan")}
+            {listed
+              ? canScan
+                ? t("wallet.sendSheet.introContacts")
+                : t("wallet.sendSheet.introContactsNoScan")
+              : canScan
+                ? t("wallet.sendSheet.intro")
+                : t("wallet.sendSheet.introNoScan")}
           </Text>
         )}
         <View style={styles.recipient}>
-          <TextField
-            label={t("wallet.sendSheet.recipient")}
-            placeholder={t("wallet.sendSheet.recipientPlaceholder")}
-            value={send.recipientText}
-            // Disabled while the passkey or the payment runs: the outcome names this recipient.
-            disabled={busy}
-            onChangeText={
-              busy
-                ? undefined
-                : (text) => {
-                    setPasteError(null);
-                    send.changeRecipient(text);
-                  }
-            }
-            icon={destination ? KIND_ICONS[destination.kind] : undefined}
-            error={recipientError}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="off"
-            autoFocus
-            trailing={
-              busy ? null : (
-                <RecipientTools
-                  onPaste={() => void paste()}
-                  onScan={() => {
-                    setPasteError(null);
-                    setScanning(true);
-                  }}
-                  testID="send"
-                />
-              )
-            }
-            testID="send-recipient"
-          />
-          <RecipientStatus send={send} />
+          {shown ? (
+            <ContactField
+              chosen={shown}
+              busy={busy}
+              onEdit={() => setEditor(contactForm(shown.contact))}
+              onClear={unchoose}
+              onRetry={() => choose(shown.contact)}
+            />
+          ) : (
+            <TextField
+              label={t("wallet.sendSheet.recipient")}
+              placeholder={
+                listed
+                  ? t("wallet.sendSheet.recipientPlaceholderContacts")
+                  : t("wallet.sendSheet.recipientPlaceholder")
+              }
+              value={send.recipientText}
+              // Disabled while the passkey or the payment runs: the outcome names this recipient.
+              disabled={busy}
+              onChangeText={
+                busy
+                  ? undefined
+                  : (text) => {
+                      setPasteError(null);
+                      send.changeRecipient(text);
+                    }
+              }
+              icon={(destination && kindGlyph(destinationKind(destination))) ?? undefined}
+              leading={
+                destination?.kind === "sparkAddress" ? (
+                  <SparkMark size={14} color={colors.text.secondary} />
+                ) : undefined
+              }
+              error={recipientError}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="off"
+              // On a phone, the keyboard would hide the contacts: focused only without any.
+              autoFocus={
+                desktop ||
+                !listed ||
+                (book.view.state === "ready" && book.view.contacts.length === 0)
+              }
+              trailing={
+                busy ? null : (
+                  <RecipientTools
+                    onPaste={() => void paste()}
+                    onScan={() => {
+                      setPasteError(null);
+                      setScanning(true);
+                    }}
+                    testID="send"
+                  />
+                )
+              }
+              testID="send-recipient"
+            />
+          )}
+          {shown ? null : <RecipientStatus send={send} />}
+          {addContact && send.phase === "edit" ? (
+            <View style={styles.saveContact}>
+              <AddAction
+                label={t("wallet.contacts.saveAs")}
+                icon="user"
+                onPress={addContact}
+                testID="send-save-contact"
+              />
+            </View>
+          ) : null}
         </View>
+
+        {listed && !destination && !shown && recipient.state !== "withdraw" ? (
+          <ContactList
+            view={book.view}
+            query={recipientText}
+            onRetry={book.retry}
+            onChoose={choose}
+            onAdd={() => setEditor(newContactForm())}
+          />
+        ) : null}
 
         {destination ? (
           <Form send={send} format={format} desktop={desktop} />
@@ -374,7 +644,113 @@ export function RecipientTools({
   );
 }
 
-/** Under the field: the kind read, with its check, or the read in progress. */
+/**
+ * The field once a contact is the recipient: its disc and its name, "Edit" and "Remove" (another
+ * recipient then); under it, where it is paid: its address, or an extended key's next address.
+ */
+function ContactField({
+  chosen,
+  busy,
+  onEdit,
+  onClear,
+  onRetry
+}: {
+  chosen: Chosen;
+  busy: boolean;
+  onEdit: () => void;
+  onClear: () => void;
+  onRetry: () => void;
+}) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const { contact, key } = chosen;
+  return (
+    <>
+      <TextField
+        label={t("wallet.sendSheet.recipient")}
+        value={contact.label}
+        editable={false}
+        disabled={busy}
+        leading={
+          <View style={styles.contactBadge}>
+            <ContactBadge icon={contact.icon} color={contact.color} size={28} />
+          </View>
+        }
+        trailing={
+          busy ? null : (
+            <View style={styles.tools}>
+              <IconButton
+                icon="pen"
+                label={t("wallet.contacts.edit")}
+                size={15}
+                color={colors.text.accent}
+                onPress={onEdit}
+                testID="send-contact-edit"
+              />
+              <IconButton
+                icon="xmark"
+                label={t("wallet.contacts.clear")}
+                size={16}
+                color={colors.text.secondary}
+                style={styles.toolLast}
+                onPress={onClear}
+                testID="send-contact-clear"
+              />
+            </View>
+          )
+        }
+        testID="send-recipient"
+      />
+      {key === null ? (
+        <View style={styles.status} testID="send-contact-target">
+          <KindIcon kind={targetKind(contact.target)} size={12} color={colors.success.fg} />
+          <Text style={styles.statusTarget} numberOfLines={1} ellipsizeMode="middle">
+            {targetText(contact.target)}
+          </Text>
+        </View>
+      ) : key.state === "reading" ? (
+        <View style={styles.status} accessibilityLiveRegion="polite">
+          <Spinner size={13} />
+          <Text style={styles.statusReading}>{t("wallet.contacts.keyReading")}</Text>
+        </View>
+      ) : key.state === "failed" ? (
+        <View style={styles.quoteFailed} testID="send-contact-failed">
+          <ErrorMessage>{t("wallet.contacts.keyFailed")}</ErrorMessage>
+          <Button
+            variant="secondary"
+            size="md"
+            fullWidth={false}
+            onPress={onRetry}
+            testID="send-contact-retry"
+          >
+            {t("wallet.retry")}
+          </Button>
+        </View>
+      ) : (
+        <View style={styles.keyAddress} testID="send-contact-address">
+          <View style={styles.keyAddressTexts}>
+            <Text style={styles.keyAddressTitle}>
+              {t("wallet.contacts.keyAddress", { index: key.recipient.index })}
+            </Text>
+            <Text style={styles.keyAddressValue} selectable>
+              {key.recipient.address}
+            </Text>
+          </View>
+          <CopyButton
+            copy={() => Clipboard.setStringAsync(key.recipient.address)}
+            label={t("wallet.contacts.copyAddress")}
+            copiedLabel={t("wallet.contacts.addressCopied")}
+            what="a contact's address"
+            testID="send-contact-copy"
+          />
+        </View>
+      )}
+    </>
+  );
+}
+
+/** Under the field: the kind read, with its sign, or the read in progress. */
 function RecipientStatus({ send }: { send: SendState }) {
   const { colors } = useTheme();
   const styles = useStyles();
@@ -390,8 +766,10 @@ function RecipientStatus({ send }: { send: SendState }) {
   if (!send.destination || send.expired) return null;
   return (
     <View style={styles.status} testID="send-kind">
-      <Icon name="circle-check" size={12} color={colors.success.fg} />
-      <Text style={styles.statusRead}>{t(`wallet.sendSheet.kinds.${send.destination.kind}`)}</Text>
+      <KindIcon kind={destinationKind(send.destination)} size={12} color={colors.success.fg} />
+      <Text style={styles.statusRead}>
+        {t(`wallet.sendSheet.kinds.${destinationKind(send.destination)}`)}
+      </Text>
     </View>
   );
 }
@@ -614,9 +992,11 @@ function Actions({
         ? t("wallet.sendSheet.noRate")
         : failure?.kind === "record"
           ? t("wallet.sendSheet.recordFailed")
-          : failure?.kind === "send"
-            ? t("wallet.sendSheet.sendFailed")
-            : null;
+          : failure?.kind === "moved"
+            ? t("wallet.contacts.keyMoved")
+            : failure?.kind === "send"
+              ? t("wallet.sendSheet.sendFailed")
+              : null;
 
   const waiting =
     send.phase === "confirming" || send.phase === "sending" ? (
@@ -673,12 +1053,18 @@ function Result({
   send,
   format,
   desktop,
-  onClose
+  onClose,
+  contactLabel,
+  onAddContact
 }: {
   send: SendState;
   format: WalletFormat;
   desktop: boolean;
   onClose: () => void;
+  /** The contact paid: named in place of its address. */
+  contactLabel: string | null;
+  /** "Add to contacts", for a recipient no contact has. */
+  onAddContact: (() => void) | null;
 }) {
   const { colors } = useTheme();
   const styles = useStyles();
@@ -688,7 +1074,7 @@ function Result({
   const outcome = outcomeOf(send.sent?.status ?? "pending", destination);
   const stalled = outcome === "pending" && send.followEnded;
   const sent = outcome === "completed" || outcome === "onchain";
-  const recipient = destination ? recipientName(destination) : "";
+  const recipient = contactLabel ?? (destination ? recipientName(destination) : "");
   const recipientLine =
     recipient === ""
       ? t("wallet.sendSheet.kinds.bolt11")
@@ -771,6 +1157,14 @@ function Result({
           <Text style={styles.resultRecipient}>{recipientLine}</Text>
           {note ? <Text style={styles.resultNote}>{note}</Text> : null}
         </View>
+        {onAddContact && outcome !== "failed" ? (
+          <AddAction
+            label={t("wallet.contacts.addFromResult")}
+            icon="user"
+            onPress={onAddContact}
+            testID="send-add-contact"
+          />
+        ) : null}
       </View>
       {outcome === "pending" ? (
         <Button

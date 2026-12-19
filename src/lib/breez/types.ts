@@ -265,6 +265,12 @@ export type SendDestination =
       address: string;
       /** From a BIP-21 URI, when it names one. */
       amountSats: bigint | null;
+      /**
+       * A Silent Payments address (BIP-352, sp1…): the SDK pays it on-chain, at an output it
+       * computes for each payment, its provider's proof checked (spark-sdk 0.32.0,
+       * `request_coop_exit_with_silent_payment_proof`). Never for a whole balance (prepareDrain).
+       */
+      silentPayment?: true;
     }
   | {
       /**

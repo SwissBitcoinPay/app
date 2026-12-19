@@ -600,6 +600,24 @@ describe("a card wallet's drain", () => {
     await card.disconnect();
   });
 
+  it("never sends a whole balance to a Silent Payments address", async () => {
+    const loaded = load();
+    inputs(loaded);
+    const sp =
+      "sp1qqgste7k9hx0qftg6qmwlkqtwuy6cycyavzmzj85c6qdfhjdpdjtdgqjuexzk6murw56suy3e0rd2cgqvycxttddwsvgxe2usfpxumr70xc9pkqwv";
+    loaded.sdk.fakeSend.inputs.set(sp, {
+      tag: loaded.sdk.InputType_Tags.SilentPaymentAddress,
+      inner: [{ address: sp, network: loaded.sdk.BitcoinNetwork.Bitcoin, source: {} }]
+    });
+    const card = await connectCard(loaded);
+    loaded.sdk.fakeCardWallet(CARD).balanceSats = BigInt(50_000);
+    const destination = await card.parseSendInput(sp);
+    await expect(card.prepareDrain(destination, BigInt(50_000))).rejects.toMatchObject({
+      code: "unsupported"
+    });
+    await card.disconnect();
+  });
+
   it("sends a Bitcoin address the whole balance less the chosen speed's fee", async () => {
     const loaded = load();
     inputs(loaded);

@@ -30,6 +30,8 @@ import { saveBranding } from "@/features/terminal/branding";
 import { savePosOptions } from "@/features/terminal/options";
 import { copyPaymentRates } from "@/features/wallet/payment-rates";
 import { copyMtpSales } from "@/features/sell/sale-records";
+import { copyContactPayments } from "@/features/contacts/contact-payments";
+import { copyContacts } from "@/features/contacts/contacts";
 import { copyWalletSends } from "@/features/wallet/wallet-sends";
 import { copyLegacyHistory } from "@/features/migration/history-import";
 import { holdActivity } from "@/lib/activity";
@@ -812,6 +814,8 @@ async function moveRelays(
           void copyPaymentRates(team, left, now.relays);
           void copyWalletSends(team, left, now.relays);
           void copyMtpSales(team, left, now.relays);
+          void copyContacts(team, left, now.relays);
+          void copyContactPayments(team, left, now.relays);
           void copyLegacyHistory(team, left, now.relays);
           void copyCardRecords(left, now.relays, cardMonths);
           void noteRelaysMove(walletId, left, now.updatedAt);
@@ -835,6 +839,9 @@ async function moveRelays(
   void copyWalletSends(team, left, moved.relays);
   // Each sale to Mt Pelerin, which "Wallet" reads (src/features/sell/sale-records.ts).
   void copyMtpSales(team, left, moved.relays);
+  // The wallet's contacts, and the contact each sending paid (src/features/contacts/).
+  void copyContacts(team, left, moved.relays);
+  void copyContactPayments(team, left, moved.relays);
   // The history copied from the v2 account (src/features/migration/history-import.ts).
   void copyLegacyHistory(team, left, moved.relays);
   // The cards' other records, and their images.

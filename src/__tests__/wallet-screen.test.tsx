@@ -15,7 +15,7 @@ import WalletLayout from "@/app/(app)/wallet/_layout";
 import LaunchScreen from "@/app/index";
 import PaymentLinkScreen from "@/app/pay";
 import * as Clipboard from "expo-clipboard";
-import { Share, StyleSheet } from "react-native";
+import { Share, StyleSheet, TextInput } from "react-native";
 
 import { bytesToHex } from "@noble/hashes/utils.js";
 
@@ -55,8 +55,11 @@ import { formatFiat } from "@/lib/terminal/amount";
 import { formatInteger } from "@/lib/locale/format";
 import { saveAmountUnit } from "@/features/settings/amount-unit";
 import { markNotificationsOffered } from "@/features/notification-offer/offer";
+import { resetExtendedKeySends } from "@/features/contacts/extended-key-send";
 import {
   deriveBusinessRegistry,
+  deriveContactKeys,
+  deriveContactPaymentKeys,
   deriveLateAcceptanceKeys,
   deriveMemberKeys,
   deriveMtpSaleKeys,
@@ -84,6 +87,9 @@ import { onchainPaymentEvent } from "@/lib/registry/onchain-payments";
 import { saleAcceptanceAddress } from "@/lib/registry/sale-acceptance";
 import { pointHourOf } from "@/lib/rates/sources";
 import { lightColors as colors, control, type } from "@/theme";
+import { contactPaymentEvent, contactPaymentsOf } from "@/lib/contacts/payment-record";
+import { contactEntriesOf, contactEvent, type Contact } from "@/lib/contacts/record";
+import { extendedKeyAddress } from "@/lib/onchain/extended-key";
 
 import { TEST_WALLET_ID, testBackupKey, testSeed } from "../../jest/account";
 import { coingecko, setCoingeckoPrice } from "../../jest/coingecko";
@@ -1151,7 +1157,7 @@ describe("wallet screen", () => {
       const panel = await openReceive();
       expect(panel.getByRole("header")).toHaveTextContent("Receive");
       const address = panel.getByTestId("wallet-receive-address");
-      expect(address).toHaveTextContent(ADDRESS);
+      expect(address).toHaveTextContent(ADDRESS, { exact: false });
       expect(address.props.selectable).toBe(true);
       expect(within(panel.getByTestId("wallet-receive-code")).getByTestId("qr-code")).toBeTruthy();
       expect(
@@ -1266,7 +1272,9 @@ describe("wallet screen", () => {
     it("offers Lightning alone on a build without on-chain payments", async () => {
       await openWalletScreen();
       const panel = await openReceive();
-      expect(panel.getByTestId("wallet-receive-address")).toHaveTextContent(ADDRESS);
+      expect(panel.getByTestId("wallet-receive-address")).toHaveTextContent(ADDRESS, {
+        exact: false
+      });
       expect(panel.queryByTestId("wallet-receive-network-onchain")).toBeNull();
     });
 
@@ -1277,7 +1285,9 @@ describe("wallet screen", () => {
       const copied = jest.mocked(Clipboard.setStringAsync);
       let panel = await openReceive();
       // Lightning first.
-      expect(panel.getByTestId("wallet-receive-address")).toHaveTextContent(ADDRESS);
+      expect(panel.getByTestId("wallet-receive-address")).toHaveTextContent(ADDRESS, {
+        exact: false
+      });
       await fireEvent.press(panel.getByTestId("wallet-receive-network-onchain"));
       const shown = await panel.findByTestId(
         "wallet-receive-onchain-address",
@@ -1440,7 +1450,9 @@ describe("wallet screen", () => {
       expect(open).toBe(screen.getByRole("button", { name: "Receive" }));
 
       const panel = await openReceive();
-      expect(panel.getByTestId("wallet-receive-address")).toHaveTextContent(ADDRESS);
+      expect(panel.getByTestId("wallet-receive-address")).toHaveTextContent(ADDRESS, {
+        exact: false
+      });
       expect(panel.getByTestId("wallet-receive-copy")).toHaveTextContent(/Copy the address$/);
       expect(panel.queryByTestId("wallet-receive-share")).toBeNull();
       expect(panel.queryByText("Share")).toBeNull();
@@ -4210,8 +4222,8 @@ describe('"Send"', () => {
   it("sends sats to a scanned or typed Spark address, by a free transfer", async () => {
     const address = sdk.fakeSparkAddress(`02${"cd".repeat(32)}`);
     await openSend();
-    // The intro names it among what "Send" pays.
-    expect(screen.getByTestId("send-intro")).toHaveTextContent(/a Spark address\.$/);
+    // The intro offers the contacts, then an address typed, pasted or scanned.
+    expect(screen.getByTestId("send-intro")).toHaveTextContent(/^Choose a contact, or type/);
     await fireEvent.changeText(screen.getByLabelText("Recipient"), address);
     expect(await screen.findByText("Spark address", {}, { timeout: 4000 })).toBeTruthy();
     await fireEvent.press(screen.getByTestId("send-unit"));
@@ -4988,4 +5000,318 @@ describe('"Send"', () => {
       expect(screen.queryByTestId("withdraw-page")).toBeNull();
     });
   });
+});
+
+describe('"Send"\'s contacts', () => {
+  const team = deriveTeamKeys(walletSecret(testSeed()));
+  const contactKeys = deriveContactKeys(team);
+  const ZPUB =
+    "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs";
+  const at = Math.floor(Date.now() / 1000) - 60;
+  const contact = (id: string, label: string, target: Contact["target"]): Contact => ({
+    version: 1,
+    id: id.repeat(32),
+    label,
+    icon: "user",
+    color: "lagoon",
+    target,
+    createdAt: at,
+    updatedAt: at
+  });
+  const alice = contact("a", "Alice", { kind: "lightningAddress", address: ADDRESS });
+  const savings = contact("b", "Savings", { kind: "bitcoinAddress", address: BTC_ADDRESS });
+  const cold = contact("c", "Cold storage", {
+    kind: "extendedKey",
+    key: ZPUB,
+    script: "p2wpkh",
+    nextIndex: 2,
+    indexedAt: at
+  });
+
+  /** The contacts on every relay of the account, as another device of the owner wrote them. */
+  function storeContacts(...contacts: Contact[]) {
+    for (const relay of DEFAULT_RELAYS) {
+      relays.stored.set(relay, [
+        ...(relays.stored.get(relay) ?? []),
+        ...contacts.map((entry) => contactEvent(contactKeys, entry))
+      ]);
+    }
+  }
+
+  /** The contacts a majority of the relays holds. */
+  function contactsStored(): Contact[] {
+    const copies = contactEntriesOf(
+      contactKeys,
+      DEFAULT_RELAYS.flatMap((relay) => relays.stored.get(relay) ?? [])
+    ).copies;
+    return [...copies.values()].flatMap(({ entry }) => ("removed" in entry ? [] : [entry]));
+  }
+
+  const unrecognized = "Enter an address or an invoice";
+
+  beforeEach(async () => {
+    closeAccount();
+    relays.resetRelays();
+    resetExtendedKeySends();
+    mockDesktop.mockReturnValue(false);
+    mockRate = 100000;
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    signIn
+      .mockReset()
+      .mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
+    sdk.connect.mockClear();
+    jest.mocked(Clipboard.getStringAsync).mockReset();
+    await saveMerchantSettings(TEST_WALLET_ID, settings);
+    fillWallet();
+    addSendInputs();
+  });
+
+  it("lists them, finds one by its name, and pays the one chosen: only the amount is left", async () => {
+    storeContacts(alice, savings);
+    await openSend();
+    const list = await screen.findByTestId("contacts-list");
+    expect(within(list).getByText("Alice")).toBeTruthy();
+    expect(within(list).getByText("Savings")).toBeTruthy();
+
+    // A name typed is no address refused.
+    await fireEvent.changeText(screen.getByLabelText("Recipient"), "àli");
+    await waitFor(() =>
+      expect(within(screen.getByTestId("contacts-list")).queryByText("Savings")).toBeNull()
+    );
+    // Read, and refused, by the wallet: no error said for it.
+    const instance = await walletInstance();
+    await waitFor(() => expect(instance.parse).toHaveBeenCalledWith("àli"), { timeout: 4000 });
+    expect(screen.queryByText(unrecognized)).toBeNull();
+
+    await fireEvent.press(screen.getByTestId(`contact-${alice.id}`));
+    expect(screen.getByLabelText("Recipient")).toHaveDisplayValue("Alice");
+    expect(screen.getByTestId("send-contact-target")).toHaveTextContent(ADDRESS, { exact: false });
+    await fireEvent.changeText(
+      await screen.findByLabelText("Amount", {}, { timeout: 4000 }),
+      "142.20"
+    );
+    await fireEvent.press(await quoted(`Send ${chf(14220)}`));
+    const result = await screen.findByTestId("send-result-completed");
+    expect(within(result).getByText("to Alice")).toBeTruthy();
+    // The sending's contact, noted on the account's relays.
+    const paymentKeys = deriveContactPaymentKeys(team);
+    await waitFor(() => {
+      const notes = contactPaymentsOf(
+        paymentKeys,
+        DEFAULT_RELAYS.flatMap((relay) => relays.stored.get(relay) ?? [])
+      );
+      expect([...notes.values()]).toEqual([
+        expect.objectContaining({ contact: alice.id, label: "Alice" })
+      ]);
+    });
+  });
+
+  it.each([
+    ["a phone, over the contacts", false, true, false],
+    ["a phone without any contact", false, false, true],
+    ["desktop", true, true, true]
+  ])(
+    "puts the cursor in the field at the opening on %s: %s, %s → %s",
+    async (_, desktop, some, focused) => {
+      mockDesktop.mockReturnValue(desktop);
+      if (some) storeContacts(alice);
+      const focus = jest.spyOn(TextInput.prototype, "focus");
+      const recipientFocused = () =>
+        focus.mock.instances.some(
+          (input) =>
+            (input as unknown as { props: { testID?: string } }).props.testID === "send-recipient"
+        );
+      try {
+        await openSend();
+        await fireEvent(screen.getByTestId("send-sheet"), "show");
+        await screen.findByTestId(
+          some ? "contacts-list" : "contacts-empty",
+          {},
+          { timeout: 10_000 }
+        );
+        if (focused) await waitFor(() => expect(recipientFocused()).toBe(true));
+        else expect(recipientFocused()).toBe(false);
+      } finally {
+        focus.mockRestore();
+      }
+    },
+    30_000
+  );
+
+  it("shows the contact of an address pasted", async () => {
+    storeContacts(savings);
+    jest.mocked(Clipboard.getStringAsync).mockResolvedValue(` ${BTC_ADDRESS} `);
+    await openSend();
+    await screen.findByTestId("contacts-list");
+    await fireEvent.press(screen.getByTestId("send-paste"));
+    await waitFor(() => expect(screen.getByLabelText("Recipient")).toHaveDisplayValue("Savings"));
+    expect(screen.getByTestId("send-contact-target")).toHaveTextContent(BTC_ADDRESS, {
+      exact: false
+    });
+  });
+
+  it("saves a recipient typed as a contact, then shows it", async () => {
+    await openSend();
+    expect(await screen.findByTestId("contacts-empty")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Recipient"), ADDRESS);
+    await fireEvent.press(await screen.findByTestId("send-save-contact", {}, { timeout: 4000 }));
+    expect(await screen.findByText("New contact")).toBeTruthy();
+    expect(screen.getByTestId("contact-destination")).toBeTruthy();
+    expect(screen.getByLabelText("Destination")).toHaveDisplayValue(ADDRESS);
+    // Nothing to save without a name.
+    expect(screen.getByTestId("contact-save")).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Name"), " Bakery ");
+    await fireEvent.press(screen.getByTestId("contact-icon-store"));
+    await waitFor(() => expect(screen.getByTestId("contact-save")).toBeEnabled(), {
+      timeout: 4000
+    });
+    await fireEvent.press(screen.getByTestId("contact-save"));
+    await waitFor(() => expect(screen.getByLabelText("Recipient")).toHaveDisplayValue("Bakery"));
+    expect(contactsStored()).toEqual([
+      expect.objectContaining({
+        label: "Bakery",
+        icon: "store",
+        target: { kind: "lightningAddress", address: ADDRESS }
+      })
+    ]);
+  });
+
+  it("refuses an invoice as a contact's destination", async () => {
+    await openSend();
+    await fireEvent.press(await screen.findByTestId("contacts-add"));
+    await fireEvent.changeText(screen.getByLabelText("Name"), "Flour");
+    await fireEvent.changeText(screen.getByLabelText("Destination"), INVOICE);
+    expect(
+      await screen.findByText("Enter an address, not an invoice", {}, { timeout: 4000 })
+    ).toBeTruthy();
+    expect(screen.getByTestId("contact-save")).toBeDisabled();
+  });
+
+  it("says when they could not be read, the field still taking an address, and reads them again", async () => {
+    storeContacts(alice);
+    await openWalletScreen();
+    await screen.findAllByText("Till B");
+    for (const relay of DEFAULT_RELAYS) relays.unreachable.add(relay);
+    await fireEvent.press(screen.getByTestId("wallet-send"));
+    expect(await screen.findByTestId("contacts-unavailable", {}, { timeout: 10_000 })).toBeTruthy();
+    expect(screen.queryByTestId("contacts-empty")).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Recipient"), ADDRESS);
+    expect(await screen.findByText("Lightning address", {}, { timeout: 4000 })).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("Recipient"), "");
+
+    relays.unreachable.clear();
+    await fireEvent.press(screen.getByTestId("contacts-retry"));
+    const list = await screen.findByTestId("contacts-list", {}, { timeout: 10_000 });
+    expect(within(list).getByText("Alice")).toBeTruthy();
+  }, 30_000);
+
+  it("pays an extended key's next address never paid, counted once its transaction left", async () => {
+    storeContacts(cold);
+    const next = extendedKeyAddress(ZPUB, "p2wpkh", 2);
+    sdk.fakeSend.inputs.set(next, {
+      tag: sdk.InputType_Tags.BitcoinAddress,
+      inner: [{ address: next, network: sdk.BitcoinNetwork.Bitcoin, source: {} }]
+    });
+    await openSend();
+    await fireEvent.press(await screen.findByTestId(`contact-${cold.id}`));
+    const shown = await screen.findByTestId("send-contact-address", {}, { timeout: 4000 });
+    expect(shown).toHaveTextContent("New address #2", { exact: false });
+    expect(shown).toHaveTextContent(next, { exact: false });
+    await fireEvent.press(await screen.findByTestId("send-unit", {}, { timeout: 4000 }));
+    await fireEvent.changeText(screen.getByLabelText("Amount"), "50000");
+    await fireEvent.press(await quoted("Send 50'000 sats"));
+    expect(await screen.findByTestId("send-result-onchain")).toBeTruthy();
+    await waitFor(
+      () =>
+        expect(contactsStored()).toEqual([
+          expect.objectContaining({ target: expect.objectContaining({ nextIndex: 3 }) })
+        ]),
+      { timeout: 10_000 }
+    );
+  }, 30_000);
+
+  it("sends nothing to an extended key's address paid from another device meanwhile: the next one shows", async () => {
+    storeContacts(cold);
+    const [second, third] = [2, 3].map((index) => extendedKeyAddress(ZPUB, "p2wpkh", index));
+    for (const address of [second, third]) {
+      sdk.fakeSend.inputs.set(address, {
+        tag: sdk.InputType_Tags.BitcoinAddress,
+        inner: [{ address, network: sdk.BitcoinNetwork.Bitcoin, source: {} }]
+      });
+    }
+    await openSend();
+    await fireEvent.press(await screen.findByTestId(`contact-${cold.id}`));
+    expect(
+      await screen.findByTestId("send-contact-address", {}, { timeout: 4000 })
+    ).toHaveTextContent(second, { exact: false });
+    await fireEvent.press(await screen.findByTestId("send-unit", {}, { timeout: 4000 }));
+    await fireEvent.changeText(screen.getByLabelText("Amount"), "50000");
+    const confirm = await quoted("Send 50'000 sats");
+    // Another device of the owner's pays that address: the wallet's history shows it.
+    sdk.fakeWallet.payments = [
+      ...sdk.fakeWallet.payments,
+      {
+        id: "elsewhere",
+        paymentType: sdk.PaymentType.Send,
+        status: sdk.PaymentStatus.Completed,
+        amount: BigInt(20_000),
+        fees: BigInt(900),
+        timestamp: BigInt(Math.floor(Date.now() / 1000)),
+        method: sdk.PaymentMethod.Withdraw,
+        details: {
+          tag: sdk.PaymentDetails_Tags.Withdraw,
+          inner: { txId: "cd".repeat(32), vout: 0, destinationAddress: second }
+        }
+      }
+    ];
+    const instance = await walletInstance();
+    await fireEvent.press(confirm);
+    expect(
+      await screen.findByText(
+        "This address was just paid from another device: nothing was sent. Check the new address, then send."
+      )
+    ).toBeTruthy();
+    expect(instance.sendPayment).not.toHaveBeenCalled();
+    const shown = screen.getByTestId("send-contact-address");
+    expect(shown).toHaveTextContent("New address #3", { exact: false });
+    expect(shown).toHaveTextContent(third, { exact: false });
+    // The amount kept, a new quote for the new address: sent there.
+    await fireEvent.press(await quoted("Send 50'000 sats"));
+    expect(await screen.findByTestId("send-result-onchain")).toBeTruthy();
+    expect(instance.sendPayment).toHaveBeenCalledTimes(1);
+  }, 30_000);
+
+  it("offers to add the recipient paid to the contacts", async () => {
+    await openSend();
+    await screen.findByTestId("contacts-empty");
+    await fireEvent.changeText(screen.getByLabelText("Recipient"), ADDRESS);
+    await screen.findByText("Lightning address", {}, { timeout: 4000 });
+    await fireEvent.changeText(screen.getByLabelText("Amount"), "142.20");
+    await fireEvent.press(await quoted(`Send ${chf(14220)}`));
+    await fireEvent.press(await screen.findByTestId("send-add-contact"));
+    await fireEvent.changeText(await screen.findByLabelText("Name"), "Bakery");
+    await waitFor(() => expect(screen.getByTestId("contact-save")).toBeEnabled(), {
+      timeout: 4000
+    });
+    await fireEvent.press(screen.getByTestId("contact-save"));
+    const result = await screen.findByTestId("send-result-completed");
+    expect(within(result).getByText("to Bakery")).toBeTruthy();
+    expect(screen.queryByTestId("send-add-contact")).toBeNull();
+  });
+
+  it("names a sending's contact in the wallet's list, as it was then", async () => {
+    const note = contactPaymentEvent(deriveContactPaymentKeys(team), {
+      payment: "p2",
+      contact: alice.id,
+      label: "Bakery supplier",
+      icon: "truck",
+      color: "fir",
+      at
+    });
+    for (const relay of DEFAULT_RELAYS) relays.stored.set(relay, [note]);
+    await openWalletScreen();
+    expect(
+      (await screen.findAllByText("Bakery supplier", {}, { timeout: 10_000 })).length
+    ).toBeGreaterThan(0);
+  }, 30_000);
 });

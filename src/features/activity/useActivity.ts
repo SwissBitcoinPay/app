@@ -10,6 +10,9 @@ import { watchWhileActive } from "@/features/relays/live-watch";
 import { openTeam } from "@/features/team/owner";
 import type { Roster } from "@/features/team/roster";
 import { readMtpSales } from "@/features/sell/sale-records";
+import { readContactPayments } from "@/features/contacts/contact-payments";
+import { contactsMatching } from "@/features/contacts/ContactList";
+import { useContacts } from "@/features/contacts/useContacts";
 import { usePointOfSale, usePos } from "@/features/terminal/pos";
 import { useBusinessRegistry } from "@/features/terminal/registry-key";
 import { everyPaymentSince, LIST_LIMIT } from "@/features/wallet/model";
@@ -17,8 +20,8 @@ import { useReceiveOnchain } from "@/features/wallet/receive/onchain-receive";
 import { useWalletData } from "@/features/wallet/useWalletData";
 import type { PendingDeposit, WalletPayment } from "@/lib/breez/types";
 import { nowUnix } from "@/lib/clock";
+import type { Contact } from "@/lib/contacts/record";
 import type { Invoice } from "@/lib/invoice/record";
-import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
 import { logFailure } from "@/lib/log/log";
 import { currentRelays } from "@/lib/relays/current";
 import { deriveLinkOwner, type TeamKeys } from "@/lib/team/keys";
@@ -435,42 +438,35 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
   }, [focused, walletId, unnamedDepositsKey]);
 
   // The sales to Mt Pelerin the wallet's sendings paid (sale-records.ts): their rows a sale to Mt
-  // Pelerin, with the sale as agreed in their details. Read for the sendings listed whose record
-  // was not looked for yet (not at each read of the wallet), until a majority of the relays
-  // answered for them; the rows do not wait for it: unread, a sale shows as the sending it is.
-  const [mtpSales, setMtpSales] = useState<ReadonlyMap<string, MtpSaleRecord>>(new Map());
-  const [saleHashesRead, setSaleHashesRead] = useState<ReadonlySet<string>>(new Set());
-  const unreadSalesKey = [
-    ...new Set(
-      (data?.payments ?? []).flatMap((payment) =>
-        payment.direction === "send" && payment.paymentHash ? [payment.paymentHash] : []
-      )
-    )
-  ]
-    .filter((hash) => !saleHashesRead.has(hash))
-    .sort()
-    .join(",");
-  useEffect(() => {
-    if (!focused || !walletId || unreadSalesKey === "") return;
-    let alive = true;
-    const hashes = unreadSalesKey.split(",");
-    readMtpSales(hashes).then(
-      ({ sales: found, complete }) => {
-        if (!alive) return;
-        if (found.size > 0) setMtpSales((known) => new Map([...known, ...found]));
-        // Without a majority's answer, the hashes without a record are asked again at the next
-        // focus of the screen.
-        const read = complete ? hashes : [...found.keys()];
-        if (read.length > 0) setSaleHashesRead((known) => new Set([...known, ...read]));
-      },
-      (error: unknown) => {
-        logFailure("Reading the Mt Pelerin sales failed", error);
-      }
-    );
-    return () => {
-      alive = false;
-    };
-  }, [focused, walletId, unreadSalesKey]);
+  // Pelerin, with the sale as agreed in their details. The contacts the sendings went to
+  // (contact-payments.ts): their names on the rows. The rows do not wait for them: unread, a
+  // sending shows as the wallet has it.
+  const sends = (data?.payments ?? []).filter((payment) => payment.direction === "send");
+  const mtpSales = useSendingNotes(
+    focused,
+    walletId,
+    sends.flatMap((payment) => (payment.paymentHash ? [payment.paymentHash] : [])),
+    readMtpSalesFound,
+    "Reading the Mt Pelerin sales failed"
+  );
+  const contactPayments = useSendingNotes(
+    focused,
+    walletId,
+    sends.map((payment) => payment.id),
+    readContactPaymentsFound,
+    "Reading the sendings' contacts failed"
+  );
+  // The contacts as they are now (renamed since a sending: its new name), read at each focus.
+  const { languageTag } = usePos();
+  const book = useContacts(focused && walletId !== null);
+  const contactsView = book.view;
+  const contacts = useMemo(
+    () =>
+      contactsView.state === "ready"
+        ? contactsMatching(contactsView.contacts, "", languageTag)
+        : [],
+    [contactsView, languageTag]
+  );
 
   // The integrations' orders paid on-chain not final yet ("Confirming", "Underpaid"): the wallet
   // knows nothing of them before it claims their deposits. Read when the wallet's data comes, again
@@ -605,6 +601,8 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
             integrationOrders: orders,
             recovered,
             mtpSales,
+            contactPayments,
+            contacts,
             onchainReceipts,
             now
           })
@@ -622,6 +620,8 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
       orders,
       recovered,
       mtpSales,
+      contactPayments,
+      contacts,
       onchainReceipts,
       now
     ]
@@ -656,7 +656,8 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
           records,
           orders,
           // Not read (yet): null, never "no invoice".
-          invoices: invoices.status === "ready" ? invoices.invoices : null
+          invoices: invoices.status === "ready" ? invoices.invoices : null,
+          contacts
         };
   return {
     wallet,
@@ -672,6 +673,53 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
     /** Reads the acceptances again: the owner just accepted a sale. */
     refreshAcceptances: accepted.refresh
   };
+}
+
+const readMtpSalesFound = (hashes: readonly string[]) =>
+  readMtpSales(hashes).then(({ sales, complete }) => ({ found: sales, complete }));
+const readContactPaymentsFound = (ids: readonly string[]) =>
+  readContactPayments(ids).then(({ notes, complete }) => ({ found: notes, complete }));
+
+/**
+ * The account's notes of the wallet's sendings, by `keys` (a payment's hash, its id): read for the
+ * keys whose note was not looked for yet (not at each read of the wallet), until a majority of the
+ * relays answered for them; asked again at the next focus of the screen otherwise.
+ */
+function useSendingNotes<T>(
+  focused: boolean,
+  walletId: string | null,
+  keys: readonly string[],
+  read: (keys: readonly string[]) => Promise<{ found: ReadonlyMap<string, T>; complete: boolean }>,
+  failure: string
+): ReadonlyMap<string, T> {
+  const [notes, setNotes] = useState<ReadonlyMap<string, T>>(new Map());
+  const [keysRead, setKeysRead] = useState<ReadonlySet<string>>(new Set());
+  const unreadKey = [...new Set(keys)]
+    .filter((key) => !keysRead.has(key))
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (!focused || !walletId || unreadKey === "") return;
+    let alive = true;
+    const asked = unreadKey.split(",");
+    read(asked).then(
+      ({ found, complete }) => {
+        if (!alive) return;
+        if (found.size > 0) setNotes((known) => new Map([...known, ...found]));
+        // Without a majority's answer, the keys without a note are asked again at the next focus
+        // of the screen.
+        const done = complete ? asked : [...found.keys()];
+        if (done.length > 0) setKeysRead((known) => new Set([...known, ...done]));
+      },
+      (error: unknown) => {
+        logFailure(failure, error);
+      }
+    );
+    return () => {
+      alive = false;
+    };
+  }, [failure, focused, read, walletId, unreadKey]);
+  return notes;
 }
 
 /**
@@ -725,12 +773,14 @@ function ownerAcceptanceReader(): AcceptanceReader | null {
 /**
  * What the owner's list was built from besides the wallet's payments (useOwnerActivity): the
  * employees' records and links (null when no read gave them), the integrations' orders not final
- * yet, and the invoices of "New invoice" (null while not read).
+ * yet, the invoices of "New invoice" (null while not read), and the contacts by name (none while
+ * not read: the sendings' notes name them then).
  */
 export type ExportSources = {
   records: OwnerRecords | null;
   orders: readonly IntegrationOrder[];
   invoices: readonly Invoice[] | null;
+  contacts?: readonly Contact[];
 };
 
 /**

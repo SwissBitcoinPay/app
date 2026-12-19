@@ -20,12 +20,14 @@ import {
 import { withInvoices } from "@/features/invoices/activity";
 import { legacyHistoryItems } from "@/features/activity/legacy-history";
 import { readMtpSales } from "@/features/sell/sale-records";
+import { readContactPayments } from "@/features/contacts/contact-payments";
 import { openTeam } from "@/features/team/owner";
 import { readLegacyHistory } from "@/features/migration/history-import";
 import type { WalletPayment } from "@/lib/breez/types";
 import { listPendingDeposits } from "@/lib/breez/wallet";
 import { nowUnix } from "@/lib/clock";
 import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
+import type { ContactPayment } from "@/lib/contacts/payment-record";
 import { deriveLinkOwner } from "@/lib/team/keys";
 
 import { readWalletPayments } from "../payments-history";
@@ -108,13 +110,30 @@ async function loadMtpSales(
 }
 
 /**
+ * The contacts the sendings done within `range` went to, by payment id. Null without a majority of
+ * the relays' answer: a sending's contact would be left out.
+ */
+async function loadContactPayments(
+  payments: readonly WalletPayment[],
+  range: TimeRange
+): Promise<ReadonlyMap<string, ContactPayment> | null> {
+  const ids = payments.flatMap(({ direction, id, timestamp }) =>
+    direction === "send" && timestamp >= range.start && timestamp <= range.end ? [id] : []
+  );
+  if (ids.length === 0) return new Map();
+  const { notes, complete } = await readContactPayments(ids);
+  return complete ? notes : null;
+}
+
+/**
  * The lines of `range` (rows.ts), from the open account's wallet (connected, synced with the
  * network: "Export" waits for it, useWalletData) and `sources`, what "Wallet"'s list was built
- * from, the records of the sales to Mt Pelerin its sendings of the range paid, and the history
- * copied from the v2 account (legacy-history.ts, every row of the range). Rejects with ExportError
- * "unread" when the roster, a holder's records or the invoices were not read, or a read of the
- * relays (the sales to Mt Pelerin's included) had no majority's answer, "receiving" (exportRows);
- * with the wallet's errors when it failed or closed, TeamError "noAccount" when the account closed.
+ * from, the records of the sales to Mt Pelerin its sendings of the range paid, the contacts they
+ * went to, and the history copied from the v2 account (legacy-history.ts, every row of the range).
+ * Rejects with ExportError "unread" when the roster, a holder's records or the invoices were not
+ * read, or a read of the relays (the sales to Mt Pelerin's and the contacts' included) had no
+ * majority's answer, "receiving" (exportRows); with the wallet's errors when it failed or closed,
+ * TeamError "noAccount" when the account closed.
  */
 export async function loadExportRows(
   range: TimeRange,
@@ -136,7 +155,7 @@ export async function loadExportRows(
   const inWindow = payments.filter((payment) => payment.timestamp <= window.end);
   // Both at once, as "Wallet" reads them: they share their roster's and archive's reads. The sales
   // to Mt Pelerin meanwhile, from the account's relays.
-  const [declarations, onchain, mtpSales] = await Promise.all([
+  const [declarations, onchain, mtpSales, contactPayments] = await Promise.all([
     loadDeclarations(
       [...receivedPayments(inWindow)].map(([hash, at]) => ({ hash, at })),
       now
@@ -145,11 +164,12 @@ export async function loadExportRows(
       [...receivedDeposits(inWindow, deposits)].map(([txid, at]) => ({ txid, at })),
       now
     ),
-    loadMtpSales(saleHashesOf(payments, range))
+    loadMtpSales(saleHashesOf(payments, range)),
+    loadContactPayments(payments, range)
   ]);
   if (declarations === null) throw new ExportError("unread");
   if (onchain === null || onchain.retry.length > 0) throw new ExportError("unread");
-  if (mtpSales === null) throw new ExportError("unread");
+  if (mtpSales === null || contactPayments === null) throw new ExportError("unread");
   // The deposits that brought the merchant's funds back ("Funds recovered"): never a line, but
   // unread, one would be told a reception. From a majority of the relays.
   const walletId = getAccountWalletId();
@@ -168,6 +188,8 @@ export async function loadExportRows(
     integrationOrders: orders,
     recovered,
     mtpSales,
+    contactPayments,
+    contacts: sources.contacts,
     now
   });
   // The owner's acceptances of its sales "Underpaid" (acceptance.ts): an accepted sale is a line,

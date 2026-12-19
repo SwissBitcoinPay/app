@@ -49,6 +49,8 @@ import type { PendingDeposit, WalletPayment } from "@/lib/breez/types";
 import type { PaymentRate } from "@/lib/rates/payment-rates";
 import type { LegacyHistoryKind } from "@/lib/legacy-v2/history";
 import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
+import type { ContactPayment } from "@/lib/contacts/payment-record";
+import { sameTargetText, type Contact } from "@/lib/contacts/record";
 import { SATS_CURRENCY, deriveSaleKeys } from "@/lib/registry/registry";
 import type { ImageRef } from "@/lib/media/image";
 import { coversWith } from "@/lib/onchain/tolerance";
@@ -177,6 +179,11 @@ export type ActivityItem = {
    * not read.
    */
   mtpSale?: MtpSaleRecord;
+  /**
+   * A sending to a contact ("Send", src/lib/contacts/payment-record.ts): the contact as it was
+   * then, its name kept once it is changed or removed. Absent while its note is not read.
+   */
+  contact?: ContactPayment;
   /**
    * A `recovered` row: what its recovery cost in all, in sats (the value its record names less
    * what was credited: the network's fees and the deposit's claim); null when the record names
@@ -794,6 +801,8 @@ export function ownerActivity({
   integrationOrders = [],
   recovered = new Map(),
   mtpSales = new Map(),
+  contactPayments = new Map(),
+  contacts = [],
   onchainReceipts = new Map(),
   now
 }: {
@@ -842,6 +851,10 @@ export function ownerActivity({
    * a sending that paid one, of its sats exactly, is its row.
    */
   mtpSales?: ReadonlyMap<string, MtpSaleRecord>;
+  /** The contacts the sendings went to, by payment id (src/features/contacts/contact-payments.ts). */
+  contactPayments?: ReadonlyMap<string, ContactPayment>;
+  /** The owner's contacts as read now, by name (sendingContact). */
+  contacts?: readonly Contact[];
   /**
    * The transactions this device saw paying the bitcoin addresses "Receive" showed
    * (src/features/wallet/receive/onchain-receive.ts), by txid: what each paid to them, and when
@@ -989,6 +1002,10 @@ export function ownerActivity({
     }
     const state = walletState(payment);
     const mtpSale = payment.paymentHash ? mtpSales.get(payment.paymentHash) : undefined;
+    const contact =
+      payment.direction === "send"
+        ? sendingContact(payment, contactPayments.get(payment.id), contacts)
+        : undefined;
     items.push({
       id: `payment:${payment.id}`,
       source: payment.direction === "receive" ? "receive" : "send",
@@ -1007,7 +1024,9 @@ export function ownerActivity({
       payment.status !== "failed" &&
       mtpSale.sats === payment.amountSats
         ? { mtpSale }
-        : {})
+        : contact
+          ? { contact }
+          : {})
     });
   }
   // The deposits of integrations' sales the wallet has not credited yet:
@@ -1514,4 +1533,32 @@ export function followUpAmount(item: ActivityItem): Amount | null {
   if (item.state === "underpaid") return null;
   if (item.fiat) return { fiat: item.fiat };
   return item.sats === null ? null : { sats: item.sats };
+}
+
+/**
+ * The contact of the sending `payment`: its note's, named as the contact is now while it exists;
+ * without a note, the first of `contacts` (by name) whose address is the Lightning or Bitcoin
+ * address the wallet gives for the payment. Never guessed otherwise.
+ */
+function sendingContact(
+  payment: WalletPayment,
+  note: ContactPayment | undefined,
+  contacts: readonly Contact[]
+): ContactPayment | undefined {
+  if (note) {
+    const now = contacts.find((contact) => contact.id === note.contact);
+    return now ? { ...note, label: now.label, icon: now.icon, color: now.color } : note;
+  }
+  const paid = payment.lightningAddress ?? payment.destinationAddress;
+  const found = paid ? contacts.find((contact) => sameTargetText(contact.target, paid)) : undefined;
+  return found
+    ? {
+        payment: payment.id,
+        contact: found.id,
+        label: found.label,
+        icon: found.icon,
+        color: found.color,
+        at: payment.timestamp
+      }
+    : undefined;
 }

@@ -346,6 +346,8 @@ export function useActivityFormat() {
     if (item.mtpSale) {
       return t("activity.titles.mtpSale", { currency: item.mtpSale.received.currency });
     }
+    // A sending to a contact: its name as it was then.
+    if (item.contact) return item.contact.label;
     if (item.imported?.kind === "withdraw") return t("activity.titles.payout");
     if (item.imported?.kind === "referral") return t("activity.titles.referral");
     const [payment] = item.payments;
@@ -355,9 +357,11 @@ export function useActivityFormat() {
   /**
    * The title under a row's pill in its details: `title`, but none for a payment sent whose
    * "Recipient" says it already (recipientOf: the Lightning address paid, or "Withdrawal" beside the
-   * address it paid). A title of its own (a sale to Mt Pelerin's) stays.
+   * address it paid), nor for a sending to a contact, whose "Contact" names it. A title of its own
+   * (a sale to Mt Pelerin's) stays.
    */
   const detailTitle = (item: ActivityItem): string | null => {
+    if (item.contact) return null;
     const text = title(item);
     const [payment] = item.payments;
     if (

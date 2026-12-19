@@ -19,9 +19,17 @@ const SATS_PER_BTC = 100_000_000n;
 /**
  * "Description": an invoice's number and recipient, else the sale's note, else what the wallet
  * tells of a transfer (the Lightning address paid, the invoice's description, "Deposit",
- * "Withdrawal"); "" for a sale without a note, whose source says what it is.
+ * "Withdrawal"); "" for a sale without a note, whose source says what it is. A sending to a
+ * contact: its name first.
  */
 export function rowLabel(row: ExportRow, t: TFunction): string {
+  const label = ownLabel(row, t);
+  // A sending to a contact: its name as it was then, before what the wallet tells.
+  const contact = row.item.contact?.label;
+  return contact ? [contact, label].filter((part) => part !== "").join(" · ") : label;
+}
+
+function ownLabel(row: ExportRow, t: TFunction): string {
   const { item } = row;
   if (item.invoice) {
     return [item.invoice.number, item.invoice.recipient].filter((part) => part !== "").join(" · ");

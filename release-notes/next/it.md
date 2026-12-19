@@ -1,6 +1,7 @@
 ### Novità
 
 - **Incassa anche con carta bancaria**: Visa, Mastercard e le altre carte, con il contactless del telefono: collega il tuo account Stripe. <!-- preview:bank-card -->
+- **I tuoi contatti in Invia**: scegli un destinatario salvato, resta solo l'importo. Indirizzi, LNURL e chiavi pubbliche estese. <!-- preview:contacts -->
 - **Carta bancaria**: collega il tuo account Stripe in **Impostazioni › Incassi › Carta bancaria**; se vuoi, anche i tuoi dipendenti incassano con carta.
 
 ### Migliorato

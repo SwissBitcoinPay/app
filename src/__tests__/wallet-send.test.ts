@@ -11,6 +11,9 @@ const apiKey = process.env.EXPO_PUBLIC_BREEZ_API_KEY;
 const ADDRESS = "bakehouse@wallet.example";
 const INVOICE = "lnbc237u1pfake";
 const BTC_ADDRESS = "bc1qm4tz8s0xk7v9yfh3e5c2nq6wjr8ad2wz9";
+/** BIP-352's first test vector's Silent Payments address. */
+const SP_ADDRESS =
+  "sp1qqgste7k9hx0qftg6qmwlkqtwuy6cycyavzmzj85c6qdfhjdpdjtdgqjuexzk6murw56suy3e0rd2cgqvycxttddwsvgxe2usfpxumr70xc9pkqwv";
 const KEY = "4b5d0c1e-2f3a-4b6c-8d7e-9f0a1b2c3d4e";
 /** A refusal of the Spark operators, as the SDK tells it (tonic's Status). */
 const SPARK_REFUSAL =
@@ -361,6 +364,54 @@ describe("prepareSend and sendPrepared (native)", () => {
     });
   });
 
+  it("pays a Silent Payments address as a Bitcoin address's withdrawal, to that address", async () => {
+    const { fake, parseSendInput, prepareSend, sendPrepared, getWalletPayment } = await connected();
+    fake.fakeSend.inputs.set(SP_ADDRESS, {
+      tag: fake.InputType_Tags.SilentPaymentAddress,
+      inner: [{ address: SP_ADDRESS, network: fake.BitcoinNetwork.Bitcoin, source: {} }]
+    });
+    fake.fakeSend.inputs.set("sp-testnet", {
+      tag: fake.InputType_Tags.SilentPaymentAddress,
+      inner: [{ address: "tsp1q", network: fake.BitcoinNetwork.Testnet3, source: {} }]
+    });
+    // A BIP-21 URI's plain address first, its Silent Payments address only without one.
+    const sp = fake.fakeSend.inputs.get(SP_ADDRESS)!;
+    const plain = fake.fakeSend.inputs.get(BTC_ADDRESS)!;
+    const bip21 = (paymentMethods: unknown[]) => ({
+      tag: fake.InputType_Tags.Bip21,
+      inner: [{ amountSat: undefined, paymentMethods, extras: [], uri: "bitcoin:" }]
+    });
+    fake.fakeSend.inputs.set("both", bip21([sp, plain]));
+    fake.fakeSend.inputs.set("sp-only", bip21([sp]));
+
+    const destination = await parseSendInput(SP_ADDRESS);
+    expect(destination).toEqual({
+      kind: "bitcoinAddress",
+      request: SP_ADDRESS,
+      address: SP_ADDRESS,
+      amountSats: null,
+      silentPayment: true
+    });
+    await expect(parseSendInput("sp-testnet")).rejects.toMatchObject({ code: "otherNetwork" });
+    await expect(parseSendInput("both")).resolves.toMatchObject({ address: BTC_ADDRESS });
+    await expect(parseSendInput("sp-only")).resolves.toMatchObject({
+      address: SP_ADDRESS,
+      silentPayment: true
+    });
+
+    const quote = await prepareSend(destination, BigInt(400_000));
+    expect(quote.fees).toEqual({
+      onchain: true,
+      bySpeed: { fast: BigInt(1840), medium: BigInt(1240), slow: BigInt(740) }
+    });
+    const sent = await sendPrepared(quote, { speed: "medium", idempotencyKey: KEY });
+    await expect(getWalletPayment(sent.id)).resolves.toMatchObject({
+      direction: "send",
+      network: "bitcoin",
+      amountSats: BigInt(400_000)
+    });
+  });
+
   it("pays a Spark address the exact amount by a transfer, on this network only", async () => {
     const { fake, instance, parseSendInput, prepareSend, sendPrepared } = await connected();
     const address = fake.fakeSparkAddress(`02${"cd".repeat(32)}`);
@@ -577,6 +628,29 @@ describe("send (web)", () => {
     const error = await failure.catch((reason: unknown) => reason);
     expect((error as Error).cause).toBe(sdkError);
     expect(sdkError.message).toBe(`SparkSdkError: ${SPARK_REFUSAL}`);
+    await disconnectWallet();
+  });
+
+  it("reads and quotes a Silent Payments address as on native", async () => {
+    const { fake, connectWallet, parseSendInput, prepareSend, disconnectWallet } = loadWeb();
+    fake.fakeWallet.balanceSats = 1_000_000;
+    fake.fakeSend.inputs.set(SP_ADDRESS, {
+      type: "silentPaymentAddress",
+      address: SP_ADDRESS,
+      network: "bitcoin",
+      source: {}
+    });
+    await connectWallet(seed);
+    const destination = await parseSendInput(SP_ADDRESS);
+    expect(destination).toEqual({
+      kind: "bitcoinAddress",
+      request: SP_ADDRESS,
+      address: SP_ADDRESS,
+      amountSats: null,
+      silentPayment: true
+    });
+    const quote = await prepareSend(destination, BigInt(400_000));
+    expect(quote.fees).toMatchObject({ onchain: true });
     await disconnectWallet();
   });
 

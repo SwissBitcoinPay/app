@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 
 import type { PreviewId } from "./registry";
 import { BankCardScene } from "./scenes/BankCardScene";
+import { ContactsScene } from "./scenes/ContactsScene";
 import { PromotionScene } from "./scenes/PromotionScene";
 import type { SceneProps } from "./scenes/Scene";
 import { SettingsSearchScene } from "./scenes/SettingsSearchScene";
@@ -10,5 +11,6 @@ import { SettingsSearchScene } from "./scenes/SettingsSearchScene";
 export const SCENES: Readonly<Record<PreviewId, ComponentType<SceneProps>>> = {
   promotion: PromotionScene,
   "settings-search": SettingsSearchScene,
-  "bank-card": BankCardScene
+  "bank-card": BankCardScene,
+  contacts: ContactsScene
 };

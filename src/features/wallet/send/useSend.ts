@@ -79,6 +79,8 @@ export type SendFailure =
   | { kind: "noRate" }
   /** What must be written before it leaves could not be (SendSource.beforeSend): nothing left. */
   | { kind: "record" }
+  /** The recipient moved on before it left (the form's beforeSend): nothing left, a new one shows. */
+  | { kind: "moved" }
   | { kind: "send" };
 
 export type SendPhase = "edit" | "confirming" | "sending" | "done";
@@ -131,7 +133,9 @@ export function useSend({
   balanceSats,
   onSent,
   source = ACCOUNT_SEND_SOURCE,
-  initialRecipient = ""
+  initialRecipient = "",
+  beforeSend,
+  onSending
 }: {
   balanceSats: bigint;
   onSent: () => void;
@@ -139,6 +143,17 @@ export function useSend({
   source?: SendSource;
   /** A recipient already typed (a form shown again): read at once, as if pasted. */
   initialRecipient?: string;
+  /**
+   * After the passkey and the source's beforeSend, before the payment leaves to `destination`:
+   * rejects when the form gave the recipient up meanwhile (a contact's address paid from another
+   * device). Nothing leaves then.
+   */
+  beforeSend?: (destination: SendDestination) => Promise<void>;
+  /**
+   * Each attempt to send to `destination`, as it leaves: `sending` resolves with the payment, or
+   * rejects when the wallet failed to send it (it may have left all the same).
+   */
+  onSending?: (destination: SendDestination, sending: Promise<SentPayment>) => void;
 }) {
   // The wallet of the sheet's opening: its callbacks never change while it shows.
   const [wallet] = useState(source);
@@ -505,11 +520,27 @@ export function useSend({
         }
         if (!alive.current) return;
       }
+      if (beforeSend) {
+        try {
+          await beforeSend(recipient.destination);
+        } catch (error) {
+          logFailure("The recipient moved on before the payment left", error);
+          if (alive.current) {
+            setPinned(null);
+            setPhase("edit");
+            setFailure({ kind: "moved" });
+          }
+          return;
+        }
+        if (!alive.current) return;
+      }
       setAttemptedKey(key);
       setPhase("sending");
       let result: SentPayment;
       try {
-        result = await wallet.sendPrepared(ready, { speed, idempotencyKey: key });
+        const sending = wallet.sendPrepared(ready, { speed, idempotencyKey: key });
+        onSending?.(recipient.destination, sending);
+        result = await sending;
       } catch (error) {
         logFailure("Sending the payment failed", error);
         // It may have left all the same: the list is read again.
@@ -527,7 +558,20 @@ export function useSend({
     } finally {
       busy.current = false;
     }
-  }, [amountText, canSend, needsAmount, onSent, quoteResult, rate, recipient, speed, unit, wallet]);
+  }, [
+    amountText,
+    beforeSend,
+    canSend,
+    needsAmount,
+    onSending,
+    onSent,
+    quoteResult,
+    rate,
+    recipient,
+    speed,
+    unit,
+    wallet
+  ]);
 
   // A payment that left pending is followed until it completes or fails (or for FOLLOW_FOR_MS).
   const sentId = sent?.id ?? null;
