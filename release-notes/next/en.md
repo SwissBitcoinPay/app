@@ -3,6 +3,7 @@
 - **Take bank cards too**: Visa, Mastercard and other cards, with the phone's contactless: link your Stripe account. <!-- preview:bank-card -->
 - **Your contacts in Send**: pick a saved recipient, only the amount is left. Addresses, LNURL and extended public keys. <!-- preview:contacts -->
 - **Bank card**: link your Stripe account in **Settings › Payments › Bank card**; your employees can take cards too if you wish.
+- **Top up a card from your bank**: In “Top up”, pay by bank transfer or bank card with Mt Pelerin, and follow the sats until they reach the card. <!-- preview:card-bank-topup -->
 
 ### Improved
 

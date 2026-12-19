@@ -482,59 +482,14 @@ describe("the sign-up's Mt Pelerin before the bank details", () => {
     await waitFor(() => expect(router.getPathname()).toBe("/pos"), SLOW);
   });
 
-  it("logs in with the account's key in the staging app (Mt Pelerin's dev/test)", async () => {
+  it("logs in by SMS in the staging app too: Mt Pelerin itself, never its dev/test", async () => {
     mockVariant = "staging";
     await openBankStep();
-    expect(screen.getByTestId("mtpelerin-intro")).toHaveTextContent(
-      /Your sattle\.me account's key, then your e-mail and your number/
-    );
-
-    // The button pressed is the login: no second "Sign in to Mt Pelerin" in its panel.
-    await fireEvent.press(screen.getByTestId("mtpelerin-create"));
-    await fireEvent.changeText(
-      await screen.findByTestId("sell-email", {}, SLOW),
-      "bakery@example.com"
-    );
-    expect(screen.queryByTestId("sell-connect")).toBeNull();
-    await fireEvent.changeText(screen.getByTestId("sell-profile-phone"), PHONE_TYPED);
-    await fireEvent.press(screen.getByTestId("sell-save-profile"));
-
+    expect(screen.getByTestId("mtpelerin-intro")).not.toHaveTextContent(/account's key/);
+    await logInBySms();
+    await giveEmail();
     expect(await screen.findByTestId("mtpelerin-connected", {}, SLOW)).toBeTruthy();
-    // The staging app's Mt Pelerin only.
-    expect(fake.testMtPelerin().person()).toMatchObject({ phone: PHONE });
-    expect(fake.mtPelerin().requests).toEqual([]);
-  });
-
-  it("offers its retry when the key's login fails in the staging app, not a second button", async () => {
-    mockVariant = "staging";
-    await openBankStep();
-    fake.testMtPelerin().failNext("POST /devices/add", 500);
-
-    await fireEvent.press(screen.getByTestId("mtpelerin-create"));
-
-    expect(await screen.findByTestId("sell-failure", {}, SLOW)).toBeTruthy();
-    expect(screen.queryByTestId("sell-connect")).toBeNull();
-    await fireEvent.press(screen.getByTestId("sell-retry"));
-    expect(await screen.findByTestId("sell-email", {}, SLOW)).toBeTruthy();
-  });
-
-  it("asks for the key's login again only when the session is lost after it (staging app)", async () => {
-    mockVariant = "staging";
-    await openBankStep();
-    await fireEvent.press(screen.getByTestId("mtpelerin-create"));
-    await fireEvent.changeText(
-      await screen.findByTestId("sell-email", {}, SLOW),
-      "bakery@example.com"
-    );
-    await fireEvent.changeText(screen.getByTestId("sell-profile-phone"), PHONE_TYPED);
-    fake.testMtPelerin().revokeSessions();
-
-    await fireEvent.press(screen.getByTestId("sell-save-profile"));
-
-    // Not started again on its own: the merchant signs in again.
-    expect(await screen.findByTestId("sell-connect", {}, SLOW)).toBeTruthy();
-    expect(screen.getByText("Your Mt Pelerin session has expired: sign in again")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("sell-connect"));
-    expect(await screen.findByTestId("sell-email", {}, SLOW)).toBeTruthy();
+    expect(fake.mtPelerin().person()).toMatchObject({ phone: PHONE });
+    expect(fake.testMtPelerin().requests).toEqual([]);
   });
 });

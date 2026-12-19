@@ -14,8 +14,10 @@ import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native"
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
+import { ChoiceCard } from "@/components/ui/ChoiceCard";
 import { CodePlate } from "@/components/ui/CodePlate";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
+import { openExternal } from "@/components/ui/external-link";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { SheetPages } from "@/components/ui/sheet-pages";
 import { Spinner } from "@/components/ui/Spinner";
@@ -24,10 +26,13 @@ import { TextField } from "@/components/ui/TextField";
 import { UnitSwitch } from "@/components/ui/UnitSwitch";
 import { useHover } from "@/components/ui/useHover";
 import { CARD_INVOICE_POLL_MS } from "@/config/card";
+import { MTPELERIN_SUPPORT_EMAIL } from "@/config/mtpelerin";
 import { hasMainWallet } from "@/features/account/main-wallet";
 import { OtherAccountError } from "@/features/account/session";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
+import { cardMtpAccess } from "@/features/sell/account-flow";
+import { PoweredByMtPelerin } from "@/features/sell/MtPelerinLogo";
 import { useCardHolder, usePos } from "@/features/terminal/pos";
 import { useAccountTakingsSuspended } from "@/features/terminal/suspension";
 import { useWalletFormat } from "@/features/wallet/format";
@@ -40,6 +45,7 @@ import type { CardState } from "@/lib/card/card-record";
 import { formatDate } from "@/lib/locale/date";
 import { formatInteger } from "@/lib/locale/format";
 import { logFailure } from "@/lib/log/log";
+import type { BuyMeans } from "@/lib/mtpelerin/buy-link";
 import { shareWithSystem } from "@/lib/system-ui";
 import type { KeypadKey } from "@/lib/terminal/amount";
 import {
@@ -77,6 +83,7 @@ import {
   InsufficientCardBalanceError,
   InsufficientMainBalanceError,
   NothingToReturnError,
+  cardBuyLink,
   cardDepositAddress,
   cardInvoice,
   cardInvoicePayment,
@@ -90,14 +97,17 @@ import {
 } from "./card-wallet";
 import { drainable } from "./useDrain";
 import { cardOfLabel } from "./card-label";
+import { hasTopUpSession, topUpPhone } from "./card-topups";
 import { watchCardDeposits, type DepositSeen } from "./deposit-watch";
 import { cardWithdrawalSource } from "./withdrawal-source";
 
 /*
  * "Top up" and "Withdraw to my main balance" of a card's wallet. "Top up" opens on the keypad when
- * the main balance holds sats (the amount, its source, "Change"), else on the means of any other
- * wallet (the card's Lightning address first, an invoice, an on-chain address), never saying the
- * main balance is empty; unread (offline, too slow), the means with "From my main balance" on top,
+ * the main balance holds sats (the amount, its source, "Change"), else on its means, never saying
+ * the main balance is empty: a bank transfer or a bank card on Mt Pelerin's page (its link made by
+ * the app, the card's address proven by the card's wallet), or any other wallet (the card's
+ * Lightning address first, an invoice, an on-chain address); unread (offline, too slow), the
+ * means with "From my main balance" on top,
  * which reads it again, and the keypad as soon as a read too slow for its wait ends with sats. The
  * account's wallet stays connected while the main balance's path shows. While one of those codes
  * shows, any payment the card's wallet receives closes the panel, whatever paid it: "Cards" tells
@@ -122,10 +132,7 @@ import { cardWithdrawalSource } from "./withdrawal-source";
 
 /** A permanent address's code (25 modules of 8 px). */
 const CODE_SIZE = 200;
-/**
- * An invoice's, its amount above it, and the card's address under "From my main balance" (25
- * modules of 7 px).
- */
+/** An invoice's, its amount above it (25 modules of 7 px). */
 const SMALL_CODE_SIZE = 176;
 /** An invoice's code beside its amount on a desktop (a plate of 196 px). */
 const BESIDE_CODE_SIZE = 160;
@@ -152,11 +159,15 @@ type Step =
   /** "Top up": an amount from the main balance, which held `main` sats once synced. */
   | { kind: "amount"; main: bigint }
   /**
-   * From any other wallet: `back`, the keypad it came from ("Change"), null when it opened on it;
-   * `unread`, the main balance could not be read: "From my main balance"; `failed`, nor when asked
-   * again.
+   * "Top up"'s means: a bank transfer or a bank card (Mt Pelerin's page), or any other wallet.
+   * `back`, the keypad it came from ("Change"), null when it opened on it; `unread`, the main
+   * balance could not be read: "From my main balance"; `failed`, nor when asked again.
    */
-  | { kind: "other"; back: Step | null; unread: boolean; failed: boolean }
+  | { kind: "means"; back: Step | null; unread: boolean; failed: boolean }
+  /** From any other wallet: `back`, the means it came from. */
+  | { kind: "other"; back: Step }
+  /** From the bank: Mt Pelerin's page, by `means`. */
+  | { kind: "bank"; means: BuyMeans; back: Step }
   /** "Lightning invoice": its amount. */
   | { kind: "invoiceAmount"; back: Step }
   /** "Lightning invoice": the invoice, its payment awaited. */
@@ -213,7 +224,9 @@ export function CardWalletFlow({
   onDone,
   onEnded,
   onBusy,
-  onHeader
+  onHeader,
+  tracked = 0,
+  onTrack = null
 }: {
   card: Pick<CardState, "cardId" | "uid" | "name" | "look" | "issuer">;
   label: string;
@@ -225,6 +238,12 @@ export function CardWalletFlow({
   onEnded: () => void;
   onBusy: (busy: boolean) => void;
   onHeader: (header: WalletHeader) => void;
+  /**
+   * The account's Mt Pelerin login, to track the card's top-ups from the bank (CardSheet.tsx);
+   * `tracked`, the logins made: a top-up's step reads the session again.
+   */
+  onTrack?: (() => void) | null;
+  tracked?: number;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -243,7 +262,7 @@ export function CardWalletFlow({
     start === "recharge"
       ? mainWallet
         ? { kind: "reading", again: false }
-        : { kind: "other", back: null, unread: false, failed: false }
+        : { kind: "means", back: null, unread: false, failed: false }
       : start === "drain"
         ? mainWallet
           ? { kind: "returnAmount", back: null }
@@ -296,7 +315,7 @@ export function CardWalletFlow({
     mainWallet &&
     (step.kind === "reading" ||
       step.kind === "amount" ||
-      (step.kind === "other" && step.unread) ||
+      (step.kind === "means" && step.unread) ||
       ((step.kind === "confirm" || step.kind === "working") && step.action === "recharge") ||
       (desktop &&
         (step.kind === "returnAmount" ||
@@ -367,8 +386,16 @@ export function CardWalletFlow({
       go(to);
     };
     switch (of.kind) {
+      case "means":
+        // From the keypad ("Change"): the task's title, its way back.
+        return of.back ? { title: null, back: back(of.back) } : NO_HEADER;
       case "other":
-        return of.back ? { title: t("cards.wallet.otherWallet"), back: back(of.back) } : NO_HEADER;
+        return { title: t("cards.wallet.otherWallet"), back: back(of.back) };
+      case "bank":
+        return {
+          title: t(of.means === "card" ? "cards.wallet.bankCard" : "cards.wallet.bankTransfer"),
+          back: back(of.back)
+        };
       case "invoiceAmount":
         return { title: t("cards.wallet.invoice"), back: back(of.back) };
       case "invoice":
@@ -404,7 +431,7 @@ export function CardWalletFlow({
 
   // "Top up": the main balance first, which decides where it opens.
   const readMain = useEffectEvent((from: Extract<Step, { kind: "reading" }>) => {
-    const unread: Step = { kind: "other", back: null, unread: true, failed: from.again };
+    const unread: Step = { kind: "means", back: null, unread: true, failed: from.again };
     readMainBalance((late) => {
       // Read past its wait: the keypad (or the means without the main balance), if the page it
       // left for still shows.
@@ -412,7 +439,7 @@ export function CardWalletFlow({
         unread,
         late > 0n
           ? { kind: "amount", main: late }
-          : { kind: "other", back: null, unread: false, failed: false }
+          : { kind: "means", back: null, unread: false, failed: false }
       );
     }).then(
       (main) =>
@@ -422,7 +449,7 @@ export function CardWalletFlow({
             ? unread
             : main > 0n
               ? { kind: "amount", main }
-              : { kind: "other", back: null, unread: false, failed: false }
+              : { kind: "means", back: null, unread: false, failed: false }
         ),
       (error: unknown) => {
         logFailure("Reading the main balance failed", error);
@@ -600,7 +627,7 @@ export function CardWalletFlow({
           entry={rechargeEntry}
           onEntry={setRechargeEntry}
           prepare={(amount) => prepareRecharge(lease, amount)}
-          onChange={() => go({ kind: "other", back: step, unread: false, failed: false })}
+          onChange={() => go({ kind: "means", back: step, unread: false, failed: false })}
           onShort={(main) => {
             if (main !== step.main) goFrom(step, { kind: "amount", main });
           }}
@@ -612,7 +639,7 @@ export function CardWalletFlow({
           main={step.main}
           entry={rechargeEntry}
           onEntry={setRechargeEntry}
-          onChange={() => go({ kind: "other", back: step, unread: false, failed: false })}
+          onChange={() => go({ kind: "means", back: step, unread: false, failed: false })}
           submit={async (amount) => {
             confirm(step, "recharge", await prepareRecharge(lease, amount));
           }}
@@ -622,17 +649,42 @@ export function CardWalletFlow({
         />
       );
       break;
+    case "means":
+      content = (
+        <TopUpMeans
+          suspended={suspended}
+          unread={step.unread}
+          failed={step.failed}
+          onFromMain={() => go({ kind: "reading", again: true })}
+          onMeans={(means) =>
+            go(
+              means === "wallet"
+                ? { kind: "other", back: step }
+                : { kind: "bank", means, back: step }
+            )
+          }
+        />
+      );
+      break;
     case "other":
       content = (
         <OtherWallet
           lease={lease}
           desktop={desktop}
-          suspended={suspended}
-          unread={step.unread}
-          failed={step.failed}
-          onFromMain={() => go({ kind: "reading", again: true })}
           onInvoice={() => go({ kind: "invoiceAmount", back: step })}
           onBitcoin={() => go({ kind: "bitcoin", back: step })}
+        />
+      );
+      break;
+    case "bank":
+      content = (
+        <BankTopUp
+          key={`${step.means}/${tracked}`}
+          lease={lease}
+          means={step.means}
+          desktop={desktop}
+          onTrack={onTrack}
+          onDone={() => onDone(false)}
         />
       );
       break;
@@ -786,8 +838,11 @@ export function CardWalletFlow({
   );
 }
 
-/** The steps that show a code to pay the card: a payment it receives closes the panel. */
-const SHOWS_CODE: ReadonlySet<Step["kind"]> = new Set(["other", "invoice", "bitcoin"]);
+/**
+ * The steps that show a code to pay the card, or Mt Pelerin's page to pay it from the bank: a
+ * payment it receives closes the panel.
+ */
+const SHOWS_CODE: ReadonlySet<Step["kind"]> = new Set(["other", "invoice", "bitcoin", "bank"]);
 
 /**
  * The page of `step`, for the fade from one to the next: the main balance read is the keypad's
@@ -1757,56 +1812,33 @@ function RechargeAmount({
 }
 
 /**
- * "Top up" from any other wallet: the card's Lightning address first, then an invoice or an
- * on-chain address; with "From my main balance" on top when that was not read. While the account's
- * takings are suspended (src/features/terminal/suspension.tsx), why, in place of all three: a
- * payment from elsewhere is one the account takes; "From my main balance" stays.
+ * "Top up"'s means: a bank transfer or a bank card through Mt Pelerin's page, or any other wallet;
+ * with "From my main balance" on top when that was not read. While the account's takings are
+ * suspended (src/features/terminal/suspension.tsx), why, in place of the question, the three
+ * greyed: a payment from elsewhere is one the account takes; "From my main balance" stays.
  */
-function OtherWallet({
-  lease,
-  desktop,
+function TopUpMeans({
   suspended,
   unread,
   failed,
   onFromMain,
-  onInvoice,
-  onBitcoin
+  onMeans
 }: {
-  lease: CardWalletLease;
-  /** A desktop: "Copy the address" alone. */
-  desktop: boolean;
   /** The account's takings suspended: no means of paying the card from elsewhere. */
   suspended: boolean;
   unread: boolean;
   failed: boolean;
   onFromMain: () => void;
-  onInvoice: () => void;
-  onBitcoin: () => void;
+  onMeans: (means: BuyMeans | "wallet") => void;
 }) {
+  const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const [attempt, setAttempt] = useState(0);
-  const [read, setRead] = useState<{ attempt: number; address: string | null } | null>(null);
-  useEffect(() => {
-    if (suspended) return;
-    let current = true;
-    cardLightningAddress(lease).then(
-      (address) => {
-        if (current) setRead({ attempt, address });
-      },
-      (error: unknown) => {
-        logFailure("A card's Lightning address could not be read", error);
-        if (current) setRead({ attempt, address: null });
-      }
-    );
-    return () => {
-      current = false;
-    };
-  }, [lease, attempt, suspended]);
-  // This attempt's: being read (undefined), failed (null), or the address.
-  const address = read?.attempt === attempt ? read.address : undefined;
+  const badge = (icon: IconName) => (
+    <Icon name={icon} size={18} color={suspended ? colors.text.tertiary : colors.text.primary} />
+  );
   return (
-    <View style={[styles.content, !desktop && styles.contentWide]} testID="card-wallet-other">
+    <View style={styles.content} testID="card-wallet-means">
       {unread ? (
         <>
           <Button icon="right-left" onPress={onFromMain} testID="card-wallet-from-main">
@@ -1829,7 +1861,80 @@ function OtherWallet({
         <Callout tone="error" testID="card-wallet-suspended">
           {t("account.errors.recoveryOverdue")}
         </Callout>
-      ) : address === null ? (
+      ) : unread ? null : (
+        <Text style={styles.meansIntro} testID="card-wallet-means-intro">
+          {t("cards.wallet.meansIntro")}
+        </Text>
+      )}
+      <ChoiceCard
+        title={t("cards.wallet.bankTransfer")}
+        description={t("cards.wallet.bankTransferCaption")}
+        leading={badge("landmark")}
+        disabled={suspended}
+        onPress={() => onMeans("transfer")}
+        testID="card-wallet-means-transfer"
+      />
+      <ChoiceCard
+        title={t("cards.wallet.bankCard")}
+        description={t("cards.wallet.bankCardCaption")}
+        leading={badge("credit-card")}
+        disabled={suspended}
+        onPress={() => onMeans("card")}
+        testID="card-wallet-means-card"
+      />
+      <ChoiceCard
+        title={t("cards.wallet.anyWallet")}
+        description={t("cards.wallet.anyWalletCaption")}
+        leading={badge("bolt")}
+        disabled={suspended}
+        onPress={() => onMeans("wallet")}
+        testID="card-wallet-means-wallet"
+      />
+      <PoweredByMtPelerin />
+    </View>
+  );
+}
+
+/**
+ * "Top up" from any other wallet: the card's Lightning address first, then an invoice or an
+ * on-chain address.
+ */
+function OtherWallet({
+  lease,
+  desktop,
+  onInvoice,
+  onBitcoin
+}: {
+  lease: CardWalletLease;
+  /** A desktop: "Copy the address" alone. */
+  desktop: boolean;
+  onInvoice: () => void;
+  onBitcoin: () => void;
+}) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const [attempt, setAttempt] = useState(0);
+  const [read, setRead] = useState<{ attempt: number; address: string | null } | null>(null);
+  useEffect(() => {
+    let current = true;
+    cardLightningAddress(lease).then(
+      (address) => {
+        if (current) setRead({ attempt, address });
+      },
+      (error: unknown) => {
+        logFailure("A card's Lightning address could not be read", error);
+        if (current) setRead({ attempt, address: null });
+      }
+    );
+    return () => {
+      current = false;
+    };
+  }, [lease, attempt]);
+  // This attempt's: being read (undefined), failed (null), or the address.
+  const address = read?.attempt === attempt ? read.address : undefined;
+  return (
+    <View style={[styles.content, !desktop && styles.contentWide]} testID="card-wallet-other">
+      {address === null ? (
         <>
           <Callout tone="error" testID="card-wallet-address-failed">
             {t("cards.wallet.receiveFailed")}
@@ -1848,7 +1953,7 @@ function OtherWallet({
           <View style={[styles.code, desktop && styles.codeDesktop]}>
             <CodePlate
               value={address ?? null}
-              size={desktop ? DESKTOP_CODE_SIZE : unread ? SMALL_CODE_SIZE : CODE_SIZE}
+              size={desktop ? DESKTOP_CODE_SIZE : CODE_SIZE}
               testID="card-wallet-code"
             />
             {address ? (
@@ -1871,22 +1976,253 @@ function OtherWallet({
           )}
         </>
       )}
-      {suspended ? null : (
-        <View style={styles.links}>
-          <MeansLink
-            icon="bolt"
-            label={t("cards.wallet.invoice")}
-            onPress={onInvoice}
-            testID="card-wallet-invoice"
-          />
-          <MeansLink
-            icon="bitcoin-sign"
-            label={t("cards.wallet.onchain")}
-            onPress={onBitcoin}
-            testID="card-wallet-onchain"
-          />
+      <View style={styles.links}>
+        <MeansLink
+          icon="bolt"
+          label={t("cards.wallet.invoice")}
+          onPress={onInvoice}
+          testID="card-wallet-invoice"
+        />
+        <MeansLink
+          icon="bitcoin-sign"
+          label={t("cards.wallet.onchain")}
+          onPress={onBitcoin}
+          testID="card-wallet-onchain"
+        />
+      </View>
+    </View>
+  );
+}
+
+/**
+ * Mt Pelerin's support's address, within a text, in the accent's ink: opens the e-mail app,
+ * selectable to be copied.
+ */
+export function SupportEmail() {
+  const styles = useStyles();
+  return (
+    <Text
+      selectable
+      accessibilityRole="link"
+      style={styles.email}
+      onPress={() => openExternal(`mailto:${MTPELERIN_SUPPORT_EMAIL}`)}
+      testID="mtpelerin-support-email"
+    >
+      {MTPELERIN_SUPPORT_EMAIL}
+    </Text>
+  );
+}
+
+/**
+ * The link to Mt Pelerin's page that tops the card up by `means` (cardBuyLink), in the app's
+ * language, theme and currency, with the number of the account's Mt Pelerin profile when it is
+ * logged in (topUpPhone), made again for each `attempt`: null while being made, its `url` null
+ * when it could not be (said to the journal), `phone` whether the number is in it.
+ */
+export function useBuyLink(
+  lease: CardWalletLease | null,
+  means: BuyMeans,
+  attempt: number
+): { url: string | null; phone: boolean } | null {
+  const { scheme } = useTheme();
+  const { i18n } = useTranslation();
+  const { profile } = usePos();
+  const language = i18n.language;
+  const dark = scheme === "dark";
+  const { currency } = profile;
+  const [made, setMade] = useState<{
+    of: string;
+    url: string | null;
+    phone: boolean;
+  } | null>(null);
+  const of = `${means}/${attempt}`;
+  useEffect(() => {
+    if (lease === null) return;
+    let current = true;
+    const access = cardMtpAccess();
+    (async () => {
+      const phone = access ? await topUpPhone(access) : null;
+      const url = await cardBuyLink(lease, { means, currency, language, dark, phone });
+      return { url, phone: phone !== null };
+    })().then(
+      (link) => {
+        if (current) setMade({ of, ...link });
+      },
+      (error: unknown) => {
+        logFailure("A card's top-up link could not be made", error);
+        if (current) setMade({ of, url: null, phone: false });
+      }
+    );
+    return () => {
+      current = false;
+    };
+  }, [lease, means, currency, language, dark, of]);
+  // This attempt's only.
+  return made?.of === of ? { url: made.url, phone: made.phone } : null;
+}
+
+/**
+ * "Bank transfer" or "Bank card": what paying through Mt Pelerin's page implies, then its link,
+ * made before it is pressed (the card's address proven by the card's wallet, the number of the
+ * account's Mt Pelerin profile when it is logged in) and opened in the system's browser within the
+ * press: never a login asked here. "Track my top-ups" (`onTrack`) while the account has no Mt
+ * Pelerin session. Once opened: "Finish the purchase on Mt Pelerin's page", "Done" and the page
+ * again. Not made (offline): why, and "Try again".
+ */
+function BankTopUp({
+  lease,
+  means,
+  desktop,
+  onTrack,
+  onDone
+}: {
+  lease: CardWalletLease;
+  means: BuyMeans;
+  desktop: boolean;
+  /** The account's Mt Pelerin login, to track its top-ups; null where none is offered. */
+  onTrack: (() => void) | null;
+  onDone: () => void;
+}) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const [attempt, setAttempt] = useState(0);
+  const [opened, setOpened] = useState(false);
+  const link = useBuyLink(lease, means, attempt);
+  // Whether the account has a Mt Pelerin session: "Track my top-ups" without one, once known.
+  const trackable = onTrack !== null;
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  useEffect(() => {
+    const access = trackable ? cardMtpAccess() : null;
+    if (!access) return;
+    let current = true;
+    hasTopUpSession(access).then(
+      (has) => {
+        if (current) setSignedIn(has);
+      },
+      (error: unknown) => logFailure("Reading the Mt Pelerin session failed", error)
+    );
+    return () => {
+      current = false;
+    };
+  }, [trackable]);
+  const url = link?.url ?? null;
+  const failed = link !== null && url === null;
+  const open = () => {
+    if (url === null) return;
+    openExternal(url);
+    setOpened(true);
+  };
+  const cancel = desktop ? (
+    <Button
+      variant="secondary"
+      size="md"
+      fullWidth={false}
+      style={styles.dialogCancel}
+      onPress={onDone}
+      testID="card-wallet-cancel"
+    >
+      {t("common.cancel")}
+    </Button>
+  ) : null;
+  const size = desktop ? "md" : "lg";
+  const actions = failed ? (
+    <>
+      {cancel}
+      <Button
+        variant="secondary"
+        size="md"
+        icon="arrows-rotate"
+        fullWidth={!desktop}
+        onPress={() => setAttempt((count) => count + 1)}
+        testID="card-wallet-bank-retry"
+      >
+        {t("card.retry")}
+      </Button>
+    </>
+  ) : opened ? (
+    <>
+      <Button
+        variant="text"
+        size="md"
+        icon="arrow-up-right-from-square"
+        fullWidth={!desktop}
+        onPress={() => {
+          if (url !== null) openExternal(url);
+        }}
+        testID="card-wallet-bank-reopen"
+      >
+        {t("cards.wallet.bankReopen")}
+      </Button>
+      <Button size={size} fullWidth={!desktop} onPress={onDone} testID="card-wallet-bank-done">
+        {t("cards.wallet.bankDone")}
+      </Button>
+    </>
+  ) : (
+    <>
+      {cancel}
+      <Button
+        size={size}
+        icon="arrow-up-right-from-square"
+        fullWidth={!desktop}
+        loading={link === null}
+        onPress={open}
+        testID="card-wallet-bank-open"
+      >
+        {t("cards.wallet.bankOpen")}
+      </Button>
+    </>
+  );
+  return (
+    <View style={[styles.content, !desktop && styles.contentWide]} testID="card-wallet-bank">
+      {opened ? (
+        <View
+          style={[styles.waitingPill, desktop && styles.waitingPillStart]}
+          testID="card-wallet-bank-opened"
+        >
+          <Icon name="arrow-up-right-from-square" size={13} color={colors.text.accent} />
+          <Text style={styles.waitingPillText}>{t("cards.wallet.bankOpened")}</Text>
         </View>
-      )}
+      ) : null}
+      {failed ? (
+        <Callout tone="error" title={t("cards.wallet.bankFailed")} testID="card-wallet-bank-failed">
+          {t("cards.wallet.bankFailedBody")}
+        </Callout>
+      ) : null}
+      <View style={[styles.facts, desktop && styles.factsDesktop]}>
+        <Fact icon="arrow-up-right-from-square" desktop={desktop}>
+          {t(means === "card" ? "cards.wallet.bankCardPage" : "cards.wallet.bankTransferPage")}
+        </Fact>
+        <Fact icon="clock" desktop={desktop}>
+          {t(means === "card" ? "cards.wallet.bankCardDelay" : "cards.wallet.bankTransferDelay")}
+        </Fact>
+        {means === "card" ? (
+          <Fact icon="shield-halved" desktop={desktop}>
+            {t("cards.wallet.bankCardIdentity")}
+          </Fact>
+        ) : null}
+        <Fact icon="envelope" desktop={desktop}>
+          {t("cards.wallet.bankContact")} <SupportEmail />
+        </Fact>
+      </View>
+      {link?.phone && !opened && !failed ? (
+        <Text style={[styles.note, desktop && styles.noteStart]} testID="card-wallet-bank-phone">
+          {t("cards.wallet.bankPhone")}
+        </Text>
+      ) : null}
+      <View style={desktop ? styles.dialogActions : styles.actions}>{actions}</View>
+      {signedIn === false && onTrack !== null && !opened ? (
+        <Button
+          variant="text"
+          size="sm"
+          icon="clock-rotate-left"
+          onPress={onTrack}
+          testID="card-wallet-bank-track"
+        >
+          {t("cards.wallet.bankTrack")}
+        </Button>
+      ) : null}
+      <PoweredByMtPelerin />
     </View>
   );
 }
@@ -2269,8 +2605,19 @@ function BitcoinAddress({
   );
 }
 
-/** A line of what an on-chain top-up implies, after its sign (`desktop`: on a desktop). */
-function Fact({ icon, desktop, children }: { icon: IconName; desktop: boolean; children: string }) {
+/**
+ * A line of what a top-up implies (on-chain, from the bank), after its sign (`desktop`: on a
+ * desktop); a link may be within it (SupportEmail).
+ */
+export function Fact({
+  icon,
+  desktop,
+  children
+}: {
+  icon: IconName;
+  desktop: boolean;
+  children: ReactNode;
+}) {
   const { colors } = useTheme();
   const styles = useStyles();
   return (
@@ -2564,6 +2911,13 @@ const useStyles = makeStyles(({ colors }) => ({
   // As "Send"'s on a desktop (SendSheet.tsx): "Cancel" and the dialog's action.
   dialogActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 12 },
   dialogCancel: { minWidth: 150 },
+  meansIntro: {
+    ...sans(500),
+    fontSize: type.prose,
+    lineHeight: proseLineHeight,
+    color: colors.text.secondary
+  },
+  email: { ...sans(600), color: colors.text.accent },
   dialogGo: { minWidth: 250 },
   centredButton: { alignSelf: "center" },
   field: { gap: space[4] },

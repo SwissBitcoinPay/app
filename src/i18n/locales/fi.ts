@@ -1753,6 +1753,9 @@ const fi: Translations = {
       nfcFailure: "Toiminto keskeytyi"
     },
     delete: {
+      topUpTitle: "Lataus on käynnissä",
+      topUpBody:
+        "Mt Pelerin toimittaa sen satsit tämän kortin Lightning-osoitteeseen. Poistettu kortti ei saa niitä: odota, että lataus päättyy, tai kirjoita Mt Pelerinille.",
       card: {
         drainBody:
           "Siinä on vielä <strong>{{amount}}</strong>. Tyhjennä se lightning-, bitcoin- tai Spark-osoitteeseen ennen poistamista.",
@@ -1908,6 +1911,60 @@ const fi: Translations = {
       stoppedBodyArriving:
         "Se palaa kohtaan « Kortit » saldoineen, kun lisäät sen uudelleen. {{amount}} on yhä sen lompakossa, ja {{arriving}} on vielä tulossa sen Bitcoin-osoitteeseen: ilman korttia nosta ne pääsaldoosi."
     },
+    topUps: {
+      title: "Käynnissä olevat lataukset",
+      track: "Seuraa latauksiani",
+      trackCaption: "Tilisiirto tai pankkikortti: kirjautuminen Mt Pelerinille, vain kerran",
+      foot: "Mt Pelerin toimittaa nämä lataukset kortille. Kysyttävää?",
+      unavailable:
+        "Latausten seurantaa ei voitu lukea. Tarkista internetyhteytesi ja yritä uudelleen.",
+      row: "{{means}} · {{amount}}",
+      means: {
+        transfer: "Tilisiirto",
+        card: "Pankkikortti",
+        unknown: "Lataus"
+      },
+      state: {
+        awaited: "Tilisiirtoa odotetaan",
+        received: "Maksu vastaanotettu · lähetys käynnissä",
+        delayed: "Toimitus siirretty",
+        review: "Mt Pelerin tarkistaa",
+        delivered: "Toimitettu",
+        cancelled: "Peruttu",
+        refunding: "Hyvitys käynnissä",
+        refunded: "Hyvitetty",
+        inProgress: "Käynnissä"
+      },
+      note: {
+        awaited:
+          "Mt Pelerin odottaa tilisiirtoasi. Sen tiedot ja annettava viite ovat sen sivulla.",
+        received: "Mt Pelerin on vastaanottanut maksun ja lähettää satsit.",
+        delayed: "Mt Pelerin siirsi toimitusta: se odotetaan viikon sisällä.",
+        review: "Mt Pelerin tarkistaa tätä latausta: katso sen sähköpostit.",
+        delivered: "Mt Pelerin toimitti satsit tälle kortille.",
+        cancelled: "Mt Pelerin perui tämän latauksen.",
+        refunding: "Mt Pelerin hyvittää tämän maksun.",
+        refunded: "Mt Pelerin hyvitti tämän maksun.",
+        inProgress: "Mt Pelerin käsittelee tätä latausta."
+      },
+      detailTitle: {
+        transfer: "Lataus tilisiirrolla",
+        card: "Lataus pankkikortilla",
+        unknown: "Lataus"
+      },
+      ordered: "Tilattu {{date}}",
+      delivered: "Toimitettu {{date}}",
+      paid: "Maksettu",
+      sats: "Toimitettu kortille",
+      rate: "Käytetty kurssi",
+      rateValue: "1 BTC = {{price}}",
+      card: "Kortti",
+      delivers: "Mt Pelerin toimittaa satsit tälle kortille.",
+      contact: "Kysyttävää tai ongelma? Kirjoita osoitteeseen",
+      reopen: "Avaa Mt Pelerinin sivu uudelleen",
+      ended: "Päättyneet lataukset",
+      endedNone: "Ei äskettäin päättyneitä latauksia."
+    },
     wallet: {
       balance: "Saldo",
       pendingDeposit: "{{amount}} vastaanotettu Bitcoin-osoitteeseen, ei vielä lisätty saldoon",
@@ -1946,6 +2003,30 @@ const fi: Translations = {
       invoiceHint: "Maksettavissa kerran, mistä tahansa Lightning-lompakosta, {{date}} asti.",
       readingMain: "Luetaan pääsaldoasi…",
       otherWallet: "Muu lompakko",
+      meansIntro: "Miten haluat lisätä satseja kortille?",
+      bankTransfer: "Tilisiirto",
+      bankTransferCaption: "Mt Pelerinin kautta · satsit saapuvat 1–2 arkipäivässä",
+      bankCard: "Pankkikortti",
+      bankCardCaption: "Mt Pelerinin kautta · satsit saapuvat muutamassa minuutissa",
+      anyWallet: "Bitcoin-lompakko",
+      anyWalletCaption: "Kortin Lightning-osoite, Lightning-lasku tai Bitcoin-osoite",
+      bankTransferPage:
+        "Teet tilauksen sveitsiläisen kumppanimme Mt Pelerinin sivulla, joka antaa sinulle tilisiirron tiedot.",
+      bankTransferDelay:
+        "Satsit saapuvat tälle kortille, kun tilisiirto on vastaanotettu, yleensä 1–2 arkipäivässä. Pidä tämä kortti siihen asti.",
+      bankCardPage: "Maksat sveitsiläisen kumppanimme Mt Pelerinin sivulla.",
+      bankCardDelay: "Satsit saapuvat tälle kortille muutama minuutti maksun jälkeen.",
+      bankCardIdentity: "Mt Pelerin pyytää sinua vahvistamaan henkilöllisyytesi.",
+      bankContact:
+        "Mt Pelerin näyttää kulunsa ennen maksua ja toimittaa satsit. Kysyttävää tai ongelma?",
+      bankOpen: "Jatka Mt Pelerinissä",
+      bankOpened: "Viimeistele osto Mt Pelerinin sivulla.",
+      bankDone: "Valmis",
+      bankReopen: "Avaa Mt Pelerinin sivu uudelleen",
+      bankFailed: "Linkkiä Mt Pelerinille ei voitu valmistella.",
+      bankFailedBody: "Tarkista internetyhteytesi ja yritä uudelleen.",
+      bankPhone: "Numerosi on jo täytetty sivulle: jäljellä on vain tekstiviestikoodi.",
+      bankTrack: "Seuraa latauksiani",
       confirmRecharge: "Vahvista lataus",
       mainAvailable: "{{amount}} käytettävissä",
       change: "Vaihda",
@@ -3960,7 +4041,7 @@ const fi: Translations = {
     sent: "Lähetetty 30 päivässä",
     send: "Lähetä",
     sell: "Myy",
-    sellFrom: "alkaen {{amount}} satia",
+    sellFrom: "alkaen {{amount}} sats",
     opening: "Lompakkoasi avataan…",
     loadFailed: "Lompakkoasi ei voitu lukea. Tarkista internetyhteys ja yritä uudelleen.",
     retry: "Yritä uudelleen",
@@ -5844,7 +5925,11 @@ const fi: Translations = {
       // "Send"'s contacts: a person's name, a savings wallet, and their addresses shortened.
       contactName: "Alice",
       contactSavings: "Säästöt",
-      contactAddresses: { first: "alice@breez.tips", second: "bc1q7x…k3d0" }
+      contactAddresses: { first: "alice@breez.tips", second: "bc1q7x…k3d0" },
+      cardBefore: "12 400 sats",
+      cardAfter: "135 540 sats",
+      topUpSats: "+123 140 sats",
+      topUpPaid: "Tilisiirto · 100,00 CHF"
     }
   }
 };

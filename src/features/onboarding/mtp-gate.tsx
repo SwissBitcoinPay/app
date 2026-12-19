@@ -141,8 +141,7 @@ export function useMtpGate(access: AccountMtpAccess | null, enabled: boolean): M
 
 /**
  * What the screen says before the login, in place of the bank details: why Mt Pelerin, what its
- * login asks (the number and an SMS code in the production app; the account's key on Mt Pelerin's
- * dev/test, in the staging app), that the bank account is registered there, and that nothing is
+ * login asks (the number and an SMS code; the account's key on Mt Pelerin's dev/test), that the bank account is registered there, and that nothing is
  * sold without the merchant.
  */
 export function MtpIntro({ gate, environment }: { gate: MtpGate; environment: string }) {

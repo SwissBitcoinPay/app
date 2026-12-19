@@ -34,6 +34,7 @@ const GONE = [
 export function DeleteCardPanel({
   run,
   card,
+  topUpPending,
   canHold,
   inHand,
   onInHand,
@@ -43,6 +44,11 @@ export function DeleteCardPanel({
 }: {
   run: CardDeletion;
   card: CardState;
+  /**
+   * A top-up of the card from the bank in progress or awaited (CardTopUps): Mt Pelerin could not
+   * deliver it to a deleted card's address, said before it goes.
+   */
+  topUpPending: boolean;
   /**
    * This device reads the card (useReadsCards.ts): its "I have the card with me"; else the web
    * app's choice, an iPad's too.
@@ -87,6 +93,11 @@ export function DeleteCardPanel({
   }
   // The web app's list is a little smaller.
   const web = !canHold;
+  const pending = topUpPending ? (
+    <Callout tone="warning" title={t("cards.delete.topUpTitle")} testID="card-delete-topup">
+      {t("cards.delete.topUpBody")}
+    </Callout>
+  ) : null;
   const gone = (
     <View style={styles.gone}>
       <Text style={[styles.label, web && styles.labelWeb]}>{t("cards.delete.gone")}</Text>
@@ -105,6 +116,7 @@ export function DeleteCardPanel({
   if (!canHold) {
     return (
       <View style={styles.webContent} testID="card-delete-web">
+        {pending}
         {gone}
         <View style={styles.gone}>
           <Text style={[styles.label, styles.labelWeb]}>{t("cards.delete.cardLabel")}</Text>
@@ -185,6 +197,7 @@ export function DeleteCardPanel({
   }
   return (
     <View style={styles.content}>
+      {pending}
       {gone}
       <View style={styles.choice}>
         <Pressable

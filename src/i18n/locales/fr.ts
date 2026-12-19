@@ -775,7 +775,7 @@ const fr = {
     city: "Ville",
     cityPlaceholder: "Lausanne",
     // The merchant sign-up's bank step before its Mt Pelerin login (onboarding/bank.tsx), Mt Pelerin
-    // named once, as sattle.me's partner; "accountKey" on Mt Pelerin's dev/test (the staging app).
+    // named once, as sattle.me's partner; "accountKey" on Mt Pelerin's dev/test.
     // "create", "existing": its two buttons, one and the same login; "…Title", "…Lead…": its
     // panel's heading after each, by SMS ("…Sms") or by the account's key on dev/test ("…Key").
     mtPelerin: {
@@ -1859,6 +1859,9 @@ const fr = {
     },
     // "Delete the card": all its data erased.
     delete: {
+      topUpTitle: "Une recharge est en cours",
+      topUpBody:
+        "Mt Pelerin livre ses sats à l'adresse Lightning de cette carte. Supprimée, la carte ne les recevra pas : attendez la fin de la recharge, ou écrivez à Mt Pelerin.",
       card: {
         drainBody:
           "Elle contient encore <strong>{{amount}}</strong>. Videz-la vers une adresse lightning, bitcoin ou Spark avant de la supprimer.",
@@ -2020,6 +2023,61 @@ const fr = {
       stoppedBodyArriving:
         "Elle revient dans « Cartes », avec son solde, quand vous l'ajoutez à nouveau. {{amount}} restent sur son portefeuille, et {{arriving}} arrivent encore sur son adresse Bitcoin : sans la carte, retirez-les vers votre solde principal."
     },
+    // A card's top-ups from the bank, under its balance (CardTopUps.tsx).
+    topUps: {
+      title: "Recharges en cours",
+      track: "Suivre mes recharges",
+      trackCaption: "Virement ou carte bancaire : connexion à Mt Pelerin, une seule fois",
+      foot: "Mt Pelerin livre ces recharges sur la carte. Une question ?",
+      unavailable:
+        "Le suivi des recharges n'a pas pu être lu. Vérifiez votre connexion à internet, puis réessayez.",
+      row: "{{means}} · {{amount}}",
+      means: {
+        transfer: "Virement",
+        card: "Carte bancaire",
+        unknown: "Recharge"
+      },
+      state: {
+        awaited: "Virement attendu",
+        received: "Paiement reçu · envoi en cours",
+        delayed: "Livraison différée",
+        review: "En vérification chez Mt Pelerin",
+        delivered: "Livrée",
+        cancelled: "Annulée",
+        refunding: "Remboursement en cours",
+        refunded: "Remboursée",
+        inProgress: "En cours"
+      },
+      note: {
+        awaited:
+          "Mt Pelerin attend votre virement. Ses coordonnées et la référence à indiquer sont sur sa page.",
+        received: "Mt Pelerin a reçu le paiement et envoie les sats.",
+        delayed: "Mt Pelerin a différé la livraison : elle est attendue dans la semaine.",
+        review: "Mt Pelerin vérifie cette recharge : consultez ses e-mails.",
+        delivered: "Mt Pelerin a livré les sats sur cette carte.",
+        cancelled: "Mt Pelerin a annulé cette recharge.",
+        refunding: "Mt Pelerin rembourse ce paiement.",
+        refunded: "Mt Pelerin a remboursé ce paiement.",
+        inProgress: "Mt Pelerin traite cette recharge."
+      },
+      detailTitle: {
+        transfer: "Recharge par virement",
+        card: "Recharge par carte bancaire",
+        unknown: "Recharge"
+      },
+      ordered: "Commandée le {{date}}",
+      delivered: "Livrée le {{date}}",
+      paid: "Payé",
+      sats: "Livré sur la carte",
+      rate: "Taux appliqué",
+      rateValue: "1 BTC = {{price}}",
+      card: "Carte",
+      delivers: "Mt Pelerin livre les sats sur cette carte.",
+      contact: "Une question, un problème ? Écrivez à",
+      reopen: "Rouvrir la page Mt Pelerin",
+      ended: "Recharges terminées",
+      endedNone: "Aucune recharge terminée récemment."
+    },
     // The card's own wallet, in its panel (CardWalletPanel.tsx).
     wallet: {
       balance: "Solde",
@@ -2063,6 +2121,30 @@ const fr = {
         "Payable une seule fois, depuis n'importe quel portefeuille Lightning, jusqu'au {{date}}.",
       readingMain: "Lecture de votre solde principal…",
       otherWallet: "Autre portefeuille",
+      meansIntro: "Comment voulez-vous ajouter des sats sur la carte ?",
+      bankTransfer: "Virement",
+      bankTransferCaption: "Avec Mt Pelerin · les sats arrivent en 1 à 2 jours ouvrés",
+      bankCard: "Carte bancaire",
+      bankCardCaption: "Avec Mt Pelerin · les sats arrivent en quelques minutes",
+      anyWallet: "Portefeuille bitcoin",
+      anyWalletCaption: "Adresse Lightning de la carte, facture Lightning ou adresse Bitcoin",
+      bankTransferPage:
+        "Vous passez commande sur la page de Mt Pelerin, notre partenaire suisse, qui vous donne les coordonnées du virement.",
+      bankTransferDelay:
+        "Les sats arrivent sur cette carte à réception du virement, en général sous 1 à 2 jours ouvrés. Gardez cette carte jusque-là.",
+      bankCardPage: "Vous payez sur la page de Mt Pelerin, notre partenaire suisse.",
+      bankCardDelay: "Les sats arrivent sur cette carte quelques minutes après le paiement.",
+      bankCardIdentity: "Mt Pelerin vous demande de vérifier votre identité.",
+      bankContact:
+        "Mt Pelerin affiche ses frais avant le paiement et livre les sats. Une question, un problème ?",
+      bankOpen: "Continuer sur Mt Pelerin",
+      bankOpened: "Terminez l'achat sur la page Mt Pelerin.",
+      bankDone: "Terminé",
+      bankReopen: "Rouvrir la page Mt Pelerin",
+      bankFailed: "Le lien vers Mt Pelerin n'a pas pu être préparé.",
+      bankFailedBody: "Vérifiez votre connexion à internet, puis réessayez.",
+      bankPhone: "Votre numéro est déjà rempli sur la page : il ne reste que le code SMS.",
+      bankTrack: "Suivre mes recharges",
       confirmRecharge: "Confirmer la recharge",
       mainAvailable: "{{amount}} disponibles",
       change: "Changer",
@@ -6229,7 +6311,11 @@ const fr = {
       // "Send"'s contacts: a person's name, a savings wallet, and their addresses shortened.
       contactName: "Alice",
       contactSavings: "Épargne",
-      contactAddresses: { first: "alice@breez.tips", second: "bc1q7x…k3d0" }
+      contactAddresses: { first: "alice@breez.tips", second: "bc1q7x…k3d0" },
+      cardBefore: "12 400 sats",
+      cardAfter: "135 540 sats",
+      topUpSats: "+123 140 sats",
+      topUpPaid: "Virement · 100,00 CHF"
     }
   }
 };

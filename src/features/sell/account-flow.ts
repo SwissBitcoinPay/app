@@ -59,6 +59,17 @@ export function merchantProfileMtpAccess(): AccountMtpAccess | null {
   return getAccountSettings()?.usage === "card" ? openAccountMtpAccess() : null;
 }
 
+/**
+ * A card's top-up from the bank and its tracking (src/features/card/card-topups.ts): the same API
+ * and session as "Sell", for any owner's open account, a merchant's or a card holder's (a card
+ * holder's own profile of a merchant included). Only the profile's phone number, its Lightning
+ * accounts, orders and transactions are read with it, and its login made (MtpLoginSheet): never a
+ * payment nor a proof. Null without the open account.
+ */
+export function cardMtpAccess(): AccountMtpAccess | null {
+  return openAccountMtpAccess();
+}
+
 function openAccountMtpAccess(): AccountMtpAccess | null {
   const walletId = getAccountWalletId();
   const team = getAccountTeamKeys();
@@ -74,8 +85,8 @@ function openAccountMtpAccess(): AccountMtpAccess | null {
 
 /**
  * "Sell"'s flow (flow.ts) for the open merchant's account, over this build's Mt Pelerin
- * (accountMtpAccess): Mt Pelerin itself in the production app, its login by SMS; its dev/test
- * environment in the staging app, where the account logs in with its own signature. The
+ * (accountMtpAccess): Mt Pelerin itself, its login by SMS (on its dev/test environment, the
+ * account logs in with its own signature). The
  * account's wallet proves the Lightning address and pays Mt Pelerin's invoices (wallet-payer.ts),
  * "Wallet"'s connection
  * (`openWallet`), each sale's record written first on the account's relays (sale-records.ts). The

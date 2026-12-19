@@ -125,17 +125,19 @@ async function resumeAtSplit(patch: Parameters<typeof openTestAccount>[0] = {}) 
 }
 
 /**
- * The bank step's Mt Pelerin login (bank.tsx), as under Jest: the staging app's, Mt Pelerin's
- * dev/test environment, its login by the account's key, then the profile's e-mail and number
- * (fictitious). The production app's, by SMS: signup-mtpelerin.test.tsx.
+ * The bank step's Mt Pelerin login (bank.tsx): by SMS, every build's, then the profile's e-mail
+ * (fictitious). Its steps in detail: signup-mtpelerin.test.tsx.
  */
 async function connectMtPelerin() {
   await fireEvent.press(await screen.findByTestId("mtpelerin-create", {}, SLOW));
+  await fireEvent.changeText(await screen.findByTestId("sell-phone", {}, SLOW), "79 000 00 00");
+  await fireEvent.press(screen.getByTestId("sell-send-code"));
+  await fireEvent.changeText(await screen.findByTestId("sell-code", {}, SLOW), "123456");
+  await fireEvent.press(screen.getByTestId("sell-submit-code"));
   await fireEvent.changeText(
     await screen.findByTestId("sell-email", {}, SLOW),
     "bakery@example.com"
   );
-  await fireEvent.changeText(screen.getByTestId("sell-profile-phone"), "79 000 00 00");
   await fireEvent.press(screen.getByTestId("sell-save-profile"));
   await screen.findByTestId("mtpelerin-connected", {}, SLOW);
 }
@@ -449,7 +451,7 @@ describe("sign-up flow", () => {
       detectedCountry: "CH",
       // Mt Pelerin's id of the account registered there: its details stay Mt Pelerin's.
       payoutAccountId: mtPelerinFake
-        .testMtPelerin()
+        .mtPelerin()
         .accountsOfUser()
         .find((account) => account.iban === "CH9300762011623852957")?.id,
       onchainPayments: true,
@@ -497,7 +499,7 @@ describe("sign-up flow", () => {
     // Registered at Mt Pelerin (its holder trimmed, its country of residence); the settings, on
     // the device as on the relays, keep only its id there.
     const [registered] = mtPelerinFake
-      .testMtPelerin()
+      .mtPelerin()
       .accountsOfUser()
       .filter((account) => account.type === "external");
     expect(registered).toMatchObject({

@@ -16,11 +16,17 @@ import { Text } from "./Text";
  * the state's text colour (a transaction confirmed, on the payer's page),
  * `spinner` the turning arc (Spinner) in the state's colour (a transaction being confirmed, on the
  * payer's page), `ban` a barred circle in the state's text colour (a card
- * payment refused, "History" of a card).
+ * payment refused, "History" of a card), `clock` a clock in the state's text colour (a card's
+ * top-up whose delivery Mt Pelerin postponed).
  */
-export type PillSign = "pulse" | "warning" | "check" | "spinner" | "ban";
+export type PillSign = "pulse" | "warning" | "check" | "spinner" | "ban" | "clock";
 
-const GLYPHS = { warning: "triangle-exclamation", check: "check", ban: "ban" } as const;
+const GLYPHS = {
+  warning: "triangle-exclamation",
+  check: "check",
+  ban: "ban",
+  clock: "clock"
+} as const;
 
 type StatusPillProps = {
   state: PaymentState;
@@ -55,7 +61,7 @@ export function StatusPill({ state, label, sign, size = "md" }: StatusPillProps)
           testID="status-pill-spinner"
         />
       ) : null}
-      {sign === "warning" || sign === "check" || sign === "ban" ? (
+      {sign === "warning" || sign === "check" || sign === "ban" || sign === "clock" ? (
         // Decorative, as StateDot (aria-hidden for the web): the label says what it means.
         <View
           aria-hidden

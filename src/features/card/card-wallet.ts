@@ -31,6 +31,8 @@ import { isPassOf, type CardPass } from "@/lib/card/card-pass";
 import { cardWalletPhrase, walletPhraseOf, type CardWalletOf } from "@/lib/card/keys";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import { logFailure } from "@/lib/log/log";
+import { buyLink, type BuyLinkInput } from "@/lib/mtpelerin/buy-link";
+import { addressProofMessage, newVerificationCode } from "@/lib/mtpelerin/verification-code";
 import { randomUuid } from "@/lib/random";
 import { within } from "@/lib/within";
 
@@ -487,6 +489,23 @@ export function cardSendSource(lease: CardWalletLease): SendSource {
  */
 export function cardLightningAddress(lease: CardWalletLease): Promise<string> {
   return lease.wallet.getLightningAddress(lease.walletId, undefined);
+}
+
+/**
+ * The link to Mt Pelerin's page that tops the card up from the bank (buy-link.ts): the card's
+ * Lightning address, proven by the card's own wallet's signature of a new code (never the
+ * account's: the address is the card's). Nothing is sent: the page gets it once opened. `newCode`
+ * is the tests'.
+ */
+export async function cardBuyLink(
+  lease: CardWalletLease,
+  options: Omit<BuyLinkInput, "address" | "code" | "signature">,
+  newCode: () => string = newVerificationCode
+): Promise<string> {
+  const address = await cardLightningAddress(lease);
+  const code = newCode();
+  const signature = await lease.wallet.signMessage(lease.walletId, addressProofMessage(code));
+  return buyLink({ ...options, address, code, signature });
 }
 
 /** A Lightning invoice to a card's wallet, as it says (its times in Unix seconds). */

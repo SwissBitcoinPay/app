@@ -90,11 +90,14 @@ export function RowTexts({
   disabled = false,
   dot = null,
   warning = false,
+  pill = null,
   testID
 }: {
   title: string;
   titleWarning?: boolean;
   caption: RowCaption;
+  /** A state's pill in place of the caption, which screen readers still say (a top-up's). */
+  pill?: ReactNode;
   danger?: boolean;
   disabled?: boolean;
   dot?: string | null;
@@ -126,7 +129,9 @@ export function RowTexts({
       ) : (
         titleText
       )}
-      {typeof caption === "string" ? (
+      {pill !== null ? (
+        <View style={styles.rowPill}>{pill}</View>
+      ) : typeof caption === "string" ? (
         <View style={styles.rowCaptionLine}>
           {warning ? (
             <View testID={testID && `${testID}-warning`}>
@@ -164,6 +169,7 @@ export function Row({
   disabled = false,
   dot = null,
   warning = false,
+  pill = null,
   separated = false,
   onPress,
   testID
@@ -179,6 +185,8 @@ export function Row({
   dot?: string | null;
   /** A warning before the caption, in place of its dot (the relay out of reach). */
   warning?: boolean;
+  /** A state's pill in place of the caption (RowTexts). */
+  pill?: ReactNode;
   separated?: boolean;
   onPress: () => void;
   testID: string;
@@ -207,6 +215,7 @@ export function Row({
         disabled={disabled}
         dot={dot}
         warning={warning}
+        pill={pill}
         testID={testID}
       />
       {disabled ? null : <Icon name="chevron-right" size={12} color={colors.text.tertiary} />}
@@ -426,6 +435,7 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
   rowTitleDanger: { color: colors.danger.fg },
   rowTitleDisabled: { color: colors.text.disabled },
   rowCaptionLine: { flexDirection: "row", alignItems: "center", gap: 6 },
+  rowPill: { flexDirection: "row", paddingTop: 4 },
   rowDot: { width: 7, height: 7, borderRadius: radius.pill },
   rowCaption: {
     ...sans(500),
