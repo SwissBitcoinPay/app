@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ExternalLink } from "@/components/ui/ExternalLink";
+import { Fold } from "@/components/ui/Fold";
 import { Lead } from "@/components/ui/Heading";
 import { Icon } from "@/components/ui/Icon";
 import { Spinner } from "@/components/ui/Spinner";
@@ -41,6 +42,7 @@ import {
 import {
   prepareReader,
   tapToPayUnavailable,
+  type BankCardFailure,
   type ReaderState,
   type TapToPayUnavailable
 } from "@/lib/tap-to-pay/terminal";
@@ -51,7 +53,7 @@ import { makeStyles, proseLineHeight, sans, space, type, useTheme } from "@/them
 
 import { failureMessage, withConfigurationProgress } from "./BankCardParts";
 import { setLinkDraft, takeKeyReplaced } from "./link-draft";
-import { useReaderState } from "./reader-state";
+import { useDeviceRefusal, useReaderState } from "./reader-state";
 import { testBankCardSalesRecorded } from "./sale-record";
 
 /*
@@ -72,13 +74,14 @@ export function bankCardSettingsShown(reason: TapToPayUnavailable | null): boole
 
 /**
  * The row of "Payments" that opens "Bank card": its state in its caption, "Ready" only once this
- * device's reader is. The web app's says where it is offered, without opening anything; none on an
- * iPad nor an iPhone build without.
+ * device's reader is, "Unavailable on this phone" once Stripe refused it. The web app's says where
+ * it is offered, without opening anything; none on an iPad nor an iPhone build without.
  */
 export function BankCardSettingsRow({ settings }: { settings: MerchantSettings }) {
   const { t } = useTranslation();
   const router = useRouter();
   const reader = useReaderState();
+  const refusal = useDeviceRefusal();
   const unavailable = tapToPayUnavailable();
   if (!bankCardSettingsShown(unavailable)) return null;
   const link = settings.bankCard;
@@ -89,14 +92,16 @@ export function BankCardSettingsRow({ settings }: { settings: MerchantSettings }
         ? t("bankCard.settings.rowUnavailable")
         : link === null
           ? t("bankCard.settings.rowNotLinked")
-          : t(
-              isTestKey(link.key)
-                ? "bankCard.settings.rowTest"
-                : reader.status === "ready"
-                  ? "bankCard.settings.rowReady"
-                  : "bankCard.settings.rowLinked",
-              { location: link.locationName }
-            );
+          : refusal !== null
+            ? t("bankCard.settings.rowDeviceRefused")
+            : t(
+                isTestKey(link.key)
+                  ? "bankCard.settings.rowTest"
+                  : reader.status === "ready"
+                    ? "bankCard.settings.rowReady"
+                    : "bankCard.settings.rowLinked",
+                { location: link.locationName }
+              );
   return (
     <SettingsRow
       icon="credit-card"
@@ -166,6 +171,8 @@ function systemOf(): { system: string; version: string } {
 
 type Summary =
   | { kind: "unavailable" }
+  /** Stripe refuses this phone for good (isDeviceRefusal): never one more point to fix. */
+  | { kind: "refused" }
   | { kind: "notReady"; done: number; total: number }
   | { kind: "toFix"; count: number }
   | { kind: "checking" }
@@ -176,7 +183,8 @@ function summaryOf(
   link: BankCardSetting | null,
   unavailable: TapToPayUnavailable | null,
   checks: DeviceChecks,
-  reader: ReaderState
+  reader: ReaderState,
+  refusal: BankCardFailure | null
 ): Summary {
   if (unavailable !== null) return { kind: "unavailable" };
   const android = Platform.OS === "android";
@@ -186,6 +194,7 @@ function summaryOf(
     const done = 1 + (checks.nfc === "on" ? 1 : 0);
     return { kind: "notReady", done, total };
   }
+  if (refusal !== null) return { kind: "refused" };
   const toFix =
     (checks.nfc === "off" ? 1 : 0) +
     (checks.position !== null && checks.position !== "granted" ? 1 : 0) +
@@ -222,6 +231,10 @@ function SummaryPill({ summary }: { summary: Summary }) {
     case "unavailable":
       return (
         <StatusPill state="expired" sign="pulse" label={t("bankCard.settings.pill.unavailable")} />
+      );
+    case "refused":
+      return (
+        <StatusPill state="expired" sign="ban" label={t("bankCard.settings.pill.deviceRefused")} />
       );
     case "notReady":
       return (
@@ -280,6 +293,9 @@ function BankCardOverview({
   const fail = useSettingsFailure();
   const checks = useDeviceChecks();
   const reader = useReaderState();
+  const refusal = useDeviceRefusal();
+  // A refusal known as the page opens shows at once; one told meanwhile folds in.
+  const [refusedAtOpen] = useState(refusal !== null);
   const languageTag = useLanguageTag();
   const link = settings.bankCard;
   const [team, setTeam] = useState<boolean | null>(null);
@@ -291,7 +307,7 @@ function BankCardOverview({
     }, [])
   );
   const android = Platform.OS === "android";
-  const summary = summaryOf(link, unavailable, checks, reader);
+  const summary = summaryOf(link, unavailable, checks, reader, refusal);
   const { system, version } = systemOf();
 
   const openKeyStep = (replace: boolean) => {
@@ -366,9 +382,19 @@ function BankCardOverview({
   const owner = true;
   const issue = readerIssue(reader, checks);
   // The reader is prepared again at each return to the foreground (TapToPayHost): back from the
-  // system's settings, a failure fixed there leaves this row.
+  // system's settings, a failure fixed there leaves this row. A refusal for good has no retry: a
+  // phone Stripe takes again becomes ready by itself.
   const readerRow =
-    link && reader.status === "preparing" ? (
+    link && refusal !== null ? (
+      <SettingsRow
+        icon="credit-card"
+        label={t("bankCard.settings.reader")}
+        caption={t("bankCard.settings.readerRefused")}
+        captionWarning
+        wrap
+        testID="bank-card-reader"
+      />
+    ) : link && reader.status === "preparing" ? (
       <SettingsRow
         icon="credit-card"
         label={t("bankCard.settings.reader")}
@@ -414,6 +440,13 @@ function BankCardOverview({
   return (
     <SettingsPage title={t("bankCard.settings.title")} testID="bank-card-page">
       <Header summary={summary} lead={t("bankCard.settings.lead")} />
+      {link && refusal !== null ? (
+        <Fold open enter={!refusedAtOpen}>
+          <Callout tone="error" rich alert testID="bank-card-refused">
+            {`${failureMessage(refusal, owner, t)}\n${t("bankCard.settings.deviceRefusedHint")}`}
+          </Callout>
+        </Fold>
+      ) : null}
       {link && isTestKey(link.key) && !testBankCardSalesRecorded() ? (
         <Callout tone="warning" testID="bank-card-test">
           {t("bankCard.settings.testCallout")}
@@ -439,10 +472,16 @@ function BankCardOverview({
       <SettingsGroup label={t("bankCard.settings.phone")}>
         <SettingsRow
           icon="mobile-screen-button"
-          label={t("bankCard.settings.compatible")}
-          caption={t("bankCard.settings.compatibleCaption", { system, version })}
-          trailing={<CheckMark done testID="bank-card-compatible" />}
+          label={t("bankCard.settings.systemVersion", { system })}
+          caption={t(
+            link
+              ? "bankCard.settings.compatibleCaption"
+              : "bankCard.settings.compatibleCaptionNotLinked",
+            { system, version }
+          )}
+          trailing={refusal === null ? <CheckMark done testID="bank-card-compatible" /> : undefined}
           separated={android || readerRow !== null}
+          wrap
           testID="bank-card-compatible"
         />
         {android ? <NfcRow nfc={checks.nfc} separated={readerRow !== null} /> : null}

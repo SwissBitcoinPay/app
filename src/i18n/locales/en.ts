@@ -5504,7 +5504,13 @@ const en: Translations = {
       leftRefusedTitle: "Card payment not made"
     },
     failure: {
-      unsupportedDevice: "Stripe does not take card payments on this phone.",
+      unsupportedDevice:
+        "Stripe refuses this phone model: it lacks the hardware security required to read cards.",
+      modifiedSystem:
+        "Stripe refuses this phone: its Android system has been modified. Stripe requires the manufacturer's original system.",
+      securityUpdate:
+        "Stripe requires an Android security update less than 12 months old: update the phone.",
+      appOutdated: "This version of the app can no longer take card payments: update the app.",
       nfcOff: "Contactless is turned off: turn it on in the phone's settings.",
       location: "Allow and turn on the phone's location: Stripe requires it to take card payments.",
       insecure:
@@ -5551,6 +5557,7 @@ const en: Translations = {
       rowLinked: "Linked · {{location}}",
       rowTest: "Test mode · {{location}}",
       rowUnavailable: "Not available in this version",
+      rowDeviceRefused: "Unavailable on this phone",
       rowWeb: "In the app on your phone",
       title: "Bank card",
       heading: "Take card payments on this phone",
@@ -5562,11 +5569,14 @@ const en: Translations = {
         test: "Test mode",
         toFix_one: "To fix · {{count}} item",
         toFix_other: "To fix · {{count}} items",
-        unavailable: "Not available in this version"
+        unavailable: "Not available in this version",
+        deviceRefused: "Unavailable on this phone"
       },
       phone: "This phone",
-      compatible: "Compatible",
+      systemVersion: "{{system}} version",
       compatibleCaption: "{{system}} {{version}}",
+      compatibleCaptionNotLinked:
+        "{{system}} {{version}} · Stripe will check this phone once linked",
       nfc: "Contactless",
       nfcOn: "On",
       nfcOff: "Off: Stripe requires it to read cards",
@@ -5586,6 +5596,7 @@ const en: Translations = {
       readerPreparing: "Preparing…",
       readerReady: "Ready",
       readerRetry: "Try again",
+      readerRefused: "Refused by Stripe",
       readerLocationOff: "Phone location off: Stripe requires it to take payments",
       readerLocationOffIos: "Location denied or off: Stripe requires it to take payments",
       readerLocationAction: "Turn on",
@@ -5605,6 +5616,8 @@ const en: Translations = {
       link: "Link Stripe",
       testCallout:
         "Test key: payments are simulated, with no real money, and do not go into the history. Paste an rk_live_ key to take payments.",
+      deviceRefusedHint:
+        "Stripe's requirements: <strong>Android 13 or later</strong>, original system, Google certified and up to date. Your other phones and your employees' phones are not affected.",
       canada:
         "In Canada, a debit card payment (Interac) can only be refunded with the customer present, with their card: not from the app yet.",
       education: "Discover Tap to Pay on iPhone",

@@ -5684,7 +5684,14 @@ const de: Translations = {
       leftRefusedTitle: "Kartenzahlung nicht ausgeführt"
     },
     failure: {
-      unsupportedDevice: "Stripe nimmt auf diesem Telefon keine Kartenzahlungen an.",
+      unsupportedDevice:
+        "Stripe lehnt dieses Telefonmodell ab: Ihm fehlt die Hardware-Sicherheit, die zum Lesen von Karten verlangt wird.",
+      modifiedSystem:
+        "Stripe lehnt dieses Telefon ab: Sein Android-System wurde verändert. Stripe verlangt das Originalsystem des Herstellers.",
+      securityUpdate:
+        "Stripe verlangt ein Android-Sicherheitsupdate, das weniger als 12 Monate alt ist: Aktualisieren Sie das Telefon.",
+      appOutdated:
+        "Diese Version der App kann keine Kartenzahlungen mehr annehmen: Aktualisieren Sie die App.",
       nfcOff:
         "Kontaktlos (NFC) ist deaktiviert: Aktivieren Sie es in den Einstellungen des Telefons.",
       location:
@@ -5741,6 +5748,7 @@ const de: Translations = {
       rowLinked: "Verbunden · {{location}}",
       rowTest: "Testmodus · {{location}}",
       rowUnavailable: "In dieser Version nicht verfügbar",
+      rowDeviceRefused: "Auf diesem Telefon nicht verfügbar",
       rowWeb: "In der App auf Ihrem Telefon",
       title: "Bankkarte",
       heading: "Kartenzahlungen auf diesem Telefon annehmen",
@@ -5752,11 +5760,14 @@ const de: Translations = {
         test: "Testmodus",
         toFix_one: "Zu beheben · {{count}} Punkt",
         toFix_other: "Zu beheben · {{count}} Punkte",
-        unavailable: "In dieser Version nicht verfügbar"
+        unavailable: "In dieser Version nicht verfügbar",
+        deviceRefused: "Auf diesem Telefon nicht verfügbar"
       },
       phone: "Dieses Telefon",
-      compatible: "Kompatibel",
+      systemVersion: "{{system}}-Version",
       compatibleCaption: "{{system}} {{version}}",
+      compatibleCaptionNotLinked:
+        "{{system}} {{version}} · Stripe prüft dieses Telefon nach der Verknüpfung",
       nfc: "Kontaktlos",
       nfcOn: "Aktiviert",
       nfcOff: "Deaktiviert: Stripe braucht NFC, um Karten zu lesen",
@@ -5776,6 +5787,7 @@ const de: Translations = {
       readerPreparing: "Wird vorbereitet…",
       readerReady: "Bereit",
       readerRetry: "Erneut versuchen",
+      readerRefused: "Von Stripe abgelehnt",
       readerLocationOff: "Standort des Telefons deaktiviert: Stripe verlangt ihn zum Kassieren",
       readerLocationOffIos:
         "Standort abgelehnt oder deaktiviert: Stripe verlangt ihn zum Kassieren",
@@ -5796,6 +5808,8 @@ const de: Translations = {
       link: "Stripe verknüpfen",
       testCallout:
         "Testschlüssel: Die Zahlungen werden simuliert, ohne echtes Geld, und erscheinen nicht im Verlauf. Fügen Sie einen rk_live_-Schlüssel ein, um zu kassieren.",
+      deviceRefusedHint:
+        "Bedingungen von Stripe: <strong>Android 13 oder neuer</strong>, Originalsystem, von Google zertifiziert und aktuell. Ihre anderen Telefone und die Ihrer Mitarbeitenden sind nicht betroffen.",
       canada:
         "In Kanada kann eine Debitkartenzahlung (Interac) nur in Anwesenheit der Kundschaft mit ihrer Karte erstattet werden: noch nicht über die App.",
       education: "Tap to Pay auf dem iPhone entdecken",

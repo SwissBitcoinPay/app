@@ -61,6 +61,17 @@ currency; sattle.me never holds it, runs no server for it and receives nothing o
 - **Test keys** use Stripe's simulated reader. In the production app, their payments never enter
   the history and the screens say so; in the staging app, they are shown and recorded as a live
   payment's (`testBankCardSalesRecorded`).
+- **The phone's refusal**: Stripe checks the phone itself, its simulated reader as strictly as the
+  real one: Android 13 or later, NFC and an ARM processor, a hardware keystore, the manufacturer's
+  original system (not rooted, its bootloader locked), Google's services, a security update less
+  than 12 months old; developer options off (the real reader only). `failureOf` tells its refusals
+  apart. `TAP_TO_PAY_DEVICE_TAMPERED` (`modifiedSystem`) and `TAP_TO_PAY_UNSUPPORTED_DEVICE`,
+  `_PROCESSOR`, `_ANDROID_VERSION` (`unsupportedDevice`) refuse the phone for good
+  (`isDeviceRefusal`): the settings say why, without a retry, and the charge screen's card button
+  tells it when pressed. An outdated security update (API code
+  `terminal_unsupported_android_patch`, `securityUpdate`) and an SDK Stripe no longer takes
+  (`appOutdated`) are fixed by an update, then retried. Nothing of it is stored: the reader is
+  prepared again at each launch and each return to the foreground.
 
 ## 2. What Stripe receives
 
@@ -117,6 +128,6 @@ account, its wallet or its customers.
   form.
 - F-Droid: our F-Droid repository has the stores' build, Stripe's SDK included (`fdroid/`), and
   declares it in the app's anti-features. Bank cards need Google services on the phone: without
-  them, Stripe's check of the device fails (`unsupportedDevice`).
+  them, Stripe refuses the device (§1, the phone's refusal).
 - What needs a real device: Android's detection of a bank card held to the phone, Stripe's reading
   screens, Apple's terms and education.

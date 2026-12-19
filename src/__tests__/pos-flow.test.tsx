@@ -5761,6 +5761,25 @@ describe("point of sale: bank cards through Stripe", () => {
     expect(screen.getByTestId("qr-code")).toBeTruthy();
   });
 
+  it("says why Stripe refuses this phone once its card button is pressed, and keeps the code", async () => {
+    lnurlService();
+    android();
+    stripeReader.connectError = { code: "TAP_TO_PAY_DEVICE_TAMPERED" };
+    await openLinkedPos();
+    // Shown though the reader failed: pressed, it tells why.
+    await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+    expect(await screen.findByTestId("card-refusal-message", undefined, WAIT)).toHaveTextContent(
+      i18n.t("bankCard.failure.modifiedSystem")
+    );
+    expect(screen.getByTestId("card-refusal")).toHaveTextContent(
+      i18n.t("bankCard.pos.failedTitle"),
+      { exact: false }
+    );
+    expect(intents).toEqual([]);
+    await fireEvent.press(screen.getByTestId("card-refusal-show-code"));
+    expect(screen.getByTestId("qr-code")).toBeTruthy();
+  });
+
   it("keeps a payment Stripe did not answer, to check in Stripe, and charges no card again", async () => {
     lnurlService();
     android();
