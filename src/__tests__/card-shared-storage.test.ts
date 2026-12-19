@@ -20,6 +20,7 @@ import {
 import { CARD_PASSES_KEY } from "@/lib/card/card-pass-store";
 import { CARD_STATES_KEY, loadStoredCardStates, saveStoredCardStates } from "@/lib/card/card-store";
 import { CARD_DEVICE_KEY, forgetDeviceKey, loadDeviceKey } from "@/lib/card/device-key";
+import { CARD_PAY_RECEIVERS_KEY } from "@/lib/card/pay-receivers";
 import { CARD_PAYEES_DIR_NAME, approveCardPayee, loadCardPayees } from "@/lib/card/payees";
 import {
   CARD_PAYMENTS_DIR_NAME,
@@ -257,6 +258,7 @@ describe("Log out", () => {
     await loadDeviceKey();
     await logCardPayment(entry(2));
     secureStore.items.set(CARD_STATES_KEY, "left behind");
+    await setCardItem(CARD_PAY_RECEIVERS_KEY, "the receivers");
     await saveStoredRelays(["wss://relay.one"]);
     // What the extension wrote: its journal, its card wallets' SDK storage.
     const extension = sharedDirectory(EXTENSION_DIR_NAME);

@@ -909,7 +909,10 @@ const fi: Translations = {
         "Maksu keskeytyi: se voi vielä saapua. Odota muutama sekunti ennen kuin yrität uudelleen.",
       updateApp: "Kortin haltijan on päivitettävä sattle.me-sovelluksensa.",
       superseded: "Kortin uudempi luku korvasi tämän.",
-      other: "Maksua ei voitu käsitellä."
+      other: "Maksua ei voitu käsitellä.",
+      cannotReceive:
+        "Tämä kortti ei voi vastaanottaa juuri nyt. Kortin haltijan on avattava sovelluksensa.",
+      amountRefused: "Summa hylätty."
     },
     payment: {
       title: "Korttimaksu",
@@ -1034,7 +1037,12 @@ const fi: Translations = {
       refusedTitle: "Hylätty: Korttimaksu ({{amount}} saajalle {{name}})",
       refusedTitleUnchecked: "Hylätty: Korttimaksu ({{amount}})",
       refusedTitleNoInvoice: "Hylätty: Korttimaksu",
-      pausedBody: "{{card}} on tauolla. Mitään ei maksettu."
+      pausedBody: "{{card}} on tauolla. Mitään ei maksettu.",
+      incomingTitle: "Saapuva maksu",
+      incomingBody: "{{amount}} korttiisi ”{{name}}”",
+      incomingFailedTitle: "Ei vastaanotettu: Saapuva maksu",
+      incomingFailedBody:
+        "Pääte yritti lähettää sinulle {{amount}}. Avaa sovellus ja pyydä sitten yrittämään uudelleen."
     }
   },
   cards: {
@@ -1603,7 +1611,8 @@ const fi: Translations = {
         onchain: "Bitcoin-osoite",
         onchainFee: "Bitcoin-osoite, kulut {{fee}}",
         lnurl: "LNURL-linkki",
-        spark: "Spark-osoite"
+        spark: "Spark-osoite",
+        terminal: "Päätteeltä"
       },
       means: {
         main: "Pääsaldoni",
@@ -1611,7 +1620,8 @@ const fi: Translations = {
         address: "Lightning-osoite",
         onchain: "Bitcoin-osoite",
         lnurl: "LNURL-linkki",
-        spark: "Spark-osoite"
+        spark: "Spark-osoite",
+        terminal: "Pääte"
       },
       showMonth: "Näytä {{month}}",
       showMonthAll: "Näytä koko {{month}}",

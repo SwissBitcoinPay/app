@@ -153,6 +153,11 @@ export type RelayInfo = {
    * False for a relay of before it, or an announcement out of shape.
    */
   handOver: boolean;
+  /**
+   * Whether it gives a tap's answer a pay link (sattleme/relay 1.1.0, pay-link.ts) for a channel
+   * that asks for it (putChannel `pay`). False for a relay of before it, or out of shape.
+   */
+  payLink: boolean;
 };
 
 /** The heartbeats the app accepts from a relay (sattleme/relay: 30 s to an hour). */
@@ -180,12 +185,18 @@ function readListen(announced: unknown): RelayInfo["listen"] {
  */
 export async function fetchRelayInfo(host: string, options: RelayOptions = {}): Promise<RelayInfo> {
   const { body } = await call(host, "GET", "/v1/info", {}, options);
-  const { protocol, version, listen, handOver } = (body ?? {}) as Record<string, unknown>;
+  const { protocol, version, listen, handOver, payLink } = (body ?? {}) as Record<string, unknown>;
   if (protocol !== CARD_RELAY_PROTOCOL) {
     throw new RelayError("protocol", `Relay protocol ${String(protocol)}, not 2`);
   }
   if (typeof version !== "string" || version.length > 64) throw protocolError("/v1/info");
-  return { protocol, version, listen: readListen(listen), handOver: handOver === true };
+  return {
+    protocol,
+    version,
+    listen: readListen(listen),
+    handOver: handOver === true,
+    payLink: payLink === true
+  };
 }
 
 /** The SHA-256 of a listening token, base64url without padding (32 bytes). */
@@ -201,22 +212,25 @@ export function isListenHash(hash: unknown): hash is string {
  * hashes and their sealed tokens stay. Never the push token: it goes sealed with each hash
  * (postHashes), the relay refuses it here. `listen`: the SHA-256 of this phone's listening token
  * (the card socket), null to stop, left out for a relay that does not announce `/v1/listen`.
+ * `pay`: whether the relay gives the card's taps a pay link and wakes this phone for its payments,
+ * left out for a relay that does not announce `payLink` (the relay keeps what it had).
  * Resolves whether the relay created the channel.
  */
 export async function putChannel(
   host: string,
   secret: Uint8Array,
-  device: { publicKey: string; listen?: string | null },
+  device: { publicKey: string; listen?: string | null; pay?: boolean },
   options: RelayOptions = {}
 ): Promise<"created" | "updated"> {
   if (!/^[A-Za-z0-9_-]{87}$/.test(device.publicKey)) throw new Error("Not a P-256 public key");
   if (device.listen != null && !isListenHash(device.listen)) {
     throw new Error("Not a listening token's hash");
   }
-  const body =
-    device.listen === undefined
-      ? { pubkey: device.publicKey }
-      : { pubkey: device.publicKey, listen: device.listen };
+  const body = {
+    pubkey: device.publicKey,
+    ...(device.listen === undefined ? {} : { listen: device.listen }),
+    ...(device.pay === undefined ? {} : { pay: device.pay })
+  };
   const { status } = await call(host, "PUT", "/v1/channel", { secret, body }, options);
   if (status === 201) return "created";
   if (status === 200) return "updated";

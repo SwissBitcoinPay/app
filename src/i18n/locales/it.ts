@@ -923,7 +923,10 @@ const it: Translations = {
         "Pagamento interrotto: può ancora arrivare, attendi qualche secondo prima di riprovare.",
       updateApp: "Il titolare deve aggiornare la sua app sattle.me.",
       superseded: "Una lettura più recente della carta ha sostituito questa.",
-      other: "Non è stato possibile elaborare il pagamento."
+      other: "Non è stato possibile elaborare il pagamento.",
+      cannotReceive:
+        "Questa carta non può ricevere al momento. Il titolare deve aprire la sua app.",
+      amountRefused: "Importo rifiutato."
     },
     payment: {
       title: "Pagamento con carta",
@@ -1058,7 +1061,12 @@ const it: Translations = {
       refusedTitle: "Rifiutato: Pagamento con carta ({{amount}} a {{name}})",
       refusedTitleUnchecked: "Rifiutato: Pagamento con carta ({{amount}})",
       refusedTitleNoInvoice: "Rifiutato: Pagamento con carta",
-      pausedBody: "{{card}} è in pausa. Non è stato pagato nulla."
+      pausedBody: "{{card}} è in pausa. Non è stato pagato nulla.",
+      incomingTitle: "Pagamento in arrivo",
+      incomingBody: "{{amount}} sulla tua carta «{{name}}»",
+      incomingFailedTitle: "Non ricevuto: Pagamento in arrivo",
+      incomingFailedBody:
+        "Un terminale ha provato a inviarti {{amount}}. Apri l'app, poi chiedi di riprovare."
     }
   },
   cards: {
@@ -1637,7 +1645,8 @@ const it: Translations = {
         onchain: "Indirizzo Bitcoin",
         onchainFee: "Indirizzo Bitcoin, commissione {{fee}}",
         lnurl: "Link LNURL",
-        spark: "Indirizzo Spark"
+        spark: "Indirizzo Spark",
+        terminal: "Da un terminale"
       },
       means: {
         main: "Il mio saldo principale",
@@ -1645,7 +1654,8 @@ const it: Translations = {
         address: "Indirizzo Lightning",
         onchain: "Indirizzo Bitcoin",
         lnurl: "Link LNURL",
-        spark: "Indirizzo Spark"
+        spark: "Indirizzo Spark",
+        terminal: "Terminale"
       },
       showMonth: "Mostra {{month}}",
       showMonthAll: "Mostra tutto {{month}}",

@@ -13,6 +13,12 @@
 /** The storage of the card wallets, each card's wallet below it. */
 export const CARD_WALLETS_NAME = "breez-sdk-spark-cards";
 
+/**
+ * The pay link wallet below CARD_WALLETS_NAME (pay-receivers.ts): it makes the invoices of the
+ * cards' pay links for their wallets and holds nothing. No card id is a name of 8 letters.
+ */
+export const PAY_LINK_WALLET_PATH = "pay-link";
+
 /** A card's wallet below CARD_WALLETS_NAME: `<card id>/<generation>`. */
 export function cardWalletPath(cardId: string, generation: number): string {
   if (!/^[0-9a-f]{32}$/.test(cardId)) throw new Error("Invalid card id");

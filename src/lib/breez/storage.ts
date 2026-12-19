@@ -1,6 +1,6 @@
 import { Paths } from "expo-file-system";
 
-import { CARD_WALLETS_NAME, cardWalletPath } from "./card-wallet-names";
+import { CARD_WALLETS_NAME, PAY_LINK_WALLET_PATH, cardWalletPath } from "./card-wallet-names";
 
 /**
  * Directory of the SDK's local database (payments, settings, sync state; not the seed, which
@@ -33,4 +33,9 @@ export function getStorageDir(): string {
 export function getCardWalletStorageDir(cardId: string, generation: number): string {
   const documents = fileUriToPath(Paths.document.uri);
   return `${documents}/${CARD_WALLETS_NAME}/${cardWalletPath(cardId, generation)}`;
+}
+
+/** The storage directory of the pay link wallet: `breez-sdk-spark-cards/pay-link`. */
+export function getPayLinkWalletStorageDir(): string {
+  return `${fileUriToPath(Paths.document.uri)}/${CARD_WALLETS_NAME}/${PAY_LINK_WALLET_PATH}`;
 }

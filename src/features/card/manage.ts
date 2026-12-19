@@ -18,13 +18,7 @@ import { canProgramCards, withCardSession, type SessionMessages } from "@/lib/ca
 import type { Ntag424 } from "@/lib/card/ntag424";
 import { ResetError, programCard, resetCard, shownCardUid } from "@/lib/card/program";
 import { forgetPushMark, markPushToken } from "@/lib/card/push-marks";
-import {
-  RelayError,
-  deleteChannel,
-  fetchRelayInfo,
-  postHashes,
-  putChannel
-} from "@/lib/card/relay-client";
+import { RelayError, deleteChannel, postHashes, putChannel } from "@/lib/card/relay-client";
 import { logFailure } from "@/lib/log/log";
 import { NewerRecordError } from "@/lib/nostr/record";
 import { within } from "@/lib/within";
@@ -42,7 +36,13 @@ import {
 import { syncCardPasses } from "./card-passes";
 import { PairingError, keyVersionFor, toPairingError, type PairingStep } from "./pairing";
 import { cardPushToken } from "./push";
-import { listenForCards, syncCardChannel, type CardDevice, type ChannelSync } from "./relay-sync";
+import {
+  listenForCards,
+  readRelayInfo,
+  syncCardChannel,
+  type CardDevice,
+  type ChannelSync
+} from "./relay-sync";
 import {
   NoAccountError,
   keepCardState,
@@ -650,7 +650,7 @@ export function reprogramCard(
       pushToken: push.status === "granted" ? push.token : null
     };
     try {
-      await fetchRelayInfo(relayHost);
+      await readRelayInfo(relayHost);
     } catch (error) {
       if (error instanceof RelayError && error.code !== "unreachable") {
         throw new PairingError("relayIncompatible", error);

@@ -980,7 +980,10 @@ const fr = {
         "Paiement interrompu : il peut encore arriver, attendez quelques secondes avant de réessayer.",
       updateApp: "Le porteur doit mettre à jour son app sattle.me.",
       superseded: "Une autre lecture de la carte a remplacé celle-ci.",
-      other: "Le paiement n'a pas pu être traité."
+      other: "Le paiement n'a pas pu être traité.",
+      cannotReceive:
+        "Cette carte ne peut pas recevoir pour l'instant. Son porteur doit ouvrir son app.",
+      amountRefused: "Montant refusé."
     },
     payment: {
       title: "Paiement par carte",
@@ -1110,7 +1113,12 @@ const fr = {
       refusedTitle: "Refusé : Paiement par carte ({{amount}} pour {{name}})",
       refusedTitleUnchecked: "Refusé : Paiement par carte ({{amount}})",
       refusedTitleNoInvoice: "Refusé : Paiement par carte",
-      pausedBody: "{{card}} est en pause. Rien n'a été payé."
+      pausedBody: "{{card}} est en pause. Rien n'a été payé.",
+      incomingTitle: "Paiement entrant",
+      incomingBody: "{{amount}} vers votre carte « {{name}} »",
+      incomingFailedTitle: "Non reçu : Paiement entrant",
+      incomingFailedBody:
+        "Un terminal a voulu vous envoyer {{amount}}. Ouvrez l'app, puis demandez-lui de réessayer."
     }
   },
   cards: {
@@ -1707,7 +1715,8 @@ const fr = {
         onchain: "Adresse Bitcoin",
         onchainFee: "Adresse Bitcoin, frais {{fee}}",
         lnurl: "Lien LNURL",
-        spark: "Adresse Spark"
+        spark: "Adresse Spark",
+        terminal: "Depuis un terminal"
       },
       means: {
         main: "Mon solde principal",
@@ -1715,7 +1724,8 @@ const fr = {
         address: "Adresse Lightning",
         onchain: "Adresse Bitcoin",
         lnurl: "Lien LNURL",
-        spark: "Adresse Spark"
+        spark: "Adresse Spark",
+        terminal: "Terminal"
       },
       showMonth: "Afficher {{month}}",
       showMonthAll: "Afficher tout {{month}}",

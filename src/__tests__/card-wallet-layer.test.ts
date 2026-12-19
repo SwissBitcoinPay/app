@@ -262,6 +262,60 @@ describe("the card wallets of the wallet layer", () => {
     });
   });
 
+  it("makes a pay link's invoice for the card's wallet, committing to its hash, never showing its Spark address", async () => {
+    const loaded = load();
+    const card = await connectCard(loaded);
+    const receiver = await card.getId();
+    // The pay link wallet makes it, the card's wallet is paid.
+    const payLink = loaded.payLinkWallet();
+    await payLink.connect(loaded.mnemonicSeed(cardWalletPhrase(ROOT, OTHER_CARD, 1)));
+    expect(await payLink.getId()).not.toBe(receiver);
+    const hash = "ab".repeat(32);
+
+    const invoice = await payLink.receiveHashInvoice(BigInt(2_100), hash, 600, receiver);
+
+    expect(decodeBolt11(invoice)).toMatchObject({
+      network: "bc",
+      amountMsat: BigInt(2_100_000),
+      descriptionHash: hash,
+      description: null,
+      expirySeconds: 600
+    });
+    expect(loaded.sdk.fakeCardWallet(CARD).invoices).toEqual([invoice]);
+    // Once paid, its payment tells the hash (card-movement.ts: a recharge from a terminal).
+    expect(loaded.sdk.settleReceivedInvoice(invoice)).toBe(true);
+    const { payments } = await card.listPaymentsPage();
+    expect(payments).toEqual([
+      expect.objectContaining({ network: "lightning", descriptionHash: hash })
+    ]);
+    // Its Spark address in a route hint (preferSparkOverLightning): it would name the card.
+    loaded.sdk.fakeCardWallet(CARD).invoiceSparkAddress = true;
+    await expect(
+      payLink.receiveHashInvoice(BigInt(2_100), hash, 600, receiver)
+    ).rejects.toMatchObject({
+      code: "requestFailed"
+    });
+    // Another hash than asked.
+    loaded.sdk.fakeCardWallet(CARD).invoiceSparkAddress = false;
+    const [, instance] = (await Promise.all(
+      loaded.sdk.connect.mock.results.map((result) => result.value as Promise<unknown>)
+    )) as { receivePayment: jest.Mock }[];
+    instance!.receivePayment.mockResolvedValueOnce({
+      paymentRequest: makeInvoice({
+        amountMsat: BigInt(2_100_000),
+        paymentHash: preimagePair(12).paymentHash,
+        descriptionHash: "cd".repeat(32),
+        expirySeconds: 600
+      }),
+      fee: BigInt(0)
+    });
+    await expect(
+      payLink.receiveHashInvoice(BigInt(2_100), hash, 600, receiver)
+    ).rejects.toMatchObject({
+      code: "requestFailed"
+    });
+  });
+
   it("refuses an invoice the SDK made for another amount or network", async () => {
     const loaded = load();
     const card = await connectCard(loaded);

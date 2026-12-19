@@ -47,7 +47,7 @@ import { CARD_PAYEES_DIR_NAME, approveCardPayee, loadPayeeBooks } from "@/lib/ca
 import { programCard, resetCard } from "@/lib/card/program";
 import { checkCardTap } from "@/lib/card/tap";
 import { fetchPendingPackets } from "@/lib/card/relay-client";
-import { openWakePacket } from "@/lib/card/wake-packet";
+import { openWakePacket, type CardWake } from "@/lib/card/wake-packet";
 
 import { TEST_WALLET_ID, openTestAccount } from "../../jest/account";
 import { addRelay, posTap, type FakeCardRelay } from "../../jest/card-relay";
@@ -167,7 +167,7 @@ describe("pairing a blank card", () => {
     const answer = await posTap(card.tap());
     expect(answer.status).toBe(200);
     const [packet] = await fetchPendingPackets(HOST, secret);
-    const wake = openWakePacket(device.secretKey, packet)!;
+    const wake = openWakePacket(device.secretKey, packet) as CardWake;
     const check = await withCardAccess(async ({ root }) =>
       checkCardTap({ root, cardId, version: 1, lastCounter: 1 }, wake.p, wake.c)
     );

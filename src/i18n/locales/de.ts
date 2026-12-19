@@ -947,7 +947,10 @@ const de: Translations = {
         "Zahlung unterbrochen: Sie kann noch eintreffen. Warten Sie einige Sekunden, bevor Sie es erneut versuchen.",
       updateApp: "Der Karteninhaber muss seine sattle.me-App aktualisieren.",
       superseded: "Ein neueres Lesen der Karte hat dieses ersetzt.",
-      other: "Die Zahlung konnte nicht verarbeitet werden."
+      other: "Die Zahlung konnte nicht verarbeitet werden.",
+      cannotReceive:
+        "Diese Karte kann gerade nichts empfangen. Der Karteninhaber muss seine App öffnen.",
+      amountRefused: "Betrag abgelehnt."
     },
     payment: {
       title: "Kartenzahlung",
@@ -1082,7 +1085,12 @@ const de: Translations = {
       refusedTitle: "Abgelehnt: Kartenzahlung ({{amount}} an {{name}})",
       refusedTitleUnchecked: "Abgelehnt: Kartenzahlung ({{amount}})",
       refusedTitleNoInvoice: "Abgelehnt: Kartenzahlung",
-      pausedBody: "{{card}} ist pausiert. Es wurde nichts bezahlt."
+      pausedBody: "{{card}} ist pausiert. Es wurde nichts bezahlt.",
+      incomingTitle: "Eingehende Zahlung",
+      incomingBody: "{{amount}} an Ihre Karte „{{name}}“",
+      incomingFailedTitle: "Nicht empfangen: Eingehende Zahlung",
+      incomingFailedBody:
+        "Ein Terminal wollte Ihnen {{amount}} senden. Öffnen Sie die App und lassen Sie es dann erneut versuchen."
     }
   },
   cards: {
@@ -1668,7 +1676,8 @@ const de: Translations = {
         onchain: "Bitcoin-Adresse",
         onchainFee: "Bitcoin-Adresse, Gebühr {{fee}}",
         lnurl: "LNURL-Link",
-        spark: "Spark-Adresse"
+        spark: "Spark-Adresse",
+        terminal: "Von einem Terminal"
       },
       means: {
         main: "Mein Hauptguthaben",
@@ -1676,7 +1685,8 @@ const de: Translations = {
         address: "Lightning-Adresse",
         onchain: "Bitcoin-Adresse",
         lnurl: "LNURL-Link",
-        spark: "Spark-Adresse"
+        spark: "Spark-Adresse",
+        terminal: "Terminal"
       },
       showMonth: "{{month}} anzeigen",
       showMonthAll: "{{month}} vollständig anzeigen",

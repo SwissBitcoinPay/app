@@ -1,12 +1,13 @@
 import * as Notifications from "expo-notifications";
 import { useEffect } from "react";
+import { AppState } from "react-native";
 
 import i18n from "@/i18n";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { logFailure } from "@/lib/log/log";
 
-import { CARD_PAID_NOTICE, cardPaidNotice } from "./card-notices";
-import { subscribeCardPaid } from "./payments";
+import { CARD_PAID_NOTICE, cardPaidNotice, cardPayRequestNotice } from "./card-notices";
+import { subscribeCardPaid, subscribeCardPayRequests } from "./payments";
 import { CARD_PAYMENTS_CHANNEL } from "./push";
 
 /*
@@ -15,7 +16,8 @@ import { CARD_PAYMENTS_CHANNEL } from "./push";
  * payment was confirmed or paid without asking. While the app shows, the payment's panel shows it
  * too: the notice then goes to the notification centre only, without a banner over the panel. Told
  * by this module for the whole of the app's run, its screens shown or not (a wake task's payment,
- * background-wake.ts, which also tells a payment to confirm in the app, or refused).
+ * background-wake.ts, which also tells a payment to confirm in the app, or refused). A payment to a
+ * card's pay link is told only while the app is not shown (cardPayRequestNotice).
  *
  * Its words: card-notices.ts.
  */
@@ -72,6 +74,11 @@ export function startCardPaidNotices(): void {
   telling = true;
   subscribeCardPaid((paid) => {
     void notify(cardPaidNotice(paid, i18n.t, getDeviceLocale().languageTag));
+  });
+  subscribeCardPayRequests((outcome) => {
+    if (AppState.currentState === "active") return;
+    const notice = cardPayRequestNotice(outcome, i18n.t, getDeviceLocale().languageTag);
+    if (notice) void notify(notice);
   });
 }
 

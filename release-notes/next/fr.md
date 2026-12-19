@@ -8,3 +8,4 @@
 
 - **Vendre** : votre portefeuille est vérifié automatiquement, sans payer 1 sat ni attendre.
 - **Nouveautés** : les cartes animées sont plus grandes, s'affichent dès l'ouverture de l'app sur ordinateur et se retrouvent dans le journal « Nouveautés ».
+- **Cartes** : un terminal peut désormais vous renvoyer de l'argent, par exemple un remboursement. Il arrive sur le solde de la carte.

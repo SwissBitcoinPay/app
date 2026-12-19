@@ -23,6 +23,7 @@ import { CARD_STATES_KEY } from "@/lib/card/card-store";
 import { CARD_PAYEES_DIR_NAME } from "@/lib/card/payees";
 import { CARD_DEVICE_KEY, forgetDeviceKey } from "@/lib/card/device-key";
 import { CARD_PAYMENTS_DIR_NAME } from "@/lib/card/payment-log";
+import { CARD_PAY_RECEIVERS_KEY } from "@/lib/card/pay-receivers";
 import { forgetProbe } from "@/lib/card/probe-store";
 import { CARD_PUSH_MARKS_KEY } from "@/lib/card/push-marks";
 import { CARD_WAKES_DIR_NAME } from "@/lib/card/wake-journal";
@@ -118,6 +119,7 @@ const SECURE_KEYS = [
   CARD_STATES_KEY,
   CARD_PUSH_MARKS_KEY,
   CARD_PASSES_KEY,
+  CARD_PAY_RECEIVERS_KEY,
   OBSERVE_CHOICE_KEY,
   NOTIFICATIONS_OFFER_KEY,
   RESCUE_TRACES_KEY,
@@ -156,7 +158,13 @@ const SLOT_KEYS = [
 ] as const;
 
 /** The keys of SECURE_KEYS shared with the iOS extension where the build has it (card-keychain.ts). */
-const SHARED_CARD_KEYS = [CARD_DEVICE_KEY, CARD_STATES_KEY, CARD_PASSES_KEY, RELAYS_KEY] as const;
+const SHARED_CARD_KEYS = [
+  CARD_DEVICE_KEY,
+  CARD_STATES_KEY,
+  CARD_PASSES_KEY,
+  CARD_PAY_RECEIVERS_KEY,
+  RELAYS_KEY
+] as const;
 
 /** The shared card keys kept per profile slot (as SLOT_KEYS). */
 const SLOT_CARD_KEYS = [RELAYS_KEY] as const;

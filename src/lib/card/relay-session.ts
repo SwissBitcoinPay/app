@@ -11,6 +11,10 @@ import { isCanonicalRelayHost } from "./relay-host";
  * when the point of sale stops waiting; the phone answers once, `{"ok": true}` when the payment has
  * left, `{"ok": false, "reason"}` otherwise. Everything the relay sends is checked; the first
  * message must be the invoice, anything else ends the session.
+ *
+ * A payment to a card's pay link (pay-link.ts, sattleme/relay 1.1.0) has its session the same way:
+ * the relay sends what is asked (`{"pay": {"amountMsat"}, "waitMs"}`), the phone answers once with
+ * the card's invoice (`{"pr"}`) or `{"ok": false, "reason"}` (openRelayPaySession).
  */
 
 /** `WebSocket.OPEN`, as a literal: the `WebSocket` global is not there in every runtime. */
@@ -77,7 +81,7 @@ export type RelaySessionErrorCode =
   | "unreachable"
   /** The relay closed the session before the invoice: the point of sale gave up. */
   | "closed"
-  /** The relay sent something else than an invoice. */
+  /** The relay sent something else than what the session waits for (an invoice, a pay request). */
   | "malformed"
   /** No invoice within the session's lifetime. */
   | "timeout";
@@ -191,6 +195,69 @@ export function openRelaySession(
   wake: { relay: string; session: string; wsToken: string },
   options: RelaySessionOptions = {}
 ): RelaySession {
+  const { first, ...session } = openSession(wake, parseInvoiceRequest, options);
+  return { invoice: first, ...session };
+}
+
+/**
+ * What is asked of a card's pay link, as the relay forwards it: `amountMsat` (a whole number, the
+ * relay's bounds checked by the phone, pay-request-core.ts), and how long its payer still waits
+ * for the invoice (ms).
+ */
+export type CardPayRequest = { amountMsat: number; waitMs: number };
+
+/** The phone's answer to a pay link's payment: the card's invoice, or why there is none. */
+export type CardPayAnswer = { pr: string } | { ok: false; reason: string };
+
+export type RelayPaySession = {
+  /** What the payer asks; rejects with RelaySessionError. */
+  readonly request: Promise<CardPayRequest>;
+  isWaiting(): boolean;
+  /** Sends the answer, once; false when the relay no longer waits for it (nothing sent). */
+  answer(answer: CardPayAnswer): boolean;
+  close(): void;
+};
+
+function parsePayRequest(data: unknown): CardPayRequest | null {
+  if (typeof data !== "string" || data.length > MAX_MESSAGE_LENGTH) return null;
+  let message: unknown;
+  try {
+    message = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (message === null || typeof message !== "object" || Array.isArray(message)) return null;
+  const { pay, waitMs } = message as Record<string, unknown>;
+  if (pay === null || typeof pay !== "object" || Array.isArray(pay)) return null;
+  const { amountMsat } = pay as Record<string, unknown>;
+  const wait = waitOf(waitMs);
+  if (typeof amountMsat !== "number" || !Number.isSafeInteger(amountMsat) || wait === null) {
+    return null;
+  }
+  return { amountMsat, waitMs: wait };
+}
+
+/** Opens the session of a pay link's wake packet (wake-packet.ts, CardPayWake). */
+export function openRelayPaySession(
+  wake: { relay: string; session: string; wsToken: string },
+  options: RelaySessionOptions = {}
+): RelayPaySession {
+  const { first, isWaiting, answer, close } = openSession(wake, parsePayRequest, options);
+  return { request: first, isWaiting, answer, close };
+}
+
+/**
+ * A session on the relay: `first`, its first message as `parse` reads it (null: out of shape,
+ * which ends the session), then the phone's one answer.
+ */
+function openSession<T>(
+  wake: { relay: string; session: string; wsToken: string },
+  parse: (data: unknown) => T | null,
+  options: RelaySessionOptions
+): Omit<RelaySession, "invoice" | "answer"> & {
+  first: Promise<T>;
+  answer(answer: CardAnswer | CardPayAnswer): boolean;
+} {
   const url = relaySessionUrl(wake);
   const createSocket = options.createSocket ?? ((target: string) => new WebSocket(target));
   const timeoutMs = options.invoiceTimeoutMs ?? CARD_SESSION_LIFETIME_MS;
@@ -198,13 +265,13 @@ export function openRelaySession(
   let opened = false;
   let ended = false;
   let answered = false;
-  let received: CardInvoiceRequest | null = null;
-  let settle: { resolve: (request: CardInvoiceRequest) => void; reject: (e: Error) => void };
-  const invoice = new Promise<CardInvoiceRequest>((resolve, reject) => {
+  let received: T | null = null;
+  let settle: { resolve: (request: T) => void; reject: (e: Error) => void };
+  const first = new Promise<T>((resolve, reject) => {
     settle = { resolve, reject };
   });
   // A rejection nobody waits for yet is not unhandled: the caller reads it when it needs it.
-  invoice.catch(() => undefined);
+  first.catch(() => undefined);
 
   let socket: WebSocket | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -245,9 +312,9 @@ export function openRelaySession(
     };
     current.onmessage = (event: MessageEvent) => {
       if (ended || received) return;
-      const request = parseInvoiceRequest(event.data);
+      const request = parse(event.data);
       if (!request) {
-        end(new RelaySessionError("malformed", "The relay sent something else than an invoice"));
+        end(new RelaySessionError("malformed", "The relay sent something out of the contract"));
         return;
       }
       received = request;
@@ -265,7 +332,7 @@ export function openRelaySession(
   }
 
   return {
-    invoice,
+    first,
     isWaiting: () => !ended && !answered && socket?.readyState === OPEN,
     onEnd(listener) {
       if (ended) {

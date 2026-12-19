@@ -25,7 +25,7 @@ import {
 } from "@/lib/card/relay-client";
 import { sunMac } from "@/lib/card/sun";
 import { checkCardTap } from "@/lib/card/tap";
-import { openWakePacket, parseWakePacket } from "@/lib/card/wake-packet";
+import { openWakePacket, parseWakePacket, type CardWake } from "@/lib/card/wake-packet";
 
 import {
   addRelay,
@@ -118,6 +118,14 @@ describe("wake packets", () => {
     expect(seal({ ...wake, relay: "https://relay.sattle.me" })).toBeNull();
     expect(seal({ ...wake, relay: "Relay.Sattle.Me" })).toBeNull();
     expect(seal([wake])).toBeNull();
+    // A pay link's packet: its kind and channel, no tap.
+    const { p: _p, c: _c, ...session } = wake;
+    const pay = { kind: "pay", channel: "ab".repeat(32), ...session };
+    expect(seal(pay)).toEqual(pay);
+    expect(seal({ ...pay, channel: "AB".repeat(32) })).toBeNull();
+    expect(seal({ ...pay, channel: "ab".repeat(31) })).toBeNull();
+    expect(seal({ ...pay, kind: "refund" })).toBeNull();
+    expect(seal({ ...pay, wsToken: "short" })).toBeNull();
     expect(
       openWakePacket(secretKey, parseWakePacket(sealPacket(publicKey, "not json"))!)
     ).toBeNull();
@@ -183,7 +191,8 @@ describe("the relay client (contract v2)", () => {
       version: "test",
       // No `/v1/listen` announced (card-socket.test.ts reads one that is).
       listen: null,
-      handOver: false
+      handOver: false,
+      payLink: false
     });
     // Wake kinds a relay announces are read by no app of today: never in what is kept.
     relay.wakes = ["alert", "data"];
@@ -191,13 +200,19 @@ describe("the relay client (contract v2)", () => {
       protocol: 2,
       version: "test",
       listen: null,
-      handOver: false
+      handOver: false,
+      payLink: false
     });
     // A session handed over (relay-session.ts): only `true` is one.
     relay.handOver = true;
     expect((await fetchRelayInfo(HOST)).handOver).toBe(true);
     relay.answerNext(200, { protocol: 2, version: "x", handOver: "yes" });
     expect((await fetchRelayInfo(HOST)).handOver).toBe(false);
+    // Pay links (relay 1.1.0): only `true` is one.
+    relay.payLink = true;
+    expect((await fetchRelayInfo(HOST)).payLink).toBe(true);
+    relay.answerNext(200, { protocol: 2, version: "x", payLink: 1 });
+    expect((await fetchRelayInfo(HOST)).payLink).toBe(false);
     relay.protocol = 1;
     await expect(fetchRelayInfo(HOST)).rejects.toMatchObject({ code: "protocol" });
     relay.protocol = "2";
@@ -218,7 +233,12 @@ describe("the relay client (contract v2)", () => {
     expect(JSON.stringify(relay.requests)).not.toContain("PushToken");
     // The relay keeps the secret's hash, never the secret.
     expect([...relay.channels.keys()]).toEqual([bytesToHex(sha256(secret))]);
-    await expect(fetchChannel(HOST, secret)).resolves.toEqual({ pending: 5, nextIdx: 5 });
+    await expect(fetchChannel(HOST, secret)).resolves.toEqual({ pending: 5, nextIdx: 5 }); // Pay links asked for (relay 1.1.0), and no longer.
+    relay.payLink = true;
+    await putChannel(HOST, secret, { ...other, pay: true });
+    expect(relay.channelOf(secret)?.pay).toBe(true);
+    await putChannel(HOST, secret, { ...other, pay: false });
+    expect(relay.channelOf(secret)?.pay).toBe(false);
   });
 
   it("refuses a public key, an entry or a push token out of shape before sending them", async () => {
@@ -385,7 +405,7 @@ describe("a point of sale's tap through the relay", () => {
     expect(relay.pushes[0]).toMatchObject({ to: PUSH_TOKEN, kind: "alert" });
     const packets = await fetchPendingPackets(HOST, secret);
     expect(packets).toHaveLength(1);
-    const wake = openWakePacket(deviceKey.secretKey, packets[0])!;
+    const wake = openWakePacket(deviceKey.secretKey, packets[0]) as CardWake;
     expect(wake.relay).toBe(HOST);
     expect(relay.sessions.get(wake.session)?.wsToken).toBe(wake.wsToken);
     expect(

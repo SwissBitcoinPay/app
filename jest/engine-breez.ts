@@ -4,6 +4,8 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import type { HostBreez, HostParsed, HostPayment, HostQuote } from "../src/lib/engine/host";
 import { decodeBolt11 } from "../src/lib/lightning/bolt11";
 
+import { makeInvoice } from "./lightning";
+
 /**
  * A fake of the Breez SDK the iOS extension's host gives its engine (HostBreez)
  * for the engine's tests. As the SDK does: one instance per storage at a time, calls refused on an
@@ -19,6 +21,10 @@ export type FakeBreezWallet = {
   payments: HostPayment[];
   /** Preimages known for the hashes of the invoices paid (else none: a payment left pending). */
   preimages: Map<string, string>;
+  /** The invoices it made (`receiveHash`). */
+  invoices: string[];
+  /** Their receivers' Spark identity public keys, in the same order. */
+  receivers: string[];
 };
 
 type FakeInstance = {
@@ -60,7 +66,9 @@ export function fakeBreezWallet(seed: number, balanceSats: bigint): FakeBreezWal
     balanceSats,
     feeSats: 2n,
     payments: [],
-    preimages: new Map()
+    preimages: new Map(),
+    invoices: [],
+    receivers: []
   };
 }
 
@@ -264,6 +272,22 @@ export function fakeBreez(): FakeBreez {
         const payment = walletOf(usable(id)).payments.find((p) => p.id === paymentId);
         if (!payment) throw new Error("No such payment");
         return payment;
+      });
+    },
+
+    receiveHash(id, amountSats, descriptionHash, expirySecs, receiver, done) {
+      if (fails("receiveHash", done)) return;
+      answer(done, () => {
+        const wallet = walletOf(usable(id));
+        const invoice = makeInvoice({
+          amountMsat: BigInt(amountSats) * 1000n,
+          paymentHash: fakePreimage(wallet.invoices.length + 1).paymentHash,
+          descriptionHash,
+          expirySeconds: expirySecs
+        });
+        wallet.invoices.push(invoice);
+        wallet.receivers.push(receiver);
+        return invoice;
       });
     }
   };

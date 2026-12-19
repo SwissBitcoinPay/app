@@ -473,6 +473,8 @@ export type FakeCardWallet = {
    * device's set ahead (0: the same).
    */
   invoiceClockSkewSecs: number;
+  /** Its invoices carry its Spark address (a route hint), as with `preferSparkOverLightning`. */
+  invoiceSparkAddress: boolean;
   incoming: bigint[];
   /** Set: listing its payments throws it (its storage unreadable). */
   listError: Error | null;
@@ -500,6 +502,7 @@ function cardWalletAt(path: string): FakeCardWallet {
       invoices: [],
       invoiceExpirySecs: null,
       invoiceClockSkewSecs: 0,
+      invoiceSparkAddress: false,
       incoming: [],
       listError: null,
       recovery: emptyRecovery()
@@ -562,6 +565,20 @@ function incomingOf(identity: string): bigint[] | null {
     if (card.identity === identity) return card.incoming;
   }
   return null;
+}
+
+/**
+ * The wallet of `identity` (an invoice's `receiverIdentityPublicKey`): a card's, or the account's.
+ */
+function walletOfIdentity(identity: string): {
+  card: FakeCardWallet | null;
+  state: { balanceSats: bigint; payments: Record<string, unknown>[] };
+} {
+  if (identity === FAKE_IDENTITY_PUBKEY) return { card: null, state: fakeWallet };
+  for (const card of fakeCardWallets.values()) {
+    if (card.identity === identity) return { card, state: card };
+  }
+  throw new Error("No wallet of the fake SDK has that identity");
 }
 
 /**
@@ -1183,7 +1200,7 @@ export const ReceivePaymentMethod = {
     readonly tag = "Bolt11Invoice";
     constructor(
       readonly inner: {
-        description: { tag: string; inner: { memo?: string } };
+        description: { tag: string; inner: { memo?: string; hash?: string } };
         amountSats: bigint | undefined;
         expirySecs: number | undefined;
         paymentHash: string | undefined;
@@ -1367,31 +1384,37 @@ export const connect = jest.fn(async (request?: unknown) => {
       await listener.onEvent({ tag: SdkEvent_Tags.Synced });
     }
   };
-  // An invoice of this wallet, as `receivePayment` makes it.
+  // An invoice of this wallet, as `receivePayment` makes it; of the wallet of `receiver` when
+  // given (`receiverIdentityPublicKey`): paid to that wallet.
   const makeBolt11 = (
     amountSats: bigint | undefined,
-    description: string,
-    expirySecs: number | undefined
+    description: string | { hash: string },
+    expirySecs: number | undefined,
+    receiver?: string
   ): string => {
+    const owner = receiver === undefined ? { card, state } : walletOfIdentity(receiver);
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- as depositAddress
     const lightning = require("./lightning") as typeof import("./lightning");
     const pair = lightning.preimagePair(invoicesMade.count++);
     const invoice = lightning.makeInvoice({
       amountMsat: amountSats === undefined ? undefined : amountSats * BigInt(1000),
       paymentHash: pair.paymentHash,
-      description,
-      expirySeconds: expirySecs ?? card?.invoiceExpirySecs ?? undefined,
-      timestamp: Math.floor(Date.now() / 1000) - (card?.invoiceClockSkewSecs ?? 0)
+      ...(typeof description === "string"
+        ? { description }
+        : { descriptionHash: description.hash }),
+      sparkAddress: owner.card?.invoiceSparkAddress ? (receiver ?? identity) : undefined,
+      expirySeconds: expirySecs ?? owner.card?.invoiceExpirySecs ?? undefined,
+      timestamp: Math.floor(Date.now() / 1000) - (owner.card?.invoiceClockSkewSecs ?? 0)
     });
-    card?.invoices.push(invoice);
+    owner.card?.invoices.push(invoice);
     // Kept so a test can settle this invoice as received (settleReceivedInvoice), as a Lightning
     // payment of someone else would: the drain of a v2 card's balance waits for it.
     madeInvoices.set(invoice, {
-      state,
+      state: owner.state,
       amountSats: amountSats ?? BigInt(0),
       paymentHash: pair.paymentHash,
       preimage: pair.preimage,
-      description
+      description: typeof description === "string" ? description : ""
     });
     return invoice;
   };
@@ -1455,17 +1478,28 @@ export const connect = jest.fn(async (request?: unknown) => {
         return { paymentRequest: fakeSparkAddress(identity), fee: BigInt(0) };
       }
       if (paymentMethod.tag === "Bolt11Invoice") {
-        const { amountSats, description, expirySecs } = paymentMethod.inner as {
-          amountSats: bigint | undefined;
-          description: { tag: string; inner: { memo?: string } };
-          expirySecs: number | undefined;
+        const { amountSats, description, expirySecs, receiverIdentityPublicKey } =
+          paymentMethod.inner as {
+            amountSats: bigint | undefined;
+            description: { tag: string; inner: { memo?: string; hash?: string } };
+            expirySecs: number | undefined;
+            receiverIdentityPublicKey: string | undefined;
+          };
+        // A text description is a Memo since 0.32.0, a pay link's a Hash: nothing else is one the
+        // app makes.
+        const { memo, hash } = description.inner;
+        const made =
+          description.tag === "Memo" && typeof memo === "string"
+            ? memo
+            : description.tag === "Hash" && typeof hash === "string"
+              ? { hash }
+              : null;
+        if (made === null)
+          throw new Error("A BOLT11 description that is neither a memo nor a hash");
+        return {
+          paymentRequest: makeBolt11(amountSats, made, expirySecs, receiverIdentityPublicKey),
+          fee: BigInt(0)
         };
-        // A text description is a Memo since 0.32.0: anything else is not one the app makes.
-        if (description.tag !== "Memo" || typeof description.inner.memo !== "string") {
-          throw new Error("A BOLT11 description that is not a memo");
-        }
-        const { memo } = description.inner;
-        return { paymentRequest: makeBolt11(amountSats, memo, expirySecs), fee: BigInt(0) };
       }
       const { newAddress } = paymentMethod.inner as { newAddress: boolean | undefined };
       if (newAddress || depositAddresses.handedOut === 0) {

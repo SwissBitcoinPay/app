@@ -114,7 +114,8 @@ export function makeInvoice({
   timestamp = Math.floor(Date.now() / 1000),
   expirySeconds,
   signWith,
-  withNodeField = false
+  withNodeField = false,
+  sparkAddress
 }: {
   amountMsat?: bigint;
   network?: string;
@@ -128,6 +129,11 @@ export function makeInvoice({
   signWith?: Uint8Array;
   /** With `signWith`: the node's key in an `n` field too. */
   withNodeField?: boolean;
+  /**
+   * A Spark identity key (33 bytes, hex): carried as a Spark service provider carries it, a route
+   * hint hop of the short channel id 17592187092992000001 (spark-sdk).
+   */
+  sparkAddress?: string;
 }): string {
   const hrp = `ln${network}${amountMsat === undefined ? "" : amountPart(amountMsat)}`;
   const data = [
@@ -136,6 +142,18 @@ export function makeInvoice({
     ...(descriptionHash ? field(23, bytesToWords(hexToBytes(descriptionHash))) : []),
     ...(description !== undefined ? field(13, bytesToWords(utf8ToBytes(description))) : []),
     ...(expirySeconds !== undefined ? field(6, integerWords(expirySeconds)) : []),
+    ...(sparkAddress
+      ? field(
+          3,
+          bytesToWords(
+            Uint8Array.from([
+              ...hexToBytes(sparkAddress),
+              ...hexToBytes(17_592_187_092_992_000_001n.toString(16).padStart(16, "0")),
+              ...new Array<number>(10).fill(0)
+            ])
+          )
+        )
+      : []),
     ...(signWith && withNodeField
       ? field(19, bytesToWords(secp256k1.getPublicKey(signWith, true)))
       : [])

@@ -11,6 +11,7 @@ import {
   withdrawalWayOf,
   type WithdrawalNotes
 } from "@/lib/card/card-movement";
+import { PAY_LINK_DESCRIPTION_HASH } from "@/lib/card/pay-link";
 
 /*
  * What came to a card's wallet or left it besides its payments at a point of sale: read from the
@@ -70,6 +71,20 @@ describe("a movement of a card's wallet", () => {
     ).toMatchObject({
       way: "address"
     });
+  });
+
+  it("is a recharge from a terminal when the invoice commits to the pay links' metadata", () => {
+    const linked = payment({ network: "lightning", descriptionHash: PAY_LINK_DESCRIPTION_HASH });
+    const terminal = movementOf(WALLET, linked, NOTES)!;
+    expect(terminal).toMatchObject({ kind: "recharge", way: "terminal", description: null });
+    // Another hash: a Lightning address's (breez.tips).
+    expect(
+      movementOf(WALLET, payment({ network: "lightning", descriptionHash: "ab".repeat(32) }), NOTES)
+    ).toMatchObject({ way: "address" });
+    // Written in a format that has it only.
+    expect(parseCardMovement(cardMovementValue(terminal), 3)).toEqual(terminal);
+    expect(parseCardMovement(cardMovementValue(terminal), 2)).toBeNull();
+    expect(parseCardMovement(cardMovementValue(terminal), 1)).toBeNull();
   });
 
   it("is a recharge by Bitcoin address once its claim names its transaction, its fee deducted", () => {
@@ -164,7 +179,7 @@ describe("a movement of a card's wallet", () => {
       NOTES
     )!;
     for (const movement of [onchain, invoice]) {
-      expect(parseCardMovement(cardMovementValue(movement), false)).toEqual(movement);
+      expect(parseCardMovement(cardMovementValue(movement), 1)).toEqual(movement);
     }
     expect(cardMovementValue(onchain)).toMatchObject({ amountSats: 29_901, feeSats: 99 });
     for (const [base, fields] of [
@@ -187,10 +202,10 @@ describe("a movement of a card's wallet", () => {
       [invoice, { kind: "return" }],
       [{ ...invoice, kind: "return" as const, way: null, description: null }, { way: "main" }]
     ] as const) {
-      expect(parseCardMovement({ ...cardMovementValue(base), ...fields }, false)).toBeNull();
+      expect(parseCardMovement({ ...cardMovementValue(base), ...fields }, 1)).toBeNull();
     }
-    expect(parseCardMovement(null, false)).toBeNull();
-    expect(parseCardMovement([cardMovementValue(invoice)], false)).toBeNull();
+    expect(parseCardMovement(null, 1)).toBeNull();
+    expect(parseCardMovement([cardMovementValue(invoice)], 1)).toBeNull();
   });
 });
 
@@ -306,9 +321,9 @@ describe("a withdrawal of a card's wallet", () => {
     };
     const spark = movementOf(WALLET, sent({}), noted("spark"))!;
     for (const movement of [onchain, spark]) {
-      expect(parseCardMovement(cardMovementValue(movement), true)).toEqual(movement);
+      expect(parseCardMovement(cardMovementValue(movement), 2)).toEqual(movement);
       // A format of before has no withdrawal: refused there.
-      expect(parseCardMovement(cardMovementValue(movement), false)).toBeNull();
+      expect(parseCardMovement(cardMovementValue(movement), 1)).toBeNull();
     }
     for (const [base, fields] of [
       [onchain, { txid: null }],
@@ -319,11 +334,11 @@ describe("a withdrawal of a card's wallet", () => {
       [spark, { txid: TXID }],
       [spark, { way: "invoice", description: "Top-up" }]
     ] as const) {
-      expect(parseCardMovement({ ...cardMovementValue(base), ...fields }, true)).toBeNull();
+      expect(parseCardMovement({ ...cardMovementValue(base), ...fields }, 2)).toBeNull();
     }
     // Its invoice way needs no description, unlike a recharge's.
     const invoice = movementOf(WALLET, sent({ network: "lightning" }), noted("invoice"))!;
-    expect(parseCardMovement(cardMovementValue(invoice), true)).toEqual(invoice);
+    expect(parseCardMovement(cardMovementValue(invoice), 2)).toEqual(invoice);
   });
 
   it("is noted with its card's wallet, its payment's id and its way, checked whole", () => {

@@ -249,7 +249,13 @@ describe("the card wallets on the web", () => {
     // Payable for the time asked.
     const day = await card.receiveInvoice(BigInt(700), "Card top-up", 86_400);
     expect(decodeBolt11(day)?.expirySeconds).toBe(86_400);
+    // A pay link's: committing to the hash asked, for the card's wallet.
+    const hash = "ab".repeat(32);
+    const linked = await card.receiveHashInvoice(BigInt(700), hash, 600, await card.getId());
+    expect(decodeBolt11(linked)).toMatchObject({ descriptionHash: hash, expirySeconds: 600 });
+    expect(loaded.fake.fakeCardWallet(CARD, 1).invoices).toContain(linked);
   });
+
   it("empties a card's whole balance as on native: what the recipient gets known before it goes", async () => {
     const loaded = load();
     const ADDRESS = "bakehouse@wallet.example";

@@ -35,12 +35,18 @@ import {
   shownCardUid,
   type ProgrammedCard
 } from "@/lib/card/program";
-import { RelayError, fetchRelayInfo } from "@/lib/card/relay-client";
+import { RelayError } from "@/lib/card/relay-client";
 import { NewerRecordError } from "@/lib/nostr/record";
 
 import { syncCardPasses } from "./card-passes";
 import { cardPushToken } from "./push";
-import { listenForCards, syncCardChannel, type CardDevice, type ChannelSync } from "./relay-sync";
+import {
+  listenForCards,
+  readRelayInfo,
+  syncCardChannel,
+  type CardDevice,
+  type ChannelSync
+} from "./relay-sync";
 import {
   NoAccountError,
   knownCardState,
@@ -430,7 +436,7 @@ async function programLostCard(
  */
 export async function checkCardRelay(relayHost: string): Promise<void> {
   try {
-    await fetchRelayInfo(relayHost);
+    await readRelayInfo(relayHost);
   } catch (error) {
     if (error instanceof RelayError && error.code !== "unreachable") {
       throw new PairingError("relayIncompatible", error);

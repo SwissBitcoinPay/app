@@ -920,7 +920,9 @@ const es: Translations = {
         "Pago interrumpido: aún puede llegar, espera unos segundos antes de volver a intentarlo.",
       updateApp: "El titular debe actualizar su app sattle.me.",
       superseded: "Una lectura más reciente de la tarjeta ha sustituido a esta.",
-      other: "No se ha podido procesar el pago."
+      other: "No se ha podido procesar el pago.",
+      cannotReceive: "Esta tarjeta no puede recibir por ahora. Su titular debe abrir su app.",
+      amountRefused: "Importe rechazado."
     },
     payment: {
       title: "Pago con tarjeta",
@@ -1051,7 +1053,12 @@ const es: Translations = {
       refusedTitle: "Rechazado: Pago con tarjeta ({{amount}} para {{name}})",
       refusedTitleUnchecked: "Rechazado: Pago con tarjeta ({{amount}})",
       refusedTitleNoInvoice: "Rechazado: Pago con tarjeta",
-      pausedBody: "{{card}} está en pausa. No se ha pagado nada."
+      pausedBody: "{{card}} está en pausa. No se ha pagado nada.",
+      incomingTitle: "Pago entrante",
+      incomingBody: "{{amount}} a tu tarjeta «{{name}}»",
+      incomingFailedTitle: "No recibido: Pago entrante",
+      incomingFailedBody:
+        "Un terminal quiso enviarte {{amount}}. Abre la app y pide que lo intenten de nuevo."
     }
   },
   cards: {
@@ -1627,7 +1634,8 @@ const es: Translations = {
         onchain: "Dirección Bitcoin",
         onchainFee: "Dirección Bitcoin, comisión {{fee}}",
         lnurl: "Enlace LNURL",
-        spark: "Dirección Spark"
+        spark: "Dirección Spark",
+        terminal: "Desde un terminal"
       },
       means: {
         main: "Mi saldo principal",
@@ -1635,7 +1643,8 @@ const es: Translations = {
         address: "Dirección Lightning",
         onchain: "Dirección Bitcoin",
         lnurl: "Enlace LNURL",
-        spark: "Dirección Spark"
+        spark: "Dirección Spark",
+        terminal: "Terminal"
       },
       showMonth: "Mostrar {{month}}",
       showMonthAll: "Mostrar todo {{month}}",

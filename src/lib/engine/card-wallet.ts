@@ -1,5 +1,9 @@
 import type { CardWalletLease, leaseCardWallet } from "@/features/card/card-wallet";
-import { CARD_WALLETS_NAME, cardWalletPath } from "@/lib/breez/card-wallet-names";
+import {
+  CARD_WALLETS_NAME,
+  PAY_LINK_WALLET_PATH,
+  cardWalletPath
+} from "@/lib/breez/card-wallet-names";
 import { WalletError } from "@/lib/breez/errors";
 import type { Wallet } from "@/lib/breez/types";
 import { isPassOf } from "@/lib/card/card-pass";
@@ -19,6 +23,9 @@ import { engineSeed, engineWallet } from "./wallet";
  * instances never share a storage (connection.ts). Below the extension's directory of the SDK, by
  * the app's names (card-wallet-names.ts).
  */
+
+/** Where the host keeps the SDK storage of the pay link wallet (pay-receivers.ts). */
+export const ENGINE_PAY_LINK_WALLET_STORAGE = `${CARD_WALLETS_NAME}/${PAY_LINK_WALLET_PATH}`;
 
 /** Where the host keeps the SDK storage of the card's wallet `cardId`/`generation`. */
 export function engineCardWalletStorage(cardId: string, generation: number): string {
