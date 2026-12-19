@@ -497,7 +497,7 @@ describe('"Delete account"', () => {
       );
     }
     // The feature previews seen (src/features/feature-previews/sync.ts), under their own author.
-    await syncFeaturePreviews("account");
+    await syncFeaturePreviews();
     await expect(checkAccountDeletion()).resolves.toEqual({
       employees: 1,
       integrations: 1,

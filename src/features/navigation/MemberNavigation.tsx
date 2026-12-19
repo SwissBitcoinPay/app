@@ -62,10 +62,24 @@ export function MemberNavigation(props: NavigationProps) {
 
 /**
  * The dock of a card's profile: the profile's chip, then "Card" (and "Settings" on a card holder's
- * account), as an employee's dock.
+ * account), as an employee's dock. The previews of the new features
+ * (src/features/feature-previews/) put their dot on the chip, and show at the top of the list.
  */
 export function CardNavigation(props: NavigationProps & { destinations: readonly Destination[] }) {
-  return <ChipNavigation {...props} naming="card" />;
+  const previews = useFeaturePreviews();
+  return (
+    <ChipNavigation
+      {...props}
+      naming="card"
+      top={
+        <PreviewBlock
+          previews={previews}
+          open={props.profilesOpen}
+          onLeave={() => props.onProfiles(false)}
+        />
+      }
+    />
+  );
 }
 
 /**
@@ -73,8 +87,7 @@ export function CardNavigation(props: NavigationProps & { destinations: readonly
  * (src/features/profiles/ProfilesPanel.tsx, the shell's), a tile rising from the dock, never over
  * an invoice. A card's profile has no "Settings" of the business: the chip is its way back to it,
  * and where the hint "Your cards are here" points (src/features/profiles/hint.ts), its bubble
- * pressed opening the list. The previews of the new features (src/features/feature-previews/) put
- * their dot on the chip, and show at the top of the list.
+ * pressed opening the list. `top`: what shows at the top of the list.
  */
 function ChipNavigation({
   current,
@@ -83,13 +96,13 @@ function ChipNavigation({
   naming,
   profilesOpen,
   onProfiles,
-  hintAllowed
-}: NavigationProps & { destinations: readonly Destination[]; naming: Naming }) {
+  hintAllowed,
+  top
+}: NavigationProps & { destinations: readonly Destination[]; naming: Naming; top?: ReactNode }) {
   const styles = useStyles();
   const { bottom, hidden, shown } = useShownDockArea();
   const organizer = useCardOrganizer();
   const hint = useProfilesHint(hintAllowed);
-  const previews = useFeaturePreviews();
   const reduceMotion = useReducedMotion();
   const invoiceWait = useHeldThroughFade(useInvoiceWait(), !hidden, motion.navDock);
   // With Reduce Motion, the dock only fades.
@@ -108,9 +121,7 @@ function ChipNavigation({
         onClose={() => onProfiles(false)}
         onOrganize={organizer.organize}
         organizeLocked={organizer.locked}
-        top={
-          <PreviewBlock previews={previews} open={profilesOpen} onLeave={() => onProfiles(false)} />
-        }
+        top={top}
       />
       {organizer.sheet}
       {/* A plain view whose box-none comes from its sheet: the web applies it from a class, not

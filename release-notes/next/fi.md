@@ -1,7 +1,9 @@
 ### Uutta
 
-- **Pankkikortti**: ota vastaan myös Visa, Mastercard ja muut kortit puhelimen lähimaksulla. Yhdistä Stripe-tilisi kohdassa **Asetukset › Maksujen vastaanotto › Pankkikortti**; halutessasi myös työntekijäsi voivat ottaa vastaan kortteja.
+- **Ota vastaan myös pankkikortteja**: Visa, Mastercard ja muut kortit puhelimen lähimaksulla: yhdistä Stripe-tilisi. <!-- preview:bank-card -->
+- **Pankkikortti**: yhdistä Stripe-tilisi kohdassa **Asetukset › Maksujen vastaanotto › Pankkikortti**; halutessasi myös työntekijäsi voivat ottaa vastaan kortteja.
 
 ### Parannettu
 
 - **Myy**: lompakkosi vahvistetaan automaattisesti, ilman 1 satin maksua tai odottelua.
+- **Uutta**: animoidut kortit ovat suurempia, näkyvät tietokoneella heti sovelluksen avautuessa ja löytyvät myös kohdasta ”Uutta”.

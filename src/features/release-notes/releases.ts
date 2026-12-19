@@ -1,6 +1,7 @@
-import type { Language } from "@/i18n/languages";
+import { FALLBACK_LANGUAGE, LANGUAGES, type Language } from "@/i18n/languages";
 import { swissSpelling } from "@/i18n/swiss-spelling";
 import type { AppInfo } from "@/lib/app-info";
+import { parseMarkdown, previewText } from "@/lib/release-notes/markdown";
 
 import { NOTES } from "./notes.generated";
 
@@ -69,6 +70,45 @@ export function notesOf(language: Language): Readonly<Record<string, string | un
     notes[key] = language === "de-CH" ? swissSpelling(languages.de) : languages[language];
   }
   return notes;
+}
+
+/** The language of the notes for the UI's (i18next's `resolvedLanguage`): English for another. */
+export function noteLanguage(resolved: string | undefined): Language {
+  return (LANGUAGES as readonly string[]).includes(resolved ?? "")
+    ? (resolved as Language)
+    : FALLBACK_LANGUAGE;
+}
+
+/** A feature preview's title and sentence. */
+export type PreviewText = { title: string; body: string };
+
+/** The texts of the previews, by language: read once from the notes. */
+const previewTexts = new Map<Language, ReadonlyMap<string, PreviewText>>();
+
+function previewTextsOf(language: Language): ReadonlyMap<string, PreviewText> {
+  const cached = previewTexts.get(language);
+  if (cached) return cached;
+  const texts = new Map<string, PreviewText>();
+  for (const markdown of Object.values(notesOf(language))) {
+    for (const block of parseMarkdown(markdown ?? "")) {
+      if (block.kind !== "list") continue;
+      for (const item of block.items) {
+        const text = item.preview === undefined ? null : previewText(item);
+        if (text) texts.set(item.preview!, text);
+      }
+    }
+  }
+  previewTexts.set(language, texts);
+  return texts;
+}
+
+/**
+ * The title and sentence of the feature preview `id` in `language` (English's when it has none):
+ * those of its line in the notes, marked with its id (markdown.ts), so that the preview and "What's
+ * new" say the same. Null for an id no note marks.
+ */
+export function previewTextOf(id: string, language: Language): PreviewText | null {
+  return previewTextsOf(language).get(id) ?? previewTextsOf(FALLBACK_LANGUAGE).get(id) ?? null;
 }
 
 /**

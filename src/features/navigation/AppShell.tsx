@@ -298,11 +298,12 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
   };
 
   // The system passkey prompt; once it opened the account, `destination` shows (null: the screen
-  // shown stays). Another asked while the prompt is open: the last wins.
-  const unlockTo = (destination: Destination | null) => {
+  // shown stays). Another asked while the prompt is open: the last wins. Resolves with whether it
+  // opened the account.
+  const unlockTo = (destination: Destination | null): Promise<boolean> => {
     asked.current = destination;
     unlocksRunning.current += 1;
-    void unlock().then((opened) => {
+    return unlock().then((opened) => {
       unlocksRunning.current -= 1;
       const next = asked.current;
       if (opened && next !== null) {
@@ -319,6 +320,7 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
         requestWaiting.current = false;
         dropCardsRequest();
       }
+      return opened;
     });
   };
 
@@ -460,14 +462,16 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
   if (profilesAsked && (fullScreen || invoiceShown)) setProfilesAsked(false);
   const profilesOpen = profilesAsked && !fullScreen && !invoiceShown;
   const opener = { open: () => setProfilesAsked(true), shown: profilesOpen };
-  const hintAllowed =
+  // The feature previews stay over a screen of the whole window ("Try it" opens one): they keep
+  // their place from one screen to the next.
+  const previewsCalm =
     !whatsNew.visible &&
     !whatsNew.holding &&
     !offerShown &&
     !covered &&
     !invoiceShown &&
-    !fullScreen &&
     !profilesOpen;
+  const hintAllowed = previewsCalm && !fullScreen;
   const props: NavigationProps = {
     kind,
     current,
@@ -513,14 +517,14 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
           {/* One tree for both layouts: the screens keep their place when the window crosses the
           desktop width (resized, a tablet turned), so they are never mounted again (an invoice
           shown would be requested anew, and a payment of the first one never seen). */}
-          {/* The previews of the new features (src/features/feature-previews/): the account
-          unlocked only, once the navigation is calm. */}
+          {/* The previews of the new features (src/features/feature-previews/), once the
+          navigation is calm: a merchant's in till mode too ("Try it" asks the passkey first), a
+          card holder's unlocked only. */}
           <FeaturePreviewsProvider
             audience={kind === "merchant" ? "owner" : "cardHolder"}
-            allowed={unlocked}
-            calm={hintAllowed}
-            pos={current === "pos"}
-            sidebar={SIDEBAR_WIDTH}
+            allowed={kind === "merchant" || unlocked}
+            calm={previewsCalm}
+            unlock={kind === "merchant" && !unlocked ? () => unlockTo(null) : null}
           >
             {/* Mobile: the dock floats over the bottom of the screens (dock-area.tsx). */}
             <DockAreaProvider docked={docked} hidden={invoiceShown || fullScreen}>
@@ -627,38 +631,29 @@ export function MemberAppShell() {
   return (
     <NavigationContent>
       <ProfilesOpenerContext.Provider value={opener}>
-        <FeaturePreviewsProvider
-          audience="member"
-          allowed
-          calm={hintAllowed}
-          pos={current === "pos"}
-          sidebar={SIDEBAR_WIDTH}
-        >
-          <DockAreaProvider docked={!desktop} hidden={invoiceShown || fullScreen}>
-            <View style={desktop ? styles.desktop : styles.mobile}>
-              {desktop && !fullScreen ? <Sidebar {...props} member /> : null}
-              <ShellMain style={styles.main}>
-                {away ? null : (
-                  <TabSlot
-                    style={styles.slot}
-                    detachInactiveScreens={false}
-                    renderFn={(descriptor, options) =>
-                      renderScreen(descriptor.route.name, descriptor.render(), options, true)
-                    }
-                  />
-                )}
-              </ShellMain>
-              {desktop ? null : <MemberNavigation {...props} />}
-              {desktop ? (
-                <SidebarProfiles open={profilesOpen} onClose={() => setProfilesAsked(false)} />
-              ) : null}
-              {desktop && !fullScreen ? (
-                <SidebarHint allowed={hintAllowed} onOpen={() => setProfilesAsked(true)} />
-              ) : null}
-              <PreviewHost />
-            </View>
-          </DockAreaProvider>
-        </FeaturePreviewsProvider>
+        <DockAreaProvider docked={!desktop} hidden={invoiceShown || fullScreen}>
+          <View style={desktop ? styles.desktop : styles.mobile}>
+            {desktop && !fullScreen ? <Sidebar {...props} member /> : null}
+            <ShellMain style={styles.main}>
+              {away ? null : (
+                <TabSlot
+                  style={styles.slot}
+                  detachInactiveScreens={false}
+                  renderFn={(descriptor, options) =>
+                    renderScreen(descriptor.route.name, descriptor.render(), options, true)
+                  }
+                />
+              )}
+            </ShellMain>
+            {desktop ? null : <MemberNavigation {...props} />}
+            {desktop ? (
+              <SidebarProfiles open={profilesOpen} onClose={() => setProfilesAsked(false)} />
+            ) : null}
+            {desktop && !fullScreen ? (
+              <SidebarHint allowed={hintAllowed} onOpen={() => setProfilesAsked(true)} />
+            ) : null}
+          </View>
+        </DockAreaProvider>
       </ProfilesOpenerContext.Provider>
     </NavigationContent>
   );

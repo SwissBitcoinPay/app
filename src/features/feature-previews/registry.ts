@@ -6,15 +6,16 @@ import { tapToPayUnavailable } from "@/lib/tap-to-pay/terminal";
  * Feature previews: a small window per notable new feature of a version, an animation drawn in the
  * app (scenes.ts), a title, a sentence, "Try it" and a cross. A version declares its previews in
  * release-notes/<version|next>/previews.json (releases.generated.ts), the most important first;
- * each is described here: who sees it, where it exists, and where "Try it" leads. Its texts are
- * `featurePreviews.items.<id>` in every language. A test keeps the two lists together
+ * each is described here: who sees it, where it exists, and where "Try it" leads. Its title and
+ * sentence are its line of the version's notes, marked with its id (previewTextOf,
+ * src/features/release-notes/releases.ts), in every language. A test keeps the lists together
  * (feature-previews.test.ts): an id is in one version's file and here, or in neither.
  *
  * IRREVERSIBLE once released: an id. The accounts' records name the previews seen by it.
  */
 
-/** Who a preview is for: the account's owner, an employee, a card holder. */
-export type Audience = "owner" | "member" | "cardHolder";
+/** Who a preview is for: the account's owner, a card holder (an employee's device shows none). */
+export type Audience = "owner" | "cardHolder";
 
 /** The layout the app shows: a computer's (the side bar, from 1024 wide) or a phone's (the dock). */
 export type Layout = "desktop" | "mobile";
@@ -32,6 +33,11 @@ export type Preview = {
   /** Where "Try it" leads: a destination open to each of its audiences. Absent: no "Try it". */
   action?: Href;
   /**
+   * Its destination opens in till mode too (the account closed): "Try it" asks no passkey. Absent:
+   * it needs the account open, its passkey first.
+   */
+  tillMode?: boolean;
+  /**
    * Whether this build and device have its feature, beyond its layouts and platforms (a build
    * without it, a device that cannot); absent: wherever its targets are.
    */
@@ -41,8 +47,8 @@ export type Preview = {
 export const PREVIEWS = {
   // "Promote my business for free" (Settings › Promotion, src/features/promotion/).
   promotion: { audiences: ["owner"], action: "/settings/promotion" },
-  // The search at the top of "Settings" (src/features/settings/search/).
-  "settings-search": { audiences: ["owner"], action: "/settings" },
+  // The search at the top of "Settings" (src/features/settings/search/), till mode's too.
+  "settings-search": { audiences: ["owner"], action: "/settings", tillMode: true },
   // Bank card payments (Settings › Payments › Bank card, src/features/tap-to-pay/): on the phones
   // that can take them (not an older binary, an iPhone build without Apple's grant, an iPad).
   "bank-card": {

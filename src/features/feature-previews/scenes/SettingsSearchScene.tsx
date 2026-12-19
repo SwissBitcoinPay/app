@@ -22,14 +22,14 @@ import {
  * The search at the top of "Settings": the field empty, a word typed, the settings found, then the
  * one chosen. On a phone, the field, the word, and the setting found, chosen.
  */
-export function SettingsSearchScene({ playing, layout }: SceneProps) {
+export function SettingsSearchScene({ playing, layout, style }: SceneProps) {
   const clock = useSceneClock(playing);
   const { t } = useTranslation();
   const term = t("featurePreviews.scenes.term");
   const styles = useStyles();
   if (layout === "mobile") {
     return (
-      <SceneFrame layout={layout}>
+      <SceneFrame layout={layout} style={style}>
         <SceneImage clock={clock} index={0}>
           <MiniField text="" />
         </SceneImage>
@@ -51,7 +51,7 @@ export function SettingsSearchScene({ playing, layout }: SceneProps) {
     );
   }
   return (
-    <SceneFrame layout={layout}>
+    <SceneFrame layout={layout} style={style}>
       <SceneImage clock={clock} index={0}>
         <Header text="" />
         <Tabs />

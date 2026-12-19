@@ -1,6 +1,7 @@
 ### Novedades
 
-- **Ajustes › Promoción**: pide a sattle.me que anuncie gratis tu negocio en sus redes sociales y en su sitio web. La app prepara el correo, que envías desde la dirección de correo electrónico de tu negocio. El mismo botón también puede abrir BTC Map para situar allí tu negocio.
+- **Da a conocer tu negocio, gratis**: sattle.me lo anuncia en sus redes y su web: la app prepara el correo por ti. <!-- preview:promotion -->
+- **Ajustes › Promoción**: envías el correo desde la dirección de correo electrónico de tu negocio. El mismo botón también puede abrir BTC Map para situar allí tu negocio.
 - **Novedades animadas**: tras una actualización, cada novedad destacada se presenta en una pequeña ventana animada, con un botón para probarla: abajo a la derecha en el ordenador, arriba de «Más» en el teléfono. Una ventana cerrada no vuelve, en ningún dispositivo de tu cuenta.
 
 ### Corregido

@@ -1,6 +1,7 @@
 ### New
 
-- **Search in Settings**: type a word at the top of Settings to go straight to the right setting, even on a sub-screen.
+- **Find a setting in one word**: Type a word at the top of Settings to go straight to the right setting. <!-- preview:settings-search -->
+- **Search in Settings**: it also finds the settings of sub-screens.
 - **Migrating in the browser**: at the end of your Swiss Bitcoin Pay account's migration on the web, the old wallet kept by this browser moves in one click, with the password you already typed.
 
 ### Fixed

@@ -2,20 +2,27 @@
  * The Markdown of the release notes (src/features/release-notes/), a small subset, read without
  * HTML nor any library: a heading (`## ` or `### `), a list item (`- `), a paragraph (lines
  * that follow one another, joined), parted by a blank line or another block; inside them, `**bold**`.
- * Anything else is shown as written: `unsupportedMarkdown` names it, and a test keeps every note
- * of every language within the subset.
+ * A list item may end with the marker of a feature preview, `<!-- preview:<id> -->` (unseen on
+ * GitHub, which shows the English notes as they are): its title is the item's bold start, its
+ * sentence the rest (previewText). Anything else is shown as written: `unsupportedMarkdown` names
+ * it, and a test keeps every note of every language within the subset.
  */
 
 /** A run of text, bold or not. */
 export type Span = { text: string; bold: boolean };
 
+/** A list item: its runs, and the id of the feature preview it presents (its marker), if any. */
+export type Item = { spans: Span[]; preview?: string };
+
 export type Block =
   | { kind: "heading"; spans: Span[] }
   | { kind: "paragraph"; spans: Span[] }
-  | { kind: "list"; items: Span[][] };
+  | { kind: "list"; items: Item[] };
 
 const HEADING = /^#{2,3} +(.*)$/;
 const ITEM = /^- +(.*)$/;
+/** A feature preview's marker at the end of a list item; its id as scripts/release-notes.js's. */
+export const PREVIEW_MARKER = / *<!-- preview:([a-z][a-z0-9-]{0,31}) -->$/;
 
 /** `text` cut into its runs of bold (`**…**`) and plain text. An unclosed `**` stays as written. */
 export function parseSpans(text: string): Span[] {
@@ -36,6 +43,28 @@ export function parseSpans(text: string): Span[] {
   return spans;
 }
 
+/** The list item of `text`: its runs, and the id of its marker taken out of them. */
+function parseItem(text: string): Item {
+  const marker = PREVIEW_MARKER.exec(text);
+  if (!marker) return { spans: parseSpans(text) };
+  return { spans: parseSpans(text.slice(0, marker.index)), preview: marker[1] };
+}
+
+/**
+ * The title and sentence of a feature preview's item: its first run, bold, and the rest without
+ * the separator before it (a colon, spaces), with no bold. Null for an item of another shape.
+ */
+export function previewText(item: Item): { title: string; body: string } | null {
+  const [title, ...rest] = item.spans;
+  if (!title?.bold || rest.some((span) => span.bold)) return null;
+  const body = rest
+    .map((span) => span.text)
+    .join("")
+    .replace(/^[\s:]+/, "")
+    .trim();
+  return title.text.trim() && body ? { title: title.text.trim(), body } : null;
+}
+
 /** The blocks of `markdown`, in order. */
 export function parseMarkdown(markdown: string): Block[] {
   const blocks: Block[] = [];
@@ -47,7 +76,7 @@ export function parseMarkdown(markdown: string): Block[] {
       paragraph = [];
     }
     if (items.length > 0) {
-      blocks.push({ kind: "list", items: items.map(parseSpans) });
+      blocks.push({ kind: "list", items: items.map(parseItem) });
       items = [];
     }
   };
@@ -83,7 +112,8 @@ export function unsupportedMarkdown(markdown: string): string[] {
     if (line.length === 0) continue;
     const heading = HEADING.exec(line);
     const item = ITEM.exec(line);
-    const inline = heading?.[1] ?? item?.[1] ?? line;
+    // A list item's marker is the only HTML it may hold.
+    const inline = heading?.[1] ?? item?.[1]?.replace(PREVIEW_MARKER, "") ?? line;
     const block =
       (line.startsWith("#") && !heading) ||
       /^([*+]|\d+[.)])\s/.test(line) ||

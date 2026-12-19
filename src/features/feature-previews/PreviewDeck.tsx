@@ -41,7 +41,7 @@ const IN_SHIFT = 12;
 const OUT_SHIFT = 8;
 
 /** Whether the app is in front: the scenes stop in the background. */
-function useAppActive(): boolean {
+export function useAppActive(): boolean {
   const [active, setActive] = useState(AppState.currentState !== "background");
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) =>
@@ -122,11 +122,18 @@ export function PreviewDeck({ previews }: { previews: Previews }) {
 
   if (!mounted || front === undefined) return null;
 
+  // It leaves as the next comes forward; tried with the account closed, once its passkey opened it.
   const dismiss = (id: PreviewId, tried: boolean) => {
-    setLeaving(id);
-    setAdvanced(cards[1] ?? null);
-    if (tried) act(id);
-    else close(id);
+    const leave = () => {
+      setLeaving(id);
+      setAdvanced(cards[1] ?? null);
+    };
+    if (tried) {
+      act(id, leave);
+      return;
+    }
+    leave();
+    close(id);
   };
 
   return (
@@ -141,6 +148,7 @@ export function PreviewDeck({ previews }: { previews: Previews }) {
       <Front key={front} advanced={advanced === front} reduceMotion={reduceMotion}>
         <PreviewCard
           id={front}
+          count={cards.length}
           playing={shown && active && leaving === null}
           interactive={shown}
           onClose={() => dismiss(front, false)}
@@ -152,6 +160,7 @@ export function PreviewDeck({ previews }: { previews: Previews }) {
         <Leaving key={`leaving-${leaving}`} reduceMotion={reduceMotion}>
           <PreviewCard
             id={leaving}
+            count={cards.length + 1}
             playing={false}
             interactive={false}
             onClose={() => undefined}

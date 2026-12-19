@@ -11,8 +11,8 @@ import {
 } from "./state-format";
 
 /**
- * This device's copy of the feature previews seen, for the profile slot in use (or `slot`). Same
- * API on the web: state-store.web.ts.
+ * This device's copy of the feature previews seen, for the profile slot in use. Same API on the
+ * web: state-store.web.ts.
  */
 
 const OPTIONS: SecureStore.SecureStoreOptions = {
@@ -20,16 +20,12 @@ const OPTIONS: SecureStore.SecureStoreOptions = {
 };
 
 /** The stored copy. Rejects when the store cannot be read. */
-export async function loadStoredPreviews(slot?: number): Promise<StoredPreviews> {
+export async function loadStoredPreviews(): Promise<StoredPreviews> {
   return parseStoredPreviews(
-    await SecureStore.getItemAsync(slotKey(FEATURE_PREVIEWS_KEY, slot), OPTIONS)
+    await SecureStore.getItemAsync(slotKey(FEATURE_PREVIEWS_KEY), OPTIONS)
   );
 }
 
-export async function saveStoredPreviews(known: PreviewsKnown, slot?: number): Promise<void> {
-  await SecureStore.setItemAsync(
-    slotKey(FEATURE_PREVIEWS_KEY, slot),
-    serializePreviews(known),
-    OPTIONS
-  );
+export async function saveStoredPreviews(known: PreviewsKnown): Promise<void> {
+  await SecureStore.setItemAsync(slotKey(FEATURE_PREVIEWS_KEY), serializePreviews(known), OPTIONS);
 }

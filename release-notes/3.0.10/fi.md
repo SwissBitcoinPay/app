@@ -1,6 +1,7 @@
 ### Uutta
 
-- **Asetukset › Mainonta**: pyydä sattle.me:tä esittelemään yrityksesi ilmaiseksi sosiaalisessa mediassa ja verkkosivuillaan. Sovellus valmistelee viestin, jonka lähetät yrityksesi sähköpostiosoitteesta. Sama painike voi myös avata BTC Mapin, jotta voit merkitä yrityksesi sinne.
+- **Tee yrityksesi tunnetuksi ilmaiseksi**: sattle.me esittelee sen somessaan ja verkkosivuillaan: sovellus valmistelee viestin puolestasi. <!-- preview:promotion -->
+- **Asetukset › Mainonta**: lähetät viestin yrityksesi sähköpostiosoitteesta. Sama painike voi myös avata BTC Mapin, jotta voit merkitä yrityksesi sinne.
 - **Animoidut uutuudet**: päivityksen jälkeen jokainen merkittävä uutuus esittäytyy pienessä animoidussa ikkunassa, jossa on painike sen kokeilemiseen: tietokoneella oikeassa alakulmassa, puhelimella kohdan ”Lisää” yläosassa. Suljettu ikkuna ei palaa millekään tilisi laitteelle.
 
 ### Korjattu

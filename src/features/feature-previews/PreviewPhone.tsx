@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-  Pressable,
   ScrollView,
   View,
   type NativeScrollEvent,
@@ -18,6 +17,7 @@ import Animated, {
   withTiming
 } from "react-native-reanimated";
 
+import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { ProgressDots } from "@/components/ui/ProgressDots";
@@ -25,9 +25,10 @@ import { outOfReach } from "@/components/ui/reach";
 import { Text } from "@/components/ui/Text";
 import { makeStyles, motion, palette, radius, sans, useTheme } from "@/theme";
 
-import { PreviewEyebrow } from "./PreviewCard";
+import { PreviewEyebrow, usePreviewText } from "./PreviewCard";
 import { previewOf, type PreviewId } from "./registry";
 import { SCENES } from "./scenes";
+import { SCENE_SIZE } from "./scenes/Scene";
 import type { Previews } from "./usePreviews";
 
 /*
@@ -195,7 +196,17 @@ export function PreviewBlock({
 
 /** The gap under the block, above the panel's title. */
 const BLOCK_GAP = 14;
+/** A page's padding, and the gap between its scene and its text. */
+const PAGE_PADDING = 12;
+const SCENE_GAP = 12;
 
+/**
+ * One preview of the block, as wide as it (`width`, measured): "New" and its cross, its scene and
+ * its text beside it, then "Try it" across the page and the dots. The text's column has its width
+ * set, the page's less the scene's and the gaps: its title and sentence wrap within it, whole, in
+ * any language, and never run under the next page. The pages are as tall as the tallest, "Try it"
+ * at the same place on each.
+ */
 function PreviewPage({
   id,
   width,
@@ -218,39 +229,48 @@ function PreviewPage({
   const styles = useStyles();
   const { colors } = useTheme();
   const { t } = useTranslation();
+  const text = usePreviewText(id);
   const Scene = SCENES[id];
+  const textWidth = width - 2 * PAGE_PADDING - SCENE_SIZE.mobile.width - SCENE_GAP;
   return (
     <View
       style={[styles.page, width > 0 ? { width } : null]}
       {...outOfReach(!current)}
       testID={`feature-preview-${id}`}
     >
-      <Scene playing={playing} layout="mobile" />
-      <View style={styles.text}>
+      <View style={styles.head}>
         <PreviewEyebrow index={index} count={count} />
-        <Text accessibilityRole="header" numberOfLines={3} style={styles.title}>
-          {t(`featurePreviews.items.${id}.title`)}
-        </Text>
-        <Text numberOfLines={3} style={styles.body}>
-          {t(`featurePreviews.items.${id}.body`)}
-        </Text>
-        <View style={styles.footer}>
-          {previewOf(id).action !== undefined ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={onTry}
-              style={styles.try}
-              hitSlop={4}
-              testID={`feature-preview-try-${id}`}
-            >
-              <Text style={styles.tryLabel}>{t("featurePreviews.try")}</Text>
-              <Icon name="arrow-right" size={12} color={colors.button.text.label} />
-            </Pressable>
-          ) : (
-            <View />
-          )}
-          {count > 1 ? <ProgressDots count={count} current={index} /> : null}
+      </View>
+      <View style={styles.content}>
+        <Scene playing={playing} layout="mobile" />
+        <View
+          style={[styles.text, textWidth > 0 ? { width: textWidth } : null]}
+          testID={`feature-preview-text-${id}`}
+        >
+          <Text accessibilityRole="header" style={styles.title}>
+            {text.title}
+          </Text>
+          <Text style={styles.body}>{text.body}</Text>
         </View>
+      </View>
+      <View style={styles.footer}>
+        {previewOf(id).action !== undefined ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            fullWidth
+            onPress={onTry}
+            accessory={(color) => <Icon name="arrow-right" size={13} color={color} />}
+            testID={`feature-preview-try-${id}`}
+          >
+            {t("featurePreviews.try")}
+          </Button>
+        ) : null}
+        {count > 1 ? (
+          <View style={styles.dots}>
+            <ProgressDots count={count} current={index} />
+          </View>
+        ) : null}
       </View>
       <IconButton
         icon="xmark"
@@ -276,18 +296,14 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   passThrough: { pointerEvents: "none" },
   block: { borderRadius: radius.md, backgroundColor: colors.background.app, overflow: "hidden" },
-  page: { flexDirection: "row", gap: 12, padding: 12 },
-  text: { flex: 1, minWidth: 0, gap: 3, paddingRight: 28 },
-  title: { ...sans(700), fontSize: 14.5, lineHeight: 19, color: colors.text.primary },
-  body: { ...sans(500), fontSize: 12.5, lineHeight: 17, color: colors.text.secondary },
-  footer: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginTop: "auto",
-    marginRight: -28
-  },
-  try: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 },
-  tryLabel: { ...sans(700), fontSize: 13.5, color: colors.button.text.label },
-  close: { position: "absolute", top: 2, right: 2 }
+  page: { padding: PAGE_PADDING },
+  // "New" on its line, the cross in the corner beside it, never over the title.
+  head: { height: 20, justifyContent: "center", paddingRight: 32 },
+  content: { flexDirection: "row", alignItems: "flex-start", gap: SCENE_GAP, marginTop: 8 },
+  text: { gap: 3 },
+  title: { ...sans(700), fontSize: 15, lineHeight: 20, color: colors.text.primary },
+  body: { ...sans(500), fontSize: 13, lineHeight: 18, color: colors.text.secondary },
+  footer: { marginTop: "auto", paddingTop: 12 },
+  dots: { paddingTop: 10, alignItems: "center" },
+  close: { position: "absolute", top: 0, right: 0 }
 }));

@@ -149,6 +149,23 @@ describe("the request that has Claude write a store's notes", () => {
     expect(request.messages[0].content).not.toContain("A first answer was refused");
   });
 
+  it("gives the notes without the markers of the feature previews", () => {
+    const request = notes.storeNotesRequest({
+      store: "app-store",
+      version: "9.9.9",
+      notes: byLanguage(
+        (language) =>
+          `### New\n\n- **Title ${language}**: a sentence. <!-- preview:bank-card -->\n- **Other**: more.`
+      ),
+      model: "test-model"
+    });
+    const content: string = request.messages[0].content;
+    expect(content).not.toContain("<!--");
+    expect(content).toContain(
+      '<notes language="fr">\n### New\n\n- **Title fr**: a sentence.\n- **Other**: more.\n</notes>'
+    );
+  });
+
   it("tells each store's rules", () => {
     for (const store of STORES) {
       const { system } = notes.storeNotesRequest({

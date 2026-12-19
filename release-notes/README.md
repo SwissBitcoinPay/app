@@ -13,8 +13,8 @@ is German in Swiss spelling, written by the app.
 For users, in their words: what they can do, see or no longer suffer from. Never a pull request's
 title, a file or a technical term. The app's own labels, as the app writes them.
 
-Only this Markdown, which the app reads (`src/lib/release-notes/markdown.ts`); anything else fails
-the tests:
+Only this Markdown, which the app reads (`src/lib/release-notes/markdown.ts`), and a feature
+preview's marker (below); anything else fails the tests:
 
 ```md
 ### New
@@ -32,15 +32,23 @@ Then run `npm run release-notes`: it writes the notes into the app
 ## Feature previews
 
 A notable new feature or improvement, never a fix, also presents itself in a small animated window
-after the update (`src/features/feature-previews/`). Its change adds, with its line of notes:
+after the update (`src/features/feature-previews/`), and its scene shows under its line in What's
+new. Its change adds:
 
+- its line of notes in every language, in the same folder, with its title in bold first, then its
+  sentence, and its id in a marker at the end, unseen on GitHub:
+  `- **Find a setting in one word**: Type a word at the top of Settings. <!-- preview:settings-search -->`.
+  The window and What's new show these very texts: a title of 60 characters at most, a sentence of
+  160, without bold (`src/__tests__/feature-previews.test.ts`). What else the change brings goes on
+  a line of its own, without a marker;
 - its id to `next/previews.json`, a JSON array of ids (`^[a-z][a-z0-9-]{0,31}$`), the most
   important first;
 - its targets to `PREVIEWS` (`src/features/feature-previews/registry.ts`): the audiences (owner,
-  employee, card holder), the layouts (computer, phone) and the platforms (web, iOS, Android) where
-  the feature exists, and the screen "Try it" opens;
+  card holder; an employee's device shows none), the layouts (computer, phone) and the platforms
+  (web, iOS, Android) where the feature exists, and the screen "Try it" opens (`tillMode` when it
+  opens with the account closed: no passkey asked);
 - its scene to `SCENES` (`src/features/feature-previews/scenes.ts`), drawn in the app with
-  Reanimated (`scenes/Scene.tsx`), and its texts in every language (`featurePreviews.items.<id>`).
+  Reanimated (`scenes/Scene.tsx`).
 
 `npm run release-notes` writes the ids into the app
 (`src/features/feature-previews/releases.generated.ts`). Nothing more at a release: the file moves
@@ -58,9 +66,10 @@ release fails before touching the GitHub release when the version's `en.md` is m
 ## The stores' notes
 
 Google Play's and the App Store's "What's new" are never written by hand: the production release
-has Claude write them from the version's notes, in the same 7 languages, within each store's rules,
-then checks them (length, no Markdown, no other platform's name) before sending the version for
-review (`scripts/store-notes.js`, `scripts/store-release.js`). The release job's log shows them.
+has Claude write them from the version's notes (without the previews' markers), in the same 7
+languages, within each store's rules, then checks them (length, no Markdown, no other platform's
+name) before sending the version for review (`scripts/store-notes.js`, `scripts/store-release.js`).
+The release job's log shows them.
 
 ## Releasing a version
 

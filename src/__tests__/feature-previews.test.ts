@@ -7,14 +7,14 @@ import { Platform } from "react-native";
 import { MAX_PREVIEWS, duePreviews, type DueOptions } from "@/features/feature-previews/due";
 import { PREVIEWS, isPreviewId, type Audience } from "@/features/feature-previews/registry";
 import { PREVIEW_RELEASES } from "@/features/feature-previews/releases.generated";
+import { notesOf, previewTextOf } from "@/features/release-notes/releases";
 import {
   CARD_HOLDER_DESTINATIONS,
-  MEMBER_DESTINATIONS,
   MERCHANT_DESTINATIONS,
   destinationOf,
   type Destination
 } from "@/features/navigation/destinations";
-import { resources } from "@/i18n";
+import "@/i18n";
 import { LANGUAGES } from "@/i18n/languages";
 import { encodeWalletSecret } from "@/lib/breez/secret";
 import {
@@ -33,6 +33,7 @@ import {
   serializePreviews
 } from "@/lib/feature-previews/state-format";
 import { NewerRecordError, RECORD_KIND, sealRecord } from "@/lib/nostr/record";
+import { parseMarkdown, previewText } from "@/lib/release-notes/markdown";
 import { deriveFeaturePreviewKeys, deriveTeamKeys } from "@/lib/team/keys";
 
 import { installStripeTerminal, uninstallStripeTerminal } from "../../jest/stripe-terminal";
@@ -65,7 +66,6 @@ const script = jest.requireActual<{
 
 const AUDIENCE_DESTINATIONS: Record<Audience, readonly Destination[]> = {
   owner: MERCHANT_DESTINATIONS,
-  member: MEMBER_DESTINATIONS,
   cardHolder: CARD_HOLDER_DESTINATIONS
 };
 
@@ -81,7 +81,11 @@ describe("the feature previews declared", () => {
   it("are the first two, released in 3.0.10", () => {
     expect(PREVIEW_RELEASES["3.0.10"]).toEqual(["promotion", "settings-search"]);
     expect(PREVIEWS.promotion).toEqual({ audiences: ["owner"], action: "/settings/promotion" });
-    expect(PREVIEWS["settings-search"]).toEqual({ audiences: ["owner"], action: "/settings" });
+    expect(PREVIEWS["settings-search"]).toEqual({
+      audiences: ["owner"],
+      action: "/settings",
+      tillMode: true
+    });
   });
 
   it("are in the app as written: run `npm run release-notes` after changing a previews.json", () => {
@@ -90,17 +94,50 @@ describe("the feature previews declared", () => {
     );
   });
 
-  it("have a title and a sentence in every language", () => {
-    for (const language of LANGUAGES) {
-      const items = resources[language].translation.featurePreviews.items as Record<
-        string,
-        { title: string; body: string }
-      >;
-      for (const id of Object.keys(PREVIEWS)) {
-        expect([language, id, items[id]?.title.trim().length ?? 0]).not.toEqual([language, id, 0]);
-        expect([language, id, items[id]?.body.trim().length ?? 0]).not.toEqual([language, id, 0]);
+  // The lines of the notes marked with a preview's id (markdown.ts), by id: where, and their text.
+  const marked = (language: (typeof LANGUAGES)[number]) => {
+    const lines: { id: string; key: string; text: ReturnType<typeof previewText> }[] = [];
+    for (const [key, markdown] of Object.entries(notesOf(language))) {
+      for (const block of parseMarkdown(markdown ?? "")) {
+        if (block.kind !== "list") continue;
+        for (const item of block.items) {
+          if (item.preview !== undefined)
+            lines.push({ id: item.preview, key, text: previewText(item) });
+        }
       }
     }
+    return lines;
+  };
+
+  it("have their title and sentence on one line of the notes, in one version, in every language", () => {
+    const where = new Map(marked("fr").map((line) => [line.id, line.key]));
+    for (const language of LANGUAGES) {
+      const lines = marked(language);
+      // Exactly one line per preview, none for an id of no previews.json.
+      expect([language, lines.map((line) => line.id).sort()]).toEqual([
+        language,
+        [...declared].sort()
+      ]);
+      for (const { id, key, text } of lines) {
+        expect([language, id, key]).toEqual([language, id, where.get(id)]);
+        // A bold title, then a sentence without bold, within what the cards and the notes show.
+        expect([language, id, text !== null]).toEqual([language, id, true]);
+        expect([language, id, (text?.title.length ?? 0) <= 60]).toEqual([language, id, true]);
+        expect([language, id, (text?.body.length ?? 0) <= 160]).toEqual([language, id, true]);
+      }
+    }
+  });
+
+  it("show the very title and sentence of their line of the notes", () => {
+    expect(previewTextOf("settings-search", "fr")).toEqual({
+      title: "Trouvez un réglage en un mot",
+      body: "Tapez un mot en haut des Réglages pour aller droit au bon réglage."
+    });
+    // Swiss Standard German: German's, in Swiss spelling.
+    expect(previewTextOf("promotion", "de-CH")?.title).toBe(
+      "Machen Sie Ihr Geschäft kostenlos bekannt"
+    );
+    expect(previewTextOf("unknown-one", "fr")).toBeNull();
   });
 
   it("lead to a screen open to each of their audiences", () => {
@@ -244,7 +281,6 @@ describe("the previews due", () => {
   });
 
   it("are for their audiences only", () => {
-    expect(duePreviews({ ...base, audience: "member" })).toEqual([]);
     expect(duePreviews({ ...base, audience: "cardHolder" })).toEqual([]);
   });
 
@@ -253,7 +289,7 @@ describe("the previews due", () => {
     const kept = registry["settings-search"];
     try {
       registry["settings-search"] = {
-        audiences: ["owner", "member"],
+        audiences: ["owner", "cardHolder"],
         layouts: ["mobile"],
         platforms: ["ios", "android"]
       };
@@ -263,7 +299,7 @@ describe("the previews due", () => {
         "settings-search"
       ]);
       expect(
-        duePreviews({ ...base, layout: "mobile", platform: "android", audience: "member" })
+        duePreviews({ ...base, layout: "mobile", platform: "android", audience: "cardHolder" })
       ).toEqual(["settings-search"]);
       expect(duePreviews({ ...base, layout: "desktop", platform: "android" })).toEqual([]);
       // Its feature missing from this build or device.
@@ -293,7 +329,7 @@ describe("the previews due", () => {
       expect(duePreviews(phone)).toEqual(["bank-card"]);
       expect(duePreviews({ ...phone, layout: "desktop" })).toEqual([]);
       expect(duePreviews({ ...phone, platform: "web" })).toEqual([]);
-      expect(duePreviews({ ...phone, audience: "member" })).toEqual([]);
+      expect(duePreviews({ ...phone, audience: "cardHolder" })).toEqual([]);
       uninstallStripeTerminal();
       expect(duePreviews(phone)).toEqual([]);
     } finally {
@@ -322,7 +358,7 @@ describe("the previews due", () => {
     const registry = PREVIEWS as unknown as Record<string, unknown>;
     try {
       for (const id of many) registry[id] = { audiences: ["owner"] };
-      registry.x0 = { audiences: ["member"] };
+      registry.x0 = { audiences: ["cardHolder"] };
       const due = duePreviews({ ...base, releases: { "3.2.0": many } });
       expect(due).toEqual(["x1", "x2", "x3", "x4", "x5"]);
     } finally {

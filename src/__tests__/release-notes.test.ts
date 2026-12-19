@@ -13,7 +13,12 @@ import {
 } from "@/features/release-notes/releases";
 import { parseStoredSeen, serializeSeen } from "@/features/release-notes/seen-format";
 import { LANGUAGES } from "@/i18n/languages";
-import { parseMarkdown, parseSpans, unsupportedMarkdown } from "@/lib/release-notes/markdown";
+import {
+  parseMarkdown,
+  parseSpans,
+  previewText,
+  unsupportedMarkdown
+} from "@/lib/release-notes/markdown";
 
 describe("the release notes' Markdown", () => {
   it("reads titles, lists and paragraphs, parted by blank lines or another block", () => {
@@ -25,17 +30,74 @@ describe("the release notes' Markdown", () => {
       {
         kind: "list",
         items: [
-          [{ text: "One", bold: false }],
-          [
-            { text: "Two ", bold: false },
-            { text: "bold", bold: true }
-          ]
+          { spans: [{ text: "One", bold: false }] },
+          {
+            spans: [
+              { text: "Two ", bold: false },
+              { text: "bold", bold: true }
+            ]
+          }
         ]
       },
       { kind: "paragraph", spans: [{ text: "A paragraph on two lines.", bold: false }] },
       { kind: "heading", spans: [{ text: "Fixed", bold: false }] },
-      { kind: "list", items: [[{ text: "Three", bold: false }]] }
+      { kind: "list", items: [{ spans: [{ text: "Three", bold: false }] }] }
     ]);
+  });
+
+  it("reads the marker of a feature preview at the end of a list item, out of its text", () => {
+    const [list] = parseMarkdown(
+      "- **Find a setting** : Type a word. <!-- preview:settings-search -->\n- **Other**: more."
+    );
+    expect(list).toEqual({
+      kind: "list",
+      items: [
+        {
+          spans: [
+            { text: "Find a setting", bold: true },
+            { text: " : Type a word.", bold: false }
+          ],
+          preview: "settings-search"
+        },
+        {
+          spans: [
+            { text: "Other", bold: true },
+            { text: ": more.", bold: false }
+          ]
+        }
+      ]
+    });
+    expect(list?.kind === "list" && previewText(list.items[0]!)).toEqual({
+      title: "Find a setting",
+      body: "Type a word."
+    });
+  });
+
+  it("takes a preview's title and sentence from an item of their shape only", () => {
+    const item = (markdown: string) => {
+      const [list] = parseMarkdown(markdown);
+      return list?.kind === "list" ? list.items[0]! : { spans: [] };
+    };
+    expect(previewText(item("- **Title**: the sentence: whole."))).toEqual({
+      title: "Title",
+      body: "the sentence: whole."
+    });
+    expect(previewText(item("- No title: a sentence."))).toBeNull();
+    expect(previewText(item("- **Title**: a **bold** sentence."))).toBeNull();
+    expect(previewText(item("- **Title** :  "))).toBeNull();
+  });
+
+  it("accepts a preview's marker only at the end of a list item", () => {
+    expect(unsupportedMarkdown("- **A**: b. <!-- preview:bank-card -->")).toEqual([]);
+    for (const line of [
+      "### New <!-- preview:bank-card -->",
+      "A paragraph. <!-- preview:bank-card -->",
+      "- **A**: <!-- preview:bank-card --> b.",
+      "- **A**: b. <!-- preview:Bank_Card -->",
+      "- **A**: b. <!-- other -->"
+    ]) {
+      expect(unsupportedMarkdown(line)).toEqual([line]);
+    }
   });
 
   it("reads Windows line ends and indented lines alike", () => {

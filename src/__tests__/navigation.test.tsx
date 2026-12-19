@@ -13,6 +13,7 @@ import {
   Share,
   StyleSheet,
   Text,
+  View,
   type AppStateStatus
 } from "react-native";
 
@@ -42,7 +43,11 @@ import { getProfileCards, resetProfileCards } from "@/features/profiles/card-sum
 import { saveProfileCards } from "@/lib/profiles/card-summary-store";
 import { parseStoredHint, PROFILES_HINT_KEY } from "@/features/profiles/hint-format";
 import { ARRIVAL_DELAY_MS } from "@/features/feature-previews/usePreviews";
-import { FEATURE_PREVIEWS_KEY, parseStoredPreviews } from "@/lib/feature-previews/state-format";
+import {
+  FEATURE_PREVIEWS_KEY,
+  parseStoredPreviews,
+  serializePreviews
+} from "@/lib/feature-previews/state-format";
 import {
   addSlot,
   launchedByRelaunch,
@@ -52,7 +57,7 @@ import {
   setActiveLine
 } from "@/lib/profiles/registry";
 import { saveStoredProfiles } from "@/lib/profiles/registry-store";
-import { setActiveSlot } from "@/lib/profiles/slots";
+import { setActiveSlot, slotKey } from "@/lib/profiles/slots";
 import { saveMembership } from "@/lib/team/membership-store";
 import { shownReleases } from "@/features/release-notes/releases";
 import {
@@ -262,7 +267,9 @@ const routes = {
   "(app)/settings/recovery": RecoveryScreen,
   "(app)/settings/recovery-check": RecoveryCheckRoute,
   "(app)/settings/security": SettingsSecurity,
-  "(app)/settings/help": SettingsHelp
+  "(app)/settings/help": SettingsHelp,
+  // A screen of the whole window that "Try it" of a feature preview opens (promotion-settings.test.tsx).
+  "(app)/settings/promotion": () => <View testID="promotion-screen" />
 };
 
 /**
@@ -1405,8 +1412,6 @@ describe("navigation", () => {
       mockDesktop.mockReturnValue(true);
       const { router } = await openApp();
       await closeWhatsNew();
-      expect(screen.queryByTestId("feature-preview-deck", HIDDEN)).toBeNull();
-      // The point of sale's column leaves no room beside it below 1440 wide: elsewhere only.
       await fireEvent.press(screen.getByTestId("sidebar-wallet"));
       await waitFor(() => expect(getAccountWalletId()).toBe(WALLET));
       await waitFor(() => expect(router.getPathname()).toBe("/wallet"));
@@ -1414,23 +1419,105 @@ describe("navigation", () => {
       expect(within(deck).getByTestId("feature-preview-promotion")).toBeTruthy();
       expect(within(deck).getByTestId("feature-preview-behind", HIDDEN)).toBeTruthy();
 
-      await fireEvent.press(within(deck).getByTestId("feature-preview-close-promotion"));
+      // "Try it": its screen, of the whole window; the next one stays, from one screen to the
+      // next, the stack never gone meanwhile.
+      await fireEvent.press(within(deck).getByTestId("feature-preview-try-promotion"));
+      await waitFor(() => expect(router.getPathname()).toBe("/settings/promotion"));
+      expect(screen.getByTestId("feature-preview-deck")).toBeTruthy();
       expect(await screen.findByTestId("feature-preview-settings-search")).toBeTruthy();
-      await fireEvent.press(screen.getByTestId("feature-preview-try-settings-search"));
-      await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+      expect(screen.getByText("New")).toBeTruthy();
+      await waitFor(() => expect(seen()).toEqual({ since: null, seen: ["promotion"] }));
+
+      await fireEvent.press(screen.getByTestId("feature-preview-close-settings-search"));
       await waitFor(() =>
         expect(seen()).toEqual({ since: null, seen: ["promotion", "settings-search"] })
       );
       await waitFor(() => expect(screen.queryByTestId("feature-preview-deck", HIDDEN)).toBeNull());
     });
 
-    it("never come in till mode", async () => {
+    it("come in till mode on a computer, over the point of sale, from the device's copy", async () => {
+      mockDesktop.mockReturnValue(true);
+      secureStore.items.set(FEATURE_PREVIEWS_KEY, serializePreviews({ since: null, seen: [] }));
+      signIn.mockRejectedValueOnce(new PasskeyError("cancelled", "The user cancelled"));
+      const { router } = await openApp();
+      await closeWhatsNew();
+      const deck = await screen.findByTestId("feature-preview-deck", {}, ARRIVED);
+      expect(router.getPathname()).toBe("/pos");
+      expect(getAccountWalletId()).toBeNull();
+
+      // "Try it": the passkey first. Refused: nothing changes.
+      await fireEvent.press(within(deck).getByTestId("feature-preview-try-promotion"));
+      await waitFor(() => expect(signIn).toHaveBeenCalledTimes(1));
+      await act(async () => undefined);
+      expect(router.getPathname()).toBe("/pos");
+      expect(screen.getByTestId("feature-preview-promotion")).toBeTruthy();
+      expect(seen()).toEqual({ since: null, seen: [] });
+
+      // Accepted: its screen once the account is open, the card seen, the next one staying.
+      await fireEvent.press(screen.getByTestId("feature-preview-try-promotion"));
+      await waitFor(() => expect(getAccountWalletId()).toBe(WALLET));
+      await waitFor(() => expect(router.getPathname()).toBe("/settings/promotion"));
+      await waitFor(() => expect(seen()).toEqual({ since: null, seen: ["promotion"] }));
+      expect(screen.getByTestId("feature-preview-settings-search")).toBeTruthy();
+
+      // Closed in till mode: kept on the device, never shown again.
+      await act(async () => closeAccount());
+      expect(screen.getByTestId("feature-preview-settings-search")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("feature-preview-close-settings-search"));
+      await waitFor(() =>
+        expect(seen()).toEqual({ since: null, seen: ["promotion", "settings-search"] })
+      );
+      await waitFor(() => expect(screen.queryByTestId("feature-preview-deck", HIDDEN)).toBeNull());
+    });
+
+    it("never come in till mode before the device knows what the account saw", async () => {
+      mockDesktop.mockReturnValue(true);
       await openApp();
       await closeWhatsNew();
       // The router's tests run on fake timers (renderRouter): well past the arrival's delay.
       await act(async () => jest.advanceTimersByTime(ARRIVAL_DELAY_MS * 2));
-      expect(screen.queryByTestId("dock-more-preview", HIDDEN)).toBeNull();
+      expect(screen.queryByTestId("feature-preview-deck", HIDDEN)).toBeNull();
       expect(seen()).toBeNull();
+    });
+
+    it("never come on an employee's device", async () => {
+      mockDesktop.mockReturnValue(true);
+      resetDeviceProfiles();
+      await loadDeviceProfiles();
+      await addSlot("member");
+      setActiveSlot(1);
+      const team = "b".repeat(64);
+      await saveTerminalProfile({
+        version: 3,
+        team,
+        memberName: "Sam",
+        lightningAddress: "sattleme0teamaddr@breez.tips",
+        businessName: "Café du Port",
+        currency: "EUR"
+      });
+      await saveMembership({
+        version: 1,
+        team,
+        secret: "c".repeat(64),
+        name: "Sam",
+        deviceId: "d".repeat(32),
+        joinedAt: 1_790_000_000,
+        holder: "e".repeat(32)
+      });
+      await noteSlotProfile(1, "member");
+      resetAccountProfile();
+      secureStore.items.set(
+        slotKey(FEATURE_PREVIEWS_KEY, 1),
+        serializePreviews({ since: null, seen: [] })
+      );
+      try {
+        await renderRouter(routes, { initialUrl: "/pos" });
+        expect(await screen.findByText("Café du Port")).toBeTruthy();
+        await act(async () => jest.advanceTimersByTime(ARRIVAL_DELAY_MS * 2));
+        expect(screen.queryByTestId("feature-preview-deck", HIDDEN)).toBeNull();
+      } finally {
+        setActiveSlot(0);
+      }
     });
   });
 

@@ -5775,20 +5775,6 @@ const es: Translations = {
     close: "Cerrar",
     withCount_one: "{{label}}, {{count}} novedad",
     withCount_other: "{{label}}, {{count}} novedades",
-    items: {
-      promotion: {
-        title: "Da a conocer tu negocio, gratis",
-        body: "sattle.me lo anuncia en sus redes y su web: la app prepara el correo por ti."
-      },
-      "settings-search": {
-        title: "Encuentra un ajuste con una palabra",
-        body: "Escribe una palabra arriba de Ajustes para ir directo al ajuste correcto."
-      },
-      "bank-card": {
-        title: "Cobra también con tarjeta bancaria",
-        body: "Visa, Mastercard y otras tarjetas, con el sin contacto del teléfono: conecta tu cuenta de Stripe."
-      }
-    },
     scenes: {
       amount: "24,50 CHF",
       business: "Café du Lac",

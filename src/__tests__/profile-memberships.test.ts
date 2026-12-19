@@ -21,9 +21,7 @@ import {
 } from "@/features/team/member";
 import { inviteEmployee } from "@/features/team/owner";
 import { resetTerminalProfileCache } from "@/features/terminal/profile-cache";
-import * as appInfo from "@/lib/app-info";
 import { walletSecret } from "@/lib/breez/seed";
-import { FEATURE_PREVIEWS_KEY, parseStoredPreviews } from "@/lib/feature-previews/state-format";
 import {
   TooManyProfilesError,
   addSlot,
@@ -156,29 +154,6 @@ describe("an employee's profile kept with the account", () => {
       deviceId: membership.deviceId,
       holder: restored.holder
     });
-  });
-
-  it("starts the feature previews from the app's version, in the slot it came to", async () => {
-    const version = jest.spyOn(appInfo, "getAppInfo").mockReturnValue({
-      version: "3.2.0",
-      variant: "production",
-      buildNumber: null,
-      commit: null,
-      updates: null
-    });
-    const previewsIn = (key: string) => parseStoredPreviews(secureStore.items.get(key) ?? null);
-    try {
-      // Joined: the device's slot in use.
-      const { saved } = await employeeDevice();
-      expect(previewsIn(FEATURE_PREVIEWS_KEY)).toEqual({ since: "3.2.0", seen: [] });
-      // Opened again on another phone, in a slot of its own.
-      await newDevice();
-      await expect(restoreMembership(saved)).resolves.toBe("restored");
-      expect(previewsIn(`${FEATURE_PREVIEWS_KEY}.1`)).toEqual({ since: "3.2.0", seen: [] });
-      expect(previewsIn(FEATURE_PREVIEWS_KEY)).toBeNull();
-    } finally {
-      version.mockRestore();
-    }
   });
 
   it("changes nothing when its team is on the device already, publishing nothing", async () => {

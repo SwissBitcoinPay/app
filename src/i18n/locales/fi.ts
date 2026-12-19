@@ -5699,20 +5699,6 @@ const fi: Translations = {
     close: "Sulje",
     withCount_one: "{{label}}, {{count}} uutuus",
     withCount_other: "{{label}}, {{count}} uutuutta",
-    items: {
-      promotion: {
-        title: "Tee yrityksesi tunnetuksi ilmaiseksi",
-        body: "sattle.me esittelee sen somessaan ja verkkosivuillaan: sovellus valmistelee viestin puolestasi."
-      },
-      "settings-search": {
-        title: "Löydä asetus yhdellä sanalla",
-        body: "Kirjoita sana Asetusten yläreunaan ja siirry suoraan oikeaan asetukseen."
-      },
-      "bank-card": {
-        title: "Ota vastaan myös pankkikortteja",
-        body: "Visa, Mastercard ja muut kortit puhelimen lähimaksulla: yhdistä Stripe-tilisi."
-      }
-    },
     scenes: {
       amount: "24,50 CHF",
       business: "Café du Lac",

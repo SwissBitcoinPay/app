@@ -10,10 +10,10 @@ import {
 
 /** Same API as state-store.ts, in this browser's `localStorage`. */
 
-export async function loadStoredPreviews(slot?: number): Promise<StoredPreviews> {
-  return parseStoredPreviews(localStorage.getItem(slotKey(FEATURE_PREVIEWS_KEY, slot)));
+export async function loadStoredPreviews(): Promise<StoredPreviews> {
+  return parseStoredPreviews(localStorage.getItem(slotKey(FEATURE_PREVIEWS_KEY)));
 }
 
-export async function saveStoredPreviews(known: PreviewsKnown, slot?: number): Promise<void> {
-  localStorage.setItem(slotKey(FEATURE_PREVIEWS_KEY, slot), serializePreviews(known));
+export async function saveStoredPreviews(known: PreviewsKnown): Promise<void> {
+  localStorage.setItem(slotKey(FEATURE_PREVIEWS_KEY), serializePreviews(known));
 }

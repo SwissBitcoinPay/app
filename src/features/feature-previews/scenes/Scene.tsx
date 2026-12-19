@@ -29,13 +29,16 @@ import type { Layout } from "../registry";
  * it.
  */
 
-/** What a scene draws: whether it plays, and the layout of the device (its own drawing for each). */
-export type SceneProps = { playing: boolean; layout: Layout };
+/**
+ * What a scene draws: whether it plays, and the layout of the device (its own drawing for each);
+ * `style`: its frame's size elsewhere than in a preview ("What's new", WhatsNewSheet.tsx).
+ */
+export type SceneProps = { playing: boolean; layout: Layout; style?: StyleProp<ViewStyle> };
 
 /** A scene's size: a computer card's, a phone panel's. */
 export const SCENE_SIZE: Readonly<Record<Layout, { width: number; height: number }>> = {
-  desktop: { width: 248, height: 148 },
-  mobile: { width: 104, height: 132 }
+  desktop: { width: 232, height: 160 },
+  mobile: { width: 88, height: 112 }
 };
 
 export const SCENE_MS = 6000;
@@ -103,11 +106,19 @@ export function frameProgress(clock: number, index: number): number {
 }
 
 /** The frame of a scene: its size and its ground for `layout`, out of screen readers' reach. */
-export function SceneFrame({ layout, children }: { layout: Layout; children: ReactNode }) {
+export function SceneFrame({
+  layout,
+  style,
+  children
+}: {
+  layout: Layout;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
   const styles = useStyles();
   return (
     <View
-      style={[styles.frame, layout === "desktop" ? styles.desktop : styles.mobile]}
+      style={[styles.frame, layout === "desktop" ? styles.desktop : styles.mobile, style]}
       {...outOfReach(true)}
       testID="feature-preview-scene"
     >
