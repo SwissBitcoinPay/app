@@ -80,9 +80,10 @@ describe("the owner's device", () => {
   });
 
   it("keeps the deadline with its point of sale's options, the account closed too", async () => {
-    await updateAccount(dueFor(3));
+    const due = dueFor(3);
+    await updateAccount(due);
     await applyToThisDevice(getAccountSettings()!);
-    const deadline = nowUnix() - 3 * DAY + RECOVERY_CHECK_WINDOW;
+    const deadline = due.recoveryCheck.dueSince + RECOVERY_CHECK_WINDOW;
 
     closeAccount();
 
