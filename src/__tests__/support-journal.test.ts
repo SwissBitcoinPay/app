@@ -168,8 +168,12 @@ function report(count = 20, varied = false): string {
   return supportReport({ entries: entries(count, varied), leftOut: LEFT_OUT }, NOW);
 }
 
-function deposit(text: string, keys = JOURNAL_KEYS) {
-  return prepareJournalDeposit(text, { supportKey: SUPPORT_PUBLIC, now: NOW, keys });
+/**
+ * A journal's deposit, dated NOW; one published to the relays is dated by the clock (`now`): they
+ * refuse an event once its expiration (NIP-40) has passed.
+ */
+function deposit(text: string, keys = JOURNAL_KEYS, now = NOW) {
+  return prepareJournalDeposit(text, { supportKey: SUPPORT_PUBLIC, now, keys });
 }
 
 /** The parts of a deposit opened as support does, with its secret key. */
@@ -340,7 +344,7 @@ describe("the journal deposited for support", () => {
   });
 
   it("is written to a majority of the build's default relays", async () => {
-    const sealed = deposit(report(2000, true));
+    const sealed = deposit(report(2000, true), JOURNAL_KEYS, new Date());
     await publishJournalDeposit(sealed);
     for (const relay of DEFAULT_RELAYS) {
       const held = (relays.stored.get(relay) ?? []).filter(
@@ -357,7 +361,7 @@ describe("the journal deposited for support", () => {
     setCurrentRelays(own);
     try {
       // A journal of its own key: the relays already hold the other tests' parts of JOURNAL_KEYS.
-      const sealed = deposit(report(), nostrKeys(new Uint8Array(32).fill(0x55)));
+      const sealed = deposit(report(), nostrKeys(new Uint8Array(32).fill(0x55)), new Date());
       await publishJournalDeposit(sealed);
       for (const relay of DEFAULT_RELAYS) {
         expect(relays.stored.get(relay)?.map(({ pubkey }) => pubkey)).toContain(sealed.reference);
@@ -371,7 +375,7 @@ describe("the journal deposited for support", () => {
   it("is written while a minority of the relays cannot take it, on the others", async () => {
     const down = minorityOf(DEFAULT_RELAYS);
     for (const relay of down) relays.unreachable.add(relay);
-    const sealed = deposit(report(), nostrKeys(new Uint8Array(32).fill(0x66)));
+    const sealed = deposit(report(), nostrKeys(new Uint8Array(32).fill(0x66)), new Date());
     try {
       await publishJournalDeposit(sealed, JOURNAL_TIMEOUT_MS);
     } finally {
@@ -387,7 +391,9 @@ describe("the journal deposited for support", () => {
 
   it("fails when a majority of the relays cannot take it", async () => {
     for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
-    await expect(publishJournalDeposit(deposit(report()), JOURNAL_TIMEOUT_MS)).rejects.toThrow();
+    await expect(
+      publishJournalDeposit(deposit(report(), JOURNAL_KEYS, new Date()), JOURNAL_TIMEOUT_MS)
+    ).rejects.toThrow();
   });
 
   it("is found by the mail's line of its reference, the relays by the build", () => {
