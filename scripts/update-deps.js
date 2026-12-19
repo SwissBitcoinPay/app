@@ -31,7 +31,8 @@
 //   overrides-audit pins with an override each package `npm audit` still finds vulnerable, on
 //                  the fixed release of its major (never a major its dependents do not accept)
 //   audit-status   lists what `npm audit` still finds; fails when the audit itself fails
-//   allow-scripts  approves each install script of the lockfile, at its version
+//   allow-scripts <ref> approves each install script of the lockfile, at its version, but those
+//                  <ref> already had unapproved
 //   actions        moves each SHA-pinned GitHub Action to the commit of its tag to install
 //   node           moves Node.js (.nvmrc, eas.json, the EAS workflows)
 //   verify-ages <ref> fails on a version of the lockfile that is not <ref>'s, published after the
@@ -1287,16 +1288,31 @@ function commandAuditStatus() {
   );
 }
 
-function commandAllowScripts({ state }) {
-  const manifest = readJson("package.json");
-  const lock = readJson("package-lock.json");
-  const wanted = Object.entries(lock.packages)
+/** The packages of a lockfile (`packages`) that have an install script, as `name@version`. */
+const installScripts = (packages) =>
+  Object.entries(packages)
     .filter(([location, entry]) => location !== "" && entry.hasInstallScript)
     .map(([location, entry]) => `${packageName(location)}@${entry.version}`)
     .sort();
+
+/**
+ * The install scripts to approve: each of the lockfile's (`wanted`), but one that `base` (<ref>'s
+ * lockfile's) already had and package.json left unapproved (`approved`): a script left so on
+ * purpose (dependencies.test.ts's UNAPPROVED_SCRIPTS). A new script, or a new version of one, is
+ * approved, for the report to name.
+ */
+const scriptsToApprove = ({ wanted, base, approved }) =>
+  wanted.filter((key) => approved.has(key) || !base.includes(key));
+
+function commandAllowScripts({ state, ref }) {
+  if (!ref) throw new Error("allow-scripts: which git ref to compare with?");
+  const manifest = readJson("package.json");
+  const wanted = installScripts(readJson("package-lock.json").packages);
+  const base = installScripts(JSON.parse(gitShow(ref, "package-lock.json")).packages);
   const before = new Set(Object.keys(manifest.allowScripts ?? {}));
-  manifest.allowScripts = Object.fromEntries(wanted.map((key) => [key, true]));
-  state.approvedScripts = wanted.filter((key) => !before.has(key));
+  const approve = scriptsToApprove({ wanted, base, approved: before });
+  manifest.allowScripts = Object.fromEntries(approve.map((key) => [key, true]));
+  state.approvedScripts = approve.filter((key) => !before.has(key));
   for (const key of state.approvedScripts) console.log(`install script approved: ${key}`);
   writePackageJson(manifest);
 }
@@ -1731,6 +1747,7 @@ module.exports = {
   toReplaceList,
   notargetPackage,
   parseAudit,
+  scriptsToApprove,
   moveAction,
   actionsOf,
   reportTables

@@ -121,7 +121,7 @@ async function withPasskeyClient<T>(
     if (availability.type === "prfUnsupported") {
       throw new PasskeyError("unsupported", "This browser has no WebAuthn");
     }
-    // "notAssociated" does not occur with the web bindings of 0.29.0 (see web-prf-provider.ts).
+    // "notAssociated" does not occur with the web bindings of 0.32.0 (see web-prf-provider.ts).
     if (availability.type === "notAssociated") {
       throw new PasskeyError("notAssociated", `${availability.source}: ${availability.reason}`);
     }
@@ -179,7 +179,7 @@ function toPasskeyError(
 }
 
 /**
- * The provider of 0.29.0 created a passkey, then refused it: its password manager does not
+ * The provider of 0.32.0 created a passkey, then refused it: its password manager does not
  * recognize PRF (`_registerCredential`). A plain Error, told by its message.
  */
 const CREATED_WITHOUT_PRF = "Passkey created, but the active credential provider does not support";
@@ -196,7 +196,7 @@ function passkeyErrorCode(web: BreezWeb, providerError: unknown): PasskeyErrorCo
   if (providerError instanceof passkeys.PasskeyCredentialNotFoundError) return "noCredential";
   if (providerError instanceof passkeys.PasskeyAlreadyExistsError) return "alreadyExists";
   if (!(providerError instanceof Error)) return "failed";
-  // Plain Errors of the provider of 0.29.0, told apart by their message.
+  // Plain Errors of the provider of 0.32.0, told apart by their message.
   const { message } = providerError;
   // No PRF output from the passkey, or from the password manager that has just created one (that
   // passkey is left unused; the provider does not give its id).

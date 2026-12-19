@@ -84,7 +84,7 @@ update overrides-audit
 # No cutoff here, or npm would find no recent fix. A package the fixes bring along that has not
 # waited fails verify-ages below.
 npm install --no-audit --no-fund
-update allow-scripts
+update allow-scripts origin/main
 # Fails when the audit itself fails: a failed audit is never "no advisory".
 update audit-status
 

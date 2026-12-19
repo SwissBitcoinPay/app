@@ -649,7 +649,7 @@ function createWallet(storageName: string): Wallet {
                 quote.kind === "bitcoinAddress"
                   ? { type: "bitcoinAddress", confirmationSpeed: options.speed }
                   : quote.kind === "sparkAddress"
-                    ? // A plain transfer, no HTLC (send/spark_address.rs, 0.29.0).
+                    ? // A plain transfer, no HTLC (send/spark_address.rs, 0.32.0).
                       { type: "sparkAddress" }
                     : {
                         type: "bolt11Invoice",
@@ -751,7 +751,7 @@ function createWallet(storageName: string): Wallet {
         try {
           ({ payment } = await sdk.sendPayment({
             prepareResponse: quote.prepared as unknown as PrepareSendPaymentResponse,
-            // A plain transfer, no HTLC (send/spark_address.rs, 0.29.0).
+            // A plain transfer, no HTLC (send/spark_address.rs, 0.32.0).
             options: { type: "sparkAddress" },
             idempotencyKey
           }));
@@ -773,7 +773,12 @@ function createWallet(storageName: string): Wallet {
             throw new Error(`An invoice of ${amountSats} sats`);
           }
           ({ paymentRequest } = await sdk.receivePayment({
-            paymentMethod: { type: "bolt11Invoice", description, amountSats: amount, expirySecs }
+            paymentMethod: {
+              type: "bolt11Invoice",
+              description: { type: "memo", memo: description },
+              amountSats: amount,
+              expirySecs
+            }
           }));
         } catch (error) {
           throw new WalletError("requestFailed", "Could not make the invoice", { cause: error });
@@ -784,7 +789,7 @@ function createWallet(storageName: string): Wallet {
       });
     },
 
-    // As in wallet.ts, the amount as a number (0.29.0 typings).
+    // As in wallet.ts, the amount as a number (0.32.0 typings).
     withdrawLnurl(source, amountSats) {
       return wallet.use(async (sdk) => {
         const amount = Number(amountSats);
@@ -1251,7 +1256,7 @@ function recoveryMethodOf(method: SdkRecoveryMethod): RecoveryMethod | null {
 }
 
 /**
- * Sats from the web build, a `bigint` or a `number` depending on the field (0.29.0 typings):
+ * Sats from the web build, a `bigint` or a `number` depending on the field (0.32.0 typings):
  * a `number` is taken only when it is an exact integer (hard rule 3).
  */
 function toBigInt(value: bigint | number, field: string): bigint {
