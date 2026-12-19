@@ -240,6 +240,10 @@ function forgedJournal(text: string): NostrEvent {
 }
 
 describe("the journal deposited for support", () => {
+  // The relays judge a part's end (NIP-40) on their own clock: at the time of these journals.
+  beforeEach(() => jest.spyOn(Date, "now").mockReturnValue(NOW.getTime()));
+  afterEach(() => jest.restoreAllMocks());
+
   it("seals for support's key, a point of the curve: every build deposits with it", () => {
     // Support's own: a typo would seal journals nobody can open.
     expect(SUPPORT_JOURNAL_KEY).toBe(
