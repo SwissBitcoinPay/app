@@ -49,6 +49,7 @@ import {
 import {
   collectBankCardPayment,
   fetchConnectionToken,
+  isDeviceRefusal,
   prepareReader,
   readerConfigurationProgress,
   readerState,
@@ -58,6 +59,7 @@ import {
   stripeAmountOf,
   tapToPayUnavailable,
   UNCONFIRMED_CANCEL_AFTER_MS,
+  type BankCardFailure,
   type SentBankCardPayment,
   type TerminalSdk
 } from "@/lib/tap-to-pay/terminal";
@@ -645,6 +647,40 @@ describe("bank card payments", () => {
     StripeApiFake.stripeOffline();
     await expect(prepareReader()).resolves.toEqual({ status: "failed", reason: "network" });
     StripeApiFake.stripeOffline(false);
+    await expect(prepareReader()).resolves.toEqual({ status: "ready" });
+  });
+
+  it("tells why Stripe refuses the phone, and which refusals are for good", async () => {
+    const cases: [code: string, apiCode: string | undefined, reason: BankCardFailure][] = [
+      ["TAP_TO_PAY_DEVICE_TAMPERED", undefined, "modifiedSystem"],
+      ["TAP_TO_PAY_UNSUPPORTED_DEVICE", undefined, "unsupportedDevice"],
+      ["TAP_TO_PAY_UNSUPPORTED_PROCESSOR", undefined, "unsupportedDevice"],
+      ["TAP_TO_PAY_UNSUPPORTED_ANDROID_VERSION", undefined, "unsupportedDevice"],
+      ["UNSUPPORTED_SDK", undefined, "appOutdated"],
+      ["UNSUPPORTED_READER_VERSION", undefined, "appOutdated"],
+      ["TAP_TO_PAY_LIBRARY_NOT_INCLUDED", undefined, "appOutdated"],
+      ["UNSUPPORTED_OPERATION", undefined, "other"],
+      // An outdated security update, told by Stripe's API under a generic code.
+      ["STRIPE_API_ERROR", "terminal_unsupported_android_patch", "securityUpdate"]
+    ];
+    for (const [code, apiCode, reason] of cases) {
+      terminal.reader.connectError = { code, apiCode };
+      await expect(prepareReader()).resolves.toEqual({ status: "failed", reason });
+      expect(readerState()).toEqual({ status: "failed", reason });
+    }
+    expect(isDeviceRefusal("modifiedSystem")).toBe(true);
+    expect(isDeviceRefusal("unsupportedDevice")).toBe(true);
+    for (const reason of [
+      "securityUpdate",
+      "appOutdated",
+      "insecure",
+      "network",
+      "other"
+    ] as const) {
+      expect(isDeviceRefusal(reason)).toBe(false);
+    }
+    // The phone set back to its original system: ready at the next preparation.
+    terminal.reader.connectError = null;
     await expect(prepareReader()).resolves.toEqual({ status: "ready" });
   });
 

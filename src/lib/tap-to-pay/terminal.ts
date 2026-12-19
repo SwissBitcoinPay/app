@@ -111,8 +111,14 @@ export type TerminalLink = {
 
 /** Why a payment, or the reader's preparation, failed: what the merchant can do about it. */
 export type BankCardFailure =
-  /** Stripe does not take bank cards on this phone (no NFC, rooted, unsupported). */
+  /** Stripe refuses this phone's hardware: no NFC, no hardware keystore, an unsupported processor. */
   | "unsupportedDevice"
+  /** Stripe refuses this phone's system: rooted, its bootloader unlocked, not the maker's own. */
+  | "modifiedSystem"
+  /** Android's security update is older than Stripe takes (12 months). */
+  | "securityUpdate"
+  /** Stripe no longer takes this version of its SDK: the app is to be updated. */
+  | "appOutdated"
   /** NFC off in the phone's settings. */
   | "nfcOff"
   /** Location off or refused: Stripe requires it while taking payments. */
@@ -294,18 +300,29 @@ const MAX_DECLINE_LENGTH = 200;
  */
 const APPLE_TERMS_ERRORS: ReadonlySet<string> = new Set(["3930", "3940", "2970", "2960"]);
 
+/**
+ * A refusal of the phone itself, for good: Stripe's requirements of the device, the same for its
+ * simulated reader, which no retry nor setting of the app changes.
+ */
+export function isDeviceRefusal(failure: BankCardFailure): boolean {
+  return failure === "unsupportedDevice" || failure === "modifiedSystem";
+}
+
 /** What the merchant can do about an SDK error (BankCardFailure). */
 export function failureOf(error: StripeError): BankCardFailure {
+  // Stripe's API tells an outdated security update under a generic SDK code.
+  if (error.apiError?.code === "terminal_unsupported_android_patch") return "securityUpdate";
   switch (error.code) {
     case "TAP_TO_PAY_UNSUPPORTED_DEVICE":
     case "TAP_TO_PAY_UNSUPPORTED_ANDROID_VERSION":
     case "TAP_TO_PAY_UNSUPPORTED_PROCESSOR":
+      return "unsupportedDevice";
     case "TAP_TO_PAY_DEVICE_TAMPERED":
+      return "modifiedSystem";
     case "TAP_TO_PAY_LIBRARY_NOT_INCLUDED":
     case "UNSUPPORTED_READER_VERSION":
-    case "UNSUPPORTED_OPERATION":
     case "UNSUPPORTED_SDK":
-      return "unsupportedDevice";
+      return "appOutdated";
     case "TAP_TO_PAY_NFC_DISABLED":
       return "nfcOff";
     case "LOCATION_SERVICES_DISABLED":

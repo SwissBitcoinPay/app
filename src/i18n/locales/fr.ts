@@ -5885,7 +5885,13 @@ const fr = {
       leftRefusedTitle: "Paiement par carte non effectué"
     },
     failure: {
-      unsupportedDevice: "Stripe n'encaisse pas les cartes sur ce téléphone.",
+      unsupportedDevice:
+        "Stripe refuse ce modèle de téléphone : il n'a pas la sécurité matérielle exigée pour lire les cartes.",
+      modifiedSystem:
+        "Stripe refuse ce téléphone : son système Android a été modifié. Stripe exige le système d'origine du fabricant.",
+      securityUpdate:
+        "Stripe exige une mise à jour de sécurité d'Android de moins de 12 mois : mettez le téléphone à jour.",
+      appOutdated: "Cette version de l'app ne peut plus encaisser par carte : mettez l'app à jour.",
       nfcOff: "Le sans contact est désactivé : activez-le dans les réglages du téléphone.",
       location:
         "Autorisez et activez la localisation du téléphone : Stripe l'exige pour encaisser par carte.",
@@ -5939,6 +5945,7 @@ const fr = {
       rowLinked: "Relié · {{location}}",
       rowTest: "Mode test · {{location}}",
       rowUnavailable: "Indisponible sur cette version",
+      rowDeviceRefused: "Indisponible sur ce téléphone",
       rowWeb: "Sur l'app de votre téléphone",
       title: "Carte bancaire",
       heading: "Encaisser par carte sur ce téléphone",
@@ -5950,11 +5957,14 @@ const fr = {
         test: "Mode test",
         toFix_one: "À corriger · {{count}} point",
         toFix_other: "À corriger · {{count}} points",
-        unavailable: "Indisponible sur cette version"
+        unavailable: "Indisponible sur cette version",
+        deviceRefused: "Indisponible sur ce téléphone"
       },
       phone: "Ce téléphone",
-      compatible: "Compatible",
+      systemVersion: "Version d'{{system}}",
       compatibleCaption: "{{system}} {{version}}",
+      compatibleCaptionNotLinked:
+        "{{system}} {{version}} · Stripe vérifiera ce téléphone une fois relié",
       nfc: "Sans contact",
       nfcOn: "Activé",
       nfcOff: "Désactivé : Stripe l'exige pour lire les cartes",
@@ -5974,6 +5984,7 @@ const fr = {
       readerPreparing: "Préparation…",
       readerReady: "Prêt",
       readerRetry: "Réessayer",
+      readerRefused: "Refusé par Stripe",
       readerLocationOff: "Localisation du téléphone désactivée : Stripe l'exige pour encaisser",
       readerLocationOffIos: "Localisation refusée ou désactivée : Stripe l'exige pour encaisser",
       readerLocationAction: "Activer",
@@ -5993,6 +6004,8 @@ const fr = {
       link: "Relier Stripe",
       testCallout:
         "Clé de test : les paiements sont simulés, sans argent réel, et n'entrent pas dans l'historique. Collez une clé rk_live_ pour encaisser.",
+      deviceRefusedHint:
+        "Conditions de Stripe : <strong>Android 13 ou plus récent</strong>, système d'origine, certifié Google et à jour. Vos autres téléphones et ceux de vos employés ne sont pas concernés.",
       canada:
         "Au Canada, un paiement par carte de débit (Interac) ne se rembourse qu'en présence du client, avec sa carte : pas encore depuis l'app.",
       education: "Découvrir Tap to Pay sur iPhone",

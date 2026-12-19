@@ -5578,7 +5578,14 @@ const pt: Translations = {
       leftRefusedTitle: "Pagamento com cartão não efetuado"
     },
     failure: {
-      unsupportedDevice: "A Stripe não aceita pagamentos com cartão neste telemóvel.",
+      unsupportedDevice:
+        "A Stripe recusa este modelo de telemóvel: não tem a segurança de hardware exigida para ler cartões.",
+      modifiedSystem:
+        "A Stripe recusa este telemóvel: o seu sistema Android foi modificado. A Stripe exige o sistema original do fabricante.",
+      securityUpdate:
+        "A Stripe exige uma atualização de segurança do Android com menos de 12 meses: atualize o telemóvel.",
+      appOutdated:
+        "Esta versão da aplicação já não pode receber pagamentos com cartão: atualize a aplicação.",
       nfcOff: "A função sem contacto está desativada: ative-a nas definições do telemóvel.",
       location:
         "Permita e ative a localização do telemóvel: a Stripe exige-a para receber pagamentos com cartão.",
@@ -5630,6 +5637,7 @@ const pt: Translations = {
       rowLinked: "Ligado · {{location}}",
       rowTest: "Modo de teste · {{location}}",
       rowUnavailable: "Indisponível nesta versão",
+      rowDeviceRefused: "Indisponível neste telemóvel",
       rowWeb: "Na app do seu telemóvel",
       title: "Cartão bancário",
       heading: "Receber pagamentos com cartão neste telemóvel",
@@ -5641,11 +5649,14 @@ const pt: Translations = {
         test: "Modo de teste",
         toFix_one: "A corrigir · {{count}} ponto",
         toFix_other: "A corrigir · {{count}} pontos",
-        unavailable: "Indisponível nesta versão"
+        unavailable: "Indisponível nesta versão",
+        deviceRefused: "Indisponível neste telemóvel"
       },
       phone: "Este telemóvel",
-      compatible: "Compatível",
+      systemVersion: "Versão do {{system}}",
       compatibleCaption: "{{system}} {{version}}",
+      compatibleCaptionNotLinked:
+        "{{system}} {{version}} · A Stripe verificará este telemóvel depois de associada",
       nfc: "Sem contacto",
       nfcOn: "Ativado",
       nfcOff: "Desativado: a Stripe exige-o para ler os cartões",
@@ -5665,6 +5676,7 @@ const pt: Translations = {
       readerPreparing: "A preparar…",
       readerReady: "Pronto",
       readerRetry: "Tentar novamente",
+      readerRefused: "Recusado pela Stripe",
       readerLocationOff: "Localização do telemóvel desativada: a Stripe exige-a para cobrar",
       readerLocationOffIos: "Localização recusada ou desativada: a Stripe exige-a para cobrar",
       readerLocationAction: "Ativar",
@@ -5684,6 +5696,8 @@ const pt: Translations = {
       link: "Associar a Stripe",
       testCallout:
         "Chave de teste: os pagamentos são simulados, sem dinheiro real, e não entram no histórico. Cole uma chave rk_live_ para cobrar.",
+      deviceRefusedHint:
+        "Requisitos da Stripe: <strong>Android 13 ou mais recente</strong>, sistema original, certificado pela Google e atualizado. Os seus outros telemóveis e os dos seus funcionários não são afetados.",
       canada:
         "No Canadá, um pagamento com cartão de débito (Interac) só pode ser reembolsado na presença do cliente, com o cartão dele: ainda não a partir da app.",
       education: "Descobrir o Tap to Pay no iPhone",

@@ -54,7 +54,12 @@ type FakeIntent = {
 export const reader = {
   collect: "approve" as Outcome,
   confirm: "succeed" as Confirmation,
-  connectError: null as { code: string; message?: string; nativeErrorCode?: string } | null,
+  connectError: null as {
+    code: string;
+    message?: string;
+    nativeErrorCode?: string;
+    apiCode?: string;
+  } | null,
   connect: "now" as "now" | "hold",
   /** The confirmation held until `releaseConfirm`, then answered as `confirm` says. */
   confirmHeld: false,
@@ -187,6 +192,11 @@ function error(code: string, message = code, extra: Partial<FakeError> = {}): Fa
   return { name: "StripeError", code, message, nativeErrorCode: code, metadata: {}, ...extra };
 }
 
+/** The API's error code Stripe's SDK gives beside its own, when Stripe's API answered one. */
+function apiErrorOf(apiCode: string | undefined): Partial<FakeError> {
+  return apiCode ? { apiError: { code: apiCode, message: apiCode, declineCode: "" } } : {};
+}
+
 function charge(intent: FakeIntent) {
   return {
     id: `ch_${intent.id.slice(3)}`,
@@ -266,8 +276,13 @@ const api = {
       return { error: error("CONNECTION_TOKEN_PROVIDER_ERROR") };
     }
     if (reader.connectError) {
-      const { code, message, nativeErrorCode } = reader.connectError;
-      return { error: error(code, message, nativeErrorCode ? { nativeErrorCode } : {}) };
+      const { code, message, nativeErrorCode, apiCode } = reader.connectError;
+      return {
+        error: error(code, message, {
+          ...(nativeErrorCode ? { nativeErrorCode } : {}),
+          ...apiErrorOf(apiCode)
+        })
+      };
     }
     connected = true;
     return { reader: { serialNumber: "tap-to-pay", locationId: params.locationId } };
@@ -279,13 +294,7 @@ const api = {
     if (!connected) return { error: error("NOT_CONNECTED_TO_READER") };
     if (reader.createError) {
       const { code, apiCode } = reader.createError;
-      return {
-        error: error(
-          code,
-          code,
-          apiCode ? { apiError: { code: apiCode, message: apiCode, declineCode: "" } } : {}
-        )
-      };
+      return { error: error(code, code, apiErrorOf(apiCode)) };
     }
     const id = `pi_Fake${nextIntent++}`;
     const intent: FakeIntent = {

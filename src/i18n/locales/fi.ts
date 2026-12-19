@@ -5509,7 +5509,14 @@ const fi: Translations = {
       leftRefusedTitle: "Korttimaksua ei tehty"
     },
     failure: {
-      unsupportedDevice: "Stripe ei ota vastaan korttimaksuja tällä puhelimella.",
+      unsupportedDevice:
+        "Stripe hylkää tämän puhelinmallin: siitä puuttuu korttien lukemiseen vaadittu laitteistotason suojaus.",
+      modifiedSystem:
+        "Stripe hylkää tämän puhelimen: sen Android-järjestelmää on muokattu. Stripe vaatii valmistajan alkuperäisen järjestelmän.",
+      securityUpdate:
+        "Stripe vaatii alle 12 kuukautta vanhan Androidin tietoturvapäivityksen: päivitä puhelin.",
+      appOutdated:
+        "Tämä sovelluksen versio ei voi enää ottaa vastaan korttimaksuja: päivitä sovellus.",
       nfcOff: "Lähimaksu (NFC) on pois käytöstä: ota se käyttöön puhelimen asetuksissa.",
       location:
         "Salli ja ota käyttöön puhelimen sijainti: Stripe vaatii sen korttimaksujen vastaanottamiseen.",
@@ -5559,6 +5566,7 @@ const fi: Translations = {
       rowLinked: "Yhdistetty · {{location}}",
       rowTest: "Testitila · {{location}}",
       rowUnavailable: "Ei käytettävissä tässä versiossa",
+      rowDeviceRefused: "Ei käytettävissä tässä puhelimessa",
       rowWeb: "Puhelimesi sovelluksessa",
       title: "Pankkikortti",
       heading: "Ota vastaan korttimaksuja tällä puhelimella",
@@ -5570,11 +5578,14 @@ const fi: Translations = {
         test: "Testitila",
         toFix_one: "Korjattavaa · {{count}} kohta",
         toFix_other: "Korjattavaa · {{count}} kohtaa",
-        unavailable: "Ei käytettävissä tässä versiossa"
+        unavailable: "Ei käytettävissä tässä versiossa",
+        deviceRefused: "Ei käytettävissä tässä puhelimessa"
       },
       phone: "Tämä puhelin",
-      compatible: "Yhteensopiva",
+      systemVersion: "{{system}}-versio",
       compatibleCaption: "{{system}} {{version}}",
+      compatibleCaptionNotLinked:
+        "{{system}} {{version}} · Stripe tarkistaa tämän puhelimen yhdistämisen jälkeen",
       nfc: "Lähimaksu",
       nfcOn: "Käytössä",
       nfcOff: "Pois käytöstä: Stripe vaatii sen korttien lukemiseen",
@@ -5594,6 +5605,7 @@ const fi: Translations = {
       readerPreparing: "Valmistellaan…",
       readerReady: "Valmis",
       readerRetry: "Yritä uudelleen",
+      readerRefused: "Stripe hylkäsi",
       readerLocationOff:
         "Puhelimen sijainti pois käytöstä: Stripe vaatii sen maksujen vastaanottamiseen",
       readerLocationOffIos:
@@ -5615,6 +5627,8 @@ const fi: Translations = {
       link: "Yhdistä Stripe",
       testCallout:
         "Testiavain: maksut ovat simuloituja, ilman oikeaa rahaa, eivätkä ne näy historiassa. Liitä rk_live_-avain, jotta voit ottaa vastaan maksuja.",
+      deviceRefusedHint:
+        "Stripen vaatimukset: <strong>Android 13 tai uudempi</strong>, alkuperäinen järjestelmä, Googlen sertifioima ja ajan tasalla. Muut puhelimesi ja työntekijöidesi puhelimet eivät ole tämän piirissä.",
       canada:
         "Kanadassa debit-korttimaksun (Interac) voi palauttaa vain asiakkaan läsnä ollessa hänen kortillaan: ei vielä sovelluksesta.",
       education: "Tutustu iPhonen Tap to Pay -ominaisuuteen",

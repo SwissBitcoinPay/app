@@ -224,6 +224,16 @@ describe("Settings › Payments › Bank card, the owner's", () => {
     expect(screen.getByTestId("bank-card-location").props.accessibilityState).toMatchObject({
       disabled: true
     });
+    // Android's version proven, the phone itself checked by Stripe once linked: never "compatible".
+    expect(screen.getByTestId("bank-card-compatible")).toHaveTextContent(
+      t("bankCard.settings.systemVersion", { system: "Android" }),
+      { exact: false }
+    );
+    expect(screen.getByTestId("bank-card-compatible")).toHaveTextContent(
+      // No release number in Jest's Platform.constants.
+      t("bankCard.settings.compatibleCaptionNotLinked", { system: "Android", version: "" }),
+      { exact: false }
+    );
     // Nothing of Stripe without a link.
     expect(stripeCalls).toEqual([]);
 
@@ -493,6 +503,78 @@ describe("Settings › Payments › Bank card, the owner's", () => {
     expect(Linking.sendIntent).not.toHaveBeenCalled();
   });
 
+  it("says why Stripe refuses this phone for good, without a retry, the account's link kept", async () => {
+    await ownerDevice();
+    await linkLiveKey();
+    stripeReader.connectError = { code: "TAP_TO_PAY_DEVICE_TAMPERED" };
+    await open("/settings/bank-card");
+    const refused = await screen.findByTestId("bank-card-refused");
+    expect(refused).toHaveTextContent(t("bankCard.failure.modifiedSystem"), { exact: false });
+    // Stripe's requirements, and the other phones not concerned.
+    expect(refused).toHaveTextContent(
+      t("bankCard.settings.deviceRefusedHint").replace(/<\/?strong>/g, ""),
+      { exact: false }
+    );
+    expect(screen.getByTestId("bank-card-summary-refused")).toHaveTextContent(
+      t("bankCard.settings.pill.deviceRefused"),
+      { exact: false }
+    );
+    // The phone is not ticked, and its reader offers no retry.
+    expect(screen.queryByTestId("bank-card-compatible-done")).toBeNull();
+    const reader = screen.getByTestId("bank-card-reader");
+    expect(reader).toHaveTextContent(t("bankCard.settings.readerRefused"), { exact: false });
+    expect(reader).not.toHaveTextContent(t("bankCard.settings.readerRetry"), { exact: false });
+    // The link is the account's: its team, its key and its disconnection stay.
+    expect(screen.getByTestId("bank-card-team")).toBeTruthy();
+    expect(screen.getByTestId("bank-card-replace")).toBeTruthy();
+    expect(screen.getByTestId("bank-card-disconnect")).toBeTruthy();
+
+    // Back in the foreground, the reader prepared again: the refusal stays until Stripe answers.
+    stripeReader.connect = "hold";
+    await appState("active");
+    await waitFor(() => expect(readerState().status).toBe("preparing"));
+    expect(screen.getByTestId("bank-card-refused")).toBeTruthy();
+    expect(screen.getByTestId("bank-card-summary-refused")).toBeTruthy();
+    // A model without the hardware security Stripe requires: its own reason.
+    stripeReader.connectError = { code: "TAP_TO_PAY_UNSUPPORTED_DEVICE" };
+    stripeReader.connect = "now";
+    await act(async () => releaseConnect());
+    await waitFor(() =>
+      expect(screen.getByTestId("bank-card-refused")).toHaveTextContent(
+        t("bankCard.failure.unsupportedDevice"),
+        { exact: false }
+      )
+    );
+  });
+
+  it("keeps the retry of a security update too old, and connects anew once pressed", async () => {
+    await ownerDevice();
+    await linkLiveKey();
+    stripeReader.connectError = {
+      code: "STRIPE_API_ERROR",
+      apiCode: "terminal_unsupported_android_patch"
+    };
+    await open("/settings/bank-card");
+    await waitFor(() =>
+      expect(screen.getByTestId("bank-card-reader")).toHaveTextContent(
+        t("bankCard.failure.securityUpdate"),
+        { exact: false }
+      )
+    );
+    expect(screen.getByTestId("bank-card-reader")).toHaveTextContent(
+      t("bankCard.settings.readerRetry"),
+      { exact: false }
+    );
+    expect(screen.queryByTestId("bank-card-refused")).toBeNull();
+    expect(screen.getByTestId("bank-card-compatible-done")).toBeTruthy();
+    expect(screen.getByTestId("bank-card-summary-toFix")).toBeTruthy();
+    const tries = connects.length;
+    stripeReader.connectError = null;
+    await fireEvent.press(screen.getByTestId("bank-card-reader"));
+    await waitFor(() => expect(connects).toHaveLength(tries + 1));
+    expect(await screen.findByTestId("bank-card-summary-ready")).toBeTruthy();
+  });
+
   it("says ready only once the reader is: checking while it is prepared, or once dropped", async () => {
     await ownerDevice();
     await linkLiveKey();
@@ -542,6 +624,19 @@ describe("Settings › Payments › Bank card, the owner's", () => {
     await waitFor(() =>
       expect(screen.getByTestId("bank-card-row")).toHaveTextContent(
         t("bankCard.settings.rowReady", { location: "Boulangerie du Lac" }),
+        { exact: false }
+      )
+    );
+  });
+
+  it("says in Payments' list when Stripe refuses this phone", async () => {
+    await ownerDevice();
+    await linkLiveKey();
+    stripeReader.connectError = { code: "TAP_TO_PAY_UNSUPPORTED_DEVICE" };
+    await open("/settings/charging");
+    await waitFor(() =>
+      expect(screen.getByTestId("bank-card-row")).toHaveTextContent(
+        t("bankCard.settings.rowDeviceRefused"),
         { exact: false }
       )
     );
