@@ -62,15 +62,17 @@ const BLOCK = 1024;
 export const HISTORY_FORMAT_VERSION = 2;
 
 /**
- * 2: a withdrawal too (card-movement.ts), written in this format only, so that an app
+ * 3: a recharge from a terminal too (card-movement.ts, a card's pay link), written in this format
+ * only, as 2 for a withdrawal. 2: a withdrawal too, written in this format only, so that an app
  * of before leaves it ("newer") and still reads the recharges and returns, written in 1. 1:
  * a movement of a card's wallet, a recharge or a return, with its revision.
  */
-export const MOVEMENT_FORMAT_VERSION = 2;
+export const MOVEMENT_FORMAT_VERSION = 3;
 
 /** The format a movement is written in: the oldest that has its kind (MOVEMENT_FORMAT_VERSION). */
 function movementVersionOf(movement: CardMovement): number {
-  return movement.kind === "withdrawal" ? 2 : 1;
+  if (movement.kind === "withdrawal") return 2;
+  return movement.way === "terminal" ? 3 : 1;
 }
 
 /** 1: a withdrawal's note (card-movement.ts, CardWithdrawalNote). */
@@ -192,8 +194,10 @@ export function parseMovementCopy(value: unknown): MovementCopy | "newer" | null
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const v = value as Record<string, unknown>;
   if (typeof v.version === "number" && v.version > MOVEMENT_FORMAT_VERSION) return "newer";
-  if ((v.version !== 1 && v.version !== 2) || !isRevision(v.revision)) return null;
-  const movement = parseCardMovement(v, v.version >= 2);
+  if ((v.version !== 1 && v.version !== 2 && v.version !== 3) || !isRevision(v.revision)) {
+    return null;
+  }
+  const movement = parseCardMovement(v, v.version);
   return movement ? { movement, revision: v.revision } : null;
 }
 

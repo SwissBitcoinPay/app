@@ -1,3 +1,6 @@
+import { carriesSparkAddress, decodeBolt11 } from "@/lib/lightning/bolt11";
+import { addressHrp } from "@/lib/onchain/address";
+
 import type { BreezNetwork } from "./config";
 import { SendError, WalletError } from "./errors";
 import { checkNotExpired, invoiceSats } from "./send-input";
@@ -24,6 +27,8 @@ export type SdkPaymentView = {
     | {
         tag: "lightning";
         description?: string;
+        /** Its BOLT11 invoice. */
+        invoice?: string;
         /** `lnurlPayInfo.lnAddress`. */
         lnAddress?: string;
         /** `lnurlReceiveMetadata.senderComment`. */
@@ -137,12 +142,46 @@ export function walletPaymentOf(payment: SdkPaymentView): WalletPayment | null {
   return {
     ...read,
     description: description || undefined,
+    descriptionHash: invoiceDescriptionHash(lightning?.invoice),
     lightningAddress: lightning?.lnAddress || undefined,
     senderComment: lightning?.senderComment || undefined,
     paymentHash: lightning?.paymentHash,
     preimage: preimageOf(lightning?.preimage),
     txId
   };
+}
+
+/**
+ * Throws unless `invoice`, which the wallet just made, is a BOLT11 invoice of the network of
+ * `build` for exactly `amountSats` (hard rule 3): a payer pays what it shows; and, when asked,
+ * payable for exactly `expirySecs` (the SDK only logs another expiry, spark-sdk 0.32.0: this check
+ * is the one that refuses it): its holder is told until when. Asked with `descriptionHash`: that
+ * very hash (a payer's wallet refuses another, LUD-06), and no Spark address, which would name the
+ * wallet to its payer.
+ */
+export function checkReceivedInvoice(
+  invoice: string,
+  build: BreezNetwork,
+  amountSats: bigint,
+  expirySecs: number | undefined,
+  descriptionHash: string | null
+): void {
+  const decoded = decodeBolt11(invoice);
+  if (
+    !decoded ||
+    decoded.network !== addressHrp(build) ||
+    decoded.amountMsat !== amountSats * 1000n ||
+    (expirySecs !== undefined && decoded.expirySeconds !== expirySecs) ||
+    (descriptionHash !== null &&
+      (decoded.descriptionHash !== descriptionHash || carriesSparkAddress(invoice)))
+  ) {
+    throw new WalletError("requestFailed", "The wallet made an unexpected invoice");
+  }
+}
+
+/** The description hash of the BOLT11 invoice `invoice`, lowercase hex; undefined when none. */
+export function invoiceDescriptionHash(invoice: string | undefined): string | undefined {
+  return (invoice && decodeBolt11(invoice)?.descriptionHash) || undefined;
 }
 
 /**

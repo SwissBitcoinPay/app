@@ -7,6 +7,7 @@ import type { CardPayeeView } from "@/lib/card/payee-decision";
 
 import { cardLabel } from "./card-label";
 import { payeeName } from "./payee-label";
+import type { PayRequestOutcome } from "./pay-request-core";
 import type { CardPaid, CardPaymentFailure, PaidCard } from "./payment-core";
 
 /*
@@ -122,5 +123,35 @@ export function cardRefusedNotice(
         : t(`card.payment.failure.${refused.failure}`, {
             delay: answerDelay(refused.answerMs, t)
           })
+  };
+}
+
+/**
+ * A payment to a card's pay link, the app not shown (pay-request-core.ts): the invoice given to its
+ * payer ("Incoming payment"), or not given for want of an invoice in time (its payer to try
+ * again). Nothing for what the holder can do nothing
+ * about (an amount refused, a relay that sent nothing usable, another wallet's card).
+ */
+export function cardPayRequestNotice(
+  outcome: PayRequestOutcome,
+  t: TFunction,
+  languageTag: string
+): { title: string; body: string } | null {
+  if (outcome.outcome === "invoiced") {
+    return {
+      title: t("card.notice.incomingTitle"),
+      body: t("card.notice.incomingBody", {
+        amount: formatSats(outcome.amountSats, languageTag),
+        name: cardLabel(outcome.card, t)
+      })
+    };
+  }
+  const told = ["failed", "late"].includes(outcome.failure);
+  if (!told || outcome.amountSats === null) return null;
+  return {
+    title: t("card.notice.incomingFailedTitle"),
+    body: t("card.notice.incomingFailedBody", {
+      amount: formatSats(outcome.amountSats, languageTag)
+    })
   };
 }

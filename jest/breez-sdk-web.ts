@@ -748,8 +748,9 @@ export const connect = jest.fn(async (request?: unknown) => {
         type: string;
         newAddress?: boolean;
         amountSats?: number;
-        description?: { type: string; memo?: string };
+        description?: { type: string; memo?: string; hash?: string };
         expirySecs?: number;
+        receiverIdentityPublicKey?: string;
       };
     }) => {
       if (paymentMethod.type === "sparkAddress") {
@@ -758,18 +759,31 @@ export const connect = jest.fn(async (request?: unknown) => {
       if (paymentMethod.type === "bolt11Invoice") {
         // eslint-disable-next-line @typescript-eslint/no-require-imports -- as depositAddress
         const lightning = require("./lightning") as typeof import("./lightning");
-        const { amountSats, description } = paymentMethod;
-        // A text description is a memo since 0.32.0: anything else is not one the app makes.
-        if (description?.type !== "memo" || typeof description.memo !== "string") {
-          throw new Error("A BOLT11 description that is not a memo");
+        const { amountSats, description, receiverIdentityPublicKey: receiver } = paymentMethod;
+        // Of the card's wallet of `receiver` when given: paid to that wallet.
+        const owner =
+          receiver === undefined
+            ? card
+            : [...fakeCardWallets.values()].find((wallet) => wallet.identity === receiver);
+        if (owner === undefined)
+          throw new Error("No card wallet of the fake SDK has that identity");
+        // A text description is a memo since 0.32.0, a pay link's a hash: nothing else is one the
+        // app makes.
+        if (
+          !(description?.type === "memo" && typeof description.memo === "string") &&
+          !(description?.type === "hash" && typeof description.hash === "string")
+        ) {
+          throw new Error("A BOLT11 description that is neither a memo nor a hash");
         }
         const invoice = lightning.makeInvoice({
           amountMsat: amountSats === undefined ? undefined : BigInt(amountSats) * BigInt(1000),
           paymentHash: lightning.preimagePair(invoicesMade.count++).paymentHash,
-          description: description.memo,
-          expirySeconds: paymentMethod.expirySecs ?? card?.invoiceExpirySecs ?? undefined
+          ...(description.type === "hash"
+            ? { descriptionHash: description.hash }
+            : { description: description.memo }),
+          expirySeconds: paymentMethod.expirySecs ?? owner?.invoiceExpirySecs ?? undefined
         });
-        card?.invoices.push(invoice);
+        owner?.invoices.push(invoice);
         return { paymentRequest: invoice, fee: BigInt(0) };
       }
       if (paymentMethod.newAddress || depositAddresses.handedOut === 0) {

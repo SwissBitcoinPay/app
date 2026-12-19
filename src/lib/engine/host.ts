@@ -205,6 +205,19 @@ export type HostBreez = {
     paymentId: string,
     done: (payment: HostPayment | null, error: string | null) => void
   ): void;
+  /**
+   * A BOLT11 invoice of `amountSats` (decimal) to the wallet, committing to `descriptionHash` (32
+   * bytes, lowercase hex), payable `expirySecs`, paid to the wallet of the Spark identity public key
+   * `receiver` (66 lowercase hex digits): a card's pay link (pay-request-core.ts).
+   */
+  receiveHash(
+    id: number,
+    amountSats: string,
+    descriptionHash: string,
+    expirySecs: number,
+    receiver: string,
+    done: (invoice: string | null, error: string | null) => void
+  ): void;
 };
 
 function hostObject(): Record<string, unknown> | null {
@@ -267,7 +280,8 @@ const BREEZ_MEMBERS = [
   "parse",
   "prepareBolt11",
   "send",
-  "getPayment"
+  "getPayment",
+  "receiveHash"
 ] as const;
 
 /** The Breez SDK the extension's host gives; throws where it gives none. */

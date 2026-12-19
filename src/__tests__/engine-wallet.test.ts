@@ -302,6 +302,52 @@ describe("engineWallet", () => {
     );
   });
 
+  it("makes a pay link's invoice for its receiver, committing to its description hash, and checks it", async () => {
+    const wallet = await connected();
+    const hash = "ab".repeat(32);
+    const receiver = `03${"22".repeat(32)}`;
+    const invoice = await wallet.receiveHashInvoice(2_100n, hash, 600, receiver);
+    expect(funds.invoices).toEqual([invoice]);
+    expect(funds.receivers).toEqual([receiver]);
+    const answer = (bolt11: string) =>
+      jest
+        .spyOn(breez, "receiveHash")
+        .mockImplementationOnce((_id, _amount, _hash, _expiry, _receiver, done) =>
+          done(bolt11, null)
+        );
+    // Another amount, another hash, or the wallet's Spark address shown: refused.
+    const { paymentHash } = fakePreimage(9);
+    for (const bolt11 of [
+      makeInvoice({
+        amountMsat: 2_000_000n,
+        paymentHash,
+        descriptionHash: hash,
+        expirySeconds: 600
+      }),
+      makeInvoice({
+        amountMsat: 2_100_000n,
+        paymentHash,
+        descriptionHash: "cd".repeat(32),
+        expirySeconds: 600
+      }),
+      makeInvoice({
+        amountMsat: 2_100_000n,
+        paymentHash,
+        descriptionHash: hash,
+        expirySeconds: 600,
+        sparkAddress: `02${"11".repeat(32)}`
+      })
+    ]) {
+      answer(bolt11);
+      await expect(wallet.receiveHashInvoice(2_100n, hash, 600, receiver)).rejects.toBeInstanceOf(
+        WalletError
+      );
+    }
+    await expect(wallet.receiveHashInvoice(0n, hash, 600, receiver)).rejects.toEqual(
+      expect.objectContaining({ code: "requestFailed" })
+    );
+  });
+
   it("does nothing else a card payment does not use", async () => {
     const wallet = await connected();
     await expect(wallet.receiveInvoice(1n, "")).rejects.toEqual(

@@ -13,7 +13,7 @@ const eas = require("./eas.json");
 // Raise it to start a staging build of both platforms without any native change. The iOS card
 // notification extension's JavaScript (scripts/extension-engine.js) is bundled into the native
 // build and takes no update: a change that must reach the extension on staging devices raises it.
-const STAGING_NATIVE_BUILD = 2;
+const STAGING_NATIVE_BUILD = 3;
 
 /** @type {import("expo/fingerprint").Config} */
 module.exports = {

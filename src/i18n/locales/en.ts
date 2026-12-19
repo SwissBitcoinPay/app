@@ -899,7 +899,9 @@ const en: Translations = {
         "Payment interrupted: it may still arrive, wait a few seconds before trying again.",
       updateApp: "The cardholder must update their sattle.me app.",
       superseded: "Another reading of the card replaced this one.",
-      other: "The payment could not be processed."
+      other: "The payment could not be processed.",
+      cannotReceive: "This card cannot receive right now. Its holder must open their app.",
+      amountRefused: "Amount refused."
     },
     payment: {
       title: "Card payment",
@@ -1024,7 +1026,12 @@ const en: Translations = {
       refusedTitle: "Refused: Card payment ({{amount}} to {{name}})",
       refusedTitleUnchecked: "Refused: Card payment ({{amount}})",
       refusedTitleNoInvoice: "Refused: Card payment",
-      pausedBody: "{{card}} is paused. Nothing was paid."
+      pausedBody: "{{card}} is paused. Nothing was paid.",
+      incomingTitle: "Incoming payment",
+      incomingBody: "{{amount}} to your card “{{name}}”",
+      incomingFailedTitle: "Not received: Incoming payment",
+      incomingFailedBody:
+        "A terminal tried to send you {{amount}}. Open the app, then ask it to try again."
     }
   },
   cards: {
@@ -1591,7 +1598,8 @@ const en: Translations = {
         onchain: "Bitcoin address",
         onchainFee: "Bitcoin address, fee {{fee}}",
         lnurl: "LNURL link",
-        spark: "Spark address"
+        spark: "Spark address",
+        terminal: "From a terminal"
       },
       means: {
         main: "My main balance",
@@ -1599,7 +1607,8 @@ const en: Translations = {
         address: "Lightning address",
         onchain: "Bitcoin address",
         lnurl: "LNURL link",
-        spark: "Spark address"
+        spark: "Spark address",
+        terminal: "Terminal"
       },
       showMonth: "Show {{month}}",
       showMonthAll: "Show all of {{month}}",

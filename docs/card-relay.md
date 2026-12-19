@@ -37,6 +37,36 @@ wallet's seed nor the card's UID, and it cannot forge a valid tap nor read what 
    pays or declines (`src/features/card/payment.ts`).
 4. The relay passes the phone's answer back to the point of sale.
 
+## Pay links
+
+A relay that announces `"payLink": true` in `/v1/info` (sattleme/relay 1.1.0) serves each card a
+pay link: its answer to a tap carries `payLink` (LUD-19), an LNURL-pay (LUD-06) through which the
+point of sale can send money back to the card, a refund for example. The phone asks for them per
+channel (`"pay": true` in `PUT /v1/channel`, `src/features/card/relay-sync.ts`; never on the web,
+which cannot be woken).
+
+1. The payer calls the link's callback with an amount; the relay wakes the phone with a packet
+   `{"kind": "pay", "channel", "session", "wsToken", "relay"}` and forwards the amount on the
+   session's socket (`{"pay": {"amountMsat"}, "waitMs"}`).
+2. The phone finds the card by its channel among the receivers it keeps
+   (`src/lib/card/pay-receivers.ts`: each card's channel and its wallet's Spark identity, kept at
+   the channel's sync before it asks for the links), checks the amount (whole sats, 1 sat to 1 BTC)
+   and makes the invoice with the pay link wallet, which holds nothing, for the card's own wallet
+   (`receiverIdentityPublicKey`, `src/features/card/pay-request-core.ts`). No key of the card is
+   needed: the card receives with the app closed, the account open or not, with or without its
+   pass. Nothing is paid by the card: no passkey, no limit, a paused card receives too.
+3. The phone answers `{"pr"}`, or `{"ok": false, "reason"}` in its holder's language; the relay
+   hands the invoice to the payer.
+
+Every link serves the same metadata (`[["text/plain","BoltCard"]]`, `src/lib/card/pay-link.ts`)
+and the invoice commits to its hash, without the card wallet's Spark address
+(`Wallet.receiveHashInvoice`): neither the link nor the invoice tells one card from another. The
+card's history shows what came this way as "From a terminal". A link works for an hour after its
+tap. The relay writes the link into its answer and the invoice's hash is public: a dishonest relay
+could give the terminal a link of its own, or hand the payer an invoice of its own, and neither the
+terminal nor the phone can tell. The relay is trusted with what is sent through a link, never with
+the card's funds.
+
 The app refuses a relay that does not announce protocol version 2 (`GET /v1/info`). The app's side
 of the contract is in `src/lib/card/` (`relay-client.ts`, `relay-session.ts`, `wake-packet.ts`) and
 its tests use a fake relay (`jest/card-relay.ts`).

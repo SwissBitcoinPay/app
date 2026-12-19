@@ -20,10 +20,13 @@ import { walletSecret } from "@/lib/breez/seed";
 import { markAppInFront } from "@/lib/card/app-front";
 import { forgetDeviceKey } from "@/lib/card/device-key";
 import { readExtensionPayments, readExtensionTaps } from "@/lib/card/extension-records";
-import { cardWalletPhrase, deriveCardRoot } from "@/lib/card/keys";
+import { cardWalletPhrase, channelSecretOf, deriveCardRoot, walletPhraseOf } from "@/lib/card/keys";
+import { PAY_LINK_DESCRIPTION_HASH } from "@/lib/card/pay-link";
+import { loadPayReceivers } from "@/lib/card/pay-receivers";
 import { approveCardPayee } from "@/lib/card/payees";
 import { loadCardPayments } from "@/lib/card/payment-log";
 import { runEngineCardWake, type EngineWakeOutcome } from "@/lib/engine/card-wake";
+import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import { DEVICE_PROFILES_KEY } from "@/lib/profiles/registry-format";
 import * as relaysNow from "@/lib/relays/current";
 import { saveTerminalProfile } from "@/lib/terminal/profile";
@@ -44,7 +47,12 @@ import {
   posWithdraw,
   type FakeCardRelay
 } from "../../jest/card-relay";
-import { fakeBreez, fakeBreezWallet, type FakeBreezWallet } from "../../jest/engine-breez";
+import {
+  fakeBreez,
+  fakeBreezWallet,
+  type FakeBreez,
+  type FakeBreezWallet
+} from "../../jest/engine-breez";
 import { fakeEngineHost, type FakeEngineHost } from "../../jest/engine-host";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
@@ -146,6 +154,7 @@ beforeEach(async () => {
     .mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   relay = addRelay(HOST);
   relay.handOver = true;
+  relay.payLink = true;
   await saveTerminalProfile({
     version: 2,
     walletId: TEST_WALLET_ID,
@@ -410,5 +419,71 @@ describe("a card's tap in the extension's engine (card-wake.ts)", () => {
     await expect(
       runEngineCardWake(packet, Date.now() - 3 * 60_000, { language: "fr", budgetMs: 30_000 })
     ).resolves.toEqual({ outcome: "skipped", reason: "packet", notice: null, data: null });
+  });
+});
+
+describe("a payment to a card's pay link in the extension's engine (card-wake.ts)", () => {
+  /** The pay link wallet in the extension, with the words the app keeps (pay-receivers.ts). */
+  let payLink: FakeBreezWallet;
+
+  beforeEach(async () => {
+    const kept = await loadPayReceivers(TEST_WALLET_ID);
+    if (!kept) throw new Error("No pay link receivers kept");
+    payLink = fakeBreezWallet(9, 0n);
+    const { breez } = scope.__sattlemeHost as { breez: FakeBreez };
+    breez.wallets.set(walletPhraseOf(kept.walletEntropy), payLink);
+  });
+
+  /** A payer's callback for `amountMsat`: its answer, and the packet the relay has for the phone. */
+  function payerAsks(amountMsat: number) {
+    const root = deriveCardRoot(walletSecret(testSeed()));
+    const answer = relay.payWake(channelSecretOf(root, cardId, HOST), amountMsat);
+    const session = [...relay.sessions.values()].find((candidate) => candidate.pay);
+    if (!session?.packet) throw new Error("No pay session");
+    return { answer, packet: session.packet };
+  }
+
+  it("gives the payer an invoice paid to the card's wallet, made by the pay link wallet, and tells its holder", async () => {
+    const { answer, packet } = payerAsks(12_000_000);
+    const outcome = await wake(packet);
+    const { pr } = (await answer) as { pr: string };
+    expect(payLink.invoices).toEqual([pr]);
+    expect(payLink.receivers).toEqual([sdk.fakeCardWallet(cardId).identity]);
+    expect(decodeBolt11(pr)).toMatchObject({
+      amountMsat: 12_000_000n,
+      descriptionHash: PAY_LINK_DESCRIPTION_HASH
+    });
+    expect(outcome).toEqual({
+      outcome: "payRequest",
+      result: expect.objectContaining({ outcome: "invoiced", amountSats: 12_000n }),
+      notice: {
+        title: "Paiement entrant",
+        body: expect.stringMatching(new RegExp(`^${formatSats(12_000n, "fr")} vers votre carte`))
+      },
+      data: { kind: "cardWake" }
+    });
+    // The card's wallet not even connected.
+    expect(funds.invoices).toEqual([]);
+    expect(funds.balanceSats).toBe(500_000n);
+  });
+
+  it("tells the payer an amount is refused, its holder nothing", async () => {
+    const { answer, packet } = payerAsks(1_500);
+    await expect(wake(packet)).resolves.toEqual({
+      outcome: "payRequest",
+      result: { outcome: "refused", failure: "amount", amountSats: null },
+      notice: null,
+      data: { kind: "cardWake" }
+    });
+    await expect(answer).resolves.toEqual({ status: "ERROR", reason: "Montant refusé." });
+    expect(payLink.invoices).toEqual([]);
+  });
+
+  it("takes no packet older than its payer waits", async () => {
+    const { packet } = payerAsks(12_000_000);
+    await expect(
+      runEngineCardWake(packet, Date.now() - 2 * 60_000, { language: "fr", budgetMs: 30_000 })
+    ).resolves.toEqual({ outcome: "skipped", reason: "packet", notice: null, data: null });
+    expect(payLink.invoices).toEqual([]);
   });
 });

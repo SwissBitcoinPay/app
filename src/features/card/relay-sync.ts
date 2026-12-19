@@ -1,4 +1,6 @@
-import { hexToBytes } from "@noble/hashes/utils.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
+import { Platform } from "react-native";
 
 import { CARD_HASHES_AHEAD, CARD_HASHES_REFILL_BELOW, CARD_RELAY_MAX_PENDING } from "@/config/card";
 import type { CardState } from "@/lib/card/card-record";
@@ -11,6 +13,7 @@ import type { DeviceKey } from "@/lib/card/device-key";
 import { tapEntries } from "@/lib/card/hashes";
 import { isPassOf, type CardPass } from "@/lib/card/card-pass";
 import { cardKeysOf, channelSecretOf, wipeCardKeys } from "@/lib/card/keys";
+import { keepPayReceiver, loadPayReceivers } from "@/lib/card/pay-receivers";
 import { loadPushMarks, markPushToken } from "@/lib/card/push-marks";
 import {
   RelayError,
@@ -26,6 +29,7 @@ import {
 import { MAX_COUNTER } from "@/lib/card/sun";
 import { logFailure } from "@/lib/log/log";
 
+import { leaseCardWallet } from "./card-wallet";
 import { cardSocketListensTo, cardSocketOffered, cardSocketOn, listenToRelays } from "./socket";
 import {
   cardStatesOnDevice,
@@ -89,14 +93,24 @@ export type CardDevice = { key: DeviceKey; pushToken: string | null };
 /** How long what a relay announced is trusted before `/v1/info` is asked again. */
 export const RELAY_INFO_TTL_MS = 60 * 60_000;
 
-type Announced = Pick<RelayInfo, "listen">;
+type Announced = Pick<RelayInfo, "listen" | "payLink">;
 
-/** By host: what its `/v1/info` announced (`/v1/listen`), and when (ms). */
+/** By host: what its `/v1/info` announced (`/v1/listen`, `payLink`), and when (ms). */
 const announced = new Map<string, Announced & { at: number }>();
 
 /** Forgets what the relays announced (tests). */
 export function resetRelayInfo(): void {
   announced.clear();
+}
+
+/**
+ * Asks `host` what it announces (`/v1/info`, as fetchRelayInfo, which throws), kept for its
+ * channels' syncs: a relay just checked (the pairing) is not asked again.
+ */
+export async function readRelayInfo(host: string): Promise<RelayInfo> {
+  const info = await fetchRelayInfo(host);
+  announced.set(host, { listen: info.listen, payLink: info.payLink, at: Date.now() });
+  return info;
 }
 
 /**
@@ -107,9 +121,7 @@ async function announcedBy(host: string): Promise<Announced | null> {
   const known = announced.get(host);
   if (known && Date.now() - known.at < RELAY_INFO_TTL_MS) return known;
   try {
-    const { listen } = await fetchRelayInfo(host);
-    announced.set(host, { listen, at: Date.now() });
-    return { listen };
+    return await readRelayInfo(host);
   } catch (error) {
     logFailure("Reading what a card relay announces failed", error);
     return null;
@@ -187,6 +199,48 @@ async function listenFieldFor(host: string): Promise<string | null | undefined> 
     // The token unreadable for now (the Keystore, the storage): the channel's sync goes on, the
     // relay keeps what it had, and the next sync tries again.
     logFailure("Reading the card socket's listening token failed", error);
+    return undefined;
+  }
+}
+
+/**
+ * What a card's channel is told of its pay link (`PUT /v1/channel` `pay`): true where this phone
+ * makes the link's invoices (the app on a phone: never the web app, which no relay wakes), for a
+ * relay that announces `payLink`, once this phone keeps the card's receiver (pay-receivers.ts: its
+ * channel and its wallet's identity, which the invoices are paid to); nothing otherwise (no field:
+ * the relay keeps what it had, the next sync tries again).
+ */
+async function payFieldFor(access: CardAccess, state: CardState): Promise<true | undefined> {
+  if (Platform.OS === "web" || !(await announcedBy(state.relayHost))?.payLink) return undefined;
+  const { cardId, walletGeneration, relayHost } = state;
+  try {
+    const secret = channelSecretOf(access.root, cardId, relayHost);
+    const channel = bytesToHex(sha256(secret));
+    secret.fill(0);
+    const kept = await loadPayReceivers(access.walletId);
+    kept?.walletEntropy.fill(0);
+    const known = kept?.cards.some(
+      (card) =>
+        card.cardId === cardId &&
+        card.walletGeneration === walletGeneration &&
+        card.relayHost === relayHost &&
+        card.channel === channel
+    );
+    if (!known) {
+      const lease = await leaseCardWallet(access, state);
+      const receiver = lease.walletId;
+      await lease.release();
+      await keepPayReceiver(access.walletId, {
+        cardId,
+        walletGeneration,
+        relayHost,
+        channel,
+        receiver
+      });
+    }
+    return true;
+  } catch (error) {
+    logFailure("Keeping a card's pay link receiver failed", error);
     return undefined;
   }
 }
@@ -319,7 +373,9 @@ export function syncCardChannel(
   { anew = false }: { anew?: boolean } = {}
 ): Promise<ChannelSync> {
   const keys = keysOfAccess(access);
-  return shared(keys, state, () => doSync(keys, state, device.key, device.pushToken, anew, true));
+  return shared(keys, state, async () =>
+    doSync(keys, state, device.key, device.pushToken, anew, true, await payFieldFor(access, state))
+  );
 }
 
 /** The entries of counters `first` to `last` (none when `last < first`), sealed with `pushToken`. */
@@ -340,14 +396,15 @@ function entriesOf(
   }
 }
 
-/** `update: false` (a payment's refill) only reads and refills. */
+/** `update: false` (a payment's refill) only reads and refills. `pay`: payFieldFor's. */
 async function doSync(
   access: ChannelKeys,
   state: CardState,
   key: DeviceKey,
   pushToken: string | null,
   anew: boolean,
-  update: boolean
+  update: boolean,
+  pay?: true
 ): Promise<ChannelSync> {
   if (state.status !== "active") throw new Error("Only an active card has a channel");
   const secret = access.channelSecret(state);
@@ -364,7 +421,8 @@ async function doSync(
       listen = await listenFieldFor(state.relayHost);
       const put = await putChannel(state.relayHost, secret, {
         publicKey: key.publicKey,
-        ...(listen === undefined ? {} : { listen })
+        ...(listen === undefined ? {} : { listen }),
+        ...(pay === undefined ? {} : { pay })
       });
       fresh ||= put === "created";
     }

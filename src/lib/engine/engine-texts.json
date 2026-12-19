@@ -22,7 +22,9 @@
         "uncertain": "Paiement interrompu : il peut encore arriver, attendez quelques secondes avant de réessayer.",
         "updateApp": "Le porteur doit mettre à jour son app sattle.me.",
         "superseded": "Une autre lecture de la carte a remplacé celle-ci.",
-        "other": "Le paiement n'a pas pu être traité."
+        "other": "Le paiement n'a pas pu être traité.",
+        "cannotReceive": "Cette carte ne peut pas recevoir pour l'instant. Son porteur doit ouvrir son app.",
+        "amountRefused": "Montant refusé."
       },
       "notice": {
         "title": "Paiement par carte : {{amount}}",
@@ -34,7 +36,11 @@
         "refusedTitle": "Refusé : Paiement par carte ({{amount}} pour {{name}})",
         "refusedTitleUnchecked": "Refusé : Paiement par carte ({{amount}})",
         "refusedTitleNoInvoice": "Refusé : Paiement par carte",
-        "pausedBody": "{{card}} est en pause. Rien n'a été payé."
+        "pausedBody": "{{card}} est en pause. Rien n'a été payé.",
+        "incomingTitle": "Paiement entrant",
+        "incomingBody": "{{amount}} vers votre carte « {{name}} »",
+        "incomingFailedTitle": "Non reçu : Paiement entrant",
+        "incomingFailedBody": "Un terminal a voulu vous envoyer {{amount}}. Ouvrez l'app, puis demandez-lui de réessayer."
       },
       "payment": {
         "failure": {
@@ -105,7 +111,9 @@
         "uncertain": "Payment interrupted: it may still arrive, wait a few seconds before trying again.",
         "updateApp": "The cardholder must update their sattle.me app.",
         "superseded": "Another reading of the card replaced this one.",
-        "other": "The payment could not be processed."
+        "other": "The payment could not be processed.",
+        "cannotReceive": "This card cannot receive right now. Its holder must open their app.",
+        "amountRefused": "Amount refused."
       },
       "notice": {
         "title": "Card payment: {{amount}}",
@@ -117,7 +125,11 @@
         "refusedTitle": "Refused: Card payment ({{amount}} to {{name}})",
         "refusedTitleUnchecked": "Refused: Card payment ({{amount}})",
         "refusedTitleNoInvoice": "Refused: Card payment",
-        "pausedBody": "{{card}} is paused. Nothing was paid."
+        "pausedBody": "{{card}} is paused. Nothing was paid.",
+        "incomingTitle": "Incoming payment",
+        "incomingBody": "{{amount}} to your card “{{name}}”",
+        "incomingFailedTitle": "Not received: Incoming payment",
+        "incomingFailedBody": "A terminal tried to send you {{amount}}. Open the app, then ask it to try again."
       },
       "payment": {
         "failure": {
@@ -188,7 +200,9 @@
         "uncertain": "Zahlung unterbrochen: Sie kann noch eintreffen. Warten Sie einige Sekunden, bevor Sie es erneut versuchen.",
         "updateApp": "Der Karteninhaber muss seine sattle.me-App aktualisieren.",
         "superseded": "Ein neueres Lesen der Karte hat dieses ersetzt.",
-        "other": "Die Zahlung konnte nicht verarbeitet werden."
+        "other": "Die Zahlung konnte nicht verarbeitet werden.",
+        "cannotReceive": "Diese Karte kann gerade nichts empfangen. Der Karteninhaber muss seine App öffnen.",
+        "amountRefused": "Betrag abgelehnt."
       },
       "notice": {
         "title": "Kartenzahlung: {{amount}}",
@@ -200,7 +214,11 @@
         "refusedTitle": "Abgelehnt: Kartenzahlung ({{amount}} an {{name}})",
         "refusedTitleUnchecked": "Abgelehnt: Kartenzahlung ({{amount}})",
         "refusedTitleNoInvoice": "Abgelehnt: Kartenzahlung",
-        "pausedBody": "{{card}} ist pausiert. Es wurde nichts bezahlt."
+        "pausedBody": "{{card}} ist pausiert. Es wurde nichts bezahlt.",
+        "incomingTitle": "Eingehende Zahlung",
+        "incomingBody": "{{amount}} an Ihre Karte „{{name}}“",
+        "incomingFailedTitle": "Nicht empfangen: Eingehende Zahlung",
+        "incomingFailedBody": "Ein Terminal wollte Ihnen {{amount}} senden. Öffnen Sie die App und lassen Sie es dann erneut versuchen."
       },
       "payment": {
         "failure": {
@@ -271,7 +289,9 @@
         "uncertain": "Zahlung unterbrochen: Sie kann noch eintreffen. Warten Sie einige Sekunden, bevor Sie es erneut versuchen.",
         "updateApp": "Der Karteninhaber muss seine sattle.me-App aktualisieren.",
         "superseded": "Ein neueres Lesen der Karte hat dieses ersetzt.",
-        "other": "Die Zahlung konnte nicht verarbeitet werden."
+        "other": "Die Zahlung konnte nicht verarbeitet werden.",
+        "cannotReceive": "Diese Karte kann gerade nichts empfangen. Der Karteninhaber muss seine App öffnen.",
+        "amountRefused": "Betrag abgelehnt."
       },
       "notice": {
         "title": "Kartenzahlung: {{amount}}",
@@ -283,7 +303,11 @@
         "refusedTitle": "Abgelehnt: Kartenzahlung ({{amount}} an {{name}})",
         "refusedTitleUnchecked": "Abgelehnt: Kartenzahlung ({{amount}})",
         "refusedTitleNoInvoice": "Abgelehnt: Kartenzahlung",
-        "pausedBody": "{{card}} ist pausiert. Es wurde nichts bezahlt."
+        "pausedBody": "{{card}} ist pausiert. Es wurde nichts bezahlt.",
+        "incomingTitle": "Eingehende Zahlung",
+        "incomingBody": "{{amount}} an Ihre Karte «{{name}}»",
+        "incomingFailedTitle": "Nicht empfangen: Eingehende Zahlung",
+        "incomingFailedBody": "Ein Terminal wollte Ihnen {{amount}} senden. Öffnen Sie die App und lassen Sie es dann erneut versuchen."
       },
       "payment": {
         "failure": {
@@ -354,7 +378,9 @@
         "uncertain": "Pagamento interrotto: può ancora arrivare, attendi qualche secondo prima di riprovare.",
         "updateApp": "Il titolare deve aggiornare la sua app sattle.me.",
         "superseded": "Una lettura più recente della carta ha sostituito questa.",
-        "other": "Non è stato possibile elaborare il pagamento."
+        "other": "Non è stato possibile elaborare il pagamento.",
+        "cannotReceive": "Questa carta non può ricevere al momento. Il titolare deve aprire la sua app.",
+        "amountRefused": "Importo rifiutato."
       },
       "notice": {
         "title": "Pagamento con carta: {{amount}}",
@@ -366,7 +392,11 @@
         "refusedTitle": "Rifiutato: Pagamento con carta ({{amount}} a {{name}})",
         "refusedTitleUnchecked": "Rifiutato: Pagamento con carta ({{amount}})",
         "refusedTitleNoInvoice": "Rifiutato: Pagamento con carta",
-        "pausedBody": "{{card}} è in pausa. Non è stato pagato nulla."
+        "pausedBody": "{{card}} è in pausa. Non è stato pagato nulla.",
+        "incomingTitle": "Pagamento in arrivo",
+        "incomingBody": "{{amount}} sulla tua carta «{{name}}»",
+        "incomingFailedTitle": "Non ricevuto: Pagamento in arrivo",
+        "incomingFailedBody": "Un terminale ha provato a inviarti {{amount}}. Apri l'app, poi chiedi di riprovare."
       },
       "payment": {
         "failure": {
@@ -437,7 +467,9 @@
         "uncertain": "Pago interrumpido: aún puede llegar, espera unos segundos antes de volver a intentarlo.",
         "updateApp": "El titular debe actualizar su app sattle.me.",
         "superseded": "Una lectura más reciente de la tarjeta ha sustituido a esta.",
-        "other": "No se ha podido procesar el pago."
+        "other": "No se ha podido procesar el pago.",
+        "cannotReceive": "Esta tarjeta no puede recibir por ahora. Su titular debe abrir su app.",
+        "amountRefused": "Importe rechazado."
       },
       "notice": {
         "title": "Pago con tarjeta: {{amount}}",
@@ -449,7 +481,11 @@
         "refusedTitle": "Rechazado: Pago con tarjeta ({{amount}} para {{name}})",
         "refusedTitleUnchecked": "Rechazado: Pago con tarjeta ({{amount}})",
         "refusedTitleNoInvoice": "Rechazado: Pago con tarjeta",
-        "pausedBody": "{{card}} está en pausa. No se ha pagado nada."
+        "pausedBody": "{{card}} está en pausa. No se ha pagado nada.",
+        "incomingTitle": "Pago entrante",
+        "incomingBody": "{{amount}} a tu tarjeta «{{name}}»",
+        "incomingFailedTitle": "No recibido: Pago entrante",
+        "incomingFailedBody": "Un terminal quiso enviarte {{amount}}. Abre la app y pide que lo intenten de nuevo."
       },
       "payment": {
         "failure": {
@@ -520,7 +556,9 @@
         "uncertain": "Pagamento interrompido: ainda pode chegar, aguarde alguns segundos antes de tentar novamente.",
         "updateApp": "O titular deve atualizar a sua app sattle.me.",
         "superseded": "Uma leitura mais recente do cartão substituiu esta.",
-        "other": "Não foi possível processar o pagamento."
+        "other": "Não foi possível processar o pagamento.",
+        "cannotReceive": "Este cartão não pode receber de momento. O titular deve abrir a sua app.",
+        "amountRefused": "Montante recusado."
       },
       "notice": {
         "title": "Pagamento com cartão: {{amount}}",
@@ -532,7 +570,11 @@
         "refusedTitle": "Recusado: Pagamento com cartão ({{amount}} para {{name}})",
         "refusedTitleUnchecked": "Recusado: Pagamento com cartão ({{amount}})",
         "refusedTitleNoInvoice": "Recusado: Pagamento com cartão",
-        "pausedBody": "{{card}} está em pausa. Nada foi pago."
+        "pausedBody": "{{card}} está em pausa. Nada foi pago.",
+        "incomingTitle": "Pagamento a receber",
+        "incomingBody": "{{amount}} para o seu cartão «{{name}}»",
+        "incomingFailedTitle": "Não recebido: Pagamento a receber",
+        "incomingFailedBody": "Um terminal tentou enviar-lhe {{amount}}. Abra a app e peça para tentar de novo."
       },
       "payment": {
         "failure": {
@@ -603,7 +645,9 @@
         "uncertain": "Maksu keskeytyi: se voi vielä saapua. Odota muutama sekunti ennen kuin yrität uudelleen.",
         "updateApp": "Kortin haltijan on päivitettävä sattle.me-sovelluksensa.",
         "superseded": "Kortin uudempi luku korvasi tämän.",
-        "other": "Maksua ei voitu käsitellä."
+        "other": "Maksua ei voitu käsitellä.",
+        "cannotReceive": "Tämä kortti ei voi vastaanottaa juuri nyt. Kortin haltijan on avattava sovelluksensa.",
+        "amountRefused": "Summa hylätty."
       },
       "notice": {
         "title": "Korttimaksu: {{amount}}",
@@ -615,7 +659,11 @@
         "refusedTitle": "Hylätty: Korttimaksu ({{amount}} saajalle {{name}})",
         "refusedTitleUnchecked": "Hylätty: Korttimaksu ({{amount}})",
         "refusedTitleNoInvoice": "Hylätty: Korttimaksu",
-        "pausedBody": "{{card}} on tauolla. Mitään ei maksettu."
+        "pausedBody": "{{card}} on tauolla. Mitään ei maksettu.",
+        "incomingTitle": "Saapuva maksu",
+        "incomingBody": "{{amount}} korttiisi ”{{name}}”",
+        "incomingFailedTitle": "Ei vastaanotettu: Saapuva maksu",
+        "incomingFailedBody": "Pääte yritti lähettää sinulle {{amount}}. Avaa sovellus ja pyydä sitten yrittämään uudelleen."
       },
       "payment": {
         "failure": {

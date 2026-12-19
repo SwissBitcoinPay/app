@@ -308,7 +308,7 @@ describe("a card movement's record", () => {
 
   it("goes through its value and back, a newer version said so", () => {
     expect(parseMovementCopy(movementValue(MOVEMENT_COPY))).toEqual(MOVEMENT_COPY);
-    expect(parseMovementCopy({ ...movementValue(MOVEMENT_COPY), version: 3 })).toBe("newer");
+    expect(parseMovementCopy({ ...movementValue(MOVEMENT_COPY), version: 4 })).toBe("newer");
     expect(parseMovementCopy({ ...movementValue(MOVEMENT_COPY), revision: -1 })).toBeNull();
     expect(parseMovementCopy({ ...movementValue(MOVEMENT_COPY), version: 0 })).toBeNull();
   });
@@ -347,7 +347,7 @@ describe("a card movement's record", () => {
     expect(other.movements.size).toBe(0);
   });
 
-  it("writes a recharge or a return in format 1, a withdrawal in 2: an app of before leaves it", () => {
+  it("writes a recharge or a return in format 1, a withdrawal in 2, a terminal's in 3: an app of before leaves it", () => {
     expect(movementValue(MOVEMENT_COPY)).toMatchObject({ version: 1 });
     const back = { ...MOVEMENT, kind: "return" as const, way: null, txid: null };
     expect(movementValue({ movement: back, revision: 0 })).toMatchObject({ version: 1 });
@@ -361,13 +361,23 @@ describe("a card movement's record", () => {
     expect(parseMovementCopy({ ...movementValue(withdrawal), version: 1 })).toBeNull();
     expect(parseMovementCopy({ ...movementValue(MOVEMENT_COPY), version: 2 })).toEqual(
       MOVEMENT_COPY
-    );
+    ); // A recharge from a terminal (a card's pay link) in 3: neither 1 nor 2 has it.
+    const terminal: MovementCopy = {
+      movement: { ...MOVEMENT, way: "terminal", txid: null, feeSats: 0n },
+      revision: 0
+    };
+    expect(movementValue(terminal)).toMatchObject({ version: 3 });
+    expect(parseMovementCopy(movementValue(terminal))).toEqual(terminal);
+    for (const version of [1, 2]) {
+      expect(parseMovementCopy({ ...movementValue(terminal), version })).toBeNull();
+    }
+    expect(parseMovementCopy({ ...movementValue(withdrawal), version: 3 })).toEqual(withdrawal);
   });
 
   it("tells the address of one of a newer format, never written over", () => {
     const newer = sealRecord({
       type: "card-movement",
-      value: { ...movementValue(MOVEMENT_COPY), version: 3 },
+      value: { ...movementValue(MOVEMENT_COPY), version: 4 },
       signer: keys.nostr.secretKey,
       encryptionKey: keys.encryptionKey,
       address: movementAddress(keys, MOVEMENT),

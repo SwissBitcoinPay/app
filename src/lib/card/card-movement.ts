@@ -3,6 +3,7 @@ import { MAX_SATS, isSatsNumber } from "@/lib/sats";
 
 import { cleanDescription } from "./card-invoice";
 import { isWalletGeneration, type CardWalletOf } from "./keys";
+import { PAY_LINK_DESCRIPTION_HASH } from "./pay-link";
 import { parseMovementValue, type MovementValue } from "./movement-value";
 
 /*
@@ -20,8 +21,9 @@ import { parseMovementValue, type MovementValue } from "./movement-value";
  *   address is shown nowhere: only the account's wallet sends it one (and an invoice is never
  *   settled as a Spark transfer in this app: `preferSpark` off on both sides);
  * - a Lightning payment received with a description: an invoice of "Top up" (cardInvoice,
- *   which always gives one); without: its Lightning address (the invoices of breez.tips commit to
- *   the address's metadata, LUD-06, of which the SDK keeps no description);
+ *   which always gives one); without, its invoice committing to the pay links' metadata: a card's
+ *   pay link, "From a terminal" (pay-link.ts); otherwise: its Lightning address (the invoices of
+ *   breez.tips commit to the address's metadata, LUD-06, of which the SDK keeps no description);
  * - an on-chain deposit claimed: "Bitcoin address", its claim's fee deducted (the payment's
  *   `fees`), with its transaction;
  * - a Bitcoin withdrawal sent: a withdrawal to a Bitcoin address, with its transaction (no payment at
@@ -41,8 +43,11 @@ import { parseMovementValue, type MovementValue } from "./movement-value";
  * IRREVERSIBLE: the shape, part of the history's records (MOVEMENT_FORMAT_VERSION).
  */
 
-/** How a recharge came: the main balance, an invoice, the Lightning address, the Bitcoin address. */
-export type CardRechargeWay = "main" | "invoice" | "address" | "onchain";
+/**
+ * How a recharge came: the main balance, an invoice, the Lightning address, the Bitcoin address,
+ * a pay link (a terminal).
+ */
+export type CardRechargeWay = "main" | "invoice" | "address" | "onchain" | "terminal";
 
 /**
  * Where a withdrawal went: a Lightning invoice, a Lightning address, an LNURL, a Bitcoin address, a
@@ -95,7 +100,7 @@ export type CardMovement = {
   value: MovementValue | null;
 };
 
-const WAYS: readonly CardRechargeWay[] = ["main", "invoice", "address", "onchain"];
+const WAYS: readonly CardRechargeWay[] = ["main", "invoice", "address", "onchain", "terminal"];
 const OUT_WAYS: readonly CardWithdrawalWay[] = Object.values(WITHDRAWAL_WAYS);
 /** As the SDK gives its ids (a Spark transfer's: a UUID): visible ASCII, bounded. */
 const PAYMENT_ID = /^[\x21-\x7e]{1,128}$/;
@@ -217,8 +222,9 @@ export function movementOf(
       return { ...base, kind: "recharge", way: "main" };
     case "lightning": {
       const description = payment.description?.slice(0, MAX_DESCRIPTION_LENGTH) || null;
-      return description
-        ? { ...base, kind: "recharge", way: "invoice", description }
+      if (description) return { ...base, kind: "recharge", way: "invoice", description };
+      return payment.descriptionHash === PAY_LINK_DESCRIPTION_HASH
+        ? { ...base, kind: "recharge", way: "terminal" }
         : { ...base, kind: "recharge", way: "address" };
     }
     case "bitcoin":
@@ -325,10 +331,11 @@ export function cardMovementValue(movement: CardMovement): Record<string, unknow
 }
 
 /**
- * A movement as written (cardMovementValue), checked whole; null when out of shape. A withdrawal
- * only with `withdrawals` (a format that has them: MOVEMENT_FORMAT_VERSION, history-records.ts).
+ * A movement as written (cardMovementValue), checked whole; null when out of shape. Of the kinds
+ * its format's `version` has (MOVEMENT_FORMAT_VERSION, history-records.ts): a withdrawal from 2 on,
+ * a recharge from a terminal from 3 on.
  */
-export function parseCardMovement(value: unknown, withdrawals: boolean): CardMovement | null {
+export function parseCardMovement(value: unknown, version: number): CardMovement | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const v = value as Record<string, unknown>;
   const worth = parseMovementValue(v.value);
@@ -340,9 +347,11 @@ export function parseCardMovement(value: unknown, withdrawals: boolean): CardMov
     !CARD_ID.test(v.cardId) ||
     !isWalletGeneration(v.walletGeneration) ||
     !(
-      (v.kind === "recharge" && WAYS.includes(v.way as CardRechargeWay)) ||
+      (v.kind === "recharge" &&
+        WAYS.includes(v.way as CardRechargeWay) &&
+        (v.way !== "terminal" || version >= 3)) ||
       (v.kind === "return" && v.way === null) ||
-      (withdrawals && v.kind === "withdrawal" && OUT_WAYS.includes(v.way as CardWithdrawalWay))
+      (version >= 2 && v.kind === "withdrawal" && OUT_WAYS.includes(v.way as CardWithdrawalWay))
     ) ||
     typeof v.at !== "number" ||
     !Number.isSafeInteger(v.at) ||

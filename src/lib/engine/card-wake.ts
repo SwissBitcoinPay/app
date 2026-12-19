@@ -9,8 +9,15 @@ import {
   CARD_WAKE_NOTICE,
   cardHandedOverNotice,
   cardPaidNotice,
+  cardPayRequestNotice,
   cardRefusedNotice
 } from "@/features/card/card-notices";
+import {
+  answerPayRequest,
+  PAY_WAKE_MAX_AGE_MS,
+  type PayRequestOutcome,
+  type PayRequestPorts
+} from "@/features/card/pay-request-core";
 import {
   CardPaymentCore,
   type CardPaymentFailure,
@@ -24,6 +31,7 @@ import { readDeviceKey } from "@/lib/card/device-key";
 import type { CardInvoice } from "@/lib/card/card-invoice";
 import type { CardPayeeView } from "@/lib/card/payee-decision";
 import { loadCardPayees, loadPayeeBooks } from "@/lib/card/payees";
+import { loadPayReceivers } from "@/lib/card/pay-receivers";
 import { loadCardPayments } from "@/lib/card/payment-log";
 import { fetchRelayInfo } from "@/lib/card/relay-client";
 import { openWakePacket, parseWakePacket } from "@/lib/card/wake-packet";
@@ -33,9 +41,10 @@ import { setCurrentRelays } from "@/lib/relays/current";
 import { loadStoredRelays } from "@/lib/relays/store";
 
 import { writeExtensionPayment } from "./card-records";
-import { leaseEngineCardWallet } from "./card-wallet";
+import { ENGINE_PAY_LINK_WALLET_STORAGE, leaseEngineCardWallet } from "./card-wallet";
 import { engineCardStates } from "./card-states";
 import { engineT } from "./engine-texts";
+import { engineSeed, engineWallet } from "./wallet";
 
 /*
  * A card's tap in the iOS notification service extension's engine (docs/ios-card-payments.md, "The
@@ -59,6 +68,10 @@ import { engineT } from "./engine-texts";
  * notification's data without the packet: the app, opened from it, takes no session already
  * answered. A payment that ended before the invoice came tells nothing (the session may be the
  * app's: the relay gives it to one socket), its packet left to the app.
+ *
+ * A payment to a card's pay link (pay-request-core.ts) is answered here with the pay link wallet,
+ * no key of the card needed nor the relay's hand-over: its notification tells the invoice given
+ * ("Incoming payment"), or that none could be given in time.
  */
 
 /** A payment leaves only with this much of the extension's time left. */
@@ -95,6 +108,12 @@ export type EngineWakeOutcome =
       amountSats: bigint | null;
       notice: EngineWakeNotice;
       data: null;
+    }
+  | {
+      outcome: "payRequest";
+      result: PayRequestOutcome;
+      notice: EngineWakeNotice | null;
+      data: { kind: typeof CARD_WAKE_NOTICE } | null;
     }
   | {
       outcome: "refused";
@@ -180,6 +199,27 @@ export async function runEngineCardWake(
     (state) => state.status === "active" && state.relayHost === wake.relay
   );
   if (cards.length === 0) return skipped("noCard");
+  if ("kind" in wake) {
+    if (Date.now() - receivedAt > PAY_WAKE_MAX_AGE_MS) return skipped("packet");
+    const payT = engineT(options.language);
+    const ports: PayRequestPorts = {
+      t: payT,
+      receivers: { load: loadPayReceivers },
+      wallet: { wallet: engineWallet(ENGINE_PAY_LINK_WALLET_STORAGE), seedOf: engineSeed }
+    };
+    const result = await answerPayRequest(wake, { walletId, cards }, ports, {
+      createSocket: options.createSocket
+    });
+    const notice = cardPayRequestNotice(result, payT, options.language);
+    // Answered (an invoice or a refusal given): the app, opened from it, takes nothing more.
+    const answered = result.outcome === "invoiced" || result.failure !== "unreachable";
+    return {
+      outcome: "payRequest",
+      result,
+      notice,
+      data: answered ? { kind: CARD_WAKE_NOTICE } : null
+    };
+  }
   try {
     const info = await fetchRelayInfo(wake.relay, {
       timeoutMs: Math.min(CARD_RELAY_TIMEOUT_MS, Math.max(0, left() - ENGINE_SEND_MIN_LEFT_MS))

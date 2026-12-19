@@ -30,6 +30,7 @@ enum EngineWalletError: Error, CustomStringConvertible {
   case noQuote
   case notLightning
   case overBound
+  case badRequest
 
   var description: String {
     switch self {
@@ -41,6 +42,7 @@ enum EngineWalletError: Error, CustomStringConvertible {
     case .noQuote: return "no such payment prepared"
     case .notLightning: return "not a payment of sats over Lightning"
     case .overBound: return "over what this run may send"
+    case .badRequest: return "an invoice request out of shape"
     }
   }
 }
@@ -285,6 +287,32 @@ actor EngineWallets {
       )
     )
     return Self.payment(sent.payment)
+  }
+
+  /**
+   * A Lightning invoice committing to `descriptionHash`, paid to the wallet of the Spark identity
+   * public key `receiver` (a card's pay link: the pay link wallet asks for it, pay-receivers.ts).
+   */
+  func receiveHash(
+    id: Int,
+    amountSats: UInt64,
+    descriptionHash: String,
+    expirySecs: UInt32,
+    receiver: String
+  ) async throws -> String {
+    let received = try await instance(id).sdk.receivePayment(
+      request: ReceivePaymentRequest(
+        paymentMethod: .bolt11Invoice(
+          description: .hash(hash: descriptionHash),
+          amountSats: amountSats,
+          expirySecs: expirySecs,
+          paymentHash: nil,
+          receiverIdentityPublicKey: receiver,
+          preimage: nil
+        )
+      )
+    )
+    return received.paymentRequest
   }
 
   func getPayment(id: Int, paymentId: String) async throws -> [String: Any] {

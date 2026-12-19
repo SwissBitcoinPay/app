@@ -36,6 +36,12 @@ import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
  * announces it, `PUT /v1/channel` takes `listen` (the SHA-256 of the phone's listening token), and
  * a phone listening with that token (`listenWith`, which the card socket's fake calls,
  * jest/card-socket.ts) gets each tap's packet at once (`socketWakes`), beside the push.
+ *
+ * Pay links (sattleme/relay 1.1.0), when `payLink` is set: `/v1/info` announces it, `PUT
+ * /v1/channel` takes `pay`, and `payWake(secret, amountMsat)` stands for a payer's callback to a
+ * channel that asked for them: a session of its own, the packet `{kind: "pay", channel, …}` sent as
+ * a tap's, the phone's socket sent `{pay: {amountMsat}, waitMs}`, and the payer answered with the
+ * phone's `{pr}` (`{pr, routes}`), its refusal, or an error without text 30 s later.
  */
 
 const MAX_PENDING = 2048;
@@ -103,6 +109,8 @@ type Channel = {
   lastToken: string | null;
   /** The SHA-256 of the listening token of the channel's phone (base64url), if it listens. */
   listen: string | null;
+  /** It asked for pay links (`PUT /v1/channel` `pay`). */
+  pay: boolean;
 };
 
 const EXPO_TOKEN = /^Expo(?:nent)?PushToken\[[\x21-\x5a\x5c\x5e-\x7e]{1,256}\]$/;
@@ -178,6 +186,13 @@ export type Session = {
   sealed: Packet | null;
   /** What the point of sale was told, once it was. */
   outcome: Outcome | null;
+  /** A pay link's session (payWake): what is asked, until its payer is answered. */
+  pay: {
+    amountMsat: number;
+    until: number;
+    resolve: (answer: Record<string, unknown>) => void;
+    timer: ReturnType<typeof setTimeout>;
+  } | null;
   expiry: ReturnType<typeof setTimeout>;
 };
 
@@ -233,6 +248,8 @@ export class FakeCardRelay {
   handOver = false;
   /** How many sessions were handed over. */
   handedOver = 0;
+  /** Whether it serves pay links (`/v1/info` `payLink`, `PUT /v1/channel` `pay`). */
+  payLink = false;
   /**
    * How long the point of sale's callback waits for the phone at a relay of 2.1.0 or later, which
    * tells the phone what is left of it with the invoice (`waitMs`): 65 s there.
@@ -270,7 +287,8 @@ export class FakeCardRelay {
         version: "test",
         ...(this.wakes === null ? {} : { wakes: this.wakes }),
         ...(this.listen === null ? {} : { listen: this.listen }),
-        ...(this.handOver ? { handOver: true } : {})
+        ...(this.handOver ? { handOver: true } : {}),
+        ...(this.payLink ? { payLink: true } : {})
       });
     if (method === "GET" && path === "/healthz") return json(200, { ok: true });
     if (method === "GET" && path === "/w") return this.withdraw(url);
@@ -295,7 +313,7 @@ export class FakeCardRelay {
       }
     }
     if (method === "PUT" && path === "/v1/channel") {
-      const { pubkey, pushToken, listen } = body;
+      const { pubkey, pushToken, listen, pay } = body;
       if (pushToken !== undefined) return error(400);
       if (typeof pubkey !== "string" || !/^[A-Za-z0-9_-]{87}$/.test(pubkey)) {
         return error(400);
@@ -305,9 +323,13 @@ export class FakeCardRelay {
       if (listens && listen !== null && (typeof listen !== "string" || !LISTEN_HASH.test(listen))) {
         return error(400);
       }
+      // A relay of before pay links ignores the field, as the real one did.
+      const pays = this.payLink && pay !== undefined;
+      if (pays && typeof pay !== "boolean") return error(400);
       if (channel) {
         channel.pubkey = pubkey;
         if (listens) channel.listen = listen as string | null;
+        if (pays) channel.pay = pay as boolean;
         return json(200, { pending: channel.hashes.size, nextIdx: channel.nextIdx });
       }
       this.channels.set(id, {
@@ -316,7 +338,8 @@ export class FakeCardRelay {
         hashes: new Map(),
         muted: false,
         lastToken: null,
-        listen: listens ? (listen as string | null) : null
+        listen: listens ? (listen as string | null) : null,
+        pay: pays ? (pay as boolean) : false
       });
       return json(201, { pending: 0, nextIdx: 0 });
     }
@@ -377,7 +400,39 @@ export class FakeCardRelay {
     const id = bytesToHex(sha256(secret));
     const channel = this.channels.get(id);
     if (!channel) throw new Error("No such channel");
-    return this.wake(id, channel, p, c, channel.lastToken);
+    return this.wake(id, channel, { p, c }, channel.lastToken);
+  }
+
+  /**
+   * A payer's callback to a pay link of the channel opened by `secret` (`GET /p/<token>/cb`): its
+   * phone woken as for a tap (pushed to the channel's last token), then the payer's answer: `{pr,
+   * routes}` with the phone's invoice, else `{status: "ERROR", reason}`. Throws for a channel that
+   * did not ask for pay links.
+   */
+  payWake(secret: Uint8Array, amountMsat: number): Promise<Record<string, unknown>> {
+    const id = bytesToHex(sha256(secret));
+    const channel = this.channels.get(id);
+    if (!channel?.pay) throw new Error("No such channel with pay links");
+    return new Promise((resolve) => {
+      const { session } = this.open(id, channel, { kind: "pay", channel: id }, channel.lastToken);
+      session.pay = {
+        amountMsat,
+        until: Date.now() + WAIT_MS,
+        resolve,
+        timer: setTimeout(() => this.settlePay(session, NO_TEXT), WAIT_MS)
+      };
+    });
+  }
+
+  /** Answers a pay link's payer, once: its session ends. */
+  private settlePay(session: Session, answer: Record<string, unknown>): void {
+    const pay = session.pay;
+    if (!pay) return;
+    clearTimeout(pay.timer);
+    session.pay = null;
+    session.done = true;
+    pay.resolve(answer);
+    this.drop(session.id);
   }
 
   /**
@@ -426,7 +481,7 @@ export class FakeCardRelay {
     // The token sealed with this tap, opened with its c, then forgotten (but by a dishonest relay).
     const token = t === null ? null : openSealedToken(hexToBytes(c.toLowerCase()), t);
     if (token) channel.lastToken = token;
-    const request = this.wake(id, channel, p, c, token);
+    const request = this.wake(id, channel, { p, c }, token);
     return json(200, {
       tag: "withdrawRequest",
       callback: request.callback,
@@ -443,10 +498,20 @@ export class FakeCardRelay {
   private wake(
     id: string,
     channel: Channel,
-    p: string,
-    c: string,
+    tap: { p: string; c: string },
     token: string | null
   ): { callback: string; k1: string } {
+    const { session } = this.open(id, channel, tap, token);
+    return { callback: `https://${this.host}/cb/${session.id}`, k1: session.k1 };
+  }
+
+  /** Opens a session, its packet (`fields` and the session's) sealed and sent to the phone. */
+  private open(
+    id: string,
+    channel: Channel,
+    fields: Record<string, string>,
+    token: string | null
+  ): { session: Session } {
     const sessionId = bytesToHex(random(16));
     const session: Session = {
       id: sessionId,
@@ -462,12 +527,18 @@ export class FakeCardRelay {
       held: false,
       sealed: null,
       outcome: null,
+      pay: null,
       expiry: setTimeout(() => this.drop(sessionId), SESSION_LIFETIME_MS)
     };
     this.sessions.set(session.id, session);
     const packet = sealPacket(
       channel.pubkey,
-      JSON.stringify({ p, c, session: session.id, wsToken: session.wsToken, relay: this.host })
+      JSON.stringify({
+        ...fields,
+        session: session.id,
+        wsToken: session.wsToken,
+        relay: this.host
+      })
     );
     session.packet = packet;
     session.sealed = packet;
@@ -485,7 +556,7 @@ export class FakeCardRelay {
         data: { cr: packet }
       });
     }
-    return { callback: `https://${this.host}/cb/${session.id}`, k1: session.k1 };
+    return { session };
   }
 
   /** The point of sale's invoice (LUD-03 callback): answered once the phone is, 30 s at most. */
@@ -548,6 +619,13 @@ export class FakeCardRelay {
       } catch {
         return;
       }
+      if (session.pay) {
+        const { pr } = answer as { pr?: unknown };
+        if (typeof pr === "string" && /^ln/i.test(pr) && pr.length <= 2048) {
+          this.settlePay(session, { pr, routes: [] });
+        } else if (answer?.ok === false) this.settlePay(session, declined(answer.reason));
+        return;
+      }
       // As the relay: before or after the invoice, until it answers.
       if (answer?.hold === true && this.handOver) {
         session.held = true;
@@ -560,6 +638,11 @@ export class FakeCardRelay {
     socket.onPhoneClose = () => {
       if (session.socket !== socket) return;
       session.socket = null;
+      // A pay link's socket closed without an answer: its payer is told at once.
+      if (session.pay) {
+        this.settlePay(session, NO_TEXT);
+        return;
+      }
       if (session.held && !session.done) {
         // Handed over: the point of sale keeps waiting, the packet is offered again.
         session.held = false;
@@ -570,6 +653,12 @@ export class FakeCardRelay {
       this.settle(session, NO_TEXT);
     };
     if (session.waiting) socket.deliver(this.invoiceMessage(session.waiting));
+    if (session.pay) {
+      socket.deliver({
+        pay: { amountMsat: session.pay.amountMsat },
+        waitMs: Math.max(0, session.pay.until - Date.now())
+      });
+    }
     return true;
   }
 
@@ -602,6 +691,7 @@ export class FakeCardRelay {
     clearTimeout(session.expiry);
     session.packet = null;
     this.settle(session, NO_TEXT);
+    this.settlePay(session, NO_TEXT);
     session.socket?.closeFromRelay(1000);
     session.socket = null;
   }

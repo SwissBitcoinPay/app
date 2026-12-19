@@ -1,5 +1,10 @@
 import { cleanDescription, readCardInvoice } from "@/lib/card/card-invoice";
-import { RelaySessionError, openRelaySession, relaySessionUrl } from "@/lib/card/relay-session";
+import {
+  RelaySessionError,
+  openRelayPaySession,
+  openRelaySession,
+  relaySessionUrl
+} from "@/lib/card/relay-session";
 
 import { makeInvoice, preimagePair, testNode } from "../../jest/lightning";
 
@@ -242,6 +247,39 @@ describe("a tap's session on the relay (WebSocket)", () => {
     expect(() => relaySessionUrl({ ...WAKE, relay: "card.example.com/evil" })).toThrow();
     expect(() => relaySessionUrl({ ...WAKE, session: "AB".repeat(16) })).toThrow();
     expect(() => relaySessionUrl({ ...WAKE, wsToken: "a?b=c&d=efghijklmnopqrstu" })).toThrow();
+  });
+});
+
+describe("a pay link's session on the relay (WebSocket)", () => {
+  it("reads what the payer asks, answers the invoice once", async () => {
+    const fake = fakeSocket();
+    const session = openRelayPaySession(WAKE, { createSocket: fake.createSocket });
+    expect(fake.urls).toEqual([`wss://relay.sattle.me/wait/${WAKE.session}?t=${WAKE.wsToken}`]);
+    fake.open();
+    fake.push(JSON.stringify({ pay: { amountMsat: 21_000 }, waitMs: 28_000 }));
+    await expect(session.request).resolves.toEqual({ amountMsat: 21_000, waitMs: 28_000 });
+    expect(session.answer({ pr: "lnbc1xyz" })).toBe(true);
+    expect(session.answer({ ok: false, reason: "late" })).toBe(false);
+    expect(fake.socket.sent).toEqual(['{"pr":"lnbc1xyz"}']);
+  });
+
+  it("ends on a first message that is not a payer's request", async () => {
+    for (const message of [
+      "not json",
+      JSON.stringify({ pr: "lnbc1xyz", k1: K1 }),
+      JSON.stringify({ pay: { amountMsat: 21_000 } }),
+      JSON.stringify({ pay: { amountMsat: "21000" }, waitMs: 28_000 }),
+      JSON.stringify({ pay: { amountMsat: 1.5 }, waitMs: 28_000 }),
+      JSON.stringify({ pay: [21_000], waitMs: 28_000 }),
+      JSON.stringify({ pay: { amountMsat: 21_000 }, waitMs: -1 })
+    ]) {
+      const fake = fakeSocket();
+      const session = openRelayPaySession(WAKE, { createSocket: fake.createSocket });
+      fake.open();
+      fake.push(message);
+      await expect(session.request).rejects.toMatchObject({ code: "malformed" });
+      expect(fake.socket.closed).toBe(true);
+    }
   });
 });
 

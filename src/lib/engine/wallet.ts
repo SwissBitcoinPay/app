@@ -4,6 +4,7 @@ import { SendError, WalletError } from "@/lib/breez/errors";
 import { createNetworkSync } from "@/lib/breez/network-sync";
 import {
   bolt11Destination,
+  checkReceivedInvoice,
   walletPaymentOf,
   type SdkBolt11View,
   type SdkPaymentView
@@ -27,9 +28,10 @@ import { engineBreez, type HostBreez } from "./host";
  * of what the SDK gives (sdk-read.ts).
  *
  * Only what a card payment uses: its id and balance, a Lightning invoice read, prepared, paid, and
- * its payment read. Anything else is `unavailable` here. An input is given to the SDK's `parse`
- * only once read as a Lightning invoice (decodeBolt11): `parse` asks the server of a Lightning
- * address or an LNURL, which the extension never reaches.
+ * its payment read; and the invoice of a card's pay link (receiveHashInvoice). Anything else is
+ * `unavailable` here. An input is given to the SDK's `parse` only once read as a Lightning invoice
+ * (decodeBolt11): `parse` asks the server of a Lightning address or an LNURL, which the extension
+ * never reaches.
  */
 
 /**
@@ -355,6 +357,33 @@ export function engineWallet(storage: string, breez: () => HostBreez = engineBre
         }
         if (!current()) throw notConnected();
         return walletPaymentOf(payment);
+      });
+    },
+
+    receiveHashInvoice(amountSats, descriptionHash, expirySecs, receiver) {
+      return wallet.use(async (instance, current) => {
+        let invoice: string;
+        try {
+          if (amountSats <= 0n) throw new Error("An invoice of nothing");
+          invoice = text(
+            await ask<unknown>((done) =>
+              breez().receiveHash(
+                instance.id,
+                amountSats.toString(),
+                descriptionHash,
+                expirySecs,
+                receiver,
+                done
+              )
+            ),
+            "invoice"
+          );
+        } catch (error) {
+          throw new WalletError("requestFailed", "Could not make the invoice", { cause: error });
+        }
+        checkReceivedInvoice(invoice, getBreezNetwork(), amountSats, expirySecs, descriptionHash);
+        if (!current()) throw notConnected();
+        return invoice;
       });
     },
 

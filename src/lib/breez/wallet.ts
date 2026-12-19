@@ -19,7 +19,6 @@ import type {
 } from "@breeztech/breez-sdk-spark-react-native";
 import { bytesToHex } from "@noble/hashes/utils.js";
 
-import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import { fetchAddressMetadata } from "@/lib/lightning/metadata";
 import { logFailure } from "@/lib/log/log";
 import { addressHrp, parseDepositAddress } from "@/lib/onchain/address";
@@ -48,6 +47,7 @@ import {
 import { SendError, WalletError, WithdrawError } from "./errors";
 import {
   bolt11Destination,
+  checkReceivedInvoice,
   checkSdkNetwork,
   readMessageSignature,
   walletPaymentOf,
@@ -69,7 +69,7 @@ import {
   normalizeSendInput,
   parseFailure
 } from "./send-input";
-import { getCardWalletStorageDir, getStorageDir } from "./storage";
+import { getCardWalletStorageDir, getPayLinkWalletStorageDir, getStorageDir } from "./storage";
 import type {
   DrainQuote,
   LnurlPayRequest,
@@ -262,6 +262,49 @@ function createWallet(storageDir: () => string): Wallet {
       if (!address) throw new WalletError("requestFailed", "Unexpected deposit address");
       if (!current()) throw new WalletError("notConnected", "The wallet was disconnected");
       return address;
+    });
+
+  /**
+   * A Lightning invoice to the wallet (or to `receiver`'s), its description a memo or a hash,
+   * checked (checkReceivedInvoice).
+   */
+  const receive = (
+    amountSats: bigint,
+    description: { memo: string } | { hash: string },
+    expirySecs: number | undefined,
+    receiver?: string
+  ): Promise<string> =>
+    wallet.use(async (sdk, current) => {
+      const { Bolt11InvoiceDescription, ReceivePaymentMethod } = loadSdk();
+      let paymentRequest: string;
+      try {
+        if (amountSats <= 0n) throw new Error("An invoice of nothing");
+        ({ paymentRequest } = await sdk.receivePayment({
+          paymentMethod: new ReceivePaymentMethod.Bolt11Invoice({
+            description:
+              "hash" in description
+                ? new Bolt11InvoiceDescription.Hash(description)
+                : new Bolt11InvoiceDescription.Memo(description),
+            amountSats,
+            expirySecs,
+            paymentHash: undefined,
+            receiverIdentityPublicKey: receiver,
+            // The SDK draws the preimage itself, as before 0.28.
+            preimage: undefined
+          })
+        }));
+      } catch (error) {
+        throw new WalletError("requestFailed", "Could not make the invoice", { cause: error });
+      }
+      checkReceivedInvoice(
+        paymentRequest,
+        getBreezNetwork(),
+        amountSats,
+        expirySecs,
+        "hash" in description ? description.hash : null
+      );
+      if (!current()) throw new WalletError("notConnected", "The wallet was disconnected");
+      return paymentRequest;
     });
 
   return {
@@ -846,29 +889,11 @@ function createWallet(storageDir: () => string): Wallet {
     },
 
     receiveInvoice(amountSats, description, expirySecs) {
-      return wallet.use(async (sdk, current) => {
-        const { Bolt11InvoiceDescription, ReceivePaymentMethod } = loadSdk();
-        let paymentRequest: string;
-        try {
-          if (amountSats <= 0n) throw new Error("An invoice of nothing");
-          ({ paymentRequest } = await sdk.receivePayment({
-            paymentMethod: new ReceivePaymentMethod.Bolt11Invoice({
-              description: new Bolt11InvoiceDescription.Memo({ memo: description }),
-              amountSats,
-              expirySecs,
-              paymentHash: undefined,
-              receiverIdentityPublicKey: undefined,
-              // The SDK draws the preimage itself, as before 0.28.
-              preimage: undefined
-            })
-          }));
-        } catch (error) {
-          throw new WalletError("requestFailed", "Could not make the invoice", { cause: error });
-        }
-        checkReceivedInvoice(paymentRequest, amountSats, expirySecs);
-        if (!current()) throw new WalletError("notConnected", "The wallet was disconnected");
-        return paymentRequest;
-      });
+      return receive(amountSats, { memo: description }, expirySecs);
+    },
+
+    receiveHashInvoice(amountSats, descriptionHash, expirySecs, receiver) {
+      return receive(amountSats, { hash: descriptionHash }, expirySecs, receiver);
     },
 
     withdrawLnurl(source, amountSats) {
@@ -1126,28 +1151,6 @@ function withdrawRequested(response: LnurlWithdrawResponse, amountSats: bigint):
   return { paymentHash, received: isWithdrawReceipt(payment, paymentHash) ? payment : null };
 }
 
-/**
- * Throws unless `invoice`, which the wallet just made, is a BOLT11 invoice of this build's network
- * for exactly `amountSats` (hard rule 3): a payer pays what it shows; and, when asked, payable for
- * exactly `expirySecs` (the SDK only logs another expiry, spark-sdk 0.32.0: this check is the one
- * that refuses it): its holder is told until when.
- */
-function checkReceivedInvoice(
-  invoice: string,
-  amountSats: bigint,
-  expirySecs: number | undefined
-): void {
-  const decoded = decodeBolt11(invoice);
-  if (
-    !decoded ||
-    decoded.network !== addressHrp(getBreezNetwork()) ||
-    decoded.amountMsat !== amountSats * 1000n ||
-    (expirySecs !== undefined && decoded.expirySeconds !== expirySecs)
-  ) {
-    throw new WalletError("requestFailed", "The wallet made an unexpected invoice");
-  }
-}
-
 /** The account's wallet: the functions below, as the app has always used them. */
 const account = createWallet(getStorageDir);
 
@@ -1170,6 +1173,18 @@ export function cardWallet(cardId: string, generation: number): Wallet {
     cardWallets.set(path, found);
   }
   return found;
+}
+
+let payLink: Wallet | null = null;
+
+/**
+ * The pay link wallet (pay-receivers.ts): it makes the invoices of the cards' pay links for their
+ * wallets (Wallet.receiveHashInvoice) and holds nothing. Its own SDK instance and storage
+ * (`breez-sdk-spark-cards/pay-link`), connected with the seed of its words.
+ */
+export function payLinkWallet(): Wallet {
+  payLink ??= createWallet(getPayLinkWalletStorageDir);
+  return payLink;
 }
 
 /**
@@ -1388,6 +1403,7 @@ function readPayment(payment: Payment): WalletPayment | null {
       view = {
         tag: "lightning",
         description: lightning.description,
+        invoice: lightning.invoice,
         lnAddress: lightning.lnurlPayInfo?.lnAddress,
         senderComment: lightning.lnurlReceiveMetadata?.senderComment,
         paymentHash: lightning.htlcDetails.paymentHash,

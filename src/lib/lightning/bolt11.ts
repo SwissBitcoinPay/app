@@ -47,6 +47,15 @@ const TAG_DESCRIPTION = 13;
 const TAG_DESCRIPTION_HASH = 23;
 const TAG_EXPIRY = 6;
 const TAG_PAYEE_NODE = 19;
+const TAG_ROUTE = 3;
+/** A route hint's hop: node (33 bytes), short channel id (8), fees (4 + 4), CLTV delta (2). */
+const HOP_BYTES = 51;
+/**
+ * The short channel id of the route hint hop by which a Spark service provider's invoice carries
+ * the receiver's Spark identity key (spark-sdk, `RECEIVER_IDENTITY_PUBLIC_KEY_SHORT_CHANNEL_ID`): not
+ * a channel, its node is the receiving wallet's key.
+ */
+const SPARK_ADDRESS_CHANNEL_ID = 17_592_187_092_992_000_001n;
 /** A compressed public key (33 bytes) as 5-bit words. */
 const NODE_WORDS = 53;
 /** A node's public key as decodeSignedBolt11 gives it: compressed (33 bytes), lowercase hex. */
@@ -81,6 +90,8 @@ type ReadBolt11 = {
   signature: Uint8Array;
   /** Its `n` fields' words, as many as it has. */
   nodes: number[][];
+  /** Its `r` fields' words (route hints), as many as it has. */
+  routes: number[][];
 };
 
 function readBolt11(input: string): ReadBolt11 | null {
@@ -106,6 +117,7 @@ function readBolt11(input: string): ReadBolt11 | null {
   let description: string | null = null;
   let expirySeconds = DEFAULT_EXPIRY_SECONDS;
   const nodes: number[][] = [];
+  const routes: number[][] = [];
   let i = 0;
   while (i < fields.length) {
     if (i + 3 > fields.length) return null;
@@ -124,6 +136,8 @@ function readBolt11(input: string): ReadBolt11 | null {
       expirySeconds = wordsToInteger(field);
     } else if (tag === TAG_PAYEE_NODE) {
       nodes.push(field);
+    } else if (tag === TAG_ROUTE) {
+      routes.push(field);
     }
     i += 3 + length;
   }
@@ -142,7 +156,8 @@ function readBolt11(input: string): ReadBolt11 | null {
     hrp: decoded.hrp,
     data,
     signature: wordsToBytes(words.slice(words.length - SIGNATURE_WORDS)),
-    nodes
+    nodes,
+    routes
   };
 }
 
@@ -203,6 +218,24 @@ function signerOf({ hrp, data, signature, nodes }: ReadBolt11): string | null {
     // r or s out of range, a point not on the curve: no key signed it.
     return null;
   }
+}
+
+/**
+ * Whether the BOLT11 invoice `input` carries a Spark address (the route hint hop of
+ * SPARK_ADDRESS_CHANNEL_ID): it names the receiving wallet, which a payer can then tell. True for
+ * an invoice that does not decode: nothing proves it carries none.
+ */
+export function carriesSparkAddress(input: string): boolean {
+  const read = readBolt11(input);
+  if (!read) return true;
+  return read.routes.some((route) => {
+    const bytes = wordsToBytes(route);
+    for (let hop = 0; hop + HOP_BYTES <= bytes.length; hop += HOP_BYTES) {
+      const channel = bytes.slice(hop + 33, hop + 41).reduce((id, b) => (id << 8n) | BigInt(b), 0n);
+      if (channel === SPARK_ADDRESS_CHANNEL_ID) return true;
+    }
+    return false;
+  });
 }
 
 /** Unix seconds after which the invoice can no longer be paid. */

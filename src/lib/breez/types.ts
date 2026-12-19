@@ -42,6 +42,11 @@ export type WalletPayment = {
   network: "lightning" | "bitcoin" | "spark" | "unknown";
   /** The invoice's description, when it has one. */
   description?: string;
+  /**
+   * Lightning: the description hash of its invoice (lowercase hex), when it has one: what a card's
+   * pay link brought (src/lib/card/pay-link.ts, card-movement.ts).
+   */
+  descriptionHash?: string;
   /** Sent to a Lightning address: that address. */
   lightningAddress?: string;
   /**
@@ -450,6 +455,19 @@ export type Wallet = {
    * is the invoice's.
    */
   receiveInvoice(amountSats: bigint, description: string, expirySecs?: number): Promise<string>;
+  /**
+   * As receiveInvoice, the invoice committing to `descriptionHash` (32 bytes, lowercase hex: LUD-06's
+   * hash of an LNURL-pay's metadata) instead of a description, and paid to the wallet of the Spark
+   * identity public key `receiver` instead of this one (`receiverIdentityPublicKey`, spark-sdk
+   * 0.32.0: this wallet only asks for it, and needs no key of that one). Checked too: that very
+   * hash, and no Spark address in it (it would name a wallet to its payer).
+   */
+  receiveHashInvoice(
+    amountSats: bigint,
+    descriptionHash: string,
+    expirySecs: number,
+    receiver: string
+  ): Promise<string>;
   /**
    * Asks the LNURL-withdraw service of `source` (parseSendInput's, SendError `withdraw`) to pay
    * `amountSats` to this wallet (LUD-03): the SDK makes the invoice (checked: this network's, that

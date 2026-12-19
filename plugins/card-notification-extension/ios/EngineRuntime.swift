@@ -675,9 +675,25 @@ final class EngineRuntime: NSObject, URLSessionDataDelegate, URLSessionWebSocket
       [weak self] id, paymentId, done in
       self?.answer(done) { try await wallets.getPayment(id: id, paymentId: paymentId) }
     }
+    let receiveHash: @convention(block) (Int, String, String, Int, String, JSValue) -> Void = {
+      [weak self] id, amountSats, descriptionHash, expirySecs, receiver, done in
+      self?.answer(done) {
+        guard let amount = UInt64(amountSats), let expiry = UInt32(exactly: expirySecs) else {
+          throw EngineWalletError.badRequest
+        }
+        return try await wallets.receiveHash(
+          id: id,
+          amountSats: amount,
+          descriptionHash: descriptionHash,
+          expirySecs: expiry,
+          receiver: receiver
+        )
+      }
+    }
     var members: [String: Any] = [
       "connect": connect, "disconnect": disconnect, "release": release, "info": info,
-      "parse": parse, "prepareBolt11": prepareBolt11, "send": send, "getPayment": getPayment
+      "parse": parse, "prepareBolt11": prepareBolt11, "send": send, "getPayment": getPayment,
+      "receiveHash": receiveHash
     ]
     if let probeSeed {
       // The probe's test wallet only: its seed never reaches the engine.

@@ -16,6 +16,7 @@ const engine = jest.requireActual<EngineScript>("../../scripts/extension-engine.
 
 const ENTRIES = [
   "src/features/card/payment-core.ts",
+  "src/features/card/pay-request-core.ts",
   "src/lib/card/payment-log.ts",
   "src/lib/card/payees.ts",
   "src/lib/card/card-pass-store.ts",
@@ -44,15 +45,18 @@ describe("the card payment's core and the card stores", () => {
     }
   );
 
-  it("reaches none of the app's account, passkey, texts, wallet nor screens: they are its ports", () => {
-    const { files } = engine.engineFiles("src/features/card/payment-core.ts");
-    const app = files.filter((file) =>
-      /^src\/(app|components|features\/account|i18n|theme)\/|^src\/lib\/breez\/(wallet|passkey|connection)|^src\/features\/card\/(payment|card-wallet|states|relay-sync|card-passes|history-sync|payees-sync)\.ts$/.test(
-        file
-      )
-    );
-    expect(app).toEqual([]);
-  });
+  it.each(["src/features/card/payment-core.ts", "src/features/card/pay-request-core.ts"])(
+    "%s reaches none of the app's account, passkey, texts, wallet nor screens: they are its ports",
+    (entry) => {
+      const { files } = engine.engineFiles(entry);
+      const app = files.filter((file) =>
+        /^src\/(app|components|features\/account|i18n|theme)\/|^src\/lib\/breez\/(wallet|passkey|connection)|^src\/features\/card\/(payment|card-wallet|states|relay-sync|card-passes|history-sync|payees-sync)\.ts$/.test(
+          file
+        )
+      );
+      expect(app).toEqual([]);
+    }
+  );
 
   it("reads the card items and files the app shares, and moves none: the engine's own modules", () => {
     const files = new Set(ENTRIES.flatMap((entry) => engine.engineFiles(entry).files));

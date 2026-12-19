@@ -16,7 +16,7 @@ import { within } from "@/lib/within";
 import { CARD_WAKE_NOTICE, cardAskNotice, cardRefusedNotice } from "./card-notices";
 import { startCardPaidNotices } from "./paid-notice";
 import type { CardPayment, CardPaymentView } from "./payment";
-import { receiveCardWake } from "./payments";
+import { cardPayRequestsDone, receiveCardWake } from "./payments";
 import { CARD_PAYMENTS_CHANNEL } from "./push";
 import { wakeJournalKept } from "./wake-report";
 
@@ -256,7 +256,9 @@ export async function runCardSocketWake(payload: unknown): Promise<void> {
     logFailure("Reading a card socket's wake failed", error);
   }
   if (!payment) {
-    // Not this device's, already taken (the app's listener, app shown), or too old.
+    // A pay link's payment, answered on its own: the app's JavaScript runs until it is.
+    await within(cardPayRequestsDone(), CARD_WAKE_MAX_MS);
+    // Not this device's, already taken (the app's listener, app shown), too old, or a pay link's.
     journal.step("notTaken");
     await journal.end(null);
     return;

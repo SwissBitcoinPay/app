@@ -15,7 +15,10 @@ import { isCanonicalRelayHost } from "./relay-host";
  * the device's key (device-key.ts): ephemeral ECDH P-256, HKDF-SHA256 of the shared x coordinate
  * (salt: the ephemeral public key, 65 raw bytes; info "card-relay v2"), AES-256-GCM with a 12-byte
  * IV and no associated data, the tag after the ciphertext (WebCrypto's layout, which the relay
- * uses). Sent as `{epk, iv, ct}` in base64url; inside, `{p, c, session, wsToken, relay}`.
+ * uses). Sent as `{epk, iv, ct}` in base64url; inside, `{p, c, session, wsToken, relay}` for a tap,
+ * `{kind: "pay", channel, session, wsToken, relay}` for a payment to one of its cards' pay links
+ * (sattleme/relay 1.1.0, pay-link.ts), which the relay sends only to a channel that asked for them
+ * (`pay` of `PUT /v1/channel`, relay-sync.ts).
  *
  * A packet proves nothing by itself: anyone who knows the device's public key can make one. What
  * it carries is checked like anything from outside: the tap (`p`, `c`) against the card's keys and
@@ -61,34 +64,55 @@ export type CardWake = {
   relay: string;
 };
 
+/**
+ * A payment to a card's pay link: whoever paid it waits for the card's invoice on the relay's
+ * session (relay-session.ts, openRelayPaySession).
+ */
+export type CardPayWake = {
+  kind: "pay";
+  /** The card's channel: SHA-256 of its channel's secret (keys.ts), 64 lowercase hex digits. */
+  channel: string;
+  session: string;
+  wsToken: string;
+  relay: string;
+};
+
+const CHANNEL = /^[0-9a-f]{64}$/;
 const P = /^[0-9a-fA-F]{32}$/;
 const C = /^[0-9a-fA-F]{16}$/;
 const SESSION = /^[0-9a-f]{32}$/;
 /** At least 128 bits, base64url (docs/card-relay.md). */
 const WS_TOKEN = /^[A-Za-z0-9_-]{22,128}$/;
 
-function parseWake(value: unknown): CardWake | null {
+function parseWake(value: unknown): CardWake | CardPayWake | null {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
-  const { p, c, session, wsToken, relay } = value as Record<string, unknown>;
+  const { kind, channel, p, c, session, wsToken, relay } = value as Record<string, unknown>;
   if (
-    typeof p !== "string" ||
-    typeof c !== "string" ||
     typeof session !== "string" ||
     typeof wsToken !== "string" ||
     typeof relay !== "string" ||
-    !P.test(p) ||
-    !C.test(c) ||
     !SESSION.test(session) ||
     !WS_TOKEN.test(wsToken) ||
     !isCanonicalRelayHost(relay)
   ) {
     return null;
   }
+  // A packet without `kind` is a tap's; any other kind, one this app does not know.
+  if (kind !== undefined) {
+    if (kind !== "pay" || typeof channel !== "string" || !CHANNEL.test(channel)) return null;
+    return { kind, channel, session, wsToken, relay };
+  }
+  if (typeof p !== "string" || typeof c !== "string" || !P.test(p) || !C.test(c)) {
+    return null;
+  }
   return { p, c, session, wsToken, relay };
 }
 
 /** The packet opened with the device's secret key; null when it does not open or is out of shape. */
-export function openWakePacket(secretKey: Uint8Array, packet: WakePacket): CardWake | null {
+export function openWakePacket(
+  secretKey: Uint8Array,
+  packet: WakePacket
+): CardWake | CardPayWake | null {
   let plain: Uint8Array;
   try {
     // Compressed: its first byte is the parity, the next 32 the x coordinate.

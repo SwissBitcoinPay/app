@@ -8,3 +8,4 @@
 
 - **Myy**: lompakkosi vahvistetaan automaattisesti, ilman 1 satin maksua tai odottelua.
 - **Uutta**: animoidut kortit ovat suurempia, näkyvät tietokoneella heti sovelluksen avautuessa ja löytyvät myös kohdasta ”Uutta”.
+- **Kortit**: pääte voi nyt lähettää sinulle rahaa takaisin, esimerkiksi hyvityksen. Se saapuu kortin saldoon.

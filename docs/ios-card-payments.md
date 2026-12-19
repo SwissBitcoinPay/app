@@ -134,6 +134,13 @@ refuse   ─► {"ok":false, reason} ─► "Refused" notice
   Android's locked path leaves them.
 - **Relays of before hand-over** (no `"handOver": true` in `/v1/info`): the extension never takes
   their sessions; the notification only says "Card payment", and the app takes the payment.
+- **A pay link's payment** (`{"kind": "pay"}`, docs/card-relay.md): the extension answers it with
+  the pay link wallet and the card's receiver the app keeps (pay-receivers.ts, pay-request-core.ts),
+  no key of the card nor hand-over needed: the invoice is paid to the card's wallet and the
+  notification says "Incoming payment"; without an invoice within the time its payer waits, the
+  payer is told the card cannot receive now and the notification asks its holder to open the app.
+  Its notification keeps no packet once answered. The time the extension takes to make that
+  invoice on a real iPhone is not measured yet.
 
 ## 6. Shared state
 
@@ -146,13 +153,14 @@ Each file and item has **one writer**: no lock between the two processes, every 
 | The device key (opens packets)                                                                         | app       | shared keychain  | app's keychain, `card-device-key`   |
 | The cards' passes (iOS: while the extension pays and the card's channel holds this phone's push token) | app       | shared keychain  | Android only, `card-passes`         |
 | The cards' states (keys' version, relay, last counter, limits)                                         | app       | shared keychain  | app's keychain, `card-states`       |
+| The cards' pay link receivers and the pay link wallet's words (`card-pay-receivers`)                   | app       | shared keychain  | new                                 |
 | The account's walletId (in the passes' item) and the device's Nostr relays                             | app       | shared keychain  | terminal profile, `nostr-relays`    |
 | The payment log (limits, outcomes)                                                                     | app       | shared container | `documents/card-payments/log.json`  |
 | The merchants' book                                                                                    | app       | shared container | `documents/card-payees/payees.json` |
 | The extension's payments (`extension/cards/payments.json`)                                             | extension | shared container | new                                 |
 | The extension's taps: each card's last counter (`extension/cards/taps.json`)                           | extension | shared container | new                                 |
 | The app's "in front" marker (`card-app/front.json`)                                                    | app       | shared container | new                                 |
-| The card wallets' Breez storage of the extension                                                       | extension | shared container | new                                 |
+| The card wallets' and the pay link wallet's Breez storage of the extension                             | extension | shared container | new                                 |
 
 - **Moved, not copied**: on iOS, the app's own items move to the shared keychain group and
   container, once, at the first start of the version that brings this: read where they are now,
