@@ -4157,6 +4157,7 @@ const en: Translations = {
         color: "Colour",
         // The icons and colours, for screen readers.
         icons: {
+          initial: "Initial",
           user: "Person",
           users: "Group",
           store: "Shop",
@@ -4178,23 +4179,24 @@ const en: Translations = {
           night: "Night",
           lagoon: "Lagoon",
           fir: "Fir",
-          slate: "Slate"
+          slate: "Slate",
+          red: "Red",
+          raspberry: "Raspberry",
+          orchid: "Orchid",
+          indigo: "Indigo",
+          blue: "Blue",
+          ocean: "Ocean",
+          green: "Green",
+          grass: "Grass"
         },
-        // An xpub's addresses: the format of the recipient's wallet.
-        format: "Address format",
-        formatHint: "Native SegWit, the most common. Choose the one the recipient's wallet uses.",
-        scripts: { p2wpkh: "bc1q…", "p2sh-p2wpkh": "3…", p2pkh: "1…", p2tr: "bc1p…" },
         scanning: "Looking for the first address never paid…",
         read_one: "{{formatted}} address read",
         read_other: "{{formatted}} addresses read",
         paused: "The explorer asks to wait, resuming in {{time}}",
+        retrying: "Connection lost, trying again in {{time}}",
         first: "First address to pay · #{{index}}",
         firstHint:
           "For information: compare it with the next receiving address of the recipient's wallet.",
-        scanFailed_one:
-          "The search stopped at {{formatted}} address read. Check your internet connection, then try again.",
-        scanFailed_other:
-          "The search stopped at {{formatted}} addresses read. Check your internet connection, then try again.",
         tooLong:
           "More than {{formatted}} addresses of this key have already been used: the first one never paid could not be found.",
         save: "Save",

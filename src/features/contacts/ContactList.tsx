@@ -73,6 +73,7 @@ export function ContactList({
           variant="secondary"
           size="md"
           fullWidth={false}
+          style={styles.boxButton}
           onPress={onRetry}
           testID="contacts-retry"
         >
@@ -101,6 +102,7 @@ export function ContactList({
             variant="secondary"
             size="md"
             fullWidth={false}
+            style={styles.boxButton}
             icon="user-plus"
             onPress={onAdd}
             testID="contacts-add"
@@ -122,7 +124,7 @@ export function ContactList({
                 style={[styles.row, index < shown.length - 1 && styles.rowSeparated]}
                 testID={`contact-${contact.id}`}
               >
-                <ContactBadge icon={contact.icon} color={contact.color} />
+                <ContactBadge icon={contact.icon} color={contact.color} label={contact.label} />
                 <View style={styles.rowTexts}>
                   <Text style={styles.rowTitle} numberOfLines={1}>
                     {contact.label}
@@ -185,6 +187,8 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     color: colors.text.secondary,
     textAlign: "center"
   },
+  // A button as wide as its label stands at its parent's start (Button): centred here.
+  boxButton: { alignSelf: "center" },
   list: {
     borderRadius: radius.lg,
     overflow: "hidden",

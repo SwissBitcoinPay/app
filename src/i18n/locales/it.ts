@@ -4256,6 +4256,7 @@ const it: Translations = {
         color: "Colore",
         // The icons and colours, for screen readers.
         icons: {
+          initial: "Iniziale",
           user: "Persona",
           users: "Gruppo",
           store: "Negozio",
@@ -4277,23 +4278,24 @@ const it: Translations = {
           night: "Notte",
           lagoon: "Laguna",
           fir: "Abete",
-          slate: "Ardesia"
+          slate: "Ardesia",
+          red: "Rosso",
+          raspberry: "Lampone",
+          orchid: "Orchidea",
+          indigo: "Indaco",
+          blue: "Blu",
+          ocean: "Oceano",
+          green: "Verde",
+          grass: "Erba"
         },
-        // An xpub's addresses: the format of the recipient's wallet.
-        format: "Formato degli indirizzi",
-        formatHint: "SegWit nativo, il più comune. Scegli quello del portafoglio del destinatario.",
-        scripts: { p2wpkh: "bc1q…", "p2sh-p2wpkh": "3…", p2pkh: "1…", p2tr: "bc1p…" },
         scanning: "Ricerca del primo indirizzo mai pagato…",
         read_one: "{{formatted}} indirizzo letto",
         read_other: "{{formatted}} indirizzi letti",
         paused: "L'explorer chiede di attendere, riprende tra {{time}}",
+        retrying: "Connessione interrotta, nuovo tentativo tra {{time}}",
         first: "Primo indirizzo da pagare · n. {{index}}",
         firstHint:
           "Per informazione: confrontalo con il prossimo indirizzo di ricezione del portafoglio del destinatario.",
-        scanFailed_one:
-          "La ricerca si è fermata a {{formatted}} indirizzo letto. Verifica la connessione a internet, poi riprova.",
-        scanFailed_other:
-          "La ricerca si è fermata a {{formatted}} indirizzi letti. Verifica la connessione a internet, poi riprova.",
         tooLong:
           "Più di {{formatted}} indirizzi di questa chiave sono già stati usati: non è stato possibile trovare il primo mai pagato.",
         save: "Salva",

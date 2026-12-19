@@ -1,5 +1,5 @@
 import * as Clipboard from "expo-clipboard";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, View } from "react-native";
 
@@ -8,21 +8,22 @@ import {
   ContactBadge,
   contactColorOf,
   contactFill,
-  contactIconOf
+  contactIconOf,
+  contactMark
 } from "@/components/ui/ContactBadge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Icon } from "@/components/ui/Icon";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import {
   CONTACT_COLORS,
   CONTACT_ICONS,
+  CONTACT_INITIAL_ICON,
   CONTACT_LABEL_MAX_LENGTH,
   CONTACT_MAX_SCAN_ADDRESSES,
-  DEFAULT_CONTACT_COLOR,
+  CONTACT_SCAN_RETRY_DELAYS_MS,
   DEFAULT_CONTACT_ICON,
   type ContactColor,
   type ContactIcon
@@ -40,41 +41,50 @@ import { formatInteger } from "@/lib/locale/format";
 import { logFailure } from "@/lib/log/log";
 import type { PacePause } from "@/lib/onchain/pace";
 import {
-  ADDRESS_SCRIPTS,
   extendedKeyAddress,
   parseExtendedKey,
   scriptOfPrefix,
-  type AddressScript,
   type ExtendedKeyPrefix
 } from "@/lib/onchain/extended-key";
+import { secureRandomBytes } from "@/lib/random";
 import { makeStyles, palette, proseLineHeight, radius, sans, type, useTheme } from "@/theme";
 
 import { addContact, ContactsError, removeContact, updateContact } from "./contacts";
 import { findFirstUnusedIndex, KeyScanTooLongError } from "./extended-key-scan";
 import { KindIcon, targetKind, type RecipientKind } from "./kind";
 
-/**
- * What the editor shows, kept by "Send" while its scanner shows in its place. `script`: the
- * address format chosen for an xpub (a ypub's and a zpub's is their own).
- */
+/** What the editor shows, kept by "Send" while its scanner shows in its place. */
 export type ContactForm = {
   contact: Contact | null;
   label: string;
   icon: ContactIcon;
   color: ContactColor;
   text: string;
-  script: AddressScript;
 };
 
-/** A new contact's form, its destination `text` already typed ("Save as a contact"). */
+/** The icons offered: the name's initial, then the glyphs. */
+const ICON_CHOICES: readonly ContactIcon[] = [CONTACT_INITIAL_ICON, ...CONTACT_ICONS];
+
+/** A colour of CONTACT_COLORS at random, each as likely: a byte past the last full round is redrawn. */
+function randomContactColor(): ContactColor {
+  const limit = 256 - (256 % CONTACT_COLORS.length);
+  for (;;) {
+    const byte = secureRandomBytes(1)[0];
+    if (byte < limit) return CONTACT_COLORS[byte % CONTACT_COLORS.length];
+  }
+}
+
+/**
+ * A new contact's form, its destination `text` already typed ("Save as a contact"): its name's
+ * initial, a colour drawn once.
+ */
 export function newContactForm(text = ""): ContactForm {
   return {
     contact: null,
     label: "",
     icon: DEFAULT_CONTACT_ICON,
-    color: DEFAULT_CONTACT_COLOR,
-    text,
-    script: "p2wpkh"
+    color: randomContactColor(),
+    text
   };
 }
 
@@ -84,8 +94,7 @@ export function contactForm(contact: Contact): ContactForm {
     label: contact.label,
     icon: contactIconOf(contact.icon),
     color: contactColorOf(contact.color),
-    text: targetText(contact.target),
-    script: contact.target.kind === "extendedKey" ? contact.target.script : "p2wpkh"
+    text: targetText(contact.target)
   };
 }
 
@@ -97,12 +106,15 @@ type Read =
   | { state: "fixed"; target: ContactTarget }
   | { state: "key"; key: string; prefix: ExtendedKeyPrefix };
 
-/** Where the look for an extended key's first unused address stands. */
+/**
+ * Where the look for an extended key's first unused address stands. `retrying`: it failed after
+ * `read` addresses, tried again at `until` (Unix ms).
+ */
 type Scan =
   | { state: "idle" }
   | { state: "scanning"; read: number; pause: PacePause | null }
   | { state: "found"; index: number }
-  | { state: "failed"; read: number }
+  | { state: "retrying"; read: number; until: number }
   | { state: "tooLong" };
 
 /** A destination read by "Send"'s reader as a contact's, or why it cannot be one. */
@@ -150,6 +162,9 @@ export function ContactEditor({
   // What the look for the key `for` (its key, format and round) told last.
   const [looked, setLooked] = useState<{ for: string; scan: Scan; at: number } | null>(null);
   const [scanRound, setScanRound] = useState(0);
+  // The failures in a row of the look for `for` (its key and format): the rank of the last wait
+  // (CONTACT_SCAN_RETRY_DELAYS_MS), and the addresses read when it failed.
+  const retries = useRef<{ for: string; step: number; read: number } | null>(null);
   const [now, setNow] = useState(Date.now);
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -208,16 +223,15 @@ export function ContactEditor({
   }, [asked, parse, t, typed]);
 
   const key = extended;
-  const script = key ? (scriptOfPrefix(key.prefix) ?? form.script) : null;
-  // The contact's own key and format: its count goes on, nothing to look for.
+  // The contact's own key: its format and count go on, nothing to look for. Any other key's format
+  // is its prefix's.
   const keptKey =
     key && contact?.target.kind === "extendedKey" && contact.target.key === key.key
-      ? contact.target.script === script
-        ? contact.target
-        : null
+      ? contact.target
       : null;
+  const script = keptKey ? keptKey.script : key ? scriptOfPrefix(key.prefix) : null;
 
-  // The key's first address never paid, looked for once its key and format are known.
+  // The key's first address never paid, looked for once its key is known.
   const lookKey = key && script !== null && !keptKey ? key.key : null;
   const lookFor = lookKey === null ? null : `${lookKey}:${script}:${scanRound}`;
   const scan: Scan =
@@ -229,6 +243,8 @@ export function ContactEditor({
   useEffect(() => {
     if (lookKey === null || lookFor === null || script === null) return;
     const abort = new AbortController();
+    const look = `${lookKey}:${script}`;
+    if (retries.current?.for !== look) retries.current = null;
     let read = 0;
     const tell = (next: Scan) => {
       if (!abort.signal.aborted) setLooked({ for: lookFor, scan: next, at: Date.now() });
@@ -240,7 +256,10 @@ export function ContactEditor({
         tell({ state: "scanning", ...progress });
       }
     }).then(
-      (index) => tell({ state: "found", index }),
+      (index) => {
+        if (!abort.signal.aborted) retries.current = null;
+        tell({ state: "found", index });
+      },
       (error: unknown) => {
         if (abort.signal.aborted) return;
         if (error instanceof KeyScanTooLongError) {
@@ -248,19 +267,38 @@ export function ContactEditor({
           return;
         }
         logFailure("Looking for a contact's first unused address failed", error);
-        tell({ state: "failed", read });
+        // A try that read further waits the first delay again; one that did not, the next one.
+        const last = retries.current;
+        const step =
+          last && read <= last.read
+            ? Math.min(last.step + 1, CONTACT_SCAN_RETRY_DELAYS_MS.length - 1)
+            : 0;
+        retries.current = { for: look, step, read };
+        tell({ state: "retrying", read, until: Date.now() + CONTACT_SCAN_RETRY_DELAYS_MS[step] });
       }
     );
     return () => abort.abort();
   }, [lookFor, lookKey, script]);
 
-  // The pause's countdown, from the time it was told at the latest.
-  const paused = scan.state === "scanning" && scan.pause !== null;
+  // A failed look tried again once its wait is over; never while another key is looked for, nor
+  // once the editor is left.
+  const retryAt = scan.state === "retrying" ? scan.until : null;
   useEffect(() => {
-    if (!paused) return;
+    if (retryAt === null) return;
+    const timer = setTimeout(
+      () => setScanRound((round) => round + 1),
+      Math.max(0, retryAt - Date.now())
+    );
+    return () => clearTimeout(timer);
+  }, [retryAt]);
+
+  // The pause's or the wait's countdown, from the time it was told at the latest.
+  const counting = (scan.state === "scanning" && scan.pause !== null) || retryAt !== null;
+  useEffect(() => {
+    if (!counting) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [paused]);
+  }, [counting]);
   const clock = Math.max(now, looked?.at ?? 0);
 
   let target: ContactTarget | null = null;
@@ -351,7 +389,7 @@ export function ContactEditor({
         maxLength={CONTACT_LABEL_MAX_LENGTH}
         leading={
           <View style={styles.leading}>
-            <ContactBadge icon={form.icon} color={form.color} size={28} />
+            <ContactBadge icon={form.icon} color={form.color} label={form.label} size={28} />
           </View>
         }
         autoFocus={contact === null}
@@ -388,59 +426,28 @@ export function ContactEditor({
         ) : null}
       </View>
 
-      {key && scriptOfPrefix(key.prefix) === null ? (
-        <View style={styles.block}>
-          <Text style={styles.fieldLabel}>{t("wallet.contacts.editor.format")}</Text>
-          <SegmentedControl
-            options={ADDRESS_SCRIPTS.map((value) => ({
-              value,
-              label: t(`wallet.contacts.editor.scripts.${value}`)
-            }))}
-            value={form.script}
-            onChange={(value) => onForm((shown) => ({ ...shown, script: value }))}
-            label={t("wallet.contacts.editor.format")}
-            stretch
-          />
-          <Text style={styles.hint}>{t("wallet.contacts.editor.formatHint")}</Text>
-        </View>
-      ) : null}
-
-      {scan.state === "scanning" ? (
+      {scan.state === "scanning" || scan.state === "retrying" ? (
         <View style={styles.box} accessibilityLiveRegion="polite" testID="contact-scanning">
           <View style={styles.boxLine}>
             <Spinner size={13} />
             <Text style={styles.boxTitle}>
-              {scan.pause
-                ? t("wallet.contacts.editor.paused", { time: pauseClock(scan.pause.until - clock) })
-                : t("wallet.contacts.editor.scanning")}
+              {scan.state === "retrying"
+                ? t("wallet.contacts.editor.retrying", { time: pauseClock(scan.until - clock) })
+                : scan.pause
+                  ? t("wallet.contacts.editor.paused", {
+                      time: pauseClock(scan.pause.until - clock)
+                    })
+                  : t("wallet.contacts.editor.scanning")}
             </Text>
           </View>
           {scan.read > 0 ? <Text style={styles.hint}>{readCount(scan.read)}</Text> : null}
         </View>
-      ) : scan.state === "failed" || scan.state === "tooLong" ? (
-        <View style={styles.failed} testID="contact-scan-failed">
-          <ErrorMessage>
-            {scan.state === "tooLong"
-              ? t("wallet.contacts.editor.tooLong", {
-                  formatted: formatInteger(CONTACT_MAX_SCAN_ADDRESSES, languageTag)
-                })
-              : t("wallet.contacts.editor.scanFailed", {
-                  count: scan.read,
-                  formatted: formatInteger(scan.read, languageTag)
-                })}
-          </ErrorMessage>
-          {scan.state === "failed" ? (
-            <Button
-              variant="secondary"
-              size="md"
-              fullWidth={false}
-              onPress={() => setScanRound((round) => round + 1)}
-              testID="contact-scan-retry"
-            >
-              {t("wallet.retry")}
-            </Button>
-          ) : null}
-        </View>
+      ) : scan.state === "tooLong" ? (
+        <ErrorMessage testID="contact-scan-failed">
+          {t("wallet.contacts.editor.tooLong", {
+            formatted: formatInteger(CONTACT_MAX_SCAN_ADDRESSES, languageTag)
+          })}
+        </ErrorMessage>
       ) : key && script !== null && firstIndex !== null ? (
         <FirstAddress
           address={extendedKeyAddress(key.key, script, firstIndex)}
@@ -451,8 +458,10 @@ export function ContactEditor({
       <View style={styles.block}>
         <Text style={styles.fieldLabel}>{t("wallet.contacts.editor.icon")}</Text>
         <View style={styles.choices} accessibilityRole="radiogroup">
-          {CONTACT_ICONS.map((icon) => {
+          {ICON_CHOICES.map((icon) => {
             const chosen = icon === form.icon;
+            const color = chosen ? colors.text.accent : colors.text.secondary;
+            const { glyph, initial } = contactMark(icon, form.label);
             return (
               <Pressable
                 key={icon}
@@ -463,11 +472,11 @@ export function ContactEditor({
                 style={[styles.iconChoice, chosen && styles.chosen]}
                 testID={`contact-icon-${icon}`}
               >
-                <Icon
-                  name={icon}
-                  size={16}
-                  color={chosen ? colors.text.accent : colors.text.secondary}
-                />
+                {initial !== "" ? (
+                  <Text style={[styles.iconInitial, { color }]}>{initial}</Text>
+                ) : (
+                  <Icon name={glyph} size={16} color={color} />
+                )}
               </Pressable>
             );
           })}
@@ -566,7 +575,8 @@ function FirstAddress({ address, index }: { address: string; index: number }) {
 const useStyles = makeStyles(({ colors }) => ({
   scroll: { flexGrow: 0, flexShrink: 1 },
   content: { gap: 18 },
-  leading: { paddingLeft: 10 },
+  // The disc as far from the field's left edge as from its top and bottom (12 px inside).
+  leading: { marginLeft: -6 },
   block: { gap: 8 },
   status: { flexDirection: "row", alignItems: "center", gap: 7, paddingLeft: 4, minHeight: 18 },
   statusRead: { ...sans(600), fontSize: type.fieldLabel, color: colors.success.fg },
@@ -587,7 +597,6 @@ const useStyles = makeStyles(({ colors }) => ({
   boxLine: { flexDirection: "row", alignItems: "center", gap: 8 },
   boxTitle: { ...sans(600), fontSize: 13.5, color: colors.text.primary, flexShrink: 1 },
   address: { ...sans(500), fontSize: 13.5, color: colors.text.primary, flex: 1 },
-  failed: { gap: 12, alignItems: "flex-start" },
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   iconChoice: {
     width: 44,
@@ -599,6 +608,7 @@ const useStyles = makeStyles(({ colors }) => ({
     borderWidth: 2,
     borderColor: "transparent"
   },
+  iconInitial: { ...sans(700), fontSize: 16 },
   colorChoice: {
     width: 44,
     height: 44,

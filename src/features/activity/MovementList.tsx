@@ -16,8 +16,8 @@ import { makeStyles, radius, sans, type, useTheme } from "@/theme";
  * screens: each says what goes in it.
  */
 
-/** A row's round icon: its glyph, on its fill. */
-export type MovementIcon = { name: IconName; bg: string; fg: string };
+/** A row's round icon: its glyph, or a letter in its place (a contact's initial), on its fill. */
+export type MovementIcon = { name: IconName; initial?: string; bg: string; fg: string };
 
 /**
  * A day of the list: its title, its net at its right (dayNetText; null: none told), then its rows
@@ -94,7 +94,11 @@ export function MovementRow({
   const content = (
     <>
       <View style={[styles.icon, { backgroundColor: icon.bg }]}>
-        <Icon name={icon.name} size={14} color={icon.fg} />
+        {icon.initial ? (
+          <Text style={[styles.initial, { color: icon.fg }]}>{icon.initial}</Text>
+        ) : (
+          <Icon name={icon.name} size={14} color={icon.fg} />
+        )}
       </View>
       <View style={styles.texts}>
         <Text numberOfLines={1} style={styles.title}>
@@ -257,6 +261,7 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     alignItems: "center",
     justifyContent: "center"
   },
+  initial: { ...sans(700), fontSize: 20 },
   texts: { flex: 1, minWidth: 0, gap: 2 },
   title: { ...sans(600), fontSize: type.body, color: colors.text.primary },
   caption: { ...sans(500), fontSize: type.caption, lineHeight: 17 },

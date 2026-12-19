@@ -1,6 +1,8 @@
-import { sha256 } from "@noble/hashes/sha2.js";
+import { pbkdf2 } from "@noble/hashes/pbkdf2.js";
+import { sha256, sha512 } from "@noble/hashes/sha2.js";
 import { hexToBytes } from "@noble/hashes/utils.js";
 import { createBase58check } from "@scure/base";
+import { HDKey } from "@scure/bip32";
 
 import {
   extendedKeyAddress,
@@ -69,14 +71,27 @@ describe("an extended public key's addresses", () => {
     );
   });
 
-  it("are the same key's whatever its prefix says, an xpub's in the script chosen", () => {
+  it("are BIP-44's for an xpub: legacy", () => {
+    // BIP-39's seed of the test mnemonic, then BIP-44's account 0 (m/44'/0'/0'), an xpub.
+    const seed = pbkdf2(sha512, `${"abandon ".repeat(11)}about`, "mnemonic", {
+      c: 2048,
+      dkLen: 64
+    });
+    const xpub = HDKey.fromMasterSeed(seed).derive("m/44'/0'/0'").publicExtendedKey;
+    expect(parseExtendedKey(xpub)?.prefix).toBe("xpub");
+    expect(extendedKeyAddress(xpub, scriptOfPrefix("xpub"), 0)).toBe(
+      "1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA"
+    );
+  });
+
+  it("are the same key's whatever its prefix says, each prefix's in its own script", () => {
     const asXpub = withVersion(ZPUB, 0x0488b21e);
     expect(extendedKeyAddress(asXpub, "p2wpkh", 0)).toBe(extendedKeyAddress(ZPUB, "p2wpkh", 0));
     expect(parseExtendedKey(asXpub)?.prefix).toBe("xpub");
     expect(parseExtendedKey(withVersion(ZPUB, 0x049d7cb2))?.prefix).toBe("ypub");
     expect(scriptOfPrefix("zpub")).toBe("p2wpkh");
     expect(scriptOfPrefix("ypub")).toBe("p2sh-p2wpkh");
-    expect(scriptOfPrefix("xpub")).toBeNull();
+    expect(scriptOfPrefix("xpub")).toBe("p2pkh");
   });
 
   it("are refused beyond BIP-32's unhardened indices", () => {

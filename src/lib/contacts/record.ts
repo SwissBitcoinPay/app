@@ -154,7 +154,8 @@ export function parseContactTarget(value: unknown): ContactTarget | null {
         !parsed ||
         parsed.key !== v.key ||
         script === undefined ||
-        (scriptOfPrefix(parsed.prefix) ?? script) !== script ||
+        // An xpub's record may name any script; a ypub's and a zpub's, their own.
+        (parsed.prefix !== "xpub" && scriptOfPrefix(parsed.prefix) !== script) ||
         typeof v.nextIndex !== "number" ||
         !Number.isSafeInteger(v.nextIndex) ||
         v.nextIndex < 0 ||

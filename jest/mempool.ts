@@ -61,6 +61,8 @@ export const chain = {
   noAddressIndex: new Set<string>(),
   /** Addresses whose transactions every explorer refuses (HTTP 429: too many requests). */
   refusedAddresses: new Set<string>(),
+  /** Addresses whose coins' reads fail like a network failure (a line dropped meanwhile). */
+  unreachableAddresses: new Set<string>(),
   /**
    * The next reads of an address's coins (fetchAddressCoins) the explorers refuse, one each, in
    * order: HTTP 429 (too many requests), asking to wait this many ms (`Retry-After`), or saying
@@ -126,6 +128,7 @@ export function resetMempool() {
   chain.tipAgeSeconds = 120;
   chain.noAddressIndex.clear();
   chain.refusedAddresses.clear();
+  chain.unreachableAddresses.clear();
   chain.addressRefusals.length = 0;
   chain.watchers.clear();
   chain.socketUrls.length = 0;
@@ -410,7 +413,9 @@ export async function fetchAddressCoins(
   address: string
 ): Promise<import("../src/lib/onchain/address-coins").AddressCoins> {
   chain.calls.push({ base, path: `/address/${address}` });
-  if (chain.down.has(base)) throw unreachable(`${base}/address/${address}`);
+  if (chain.down.has(base) || chain.unreachableAddresses.has(address)) {
+    throw unreachable(`${base}/address/${address}`);
+  }
   if (chain.addressRefusals.length > 0) {
     throw httpError(`${base}/address/${address}`, 429, chain.addressRefusals.shift()!);
   }

@@ -23,7 +23,7 @@ import {
   ContactBadge,
   contactColorOf,
   contactFill,
-  contactIconOf
+  contactMark
 } from "@/components/ui/ContactBadge";
 import { Masked, spokenAmount, useDiscreet } from "@/components/ui/Discreet";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
@@ -650,8 +650,10 @@ function rowIcon(item: ActivityItem, format: ActivityFormat, colors: ThemeColors
   if (pill === null || item.state === null) {
     // A sending to a contact: the contact's disc.
     if (item.contact) {
+      const { glyph, initial } = contactMark(item.contact.icon, item.contact.label);
       return {
-        name: contactIconOf(item.contact.icon),
+        name: glyph,
+        initial,
         bg: contactFill(colors, contactColorOf(item.contact.color)),
         fg: palette.white
       };
@@ -1416,7 +1418,12 @@ export function ActivitySheet({
               {shown.contact ? (
                 <DetailRow label={t("wallet.detail.contact")}>
                   <View style={styles.detailBy} testID="activity-contact">
-                    <ContactBadge icon={shown.contact.icon} color={shown.contact.color} size={24} />
+                    <ContactBadge
+                      icon={shown.contact.icon}
+                      color={shown.contact.color}
+                      label={shown.contact.label}
+                      size={24}
+                    />
                     <Text style={styles.detailValue} numberOfLines={1}>
                       {shown.contact.label}
                     </Text>

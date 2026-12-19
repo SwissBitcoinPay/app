@@ -4225,6 +4225,7 @@ const es: Translations = {
         color: "Color",
         // The icons and colours, for screen readers.
         icons: {
+          initial: "Inicial",
           user: "Persona",
           users: "Grupo",
           store: "Comercio",
@@ -4246,23 +4247,24 @@ const es: Translations = {
           night: "Noche",
           lagoon: "Laguna",
           fir: "Abeto",
-          slate: "Pizarra"
+          slate: "Pizarra",
+          red: "Rojo",
+          raspberry: "Frambuesa",
+          orchid: "Orquídea",
+          indigo: "Índigo",
+          blue: "Azul",
+          ocean: "Océano",
+          green: "Verde",
+          grass: "Hierba"
         },
-        // An xpub's addresses: the format of the recipient's wallet.
-        format: "Formato de las direcciones",
-        formatHint: "SegWit nativo, el más habitual. Elige el del monedero del destinatario.",
-        scripts: { p2wpkh: "bc1q…", "p2sh-p2wpkh": "3…", p2pkh: "1…", p2tr: "bc1p…" },
         scanning: "Buscando la primera dirección nunca pagada…",
         read_one: "{{formatted}} dirección leída",
         read_other: "{{formatted}} direcciones leídas",
         paused: "El explorador pide esperar, se reanuda en {{time}}",
+        retrying: "Conexión interrumpida, nuevo intento en {{time}}",
         first: "Primera dirección que pagar · n.º {{index}}",
         firstHint:
           "A título informativo: compárala con la siguiente dirección de recepción del monedero del destinatario.",
-        scanFailed_one:
-          "La búsqueda se detuvo en {{formatted}} dirección leída. Comprueba tu conexión a internet y vuelve a intentarlo.",
-        scanFailed_other:
-          "La búsqueda se detuvo en {{formatted}} direcciones leídas. Comprueba tu conexión a internet y vuelve a intentarlo.",
         tooLong:
           "Ya se han usado más de {{formatted}} direcciones de esta clave: no se ha podido encontrar la primera nunca pagada.",
         save: "Guardar",

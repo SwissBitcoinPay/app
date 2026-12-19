@@ -4214,6 +4214,7 @@ const pt: Translations = {
         color: "Cor",
         // The icons and colours, for screen readers.
         icons: {
+          initial: "Inicial",
           user: "Pessoa",
           users: "Grupo",
           store: "Loja",
@@ -4235,23 +4236,24 @@ const pt: Translations = {
           night: "Noite",
           lagoon: "Lagoa",
           fir: "Abeto",
-          slate: "Ardósia"
+          slate: "Ardósia",
+          red: "Vermelho",
+          raspberry: "Framboesa",
+          orchid: "Orquídea",
+          indigo: "Índigo",
+          blue: "Azul",
+          ocean: "Oceano",
+          green: "Verde",
+          grass: "Erva"
         },
-        // An xpub's addresses: the format of the recipient's wallet.
-        format: "Formato dos endereços",
-        formatHint: "SegWit nativo, o mais comum. Escolha o da carteira do destinatário.",
-        scripts: { p2wpkh: "bc1q…", "p2sh-p2wpkh": "3…", p2pkh: "1…", p2tr: "bc1p…" },
         scanning: "A procurar o primeiro endereço nunca pago…",
         read_one: "{{formatted}} endereço lido",
         read_other: "{{formatted}} endereços lidos",
         paused: "O explorador pede para aguardar, retoma dentro de {{time}}",
+        retrying: "Ligação interrompida, nova tentativa dentro de {{time}}",
         first: "Primeiro endereço a pagar · n.º {{index}}",
         firstHint:
           "Para informação: compare-o com o próximo endereço de receção da carteira do destinatário.",
-        scanFailed_one:
-          "A pesquisa parou em {{formatted}} endereço lido. Verifique a ligação à internet e tente novamente.",
-        scanFailed_other:
-          "A pesquisa parou em {{formatted}} endereços lidos. Verifique a ligação à internet e tente novamente.",
         tooLong:
           "Mais de {{formatted}} endereços desta chave já foram usados: não foi possível encontrar o primeiro nunca pago.",
         save: "Guardar",
