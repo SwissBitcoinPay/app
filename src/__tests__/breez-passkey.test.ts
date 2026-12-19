@@ -385,7 +385,7 @@ describe("createPasskeyWallet", () => {
     expect(signal.passkeyCreations()).toEqual([]);
   });
 
-  // Breez SDK 0.29.0: on iOS its JavaScript calls the native check with one argument of two, and
+  // Breez SDK 0.32.0: on iOS its JavaScript calls the native check with one argument of two, and
   // the app aborted (SIGABRT) on both buttons. The system checks the association in the ceremony.
   it("never asks the native module for the domain association", async () => {
     const { createPasskeyWallet, signInWithPasskey, platform } = loadPasskey();
@@ -611,6 +611,34 @@ describe("signInWithPasskey", () => {
       code: "failed",
       cause: { tag: "Prf", inner: [{ tag: "Generic" }] }
     });
+  });
+});
+
+describe("PasskeyPrfProvider.deriveSeeds", () => {
+  // The bindings' DeriveSeedsOutput carries the user handle of the passkey asserted (0.32.0).
+  it("gives the bindings the user handle of the passkey the platform asserted, if any", async () => {
+    const { sdk, provider } = loadPasskey();
+    const prf = new PasskeyPrfProvider(
+      sdk() as never,
+      provider as never,
+      new provider.PasskeyProvider({}) as never,
+      { rpId: "example.com", rpName: "sattle.me", userName: undefined }
+    );
+    const request = {
+      salts: ["salt"],
+      allowCredentials: [],
+      preferImmediatelyAvailableCredentials: false
+    };
+
+    const output = await prf.deriveSeeds(request);
+
+    expect(bytes(output.credentialId)).toEqual([1, 2, 3, 4]);
+    expect(bytes(output.userId)).toEqual([9, 9]);
+    provider.platform.deriveSeeds.mockImplementationOnce(async () => ({
+      seeds: [new Uint8Array(32)],
+      credentialId: new Uint8Array([7])
+    }));
+    expect((await prf.deriveSeeds(request)).userId).toBeUndefined();
   });
 });
 

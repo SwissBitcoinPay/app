@@ -442,7 +442,7 @@ final class CardProbe {
           let received = try await sdk.receivePayment(
             request: ReceivePaymentRequest(
               paymentMethod: .bolt11Invoice(
-                description: "Test extension sattle.me",
+                description: .memo(memo: "Test extension sattle.me"),
                 amountSats: CardProbe.receiveSats,
                 expirySecs: 3600,
                 paymentHash: nil,

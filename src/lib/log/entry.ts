@@ -128,12 +128,12 @@ function isNumericCode(value: unknown): value is string {
 }
 
 /*
- * The Breez SDK (0.29.0) tells a failure of the Spark wallet in a text. On iOS and Android its
+ * The Breez SDK (0.32.0) tells a failure of the Spark wallet in a text. On iOS and Android its
  * uniffi bindings throw an `SdkError` whose message is its type and variant only
  * ("SdkError.SparkError", which safeText refuses), its variant in `tag` and the text in
  * `inner[0]` (a frozen array; an object for the variants with fields). On the web the SDK throws
- * a plain Error whose message is that text after SPARK_SDK_ERROR_PREFIX (`SdkError`'s Display,
- * crates/breez-sdk/wasm/src/error.rs), without `tag`. The text is Rust's Display of the error: its
+ * an Error whose message is that text after SPARK_SDK_ERROR_PREFIX (`SdkError`'s Display,
+ * crates/breez-sdk/wasm/src/error.rs), its variant in `kind`. The text is Rust's Display: its
  * causes, each after ": " ("Service error: ", "Tree service error: ", "Operator RPC error: "…),
  * and for a refusal of the Spark operators tonic's Status (tonic 0.12.3): `status: <Code>,
  * message: "<text>", details: […], metadata: MetadataMap { … }`. On Android, a failure of

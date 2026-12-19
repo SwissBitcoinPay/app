@@ -717,7 +717,7 @@ describe("wallet screen", () => {
     // The screen listens to the account's wallet (besides the wallet layer's own listener).
     await waitFor(() => expect(sdk.sdkListenerCount(sdk.fakeWallet)).toBe(1));
 
-    // Received now: the SDK stores it and its balance, then tells it (utils/payments.rs, 0.29.0).
+    // Received now: the SDK stores it and its balance, then tells it (utils/payments.rs, 0.32.0).
     const received = {
       ...sdk.fakeWallet.payments[0]!,
       id: "p-received",

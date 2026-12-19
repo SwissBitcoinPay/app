@@ -63,9 +63,10 @@ const defaults = {
   }),
   deriveSeeds: async (
     request: DeriveRequest
-  ): Promise<{ seeds: Uint8Array[]; credentialId?: Uint8Array }> => ({
+  ): Promise<{ seeds: Uint8Array[]; credentialId?: Uint8Array; userId?: Uint8Array }> => ({
     seeds: request.salts.map(prfOutput),
-    credentialId: CREDENTIAL_ID
+    credentialId: CREDENTIAL_ID,
+    userId: new Uint8Array([9, 9])
   })
 };
 

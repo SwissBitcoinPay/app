@@ -1,7 +1,7 @@
 /**
  * Fake of the web build of the Breez SDK for Jest (@breeztech/breez-sdk-spark/web and its
  * passkey-prf-provider module), handed to the *.web.ts files through a mock of
- * src/lib/breez/web-sdk.ts. Only what the app uses, with the shapes of the 0.29.0 typings.
+ * src/lib/breez/web-sdk.ts. Only what the app uses, with the shapes of the 0.32.0 typings.
  *
  * `PasskeyClient` mimics the web bindings (crates/breez-sdk/wasm): they call the provider as is,
  * and hand its errors back as a plain `Error` whose message is the Rust one. The browser provider
@@ -102,7 +102,7 @@ export const PasskeyProvider = jest.fn(function (
     platform.createPasskey(excludeCredentials, salts);
   this.deriveSeeds = (salts: string[], options?: DeriveOptions) =>
     platform.deriveSeeds(salts, options);
-  // Only the parent-domain rule, as in 0.29.0: the web app is on another host than the RP ID.
+  // Only the parent-domain rule, as in 0.32.0: the web app is on another host than the RP ID.
   this.checkDomainAssociation = async () => ({
     kind: "NotAssociated",
     source: "WebAuthn rpId scope check",
@@ -748,7 +748,7 @@ export const connect = jest.fn(async (request?: unknown) => {
         type: string;
         newAddress?: boolean;
         amountSats?: number;
-        description?: string;
+        description?: { type: string; memo?: string };
         expirySecs?: number;
       };
     }) => {
@@ -758,11 +758,15 @@ export const connect = jest.fn(async (request?: unknown) => {
       if (paymentMethod.type === "bolt11Invoice") {
         // eslint-disable-next-line @typescript-eslint/no-require-imports -- as depositAddress
         const lightning = require("./lightning") as typeof import("./lightning");
-        const { amountSats } = paymentMethod;
+        const { amountSats, description } = paymentMethod;
+        // A text description is a memo since 0.32.0: anything else is not one the app makes.
+        if (description?.type !== "memo" || typeof description.memo !== "string") {
+          throw new Error("A BOLT11 description that is not a memo");
+        }
         const invoice = lightning.makeInvoice({
           amountMsat: amountSats === undefined ? undefined : BigInt(amountSats) * BigInt(1000),
           paymentHash: lightning.preimagePair(invoicesMade.count++).paymentHash,
-          description: paymentMethod.description,
+          description: description.memo,
           expirySeconds: paymentMethod.expirySecs ?? card?.invoiceExpirySecs ?? undefined
         });
         card?.invoices.push(invoice);
@@ -797,7 +801,7 @@ export const connect = jest.fn(async (request?: unknown) => {
       username: string;
       description: string | undefined;
     }) => {
-      // Without a description, the server's own, which the SDK returns (spark-sdk 0.29.0:
+      // Without a description, the server's own, which the SDK returns (spark-sdk 0.32.0:
       // lnurl/src/user.rs `shown_description`, core/src/sdk/lightning_address.rs).
       const shown = description ?? `Pay to ${username}@breez.tips`;
       lightningAddresses.set(username, shown);
@@ -866,7 +870,7 @@ export const connect = jest.fn(async (request?: unknown) => {
       payRequest: unknown;
       feePolicy?: string;
     }) => {
-      // As jest/breez-sdk.ts (spark-sdk 0.29.0, `prepare_fees_included`): the whole is spent, the
+      // As jest/breez-sdk.ts (spark-sdk 0.32.0, `prepare_fees_included`): the whole is spent, the
       // service's invoice asks it less the fee, which must leave something.
       const included = feePolicy === "feesIncluded";
       const fee = fakeSend.lightningFeeSats;
@@ -916,7 +920,7 @@ export const connect = jest.fn(async (request?: unknown) => {
     }) => {
       const parsed = webInput(paymentRequest.input);
       const included = feePolicy === "feesIncluded";
-      // As spark-sdk 0.29.0 (prepare/bolt11.rs): an invoice of its own amount takes no FeesIncluded.
+      // As spark-sdk 0.32.0 (prepare/bolt11.rs): an invoice of its own amount takes no FeesIncluded.
       if (included && parsed.type === "bolt11Invoice" && parsed.amountMsat !== undefined) {
         throw new Error(
           "InvalidInput: FeesIncluded is not supported for invoices with a fixed amount"
@@ -924,7 +928,7 @@ export const connect = jest.fn(async (request?: unknown) => {
       }
       if (parsed.type === "sparkAddress") {
         if (amount === undefined) throw new Error("InvalidInput: Amount is required");
-        // As spark-sdk 0.29.0: a Spark transfer, its fee 0 (a `bigint` in the web build).
+        // As spark-sdk 0.32.0: a Spark transfer, its fee 0 (a `bigint` in the web build).
         return {
           paymentMethod: { type: "sparkAddress", address: parsed.address, fee: fakeSend.sparkFee },
           amount,
@@ -1015,7 +1019,7 @@ export const connect = jest.fn(async (request?: unknown) => {
                 type: "withdraw",
                 txId: "ab".repeat(32),
                 vout: 0,
-                // The address paid, as spark-sdk 0.29.0 records it.
+                // The address paid, as spark-sdk 0.32.0 records it.
                 destinationAddress: (
                   prepareResponse.paymentMethod as unknown as { address: { address: string } }
                 ).address.address
@@ -1077,7 +1081,7 @@ let listenersMade = 0;
 
 /**
  * The SDK of the wallet whose state is `state` (`fakeWallet`, or a card's: fakeCardWallet) tells
- * its listeners the event `type` (`SdkEvent["type"]`, 0.29.0), as the SDK does once it stored what
+ * its listeners the event `type` (`SdkEvent["type"]`, 0.32.0), as the SDK does once it stored what
  * the event says; `payment`: the one a payment's event carries (as the web build gives it).
  */
 export function emitSdkEvent(state: object, type: string, payment?: unknown): void {
@@ -1177,7 +1181,7 @@ export function unknownMethodPayment({
 export const fakeSend: {
   inputs: Map<string, Record<string, unknown>>;
   lightningFeeSats: number;
-  /** The fee a Spark transfer quotes, a `bigint` as in the web build: 0, as spark-sdk 0.29.0. */
+  /** The fee a Spark transfer quotes, a `bigint` as in the web build: 0, as spark-sdk 0.32.0. */
   sparkFee: bigint;
   /** As in jest/breez-sdk.ts: the Lightning addresses `parse` asked cash.app for. */
   cashtagsAsked: string[];
@@ -1213,11 +1217,12 @@ export const fakeWithdraw: {
 } = { outcome: "settled", error: null, invoiceSats: null, invoices: [], calls: [] };
 
 /**
- * An `SdkError` as the web build throws it: a plain Error, its message the error's Display
- * (crates/breez-sdk/wasm/src/error.rs), "SparkSdkError: <text>" for a SparkError; no `tag`.
+ * An `SdkError` as the web build throws it: an Error, its message the error's Display
+ * (crates/breez-sdk/wasm/src/error.rs), "SparkSdkError: <text>" for a SparkError, its variant in
+ * `kind`; no `tag`.
  */
 export function sparkSdkError(text: string): Error {
-  return new Error(`SparkSdkError: ${text}`);
+  return Object.assign(new Error(`SparkSdkError: ${text}`), { kind: "sparkError" });
 }
 
 export function resetFakeSend(): void {
@@ -1259,7 +1264,7 @@ function webInput(input: string): Record<string, unknown> & { type: string } {
   return parsed as Record<string, unknown> & { type: string };
 }
 
-/** As in jest/breez-sdk.ts: the Lightning address spark-sdk 0.29.0 reads in a cashtag. */
+/** As in jest/breez-sdk.ts: the Lightning address spark-sdk 0.32.0 reads in a cashtag. */
 function cashAppAddress(input: string): string | null {
   if (!input.startsWith("$")) return null;
   const tag = input.slice(1);
@@ -1284,7 +1289,7 @@ function sendWeb(
     throw new Error("InsufficientFunds");
   }
   const payment = {
-    // As spark-sdk 0.29.0: a payment sent with an idempotency key is known by it (its transfer id,
+    // As spark-sdk 0.32.0: a payment sent with an idempotency key is known by it (its transfer id,
     // send/mod.rs `get_payment_by_id(idempotency_key)`).
     id: key ?? `sent-${state.payments.length + 1}`,
     paymentType: "send",

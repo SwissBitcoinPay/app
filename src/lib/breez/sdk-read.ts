@@ -10,7 +10,7 @@ import type { SendDestination, WalletPayment } from "./types";
  * itself is one, here.
  */
 
-/** A payment of the SDK (`Payment`, spark-sdk 0.29.0), its enums as names. */
+/** A payment of the SDK (`Payment`, spark-sdk 0.32.0), its enums as names. */
 export type SdkPaymentView = {
   id: string;
   type: "send" | "receive";
@@ -82,7 +82,7 @@ function isDerSignature(hex: string): boolean {
 }
 
 /**
- * The SDK's signature of a message (`signMessage`, `compact: false`, spark-sdk 0.29.0: ECDSA over
+ * The SDK's signature of a message (`signMessage`, `compact: false`, spark-sdk 0.32.0: ECDSA over
  * the message's SHA-256 by the identity key, DER in hex), lowercase; checked to be by the wallet
  * `walletId` and DER in shape. Anything else is never sent as the wallet's: WalletError.
  */

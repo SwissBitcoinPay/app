@@ -180,6 +180,21 @@ describe("dependencies", () => {
     }
   });
 
+  // The glob the override gives the tree is the one Jest walks the disk with, by `glob.sync` only:
+  // its runtime for a module's siblings, its reporters and test-exclude for the coverage's files.
+  it("gives Jest a glob whose sync walk finds the project's files", () => {
+    const { glob } = jest.requireActual<{
+      glob: { sync(pattern: string, options: Record<string, unknown>): string[] };
+    }>("glob");
+    const pattern = join(ROOT, "src", "__tests__", "dependencies.test.*");
+    expect(glob.sync(pattern, { windowsPathsNoEscape: true })).toEqual([
+      join(ROOT, "src", "__tests__", "dependencies.test.ts")
+    ]);
+    expect(
+      glob.sync("dependencies.*.ts", { cwd: join(ROOT, "src", "__tests__"), nodir: true })
+    ).toEqual(["dependencies.test.ts"]);
+  });
+
   // One Node everywhere: .nvmrc for the GitHub jobs (setup-node) and nvm, eas.json for EAS Build,
   // each EAS workflow's `defaults.tools.node` for its other jobs (fingerprint, update, submit: they
   // run on the image's own Node otherwise, and eas.json's `node` does not reach them).

@@ -75,7 +75,7 @@ export type PasskeyAccount = SecurityKeyAccount & { userName: string | undefined
 
 /*
  * The grace after a creation the SDK does not arm when the app's module created the passkey
- * (passkey-create.ts): its `PostCreateGraceTracker` (Breez SDK 0.29.0), armed by its own creation
+ * (passkey-create.ts): its `PostCreateGraceTracker` (Breez SDK 0.32.0), armed by its own creation
  * only, for the assertion that follows when the creation gave no PRF output. A passkey just
  * created is briefly not ready: on iOS, the SDK waits before asserting it; on Android, it asks again
  * while Credential Manager does not list it yet, without a prompt (among this device's passkeys).
@@ -109,12 +109,11 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
 
 /**
  * The SDK's `PrfProvider` over its built-in React Native `PasskeyProvider`, which cannot be given
- * to `PasskeyClient` as is in Breez SDK 0.29.0 (checked in the SDK and uniffi sources):
+ * to `PasskeyClient` as is in Breez SDK 0.32.0 (checked in the SDK and uniffi sources):
  * - it throws `PasskeyPrfException`, not `PrfProviderError`. uniffi hands any other error to Rust
- *   as an unexpected callback error, on which Rust panics (`PrfProviderError` has no
- *   `From<UnexpectedUniFFICallbackError>`), and the SDK is built with `panic = "abort"`: a
- *   dismissed biometric prompt would crash the app. Every method here only throws
- *   `PrfProviderError`;
+ *   as an unexpected callback error, which the SDK reads as `PrfProviderError.Generic`
+ *   (`From<UnexpectedUniFFICallbackError>`, core/src/error.rs): a dismissed biometric prompt
+ *   would not read as `UserCancelled`. Every method here only throws `PrfProviderError`;
  * - `createPasskey` returns `null`s where the bindings expect `undefined`: lowering them fails and
  *   the call never settles.
  *
@@ -239,7 +238,7 @@ export class PasskeyPrfProvider implements PrfProvider {
     this.createdUserHandle = created.userHandle;
     // Only a complete set is usable: some authenticators drop the second PRF output.
     if (created.seeds && created.seeds.length === salts.length) {
-      return { seeds: created.seeds, credentialId };
+      return { seeds: created.seeds, credentialId, userId: created.userHandle ?? undefined };
     }
     try {
       if (created.prf === "unsupported") {
@@ -345,7 +344,8 @@ export class PasskeyPrfProvider implements PrfProvider {
       { salts, allowCredentials },
       { reason, quiet: reason === "plugged" ? ["noCredential"] : [] }
     );
-    return { seeds, credentialId };
+    // The key's assertion is read without its user handle (security-key.ts).
+    return { seeds, credentialId, userId: undefined };
   }
 
   private async createOnKey(
@@ -378,7 +378,7 @@ export class PasskeyPrfProvider implements PrfProvider {
         "The security key's passkey gave no PRF"
       );
     }
-    return { seeds: created.seeds, credentialId: created.credentialId };
+    return { seeds: created.seeds, credentialId: created.credentialId, userId: created.userId };
   }
 
   /** The system's prompt answered without the PRF, and this binary can ask a key itself. */
@@ -457,7 +457,7 @@ export class PasskeyPrfProvider implements PrfProvider {
   };
 
   /**
-   * Never asks the native module (Breez SDK 0.29.0, checked in its sources and React Native's):
+   * Never asks the native module (Breez SDK 0.32.0, checked in its sources and React Native's):
    * - on iOS, its JavaScript passes `rpId` alone where the native method takes `rpId` and
    *   `teamId` before the promise's blocks. React Native's interop layer does not refuse too few
    *   arguments: the `resolve` block lands in `teamId`, bridging it to a Swift `String` raises an
@@ -524,14 +524,15 @@ export class PasskeyPrfProvider implements PrfProvider {
     allowCredentials: ArrayBuffer[],
     preferImmediatelyAvailableCredentials: boolean | undefined
   ): Promise<DeriveSeedsOutput> {
-    const { seeds, credentialId } = await this.provider.deriveSeeds({
+    const { seeds, credentialId, userId } = await this.provider.deriveSeeds({
       salts,
       allowCredentials: allowCredentials.map((id) => new Uint8Array(id)),
       preferImmediatelyAvailableCredentials: preferImmediatelyAvailableCredentials ?? null
     });
     return {
       seeds: seeds.map(toArrayBuffer),
-      credentialId: credentialId ? toArrayBuffer(credentialId) : undefined
+      credentialId: credentialId ? toArrayBuffer(credentialId) : undefined,
+      userId: userId ? toArrayBuffer(userId) : undefined
     };
   }
 

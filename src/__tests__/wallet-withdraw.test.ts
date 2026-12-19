@@ -6,6 +6,9 @@ import type { SendError, WithdrawError } from "../lib/breez/errors";
 import type { WalletSeed, WithdrawSource } from "../lib/breez/types";
 import type * as WalletModule from "../lib/breez/wallet";
 
+// Node's types are not loaded (tsconfig `types` only lists jest).
+declare const __dirname: string;
+
 // An opaque stand-in: the wallet layer passes the seed through without reading it.
 const seed = { tag: "test-seed" } as unknown as WalletSeed;
 const apiKey = process.env.EXPO_PUBLIC_BREEZ_API_KEY;
@@ -200,7 +203,7 @@ describe("parseSendInput: an LNURL-withdraw (native)", () => {
   it("tells an LNURL its service refused from one it could not reach", async () => {
     const { fake, connectWallet, parseSendInput, disconnectWallet } = loadNative();
     await connectWallet(seed);
-    // spark-sdk 0.29.0: `parse` gives the service's error as InvalidInput, its text inside.
+    // spark-sdk 0.32.0: `parse` gives the service's error as InvalidInput, its text inside.
     fake.fakeSend.parseErrors.set(
       LNURL,
       fake.sdkError("InvalidInput", ["Lnurl error: endpoint error: Withdraw link already used"])
@@ -377,6 +380,33 @@ describe("withdrawLnurl (native)", () => {
     }
     await disconnectWallet();
   });
+
+  // Each variant of the installed SDK's `SdkError` (its generated bindings) is one the app reads:
+  // one it does not know would claim no outcome (`uncertain`).
+  it("knows every variant of the installed Breez SDK's errors", async () => {
+    const { readFileSync } = jest.requireActual<{
+      readFileSync(file: string, encoding: "utf8"): string;
+    }>("fs");
+    const { join } = jest.requireActual<{ join(...segments: string[]): string }>("path");
+    const bindings = readFileSync(
+      join(
+        __dirname,
+        "../../node_modules/@breeztech/breez-sdk-spark-react-native/src/generated/breez_sdk_spark.ts"
+      ),
+      "utf8"
+    );
+    const tags = [
+      ...(/export enum SdkError_Tags \{([^}]*)\}/.exec(bindings)?.[1] ?? "").matchAll(/(\w+) = '/g)
+    ].map((match) => match[1]!);
+    expect(tags).toContain("ConversionAmountOutOfRange");
+    const { fake, source, withdrawLnurl, disconnectWallet } = await connected();
+    for (const tag of tags) {
+      fake.fakeWithdraw.error = fake.sdkError(tag, ["Out of reach"]);
+      const failure = await failureOf(withdrawLnurl(source, BigInt(5000)));
+      expect([tag, failure.code]).toEqual([tag, tag === "LnurlError" ? "uncertain" : "notSent"]);
+    }
+    await disconnectWallet();
+  });
 });
 
 describe("LNURL-withdraw (web)", () => {
@@ -482,6 +512,8 @@ describe("LNURL-withdraw (web)", () => {
       [new Error("Lnurl error: lnurl has invalid uri: callback has no host"), "invalid", null],
       [new Error("Lnurl error: error calling lnurl endpoint: Failed to fetch"), "uncertain", null],
       [new Error("SparkSdkError: Service error: unavailable"), "notSent", null],
+      // Spark operators out of reach, a NetworkError since 0.32.0.
+      [new Error("Network error: Spark operators unreachable"), "notSent", null],
       [new Error("Invalid input: Amount must be within limits"), "notSent", null],
       [new Error("Storage error: quota exceeded"), "notSent", null],
       [new TypeError("Failed to fetch"), "uncertain", null]

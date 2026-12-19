@@ -62,7 +62,7 @@ describe("creationRequestJson", () => {
     const challenge = Uint8Array.from({ length: 32 }, (_, i) => 255 - i);
     const salts = SALTS.map((salt) => new TextEncoder().encode(salt));
 
-    // As CredentialManagerPrfCore.register() (Breez SDK 0.29.0) builds it with JSONObject.
+    // As CredentialManagerPrfCore.register() (Breez SDK 0.32.0) builds it with JSONObject.
     expect(creationRequestJson(ACCOUNT, userId, challenge, [new Uint8Array([7, 7])], salts)).toBe(
       "{" +
         `"challenge":"${base64Url(challenge)}",` +

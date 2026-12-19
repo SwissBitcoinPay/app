@@ -8,7 +8,7 @@ import { secureRandomBytes } from "@/lib/random";
 /*
  * The creation of the account's passkey through the system's prompt, asked of the app's own module
  * (modules/passkey-signal) instead of the Breez SDK's, the apps only (the web's provider reads it
- * already, passkey.web.ts). The SDK's creation (Breez SDK 0.29.0, checked in its sources) never
+ * already, passkey.web.ts). The SDK's creation (Breez SDK 0.32.0, checked in its sources) never
  * reads whether the password manager recognized the PRF extension: neither `prf.isSupported` of
  * the iOS registration (PasskeyAssertionCore.swift, `PasskeyDelegate`) nor
  * `clientExtensionResults.prf.enabled` of Android's (CredentialManagerPrfCore.kt,
@@ -63,7 +63,7 @@ export class DevicePasskeyError extends Error {
 
 /**
  * A dismissed prompt this long after it was asked is the system's inactivity timeout: both end the
- * same way (Breez SDK 0.29.0's threshold, `classifyCanceled` on iOS, `classifyCancellation` on
+ * same way (Breez SDK 0.32.0's threshold, `classifyCanceled` on iOS, `classifyCancellation` on
  * Android).
  */
 export const CREATE_TIMED_OUT_AFTER_MS = 55_000;
