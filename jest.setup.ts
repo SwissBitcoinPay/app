@@ -173,7 +173,8 @@ jest.mock("./src/lib/onchain/mempool-times", () => ({
 }));
 // What each address holds on that chain (legacy-v2-wallet.test.ts tests the client).
 jest.mock("./src/lib/onchain/address-coins", () => ({
-  fetchAddressCoins: require("./jest/mempool").fetchAddressCoins
+  fetchAddressCoins: require("./jest/mempool").fetchAddressCoins,
+  fetchAddressUsed: require("./jest/mempool").fetchAddressUsed
 }));
 // The transactions broadcast to that chain's mempool.space (onchain-broadcast.test.ts tests the
 // client).

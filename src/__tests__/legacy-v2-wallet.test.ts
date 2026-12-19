@@ -393,6 +393,28 @@ describe("fetchAddressCoins", () => {
     });
   });
 
+  it("tells whether an address was ever used, from its stats alone (fetchAddressUsed)", async () => {
+    const unused = answers({
+      [`/address/${ADDRESS}`]: { chain_stats: stats(0, 0, 0), mempool_stats: stats(0, 0, 0) }
+    });
+    await expect(
+      real.fetchAddressUsed(MEMPOOL_API_URL, ADDRESS, { fetchImpl: unused })
+    ).resolves.toBe(false);
+    const pending = answers({
+      [`/address/${ADDRESS}`]: { chain_stats: stats(0, 0, 0), mempool_stats: stats(1, 1, 0) }
+    });
+    await expect(
+      real.fetchAddressUsed(MEMPOOL_API_URL, ADDRESS, { fetchImpl: pending })
+    ).resolves.toBe(true);
+    // Its coins are never asked.
+    expect(pending).toHaveBeenCalledTimes(1);
+    await expect(
+      real.fetchAddressUsed(MEMPOOL_API_URL, ADDRESS, {
+        fetchImpl: answers({ [`/address/${ADDRESS}`]: { chain_stats: {} } })
+      })
+    ).rejects.toMatchObject({ code: "invalidResponse" });
+  });
+
   it("refuses an answer out of shape, and fails as the network without one", async () => {
     await expect(
       real.fetchAddressCoins(MEMPOOL_API_URL, ADDRESS, {

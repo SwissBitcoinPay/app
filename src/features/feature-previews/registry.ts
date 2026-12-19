@@ -57,7 +57,8 @@ export const PREVIEWS = {
     platforms: ["ios", "android"],
     action: "/settings/bank-card",
     available: () => tapToPayUnavailable() === null
-  }
+  },
+  contacts: { audiences: ["owner"], action: "/wallet" }
 } as const satisfies Record<string, Preview>;
 
 export type PreviewId = keyof typeof PREVIEWS;

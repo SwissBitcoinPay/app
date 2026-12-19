@@ -488,6 +488,41 @@ export function deriveMtpSaleKeys(team: TeamKeys): MtpSaleKeys {
 }
 
 /**
+ * The keys of a set of the owner's own records (the wallet's contacts, src/lib/contacts/record.ts;
+ * the contact each sending paid, src/lib/contacts/payment-record.ts): written and read by the
+ * owner's devices only (the author's secret derives from the team's root), never given to an
+ * employee, an integration nor an assistant. Their own author: a read by author lists them alone.
+ */
+export type OwnerRecordKeys = {
+  /** Signs every record: readers ask the relays for this author's events only. */
+  nostr: NostrKeys;
+  /** NIP-44 key of the records. */
+  encryptionKey: Uint8Array;
+  /** Key of the records' `d` tags (an HMAC of each record's id). */
+  addressKey: Uint8Array;
+};
+
+/** IRREVERSIBLE: the `info` strings (vector in contacts-record.test.ts). */
+export function deriveContactKeys(team: TeamKeys): OwnerRecordKeys {
+  const root = usableTeamKeys(team).root;
+  return {
+    nostr: nostrKeys(deriveKey(root, TEAM_SALT, "contacts/author/v1")),
+    encryptionKey: deriveKey(root, TEAM_SALT, "contacts/encryption-key/v1"),
+    addressKey: deriveKey(root, TEAM_SALT, "contacts/address-key/v1")
+  };
+}
+
+/** IRREVERSIBLE: the `info` strings (vector in contacts-record.test.ts). */
+export function deriveContactPaymentKeys(team: TeamKeys): OwnerRecordKeys {
+  const root = usableTeamKeys(team).root;
+  return {
+    nostr: nostrKeys(deriveKey(root, TEAM_SALT, "contact-payments/author/v1")),
+    encryptionKey: deriveKey(root, TEAM_SALT, "contact-payments/encryption-key/v1"),
+    addressKey: deriveKey(root, TEAM_SALT, "contact-payments/address-key/v1")
+  };
+}
+
+/**
  * The keys of the owner's copy of a month's declarations and payment links
  * (src/lib/registry/archive.ts).
  */

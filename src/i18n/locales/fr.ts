@@ -4302,6 +4302,8 @@ const fr = {
       copy: "Copier la référence",
       copied: "Référence copiée",
       recipient: "Destinataire",
+      // The contact a sending went to, its name as it was then.
+      contact: "Contact",
       copyAddress: "Copier l'adresse",
       addressCopied: "Adresse copiée",
       close: "Fermer"
@@ -4329,16 +4331,125 @@ const fr = {
       received: "Paiement reçu",
       receivedOnchain: "Paiement onchain reçu, en confirmation"
     },
+    // The owner's contacts, in "Send": the list under the field, a contact chosen, its editor.
+    contacts: {
+      title: "Contacts",
+      add: "Nouveau contact",
+      loading: "Lecture des contacts…",
+      emptyTitle: "Aucun contact pour l'instant",
+      emptyBody: "Enregistrez vos destinataires habituels : vous les choisirez ici d'un geste.",
+      unavailableTitle: "Contacts indisponibles",
+      unavailableBody:
+        "Ils n'ont pas pu être lus. Vérifiez votre connexion à internet, puis réessayez. Vous pouvez toujours saisir, coller ou scanner une adresse.",
+      // Fewer than a majority of the account's relays answered: a contact may be missing.
+      partial:
+        "Certains contacts manquent peut-être : vérifiez votre connexion à internet, puis réessayez.",
+      // A contact saved by a newer version of the app on another device.
+      newer:
+        "Un contact enregistré par une version plus récente de l'app n'est pas affiché : mettez l'app à jour.",
+      edit: "Modifier le contact",
+      clear: "Changer de destinataire",
+      back: "Retour",
+      // An extended public key's contact: the next address never paid, from the wallet's history.
+      keyReading: "Recherche de la prochaine adresse…",
+      keyFailed:
+        "L'historique du portefeuille n'a pas pu être lu. Vérifiez votre connexion à internet, puis réessayez.",
+      keyAddress: "Nouvelle adresse nº {{index}}",
+      keyMoved:
+        "Cette adresse vient d'être payée depuis un autre appareil : rien n'est parti. Vérifiez la nouvelle adresse, puis envoyez.",
+      copyAddress: "Copier l'adresse",
+      addressCopied: "Adresse copiée",
+      // Under the field, for a recipient read that no contact has.
+      saveAs: "Enregistrer comme contact",
+      // On the outcome of a sending to a recipient no contact has.
+      addFromResult: "Ajouter aux contacts",
+      editor: {
+        newTitle: "Nouveau contact",
+        editTitle: "Modifier le contact",
+        name: "Nom",
+        namePlaceholder: "Alice, Ledger, Fournisseur…",
+        destination: "Destination",
+        destinationPlaceholder: "Adresse, lien LNURL ou clé publique",
+        // A Lightning invoice typed: it is paid once.
+        invoice: "Saisissez une adresse, pas une facture",
+        icon: "Icône",
+        color: "Couleur",
+        // The icons and colours, for screen readers.
+        icons: {
+          user: "Personne",
+          users: "Groupe",
+          store: "Commerce",
+          building: "Entreprise",
+          house: "Maison",
+          briefcase: "Travail",
+          wallet: "Portefeuille",
+          "piggy-bank": "Épargne",
+          "shield-halved": "Coffre",
+          "mug-hot": "Café",
+          truck: "Fournisseur",
+          heart: "Proche"
+        },
+        colors: {
+          orange: "Orange",
+          copper: "Cuivre",
+          bordeaux: "Bordeaux",
+          plum: "Prune",
+          night: "Nuit",
+          lagoon: "Lagon",
+          fir: "Sapin",
+          slate: "Ardoise"
+        },
+        // An xpub's addresses: the format of the recipient's wallet.
+        format: "Format des adresses",
+        formatHint:
+          "SegWit natif, le plus courant. Choisissez celui du portefeuille du destinataire.",
+        scripts: { p2wpkh: "bc1q…", "p2sh-p2wpkh": "3…", p2pkh: "1…", p2tr: "bc1p…" },
+        scanning: "Recherche de la première adresse jamais payée…",
+        read_one: "{{formatted}} adresse lue",
+        read_other: "{{formatted}} adresses lues",
+        paused: "L'explorateur demande de patienter, reprise dans {{time}}",
+        first: "Première adresse à payer · nº {{index}}",
+        firstHint:
+          "Pour information : comparez-la avec la prochaine adresse de réception du portefeuille du destinataire.",
+        scanFailed_one:
+          "La recherche s'est arrêtée à {{formatted}} adresse lue. Vérifiez votre connexion à internet, puis réessayez.",
+        scanFailed_other:
+          "La recherche s'est arrêtée à {{formatted}} adresses lues. Vérifiez votre connexion à internet, puis réessayez.",
+        tooLong:
+          "Plus de {{formatted}} adresses de cette clé ont déjà servi : la première jamais payée n'a pas pu être trouvée.",
+        save: "Enregistrer",
+        remove: "Supprimer le contact",
+        removeTitle: "Supprimer « {{name}} » ?",
+        removeBody:
+          "Il disparaît de vos appareils. Les envois déjà faits gardent son nom dans l'historique.",
+        removeConfirm: "Supprimer",
+        removeCancel: "Annuler",
+        errors: {
+          noAccount: "Ouvrez votre compte pour enregistrer un contact.",
+          invalid: "Saisissez un nom et une destination valides.",
+          tooMany: "Vous avez atteint 200 contacts : supprimez-en un pour en ajouter un autre.",
+          gone: "Ce contact a été supprimé ou modifié par une version plus récente de l'app sur un autre appareil.",
+          unreachable:
+            "Les relais de votre compte n'ont pas répondu : rien n'a été enregistré. Vérifiez votre connexion à internet, puis réessayez."
+        }
+      }
+    },
     // "Send".
     sendSheet: {
       intro:
         "Saisir, coller ou scanner une adresse lightning, une facture lightning, une adresse bitcoin ou une adresse Spark.",
       introNoScan:
         "Saisir ou coller une adresse lightning, une facture lightning, une adresse bitcoin ou une adresse Spark.",
+      // With the owner's contacts listed under the field.
+      introContacts:
+        "Choisissez un contact, ou saisissez, collez ou scannez une adresse ou une facture.",
+      introContactsNoScan:
+        "Choisissez un contact, ou saisissez ou collez une adresse ou une facture.",
       close: "Fermer",
       cancel: "Annuler",
       recipient: "Destinataire",
       recipientPlaceholder: "Adresse ou facture",
+      recipientPlaceholderContacts: "Nom, adresse ou facture",
       paste: "Coller",
       scan: "Scanner un QR code",
       reading: "Lecture du destinataire…",
@@ -4347,7 +4458,10 @@ const fr = {
         lnurlPay: "Lien LNURL",
         bolt11: "Facture lightning",
         bitcoinAddress: "Adresse bitcoin",
-        sparkAddress: "Adresse Spark"
+        sparkAddress: "Adresse Spark",
+        silentPayment: "Adresse Silent Payments",
+        // A contact's: its prefix, "xpub", "ypub" or "zpub".
+        extendedKey: "Clé publique étendue ({{prefix}})"
       },
       // Inside the field, on one line: short.
       recipientErrors: {
@@ -6101,7 +6215,11 @@ const fr = {
       vatRate: "Taux de TVA",
       chargingVat: "Reçu avec TVA",
       sattle: "sattle.me",
-      mail: "Mail"
+      mail: "Mail",
+      // "Send"'s contacts: a person's name, a savings wallet, and their addresses shortened.
+      contactName: "Alice",
+      contactSavings: "Épargne",
+      contactAddresses: { first: "alice@breez.tips", second: "bc1q7x…k3d0" }
     }
   }
 };

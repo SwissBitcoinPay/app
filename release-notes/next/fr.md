@@ -1,6 +1,7 @@
 ### Nouveau
 
 - **Encaissez aussi par carte bancaire** : Visa, Mastercard et les autres cartes, avec le sans contact du téléphone : reliez votre compte Stripe. <!-- preview:bank-card -->
+- **Vos contacts dans Envoyer** : choisissez un destinataire enregistré, il ne reste que le montant. Adresses, LNURL et clés publiques étendues. <!-- preview:contacts -->
 - **Carte bancaire** : reliez votre compte Stripe dans **Réglages › Encaissement › Carte bancaire** ; vos employés encaissent aussi par carte si vous le souhaitez.
 
 ### Amélioré

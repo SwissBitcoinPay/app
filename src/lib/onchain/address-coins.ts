@@ -77,6 +77,30 @@ function coinsOf(body: unknown): AddressCoin[] | null {
   return coins;
 }
 
+/** `GET /address/:address`: its stats in the chain and in the mempool. Rejects ChainError. */
+async function fetchAddressStats(baseUrl: string, address: string, options: ChainOptions) {
+  const url = `${baseUrl}/address/${address}`;
+  const body = await getJson(url, options);
+  if (!isObject(body)) throw new ChainError("invalidResponse", `GET ${url}: not an object`);
+  const chain = statsOf(body.chain_stats);
+  const mempool = statsOf(body.mempool_stats);
+  if (!chain || !mempool) throw new ChainError("invalidResponse", `GET ${url}: out of shape`);
+  return { url, chain, mempool, used: chain.txs + mempool.txs > 0 };
+}
+
+/**
+ * Whether any transaction ever paid or spent from `address`, in a block or the mempool
+ * (`GET /address/:address` alone): a contact's next address to pay
+ * (src/features/contacts/extended-key-scan.ts). `address` as fetchAddressCoins'. Rejects ChainError.
+ */
+export async function fetchAddressUsed(
+  baseUrl: string,
+  address: string,
+  options: ChainOptions = {}
+): Promise<boolean> {
+  return (await fetchAddressStats(baseUrl, address, options)).used;
+}
+
 /**
  * Whether `address` was used, and its coins not spent yet (`GET /address/:address`, then, only
  * when it holds some, `GET /address/:address/utxo`). `address` is lowercase, as Esplora prints
@@ -87,13 +111,7 @@ export async function fetchAddressCoins(
   address: string,
   options: ChainOptions = {}
 ): Promise<AddressCoins> {
-  const url = `${baseUrl}/address/${address}`;
-  const body = await getJson(url, options);
-  if (!isObject(body)) throw new ChainError("invalidResponse", `GET ${url}: not an object`);
-  const chain = statsOf(body.chain_stats);
-  const mempool = statsOf(body.mempool_stats);
-  if (!chain || !mempool) throw new ChainError("invalidResponse", `GET ${url}: out of shape`);
-  const used = chain.txs + mempool.txs > 0;
+  const { url, chain, mempool, used } = await fetchAddressStats(baseUrl, address, options);
   if (chain.unspent + mempool.unspent <= 0) return { used, coins: [] };
   const coinsUrl = `${url}/utxo`;
   const coins = coinsOf(await getJson(coinsUrl, options));

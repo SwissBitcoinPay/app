@@ -362,7 +362,8 @@ export enum InputType_Tags {
   LnurlPay = "LnurlPay",
   LnurlWithdraw = "LnurlWithdraw",
   Bip21 = "Bip21",
-  SparkAddress = "SparkAddress"
+  SparkAddress = "SparkAddress",
+  SilentPaymentAddress = "SilentPaymentAddress"
 }
 export enum BitcoinNetwork {
   Bitcoin,
@@ -1707,7 +1708,12 @@ export const connect = jest.fn(async (request?: unknown) => {
           feePolicy: FeePolicy.FeesExcluded
         };
       }
-      if (parsed.tag === InputType_Tags.BitcoinAddress) {
+      // A Silent Payments address: quoted as a Bitcoin address's withdrawal, paid to itself
+      // (spark-sdk 0.32.0 has no method of its own for it).
+      if (
+        parsed.tag === InputType_Tags.BitcoinAddress ||
+        parsed.tag === InputType_Tags.SilentPaymentAddress
+      ) {
         if (amount === undefined) throw new Error("InvalidInput: amount required");
         // FeesIncluded (prepare/bitcoin_address.rs): what is left after the slowest fee is no dust.
         const slow = fakeSend.onchainFees.slow;

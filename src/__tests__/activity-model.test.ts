@@ -14,6 +14,7 @@ import {
   type RecordedSale
 } from "@/features/activity/model";
 import type { PendingDeposit, WalletPayment } from "@/lib/breez/types";
+import type { Contact } from "@/lib/contacts/record";
 import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
 import { splitFiat } from "@/lib/terminal/amount";
 
@@ -785,6 +786,86 @@ describe("ownerActivity, sales to Mt Pelerin (sale-records.ts)", () => {
     expect(rows([{ ...sent, status: "failed" }])[0]).not.toHaveProperty("mtpSale");
     // On its way: the sale, "In progress".
     expect(rows([{ ...sent, status: "pending" }])[0]).toMatchObject({ mtpSale: sale });
+  });
+});
+
+describe("ownerActivity, sendings to contacts (contact-payments.ts)", () => {
+  const sent = payment({ id: "s1", direction: "send", amountSats: 2213n });
+  const note = {
+    payment: "s1",
+    contact: "0f".repeat(16),
+    label: "Alice",
+    icon: "user",
+    color: "lagoon",
+    at: sent.timestamp
+  };
+  const contact = (label: string, target: Contact["target"], id = note.contact): Contact => ({
+    version: 1,
+    id,
+    label,
+    icon: "store",
+    color: "copper",
+    target,
+    createdAt: NOW - 100,
+    updatedAt: NOW - 50
+  });
+  const rows = (payments: WalletPayment[], contacts: Contact[] = []) =>
+    ownerActivity({
+      payments,
+      declarations: new Map(),
+      links: [],
+      sales: [],
+      contactPayments: new Map([["s1", note]]),
+      contacts,
+      now: NOW
+    });
+
+  it("name the sending its note names, never a reception", () => {
+    expect(rows([sent])[0]).toMatchObject({ id: "payment:s1", contact: note });
+    expect(rows([{ ...sent, direction: "receive" }])[0]).not.toHaveProperty("contact");
+    expect(rows([{ ...sent, id: "s2" }])[0]).not.toHaveProperty("contact");
+  });
+
+  it("name it as the contact is now, renamed since; as its note says, once removed", () => {
+    const renamed = contact("Alice Morel", {
+      kind: "lightningAddress",
+      address: "alice@ln.example"
+    });
+    expect(rows([sent], [renamed])[0].contact).toEqual({
+      ...note,
+      label: "Alice Morel",
+      icon: "store",
+      color: "copper"
+    });
+    expect(rows([sent], [contact("Bob", renamed.target, "1e".repeat(16))])[0].contact).toEqual(
+      note
+    );
+  });
+
+  it("without a note, name it after the contact whose address it paid, the first by name", () => {
+    const bakery = contact(
+      "Bakery",
+      { kind: "lightningAddress", address: "Bakery@LN.example" },
+      "2d".repeat(16)
+    );
+    const cold = contact(
+      "Cold storage",
+      { kind: "bitcoinAddress", address: "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu" },
+      "3c".repeat(16)
+    );
+    const twin = { ...cold, id: "4b".repeat(16), label: "Savings" };
+    const unnoted = { ...sent, id: "s3" };
+    expect(
+      rows([{ ...unnoted, lightningAddress: "bakery@ln.example" }], [bakery])[0].contact
+    ).toMatchObject({ payment: "s3", contact: bakery.id, label: "Bakery", icon: "store" });
+    expect(
+      rows(
+        [{ ...unnoted, destinationAddress: "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu" }],
+        [cold, twin]
+      )[0].contact
+    ).toMatchObject({ contact: cold.id, label: "Cold storage" });
+    // Nothing the wallet gives to compare: no name guessed.
+    expect(rows([unnoted], [bakery, cold])[0]).not.toHaveProperty("contact");
   });
 });
 

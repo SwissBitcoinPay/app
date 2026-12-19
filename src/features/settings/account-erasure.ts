@@ -32,6 +32,8 @@ import {
   deriveLinkOwner,
   derivePaymentRateKeys,
   deriveWalletSendKeys,
+  deriveContactKeys,
+  deriveContactPaymentKeys,
   deriveMtpSaleKeys,
   deriveRegistryKey,
   deriveRegistryReader,
@@ -392,6 +394,10 @@ function fixedAuthors(
     { keys: deriveFeaturePreviewKeys(team).nostr, addresses: [] },
     // Each sale to Mt Pelerin, as agreed (src/lib/mtpelerin/sale-record.ts).
     { keys: deriveMtpSaleKeys(team).nostr, addresses: [] },
+    // The wallet's contacts (src/lib/contacts/record.ts).
+    { keys: deriveContactKeys(team).nostr, addresses: [] },
+    // The contact each sending paid (src/lib/contacts/payment-record.ts).
+    { keys: deriveContactPaymentKeys(team).nostr, addresses: [] },
     // The recoveries of the wallets' funds that left their balance (src/lib/recovery/record.ts).
     { keys: deriveFundsRecoveryKeys(team).nostr, addresses: [] },
     // The claim of the business's domain and its vouchers (src/lib/domain-proof/records.ts).

@@ -4002,6 +4002,8 @@ const en: Translations = {
       copy: "Copy the reference",
       copied: "Reference copied",
       recipient: "Recipient",
+      // The contact a sending went to, its name as it was then.
+      contact: "Contact",
       copyAddress: "Copy the address",
       addressCopied: "Address copied",
       close: "Close"
@@ -4025,15 +4027,119 @@ const en: Translations = {
       received: "Payment received",
       receivedOnchain: "On-chain payment received, confirming"
     },
+    // The owner's contacts, in "Send": the list under the field, a contact chosen, its editor.
+    contacts: {
+      title: "Contacts",
+      add: "New contact",
+      loading: "Reading the contacts…",
+      emptyTitle: "No contacts yet",
+      emptyBody: "Save the recipients you pay often: you will pick them here with a tap.",
+      unavailableTitle: "Contacts unavailable",
+      unavailableBody:
+        "They could not be read. Check your internet connection, then try again. You can still type, paste or scan an address.",
+      // Fewer than a majority of the account's relays answered: a contact may be missing.
+      partial: "Some contacts may be missing: check your internet connection, then try again.",
+      // A contact saved by a newer version of the app on another device.
+      newer: "A contact saved by a newer version of the app is not shown: update the app.",
+      edit: "Edit the contact",
+      clear: "Change recipient",
+      back: "Back",
+      // An extended public key's contact: the next address never paid, from the wallet's history.
+      keyReading: "Looking for the next address…",
+      keyFailed:
+        "The wallet's history could not be read. Check your internet connection, then try again.",
+      keyAddress: "New address #{{index}}",
+      keyMoved:
+        "This address was just paid from another device: nothing was sent. Check the new address, then send.",
+      copyAddress: "Copy the address",
+      addressCopied: "Address copied",
+      // Under the field, for a recipient read that no contact has.
+      saveAs: "Save as a contact",
+      // On the outcome of a sending to a recipient no contact has.
+      addFromResult: "Add to contacts",
+      editor: {
+        newTitle: "New contact",
+        editTitle: "Edit the contact",
+        name: "Name",
+        namePlaceholder: "Alice, Ledger, Supplier…",
+        destination: "Destination",
+        destinationPlaceholder: "Address, LNURL link or public key",
+        // A Lightning invoice typed: it is paid once.
+        invoice: "Enter an address, not an invoice",
+        icon: "Icon",
+        color: "Colour",
+        // The icons and colours, for screen readers.
+        icons: {
+          user: "Person",
+          users: "Group",
+          store: "Shop",
+          building: "Company",
+          house: "Home",
+          briefcase: "Work",
+          wallet: "Wallet",
+          "piggy-bank": "Savings",
+          "shield-halved": "Vault",
+          "mug-hot": "Coffee",
+          truck: "Supplier",
+          heart: "Loved one"
+        },
+        colors: {
+          orange: "Orange",
+          copper: "Copper",
+          bordeaux: "Burgundy",
+          plum: "Plum",
+          night: "Night",
+          lagoon: "Lagoon",
+          fir: "Fir",
+          slate: "Slate"
+        },
+        // An xpub's addresses: the format of the recipient's wallet.
+        format: "Address format",
+        formatHint: "Native SegWit, the most common. Choose the one the recipient's wallet uses.",
+        scripts: { p2wpkh: "bc1q…", "p2sh-p2wpkh": "3…", p2pkh: "1…", p2tr: "bc1p…" },
+        scanning: "Looking for the first address never paid…",
+        read_one: "{{formatted}} address read",
+        read_other: "{{formatted}} addresses read",
+        paused: "The explorer asks to wait, resuming in {{time}}",
+        first: "First address to pay · #{{index}}",
+        firstHint:
+          "For information: compare it with the next receiving address of the recipient's wallet.",
+        scanFailed_one:
+          "The search stopped at {{formatted}} address read. Check your internet connection, then try again.",
+        scanFailed_other:
+          "The search stopped at {{formatted}} addresses read. Check your internet connection, then try again.",
+        tooLong:
+          "More than {{formatted}} addresses of this key have already been used: the first one never paid could not be found.",
+        save: "Save",
+        remove: "Delete the contact",
+        removeTitle: "Delete “{{name}}”?",
+        removeBody:
+          "It disappears from your devices. Payments already sent keep its name in the history.",
+        removeConfirm: "Delete",
+        removeCancel: "Cancel",
+        errors: {
+          noAccount: "Open your account to save a contact.",
+          invalid: "Enter a valid name and destination.",
+          tooMany: "You have reached 200 contacts: delete one to add another.",
+          gone: "This contact was deleted or changed by a newer version of the app on another device.",
+          unreachable:
+            "Your account's relays did not answer: nothing was saved. Check your internet connection, then try again."
+        }
+      }
+    },
     sendSheet: {
       intro:
         "Type, paste or scan a Lightning address, a Lightning invoice, a bitcoin address or a Spark address.",
       introNoScan:
         "Type or paste a Lightning address, a Lightning invoice, a bitcoin address or a Spark address.",
+      // With the owner's contacts listed under the field.
+      introContacts: "Choose a contact, or type, paste or scan an address or an invoice.",
+      introContactsNoScan: "Choose a contact, or type or paste an address or an invoice.",
       close: "Close",
       cancel: "Cancel",
       recipient: "Recipient",
       recipientPlaceholder: "Address or invoice",
+      recipientPlaceholderContacts: "Name, address or invoice",
       paste: "Paste",
       scan: "Scan a QR code",
       reading: "Reading the recipient…",
@@ -4042,7 +4148,10 @@ const en: Translations = {
         lnurlPay: "LNURL link",
         bolt11: "Lightning invoice",
         bitcoinAddress: "Bitcoin address",
-        sparkAddress: "Spark address"
+        sparkAddress: "Spark address",
+        silentPayment: "Silent Payments address",
+        // A contact's: its prefix, "xpub", "ypub" or "zpub".
+        extendedKey: "Extended public key ({{prefix}})"
       },
       recipientErrors: {
         unrecognized: "Enter an address or an invoice",
@@ -5709,7 +5818,11 @@ const en: Translations = {
       vatRate: "VAT rate",
       chargingVat: "Receipt with VAT",
       sattle: "sattle.me",
-      mail: "Email"
+      mail: "Email",
+      // "Send"'s contacts: a person's name, a savings wallet, and their addresses shortened.
+      contactName: "Alice",
+      contactSavings: "Savings",
+      contactAddresses: { first: "alice@breez.tips", second: "bc1q7x…k3d0" }
     }
   }
 };

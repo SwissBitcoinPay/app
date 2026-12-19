@@ -1,6 +1,7 @@
 ### Novidades
 
 - **Receba também com cartão bancário**: Visa, Mastercard e outros cartões, com o contactless do telemóvel: ligue a sua conta Stripe. <!-- preview:bank-card -->
+- **Os seus contactos em Enviar**: escolha um destinatário guardado, só falta o montante. Endereços, LNURL e chaves públicas estendidas. <!-- preview:contacts -->
 - **Cartão bancário**: ligue a sua conta Stripe em **Definições › Cobranças › Cartão bancário**; se quiser, os seus funcionários também recebem com cartão.
 
 ### Melhorado

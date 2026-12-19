@@ -12,6 +12,7 @@ import {
 } from "@/config/legacy-v2";
 import { MAX_DEPOSIT_CLAIM_FEE_SATS } from "@/lib/breez/config";
 import type { AddressCoin, AddressCoins } from "@/lib/onchain/address-coins";
+import { parseAccountPublicKey } from "@/lib/onchain/extended-key";
 
 /*
  * The wallet the v2 app created for its owner (12 words on the device, data.ts), emptied into the
@@ -91,33 +92,13 @@ export function parseLegacyWatchKey(xpub: string): HDKey | null {
 }
 
 /**
- * The BIP-32 versions of a mainnet account's public key: xpub, and SLIP-132's ypub and zpub (the
- * v2 app gave the v2 server its wallet as a zpub: SwissBitcoinPay/app, `generateBtcAddress.ts`).
- */
-const PUBLIC_KEY_VERSIONS = [0x0488b21e, 0x049d7cb2, 0x04b24746];
-
-/**
  * The account public key `extended` names (an xpub, ypub or zpub, as the v2 server lists the
- * merchant's wallets), in BIP-32's own versions; null for anything else (a private key included).
+ * merchant's wallets; the v2 app gave the v2 server its wallet as a zpub: SwissBitcoinPay/app,
+ * `generateBtcAddress.ts`), in BIP-32's own versions; null for anything else (a private key
+ * included).
  */
 export function parseLegacyAccountPublicKey(extended: string): HDKey | null {
-  for (const version of PUBLIC_KEY_VERSIONS) {
-    let key: HDKey;
-    try {
-      key = HDKey.fromExtendedKey(extended, { public: version, private: 0 });
-    } catch {
-      continue;
-    }
-    if (key.privateKey !== null || key.publicKey === null || key.chainCode === null) return null;
-    return new HDKey({
-      depth: key.depth,
-      index: key.index,
-      parentFingerprint: key.parentFingerprint,
-      chainCode: key.chainCode,
-      publicKey: key.publicKey
-    });
-  }
-  return null;
+  return parseAccountPublicKey(extended)?.key ?? null;
 }
 
 /**

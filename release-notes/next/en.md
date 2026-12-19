@@ -1,6 +1,7 @@
 ### New
 
 - **Take bank cards too**: Visa, Mastercard and other cards, with the phone's contactless: link your Stripe account. <!-- preview:bank-card -->
+- **Your contacts in Send**: pick a saved recipient, only the amount is left. Addresses, LNURL and extended public keys. <!-- preview:contacts -->
 - **Bank card**: link your Stripe account in **Settings › Payments › Bank card**; your employees can take cards too if you wish.
 
 ### Improved

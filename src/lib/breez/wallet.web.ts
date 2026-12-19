@@ -495,7 +495,12 @@ function createWallet(storageName: string): Wallet {
               response.tokenIdentifier === undefined
             ) {
               fees = { onchain: false, feeSats: sparkFee(method.fee) };
-            } else if (destination.kind === "bitcoinAddress" && method.type === "bitcoinAddress") {
+            } else if (
+              destination.kind === "bitcoinAddress" &&
+              method.type === "bitcoinAddress" &&
+              // A Silent Payments address is paid as itself (the SDK computes its output).
+              (!destination.silentPayment || method.address.address === destination.address)
+            ) {
               const { speedFast, speedMedium, speedSlow, expiresAt: quoteEnd } = method.feeQuote;
               // Zero on an estimate, which no provider issued.
               expiresAt = quoteEnd > 0 && Number.isSafeInteger(quoteEnd) ? quoteEnd : null;
@@ -559,7 +564,11 @@ function createWallet(storageName: string): Wallet {
               prepared: wrap({ kind: "lnurl", response })
             };
           } else if (destination.kind === "bitcoinAddress") {
-            // A BIP-21 URI naming its amount asks that amount, never the whole balance.
+            // A BIP-21 URI naming its amount asks that amount, never the whole balance; nor a
+            // Silent Payments address ("Empty the card" and rescue mode keep to the kinds they had).
+            if (destination.silentPayment) {
+              throw new SendError("unsupported", "A Silent Payments address takes no balance");
+            }
             if (destination.amountSats !== null) {
               throw new SendError(
                 "unsupported",
@@ -1347,13 +1356,25 @@ function readDestination(parsed: InputType, input: string): SendDestination {
         address: parsed.address,
         amountSats: null
       };
+    case "silentPaymentAddress":
+      checkNetwork(parsed.network);
+      return {
+        kind: "bitcoinAddress",
+        request: parsed.address,
+        address: parsed.address,
+        amountSats: null,
+        silentPayment: true
+      };
     case "sparkAddress":
       checkNetwork(parsed.network);
       return { kind: "sparkAddress", request: parsed.address, address: parsed.address };
     case "bip21": {
       const invoice = parsed.paymentMethods.find((m) => m.type === "bolt11Invoice");
       if (invoice) return readDestination(invoice, input);
-      const address = parsed.paymentMethods.find((m) => m.type === "bitcoinAddress");
+      // A Silent Payments address only without a plain one: the order of the URI's methods kept.
+      const address =
+        parsed.paymentMethods.find((m) => m.type === "bitcoinAddress") ??
+        parsed.paymentMethods.find((m) => m.type === "silentPaymentAddress");
       if (address) {
         const destination = readDestination(address, input);
         if (destination.kind === "bitcoinAddress" && parsed.amountSat !== undefined) {

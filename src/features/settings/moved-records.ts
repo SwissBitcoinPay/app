@@ -1,5 +1,7 @@
 import { copyCardRecords } from "@/features/card/relays-move";
 import { copyCatalog } from "@/features/catalog/catalog";
+import { copyContactPayments } from "@/features/contacts/contact-payments";
+import { copyContacts } from "@/features/contacts/contacts";
 import { copyDomainProof } from "@/features/domain-proof/proof";
 import { copyFeaturePreviews } from "@/features/feature-previews/sync";
 import { copyLateInvoices } from "@/features/invoices/invoices";
@@ -69,6 +71,8 @@ export async function copyMovedRecords(
     () => copyWalletSends(team, left, next),
     () => copyFeaturePreviews(team, left, next),
     () => copyMtpSales(team, left, next),
+    () => copyContacts(team, left, next),
+    () => copyContactPayments(team, left, next),
     () => copyLegacyHistory(team, left, next),
     // The claim of the business's domain and its vouchers (src/features/domain-proof/proof.ts).
     () => copyDomainProof(team, left, next),

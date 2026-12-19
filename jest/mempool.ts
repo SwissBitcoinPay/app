@@ -430,6 +430,14 @@ export async function fetchAddressCoins(
 }
 
 /**
+ * Stands in for fetchAddressUsed (src/lib/onchain/address-coins.ts): whether a transaction of the
+ * chain pays or spends from `address`, refused as fetchAddressCoins is.
+ */
+export async function fetchAddressUsed(base: string, address: string): Promise<boolean> {
+  return (await fetchAddressCoins(base, address)).used;
+}
+
+/**
  * A transaction the chain takes as it is (the transfer of the v2 wallet: legacy-transfer.ts),
  * spending `inputs` and paying `outputs`, in the mempool: what a broadcast transaction becomes.
  */

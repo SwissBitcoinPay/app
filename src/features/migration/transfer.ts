@@ -1,12 +1,4 @@
-import {
-  LEGACY_WALLET_SCAN_BURST,
-  LEGACY_WALLET_SCAN_COOLDOWNS_MS,
-  LEGACY_WALLET_SCAN_MAX_RETRY_AFTER_MS,
-  LEGACY_WALLET_SCAN_MAX_SPACING_MS,
-  LEGACY_WALLET_SCAN_RESUME_MS,
-  LEGACY_WALLET_SCAN_SPACING_MS,
-  LEGACY_WALLET_WATCH_INTERVAL_MS
-} from "@/config/legacy-v2";
+import { LEGACY_WALLET_SCAN_RESUME_MS, LEGACY_WALLET_WATCH_INTERVAL_MS } from "@/config/legacy-v2";
 import { getAccountWalletId, updateAccount } from "@/features/account/session";
 import { requireMainWallet } from "@/features/account/main-wallet";
 import { legacyWalletKeys } from "@/features/migration/flow";
@@ -35,11 +27,11 @@ import {
 } from "@/lib/legacy-v2/wallet";
 import { loadLegacyWatch, saveLegacyWatch } from "@/lib/legacy-v2/watch-store";
 import { MAX_LEGACY_TRANSFERS } from "@/lib/settings/merchant";
-import { deviceChainSources, readChain, type ChainSource } from "@/features/onchain/explorer";
+import { deviceChainSources, readChain } from "@/features/onchain/explorer";
+import { addressScanPace as pace, readAddressPaced } from "@/features/onchain/scan-pace";
 import { fetchAddressCoins } from "@/lib/onchain/address-coins";
 import { broadcastTransaction } from "@/lib/onchain/broadcast";
-import { ChainError, HttpStatusError } from "@/lib/onchain/esplora";
-import { Pace, type PacePause } from "@/lib/onchain/pace";
+import type { PacePause } from "@/lib/onchain/pace";
 
 /*
  * The v2 wallet's funds moved to the open account's wallet (always, as soon as they cover the
@@ -61,12 +53,12 @@ import { Pace, type PacePause } from "@/lib/onchain/pace";
  * A look without a transfer (checkLegacyWallet) needs no biometrics: the wallet's public key, kept
  * by the first transfer (watch-store.ts), finds the coins.
  *
- * The wallet's addresses are read at a pace (pace.ts, LEGACY_WALLET_SCAN_*), one for the app: a
- * look and a transfer at once share it. When the explorer refuses reads (too many), they wait a
- * pause and go on, however long, while the app is open: a transfer says it waits (its progress),
- * it never fails for it. A look or a transfer that did not end (any other failure) is taken up
- * where it stopped by the next one within LEGACY_WALLET_SCAN_RESUME_MS: a wallet paid out for
- * years is not read again from its start at each attempt.
+ * The wallet's addresses are read at a pace (scan-pace.ts), one for the app: a look and a
+ * transfer at once share it, and the contacts' looks too. When the explorer refuses reads (too
+ * many), they wait a pause and go on, however long, while the app is open: a transfer says it
+ * waits (its progress), it never fails for it. A look or a transfer that did not end (any other
+ * failure) is taken up where it stopped by the next one within LEGACY_WALLET_SCAN_RESUME_MS: a
+ * wallet paid out for years is not read again from its start at each attempt.
  *
  * The words the v2 app left on this device go only to the account that migrated from it
  * (wallet-owner.ts), and are erased once their money moved for good: nothing left in the wallet,
@@ -156,19 +148,6 @@ export function resetLegacyWalletCheck(): void {
   pace.reset();
 }
 
-/** Before reading an address again, once, after the explorer failed it (a dropped line). */
-export const ADDRESS_RETRY_MS = 1_500;
-
-/** The pace of every read of the v2 wallet's addresses: one for the app (see above). */
-const pace = new Pace({
-  burst: LEGACY_WALLET_SCAN_BURST,
-  spacingMs: LEGACY_WALLET_SCAN_SPACING_MS,
-  maxSpacingMs: LEGACY_WALLET_SCAN_MAX_SPACING_MS,
-  cooldownsMs: LEGACY_WALLET_SCAN_COOLDOWNS_MS,
-  maxRetryAfterMs: LEGACY_WALLET_SCAN_MAX_RETRY_AFTER_MS,
-  retryMs: ADDRESS_RETRY_MS
-});
-
 /**
  * Where a look over the v2 wallet of the public key `xpub`, from `from`, stopped (wallet.ts's
  * point), and the addresses it read: the next look of the same wallet from the same place takes it
@@ -215,21 +194,6 @@ function takeScan(xpub: string, from: Record<LegacyChain, number>): ScanResume {
 }
 
 /**
- * `error` of `api` as the pace takes it. An HTTP 503 of the merchant's own node is no refusal to
- * wait out (the public explorer's overload) but a node that does not answer, as a proxy says of a
- * node stopped behind it: tried again once then failed, as without network, never paused for ever.
- */
-function unavailableNode(sources: readonly ChainSource[], api: string, error: unknown): unknown {
-  const own = sources.some((source) => source.own && source.api === api);
-  if (!own || !(error instanceof ChainError) || !(error.cause instanceof HttpStatusError)) {
-    return error;
-  }
-  return error.cause.code === 503
-    ? new ChainError("network", "The merchant's node is unavailable", { cause: error })
-    : error;
-}
-
-/**
  * The coins of the v2 wallet of the public key `xpub` (`key`, its private key or not), from `from`,
  * taking up the look that stopped there (takeScan), left to the next one whether it ends or not.
  * Each address on the device's explorer (src/features/onchain/explorer.ts: mempool.space, or the
@@ -247,14 +211,7 @@ async function scanWallet(
   const epoch = scanEpoch;
   const tell = () => onProgress?.({ read: resume.read, pause: pace.paused() });
   const read: CoinsReader = async (address) => {
-    const sources = await deviceChainSources();
-    const coins = await pace.run(() =>
-      readChain(sources, (api) =>
-        fetchAddressCoins(api, address).catch((error: unknown) => {
-          throw unavailableNode(sources, api, error);
-        })
-      )
-    );
+    const coins = await readAddressPaced((api) => fetchAddressCoins(api, address));
     resume.read += 1;
     tell();
     return coins;

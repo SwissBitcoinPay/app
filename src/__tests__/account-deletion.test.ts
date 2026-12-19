@@ -90,11 +90,15 @@ import { paymentRateEvent } from "@/lib/rates/payment-rates";
 import { pointHourOf } from "@/lib/rates/sources";
 import { inviteLinkOf } from "@/lib/team/invite";
 import { fundsRecoveriesEvent } from "@/lib/recovery/record";
+import { contactPaymentEvent } from "@/lib/contacts/payment-record";
+import { contactEvent } from "@/lib/contacts/record";
 import {
   assistantSecretKey,
   deriveArchiveKeys,
   deriveBusinessRegistry,
   deriveCatalogKeys,
+  deriveContactKeys,
+  deriveContactPaymentKeys,
   deriveFeaturePreviewKeys,
   deriveFundsRecoveryKeys,
   deriveInvoiceKeys,
@@ -440,6 +444,40 @@ async function business() {
       authKey: recovery.nostr.secretKey
     }
   );
+  // A contact of "Send" and the note of a sending to it (src/lib/contacts/), under their authors.
+  const contacts = deriveContactKeys(team);
+  const contactPayments = deriveContactPaymentKeys(team);
+  const contact = {
+    version: 1,
+    id: "0c".repeat(16),
+    label: "Bakery supplier",
+    icon: "truck",
+    color: "fir",
+    target: { kind: "lightningAddress", address: "supplier@wallet.example" },
+    createdAt: at,
+    updatedAt: at
+  } as const;
+  for (const [keys, event] of [
+    [contacts, contactEvent(contacts, contact)],
+    [
+      contactPayments,
+      contactPaymentEvent(contactPayments, {
+        payment: "p4",
+        contact: contact.id,
+        label: contact.label,
+        icon: contact.icon,
+        color: contact.color,
+        at
+      })
+    ]
+  ] as const) {
+    await publishToRelays(event, {
+      relays: DEFAULT_RELAYS,
+      channel: "account",
+      timeoutMs: 1000,
+      authKey: keys.nostr.secretKey
+    });
+  }
   // An invoice of "New invoice" (its client's details), and the counter of their numbers.
   await saveDraft(
     {

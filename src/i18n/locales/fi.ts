@@ -4015,6 +4015,8 @@ const fi: Translations = {
       copy: "Kopioi viite",
       copied: "Viite kopioitu",
       recipient: "Vastaanottaja",
+      // The contact a sending went to, its name as it was then.
+      contact: "Yhteystieto",
       copyAddress: "Kopioi osoite",
       addressCopied: "Osoite kopioitu",
       close: "Sulje"
@@ -4038,15 +4040,119 @@ const fi: Translations = {
       received: "Maksu vastaanotettu",
       receivedOnchain: "Onchain-maksu vastaanotettu, vahvistetaan"
     },
+    // The owner's contacts, in "Send": the list under the field, a contact chosen, its editor.
+    contacts: {
+      title: "Yhteystiedot",
+      add: "Uusi yhteystieto",
+      loading: "Yhteystietoja luetaan…",
+      emptyTitle: "Ei vielä yhteystietoja",
+      emptyBody: "Tallenna tavalliset vastaanottajasi: valitset heidät täältä yhdellä eleellä.",
+      unavailableTitle: "Yhteystiedot eivät ole käytettävissä",
+      unavailableBody:
+        "Niitä ei voitu lukea. Tarkista internetyhteys ja yritä uudelleen. Voit aina kirjoittaa, liittää tai skannata osoitteen.",
+      // Fewer than a majority of the account's relays answered: a contact may be missing.
+      partial:
+        "Joitakin yhteystietoja saattaa puuttua: tarkista internetyhteys ja yritä uudelleen.",
+      // A contact saved by a newer version of the app on another device.
+      newer: "Sovelluksen uudemman version tallentamaa yhteystietoa ei näytetä: päivitä sovellus.",
+      edit: "Muokkaa yhteystietoa",
+      clear: "Vaihda vastaanottaja",
+      back: "Takaisin",
+      // An extended public key's contact: the next address never paid, from the wallet's history.
+      keyReading: "Seuraavaa osoitetta haetaan…",
+      keyFailed: "Lompakon historiaa ei voitu lukea. Tarkista internetyhteys ja yritä uudelleen.",
+      keyAddress: "Uusi osoite nro {{index}}",
+      keyMoved:
+        "Tähän osoitteeseen maksettiin juuri toiselta laitteelta: mitään ei lähetetty. Tarkista uusi osoite ja lähetä sitten.",
+      copyAddress: "Kopioi osoite",
+      addressCopied: "Osoite kopioitu",
+      // Under the field, for a recipient read that no contact has.
+      saveAs: "Tallenna yhteystiedoksi",
+      // On the outcome of a sending to a recipient no contact has.
+      addFromResult: "Lisää yhteystietoihin",
+      editor: {
+        newTitle: "Uusi yhteystieto",
+        editTitle: "Muokkaa yhteystietoa",
+        name: "Nimi",
+        namePlaceholder: "Alice, Ledger, Toimittaja…",
+        destination: "Kohde",
+        destinationPlaceholder: "Osoite, LNURL-linkki tai julkinen avain",
+        // A Lightning invoice typed: it is paid once.
+        invoice: "Kirjoita osoite, ei laskua",
+        icon: "Kuvake",
+        color: "Väri",
+        // The icons and colours, for screen readers.
+        icons: {
+          user: "Henkilö",
+          users: "Ryhmä",
+          store: "Kauppa",
+          building: "Yritys",
+          house: "Koti",
+          briefcase: "Työ",
+          wallet: "Lompakko",
+          "piggy-bank": "Säästöt",
+          "shield-halved": "Holvi",
+          "mug-hot": "Kahvi",
+          truck: "Toimittaja",
+          heart: "Läheinen"
+        },
+        colors: {
+          orange: "Oranssi",
+          copper: "Kupari",
+          bordeaux: "Viininpunainen",
+          plum: "Luumu",
+          night: "Yö",
+          lagoon: "Laguuni",
+          fir: "Kuusi",
+          slate: "Liuske"
+        },
+        // An xpub's addresses: the format of the recipient's wallet.
+        format: "Osoitemuoto",
+        formatHint: "Natiivi SegWit, yleisin. Valitse vastaanottajan lompakon käyttämä muoto.",
+        scripts: { p2wpkh: "bc1q…", "p2sh-p2wpkh": "3…", p2pkh: "1…", p2tr: "bc1p…" },
+        scanning: "Ensimmäistä koskaan maksamatonta osoitetta haetaan…",
+        read_one: "{{formatted}} osoite luettu",
+        read_other: "{{formatted}} osoitetta luettu",
+        paused: "Lohkoselain pyytää odottamaan, jatkuu {{time}} kuluttua",
+        first: "Ensimmäinen maksettava osoite · nro {{index}}",
+        firstHint:
+          "Tiedoksi: vertaa sitä vastaanottajan lompakon seuraavaan vastaanotto-osoitteeseen.",
+        scanFailed_one:
+          "Haku pysähtyi, kun {{formatted}} osoite oli luettu. Tarkista internetyhteys ja yritä uudelleen.",
+        scanFailed_other:
+          "Haku pysähtyi, kun {{formatted}} osoitetta oli luettu. Tarkista internetyhteys ja yritä uudelleen.",
+        tooLong:
+          "Tämän avaimen yli {{formatted}} osoitetta on jo käytetty: ensimmäistä koskaan maksamatonta osoitetta ei löytynyt.",
+        save: "Tallenna",
+        remove: "Poista yhteystieto",
+        removeTitle: "Poistetaanko ”{{name}}”?",
+        removeBody:
+          "Se katoaa laitteiltasi. Jo tehdyt lähetykset säilyttävät sen nimen historiassa.",
+        removeConfirm: "Poista",
+        removeCancel: "Peruuta",
+        errors: {
+          noAccount: "Avaa tilisi tallentaaksesi yhteystiedon.",
+          invalid: "Anna kelvollinen nimi ja kohde.",
+          tooMany: "Sinulla on jo 200 yhteystietoa: poista yksi lisätäksesi uuden.",
+          gone: "Tämä yhteystieto on poistettu tai sitä on muokattu sovelluksen uudemmalla versiolla toisella laitteella.",
+          unreachable:
+            "Tilisi releet eivät vastanneet: mitään ei tallennettu. Tarkista internetyhteytesi ja yritä uudelleen."
+        }
+      }
+    },
     sendSheet: {
       intro:
         "Kirjoita, liitä tai skannaa Lightning-osoite, Lightning-lasku, Bitcoin-osoite tai Spark-osoite.",
       introNoScan:
         "Kirjoita tai liitä Lightning-osoite, Lightning-lasku, Bitcoin-osoite tai Spark-osoite.",
+      // With the owner's contacts listed under the field.
+      introContacts: "Valitse yhteystieto tai kirjoita, liitä tai skannaa osoite tai lasku.",
+      introContactsNoScan: "Valitse yhteystieto tai kirjoita tai liitä osoite tai lasku.",
       close: "Sulje",
       cancel: "Peruuta",
       recipient: "Vastaanottaja",
       recipientPlaceholder: "Osoite tai lasku",
+      recipientPlaceholderContacts: "Nimi, osoite tai lasku",
       paste: "Liitä",
       scan: "Skannaa QR-koodi",
       reading: "Luetaan vastaanottajaa…",
@@ -4055,7 +4161,10 @@ const fi: Translations = {
         lnurlPay: "LNURL-linkki",
         bolt11: "Lightning-lasku",
         bitcoinAddress: "Bitcoin-osoite",
-        sparkAddress: "Spark-osoite"
+        sparkAddress: "Spark-osoite",
+        silentPayment: "Silent Payments -osoite",
+        // A contact's: its prefix, "xpub", "ypub" or "zpub".
+        extendedKey: "Laajennettu julkinen avain ({{prefix}})"
       },
       recipientErrors: {
         unrecognized: "Kirjoita osoite tai lasku",
@@ -5721,7 +5830,11 @@ const fi: Translations = {
       vatRate: "ALV-kanta",
       chargingVat: "Kuitti ja ALV",
       sattle: "sattle.me",
-      mail: "Viesti"
+      mail: "Viesti",
+      // "Send"'s contacts: a person's name, a savings wallet, and their addresses shortened.
+      contactName: "Alice",
+      contactSavings: "Säästöt",
+      contactAddresses: { first: "alice@breez.tips", second: "bc1q7x…k3d0" }
     }
   }
 };

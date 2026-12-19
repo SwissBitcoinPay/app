@@ -19,6 +19,12 @@ import { Avatar as PersonAvatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { ColumnHeader, ColumnValueText } from "@/components/ui/ColumnHeader";
+import {
+  ContactBadge,
+  contactColorOf,
+  contactFill,
+  contactIconOf
+} from "@/components/ui/ContactBadge";
 import { Masked, spokenAmount, useDiscreet } from "@/components/ui/Discreet";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Fold, useFade, useFolded } from "@/components/ui/Fold";
@@ -642,6 +648,14 @@ const STATE_GLYPHS: Partial<Record<NonNullable<ActivityItem["state"]>, IconName>
 function rowIcon(item: ActivityItem, format: ActivityFormat, colors: ThemeColors): MovementIcon {
   const pill = format.pill(item);
   if (pill === null || item.state === null) {
+    // A sending to a contact: the contact's disc.
+    if (item.contact) {
+      return {
+        name: contactIconOf(item.contact.icon),
+        bg: contactFill(colors, contactColorOf(item.contact.color)),
+        fg: palette.white
+      };
+    }
     return item.source === "send"
       ? { name: SOURCE_ICONS.send, bg: colors.background.subtle, fg: colors.text.primary }
       : { name: sourceIcon(item), bg: colors.success.bg, fg: colors.success.fg };
@@ -1399,6 +1413,16 @@ export function ActivitySheet({
               </View>
             ) : null}
             <View style={styles.detailRows}>
+              {shown.contact ? (
+                <DetailRow label={t("wallet.detail.contact")}>
+                  <View style={styles.detailBy} testID="activity-contact">
+                    <ContactBadge icon={shown.contact.icon} color={shown.contact.color} size={24} />
+                    <Text style={styles.detailValue} numberOfLines={1}>
+                      {shown.contact.label}
+                    </Text>
+                  </View>
+                </DetailRow>
+              ) : null}
               {recipient !== null ? (
                 <DetailRow label={t("wallet.detail.recipient")} top>
                   <Recipient recipient={recipient} />
@@ -1844,7 +1868,7 @@ function CopyReference({ reference }: { reference: string }) {
  * false: nothing copied). Each copy shows its check for the whole time, and none is left to run
  * once the button is gone.
  */
-function CopyButton({
+export function CopyButton({
   copy,
   label,
   copiedLabel,
