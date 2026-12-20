@@ -52,7 +52,7 @@ import { initialsOf } from "@/features/team/EmployeesScreen";
 import { mtpSaleLines } from "@/features/sell/sale-detail";
 import { useBranding } from "@/features/terminal/branding";
 import { usePos } from "@/features/terminal/pos";
-import { TxLink } from "@/features/onchain/TxLink";
+import { IdLink, TxLink } from "@/features/onchain/TxLink";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
 import {
   addressGroups,
@@ -65,6 +65,7 @@ import {
   type SentRecipient
 } from "@/features/wallet/model";
 import { getPaymentLinkOrigin } from "@/config/payment-links";
+import { stripePaymentUrl } from "@/config/tap-to-pay";
 import { logFailure } from "@/lib/log/log";
 import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
 import { PAYMENT_LINK_PATH, paymentLinkFragment } from "@/lib/payment-link/link";
@@ -1247,6 +1248,7 @@ export function ActivitySheet({
   /** null: closed. */
   item: ActivityItem | null;
   format: ActivityFormat;
+  /** The owner's view: who took the sale, and a card sale's Stripe reference linked (BankCardRows). */
   showBy: boolean;
   onClose: () => void;
   /**
@@ -1550,7 +1552,7 @@ export function ActivitySheet({
                   <Text style={styles.detailValue}>{shown.payments.length}</Text>
                 </DetailRow>
               ) : null}
-              {shown.bankCard ? <BankCardRows card={shown.bankCard} /> : null}
+              {shown.bankCard ? <BankCardRows card={shown.bankCard} linked={showBy} /> : null}
               {reference !== null ? (
                 <DetailRow label={t("wallet.detail.reference")}>
                   <View style={styles.reference}>
@@ -1602,12 +1604,20 @@ export function ActivitySheet({
 /**
  * The details of a sale paid by bank card: the card ("Visa •••• 4242", when the SDK told its brand
  * or digits), and Stripe's reference of the payment (its PaymentIntent, `pi_…`), to find it in the
- * merchant's Stripe dashboard: shortened, copied whole.
+ * merchant's Stripe dashboard: shortened, copied whole. `linked` (the owner's view, who holds the
+ * Stripe account): the reference opens the payment's page in that dashboard.
  */
-function BankCardRows({ card }: { card: NonNullable<ActivityItem["bankCard"]> }) {
+function BankCardRows({
+  card,
+  linked
+}: {
+  card: NonNullable<ActivityItem["bankCard"]>;
+  linked: boolean;
+}) {
   const styles = useStyles();
   const { t } = useTranslation();
   const text = bankCardText(card);
+  const reference = shortReference(card.paymentIntent);
   return (
     <>
       {text !== null ? (
@@ -1619,9 +1629,20 @@ function BankCardRows({ card }: { card: NonNullable<ActivityItem["bankCard"]> })
       ) : null}
       <DetailRow label={t("activity.bankCard.stripeReference")}>
         <View style={styles.reference}>
-          <Text style={styles.referenceText} selectable testID="activity-detail-stripe-reference">
-            {shortReference(card.paymentIntent)}
-          </Text>
+          {linked ? (
+            <IdLink
+              url={stripePaymentUrl(card.paymentIntent, card.test === true)}
+              label={reference}
+              accessibilityLabel={t("activity.bankCard.stripeLink", { reference })}
+              fontSize={14.5}
+              face="sans"
+              testID="activity-detail-stripe-link"
+            />
+          ) : (
+            <Text style={styles.referenceText} selectable testID="activity-detail-stripe-reference">
+              {reference}
+            </Text>
+          )}
           <CopyReference key={card.paymentIntent} reference={card.paymentIntent} />
         </View>
       </DetailRow>

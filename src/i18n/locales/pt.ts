@@ -3955,7 +3955,8 @@ const pt: Translations = {
       label: "Cartão bancário",
       offBalance: "Fora do saldo",
       card: "Cartão",
-      stripeReference: "Referência Stripe"
+      stripeReference: "Referência Stripe",
+      stripeLink: "Abrir o pagamento {{reference}} no Stripe"
     },
     titles: {
       link: "Fatura",

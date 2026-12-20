@@ -3904,7 +3904,8 @@ const en: Translations = {
       label: "Bank card",
       offBalance: "Not in balance",
       card: "Card",
-      stripeReference: "Stripe reference"
+      stripeReference: "Stripe reference",
+      stripeLink: "Open payment {{reference}} in Stripe"
     },
     titles: {
       link: "Invoice",

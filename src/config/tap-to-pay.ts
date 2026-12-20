@@ -28,6 +28,15 @@ export const STRIPE_KEY_CREATION_URL =
 export const STRIPE_API_KEYS_URL = "https://dashboard.stripe.com/apikeys";
 
 /**
+ * A payment's page in the merchant's Stripe dashboard, by its PaymentIntent's id (`pi_…`): in its
+ * test data for a payment of Stripe's test mode. Without the account's id, which the restricted
+ * key cannot read: Stripe opens it in the account the browser is signed in to.
+ */
+export function stripePaymentUrl(paymentIntent: string, test: boolean): string {
+  return `https://dashboard.stripe.com/${test ? "test/" : ""}payments/${encodeURIComponent(paymentIntent)}`;
+}
+
+/**
  * Stripe Terminal takes payments in the local currency of the account's country only
  * (docs.stripe.com/terminal/payments/regional): each country Stripe lists, and its currency. A
  * country absent from this table is tried as it is: Stripe's refusal is shown then.

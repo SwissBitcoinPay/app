@@ -180,7 +180,8 @@ export function useBankCardPayment({
             stripe: {
               paymentIntent: outcome.payment.paymentIntentId,
               brand: outcome.payment.brand,
-              last4: outcome.payment.last4
+              last4: outcome.payment.last4,
+              livemode: outcome.payment.livemode
             }
           });
         }

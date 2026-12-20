@@ -60,7 +60,11 @@ currency; sattle.me never holds it, runs no server for it and receives nothing o
   network priority is sent: the payer's card chooses (France shows CB, Visa and Mastercard).
 - **Test keys** use Stripe's simulated reader. In the production app, their payments never enter
   the history and the screens say so; in the staging app, they are shown and recorded as a live
-  payment's (`testBankCardSalesRecorded`).
+  payment's (`testBankCardSalesRecorded`), their record marked `test` for its link only.
+- **In the history**, the owner's details of a card sale link its Stripe reference to the payment's
+  page in the dashboard (`stripePaymentUrl`, under `test/` for a record marked `test`); without the
+  account's id, which the key cannot read, Stripe opens it in the account the browser is signed in
+  to. Employees see the reference as text, with its copy button.
 - **The phone's refusal**: Stripe checks the phone itself, its simulated reader as strictly as the
   real one: Android 13 or later, NFC and an ARM processor, a hardware keystore, the manufacturer's
   original system (not rooted, its bootloader locked), Google's services, a security update less

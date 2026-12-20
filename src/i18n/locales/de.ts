@@ -4037,7 +4037,8 @@ const de: Translations = {
       label: "Bankkarte",
       offBalance: "Nicht im Guthaben",
       card: "Karte",
-      stripeReference: "Stripe-Referenz"
+      stripeReference: "Stripe-Referenz",
+      stripeLink: "Zahlung {{reference}} in Stripe öffnen"
     },
     titles: {
       link: "Rechnung",

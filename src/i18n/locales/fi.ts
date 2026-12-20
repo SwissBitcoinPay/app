@@ -3918,7 +3918,8 @@ const fi: Translations = {
       label: "Pankkikortti",
       offBalance: "Ei saldossa",
       card: "Kortti",
-      stripeReference: "Stripe-viite"
+      stripeReference: "Stripe-viite",
+      stripeLink: "Avaa maksu {{reference}} Stripessä"
     },
     titles: {
       link: "Lasku",

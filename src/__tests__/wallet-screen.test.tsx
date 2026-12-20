@@ -15,7 +15,7 @@ import WalletLayout from "@/app/(app)/wallet/_layout";
 import LaunchScreen from "@/app/index";
 import PaymentLinkScreen from "@/app/pay";
 import * as Clipboard from "expo-clipboard";
-import { Share, StyleSheet, TextInput } from "react-native";
+import { Linking, Share, StyleSheet, TextInput } from "react-native";
 
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -76,11 +76,13 @@ import {
   ownerTakerKey
 } from "@/lib/team/keys";
 import {
+  bankCardSaleEvent,
   linkEvent,
   profileEvent,
   publishMemberRecord,
   saleEvent,
   saleTxEvent,
+  type MemberBankCardSale,
   type MemberSale
 } from "@/lib/team/member-records";
 import type { TeamMember } from "@/lib/team/roster";
@@ -2118,6 +2120,76 @@ describe("wallet screen", () => {
     expect(detail.getByText("Taken by")).toBeTruthy();
     expect(detail.getByText("Bob Little")).toBeTruthy();
     expect(detail.queryByText("You")).toBeNull();
+  });
+
+  it("links a sale paid by bank card to its payment in the owner's Stripe dashboard", async () => {
+    mockNetwork.mockReturnValue("mainnet");
+    jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const team = deriveTeamKeys(walletSecret(testSeed()));
+    const MEMBER = "0123456789abcdef0123456789abcdef";
+    await publishMember(team, {
+      id: MEMBER,
+      name: "Erin Grant",
+      role: "employee",
+      invitedAt: 1789990000
+    });
+    const keys = deriveMemberKeys(memberSecret(team, MEMBER));
+    const now = Math.floor(Date.now() / 1000);
+    const card = (fill: number, stripe: MemberBankCardSale["stripe"]): MemberBankCardSale => {
+      const saleKey = new Uint8Array(32).fill(fill);
+      return {
+        version: 1,
+        sale: deriveSaleKeys(saleKey).nostr.publicKey,
+        saleKey: bytesToHex(saleKey),
+        fiat: { minor: 2450, digits: 2, currency: "CHF" },
+        note: `Table ${fill}`,
+        paidAt: now - 60 * fill,
+        stripe
+      };
+    };
+    const live = "pi_3QhTestPaymentIntent01";
+    const test = "pi_3QhTestPaymentIntent02";
+    await publishMemberRecord(
+      keys,
+      bankCardSaleEvent(keys, card(1, { paymentIntent: live, brand: "visa", last4: "4242" }))
+    );
+    // A payment of Stripe's test mode (the staging app's).
+    await publishMemberRecord(
+      keys,
+      bankCardSaleEvent(
+        keys,
+        card(2, { paymentIntent: test, brand: null, last4: null, test: true })
+      )
+    );
+
+    await openWalletScreen();
+    await fireEvent.press(await screen.findByTestId(`activity-row-bank-card:${live}`));
+    let detail = within(await screen.findByTestId("activity-detail-sheet"));
+    expect(detail.getByText("Taken by")).toBeTruthy();
+    expect(detail.getByText("Stripe reference")).toBeTruthy();
+    // Shortened as before, a link in place of the text.
+    const link = detail.getByTestId("activity-detail-stripe-link");
+    expect(within(link).getByText("pi_3QhTe…nt01")).toBeTruthy();
+    expect(link).toHaveProp("accessibilityRole", "link");
+    expect(link).toHaveProp("accessibilityLabel", "Open payment pi_3QhTe…nt01 in Stripe");
+    expect(detail.queryByTestId("activity-detail-stripe-reference")).toBeNull();
+    await fireEvent.press(link);
+    expect(Linking.openURL).toHaveBeenLastCalledWith(
+      `https://dashboard.stripe.com/payments/${live}`
+    );
+    // Its copy icon still copies the whole reference.
+    jest.mocked(Clipboard.setStringAsync).mockClear();
+    await fireEvent.press(detail.getByTestId("wallet-copy-reference"));
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(live);
+
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByTestId("activity-detail-sheet")).toBeNull());
+    await fireEvent.press(await screen.findByTestId(`activity-row-bank-card:${test}`));
+    detail = within(await screen.findByTestId("activity-detail-sheet"));
+    await fireEvent.press(detail.getByTestId("activity-detail-stripe-link"));
+    expect(Linking.openURL).toHaveBeenLastCalledWith(
+      `https://dashboard.stripe.com/test/payments/${test}`
+    );
   });
 
   it('writes "—" as the "Description" of a sale without a note', async () => {
