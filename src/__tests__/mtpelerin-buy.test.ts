@@ -1,7 +1,7 @@
 import { BUY_AWAITED_MS } from "@/config/mtpelerin";
 import { createMtPelerinApi, type MtpRequest } from "@/lib/mtpelerin/api";
 import { btcPriceOfSatsRate, cardTopUps, isTopUpEnded, topUpState } from "@/lib/mtpelerin/buy";
-import { BuyLinkError, buyLink, type BuyLinkInput } from "@/lib/mtpelerin/buy-link";
+import { BuyLinkError, buyLink, withBuyOptions, type BuyLinkInput } from "@/lib/mtpelerin/buy-link";
 import { readTransactionGroups } from "@/lib/mtpelerin/guards";
 import type { MtpOrder } from "@/lib/mtpelerin/types";
 
@@ -81,6 +81,47 @@ describe("the link to Mt Pelerin's page that tops a card up", () => {
     ]) {
       expect(() => buyLink({ ...INPUT, ...bad })).toThrow(BuyLinkError);
     }
+  });
+});
+
+describe("the Breez SDK's link to Mt Pelerin's page, shown as the app asks", () => {
+  /** As the SDK makes it (spark-sdk 0.32.0, `buy/mtpelerin.rs`), to receive 1 sat. */
+  const SDK_LINK =
+    "https://widget.mtpelerin.com/?_ctkn=9008b03c-632f-495c-a922-50af0e2a8768&rfr=j9msVUQe" +
+    `&type=direct-link&net=lightning_mainnet&bdc=sat&addr=${ADDRESS}&bda=1&code=2911&hash=${SIGNATURE}`;
+  const OPTIONS = { means: "card", currency: "EUR", language: "de-CH", dark: true } as const;
+
+  it("keeps Breez's token and the address's proof, its amount left to the page", () => {
+    expect(paramsOf(withBuyOptions(SDK_LINK, { ...OPTIONS, phone: "+41791234567" }))).toEqual({
+      _ctkn: "9008b03c-632f-495c-a922-50af0e2a8768",
+      rfr: "j9msVUQe",
+      type: "direct-link",
+      net: "lightning_mainnet",
+      bdc: "sat",
+      addr: ADDRESS,
+      code: "2911",
+      hash: SIGNATURE,
+      tab: "buy",
+      tabs: "buy",
+      lang: "de",
+      pm: "card",
+      bsc: "EUR",
+      mode: "dark",
+      phone: "41791234567"
+    });
+  });
+
+  it("refuses a link that is not to Mt Pelerin's page", () => {
+    for (const link of [
+      "not a link",
+      "https://widget.example.com/?_ctkn=x",
+      "http://widget.mtpelerin.com/"
+    ]) {
+      expect(() => withBuyOptions(link, { ...OPTIONS, phone: null })).toThrow(BuyLinkError);
+    }
+    expect(() => withBuyOptions(SDK_LINK, { ...OPTIONS, phone: "0791234567" })).toThrow(
+      BuyLinkError
+    );
   });
 });
 
