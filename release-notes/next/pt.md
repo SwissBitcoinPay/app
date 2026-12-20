@@ -11,3 +11,7 @@
 - **Novidades**: os cartões animados são maiores, aparecem no computador logo ao abrir a app e também estão em «Novidades».
 - **Cartões**: um terminal já pode devolver-lhe dinheiro, por exemplo um reembolso. Chega ao saldo do cartão.
 - **Cartões**: «Definições» abre-se diretamente a partir de um cartão: com a roda dentada no topo do ecrã no telemóvel, na barra lateral no computador. «Mudar de perfil» está no topo de «Definições».
+
+### Corrigido
+
+- **Cartões**: em «Pagamentos sem confirmação», as páginas deslocam-se e o botão «Confirmar com a minha passkey» continua visível, mesmo com o texto ampliado.

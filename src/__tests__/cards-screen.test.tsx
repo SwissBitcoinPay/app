@@ -13,6 +13,7 @@ import {
   Dimensions,
   Linking,
   Platform,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -9151,6 +9152,12 @@ describe('"Cards": whom each card pays without asking', () => {
     return sheet.findByTestId("payees-mode-save");
   }
 
+  /** The scroll view of the page shown, once the page left is gone (Sheet's pages). */
+  async function pageScroll(sheet: ReturnType<typeof within>) {
+    await waitFor(() => expect(sheet.getAllByTestId("payees-scroll")).toHaveLength(1), SLOW);
+    return sheet.getByTestId("payees-scroll");
+  }
+
   /** An Android phone that keeps a card's pass (card-passes.ts) and shows `signals`. */
   function phoneKeepingPasses(signals: deviceIntegrityModule.PhoneRiskSignal[]) {
     jest.spyOn(cardPassesModule, "cardPassesKept").mockReturnValue(true);
@@ -9671,6 +9678,8 @@ describe('"Cards": whom each card pays without asking', () => {
     expect(await sheet.findByTestId("payees-pending", {}, SLOW)).toHaveTextContent(
       /Saved on this phone, not yet on your account's relays/
     );
+    // At the top of the list, scrolled with it.
+    expect(within(await pageScroll(sheet)).getByTestId("payees-pending")).toBeTruthy();
     expect((await loadCardPayees(TEST_WALLET_ID, { cardId, walletGeneration: 1 })).mode).toBe(
       "confirm"
     );
@@ -9977,6 +9986,83 @@ describe('"Cards": whom each card pays without asking', () => {
     );
   });
 
+  it('keeps "Confirm with my passkey" in sight under the modes, which scroll within the sheet', async () => {
+    const cardId = await pair();
+    await open("/cards");
+    const sheet = await payeesOf(cardId);
+    // The panel shrinks to the sheet's room (85 % of the screen), its page's scroll view with it.
+    expect(StyleSheet.flatten(sheet.getByTestId(`payees-${cardId}`).props.style)).toMatchObject({
+      flexShrink: 1
+    });
+    await changeMode(sheet);
+    const scroll = await pageScroll(sheet);
+    expect(StyleSheet.flatten(scroll.props.style)).toMatchObject({ flexGrow: 0, flexShrink: 1 });
+    // The three modes scroll; their button stays under them, out of the scroll view.
+    for (const mode of ["approved", "confirm", "automatic"]) {
+      expect(within(scroll).getByTestId(`payees-mode-${mode}`)).toBeTruthy();
+    }
+    expect(within(scroll).queryByTestId("payees-mode-save")).toBeNull();
+    await fireEvent.press(within(scroll).getByTestId("payees-mode-automatic"));
+    await fireEvent.press(sheet.getByTestId("payees-mode-save"));
+    await waitFor(
+      () => expect(sheet.getByTestId("payees-mode")).toHaveTextContent(/Mode: automatic/),
+      SLOW
+    );
+    expect((await loadCardPayees(TEST_WALLET_ID, { cardId, walletGeneration: 1 })).mode).toBe(
+      "automatic"
+    );
+  });
+
+  it("scrolls the whole list and a merchant's page, its buttons with it, a tap acting at once", async () => {
+    const cardId = await pair();
+    await approveCardPayee(
+      TEST_WALLET_ID,
+      { cardId, walletGeneration: 1 },
+      { id: "sattleme01@breez.tips", name: "Lakeside Coffee" },
+      APPROVED_AT
+    );
+    await open("/cards");
+    const sheet = await payeesOf(cardId);
+    await sheet.findByTestId("payees-list", {}, SLOW);
+    let scroll = within(await pageScroll(sheet));
+    expect(scroll.getByTestId("payees-mode-change")).toBeTruthy();
+    expect(scroll.getByTestId("payees-list")).toBeTruthy();
+    expect(scroll.getByTestId("payees-approve-note")).toBeTruthy();
+
+    await fireEvent.press(sheet.getByTestId("payees-row-0-open"));
+    await sheet.findByTestId("payees-payee");
+    const node = await pageScroll(sheet);
+    // A press on a button acts while the keyboard shows, never only closing it.
+    expect(node.props.keyboardShouldPersistTaps).toBe("handled");
+    scroll = within(node);
+    await fireEvent.changeText(scroll.getByTestId("payees-name-field"), "The coffee shop");
+    expect(scroll.getByTestId("payees-name-save")).toBeTruthy();
+    expect(scroll.getByTestId("payees-remove")).toBeTruthy();
+  });
+
+  it("says a change not kept at the top of its page, scrolled back there", async () => {
+    const cardId = await pair();
+    await open("/cards");
+    const sheet = await payeesOf(cardId);
+    await changeMode(sheet);
+    const scroll = await pageScroll(sheet);
+    // React Native's fake ScrollView: one `scrollTo` mock shared by its instances.
+    const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
+    scrollTo.mockClear();
+    // Another account's passkey: said so, nothing changed.
+    signIn.mockResolvedValueOnce({
+      seed: testSeed(OTHER_TEST_MNEMONIC),
+      credentialId: null,
+      userHandle: null
+    });
+    await fireEvent.press(sheet.getByTestId("payees-mode-automatic"));
+    await fireEvent.press(sheet.getByTestId("payees-mode-save"));
+    const error = await sheet.findByTestId("payees-error", {}, SLOW);
+    expect(within(scroll).getByTestId("payees-error")).toBe(error);
+    expect(scrollTo.mock.calls).toEqual([[{ y: 0, animated: true }]]);
+    scrollTo.mockRestore();
+  });
+
   it("is not shown without a card", async () => {
     await open("/cards");
     expect(await screen.findByTestId("cards-pair", {}, SLOW)).toBeTruthy();
@@ -10012,6 +10098,11 @@ describe('"Cards": whom each card pays without asking', () => {
       await fireEvent.press(sheet.getByTestId("payees-mode-confirm"));
       expect(sheet.getByTestId("payees-mode-save")).toHaveTextContent(/Confirm with my passkey$/);
       expect(sheet.queryByTestId("payees-mode-note")).toBeNull();
+      // The choices scroll in the dialog; "Cancel" and the button stay under them.
+      const scroll = within(await pageScroll(sheet));
+      expect(scroll.getByTestId("payees-mode-confirm")).toBeTruthy();
+      expect(scroll.queryByTestId("payees-mode-cancel")).toBeNull();
+      expect(scroll.queryByTestId("payees-mode-save")).toBeNull();
       // "Cancel": back to the list, nothing changed, nothing asked.
       await fireEvent.press(sheet.getByTestId("payees-mode-cancel"));
       expect(await sheet.findByTestId("payees-mode")).toHaveTextContent(/Mode: approved merchants/);

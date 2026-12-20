@@ -1,8 +1,9 @@
 import type { TFunction } from "i18next";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, View } from "react-native";
+import { Platform, ScrollView, View, type ScrollViewInstance } from "react-native";
 
+import { ContentScrollContext, useScrollToContentTop } from "@/components/layout/content-scroll";
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
@@ -11,6 +12,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { ListRow } from "@/components/ui/ListRow";
 import { OptionCard } from "@/components/ui/OptionCard";
+import { useSheetInset } from "@/components/ui/Sheet";
 import { SheetPages } from "@/components/ui/sheet-pages";
 import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
@@ -85,6 +87,12 @@ export type PayeesPage =
 
 /** The modes in the order "Change mode" shows them, the recommended one first. */
 const MODES_SHOWN: readonly CardPayeeMode[] = ["approved", "confirm", "automatic"];
+
+/**
+ * Above and below a page's scrolled content: the cards' shadow (shadow.card) drawn past the scroll
+ * view's edges, in the gap under the panel's header and above its footer or its end.
+ */
+const SHADOW_ROOM = space[5];
 
 const MODE_ICONS: Record<CardPayeeMode, IconName> = {
   automatic: "bolt",
@@ -352,13 +360,10 @@ export function PayeesPanel({
       () => removeApprovedPayee(walletId, wallet, payee.id),
       () => onPanel({ kind: "list" })
     );
-  return (
-    <View style={styles.content} testID={`payees-${cardId}`}>
-      {error ? (
-        <Callout tone="error" testID="payees-error">
-          {error}
-        </Callout>
-      ) : null}
+  // Shared by the pages, at the top of what each scrolls: they never take the room of the page.
+  const notices = (
+    <>
+      {error ? <PayeesError message={error} /> : null}
       {pending && !error ? (
         <View style={styles.content}>
           <Callout tone="warning" testID="payees-pending">
@@ -369,8 +374,12 @@ export function PayeesPanel({
           </Button>
         </View>
       ) : null}
-      {/* The list, the mode or a merchant: one fades into the other under the callouts they share,
-          their reads kept (Sheet's pages). A merchant renamed stays the same page. */}
+    </>
+  );
+  return (
+    <View style={styles.panel} testID={`payees-${cardId}`}>
+      {/* The list, the mode or a merchant: one fades into the other, the callouts they share at
+          their top, their reads kept (Sheet's pages). A merchant renamed stays the same page. */}
       <SheetPages
         page={
           panel.kind === "payee" && opened
@@ -383,6 +392,7 @@ export function PayeesPanel({
       >
         {panel.kind === "mode" ? (
           <ModeChooser
+            notices={notices}
             current={payees.mode}
             busy={busy}
             onCancel={() => onPanel({ kind: "list" })}
@@ -395,6 +405,7 @@ export function PayeesPanel({
           />
         ) : panel.kind === "payee" && opened ? (
           <PayeeDetail
+            notices={notices}
             payee={opened}
             tally={tallyOf(opened.id)}
             busy={busy}
@@ -417,6 +428,7 @@ export function PayeesPanel({
           />
         ) : (
           <PayeesList
+            notices={notices}
             card={card}
             payees={payees}
             modifiedPhone={modifiedPhone && payees.mode !== "confirm"}
@@ -442,12 +454,64 @@ export function PayeesPanel({
   );
 }
 
+/** Why the last change was not kept: brought into sight, at the top of its page, as it shows. */
+function PayeesError({ message }: { message: string }) {
+  useScrollToContentTop();
+  return (
+    <Callout tone="error" testID="payees-error">
+      {message}
+    </Callout>
+  );
+}
+
+/**
+ * A page of the section: `notices` then its content scroll within the room the sheet leaves them
+ * (at most 85 % of the screen: a long list, large text sizes), `footer` stays in sight under them.
+ * The scroll view is as wide as the panel, its scroll bar at the panel's edge, and leaves the
+ * cards' shadow room above and below, its margins taking it back: laid out as without it.
+ */
+function PageBody({
+  notices,
+  footer = null,
+  testID,
+  children
+}: {
+  notices: ReactNode;
+  footer?: ReactNode;
+  testID?: string;
+  children: ReactNode;
+}) {
+  const styles = useStyles();
+  const inset = useSheetInset();
+  const scroll = useRef<ScrollViewInstance>(null);
+  return (
+    <View style={styles.page} testID={testID}>
+      <ScrollView
+        ref={scroll}
+        style={[styles.scroll, { marginHorizontal: -inset }]}
+        contentContainerStyle={[styles.content, styles.scrolled, { paddingHorizontal: inset }]}
+        keyboardShouldPersistTaps="handled"
+        // A page that fits does not rubber-band (iOS bounces by default even then).
+        alwaysBounceVertical={false}
+        testID="payees-scroll"
+      >
+        <ContentScrollContext.Provider value={scroll}>
+          {notices}
+          {children}
+        </ContentScrollContext.Provider>
+      </ScrollView>
+      {footer}
+    </View>
+  );
+}
+
 /**
  * The card's mode, said, then "Change"; the approved merchants; how one gets approved. Above, where
  * this phone looks modified and the mode pays without asking, what it risks there
  * (modified-phone.ts).
  */
 function PayeesList({
+  notices,
   card,
   payees,
   modifiedPhone,
@@ -457,6 +521,7 @@ function PayeesList({
   onOpen,
   onRemove
 }: {
+  notices: ReactNode;
   card: CardState;
   payees: CardPayees;
   modifiedPhone: boolean;
@@ -473,7 +538,7 @@ function PayeesList({
   // Newest approval first: the order the holder met them in.
   const sorted = [...payees.approved].sort((a, b) => b.approvedAt - a.approvedAt);
   return (
-    <>
+    <PageBody notices={notices}>
       {modifiedPhone ? (
         <Callout
           tone="warning"
@@ -560,7 +625,7 @@ function PayeesList({
           </Text>
         ) : null}
       </View>
-    </>
+    </PageBody>
   );
 }
 
@@ -653,12 +718,14 @@ function PayeeRow({
  * for it; its removal, once the passkey confirms it (removeApprovedPayee), as its note says.
  */
 function PayeeDetail({
+  notices,
   payee,
   tally,
   busy,
   onRename,
   onRemove
 }: {
+  notices: ReactNode;
   payee: ApprovedPayee;
   tally: PayeeTally | null;
   /** A change runs: its buttons wait. */
@@ -721,7 +788,7 @@ function PayeeDetail({
       : [])
   ];
   return (
-    <View style={styles.content} testID="payees-payee">
+    <PageBody notices={notices} testID="payees-payee">
       <View style={styles.facts}>
         {rows.map((row, index) => (
           <View
@@ -799,7 +866,7 @@ function PayeeDetail({
           <Text style={[styles.note, styles.centered]}>{t("cards.payees.removeHint")}</Text>
         </View>
       )}
-    </View>
+    </PageBody>
   );
 }
 
@@ -808,11 +875,13 @@ function PayeeDetail({
  * whatever the mode, as its button says: one rule, never a passkey asked for a looser mode only.
  */
 function ModeChooser({
+  notices,
   current,
   busy,
   onCancel,
   onSave
 }: {
+  notices: ReactNode;
   current: CardPayeeMode;
   busy: boolean;
   /** A desktop's "Cancel": back to the list, nothing changed. */
@@ -832,8 +901,47 @@ function ModeChooser({
     setChosen(current);
   }
   const changed = chosen !== current;
+  // Under the choices, never scrolled out of sight.
+  const footer = desktop ? (
+    // "Cancel" and its button, side by side.
+    <View style={styles.dialogActions}>
+      <Button
+        variant="secondary"
+        size="sm"
+        fullWidth={false}
+        disabled={busy}
+        onPress={onCancel}
+        style={styles.dialogCancel}
+        testID="payees-mode-cancel"
+      >
+        {t("common.cancel")}
+      </Button>
+      <Button
+        size="sm"
+        fullWidth={false}
+        icon="key"
+        disabled={!changed}
+        loading={busy}
+        onPress={() => onSave(chosen)}
+        style={styles.dialogSave}
+        testID="payees-mode-save"
+      >
+        {t("cards.payees.confirmPasskey")}
+      </Button>
+    </View>
+  ) : (
+    <Button
+      icon="key"
+      disabled={!changed}
+      loading={busy}
+      onPress={() => onSave(chosen)}
+      testID="payees-mode-save"
+    >
+      {t("cards.payees.confirmPasskey")}
+    </Button>
+  );
   return (
-    <View style={styles.content}>
+    <PageBody notices={notices} footer={footer}>
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel={t("cards.payees.modesLabel")}
@@ -854,50 +962,17 @@ function ModeChooser({
           />
         ))}
       </View>
-      {desktop ? (
-        // "Cancel" and its button, side by side.
-        <View style={styles.dialogActions}>
-          <Button
-            variant="secondary"
-            size="sm"
-            fullWidth={false}
-            disabled={busy}
-            onPress={onCancel}
-            style={styles.dialogCancel}
-            testID="payees-mode-cancel"
-          >
-            {t("common.cancel")}
-          </Button>
-          <Button
-            size="sm"
-            fullWidth={false}
-            icon="key"
-            disabled={!changed}
-            loading={busy}
-            onPress={() => onSave(chosen)}
-            style={styles.dialogSave}
-            testID="payees-mode-save"
-          >
-            {t("cards.payees.confirmPasskey")}
-          </Button>
-        </View>
-      ) : (
-        <Button
-          icon="key"
-          disabled={!changed}
-          loading={busy}
-          onPress={() => onSave(chosen)}
-          testID="payees-mode-save"
-        >
-          {t("cards.payees.confirmPasskey")}
-        </Button>
-      )}
-    </View>
+    </PageBody>
   );
 }
 
 const useStyles = makeStyles(({ colors, shadow }) => ({
   content: { gap: space[5] },
+  panel: { flexShrink: 1 },
+  // Shrinks to the sheet's room: its scroll view takes what the footer leaves.
+  page: { flexShrink: 1, gap: space[5] },
+  scroll: { flexGrow: 0, flexShrink: 1, marginVertical: -SHADOW_ROOM },
+  scrolled: { paddingVertical: SHADOW_ROOM },
   waiting: { alignItems: "center", paddingVertical: space[4] },
   // The row's pressed tint clipped to the box's corners (ListRow).
   modeBox: { borderRadius: radius.md, overflow: "hidden", backgroundColor: colors.background.app },
