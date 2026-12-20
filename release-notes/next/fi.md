@@ -1,7 +1,7 @@
 ### Uutta
 
-- **Ota vastaan myös pankkikortteja**: Visa, Mastercard ja muut kortit puhelimen lähimaksulla: yhdistä Stripe-tilisi. <!-- preview:bank-card -->
-- **Yhteystietosi Lähetä-näkymässä**: valitse tallennettu vastaanottaja, jäljelle jää vain summa. Osoitteet, LNURL ja laajennetut julkiset avaimet. <!-- preview:contacts -->
+- **Visa ja Mastercard**: Lähimaksut Android-puhelimellasi, omalla Stripe-tililläsi. <!-- preview:bank-card -->
+- **Yhteystiedot**: Valitse Lähetä-näkymässä tallennettu vastaanottaja, jäljelle jää vain summa. Osoitteet, LNURL ja laajennetut julkiset avaimet. <!-- preview:contacts -->
 - **Pankkikortti**: yhdistä Stripe-tilisi kohdassa **Asetukset › Maksujen vastaanotto › Pankkikortti**; halutessasi myös työntekijäsi voivat ottaa vastaan kortteja.
 - **Lataa kortti pankistasi**: Valitse ”Lataa” ja maksa tilisiirrolla tai pankkikortilla Mt Pelerinin kautta, ja seuraa satsien saapumista kortille. <!-- preview:card-bank-topup -->
 

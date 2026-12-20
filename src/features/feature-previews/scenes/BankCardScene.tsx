@@ -15,13 +15,16 @@ import { MiniPill, SceneFrame, SceneImage, Tap, useSceneClock, type SceneProps }
 export function BankCardScene({ playing, layout, style }: SceneProps) {
   const clock = useSceneClock(playing);
   const styles = useStyles();
+  // Android's label, longer than "Tap to Pay", fits a phone's frame only with a compact button.
+  const compact = layout === "mobile" && Platform.OS !== "ios";
+  const saleStyle = [styles.image, compact && styles.compactImage];
   return (
     <SceneFrame layout={layout} style={style}>
-      <SceneImage clock={clock} index={0} style={styles.image}>
-        <Sale />
+      <SceneImage clock={clock} index={0} style={saleStyle}>
+        <Sale compact={compact} />
       </SceneImage>
-      <SceneImage clock={clock} index={1} style={styles.image}>
-        <Sale tapped clock={clock} />
+      <SceneImage clock={clock} index={1} style={saleStyle}>
+        <Sale compact={compact} tapped clock={clock} />
       </SceneImage>
       <SceneImage clock={clock} index={2} style={styles.image}>
         <CardHeld />
@@ -35,8 +38,15 @@ export function BankCardScene({ playing, layout, style }: SceneProps) {
 
 type Clocked = { clock?: Parameters<typeof Tap>[0]["clock"] };
 
-/** The sale: its amount, its code, the bank card's button (`tapped`: the finger on it). */
-function Sale({ tapped = false, clock }: { tapped?: boolean } & Clocked) {
+/**
+ * The sale: its amount, its code, the bank card's button (`tapped`: the finger on it; `compact`:
+ * the button made compact).
+ */
+function Sale({
+  tapped = false,
+  compact = false,
+  clock
+}: { tapped?: boolean; compact?: boolean } & Clocked) {
   const { t } = useTranslation();
   const styles = useStyles();
   const { colors } = useTheme();
@@ -52,6 +62,7 @@ function Sale({ tapped = false, clock }: { tapped?: boolean } & Clocked) {
         <MiniPill
           icon="credit-card"
           label={t(Platform.OS === "ios" ? "bankCard.pos.tapToPay" : "bankCard.pos.button")}
+          compact={compact}
         />
         {tapped && clock ? <Tap clock={clock} index={1} size={18} style={styles.tap} /> : null}
       </View>
@@ -88,6 +99,7 @@ function Paid() {
 
 const useStyles = makeStyles(({ colors }) => ({
   image: { alignItems: "center", justifyContent: "center" },
+  compactImage: { paddingHorizontal: 6 },
   amount: { ...sans(700), fontSize: 10, color: colors.text.primary },
   code: {
     padding: 4,

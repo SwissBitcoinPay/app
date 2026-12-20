@@ -4,7 +4,10 @@
 //   (./web-sdk.ts), so that the screens show a fictitious business without a passkey, a wallet nor
 //   a Breez API key;
 // - the BoltCard reader of the web (src/lib/nfc/boltcard.web.ts) resolves to ./boltcard.ts, which
-//   reads as the device the page shows does (the point of sale's "Or hold the BoltCard").
+//   reads as the device the page shows does (the point of sale's "Or hold the BoltCard");
+// - a sale's bank card payment (src/features/tap-to-pay/useBankCardPayment.ts) resolves to
+//   ./bank-card-payment.ts, which offers a card when the page asks for one, and is the app's own
+//   otherwise. That fake imports the app's module itself: its own imports are never swapped.
 // Every other module is the app's own.
 //
 // Expo CLI loads it in place of metro.config.js through EXPO_OVERRIDE_METRO_CONFIG, which only
@@ -26,17 +29,26 @@ const SWAPPED = new Map([
   [
     path.join(PROJECT_ROOT, "src", "lib", "nfc", "boltcard.web.ts"),
     path.join(__dirname, "boltcard.ts")
+  ],
+  [
+    path.join(PROJECT_ROOT, "src", "features", "tap-to-pay", "useBankCardPayment.ts"),
+    path.join(__dirname, "bank-card-payment.ts")
   ]
 ]);
 
 const resolveProjectRequest = projectConfig.resolver.resolveRequest;
 
-/** Resolves as the project does, then sends the modules swapped to what takes their place. */
+/**
+ * Resolves as the project does, then sends the modules swapped to what takes their place, but for
+ * the imports of what takes their place.
+ */
 function resolveRequest(context, moduleName, platform) {
   const resolution = resolveProjectRequest(context, moduleName, platform);
   const swapped =
     resolution.type === "sourceFile" ? SWAPPED.get(path.resolve(resolution.filePath)) : undefined;
-  return swapped ? { type: "sourceFile", filePath: swapped } : resolution;
+  return swapped && swapped !== context.originModulePath
+    ? { type: "sourceFile", filePath: swapped }
+    : resolution;
 }
 
 module.exports = {

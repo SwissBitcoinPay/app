@@ -166,9 +166,10 @@ Each is marked at its definition and most are locked by a test.
   the user's words, never a pull request's, then `npm run release-notes`. Releasing a version:
   `release-notes/README.md` (a test enforces it).
 - A notable new feature or improvement, never a fix, also adds its animated preview: its line of
-  notes marked with its id (its title and sentence, `<!-- preview:<id> -->`), its id to
-  `release-notes/next/previews.json`, its scene and targets (audiences, layouts, platforms) in
-  `src/features/feature-previews/` (`release-notes/README.md`). Nothing to do at the release.
+  notes marked with its id (its title, one word, three at most, and its sentence,
+  `<!-- preview:<id> -->`), its id to `release-notes/next/previews.json`, its scene and targets
+  (audiences, layouts, platforms) in `src/features/feature-previews/` (`release-notes/README.md`).
+  Nothing to do at the release.
 
 ## Tests
 

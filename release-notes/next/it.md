@@ -1,7 +1,7 @@
 ### Novità
 
-- **Incassa anche con carta bancaria**: Visa, Mastercard e le altre carte, con il contactless del telefono: collega il tuo account Stripe. <!-- preview:bank-card -->
-- **I tuoi contatti in Invia**: scegli un destinatario salvato, resta solo l'importo. Indirizzi, LNURL e chiavi pubbliche estese. <!-- preview:contacts -->
+- **Visa e Mastercard**: Contactless sul tuo telefono Android, con il tuo account Stripe. <!-- preview:bank-card -->
+- **Contatti**: In Invia, scegli un destinatario salvato: resta solo l'importo. Indirizzi, LNURL e chiavi pubbliche estese. <!-- preview:contacts -->
 - **Carta bancaria**: collega il tuo account Stripe in **Impostazioni › Incassi › Carta bancaria**; se vuoi, anche i tuoi dipendenti incassano con carta.
 - **Ricarica una carta dalla tua banca**: In «Ricarica», paga con bonifico o carta bancaria con Mt Pelerin e segui l'arrivo dei sats sulla carta. <!-- preview:card-bank-topup -->
 
