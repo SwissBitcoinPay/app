@@ -11,3 +11,7 @@
 - **Uutta**: animoidut kortit ovat suurempia, näkyvät tietokoneella heti sovelluksen avautuessa ja löytyvät myös kohdasta ”Uutta”.
 - **Kortit**: pääte voi nyt lähettää sinulle rahaa takaisin, esimerkiksi hyvityksen. Se saapuu kortin saldoon.
 - **Kortit**: ”Asetukset” avautuu suoraan kortilta: puhelimella näytön yläreunan rataskuvakkeesta, tietokoneella sivupalkista. ”Vaihda profiilia” on ”Asetusten” alussa.
+
+### Korjattu
+
+- **Kortit**: ”Maksut ilman vahvistusta” -kohdan sivut vierivät, ja ”Vahvista passkeylläni” -painike pysyy näkyvissä myös suurennetulla tekstillä.
