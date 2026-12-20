@@ -2,10 +2,8 @@ import type { AccountMtpAccess } from "@/features/sell/account-flow";
 import { readCardTopUps, TooManyToTrackError, topUpPhone } from "@/features/card/card-topups";
 import { readLog } from "@/lib/log/log";
 import { createMtPelerinApi } from "@/lib/mtpelerin/api";
-import type { MtpEnvironment } from "@/lib/mtpelerin/environment";
 import type { MtpSessionState } from "@/lib/mtpelerin/session-format";
 import type { MtpSessionStore } from "@/lib/mtpelerin/session-sync";
-import type { TeamKeys } from "@/lib/team/keys";
 
 import { scenarioServer } from "../../jest/mtpelerin-fake/scenarios";
 import { FAKE_ADOPTED_PHONE, type FakeMtPelerin } from "../../jest/mtpelerin-fake/server";
@@ -43,12 +41,10 @@ function memorySessions(refreshToken: string | null): MtpSessionStore {
  */
 function setUp({
   token = SHARED_TOKEN,
-  environment = "production",
   cardAccount = true,
   fill
 }: {
   token?: string | null;
-  environment?: MtpEnvironment;
   cardAccount?: boolean;
   fill?: (server: FakeMtPelerin, phone: string, accountId: string) => void;
 } = {}) {
@@ -70,10 +66,8 @@ function setUp({
     fill?.(server, phone, account.id as string);
   };
   const access = {
-    environment,
     api: createMtPelerinApi((request) => server.handle(request)),
-    sessions: memorySessions(token),
-    team: {} as TeamKeys
+    sessions: memorySessions(token)
   } satisfies AccountMtpAccess;
   return { server, access };
 }
@@ -198,15 +192,12 @@ describe("readCardTopUps", () => {
 });
 
 describe("topUpPhone", () => {
-  it("is the profile's number in the production app, with a session", async () => {
+  it("is the profile's number, with a session", async () => {
     const { access } = setUp();
     await expect(topUpPhone(access)).resolves.toBe(FAKE_ADOPTED_PHONE);
   });
 
-  it("is none on dev/test, nor without a session: never a login", async () => {
-    const test = setUp({ environment: "test" });
-    await expect(topUpPhone(test.access)).resolves.toBeNull();
-    expect(test.server.requests).toEqual([]);
+  it("is none without a session: never a login", async () => {
     const signedOut = setUp({ token: null });
     await expect(topUpPhone(signedOut.access)).resolves.toBeNull();
     expect(signedOut.server.requests).toEqual([]);

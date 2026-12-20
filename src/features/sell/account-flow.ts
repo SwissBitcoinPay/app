@@ -8,12 +8,10 @@ import {
 import { invoiceNetwork } from "@/features/terminal/invoice";
 import { getAppInfo } from "@/lib/app-info";
 import { createMtPelerinApi, type MtPelerinApi } from "@/lib/mtpelerin/api";
-import { appMtpEnvironment, type MtpEnvironment } from "@/lib/mtpelerin/environment";
-import { testLoginSigner } from "@/lib/mtpelerin/evm-login";
+import { appMtpEnvironment } from "@/lib/mtpelerin/environment";
 import { mtpSessionStore, type MtpSessionStore } from "@/lib/mtpelerin/session-sync";
 import { mtPelerinTransport } from "@/lib/mtpelerin/transport";
 import { currentRelays } from "@/lib/relays/current";
-import type { TeamKeys } from "@/lib/team/keys";
 import type { OwnerTerminalProfile } from "@/lib/terminal/model";
 
 import { SellFlow, type SellPayer } from "./flow";
@@ -27,10 +25,8 @@ import { walletPayer, walletProver } from "./wallet-payer";
  * (main-wallet.ts): it never sells, so it never logs in to Mt Pelerin.
  */
 export type AccountMtpAccess = {
-  environment: MtpEnvironment;
   api: MtPelerinApi;
   sessions: MtpSessionStore;
-  team: TeamKeys;
 };
 
 export function accountMtpAccess(): AccountMtpAccess | null {
@@ -74,19 +70,18 @@ function openAccountMtpAccess(): AccountMtpAccess | null {
   const walletId = getAccountWalletId();
   const team = getAccountTeamKeys();
   if (!walletId || !team) return null;
-  const environment = appMtpEnvironment();
   return {
-    environment,
-    api: createMtPelerinApi(mtPelerinTransport(environment)),
-    sessions: mtpSessionStore({ walletId, environment }, { team, relays: currentRelays }),
-    team
+    api: createMtPelerinApi(mtPelerinTransport()),
+    sessions: mtpSessionStore(
+      { walletId, environment: appMtpEnvironment() },
+      { team, relays: currentRelays }
+    )
   };
 }
 
 /**
  * "Sell"'s flow (flow.ts) for the open merchant's account, over this build's Mt Pelerin
- * (accountMtpAccess): Mt Pelerin itself, its login by SMS (on its dev/test environment, the
- * account logs in with its own signature). The
+ * (accountMtpAccess): Mt Pelerin itself, its login by SMS. The
  * account's wallet proves the Lightning address and pays Mt Pelerin's invoices (wallet-payer.ts),
  * "Wallet"'s connection
  * (`openWallet`), each sale's record written first on the account's relays (sale-records.ts). The
@@ -107,7 +102,7 @@ export function accountSellFlow({
 }): SellFlow | null {
   const access = owner ? accountMtpAccess() : null;
   if (!owner || !access) return null;
-  const { environment, api, sessions, team } = access;
+  const { api, sessions } = access;
   return new SellFlow({
     api,
     sessions,
@@ -118,9 +113,7 @@ export function accountSellFlow({
     network: invoiceNetwork(),
     payer: walletPayer({ openWallet: () => openWallet() }),
     recordSale: recordMtpSale,
-    referralCode: MTPELERIN_REFERRAL_CODE,
-    // No SMS on dev/test, its login is the signature's; production's by SMS only.
-    walletLogin: environment === "test" ? testLoginSigner(team) : null
+    referralCode: MTPELERIN_REFERRAL_CODE
   });
 }
 
@@ -144,14 +137,14 @@ const NO_PAYMENTS: SellPayer = {
 /**
  * The Mt Pelerin login of an account becoming a merchant's, over `access` (signUpMtpAccess,
  * merchantProfileMtpAccess): the steps of "Sell"'s login, the
- * number and its SMS code in the production app (the account's key on dev/test), then the e-mail,
+ * number and its SMS code, then the e-mail,
  * ending once the profile is complete (flow.ts `signedIn`). The session is the account's
  * (session-sync.ts): "Sell" and the split's sale find it logged in. No Lightning address yet
  * (the point of sale is prepared once the account is a merchant's): the address is proven by
  * "Sell" before a first sale, as for any merchant.
  */
 export function mtpLoginFlow(access: AccountMtpAccess, language: string): SellFlow {
-  const { environment, api, sessions, team } = access;
+  const { api, sessions } = access;
   return new SellFlow({
     api,
     sessions,
@@ -163,7 +156,6 @@ export function mtpLoginFlow(access: AccountMtpAccess, language: string): SellFl
     network: "",
     payer: NO_PAYMENTS,
     recordSale: refuse,
-    referralCode: MTPELERIN_REFERRAL_CODE,
-    walletLogin: environment === "test" ? testLoginSigner(team) : null
+    referralCode: MTPELERIN_REFERRAL_CODE
   });
 }

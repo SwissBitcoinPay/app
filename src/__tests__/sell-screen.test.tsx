@@ -404,12 +404,11 @@ describe('"Sell"\'s steps', () => {
     });
   });
 
-  it("logs in by SMS in the staging app too: Mt Pelerin itself, never its dev/test", async () => {
+  it("logs in by SMS in the staging app too: Mt Pelerin itself", async () => {
     jest.mocked(getAppInfo).mockReturnValue(STAGING);
     await merchantDevice();
     await openSell();
     expect(await screen.findByTestId("sell-sale", {}, SLOW)).toBeTruthy();
-    expect(fake.testMtPelerin().requests).toEqual([]);
   });
 
   it("says a wrong code, and when the address is another profile's", async () => {

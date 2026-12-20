@@ -113,7 +113,6 @@ async function setUp(scenario: Scenario = "ready") {
     payer,
     recordSale: async () => undefined,
     referralCode: "",
-    walletLogin: null,
     nowMs: () => server.now()
   });
   await flow.start();

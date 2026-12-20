@@ -752,7 +752,6 @@ const de: Translations = {
       lead: "Dieser Anteil wird an unseren Partner Mt Pelerin verkauft, einen Schweizer Finanzintermediär, der den Betrag auf Ihr Bankkonto überweist.",
       accountTitle: "Ihr Konto bei unserem Partner",
       accountSms: "Ihre Handynummer und ein per SMS erhaltener Code, dann Ihre E-Mail-Adresse",
-      accountKey: "Der Schlüssel Ihres sattle.me-Kontos, dann Ihre E-Mail-Adresse und Ihre Nummer",
       bankTitle: "Ihr Bankkonto",
       bankSub: "Bei unserem Partner hinterlegt, der Ihre Verkäufe dorthin überweist",
       saleTitle: "Nichts wird ohne Sie verkauft",
@@ -764,11 +763,8 @@ const de: Translations = {
       createTitle: "Ihr Konto erstellen",
       createLeadSms:
         "Mit Ihrer Handynummer, dann Ihrer E-Mail-Adresse. Ein bereits mit dieser Nummer eröffnetes Konto wird übernommen.",
-      createLeadKey:
-        "Mit dem Schlüssel Ihres sattle.me-Kontos, dann Ihrer E-Mail-Adresse und Ihrer Nummer.",
       existingTitle: "Ihr Konto verbinden",
-      existingLeadSms: "Mit der Handynummer Ihres Kontos.",
-      existingLeadKey: "Mit dem Schlüssel Ihres sattle.me-Kontos."
+      existingLeadSms: "Mit der Handynummer Ihres Kontos."
     }
   },
   setup: {
@@ -4486,7 +4482,6 @@ const de: Translations = {
     busy: {
       starting: "Ihr Mt-Pelerin-Konto wird gelesen…",
       reading: "Ihr Mt-Pelerin-Konto wird gelesen…",
-      signingIn: "Anmeldung bei Mt Pelerin…",
       sendingCode: "Code wird gesendet…",
       checkingCode: "Code wird geprüft…",
       savingProfile: "Wird gespeichert…",
@@ -4521,8 +4516,6 @@ const de: Translations = {
     intro: {
       title: "Mit Mt Pelerin verkaufen",
       lead: "Mt Pelerin, ein Schweizer Finanzintermediär, kauft Ihre Sats und überweist die Franken auf Ihr Bankkonto.",
-      connectLead: "Ihr Mt-Pelerin-Konto öffnet sich mit dem Schlüssel Ihres sattle.me-Kontos.",
-      connect: "Bei Mt Pelerin anmelden",
       phoneLead: "Ihr Mt-Pelerin-Konto öffnet sich mit Ihrer Telefonnummer.",
       phone: "Telefonnummer",
       phoneHint: "Mt Pelerin sendet Ihnen einen Code per SMS",
@@ -4752,7 +4745,6 @@ const de: Translations = {
     settings: {
       title: "Verkaufseinstellungen",
       account: "Mt-Pelerin-Konto",
-      byKey: "Mt-Pelerin-Konto · mit dem Schlüssel Ihres Kontos verbunden",
       lightning: "Lightning-Adresse",
       verified: "geprüft",
       pendingValidation: "ausstehend",

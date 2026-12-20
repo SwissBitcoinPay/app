@@ -11,16 +11,14 @@ import {
   type SellLogin
 } from "@/features/sell/login-context";
 import { LoginStep } from "@/features/sell/SetupPage";
-import type { MtpEnvironment } from "@/lib/mtpelerin/environment";
 
 /*
  * The Mt Pelerin login of an account becoming a merchant's, in a panel, opened before the bank
  * details (mtp-gate.tsx: the sign-up's bank step, "Create my merchant
  * profile"'s): the very steps of "Sell"'s login (SetupPage.tsx LoginStep), in a
- * panel of their own: the number and its SMS code (the account's key on Mt Pelerin's dev/test),
- * then the e-mail when the profile lacks it. Once the
- * profile is complete (flow.ts `signedIn`), the bank step is told (`onSignedIn`), once. The session
- * is the account's: "Sell" finds it.
+ * panel of their own: the number and its SMS code, then the e-mail when the profile lacks it. Once
+ * the profile is complete (flow.ts `signedIn`), the bank step is told (`onSignedIn`), once. The
+ * session is the account's: "Sell" finds it.
  *
  * Each opening makes its flow again (mtpLoginFlow), so that it reads the session afresh; closed,
  * the last one stays while its panel leaves (as SellSheet.tsx).
@@ -28,9 +26,7 @@ import type { MtpEnvironment } from "@/lib/mtpelerin/environment";
  * The screen under it has said what Mt Pelerin is for, and its button ("Create my Mt Pelerin
  * account", "I already have a Mt Pelerin account": `intent`) what the panel is for: the panel's
  * heading says only how the login goes, never "Sell"'s explanation again. Both buttons lead to the
- * very same login (an account at that number is resumed, one is opened otherwise). The key's login
- * (dev/test) is that button's own: started at once, once per opening, never asked by a second
- * button; failed, its retry; asked again only when the session is lost after it. Logged in, its
+ * very same login (an account at that number is resumed, one is opened otherwise). Logged in, its
  * e-mail's step offers "Log out of Mt Pelerin" under its button (`profileLogout`, MtpLogout.tsx):
  * back to the number, for another one.
  */
@@ -49,12 +45,11 @@ type MtpLoginSheetProps = {
 /** Which of the bank step's two buttons opened the login (mtp-gate.tsx MtpLoginActions). */
 export type MtpLoginIntent = "create" | "existing";
 
-/** The panel's heading for `intent`: by SMS in production, by the account's key on dev/test. */
-function loginIntro(t: TFunction, intent: MtpLoginIntent, environment: MtpEnvironment) {
-  const by = environment === "production" ? "Sms" : "Key";
+/** The panel's heading for `intent`: the login by SMS. */
+function loginIntro(t: TFunction, intent: MtpLoginIntent) {
   return {
     title: t(`bank.mtPelerin.${intent}Title`),
-    lead: t(`bank.mtPelerin.${intent}Lead${by}`)
+    lead: t(`bank.mtPelerin.${intent}LeadSms`)
   };
 }
 
@@ -91,19 +86,6 @@ function LoginPanel({ access, visible, onClose, onSignedIn, intent }: MtpLoginSh
     onSignedIn();
   }, [visible, signedIn, onSignedIn]);
 
-  // The key's login (dev/test), started once its view is reached, once per opening: a ref, so
-  // that an effect run twice starts it once; a state, so that its button stays hidden until then.
-  const connectStarted = useRef(false);
-  const [connectTried, setConnectTried] = useState(false);
-  const connectReady =
-    state.view.name === "connect" && state.busy === null && state.failure === null;
-  useEffect(() => {
-    if (!visible || !connectReady || connectStarted.current) return;
-    connectStarted.current = true;
-    setConnectTried(true);
-    void flow.connect();
-  }, [visible, connectReady, flow]);
-
   const login: SellLogin = {
     flow,
     state,
@@ -111,9 +93,7 @@ function LoginPanel({ access, visible, onClose, onSignedIn, intent }: MtpLoginSh
       setPicker(request);
       setPicking(true);
     },
-    intro: loginIntro(t, intent, access.environment),
-    // After the one started here: only a session lost since asks for it (`connectReady`).
-    connectButton: connectTried && connectReady,
+    intro: loginIntro(t, intent),
     profileLogout: true
   };
   const { name } = state.view;

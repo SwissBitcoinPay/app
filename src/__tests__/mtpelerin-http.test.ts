@@ -1,9 +1,9 @@
-import { MTPELERIN_TEST_URL } from "@/config/mtpelerin";
+import { MTPELERIN_URL } from "@/config/mtpelerin";
 import { createMtPelerinApi } from "@/lib/mtpelerin/api";
 import { MTP_TIMEOUT_MS, httpTransport, requestUrl } from "@/lib/mtpelerin/http-transport";
 
 /*
- * Mt Pelerin's API over HTTPS (http-transport.ts), for its dev/test environment: what goes out
+ * Mt Pelerin's API over HTTPS (http-transport.ts): what goes out
  * (URL, headers, JSON body) and what comes back, over a fake `fetch`: tests never
  * reach Mt Pelerin.
  */
@@ -26,23 +26,23 @@ afterEach(() => {
 });
 
 describe("Mt Pelerin's API over HTTPS (http-transport.ts)", () => {
-  it("talks to Mt Pelerin's dev/test environment", () => {
-    expect(MTPELERIN_TEST_URL).toBe("https://api-dev.smex.tech");
+  it("talks to Mt Pelerin's production", () => {
+    expect(MTPELERIN_URL).toBe("https://api.mtpelerin.com");
     expect(
-      requestUrl(MTPELERIN_TEST_URL, {
+      requestUrl(MTPELERIN_URL, {
         path: "/orders/status",
         query: { fromDate: "2026-01-01", toDate: "2026-10-27", skip: "0", limit: "20" }
       })
     ).toBe(
-      "https://api-dev.smex.tech/orders/status?fromDate=2026-01-01&toDate=2026-10-27&skip=0&limit=20"
+      "https://api.mtpelerin.com/orders/status?fromDate=2026-01-01&toDate=2026-10-27&skip=0&limit=20"
     );
     expect(
-      requestUrl(MTPELERIN_TEST_URL, {
+      requestUrl(MTPELERIN_URL, {
         path: "/accounts",
         query: { filter: JSON.stringify({ where: { type: "external" } }) }
       })
     ).toBe(
-      "https://api-dev.smex.tech/accounts?filter=%7B%22where%22%3A%7B%22type%22%3A%22external%22%7D%7D"
+      "https://api.mtpelerin.com/accounts?filter=%7B%22where%22%3A%7B%22type%22%3A%22external%22%7D%7D"
     );
   });
 

@@ -1,6 +1,7 @@
 /**
  * "Sell" with the app's own code against Mt Pelerin's REAL dev/test environment
- * (`https://api-dev.smex.tech`): the login by signature with a key of its own, the profile, the
+ * (mtpelerin-dev-login.ts): its login by signature with a key of the test's own (not the app's,
+ * whose login is production's, by SMS), handed to "Sell" as the session, then the profile, the
  * Lightning address's proof (a signature of no wallet of that address: never taken), a bank
  * account, not twice, its holder and
  * address changed (`PATCH /accounts/{id}`, undocumented), an estimate, the orders'
@@ -19,19 +20,18 @@
  * a new profile. Nothing is paid. The requests go through `curl`: Jest's `fetch` is the tests' fake
  * (jest.setup.ts), and curl reads the machine's proxy settings.
  */
-import { MTPELERIN_TEST_URL, MTPELERIN_WID } from "@/config/mtpelerin";
+import { MTPELERIN_WID } from "@/config/mtpelerin";
 import { SellFlow, type SaleQuoteRead, type SellPayer } from "@/features/sell/flow";
-import { bytesToBase64 } from "@/lib/base64";
 import { createMtPelerinApi, type MtpTransport } from "@/lib/mtpelerin/api";
 import { isMtpError } from "@/lib/mtpelerin/errors";
-import { evmAddress, personalSign, type EvmSigner } from "@/lib/mtpelerin/evm-login";
 import { httpTransport } from "@/lib/mtpelerin/http-transport";
 import { periodStarts } from "@/lib/mtpelerin/limits";
 import { isLightningSale, saleProgress, sellAssetOf } from "@/lib/mtpelerin/sale";
 import { createMtpSession } from "@/lib/mtpelerin/session";
 import { splitCheckpointOf, splitOid } from "@/lib/mtpelerin/split";
 import { secureRandomBytes } from "@/lib/random";
-import { secp256k1 } from "@noble/curves/secp256k1.js";
+
+import { devLogin, MTPELERIN_DEV_URL } from "./mtpelerin-dev-login";
 
 // Node's own modules, typed with what is used (the project has no Node types).
 type ExecFile = (
@@ -58,7 +58,7 @@ function fictitiousIban(serial: number): string {
 /** The app's `fetch`, through curl: a JSON body as it is. */
 async function curlFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const url = String(input);
-  if (!url.startsWith(`${MTPELERIN_TEST_URL}/`)) throw new Error(`Not Mt Pelerin's dev: ${url}`);
+  if (!url.startsWith(`${MTPELERIN_DEV_URL}/`)) throw new Error(`Not Mt Pelerin's dev: ${url}`);
   const args = ["-sS", "-m", "60", "-X", init.method ?? "GET", "-w", "\n%{http_code}"];
   for (const [name, value] of Object.entries((init.headers ?? {}) as Record<string, string>)) {
     args.push("-H", `${name}: ${value}`);
@@ -94,15 +94,6 @@ function logged(transport: MtpTransport): MtpTransport {
   };
 }
 
-/** A key of this run's: never one that holds anything. */
-function runSigner(): EvmSigner {
-  const key = secureRandomBytes(32);
-  return {
-    address: evmAddress(secp256k1.getPublicKey(key, true)),
-    signDevice: (deviceId) => bytesToBase64(personalSign(key, deviceId))
-  };
-}
-
 /** Never pays. */
 const noPayer: SellPayer = {
   quote: async (invoice) => ({ amountSats: invoice.amountSats, feeSats: 0n }),
@@ -114,9 +105,9 @@ const noPayer: SellPayer = {
 };
 
 it("goes through \"Sell\"'s calls on Mt Pelerin's dev/test environment", async () => {
-  const transport = logged(httpTransport(MTPELERIN_TEST_URL, curlFetch));
+  const transport = logged(httpTransport(MTPELERIN_DEV_URL, curlFetch));
   const api = createMtPelerinApi(transport);
-  let refreshToken: string | null = null;
+  let refreshToken: string | null = await devLogin(transport, api, "3.0.0");
   const sessions = {
     load: async () => ({ refreshToken, sessionAt: 0, paidValidations: [] }),
     keep: async (token: string | null) => {
@@ -137,14 +128,11 @@ it("goes through \"Sell\"'s calls on Mt Pelerin's dev/test environment", async (
     payer: noPayer,
     // Nothing is paid here: no sale is recorded either.
     recordSale: () => Promise.reject(new Error("No sale is paid live")),
-    referralCode: "",
-    walletLogin: runSigner()
+    referralCode: ""
   });
 
   await flow.start();
-  expect(flow.getState().view.name).toBe("connect");
-  await flow.connect();
-  expect(flow.getState().view.name).toBe("profile");
+  expect(flow.getState().view).toMatchObject({ name: "profile", askPhone: true });
   await flow.saveProfile({ email: "sell.live@example.com", phone: "+41790000000" });
   // A proof Mt Pelerin cannot take: said, nothing paid.
   expect(flow.getState()).toMatchObject({

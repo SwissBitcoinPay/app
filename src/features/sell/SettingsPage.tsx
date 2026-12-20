@@ -73,11 +73,7 @@ export function SettingsPage() {
       testID="sell-settings"
     >
       <Card>
-        <Line
-          icon="envelope"
-          title={known?.person.email ?? "—"}
-          sub={flow.loginKind() === "sms" ? t("sell.settings.account") : t("sell.settings.byKey")}
-        />
+        <Line icon="envelope" title={known?.person.email ?? "—"} sub={t("sell.settings.account")} />
         <Line
           icon="bolt"
           title={lightning?.cryptoAddress ?? "—"}

@@ -36,12 +36,10 @@ export async function hasTopUpSession(access: AccountMtpAccess): Promise<boolean
 
 /**
  * The phone number of the account's Mt Pelerin profile, for its page to open on its SMS code: with
- * Mt Pelerin's production only (the page is production's, a dev/test profile is not there), with a
- * session only, within BUY_PHONE_READ_MS. Null otherwise, or when it fails (said to the journal):
+ * a session only, within BUY_PHONE_READ_MS. Null otherwise, or when it fails (said to the journal):
  * the link is made without it.
  */
 export async function topUpPhone(access: AccountMtpAccess): Promise<string | null> {
-  if (access.environment !== "production") return null;
   const read = async () => {
     const session = await sessionOf(access);
     if (session === null) return null;

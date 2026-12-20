@@ -716,7 +716,6 @@ const en: Translations = {
       lead: "This share is sold to our partner Mt Pelerin, a Swiss financial intermediary, which wires the amount to your bank account.",
       accountTitle: "Your account with our partner",
       accountSms: "Your mobile number and a code received by SMS, then your e-mail",
-      accountKey: "Your sattle.me account's key, then your e-mail and your number",
       bankTitle: "Your bank account",
       bankSub: "Registered with our partner, which wires your sales to it",
       saleTitle: "Nothing is sold without you",
@@ -728,10 +727,8 @@ const en: Translations = {
       createTitle: "Create your account",
       createLeadSms:
         "With your mobile number, then your e-mail. An account already opened with this number is reused.",
-      createLeadKey: "With your sattle.me account's key, then your e-mail and your number.",
       existingTitle: "Connect your account",
-      existingLeadSms: "With your account's mobile number.",
-      existingLeadKey: "With your sattle.me account's key."
+      existingLeadSms: "With your account's mobile number."
     }
   },
   setup: {
@@ -4343,7 +4340,6 @@ const en: Translations = {
     busy: {
       starting: "Reading your Mt Pelerin account…",
       reading: "Reading your Mt Pelerin account…",
-      signingIn: "Signing in to Mt Pelerin…",
       sendingCode: "Sending the code…",
       checkingCode: "Checking the code…",
       savingProfile: "Saving…",
@@ -4376,8 +4372,6 @@ const en: Translations = {
     intro: {
       title: "Sell with Mt Pelerin",
       lead: "Mt Pelerin, a Swiss financial intermediary, buys your sats and wires the francs to your bank account.",
-      connectLead: "Your Mt Pelerin account opens with the key of your sattle.me account.",
-      connect: "Sign in to Mt Pelerin",
       phoneLead: "Your Mt Pelerin account opens with your phone number.",
       phone: "Phone number",
       phoneHint: "Mt Pelerin sends you a code by SMS",
@@ -4601,7 +4595,6 @@ const en: Translations = {
     settings: {
       title: "Sale settings",
       account: "Mt Pelerin account",
-      byKey: "Mt Pelerin account · signed in with your account's key",
       lightning: "Lightning address",
       verified: "verified",
       pendingValidation: "pending",

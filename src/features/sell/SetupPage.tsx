@@ -40,7 +40,6 @@ export function SetupPage() {
   switch (view.name) {
     case "starting":
     case "unread":
-    case "connect":
     case "phone":
     case "code":
     case "profile":
@@ -80,36 +79,17 @@ export function SetupPage() {
 
 /**
  * The Mt Pelerin login's steps (the first of "Sell"'s; the whole of the merchant sign-up's,
- * src/features/onboarding/MtpLoginSheet.tsx): the number and its SMS code (the account's key on
- * dev/test), then the e-mail when the profile lacks it. Its panel gives it the flow
+ * src/features/onboarding/MtpLoginSheet.tsx): the number and its SMS code, then the e-mail when
+ * the profile lacks it. Its panel gives it the flow
  * (login-context.ts). Once signed in (the sign-up's, flow.ts `signedIn`), the wait: its panel
  * closes.
  */
 export function LoginStep() {
   const { t } = useTranslation();
-  const { flow, state, connectButton = true } = useSellLogin();
+  const { flow, state } = useSellLogin();
   const { view, busy } = state;
 
   switch (view.name) {
-    case "connect":
-      return (
-        <Step
-          testID="sell-connect-step"
-          footer={
-            connectButton ? (
-              <Button
-                loading={busy === "signingIn"}
-                onPress={() => void flow.connect()}
-                testID="sell-connect"
-              >
-                {t("sell.intro.connect")}
-              </Button>
-            ) : undefined
-          }
-        >
-          <Intro lead={t("sell.intro.connectLead")} />
-        </Step>
-      );
     case "phone":
       return <PhoneStep />;
     case "code":

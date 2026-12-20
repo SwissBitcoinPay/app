@@ -775,15 +775,14 @@ const fr = {
     city: "Ville",
     cityPlaceholder: "Lausanne",
     // The merchant sign-up's bank step before its Mt Pelerin login (onboarding/bank.tsx), Mt Pelerin
-    // named once, as sattle.me's partner; "accountKey" on Mt Pelerin's dev/test.
-    // "create", "existing": its two buttons, one and the same login; "…Title", "…Lead…": its
-    // panel's heading after each, by SMS ("…Sms") or by the account's key on dev/test ("…Key").
+    // named once, as sattle.me's partner.
+    // "create", "existing": its two buttons, one and the same login; "…Title", "…LeadSms": its
+    // panel's heading after each, by SMS.
     mtPelerin: {
       sheetTitle: "Compte Mt Pelerin",
       lead: "Cette part est vendue à notre partenaire Mt Pelerin, intermédiaire financier suisse, qui vire le montant sur votre compte bancaire.",
       accountTitle: "Votre compte chez notre partenaire",
       accountSms: "Votre numéro de mobile et un code reçu par SMS, puis votre e-mail",
-      accountKey: "La clé de votre compte sattle.me, puis votre e-mail et votre numéro",
       bankTitle: "Votre compte bancaire",
       bankSub: "Enregistré chez notre partenaire, qui y vire vos ventes",
       saleTitle: "Rien n'est vendu sans vous",
@@ -795,10 +794,8 @@ const fr = {
       createTitle: "Créer votre compte",
       createLeadSms:
         "Avec votre numéro de mobile, puis votre e-mail. Un compte déjà ouvert à ce numéro est repris.",
-      createLeadKey: "Avec la clé de votre compte sattle.me, puis votre e-mail et votre numéro.",
       existingTitle: "Connecter votre compte",
-      existingLeadSms: "Avec le numéro de mobile de votre compte.",
-      existingLeadKey: "Avec la clé de votre compte sattle.me."
+      existingLeadSms: "Avec le numéro de mobile de votre compte."
     }
   },
   // The setup screen after the last step (onboarding/setup.tsx).
@@ -4662,7 +4659,6 @@ const fr = {
     busy: {
       starting: "Lecture de votre compte Mt Pelerin…",
       reading: "Lecture de votre compte Mt Pelerin…",
-      signingIn: "Connexion à Mt Pelerin…",
       sendingCode: "Envoi du code…",
       checkingCode: "Vérification du code…",
       savingProfile: "Enregistrement…",
@@ -4697,8 +4693,6 @@ const fr = {
     intro: {
       title: "Vendre avec Mt Pelerin",
       lead: "Mt Pelerin, intermédiaire financier suisse, achète vos sats et vire les francs sur votre compte bancaire.",
-      connectLead: "Votre compte Mt Pelerin s'ouvre avec la clé de votre compte sattle.me.",
-      connect: "Se connecter à Mt Pelerin",
       phoneLead: "Votre compte chez Mt Pelerin s'ouvre avec votre numéro.",
       phone: "Numéro de téléphone",
       phoneHint: "Mt Pelerin vous envoie un code par SMS",
@@ -4928,7 +4922,6 @@ const fr = {
     settings: {
       title: "Réglages de la vente",
       account: "Compte Mt Pelerin",
-      byKey: "Compte Mt Pelerin · connecté avec la clé de votre compte",
       lightning: "Adresse Lightning",
       verified: "vérifiée",
       pendingValidation: "en attente",

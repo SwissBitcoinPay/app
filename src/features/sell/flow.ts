@@ -27,7 +27,6 @@ import {
   isDuplicateAccount,
   isMtpError
 } from "@/lib/mtpelerin/errors";
-import type { EvmSigner } from "@/lib/mtpelerin/evm-login";
 import { isE164 } from "@/lib/mtpelerin/guards";
 import type { CheckedInvoice } from "@/lib/mtpelerin/invoice";
 import { createMtpSession, MtpSessionLostError, type MtpSession } from "@/lib/mtpelerin/session";
@@ -64,8 +63,7 @@ import { randomUuid } from "@/lib/random";
  * "Sell": what
  * the merchant does before a first sale, in order, and what it asks of Mt Pelerin (api.ts) and of
  * the wallet (SellPayer, `proveAddress`), then the sales themselves. Three steps first: the Mt
- * Pelerin account (its login by SMS; by the account's own signature on Mt Pelerin's dev/test
- * environment, where SMS does not work; then its profile), the Lightning address proven by the
+ * Pelerin account (its login by SMS, then its profile), the Lightning address proven by the
  * wallet's signature, with no screen of its own, a bank account. Each step is derived from Mt Pelerin's answers: a visit
  * starts where the merchant left. No identity verification: the limits of an unverified profile
  * apply.
@@ -129,11 +127,6 @@ export type SellDeps = {
   recordSale: (sale: MtpSaleRecord) => Promise<void>;
   /** The referral code (src/config/mtpelerin.ts): empty, none posted. */
   referralCode: string;
-  /**
-   * Mt Pelerin's dev/test environment (only the wallet-signature login works there): the
-   * account's own signer (evm-login.ts), in place of the SMS login. Null: by SMS.
-   */
-  walletLogin: EvmSigner | null;
   nowMs?: () => number;
   newCode?: () => string;
   newOid?: () => string;
@@ -143,7 +136,6 @@ export type SellDeps = {
 export type SellBusy =
   | "starting"
   | "reading"
-  | "signingIn"
   | "sendingCode"
   | "checkingCode"
   | "savingProfile"
@@ -188,9 +180,7 @@ export type SellReady = {
 export type SellView =
   /** The account's session being read (this device's, the relays'). */
   | { name: "starting" }
-  /** Step 1 on Mt Pelerin's dev/test environment: its login by the account's signature. */
-  | { name: "connect" }
-  /** Step 1 in production: the number to log in with. */
+  /** Step 1: the number to log in with. */
   | { name: "phone" }
   | { name: "code"; phone: string }
   /** The profile's e-mail (and phone, without an SMS login), created or completed. */
@@ -226,7 +216,6 @@ export const SELL_STARTING: SellState = {
 /** The three steps' header (StepHeader's dots), null for the others. */
 export function setupStep(view: SellView): 0 | 1 | 2 | null {
   switch (view.name) {
-    case "connect":
     case "phone":
     case "code":
     case "profile":
@@ -390,18 +379,13 @@ export class SellFlow {
     for (const listener of this.listeners) listener();
   }
 
-  /** The login's step, for this build's Mt Pelerin. */
-  private loginView(): SellView {
-    return this.deps.walletLogin ? { name: "connect" } : { name: "phone" };
-  }
-
   /** A session lost: what Mt Pelerin answered is forgotten, back to the login. */
   private lose(): void {
     this.person = null;
     this.lightning = null;
     this.banks = null;
     this.unreadableBanks = [];
-    this.set({ view: this.loginView(), sessionLost: true, failure: null });
+    this.set({ view: { name: "phone" }, sessionLost: true, failure: null });
   }
 
   /**
@@ -463,7 +447,7 @@ export class SellFlow {
         if (!isCurrent()) return;
         this.session = createMtpSession(this.deps.api, this.deps.sessions, record.refreshToken);
         if (!this.session.open()) {
-          this.set({ view: this.loginView() });
+          this.set({ view: { name: "phone" } });
           return;
         }
         this.set({ view: { name: "unread" } });
@@ -662,26 +646,6 @@ export class SellFlow {
       },
       () => void this.refresh(),
       { quiet }
-    );
-  }
-
-  /** On Mt Pelerin's dev/test environment, the login by the account's own signature. */
-  connect(): Promise<void> {
-    const signer = this.deps.walletLogin;
-    if (!signer) return Promise.resolve();
-    return this.run(
-      "signingIn",
-      async (isCurrent) => {
-        const { api, appVersion } = this.deps;
-        const device = await api.addWalletDevice(signer.address, appVersion);
-        if (!isCurrent()) return;
-        await this.requireSession().login(device.id, signer.signDevice(device.id));
-        if (!isCurrent()) return;
-        this.set({ sessionLost: false });
-        this.person = null;
-        await this.advance(isCurrent);
-      },
-      () => void this.connect()
     );
   }
 
@@ -1244,11 +1208,6 @@ export class SellFlow {
     return { fromDate: isoDay(fromMs - day), toDate: isoDay((toMs ?? this.now()) + 2 * day) };
   }
 
-  /** How this build logs in to Mt Pelerin: by SMS, or the account's key (dev/test). */
-  loginKind(): "sms" | "key" {
-    return this.deps.walletLogin ? "key" : "sms";
-  }
-
   /** What "Sell" knows of the merchant at Mt Pelerin, once ready. */
   profile(): { person: MtpPerson; lightning: MtpLightningAccount | null } | null {
     return this.person ? { person: this.person, lightning: this.lightning } : null;
@@ -1273,7 +1232,7 @@ export class SellFlow {
         this.device = null;
         this.loginPhone = null;
         logEvent("Logged out of Mt Pelerin");
-        this.set({ view: this.loginView(), sessionLost: false });
+        this.set({ view: { name: "phone" }, sessionLost: false });
       },
       () => void this.logout()
     );

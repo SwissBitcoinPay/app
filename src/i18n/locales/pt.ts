@@ -735,7 +735,6 @@ const pt: Translations = {
       lead: "Esta parte é vendida ao nosso parceiro Mt Pelerin, intermediário financeiro suíço, que transfere o montante para a sua conta bancária.",
       accountTitle: "A sua conta no nosso parceiro",
       accountSms: "O seu número de telemóvel e um código recebido por SMS, depois o seu e-mail",
-      accountKey: "A chave da sua conta sattle.me, depois o seu e-mail e o seu número",
       bankTitle: "A sua conta bancária",
       bankSub: "Registada no nosso parceiro, que lhe transfere para lá as suas vendas",
       saleTitle: "Nada é vendido sem si",
@@ -747,10 +746,8 @@ const pt: Translations = {
       createTitle: "Criar a sua conta",
       createLeadSms:
         "Com o seu número de telemóvel, depois o seu e-mail. Uma conta já aberta com este número é retomada.",
-      createLeadKey: "Com a chave da sua conta sattle.me, depois o seu e-mail e o seu número.",
       existingTitle: "Ligar a sua conta",
-      existingLeadSms: "Com o número de telemóvel da sua conta.",
-      existingLeadKey: "Com a chave da sua conta sattle.me."
+      existingLeadSms: "Com o número de telemóvel da sua conta."
     }
   },
   setup: {
@@ -4401,7 +4398,6 @@ const pt: Translations = {
     busy: {
       starting: "A ler a sua conta Mt Pelerin…",
       reading: "A ler a sua conta Mt Pelerin…",
-      signingIn: "A ligar à Mt Pelerin…",
       sendingCode: "A enviar o código…",
       checkingCode: "A verificar o código…",
       savingProfile: "A guardar…",
@@ -4436,8 +4432,6 @@ const pt: Translations = {
     intro: {
       title: "Vender com a Mt Pelerin",
       lead: "A Mt Pelerin, intermediário financeiro suíço, compra os seus sats e transfere os francos para a sua conta bancária.",
-      connectLead: "A sua conta Mt Pelerin abre-se com a chave da sua conta sattle.me.",
-      connect: "Ligar-se à Mt Pelerin",
       phoneLead: "A sua conta Mt Pelerin abre-se com o seu número.",
       phone: "Número de telefone",
       phoneHint: "A Mt Pelerin envia-lhe um código por SMS",
@@ -4664,7 +4658,6 @@ const pt: Translations = {
     settings: {
       title: "Definições da venda",
       account: "Conta Mt Pelerin",
-      byKey: "Conta Mt Pelerin · ligada com a chave da sua conta",
       lightning: "Endereço Lightning",
       verified: "verificada",
       pendingValidation: "pendente",

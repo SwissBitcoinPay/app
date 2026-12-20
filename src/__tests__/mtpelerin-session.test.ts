@@ -21,7 +21,7 @@ const secureStore = jest.requireMock<typeof SecureStoreFake>("expo-secure-store"
 const PHONE = "+41791234567";
 const OTHER_WALLET = `03${"ab".repeat(32)}`;
 
-const api = () => createMtPelerinApi(mtPelerinTransport("production"));
+const api = () => createMtPelerinApi(mtPelerinTransport());
 /** This device's copy only: the relays' are shared-session.test.ts's. */
 const OWNER = { walletId: TEST_WALLET_ID, environment: "production" } as const;
 const store = () => mtpSessionStore(OWNER, null);

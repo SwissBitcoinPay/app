@@ -15,13 +15,6 @@ import type { PayoutCurrency } from "./payout-currencies";
 export const MTPELERIN_URL = "https://api.mtpelerin.com";
 
 /**
- * Mt Pelerin's dev/test sandbox, its live tests' (jest/live). Shared and
- * unprotected: what is sent there can be read by anyone with access to it, so fictitious data
- * only. It receives the device's IP address and its requests (privacy policy notes).
- */
-export const MTPELERIN_TEST_URL = "https://api-dev.smex.tech";
-
-/**
  * The referrer code posted for every new profile, right before `PUT /persons`. A public code, no
  * secret: an empty one would post no referral at all.
  */
@@ -29,8 +22,7 @@ export const MTPELERIN_REFERRAL_CODE = "cN9Kr3vP";
 
 /**
  * `wid`: sattle.me's integration token, sent on every order, which tells Mt Pelerin the order
- * comes from this integration (the referral is the code above). Sent to production and to
- * dev/test, which takes it. No secret: the same token
+ * comes from this integration (the referral is the code above). No secret: the same token
  * as the widget's `_ctkn` parameter, which a widget's page shows; the secret of an integration is
  * its report key, which the app never holds.
  */
