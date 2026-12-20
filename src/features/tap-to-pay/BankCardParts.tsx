@@ -51,8 +51,9 @@ export function BankCardButton({
 
 /**
  * iPhone: "Tap to Pay on iPhone", Apple's name in the device's language and its symbol (never
- * Apple's logo); France's brands under it, centred. Never greyed nor disabled, even while the
- * reader is prepared (Apple's rules): pressed then, the busy line tells the preparation.
+ * Apple's logo); France's brands under it, centred. Never greyed nor disabled, Stripe linked or
+ * not, even while the reader is prepared (Apple's rules): pressed then, the busy line tells the
+ * preparation.
  */
 export function TapToPayButton({
   brands,

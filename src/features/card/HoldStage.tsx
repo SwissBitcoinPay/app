@@ -1,7 +1,9 @@
 import { Platform, StyleSheet, View } from "react-native";
+import Animated, { type EntryOrExitLayoutType } from "react-native-reanimated";
 import Svg, { Path } from "react-native-svg";
 
 import { Icon } from "@/components/ui/Icon";
+import { TapToPayGlyph } from "@/features/tap-to-pay/BrandMarks";
 import type { CardState } from "@/lib/card/card-record";
 import { makeStyles, palette, useTheme } from "@/theme";
 
@@ -17,6 +19,8 @@ import { CARD_ASPECT } from "./card-look";
  * the screen's title says where to hold the card. A v2 card's visual, once it shows, has nothing
  * drawn over it, the waves neither: it is the card the holder has
  * in hand. CardFaceView draws them, under the rule that leaves its label off any visual.
+ * A bank card instead (`bank`, the sign-up's bank card step): a plain face, its chip and stripe,
+ * nothing written; on the iPhone, Tap to Pay's symbol on the phone's screen.
  */
 
 /** The disc's side: 196 px. */
@@ -28,25 +32,41 @@ const PLACES = {
   android: { card: { left: 77, top: 62 }, badge: { left: 136, top: 92 } }
 } as const;
 
-export function HoldStage({
-  card,
-  label,
-  waves,
-  badge,
-  blank = false,
-  legacy = null
-}: {
-  card: Pick<CardState, "cardId" | "uid" | "look" | "issuer" | "name">;
-  /** The card's name, or "Card 9D81", written on its face (not over a v2 card's visual or design). */
-  label: string;
-  /** The phone waits for the card: its waves on it, but over a v2 card's visual or a design. */
-  waves: boolean;
-  badge: "ok" | "fail" | null;
-  /** The card blank again ("Delete the card"): a plain face, nothing written on it. */
-  blank?: boolean;
-  /** A v2 card's visual not kept yet (its migration, MigrationSteps.tsx), drawn over its face. */
-  legacy?: LegacyFace | null;
-}) {
+export function HoldStage(
+  props: {
+    /** The phone waits for the card: its waves on it, but over a v2 card's visual or a design. */
+    waves: boolean;
+    badge: "ok" | "fail" | null;
+    /**
+     * How the card, its waves and the screen's symbol come in (layout animations): at once
+     * without.
+     */
+    entering?: {
+      card?: EntryOrExitLayoutType;
+      waves?: EntryOrExitLayoutType;
+      glyph?: EntryOrExitLayoutType;
+    };
+  } & (
+    | {
+        bank?: false;
+        card: Pick<CardState, "cardId" | "uid" | "look" | "issuer" | "name">;
+        /**
+         * The card's name, or "Card 9D81", written on its face (not over a v2 card's visual or
+         * design).
+         */
+        label: string;
+        /** The card blank again ("Delete the card"): a plain face, nothing written on it. */
+        blank?: boolean;
+        /**
+         * A v2 card's visual not kept yet (its migration, MigrationSteps.tsx), drawn over its
+         * face.
+         */
+        legacy?: LegacyFace | null;
+      }
+    | { bank: true }
+  )
+) {
+  const { waves, badge, entering } = props;
   const { colors } = useTheme();
   const styles = useStyles();
   const ios = Platform.OS === "ios";
@@ -82,6 +102,11 @@ export function HoldStage({
           <View style={styles.front}>
             <View style={styles.screen}>
               <View style={styles.island} />
+              {props.bank ? (
+                <Animated.View entering={entering?.glyph} style={styles.glyph}>
+                  <TapToPayGlyph size={GLYPH} color={palette.white} />
+                </Animated.View>
+              ) : null}
             </View>
           </View>
         ) : (
@@ -92,22 +117,30 @@ export function HoldStage({
             </View>
           </View>
         )}
-        <View style={[styles.card, place.card]}>
-          {blank ? (
+        <Animated.View entering={entering?.card} style={[styles.card, place.card]}>
+          {props.bank ? (
+            <View style={styles.bank} testID="hold-stage-bank">
+              <View style={styles.chip} />
+              <View style={styles.stripe} />
+              <Animated.View entering={entering?.waves} style={styles.bankWaves}>
+                {wavesMark}
+              </Animated.View>
+            </View>
+          ) : props.blank ? (
             <View style={styles.blank} testID="hold-stage-blank">
               {wavesMark}
             </View>
           ) : (
             <CardFaceView
-              card={card}
-              label={label}
+              card={props.card}
+              label={props.label}
               width={CARD_WIDTH}
-              legacy={legacy}
+              legacy={props.legacy ?? null}
               mark={wavesMark}
               testID="hold-stage-face"
             />
           )}
-        </View>
+        </Animated.View>
       </View>
       {badge ? (
         <View
@@ -127,6 +160,8 @@ export function HoldStage({
 
 /** The card's width on the stage: 104 px, its face scaled to it. */
 const CARD_WIDTH = 104;
+/** Tap to Pay's symbol on the iPhone's screen: 30 px, 34 px under the screen's centre. */
+const GLYPH = 30;
 
 const useStyles = makeStyles(({ colors, shadow }) => ({
   stage: { width: SIDE, height: SIDE },
@@ -206,6 +241,41 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     backgroundColor: palette.cream,
     borderWidth: 1,
     borderColor: palette.ink14
+  },
+  // A bank card: the brand-neutral night face, its chip and its stripe; the same in both themes.
+  bank: {
+    width: CARD_WIDTH,
+    height: Math.round(CARD_WIDTH / CARD_ASPECT),
+    borderRadius: 8,
+    backgroundColor: colors.cardFace.night
+  },
+  chip: {
+    position: "absolute",
+    left: 12,
+    top: 24,
+    width: 14,
+    height: 11,
+    borderRadius: 2,
+    backgroundColor: palette.apricot
+  },
+  stripe: {
+    position: "absolute",
+    left: 12,
+    bottom: 12,
+    width: 46,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: palette.white50
+  },
+  // Over the whole face, scaled about the waves' centre (styles.waves: 22 px, 6 px from the top
+  // right corner): they grow in place.
+  bankWaves: { ...StyleSheet.absoluteFill, transformOrigin: [CARD_WIDTH - 6 - 11, 6 + 11, 0] },
+  glyph: {
+    position: "absolute",
+    left: "50%",
+    top: "50%",
+    marginLeft: -GLYPH / 2,
+    marginTop: 34 - GLYPH / 2
   },
   waves: { position: "absolute", right: 6, top: 6 },
   badge: {

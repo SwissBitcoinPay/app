@@ -186,13 +186,3 @@ export function iosTapToPayEnabled(): boolean {
   const extra = Constants.expoConfig?.extra as { tapToPayIos?: unknown } | undefined;
   return extra?.tapToPayIos === true;
 }
-
-/**
- * The one condition under which the point of sale shows the iPhone's "Tap to Pay on iPhone"
- * button: the device holds a Stripe link (the owner's, or an employee's from its channel). Apple's
- * guidelines would show it to every merchant; showing it to all is this function returning true
- * whatever `linked` is.
- */
-export function showsTapToPayButton({ linked }: { linked: boolean }): boolean {
-  return linked;
-}

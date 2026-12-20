@@ -20,6 +20,7 @@ import {
   watchLeftBankCardRefusals,
   type LeftBankCardRefusal
 } from "@/features/tap-to-pay/pending-payment";
+import { bankCardOfferOf } from "@/features/tap-to-pay/useBankCardPayment";
 import { leftRefusalText } from "@/features/tap-to-pay/TapToPayHost";
 import i18n from "@/i18n";
 import { formatDate } from "@/lib/locale/date";
@@ -399,6 +400,29 @@ describe("availability", () => {
   it("is none on the web", () => {
     Platform.OS = "web";
     expect(tapToPayUnavailable()).toBe("web");
+  });
+
+  it("offers Tap to Pay's button on an iPhone without a Stripe link, nothing on Android without one", () => {
+    const sale = { minor: 2450, digits: 2, currency: "CHF" };
+    mockExtra.tapToPayIos = true;
+    terminal.installStripeTerminal();
+    expect(bankCardOfferOf(null, sale, false)).toEqual({ kind: "notEnabled", known: true });
+    // The device's link not read yet: never told absent.
+    expect(bankCardOfferOf(undefined, sale, false)).toEqual({ kind: "notEnabled", known: false });
+    // Told before the sale's own refusals: there is no link to take any sale.
+    expect(bankCardOfferOf(null, { ...sale, currency: "SAT" }, true)).toEqual({
+      kind: "notEnabled",
+      known: true
+    });
+    Object.defineProperty(Platform, "isPad", { value: true, configurable: true });
+    expect(bankCardOfferOf(null, sale, false)).toEqual({ kind: "none" });
+    Object.defineProperty(Platform, "isPad", { value: false, configurable: true });
+    delete mockExtra.tapToPayIos;
+    expect(bankCardOfferOf(null, sale, false)).toEqual({ kind: "none" });
+    Platform.OS = "android";
+    Object.defineProperty(Platform, "Version", { value: 34, configurable: true });
+    expect(bankCardOfferOf(null, sale, false)).toEqual({ kind: "none" });
+    expect(bankCardOfferOf(undefined, sale, false)).toEqual({ kind: "none" });
   });
 });
 

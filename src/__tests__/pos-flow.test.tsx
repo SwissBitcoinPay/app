@@ -6177,15 +6177,107 @@ describe("point of sale: bank cards through Stripe", () => {
     );
   });
 
-  it("shows no Tap to Pay button on an iPhone without a Stripe link, then one once linked", async () => {
+  it("shows the Tap to Pay button on an iPhone without a Stripe link, never greyed", async () => {
     lnurlService();
     jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(true);
     await openPos();
     await type("2", "4", "5", "0");
     await fireEvent.press(screen.getByTestId("charge"));
+    const button = await screen.findByTestId("tap-to-pay-button", undefined, WAIT);
+    expect(button.props.accessibilityState).toMatchObject({ disabled: false });
+    // The same button as once linked: no marks under it, never Android's.
+    expect(screen.queryByTestId("tap-to-pay-brands")).toBeNull();
+    expect(screen.queryByTestId("bank-card-button")).toBeNull();
+  });
+
+  it.each([
+    ["till mode", false],
+    ["the account open", true]
+  ])(
+    "tells the owner where to turn Tap to Pay on once pressed without a Stripe link (%s), the sale kept",
+    async (_, unlocked) => {
+      lnurlService();
+      jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(true);
+      const { router } = await openPos();
+      if (unlocked) await unlockPos();
+      await type("2", "4", "5", "0");
+      await fireEvent.press(screen.getByTestId("charge"));
+      const code = (await screen.findByTestId("qr-value", undefined, WAIT)).props.children;
+      await fireEvent.press(screen.getByTestId("tap-to-pay-button"));
+      expect(await screen.findByTestId("card-refusal", undefined, WAIT)).toHaveTextContent(
+        "Tap to Pay on iPhone is not turned on yet",
+        { exact: false }
+      );
+      expect(screen.getByTestId("card-refusal-message")).toHaveTextContent(
+        i18n.t("bankCard.pos.notEnabled.owner")
+      );
+      // A message only: no action, nothing asked of Stripe, the screen kept.
+      expect(screen.queryByTestId("bank-card-declined-receipt")).toBeNull();
+      expect(screen.queryByTestId("bank-card-blocked-checked")).toBeNull();
+      expect(stripeCalls).toEqual([]);
+      expect(router.getPathname()).toBe("/pos/charge");
+      await fireEvent.press(screen.getByTestId("card-refusal-show-code"));
+      expect(screen.queryByTestId("card-refusal")).toBeNull();
+      expect(screen.getByTestId("qr-value").props.children).toBe(code);
+      expect(screen.getByTestId("tap-to-pay-button")).toBeTruthy();
+    }
+  );
+
+  it("tells an employee's iPhone without a Stripe link to ask the owner once Tap to Pay is pressed", async () => {
+    lnurlService();
+    jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(true);
+    await saveTerminalProfile({
+      version: 3,
+      team: "a".repeat(64),
+      memberName: "Alice",
+      lightningAddress: ADDRESS,
+      businessName: "Fine Bakery",
+      currency: "CHF"
+    });
+    setClock(START);
+    const router = await renderRouter(routes, { initialUrl: "/" });
+    await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+    await type("2", "4", "5", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+    await fireEvent.press(await screen.findByTestId("tap-to-pay-button", undefined, WAIT));
+    expect(await screen.findByTestId("card-refusal-message", undefined, WAIT)).toHaveTextContent(
+      i18n.t("bankCard.pos.notEnabled.member")
+    );
+    expect(stripeCalls).toEqual([]);
+    expect(router.getPathname()).toBe("/pos/charge");
+  });
+
+  it("shows no bank card button without a Stripe link on Android, an iPad, nor an iPhone build without Apple's grant", async () => {
+    lnurlService();
+    android();
+    await openPos();
+    await type("2", "4", "5", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+    expect(await screen.findByTestId("qr-code", undefined, WAIT)).toBeTruthy();
+    expect(screen.queryByTestId("bank-card-button")).toBeNull();
+    expect(screen.queryByTestId("tap-to-pay-button")).toBeNull();
+    screen.unmount();
+
+    Platform.OS = OS;
+    jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(false);
+    await openPos();
+    await type("2", "4", "5", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
     expect(await screen.findByTestId("qr-code", undefined, WAIT)).toBeTruthy();
     expect(screen.queryByTestId("tap-to-pay-button")).toBeNull();
-    expect(screen.queryByTestId("bank-card-button")).toBeNull();
+    screen.unmount();
+
+    jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(true);
+    Object.defineProperty(Platform, "isPad", { value: true, configurable: true });
+    try {
+      await openPos();
+      await type("2", "4", "5", "0");
+      await fireEvent.press(screen.getByTestId("charge"));
+      expect(await screen.findByTestId("qr-code", undefined, WAIT)).toBeTruthy();
+      expect(screen.queryByTestId("tap-to-pay-button")).toBeNull();
+    } finally {
+      Object.defineProperty(Platform, "isPad", { value: false, configurable: true });
+    }
   });
 
   it("puts the Tap to Pay button on a linked iPhone, never Android's button", async () => {

@@ -5697,7 +5697,26 @@ const en: Translations = {
       paidLine: "{{card}} · {{time}}",
       testPaid: "Test mode: simulated payment, no real money, not in the history.",
       appleTermsTitle: "Tap to Pay not turned on yet",
-      leftRefusedTitle: "Card payment not made"
+      leftRefusedTitle: "Card payment not made",
+      notEnabledTitle: "Tap to Pay on iPhone is not turned on yet",
+      notEnabled: {
+        owner: "Turn it on in Settings › Payments › Bank card. This sale can be paid in bitcoin.",
+        member: "Ask the owner to turn on Tap to Pay on iPhone in their settings."
+      }
+    },
+    // The sign-up's last step on a phone that can take bank cards (BankCardSignUpStep.tsx).
+    signUp: {
+      ios: {
+        lead: "Accept contactless cards, Apple Pay and other digital wallets right on your iPhone, with no terminal or extra hardware.",
+        activate: "Turn on Tap to Pay on iPhone"
+      },
+      android: {
+        title: "Take bank cards too",
+        lead: "Visa, Mastercard and other cards, with your phone's contactless, with no terminal or extra hardware.",
+        activate: "Turn on card payments"
+      },
+      later: "Later",
+      where: "You'll find it in Settings › Payments › Bank card."
     },
     failure: {
       unsupportedDevice:

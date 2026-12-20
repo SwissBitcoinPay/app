@@ -1,8 +1,8 @@
-import "@/i18n";
+import i18n from "@/i18n";
 
 import { router as appRouter } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 
 import WelcomeScreen from "@/app/index";
 import BankScreen from "@/app/onboarding/bank";
@@ -10,6 +10,7 @@ import CardScreen from "@/app/onboarding/card";
 import OnboardingLayout from "@/app/onboarding/_layout";
 import SetupScreen from "@/app/onboarding/setup";
 import SplitScreen from "@/app/onboarding/split";
+import BankCardStepScreen from "@/app/onboarding/tap-to-pay";
 import PendingScreen from "@/app/pending";
 import { PasskeyError } from "@/lib/breez/errors";
 import { createPasskeyWallet } from "@/lib/breez/passkey";
@@ -18,6 +19,7 @@ import { loadTerminalProfile } from "@/lib/terminal/profile";
 import { closeAccount, getAccountSettings, updateAccount } from "@/features/account/session";
 import { bitcoinFeeWaived } from "@/features/onboarding/SplitFees";
 import { DEFAULT_RELAYS as BACKUP_RELAYS } from "@/config/relays";
+import * as tapToPayConfig from "@/config/tap-to-pay";
 import * as store from "@/lib/settings/store";
 import { loadMerchantSettings } from "@/lib/settings/store";
 
@@ -26,6 +28,7 @@ import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as NfcFake from "../../jest/nfc-manager";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import type * as MtPelerinFake from "../../jest/mtpelerin";
+import { installStripeTerminal } from "../../jest/stripe-terminal";
 
 // Account creation succeeds: its passkey and wallet steps are covered by account-flow.test.tsx.
 jest.mock("../lib/breez/passkey", () => ({
@@ -77,7 +80,10 @@ const routes = {
   "onboarding/split": SplitScreen,
   "onboarding/bank": BankScreen,
   "onboarding/card": CardScreen,
-  "onboarding/setup": SetupScreen
+  "onboarding/setup": SetupScreen,
+  "onboarding/tap-to-pay": BankCardStepScreen,
+  // "Bank card" itself is covered by bank-card-settings.test.tsx: here, where its step leads.
+  "settings/bank-card/index": PendingScreen
 };
 
 function deferred<T>() {
@@ -977,6 +983,97 @@ describe("sign-up flow", () => {
 
     expect(router.getPathname()).toBe("/");
     expect(screen.getByText("Create my account")).toBeTruthy();
+  });
+
+  describe("the bank card step", () => {
+    const { OS, Version } = Platform;
+    afterEach(() => {
+      Platform.OS = OS;
+      Object.defineProperty(Platform, "Version", { value: Version, configurable: true });
+      jest.restoreAllMocks();
+    });
+
+    function android(version: number) {
+      Platform.OS = "android";
+      Object.defineProperty(Platform, "Version", { value: version, configurable: true });
+      installStripeTerminal();
+    }
+
+    /** "Create my account": on the split, all in bitcoin, the device's setup next. */
+    async function signUp() {
+      const router = await renderRouter(routes, { initialUrl: "/" });
+      await fireEvent.press(screen.getByTestId("create-account"));
+      await waitFor(() => expect(router.getPathname()).toBe("/onboarding/split"));
+      return router;
+    }
+
+    it('ends the sign-up on an iPhone that takes bank cards, "Later" opening the point of sale', async () => {
+      jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(true);
+      installStripeTerminal();
+      const router = await signUp();
+      // Its dot last on the path, from the first step.
+      expect(stepDots()).toEqual([{ min: 1, max: 2, now: 1 }]);
+      await fireEvent.press(screen.getByTestId("split-continue"));
+      await waitFor(() => expect(router.getPathname()).toBe("/onboarding/tap-to-pay"), SLOW);
+
+      expect(stepDots()).toEqual([{ min: 1, max: 2, now: 2 }]);
+      // The account is done: no way back into the steps.
+      expect(screen.getByRole("button", { name: "Back" }).props.accessibilityState?.disabled).toBe(
+        true
+      );
+      expect(screen.getByText("Tap to Pay on iPhone")).toBeTruthy();
+      expect(screen.getByText(i18n.t("bankCard.signUp.ios.lead"))).toBeTruthy();
+      expect(screen.getByTestId("bank-card-step-activate")).toHaveTextContent(
+        "Turn on Tap to Pay on iPhone"
+      );
+      expect(screen.getByText("You'll find it in Settings › Payments › Bank card.")).toBeTruthy();
+      // Apple's name and symbol only: no card brands.
+      expect(screen.queryByTestId("bank-card-step-brands")).toBeNull();
+
+      await fireEvent.press(screen.getByTestId("bank-card-step-later"));
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+      expect(appRouter.canGoBack()).toBe(false);
+      // Not a saved step: done, the point of sale opens next time.
+      await expect(savedSettings()).resolves.toMatchObject({ signUp: "done", bankCard: null });
+    });
+
+    it('ends the sign-up on an Android phone with bank cards, "Turn on" opening "Bank card" over the point of sale', async () => {
+      android(34);
+      const router = await signUp();
+      await fireEvent.press(screen.getByTestId("split-continue"));
+      await waitFor(() => expect(router.getPathname()).toBe("/onboarding/tap-to-pay"), SLOW);
+
+      expect(screen.getByText("Take bank cards too")).toBeTruthy();
+      expect(screen.getByText(i18n.t("bankCard.signUp.android.lead"))).toBeTruthy();
+      expect(screen.getByTestId("bank-card-step-brands")).toBeTruthy();
+      expect(screen.getByTestId("bank-card-step-activate")).toHaveTextContent(
+        "Turn on card payments",
+        { exact: false }
+      );
+      // Never Apple's name on Android.
+      expect(screen.queryByText(/Tap to Pay/)).toBeNull();
+
+      await fireEvent.press(screen.getByTestId("bank-card-step-activate"));
+      await waitFor(() => expect(router.getPathname()).toBe("/settings/bank-card"));
+      await act(async () => appRouter.back());
+      expect(router.getPathname()).toBe("/pos");
+      expect(appRouter.canGoBack()).toBe(false);
+    });
+
+    it("opens the point of sale at once on a phone that cannot take bank cards", async () => {
+      android(32);
+      const router = await signUp();
+      await fireEvent.press(screen.getByTestId("split-continue"));
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"), SLOW);
+      expect(screen.queryByTestId("bank-card-step")).toBeNull();
+    });
+
+    it("leads to the step a sign-up stopped at from the bank card step's address", async () => {
+      android(34);
+      await openTestAccount({ usage: "merchant", signUp: "split" });
+      const router = await renderRouter(routes, { initialUrl: "/onboarding/tap-to-pay" });
+      await waitFor(() => expect(router.getPathname()).toBe("/onboarding/split"));
+    });
   });
 
   /*

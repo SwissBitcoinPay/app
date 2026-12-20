@@ -5813,7 +5813,27 @@ const it: Translations = {
       paidLine: "{{card}} · {{time}}",
       testPaid: "Modalità test: pagamento simulato, senza denaro reale, fuori dalla cronologia.",
       appleTermsTitle: "Tap to Pay non ancora attivato",
-      leftRefusedTitle: "Pagamento con carta non effettuato"
+      leftRefusedTitle: "Pagamento con carta non effettuato",
+      notEnabledTitle: "Tap to Pay su iPhone non è ancora attivato",
+      notEnabled: {
+        owner:
+          "Attivalo in Impostazioni › Incassi › Carta bancaria. Questa vendita può essere pagata in bitcoin.",
+        member: "Chiedi al titolare di attivare Tap to Pay su iPhone nelle sue impostazioni."
+      }
+    },
+    // The sign-up's last step on a phone that can take bank cards (BankCardSignUpStep.tsx).
+    signUp: {
+      ios: {
+        lead: "Incassa carte contactless, Apple Pay e altri wallet direttamente sul tuo iPhone, senza terminale né hardware aggiuntivo.",
+        activate: "Attiva Tap to Pay su iPhone"
+      },
+      android: {
+        title: "Incassa anche con carta bancaria",
+        lead: "Visa, Mastercard e le altre carte, con il contactless del tuo telefono, senza terminale né hardware aggiuntivo.",
+        activate: "Attiva i pagamenti con carta"
+      },
+      later: "Più tardi",
+      where: "Lo trovi in Impostazioni › Incassi › Carta bancaria."
     },
     failure: {
       unsupportedDevice:
