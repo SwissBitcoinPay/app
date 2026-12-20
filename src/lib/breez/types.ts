@@ -400,6 +400,13 @@ export type Wallet = {
    */
   signMessage(walletId: string, message: string): Promise<string>;
   /**
+   * Mt Pelerin's page (its widget) buying sats to its Lightning address, as the SDK makes it
+   * (`buyBitcoin`, spark-sdk 0.32.0): Breez's integration token and referral code, the address
+   * proven by its signature of a code. Prefilled with `amountSats` to receive. Its address
+   * registered first (getLightningAddress), when it is the wallet `walletId`. Nothing is sent.
+   */
+  mtPelerinLink(walletId: string, amountSats: bigint): Promise<string>;
+  /**
    * Its balance, in sats, as the SDK's storage holds it. `ensureSynced`: once the SDK's first sync
    * of the connection has ended (getInfo `ensureSynced`), which is no proof that the network was
    * read: each part of a sync only logs its failure and the sync ends well all the same (sync.rs,

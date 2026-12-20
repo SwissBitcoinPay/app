@@ -310,6 +310,33 @@ export function fakeMessageSignature(identity: string, message: string): string 
   return `30440220${part(`${identity}:${message}`)}0220${part(`${message}:${identity}`)}`;
 }
 
+/**
+ * As in jest/breez-sdk.ts: Breez's integration token and referral code, in the SDK's Mt Pelerin
+ * links (spark-sdk 0.32.0).
+ */
+const BREEZ_MTPELERIN_TOKEN = "9008b03c-632f-495c-a922-50af0e2a8768";
+const BREEZ_MTPELERIN_REFERRAL = "j9msVUQe";
+
+/**
+ * The SDK's Mt Pelerin link (`buyBitcoin`, `buy/mtpelerin.rs`) to `address`, proven by the wallet of
+ * `identity` (fakeMessageSignature of `MtPelerin-{code}`), to receive `amountSats`.
+ */
+function fakeMtPelerinLink(address: string, identity: string, amountSats: number): string {
+  const code = "2911";
+  const params = new URLSearchParams({
+    _ctkn: BREEZ_MTPELERIN_TOKEN,
+    rfr: BREEZ_MTPELERIN_REFERRAL,
+    type: "direct-link",
+    net: "lightning_mainnet",
+    bdc: "sat",
+    addr: address,
+    bda: String(amountSats),
+    code,
+    hash: fakeMessageSignature(identity, `MtPelerin-${code}`)
+  });
+  return `https://widget.mtpelerin.com/?${params.toString()}`;
+}
+
 /** As in jest/breez-sdk.ts: the next `signMessage`'s answer instead of the wallet's own, once. */
 export const fakeSignedMessage: { next: { pubkey: string; signature: string } | null } = {
   next: null
@@ -833,6 +860,16 @@ export const connect = jest.fn(async (request?: unknown) => {
       };
       fakeSignedMessage.next = null;
       return answer;
+    },
+    buyBitcoin: async (request: { type: string; amount: { type: string; amountSats: number } }) => {
+      const username = card ? (card.username ?? undefined) : accountUsername();
+      if (request.type !== "mtPelerin" || request.amount.type !== "destination") {
+        throw new Error("Not a Mt Pelerin purchase the app makes");
+      }
+      if (username === undefined) throw new Error("No lightning address registered");
+      return {
+        url: fakeMtPelerinLink(`${username}@breez.tips`, identity, request.amount.amountSats)
+      };
     },
     getInfo: async () => ({
       identityPubkey: identity,

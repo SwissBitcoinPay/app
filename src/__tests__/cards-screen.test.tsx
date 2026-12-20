@@ -7110,6 +7110,11 @@ describe('"Cards": the card\'s own wallet', () => {
       sdk.fakeMessageSignature(identityPubkey, `MtPelerin-${code}`)
     );
     expect(url.searchParams.get("pm")).toBeNull();
+    // The Breez SDK's link (its integration token), its amount left to the page.
+    expect(url.searchParams.get("_ctkn")).toBe(sdk.BREEZ_MTPELERIN_TOKEN);
+    expect(url.searchParams.get("rfr")).toBe(sdk.BREEZ_MTPELERIN_REFERRAL);
+    expect(url.searchParams.get("bda")).toBeNull();
+    expect(url.searchParams.get("lang")).toBe("en");
     expect(signIn).not.toHaveBeenCalled();
     expect(await panel.findByTestId("card-wallet-bank-opened")).toBeTruthy();
     // Its page again, then the sats arrive: closed, as any top-up.
@@ -7125,7 +7130,7 @@ describe('"Cards": the card\'s own wallet', () => {
     const opened = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const panel = await rechargeOf(cardId);
     const card = await sdkOf(cardId);
-    card.signMessage!.mockRejectedValueOnce(new Error("Service unavailable"));
+    card.buyBitcoin!.mockRejectedValueOnce(new Error("Service unavailable"));
     await fireEvent.press(await panel.findByTestId("card-wallet-means-card", {}, SLOW));
     expect(panel.getByRole("header")).toHaveTextContent("Bank card");
     expect(await panel.findByTestId("card-wallet-bank-failed", {}, SLOW)).toBeTruthy();

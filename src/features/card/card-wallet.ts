@@ -31,8 +31,7 @@ import { isPassOf, type CardPass } from "@/lib/card/card-pass";
 import { cardWalletPhrase, walletPhraseOf, type CardWalletOf } from "@/lib/card/keys";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import { logFailure } from "@/lib/log/log";
-import { buyLink, type BuyLinkInput } from "@/lib/mtpelerin/buy-link";
-import { addressProofMessage, newVerificationCode } from "@/lib/mtpelerin/verification-code";
+import { withBuyOptions, type BuyOptions } from "@/lib/mtpelerin/buy-link";
 import { randomUuid } from "@/lib/random";
 import { within } from "@/lib/within";
 
@@ -491,21 +490,21 @@ export function cardLightningAddress(lease: CardWalletLease): Promise<string> {
   return lease.wallet.getLightningAddress(lease.walletId, undefined);
 }
 
+/** What the SDK's link is made with, to receive: left out of the page (withBuyOptions). */
+const LINK_AMOUNT_SATS = 1n;
+
 /**
- * The link to Mt Pelerin's page that tops the card up from the bank (buy-link.ts): the card's
- * Lightning address, proven by the card's own wallet's signature of a new code (never the
- * account's: the address is the card's). Nothing is sent: the page gets it once opened. `newCode`
- * is the tests'.
+ * The link to Mt Pelerin's page that tops the card up from the bank, shown as `options` say
+ * (buy-link.ts withBuyOptions): the Breez SDK's, to the card's Lightning address (registered
+ * first), proven by the card's own wallet (never the account's: the address is the card's), with
+ * Breez's integration token: Mt Pelerin's page verifies a `breez.tips` address with that token,
+ * not with sattle.me's (buyLink, the same link with its own). Nothing is sent: the page gets it
+ * once opened.
  */
-export async function cardBuyLink(
-  lease: CardWalletLease,
-  options: Omit<BuyLinkInput, "address" | "code" | "signature">,
-  newCode: () => string = newVerificationCode
-): Promise<string> {
-  const address = await cardLightningAddress(lease);
-  const code = newCode();
-  const signature = await lease.wallet.signMessage(lease.walletId, addressProofMessage(code));
-  return buyLink({ ...options, address, code, signature });
+export async function cardBuyLink(lease: CardWalletLease, options: BuyOptions): Promise<string> {
+  await cardLightningAddress(lease);
+  const link = await lease.wallet.mtPelerinLink(lease.walletId, LINK_AMOUNT_SATS);
+  return withBuyOptions(link, options);
 }
 
 /** A Lightning invoice to a card's wallet, as it says (its times in Unix seconds). */
