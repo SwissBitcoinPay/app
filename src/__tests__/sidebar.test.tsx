@@ -449,11 +449,12 @@ describe("Sidebar's business card", () => {
     expect(lock).toHaveBeenCalledTimes(1);
   });
 
-  it('shows a card\'s page as one row, "Card", without a group\'s title nor "Lock the app"', async () => {
+  it('shows a card\'s page, "Card", then "Settings", by group, without "Lock the app"', async () => {
     await render(sidebar("cards", false, { kind: "card" }));
     expect(screen.getByText("Card")).toBeTruthy();
     expect(screen.queryByText("Cards")).toBeNull();
-    expect(screen.queryByText("Manage")).toBeNull();
+    expect(within(screen.getByTestId("sidebar-group-manage")).getByText("Manage")).toBeTruthy();
+    expect(within(screen.getByTestId("sidebar-group-account")).getByText("Settings")).toBeTruthy();
     expect(screen.queryByTestId("till-mode", HIDDEN)).toBeNull();
     expect(screen.queryByText("Lock the app", HIDDEN)).toBeNull();
     expect(

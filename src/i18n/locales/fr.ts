@@ -2799,6 +2799,8 @@ const fr = {
       business: "Mon commerce",
       member: "Employé",
       card: "Carte",
+      // A card's, under its name on "Settings" (ShownProfileCard.tsx): its business after it.
+      cardOf: "Carte · {{business}}",
       addCard: "Aucune carte pour l'instant"
     },
     // The line of a card holder's account without a card.
@@ -2811,10 +2813,10 @@ const fr = {
     // The dock's chip and the side bar's block, for screen readers.
     chipLabel: "Profils, {{name}}",
     current: "{{name}}, {{role}}, profil affiché",
-    // "Profile shown", first on a phone's "Settings" (ShownProfileCard.tsx): its title, its action,
-    // and the whole card for screen readers.
+    // "Profile shown", first on a phone's "Settings" (ShownProfileCard.tsx): its title, its button,
+    // and that button for screen readers.
     shown: "Profil affiché",
-    change: "Changer",
+    change: "Changer de profil",
     changeLabel: "Changer de profil, {{name}}",
     // Once, where the cards are now (hint.ts): its bubble, and what screen readers say of it.
     hint: {

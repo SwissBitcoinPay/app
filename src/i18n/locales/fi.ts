@@ -2643,6 +2643,7 @@ const fi: Translations = {
       business: "Oma yritykseni",
       member: "Työntekijä",
       card: "Kortti",
+      cardOf: "Kortti · {{business}}",
       addCard: "Ei vielä korttia"
     },
     addCardLine: "Lisää kortti",
@@ -2653,7 +2654,7 @@ const fi: Translations = {
     chipLabel: "Profiilit, {{name}}",
     current: "{{name}}, {{role}}, näytettävä profiili",
     shown: "Näytettävä profiili",
-    change: "Vaihda",
+    change: "Vaihda profiilia",
     changeLabel: "Vaihda profiilia, {{name}}",
     hint: {
       title: "Korttisi ovat täällä",

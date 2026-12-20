@@ -18,7 +18,12 @@ import { NAV_EASING } from "@/components/ui/easing";
 import { CARD_ADDING_PATH, CARDS_PATH } from "@/config/card";
 import { addCardRequestOf } from "@/features/card/add-card-href";
 import { useAppLockCovered } from "@/features/app-lock/AppLock";
-import { FeaturePreviewsProvider, PreviewHost } from "@/features/feature-previews/PreviewHost";
+import {
+  FeaturePreviewsProvider,
+  PreviewHost,
+  useFeaturePreviews
+} from "@/features/feature-previews/PreviewHost";
+import { PreviewBlock } from "@/features/feature-previews/PreviewPhone";
 import { NotificationsOffer } from "@/features/notification-offer/NotificationsOffer";
 import {
   useNotificationArea,
@@ -41,7 +46,8 @@ import { RelaunchRefusedError } from "@/features/profiles/guards";
 import { logFailure } from "@/lib/log/log";
 import { launchedByRelaunch } from "@/lib/profiles/registry";
 import type { AccountProfile } from "@/lib/terminal/model";
-import { makeStyles, motion } from "@/theme";
+import { HEADER_HEIGHT } from "@/features/terminal/PosFrame";
+import { gutter, makeStyles, motion } from "@/theme";
 
 import { AUTO_LOCK_AFTER_MS, useAutoLock } from "./auto-lock";
 import { DockAreaProvider, ShellMain } from "./dock-area";
@@ -56,14 +62,14 @@ import {
   isFullScreenRoute,
   isMobileEdgeToEdgeRoute,
   isMobileFullScreenRoute,
-  navigationOf,
   opensInTillMode,
   type Destination,
   type ShellKind
 } from "./destinations";
+import { HeaderNavigationContext } from "./header-navigation";
 import { endLaunchUnlock, launchUnlockPending } from "./launch-unlock";
 import { accountUnlocked, lockTerminal, useUnlock, useUnlocked } from "./lock";
-import { CardNavigation, MemberNavigation } from "./MemberNavigation";
+import { MemberNavigation } from "./MemberNavigation";
 import { MobileNavigation } from "./MobileNavigation";
 import {
   Sidebar,
@@ -161,12 +167,12 @@ export type NavigationProps = {
   /** "Switch to till mode" ("Lock the app" on a card holder's device). */
   lock: () => void;
   /**
-   * The profiles' list open (src/features/profiles/ProfilesPanel.tsx): above the dock on a phone,
-   * beside the side bar on a computer. One for the shell: a phone's "Settings" opens it too
-   * (ProfilesOpenerContext).
+   * The profiles' list open (src/features/profiles/ProfilesPanel.tsx): above the dock on a phone
+   * (from the window's bottom on a card's), beside the side bar on a computer. One for the shell: a
+   * phone's "Settings" opens it too (ProfilesOpenerContext).
    */
   profilesOpen: boolean;
-  /** Opens the profiles' list (the chip, the side bar's block), or closes it. */
+  /** Opens the profiles' list ("Settings", the chip, the side bar's block), or closes it. */
   onProfiles: (open: boolean) => void;
   /**
    * The navigation is calm enough for the hint "Your cards are here" (src/features/profiles/hint.ts):
@@ -178,15 +184,15 @@ export type NavigationProps = {
 
 /**
  * The navigation around the app's screens: the side bar on desktop, the
- * floating dock on mobile; the profiles' list (src/features/profiles/) from the side bar's block,
- * from "Settings" on a phone, or from the chip of a card's dock. Till mode first:
+ * floating dock on a point of sale's phone; the profiles' list (src/features/profiles/) from the
+ * side bar's block, or from "Settings" on a phone. Till mode first:
  * only the point of sale renders until the passkey opened this device's account (lock.ts), and
  * "Settings" as a reduced version (TILL_MODE_DESTINATIONS); again after a while without activity
- * (auto-lock.tsx). A card's profile (`kind` "card") has its page only; a card holder's device
- * (CardHolderProfile) its card's page and "Settings"; the auto-lock locks them again. Locked, the
- * card's page asks the passkey (LockedCards.tsx), at once as the phone's app opens
- * (launch-unlock.ts), and "Settings" shows reduced; a link to another destination leads to the
- * card's page.
+ * (auto-lock.tsx). A card's profile (`kind` "card") and a card holder's device (CardHolderProfile)
+ * have the card's page and "Settings", led to from each other's header on a phone (no dock:
+ * header-navigation.tsx); the auto-lock locks them again. Locked, the card's page asks the passkey
+ * (LockedCards.tsx), at once as the phone's app opens (launch-unlock.ts), and "Settings" shows
+ * reduced; a link to another destination leads to the card's page.
  */
 export function AppShell({ profile, kind }: { profile: AccountProfile; kind: ShellKind }) {
   // Left out of the React Compiler: `NavigationContent` (useTabsWithTriggers) hands the tabs'
@@ -496,9 +502,18 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
     lock
   };
 
-  // Every profile has its dock on a phone: no header leads from one destination to another
-  // (header-navigation.ts).
-  const docked = !desktop;
+  // A point of sale's phone has its dock; a card's, none: the headers lead from one destination to
+  // the other (header-navigation.tsx), its profiles' list opens from "Settings". The context's
+  // value stays the same function (the latest `navigate` behind it): a new one at each of this
+  // shell's renders would render every screen reading it again.
+  const docked = !desktop && kind === "merchant";
+  const latestNavigate = useRef(props.navigate);
+  useEffect(() => {
+    latestNavigate.current = props.navigate;
+  });
+  const [headerNavigate] = useState(
+    () => (destination: Destination) => latestNavigate.current(destination)
+  );
   const slot = away ? null : (
     <TabSlot
       style={styles.slot}
@@ -530,25 +545,34 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
             <DockAreaProvider docked={docked} hidden={invoiceShown || fullScreen}>
               <View style={desktop ? styles.desktop : styles.mobile}>
                 {desktop && !fullScreen ? <Sidebar {...props} /> : null}
-                <ShellMain
-                  style={styles.main}
-                  toWindowEdge={!desktop && isMobileEdgeToEdgeRoute(pathname)}
+                <HeaderNavigationContext.Provider
+                  value={!desktop && kind !== "merchant" ? headerNavigate : null}
                 >
-                  {/* The check of the 12 words due: its banner over
-                  every screen, the app unlocked only (never in till mode), not over the check's
-                  own screens. */}
-                  <RecoveryCheckFrame
-                    shown={unlocked && !pathname.startsWith("/settings/recovery")}
-                    onCheck={() => treeRouter.push("/settings/recovery-check")}
+                  <ShellMain
+                    style={styles.main}
+                    toWindowEdge={!desktop && isMobileEdgeToEdgeRoute(pathname)}
                   >
-                    {slot}
-                  </RecoveryCheckFrame>
-                </ShellMain>
-                {!docked ? null : kind === "merchant" ? (
-                  <MobileNavigation {...props} />
-                ) : (
-                  <CardNavigation {...props} destinations={navigationOf(kind)} />
-                )}
+                    {/* The check of the 12 words due: its banner over
+                    every screen, the app unlocked only (never in till mode), not over the check's
+                    own screens. */}
+                    <RecoveryCheckFrame
+                      shown={unlocked && !pathname.startsWith("/settings/recovery")}
+                      onCheck={() => treeRouter.push("/settings/recovery-check")}
+                    >
+                      {slot}
+                    </RecoveryCheckFrame>
+                  </ShellMain>
+                </HeaderNavigationContext.Provider>
+                {docked ? <MobileNavigation {...props} /> : null}
+                {!desktop && kind !== "merchant" ? (
+                  <>
+                    <SheetProfiles open={profilesOpen} onClose={() => setProfilesAsked(false)} />
+                    <HeaderHint
+                      allowed={hintAllowed && current === "cards"}
+                      onOpen={() => setProfilesAsked(true)}
+                    />
+                  </>
+                ) : null}
                 {desktop ? (
                   <SidebarProfiles open={profilesOpen} onClose={() => setProfilesAsked(false)} />
                 ) : null}
@@ -725,6 +749,54 @@ function SidebarProfiles({ open, onClose }: { open: boolean; onClose: () => void
       />
       {organizer.sheet}
     </>
+  );
+}
+
+/**
+ * The profiles' list of a card's phone (no dock), from the window's bottom: opened from
+ * "Settings" (ShownProfileCard.tsx), the previews of the new features at its top, as the dock's
+ * panels show them.
+ */
+function SheetProfiles({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const insets = useSafeAreaInsets();
+  const organizer = useCardOrganizer();
+  const previews = useFeaturePreviews();
+  return (
+    <>
+      <ProfilesPanel
+        open={open}
+        placement={{ kind: "sheet", bottom: insets.bottom }}
+        onClose={onClose}
+        onOrganize={organizer.organize}
+        organizeLocked={organizer.locked}
+        top={<PreviewBlock previews={previews} open={open} onLeave={onClose} />}
+      />
+      {organizer.sheet}
+    </>
+  );
+}
+
+/**
+ * The hint "Your cards are here" on a card's phone (src/features/profiles/hint.ts): its bubble
+ * under the header's "Settings" (the card's page), its caret on its icon (the dot is the action's:
+ * header-navigation.tsx); pressed, it opens the profiles' list.
+ */
+function HeaderHint({ allowed, onOpen }: { allowed: boolean; onOpen: () => void }) {
+  const insets = useSafeAreaInsets();
+  const hint = useProfilesHint(allowed);
+  // The action's 44 pt target, centred in the header, pulled 12 pt past its edge (IconButton).
+  return (
+    <HintBubble
+      visible={hint.bubble}
+      anchor="right"
+      below
+      target={22}
+      onPress={() => {
+        hint.dismiss();
+        onOpen();
+      }}
+      style={{ right: gutter - 12, top: insets.top + (HEADER_HEIGHT + 44) / 2 + HINT_GAP }}
+    />
   );
 }
 

@@ -38,7 +38,6 @@ import { makeStyles, motion, palette, radius, sans, tracked, type, useTheme } fr
 import type { NavigationProps } from "./AppShell";
 import {
   CARD_HOLDER_SIDEBAR_GROUPS,
-  CARD_SIDEBAR_GROUPS,
   MEMBER_SIDEBAR_GROUPS,
   SIDEBAR_GROUPS,
   homeOf,
@@ -83,8 +82,8 @@ const GESTURE_EASING = Easing.bezier(0.3, 0, 0.2, 1);
  * one after the other and the business card's padlock fades in. No
  * customisation. An employee's device (`member`): "Charge", "My activity" and "Settings"
  * only, never locked, no till mode: its business card has no padlock. A card's profile (`kind`
- * "card"): its page only; a card holder's: its card's page and "Settings", both shown locked (the
- * card's page asks the passkey in its screen), "Lock the app" over the card's block once
+ * "card") and a card holder's: the card's page and "Settings", both shown locked (the card's page
+ * asks the passkey in its screen); a card holder's has "Lock the app" over the card's block once
  * unlocked. The block at the bottom (the business, or the card shown) opens the profiles' list
  * (src/features/profiles/), beside the side bar.
  */
@@ -105,11 +104,9 @@ export function Sidebar({
   const styles = useStyles();
   const groupsShown = member
     ? MEMBER_SIDEBAR_GROUPS
-    : kind === "cardHolder"
-      ? CARD_HOLDER_SIDEBAR_GROUPS
-      : kind === "card"
-        ? CARD_SIDEBAR_GROUPS
-        : SIDEBAR_GROUPS;
+    : kind === "merchant"
+      ? SIDEBAR_GROUPS
+      : CARD_HOLDER_SIDEBAR_GROUPS;
   const home = member ? "pos" : homeOf(kind);
   const rowOrder = groupsShown.flatMap((group) => group.items);
   const { t } = useTranslation();
@@ -291,11 +288,9 @@ function Group({
   const { t } = useTranslation();
   return (
     <View style={styles.group} testID={testID} onLayout={onLayout}>
-      {group.titled === false ? null : (
-        <Text style={[styles.groupLabel, !first && styles.groupLabelNext]}>
-          {t(`navigation.groups.${group.key}`)}
-        </Text>
-      )}
+      <Text style={[styles.groupLabel, !first && styles.groupLabelNext]}>
+        {t(`navigation.groups.${group.key}`)}
+      </Text>
       {children}
     </View>
   );

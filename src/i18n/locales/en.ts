@@ -2635,6 +2635,7 @@ const en: Translations = {
       business: "My business",
       member: "Employee",
       card: "Card",
+      cardOf: "Card · {{business}}",
       addCard: "No card yet"
     },
     addCardLine: "Add a card",
@@ -2645,7 +2646,7 @@ const en: Translations = {
     chipLabel: "Profiles, {{name}}",
     current: "{{name}}, {{role}}, profile shown",
     shown: "Profile shown",
-    change: "Switch",
+    change: "Switch profile",
     changeLabel: "Switch profile, {{name}}",
     hint: {
       title: "Your cards are here",

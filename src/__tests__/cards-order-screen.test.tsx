@@ -8,6 +8,8 @@ import AppLayout from "@/app/(app)/_layout";
 import CardsLayout from "@/app/(app)/cards/_layout";
 import CardsRoute from "@/app/(app)/cards/index";
 import AmountScreen from "@/app/(app)/pos/index";
+import SettingsLayout from "@/app/(app)/settings/_layout";
+import SettingsIndex from "@/app/(app)/settings/index";
 import LaunchScreen from "@/app/index";
 import { DEFAULT_CARD_RELAY_HOST } from "@/config/card";
 import {
@@ -86,7 +88,9 @@ const routes = {
   "(app)/pos/index": AmountScreen,
   "(app)/_layout": AppLayout,
   "(app)/cards/_layout": CardsLayout,
-  "(app)/cards/index": CardsRoute
+  "(app)/cards/index": CardsRoute,
+  "(app)/settings/_layout": SettingsLayout,
+  "(app)/settings/index": SettingsIndex
 };
 /** The cards' screens read the relays and the cards' wallets: more than findBy's default second. */
 const SLOW = { timeout: 8000 };
@@ -156,23 +160,18 @@ function lines(): string[] {
 }
 
 /**
- * Opens the profiles' list: from the side bar's block on a desktop; on a phone, from the chip of a
- * card's dock, or from "Profile shown" of the business's "Settings" (its dock has no chip).
+ * Opens the profiles' list: from the side bar's block on a desktop; on a phone, from "Switch
+ * profile" of "Settings" (the business's dock, a card's header).
  */
 async function openProfiles() {
   if (mockDesktop()) {
     await fireEvent.press(await screen.findByTestId("business-card-profiles", {}, SLOW));
     return;
   }
-  const chip = screen.queryByTestId("profile-chip");
-  if (chip) {
-    await fireEvent.press(chip);
-    return;
-  }
-  if (!screen.queryByTestId("shown-profile")) {
+  if (!screen.queryByTestId("shown-profile-change")) {
     await fireEvent.press(await screen.findByLabelText("Settings", {}, SLOW));
   }
-  await fireEvent.press(await screen.findByTestId("shown-profile", {}, SLOW));
+  await fireEvent.press(await screen.findByTestId("shown-profile-change", {}, SLOW));
 }
 
 /** The profiles' list, opened (openProfiles). */
@@ -181,7 +180,7 @@ async function openList() {
   await screen.findByTestId("profiles-panel", {}, SLOW);
 }
 
-/** The list closed again (its chip pressed again, or its scrim). */
+/** The list closed again (its scrim). */
 async function closeList() {
   await fireEvent.press(screen.getByTestId("profiles-scrim"));
   await waitFor(() => expect(screen.queryByTestId("profiles-panel")).toBeNull(), SLOW);
@@ -385,9 +384,10 @@ describe('"Organise" of the profiles\' list, on a phone', () => {
     await open();
     await openList();
     await waitFor(() => expect(lines()).toEqual(ordered), SLOW);
-    // The page opens on the first of them.
+    // The page opens on the first of them (back from "Settings", which opened the list).
     await closeList();
-    expect(screen.getByTestId(`card-slot-${byName.C}`)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("header-cards"));
+    expect(await screen.findByTestId(`card-slot-${byName.C}`, {}, SLOW)).toBeTruthy();
   });
 });
 

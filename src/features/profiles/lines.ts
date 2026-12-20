@@ -20,7 +20,7 @@ import { activeSlot } from "@/lib/profiles/slots";
 import { isCardHolderProfile, isMemberProfile, type TerminalProfile } from "@/lib/terminal/model";
 import { loadTerminalProfile } from "@/lib/terminal/profile";
 
-import { getProfileCards, subscribeProfileCards } from "./card-summary";
+import { getProfileCards, subscribeProfileCards, useProfileCards } from "./card-summary";
 
 /*
  * The lines of the profiles' list (src/features/profiles/ProfilesList.tsx), from each slot's
@@ -214,6 +214,14 @@ export function shownCardOf(
 /** The line this run shows (registry.ts, shownLine), followed. */
 export function useShownLine(): ProfileLine {
   return useSyncExternalStore(subscribeDeviceProfiles, shownLine, shownLine);
+}
+
+/**
+ * The card of the line shown (shownCardOf), followed: the account's shell shows its page, and
+ * "Settings" the account's and the app's only (OwnerSettings.tsx).
+ */
+export function useShownCard(walletId: string): string | null {
+  return shownCardOf(useShownLine(), activeSlot(), useProfileCards(), walletId);
 }
 
 /**

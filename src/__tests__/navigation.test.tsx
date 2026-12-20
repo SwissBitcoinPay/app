@@ -1283,7 +1283,7 @@ describe("navigation", () => {
       expect(screen.getByTestId("dock-settings-hint", HIDDEN)).toBeTruthy();
       expect(screen.queryByTestId("profile-chip", HIDDEN)).toBeNull();
 
-      // Pressed: "Settings", where "Profile shown" opens the list; its dot after "Change".
+      // Pressed: "Settings", where "Profile shown" opens the list; its dot on "Switch profile".
       await fireEvent.press(bubble);
       await waitFor(() => expect(router.getPathname()).toBe("/settings"));
       expect(await screen.findByTestId("shown-profile-hint", HIDDEN)).toBeTruthy();
@@ -1293,7 +1293,7 @@ describe("navigation", () => {
       expect(stored()).toBe("shown");
 
       // The profiles' list opened, without the passkey: over for good.
-      await fireEvent.press(screen.getByTestId("shown-profile"));
+      await fireEvent.press(screen.getByTestId("shown-profile-change"));
       expect(await screen.findByTestId("profiles-panel")).toBeTruthy();
       expect(signIn).not.toHaveBeenCalled();
       await waitFor(() => expect(screen.queryByTestId("shown-profile-hint", HIDDEN)).toBeNull());
@@ -1553,7 +1553,7 @@ describe("navigation", () => {
       // What the till shows already, nothing more: no payout nor bank account, greyed. The
       // profile shown first, which switches profiles without the passkey.
       expect(await screen.findByTestId("shown-profile-name")).toHaveTextContent("Fine Bakery");
-      expect(screen.getByTestId("shown-profile")).toHaveAccessibleName(
+      expect(screen.getByTestId("shown-profile-change")).toHaveAccessibleName(
         "Switch profile, Fine Bakery"
       );
       expect(screen.queryByTestId("business-name")).toBeNull();
@@ -2340,17 +2340,15 @@ describe("navigation", () => {
       expect(screen.getByTestId("dock-unlock")).toBeTruthy();
     });
 
-    it('opens on "Cards" in till mode, its dock the profile\'s chip, its card and "Settings"', async () => {
+    it('opens on "Cards" in till mode, without a dock, "Settings" from its header', async () => {
       await openHolders();
       expect(screen.getByTestId("cards-locked")).toHaveTextContent(/Your cards are locked/);
-      // Its dock: the profiles' chip, then its card's page and "Settings"; no header leads away.
-      expect(screen.getByTestId("dock")).toBeTruthy();
-      expect(screen.getByTestId("profile-chip")).toBeTruthy();
-      expect(screen.getByTestId("dock-slot-0")).toHaveAccessibleName("Card");
-      expect(screen.getByTestId("dock-slot-1")).toHaveAccessibleName("Settings");
-      expect(screen.queryByTestId("dock-slot-2")).toBeNull();
-      expect(screen.queryByTestId("header-settings")).toBeNull();
+      // No dock: "Settings" at the header's right; the map shows once unlocked only.
+      expect(screen.queryByTestId("dock")).toBeNull();
+      expect(screen.queryByTestId("profile-chip")).toBeNull();
+      expect(screen.getByTestId("header-settings")).toHaveAccessibleName("Settings");
       expect(screen.queryByTestId("header-cards")).toBeNull();
+      expect(screen.queryByTestId("cards-merchant-map")).toBeNull();
       // Nothing of a point of sale, nor of a main wallet.
       for (const testID of ["dock-charge", "dock-unlock", "dock-more", "dock-padlock"]) {
         expect(screen.queryByTestId(testID)).toBeNull();
@@ -2380,7 +2378,9 @@ describe("navigation", () => {
       expect(screen.queryByLabelText(/^Charge/)).toBeNull();
       expect(screen.queryByLabelText(/^Wallet/)).toBeNull();
 
-      await fireEvent.press(screen.getByTestId("dock-slot-1"));
+      // The map at the header's left, "Settings" at its right.
+      expect(screen.getByTestId("cards-merchant-map")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("header-settings"));
       await waitFor(() => expect(router.getPathname()).toBe("/settings"));
       expect(await screen.findByTestId("merchant-create")).toBeTruthy();
       // Its recovery phrase: its words open its cards' wallets too ("Open with my 12 words").
@@ -2391,8 +2391,8 @@ describe("navigation", () => {
       await act(async () => appRouter().back());
       await waitFor(() => expect(router.getPathname()).toBe("/settings"));
 
-      // Back to its card's page from the dock.
-      await fireEvent.press(screen.getByTestId("dock-slot-0"));
+      // Back to its card's page from the header.
+      await fireEvent.press(screen.getByTestId("header-cards"));
       await waitFor(() => expect(router.getPathname()).toBe("/cards"));
       expect(screen.getByText("Add your first card")).toBeTruthy();
 
@@ -2410,9 +2410,9 @@ describe("navigation", () => {
       expect(connect).not.toHaveBeenCalled();
     });
 
-    it('shows "Settings" reduced in till mode, back to "Cards" from its dock', async () => {
+    it('shows "Settings" reduced in till mode, back to "Cards" from its header', async () => {
       const { router } = await openHolders();
-      await fireEvent.press(screen.getByTestId("dock-slot-1"));
+      await fireEvent.press(screen.getByTestId("header-settings"));
       await waitFor(() => expect(router.getPathname()).toBe("/settings"));
       expect(await screen.findByTestId("settings-card-network")).toBeDisabled();
       // Shown, greyed: the passkey opens it (as the other rubrics of the account).
@@ -2425,7 +2425,7 @@ describe("navigation", () => {
       expect(screen.getByTestId("settings-legal-privacy")).toBeEnabled();
       expect(screen.getByTestId("settings-legal-terms")).toBeEnabled();
       expect(getAccountWalletId()).toBeNull();
-      await fireEvent.press(screen.getByTestId("dock-slot-0"));
+      await fireEvent.press(screen.getByTestId("header-cards"));
       await waitFor(() => expect(router.getPathname()).toBe("/cards"));
       expect(screen.getByTestId("cards-locked")).toBeTruthy();
     });
@@ -3112,11 +3112,14 @@ describe("destinations", () => {
     ]);
     expect(MERCHANT_DESTINATIONS).not.toContain("cards");
     expect(restOf(DEFAULT_DOCK)).not.toContain("cards");
-    // Its route stays the business's (a code's link, "Add a card"), its page a card's profile's.
+    // Its route stays the business's (a code's link, "Add a card"), its page a card's profile's,
+    // with "Settings" as a card holder's.
     expect(destinationsOf("merchant")).toContain("cards");
-    expect(destinationsOf("card")).toEqual(["cards"]);
+    expect(destinationsOf("card")).toEqual(["cards", "settings"]);
+    expect(destinationsOf("cardHolder")).toEqual(["cards", "settings"]);
     expect(homeOf("card")).toBe("cards");
     expect(opensInTillMode("cards", "card")).toBe(true);
+    expect(opensInTillMode("settings", "card")).toBe(true);
     expect(opensInTillMode("cards", "merchant")).toBe(false);
     // The owner's: an employee's device has no cards of the account.
     expect(MEMBER_DESTINATIONS).not.toContain("cards");
@@ -3304,6 +3307,7 @@ describe("the profile shown", () => {
     closeAccount();
     resetCardStates();
     (AppState as { currentState: unknown }).currentState = "active";
+    mockDesktop.mockReturnValue(false);
   });
 
   /**
@@ -3334,18 +3338,61 @@ describe("the profile shown", () => {
     await getProfileCards();
   }
 
-  it("points at the chip of a card's dock, the way back to the business, which opens the list", async () => {
+  it("points at \"Settings\" of a card's header, where the profiles' list is, which opens it", async () => {
     const hidden = { includeHiddenElements: true };
     // The passkey asked as the card's page opens stays open: the account stays closed.
     signIn.mockReset().mockImplementation(() => new Promise(() => undefined));
     await cardLineShown([CARD, "2".repeat(32)]);
     await openApp("/", { home: "/cards" });
-    // Once the list is read: the card shown, and another card.
+    // Once the list is read: the card shown, and another card. No dock: the header's "Settings".
     const bubble = await screen.findByTestId("profiles-hint", {}, { timeout: 8000 });
-    expect(screen.getByTestId("profile-chip-hint", hidden)).toBeTruthy();
+    expect(screen.queryByTestId("dock")).toBeNull();
+    expect(screen.getByTestId("header-settings-hint", hidden)).toBeTruthy();
     await fireEvent.press(bubble);
     expect(await screen.findByTestId("profiles-panel")).toBeTruthy();
-    await waitFor(() => expect(screen.queryByTestId("profile-chip-hint", hidden)).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("header-settings-hint", hidden)).toBeNull());
+  });
+
+  it("opens \"Settings\" from the card's header: the app's and the account's only, then back", async () => {
+    await cardLineShown([CARD]);
+    const { router } = await openApp("/", { home: "/cards" });
+    await fireEvent.press(await screen.findByTestId("header-settings"));
+    await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+    // In till mode: reduced, "App locked", the business's rubrics none of its.
+    expect(await screen.findByTestId("settings-locked")).toBeTruthy();
+    expect(screen.getByText("App locked")).toBeTruthy();
+    expect(screen.getByTestId("shown-profile-name")).toHaveTextContent("Card 1111");
+    expect(screen.getAllByTestId(/^settings-card-[a-z]+$/).map((row) => row.props.testID)).toEqual([
+      "settings-card-display",
+      "settings-card-network",
+      "settings-card-security",
+      "settings-card-account",
+      "settings-card-help"
+    ]);
+    // Back to the card's page from the header.
+    await fireEvent.press(screen.getByTestId("header-cards"));
+    await waitFor(() => expect(router.getPathname()).toBe("/cards"));
+  });
+
+  it('opens "Settings" from the side bar of a computer, locked on "Help"', async () => {
+    mockDesktop.mockReturnValue(true);
+    await cardLineShown([CARD]);
+    const { router } = await openApp("/", { home: "/cards" });
+    expect(
+      within(await screen.findByTestId("sidebar-group-manage")).getByText("Card")
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("sidebar-settings"));
+    await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+    expect(await screen.findByTestId("settings-locked")).toBeTruthy();
+    expect(screen.getAllByTestId(/^settings-tab-[a-z]+$/).map((tab) => tab.props.testID)).toEqual([
+      "settings-tab-display",
+      "settings-tab-network",
+      "settings-tab-security",
+      "settings-tab-help",
+      "settings-tab-account"
+    ]);
+    // The first tab that shows without the passkey.
+    expect(screen.getByTestId("settings-panel-help")).toBeTruthy();
   });
 
   it("is the business's again once that card left the account: its point of sale reachable", async () => {

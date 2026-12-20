@@ -3,7 +3,7 @@ import "@/i18n";
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex, concatBytes } from "@noble/hashes/utils.js";
 
-import { Slot } from "expo-router";
+import { router as appRouter, Slot } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
 import { Platform, ScrollView, Share, StyleSheet } from "react-native";
 
@@ -46,6 +46,7 @@ import {
   updateAccount,
   whenAccountSynced
 } from "@/features/account/session";
+import { resetCardStates } from "@/features/card/states";
 import { resetImages } from "@/features/media/images";
 import { PickImageError } from "@/features/media/pick-image";
 import { changeOnchainTolerance } from "@/features/settings/account-settings";
@@ -74,6 +75,7 @@ import {
 import { inviteEmployee } from "@/features/team/owner";
 import { loadBrandingOf } from "@/features/terminal/branding";
 import { resetPayRequests } from "@/features/terminal/invoice";
+import { getProfileCards, resetProfileCards } from "@/features/profiles/card-summary";
 import { getTerminalProfile, resetTerminalProfileCache } from "@/features/terminal/profile-cache";
 import { saveDiscreet } from "@/features/wallet/discreet-store";
 import { walletSecret } from "@/lib/breez/seed";
@@ -97,6 +99,7 @@ import {
   resetDeviceProfiles,
   setActiveLine
 } from "@/lib/profiles/registry";
+import { saveProfileCards } from "@/lib/profiles/card-summary-store";
 import { setActiveSlot } from "@/lib/profiles/slots";
 import { saveStoredRelays } from "@/lib/relays/store";
 import { BRANDING_RECORD_KEY, type SavedTerminalProfile } from "@/lib/terminal/model";
@@ -577,7 +580,9 @@ describe("Settings of the owner, on a phone", () => {
         .getAllByRole("header")
         .map((header) => header.props.children)
     ).toEqual(["Profile shown", "Business", "Payments & payouts", "App"]);
-    expect(screen.getByTestId("shown-profile")).toHaveAccessibleName(`Switch profile, ${name}`);
+    expect(screen.getByTestId("shown-profile-change")).toHaveAccessibleName(
+      `Switch profile, ${name}`
+    );
     expect(testIDsInOrder().filter((id) => /^settings-card-[a-z]+$/.test(id))).toEqual([
       "settings-card-identity",
       "settings-card-address",
@@ -1695,30 +1700,123 @@ describe("Settings of the owner, on a phone", () => {
   });
 });
 
+describe("Settings of a merchant's card's profile", () => {
+  const CARD = "1".repeat(32);
+
+  /** The owner's device, unlocked, showing CARD's profile (src/features/profiles/lines.ts). */
+  async function cardShown() {
+    resetCardStates();
+    await ownerDevice();
+    resetDeviceProfiles();
+    await loadDeviceProfiles();
+    await setActiveLine({ slot: 0, cardId: CARD });
+    // Read again, as a launch on that line.
+    resetDeviceProfiles();
+    await loadDeviceProfiles();
+    await saveProfileCards({
+      version: 1,
+      account: TEST_WALLET_ID,
+      cards: [
+        {
+          cardId: CARD,
+          name: "Daily",
+          uid: "04a39493cc8680",
+          look: null,
+          issuer: null,
+          status: "active",
+          suspended: false
+        }
+      ]
+    });
+    resetProfileCards();
+    await getProfileCards();
+  }
+
+  it("shows the app's and the account's rubrics on a phone, the merchant's, none of the business", async () => {
+    await cardShown();
+    const { router } = await open("/settings");
+    const business = getAccountSettings()!.businessName;
+    expect(await screen.findByTestId("shown-profile-name")).toHaveTextContent("Daily");
+    // Its role names its business.
+    expect(
+      within(screen.getByTestId("shown-profile")).getByText(`Card · ${business}`)
+    ).toBeTruthy();
+    expect(testIDsInOrder().filter((id) => /^settings-card-[a-z]+$/.test(id))).toEqual([
+      "settings-card-display",
+      "settings-card-network",
+      "settings-card-security",
+      "settings-card-account",
+      "settings-card-help"
+    ]);
+    // One group, without a title; no "Create my merchant profile": the account is a merchant's.
+    expect(
+      within(screen.getByTestId("settings"))
+        .getAllByRole("header")
+        .map((header) => header.props.children)
+    ).toEqual(["Profile shown"]);
+    expect(screen.queryByTestId("merchant-create")).toBeNull();
+    // "Log out" as the merchant's.
+    expect(screen.getByTestId("logout")).toBeTruthy();
+
+    // The search finds nothing of the business: "VAT rate" is its "Billing"'s.
+    await fireEvent.changeText(screen.getByTestId("settings-search"), "VAT");
+    expect(await screen.findByTestId("settings-search-empty")).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId("settings-search"), "relays");
+    expect(await screen.findByTestId("settings-search-result-relays")).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId("settings-search"), "");
+
+    // A link to a page of the business's: the first screen of "Settings".
+    await act(async () => appRouter.push("/settings/identity"));
+    await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+    expect(screen.queryByTestId("settings-page-identity")).toBeNull();
+    // "Bitcoin node", of the merchant's "Network", stays.
+    await act(async () => appRouter.push("/settings/node"));
+    await waitFor(() => expect(router.getPathname()).toBe("/settings/node"));
+  });
+
+  it("shows those rubrics as tabs on a computer", async () => {
+    mockDesktop.mockReturnValue(true);
+    await cardShown();
+    await open("/settings");
+    await screen.findByTestId("settings-tabs");
+    expect(screen.getAllByTestId(/^settings-tab-[a-z]+$/).map((tab) => tab.props.testID)).toEqual([
+      "settings-tab-display",
+      "settings-tab-network",
+      "settings-tab-security",
+      "settings-tab-help",
+      "settings-tab-account"
+    ]);
+    expect(screen.getByTestId("settings-panel-display")).toBeTruthy();
+  });
+});
+
 describe('"Profile shown" of a phone\'s Settings', () => {
-  it("opens the profiles' list above the dock, and leaves the screen while a search shows", async () => {
+  it("opens the profiles' list above the dock, above the search but during a search", async () => {
     await ownerDevice();
     await open("/settings");
     const name = getAccountSettings()!.businessName;
     const card = await screen.findByTestId("shown-profile");
-    expect(card).toHaveAccessibleName(`Switch profile, ${name}`);
-    expect(within(card).getByText("Switch")).toBeTruthy();
+    expect(within(card).getByText("Profile shown")).toBeTruthy();
     expect(within(card).getByText("My business")).toBeTruthy();
-    // First of the screen, before the rubrics.
+    const change = within(card).getByTestId("shown-profile-change");
+    expect(change).toHaveAccessibleName(`Switch profile, ${name}`);
+    expect(within(change).getByText("Switch profile")).toBeTruthy();
+    // First of the screen, before the search and the rubrics.
     const ids = testIDsInOrder();
+    expect(ids.indexOf("shown-profile")).toBeLessThan(ids.indexOf("settings-search"));
     expect(ids.indexOf("shown-profile")).toBeLessThan(ids.indexOf("settings-card-identity"));
 
-    await fireEvent.press(card);
+    await fireEvent.press(change);
     expect(await screen.findByTestId("profiles-panel")).toBeTruthy();
-    expect(screen.getByTestId("shown-profile").props.accessibilityState).toMatchObject({
-      expanded: true
-    });
     await fireEvent.press(screen.getByTestId("profiles-scrim"));
     await waitFor(() => expect(screen.queryByTestId("profiles-panel")).toBeNull());
 
-    // A search: its results only.
+    // A search: its results right under the field, the profile shown left out until it ends.
     await fireEvent.changeText(screen.getByTestId("settings-search"), "relays");
-    await waitFor(() => expect(screen.queryByTestId("shown-profile")).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("settings-card-identity")).toBeNull());
+    expect(screen.queryByTestId("shown-profile")).toBeNull();
+    await fireEvent.changeText(screen.getByTestId("settings-search"), "");
+    expect(await screen.findByTestId("shown-profile")).toBeTruthy();
   });
 
   it("is a phone's only: a computer opens the list from the side bar's block", async () => {

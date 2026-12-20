@@ -32,7 +32,7 @@ import {
 } from "./parts";
 import { RUBRIC_ICONS, RUBRIC_LABELS, SECTION_LABELS } from "./rubrics";
 import { SettingFocusProvider } from "./search/focus";
-import type { IndexedSetting } from "./search/settings-index";
+import { ownerAudience, type IndexedSetting } from "./search/settings-index";
 import {
   PhoneSettingsSearch,
   useDesktopResult,
@@ -55,21 +55,25 @@ import {
  * "Help" works as unlocked (the app's journal is the device's), "Send crash
  * reports" greyed: changed only unlocked. Nothing here reads nor writes the account: it is
  * closed. On a card holder's device, as unlocked (OwnerSettings'
- * `cardHolder`): no business, its display currency, relays, help and account.
+ * `cardHolder`): no business, its display currency, relays, help and account. On a card's
+ * profile (`card`), as unlocked: the merchant's rubrics of the app only, a computer opening on the
+ * first that needs no passkey ("Help").
  */
 export function LockedSettings({
   profile,
+  card = false,
   unlock
 }: {
   profile: AccountProfile;
+  card?: boolean;
   /** The passkey's prompt; once it opened the account, `tab` shows (a computer's; null: the first). */
   unlock: (tab: OwnerRubric | null) => void;
 }) {
   const desktop = useIsDesktop();
   return desktop ? (
-    <LockedDesktop profile={profile} unlock={unlock} />
+    <LockedDesktop profile={profile} card={card} unlock={unlock} />
   ) : (
-    <LockedHub profile={profile} unlock={() => unlock(null)} />
+    <LockedHub profile={profile} card={card} unlock={() => unlock(null)} />
   );
 }
 
@@ -94,25 +98,30 @@ const shownInTillMode = (rubric: OwnerRubric) => rubric !== "promotion";
 const lockedResult = (setting: IndexedSetting) => setting.rubric !== "help";
 
 /** The search of till mode: the holder's settings named, none of the account read. */
-function useLockedSearch(profile: AccountProfile) {
-  return useSettingsSearch(isCardHolderProfile(profile) ? "cardHolder" : "merchant", null, profile);
+function useLockedSearch(profile: AccountProfile, card: boolean) {
+  return useSettingsSearch(ownerAudience(isCardHolderProfile(profile), card), null, profile);
 }
 
 function LockedDesktop({
   profile,
+  card,
   unlock
 }: {
   profile: AccountProfile;
+  card: boolean;
   unlock: (tab: OwnerRubric) => void;
 }) {
   const { t } = useTranslation();
   const shell = useShellUnlock();
   const cardHolder = isCardHolderProfile(profile);
-  const rubrics = ownerRubrics(cardHolder).filter(shownInTillMode);
-  const [tab, setTab] = useState<OwnerRubric>(rubrics[0]);
+  const rubrics = ownerRubrics(cardHolder || card).filter(shownInTillMode);
+  // The first tab that shows without the passkey.
+  const [tab, setTab] = useState<OwnerRubric>(
+    () => rubrics.find((rubric) => !needsAccount(rubric, cardHolder)) ?? rubrics[0]
+  );
   // As "Unlock": no prompt to ask outside an owner's shell, nor while the SDK loads.
   const unlockable = shell !== null && !shell.preparing;
-  const search = useLockedSearch(profile);
+  const search = useLockedSearch(profile, card);
   const [focus, request] = useFocusRequest();
   // "Help"'s settings only: the others are greyed.
   const select = useDesktopResult(
@@ -197,13 +206,21 @@ function LockedDesktop({
   );
 }
 
-function LockedHub({ profile, unlock }: { profile: AccountProfile; unlock: () => void }) {
+function LockedHub({
+  profile,
+  card,
+  unlock
+}: {
+  profile: AccountProfile;
+  card: boolean;
+  unlock: () => void;
+}) {
   const { t } = useTranslation();
   const router = useRouter();
   const cardHolder = isCardHolderProfile(profile);
-  // A card holder's phone, without a dock: back to "Cards" from the header.
+  // A card's phone, without a dock: back to "Cards" from the header.
   const headerNavigation = useHeaderNavigation();
-  const search = useLockedSearch(profile);
+  const search = useLockedSearch(profile, card);
   const scroll = useRef<ScrollViewInstance>(null);
   const content = useRef<ViewInstance>(null);
   // "Help"'s settings only, on its page: the others are greyed, and none is on this screen.
@@ -228,16 +245,16 @@ function LockedHub({ profile, unlock }: { profile: AccountProfile; unlock: () =>
           testID="settings-locked"
         >
           <View ref={content} collapsable={false} style={styles.column}>
+            {search.searching ? null : <ShownProfileCard />}
             <PhoneSettingsSearch search={search} locked={lockedResult} onSelect={select}>
-              <ShownProfileCard />
               <SettingsCard>
                 <View style={styles.lockedCard}>
-                  <UnlockBlock profile={profile} unlock={unlock} />
+                  <UnlockBlock card={cardHolder || card} unlock={unlock} />
                 </View>
               </SettingsCard>
               {cardHolder ? <LockedMerchantBlock /> : null}
               <SettingsEntries
-                groups={ownerSections(cardHolder).map(({ key, rubrics }) => ({
+                groups={ownerSections(cardHolder || card).map(({ key, rubrics }) => ({
                   key,
                   label: t(SECTION_LABELS[key]),
                   entries: rubrics.filter(shownInTillMode).map((rubric) => ({
@@ -266,13 +283,15 @@ function LockedHub({ profile, unlock }: { profile: AccountProfile; unlock: () =>
   );
 }
 
-/** A phone's "Till mode": why the settings are greyed, and "Unlock". */
-function UnlockBlock({ profile, unlock }: { profile: AccountProfile; unlock: () => void }) {
+/**
+ * A phone's "Till mode" ("App locked" on a card's, which has no till): why the settings are
+ * greyed, and "Unlock".
+ */
+function UnlockBlock({ card, unlock }: { card: boolean; unlock: () => void }) {
   const { t } = useTranslation();
-  const cardHolder = isCardHolderProfile(profile);
   return (
     <SettingBlock
-      title={t(cardHolder ? "settings.locked.titleCard" : "settings.locked.title")}
+      title={t(card ? "settings.locked.titleCard" : "settings.locked.title")}
       description={t("settings.locked.body")}
     >
       <View style={styles.row}>

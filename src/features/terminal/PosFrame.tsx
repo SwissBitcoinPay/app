@@ -37,6 +37,8 @@ export type HeaderAction = {
   icon: IconName;
   label: string;
   onPress: () => void;
+  /** Over the action, placed absolutely (a dot: header-navigation.tsx). */
+  badge?: ReactNode;
   testID?: string;
 };
 
@@ -156,6 +158,7 @@ export function PosFrame({
           color={a.icon === "arrow-left" ? colors.text.primary : undefined}
           testID={a.testID}
         />
+        {a.badge}
       </Animated.View>
     ) : (
       <View key={`${side}-${at}-spacer`} style={styles.spacer} />

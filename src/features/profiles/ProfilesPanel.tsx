@@ -48,14 +48,20 @@ const MARK_SIZE = 40;
 /** Room kept above the tile, under the top of the window. */
 const TOP_ROOM = 72;
 
-/** Where the tile goes: above the dock (mobile), or beside the side bar's block (desktop). */
+/**
+ * Where the tile goes: above the dock (mobile), at the bottom of the window as a sheet (a phone
+ * without a dock: a card's, its safe area's `bottom` kept inside), or beside the side bar's block
+ * (desktop).
+ */
 export type ProfilesPlacement =
   | { kind: "dock"; bottom: number }
+  | { kind: "sheet"; bottom: number }
   | { kind: "sidebar"; left: number; bottom: number; width: number };
 
 /**
  * The profiles' list, a white tile rising from the dock as the "More" panel does (the same motion:
- * MobileNavigation.tsx), or beside the side bar's block on a desktop. Its businesses (the
+ * MobileNavigation.tsx), from the window's bottom on a phone without a dock, or beside the side
+ * bar's block on a desktop. Its businesses (the
  * account's, then those the device works for), its cards ("Organise" from two), then "Add a
  * profile". The profile shown is checked. Choosing another within the slot shown opens it at once;
  * in another slot, the app reloads in it, the switching screen meanwhile (SwitchingScreen), unless
@@ -146,14 +152,19 @@ export function ProfilesPanel({
   const place: StyleProp<ViewStyle> =
     placement.kind === "dock"
       ? { left: gutter, right: gutter, bottom: placement.bottom }
-      : { left: placement.left, bottom: placement.bottom, width: placement.width };
-  const maxHeight = Math.max(ROW_HEIGHT * 3, windowHeight - placement.bottom - TOP_ROOM);
+      : placement.kind === "sheet"
+        ? [styles.sheet, { paddingBottom: placement.bottom }]
+        : { left: placement.left, bottom: placement.bottom, width: placement.width };
+  const maxHeight = Math.max(
+    ROW_HEIGHT * 3,
+    windowHeight - (placement.kind === "sheet" ? 0 : placement.bottom) - TOP_ROOM
+  );
   return (
     <>
       <Animated.View
         style={[
           StyleSheet.absoluteFill,
-          placement.kind === "dock" ? styles.scrim : null,
+          placement.kind === "sidebar" ? null : styles.scrim,
           { pointerEvents: open ? "auto" : "none" },
           scrimStyle
         ]}
@@ -416,6 +427,15 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     backgroundColor: colors.background.surface,
     boxShadow: shadow.card,
     overflow: "hidden"
+  },
+  // From the window's edges, its top corners a sheet's.
+  sheet: {
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: 0,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet
   },
   loading: { height: ROW_HEIGHT * 3 },
   body: { paddingVertical: 16 },

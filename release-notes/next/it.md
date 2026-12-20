@@ -10,3 +10,4 @@
 - **Vendere**: il tuo portafoglio viene verificato automaticamente, senza pagare 1 sat né attendere.
 - **Novità**: le schede animate sono più grandi, compaiono sul computer appena si apre l'app e si ritrovano anche in «Novità».
 - **Carte**: un terminale ora può rimandarti del denaro, per esempio un rimborso. Arriva sul saldo della carta.
+- **Carte**: «Impostazioni» si apre direttamente da una carta: con la rotella in alto sullo schermo sul telefono, dalla barra laterale sul computer. «Cambia profilo» è in cima a «Impostazioni».

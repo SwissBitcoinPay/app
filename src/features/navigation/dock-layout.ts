@@ -23,7 +23,7 @@ export const DOCK = {
 export const DOCK_HEIGHT = DOCK.item + DOCK.padding * 2;
 
 /**
- * What the profile's chip takes at the start of an employee's or a card's dock (MemberNavigation,
+ * What the profile's chip takes at the start of an employee's dock (MemberNavigation,
  * src/features/profiles/ProfileChip.tsx): the dock's padding before it, its item; the slots follow.
  */
 export const PROFILE_ROOM = DOCK.padding + DOCK.item;

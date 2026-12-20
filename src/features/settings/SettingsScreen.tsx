@@ -6,6 +6,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { useHeaderNavigation } from "@/features/navigation/header-navigation";
 import { useUnlocked } from "@/features/navigation/lock";
 import { useShellUnlock } from "@/features/navigation/unlock-context";
+import { useShownCard } from "@/features/profiles/lines";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { usePos } from "@/features/terminal/pos";
 import { isCardHolderProfile, isMemberProfile } from "@/lib/terminal/model";
@@ -18,8 +19,10 @@ import { useAccountSettings } from "./useAccountSettings";
 
 /**
  * "Settings": the owner's on a device of the account (its settings, open once unlocked; in till
- * mode, a reduced version: LockedSettings), a card holder's on its device (the same, without a
- * business, with "Create my merchant profile"), the employee's on a device of the team.
+ * mode, a reduced version: LockedSettings), the account's and the app's only while one of its
+ * cards shows (its profile: src/features/profiles/lines.ts), a card holder's on its device (the
+ * same, without a business, with "Create my merchant profile"), the employee's on a device of the
+ * team.
  */
 export function SettingsScreen() {
   const { t } = useTranslation();
@@ -27,7 +30,9 @@ export function SettingsScreen() {
   const settings = useAccountSettings();
   const headerNavigation = useHeaderNavigation();
   // Followed for an owner's device only (an employee's holds no account of its own).
-  const unlocked = useUnlocked(isMemberProfile(profile) ? "" : profile.walletId);
+  const walletId = isMemberProfile(profile) ? "" : profile.walletId;
+  const unlocked = useUnlocked(walletId);
+  const card = useShownCard(walletId) !== null;
   const shell = useShellUnlock();
   // The computer's tab of the open account (OwnerSettings; null: the first), kept here: it is the
   // one till mode unlocked from (LockedSettings.tsx), the last asked while the prompt is open, and
@@ -42,6 +47,7 @@ export function SettingsScreen() {
     return (
       <LockedSettings
         profile={profile}
+        card={card}
         unlock={(asked) => {
           // With the prompt's start, in the same render: never forgotten before it is asked.
           setTab(asked);
@@ -65,7 +71,15 @@ export function SettingsScreen() {
       </PosFrame>
     );
   }
-  return <OwnerSettings settings={settings} cardHolder={cardHolder} tab={tab} onTab={setTab} />;
+  return (
+    <OwnerSettings
+      settings={settings}
+      cardHolder={cardHolder}
+      card={card}
+      tab={tab}
+      onTab={setTab}
+    />
+  );
 }
 
 const styles = StyleSheet.create({
