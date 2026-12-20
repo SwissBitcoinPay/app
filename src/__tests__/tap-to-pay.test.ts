@@ -9,7 +9,8 @@ import {
   STRIPE_COUNTRY_CURRENCIES,
   cardBrandsOf,
   stripeCurrencyDigits,
-  stripeCurrencyOf
+  stripeCurrencyOf,
+  stripePaymentUrl
 } from "@/config/tap-to-pay";
 import { wipeDevice } from "@/features/settings/device-wipe";
 import { bankCardRefusalOf } from "@/features/tap-to-pay/BankCardParts";
@@ -239,6 +240,17 @@ describe("amounts", () => {
     expect(stripeCurrencyOf("ZZ")).toBeNull();
     expect(cardBrandsOf("FR")).toEqual(["cb", "visa", "mastercard"]);
     expect(cardBrandsOf("CH")).toEqual(["visa", "mastercard"]);
+  });
+});
+
+describe("a payment's page in Stripe's dashboard", () => {
+  it("is its PaymentIntent's, in the test data for a payment of the test mode", () => {
+    expect(stripePaymentUrl("pi_3QhTestPaymentIntent01", false)).toBe(
+      "https://dashboard.stripe.com/payments/pi_3QhTestPaymentIntent01"
+    );
+    expect(stripePaymentUrl("pi_3QhTestPaymentIntent01", true)).toBe(
+      "https://dashboard.stripe.com/test/payments/pi_3QhTestPaymentIntent01"
+    );
   });
 });
 

@@ -20,14 +20,18 @@ export type BankCardSaleInput = {
   sale: Pick<Sale, "key" | "minor" | "digits" | "currency" | "note">;
   /** Unix seconds: when Stripe confirmed the payment. */
   paidAt: number;
-  /** The PaymentIntent's id (`pi_…`), and the card's brand and last 4 digits as the SDK told them. */
-  stripe: { paymentIntent: string; brand: string | null; last4: string | null };
+  /**
+   * The PaymentIntent's id (`pi_…`), the card's brand and last 4 digits as the SDK told them, and
+   * whether Stripe made it in live mode.
+   */
+  stripe: { paymentIntent: string; brand: string | null; last4: string | null; livemode: boolean };
 };
 
 /**
  * Whether this build treats a test key's payments, simulated by Stripe (no money moved), as live
  * ones: recorded in the history, with no test banner or notice. The staging app only, where the
- * whole flow is tested as a merchant sees it. The history's readers cannot tell them from real ones.
+ * whole flow is tested as a merchant sees it. Their records are marked `test` only to link them to
+ * the dashboard's test data (BankCardPaymentRef): the history shows them as real ones.
  */
 export function testBankCardSalesRecorded(): boolean {
   return getAppInfo().variant === "staging";
@@ -77,7 +81,8 @@ export async function recordBankCardSale({
       // A brand or last digits no reader takes are left out, never the record with them.
       stripe: {
         paymentIntent: stripe.paymentIntent,
-        ...bankCardDetailsOf(stripe.brand, stripe.last4)
+        ...bankCardDetailsOf(stripe.brand, stripe.last4),
+        ...(stripe.livemode ? {} : { test: true as const })
       }
     };
     // Never one its readers refuse (a sale in sats, a PaymentIntent's id unknown): it would be lost.

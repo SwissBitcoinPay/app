@@ -102,7 +102,8 @@ describe("a sale paid by bank card's record (team-sale-card)", () => {
       fiat: { minor: 4200, digits: 2, currency: "EUR" },
       note: "",
       paidAt: NOW - 3600,
-      stripe: { paymentIntent: "pi_3QhTestPaymentIntent02", brand: null, last4: null }
+      // A payment of Stripe's test mode (the staging app's).
+      stripe: { paymentIntent: "pi_3QhTestPaymentIntent02", brand: null, last4: null, test: true }
     };
     await publishMemberRecord(memberKeys, saleEvent(memberKeys, shown), DEFAULT_RELAYS);
     await publishMemberRecord(memberKeys, bankCardSaleEvent(memberKeys, earlier), DEFAULT_RELAYS);
@@ -174,6 +175,9 @@ describe("a sale paid by bank card's record (team-sale-card)", () => {
       { ...card, stripe: { ...card.stripe, last4: "424" } },
       { ...card, stripe: { ...card.stripe, last4: 4242 } },
       { ...card, stripe: { ...card.stripe, brand: undefined } },
+      // Its mode is marked `true` or not at all.
+      { ...card, stripe: { ...card.stripe, test: false } },
+      { ...card, stripe: { ...card.stripe, test: "true" } },
       { ...card, version: 2 }
     ];
     // Each at the address of a payment of its own, which it names: only what it says is wrong.

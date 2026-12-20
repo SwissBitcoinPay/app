@@ -4170,7 +4170,8 @@ const fr = {
       label: "Carte bancaire",
       offBalance: "Hors solde",
       card: "Carte",
-      stripeReference: "Référence Stripe"
+      stripeReference: "Référence Stripe",
+      stripeLink: "Ouvrir le paiement {{reference}} dans Stripe"
     },
     // A payment link without a note (a sale of the point of sale: "—", activity/format.ts).
     titles: {

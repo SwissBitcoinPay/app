@@ -42,10 +42,8 @@ export function TxLink({
   face?: "mono" | "sans";
   style?: StyleProp<ViewStyle>;
 }) {
-  const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { hovered, hoverProps } = useHover();
   const id = normalTxid(txid) ?? txid.toLowerCase();
   const label = `${id.slice(0, cut)}…${id.slice(-tail)}`;
   const faceStyle = face === "sans" ? styles.sans : null;
@@ -63,24 +61,59 @@ export function TxLink({
     );
   }
   return (
+    <IdLink
+      url={url}
+      label={label}
+      accessibilityLabel={t("pos.underpaid.txLink", { txid: label, explorer: explorerName(node) })}
+      fontSize={fontSize}
+      face={face}
+      style={style}
+      testID="tx-link"
+    />
+  );
+}
+
+/**
+ * An id cut short (`label`), linked to its page outside the app (external-link.ts, the browser in
+ * the apps, a new tab on the web): in the readable accent, the arrow out of a box after it, both in
+ * the hover ink while hovered or pressed. `fontSize`, `face` and `style` as TxLink's.
+ */
+export function IdLink({
+  url,
+  label,
+  accessibilityLabel,
+  fontSize,
+  face = "mono",
+  style,
+  testID
+}: {
+  url: string;
+  label: string;
+  accessibilityLabel: string;
+  fontSize: number;
+  face?: "mono" | "sans";
+  style?: StyleProp<ViewStyle>;
+  testID: string;
+}) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const { hovered, hoverProps } = useHover();
+  return (
     <Pressable
       {...externalLinkProps(url)}
       {...hoverProps}
       accessibilityRole="link"
-      accessibilityLabel={t("pos.underpaid.txLink", {
-        txid: label,
-        explorer: explorerName(node)
-      })}
+      accessibilityLabel={accessibilityLabel}
       hitSlop={HIT_SLOP}
       style={[styles.pressable, style]}
-      testID="tx-link"
+      testID={testID}
     >
       {({ pressed }) => (
         <View style={styles.link}>
           <Text
             style={[
               styles.txid,
-              faceStyle,
+              face === "sans" ? styles.sans : null,
               styles.txidLink,
               { fontSize },
               (hovered || pressed) && styles.active

@@ -191,7 +191,8 @@ type SaleRecordFields = {
  * owner's wallet tells nothing of it and this record is all the history has of it. One record per
  * payment (its PaymentIntent), published once Stripe confirmed it, dated when it was paid
  * (`team-sale-card`, at an address of its PaymentIntent): an app from before ignores it (another
- * type). A payment of Stripe's test mode is recorded by the staging app only, as a live one.
+ * type). A payment of Stripe's test mode is recorded by the staging app only, shown as a live one
+ * (marked `test` for its dashboard's page only: BankCardPaymentRef).
  */
 export type MemberBankCardSale = {
   version: typeof RECORD_VERSION;
@@ -220,6 +221,12 @@ export type BankCardPaymentRef = {
   paymentIntent: string;
   brand: string | null;
   last4: string | null;
+  /**
+   * A payment of Stripe's test mode (the staging app's): its page is in the dashboard's test
+   * data. Optional, the format unchanged: absent from a live payment's record and from older apps'
+   * records, read as live.
+   */
+  test?: true;
 };
 
 /** A Lightning invoice that paid a sale, and the preimage its payment revealed. */
@@ -570,7 +577,11 @@ export function parseBankCardSale(value: unknown): MemberBankCardSale | null {
       stripe.brand === null ||
       (typeof stripe.brand === "string" && CARD_BRAND.test(stripe.brand))
     ) ||
-    !(stripe.last4 === null || (typeof stripe.last4 === "string" && CARD_LAST4.test(stripe.last4)))
+    !(
+      stripe.last4 === null ||
+      (typeof stripe.last4 === "string" && CARD_LAST4.test(stripe.last4))
+    ) ||
+    !(stripe.test === undefined || stripe.test === true)
   ) {
     return null;
   }
@@ -584,7 +595,8 @@ export function parseBankCardSale(value: unknown): MemberBankCardSale | null {
     stripe: {
       paymentIntent: stripe.paymentIntent,
       brand: stripe.brand as string | null,
-      last4: stripe.last4 as string | null
+      last4: stripe.last4 as string | null,
+      ...(stripe.test === true ? { test: true as const } : {})
     }
   };
 }

@@ -48,7 +48,12 @@ const input: BankCardSaleInput = {
   profile,
   sale: { key: SALE_KEY, minor: 2450, digits: 2, currency: "CHF", note: " Table 12 " },
   paidAt: NOW,
-  stripe: { paymentIntent: "pi_3QhTestPaymentIntent01", brand: "visa", last4: "4242" }
+  stripe: {
+    paymentIntent: "pi_3QhTestPaymentIntent01",
+    brand: "visa",
+    last4: "4242",
+    livemode: true
+  }
 };
 
 /** The record published, as its readers open it. */
@@ -88,6 +93,20 @@ describe("recordBankCardSale", () => {
       }
     ]);
     expect(logFailure).not.toHaveBeenCalled();
+  });
+
+  it("marks a payment of Stripe's test mode, for its page in the dashboard's test data", async () => {
+    await recordBankCardSale({ ...input, stripe: { ...input.stripe, livemode: false } });
+    expect(published()).toEqual([
+      expect.objectContaining({
+        stripe: {
+          paymentIntent: "pi_3QhTestPaymentIntent01",
+          brand: "visa",
+          last4: "4242",
+          test: true
+        }
+      })
+    ]);
   });
 
   it("leaves out a brand or digits no reader takes, never the payment", async () => {

@@ -3033,7 +3033,12 @@ describe("team", () => {
         profile,
         sale: { key: saleKey, minor: 2450, digits: 2, currency: "CHF", note: "Table 12" },
         paidAt: now - 60,
-        stripe: { paymentIntent: "pi_3QhTestPaymentIntent01", brand: "visa", last4: "4242" }
+        stripe: {
+          paymentIntent: "pi_3QhTestPaymentIntent01",
+          brand: "visa",
+          last4: "4242",
+          livemode: true
+        }
       });
       await eventually(async () => {
         expect((await fetchSales(keys, 0))?.map((sale) => sale.paymentHash)).toEqual([
@@ -3071,6 +3076,11 @@ describe("team", () => {
       expect(within(detail).getByTestId("activity-detail-stripe-reference")).toHaveTextContent(
         "pi_3QhTe…nt01"
       );
+      // Text she copies, never a link to the owner's Stripe dashboard.
+      expect(within(detail).queryByTestId("activity-detail-stripe-link")).toBeNull();
+      expect(within(detail).queryByRole("link")).toBeNull();
+      await fireEvent.press(within(detail).getByTestId("wallet-copy-reference"));
+      expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith("pi_3QhTestPaymentIntent01");
     } finally {
       mockNetwork.mockReset().mockImplementation(() => {
         throw new Error("No network in the app config under Jest");
