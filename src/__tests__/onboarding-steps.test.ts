@@ -1,16 +1,26 @@
+import { Platform } from "react-native";
+
+import * as tapToPayConfig from "@/config/tap-to-pay";
 import {
   accountHome,
   accountRoutes,
+  bankCardStep,
+  bankCardStepDue,
   isOnboardingRoute,
   onboardingStep,
   setupRoutes,
   setupStep
 } from "@/features/onboarding/steps";
+import { signUpEnd } from "@/features/onboarding/useAccountSetup";
+
+import type * as TerminalFake from "../../jest/stripe-terminal";
+
+const terminal = jest.requireMock<typeof TerminalFake>("@stripe/stripe-terminal-react-native");
 
 /*
  * The sign-up's paths (no usage step, the welcome screen chooses):
  * the merchant's, the split then the bank details with a fiat share; the card holder's, the card's
- * pairing. Then the setup screen.
+ * pairing. Then the setup screen, and a merchant's bank card step on a phone that takes bank cards.
  */
 
 describe("onboardingStep", () => {
@@ -120,5 +130,90 @@ describe("accountRoutes", () => {
     expect(accountRoutes({ signUp: "usage", usage: null })).toEqual(["/onboarding/split"]);
     expect(accountRoutes({ signUp: "usage", usage: "merchant" })).toEqual(["/onboarding/split"]);
     expect(accountRoutes({ signUp: "usage", usage: "card" })).toEqual(["/onboarding/card"]);
+  });
+});
+
+describe("the bank card step", () => {
+  const { OS, Version } = Platform;
+  const MERCHANT = { usage: "merchant", bankCard: null } as const;
+  afterEach(() => {
+    Platform.OS = OS;
+    Object.defineProperty(Platform, "Version", { value: Version, configurable: true });
+    Object.defineProperty(Platform, "isPad", { value: false, configurable: true });
+    jest.restoreAllMocks();
+  });
+
+  function iPhone() {
+    jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(true);
+    terminal.installStripeTerminal();
+  }
+
+  function android(version: number) {
+    Platform.OS = "android";
+    Object.defineProperty(Platform, "Version", { value: version, configurable: true });
+    terminal.installStripeTerminal();
+  }
+
+  it("ends a merchant's sign-up on an iPhone or an Android phone that takes bank cards", () => {
+    iPhone();
+    expect(bankCardStepDue(MERCHANT, false)).toBe(true);
+    android(33);
+    expect(bankCardStepDue(MERCHANT, false)).toBe(true);
+  });
+
+  it("is not due on a phone that cannot take bank cards", () => {
+    // An iPhone build without Apple's grant.
+    terminal.installStripeTerminal();
+    expect(bankCardStepDue(MERCHANT, false)).toBe(false);
+    iPhone();
+    Object.defineProperty(Platform, "isPad", { value: true, configurable: true });
+    expect(bankCardStepDue(MERCHANT, false)).toBe(false);
+    android(32);
+    expect(bankCardStepDue(MERCHANT, false)).toBe(false);
+    Platform.OS = "web";
+    expect(bankCardStepDue(MERCHANT, false)).toBe(false);
+  });
+
+  it("is not due for a card holder, a v2 migration, Stripe already linked, nor without settings", () => {
+    android(34);
+    expect(bankCardStepDue({ ...MERCHANT, usage: "card" }, false)).toBe(false);
+    expect(bankCardStepDue(MERCHANT, true)).toBe(false);
+    const linked = { key: "rk_test_x", locationId: "tml_1", locationName: "Shop", country: "CH" };
+    expect(bankCardStepDue({ ...MERCHANT, bankCard: { ...linked, team: false } }, false)).toBe(
+      false
+    );
+    expect(bankCardStepDue(null, false)).toBe(false);
+  });
+
+  it("adds its dot last on the merchant path, the setup screen's included", () => {
+    expect(
+      onboardingStep("split", { usage: "merchant", bitcoinPercent: 100, bankCard: true })
+    ).toEqual({ steps: { count: 2, current: 0 }, backFallback: "/" });
+    expect(
+      onboardingStep("bank", { usage: "merchant", bitcoinPercent: 40, bankCard: true }).steps
+    ).toEqual({ count: 3, current: 1 });
+    expect(setupStep({ usage: "merchant", bitcoinPercent: 100, bankCard: true }).steps).toEqual({
+      count: 2,
+      current: 0
+    });
+    expect(bankCardStep(100).steps).toEqual({ count: 2, current: 1 });
+    expect(bankCardStep(40).steps).toEqual({ count: 3, current: 2 });
+  });
+
+  it("leaves to where the sign-up ends without it", () => {
+    expect(signUpEnd({ usage: "merchant", withCards: false }, { migrated: false })).toBe("/pos");
+    expect(signUpEnd({ usage: "merchant", withCards: true }, { migrated: false })).toMatchObject({
+      pathname: "/cards",
+      params: { add: expect.any(String) }
+    });
+    expect(signUpEnd({ usage: "merchant", withCards: false }, { migrated: true })).toBe(
+      "/migration/done"
+    );
+    expect(
+      signUpEnd({ usage: "card", withCards: false }, { migrated: false, recharge: "c1" })
+    ).toMatchObject({
+      pathname: "/cards",
+      params: { added: "c1", open: "recharge" }
+    });
   });
 });

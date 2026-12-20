@@ -5882,7 +5882,28 @@ const de: Translations = {
       paidLine: "{{card}} · {{time}}",
       testPaid: "Testmodus: simulierte Zahlung, ohne echtes Geld, nicht im Verlauf.",
       appleTermsTitle: "Tap to Pay noch nicht aktiviert",
-      leftRefusedTitle: "Kartenzahlung nicht ausgeführt"
+      leftRefusedTitle: "Kartenzahlung nicht ausgeführt",
+      notEnabledTitle: "Tap to Pay auf dem iPhone ist noch nicht aktiviert",
+      notEnabled: {
+        owner:
+          "Aktivieren Sie es unter Einstellungen › Kassieren › Bankkarte. Dieser Verkauf kann in Bitcoin bezahlt werden.",
+        member:
+          "Bitten Sie die Inhaberin oder den Inhaber, Tap to Pay auf dem iPhone in den Einstellungen zu aktivieren."
+      }
+    },
+    // The sign-up's last step on a phone that can take bank cards (BankCardSignUpStep.tsx).
+    signUp: {
+      ios: {
+        lead: "Kassieren Sie kontaktlose Karten, Apple Pay und andere Wallets direkt auf Ihrem iPhone, ohne Terminal oder zusätzliche Hardware.",
+        activate: "Tap to Pay auf dem iPhone aktivieren"
+      },
+      android: {
+        title: "Kassieren Sie auch mit Bankkarte",
+        lead: "Visa, Mastercard und andere Karten, kontaktlos mit Ihrem Telefon, ohne Terminal oder zusätzliche Hardware.",
+        activate: "Kartenzahlungen aktivieren"
+      },
+      later: "Später",
+      where: "Zu finden unter Einstellungen › Kassieren › Bankkarte."
     },
     failure: {
       unsupportedDevice:

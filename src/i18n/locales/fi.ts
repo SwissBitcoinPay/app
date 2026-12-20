@@ -5703,7 +5703,27 @@ const fi: Translations = {
       paidLine: "{{card}} · {{time}}",
       testPaid: "Testitila: simuloitu maksu, ei oikeaa rahaa, ei näy historiassa.",
       appleTermsTitle: "Tap to Pay ei ole vielä käytössä",
-      leftRefusedTitle: "Korttimaksua ei tehty"
+      leftRefusedTitle: "Korttimaksua ei tehty",
+      notEnabledTitle: "iPhonen Tap to Pay ei ole vielä käytössä",
+      notEnabled: {
+        owner:
+          "Ota se käyttöön kohdassa Asetukset › Maksujen vastaanotto › Pankkikortti. Tämän myynnin voi maksaa bitcoinilla.",
+        member: "Pyydä omistajaa ottamaan iPhonen Tap to Pay käyttöön asetuksistaan."
+      }
+    },
+    // The sign-up's last step on a phone that can take bank cards (BankCardSignUpStep.tsx).
+    signUp: {
+      ios: {
+        lead: "Ota vastaan lähimaksukortteja, Apple Payta ja muita lompakoita suoraan iPhonellasi ilman maksupäätettä tai lisälaitteita.",
+        activate: "Ota iPhonen Tap to Pay käyttöön"
+      },
+      android: {
+        title: "Ota vastaan myös pankkikortteja",
+        lead: "Visa, Mastercard ja muut kortit puhelimesi lähimaksulla ilman maksupäätettä tai lisälaitteita.",
+        activate: "Ota korttimaksut käyttöön"
+      },
+      later: "Myöhemmin",
+      where: "Löydät sen kohdasta Asetukset › Maksujen vastaanotto › Pankkikortti."
     },
     failure: {
       unsupportedDevice:

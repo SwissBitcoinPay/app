@@ -16,10 +16,17 @@ currency; sattle.me never holds it, runs no server for it and receives nothing o
 | Device copy, pending payment | `src/lib/tap-to-pay/store.ts` (secure store, per profile slot, wiped by `wipeDevice`)   |
 | Owner's settings             | `src/features/tap-to-pay/BankCardScreen.tsx`, `BankCardSteps.tsx`                       |
 | Charge screen                | `src/app/(app)/pos/charge.tsx`, `src/features/tap-to-pay/useBankCardPayment.ts`         |
+| Sign-up's last step          | `src/app/onboarding/tap-to-pay.tsx`, `src/features/tap-to-pay/BankCardSignUpStep.tsx`   |
 | Android card detection       | `src/lib/nfc/boltcard.ts` (`bankCards`), `src/lib/nfc/bank-card.ts`                     |
 | History                      | `team-sale-card` records (`src/lib/team/member-records.ts`), `sale-record.ts`           |
 | Native build                 | `plugins/tap-to-pay/app.plugin.ts`, `modules/tap-to-pay-education/` (iOS)               |
 
+- **The sign-up ends on bank cards.** A merchant's sign-up, on a phone that can take them
+  (`tapToPayUnavailable` null: an iPhone whose build carries Apple's entitlement, Android 13 or
+  later with Stripe's module), ends after the device's setup on a last step (`bankCardStepDue`):
+  "Tap to Pay on iPhone" on the iPhone, bank cards with Visa's and Mastercard's marks on Android.
+  "Turn on" opens "Bank card" over the point of sale, "Later" the point of sale. It is not a saved
+  step: never shown again, nor to a v2 migration, a card holder or an account already linked.
 - **The link is the account's.** `MerchantSettings.bankCard` (format 24) holds the restricted key,
   the Stripe location, its name and country, and whether the employees' phones use it. The owner's
   devices copy it into their secure store from the settings; employees' devices receive it in
@@ -88,9 +95,11 @@ account, its wallet or its customers.
 ## 3. Apple's requirements for Tap to Pay on iPhone
 
 - The button "Tap to Pay on iPhone" (Apple's translation of its name, the `wave.3.right.circle`
-  symbol, never Apple's logo) shows on the charge screen as soon as the device holds a Stripe link,
-  never hidden, greyed nor disabled, even while the reader is prepared; its press says why when the
-  sale cannot be paid by card.
+  symbol, never Apple's logo) shows on the charge screen of every iPhone that can take bank cards,
+  Stripe linked or not, never hidden, greyed nor disabled, even while the reader is prepared; its
+  press says why when the sale cannot be paid by card. Without a link, its press says Tap to Pay is
+  not turned on yet: where to turn it on (Settings › Payments › Bank card) on the owner's iPhone,
+  to ask the owner on an employee's; the sale stays open. Android shows its button once linked.
 - The reader is prepared at launch and each return to the foreground. Pressed meanwhile, the button
   shows "Preparing Tap to Pay on iPhone…" until Apple's screen comes, with the configuration's
   progress as Stripe's SDK reports it (`readerConfigurationProgress`); the settings' reader row

@@ -2,6 +2,7 @@ import type { Href } from "expo-router";
 
 import type { ProgressDotsProps } from "@/components/ui/ProgressDots";
 import { SIGN_UP_STEPS, type MerchantSettings, type SignUpStep } from "@/lib/settings/merchant";
+import { tapToPayUnavailable } from "@/lib/tap-to-pay/terminal";
 
 import { hasFiatShare, type Usage } from "./state";
 
@@ -65,9 +66,34 @@ export function setupRoutes({
   return [...PATHS[last], "/onboarding/setup"];
 }
 
-/** Dots of the merchant path: the split, then the bank details only when some fiat is chosen. */
-export function merchantSteps(bitcoinPercent: number, current: number): ProgressDotsProps {
-  return { count: hasFiatShare(bitcoinPercent) ? 2 : 1, current };
+/**
+ * Whether a merchant's sign-up ends on the bank card step (src/app/onboarding/tap-to-pay.tsx), once
+ * this device is prepared: on a phone that can take bank cards, Stripe not linked yet, and not a v2
+ * owner's migration (`migrated`), which ends on its own last screen. Not a saved step: the app
+ * closed on it opens the point of sale.
+ */
+export function bankCardStepDue(
+  settings: Pick<MerchantSettings, "usage" | "bankCard"> | null,
+  migrated: boolean
+): boolean {
+  return (
+    settings?.usage === "merchant" &&
+    settings.bankCard === null &&
+    !migrated &&
+    tapToPayUnavailable() === null
+  );
+}
+
+/**
+ * Dots of the merchant path: the split, then the bank details only when some fiat is chosen, then
+ * the bank card step when it is due (`bankCard`, bankCardStepDue).
+ */
+export function merchantSteps(
+  bitcoinPercent: number,
+  current: number,
+  bankCard = false
+): ProgressDotsProps {
+  return { count: (hasFiatShare(bitcoinPercent) ? 2 : 1) + (bankCard ? 1 : 0), current };
 }
 
 /**
@@ -77,10 +103,12 @@ export function merchantSteps(bitcoinPercent: number, current: number): Progress
  */
 export function setupStep({
   usage,
-  bitcoinPercent
+  bitcoinPercent,
+  bankCard = false
 }: {
   usage: Usage | null;
   bitcoinPercent: number;
+  bankCard?: boolean;
 }): {
   steps: ProgressDotsProps;
   backFallback: Href;
@@ -88,9 +116,21 @@ export function setupStep({
   if (usage === "card") return { steps: cardSteps(), backFallback: "/onboarding/card" };
   const fiat = hasFiatShare(bitcoinPercent);
   return {
-    steps: merchantSteps(bitcoinPercent, fiat ? 1 : 0),
+    steps: merchantSteps(bitcoinPercent, fiat ? 1 : 0, bankCard),
     backFallback: fiat ? "/onboarding/bank" : "/onboarding/split"
   };
+}
+
+/**
+ * The bank card step, after the setup screen: the merchant path's dots, its last one current. Its
+ * back button stays greyed: the account is done, its point of sale prepared.
+ */
+export function bankCardStep(bitcoinPercent: number): {
+  steps: ProgressDotsProps;
+  backFallback: Href;
+} {
+  const steps = merchantSteps(bitcoinPercent, 0, true);
+  return { steps: { ...steps, current: steps.count - 1 }, backFallback: "/pos" };
 }
 
 /** Dots of the card path: its pairing alone. */
@@ -104,16 +144,25 @@ export function cardSteps(): ProgressDotsProps {
  */
 export function onboardingStep(
   route: OnboardingRoute,
-  { usage, bitcoinPercent }: { usage: Usage | null; bitcoinPercent: number }
+  {
+    usage,
+    bitcoinPercent,
+    bankCard = false
+  }: { usage: Usage | null; bitcoinPercent: number; bankCard?: boolean }
 ): { steps: ProgressDotsProps; backFallback: Href } {
   switch (route) {
     case "split":
-      return { steps: merchantSteps(bitcoinPercent, 0), backFallback: "/" };
+      return { steps: merchantSteps(bitcoinPercent, 0, bankCard), backFallback: "/" };
     case "bank":
       // Without a fiat share, the bank screen redirects to the split (bank.tsx): the header
       // already shows the split's dots, which have no second step to point at.
-      if (!hasFiatShare(bitcoinPercent)) return onboardingStep("split", { usage, bitcoinPercent });
-      return { steps: merchantSteps(bitcoinPercent, 1), backFallback: "/onboarding/split" };
+      if (!hasFiatShare(bitcoinPercent)) {
+        return onboardingStep("split", { usage, bitcoinPercent, bankCard });
+      }
+      return {
+        steps: merchantSteps(bitcoinPercent, 1, bankCard),
+        backFallback: "/onboarding/split"
+      };
     case "card":
       return { steps: cardSteps(), backFallback: "/" };
   }

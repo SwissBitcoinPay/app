@@ -1,5 +1,6 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 
 import { cardBrandsOf, stripeCurrencyOf, type CardBrand } from "@/config/tap-to-pay";
 import type { Sale } from "@/features/terminal/pos";
@@ -52,8 +53,14 @@ export type BankCardNotOffered =
   | "amount";
 
 export type BankCardOffer =
-  /** No link on this device, or none usable: nothing of bank cards shows. */
+  /** A device that cannot take bank cards, or Android without a link: nothing of them shows. */
   | { kind: "none" }
+  /**
+   * An iPhone that can take bank cards, without a link: Tap to Pay's button shows all the same
+   * (Apple's rules), its press tells where to turn it on. `known`: the device's link read (none),
+   * false while it is read.
+   */
+  | { kind: "notEnabled"; known: boolean }
   | { kind: "refused"; reason: BankCardNotOffered; currency: string | null }
   | { kind: "offered"; brands: CardBrand[]; country: string; test: boolean };
 
@@ -87,7 +94,9 @@ export function bankCardOfferOf(
   sale: Pick<Sale, "minor" | "digits" | "currency">,
   bitcoinPaid: boolean
 ): BankCardOffer {
-  if (!link || tapToPayUnavailable() !== null) return { kind: "none" };
+  if (tapToPayUnavailable() !== null) return { kind: "none" };
+  if (!link)
+    return Platform.OS === "ios" ? { kind: "notEnabled", known: link === null } : { kind: "none" };
   // A country Stripe's table does not name is tried with the sale's own currency.
   const currency = stripeCurrencyOf(link.country);
   if (sale.currency === SATS_CURRENCY) return { kind: "refused", reason: "sats", currency };

@@ -1197,15 +1197,22 @@ function Waiting({
       : null;
   /**
    * A bank card presented to a sale it cannot pay (Android's detection, iPhone's button), at `at`
-   * (ms).
+   * (ms). iPhone without a link: Tap to Pay is not turned on yet, said once the link is known to
+   * be absent (nothing while it is read); where to turn it on, or to ask the owner.
    */
   const refuseBankCard = (at: number) => {
-    if (bankCard.offer.kind !== "refused" || cardInvoice === null) return;
-    setRefused({
-      pr: cardInvoice.pr,
-      refusal: notOfferedRefusal(bankCard.offer.reason, bankCard.offer.currency, t),
-      at
-    });
+    const { offer } = bankCard;
+    if (cardInvoice === null) return;
+    const refusal: CardRefusal | null =
+      offer.kind === "refused"
+        ? notOfferedRefusal(offer.reason, offer.currency, t)
+        : offer.kind === "notEnabled" && offer.known
+          ? {
+              title: t("bankCard.pos.notEnabledTitle"),
+              message: t(owner ? "bankCard.pos.notEnabled.owner" : "bankCard.pos.notEnabled.member")
+            }
+          : null;
+    if (refusal !== null) setRefused({ pr: cardInvoice.pr, refusal, at });
   };
   // A BoltCard asking its service to pay the invoice: no bank card payment starts meanwhile (the
   // sale is charged once).
@@ -1331,10 +1338,11 @@ function Waiting({
       }
     />
   ) : null;
-  // The bank card's way in: Android's button under the BoltCard's line; the iPhone's "Tap to Pay
-  // on iPhone" beside it, never hidden nor greyed once Stripe is linked (Apple's rules), even for a
-  // sale it cannot pay (its press says why). Its line while the reader is prepared and a card
-  // read; Stripe's answer never come: check in Stripe, no other card payment for the sale.
+  // The bank card's way in: Android's button under the BoltCard's line, once Stripe is linked; the
+  // iPhone's "Tap to Pay on iPhone" beside it, never hidden nor greyed (Apple's rules), Stripe
+  // linked or not, even for a sale it cannot pay (its press says why). Its line while the reader
+  // is prepared and a card read; Stripe's answer never come: check in Stripe, no other card
+  // payment for the sale.
   const bankCardLine =
     bankCard.offer.kind === "none" || !open ? null : cardBusy ? (
       <BankCardBusyLine reader={reader} languageTag={languageTag} />
