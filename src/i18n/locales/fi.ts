@@ -724,7 +724,6 @@ const fi: Translations = {
       accountTitle: "Tilisi kumppanillamme",
       accountSms:
         "Matkapuhelinnumerosi ja tekstiviestillä saatu koodi, sitten sähköpostiosoitteesi",
-      accountKey: "sattle.me-tilisi avain, sitten sähköpostiosoitteesi ja numerosi",
       bankTitle: "Pankkitilisi",
       bankSub: "Rekisteröity kumppanillemme, joka siirtää myyntisi sinne",
       saleTitle: "Mitään ei myydä ilman sinua",
@@ -736,10 +735,8 @@ const fi: Translations = {
       createTitle: "Luo tilisi",
       createLeadSms:
         "Matkapuhelinnumerollasi, sitten sähköpostiosoitteellasi. Tällä numerolla jo avattu tili otetaan käyttöön.",
-      createLeadKey: "sattle.me-tilisi avaimella, sitten sähköpostiosoitteellasi ja numerollasi.",
       existingTitle: "Yhdistä tilisi",
-      existingLeadSms: "Tilisi matkapuhelinnumerolla.",
-      existingLeadKey: "sattle.me-tilisi avaimella."
+      existingLeadSms: "Tilisi matkapuhelinnumerolla."
     }
   },
   setup: {
@@ -4355,7 +4352,6 @@ const fi: Translations = {
     busy: {
       starting: "Mt Pelerin -tiliäsi luetaan…",
       reading: "Mt Pelerin -tiliäsi luetaan…",
-      signingIn: "Kirjaudutaan Mt Pelerinille…",
       sendingCode: "Koodia lähetetään…",
       checkingCode: "Koodia tarkistetaan…",
       savingProfile: "Tallennetaan…",
@@ -4388,8 +4384,6 @@ const fi: Translations = {
     intro: {
       title: "Myy Mt Pelerinin kautta",
       lead: "Mt Pelerin, sveitsiläinen rahoituksen välittäjä, ostaa satisi ja siirtää frangit pankkitilillesi.",
-      connectLead: "Mt Pelerin -tilisi avautuu sattle.me-tilisi avaimella.",
-      connect: "Kirjaudu Mt Pelerinille",
       phoneLead: "Mt Pelerin -tilisi avautuu puhelinnumerollasi.",
       phone: "Puhelinnumero",
       phoneHint: "Mt Pelerin lähettää sinulle koodin tekstiviestillä",
@@ -4613,7 +4607,6 @@ const fi: Translations = {
     settings: {
       title: "Myynnin asetukset",
       account: "Mt Pelerin -tili",
-      byKey: "Mt Pelerin -tili · yhdistetty tilisi avaimella",
       lightning: "Lightning-osoite",
       verified: "vahvistettu",
       pendingValidation: "odottaa",

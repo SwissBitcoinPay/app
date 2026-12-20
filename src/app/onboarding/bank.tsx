@@ -222,7 +222,7 @@ export default function BankScreen() {
           <Waiting label={t("sell.busy.reading")} testID="mtpelerin-checking" />
         </View>
       ) : gate.connection === "signedOut" ? (
-        <MtpIntro gate={gate} environment={access.environment} />
+        <MtpIntro gate={gate} />
       ) : (
         <>
           <Lead style={styles.lead}>

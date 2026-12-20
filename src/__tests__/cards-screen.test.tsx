@@ -7153,7 +7153,6 @@ describe('"Cards": the card\'s own wallet', () => {
     expect(await screen.findByTestId("mtp-login-sheet")).toBeTruthy();
     // Mt Pelerin itself, on the staging app too: its login by SMS.
     expect(await screen.findByTestId("sell-phone", {}, SLOW)).toBeTruthy();
-    expect(mtpFake.testMtPelerin().requests).toEqual([]);
     // Nothing read of the top-ups before.
     const paths = mtpFake.mtPelerin().requests.map((request) => request.path);
     expect(paths).not.toContain("/transaction_groups");
@@ -7219,8 +7218,6 @@ describe('"Cards": the card\'s own wallet', () => {
     expect(new URL(opened.mock.calls[0]![0]).searchParams.get("phone")).toBe(
       FAKE_ADOPTED_PHONE.slice(1)
     );
-    // Mt Pelerin's dev/test, never asked.
-    expect(mtpFake.testMtPelerin().requests).toEqual([]);
   });
 
   it("warns before deleting a card whose top-up from the bank is in progress", async () => {

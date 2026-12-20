@@ -482,7 +482,7 @@ describe("the sign-up's Mt Pelerin before the bank details", () => {
     await waitFor(() => expect(router.getPathname()).toBe("/pos"), SLOW);
   });
 
-  it("logs in by SMS in the staging app too: Mt Pelerin itself, never its dev/test", async () => {
+  it("logs in by SMS in the staging app too: Mt Pelerin itself", async () => {
     mockVariant = "staging";
     await openBankStep();
     expect(screen.getByTestId("mtpelerin-intro")).not.toHaveTextContent(/account's key/);
@@ -490,6 +490,5 @@ describe("the sign-up's Mt Pelerin before the bank details", () => {
     await giveEmail();
     expect(await screen.findByTestId("mtpelerin-connected", {}, SLOW)).toBeTruthy();
     expect(fake.mtPelerin().person()).toMatchObject({ phone: PHONE });
-    expect(fake.testMtPelerin().requests).toEqual([]);
   });
 });

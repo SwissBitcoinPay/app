@@ -3,9 +3,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { secureRandomBytes } from "@/lib/random";
 
 import type { MtpRequest, MtpResponse } from "@/lib/mtpelerin/api";
-import { personalSigner } from "@/lib/mtpelerin/evm-login";
 import { isValidIban, compactIban } from "@/lib/iban";
-import { base64ToBytes } from "@/lib/base64";
 
 import { FAKE_IDENTITY_PUBKEY, fakeMessageSignature } from "../breez-sdk";
 import { fakeInvoice } from "./invoice";
@@ -16,7 +14,7 @@ import { fakeInvoice } from "./invoice";
  * 404 of `findOne`, 409 of a second `PUT /persons` and of "Duplicate account"), and what Mt Pelerin
  * does on its side, driven by hand (the proof of a Lightning address, `ownership`; a sale's
  * progress). Nothing leaves the device: SMS included (no SMS on dev/test either), its code is
- * `smsCode`. A wallet login checks its signature as Mt Pelerin does (`ecrecover`). The wallet's id,
+ * `smsCode`. The wallet's id,
  * the seed and the merchant's settings never reach it. Its rate and fees are its own (`chfPerBtc`,
  * `feePerMille`), in integers.
  */
@@ -206,19 +204,16 @@ export class FakeMtPelerin {
   private phones = new Map<string, string>();
   private persons = new Map<string, Json>();
   private accounts: { userId: string; account: Json }[] = [];
-  /** `phone` or `address`: what the device was registered with. */
+  /** `phone`: what the device was registered with. */
   private devices = new Map<
     string,
     {
-      phone: string | null;
-      address: string | null;
+      phone: string;
       userId: string;
       createdAt: number;
       smsSent: boolean;
     }
   >();
-  /** The wallets' profiles, by lowercase address. */
-  private wallets = new Map<string, string>();
   /** Starts this fake's tokens: another's (another device's, this app's before) are told apart. */
   private readonly issuer = bytesToHex(secureRandomBytes(4));
   private accessTokens = new Map<string, { userId: string; expiresAt: number }>();
@@ -515,7 +510,6 @@ export class FakeMtPelerin {
   }
 
   private addDevice(body: Json): MtpResponse {
-    if (body.identifier_type === "address") return this.addWalletDevice(body);
     if (body.identifier_type !== "phone" || typeof body.phone !== "string") {
       return error(422, "Invalid identifier");
     }
@@ -526,36 +520,11 @@ export class FakeMtPelerin {
     const id = newId();
     this.devices.set(id, {
       phone: body.phone,
-      address: null,
       userId,
       createdAt: this.now(),
       smsSent: false
     });
     return json(200, { id, user_id: userId, status: known ? "active" : "new" });
-  }
-
-  /** A wallet login's step 1: its address; "the same `user_id` is reused" at each registration. */
-  private addWalletDevice(body: Json): MtpResponse {
-    if (typeof body.address !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(body.address)) {
-      return error(422, "Invalid address");
-    }
-    const address = body.address.toLowerCase();
-    const userId = this.wallets.get(address) ?? `${newId().slice(0, 8)}-${newId().slice(0, 12)}`;
-    this.wallets.set(address, userId);
-    const id = newId().slice(0, 24);
-    this.devices.set(id, { phone: null, address, userId, createdAt: this.now(), smsSent: false });
-    // As dev/test answers: no `status` (production's "new" or "active").
-    return json(200, {
-      id,
-      user_id: userId,
-      type: "mobile",
-      identifier_type: "address",
-      identifier: body.address,
-      confirmed: false,
-      locked: false,
-      revoked: false,
-      phone: null
-    });
   }
 
   private sendSms(deviceId: string): MtpResponse {
@@ -571,11 +540,7 @@ export class FakeMtPelerin {
     if (this.now() - device.createdAt > DEVICE_WINDOW_MS) {
       return error(403, "Device registration expired, register the device again");
     }
-    if (device.address !== null) {
-      const signature = typeof body.code === "string" ? base64ToBytes(body.code) : null;
-      const signer = signature ? personalSigner(deviceId, signature) : null;
-      if (signer?.toLowerCase() !== device.address) return error(500, "Invalid signature");
-    } else if (!device.smsSent || body.code !== this.smsCode) {
+    if (!device.smsSent || body.code !== this.smsCode) {
       return error(401, "Invalid code");
     }
     this.devices.delete(deviceId);

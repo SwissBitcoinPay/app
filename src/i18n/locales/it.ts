@@ -736,7 +736,6 @@ const it: Translations = {
       lead: "Questa quota viene venduta al nostro partner Mt Pelerin, intermediario finanziario svizzero, che vira l'importo sul tuo conto bancario.",
       accountTitle: "Il tuo conto presso il nostro partner",
       accountSms: "Il tuo numero di cellulare e un codice ricevuto per SMS, poi la tua e-mail",
-      accountKey: "La chiave del tuo conto sattle.me, poi la tua e-mail e il tuo numero",
       bankTitle: "Il tuo conto bancario",
       bankSub: "Registrato presso il nostro partner, che vi vira le tue vendite",
       saleTitle: "Niente viene venduto senza di te",
@@ -748,10 +747,8 @@ const it: Translations = {
       createTitle: "Crea il tuo conto",
       createLeadSms:
         "Con il tuo numero di cellulare, poi la tua e-mail. Un conto già aperto con questo numero viene ripreso.",
-      createLeadKey: "Con la chiave del tuo conto sattle.me, poi la tua e-mail e il tuo numero.",
       existingTitle: "Collega il tuo conto",
-      existingLeadSms: "Con il numero di cellulare del tuo conto.",
-      existingLeadKey: "Con la chiave del tuo conto sattle.me."
+      existingLeadSms: "Con il numero di cellulare del tuo conto."
     }
   },
   setup: {
@@ -4443,7 +4440,6 @@ const it: Translations = {
     busy: {
       starting: "Lettura del tuo conto Mt Pelerin…",
       reading: "Lettura del tuo conto Mt Pelerin…",
-      signingIn: "Accesso a Mt Pelerin…",
       sendingCode: "Invio del codice…",
       checkingCode: "Verifica del codice…",
       savingProfile: "Salvataggio…",
@@ -4477,8 +4473,6 @@ const it: Translations = {
     intro: {
       title: "Vendere con Mt Pelerin",
       lead: "Mt Pelerin, intermediario finanziario svizzero, acquista i tuoi sats e vira i franchi sul tuo conto bancario.",
-      connectLead: "Il tuo conto Mt Pelerin si apre con la chiave del tuo conto sattle.me.",
-      connect: "Accedi a Mt Pelerin",
       phoneLead: "Il tuo conto Mt Pelerin si apre con il tuo numero.",
       phone: "Numero di telefono",
       phoneHint: "Mt Pelerin ti invia un codice via SMS",
@@ -4705,7 +4699,6 @@ const it: Translations = {
     settings: {
       title: "Impostazioni della vendita",
       account: "Conto Mt Pelerin",
-      byKey: "Conto Mt Pelerin · connesso con la chiave del suo conto",
       lightning: "Indirizzo Lightning",
       verified: "verificato",
       pendingValidation: "in attesa",

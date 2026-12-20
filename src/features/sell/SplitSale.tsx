@@ -203,7 +203,7 @@ export function useSplitSale({
         await made.start();
         if (!live) return;
         const { view } = made.getState();
-        if (view.name === "phone" || view.name === "connect") {
+        if (view.name === "phone") {
           // No session of Mt Pelerin's: the sale was never set up for this account.
           setShown({ kind: "setup", fiatPercent, currency: payoutCurrency });
           return;

@@ -8,7 +8,7 @@ import type { MtpDecimal } from "./decimal";
 
 /** `POST /devices/add`: the device to send the SMS to and authenticate. */
 export type MtpDevice = {
-  /** Both the device's id and, for a wallet login, the value to sign. */
+  /** The device's id. */
   id: string;
   userId: string;
   // No `status` ("new" or "active"): Mt Pelerin says never to branch on it, and dev/test's

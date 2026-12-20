@@ -4,7 +4,7 @@ import type { SellFlow, SellState } from "./flow";
 
 /*
  * What the Mt Pelerin login's steps need of the panel they show in (SetupPage.tsx: the number, the
- * SMS code, the account's key on dev/test, the e-mail): the flow, its state and the countries'
+ * SMS code, the e-mail): the flow, its state and the countries'
  * panel. "Sell"'s panel gives it (SellSheet.tsx, its SellNav holds all three), and so does the
  * merchant sign-up's login (src/features/onboarding/MtpLoginSheet.tsx): both show the very same
  * steps.
@@ -30,12 +30,6 @@ export type SellLogin = {
    * panel has said already. "Sell"'s otherwise.
    */
   intro?: { title: string; lead: string };
-  /**
-   * False: the key's login (dev/test, `connect`) shows no button of its own, its panel having
-   * started it (MtpLoginSheet.tsx): its wait, then its failure and retry, in its place. Shown
-   * otherwise.
-   */
-  connectButton?: boolean;
   /**
    * True: the e-mail's step offers "Log out of Mt Pelerin" under its button (MtpLogout.tsx), back
    * to the number for another one: the sign-up's and the settings' login (MtpLoginSheet.tsx).

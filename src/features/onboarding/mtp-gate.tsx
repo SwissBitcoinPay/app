@@ -141,10 +141,10 @@ export function useMtpGate(access: AccountMtpAccess | null, enabled: boolean): M
 
 /**
  * What the screen says before the login, in place of the bank details: why Mt Pelerin, what its
- * login asks (the number and an SMS code; the account's key on Mt Pelerin's dev/test), that the bank account is registered there, and that nothing is
- * sold without the merchant.
+ * login asks (the number and an SMS code), that the bank account is registered there, and that
+ * nothing is sold without the merchant.
  */
-export function MtpIntro({ gate, environment }: { gate: MtpGate; environment: string }) {
+export function MtpIntro({ gate }: { gate: MtpGate }) {
   const styles = useStyles();
   const { t } = useTranslation();
   return (
@@ -160,11 +160,7 @@ export function MtpIntro({ gate, environment }: { gate: MtpGate; environment: st
           <Item
             icon="mobile-screen-button"
             title={t("bank.mtPelerin.accountTitle")}
-            sub={t(
-              environment === "production"
-                ? "bank.mtPelerin.accountSms"
-                : "bank.mtPelerin.accountKey"
-            )}
+            sub={t("bank.mtPelerin.accountSms")}
           />
           <Item
             icon="landmark"

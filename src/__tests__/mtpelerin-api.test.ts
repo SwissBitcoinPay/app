@@ -1,4 +1,3 @@
-import { walletSecret } from "@/lib/breez/seed";
 import {
   ORDERS_PAGE_SIZE,
   createMtPelerinApi,
@@ -7,7 +6,6 @@ import {
 } from "@/lib/mtpelerin/api";
 import { newLightningAccount } from "@/lib/mtpelerin/accounts";
 import { MtPelerinError, isDuplicateAccount } from "@/lib/mtpelerin/errors";
-import { testLoginSigner } from "@/lib/mtpelerin/evm-login";
 import {
   readAccount,
   readAccounts,
@@ -24,9 +22,7 @@ import {
 } from "@/lib/mtpelerin/guards";
 import { mtPelerinTransport } from "@/lib/mtpelerin/transport";
 import { describeError } from "@/lib/log/entry";
-import { deriveTeamKeys } from "@/lib/team/keys";
 
-import { testSeed } from "../../jest/account";
 import { scenarioServer } from "../../jest/mtpelerin-fake/scenarios";
 import { FAKE_ADOPTED_PHONE, FakeMtPelerin } from "../../jest/mtpelerin-fake/server";
 
@@ -857,7 +853,7 @@ describe("Mt Pelerin's API: its requests and its statuses", () => {
   });
 
   it("goes through the fake Mt Pelerin of the tests (jest/mtpelerin.ts) for the app's transport", async () => {
-    const api = createMtPelerinApi(mtPelerinTransport("production"));
+    const api = createMtPelerinApi(mtPelerinTransport());
     const config = await api.config();
     expect(config.networks.map(({ id }) => id)).toContain("lightning_mainnet");
     expect(fake.mtPelerin().requests).toEqual([{ method: "GET", path: "/forms/mtp-config" }]);
@@ -929,60 +925,5 @@ describe("the balance Mt Pelerin holds from deferred sells", () => {
     expect(requests).toEqual([
       { method: "GET", path: `/orders/${BANK.id}/balances`, token: "jwt" }
     ]);
-  });
-});
-
-describe("the wallet login of Mt Pelerin's dev/test environment", () => {
-  it("registers a wallet's device, its address and no phone", async () => {
-    const requests: MtpRequest[] = [];
-    const api = createMtPelerinApi(async (request) => {
-      requests.push(request);
-      return {
-        status: 200,
-        body: { id: "64a0c0de0000000000000005", user_id: "u-1", status: "new" }
-      };
-    });
-    await api.addWalletDevice("0x7aBdeA04461BfDfB36e25364e45c3D56845769c8", "3.0.0");
-    expect(requests[0]).toEqual({
-      method: "POST",
-      path: "/devices/add",
-      body: {
-        identifier_type: "address",
-        address: "0x7aBdeA04461BfDfB36e25364e45c3D56845769c8",
-        deviceInfo: { platform: "sattle.me", version: "3.0.0" }
-      }
-    });
-  });
-
-  it("logs in the test environment's way: the device id signed, the same profile each time", async () => {
-    const server = new FakeMtPelerin();
-    const api = createMtPelerinApi((request) => server.handle(request));
-    const signer = testLoginSigner(deriveTeamKeys(walletSecret(testSeed())));
-    const first = await api.addWalletDevice(signer.address, "3.0.0");
-    const tokens = await api.authenticate(first.id, signer.signDevice(first.id));
-    const person = await api.createPerson(tokens.accessToken, { type: "user" });
-    // Another device of the account, or the same later: the same user, the same profile.
-    const device = await api.addWalletDevice(signer.address, "3.0.0");
-    expect(device.id).not.toBe(first.id);
-    expect(device.userId).toBe(first.userId);
-    const again = await api.authenticate(device.id, signer.signDevice(device.id));
-    await expect(api.findPerson(again.accessToken)).resolves.toMatchObject({ id: person.id });
-    // Another device id's signature, or no signature: "HTTP 500".
-    const next = await api.addWalletDevice(signer.address, "3.0.0");
-    await expect(api.authenticate(next.id, signer.signDevice(device.id))).rejects.toMatchObject({
-      code: "server",
-      status: 500
-    });
-    await expect(api.authenticate(next.id, "not base64")).rejects.toMatchObject({ status: 500 });
-    // Past 15 minutes, the device is registered again.
-    const late = await api.addWalletDevice(signer.address, "3.0.0");
-    const start = Date.now();
-    server.now = () => start + 16 * 60_000;
-    await expect(api.authenticate(late.id, signer.signDevice(late.id))).rejects.toMatchObject({
-      code: "forbidden"
-    });
-    await expect(api.addWalletDevice("0x1234", "3.0.0")).rejects.toMatchObject({
-      code: "refused"
-    });
   });
 });

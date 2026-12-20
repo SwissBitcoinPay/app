@@ -1,4 +1,3 @@
-import { walletSecret } from "@/lib/breez/seed";
 import { readLog } from "@/lib/log/log";
 import type { BankAccountInput } from "@/lib/mtpelerin/accounts";
 import { MTPELERIN_WID, SPLIT_UNFUNDED_GRACE_SECONDS } from "@/config/mtpelerin";
@@ -6,14 +5,12 @@ import { createMtPelerinApi, type MtpTransport } from "@/lib/mtpelerin/api";
 import { countsAgainstLimits, periodStarts } from "@/lib/mtpelerin/limits";
 import { orderOutcome, saleProgress, type SalePayment } from "@/lib/mtpelerin/sale";
 import { SPLIT_CLOCK_GAP_SECONDS, splitOid } from "@/lib/mtpelerin/split";
-import { testLoginSigner } from "@/lib/mtpelerin/evm-login";
 import { MtpSessionLostError } from "@/lib/mtpelerin/session";
 import type { MtpSessionState } from "@/lib/mtpelerin/session-format";
 import type { MtpSessionStore } from "@/lib/mtpelerin/session-sync";
 import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
 import type { MtpBankAccount } from "@/lib/mtpelerin/types";
 import { addressProofMessage } from "@/lib/mtpelerin/verification-code";
-import { deriveTeamKeys } from "@/lib/team/keys";
 import {
   SellFlow,
   isEmail,
@@ -27,7 +24,6 @@ import {
   type SellState
 } from "@/features/sell/flow";
 
-import { testSeed } from "../../jest/account";
 import { FAKE_IDENTITY_PUBKEY, fakeMessageSignature } from "../../jest/breez-sdk";
 import { SCENARIO_IBAN, scenarioServer, type Scenario } from "../../jest/mtpelerin-fake/scenarios";
 import { FakeMtPelerin, ORDER_LOCK_MS, fakeIban } from "../../jest/mtpelerin-fake/server";
@@ -100,14 +96,12 @@ function setUp(
   server: FakeMtPelerin,
   {
     sessions = memorySessions(),
-    walletLogin = null,
     referralCode = "cN9Kr3vP",
     balance,
     newCode = () => "4821",
     transport = (request) => server.handle(request)
   }: {
     sessions?: ReturnType<typeof memorySessions>;
-    walletLogin?: SellDeps["walletLogin"];
     referralCode?: string;
     balance?: bigint;
     /** The verification codes drawn, one per proof. */
@@ -139,7 +133,6 @@ function setUp(
       records.taken.push(sale);
     },
     referralCode,
-    walletLogin,
     nowMs: () => server.now(),
     newCode,
     newOid: () => "6f1d2c3b-4a59-4e68-9d7c-8b6a5f4e3d2c"
@@ -289,14 +282,12 @@ describe("the steps before a first sale", () => {
     );
   });
 
-  it("asks the number too on dev/test, where the account's key logs in", async () => {
+  it("asks the number too with another device's session and no profile yet", async () => {
     const server = new FakeMtPelerin();
-    const signer = testLoginSigner(deriveTeamKeys(walletSecret(testSeed())));
-    const { flow } = setUp(server, { walletLogin: signer });
+    // Shared by another device (session-sync.ts): no login on this one told the number.
+    const sessions = memorySessions({ refreshToken: `fake.00000000.${"ab".repeat(24)}` });
+    const { flow } = setUp(server, { sessions });
     await flow.start();
-    expect(view(flow)).toEqual({ name: "connect" });
-    expect(flow.loginKind()).toBe("key");
-    await flow.connect();
     expect(view(flow)).toEqual({ name: "profile", person: null, askPhone: true });
     expect(flow.profilePhone()).toBeNull();
     // Without a valid number, nothing is sent.

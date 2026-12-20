@@ -80,11 +80,9 @@ export type MtpOrdersQuery = { fromDate: string; toDate: string; skip: number; o
 export type MtPelerinApi = {
   /** Registers this device with `phone` (E.164). */
   addPhoneDevice(phone: string, version: string): Promise<MtpDevice>;
-  /** Registers this device with an EVM wallet's `address` (dev/test only here). */
-  addWalletDevice(address: string, version: string): Promise<MtpDevice>;
   /** Mt Pelerin sends its SMS. */
   sendSms(deviceId: string): Promise<void>;
-  /** The SMS's 6-digit code, or the wallet login's signature, base64. Never logged. */
+  /** The SMS's 6-digit code. Never logged. */
   authenticate(deviceId: string, code: string): Promise<MtpTokens>;
   /** A new pair of tokens from the refresh token. */
   refresh(refreshToken: string): Promise<MtpTokens>;
@@ -257,14 +255,6 @@ export function createMtPelerinApi(transport: MtpTransport): MtPelerinApi {
         deviceInfo: { platform: DEVICE_PLATFORM, version }
       };
       return ask("addPhoneDevice", { method: "POST", path: "/devices/add", body }, readDevice);
-    },
-    async addWalletDevice(address, version) {
-      const body = {
-        identifier_type: "address",
-        address,
-        deviceInfo: { platform: DEVICE_PLATFORM, version }
-      };
-      return ask("addWalletDevice", { method: "POST", path: "/devices/add", body }, readDevice);
     },
     async sendSms(deviceId) {
       await ask("sendSms", { method: "POST", path: `/devices/${deviceId}/sms` }, readSmsSent);

@@ -299,7 +299,7 @@ export function PayoutBankScreen({ merchant = false }: { merchant?: boolean } = 
             <Waiting label={t("sell.busy.reading")} testID="mtpelerin-checking" />
           </View>
         ) : (
-          <MtpIntro gate={gate} environment={access.environment} />
+          <MtpIntro gate={gate} />
         )}
       </StepScreen>
       {gate.sheet}
