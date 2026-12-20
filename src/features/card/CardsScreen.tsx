@@ -30,6 +30,7 @@ import { guideStep } from "@/features/empty-states/guide";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
 import { DockScrollView } from "@/features/navigation/dock-area";
 import { destinationOf } from "@/features/navigation/destinations";
+import { useHeaderNavigation } from "@/features/navigation/header-navigation";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { MtpLoginSheet } from "@/features/onboarding/MtpLoginSheet";
 import { cardMtpAccess, type AccountMtpAccess } from "@/features/sell/account-flow";
@@ -225,12 +226,15 @@ export function CardsScreen() {
   // until it is known.
   const shownCard = useProfileList()?.active;
   const title = shownCard?.kind === "card" ? lineName(shownCard, t) : t("cards.title");
+  // A card's phone, without a dock: "Settings" at the header's right, the map at its left.
+  const headerNavigation = useHeaderNavigation();
   return (
     <PosFrame
       title={title}
       desktopTitle={title}
       desktopAside={header}
-      trailing={merchantMap}
+      leading={headerNavigation ? merchantMap : undefined}
+      trailing={headerNavigation?.settings ?? merchantMap}
       // On a phone, the gutter inside the scroll view (its sections, the notices).
       flush="mobile"
       // The page from its top, as wide as the window: not the frame's centred body.

@@ -31,8 +31,9 @@ export const TILL_MODE_DESTINATIONS: readonly Destination[] = ["pos", "settings"
 
 /**
  * The navigation of an account's profile: its point of sale ("merchant"), one of its cards
- * ("card": its page only), or a card holder's account (an account opened to manage cards has
- * "Cards" and "Settings" only, no point of sale nor wallet of its own).
+ * ("card": its page and "Settings", the account's and the app's only: OwnerSettings.tsx), or a
+ * card holder's account (an account opened to manage cards has "Cards" and "Settings" only, no
+ * point of sale nor wallet of its own).
  */
 export type ShellKind = "merchant" | "card" | "cardHolder";
 
@@ -44,22 +45,15 @@ export const MERCHANT_DESTINATIONS: readonly Destination[] = DESTINATIONS.filter
   (destination) => destination !== "cards"
 );
 
-/** A card's profile of a merchant's account: its page. */
-export const CARD_DESTINATIONS: readonly Destination[] = ["cards"];
-
-/** A card holder's device: "Cards", then "Settings". */
+/**
+ * A card's profile, of a merchant's account or of a card holder's device: "Cards", then
+ * "Settings".
+ */
 export const CARD_HOLDER_DESTINATIONS: readonly Destination[] = ["cards", "settings"];
 
 /** The destinations a device of `kind` may show. */
 export function destinationsOf(kind: ShellKind): readonly Destination[] {
-  switch (kind) {
-    case "cardHolder":
-      return CARD_HOLDER_DESTINATIONS;
-    case "card":
-      return CARD_DESTINATIONS;
-    case "merchant":
-      return DESTINATIONS;
-  }
+  return kind === "merchant" ? DESTINATIONS : CARD_HOLDER_DESTINATIONS;
 }
 
 /** What the navigation of `kind` lists (destinationsOf without the routes it only keeps). */
@@ -176,11 +170,10 @@ export function isMobileEdgeToEdgeRoute(pathname: string): boolean {
  * Desktop side bar: three groups, no customisation; "Wallet" in "Manage", then "Items". The
  * cards are profiles of their own (the side bar's block, src/features/profiles/).
  */
-/** A group of the side bar: its title shown above its rows unless `titled` is false. */
+/** A group of the side bar: its title above its rows. */
 export type SidebarGroup = {
   key: "sales" | "manage" | "account";
   items: Destination[];
-  titled?: false;
 };
 
 export const SIDEBAR_GROUPS: SidebarGroup[] = [
@@ -195,15 +188,10 @@ export const SIDEBAR_GROUPS: SidebarGroup[] = [
  */
 export const MEMBER_DESTINATIONS: readonly Destination[] = ["pos", "wallet", "settings"];
 
-/** A card holder's side bar (CARD_HOLDER_DESTINATIONS): no "Sales". */
+/** A card's profile's side bar, a card holder's too (CARD_HOLDER_DESTINATIONS): no "Sales". */
 export const CARD_HOLDER_SIDEBAR_GROUPS: SidebarGroup[] = [
   { key: "manage", items: ["cards"] },
   { key: "account", items: ["settings"] }
-];
-
-/** A card's profile's side bar (CARD_DESTINATIONS): its page alone, one row without a title. */
-export const CARD_SIDEBAR_GROUPS: SidebarGroup[] = [
-  { key: "manage", items: ["cards"], titled: false }
 ];
 
 export const MEMBER_SIDEBAR_GROUPS: SidebarGroup[] = [

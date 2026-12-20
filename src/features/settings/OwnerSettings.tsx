@@ -43,6 +43,7 @@ import {
 } from "./parts";
 import { RUBRIC_ICONS, RUBRIC_LABELS, SECTION_LABELS, type RubricSection } from "./rubrics";
 import { SettingFocusProvider } from "./search/focus";
+import { ownerAudience } from "./search/settings-index";
 import {
   PhoneSettingsSearch,
   useDesktopResult,
@@ -68,12 +69,13 @@ const RUBRIC_PAGES: Record<OwnerRubric, Href> = {
 };
 
 /**
- * The rubrics of a merchant's account, and of a card holder's (no business: OwnerRubrics.tsx), its
- * "Security" its recovery phrase and its check only. "Promotion" is a merchant's, unlocked only
- * (LockedSettings.tsx).
+ * The rubrics of a merchant's account, and the app's only (`appOnly`): a card holder's (no
+ * business: OwnerRubrics.tsx, its "Security" its recovery phrase and its check only), or a
+ * merchant's from one of its cards' profiles (its business's in its own profile). "Promotion" is a
+ * merchant's, unlocked only (LockedSettings.tsx).
  */
-export function ownerRubrics(cardHolder: boolean): OwnerRubric[] {
-  return cardHolder
+export function ownerRubrics(appOnly: boolean): OwnerRubric[] {
+  return appOnly
     ? ["display", "network", "security", "help", "account"]
     : [
         "identity",
@@ -96,12 +98,12 @@ export type OwnerSection = { key: RubricSection; rubrics: readonly OwnerRubric[]
 /**
  * The rubrics of a phone's "Settings", grouped by theme: the business, what it takes and pays
  * out, then the app's ("Account", which holds the deletion of the account, before "Help", last).
- * A card holder's, without a business nor payments: the app's only. Every rubric of
- * `ownerRubrics`, once.
+ * The app's only (`appOnly`: a card holder's, a card's profile's), without a business nor
+ * payments. Every rubric of `ownerRubrics`, once.
  */
-export function ownerSections(cardHolder: boolean): readonly OwnerSection[] {
+export function ownerSections(appOnly: boolean): readonly OwnerSection[] {
   const app: OwnerRubric[] = ["display", "network", "security", "account", "help"];
-  return cardHolder
+  return appOnly
     ? [{ key: "app", rubrics: app }]
     : [
         { key: "business", rubrics: ["identity", "address", "billing", "promotion"] },
@@ -115,45 +117,57 @@ export function ownerSections(cardHolder: boolean): readonly OwnerSection[] {
  * profile shown first (ShownProfileCard, which opens the profiles' list), then the
  * rubrics as rows grouped by theme (ownerSections), each opening its page ("Account" too, the
  * deletion of the account in it), then "Log out" at the bottom. A computer has "Log out" at the
- * title's right. The rubrics themselves are OwnerRubrics.tsx. `tab`: the computer's tab shown
+ * title's right. The rubrics themselves are OwnerRubrics.tsx. `card`: a merchant's from one of
+ * its cards' profiles, the app's rubrics only, as the merchant's. `tab`: the computer's tab shown
  * (null: the first), kept by SettingsScreen.
  */
 export function OwnerSettings({
   settings,
   cardHolder = false,
+  card = false,
   tab,
   onTab
 }: {
   settings: MerchantSettings;
   cardHolder?: boolean;
+  card?: boolean;
   tab: OwnerRubric | null;
   onTab: (tab: OwnerRubric) => void;
 }) {
   const desktop = useIsDesktop();
   return desktop ? (
-    <OwnerDesktop settings={settings} cardHolder={cardHolder} chosen={tab} onTab={onTab} />
+    <OwnerDesktop
+      settings={settings}
+      cardHolder={cardHolder}
+      card={card}
+      chosen={tab}
+      onTab={onTab}
+    />
   ) : (
-    <OwnerHub settings={settings} cardHolder={cardHolder} />
+    <OwnerHub settings={settings} cardHolder={cardHolder} card={card} />
   );
 }
 
 function OwnerDesktop({
   settings,
   cardHolder,
+  card,
   chosen,
   onTab
 }: {
   settings: MerchantSettings;
   cardHolder: boolean;
+  card: boolean;
   chosen: OwnerRubric | null;
   onTab: (tab: OwnerRubric) => void;
 }) {
   const { t } = useTranslation();
   const { profile } = usePos();
-  const rubrics = ownerRubrics(cardHolder);
-  // A card holder who became a merchant: its first tab, not one it no longer has.
+  const rubrics = ownerRubrics(cardHolder || card);
+  // A card holder who became a merchant, a card's profile left for the business's or the other
+  // way round: its first tab, not one it no longer has.
   const tab = chosen !== null && rubrics.includes(chosen) ? chosen : rubrics[0];
-  const search = useSettingsSearch(cardHolder ? "cardHolder" : "merchant", settings, profile);
+  const search = useSettingsSearch(ownerAudience(cardHolder, card), settings, profile);
   const [focus, request] = useFocusRequest();
   const select = useDesktopResult(
     settings,
@@ -248,11 +262,19 @@ export function RubricContent({
   }
 }
 
-function OwnerHub({ settings, cardHolder }: { settings: MerchantSettings; cardHolder: boolean }) {
+function OwnerHub({
+  settings,
+  cardHolder,
+  card
+}: {
+  settings: MerchantSettings;
+  cardHolder: boolean;
+  card: boolean;
+}) {
   const { t } = useTranslation();
   const router = useRouter();
   const { profile } = usePos();
-  const search = useSettingsSearch(cardHolder ? "cardHolder" : "merchant", settings, profile);
+  const search = useSettingsSearch(ownerAudience(cardHolder, card), settings, profile);
   const [focus, request] = useFocusRequest();
   const scroll = useRef<ScrollViewInstance>(null);
   const content = useRef<ViewInstance>(null);
@@ -262,11 +284,11 @@ function OwnerHub({ settings, cardHolder }: { settings: MerchantSettings; cardHo
     request({ kind: "anchor", anchor });
   });
   const languageTag = useLanguageTag();
-  // A card holder's phone, without a dock: back to "Cards" from the header.
+  // A card's phone, without a dock: back to "Cards" from the header.
   const headerNavigation = useHeaderNavigation();
   const theme = useThemePreferenceChoice();
   const amountUnit = useAmountUnitChoice();
-  const groups = ownerSections(cardHolder).map(({ key, rubrics }) => ({
+  const groups = ownerSections(cardHolder || card).map(({ key, rubrics }) => ({
     key,
     label: t(SECTION_LABELS[key]),
     entries: rubrics.map((rubric) => ({
@@ -295,8 +317,8 @@ function OwnerHub({ settings, cardHolder }: { settings: MerchantSettings; cardHo
           testID="settings"
         >
           <View ref={content} collapsable={false} style={styles.column}>
+            {search.searching ? null : <ShownProfileCard />}
             <PhoneSettingsSearch search={search} onSelect={select} onSearch={() => request(null)}>
-              <ShownProfileCard />
               {cardHolder ? <MerchantProfileBlock /> : null}
               <SettingsEntries
                 groups={groups.filter((group) => group.key !== "app")}

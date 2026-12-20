@@ -20,7 +20,7 @@ import { makeStyles, radius, sans, space, tracked, type, useTheme } from "@/them
  * show, the screen a link named in place (AppShell). As the phone's app opens, the passkey is
  * asked without a press (navigation/launch-unlock.ts): this shows behind its prompt, and stays
  * when it was refused. On a phone, "Settings" (reduced) from the header, as unlocked
- * (header-navigation.ts).
+ * (header-navigation.tsx).
  */
 export function LockedCards() {
   const { colors } = useTheme();

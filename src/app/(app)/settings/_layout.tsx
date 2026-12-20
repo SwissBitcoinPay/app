@@ -1,6 +1,7 @@
 import { Stack } from "expo-router";
 
 import { useUnlocked } from "@/features/navigation/lock";
+import { useShownCard } from "@/features/profiles/lines";
 import { PayoutDraftProvider } from "@/features/settings/payout-draft";
 import { usePos } from "@/features/terminal/pos";
 import { isCardHolderProfile, isMemberProfile } from "@/lib/terminal/model";
@@ -20,14 +21,18 @@ import { useTheme } from "@/theme";
  * which holds no account, has none of them but its own ("Your profile", "Display", the relays
  * read only, "Help"). A card holder's has no split nor bank account to
  * change, but "Create my merchant profile" (merchant, merchant-bank); a point of sale has no such
- * profile to create. Its recovery phrase and its yearly check,
- * as an owner's: its words open its cards' wallets too (src/features/rescue/).
+ * profile to create. A card's profile of a merchant's account has none of the business's: they are
+ * its own profile's ("Bitcoin node" stays, its "Network" being the merchant's). Its recovery phrase
+ * and its yearly check, as an owner's: its words open its cards' wallets too
+ * (src/features/rescue/).
  */
 export default function SettingsLayout() {
   const { colors } = useTheme();
   const { profile } = usePos();
-  const open = useUnlocked(isMemberProfile(profile) ? "" : profile.walletId);
+  const walletId = isMemberProfile(profile) ? "" : profile.walletId;
+  const open = useUnlocked(walletId);
   const cardHolder = isCardHolderProfile(profile);
+  const card = useShownCard(walletId) !== null;
   const member = isMemberProfile(profile);
   return (
     // What the split and the bank account change, from one step to the other.
@@ -65,6 +70,9 @@ export default function SettingsLayout() {
           <Stack.Screen name="display" />
         </Stack.Protected>
         <Stack.Protected guard={open && !cardHolder}>
+          <Stack.Screen name="node" />
+        </Stack.Protected>
+        <Stack.Protected guard={open && !cardHolder && !card}>
           <Stack.Screen name="identity" />
           <Stack.Screen name="domain" />
           <Stack.Screen name="address" />
@@ -72,7 +80,6 @@ export default function SettingsLayout() {
           <Stack.Screen name="promotion" />
           <Stack.Screen name="charging" />
           <Stack.Screen name="payouts" />
-          <Stack.Screen name="node" />
           {/* "Bank card" of "Payments", then its steps: the Stripe key, the location. */}
           <Stack.Screen name="bank-card/index" />
           <Stack.Screen name="bank-card/key" />

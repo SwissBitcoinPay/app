@@ -153,9 +153,9 @@ function MemberHub({ profile }: { profile: MemberTerminalProfile }) {
           testID="settings"
         >
           <View ref={content} collapsable={false} style={styles.column}>
+            {/* The business, its name: the profile shown. */}
+            {search.searching ? null : <ShownProfileCard />}
             <PhoneSettingsSearch search={search} onSelect={select} onSearch={() => request(null)}>
-              {/* The business, its name: the profile shown. */}
-              <ShownProfileCard />
               {/* One group, without a title: "Leave the business", its "Account", is the
                   screen's last button. */}
               <SettingsEntries

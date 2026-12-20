@@ -13,8 +13,6 @@ import { NAV_EASING } from "@/components/ui/easing";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { outOfReach } from "@/components/ui/reach";
 import { Text } from "@/components/ui/Text";
-import { useFeaturePreviews } from "@/features/feature-previews/PreviewHost";
-import { PreviewBlock } from "@/features/feature-previews/PreviewPhone";
 import { ProfileChip } from "@/features/profiles/ProfileChip";
 import { ProfilesPanel } from "@/features/profiles/ProfilesPanel";
 import { useCardOrganizer } from "@/features/profiles/CardOrganizer";
@@ -61,33 +59,10 @@ export function MemberNavigation(props: NavigationProps) {
 }
 
 /**
- * The dock of a card's profile: the profile's chip, then "Card" (and "Settings" on a card holder's
- * account), as an employee's dock. The previews of the new features
- * (src/features/feature-previews/) put their dot on the chip, and show at the top of the list.
- */
-export function CardNavigation(props: NavigationProps & { destinations: readonly Destination[] }) {
-  const previews = useFeaturePreviews();
-  return (
-    <ChipNavigation
-      {...props}
-      naming="card"
-      top={
-        <PreviewBlock
-          previews={previews}
-          open={props.profilesOpen}
-          onLeave={() => props.onProfiles(false)}
-        />
-      }
-    />
-  );
-}
-
-/**
  * A dock of a few destinations, the profile's chip first: it opens the profiles' list
  * (src/features/profiles/ProfilesPanel.tsx, the shell's), a tile rising from the dock, never over
- * an invoice. A card's profile has no "Settings" of the business: the chip is its way back to it,
- * and where the hint "Your cards are here" points (src/features/profiles/hint.ts), its bubble
- * pressed opening the list. `top`: what shows at the top of the list.
+ * an invoice. The chip is where the hint "Your cards are here" points
+ * (src/features/profiles/hint.ts), its bubble pressed opening the list.
  */
 function ChipNavigation({
   current,
@@ -96,9 +71,8 @@ function ChipNavigation({
   naming,
   profilesOpen,
   onProfiles,
-  hintAllowed,
-  top
-}: NavigationProps & { destinations: readonly Destination[]; naming: Naming; top?: ReactNode }) {
+  hintAllowed
+}: NavigationProps & { destinations: readonly Destination[]; naming: Naming }) {
   const styles = useStyles();
   const { bottom, hidden, shown } = useShownDockArea();
   const organizer = useCardOrganizer();
@@ -121,7 +95,6 @@ function ChipNavigation({
         onClose={() => onProfiles(false)}
         onOrganize={organizer.organize}
         organizeLocked={organizer.locked}
-        top={top}
       />
       {organizer.sheet}
       {/* A plain view whose box-none comes from its sheet: the web applies it from a class, not

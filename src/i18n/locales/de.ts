@@ -2728,6 +2728,7 @@ const de: Translations = {
       business: "Mein Geschäft",
       member: "Mitarbeiter",
       card: "Karte",
+      cardOf: "Karte · {{business}}",
       addCard: "Noch keine Karte"
     },
     addCardLine: "Karte hinzufügen",
@@ -2738,7 +2739,7 @@ const de: Translations = {
     chipLabel: "Profile, {{name}}",
     current: "{{name}}, {{role}}, angezeigtes Profil",
     shown: "Angezeigtes Profil",
-    change: "Wechseln",
+    change: "Profil wechseln",
     changeLabel: "Profil wechseln, {{name}}",
     hint: {
       title: "Ihre Karten sind hier",

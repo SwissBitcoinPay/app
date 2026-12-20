@@ -8,9 +8,9 @@ import { AppShell } from "@/features/navigation/AppShell";
 import { WebUpdateNotice } from "@/features/navigation/WebUpdateNotice";
 import { NotificationsProvider } from "@/features/notifications/NotificationsProvider";
 import { useAccountProfile } from "@/features/profiles/account-profile";
-import { useCardSummaryKeeper, useProfileCards } from "@/features/profiles/card-summary";
+import { useCardSummaryKeeper } from "@/features/profiles/card-summary";
 import { useMembershipsKeeper } from "@/features/profiles/memberships";
-import { shownCardOf, useShownLine } from "@/features/profiles/lines";
+import { useShownCard } from "@/features/profiles/lines";
 import { ProfileNotice } from "@/features/profiles/ProfileNotice";
 import { SwitchingScreen } from "@/features/profiles/SwitchingScreen";
 import { OwnerLinksFinalizer } from "@/features/payment-link/OwnerLinksFinalizer";
@@ -25,7 +25,6 @@ import { PosProvider } from "@/features/terminal/pos";
 import { SalesFollower } from "@/features/terminal/SalesFollower";
 import { useDeviceKindSync } from "@/features/terminal/device-kind";
 import { useTerminalProfile } from "@/features/terminal/profile-cache";
-import { activeSlot } from "@/lib/profiles/slots";
 import {
   accountProfile,
   isCardHolderProfile,
@@ -43,8 +42,8 @@ import { useTheme } from "@/theme";
  * navigation (side bar on desktop, dock on mobile). Opens without a passkey
  * from the profile shown (activateTerminal, src/lib/profiles/), in till mode; without one, the
  * welcome screen. An employee's profile (src/features/team/) only has the point of sale and "My
- * activity"; a card of the account its page (the line shown, src/features/profiles/lines.ts); a
- * card holder's account (prepareCardHolder) only its card's page and "Settings". The account's
+ * activity"; a card of the account, and a card holder's account (prepareCardHolder), only the
+ * card's page and "Settings" (the line shown, src/features/profiles/lines.ts). The account's
  * cards pay whatever profile shows (CardPayments).
  */
 export default function AppLayout() {
@@ -110,11 +109,6 @@ function AccountCardPayments({ profile }: { profile: TerminalProfile }) {
   );
 }
 
-/** The card of the line shown (shownCardOf), followed. */
-function useShownCard(walletId: string): string | null {
-  return shownCardOf(useShownLine(), activeSlot(), useProfileCards(), walletId);
-}
-
 function OwnerShell({ profile }: { profile: OwnerTerminalProfile }) {
   useTeamChannelsSync(profile.walletId);
   // Back in the foreground, the replacement of the relays sattle.me retired that waits is tried at
@@ -129,7 +123,8 @@ function OwnerShell({ profile }: { profile: OwnerTerminalProfile }) {
   useAccountDeletionWatch(profile);
   // The device's employee's profiles kept with the account at each of its openings.
   useMembershipsKeeper(profile.walletId);
-  // A card of the account shown: its page (a profile of its own), else the point of sale.
+  // A card of the account shown: its page and "Settings" (a profile of its own), else the point of
+  // sale.
   const card = useShownCard(profile.walletId);
   return (
     <>

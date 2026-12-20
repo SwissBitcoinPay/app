@@ -27,8 +27,16 @@ import { MEMBER_LABELS, MEMBER_RUBRICS, RUBRIC_LABELS, type MemberRubric } from 
 
 type TranslationKey = ParseKeys<"translation">;
 
-/** Whose settings: a merchant's, a card holder's (no business), an employee's. */
-export type SearchAudience = "merchant" | "cardHolder" | "member";
+/**
+ * Whose settings: a merchant's, a merchant's from one of its cards' profiles (the account's and the
+ * app's only), a card holder's (no business), an employee's.
+ */
+export type SearchAudience = "merchant" | "card" | "cardHolder" | "member";
+
+/** An owner's audience: a card holder's, else a merchant's from a card's profile or not. */
+export function ownerAudience(cardHolder: boolean, card: boolean): SearchAudience {
+  return cardHolder ? "cardHolder" : card ? "card" : "merchant";
+}
 
 /** A rubric of any holder: the owner's, or an employee's own "Your profile". */
 export type SearchRubric = OwnerRubric | MemberRubric;
@@ -127,7 +135,7 @@ export type SettingsSearchContext = {
 /** The rubrics of each holder, in the order of its cards and tabs (OwnerSettings, MemberSettings). */
 export function searchRubrics(audience: SearchAudience): readonly SearchRubric[] {
   if (audience === "member") return MEMBER_RUBRICS;
-  return audience === "cardHolder"
+  return audience === "cardHolder" || audience === "card"
     ? ["display", "network", "security", "help", "account"]
     : [
         "identity",
@@ -167,7 +175,8 @@ const home = (to: SettingAnchor): SettingsDestination => ({ kind: "home", anchor
 /** The settings of a holder, in its rubrics' order, then each page's order. */
 function definitions(t: TFunction, context: SettingsSearchContext): Definition[] {
   const { audience, settings } = context;
-  const merchant = audience === "merchant";
+  // A card's profile: the merchant's settings, those of its rubrics only (settingsIndex).
+  const merchant = audience === "merchant" || audience === "card";
   const cardHolder = audience === "cardHolder";
   const member = audience === "member";
   const owner = !member;

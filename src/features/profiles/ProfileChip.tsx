@@ -1,8 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Pressable, View } from "react-native";
 
-import { useFeaturePreviews } from "@/features/feature-previews/PreviewHost";
-import { PreviewDot } from "@/features/feature-previews/PreviewPhone";
 import { DOCK } from "@/features/navigation/dock-layout";
 import { makeStyles, radius, useTheme } from "@/theme";
 
@@ -15,10 +13,9 @@ import { ProfileMark } from "./ProfileMark";
 const MARK_SIZE = 36;
 
 /**
- * The first slot of an employee's or a card's dock (MemberNavigation.tsx): the mark of the profile
- * shown, which opens the profiles' list (ProfilesPanel.tsx), and closes it again. Sand while the
- * list is open, as the till mode's slot of the screen shown. The hint's dot on its mark (hint.ts),
- * or the previews' of the new features (src/features/feature-previews/), shown in the list.
+ * The first slot of an employee's dock (MemberNavigation.tsx): the mark of the profile shown, which
+ * opens the profiles' list (ProfilesPanel.tsx), and closes it again. Sand while the list is open,
+ * as the till mode's slot of the screen shown. The hint's dot on its mark (hint.ts).
  */
 export function ProfileChip({ open, onPress }: { open: boolean; onPress: () => void }) {
   const styles = useStyles();
@@ -26,17 +23,13 @@ export function ProfileChip({ open, onPress }: { open: boolean; onPress: () => v
   const { t } = useTranslation();
   const list = useProfileList();
   const active = list?.active ?? null;
-  const previews = useFeaturePreviews();
-  const previewDot = previews.arrived && !open;
   const label = t("profiles.chipLabel", {
     name: active ? `${lineName(active, t)}, ${lineRole(active, t)}` : ""
   });
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={
-        previewDot ? t("featurePreviews.withCount", { label, count: previews.due.length }) : label
-      }
+      accessibilityLabel={label}
       accessibilityState={{ expanded: open }}
       onPress={onPress}
       style={[styles.chip, open && styles.open]}
@@ -48,7 +41,6 @@ export function ProfileChip({ open, onPress }: { open: boolean; onPress: () => v
         style={styles.hint}
         testID="profile-chip-hint"
       />
-      <PreviewDot shown={previewDot} style={styles.hint} testID="profile-chip-preview" />
     </Pressable>
   );
 }

@@ -30,6 +30,7 @@ import AmountScreen from "@/app/(app)/pos/index";
 import AddProfileScreen from "@/app/profiles/add";
 import SettingsLayout from "@/app/(app)/settings/_layout";
 import SettingsIndex from "@/app/(app)/settings/index";
+import RecoveryCheckRoute from "@/app/(app)/settings/recovery-check";
 import { redirectSystemPath } from "@/app/+native-intent";
 import LaunchScreen from "@/app/index";
 import { ANDROID_APP_URL, IOS_APP_URL } from "@/config/app-stores";
@@ -48,6 +49,7 @@ import {
   closeAccount,
   getAccountBackupKey,
   getAccountSettings,
+  getAccountWalletId,
   updateAccount
 } from "@/features/account/session";
 import { isAccountWalletOpen } from "@/features/account/wallet-access";
@@ -77,6 +79,7 @@ import { resetLegacyCardHistory } from "@/features/card/legacy-history";
 import { syncCardPayees } from "@/features/card/payees-sync";
 import { resetChannelSyncs } from "@/features/card/sync";
 import { rememberImage } from "@/features/media/images";
+import { AUTO_LOCK_AFTER_MS } from "@/features/navigation/auto-lock";
 import { forgetLaunchLink } from "@/features/navigation/AppShell";
 import { lockTerminal } from "@/features/navigation/lock";
 import { NotificationsProvider } from "@/features/notifications/NotificationsProvider";
@@ -99,6 +102,7 @@ import {
   resetTerminalProfileCache
 } from "@/features/terminal/profile-cache";
 import { markNotificationsOffered } from "@/features/notification-offer/offer";
+import { switchToLine } from "@/features/profiles/switch";
 import { forgetDeviceKey } from "@/lib/card/device-key";
 import {
   cardStateEvent,
@@ -145,6 +149,7 @@ import { currentRelays } from "@/lib/relays/current";
 import type { SavedTerminalProfile } from "@/lib/terminal/model";
 import * as terminalProfile from "@/lib/terminal/profile";
 import { saveTerminalProfile } from "@/lib/terminal/profile";
+import { activeSlot } from "@/lib/profiles/slots";
 import { lightColors as colors, control, gutter, motion, sans, palette } from "@/theme";
 
 import {
@@ -314,6 +319,7 @@ const routes = {
   "(app)/_layout": AppLayout,
   "(app)/settings/_layout": SettingsLayout,
   "(app)/settings/index": SettingsIndex,
+  "(app)/settings/recovery-check": RecoveryCheckRoute,
   "(app)/cards/_layout": CardsLayout,
   "(app)/cards/index": CardsRoute,
   "(app)/cards/pair": PairCardRoute,
@@ -431,23 +437,37 @@ async function titleSays(text: string) {
 }
 
 /**
- * Opens the profiles' list: from the side bar's block on a desktop; on a phone, from the chip of a
- * card's dock, or from "Profile shown" of the business's "Settings" (its dock has no chip).
+ * Opens the profiles' list: from the side bar's block on a desktop; on a phone, from "Switch
+ * profile" of "Settings" (the business's dock, a card's header).
  */
 async function openProfiles() {
   if (mockDesktop()) {
     await fireEvent.press(await screen.findByTestId("business-card-profiles", {}, SLOW));
     return;
   }
-  const chip = screen.queryByTestId("profile-chip");
-  if (chip) {
-    await fireEvent.press(chip);
-    return;
-  }
-  if (!screen.queryByTestId("shown-profile")) {
+  if (!screen.queryByTestId("shown-profile-change")) {
     await fireEvent.press(await screen.findByLabelText("Settings", {}, SLOW));
   }
-  await fireEvent.press(await screen.findByTestId("shown-profile", {}, SLOW));
+  await fireEvent.press(await screen.findByTestId("shown-profile-change", {}, SLOW));
+}
+
+/**
+ * Shows the card while its page shows, as the profiles' list opened over it does (the bubble "Your
+ * cards are here" on a phone, the side bar's block on a computer): the page and its wallets kept.
+ * "Switch profile" of "Settings" leaves the page, read again once back (choose).
+ */
+async function showCard(cardId: string) {
+  if (screen.queryByTestId(`card-slot-${cardId}`)) return;
+  await act(async () => {
+    await switchToLine({ slot: activeSlot(), cardId });
+  });
+  await screen.findByTestId(`card-slot-${cardId}`, {}, SLOW);
+}
+
+/** Back to the card's page from its "Settings", on a phone (its header's way back). */
+async function backToCards() {
+  const back = screen.queryByTestId("header-cards");
+  if (back) await fireEvent.press(back);
 }
 
 /**
@@ -455,6 +475,7 @@ async function openProfiles() {
  * another is chosen in the profiles' list (openProfiles). Nothing to do for the card shown.
  */
 async function choose(cardId: string) {
+  await backToCards();
   if (screen.queryByTestId(`card-slot-${cardId}`)) return;
   const line = new RegExp(`^profiles-line-\\d+-${cardId}$`);
   await openProfiles();
@@ -471,7 +492,7 @@ async function choose(cardId: string) {
 
 /**
  * Leaves the card's profile for the business's (its point of sale), from the profiles' list: a
- * card's dock leads nowhere else.
+ * card's profile leads nowhere else.
  */
 async function leaveCards() {
   await openProfiles();
@@ -494,6 +515,7 @@ async function cardLines(): Promise<string[]> {
   );
   await fireEvent.press(screen.getByTestId("profiles-scrim"));
   await waitFor(() => expect(screen.queryByTestId("profiles-panel")).toBeNull(), SLOW);
+  await backToCards();
   return ids;
 }
 
@@ -788,14 +810,14 @@ describe('the navigation leads to "Cards"', () => {
     await fireEvent.press(screen.getByTestId("dock-more"));
     expect(screen.queryByTestId("more-cards")).toBeNull();
     await fireEvent.press(screen.getByTestId("more-scrim"));
-    // The business's dock has no chip: "Profile shown" opens the list.
+    // The business's dock has no chip: "Switch profile" of "Settings" opens the list.
     expect(screen.queryByTestId("profile-chip")).toBeNull();
 
     await choose(cardId);
     await waitFor(() => expect(router.getPathname()).toBe("/cards"));
-    // The card's profile: its dock its chip and "Card", no way back of its own.
-    expect(screen.getByTestId("dock-slot-0")).toHaveAccessibleName("Card");
-    expect(screen.queryByTestId("dock-more")).toBeNull();
+    // The card's profile: no dock, "Settings" from its header, no way back of its own.
+    expect(screen.queryByTestId("dock")).toBeNull();
+    expect(screen.getByTestId("header-settings")).toHaveAccessibleName("Settings");
     expect(screen.queryByLabelText("Back")).toBeNull();
   });
 
@@ -818,6 +840,96 @@ describe('the navigation leads to "Cards"', () => {
     expect(screen.getByTestId("sidebar-cards").props.accessibilityState.selected).toBe(true);
     expect(screen.queryByTestId("sidebar-wallet")).toBeNull();
     expect(screen.queryByText("Back")).toBeNull();
+  });
+
+  /** The card's page, the card's profile shown; then its "Settings", from its header. */
+  async function cardSettings(cardId: string) {
+    const { router } = await open("/cards");
+    await showCard(cardId);
+    await fireEvent.press(screen.getByTestId("header-settings"));
+    await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+    return { router };
+  }
+
+  it("leads to the check of the 12 words from its banner, a card's profile shown", async () => {
+    const cardId = await pair();
+    const dueSince = nowUnix() - 10 * 86_400;
+    await updateAccount({
+      recoveryCheck: { verifiedAt: null, dueSince, aboveThresholdAt: dueSince }
+    });
+    const { router } = await cardSettings(cardId);
+
+    await fireEvent.press(await screen.findByTestId("recovery-check-banner-action"));
+    await waitFor(() => expect(router.getPathname()).toBe("/settings/recovery-check"));
+    expect(await screen.findByTestId("recovery-check-due")).toBeTruthy();
+    expect(screen.queryByTestId("recovery-check-banner")).toBeNull();
+    // Not led back to the card's page.
+    await act(async () => undefined);
+    expect(router.getPathname()).toBe("/settings/recovery-check");
+  });
+
+  it("leads to the check of the 12 words from its notification, a card's profile shown", async () => {
+    const cardId = await pair();
+    const { router } = await open("/cards");
+    await showCard(cardId);
+
+    await act(async () => notifications.tap(notifications.notification({ kind: "recoveryCheck" })));
+
+    await waitFor(() => expect(router.getPathname()).toBe("/settings/recovery-check"));
+    expect(await screen.findByTestId("recovery-check-screen")).toBeTruthy();
+    await act(async () => undefined);
+    expect(router.getPathname()).toBe("/settings/recovery-check");
+  });
+
+  it('locks from a card\'s "Settings" back to its page, then "Unlock" there opens it again', async () => {
+    const cardId = await pair();
+    const foreground = new Set<(state: AppStateStatus) => void>();
+    jest.spyOn(AppState, "addEventListener").mockImplementation((type, listener) => {
+      if (type !== "change") return { remove: () => undefined };
+      const changed = listener as (state: AppStateStatus) => void;
+      foreground.add(changed);
+      return { remove: () => foreground.delete(changed) };
+    });
+    const appState = async (state: AppStateStatus) => {
+      (AppState as { currentState: unknown }).currentState = state;
+      await act(async () => {
+        for (const listener of [...foreground]) listener(state);
+      });
+    };
+    const { router } = await cardSettings(cardId);
+    expect(await screen.findByTestId("settings")).toBeTruthy();
+
+    // Back in front after the auto-lock's delay: the card's page, the account closed.
+    await appState("background");
+    const realNow = Date.now.bind(Date);
+    const later = jest
+      .spyOn(Date, "now")
+      .mockImplementation(() => realNow() + AUTO_LOCK_AFTER_MS + 60_000);
+    try {
+      await appState("active");
+    } finally {
+      later.mockRestore();
+    }
+    await waitFor(() => expect(router.getPathname()).toBe("/cards"));
+    expect(getAccountWalletId()).toBeNull();
+
+    // Its "Settings" locked, reduced: "Unlock" opens them where they are.
+    await fireEvent.press(await screen.findByTestId("header-settings"));
+    await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+    expect(await screen.findByTestId("settings-locked")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("settings-unlock"));
+    await waitFor(() => expect(getAccountWalletId()).toBe(TEST_WALLET_ID));
+    expect(await screen.findByTestId("settings")).toBeTruthy();
+    expect(screen.queryByTestId("settings-locked")).toBeNull();
+    expect(router.getPathname()).toBe("/settings");
+    expect(screen.getAllByTestId(/^settings-card-[a-z]+$/).map((row) => row.props.testID)).toEqual([
+      "settings-card-display",
+      "settings-card-network",
+      "settings-card-security",
+      "settings-card-account",
+      "settings-card-help"
+    ]);
+    (AppState as { currentState: unknown }).currentState = "active";
   });
 
   it("reads the cards again each time it shows again after another destination", async () => {
@@ -7816,7 +7928,7 @@ describe('"Cards": the card\'s own wallet', () => {
       await waitFor(() => expect(notices()).toHaveLength(1), SLOW);
       expect(notices()[0]).toHaveTextContent(new RegExp(`2.100 sats received${unnamed(second)}$`));
       // Its balance moved too.
-      await choose(second);
+      await showCard(second);
       expect(screen.getByTestId("card-balance-sats")).toHaveTextContent(/^2.600 sats$/);
       await act(async () => {
         await jest.advanceTimersByTimeAsync(NOTIFICATION_DURATION);
@@ -7982,14 +8094,14 @@ describe('"Cards": the card\'s own wallet', () => {
       const reads = [firstWallet.getInfo.mock.calls.length, secondWallet.getInfo.mock.calls.length];
 
       // Chosen: its balance at once, never "Reading the balance…", nothing connected nor read again.
-      await choose(second);
+      await showCard(second);
       expect(screen.queryByTestId("card-balance-reading")).toBeNull();
       expect(screen.getByTestId("card-balance-sats")).toHaveTextContent(/^2.200 sats$/);
       expect(screen.getByTestId("card-wallet-return")).toBeEnabled();
-      await choose(first);
+      await showCard(first);
       expect(screen.queryByTestId("card-balance-reading")).toBeNull();
       expect(screen.getByTestId("card-balance-sats")).toHaveTextContent(/^1.100 sats$/);
-      await choose(second);
+      await showCard(second);
       expect(screen.getByTestId("card-balance-sats")).toHaveTextContent(/^2.200 sats$/);
       expect(sdk.connect.mock.calls.length).toBe(connections);
       expect([
@@ -8017,6 +8129,7 @@ describe('"Cards": the card\'s own wallet', () => {
     await open("/cards");
     const firstWallet = await walletRead(first);
     await walletRead(second);
+    await showCard(second);
     const panel = await openReturn(second);
     const reads = firstWallet.getInfo.mock.calls.length;
     await emptyCard(panel);
@@ -8027,7 +8140,7 @@ describe('"Cards": the card\'s own wallet', () => {
     );
     // The other card's wallet neither read again nor let go: its balance shown at once.
     expect(firstWallet.getInfo.mock.calls.length).toBe(reads);
-    await choose(first);
+    await showCard(first);
     expect(screen.getByTestId("card-balance-sats")).toHaveTextContent(/^1.100 sats$/);
     expect(firstWallet.disconnect).not.toHaveBeenCalled();
   });
@@ -8050,7 +8163,7 @@ describe('"Cards": the card\'s own wallet', () => {
       await open("/cards");
       const firstWallet = await walletRead(first);
       await waitFor(() => expect(cardConnections(second)).toBe(1), SLOW);
-      await choose(second);
+      await showCard(second);
       expect(await screen.findByTestId("card-wallet-failed", {}, SLOW)).toHaveTextContent(
         /could not be read/
       );
@@ -8065,7 +8178,7 @@ describe('"Cards": the card\'s own wallet', () => {
       expect(cardConnections(second)).toBe(2);
       expect(cardConnections(first)).toBe(1);
       expect(firstWallet.disconnect).not.toHaveBeenCalled();
-      await choose(first);
+      await showCard(first);
       expect(screen.getByTestId("card-balance-sats")).toHaveTextContent(/^1.100 sats$/);
     } finally {
       sdk.connect.mockImplementation(connect);
@@ -10548,7 +10661,7 @@ describe('"Cards" on the web', () => {
     const second = await pair(new FakeNtag424("04a39493cc8680"));
     goWeb();
     await open("/cards", web);
-    await choose(cardId);
+    await showCard(cardId);
     // Under the card ("Limits"): what it spent, as a majority of the relays hold it.
     await waitFor(
       () => expect(screen.getByTestId("card-limits-day")).toHaveTextContent(/2.000of 50.000 sats/),
@@ -10569,7 +10682,7 @@ describe('"Cards" on the web', () => {
 
     // Another card chosen while the relays are read: its limits, nothing of what it spent.
     const release = nostr.holdQueries();
-    await choose(second);
+    await showCard(second);
     expect(await screen.findByTestId("card-limits-preview-reading")).toBeTruthy();
     expect(screen.getByTestId("card-limits-day")).toHaveTextContent(/Limit: 50.000 sats/);
     expect(screen.getByTestId("card-limits-day")).not.toHaveTextContent(/of 50.000 sats/);
@@ -10695,7 +10808,7 @@ describe('"Cards" on the web', () => {
     await withCardAccess((access) => publishCardHistory(access));
     goWeb();
     await open("/cards", web);
-    await choose(cardId);
+    await showCard(cardId);
     await waitFor(() => expect(screen.getByTestId("card-history")).toBeEnabled(), SLOW);
     await fireEvent.press(screen.getByTestId("card-history"));
     await fireEvent.press(await screen.findByTestId("card-history-row-t/a1", {}, SLOW));

@@ -43,13 +43,15 @@ export const HINT_DOT = 14;
 /**
  * The bubble, placed by `style` (absolutely, its `bottom` and its anchored side: `anchor`) in a
  * view whose `anchor` edge is where `target` (the centre of what it points at) is measured from.
- * Along that edge by default; moved along when `target` is too far for its caret. Kept while it
+ * Along that edge by default; moved along when `target` is too far for its caret. `below`: under
+ * what it points at (a header's action), its caret on its top, placed by its `top`. Kept while it
  * fades out. Pressed: `onPress`. Said by screen readers as it comes (a live region).
  */
 export function HintBubble({
   visible,
   anchor,
   target,
+  below = false,
   onPress,
   style,
   testID = "profiles-hint"
@@ -57,6 +59,7 @@ export function HintBubble({
   visible: boolean;
   anchor: "left" | "right";
   target: number;
+  below?: boolean;
   onPress: () => void;
   style?: StyleProp<ViewStyle>;
   testID?: string;
@@ -120,7 +123,7 @@ export function HintBubble({
         styles.bubble,
         style,
         anchor === "left" ? { marginLeft: shift } : { marginRight: shift },
-        { transformOrigin: `${caretX}px 100%` },
+        { transformOrigin: `${caretX}px ${below ? 0 : 100}%` },
         animated
       ]}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
@@ -142,6 +145,7 @@ export function HintBubble({
       <View
         style={[
           styles.caret,
+          below ? styles.caretAbove : styles.caretUnder,
           anchor === "left" ? { left: caret - CARET / 2 } : { right: caret - CARET / 2 }
         ]}
       />
@@ -257,15 +261,15 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
   label: { ...sans(600), fontSize: 13, color: colors.text.primary },
   caret: {
     position: "absolute",
-    bottom: -4,
     width: CARET,
     height: CARET,
     borderRadius: 2,
     backgroundColor: colors.background.surface,
-    boxShadow: `1px 1px 0 0 ${colors.border.faint}`,
     transform: [{ rotate: "45deg" }],
     pointerEvents: "none"
   },
+  caretUnder: { bottom: -4, boxShadow: `1px 1px 0 0 ${colors.border.faint}` },
+  caretAbove: { top: -4, boxShadow: `-1px -1px 0 0 ${colors.border.faint}` },
   dot: {
     position: "absolute",
     width: HINT_DOT,
