@@ -8,7 +8,7 @@ import { NETWORK, p2pkh, p2sh, p2tr, p2wpkh } from "@scure/btc-signer";
  *
  * IRREVERSIBLE: the derivation (the receiving chain, each script's address). A contact's index
  * counts the addresses paid along it: another derivation would pay where the recipient's wallet
- * does not look. Vectors of BIP-84, BIP-49 and BIP-86 in extended-key.test.ts.
+ * does not look. Vectors of BIP-84, BIP-49, BIP-44 and BIP-86 in extended-key.test.ts.
  */
 
 /** The prefix of an extended public key, which tells the script of its wallet (SLIP-132). */
@@ -73,9 +73,13 @@ export function parseExtendedKey(
   return { key: text, prefix: parsed.prefix };
 }
 
-/** The script a key's prefix tells: null for an xpub, whose wallet's the owner chooses. */
-export function scriptOfPrefix(prefix: ExtendedKeyPrefix): AddressScript | null {
-  return prefix === "zpub" ? "p2wpkh" : prefix === "ypub" ? "p2sh-p2wpkh" : null;
+/**
+ * The script of a new contact's key, its prefix's: legacy for an xpub (BIP-44), nested SegWit for
+ * a ypub, native SegWit for a zpub. A contact's record may name another one for an xpub
+ * (parseContactTarget).
+ */
+export function scriptOfPrefix(prefix: ExtendedKeyPrefix): AddressScript {
+  return prefix === "zpub" ? "p2wpkh" : prefix === "ypub" ? "p2sh-p2wpkh" : "p2pkh";
 }
 
 /** The address of `publicKey` (compressed, 33 bytes) in `script`; bech32 in lowercase. */

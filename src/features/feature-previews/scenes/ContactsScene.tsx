@@ -57,7 +57,7 @@ export function ContactsScene({ playing, layout, style }: SceneProps) {
   );
 }
 
-const ICONS = ["user", "piggy-bank"] as const;
+const ICONS = ["initial", "piggy-bank"] as const;
 const COLORS = ["lagoon", "orange"] as const;
 
 /** The contacts listed: `names`, each with its disc. */
@@ -68,7 +68,9 @@ function Contacts({ names, active = false }: { names: readonly string[]; active?
       {names.map((name, index) => (
         <MiniRow
           key={name}
-          leading={<ContactBadge icon={ICONS[index]} color={COLORS[index]} size={14} />}
+          leading={
+            <ContactBadge icon={ICONS[index]} color={COLORS[index]} label={name} size={14} />
+          }
           title={name}
           caption={t(`featurePreviews.scenes.contactAddresses.${index === 0 ? "first" : "second"}`)}
           active={active}
@@ -87,7 +89,7 @@ function Chosen({ name }: { name: string }) {
   return (
     <>
       <View style={styles.chosen}>
-        <ContactBadge icon={ICONS[0]} color={COLORS[0]} size={14} />
+        <ContactBadge icon={ICONS[0]} color={COLORS[0]} label={name} size={14} />
         <Text numberOfLines={1} style={styles.chosenName}>
           {name}
         </Text>

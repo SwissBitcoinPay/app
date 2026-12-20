@@ -1,6 +1,6 @@
 /*
- * The wallet's contacts ("Send"): the recipients the owner keeps, each with a name, an icon and a
- * colour of the lists below.
+ * The wallet's contacts ("Send"): the recipients the owner keeps, each with a name, an icon (its
+ * name's initial or a glyph) and a colour of the lists below.
  */
 
 /** Most contacts an account keeps: one record each on the relays, all read when "Send" opens. */
@@ -28,27 +28,40 @@ export const CONTACT_ICONS = [
   "heart"
 ] as const;
 
-export type ContactIcon = (typeof CONTACT_ICONS)[number];
+export type ContactGlyph = (typeof CONTACT_ICONS)[number];
+
+/** The icon that is no glyph: the first letter of the contact's name (ContactBadge). A stable id. */
+export const CONTACT_INITIAL_ICON = "initial";
+
+export type ContactIcon = ContactGlyph | typeof CONTACT_INITIAL_ICON;
 
 /**
  * The colours a contact may have, by their stable ids (a contact's record names one: never rename
- * one); their values are the theme's (ContactBadge).
+ * one), in the order they are offered (around the hue wheel); their values are ContactBadge's.
  */
 export const CONTACT_COLORS = [
   "orange",
   "copper",
+  "red",
   "bordeaux",
+  "raspberry",
+  "orchid",
   "plum",
+  "indigo",
+  "blue",
   "night",
+  "ocean",
   "lagoon",
+  "green",
   "fir",
+  "grass",
   "slate"
 ] as const;
 
 export type ContactColor = (typeof CONTACT_COLORS)[number];
 
-/** What a contact of an unknown icon or colour (a newer app's) shows. */
-export const DEFAULT_CONTACT_ICON: ContactIcon = "user";
+/** A new contact's icon, and what a contact of an unknown icon or colour (a newer app's) shows. */
+export const DEFAULT_CONTACT_ICON: ContactIcon = CONTACT_INITIAL_ICON;
 export const DEFAULT_CONTACT_COLOR: ContactColor = "night";
 
 /*
@@ -68,6 +81,13 @@ export const CONTACT_MAX_SCAN_ADDRESSES = 5000;
 
 /** How long a look that did not end is taken up where it stopped, for the same key and format. */
 export const CONTACT_SCAN_RESUME_MS = 30 * 60_000;
+
+/**
+ * The waits before a failed look is tried again while its editor is open, one more at each failure
+ * in a row, the last one then for good; back to the first once a try read further than the one
+ * before it.
+ */
+export const CONTACT_SCAN_RETRY_DELAYS_MS = [5_000, 10_000, 20_000, 30_000, 60_000] as const;
 
 /** A note of a sending to a contact no majority took is published again after this. */
 export const CONTACT_PAYMENT_RETRY_MS = 60_000;

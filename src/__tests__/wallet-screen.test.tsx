@@ -17,7 +17,9 @@ import PaymentLinkScreen from "@/app/pay";
 import * as Clipboard from "expo-clipboard";
 import { Share, StyleSheet, TextInput } from "react-native";
 
+import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
+import { createBase58check } from "@scure/base";
 
 import { closeAccount, getAccountWalletId, updateAccount } from "@/features/account/session";
 import { rememberImage } from "@/features/media/images";
@@ -56,6 +58,9 @@ import { formatInteger } from "@/lib/locale/format";
 import { saveAmountUnit } from "@/features/settings/amount-unit";
 import { markNotificationsOffered } from "@/features/notification-offer/offer";
 import { resetExtendedKeySends } from "@/features/contacts/extended-key-send";
+import { resetKeyScans } from "@/features/contacts/extended-key-scan";
+import { CONTACT_COLORS } from "@/config/contacts";
+import * as random from "@/lib/random";
 import {
   deriveBusinessRegistry,
   deriveContactKeys,
@@ -5160,20 +5165,66 @@ describe('"Send"\'s contacts', () => {
     expect(screen.getByLabelText("Destination")).toHaveDisplayValue(ADDRESS);
     // Nothing to save without a name.
     expect(screen.getByTestId("contact-save")).toBeDisabled();
-    await fireEvent.changeText(screen.getByLabelText("Name"), " Bakery ");
-    await fireEvent.press(screen.getByTestId("contact-icon-store"));
+    // Its name's initial by default, on its disc and its choice: none while the name is empty.
+    expect(screen.getByTestId("contact-icon-initial")).toBeChecked();
+    expect(screen.queryByText("B")).toBeNull();
+    await fireEvent.changeText(screen.getByLabelText("Name"), " bakery ");
+    expect(screen.getAllByText("B")).toHaveLength(2);
+    expect(within(screen.getByTestId("contact-icon-initial")).getByText("B")).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId("contact-save")).toBeEnabled(), {
       timeout: 4000
     });
     await fireEvent.press(screen.getByTestId("contact-save"));
-    await waitFor(() => expect(screen.getByLabelText("Recipient")).toHaveDisplayValue("Bakery"));
-    expect(contactsStored()).toEqual([
+    await waitFor(() => expect(screen.getByLabelText("Recipient")).toHaveDisplayValue("bakery"));
+    expect(screen.getByText("B")).toBeTruthy();
+    const [saved] = contactsStored();
+    expect(saved).toEqual(
       expect.objectContaining({
-        label: "Bakery",
-        icon: "store",
+        label: "bakery",
+        icon: "initial",
         target: { kind: "lightningAddress", address: ADDRESS }
       })
-    ]);
+    );
+    expect(CONTACT_COLORS).toContain(saved?.color);
+  });
+
+  it("takes an icon in place of the initial, and the initial back", async () => {
+    await openSend();
+    await fireEvent.press(await screen.findByTestId("contacts-add"));
+    await fireEvent.changeText(screen.getByLabelText("Name"), "Bakery");
+    await fireEvent.changeText(screen.getByLabelText("Destination"), ADDRESS);
+    await fireEvent.press(screen.getByTestId("contact-icon-store"));
+    expect(screen.getByTestId("contact-icon-store")).toBeChecked();
+    // On its choice only: the disc shows the icon.
+    expect(screen.getAllByText("B")).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId("contact-icon-initial"));
+    expect(screen.getByTestId("contact-icon-initial")).toBeChecked();
+    expect(screen.getAllByText("B")).toHaveLength(2);
+    await waitFor(() => expect(screen.getByTestId("contact-save")).toBeEnabled(), {
+      timeout: 4000
+    });
+    await fireEvent.press(screen.getByTestId("contact-save"));
+    await waitFor(() =>
+      expect(contactsStored()).toEqual([expect.objectContaining({ icon: "initial" })])
+    );
+  });
+
+  it("draws a new contact's colour at random, once", async () => {
+    const draws = [2, 12];
+    const actual = random.secureRandomBytes;
+    jest
+      .spyOn(random, "secureRandomBytes")
+      .mockImplementation((length) =>
+        length === 1 ? Uint8Array.of(draws.shift() ?? 0) : actual(length)
+      );
+    await openSend();
+    await fireEvent.press(await screen.findByTestId("contacts-add"));
+    expect(screen.getByTestId(`contact-color-${CONTACT_COLORS[2]}`)).toBeChecked();
+    await fireEvent.changeText(screen.getByLabelText("Name"), "Bakery");
+    expect(screen.getByTestId(`contact-color-${CONTACT_COLORS[2]}`)).toBeChecked();
+    await fireEvent.press(screen.getByTestId("sheet-back"));
+    await fireEvent.press(await screen.findByTestId("contacts-add"));
+    expect(screen.getByTestId(`contact-color-${CONTACT_COLORS[12]}`)).toBeChecked();
   });
 
   it("refuses an invoice as a contact's destination", async () => {
@@ -5185,6 +5236,160 @@ describe('"Send"\'s contacts', () => {
       await screen.findByText("Enter an address, not an invoice", {}, { timeout: 4000 })
     ).toBeTruthy();
     expect(screen.getByTestId("contact-save")).toBeDisabled();
+  });
+
+  describe("an extended key's", () => {
+    const base58check = createBase58check(sha256);
+    /** ZPUB's account with another prefix (SLIP-132's BIP-32 version). */
+    const withVersion = (version: number) => {
+      const payload = Uint8Array.from(base58check.decode(ZPUB));
+      new DataView(payload.buffer).setUint32(0, version);
+      return base58check.encode(payload);
+    };
+    const XPUB = withVersion(0x0488b21e);
+    const YPUB = withVersion(0x049d7cb2);
+    const MEMPOOL = "https://mempool.space/api";
+
+    beforeEach(() => resetKeyScans());
+
+    /** "New contact", `name` paying `destination`. */
+    async function newContact(destination: string, name = "Cold storage") {
+      await openSend();
+      await fireEvent.press(await screen.findByTestId("contacts-add"));
+      await fireEvent.changeText(screen.getByLabelText("Name"), name);
+      await fireEvent.changeText(screen.getByLabelText("Destination"), destination);
+    }
+
+    it.each([
+      ["an xpub", XPUB, "p2pkh", /^1/],
+      ["a ypub", YPUB, "p2sh-p2wpkh", /^3/],
+      ["a zpub", ZPUB, "p2wpkh", /^bc1q/]
+    ] as const)(
+      "addresses are %s's prefix's, never asked",
+      async (_, key, script, prefix) => {
+        await newContact(key);
+        const first = await screen.findByTestId("contact-first-address", {}, { timeout: 10_000 });
+        const address = extendedKeyAddress(key, script, 0);
+        expect(address).toMatch(prefix);
+        expect(first).toHaveTextContent(address, { exact: false });
+        expect(screen.queryByText("Address format")).toBeNull();
+        await waitFor(() => expect(screen.getByTestId("contact-save")).toBeEnabled());
+        await fireEvent.press(screen.getByTestId("contact-save"));
+        await waitFor(() =>
+          expect(contactsStored()).toEqual([
+            expect.objectContaining({
+              target: expect.objectContaining({ key, script, nextIndex: 0 })
+            })
+          ])
+        );
+      },
+      30_000
+    );
+
+    it("format stays its record's while the key does not change", async () => {
+      const old = contact("d", "Old wallet", {
+        kind: "extendedKey",
+        key: XPUB,
+        script: "p2wpkh",
+        nextIndex: 4,
+        indexedAt: at
+      });
+      storeContacts(old);
+      await openSend();
+      await fireEvent.press(await screen.findByTestId(`contact-${old.id}`));
+      await fireEvent.press(await screen.findByTestId("send-contact-edit"));
+      await fireEvent.changeText(screen.getByLabelText("Name"), "Old savings");
+      expect(screen.queryByTestId("contact-scanning")).toBeNull();
+      await waitFor(() => expect(screen.getByTestId("contact-save")).toBeEnabled());
+      await fireEvent.press(screen.getByTestId("contact-save"));
+      await waitFor(() =>
+        expect(contactsStored()).toEqual([
+          expect.objectContaining({
+            label: "Old savings",
+            target: expect.objectContaining({ key: XPUB, script: "p2wpkh", nextIndex: 4 })
+          })
+        ])
+      );
+    }, 30_000);
+
+    /** The explorer's reads made so far. */
+    const reads = () => mempool.chain.calls.filter((call) => call.base === MEMPOOL).length;
+
+    it("look stopped by the network is tried again alone, later each time it got no further", async () => {
+      jest.useFakeTimers({ advanceTimers: true });
+      try {
+        mempool.chain.down.add(MEMPOOL);
+        await newContact(ZPUB);
+        for (const [wait, ms] of [
+          ["0:05", 5_000],
+          ["0:10", 10_000],
+          ["0:20", 20_000],
+          ["0:30", 30_000],
+          ["1:00", 60_000],
+          ["1:00", 60_000]
+        ] as const) {
+          expect(
+            await screen.findByText(
+              `Connection lost, trying again in ${wait}`,
+              {},
+              { timeout: 10_000 }
+            )
+          ).toBeTruthy();
+          expect(screen.queryByTestId("contact-scan-failed")).toBeNull();
+          expect(screen.queryByText("Retry")).toBeNull();
+          const before = reads();
+          await act(() => jest.advanceTimersByTimeAsync(ms - 1_500));
+          expect(reads()).toBe(before);
+          await act(() => jest.advanceTimersByTimeAsync(1_500));
+          await waitFor(() => expect(reads()).toBeGreaterThan(before));
+        }
+        expect(screen.getByTestId("contact-save")).toBeDisabled();
+      } finally {
+        jest.useRealTimers();
+      }
+    }, 60_000);
+
+    it("look waits the first delay again once a try read further, then finds the address", async () => {
+      jest.useFakeTimers({ advanceTimers: true });
+      try {
+        mempool.chain.down.add(MEMPOOL);
+        await newContact(ZPUB);
+        await screen.findByText("Connection lost, trying again in 0:05", {}, { timeout: 10_000 });
+        await act(() => jest.advanceTimersByTimeAsync(5_000));
+        await screen.findByText("Connection lost, trying again in 0:10", {}, { timeout: 10_000 });
+        // Back, but one address's read fails: the try read others first.
+        mempool.chain.down.clear();
+        mempool.chain.unreachableAddresses.add(extendedKeyAddress(ZPUB, "p2wpkh", 6));
+        await act(() => jest.advanceTimersByTimeAsync(10_000));
+        await screen.findByText("Connection lost, trying again in 0:05", {}, { timeout: 10_000 });
+        expect(screen.getByTestId("contact-scanning")).toHaveTextContent("addresses read", {
+          exact: false
+        });
+        mempool.chain.unreachableAddresses.clear();
+        await act(() => jest.advanceTimersByTimeAsync(5_000));
+        expect(
+          await screen.findByTestId("contact-first-address", {}, { timeout: 10_000 })
+        ).toHaveTextContent(extendedKeyAddress(ZPUB, "p2wpkh", 0), { exact: false });
+        expect(screen.queryByText(/Connection lost/)).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    }, 60_000);
+
+    it("look is never tried again once the editor is left", async () => {
+      jest.useFakeTimers({ advanceTimers: true });
+      try {
+        mempool.chain.down.add(MEMPOOL);
+        await newContact(ZPUB);
+        await screen.findByText("Connection lost, trying again in 0:05", {}, { timeout: 10_000 });
+        await fireEvent.press(screen.getByTestId("sheet-back"));
+        const before = reads();
+        await act(() => jest.advanceTimersByTimeAsync(120_000));
+        expect(reads()).toBe(before);
+      } finally {
+        jest.useRealTimers();
+      }
+    }, 60_000);
   });
 
   it("says when they could not be read, the field still taking an address, and reads them again", async () => {

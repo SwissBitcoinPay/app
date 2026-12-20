@@ -4465,6 +4465,7 @@ const fr = {
         color: "Couleur",
         // The icons and colours, for screen readers.
         icons: {
+          initial: "Initiale",
           user: "Personne",
           users: "Groupe",
           store: "Commerce",
@@ -4486,24 +4487,24 @@ const fr = {
           night: "Nuit",
           lagoon: "Lagon",
           fir: "Sapin",
-          slate: "Ardoise"
+          slate: "Ardoise",
+          red: "Rouge",
+          raspberry: "Framboise",
+          orchid: "Orchidée",
+          indigo: "Indigo",
+          blue: "Bleu",
+          ocean: "Océan",
+          green: "Vert",
+          grass: "Herbe"
         },
-        // An xpub's addresses: the format of the recipient's wallet.
-        format: "Format des adresses",
-        formatHint:
-          "SegWit natif, le plus courant. Choisissez celui du portefeuille du destinataire.",
-        scripts: { p2wpkh: "bc1q…", "p2sh-p2wpkh": "3…", p2pkh: "1…", p2tr: "bc1p…" },
         scanning: "Recherche de la première adresse jamais payée…",
         read_one: "{{formatted}} adresse lue",
         read_other: "{{formatted}} adresses lues",
         paused: "L'explorateur demande de patienter, reprise dans {{time}}",
+        retrying: "Connexion interrompue, nouvel essai dans {{time}}",
         first: "Première adresse à payer · nº {{index}}",
         firstHint:
           "Pour information : comparez-la avec la prochaine adresse de réception du portefeuille du destinataire.",
-        scanFailed_one:
-          "La recherche s'est arrêtée à {{formatted}} adresse lue. Vérifiez votre connexion à internet, puis réessayez.",
-        scanFailed_other:
-          "La recherche s'est arrêtée à {{formatted}} adresses lues. Vérifiez votre connexion à internet, puis réessayez.",
         tooLong:
           "Plus de {{formatted}} adresses de cette clé ont déjà servi : la première jamais payée n'a pas pu être trouvée.",
         save: "Enregistrer",

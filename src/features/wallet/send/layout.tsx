@@ -64,7 +64,8 @@ export const useSendStyles = makeStyles(({ colors }) => ({
   statusRead: { ...sans(600), fontSize: type.fieldLabel, color: colors.success.fg },
   statusReading: { ...sans(600), fontSize: type.fieldLabel, color: colors.text.secondary },
   statusTarget: { ...sans(500), fontSize: type.fieldLabel, color: colors.text.secondary, flex: 1 },
-  contactBadge: { paddingLeft: 10 },
+  // The disc as far from the field's left edge as from its top and bottom (12 px inside).
+  contactBadge: { marginLeft: -6 },
   saveContact: { flexDirection: "row", paddingLeft: 4 },
   keyAddress: {
     flexDirection: "row",

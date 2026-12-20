@@ -4171,6 +4171,7 @@ const fi: Translations = {
         color: "Väri",
         // The icons and colours, for screen readers.
         icons: {
+          initial: "Nimikirjain",
           user: "Henkilö",
           users: "Ryhmä",
           store: "Kauppa",
@@ -4192,23 +4193,24 @@ const fi: Translations = {
           night: "Yö",
           lagoon: "Laguuni",
           fir: "Kuusi",
-          slate: "Liuske"
+          slate: "Liuske",
+          red: "Punainen",
+          raspberry: "Vadelma",
+          orchid: "Orkidea",
+          indigo: "Indigo",
+          blue: "Sininen",
+          ocean: "Valtameri",
+          green: "Vihreä",
+          grass: "Ruoho"
         },
-        // An xpub's addresses: the format of the recipient's wallet.
-        format: "Osoitemuoto",
-        formatHint: "Natiivi SegWit, yleisin. Valitse vastaanottajan lompakon käyttämä muoto.",
-        scripts: { p2wpkh: "bc1q…", "p2sh-p2wpkh": "3…", p2pkh: "1…", p2tr: "bc1p…" },
         scanning: "Ensimmäistä koskaan maksamatonta osoitetta haetaan…",
         read_one: "{{formatted}} osoite luettu",
         read_other: "{{formatted}} osoitetta luettu",
         paused: "Lohkoselain pyytää odottamaan, jatkuu {{time}} kuluttua",
+        retrying: "Yhteys katkesi, uusi yritys {{time}} kuluttua",
         first: "Ensimmäinen maksettava osoite · nro {{index}}",
         firstHint:
           "Tiedoksi: vertaa sitä vastaanottajan lompakon seuraavaan vastaanotto-osoitteeseen.",
-        scanFailed_one:
-          "Haku pysähtyi, kun {{formatted}} osoite oli luettu. Tarkista internetyhteys ja yritä uudelleen.",
-        scanFailed_other:
-          "Haku pysähtyi, kun {{formatted}} osoitetta oli luettu. Tarkista internetyhteys ja yritä uudelleen.",
         tooLong:
           "Tämän avaimen yli {{formatted}} osoitetta on jo käytetty: ensimmäistä koskaan maksamatonta osoitetta ei löytynyt.",
         save: "Tallenna",

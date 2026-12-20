@@ -4296,6 +4296,7 @@ const de: Translations = {
         color: "Farbe",
         // The icons and colours, for screen readers.
         icons: {
+          initial: "Initiale",
           user: "Person",
           users: "Gruppe",
           store: "Geschäft",
@@ -4317,23 +4318,24 @@ const de: Translations = {
           night: "Nacht",
           lagoon: "Lagune",
           fir: "Tanne",
-          slate: "Schiefer"
+          slate: "Schiefer",
+          red: "Rot",
+          raspberry: "Himbeere",
+          orchid: "Orchidee",
+          indigo: "Indigo",
+          blue: "Blau",
+          ocean: "Ozean",
+          green: "Grün",
+          grass: "Gras"
         },
-        // An xpub's addresses: the format of the recipient's wallet.
-        format: "Adressformat",
-        formatHint: "Natives SegWit, das gängigste. Wählen Sie das der Wallet des Empfängers.",
-        scripts: { p2wpkh: "bc1q…", "p2sh-p2wpkh": "3…", p2pkh: "1…", p2tr: "bc1p…" },
         scanning: "Erste nie bezahlte Adresse wird gesucht…",
         read_one: "{{formatted}} Adresse gelesen",
         read_other: "{{formatted}} Adressen gelesen",
         paused: "Der Explorer bittet um Geduld, weiter in {{time}}",
+        retrying: "Verbindung unterbrochen, neuer Versuch in {{time}}",
         first: "Erste zu bezahlende Adresse · Nr. {{index}}",
         firstHint:
           "Zur Information: Vergleichen Sie sie mit der nächsten Empfangsadresse der Wallet des Empfängers.",
-        scanFailed_one:
-          "Die Suche wurde nach {{formatted}} gelesenen Adresse abgebrochen. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
-        scanFailed_other:
-          "Die Suche wurde nach {{formatted}} gelesenen Adressen abgebrochen. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
         tooLong:
           "Mehr als {{formatted}} Adressen dieses Schlüssels wurden bereits verwendet: Die erste nie bezahlte konnte nicht gefunden werden.",
         save: "Speichern",

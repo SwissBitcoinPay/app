@@ -4,6 +4,7 @@ import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
+import { contactIconOf, contactInitial, contactMark } from "@/components/ui/ContactBadge";
 import { majority } from "@/config/registry";
 import { DEFAULT_RELAYS } from "@/config/relays";
 import { closeAccount, getAccountTeamKeys } from "@/features/account/session";
@@ -74,6 +75,9 @@ const ID = "0f".repeat(16);
 /** BIP-84's account 0 of the test mnemonic. */
 const ZPUB =
   "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs";
+/** BIP-86's account 0 of the test mnemonic, an xpub. */
+const XPUB =
+  "xpub6BgBgsespWvERF3LHQu6CnqdvfEvtMcQjYrcRzx53QJjSxarj2afYWcLteoGVky7D3UKDP9QyrLprQ3VCECoY49yfdDEHGCtMMj92pReUsQ";
 
 const contact: Contact = {
   version: 1,
@@ -173,6 +177,14 @@ describe("a contact's record", () => {
     // A zpub's addresses are native SegWit's only.
     expect(parseContactEntry({ ...keyed, target: { ...keyed.target, script: "p2tr" } })).toBeNull();
     expect(
+      parseContactEntry({ ...keyed, target: { ...keyed.target, script: "p2pkh" } })
+    ).toBeNull();
+    // An xpub's record is read in whatever script it names (a new one is legacy's).
+    for (const script of ["p2pkh", "p2wpkh", "p2sh-p2wpkh", "p2tr"]) {
+      const xpub = { ...keyed, target: { ...keyed.target, key: XPUB, script } };
+      expect(parseContactEntry(xpub)).toEqual(xpub);
+    }
+    expect(
       parseContactEntry({ ...keyed, target: { ...keyed.target, nextIndex: 2 ** 31 } })
     ).toBeNull();
     expect(parseContactEntry({ ...keyed, target: { ...keyed.target, key: "xpub" } })).toBeNull();
@@ -201,6 +213,33 @@ describe("a contact's record", () => {
       removed: true,
       updatedAt: AT
     });
+  });
+});
+
+describe("a contact's disc", () => {
+  it("shows its name's first letter in capital, read as the name's first character", () => {
+    expect(contactInitial("alice")).toBe("A");
+    expect(contactInitial("  émile ")).toBe("É");
+    expect(contactInitial("Alice Martin")).toBe("A");
+    expect(contactInitial("7-Eleven")).toBe("7");
+    expect(contactInitial("😀 Party")).toBe("😀");
+    expect(contactInitial("   ")).toBe("");
+    expect(contactInitial("")).toBe("");
+  });
+
+  it("shows the initial for the icon `initial` and a newer app's, the silhouette for a name still empty", () => {
+    expect(contactMark("initial", "Bakery")).toEqual({ glyph: "user", initial: "B" });
+    expect(contactMark("initial", "")).toEqual({ glyph: "user", initial: "" });
+    expect(contactMark("piggy-bank", "Bakery")).toEqual({ glyph: "piggy-bank", initial: "" });
+    expect(contactIconOf("rocket")).toBe("initial");
+    expect(contactMark("rocket", "Bakery")).toEqual({ glyph: "user", initial: "B" });
+  });
+
+  it("is read from a record and a sending's note", () => {
+    const initial = { ...contact, icon: "initial", color: "raspberry" };
+    expect(parseContactEntry(initial)).toEqual(initial);
+    const noted = { ...note, icon: "initial" };
+    expect(parseContactPayment({ version: 1, ...noted })).toEqual(noted);
   });
 });
 

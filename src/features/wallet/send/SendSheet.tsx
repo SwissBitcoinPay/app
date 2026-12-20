@@ -674,7 +674,12 @@ function ContactField({
         disabled={busy}
         leading={
           <View style={styles.contactBadge}>
-            <ContactBadge icon={contact.icon} color={contact.color} size={28} />
+            <ContactBadge
+              icon={contact.icon}
+              color={contact.color}
+              label={contact.label}
+              size={28}
+            />
           </View>
         }
         trailing={
