@@ -1,7 +1,7 @@
 ### Neu
 
-- **Nehmen Sie auch Bankkarten an**: Visa, Mastercard und andere Karten, kontaktlos mit dem Telefon: Verbinden Sie Ihr Stripe-Konto. <!-- preview:bank-card -->
-- **Ihre Kontakte beim Senden**: Wählen Sie einen gespeicherten Empfänger, dann fehlt nur noch der Betrag. Adressen, LNURL und erweiterte öffentliche Schlüssel. <!-- preview:contacts -->
+- **Visa und Mastercard**: Kontaktlos auf Ihrem Android-Telefon, über Ihr eigenes Stripe-Konto. <!-- preview:bank-card -->
+- **Kontakte**: Wählen Sie beim Senden einen gespeicherten Empfänger, dann fehlt nur noch der Betrag. Adressen, LNURL und erweiterte öffentliche Schlüssel. <!-- preview:contacts -->
 - **Bankkarte**: Verbinden Sie Ihr Stripe-Konto unter **Einstellungen › Kassieren › Bankkarte**; auf Wunsch nehmen auch Ihre Mitarbeitenden Karten an.
 - **Laden Sie eine Karte von Ihrer Bank auf**: Zahlen Sie unter „Aufladen“ per Überweisung oder Bankkarte mit Mt Pelerin und verfolgen Sie, wie die Sats auf der Karte ankommen. <!-- preview:card-bank-topup -->
 

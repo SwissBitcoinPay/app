@@ -52,9 +52,6 @@ import { FakeRelays } from "./relays.js";
 register("./ts-resolve.mjs", import.meta.url);
 const { default: deCH } = await import("../../src/i18n/locales/de-CH.ts");
 
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
-
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.join(HERE, "..", "..");
 const WORK_DIR = path.join(PROJECT_ROOT, ".expo", "store-screenshots");
@@ -393,8 +390,28 @@ async function addArticles(page, strings, lang) {
 }
 
 /**
- * A new account, through the welcome screen and the sign-up, named BUSINESS_NAME in its
- * settings, back on the point of sale.
+ * Opens a rubric of "Settings": a tab beside the others on a large screen, a card to open on a
+ * phone.
+ */
+async function openRubric(page, rubric) {
+  await page
+    .getByTestId(new RegExp(`^settings-(tab|card)-${rubric}$`))
+    .filter({ visible: true })
+    .first()
+    .click();
+}
+
+/** On a phone, a rubric is a page of its own, without the dock: back to the settings. */
+async function leaveRubric(page, strings) {
+  const back = page
+    .getByRole("button", { name: t(strings, "common.back"), exact: true, disabled: false })
+    .filter({ visible: true });
+  if ((await back.count()) > 0) await back.first().click();
+}
+
+/**
+ * A new account, through the welcome screen and the sign-up, named BUSINESS_NAME (Identity) at
+ * BUSINESS_ADDRESS (Address) in its settings, back on the point of sale.
  */
 async function openAccount(page, strings) {
   await page.getByTestId("create-account").click();
@@ -403,16 +420,13 @@ async function openAccount(page, strings) {
     .click({ timeout: 30_000 });
   await page.getByTestId("key-1").waitFor({ timeout: 30_000 });
   await navigate(page, strings, "settings");
-  // The business rubric: a tab beside the others on a large screen, a card to open on a phone.
-  await page
-    .getByTestId(/^settings-(tab|card)-business$/)
-    .filter({ visible: true })
-    .first()
-    .click();
+  await openRubric(page, "identity");
   const field = page.getByTestId("business-name-field").filter({ visible: true });
   await field.fill(BUSINESS_NAME);
   await field.blur();
   await page.getByTestId("business-name-saving").waitFor({ state: "detached", timeout: 30_000 });
+  await leaveRubric(page, strings);
+  await openRubric(page, "address");
   for (const [key, value] of Object.entries(BUSINESS_ADDRESS)) {
     const input = page.getByTestId(`business-address-${key}`).filter({ visible: true });
     await input.fill(value);
@@ -426,11 +440,7 @@ async function openAccount(page, strings) {
       .first()
       .waitFor({ state: "detached", timeout: 30_000 });
   }
-  // On a phone, the rubric is a page of its own, without the dock: back to the settings first.
-  const back = page
-    .getByRole("button", { name: t(strings, "common.back"), exact: true, disabled: false })
-    .filter({ visible: true });
-  if ((await back.count()) > 0) await back.first().click();
+  await leaveRubric(page, strings);
   await navigate(page, strings, "pos");
   await page.getByTestId("key-1").waitFor({ timeout: 30_000 });
 }
@@ -1156,7 +1166,8 @@ function parseArguments(argv) {
   return options;
 }
 
-function build() {
+/** Exports the web app with the fake wallet to `dir`. */
+function build(dir = WEB_DIR) {
   console.log("Exporting the web app with the fake wallet…");
   const env = { ...process.env, ...BUILD_ENV };
   execFileSync(process.execPath, [path.join(PROJECT_ROOT, "scripts", "web-manifest.js")], {
@@ -1164,8 +1175,8 @@ function build() {
     env,
     stdio: "inherit"
   });
-  fs.rmSync(WEB_DIR, { recursive: true, force: true });
-  execFileSync("npx", ["expo", "export", "--platform", "web", "--output-dir", WEB_DIR], {
+  fs.rmSync(dir, { recursive: true, force: true });
+  execFileSync("npx", ["expo", "export", "--platform", "web", "--output-dir", dir], {
     cwd: PROJECT_ROOT,
     env,
     stdio: "inherit"
@@ -1180,6 +1191,8 @@ async function main() {
   }
   const server = await serve(WEB_DIR);
   const origin = `http://127.0.0.1:${server.address().port}`;
+  // Loaded here only: importing this module's parts needs no Playwright.
+  const { chromium } = createRequire(import.meta.url)("playwright");
   const browser = await chromium.launch();
   const refused = new Set();
   try {
@@ -1248,12 +1261,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 
 export {
   DEVICES,
+  FAKE_MARKER,
   LANGUAGES,
   SCREENS,
+  STATUS_BAR_COLOURS,
   addArticles,
+  build,
   navigate,
   openAccount,
+  openRubric,
   openWorld,
+  removeLeftOut,
   serve,
   t,
   typeAmount

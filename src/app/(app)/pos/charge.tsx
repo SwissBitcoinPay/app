@@ -10,7 +10,7 @@ import {
   type Ref
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, ScrollView, View, type ViewInstance } from "react-native";
+import { ScrollView, View, type ViewInstance } from "react-native";
 import Animated from "react-native-reanimated";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
@@ -45,6 +45,7 @@ import { useReaderState } from "@/features/tap-to-pay/reader-state";
 import { testBankCardSalesRecorded } from "@/features/tap-to-pay/sale-record";
 import {
   useBankCardPayment,
+  type BankCardDevice,
   type BankCardOffer,
   type BankCardState
 } from "@/features/tap-to-pay/useBankCardPayment";
@@ -1124,6 +1125,7 @@ function Waiting({
   bankCard: {
     offer: BankCardOffer;
     state: BankCardState;
+    device: BankCardDevice;
     start: () => void;
     dismiss: () => void;
     leftSale: string | null;
@@ -1164,8 +1166,8 @@ function Waiting({
   // methods' buttons gone meanwhile.
   const cardBusy = bankCard.state.phase === "reading" || bankCard.state.phase === "processing";
   const reader = useReaderState();
-  const ios = Platform.OS === "ios";
-  const android = Platform.OS === "android";
+  const ios = bankCard.device === "iphone";
+  const android = bankCard.device === "android";
   // An employee's iPhone whose Tap to Pay is not turned on yet (Apple's terms, accepted on the
   // owner's iPhone): told over the screen as it shows, the code and the BoltCard still usable.
   const appleTerms =

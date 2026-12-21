@@ -37,7 +37,8 @@ new. Its change adds:
 
 - its line of notes in every language, in the same folder, with its title in bold first, then its
   sentence, and its id in a marker at the end, unseen on GitHub:
-  `- **Find a setting in one word**: Type a word at the top of Settings. <!-- preview:settings-search -->`.
+  `- **Contacts**: In Send, pick a saved recipient. <!-- preview:contacts -->`. The title is as
+  short as possible, one word, three at most (`Visa & Mastercard`): the sentence says the rest.
   The window and What's new show these very texts: a title of 60 characters at most, a sentence of
   160, without bold (`src/__tests__/feature-previews.test.ts`). What else the change brings goes on
   a line of its own, without a marker;

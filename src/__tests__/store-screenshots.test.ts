@@ -1,9 +1,20 @@
 // The store screenshots' tooling (scripts/store-screenshots/): its Metro config swaps only the
-// Breez SDK's loader, nothing that builds the app reads that config, its fake loader gives the
-// Jest fake of the web SDK, its relays answer as NIP-01 relays do, and its feature graphic
-// draws the logo as the app does over ink.
+// Breez SDK's loader, the BoltCard reader and a sale's bank card payment, nothing that builds the
+// app reads that config, its fake loader gives the Jest fake of the web SDK, its relays answer as
+// NIP-01 relays do, and its feature graphic draws the logo as the app does over ink.
 
+import { act, renderHook } from "@testing-library/react-native";
+
+import * as fakePayment from "../../scripts/store-screenshots/bank-card-payment";
 import { palette } from "../theme/tokens";
+
+// The app's bank card payment under the store screenshots' fake: the answer it gives.
+let mockPayment: object = {};
+jest.mock("../features/tap-to-pay/useBankCardPayment", () => ({
+  bankCardDevice: () => null,
+  useBankCardPayment: () => mockPayment
+}));
+const SALE = {} as Parameters<typeof fakePayment.useBankCardPayment>[0];
 
 // Node's types are not loaded (tsconfig `types` only lists jest): only what this test needs.
 declare const __dirname: string;
@@ -522,6 +533,93 @@ describe("store screenshots' BoltCard reader", () => {
     const error = await read.lnurl.catch((caught: unknown) => caught);
     expect(reader.isReadCancelled(error)).toBe(true);
     expect(reader.isReadCancelled(new Error("other"))).toBe(false);
+  });
+});
+
+describe("store screenshots' bank card payment", () => {
+  const REAL_PAYMENT = path.join(ROOT, "src", "features", "tap-to-pay", "useBankCardPayment.ts");
+  const FAKE_PAYMENT = path.join(TOOL, "bank-card-payment.ts");
+  const files = { "@/features/tap-to-pay/useBankCardPayment": REAL_PAYMENT };
+  const resolve = (config: MetroConfig, origin: string) =>
+    config.resolver.resolveRequest(
+      { ...contextResolving(files), originModulePath: origin } as Parameters<ResolveRequest>[0],
+      "@/features/tap-to-pay/useBankCardPayment",
+      "web"
+    );
+
+  it("takes the place of the app's, in the store screenshots' build only, but for its own import", () => {
+    const tool = loadConfig(path.join(TOOL, "metro.config.js"));
+    const project = loadConfig(path.join(ROOT, "metro.config.js"));
+    const charge = path.join(ROOT, "src", "app", "(app)", "pos", "charge.tsx");
+
+    expect(resolve(tool, charge)).toEqual({ type: "sourceFile", filePath: FAKE_PAYMENT });
+    expect(resolve(tool, FAKE_PAYMENT)).toEqual({ type: "sourceFile", filePath: REAL_PAYMENT });
+    expect(resolve(project, charge)).toEqual({ type: "sourceFile", filePath: REAL_PAYMENT });
+  });
+
+  it("exports all the app's module exports", () => {
+    const app = jest.requireActual<object>("../features/tap-to-pay/useBankCardPayment");
+
+    expect(Object.keys(fakePayment)).toEqual(expect.arrayContaining(Object.keys(app)));
+  });
+
+  it("is the app's own unless the page asks for a card", async () => {
+    mockPayment = { offer: { kind: "none" }, device: null };
+    const { result } = await renderHook(() => fakePayment.useBankCardPayment(SALE));
+
+    expect(result.current).toBe(mockPayment);
+    expect(fakePayment.bankCardDevice()).toBeNull();
+  });
+
+  it("offers Swiss cards on an Android phone when the page asks for one", async () => {
+    mockPayment = { offer: { kind: "none" }, state: { phase: "idle" }, device: null, dismiss: "d" };
+    const scope = globalThis as Record<string, unknown>;
+    try {
+      scope[fakePayment.BANK_CARD] = "android";
+      const { result } = await renderHook(() => fakePayment.useBankCardPayment(SALE));
+
+      expect(result.current).toEqual({
+        offer: { kind: "offered", brands: ["visa", "mastercard"], country: "CH", test: false },
+        state: { phase: "idle" },
+        device: "android",
+        dismiss: "d",
+        start: expect.any(Function)
+      });
+    } finally {
+      delete scope[fakePayment.BANK_CARD];
+    }
+  });
+
+  it("reads the card once its button is pressed, then the sale is paid when the page says so", async () => {
+    mockPayment = { offer: { kind: "none" }, state: { phase: "idle" }, device: null };
+    const scope = globalThis as Record<string, unknown>;
+    try {
+      scope[fakePayment.BANK_CARD] = "android";
+      const { result, unmount } = await renderHook(() => fakePayment.useBankCardPayment(SALE));
+      await act(async () => result.current.start());
+
+      expect(result.current.state).toEqual({ phase: "reading" });
+
+      await act(async () => (scope[fakePayment.BANK_CARD_PAY] as () => void)());
+
+      expect(result.current.state).toEqual({
+        phase: "paid",
+        payment: expect.objectContaining({ brand: "visa", last4: "4242", livemode: true }),
+        paidAt: expect.any(Date),
+        test: false
+      });
+      await act(async () => unmount());
+      expect(scope[fakePayment.BANK_CARD_PAY]).toBeUndefined();
+    } finally {
+      delete scope[fakePayment.BANK_CARD];
+    }
+  });
+
+  it("never pays when the page does not ask for a card", async () => {
+    mockPayment = { offer: { kind: "none" }, state: { phase: "idle" }, device: null };
+    await renderHook(() => fakePayment.useBankCardPayment(SALE));
+
+    expect((globalThis as Record<string, unknown>)[fakePayment.BANK_CARD_PAY]).toBeUndefined();
   });
 });
 

@@ -20,7 +20,7 @@ import {
   watchLeftBankCardRefusals,
   type LeftBankCardRefusal
 } from "@/features/tap-to-pay/pending-payment";
-import { bankCardOfferOf } from "@/features/tap-to-pay/useBankCardPayment";
+import { bankCardDevice, bankCardOfferOf } from "@/features/tap-to-pay/useBankCardPayment";
 import { leftRefusalText } from "@/features/tap-to-pay/TapToPayHost";
 import i18n from "@/i18n";
 import { formatDate } from "@/lib/locale/date";
@@ -423,6 +423,14 @@ describe("availability", () => {
     Object.defineProperty(Platform, "Version", { value: 34, configurable: true });
     expect(bankCardOfferOf(null, sale, false)).toEqual({ kind: "none" });
     expect(bankCardOfferOf(undefined, sale, false)).toEqual({ kind: "none" });
+  });
+
+  it("shows the bank card screen of the phone the app runs on", () => {
+    expect(bankCardDevice()).toBe("iphone");
+    Platform.OS = "android";
+    expect(bankCardDevice()).toBe("android");
+    Platform.OS = "web";
+    expect(bankCardDevice()).toBeNull();
   });
 });
 

@@ -85,6 +85,17 @@ export type BankCardState =
   | ({ phase: "unresolved" } & SentBankCardPayment)
   | { phase: "paid"; payment: BankCardPayment; paidAt: Date; test: boolean };
 
+/**
+ * The phone whose bank card screen the charge screen shows: the iPhone's "Tap to Pay", Android's
+ * "Visa / Mastercard" button; none elsewhere.
+ */
+export type BankCardDevice = "iphone" | "android" | null;
+
+/** This device's bank card screen, from `Platform.OS`. */
+export function bankCardDevice(): BankCardDevice {
+  return Platform.OS === "ios" ? "iphone" : Platform.OS === "android" ? "android" : null;
+}
+
 /** How often an unresolved payment is read again from Stripe while its sale shows. */
 export const UNRESOLVED_RETRY_MS = 15_000;
 
@@ -130,6 +141,7 @@ export function useBankCardPayment({
 }): {
   offer: BankCardOffer;
   state: BankCardState;
+  device: BankCardDevice;
   start: () => void;
   dismiss: () => void;
   leftSale: string | null;
@@ -369,7 +381,7 @@ export function useBankCardPayment({
     );
   };
 
-  return { offer, state, start, dismiss, leftSale, forget };
+  return { offer, state, device: bankCardDevice(), start, dismiss, leftSale, forget };
 }
 
 function unresolvedOf({
