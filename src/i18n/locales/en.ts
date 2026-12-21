@@ -5701,7 +5701,8 @@ const en: Translations = {
       notEnabledTitle: "Tap to Pay on iPhone is not turned on yet",
       notEnabled: {
         owner: "Turn it on in Settings › Payments › Bank card. This sale can be paid in bitcoin.",
-        member: "Ask the owner to turn on Tap to Pay on iPhone in their settings."
+        member:
+          "The owner must turn it on for your phone, in their Settings › Payments › Bank card. This sale can be paid in bitcoin."
       }
     },
     // The sign-up's last step on a phone that can take bank cards (BankCardSignUpStep.tsx).

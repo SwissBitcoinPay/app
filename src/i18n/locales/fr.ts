@@ -6090,7 +6090,8 @@ const fr = {
       notEnabled: {
         owner:
           "Activez-le dans Réglages › Encaissement › Carte bancaire. Cette vente peut être payée en bitcoin.",
-        member: "Demandez au propriétaire d'activer Tap to Pay sur iPhone dans ses réglages."
+        member:
+          "Le propriétaire doit l'activer pour votre téléphone, dans ses Réglages › Encaissement › Carte bancaire. Cette vente peut être payée en bitcoin."
       }
     },
     // The sign-up's last step on a phone that can take bank cards (BankCardSignUpStep.tsx).

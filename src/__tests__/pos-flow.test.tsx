@@ -31,6 +31,11 @@ import { KEY_HEIGHT, KEYPAD_HEIGHT, KEYPAD_MIN_HEIGHT } from "@/components/ui/Ke
 import { POS_COLUMN_WIDTH } from "@/features/terminal/PosFrame";
 import AppLayout from "@/app/(app)/_layout";
 import IntegrationsScreen from "@/app/(app)/integrations";
+import SettingsBankCard from "@/app/(app)/settings/bank-card/index";
+import SettingsBankCardKey from "@/app/(app)/settings/bank-card/key";
+import SettingsBankCardLocation from "@/app/(app)/settings/bank-card/location";
+import SettingsLayout from "@/app/(app)/settings/_layout";
+import SettingsIndex from "@/app/(app)/settings/index";
 import PosLayout from "@/app/(app)/pos/_layout";
 import { MEMPOOL_API_URL, ONCHAIN_RESYNC_INTERVAL_MS } from "@/config/onchain";
 import { closeAccount } from "@/features/account/session";
@@ -123,6 +128,8 @@ import * as tapToPayConfig from "@/config/tap-to-pay";
 import { saveDeviceBankCardLink } from "@/features/tap-to-pay/device-link";
 import * as saleRecord from "@/features/tap-to-pay/sale-record";
 import * as appInfo from "@/lib/app-info";
+import { PasskeyError } from "@/lib/breez/errors";
+import * as passkey from "@/lib/breez/passkey";
 import { UNRESOLVED_RETRY_MS } from "@/features/tap-to-pay/useBankCardPayment";
 import { REFUSAL_SHOWN_MS } from "@/features/terminal/CardRefusalVeil";
 import { getDeviceLocale } from "@/lib/locale/device";
@@ -130,7 +137,7 @@ import { formatPercent } from "@/lib/locale/format";
 import { bankCardLinkId } from "@/lib/tap-to-pay/link";
 import { loadPendingBankCardPayment, savePendingBankCardPayment } from "@/lib/tap-to-pay/store";
 
-import { openTestAccount } from "../../jest/account";
+import { openTestAccount, testBackupKey, testSeed } from "../../jest/account";
 import { addStripeAccount, tryFetch as stripeFetch } from "../../jest/stripe-api";
 import {
   calls as stripeCalls,
@@ -150,7 +157,7 @@ import {
 } from "../../jest/tap-to-pay-education";
 import { taprootAddress } from "../../jest/bitcoin";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
-import { posScreens } from "../../jest/router";
+import { posScreens, settingsScreens } from "../../jest/router";
 import type * as CameraFake from "../../jest/expo-camera";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as MempoolFake from "../../jest/mempool";
@@ -289,7 +296,13 @@ const routes = {
   "(app)/pos/charge": ChargeScreen,
   "(app)/pos/basket": BasketScreen,
   // A destination to leave the point of sale for (unlocked).
-  "(app)/integrations": IntegrationsScreen
+  "(app)/integrations": IntegrationsScreen,
+  // "Bank card", which Tap to Pay opens on the owner's iPhone without a Stripe link.
+  "(app)/settings/_layout": SettingsLayout,
+  "(app)/settings/index": SettingsIndex,
+  "(app)/settings/bank-card/index": SettingsBankCard,
+  "(app)/settings/bank-card/key": SettingsBankCardKey,
+  "(app)/settings/bank-card/location": SettingsBankCardLocation
 };
 
 type Service = {
@@ -432,14 +445,17 @@ const BUSINESS = { key: REGISTRY_KEY, reader: REGISTRY_READER, owner: LINK_OWNER
 
 /**
  * The owner's device, at `at`: with the business's registry key (saved once its account was open),
- * unless `registry` is false.
+ * unless `registry` is false; `backupKey`, its profile's (BACKUP_KEY: no passkey opens it).
  */
-async function openPos(at = START, { registry = true }: { registry?: boolean } = {}) {
+async function openPos(
+  at = START,
+  { registry = true, backupKey = BACKUP_KEY }: { registry?: boolean; backupKey?: string } = {}
+) {
   setClock(at);
   await saveTerminalProfile({
     version: 2,
     walletId: WALLET,
-    backupKey: BACKUP_KEY,
+    backupKey,
     lightningAddress: ADDRESS,
     businessName: "Fine Bakery",
     currency: "CHF"
@@ -469,10 +485,13 @@ function fontOf(node: ReturnType<typeof screen.getByText>): unknown {
   return StyleSheet.flatten(node.props.style as StyleProp<TextStyle>)?.fontFamily;
 }
 
-/** This device's account open (unlocked): the other destinations open. Closed before each test. */
-async function unlockPos() {
+/**
+ * This device's account open (unlocked), with `settings`: the other destinations open. Closed
+ * before each test.
+ */
+async function unlockPos(settings?: Parameters<typeof openTestAccount>[0]) {
   await act(() =>
-    openTestAccount(undefined, async () => ({ payoutCurrency: "CHF", detectedCountry: "CH" }))
+    openTestAccount(settings, async () => ({ payoutCurrency: "CHF", detectedCountry: "CH" }))
   );
 }
 
@@ -5665,15 +5684,17 @@ describe("point of sale: bank cards through Stripe", () => {
     Object.defineProperty(Platform, "Version", { value: 34, configurable: true });
   }
 
-  /**
-   * The point of sale's device, linked to Stripe (its copy of the account's link): Stripe's API
-   * answers beside the LNURL service's fake fetch.
-   */
-  async function openLinkedPos(link = LINK) {
+  /** Stripe's API answers beside the LNURL service's fake fetch. */
+  function answerStripe() {
     const answer = jest.mocked(globalThis.fetch).getMockImplementation()!;
     jest
       .mocked(globalThis.fetch)
       .mockImplementation((input, init) => stripeFetch(input, init) ?? answer(input, init));
+  }
+
+  /** The point of sale's device, linked to Stripe (its copy of the account's link). */
+  async function openLinkedPos(link = LINK) {
+    answerStripe();
     await saveDeviceBankCardLink(WALLET, link);
     return openPos();
   }
@@ -6190,40 +6211,125 @@ describe("point of sale: bank cards through Stripe", () => {
     expect(screen.queryByTestId("bank-card-button")).toBeNull();
   });
 
+  /** The owner's account, its sign-up done, without a Stripe link (an earlier test's may stay). */
+  const OWNER_SETTINGS = { signUp: "done", usage: "merchant", bankCard: null } as const;
+
+  /**
+   * The owner's iPhone without a Stripe link, the account's sign-up done, its passkey this test's
+   * (its backup key the profile's): a sale of 24.50 shown, its code returned.
+   */
+  async function ownerSale({ unlocked }: { unlocked: boolean }) {
+    lnurlService();
+    jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(true);
+    const signIn = jest
+      .spyOn(passkey, "signInWithPasskey")
+      .mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
+    const { router } = await openPos(START, { backupKey: testBackupKey() });
+    if (unlocked) await unlockPos(OWNER_SETTINGS);
+    await type("2", "4", "5", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+    const code = (await screen.findByTestId("qr-value", undefined, WAIT)).props.children;
+    return { router, signIn, code };
+  }
+
+  it("opens Bank card of the settings once the owner presses Tap to Pay without a Stripe link, back to the sale", async () => {
+    const { router, signIn, code } = await ownerSale({ unlocked: true });
+    await fireEvent.press(screen.getByTestId("tap-to-pay-button"));
+    await waitFor(() => expect(router.getPathname()).toBe("/settings/bank-card"));
+    expect(await screen.findByTestId("bank-card-page", undefined, WAIT)).toBeTruthy();
+    // Nothing said over the sale, no passkey asked, nothing asked of Stripe.
+    expect(screen.queryByTestId("card-refusal")).toBeNull();
+    expect(signIn).not.toHaveBeenCalled();
+    expect(stripeCalls).toEqual([]);
+    await fireEvent.press(screen.getByTestId("settings-page-back"));
+    await waitFor(() => expect(router.getPathname()).toBe("/pos/charge"));
+    expect(screen.getByTestId("qr-value").props.children).toBe(code);
+    expect(screen.getByTestId("tap-to-pay-button")).toBeTruthy();
+    // "Settings" opens on its first screen later, not on "Bank card".
+    expect(settingsScreens(router)).toEqual(["index"]);
+  });
+
   it.each([
-    ["till mode", false],
-    ["the account open", true]
+    ["never opened", false],
+    ["opened before in the session", true]
   ])(
-    "tells the owner where to turn Tap to Pay on once pressed without a Stripe link (%s), the sale kept",
-    async (_, unlocked) => {
+    "links Stripe from the sale's Bank card, then back to the sale and paid by card (Settings %s)",
+    async (_, settingsBefore) => {
       lnurlService();
+      answerStripe();
       jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(true);
       const { router } = await openPos();
-      if (unlocked) await unlockPos();
+      if (settingsBefore) {
+        // "Settings" shown, then the till again (till mode's dock): its first screen stays below.
+        await fireEvent.press(screen.getByTestId("dock-settings"));
+        await waitFor(() => expect(router.getPathname()).toBe("/settings"));
+        await fireEvent.press(screen.getByTestId("dock-charge"));
+        await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+      }
+      await unlockPos(OWNER_SETTINGS);
       await type("2", "4", "5", "0");
       await fireEvent.press(screen.getByTestId("charge"));
       const code = (await screen.findByTestId("qr-value", undefined, WAIT)).props.children;
       await fireEvent.press(screen.getByTestId("tap-to-pay-button"));
-      expect(await screen.findByTestId("card-refusal", undefined, WAIT)).toHaveTextContent(
-        "Tap to Pay on iPhone is not turned on yet",
+      await waitFor(() => expect(router.getPathname()).toBe("/settings/bank-card"));
+
+      // The key, then the location: back on "Bank card", Stripe linked.
+      await fireEvent.press(await screen.findByTestId("bank-card-link", undefined, WAIT));
+      await waitFor(() => expect(router.getPathname()).toBe("/settings/bank-card/key"));
+      await fireEvent.changeText(await screen.findByTestId("bank-card-key-field"), LINK.key);
+      await fireEvent.press(screen.getByTestId("bank-card-key-verify"));
+      await waitFor(() => expect(router.getPathname()).toBe("/settings/bank-card/location"));
+      await fireEvent.press(
+        await screen.findByTestId("bank-card-location-continue", undefined, WAIT)
+      );
+      await waitFor(() => expect(router.getPathname()).toBe("/settings/bank-card"));
+      expect(await screen.findByTestId("bank-card-key", undefined, WAIT)).toHaveTextContent(
+        "rk_live_…7Qx2",
         { exact: false }
       );
-      expect(screen.getByTestId("card-refusal-message")).toHaveTextContent(
-        i18n.t("bankCard.pos.notEnabled.owner")
-      );
-      // A message only: no action, nothing asked of Stripe, the screen kept.
-      expect(screen.queryByTestId("bank-card-declined-receipt")).toBeNull();
-      expect(screen.queryByTestId("bank-card-blocked-checked")).toBeNull();
-      expect(stripeCalls).toEqual([]);
-      expect(router.getPathname()).toBe("/pos/charge");
-      await fireEvent.press(screen.getByTestId("card-refusal-show-code"));
-      expect(screen.queryByTestId("card-refusal")).toBeNull();
+
+      await fireEvent.press(screen.getByTestId("settings-page-back"));
+      await waitFor(() => expect(router.getPathname()).toBe("/pos/charge"));
       expect(screen.getByTestId("qr-value").props.children).toBe(code);
-      expect(screen.getByTestId("tap-to-pay-button")).toBeTruthy();
+      expect(settingsScreens(router)).toEqual(["index"]);
+      // The same button now takes the card.
+      await fireEvent.press(await screen.findByTestId("tap-to-pay-button", undefined, WAIT));
+      expect(await screen.findByTestId("bank-card-paid-line", undefined, WAIT)).toHaveTextContent(
+        "Visa •••• 4242",
+        { exact: false }
+      );
     }
   );
 
-  it("tells an employee's iPhone without a Stripe link to ask the owner once Tap to Pay is pressed", async () => {
+  it("asks the owner's passkey in till mode, then opens Bank card of the settings", async () => {
+    const { router, signIn } = await ownerSale({ unlocked: false });
+    await fireEvent.press(screen.getByTestId("tap-to-pay-button"));
+    await waitFor(() => expect(router.getPathname()).toBe("/settings/bank-card"));
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId("bank-card-page", undefined, WAIT)).toBeTruthy();
+  });
+
+  it("tells the owner where to turn Tap to Pay on once the passkey is dismissed, the sale kept", async () => {
+    const { router, signIn, code } = await ownerSale({ unlocked: false });
+    signIn.mockRejectedValueOnce(new PasskeyError("cancelled", "The user cancelled"));
+    await fireEvent.press(screen.getByTestId("tap-to-pay-button"));
+    expect(await screen.findByTestId("card-refusal", undefined, WAIT)).toHaveTextContent(
+      "Tap to Pay on iPhone is not turned on yet",
+      { exact: false }
+    );
+    expect(screen.getByTestId("card-refusal-message")).toHaveTextContent(
+      i18n.t("bankCard.pos.notEnabled.owner")
+    );
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(stripeCalls).toEqual([]);
+    expect(router.getPathname()).toBe("/pos/charge");
+    await fireEvent.press(screen.getByTestId("card-refusal-show-code"));
+    expect(screen.queryByTestId("card-refusal")).toBeNull();
+    expect(screen.getByTestId("qr-value").props.children).toBe(code);
+    expect(screen.getByTestId("tap-to-pay-button")).toBeTruthy();
+  });
+
+  it("tells an employee's iPhone without a Stripe link that the owner turns Tap to Pay on, once pressed", async () => {
     lnurlService();
     jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(true);
     await saveTerminalProfile({
@@ -6235,6 +6341,7 @@ describe("point of sale: bank cards through Stripe", () => {
       currency: "CHF"
     });
     setClock(START);
+    const signIn = jest.spyOn(passkey, "signInWithPasskey");
     const router = await renderRouter(routes, { initialUrl: "/" });
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
     await type("2", "4", "5", "0");
@@ -6243,6 +6350,8 @@ describe("point of sale: bank cards through Stripe", () => {
     expect(await screen.findByTestId("card-refusal-message", undefined, WAIT)).toHaveTextContent(
       i18n.t("bankCard.pos.notEnabled.member")
     );
+    // No settings of the account on this device, no passkey asked.
+    expect(signIn).not.toHaveBeenCalled();
     expect(stripeCalls).toEqual([]);
     expect(router.getPathname()).toBe("/pos/charge");
   });

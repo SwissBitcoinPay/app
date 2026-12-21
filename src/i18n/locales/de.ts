@@ -5888,7 +5888,7 @@ const de: Translations = {
         owner:
           "Aktivieren Sie es unter Einstellungen › Kassieren › Bankkarte. Dieser Verkauf kann in Bitcoin bezahlt werden.",
         member:
-          "Bitten Sie die Inhaberin oder den Inhaber, Tap to Pay auf dem iPhone in den Einstellungen zu aktivieren."
+          "Die Inhaberin oder der Inhaber muss es für Ihr Telefon aktivieren, in den Einstellungen › Kassieren › Bankkarte. Dieser Verkauf kann in Bitcoin bezahlt werden."
       }
     },
     // The sign-up's last step on a phone that can take bank cards (BankCardSignUpStep.tsx).

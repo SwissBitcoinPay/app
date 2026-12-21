@@ -49,6 +49,7 @@ import {
   type BankCardOffer,
   type BankCardState
 } from "@/features/tap-to-pay/useBankCardPayment";
+import { useBankCardSetup } from "@/features/tap-to-pay/useBankCardSetup";
 import { BoltCardReader } from "@/features/terminal/BoltCardReader";
 import type { CardRefusal } from "@/features/terminal/card-refusal";
 import { CardRefusalVeil } from "@/features/terminal/CardRefusalVeil";
@@ -1197,10 +1198,14 @@ function Waiting({
     bankCard.state.phase === "blocked"
       ? bankCard.state.at
       : null;
+  // Leaving (the sale paid): the line stays as it was, but no card pays the invoice any more.
+  // A card pays an invoice: none above the most the Lightning address accepts.
+  const cardInvoice = open?.invoice ?? null;
   /**
    * A bank card presented to a sale it cannot pay (Android's detection, iPhone's button), at `at`
    * (ms). iPhone without a link: Tap to Pay is not turned on yet, said once the link is known to
-   * be absent (nothing while it is read); where to turn it on, or to ask the owner.
+   * be absent (nothing while it is read): to ask the owner, or, the owner's passkey refused (below),
+   * where to turn it on.
    */
   const refuseBankCard = (at: number) => {
     const { offer } = bankCard;
@@ -1219,9 +1224,13 @@ function Waiting({
   // A BoltCard asking its service to pay the invoice: no bank card payment starts meanwhile (the
   // sale is charged once).
   const [boltCardPaying, setBoltCardPaying] = useState(false);
+  // The owner's iPhone without a link: "Bank card" of the settings opens over the sale.
+  const setUpBankCard = useBankCardSetup(() => refuseBankCard(Date.now()));
   const pressBankCard = (at: number) => {
     if (boltCardPaying) return;
-    if (bankCard.offer.kind === "offered") bankCard.start();
+    const { offer } = bankCard;
+    if (offer.kind === "offered") bankCard.start();
+    else if (owner && offer.kind === "notEnabled" && offer.known) setUpBankCard();
     else refuseBankCard(at);
   };
   // "Checked in Stripe": the card payment left without Stripe's answer is forgotten once confirmed
@@ -1321,9 +1330,6 @@ function Waiting({
       desktop={desktop}
     />
   ) : null;
-  // Leaving (the sale paid): the line stays as it was, but no card pays the invoice any more.
-  // A card pays an invoice: none above the most the Lightning address accepts.
-  const cardInvoice = open?.invoice ?? null;
   // Android: a bank card presented to the BoltCard's reading is recognised (a ready Stripe link
   // only) and opens Stripe's screen, where it is presented again.
   const boltCard = cardInvoice ? (
@@ -1342,9 +1348,9 @@ function Waiting({
   ) : null;
   // The bank card's way in: Android's button under the BoltCard's line, once Stripe is linked; the
   // iPhone's "Tap to Pay on iPhone" beside it, never hidden nor greyed (Apple's rules), Stripe
-  // linked or not, even for a sale it cannot pay (its press says why). Its line while the reader
-  // is prepared and a card read; Stripe's answer never come: check in Stripe, no other card
-  // payment for the sale.
+  // linked or not, even for a sale it cannot pay (its press says why, or opens "Bank card" of the
+  // owner's settings). Its line while the reader is prepared and a card read; Stripe's answer never
+  // come: check in Stripe, no other card payment for the sale.
   const bankCardLine =
     bankCard.offer.kind === "none" || !open ? null : cardBusy ? (
       <BankCardBusyLine reader={reader} languageTag={languageTag} />

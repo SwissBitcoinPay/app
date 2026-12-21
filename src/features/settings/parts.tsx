@@ -392,6 +392,7 @@ export function SettingsPage({
   title,
   focus = null,
   footer,
+  onBack,
   children,
   testID
 }: {
@@ -403,6 +404,8 @@ export function SettingsPage({
    * the page's action, apart from settings saved one by one.
    */
   footer?: ReactNode;
+  /** Where the back button leads, when not back in the history. */
+  onBack?: () => void;
   children: ReactNode;
   testID?: string;
 }) {
@@ -416,7 +419,8 @@ export function SettingsPage({
     // its blur reaches a page already gone and what was typed is lost (iOS's decimal pad has no
     // "Done" to leave it first).
     Keyboard.dismiss();
-    if (router.canGoBack()) router.back();
+    if (onBack) onBack();
+    else if (router.canGoBack()) router.back();
     else router.replace("/settings");
   };
   return (
