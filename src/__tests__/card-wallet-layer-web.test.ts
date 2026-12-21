@@ -256,25 +256,6 @@ describe("the card wallets on the web", () => {
     expect(loaded.fake.fakeCardWallet(CARD, 1).invoices).toContain(linked);
   });
 
-  it("makes Mt Pelerin's link with its SDK as on native, the amount given as a number", async () => {
-    const loaded = load();
-    const card = loaded.cardWallet(CARD, 1);
-    await card.connect(loaded.mnemonicSeed(cardWalletPhrase(ROOT, CARD, 1)));
-    const cardId = await card.getId();
-    await card.getLightningAddress(cardId, undefined);
-
-    const url = new URL(await card.mtPelerinLink(cardId, 1n));
-
-    expect(url.searchParams.get("addr")).toBe(`sattleme${cardId.slice(0, 10)}@breez.tips`);
-    expect(url.searchParams.get("bda")).toBe("1");
-    expect(url.searchParams.get("hash")).toBe(
-      loaded.fake.fakeMessageSignature(cardId, `MtPelerin-${url.searchParams.get("code")}`)
-    );
-    await expect(card.mtPelerinLink(loaded.fake.FAKE_WEB_IDENTITY, 1n)).rejects.toMatchObject({
-      code: "notConnected"
-    });
-  });
-
   it("empties a card's whole balance as on native: what the recipient gets known before it goes", async () => {
     const loaded = load();
     const ADDRESS = "bakehouse@wallet.example";

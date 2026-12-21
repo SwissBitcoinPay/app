@@ -410,26 +410,6 @@ describe("the card wallets of the wallet layer", () => {
       loaded.getWalletLightningAddress(loaded.sdk.FAKE_IDENTITY_PUBKEY, "My Shop")
     ).resolves.toBe(`sattleme${loaded.sdk.FAKE_IDENTITY_PUBKEY.slice(0, 10)}@breez.tips`);
   });
-  it("makes Mt Pelerin's link with its SDK, to the card's own address, never another wallet's", async () => {
-    const loaded = load();
-    const card = await connectCard(loaded);
-    const cardId = await card.getId();
-    // No Lightning address yet: the SDK makes no link.
-    await expect(card.mtPelerinLink(cardId, 1n)).rejects.toMatchObject({ code: "requestFailed" });
-    await card.getLightningAddress(cardId, undefined);
-
-    const url = new URL(await card.mtPelerinLink(cardId, 1n));
-
-    expect(url.searchParams.get("_ctkn")).toBe(loaded.sdk.BREEZ_MTPELERIN_TOKEN);
-    expect(url.searchParams.get("addr")).toBe(`sattleme${cardId.slice(0, 10)}@breez.tips`);
-    expect(url.searchParams.get("bda")).toBe("1");
-    expect(url.searchParams.get("hash")).toBe(
-      loaded.sdk.fakeMessageSignature(cardId, `MtPelerin-${url.searchParams.get("code")}`)
-    );
-    await expect(card.mtPelerinLink(loaded.sdk.FAKE_IDENTITY_PUBKEY, 1n)).rejects.toMatchObject({
-      code: "notConnected"
-    });
-  });
 });
 
 describe("a card wallet's changes (its SDK's events)", () => {

@@ -15,10 +15,11 @@ import { isVerificationCode } from "./verification-code";
 /*
  * The link to Mt Pelerin's page (its widget) that tops a card up from the bank: a purchase of sats
  * delivered to the card's Lightning address, its ownership proven by the card wallet's signature of
- * `MtPelerin-{code}` (verification-code.ts). Made by the Breez SDK (its integration token and
- * referral code) or by buyLink, as the SDK makes it (spark-sdk 0.32.0, `buy/mtpelerin.rs`), with
- * sattle.me's. Either way, its payment means, language, currency and the profile's phone number are
- * set (withBuyOptions); no amount: it is chosen there. Pure.
+ * `MtPelerin-{code}` (verification-code.ts). Made by buyLink as the Breez SDK makes its own
+ * (spark-sdk 0.32.0, `buy/mtpelerin.rs`), with sattle.me's integration token and referral code: Mt
+ * Pelerin accepts the proof by the address's domain, whatever the token. Its payment means,
+ * language, currency and the profile's phone number are set (withBuyOptions); no amount: it is
+ * chosen there. Pure.
  */
 
 /** How the card is paid on Mt Pelerin's page. */

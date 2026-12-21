@@ -360,27 +360,6 @@ function createWallet(storageName: string): Wallet {
       });
     },
 
-    // The web build takes the amount as a `number`.
-    mtPelerinLink(walletId, amountSats) {
-      return wallet.use(async (sdk) => {
-        // Another wallet's link would buy to its address, never this one's.
-        if ((await identityOf(sdk)).toLowerCase() !== walletId.toLowerCase()) {
-          throw new WalletError("notConnected", "Another wallet is connected");
-        }
-        try {
-          const { url } = await sdk.buyBitcoin({
-            type: "mtPelerin",
-            amount: { type: "destination", amountSats: Number(amountSats) }
-          });
-          return url;
-        } catch (error) {
-          throw new WalletError("requestFailed", "Could not make the Mt Pelerin link", {
-            cause: error
-          });
-        }
-      });
-    },
-
     // The web build gives the balance as a `number`: read as a bigint here.
     getBalance(ensureSynced) {
       return wallet.use(async (sdk, current) => {

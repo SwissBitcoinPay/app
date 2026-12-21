@@ -440,30 +440,6 @@ export function fakeMessageSignature(identity: string, message: string): string 
   return `30440220${part(`${identity}:${message}`)}0220${part(`${message}:${identity}`)}`;
 }
 
-/** Breez's integration token and referral code, in the SDK's Mt Pelerin links (spark-sdk 0.32.0). */
-export const BREEZ_MTPELERIN_TOKEN = "9008b03c-632f-495c-a922-50af0e2a8768";
-export const BREEZ_MTPELERIN_REFERRAL = "j9msVUQe";
-
-/**
- * The SDK's Mt Pelerin link (`buyBitcoin`, `buy/mtpelerin.rs`) to `address`, proven by the wallet of
- * `identity` (fakeMessageSignature of `MtPelerin-{code}`), to receive `amountSats`.
- */
-export function fakeMtPelerinLink(address: string, identity: string, amountSats: bigint): string {
-  const code = "2911";
-  const params = new URLSearchParams({
-    _ctkn: BREEZ_MTPELERIN_TOKEN,
-    rfr: BREEZ_MTPELERIN_REFERRAL,
-    type: "direct-link",
-    net: "lightning_mainnet",
-    bdc: "sat",
-    addr: address,
-    bda: String(amountSats),
-    code,
-    hash: fakeMessageSignature(identity, `MtPelerin-${code}`)
-  });
-  return `https://widget.mtpelerin.com/?${params.toString()}`;
-}
-
 /**
  * What the next `signMessage` of a wallet answers instead of its own signature (a lying SDK), once;
  * null: its own. Back to null at `resetFakeWallet()`.
@@ -1201,20 +1177,6 @@ function buildFakeRecovery(recovery: FakeRecovery, prepared: Record<string, unkn
   };
 }
 
-export const MtPelerinAmount = {
-  Destination: class {
-    readonly tag = "Destination";
-    constructor(readonly inner: { amountSats: bigint }) {}
-  }
-};
-
-export const BuyBitcoinRequest = {
-  MtPelerin: class {
-    readonly tag = "MtPelerin";
-    constructor(readonly inner: { amount: { tag: string; inner: { amountSats: bigint } } }) {}
-  }
-};
-
 export const Bolt11InvoiceDescription = {
   Memo: class {
     readonly tag = "Memo";
@@ -1592,18 +1554,6 @@ export const connect = jest.fn(async (request?: unknown) => {
       };
       fakeSignedMessage.next = null;
       return answer;
-    },
-    buyBitcoin: async (request: {
-      tag: string;
-      inner: { amount: { tag: string; inner: { amountSats: bigint } } };
-    }) => {
-      const username = card ? (card.username ?? undefined) : accountUsername();
-      if (request.tag !== "MtPelerin" || request.inner.amount.tag !== "Destination") {
-        throw new Error("Not a Mt Pelerin purchase the app makes");
-      }
-      if (username === undefined) throw new Error("No lightning address registered");
-      const { amountSats } = request.inner.amount.inner;
-      return { url: fakeMtPelerinLink(`${username}@breez.tips`, identity, amountSats) };
     },
     getInfo: async (request: { ensureSynced: boolean | undefined }) => {
       if (request.ensureSynced) {
