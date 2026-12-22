@@ -5431,18 +5431,39 @@ describe('"Send"\'s contacts', () => {
         await screen.findByText("Connection lost, trying again in 0:10", {}, { timeout: 10_000 });
         // Back, but one address's read fails: the try read others first.
         mempool.chain.down.clear();
-        mempool.chain.unreachableAddresses.add(extendedKeyAddress(ZPUB, "p2wpkh", 6));
+        mempool.chain.brokenAddresses.add(extendedKeyAddress(ZPUB, "p2wpkh", 6));
         await act(() => jest.advanceTimersByTimeAsync(10_000));
         await screen.findByText("Connection lost, trying again in 0:05", {}, { timeout: 10_000 });
         expect(screen.getByTestId("contact-scanning")).toHaveTextContent("addresses read", {
           exact: false
         });
-        mempool.chain.unreachableAddresses.clear();
+        mempool.chain.brokenAddresses.clear();
         await act(() => jest.advanceTimersByTimeAsync(5_000));
         expect(
           await screen.findByTestId("contact-first-address", {}, { timeout: 10_000 })
         ).toHaveTextContent(extendedKeyAddress(ZPUB, "p2wpkh", 0), { exact: false });
         expect(screen.queryByText(/Connection lost/)).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    }, 60_000);
+
+    it("look waits for an explorer that stops answering, without failing", async () => {
+      jest.useFakeTimers({ advanceTimers: true });
+      try {
+        const logged = (event: string) =>
+          readLog().entries.filter((entry) => entry.event === event).length;
+        const FAILED = "Looking for a contact's first unused address failed";
+        const failed = logged(FAILED);
+        mempool.chain.unreachableAddresses.add(extendedKeyAddress(ZPUB, "p2wpkh", 6));
+        await newContact(ZPUB);
+        await screen.findByText("Connection lost, trying again in 0:05", {}, { timeout: 10_000 });
+        mempool.chain.unreachableAddresses.clear();
+        await act(() => jest.advanceTimersByTimeAsync(20_000));
+        expect(
+          await screen.findByTestId("contact-first-address", {}, { timeout: 10_000 })
+        ).toHaveTextContent(extendedKeyAddress(ZPUB, "p2wpkh", 0), { exact: false });
+        expect(logged(FAILED)).toBe(failed);
       } finally {
         jest.useRealTimers();
       }

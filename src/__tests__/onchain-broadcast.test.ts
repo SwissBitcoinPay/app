@@ -87,7 +87,10 @@ describe("broadcastTransaction", () => {
           })
       );
       const sent = broadcastTransaction(HEX, TXID, { fetchImpl: hanging, timeoutMs: 1000 });
-      const outcome = expect(sent).rejects.toMatchObject({ code: "network" });
+      const outcome = expect(sent).rejects.toMatchObject({
+        code: "network",
+        cause: { name: "TimeoutError" }
+      });
       await jest.advanceTimersByTimeAsync(1000);
       await outcome;
     } finally {

@@ -269,6 +269,6 @@ describe("fetchReleaseDownload", () => {
 
     await expect(
       fetchReleaseDownload(DESKTOP_BUNDLE, hanging as unknown as typeof fetch, 10)
-    ).rejects.toThrow(/Aborted/);
+    ).rejects.toMatchObject({ name: "TimeoutError", cause: { message: "Aborted" } });
   });
 });

@@ -16,3 +16,4 @@
 ### Corrigé
 
 - **Cartes** : dans « Paiements sans confirmation », les pages défilent et le bouton « Confirmer avec ma passkey » reste visible, même avec un texte agrandi.
+- **Migrer depuis Swiss Bitcoin Pay** : le transfert de l'ancien portefeuille ne s'arrête plus quand le service qui le lit cesse de répondre : l'app patiente et réessaie toute seule, et dit la vraie raison si elle doit abandonner.

@@ -761,10 +761,12 @@ describe("an owner's device", () => {
       /^Moving your money…$/
     );
     const now = Date.now();
-    await act(async () => tell({ read: 12, pause: { since: now, until: now + 5_000 } }));
+    await act(async () =>
+      tell({ read: 12, pause: { since: now, until: now + 5_000, reason: "refused" } })
+    );
     await waitFor(() =>
       expect(screen.getByTestId("migration-transfer-running")).toHaveTextContent(
-        /Paused, resuming in 0:0(5|4)The service that reads your old wallet is very busy\./
+        /Resuming in 0:0(5|4)The service that reads your old wallet is very busy\./
       )
     );
     expect(screen.queryByTestId("migration-transfer-retry")).toBeNull();
@@ -2146,10 +2148,12 @@ describe('a device without the v2 app ("Migrate from Swiss Bitcoin Pay")', () =>
       /^Moving your money…$/
     );
     const now = Date.now();
-    await act(async () => tell({ read: 30, pause: { since: now, until: now + 40_000 } }));
+    await act(async () =>
+      tell({ read: 30, pause: { since: now, until: now + 40_000, reason: "refused" } })
+    );
     await waitFor(() =>
       expect(screen.getByTestId("migration-transfer-running")).toHaveTextContent(
-        /Paused, resuming in 0:(40|39)The service that reads your old wallet is very busy\./
+        /Resuming in 0:(40|39)The service that reads your old wallet is very busy\./
       )
     );
     expect(screen.queryByTestId("migration-transfer-retry")).toBeNull();

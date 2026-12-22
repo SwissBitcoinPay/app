@@ -1,3 +1,34 @@
+/** A request given up past its time (withTimeout). Its `cause`: the platform's own error. */
+export class TimeoutError extends Error {
+  constructor(cause: unknown) {
+    super("No answer in time", { cause });
+    this.name = "TimeoutError";
+  }
+}
+
+/**
+ * `request`, given the signal that aborts it past `timeoutMs`: it then rejects with a TimeoutError,
+ * never the platform's own error of an abort. Its other failures reject as they are.
+ */
+export async function withTimeout<T>(
+  timeoutMs: number,
+  request: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
+  const controller = new AbortController();
+  let late = false;
+  const timer = setTimeout(() => {
+    late = true;
+    controller.abort();
+  }, timeoutMs);
+  try {
+    return await request(controller.signal);
+  } catch (error) {
+    throw late ? new TimeoutError(error) : error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Options of a GET (getWithTimeout). */
 export type GetOptions = {
   /**
@@ -12,7 +43,8 @@ export type GetOptions = {
 
 /**
  * GET `url` asking for JSON (or `accept`), then `read` the response. Past `timeoutMs` the request is aborted and
- * the call rejects: the timeout also covers the body, which `read` reads (awaited here).
+ * the call rejects (TimeoutError): the timeout also covers the body, which `read` reads (awaited
+ * here).
  */
 export async function getWithTimeout<T>(
   url: string,
@@ -21,17 +53,13 @@ export async function getWithTimeout<T>(
   read: (response: Response) => Promise<T>,
   { noRedirect = false, accept = "application/json" }: GetOptions = {}
 ): Promise<T> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
+  return withTimeout(timeoutMs, async (signal) => {
     const response = await fetchImpl(url, {
       headers: { Accept: accept },
-      signal: controller.signal,
+      signal,
       ...(noRedirect ? { redirect: "error" as const } : {})
     });
     if (noRedirect && response.redirected === true) throw new Error("Redirected");
-    return await read(response);
-  } finally {
-    clearTimeout(timer);
-  }
+    return read(response);
+  });
 }

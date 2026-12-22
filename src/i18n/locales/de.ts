@@ -462,9 +462,11 @@ const de: Translations = {
       read_one: "{{formatted}} Adresse gelesen.",
       read_other: "{{formatted}} Adressen gelesen.",
       runningLong: "Das kann einige Minuten dauern. Lassen Sie die App geöffnet.",
-      paused: "Pausiert, weiter in {{time}}",
+      paused: "Weiter in {{time}}",
       pausedBody:
         "Der Dienst, der Ihr altes Portemonnaie liest, ist stark ausgelastet. Es wurde nichts gesendet. Lassen Sie die App geöffnet: Das Lesen geht von selbst weiter.",
+      silentBody:
+        "Der Dienst, der Ihr altes Portemonnaie liest, antwortet zurzeit nicht. Lassen Sie die App geöffnet: Sie versucht es von selbst erneut.",
       retry: "Erneut versuchen",
       sentTitle: "{{amount}} unterwegs auf Ihr neues Konto",
       sent: "Der Betrag erscheint in „$t(navigation.destinations.wallet)“, sobald das Netzwerk ihn bestätigt, meist innerhalb einer Stunde. Netzwerkgebühr: {{fee}}.",
@@ -478,6 +480,10 @@ const de: Translations = {
         "Ihr Telefon konnte Ihr altes Portemonnaie nicht öffnen. Versuchen Sie es erneut oder geben Sie seine 12 Wörter ein.",
       failed:
         "Die Übertragung hat nicht geklappt. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.",
+      failedExplorer:
+        "Der Dienst, der Ihr altes Portemonnaie liest, ist zurzeit nicht verfügbar. Es wurde nichts gesendet. Versuchen Sie es in einigen Minuten erneut.",
+      failedUnconfirmed:
+        "Es konnte nicht bestätigt werden, dass Ihr Geld gesendet wurde. Versuchen Sie es in einigen Minuten erneut: Ist es bereits unterwegs, wird Ihr altes Portemonnaie als leer angezeigt und das Geld kommt in „$t(navigation.destinations.wallet)“ an.",
       sheetTitle: "Ihr altes Portemonnaie übertragen?",
       from: "Von",
       fromName: "Swiss Bitcoin Pay Portemonnaie",

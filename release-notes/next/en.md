@@ -16,3 +16,4 @@
 ### Fixed
 
 - **Cards**: in “Payments without confirmation”, the pages scroll and the “Confirm with my passkey” button stays visible, even with larger text.
+- **Migrate from Swiss Bitcoin Pay**: moving your old wallet no longer stops when the service that reads it stops answering: the app waits and tries again on its own, and says the real reason if it has to give up.

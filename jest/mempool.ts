@@ -12,12 +12,14 @@ import type { AddressWatchHandlers, AddressWatchOptions } from "../src/lib/oncha
 const actual = jest.requireActual<typeof import("../src/lib/onchain/esplora")>(
   "../src/lib/onchain/esplora"
 );
+const { TimeoutError } = jest.requireActual<typeof import("../src/lib/http")>("../src/lib/http");
 export const {
   ChainError,
   HttpStatusError,
   parseChainTx,
   CHAIN_TIMEOUT_MS,
   explorerRefusal,
+  explorerUnanswered,
   getChain,
   httpStatusError,
   parseRetryAfter
@@ -53,6 +55,8 @@ export const chain = {
   txs: [] as FakeTx[],
   /** Explorers that do not answer (their base URL): calls reject like a network failure. */
   down: new Set<string>(),
+  /** Explorers whose reads of an address's coins run out of time (their base URL): TimeoutError. */
+  timedOut: new Set<string>(),
   /** Explorers that answer late (their base URL): this many ms of the test's clock per call. */
   slow: new Map<string, number>(),
   /** How old the chain's last block is, in seconds, for fetchTipTime. */
@@ -63,6 +67,8 @@ export const chain = {
   refusedAddresses: new Set<string>(),
   /** Addresses whose coins' reads fail like a network failure (a line dropped meanwhile). */
   unreachableAddresses: new Set<string>(),
+  /** Addresses whose coins' reads the explorers answer by an error of their own (HTTP 500). */
+  brokenAddresses: new Set<string>(),
   /**
    * The next reads of an address's coins (fetchAddressCoins) the explorers refuse, one each, in
    * order: HTTP 429 (too many requests), asking to wait this many ms (`Retry-After`), or saying
@@ -115,7 +121,9 @@ export const chain = {
   /** What the node answers a broadcast (a package: its parent's txid), `sent` unless said here. */
   broadcastAnswers: new Map<string, "sent" | "known" | "refused">(),
   /** mempool.space does not answer a broadcast (a network failure). */
-  broadcastFails: false
+  broadcastFails: false,
+  /** How many of the next broadcasts of a transaction mempool.space refuses (HTTP 429). */
+  broadcastRefusals: 0
 };
 
 let counter = 0;
@@ -124,11 +132,13 @@ export function resetMempool() {
   chain.tip = 900_000;
   chain.txs = [];
   chain.down.clear();
+  chain.timedOut.clear();
   chain.slow.clear();
   chain.tipAgeSeconds = 120;
   chain.noAddressIndex.clear();
   chain.refusedAddresses.clear();
   chain.unreachableAddresses.clear();
+  chain.brokenAddresses.clear();
   chain.addressRefusals.length = 0;
   chain.watchers.clear();
   chain.socketUrls.length = 0;
@@ -149,6 +159,7 @@ export function resetMempool() {
   chain.broadcasts = [];
   chain.broadcastAnswers.clear();
   chain.broadcastFails = false;
+  chain.broadcastRefusals = 0;
   counter = 0;
 }
 
@@ -161,6 +172,10 @@ export async function broadcastTransaction(
     throw new actual.ChainError("network", "POST https://mempool.space/api/tx failed", {
       cause: new TypeError("Network request failed")
     });
+  }
+  if (chain.broadcastRefusals > 0) {
+    chain.broadcastRefusals -= 1;
+    throw httpError("https://mempool.space/api/tx", 429);
   }
   chain.broadcasts.push({ txid, hex });
   return chain.broadcastAnswers.get(txid) ?? "sent";
@@ -416,6 +431,10 @@ export async function fetchAddressCoins(
   if (chain.down.has(base) || chain.unreachableAddresses.has(address)) {
     throw unreachable(`${base}/address/${address}`);
   }
+  if (chain.timedOut.has(base)) {
+    throw failure(`${base}/address/${address}`, new TimeoutError(new Error("Aborted")));
+  }
+  if (chain.brokenAddresses.has(address)) throw httpError(`${base}/address/${address}`, 500);
   if (chain.addressRefusals.length > 0) {
     throw httpError(`${base}/address/${address}`, 429, chain.addressRefusals.shift()!);
   }

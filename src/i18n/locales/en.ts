@@ -437,9 +437,11 @@ const en: Translations = {
       read_one: "{{formatted}} address read.",
       read_other: "{{formatted}} addresses read.",
       runningLong: "This can take a few minutes. Keep the app open.",
-      paused: "Paused, resuming in {{time}}",
+      paused: "Resuming in {{time}}",
       pausedBody:
         "The service that reads your old wallet is very busy. Nothing has been sent. Keep the app open: reading resumes on its own.",
+      silentBody:
+        "The service that reads your old wallet is not answering for now. Keep the app open: it tries again on its own.",
       retry: "Try again",
       sentTitle: "{{amount}} on its way to your new account",
       sent: "It will show in “$t(navigation.destinations.wallet)” once the network confirms it, usually within the hour. Network fee: {{fee}}.",
@@ -451,6 +453,10 @@ const en: Translations = {
         "Your old wallet holds {{amount}}, less than the fees to move it. It stays where it is for now.",
       unreadable: "Your phone could not open your old wallet. Try again, or type its 12 words.",
       failed: "The transfer did not go through. Check your connection and try again.",
+      failedExplorer:
+        "The service that reads your old wallet is unavailable for now. Nothing has been sent. Try again in a few minutes.",
+      failedUnconfirmed:
+        "We could not confirm that your money was sent. Try again in a few minutes: if it already left, your old wallet will show as empty and the money will arrive in “$t(navigation.destinations.wallet)”.",
       sheetTitle: "Move your old wallet?",
       from: "From",
       fromName: "Swiss Bitcoin Pay wallet",

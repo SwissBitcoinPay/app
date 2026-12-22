@@ -16,3 +16,4 @@
 ### Behoben
 
 - **Karten**: In „Zahlungen ohne Bestätigung“ lassen sich die Seiten scrollen, und die Schaltfläche „Mit meinem Passkey bestätigen“ bleibt sichtbar, auch bei vergrößerter Schrift.
+- **Migrieren von Swiss Bitcoin Pay**: Die Übertragung Ihres alten Portemonnaies bricht nicht mehr ab, wenn der Dienst, der es liest, nicht mehr antwortet: Die App wartet, versucht es von selbst erneut und nennt den wahren Grund, falls sie aufgeben muss.

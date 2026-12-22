@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -8,6 +9,7 @@ import { LEGACY_CARD_SERVICE_END, LEGACY_MERCHANT_SERVICE_END } from "@/config/l
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatDate } from "@/lib/locale/date";
 
+import type { LegacyTransferOutcome } from "./transfer";
 import { TransferProgress } from "./TransferProgress";
 import type { LegacyTransferPhase } from "./useLegacyTransfer";
 
@@ -21,9 +23,24 @@ export function useServiceEnds(): { merchant: string; card: string } {
   return { merchant: day(LEGACY_MERCHANT_SERVICE_END), card: day(LEGACY_CARD_SERVICE_END) };
 }
 
+/** What a transfer that failed says: why, when it is known, and what to do. */
+export function transferFailedText(
+  t: TFunction,
+  { reason }: Extract<LegacyTransferOutcome, { status: "failed" }>
+): string {
+  switch (reason) {
+    case "explorer":
+      return t("migration.transfer.failedExplorer");
+    case "unconfirmed":
+      return t("migration.transfer.failedUnconfirmed");
+    case undefined:
+      return t("migration.transfer.failed");
+  }
+}
+
 /**
  * Where a transfer of the v2 wallet stands (useLegacyTransfer), in words: running (how far it read,
- * the explorer's pause: TransferProgress), what it moved
+ * the pause it waits: TransferProgress), what it moved
  * ("on its way" until the account's wallet is credited: never "received"), or why nothing moved,
  * with "Try again" where trying again can help (`onRetry`; none on "Type my 12 words", whose field
  * stays). Words the phone could not read offer to type them (`onTypeWords`). `amount` says sats as
@@ -129,7 +146,7 @@ export function TransferStatus({
       return (
         <View style={styles.block}>
           <Callout tone="error" testID="migration-transfer-failed">
-            {t("migration.transfer.failed")}
+            {transferFailedText(t, outcome)}
           </Callout>
           {retry}
         </View>

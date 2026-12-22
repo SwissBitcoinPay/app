@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { LEGACY_WALLET_SCAN_RESUME_MS } from "@/config/legacy-v2";
+import { holdActivity } from "@/lib/activity";
 import { withCurrency } from "@/lib/locale/currency";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatInteger } from "@/lib/locale/format";
@@ -70,6 +72,14 @@ export function useLegacyTransfer(openWallet: () => Promise<boolean>) {
         setState({ phase: "done", outcome });
       }),
     []
+  );
+
+  // While it runs, no auto-lock: its pauses may outlast the lock's delay, and a locked account's
+  // wallet takes no deposit. Within a bound: refusals are waited out however long.
+  const busy = state.phase === "running";
+  useEffect(
+    () => (busy ? holdActivity({ maxMs: LEGACY_WALLET_SCAN_RESUME_MS }) : undefined),
+    [busy]
   );
 
   // While it runs: past LONG_TRANSFER_MS, it says so; paused, its clock ticks each second.

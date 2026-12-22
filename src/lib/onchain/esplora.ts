@@ -20,7 +20,7 @@ export type ChainErrorCode =
 /**
  * A failure of an explorer. Its message names the request (its URL, an address): the journal never
  * keeps it (safeText). Its `cause` says what failed, and the journal keeps that: an HTTP error
- * (HttpStatusError, its status), a timeout (AbortError), no network (TypeError).
+ * (HttpStatusError, its status), a timeout (TimeoutError), no network (TypeError).
  */
 export class ChainError extends Error {
   readonly code: ChainErrorCode;
@@ -77,6 +77,18 @@ export function explorerRefusal(error: unknown): { retryAfterMs: number | null }
     return null;
   }
   return { retryAfterMs: cause.retryAfterMs };
+}
+
+/**
+ * Whether `error` is an explorer that did not answer: a ChainError `network` that is no HTTP error
+ * (a timeout, a connection cut, no network: which one is not known for sure).
+ */
+export function explorerUnanswered(error: unknown): boolean {
+  return (
+    error instanceof ChainError &&
+    error.code === "network" &&
+    !(error.cause instanceof HttpStatusError)
+  );
 }
 
 /**

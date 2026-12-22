@@ -1,4 +1,5 @@
 import { MEMPOOL_API_URL } from "@/config/onchain";
+import { withTimeout } from "@/lib/http";
 
 import { CHAIN_TIMEOUT_MS, ChainError, HttpStatusError, type ChainOptions } from "./esplora";
 
@@ -39,20 +40,18 @@ async function post(
   options: ChainOptions
 ): Promise<{ status: number; body: string }> {
   const fetchImpl = options.fetchImpl ?? fetch;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? CHAIN_TIMEOUT_MS);
   try {
-    const response = await fetchImpl(url, {
-      method: "POST",
-      headers: { "Content-Type": contentType },
-      body,
-      signal: controller.signal
+    return await withTimeout(options.timeoutMs ?? CHAIN_TIMEOUT_MS, async (signal) => {
+      const response = await fetchImpl(url, {
+        method: "POST",
+        headers: { "Content-Type": contentType },
+        body,
+        signal
+      });
+      return { status: response.status, body: (await response.text()).trim() };
     });
-    return { status: response.status, body: (await response.text()).trim() };
   } catch (error) {
     throw new ChainError("network", `POST ${url} failed: ${String(error)}`, { cause: error });
-  } finally {
-    clearTimeout(timer);
   }
 }
 

@@ -9,6 +9,7 @@ import type { LegacyFreeze } from "./freeze";
 import type { HistoryImportStatus } from "./history-import";
 import type { TimelineStep } from "./MigrationTimeline";
 import { transferProgressText } from "./TransferProgress";
+import { transferFailedText } from "./TransferStatus";
 import type { HistoryCopy } from "./useLegacyFreeze";
 import type { LegacyTransferPhase } from "./useLegacyTransfer";
 import type { WordsNeeded } from "./words-needed";
@@ -335,7 +336,7 @@ export function walletStep(
     // The offer shows over the screen (LegacyTransferSheet.tsx): its answer awaited.
     case "idle":
       return { key, state: "running", title };
-    // Its look reading, or waiting for the explorer's pause (a warning of time only, the clock):
+    // Its look reading, or waiting a pause (a warning of time only, the clock):
     // the bar says it, the step's words fade into each other (TransferProgress.tsx).
     case "running": {
       const { title: running, caption } = transferProgressText(t, state, languageTag);
@@ -421,7 +422,7 @@ export function walletStep(
         key,
         state: "error",
         title,
-        caption: t("migration.transfer.failed"),
+        caption: transferFailedText(t, outcome),
         actions: retry ?? undefined,
         testID: "migration-transfer-failed"
       };

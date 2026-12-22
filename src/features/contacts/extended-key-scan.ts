@@ -16,13 +16,14 @@ import type { PacePause } from "@/lib/onchain/pace";
  * most). After it, the app counts the addresses it pays (src/features/contacts/contacts.ts).
  *
  * Each address on the device's explorer at the app's pace (scan-pace.ts): a refusal of the explorer
- * waits the pause it asked for and reads the same address again, never skipping one; any other
- * failure is tried again once, then the look rejects, never with an index guessed. A look that did
- * not end (a failure, the editor left) is taken up where it stopped by the next one of the same key
- * and format within CONTACT_SCAN_RESUME_MS. In memory only.
+ * waits the pause it asked for, its silence a pause too while it answered shortly before, and the
+ * same address is read again, never skipping one; any other failure is tried again once, then the
+ * look rejects, never with an index guessed. A look that did not end (a failure, the editor left)
+ * is taken up where it stopped by the next one of the same key and format within
+ * CONTACT_SCAN_RESUME_MS. In memory only.
  */
 
-/** Where a look stands: the addresses read, and the pause the explorer asked for. */
+/** Where a look stands: the addresses read, and the pause it waits (pace.ts). */
 export type KeyScanProgress = { read: number; pause: PacePause | null };
 
 /** More than CONTACT_MAX_SCAN_ADDRESSES addresses would be read: no index is told. */
@@ -95,7 +96,9 @@ export async function findFirstUnusedIndex(
       const settled = await Promise.allSettled(
         batch.map(async (at) => {
           const address = extendedKeyAddress(key, script, at);
-          const used = await readAddressPaced((api) => fetchAddressUsed(api, address), signal);
+          const used = await readAddressPaced((api) => fetchAddressUsed(api, address), {
+            signal
+          });
           point.read += 1;
           tell();
           return { at, used };

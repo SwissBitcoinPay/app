@@ -258,7 +258,7 @@ describe("fetchHourPoint", () => {
     ) as unknown as typeof fetch;
     await expect(
       fetchHourPoint("CHF", H, H + 1, { fetchImpl: hanging, timeoutMs: 10 })
-    ).rejects.toThrow(/Aborted/);
+    ).rejects.toMatchObject({ name: "TimeoutError", cause: { message: "Aborted" } });
   });
 });
 

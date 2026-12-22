@@ -445,9 +445,11 @@ const fi: Translations = {
       read_one: "{{formatted}} osoite luettu.",
       read_other: "{{formatted}} osoitetta luettu.",
       runningLong: "Tämä voi kestää muutaman minuutin. Pidä sovellus auki.",
-      paused: "Tauolla, jatkuu {{time}} kuluttua",
+      paused: "Jatkuu {{time}} kuluttua",
       pausedBody:
         "Vanhaa lompakkoasi lukeva palvelu on hyvin kuormittunut. Mitään ei ole lähetetty. Pidä sovellus auki: lukeminen jatkuu itsestään.",
+      silentBody:
+        "Vanhaa lompakkoasi lukeva palvelu ei vastaa juuri nyt. Pidä sovellus auki: se yrittää uudelleen itsestään.",
       retry: "Yritä uudelleen",
       sentTitle: "{{amount}} matkalla uudelle tilillesi",
       sent: "Summa näkyy kohdassa « $t(navigation.destinations.wallet) », kun verkko on vahvistanut sen, yleensä tunnin kuluessa. Verkkomaksu: {{fee}}.",
@@ -460,6 +462,10 @@ const fi: Translations = {
       unreadable:
         "Puhelimesi ei voinut avata vanhaa lompakkoasi. Yritä uudelleen tai kirjoita sen 12 sanaa.",
       failed: "Siirto ei onnistunut. Tarkista yhteys ja yritä uudelleen.",
+      failedExplorer:
+        "Vanhaa lompakkoasi lukeva palvelu ei ole juuri nyt käytettävissä. Mitään ei ole lähetetty. Yritä uudelleen muutaman minuutin kuluttua.",
+      failedUnconfirmed:
+        "Rahojesi lähettämistä ei voitu vahvistaa. Yritä uudelleen muutaman minuutin kuluttua: jos ne ovat jo lähteneet, vanha lompakkosi näkyy tyhjänä ja rahat saapuvat kohtaan « $t(navigation.destinations.wallet) ».",
       sheetTitle: "Siirretäänkö vanha lompakkosi?",
       from: "Mistä",
       fromName: "Swiss Bitcoin Pay -lompakko",

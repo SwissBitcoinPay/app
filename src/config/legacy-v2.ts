@@ -52,8 +52,11 @@ export const LEGACY_WALLET_SCAN_CONCURRENCY = 4;
  * asked to slow down" tells whether they hold.
  */
 
-/** Addresses read at once, without waiting: a wallet used little reads as fast as ever. */
-export const LEGACY_WALLET_SCAN_BURST = 60;
+/**
+ * Addresses read at once, without waiting. Small: mempool.space also serves the account's wallet
+ * from the same IP address, and a wallet used little has some 40 of them to read.
+ */
+export const LEGACY_WALLET_SCAN_BURST = 10;
 
 /** Past the burst, one address read every this many ms... */
 export const LEGACY_WALLET_SCAN_SPACING_MS = 250;
@@ -62,8 +65,9 @@ export const LEGACY_WALLET_SCAN_SPACING_MS = 250;
 export const LEGACY_WALLET_SCAN_MAX_SPACING_MS = 2_000;
 
 /**
- * The pauses after the explorer refused a read without saying how long to wait (`Retry-After`),
- * one after the other, the last one again; back to the first after a read it answered.
+ * The pauses after the explorer refused a read without saying how long to wait (`Retry-After`), or
+ * did not answer it, one after the other, the last one again; back to the first after a read it
+ * answered.
  */
 export const LEGACY_WALLET_SCAN_COOLDOWNS_MS: readonly number[] = [
   5_000, 10_000, 20_000, 40_000, 60_000
@@ -71,6 +75,12 @@ export const LEGACY_WALLET_SCAN_COOLDOWNS_MS: readonly number[] = [
 
 /** The longest wait of an explorer's `Retry-After` taken: one asking more waits this. */
 export const LEGACY_WALLET_SCAN_MAX_RETRY_AFTER_MS = 120_000;
+
+/**
+ * How long after the explorer's last answer a read left without one is waited out and made again,
+ * instead of failing the look.
+ */
+export const LEGACY_WALLET_SCAN_SILENCE_MS = 5 * 60_000;
 
 /**
  * How long a look over the v2 wallet that did not end (a failure, the app sent to the background)

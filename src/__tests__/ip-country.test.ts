@@ -35,6 +35,9 @@ describe("fetchIpCountry", () => {
         })
     );
 
-    await expect(fetchIpCountry(hanging as unknown as typeof fetch, 10)).rejects.toThrow(/Aborted/);
+    await expect(fetchIpCountry(hanging as unknown as typeof fetch, 10)).rejects.toMatchObject({
+      name: "TimeoutError",
+      cause: { message: "Aborted" }
+    });
   });
 });

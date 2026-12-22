@@ -4,8 +4,10 @@ import { requireMainWallet } from "@/features/account/main-wallet";
 import { legacyWalletKeys } from "@/features/migration/flow";
 import { isFreezeOwed } from "@/features/migration/freeze";
 import { forgetLegacyWallet, ownsLegacyWallet } from "@/features/migration/wallet-owner";
+import { WalletError } from "@/lib/breez/errors";
 import { accountRecoveryWallet } from "@/lib/breez/wallet";
-import { logFailure } from "@/lib/log/log";
+import { logEvent, logFailure } from "@/lib/log/log";
+import { TimeoutError } from "@/lib/http";
 import { parseLegacyWords } from "@/lib/legacy-v2/data";
 import { readLegacyWords, type LegacyPrompt } from "@/lib/legacy-v2/store";
 import {
@@ -27,10 +29,10 @@ import {
 } from "@/lib/legacy-v2/wallet";
 import { loadLegacyWatch, saveLegacyWatch } from "@/lib/legacy-v2/watch-store";
 import { MAX_LEGACY_TRANSFERS } from "@/lib/settings/merchant";
-import { deviceChainSources, readChain } from "@/features/onchain/explorer";
 import { addressScanPace as pace, readAddressPaced } from "@/features/onchain/scan-pace";
 import { fetchAddressCoins } from "@/lib/onchain/address-coins";
 import { broadcastTransaction } from "@/lib/onchain/broadcast";
+import { ChainError, explorerUnanswered } from "@/lib/onchain/esplora";
 import type { PacePause } from "@/lib/onchain/pace";
 
 /*
@@ -56,9 +58,12 @@ import type { PacePause } from "@/lib/onchain/pace";
  * The wallet's addresses are read at a pace (scan-pace.ts), one for the app: a look and a
  * transfer at once share it, and the contacts' looks too. When the explorer refuses reads (too
  * many), they wait a pause and go on, however long, while the app is open: a transfer says it
- * waits (its progress), it never fails for it. A look or a transfer that did not end (any other
- * failure) is taken up where it stopped by the next one within LEGACY_WALLET_SCAN_RESUME_MS: a
- * wallet paid out for years is not read again from its start at each attempt.
+ * waits (its progress), it never fails for it. An explorer that stops answering is waited for too,
+ * LEGACY_WALLET_SCAN_SILENCE_MS after its last answer at most. A transfer's fee rate and its
+ * broadcast wait the same way; it waits for no silence before a first answer of its own (a phone
+ * offline knows it at once). A look or a transfer that did not end (any other failure) is taken up
+ * where it stopped by the next one within LEGACY_WALLET_SCAN_RESUME_MS: a wallet paid out for years
+ * is not read again from its start at each attempt.
  *
  * The words the v2 app left on this device go only to the account that migrated from it
  * (wallet-owner.ts), and are erased once their money moved for good: nothing left in the wallet,
@@ -93,8 +98,12 @@ export type LegacyTransferOutcome =
   | { status: "absent" }
   /** Its words could not be read (the prompt dismissed, the biometrics enrolled since). */
   | { status: "unreadable" }
-  /** The explorer, the network or the wallet failed: try again. */
-  | { status: "failed" }
+  /**
+   * The explorer, the network or the wallet failed: try again. `reason`, when it is known:
+   * `explorer`, the explorer failed or kept silent, not the phone's connection, nothing was sent;
+   * `unconfirmed`, the transaction may have been sent.
+   */
+  | { status: "failed"; reason?: "explorer" | "unconfirmed" }
   /**
    * Words typed of a wallet nothing ever paid: not the v2 wallet's (two words swapped pass the
    * checksum once in 16). Nothing kept nor moved: never "empty", which would hide its money.
@@ -109,9 +118,11 @@ export type LegacyTransferOutcome =
 /**
  * How far a transfer's look over the v2 wallet went, while it reads (transferLegacyWallet's
  * `onProgress`): the addresses read so far (those of an earlier look it took up included), and the
- * pause the explorer asked for, while the reads wait for it.
+ * pause it waits, for the explorer's refusal or its silence (pace.ts), sending included.
  */
 export type LegacyTransferProgress = { read: number; pause: PacePause | null };
+
+type TellProgress = (progress: LegacyTransferProgress) => void;
 
 /**
  * The last look's answer and when it was given (Unix ms), in memory as the recovery of funds'
@@ -197,21 +208,22 @@ function takeScan(xpub: string, from: Record<LegacyChain, number>): ScanResume {
  * The coins of the v2 wallet of the public key `xpub` (`key`, its private key or not), from `from`,
  * taking up the look that stopped there (takeScan), left to the next one whether it ends or not.
  * Each address on the device's explorer (src/features/onchain/explorer.ts: mempool.space, or the
- * merchant's own node), at the pace: a refusal waits, any other failure is tried again once, then
- * the look rejects (a look that missed an address would miss its coins: wallet.ts).
+ * merchant's own node), at the pace: a refusal waits, and a silence after an answer given since
+ * `since`; any other failure is tried again once, then the look rejects (a look that missed an
+ * address would miss its coins: wallet.ts).
  * `onProgress`, told of each address read and each pause meanwhile.
  */
 async function scanWallet(
   key: Parameters<typeof scanLegacyWallet>[0],
   xpub: string,
   from: Record<LegacyChain, number>,
-  onProgress?: (progress: LegacyTransferProgress) => void
+  { since, onProgress }: { since?: number; onProgress?: TellProgress } = {}
 ): Promise<LegacyScan> {
   const resume = takeScan(xpub, from);
   const epoch = scanEpoch;
   const tell = () => onProgress?.({ read: resume.read, pause: pace.paused() });
   const read: CoinsReader = async (address) => {
-    const coins = await readAddressPaced((api) => fetchAddressCoins(api, address));
+    const coins = await readAddressPaced((api) => fetchAddressCoins(api, address), { since });
     resume.read += 1;
     tell();
     return coins;
@@ -344,6 +356,48 @@ async function transferWithWords(
 /** The coins a transfer left in the v2 wallet, once known (moveWithWords). */
 type Left = { coins: readonly LegacyCoin[] | null };
 
+/** What the journal says of a transfer that failed, by the step it was at. */
+const FAILED_AT = {
+  reading: "Transferring the v2 wallet failed: reading its addresses",
+  address: "Transferring the v2 wallet failed: asking for a deposit address",
+  feeRate: "Transferring the v2 wallet failed: reading the network's fee rate",
+  noting: "Transferring the v2 wallet failed: noting the transaction",
+  sending: "Transferring the v2 wallet failed: sending the transaction",
+  other: "Transferring the v2 wallet failed"
+} as const;
+
+/** Why a transfer started at `startedAt` failed with `error` at `step`, when it is known. */
+function failureReason(
+  step: keyof typeof FAILED_AT,
+  error: unknown,
+  startedAt: number
+): "explorer" | "unconfirmed" | undefined {
+  if (step === "sending") return "unconfirmed";
+  if ((step !== "reading" && step !== "feeRate") || !(error instanceof ChainError))
+    return undefined;
+  if (!explorerUnanswered(error) || pace.answeredSince(startedAt)) return "explorer";
+  // Never an answer since it started: an explorer that lets the time run out is silent (tried again
+  // while it still is); a request that fails at once, the phone's own connection.
+  return error.cause instanceof TimeoutError ? "explorer" : undefined;
+}
+
+/**
+ * The network's rate of the hour, at the pace: the wallet's SDK asks the public explorer for it.
+ * Its failure tells no status: taken as the explorer's silence. Any other failure of the wallet
+ * (disconnected) is no reason to wait.
+ */
+function hourFeeRate(since: number): Promise<bigint> {
+  return pace.run(
+    () =>
+      accountRecoveryWallet.getHourFeeRate().catch((error: unknown) => {
+        throw error instanceof WalletError && error.code === "requestFailed"
+          ? new ChainError("network", "The network's fee rate could not be read", { cause: error })
+          : error;
+      }),
+    since
+  );
+}
+
 async function moveWithWords(
   words: string[],
   typed: boolean,
@@ -351,7 +405,11 @@ async function moveWithWords(
   onProgress?: (progress: LegacyTransferProgress) => void
 ): Promise<LegacyTransferOutcome> {
   const walletId = getAccountWalletId();
+  const startedAt = Date.now();
   let account: Awaited<ReturnType<typeof legacyAccountKey>> | null = null;
+  let step: keyof typeof FAILED_AT = "other";
+  let read = 0;
+  let unsubscribe = () => {};
   try {
     if (!walletId) return { status: "failed" };
     const key = await legacyAccountKey(words);
@@ -368,7 +426,17 @@ async function moveWithWords(
     // start: a wallet paid out daily for a year has hundreds of addresses to read only once.
     const { watch } = await loadLegacyWatch();
     const known = watch?.xpub === xpub;
-    const scan = await scanWallet(account, xpub, known ? watch.from : { 0: 0, 1: 0 }, onProgress);
+    step = "reading";
+    const scan = await scanWallet(account, xpub, known ? watch.from : { 0: 0, 1: 0 }, {
+      since: startedAt,
+      onProgress: (progress) => {
+        read = progress.read;
+        onProgress?.(progress);
+      }
+    });
+    step = "other";
+    // The pauses of the steps after the look are told too.
+    unsubscribe = pace.subscribe((pause) => onProgress?.({ read, pause }));
     // Typed words of another wallet than the one watched, none of whose addresses was ever used:
     // a slip. Kept, they would replace the v2 wallet's watch and say it is empty.
     if (typed && listed.length === 0 && !known && scan.next[0] === 0 && scan.next[1] === 0) {
@@ -387,8 +455,11 @@ async function moveWithWords(
     const confirmed = scan.coins.filter((coin) => coin.confirmed);
     const waitingSats = coinsTotal(scan.coins.filter((coin) => !coin.confirmed));
     if (confirmed.length === 0) return { status: "waiting", waitingSats };
+    step = "address";
     const destination = await accountRecoveryWallet.newDepositAddress(walletId);
-    const feeRate = await accountRecoveryWallet.getHourFeeRate();
+    step = "feeRate";
+    const feeRate = await hourFeeRate(startedAt);
+    step = "other";
     let transfer;
     try {
       transfer = buildLegacyTransfer(account, confirmed, destination, feeRate);
@@ -398,17 +469,28 @@ async function moveWithWords(
     }
     // Before it is sent: once on its way, its deposit must be known as the v2 wallet's coins
     // whatever becomes of this device. A transaction noted and never sent pays nothing.
+    step = "noting";
     await noteLegacyTransfer(transfer.txid);
     // From here its coins may be spent, even when the broadcast gets no answer (a node may have
     // taken it) or is refused (spent elsewhere): no look takes up what one found, the next reads.
     forgetScans();
-    const outcome = await readChain(await deviceChainSources(), (api) =>
-      broadcastTransaction(transfer.hex, transfer.txid, {}, api)
+    step = "sending";
+    // Sent again after a pause, it is the same transaction: a node that took it says so (`known`).
+    let unanswered = false;
+    const outcome = await readAddressPaced(
+      (api) =>
+        broadcastTransaction(transfer.hex, transfer.txid, {}, api).catch((error: unknown) => {
+          unanswered ||= explorerUnanswered(error);
+          throw error;
+        }),
+      { since: startedAt }
     );
     if (outcome === "refused") {
       logFailure("The network refused the v2 wallet's transfer");
-      return { status: "failed" };
+      // A node may have taken it at a try left without an answer.
+      return { status: "failed", reason: unanswered ? "unconfirmed" : undefined };
     }
+    logEvent("The v2 wallet's transfer was sent");
     // The coins the transaction did not spend: the unconfirmed ones, those beyond its inputs.
     const spent = new Set(transfer.spent.map(({ txid, vout }) => `${txid}:${vout}`));
     const left = scan.coins.filter(({ txid, vout }) => !spent.has(`${txid}:${vout}`));
@@ -422,9 +504,10 @@ async function moveWithWords(
       waitingSats
     };
   } catch (error) {
-    logFailure("Transferring the v2 wallet failed", error);
-    return { status: "failed" };
+    logFailure(FAILED_AT[step], error);
+    return { status: "failed", reason: failureReason(step, error, startedAt) };
   } finally {
+    unsubscribe();
     words.fill("");
     if (account) wipeLegacyKey(account);
   }
