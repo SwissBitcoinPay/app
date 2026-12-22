@@ -12,6 +12,7 @@
 - **Cards**: a terminal can now send you money back, a refund for example. It arrives on the card's balance.
 - **Cards**: “Settings” opens straight from a card: the gear at the top of the screen on a phone, the side bar on a computer. “Switch profile” is at the top of “Settings”.
 - **Integrations**: each shop shows live how many of its on-chain addresses are available for new orders.
+- **Security**: check that a passkey copied to another password manager opens your account, before deleting the old one.
 
 ### Fixed
 

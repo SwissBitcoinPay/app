@@ -163,7 +163,9 @@ const fi: Translations = {
       some: "Tähän pääsyavaimeen ei ole liitetty tiliä niissä alla olevissa Nostr-releissä, jotka vastasivat. Osa ei vastannut: ”$t(relays.test)” näyttää, mitkä.",
       none: "Mikään alla olevista Nostr-releistä ei vastannut: ei voida tietää, onko tähän pääsyavaimeen liitetty tiliä. Tarkista internetyhteytesi."
     },
-    lead: "Valitsitko tilillesi omat releet? Lisää ne, tallenna ja napauta sitten ”$t(welcome.login)”. Jos sinulla on useita pääsyavaimia, tarkista myös, että valitsit oikean."
+    lead: "Valitsitko tilillesi omat releet? Lisää ne, tallenna ja napauta sitten ”$t(welcome.login)”. Jos sinulla on useita pääsyavaimia, tarkista myös, että valitsit oikean.",
+    copied:
+      "Kopioitko pääsyavaimen toisesta salasanojen hallintasovelluksesta? Kopio on voinut menettää pääsyn tiliisi: kirjaudu alkuperäisellä pääsyavaimella tai avaa tili 12 sanallasi."
   },
   // "Stay informed": the phone's notifications asked once, after the setup.
   notificationsOffer: {
@@ -4769,6 +4771,25 @@ const fi: Translations = {
     }
   },
   settings: {
+    passkey: {
+      title: "Pääsyavain",
+      description:
+        "Pääsyavaimesi avaa tilisi. Jos haluat sen toiseen salasanojen hallintasovellukseen, kyseinen sovellus kopioi sen, jos se osaa. Tarkista kopio aina täällä ennen kuin poistat vanhan.",
+      check: "Tarkista pääsyavain",
+      hint: "Valitse se avautuvassa ikkunassa.",
+      account: {
+        title: "Tämä pääsyavain avaa tämän tilin",
+        body: "Varmista, että valitsit kopion, ennen kuin poistat vanhan pääsyavaimen."
+      },
+      incompleteCopy: {
+        title: "Puutteellinen kopio",
+        body: "Tämä on pääsyavaimesi kopio, mutta se ei avaa tätä tiliä: salasanojen hallintasovellus ei kopioinut kaikkea. Säilytä vanha pääsyavain."
+      },
+      other: {
+        title: "Tämä pääsyavain ei avaa tätä tiliä",
+        body: "Älä poista nykyistä pääsyavaintasi."
+      }
+    },
     recovery: {
       group: "Turvallisuus",
       title: "Palautuslause",

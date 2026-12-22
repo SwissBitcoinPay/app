@@ -702,7 +702,7 @@ describe("account creation and login with a passkey", () => {
       ).toBeTruthy();
       expect(
         screen.getByText(
-          "Did you choose custom relays for your account? Add them, save, then tap “Log in”. If you have several passkeys, also check that you chose the right one."
+          "Did you choose custom relays for your account? Add them, save, then tap “Log in”. If you have several passkeys, also check that you chose the right one. Passkey copied from another password manager? The copy may have lost access to your account: log in with the original passkey, or open the account with your 12 words."
         )
       ).toBeTruthy();
       // The relays looked on, to be changed.
@@ -728,6 +728,7 @@ describe("account creation and login with a passkey", () => {
           "None of the Nostr relays below answered: there is no way to tell whether an account is linked to this passkey. Check your internet connection."
         )
       ).toBeTruthy();
+      expect(screen.queryByText(/Passkey copied from another password manager/)).toBeNull();
       expect(screen.queryByText("No account found")).toBeNull();
       await expect(loadMerchantSettings(SIGNED_IN_WALLET)).resolves.toBeNull();
     });

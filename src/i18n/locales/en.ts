@@ -160,7 +160,9 @@ const en: Translations = {
       some: "No account is linked to this passkey on the Nostr relays below that answered. Others did not answer: “$t(relays.test)” shows which.",
       none: "None of the Nostr relays below answered: there is no way to tell whether an account is linked to this passkey. Check your internet connection."
     },
-    lead: "Did you choose custom relays for your account? Add them, save, then tap “$t(welcome.login)”. If you have several passkeys, also check that you chose the right one."
+    lead: "Did you choose custom relays for your account? Add them, save, then tap “$t(welcome.login)”. If you have several passkeys, also check that you chose the right one.",
+    copied:
+      "Passkey copied from another password manager? The copy may have lost access to your account: log in with the original passkey, or open the account with your 12 words."
   },
   // "Stay informed": the phone's notifications asked once, after the setup.
   notificationsOffer: {
@@ -4759,6 +4761,25 @@ const en: Translations = {
     }
   },
   settings: {
+    passkey: {
+      title: "Passkey",
+      description:
+        "Your passkey opens your account. To have it in another password manager, that manager copies it, if it can. Always check the copy here before deleting the old one.",
+      check: "Check a passkey",
+      hint: "Choose it in the window that opens.",
+      account: {
+        title: "This passkey opens this account",
+        body: "Make sure you chose the copy before deleting the old passkey."
+      },
+      incompleteCopy: {
+        title: "Incomplete copy",
+        body: "This is a copy of your passkey, but it does not open this account: the password manager did not copy everything. Keep the old passkey."
+      },
+      other: {
+        title: "This passkey does not open this account",
+        body: "Do not delete your current passkey."
+      }
+    },
     recovery: {
       group: "Security",
       title: "Recovery phrase",

@@ -12,6 +12,7 @@
 - **Tarjetas**: un terminal ya puede devolverte dinero, por ejemplo un reembolso. Llega al saldo de la tarjeta.
 - **Tarjetas**: «Ajustes» se abre directamente desde una tarjeta: con la rueda dentada en la parte superior de la pantalla en el teléfono, desde la barra lateral en el ordenador. «Cambiar de perfil» está al principio de «Ajustes».
 - **Integraciones**: cada tienda muestra en directo cuántas de sus direcciones onchain están disponibles para nuevos pedidos.
+- **Seguridad**: verifica que una passkey copiada en otro gestor de contraseñas abre tu cuenta, antes de eliminar la antigua.
 
 ### Corregido
 

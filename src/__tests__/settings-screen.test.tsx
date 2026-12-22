@@ -2416,6 +2416,8 @@ describe("Settings of an employee", () => {
       "settings-card-network",
       "settings-card-help"
     ]);
+    // No "Security": the account's passkey is its owner's to check.
+    expect(screen.queryByTestId("passkey-check")).toBeNull();
     expect(
       within(screen.getByTestId("settings"))
         .queryAllByRole("header")
@@ -3433,8 +3435,9 @@ describe("Settings of a card holder", () => {
     await cardHolderDevice();
     await open("/settings");
     expect(await screen.findByTestId("settings-card-network")).toBeTruthy();
-    // "Security": its recovery phrase and its check only.
+    // "Security": its passkey's check, its recovery phrase and its check only.
     await openRubric("security");
+    expect(screen.getByTestId("passkey-check")).toBeTruthy();
     expect(screen.getByTestId("recovery-open")).toBeTruthy();
     expect(screen.getByTestId("recovery-check-open")).toBeTruthy();
     expect(screen.queryByTestId("unlock-asks-row")).toBeNull();

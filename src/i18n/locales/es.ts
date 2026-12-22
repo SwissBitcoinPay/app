@@ -169,7 +169,9 @@ const es: Translations = {
       some: "Ninguna cuenta está asociada a esta passkey en los relés Nostr de abajo que respondieron. Otros no respondieron: «$t(relays.test)» indica cuáles.",
       none: "Ninguno de los relés Nostr de abajo respondió: no se puede saber si hay una cuenta asociada a esta passkey. Comprueba tu conexión a internet."
     },
-    lead: "¿Elegiste relés personalizados para tu cuenta? Añádelos, guarda y luego toca «$t(welcome.login)». Si tienes varias passkeys, comprueba también que elegiste la correcta."
+    lead: "¿Elegiste relés personalizados para tu cuenta? Añádelos, guarda y luego toca «$t(welcome.login)». Si tienes varias passkeys, comprueba también que elegiste la correcta.",
+    copied:
+      "¿Passkey copiada desde otro gestor de contraseñas? La copia puede haber perdido el acceso a tu cuenta: inicia sesión con la passkey original o abre la cuenta con tus 12 palabras."
   },
   // "Stay informed": the phone's notifications asked once, after the setup.
   notificationsOffer: {
@@ -4833,6 +4835,25 @@ const es: Translations = {
     }
   },
   settings: {
+    passkey: {
+      title: "Passkey",
+      description:
+        "Tu passkey abre tu cuenta. Para tenerla en otro gestor de contraseñas, es él quien la copia, si sabe hacerlo. Verifica siempre la copia aquí antes de eliminar la antigua.",
+      check: "Verificar una passkey",
+      hint: "Elígela en la ventana que se abre.",
+      account: {
+        title: "Esta passkey abre esta cuenta",
+        body: "Asegúrate de haber elegido la copia antes de eliminar la passkey antigua."
+      },
+      incompleteCopy: {
+        title: "Copia incompleta",
+        body: "Es una copia de tu passkey, pero no abre esta cuenta: el gestor de contraseñas no lo copió todo. Conserva la passkey antigua."
+      },
+      other: {
+        title: "Esta passkey no abre esta cuenta",
+        body: "No elimines tu passkey actual."
+      }
+    },
     recovery: {
       group: "Seguridad",
       title: "Frase de recuperación",

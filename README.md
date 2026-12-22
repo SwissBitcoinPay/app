@@ -158,6 +158,8 @@ Desktop bundle, or self-hosted. **An assistant never pays.**
   copy; screen capture is blocked while they show. Once the account went above 100 CHF, a **yearly
   check** of the 12 words keeps the takings open (Point of Sale, employees, invoices, integrations);
   payments sent are never blocked.
+- **Passkey check**: tells whether a passkey, such as a copy in another password manager, opens the
+  account, before the original is deleted; nothing of it is kept.
 - **Rescue mode**: open the account with the 12 words alone (if the passkey or its domain is lost)
   to see every wallet, empty it to another address and export the history.
 - **Nostr relays**: nine public relays by default, replaceable by the merchant's own (up to ten),
