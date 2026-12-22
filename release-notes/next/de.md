@@ -11,6 +11,7 @@
 - **Neuigkeiten**: Die animierten Karten sind größer, erscheinen auf dem Computer gleich beim Öffnen der App und finden sich auch in „Neuigkeiten“.
 - **Karten**: Ein Terminal kann Ihnen jetzt Geld zurücksenden, zum Beispiel eine Rückerstattung. Es kommt auf dem Guthaben der Karte an.
 - **Karten**: Die „Einstellungen“ öffnen sich direkt von einer Karte aus: über das Zahnrad oben auf dem Bildschirm am Telefon, über die Seitenleiste am Computer. „Profil wechseln“ steht ganz oben in den „Einstellungen“.
+- **Integrationen**: Jeder Shop zeigt live, wie viele seiner Onchain-Adressen für neue Bestellungen verfügbar sind.
 
 ### Behoben
 

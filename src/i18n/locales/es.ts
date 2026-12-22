@@ -3033,6 +3033,45 @@ const es: Translations = {
       date: "Creada el"
     },
     created: "Creada el {{date}}",
+    addresses: {
+      available: "Direcciones onchain disponibles",
+      title: "Direcciones onchain",
+      filling: "Direcciones onchain · rellenando…",
+      stale: "Direcciones onchain · sin actualizar",
+      fillingShort: "Rellenando…",
+      staleShort: "Sin actualizar",
+      reading: "Leyendo…",
+      unread: "No leído",
+      newer: "Actualiza la app",
+      lightningOnly: "Los nuevos pedidos solo se pueden pagar por Lightning.",
+      label: {
+        available_one: "{{count}} dirección onchain disponible de {{total}}",
+        available_other: "{{count}} direcciones onchain disponibles de {{total}}",
+        stale_one: "{{count}} dirección onchain de {{total}} en la última lectura, sin actualizar",
+        stale_other:
+          "{{count}} direcciones onchain de {{total}} en la última lectura, sin actualizar",
+        reading: "Leyendo las direcciones onchain",
+        unread: "Direcciones onchain: número no leído",
+        newer: "Direcciones onchain: actualiza la app"
+      },
+      detail: {
+        lead: "Cada pedido de {{min}} sats o más reserva una dirección onchain mientras dura su factura, para poder pagarse en la blockchain de Bitcoin. Sin una dirección disponible, solo se puede pagar por Lightning.",
+        available: "Disponibles",
+        inUse: "Usadas por pedidos en curso",
+        toRenew: "Por reemplazar",
+        normal: "Tus clientes pueden pagar onchain y por Lightning.",
+        busyTitle: "Hay muchos pedidos en curso",
+        busy: "Sus direcciones se liberan unos minutos después del fin de cada factura.",
+        emptyTitle: "Ninguna dirección onchain disponible",
+        freed: "Las direcciones se liberan unos minutos después del fin de cada factura.",
+        fillingTitle: "La app está preparando nuevas direcciones",
+        filling: "Mantenla abierta y conectada a internet.",
+        unread: "Los relés no han respondido: no se ha podido leer el número de direcciones.",
+        stale: "Última lectura hace unos instantes: la conexión está interrumpida.",
+        newer:
+          "Estas direcciones las gestiona una versión más reciente de la app: actualiza la app."
+      }
+    },
     actions: {
       remove: "Retirar la integración"
     },

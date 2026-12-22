@@ -11,6 +11,7 @@
 - **Novedades**: las tarjetas animadas son más grandes, aparecen en el ordenador nada más abrir la app y también están en «Novedades».
 - **Tarjetas**: un terminal ya puede devolverte dinero, por ejemplo un reembolso. Llega al saldo de la tarjeta.
 - **Tarjetas**: «Ajustes» se abre directamente desde una tarjeta: con la rueda dentada en la parte superior de la pantalla en el teléfono, desde la barra lateral en el ordenador. «Cambiar de perfil» está al principio de «Ajustes».
+- **Integraciones**: cada tienda muestra en directo cuántas de sus direcciones onchain están disponibles para nuevos pedidos.
 
 ### Corregido
 

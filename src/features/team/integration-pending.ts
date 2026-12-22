@@ -1,4 +1,8 @@
-import { LEASE_CLOCK_TOLERANCE_SECONDS, REQUIRED_CONFIRMATIONS } from "@/config/onchain";
+import {
+  LEASE_CLOCK_TOLERANCE_SECONDS,
+  LEASE_LOOKBACK_SECONDS,
+  REQUIRED_CONFIRMATIONS
+} from "@/config/onchain";
 import { deviceChainSources, readChain } from "@/features/onchain/explorer";
 import { getBreezNetwork } from "@/lib/breez/config";
 import { inBatches } from "@/lib/batches";
@@ -83,7 +87,7 @@ export async function findIntegrationPending(
     ...new Set([...(state?.lot?.addresses ?? []), ...read.witnesses.map(({ address }) => address)])
   ];
 
-  // Its orders still holding an address (a lease ends at most 4 320 s after it is made).
+  // Its orders still holding an address.
   let open = 0;
   let openUntil: number | null = null;
   if (addresses.length > 0) {
@@ -91,7 +95,7 @@ export async function findIntegrationPending(
       { key: deriveRegistryKey(team), reader: deriveRegistryReader(team) },
       addresses,
       addressHrp(network),
-      { relays: call.relays, since: now - 2 * 3600 }
+      { relays: call.relays, since: now - LEASE_LOOKBACK_SECONDS }
     );
     if (leases === null) return null;
     for (const found of leases.values()) {

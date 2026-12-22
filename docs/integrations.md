@@ -29,7 +29,8 @@ reference; this page only gives the overview.
    and its key creates no more invoices.
 
 Small amounts are paid in Lightning only; larger ones in Lightning or on-chain, from deposit
-addresses the merchant gives the integration.
+addresses the merchant gives the integration. **Integrations** shows live how many of them are
+available for new orders.
 
 ## Packages
 

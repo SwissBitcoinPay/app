@@ -17,16 +17,16 @@ import {
   INTEGRATION_LOT_VERSION,
   fetchIntegrationLots,
   integrationLotEvent,
-  type IntegrationLot
+  type IntegrationLot,
+  type IntegrationLotState
 } from "@/lib/integrations/onchain-lot";
-import { fetchWitnesses } from "@/lib/integrations/onchain-witness";
+import { fetchWitnesses, type WitnessesRead } from "@/lib/integrations/onchain-witness";
 import { logFailure } from "@/lib/log/log";
 import type { NostrEvent } from "@/lib/nostr/event";
-import { publishToRelays } from "@/lib/nostr/pool";
+import { publishToRelays, type RelayCall } from "@/lib/nostr/pool";
 import { addressHrp } from "@/lib/onchain/address";
 import { nowUnix } from "@/lib/rates/snapshot";
 import { integrationSecretKey } from "@/lib/team/keys";
-import { TEAM_TIMEOUT_MS } from "@/lib/team/shared";
 
 import { TeamError, openTeam, relayCall, teamMovedFrom } from "./owner";
 import { giveMissingCopies } from "./repairs";
@@ -36,7 +36,8 @@ import { readRoster } from "./roster";
  * The owner's side of the integrations' lots of on-chain addresses
  * (src/lib/integrations/onchain-lot.ts, checkout-spec SPEC.md §31): when the owner logs in or
  * unlocks, as for the employees' lots (owner-addresses.ts), and once an integration is created
- * (its lot is empty until then), each integration's lot loses the addresses
+ * (its lot is empty until then), and while "Integrations" shows, as addresses are found missing
+ * (useAddressGauges), each integration's lot loses the addresses
  * its servers saw paid and is filled up again to INTEGRATION_LOT_SIZE with new addresses of the
  * wallet, connected for that in the background, then disconnected. The lot is published as it
  * fills, every INTEGRATION_LOT_PUBLISH_EVERY new addresses, and once more at the end. Whatever
@@ -68,6 +69,26 @@ import { readRoster } from "./roster";
  */
 export const WITNESS_LOT_LOOKBACK_SECONDS = 7 * 24 * 3600;
 
+/**
+ * The witnesses of `integrations` since the oldest update of their lots (`states`, as read): every
+ * address they name was paid. Null when fewer than a majority of the relays answered.
+ */
+export function fetchLotWitnesses(
+  integrations: readonly { id: string; keys: IntegrationKeys }[],
+  states: ReadonlyMap<string, IntegrationLotState>,
+  call: RelayCall,
+  now: number
+): Promise<WitnessesRead | null> {
+  const updates = integrations.flatMap(({ id }) => states.get(id)?.lot?.updatedAt ?? []);
+  const since = updates.length === 0 ? now : Math.min(...updates);
+  return fetchWitnesses(
+    integrations,
+    addressHrp(getBreezNetwork()),
+    since - WITNESS_LOT_LOOKBACK_SECONDS,
+    { relays: call.relays, channel: "account", timeoutMs: call.timeoutMs }
+  );
+}
+
 type Plan = {
   keys: IntegrationKeys;
   lot: IntegrationLot | null;
@@ -91,6 +112,29 @@ let running: Promise<void> | null = null;
 /** The filling that follows the one running (`again`), shared by every call asking for one. */
 let following: Promise<void> | null = null;
 
+/** Told when a filling starts, each time it published a copy of a lot, and when it ends. */
+const fillListeners = new Set<() => void>();
+
+function notifyFill(): void {
+  for (const listener of fillListeners) listener();
+}
+
+/** Whether a filling runs. */
+export function integrationFillRunning(): boolean {
+  return running !== null;
+}
+
+/**
+ * Calls `listener` when a filling starts, publishes a copy of a lot, and ends; returns the
+ * unsubscribe function.
+ */
+export function subscribeIntegrationFill(listener: () => void): () => void {
+  fillListeners.add(listener);
+  return () => {
+    fillListeners.delete(listener);
+  };
+}
+
 /**
  * By team (its public key), the addresses of the lots this launch published that no majority of the
  * relays took: a read of a majority may miss such a copy, and its addresses are never given to
@@ -102,7 +146,8 @@ const unheld = new Map<string, Set<string>>();
 subscribeAccount(() => unheld.clear());
 
 /**
- * Fills the integrations' lots up again (at the owner's login or unlock), in the background.
+ * Fills the integrations' lots up again (at the owner's login or unlock, or from "Integrations"),
+ * in the background.
  * `again` (an integration just created): a filling running read the roster before it, so another
  * follows that one, rather than sharing it. `now`: Unix seconds (the lots' dates).
  */
@@ -120,9 +165,13 @@ export function syncIntegrationAddresses({
       });
     return following;
   }
-  running ??= fillLots(now).finally(() => {
-    running = null;
-  });
+  if (!running) {
+    running = fillLots(now).finally(() => {
+      running = null;
+      notifyFill();
+    });
+    notifyFill();
+  }
   return running;
 }
 
@@ -147,15 +196,7 @@ async function fillLots(now: () => number): Promise<void> {
     if (!states) return;
     // A lot of a newer format (a newer app of the owner's) is left as it is.
     const held = integrations.filter(({ id }) => !states.get(id)?.newer);
-    const lots = held.flatMap(({ id }) => states.get(id)?.lot ?? []);
-    // The witnesses since the oldest lot's update: every address they name was paid.
-    const since = lots.length === 0 ? now() : Math.min(...lots.map(({ updatedAt }) => updatedAt));
-    const read = await fetchWitnesses(
-      held,
-      addressHrp(network),
-      since - WITNESS_LOT_LOOKBACK_SECONDS,
-      { relays: call.relays, channel: "account", timeoutMs: TEAM_TIMEOUT_MS.background }
-    );
+    const read = await fetchLotWitnesses(held, states, call, now());
     // Without a majority's answer, a witness may be missing: a paid address would stay.
     if (!read) return;
     const paid = new Map<string, Set<string>>();
@@ -202,6 +243,7 @@ async function fillLots(now: () => number): Promise<void> {
             else set.add(address);
           }
           unheld.set(team.publicKey, set);
+          notifyFill();
         })
         .catch((error: unknown) => {
           // The account closed meanwhile (its team keys wiped): nothing more is published.

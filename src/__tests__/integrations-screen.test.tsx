@@ -35,7 +35,7 @@ import {
   subscribeWallet
 } from "@/lib/breez/wallet";
 import { deriveIntegrationKeys, parseIntegrationKey } from "@/lib/integrations/keys";
-import { fetchIntegrationLots } from "@/lib/integrations/onchain-lot";
+import { fetchIntegrationLots, integrationLotEvent } from "@/lib/integrations/onchain-lot";
 import { fetchChannel } from "@/lib/team/channel";
 import { deriveBusinessRegistry, integrationSecretKey } from "@/lib/team/keys";
 import type { SavedTerminalProfile } from "@/lib/terminal/model";
@@ -2961,5 +2961,339 @@ describe('"Add bitcoin payments to my app or service"', () => {
     await fireEvent.press(screen.getByTestId("integration-done"));
     expect(await screen.findByText("Bakery app")).toBeTruthy();
     expect(await integrations()).toEqual([expect.objectContaining({ platform: "custom" })]);
+  });
+});
+
+describe("the gauge of an integration's on-chain addresses", () => {
+  const SHOP = "0123456789abcdef0123456789abcdef";
+  const now = () => Math.floor(Date.now() / 1000);
+  const shopKeys = () => deriveIntegrationKeys(integrationSecretKey(getAccountTeamKeys()!, SHOP));
+  const onAccount = (authKey: Uint8Array) => ({
+    relays: DEFAULT_RELAYS,
+    channel: "account" as const,
+    timeoutMs: 1000,
+    authKey
+  });
+
+  /** An integration whose lot has `size` addresses (taprootAddress(1), (2)…); null: no lot yet. */
+  async function shop(size: number | null): Promise<void> {
+    const team = getAccountTeamKeys()!;
+    await publishIntegration(team, {
+      id: SHOP,
+      name: "Bakery",
+      createdAt: 1790000000,
+      platform: "woo"
+    });
+    if (size === null) return;
+    const addresses = Array.from({ length: size }, (_, i) => taprootAddress(i + 1));
+    await publishToRelays(
+      integrationLotEvent(team, shopKeys(), { version: 1, addresses, updatedAt: now() - 1000 }),
+      onAccount(team.secretKey)
+    );
+  }
+
+  /** The order `n` leases the address `n`, until `end` (Unix seconds). */
+  async function leaseAddress(n: number, end = now() + 900): Promise<void> {
+    const registry = saleRegistry(
+      deriveBusinessRegistry(getAccountTeamKeys()!),
+      new Uint8Array(32).fill(n)
+    );
+    await publishToRelays(
+      leaseEvent(
+        registry,
+        {
+          address: taprootAddress(n),
+          sats: 49_000n,
+          invoice: null,
+          createdAt: end - 1000,
+          expiresAt: end - 120,
+          confirmed: true
+        },
+        { fiat: { minor: 2450, digits: 2, currency: "CHF" }, note: `Order ${n}` },
+        now()
+      ),
+      { relays: DEFAULT_RELAYS, channel: "anonymous", timeoutMs: 1000 }
+    );
+  }
+
+  /** The shop's server sees the address `n` paid. */
+  const payAddress = (n: number) =>
+    publishToRelays(
+      witnessEvent(
+        shopKeys(),
+        {
+          address: taprootAddress(n),
+          txid: "ab".repeat(32),
+          sale: null,
+          sats: 49_000n,
+          inputs: [],
+          replacement: false,
+          expiresAt: null
+        },
+        now()
+      ),
+      onAccount(shopKeys().seen.nostr.secretKey)
+    );
+
+  const gauge = () => screen.getByTestId(`addresses-${SHOP}`);
+  const says = (count: number) =>
+    screen.findByLabelText(
+      `${count} on-chain address${count === 1 ? "" : "es"} available out of 100`,
+      {},
+      { timeout: 5000 }
+    );
+  /** The colour of the count's last digit (its bar's follows it: address-gauge.test.tsx). */
+  const inkOf = (digit: string) =>
+    StyleSheet.flatten(within(gauge()).getAllByText(digit)[0]!.props.style).color;
+  /** The fillings the screen asked for. */
+  const spyFills = () =>
+    jest.spyOn(integrationAddresses, "syncIntegrationAddresses").mockResolvedValue(undefined);
+  const refills = (spy: ReturnType<typeof spyFills>) =>
+    spy.mock.calls.filter(([options]) => options?.again).length;
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([false, true])(
+    "counts each integration's, never an assistant's (desktop: %s)",
+    async (desktop) => {
+      mockDesktop.mockReturnValue(desktop);
+      await ownerDevice();
+      await shop(100);
+      const assistant = "fedcba9876543210fedcba9876543210";
+      await publishAssistant(getAccountTeamKeys()!, {
+        id: assistant,
+        name: "Accounting",
+        createdAt: 1790000000
+      });
+      await leaseAddress(1);
+      await renderRouter(routes, { initialUrl: "/integrations" });
+
+      expect(await says(99)).toBeTruthy();
+      expect(inkOf("9")).toBe(lightColors.success.fg);
+      expect(screen.getByTestId(`integration-${assistant}`)).toBeTruthy();
+      expect(screen.queryByTestId(`addresses-${assistant}`)).toBeNull();
+      expect(screen.getAllByText("On-chain addresses available")).toHaveLength(1);
+    }
+  );
+
+  it("goes down as an order comes, and up again as its lease ends, by itself", async () => {
+    await ownerDevice();
+    await shop(100);
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await says(100);
+
+    // Held for the servers' clock tolerance after its end: 2 more seconds.
+    await act(() => leaseAddress(1, now() - 298));
+    expect(await says(99)).toBeTruthy();
+    const reads = relays.calls.filter(({ operation }) => operation === "query").length;
+    expect(await says(100)).toBeTruthy();
+    // By the clock alone.
+    expect(relays.calls.filter(({ operation }) => operation === "query")).toHaveLength(reads);
+  });
+
+  it("asks for one filling as an address is paid", async () => {
+    await ownerDevice();
+    await shop(100);
+    const fills = spyFills();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await says(100);
+    expect(refills(fills)).toBe(0);
+
+    await act(() => payAddress(1));
+    expect(await says(99)).toBeTruthy();
+    expect(refills(fills)).toBe(1);
+
+    // Another right after: at most one a minute.
+    await act(() => payAddress(2));
+    expect(await says(98)).toBeTruthy();
+    expect(refills(fills)).toBe(1);
+  });
+
+  it("asks again for a lot that stays incomplete, less and less often", async () => {
+    await ownerDevice();
+    await shop(60);
+    const fills = spyFills();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await says(60);
+    expect(refills(fills)).toBe(1);
+
+    const start = Date.now();
+    const clock = jest.spyOn(Date, "now");
+    let size = 60;
+    let leased = 0;
+    /** The fillings asked once the screen read again, `minutes` after the first. */
+    const refillsAt = async (minutes: number) => {
+      const at = start + minutes * 60_000;
+      clock.mockImplementation(() => at);
+      leased += 1;
+      // Held until the end of the test.
+      await act(() => leaseAddress(leased, Math.floor(at / 1000) + 3600));
+      await says(size - leased);
+      return refills(fills);
+    };
+    // 1 minute after the first, then 2, 4, 8, 15 and 15.
+    const asked: number[] = [];
+    for (const minutes of [1, 2, 3, 6, 7, 14, 15, 29, 30, 44, 45]) {
+      asked.push(await refillsAt(minutes));
+    }
+    expect(asked).toEqual([2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7]);
+
+    // An address paid is a new reason: a minute after the last filling again.
+    await act(() => payAddress(60));
+    size -= 1;
+    await says(size - leased);
+    expect(await refillsAt(46)).toBe(8);
+  });
+
+  it("replaces an address paid while a filling runs", async () => {
+    await ownerDevice();
+    await shop(100);
+    const fills = jest.spyOn(integrationAddresses, "syncIntegrationAddresses");
+    let given = 100;
+    let resume: (() => void) | null = null;
+    let hold = false;
+    jest.mocked(getWalletConnectionId).mockReturnValue(1);
+    jest.mocked(newDepositAddress).mockImplementation(async () => {
+      if (hold) await new Promise<void>((resolve) => (resume = resolve));
+      given += 1;
+      return taprootAddress(given);
+    });
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await says(100);
+    // The fillings of the unlock are over.
+    await waitFor(() => expect(integrationAddresses.integrationFillRunning()).toBe(false));
+
+    hold = true;
+    await act(() => payAddress(1));
+    await waitFor(() => expect(resume).not.toBeNull(), { timeout: 5000 });
+    await act(() => payAddress(2));
+    await screen.findByLabelText(/^98 on-chain addresses available/, {}, { timeout: 5000 });
+    hold = false;
+    await act(async () => resume!());
+    // The first one alone was replaced.
+    await says(99);
+    await waitFor(() => expect(integrationAddresses.integrationFillRunning()).toBe(false));
+    expect(refills(fills)).toBe(1);
+
+    const later = Date.now() + 60_000;
+    jest.spyOn(Date, "now").mockImplementation(() => later);
+    await act(() => leaseAddress(3, Math.floor(later / 1000) - 400));
+    expect(await says(100)).toBeTruthy();
+    expect(refills(fills)).toBe(2);
+  });
+
+  it("turns orange under 20, red at none, where new orders are Lightning only", async () => {
+    await ownerDevice();
+    await shop(20);
+    spyFills();
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await says(20);
+    expect(inkOf("0")).toBe(lightColors.success.fg);
+    expect(screen.queryByText("New orders can only be paid over Lightning.")).toBeNull();
+
+    await act(() => leaseAddress(1));
+    await says(19);
+    expect(inkOf("9")).toBe(lightColors.state.open.fg);
+
+    for (let n = 2; n <= 20; n += 1) await act(() => leaseAddress(n));
+    await says(0);
+    expect(inkOf("0")).toBe(lightColors.danger.fg);
+    expect(screen.getByText("New orders can only be paid over Lightning.")).toBeTruthy();
+  });
+
+  it("fills up as the wallet gives a new integration its addresses", async () => {
+    await ownerDevice();
+    await shop(null);
+    let resume!: () => void;
+    const paused = new Promise<void>((resolve) => (resume = resolve));
+    let given = 0;
+    jest.mocked(getWalletConnectionId).mockReturnValue(1);
+    jest.mocked(newDepositAddress).mockImplementation(async () => {
+      // The point of sale's own addresses among them (ONCHAIN_POOL_SIZE).
+      if (given >= 40) await paused;
+      given += 1;
+      return taprootAddress(given);
+    });
+    await renderRouter(routes, { initialUrl: "/integrations" });
+
+    // A first copy of the lot, or a second one, a second later.
+    expect(
+      await screen.findByLabelText(
+        /^[12]0 on-chain addresses available out of 100\. Filling up…$/,
+        {},
+        { timeout: 5000 }
+      )
+    ).toBeTruthy();
+    expect(within(gauge()).getByText("On-chain addresses · filling up…")).toBeTruthy();
+    // Being filled: neither orange nor red.
+    expect(inkOf("0")).toBe(lightColors.text.primary);
+    resume();
+    expect(await says(100)).toBeTruthy();
+    expect(await within(gauge()).findByText("On-chain addresses available")).toBeTruthy();
+  });
+
+  it("says it could not be read, never 0, while the relays do not answer", async () => {
+    await ownerDevice();
+    await shop(100);
+    // The integration was known to this device: its list shows, unread.
+    await owner.loadIntegrations();
+    for (const relay of DEFAULT_RELAYS) relays.unreachable.add(relay);
+    await renderRouter(routes, { initialUrl: "/integrations" });
+
+    expect(await screen.findByLabelText("On-chain addresses: number not read")).toBeTruthy();
+    expect(within(gauge()).getByText("Not read")).toBeTruthy();
+    expect(screen.queryByLabelText(/available out of/)).toBeNull();
+    await fireEvent.press(gauge());
+    expect(
+      await screen.findByText(
+        "The relays did not answer: the number of addresses could not be read."
+      )
+    ).toBeTruthy();
+    expect(within(screen.getByTestId("addresses-available")).getByText("–")).toBeTruthy();
+  });
+
+  it("marks the last count as not up to date once a read fails, then current again", async () => {
+    await ownerDevice();
+    await shop(100);
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await says(100);
+
+    await act(async () => {
+      await leaseAddress(1);
+      for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
+    });
+    expect(
+      await screen.findByLabelText(
+        "100 on-chain addresses out of 100 at the last reading, not up to date"
+      )
+    ).toBeTruthy();
+    expect(within(gauge()).getByText("On-chain addresses · not up to date")).toBeTruthy();
+
+    relays.unreachable.clear();
+    await act(() => leaseAddress(2));
+    expect(await says(98)).toBeTruthy();
+  });
+
+  it("details the three counts and what to do, from the gauge", async () => {
+    await ownerDevice();
+    await shop(97);
+    spyFills();
+    for (let n = 1; n <= 5; n += 1) await leaseAddress(n);
+    await renderRouter(routes, { initialUrl: "/integrations" });
+    await says(92);
+    await fireEvent.press(gauge());
+
+    const sheet = await screen.findByTestId("addresses-sheet");
+    expect(within(sheet).getByText("Bakery")).toBeTruthy();
+    const line = (id: string) => within(screen.getByTestId(`addresses-${id}`));
+    expect(line("available").getByText("92")).toBeTruthy();
+    expect(line("inUse").getByText("5")).toBeTruthy();
+    expect(line("toRenew").getByText("3")).toBeTruthy();
+    expect(
+      within(sheet).getByText("Your customers can pay on-chain and over Lightning.")
+    ).toBeTruthy();
+    // Live there too.
+    await act(() => leaseAddress(6));
+    await waitFor(() => expect(line("inUse").getByText("6")).toBeTruthy());
   });
 });

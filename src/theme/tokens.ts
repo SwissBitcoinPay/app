@@ -496,6 +496,8 @@ export const motion = {
   amountStagger: 30,
   amountDeleted: 100,
   amountOut: 160,
+  // An integration's gauge (AddressGauge): its bar slides and its figure rolls to a new count.
+  gauge: 300,
   // Navigation: a screen fades in when its destination is chosen, the
   // active mark slides between rows or slots, the dock morphs between till mode and unlocked,
   // the "More" panel rises from the dock, the dock leaves for the invoice.

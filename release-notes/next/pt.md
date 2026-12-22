@@ -11,6 +11,7 @@
 - **Novidades**: os cartões animados são maiores, aparecem no computador logo ao abrir a app e também estão em «Novidades».
 - **Cartões**: um terminal já pode devolver-lhe dinheiro, por exemplo um reembolso. Chega ao saldo do cartão.
 - **Cartões**: «Definições» abre-se diretamente a partir de um cartão: com a roda dentada no topo do ecrã no telemóvel, na barra lateral no computador. «Mudar de perfil» está no topo de «Definições».
+- **Integrações**: cada loja mostra em direto quantos dos seus endereços onchain estão disponíveis para novas encomendas.
 
 ### Corrigido
 

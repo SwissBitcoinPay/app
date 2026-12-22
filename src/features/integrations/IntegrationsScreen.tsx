@@ -65,11 +65,17 @@ import {
 } from "@/theme";
 
 import { codeOf, type Failure } from "./failures";
+import { AddressGauge } from "./AddressGauge";
+import { AddressGaugeSheet } from "./AddressGaugeSheet";
 import { IntegrationAvatar } from "./IntegrationAvatar";
 import { NewIntegrationSheet } from "./NewIntegrationSheet";
+import { useAddressGauges, type AddressGaugeState } from "./useAddressGauges";
 
-/** Desktop table: the date and the actions have fixed widths, the name the rest. */
-const COLUMNS = { date: 260, actions: 100 } as const;
+/**
+ * Desktop table: the date and the actions have fixed widths, the addresses' gauge up to its own, the
+ * name the rest.
+ */
+const COLUMNS = { addresses: 392, date: 260, actions: 100 } as const;
 
 /**
  * A row of the list: an integration, or an assistant, both seats holding a key the owner gave.
@@ -118,6 +124,10 @@ export function IntegrationsScreen() {
     integration: Integration;
     pending: IntegrationPending | null;
   } | null>(null);
+  /** The integration whose on-chain addresses are detailed, kept while their panel leaves. */
+  const [detailed, setDetailed] = useState<{ integration: Integration; open: boolean } | null>(
+    null
+  );
   /** The integrations whose removal runs. */
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
   /** The roster's integrations (loadIntegrations), null until read. */
@@ -409,14 +419,23 @@ export function IntegrationsScreen() {
     ...integrations.map((seat): Seat => ({ kind: "integration", seat })),
     ...assistants.map((seat): Seat => ({ kind: "assistant", seat }))
   ].sort((a, b) => b.seat.createdAt - a.seat.createdAt);
+  const gauges = useAddressGauges(
+    seats.flatMap(({ kind, seat }) => (kind === "integration" ? seat.id : [])),
+    view !== null && view.roster !== "unread"
+  );
   const rows = seats.map((target) => ({
     id: target.seat.id,
     target,
+    // An assistant has no address: none.
+    gauge: gauges?.get(target.seat.id) ?? null,
     createdAt: target.seat.createdAt,
     detail: created(target),
     actions: rowActions(target)
   }));
   const openCreate = () => setCreating(true);
+  const openGauge = (target: Seat) => {
+    if (target.kind === "integration") setDetailed({ integration: target.seat, open: true });
+  };
 
   return (
     <>
@@ -431,6 +450,8 @@ export function IntegrationsScreen() {
           arrival={waited}
           rows={rows}
           onAction={act}
+          gauges={gauges !== null}
+          onGauge={openGauge}
           languageTag={languageTag}
         />
       ) : (
@@ -456,19 +477,29 @@ export function IntegrationsScreen() {
                     {rows.map((row, index) => (
                       <View
                         key={row.id}
-                        style={[styles.row, index < rows.length - 1 && styles.rowSeparated]}
+                        style={index < rows.length - 1 && styles.rowSeparated}
                         testID={`integration-${row.id}`}
                       >
-                        <SeatAvatar size={40} target={row.target} />
-                        <View style={styles.rowTexts}>
-                          <Text numberOfLines={1} style={styles.name}>
-                            {row.target.seat.name}
-                          </Text>
-                          <Text numberOfLines={1} style={styles.detail}>
-                            {row.detail}
-                          </Text>
+                        <View style={styles.row}>
+                          <SeatAvatar size={40} target={row.target} />
+                          <View style={styles.rowTexts}>
+                            <Text numberOfLines={1} style={styles.name}>
+                              {row.target.seat.name}
+                            </Text>
+                            <Text numberOfLines={1} style={styles.detail}>
+                              {row.detail}
+                            </Text>
+                          </View>
+                          <Actions actions={row.actions} onAction={act} />
                         </View>
-                        <Actions actions={row.actions} onAction={act} />
+                        {row.gauge ? (
+                          <AddressGauge
+                            gauge={row.gauge}
+                            desktop={false}
+                            onPress={() => openGauge(row.target)}
+                            testID={`addresses-${row.id}`}
+                          />
+                        ) : null}
                       </View>
                     ))}
                   </View>
@@ -572,6 +603,12 @@ export function IntegrationsScreen() {
         }}
         onClose={() => setPending(null)}
       />
+      <AddressGaugeSheet
+        visible={detailed?.open ?? false}
+        name={detailed?.integration.name ?? ""}
+        gauge={(detailed && gauges?.get(detailed.integration.id)) ?? { status: "reading" }}
+        onClose={() => setDetailed((current) => current && { ...current, open: false })}
+      />
     </>
   );
 }
@@ -629,6 +666,8 @@ function Actions({
 type DesktopRowData = {
   id: string;
   target: Seat;
+  /** Its on-chain addresses' gauge; null without one (an assistant). */
+  gauge: AddressGaugeState | null;
   /** Unix seconds. */
   createdAt: number;
   detail: string;
@@ -637,15 +676,17 @@ type DesktopRowData = {
 
 /**
  * The table's columns as its header sorts and filters them (useTableView), as "Employees": "Name"
- * its name alone; "Created" by the date, its values the periods (today, yesterday, this week…:
- * src/lib/date-periods.ts), the most recent first.
+ * its name alone; the on-chain addresses' gauges, neither sorted nor filtered (`labels.addresses`
+ * null: no such column); "Created" by the date, its values the periods (today, yesterday, this
+ * week…: src/lib/date-periods.ts), the most recent first.
  */
 function tableColumns(
-  labels: { name: string; date: string },
+  labels: { name: string; addresses: string | null; date: string },
   periodLabel: (period: DatePeriod) => string
 ): ViewColumn<DesktopRowData>[] {
   return [
     { id: "name", label: labels.name },
+    ...(labels.addresses ? [{ id: "addresses", label: labels.addresses }] : []),
     {
       id: "date",
       label: labels.date,
@@ -692,6 +733,8 @@ function DesktopLayout({
   arrival,
   rows,
   onAction,
+  gauges,
+  onGauge,
   languageTag
 }: {
   title: string;
@@ -705,17 +748,28 @@ function DesktopLayout({
   arrival: boolean;
   rows: DesktopRowData[];
   onAction: (action: RowAction) => void;
+  /** Whether the integrations have a gauge of their on-chain addresses (useAddressGauges). */
+  gauges: boolean;
+  onGauge: (target: Seat) => void;
   languageTag: string;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const sortable = tableColumns(
-    { name: t("integrations.columns.name"), date: t("integrations.columns.date") },
+    {
+      name: t("integrations.columns.name"),
+      addresses: gauges ? t("integrations.addresses.available") : null,
+      date: t("integrations.columns.date")
+    },
     usePeriodLabel(languageTag)
   );
   const table = useTableView(rows, sortable, languageTag);
-  const widths = { name: styles.nameCell, date: { width: COLUMNS.date } };
+  const widths = {
+    name: styles.nameCell,
+    addresses: styles.addressesCell,
+    date: { width: COLUMNS.date }
+  };
   const shown = table.rows.filter(table.shown);
   return (
     <View style={[styles.desktop, { paddingTop: insets.top }]}>
@@ -784,6 +838,18 @@ function DesktopLayout({
                         {row.target.seat.name}
                       </Text>
                     </View>
+                    {gauges ? (
+                      <View style={styles.addressesCell}>
+                        {row.gauge ? (
+                          <AddressGauge
+                            gauge={row.gauge}
+                            desktop
+                            onPress={() => onGauge(row.target)}
+                            testID={`addresses-${row.id}`}
+                          />
+                        ) : null}
+                      </View>
+                    ) : null}
                     <Text numberOfLines={1} style={[styles.desktopDate, { width: COLUMNS.date }]}>
                       {row.detail}
                     </Text>
@@ -987,7 +1053,9 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
   },
   desktopCreate: { minWidth: 236 },
   desktopBody: { paddingTop: space[9], paddingHorizontal: 38, gap: space[5] },
-  nameCell: { flex: 1, minWidth: 0 },
+  nameCell: { flex: 2, minWidth: 0 },
+  // Its width at 1440 px; in a narrower window, both it and the name give room.
+  addressesCell: { flex: 3, minWidth: 0, maxWidth: COLUMNS.addresses },
   desktopName: { flexDirection: "row", alignItems: "center", gap: space[5] },
   desktopNameText: {
     ...sans(600),

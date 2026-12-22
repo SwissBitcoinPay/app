@@ -3199,6 +3199,46 @@ const fr = {
       date: "Créée le"
     },
     created: "Créée le {{date}}",
+    // The gauge of an integration's on-chain addresses (AddressGauge), and its detail
+    // (AddressGaugeSheet).
+    addresses: {
+      available: "Adresses onchain disponibles",
+      title: "Adresses onchain",
+      filling: "Adresses onchain · remplissage…",
+      stale: "Adresses onchain · pas à jour",
+      fillingShort: "Remplissage en cours…",
+      staleShort: "Pas à jour",
+      reading: "Lecture…",
+      unread: "Non lu",
+      newer: "App à mettre à jour",
+      lightningOnly: "Les nouvelles commandes ne sont payables qu'en Lightning.",
+      label: {
+        available_one: "{{count}} adresse onchain disponible sur {{total}}",
+        available_other: "{{count}} adresses onchain disponibles sur {{total}}",
+        stale_one: "{{count}} adresse onchain sur {{total}} à la dernière lecture, pas à jour",
+        stale_other: "{{count}} adresses onchain sur {{total}} à la dernière lecture, pas à jour",
+        reading: "Lecture des adresses onchain",
+        unread: "Adresses onchain : nombre non lu",
+        newer: "Adresses onchain : app à mettre à jour"
+      },
+      detail: {
+        lead: "Chaque commande de {{min}} sats ou plus réserve une adresse onchain le temps de sa facture, pour pouvoir être payée sur la blockchain Bitcoin. Sans adresse disponible, elle n'est payable qu'en Lightning.",
+        available: "Disponibles",
+        inUse: "Utilisées par des commandes en cours",
+        toRenew: "À remplacer",
+        normal: "Vos clients peuvent payer en onchain et en Lightning.",
+        busyTitle: "Beaucoup de commandes sont en cours",
+        busy: "Leurs adresses se libèrent quelques minutes après la fin de chaque facture.",
+        emptyTitle: "Aucune adresse onchain disponible",
+        freed: "Les adresses se libèrent quelques minutes après la fin de chaque facture.",
+        fillingTitle: "L'app prépare de nouvelles adresses",
+        filling: "Gardez-la ouverte et connectée à internet.",
+        unread: "Les relais n'ont pas répondu : le nombre d'adresses n'a pas pu être lu.",
+        stale: "Dernière lecture il y a quelques instants : la connexion est interrompue.",
+        newer:
+          "Ces adresses sont gérées par une version plus récente de l'app : mettez l'app à jour."
+      }
+    },
     actions: {
       remove: "Retirer l'intégration"
     },

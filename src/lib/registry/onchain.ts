@@ -253,6 +253,12 @@ export type AddressLeases = {
    * not `confirmed` is no order's lease (leaseOfSale, onchain-sales.ts).
    */
   leases: OwnerLease[];
+  /**
+   * Until when a lease holds the address, whoever's (Unix seconds, the latest `end`), null without
+   * one: each author's newest record, when it is a lease, read outside alone as a server reads it.
+   * One not `confirmed`, or whose inside does not open, holds it all the same.
+   */
+  heldUntil: number | null;
   /** A record there is of a newer format: whose the address was cannot be told. */
   newer: boolean;
 };
@@ -337,7 +343,9 @@ export async function ownerLeasesOf(
         });
       }
     }
-    for (const address of byPlace.values()) result.set(address, { leases: [], newer: false });
+    for (const address of byPlace.values()) {
+      result.set(address, { leases: [], heldUntil: null, newer: false });
+    }
     for (const [key, { event, outside }] of newest) {
       const place = key.slice(0, key.indexOf(":"));
       const found = result.get(byPlace.get(place)!)!;
@@ -346,6 +354,7 @@ export async function ownerLeasesOf(
         continue;
       }
       if (outside.kind === "withdrawn") continue;
+      found.heldUntil = Math.max(found.heldUntil ?? 0, outside.end);
       try {
         const lease = parseLease(
           outside,

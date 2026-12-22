@@ -169,6 +169,32 @@ export const INTEGRATION_LOT_SIZE = 100;
  */
 export const INTEGRATION_LOT_PUBLISH_EVERY = 10;
 
+/**
+ * "Integrations": under this many addresses available for new orders, an integration's gauge turns
+ * orange (red at none, src/features/integrations/AddressGauge.tsx).
+ */
+export const LOT_GAUGE_LOW = 20;
+
+/**
+ * While "Integrations" shows, its gauges are read again this often: a relay that drops their
+ * subscriptions, and the integrations past LOT_GAUGE_LIVE_LOTS, are caught up there.
+ */
+export const LOT_GAUGE_REFRESH_MS = 60_000;
+
+/**
+ * At least this between two fillings "Integrations" starts by itself: each connects the wallet, and
+ * publishes the lots it changed. Twice as long after each one that changed nothing (no connection,
+ * a wallet without a new address), up to LOT_GAUGE_REFILL_MAX_MS.
+ */
+export const LOT_GAUGE_REFILL_MIN_MS = 60_000;
+export const LOT_GAUGE_REFILL_MAX_MS = 15 * 60_000;
+
+/**
+ * The integrations whose leases "Integrations" follows live, the first of its list: each lot is a
+ * subscription of its own, hence a connection to each relay.
+ */
+export const LOT_GAUGE_LIVE_LOTS = 4;
+
 /** A lease's end is its invoice's end plus this (SPEC.md §31: the grace period of a payment). */
 export const LEASE_GRACE_SECONDS = 120;
 
@@ -178,3 +204,9 @@ export const LEASE_GRACE_SECONDS = 120;
  * being off by as much as that.
  */
 export const LEASE_CLOCK_TOLERANCE_SECONDS = 300;
+
+/**
+ * How far back the leases that may still hold an address are read: a lease ends at most 4 320 s
+ * after it is made (SPEC.md §31).
+ */
+export const LEASE_LOOKBACK_SECONDS = 2 * 3600;
