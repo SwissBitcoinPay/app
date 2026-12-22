@@ -1,11 +1,11 @@
 import {
-  BUY_CARD_CURRENCIES,
   LIGHTNING_NETWORK_ID,
   MTPELERIN_LANGUAGES,
   MTPELERIN_REFERRAL_CODE,
   MTPELERIN_WID,
   MTPELERIN_WIDGET_URL,
-  SELL_CURRENCIES
+  SELL_CURRENCIES,
+  WIDGET_LIGHTNING_ASSET
 } from "@/config/mtpelerin";
 import { normalizeLightningAddress } from "@/lib/lightning/lnurl";
 
@@ -17,9 +17,9 @@ import { isVerificationCode } from "./verification-code";
  * delivered to the card's Lightning address, its ownership proven by the card wallet's signature of
  * `MtPelerin-{code}` (verification-code.ts). Made by buyLink as the Breez SDK makes its own
  * (spark-sdk 0.32.0, `buy/mtpelerin.rs`), with sattle.me's integration token and referral code: Mt
- * Pelerin accepts the proof by the address's domain, whatever the token. Its payment means,
- * language, currency and the profile's phone number are set (withBuyOptions); no amount: it is
- * chosen there. Pure.
+ * Pelerin accepts the proof by the address's domain, whatever the token. The page buys sats on
+ * Lightning only, to that address; its payment means, language, currency and the profile's phone
+ * number are set (withBuyOptions); no amount: it is chosen there. Pure.
  */
 
 /** How the card is paid on Mt Pelerin's page. */
@@ -28,7 +28,7 @@ export type BuyMeans = "transfer" | "card";
 /** How Mt Pelerin's page shows. */
 export type BuyOptions = {
   means: BuyMeans;
-  /** The account's currency: passed when the means takes it, else Mt Pelerin's default. */
+  /** The account's currency: passed when Mt Pelerin's page takes it, else its default. */
   currency: string | null;
   /** The app's language ("fr", "de-CH"): English when Mt Pelerin has none of it. */
   language: string;
@@ -55,11 +55,6 @@ export class BuyLinkError extends Error {
   }
 }
 
-/** The currencies `means` takes on Mt Pelerin's page. */
-function currenciesOf(means: BuyMeans): readonly string[] {
-  return means === "card" ? BUY_CARD_CURRENCIES : SELL_CURRENCIES;
-}
-
 /**
  * Mt Pelerin's page's link for `input`, with sattle.me's integration token and referral code;
  * throws BuyLinkError for an input out of shape.
@@ -74,7 +69,7 @@ export function buyLink(input: BuyLinkInput): string {
     rfr: MTPELERIN_REFERRAL_CODE,
     type: "direct-link",
     net: LIGHTNING_NETWORK_ID,
-    bdc: "sat",
+    bdc: WIDGET_LIGHTNING_ASSET,
     addr: address,
     code: input.code,
     hash: input.signature,
@@ -85,10 +80,10 @@ export function buyLink(input: BuyLinkInput): string {
 
 /**
  * `link`, Mt Pelerin's page (buyLink's or the Breez SDK's), shown as `options` say: the buying tab
- * only, its means, language, currency, theme and the profile's number; the amount it was
- * prefilled with left out. What proves the address and whose integration it is (`_ctkn`, `rfr`,
- * `addr`, `code`, `hash`) are kept as they are. Throws BuyLinkError for a link that is not to Mt
- * Pelerin's page, or options out of shape.
+ * only, sats on Lightning only, its means, language, currency, theme and the profile's number; the
+ * amount it was prefilled with left out. What proves the address and whose integration it is
+ * (`_ctkn`, `rfr`, `addr`, `code`, `hash`) are kept as they are. Throws BuyLinkError for a link
+ * that is not to Mt Pelerin's page, or options out of shape.
  */
 export function withBuyOptions(link: string, options: BuyOptions): string {
   let url: URL;
@@ -107,8 +102,17 @@ export function withBuyOptions(link: string, options: BuyOptions): string {
   params.set("tab", "buy");
   params.set("tabs", "buy");
   params.set("lang", language);
+  // The purchase's destination network (`dnet`; `net` is only the default one), and the only
+  // network and asset the page lets be chosen (`nets`, `crys`): sats on Lightning, to the address.
+  params.set("dnet", LIGHTNING_NETWORK_ID);
+  params.set("nets", LIGHTNING_NETWORK_ID);
+  params.set("crys", WIDGET_LIGHTNING_ASSET);
   if (options.means === "card") params.set("pm", "card");
-  if (options.currency !== null && currenciesOf(options.means).includes(options.currency)) {
+  else params.delete("pm");
+  if (
+    options.currency !== null &&
+    (SELL_CURRENCIES as readonly string[]).includes(options.currency)
+  ) {
     params.set("bsc", options.currency);
   }
   if (options.dark) params.set("mode", "dark");

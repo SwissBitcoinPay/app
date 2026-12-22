@@ -7224,6 +7224,9 @@ describe('"Cards": the card\'s own wallet', () => {
       sdk.fakeMessageSignature(identityPubkey, `MtPelerin-${code}`)
     );
     expect(url.searchParams.get("pm")).toBeNull();
+    // Sats on Lightning only.
+    expect(url.searchParams.get("dnet")).toBe("lightning_mainnet");
+    expect(url.searchParams.get("crys")).toBe("sat");
     // sattle.me's own link: its integration token and referral code.
     expect(url.searchParams.get("_ctkn")).toBe(MTPELERIN_WID);
     expect(url.searchParams.get("rfr")).toBe(MTPELERIN_REFERRAL_CODE);
@@ -7252,7 +7255,11 @@ describe('"Cards": the card\'s own wallet', () => {
     await waitFor(() => expect(panel.getByTestId("card-wallet-bank-open")).toBeEnabled(), SLOW);
     expect(panel.queryByTestId("card-wallet-bank-failed")).toBeNull();
     await fireEvent.press(panel.getByTestId("card-wallet-bank-open"));
-    expect(new URL(opened.mock.calls[0]![0]).searchParams.get("pm")).toBe("card");
+    const params = new URL(opened.mock.calls[0]![0]).searchParams;
+    expect(params.get("pm")).toBe("card");
+    expect(params.get("curs")).toBeNull();
+    expect(params.get("dnet")).toBe("lightning_mainnet");
+    expect(params.get("crys")).toBe("sat");
     expect(readLog().entries.map((entry) => entry.event)).toContain(
       "A card's top-up link could not be made"
     );
