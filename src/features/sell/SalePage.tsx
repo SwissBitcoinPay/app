@@ -44,7 +44,13 @@ import type { MtpBankAccount } from "@/lib/mtpelerin/types";
 import { currencyDigits, formatFiat } from "@/lib/terminal/amount";
 import { makeStyles, mono, palette, radius, sans, type, useTheme } from "@/theme";
 
-import type { SaleEstimate, SaleQuote, SellFlow, SellReady } from "./flow";
+import {
+  sellFailureKind,
+  type SaleEstimate,
+  type SaleQuote,
+  type SellFlow,
+  type SellReady
+} from "./flow";
 import {
   Card,
   DeferredNote,
@@ -325,7 +331,7 @@ export function SalePage({ ready }: { ready: SellReady }) {
       else setIssue(quoteIssueText(t, result.issue));
     } catch (failure) {
       logFailure("Quoting a sale failed", failure, false);
-      setIssue(t("sell.failures.server"));
+      setIssue(t(`sell.failures.${sellFailureKind(failure)}`));
     } finally {
       setQuoting(false);
     }
@@ -860,7 +866,7 @@ export function QuotePage({ quote }: { quote: SaleQuote }) {
       else setFailed(quoteIssueText(t, result.issue));
     } catch (error) {
       logFailure("Quoting a sale failed", error, false);
-      setFailed(t("sell.failures.server"));
+      setFailed(t(`sell.failures.${sellFailureKind(error)}`));
     } finally {
       setRenewing(false);
     }

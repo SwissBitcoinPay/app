@@ -294,6 +294,7 @@ describe("the guards of Mt Pelerin's answers", () => {
         id: LIGHTNING.id,
         status: "pending_validation",
         cryptoAddress: "seller@breez.tips",
+        hasProof: false,
         scopeId: LIGHTNING.scope_id
       },
       {
@@ -328,6 +329,11 @@ describe("the guards of Mt Pelerin's answers", () => {
       },
       { kind: "other", id: "p1", type: "proxy", status: "active" }
     ]);
+    // Its proof kept by Mt Pelerin, whatever its status.
+    expect(readAccount({ ...LIGHTNING, verification_hash: "3006020101020101" })).toMatchObject({
+      status: "pending_validation",
+      hasProof: true
+    });
   });
 
   it("refuses an account it cannot show as it is, naming the field it could not read", () => {

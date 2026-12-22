@@ -54,6 +54,8 @@ export type MtpLightningAccount = {
   status: MtpAccountStatus;
   /** The Lightning address, lowercase. */
   cryptoAddress: string;
+  /** Whether Mt Pelerin has a proof of it (`verification_hash`, MtpNewLightningAccount's). */
+  hasProof: boolean;
   /** `extra.uid`: its `scope_id`, when the account carries one. */
   scopeId: string | null;
 };

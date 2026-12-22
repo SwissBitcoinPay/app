@@ -39,7 +39,7 @@ import {
 } from "@/theme";
 
 import { accountSellFlow } from "./account-flow";
-import type { SaleQuote, SellFlow } from "./flow";
+import { sellFailureKind, type SaleQuote, type SellFlow } from "./flow";
 import {
   DeferredNote,
   Rows,
@@ -280,7 +280,7 @@ export function useSplitSale({
         return {
           key: wantedKey,
           quote: null,
-          issue: t("sell.failures.server"),
+          issue: t(`sell.failures.${sellFailureKind(error)}`),
           over: false,
           feesDeducted: false
         };
