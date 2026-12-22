@@ -24,7 +24,15 @@ import {
   type WalletView
 } from "@/features/activity/integration-orders";
 import { followUpAmount, ownerActivity } from "@/features/activity/model";
-import { syncIntegrationAddresses } from "@/features/team/integration-addresses";
+import {
+  integrationFillRunning,
+  subscribeIntegrationFill,
+  syncIntegrationAddresses
+} from "@/features/team/integration-addresses";
+import {
+  availabilityAt,
+  readIntegrationAvailability
+} from "@/features/team/integration-availability";
 import { findIntegrationPending } from "@/features/team/integration-pending";
 import { TeamError, loadIntegrations, removeIntegration } from "@/features/team/owner";
 import { WalletError } from "@/lib/breez/errors";
@@ -349,9 +357,9 @@ describe("leases (onchain-leases.json)", () => {
     );
     expect(found?.get(first!)?.leases).toHaveLength(1);
     // The second: withdrawn by its newer record.
-    expect(found?.get(onchainOnly!)).toEqual({ leases: [], newer: false });
+    expect(found?.get(onchainOnly!)).toEqual({ leases: [], heldUntil: null, newer: false });
     // The third: none valid, one of a newer format.
-    expect(found?.get(third!)).toEqual({ leases: [], newer: true });
+    expect(found?.get(third!)).toEqual({ leases: [], heldUntil: null, newer: true });
 
     // A lease with a tolerance (SPEC.md §31, "The merchant's tolerance"): the owner reads it with
     // the order's tolerance, which judges its payment.
@@ -2616,4 +2624,228 @@ it("a lease names a Lightning invoice of exactly its amount, dates and end", () 
   expect(
     open(leaseEvent(registry, { ...terms, expiresAt: terms.expiresAt - 1 }, sale, NOW))
   ).toBeNull();
+});
+
+/** What the owner reads of the lots of `integrations`, by id. */
+function availabilityOf(team: TeamKeys, integrations: readonly Integration[]) {
+  return readIntegrationAvailability(
+    team,
+    integrations.map(({ id }) => ({
+      id,
+      keys: deriveIntegrationKeys(integrationSecretKey(team, id))
+    })),
+    { relays: DEFAULT_RELAYS, channel: "account", timeoutMs: 1000, authKey: team.secretKey },
+    NOW
+  );
+}
+
+/** Gives `integration` a lot of the addresses `from` to `to` (taprootAddress). */
+async function giveLot(team: TeamKeys, integration: Integration, from: number, to: number) {
+  const keys = deriveIntegrationKeys(integrationSecretKey(team, integration.id));
+  const addresses = Array.from({ length: to - from + 1 }, (_, i) => taprootAddress(from + i));
+  await publishToRelays(
+    integrationLotEvent(team, keys, { version: 1, addresses, updatedAt: NOW - 1000 }),
+    { relays: DEFAULT_RELAYS, channel: "account", timeoutMs: 1000, authKey: team.secretKey }
+  );
+  return addresses;
+}
+
+describe("how long an address is held (heldUntil)", () => {
+  const heldUntil = async (team: TeamKeys, address: string) => {
+    const owner = { key: deriveBusinessRegistry(team).key, reader: deriveRegistryReader(team) };
+    return (await ownerLeasesOf(owner, [address], "bc"))?.get(address)?.heldUntil;
+  };
+
+  it("is the end of its lease, confirmed or not, and nothing once withdrawn", async () => {
+    await openTestAccount({ usage: "merchant", signUp: "done" });
+    const team = getAccountTeamKeys()!;
+    const integration = await integrationOf(team);
+    const [ordered, tried, withdrawn] = [1, 2, 3].map((n) => taprootAddress(n));
+    await lease(team, integration, "ORD-1", ordered!);
+    await lease(team, integration, "ORD-2", tried!, { confirmed: false });
+    const registry = await lease(team, integration, "ORD-3", withdrawn!);
+    await publishToRelays(withdrawalEvent(registry, withdrawn!, NOW - 599), {
+      relays: DEFAULT_RELAYS,
+      channel: "anonymous",
+      timeoutMs: 1000
+    });
+
+    expect(await heldUntil(team, ordered!)).toBe(NOW + 420);
+    expect(await heldUntil(team, tried!)).toBe(NOW + 420);
+    expect(await heldUntil(team, withdrawn!)).toBeNull();
+    expect(await heldUntil(team, taprootAddress(4))).toBeNull();
+  });
+
+  it("is the latest end of two orders at one address", async () => {
+    await openTestAccount({ usage: "merchant", signUp: "done" });
+    const team = getAccountTeamKeys()!;
+    const integration = await integrationOf(team);
+    await lease(team, integration, "ORD-1", taprootAddress(1), { expiresAt: NOW + 900 });
+    await lease(team, integration, "ORD-2", taprootAddress(1), { expiresAt: NOW + 300 });
+    expect(await heldUntil(team, taprootAddress(1))).toBe(NOW + 1020);
+  });
+
+  it("is told by a lease whose inside does not open, as its servers read it", async () => {
+    await openTestAccount({ usage: "merchant", signUp: "done" });
+    const team = getAccountTeamKeys()!;
+    const integration = await integrationOf(team);
+    const address = taprootAddress(1);
+    const registry = saleOf(team, integration, "ORD-1");
+    const place = onchainRegistryAddress(registry.key, address);
+    await publishToRelays(
+      sealRecord({
+        type: "registry-onchain",
+        value: { version: 1, end: NOW + 420, sealed: "not sealed" },
+        signer: registry.saleKeys.nostr.secretKey,
+        encryptionKey: outerKey(registry.key, place, registry.saleKeys.nostr.publicKey),
+        address: place,
+        createdAt: NOW - 600
+      }),
+      { relays: DEFAULT_RELAYS, channel: "anonymous", timeoutMs: 1000 }
+    );
+    expect(await heldUntil(team, address)).toBe(NOW + 420);
+  });
+});
+
+describe("the addresses available for new orders", () => {
+  const addresses = Array.from({ length: 90 }, (_, i) => taprootAddress(i + 1));
+
+  it("always make INTEGRATION_LOT_SIZE with those in use and to renew", () => {
+    const holds = [NOW + 420, NOW + 60, NOW - 1000];
+    expect(availabilityAt({ addresses, holds }, NOW)).toEqual({
+      available: 88,
+      inUse: 2,
+      toRenew: 10,
+      nextChangeAt: NOW + 361
+    });
+    // No lot yet.
+    expect(availabilityAt({ addresses: [], holds: [] }, NOW)).toEqual({
+      available: 0,
+      inUse: 0,
+      toRenew: INTEGRATION_LOT_SIZE,
+      nextChangeAt: null
+    });
+  });
+
+  it("count an address again once the clock tolerance after its lease passed", () => {
+    const at = (now: number) => availabilityAt({ addresses, holds: [NOW] }, now);
+    expect(at(NOW + 300)).toMatchObject({ available: 89, inUse: 1, nextChangeAt: NOW + 301 });
+    expect(at(NOW + 301)).toMatchObject({ available: 90, inUse: 0, nextChangeAt: null });
+  });
+
+  it("are read for every integration at once, a paid address still leased counted once", async () => {
+    await openTestAccount({ usage: "merchant", signUp: "done" });
+    const team = getAccountTeamKeys()!;
+    const shop = await integrationOf(team);
+    const other = await integrationOf(team, "fedcba9876543210fedcba9876543210");
+    const empty = await integrationOf(team, "00112233445566778899aabbccddeeff");
+    await giveLot(team, shop, 1, 100);
+    await giveLot(team, other, 101, 140);
+    const paid = await lease(team, shop, "ORD-1", taprootAddress(1));
+    await witness(team, shop, taprootAddress(1), "aa".repeat(32), paid);
+    await witness(team, shop, taprootAddress(2), "bb".repeat(32), null);
+    await lease(team, shop, "ORD-2", taprootAddress(3));
+    await lease(team, other, "ORD-3", taprootAddress(101));
+
+    const read = await availabilityOf(team, [shop, other, empty]);
+
+    const count = ({ id }: Integration) => {
+      const lot = read?.get(id);
+      return lot && lot !== "newer" ? availabilityAt(lot, NOW) : lot;
+    };
+    expect(count(shop)).toMatchObject({ available: 97, inUse: 1, toRenew: 2 });
+    expect(count(other)).toMatchObject({ available: 39, inUse: 1, toRenew: 60 });
+    expect(count(empty)).toMatchObject({ available: 0, inUse: 0, toRenew: 100 });
+  });
+
+  it("are not told by less than a majority of the relays", async () => {
+    await openTestAccount({ usage: "merchant", signUp: "done" });
+    const team = getAccountTeamKeys()!;
+    const integration = await integrationOf(team);
+    await giveLot(team, integration, 1, 100);
+    for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
+    expect(await availabilityOf(team, [integration])).toBeNull();
+  });
+
+  it("are not counted from a lot, a witness or a lease of a newer format", async () => {
+    await openTestAccount({ usage: "merchant", signUp: "done" });
+    const team = getAccountTeamKeys()!;
+    const seat = (digit: string) => integrationOf(team, digit.repeat(32));
+    const [ofLot, ofWitness, ofLease, known] = [
+      await seat("1"),
+      await seat("2"),
+      await seat("3"),
+      await seat("4")
+    ];
+    const keysOf = ({ id }: Integration) => deriveIntegrationKeys(integrationSecretKey(team, id));
+    const publish = (record: Parameters<typeof sealRecord>[0]) =>
+      publishToRelays(sealRecord(record), {
+        relays: DEFAULT_RELAYS,
+        channel: "account",
+        timeoutMs: 1000,
+        authKey: record.signer
+      });
+    await publish({
+      type: "integration-onchain-lot",
+      value: { version: 2 },
+      signer: team.secretKey,
+      encryptionKey: keysOf(ofLot).channel.encryptionKey,
+      address: keysOf(ofLot).lotAddress,
+      createdAt: NOW - 1000
+    });
+    await giveLot(team, ofWitness, 1, 10);
+    await publish({
+      type: "integration-onchain-seen",
+      value: { version: 99 },
+      signer: keysOf(ofWitness).seen.nostr.secretKey,
+      encryptionKey: keysOf(ofWitness).channel.encryptionKey,
+      address: witnessAddress(keysOf(ofWitness), taprootAddress(1), "aa".repeat(32), null),
+      createdAt: NOW - 300
+    });
+    await giveLot(team, ofLease, 11, 20);
+    const registry = saleOf(team, ofLease, "ORD-1");
+    const place = onchainRegistryAddress(registry.key, taprootAddress(11));
+    await publish({
+      type: "registry-onchain",
+      value: { version: 2 },
+      signer: registry.saleKeys.nostr.secretKey,
+      encryptionKey: outerKey(registry.key, place, registry.saleKeys.nostr.publicKey),
+      address: place,
+      createdAt: NOW - 300
+    });
+    const lot = await giveLot(team, known, 21, 30);
+
+    expect(await availabilityOf(team, [ofLot, ofWitness, ofLease, known])).toEqual(
+      new Map<string, unknown>([
+        [ofLot.id, "newer"],
+        [ofWitness.id, "newer"],
+        [ofLease.id, "newer"],
+        [known.id, { addresses: lot, holds: [] }]
+      ])
+    );
+  });
+});
+
+describe("a filling, followed", () => {
+  it("tells its start, each copy it publishes and its end", async () => {
+    await openTestAccount({ usage: "merchant", signUp: "done" });
+    await integrationOf(getAccountTeamKeys()!);
+    let clock = NOW;
+    const told: boolean[] = [];
+    const stop = subscribeIntegrationFill(() => told.push(integrationFillRunning()));
+    expect(integrationFillRunning()).toBe(false);
+
+    await syncIntegrationAddresses({ now: () => (clock += 1) });
+
+    expect(integrationFillRunning()).toBe(false);
+    // Running from its start and through its copies, at least the first and the full lot's.
+    expect(told.length).toBeGreaterThanOrEqual(4);
+    expect(told.slice(0, -1).every((running) => running)).toBe(true);
+    expect(told.at(-1)).toBe(false);
+
+    stop();
+    const before = told.length;
+    await syncIntegrationAddresses();
+    expect(told).toHaveLength(before);
+  });
 });

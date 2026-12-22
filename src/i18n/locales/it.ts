@@ -3059,6 +3059,43 @@ const it: Translations = {
       date: "Creata il"
     },
     created: "Creata il {{date}}",
+    addresses: {
+      available: "Indirizzi onchain disponibili",
+      title: "Indirizzi onchain",
+      filling: "Indirizzi onchain · riempimento…",
+      stale: "Indirizzi onchain · non aggiornato",
+      fillingShort: "Riempimento in corso…",
+      staleShort: "Non aggiornato",
+      reading: "Lettura…",
+      unread: "Non letto",
+      newer: "Aggiorna l'app",
+      lightningOnly: "I nuovi ordini si possono pagare solo in Lightning.",
+      label: {
+        available_one: "{{count}} indirizzo onchain disponibile su {{total}}",
+        available_other: "{{count}} indirizzi onchain disponibili su {{total}}",
+        stale_one: "{{count}} indirizzo onchain su {{total}} all'ultima lettura, non aggiornato",
+        stale_other: "{{count}} indirizzi onchain su {{total}} all'ultima lettura, non aggiornato",
+        reading: "Lettura degli indirizzi onchain",
+        unread: "Indirizzi onchain: numero non letto",
+        newer: "Indirizzi onchain: aggiorna l'app"
+      },
+      detail: {
+        lead: "Ogni ordine da {{min}} sats in su riserva un indirizzo onchain per la durata della sua fattura, per poter essere pagato sulla blockchain Bitcoin. Senza un indirizzo disponibile, si può pagare solo in Lightning.",
+        available: "Disponibili",
+        inUse: "Usati da ordini in corso",
+        toRenew: "Da sostituire",
+        normal: "I tuoi clienti possono pagare onchain e in Lightning.",
+        busyTitle: "Molti ordini sono in corso",
+        busy: "I loro indirizzi si liberano qualche minuto dopo la fine di ogni fattura.",
+        emptyTitle: "Nessun indirizzo onchain disponibile",
+        freed: "Gli indirizzi si liberano qualche minuto dopo la fine di ogni fattura.",
+        fillingTitle: "L'app sta preparando nuovi indirizzi",
+        filling: "Tienila aperta e connessa a internet.",
+        unread: "I relay non hanno risposto: non è stato possibile leggere il numero di indirizzi.",
+        stale: "Ultima lettura pochi istanti fa: la connessione è interrotta.",
+        newer: "Questi indirizzi sono gestiti da una versione più recente dell'app: aggiorna l'app."
+      }
+    },
     actions: {
       remove: "Rimuovi l'integrazione"
     },

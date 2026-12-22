@@ -3028,6 +3028,43 @@ const pt: Translations = {
       date: "Criada a"
     },
     created: "Criada a {{date}}",
+    addresses: {
+      available: "Endereços onchain disponíveis",
+      title: "Endereços onchain",
+      filling: "Endereços onchain · a preencher…",
+      stale: "Endereços onchain · desatualizado",
+      fillingShort: "A preencher…",
+      staleShort: "Desatualizado",
+      reading: "A ler…",
+      unread: "Não lido",
+      newer: "Atualize a app",
+      lightningOnly: "As novas encomendas só podem ser pagas por Lightning.",
+      label: {
+        available_one: "{{count}} endereço onchain disponível em {{total}}",
+        available_other: "{{count}} endereços onchain disponíveis em {{total}}",
+        stale_one: "{{count}} endereço onchain em {{total}} na última leitura, desatualizado",
+        stale_other: "{{count}} endereços onchain em {{total}} na última leitura, desatualizado",
+        reading: "A ler os endereços onchain",
+        unread: "Endereços onchain: número não lido",
+        newer: "Endereços onchain: atualize a app"
+      },
+      detail: {
+        lead: "Cada encomenda de {{min}} sats ou mais reserva um endereço onchain durante a sua fatura, para poder ser paga na blockchain Bitcoin. Sem um endereço disponível, só pode ser paga por Lightning.",
+        available: "Disponíveis",
+        inUse: "Usados por encomendas em curso",
+        toRenew: "A substituir",
+        normal: "Os seus clientes podem pagar onchain e por Lightning.",
+        busyTitle: "Há muitas encomendas em curso",
+        busy: "Os seus endereços ficam livres alguns minutos após o fim de cada fatura.",
+        emptyTitle: "Nenhum endereço onchain disponível",
+        freed: "Os endereços ficam livres alguns minutos após o fim de cada fatura.",
+        fillingTitle: "A app está a preparar novos endereços",
+        filling: "Mantenha-a aberta e ligada à internet.",
+        unread: "Os relés não responderam: não foi possível ler o número de endereços.",
+        stale: "Última leitura há alguns instantes: a ligação foi interrompida.",
+        newer: "Estes endereços são geridos por uma versão mais recente da app: atualize a app."
+      }
+    },
     actions: {
       remove: "Retirar a integração"
     },

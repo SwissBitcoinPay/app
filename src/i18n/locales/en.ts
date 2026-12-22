@@ -2990,6 +2990,45 @@ const en: Translations = {
       date: "Created"
     },
     created: "Created on {{date}}",
+    addresses: {
+      available: "On-chain addresses available",
+      title: "On-chain addresses",
+      filling: "On-chain addresses · filling up…",
+      stale: "On-chain addresses · not up to date",
+      fillingShort: "Filling up…",
+      staleShort: "Not up to date",
+      reading: "Reading…",
+      unread: "Not read",
+      newer: "Update the app",
+      lightningOnly: "New orders can only be paid over Lightning.",
+      label: {
+        available_one: "{{count}} on-chain address available out of {{total}}",
+        available_other: "{{count}} on-chain addresses available out of {{total}}",
+        stale_one:
+          "{{count}} on-chain address out of {{total}} at the last reading, not up to date",
+        stale_other:
+          "{{count}} on-chain addresses out of {{total}} at the last reading, not up to date",
+        reading: "Reading the on-chain addresses",
+        unread: "On-chain addresses: number not read",
+        newer: "On-chain addresses: update the app"
+      },
+      detail: {
+        lead: "Each order of {{min}} sats or more reserves an on-chain address for the time of its invoice, so that it can be paid on the Bitcoin blockchain. Without an available address, it can only be paid over Lightning.",
+        available: "Available",
+        inUse: "Used by orders in progress",
+        toRenew: "To be replaced",
+        normal: "Your customers can pay on-chain and over Lightning.",
+        busyTitle: "Many orders are in progress",
+        busy: "Their addresses are freed a few minutes after each invoice ends.",
+        emptyTitle: "No on-chain address available",
+        freed: "Addresses are freed a few minutes after each invoice ends.",
+        fillingTitle: "The app is preparing new addresses",
+        filling: "Keep it open and connected to the internet.",
+        unread: "The relays did not answer: the number of addresses could not be read.",
+        stale: "Last read a few moments ago: the connection is interrupted.",
+        newer: "These addresses are managed by a newer version of the app: update the app."
+      }
+    },
     actions: {
       remove: "Remove the integration"
     },

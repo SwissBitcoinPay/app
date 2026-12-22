@@ -57,6 +57,7 @@ import { depositTxid } from "./onchain-sales";
 import { legacyHistoryItems, listWindow } from "./legacy-history";
 import { ownerLiveWatch, settled, watchOwnerActivity, type LiveSource } from "./live";
 import { useAcceptances } from "./useAcceptances";
+import { useNowUntil } from "./useNowUntil";
 
 /**
  * While the screen shows, the employees' records and links are read again this often: each read
@@ -73,28 +74,6 @@ const NONE_BANK_CARD_SALES: readonly BankCardSale[] = [];
 const NO_LINKS: ReturnType<typeof sentLinks> = [];
 const NO_ORDERS: readonly IntegrationOrder[] = [];
 const NO_ITEMS: readonly ActivityItem[] = [];
-
-/** setTimeout's longest delay (a signed 32-bit number of milliseconds). */
-const MAX_TIMEOUT_MS = 2 ** 31 - 1;
-
-/**
- * When the rows are judged (an invoice or a link "Open" until its end): a state only changes at an
- * end, so the time is set in state once each end of `sales` and `links` passed, without waiting for
- * a read (ACTIVITY_REFRESH_MS). An end already passed when its data comes (the React Compiler may
- * keep `now` from an earlier render) sets it at once.
- */
-function useActivityNow(sales: readonly RecordedSale[], links: readonly LinkInfo[]): number {
-  const [passed, setPassed] = useState(0);
-  const now = Math.max(nowUnix(), passed);
-  const next = nextEnd(sales, links, now);
-  useEffect(() => {
-    if (next === null) return;
-    const delay = Math.min(Math.max(0, next - nowUnix()) * 1000 + 250, MAX_TIMEOUT_MS);
-    const timer = setTimeout(() => setPassed(Math.max(nowUnix(), next)), delay);
-    return () => clearTimeout(timer);
-  }, [next]);
-  return now;
-}
 
 /**
  * The payments received (but failed ones), as `hash:at`: each hash once, at its earliest date, as
@@ -551,7 +530,7 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
   const links = records?.links ?? NONE_LINKS;
   const sales = records?.sales ?? NONE_SALES;
   const bankCardSales = records?.bankCardSales ?? NONE_BANK_CARD_SALES;
-  const now = useActivityNow(sales, links);
+  const now = useNowUntil((at) => nextEnd(sales, links, at));
   // The payments listed: those of the last read, or of the list as it was while "Show more"'s rows
   // wait for their sales (see above).
   const [shownLimit, setShownLimit] = useState(listLimit);
@@ -829,7 +808,9 @@ export function useMemberActivity() {
     };
   }, [focused, attempt]);
 
-  const now = useActivityNow(data?.sales ?? NONE_SALES, data?.links ?? NONE_LINKS);
+  const now = useNowUntil((at) =>
+    nextEnd(data?.sales ?? NONE_SALES, data?.links ?? NONE_LINKS, at)
+  );
   const built = data
     ? memberActivity({
         sales: data.sales,

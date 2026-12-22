@@ -3102,6 +3102,45 @@ const de: Translations = {
       date: "Erstellt am"
     },
     created: "Erstellt am {{date}}",
+    addresses: {
+      available: "Verfügbare Onchain-Adressen",
+      title: "Onchain-Adressen",
+      filling: "Onchain-Adressen · wird aufgefüllt…",
+      stale: "Onchain-Adressen · nicht aktuell",
+      fillingShort: "Wird aufgefüllt…",
+      staleShort: "Nicht aktuell",
+      reading: "Wird gelesen…",
+      unread: "Nicht gelesen",
+      newer: "App aktualisieren",
+      lightningOnly: "Neue Bestellungen können nur per Lightning bezahlt werden.",
+      label: {
+        available_one: "{{count}} von {{total}} Onchain-Adressen verfügbar",
+        available_other: "{{count}} von {{total}} Onchain-Adressen verfügbar",
+        stale_one: "{{count}} von {{total}} Onchain-Adressen beim letzten Lesen, nicht aktuell",
+        stale_other: "{{count}} von {{total}} Onchain-Adressen beim letzten Lesen, nicht aktuell",
+        reading: "Onchain-Adressen werden gelesen",
+        unread: "Onchain-Adressen: Anzahl nicht gelesen",
+        newer: "Onchain-Adressen: App aktualisieren"
+      },
+      detail: {
+        lead: "Jede Bestellung ab {{min}} Sats reserviert für die Dauer ihrer Rechnung eine Onchain-Adresse, damit sie auf der Bitcoin-Blockchain bezahlt werden kann. Ohne verfügbare Adresse kann sie nur per Lightning bezahlt werden.",
+        available: "Verfügbar",
+        inUse: "Von laufenden Bestellungen verwendet",
+        toRenew: "Zu ersetzen",
+        normal: "Ihre Kunden können onchain und per Lightning bezahlen.",
+        busyTitle: "Viele Bestellungen sind im Gang",
+        busy: "Ihre Adressen werden einige Minuten nach dem Ende jeder Rechnung wieder frei.",
+        emptyTitle: "Keine Onchain-Adresse verfügbar",
+        freed: "Die Adressen werden einige Minuten nach dem Ende jeder Rechnung wieder frei.",
+        fillingTitle: "Die App bereitet neue Adressen vor",
+        filling: "Lassen Sie sie geöffnet und mit dem Internet verbunden.",
+        unread:
+          "Die Relays haben nicht geantwortet: Die Anzahl der Adressen konnte nicht gelesen werden.",
+        stale: "Zuletzt vor wenigen Augenblicken gelesen: Die Verbindung ist unterbrochen.",
+        newer:
+          "Diese Adressen werden von einer neueren Version der App verwaltet: Aktualisieren Sie die App."
+      }
+    },
     actions: {
       remove: "Integration entfernen"
     },

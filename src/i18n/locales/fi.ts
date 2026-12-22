@@ -3004,6 +3004,43 @@ const fi: Translations = {
       date: "Luotu"
     },
     created: "Luotu {{date}}",
+    addresses: {
+      available: "Vapaat onchain-osoitteet",
+      title: "Onchain-osoitteet",
+      filling: "Onchain-osoitteet · täytetään…",
+      stale: "Onchain-osoitteet · ei ajan tasalla",
+      fillingShort: "Täytetään…",
+      staleShort: "Ei ajan tasalla",
+      reading: "Luetaan…",
+      unread: "Ei luettu",
+      newer: "Päivitä sovellus",
+      lightningOnly: "Uudet tilaukset voi maksaa vain Lightningilla.",
+      label: {
+        available_one: "Vapaita onchain-osoitteita {{count}}/{{total}}",
+        available_other: "Vapaita onchain-osoitteita {{count}}/{{total}}",
+        stale_one: "Onchain-osoitteita viime lukukerralla {{count}}/{{total}}, ei ajan tasalla",
+        stale_other: "Onchain-osoitteita viime lukukerralla {{count}}/{{total}}, ei ajan tasalla",
+        reading: "Luetaan onchain-osoitteita",
+        unread: "Onchain-osoitteet: määrää ei luettu",
+        newer: "Onchain-osoitteet: päivitä sovellus"
+      },
+      detail: {
+        lead: "Jokainen vähintään {{min}} satin tilaus varaa onchain-osoitteen laskunsa ajaksi, jotta sen voi maksaa Bitcoin-lohkoketjussa. Ilman vapaata osoitetta sen voi maksaa vain Lightningilla.",
+        available: "Vapaana",
+        inUse: "Käynnissä olevien tilausten käytössä",
+        toRenew: "Korvattavana",
+        normal: "Asiakkaasi voivat maksaa onchain ja Lightningilla.",
+        busyTitle: "Monta tilausta on käynnissä",
+        busy: "Niiden osoitteet vapautuvat muutaman minuutin kuluttua kunkin laskun päättymisestä.",
+        emptyTitle: "Ei vapaita onchain-osoitteita",
+        freed: "Osoitteet vapautuvat muutaman minuutin kuluttua kunkin laskun päättymisestä.",
+        fillingTitle: "Sovellus valmistelee uusia osoitteita",
+        filling: "Pidä se auki ja yhteydessä internetiin.",
+        unread: "Välityspalvelimet eivät vastanneet: osoitteiden määrää ei voitu lukea.",
+        stale: "Viimeksi luettu hetki sitten: yhteys on katkennut.",
+        newer: "Näitä osoitteita hallitsee sovelluksen uudempi versio: päivitä sovellus."
+      }
+    },
     actions: {
       remove: "Poista integraatio"
     },
