@@ -6281,12 +6281,20 @@ const fr = {
         list: "Dans votre compte Stripe",
         none: "Aucun lieu dans votre compte Stripe pour l'instant.",
         create: "Créer un lieu",
-        createCaption: "Prérempli avec le nom et l'adresse du commerce",
-        createNeedsAddress: "Ajoutez d'abord l'adresse du commerce dans Réglages › Commerce.",
+        createCaption: "Saisissez son nom et son adresse",
         createJapan:
           "Au Japon, créez le lieu dans Stripe (adresse en kana et en kanji), puis revenez ici.",
         continue: "Continuer",
         refused: "Stripe refuse ce lieu : {{reason}}"
+      },
+      locationForm: {
+        title: "Nouveau lieu",
+        subtitle: "Pour Stripe : vos réglages ne changent pas.",
+        name: "Nom du lieu",
+        line2: "Complément d'adresse",
+        state: "État, province ou région",
+        required: "Obligatoire",
+        create: "Créer le lieu"
       },
       removal: {
         title: "Remplacer la clé Stripe ?",

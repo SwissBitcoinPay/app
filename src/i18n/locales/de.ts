@@ -6087,13 +6087,20 @@ const de: Translations = {
         list: "In Ihrem Stripe-Konto",
         none: "Noch kein Standort in Ihrem Stripe-Konto.",
         create: "Standort erstellen",
-        createCaption: "Vorausgefüllt mit Name und Adresse des Geschäfts",
-        createNeedsAddress:
-          "Fügen Sie zuerst die Adresse des Geschäfts unter Einstellungen › Geschäft hinzu.",
+        createCaption: "Name und Adresse eingeben",
         createJapan:
           "Erstellen Sie den Standort in Japan in Stripe (Adresse in Kana und Kanji) und kehren Sie dann hierher zurück.",
         continue: "Weiter",
         refused: "Stripe lehnt diesen Standort ab: {{reason}}"
+      },
+      locationForm: {
+        title: "Neuer Standort",
+        subtitle: "Für Stripe: Ihre Einstellungen ändern sich nicht.",
+        name: "Name des Standorts",
+        line2: "Adresszusatz",
+        state: "Bundesstaat, Provinz oder Region",
+        required: "Erforderlich",
+        create: "Standort erstellen"
       },
       removal: {
         title: "Stripe-Schlüssel ersetzen?",

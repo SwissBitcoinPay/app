@@ -177,6 +177,52 @@ export const INTERAC_COUNTRIES: readonly string[] = ["CA"];
  */
 export const NO_LOCATION_CREATION_COUNTRIES: readonly string[] = ["JP"];
 
+/** What a location's address holds beyond its street and its country, which every country asks. */
+export type LocationAddressField = "line2" | "postalCode" | "city" | "state";
+
+/**
+ * What Stripe requires of a location's address besides its street, where it is not the postal code
+ * and the city alone (docs.stripe.com/terminal/fleet/locations-and-zones, "Required Address
+ * Properties").
+ */
+const LOCATION_REQUIRED_FIELDS: Readonly<Record<string, readonly LocationAddressField[]>> = {
+  AU: ["postalCode", "city", "state"],
+  CA: ["postalCode", "city", "state"],
+  ES: ["postalCode", "city", "state"],
+  IT: ["postalCode", "city", "state"],
+  US: ["postalCode", "city", "state"],
+  MX: ["line2", "postalCode", "city", "state"],
+  BG: ["postalCode"],
+  CY: ["postalCode"],
+  HR: ["postalCode"],
+  IE: ["postalCode"],
+  MT: ["postalCode"],
+  SG: ["postalCode"],
+  SI: ["postalCode"],
+  HK: ["state"],
+  GI: []
+};
+
+/**
+ * The fields of a new location's address in `country`, besides its street and its country: those
+ * asked for, and those Stripe requires. The postal code and the city are always asked for, the
+ * others where they are required only. A country Stripe's list lacks: the postal code and the city,
+ * and Stripe decides.
+ */
+export function locationAddressFields(country: string | null): {
+  shown: readonly LocationAddressField[];
+  required: readonly LocationAddressField[];
+} {
+  const required =
+    country !== null && Object.prototype.hasOwnProperty.call(LOCATION_REQUIRED_FIELDS, country)
+      ? LOCATION_REQUIRED_FIELDS[country]!
+      : (["postalCode", "city"] as const);
+  const shown = (["line2", "postalCode", "city", "state"] as const).filter(
+    (field) => field === "postalCode" || field === "city" || required.includes(field)
+  );
+  return { shown, required };
+}
+
 /**
  * Whether this iOS build may take bank cards: it carries Apple's Tap to Pay entitlement, which its
  * variant's grant covers for its signing (app.config.ts, IOS_TAP_TO_PAY_GRANTS). Read from the

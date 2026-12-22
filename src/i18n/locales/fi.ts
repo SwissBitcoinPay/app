@@ -5898,12 +5898,20 @@ const fi: Translations = {
         list: "Stripe-tililläsi",
         none: "Stripe-tililläsi ei ole vielä myyntipaikkoja.",
         create: "Luo myyntipaikka",
-        createCaption: "Esitäytetty yrityksen nimellä ja osoitteella",
-        createNeedsAddress: "Lisää ensin yrityksen osoite kohdassa Asetukset › Yritys.",
+        createCaption: "Anna sen nimi ja osoite",
         createJapan:
           "Japanissa luo myyntipaikka Stripessä (osoite kanoina ja kanjeina) ja palaa sitten tänne.",
         continue: "Jatka",
         refused: "Stripe hylkää tämän myyntipaikan: {{reason}}"
+      },
+      locationForm: {
+        title: "Uusi myyntipaikka",
+        subtitle: "Stripeä varten: asetuksesi eivät muutu.",
+        name: "Myyntipaikan nimi",
+        line2: "Osoitteen lisätiedot",
+        state: "Osavaltio, maakunta tai alue",
+        required: "Pakollinen",
+        create: "Luo myyntipaikka"
       },
       removal: {
         title: "Vaihdetaanko Stripe-avain?",
