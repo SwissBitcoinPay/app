@@ -4182,6 +4182,11 @@ const fi: Translations = {
         "Bitcoin-osoitteesi, voimassa pysyvästi. Lähetetty summa saapuu lompakkoosi 1–3 vahvistuksen jälkeen, enintään {{fee}} kuluja vähennettynä. Heti kun maksu saapuu, uusi osoite korvaa sen tässä.",
       onchainFailed:
         "Bitcoin-osoitetta ei voitu valmistella. Tarkista internetyhteys ja yritä uudelleen.",
+      spark: "Spark",
+      sparkNote:
+        "Pysyvä Spark-osoitteesi: jaa se, toisesta Spark-lompakosta lähetetty summa saapuu lompakkoosi heti.",
+      sparkBitcoinOnly: "Vain bitcoin: tokeneita (stablecoinit…) ei tueta.",
+      sparkFailed: "Spark-osoitetta ei voitu lukea. Yritä uudelleen.",
       received: "Maksu vastaanotettu",
       receivedOnchain: "Onchain-maksu vastaanotettu, vahvistetaan"
     },

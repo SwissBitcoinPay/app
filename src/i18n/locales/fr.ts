@@ -4459,9 +4459,10 @@ const fr = {
       addressCopied: "Adresse copiée",
       close: "Fermer"
     },
-    // "Receive", from the balance: the owner's Lightning address or bitcoin address (`network`:
+    // "Receive", from the balance: the owner's Lightning, bitcoin or Spark address (`network`:
     // the selector's name for screen readers), its code, "Copy" and "Share" (copyAddress alone on
-    // a desktop). `onchainNote`'s fee: MAX_DEPOSIT_CLAIM_FEE_SATS ("300 sats"). `received`,
+    // a desktop). `onchainNote`'s fee: MAX_DEPOSIT_CLAIM_FEE_SATS ("300 sats").
+    // `sparkBitcoinOnly`: a warning before the Spark address's code. `received`,
     // `receivedOnchain`: the notification of a payment received while the panel shows, which closes.
     receive: {
       title: "Recevoir",
@@ -4479,6 +4480,12 @@ const fr = {
         "Votre adresse bitcoin, valable à vie. Le montant envoyé arrive dans votre portefeuille après 1 à 3 confirmations, moins {{fee}} de frais au plus. Dès qu'un paiement est reçu, une nouvelle adresse la remplace ici.",
       onchainFailed:
         "L'adresse bitcoin n'a pas pu être préparée. Vérifiez votre connexion à internet, puis réessayez.",
+      spark: "Spark",
+      sparkNote:
+        "Votre adresse Spark, permanente : partagez-la, le montant envoyé depuis un autre portefeuille Spark arrive aussitôt dans votre portefeuille.",
+      sparkBitcoinOnly:
+        "Bitcoin uniquement : les jetons (stablecoins…) ne sont pas pris en charge.",
+      sparkFailed: "L'adresse Spark n'a pas pu être lue. Réessayez.",
       received: "Paiement reçu",
       receivedOnchain: "Paiement onchain reçu, en confirmation"
     },

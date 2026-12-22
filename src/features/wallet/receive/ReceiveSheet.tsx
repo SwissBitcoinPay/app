@@ -1,7 +1,7 @@
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, View } from "react-native";
+import { Platform, ScrollView, View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
@@ -9,9 +9,11 @@ import { Callout } from "@/components/ui/Callout";
 import { CodePlate } from "@/components/ui/CodePlate";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Sheet } from "@/components/ui/Sheet";
+import { SheetPages } from "@/components/ui/sheet-pages";
 import { NotificationAmount } from "@/components/ui/Notification";
 import { Text } from "@/components/ui/Text";
 import { isOnchainAvailable } from "@/config/onchain";
+import { KindIcon } from "@/features/contacts/kind";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { useOnchainWatch } from "@/features/onchain/useOnchainPayment";
 import { usePos } from "@/features/terminal/pos";
@@ -25,13 +27,14 @@ import { shareWithSystem } from "@/lib/system-ui";
 import { makeStyles, mono, sans, space, type } from "@/theme";
 
 import { refreshReceiveOnchain, useReceiveOnchain } from "./onchain-receive";
+import { useReceiveSpark } from "./spark-receive";
 
 /** A permanent address's code (25 modules of 8 px), as a card's in its "Top up". */
 const CODE_SIZE = 200;
 /** On a desktop (a plate of 204 px, its quiet zone of 18 kept). */
 const DESKTOP_CODE_SIZE = 168;
 
-type Network = "lightning" | "onchain";
+type Network = "lightning" | "onchain" | "spark";
 
 /** A payment that reached one of the panel's addresses while it showed. */
 type Received = { network: Network; sats: bigint };
@@ -42,13 +45,15 @@ type Received = { network: Network; sats: bigint };
  * address alone, as a card's), the address in full, selectable, and what it is for. "On-chain" (a
  * build that takes on-chain payments, isOnchainAvailable): the owner's bitcoin address of this
  * device, valid for life but replaced once paid (onchain-receive.ts), its code (`bitcoin:` and the address, as a card's),
- * the address in two halves. On a phone, "Copy" and "Share" side by side, "Copy" alone in a browser
- * without a share sheet; on a desktop, "Copy the address" alone. "Discreet" leaves it shown: an
- * address, no amount. While it shows, a payment received at either address (the wallet's, over
- * Lightning; the explorer's watch of the bitcoin address) closes it, said by a notification, its
- * amount masked by "Discreet"; on-chain, the payment is recorded and the next address taken
- * (onchain-receive.ts). While the account's takings are suspended (src/features/terminal/
- * suspension.tsx), why, in place of both: no address shown, none taken.
+ * the address in two halves. "Spark": the wallet's Spark address, permanent (spark-receive.ts), what
+ * it does not take said before its code, the address in two halves too. A change of tab cross-fades
+ * what is under the selector (SheetPages). On a phone, "Copy" and "Share" side by side, "Copy"
+ * alone in a browser without a share sheet; on a desktop, "Copy the address" alone. "Discreet"
+ * leaves it shown: an address, no amount. While it shows, a payment received at any of them (the
+ * wallet's, over Lightning or Spark; the explorer's watch of the bitcoin address) closes it, said
+ * by a notification, its amount masked by "Discreet"; on-chain, the payment is recorded and the
+ * next address taken (onchain-receive.ts). While the account's takings are suspended
+ * (src/features/terminal/suspension.tsx), why, in place of them: no address shown, none taken.
  */
 export function ReceiveSheet({
   visible,
@@ -61,7 +66,7 @@ export function ReceiveSheet({
   onClose: () => void;
   /** The owner's Lightning address. */
   address: string;
-  /** The owner's wallet, whose bitcoin address "On-chain" shows. */
+  /** The owner's wallet, whose addresses "On-chain" and "Spark" show. */
   walletId: string;
   /** "Discreet" on: a payment received is said without its amount. */
   hidden: boolean;
@@ -133,27 +138,50 @@ function ReceiveContent({
     onClose();
   });
   return (
-    <View style={[styles.content, !desktop && styles.contentMobile]}>
-      {isOnchainAvailable() ? (
-        <SegmentedControl<Network>
-          label={t("wallet.receive.network")}
-          options={[
-            { value: "lightning", label: t("wallet.receive.lightning"), icon: "bolt" },
-            { value: "onchain", label: t("wallet.receive.onchain"), icon: "bitcoin-sign" }
-          ]}
-          value={network}
-          onChange={setNetwork}
-          stretch
-          testID="wallet-receive-network"
-        />
-      ) : null}
-      {network === "lightning" ? (
-        <LightningAddress address={address} desktop={desktop} />
-      ) : (
-        <OnchainAddress walletId={walletId} desktop={desktop} />
-      )}
+    <View style={[styles.scroll, styles.content, !desktop && styles.contentMobile]}>
+      <SegmentedControl<Network>
+        label={t("wallet.receive.network")}
+        options={[
+          { value: "lightning", label: t("wallet.receive.lightning"), icon: "bolt" },
+          ...(isOnchainAvailable()
+            ? [
+                {
+                  value: "onchain",
+                  label: t("wallet.receive.onchain"),
+                  icon: "bitcoin-sign"
+                } as const
+              ]
+            : []),
+          { value: "spark", label: t("wallet.receive.spark"), icon: sparkIcon }
+        ]}
+        value={network}
+        onChange={setNetwork}
+        stretch
+        testID="wallet-receive-network"
+      />
+      <SheetPages page={network}>
+        {/* Scrolls where the panel's greatest height does not hold it: a small phone, larger text. */}
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={[styles.content, !desktop && styles.contentMobile]}
+          showsVerticalScrollIndicator={false}
+        >
+          {network === "lightning" ? (
+            <LightningAddress address={address} desktop={desktop} />
+          ) : network === "onchain" ? (
+            <OnchainAddress walletId={walletId} desktop={desktop} />
+          ) : (
+            <SparkAddress walletId={walletId} desktop={desktop} />
+          )}
+        </ScrollView>
+      </SheetPages>
     </View>
   );
+}
+
+/** Spark's mark, as the selector's icon. */
+function sparkIcon(props: { size: number; color: string }) {
+  return <KindIcon kind="sparkAddress" {...props} />;
 }
 
 function LightningAddress({ address, desktop }: { address: string; desktop: boolean }) {
@@ -182,10 +210,10 @@ function LightningAddress({ address, desktop }: { address: string; desktop: bool
 }
 
 /**
- * Calls `onReceived` once, at the first payment received while the panel shows: over Lightning,
- * told by the wallet (a payment received succeeded); on-chain, a transaction paying the bitcoin
- * address the panel holds, pushed or read by the device's explorer (useOnchainWatch), whichever
- * tab shows.
+ * Calls `onReceived` once, at the first payment received while the panel shows: over Lightning
+ * or Spark, told by the wallet (a payment received succeeded); on-chain, a transaction paying the
+ * bitcoin address the panel holds, pushed or read by the device's explorer (useOnchainWatch),
+ * whichever tab shows.
  */
 function useReceivedWhileShown(walletId: string, onReceived: (received: Received) => void): void {
   const latest = useRef(onReceived);
@@ -206,9 +234,9 @@ function useReceivedWhileShown(walletId: string, onReceived: (received: Received
         alive &&
         succeeded?.direction === "receive" &&
         succeeded.status === "completed" &&
-        succeeded.network === "lightning"
+        (succeeded.network === "lightning" || succeeded.network === "spark")
       ) {
-        tell({ network: "lightning", sats: succeeded.amountSats });
+        tell({ network: succeeded.network, sats: succeeded.amountSats });
       }
     }).then(
       (unsubscribe) => {
@@ -269,9 +297,6 @@ function OnchainAddress({ walletId, desktop }: { walletId: string; desktop: bool
       </>
     );
   }
-  // In two lines: easier to check by halves, and the SDK's taproot address (62 characters) fits the
-  // panel's width, a desktop's dialog's too.
-  const half = address ? Math.ceil(address.length / 2) : 0;
   return (
     <>
       <View style={[styles.code, desktop && styles.codeDesktop]}>
@@ -281,14 +306,7 @@ function OnchainAddress({ walletId, desktop }: { walletId: string; desktop: bool
           testID="wallet-receive-onchain-code"
         />
         {address ? (
-          <Text
-            selectable
-            accessibilityLabel={address}
-            style={styles.bitcoin}
-            testID="wallet-receive-onchain-address"
-          >
-            {`${address.slice(0, half)}\n${address.slice(half)}`}
-          </Text>
+          <AddressInHalves address={address} testID="wallet-receive-onchain-address" />
         ) : null}
         <Text style={[styles.note, desktop && styles.noteDesktop]}>
           {t("wallet.receive.onchainNote", {
@@ -298,6 +316,64 @@ function OnchainAddress({ walletId, desktop }: { walletId: string; desktop: bool
       </View>
       <Actions value={address} desktop={desktop} />
     </>
+  );
+}
+
+/**
+ * The wallet's Spark address, read as it shows; a spinner in the code's place meanwhile, "Copy" and
+ * "Share" disabled. Bitcoin alone is said before the code: the address takes tokens too, which the
+ * app neither shows nor counts. Not read: said in place of all of it, with "Try again".
+ */
+function SparkAddress({ walletId, desktop }: { walletId: string; desktop: boolean }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const { address, failed, retry } = useReceiveSpark(walletId);
+  if (failed) {
+    return (
+      <>
+        <Callout tone="error" testID="wallet-receive-spark-failed">
+          {t("wallet.receive.sparkFailed")}
+        </Callout>
+        <Button variant="secondary" size="md" onPress={retry} testID="wallet-receive-spark-retry">
+          {t("wallet.retry")}
+        </Button>
+      </>
+    );
+  }
+  return (
+    <>
+      <Callout tone="warning" small testID="wallet-receive-spark-bitcoin-only">
+        {t("wallet.receive.sparkBitcoinOnly")}
+      </Callout>
+      <View style={[styles.code, desktop && styles.codeDesktop]}>
+        <CodePlate
+          value={address}
+          size={desktop ? DESKTOP_CODE_SIZE : CODE_SIZE}
+          testID="wallet-receive-spark-code"
+        />
+        {address ? (
+          <AddressInHalves address={address} testID="wallet-receive-spark-address" />
+        ) : null}
+        <Text style={[styles.note, desktop && styles.noteDesktop]}>
+          {t("wallet.receive.sparkNote")}
+        </Text>
+      </View>
+      <Actions value={address} desktop={desktop} />
+    </>
+  );
+}
+
+/**
+ * A bitcoin or Spark address in two lines: easier to check by halves, and the SDK's taproot address
+ * (62 characters) or a Spark one (about 68) fits the panel's width, a desktop's dialog's too.
+ */
+function AddressInHalves({ address, testID }: { address: string; testID: string }) {
+  const styles = useStyles();
+  const half = Math.ceil(address.length / 2);
+  return (
+    <Text selectable accessibilityLabel={address} style={styles.bitcoin} testID={testID}>
+      {`${address.slice(0, half)}\n${address.slice(half)}`}
+    </Text>
   );
 }
 
@@ -398,6 +474,7 @@ function share(text: string): void {
 }
 
 const useStyles = makeStyles(({ colors }) => ({
+  scroll: { flexGrow: 0, flexShrink: 1 },
   content: { gap: space[5] },
   contentMobile: { gap: 14 },
   // 10 between the code, the address and the note; 12 on a desktop.

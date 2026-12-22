@@ -443,6 +443,11 @@ export type Wallet = {
   /** Its Spark address: static, where another wallet of the account sends it a transfer. */
   getSparkAddress(): Promise<string>;
   /**
+   * The Spark address of the wallet `walletId`, to show ("Receive"): its identity checked, and the
+   * address read back by the SDK, that very wallet's on this build's network.
+   */
+  receiveSparkAddress(walletId: string): Promise<string>;
+  /**
    * Prepares a Spark transfer of `amountSats` to `address`, which must be the Spark address of the
    * wallet `walletId` on this build's network (read by the SDK, its identity key compared).
    */

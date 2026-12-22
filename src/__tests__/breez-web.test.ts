@@ -571,6 +571,44 @@ describe("wallet on the web", () => {
     await expect(newDepositAddress("02ab")).rejects.toMatchObject({ code: "requestFailed" });
   });
 
+  it("gives the wallet's own Spark address to show, checked", async () => {
+    const { connectWallet, disconnectWallet, getReceiveSparkAddress, fake } = load();
+    await connectWallet(seed);
+    const wallet = (await fake.connect.mock.results[0].value) as Record<
+      "receivePayment" | "parse",
+      jest.Mock
+    >;
+    const own = fake.fakeSparkAddress("02ab");
+
+    await expect(getReceiveSparkAddress("02AB")).resolves.toBe(own);
+    await expect(getReceiveSparkAddress("02cd")).rejects.toMatchObject({ code: "notConnected" });
+
+    // Another wallet's, another network's, no Spark address, a failed request: none.
+    for (const paymentRequest of [fake.fakeSparkAddress("02cd"), taprootAddress(7)]) {
+      wallet.receivePayment.mockResolvedValueOnce({ paymentRequest, fee: 0n });
+      await expect(getReceiveSparkAddress("02ab")).rejects.toMatchObject({ code: "requestFailed" });
+    }
+    wallet.parse.mockResolvedValueOnce({
+      type: "sparkAddress",
+      address: own,
+      identityPublicKey: "02ab",
+      network: "regtest"
+    });
+    await expect(getReceiveSparkAddress("02ab")).rejects.toMatchObject({ code: "requestFailed" });
+    wallet.receivePayment.mockRejectedValueOnce(new Error("Service connection failed"));
+    await expect(getReceiveSparkAddress("02ab")).rejects.toMatchObject({ code: "requestFailed" });
+
+    // Disconnected meanwhile: none either.
+    let answer!: (response: { paymentRequest: string; fee: bigint }) => void;
+    wallet.receivePayment.mockClear();
+    wallet.receivePayment.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const late = getReceiveSparkAddress("02ab");
+    await waitForCall(wallet.receivePayment);
+    await disconnectWallet();
+    answer({ paymentRequest: own, fee: 0n });
+    await expect(late).rejects.toMatchObject({ code: "notConnected" });
+  });
+
   it("refuses to connect on mainnet without an API key", async () => {
     delete process.env.EXPO_PUBLIC_BREEZ_API_KEY;
     const { connectWallet, fake } = load();

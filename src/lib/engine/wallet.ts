@@ -400,6 +400,7 @@ export function engineWallet(storage: string, breez: () => HostBreez = engineBre
     currentDepositAddress: unavailable,
     prepareDrain: unavailable,
     getSparkAddress: unavailable,
+    receiveSparkAddress: unavailable,
     prepareTransfer: unavailable,
     sendTransfer: unavailable,
     receiveInvoice: unavailable,

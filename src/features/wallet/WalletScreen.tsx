@@ -74,9 +74,9 @@ import type { WalletData } from "./useWalletData";
  * for this screen only. The QR icon before "Balance" (on a desktop, before "Discreet") opens
  * ReceiveSheet (src/features/wallet/receive/): the owner's Lightning address as this device's point
  * of sale holds it, or its bitcoin address (taken at the first arrival here, a new one at an arrival
- * after it was paid, its payments listed: onchain-receive.ts), its code, "Copy" and "Share";
- * never masked by "Discreet". Only with an owner's profile (ownerProfile): an employee's or a
- * card holder's device has neither. "Export" opens ExportSheet (src/features/wallet/export/):
+ * after it was paid, its payments listed: onchain-receive.ts), or its Spark address, its code,
+ * "Copy" and "Share"; never masked by "Discreet". Only with an owner's profile (ownerProfile): an
+ * employee's or a card holder's device has none. "Export" opens ExportSheet (src/features/wallet/export/):
  * the transactions done of a period, as a PDF or a CSV, once the wallet synced with the network;
  * "Discreet" leaves the file alone, which the merchant asks for. While it shows the wallet, it
  * records the price of bitcoin at each of its payments done (usePaymentRates), which the export

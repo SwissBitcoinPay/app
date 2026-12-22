@@ -4307,6 +4307,11 @@ const de: Translations = {
         "Ihre Bitcoin-Adresse, unbegrenzt gültig. Der gesendete Betrag kommt nach 1 bis 3 Bestätigungen in Ihrer Wallet an, abzüglich höchstens {{fee}} Gebühren. Sobald eine Zahlung eingeht, ersetzt sie hier eine neue Adresse.",
       onchainFailed:
         "Die Bitcoin-Adresse konnte nicht vorbereitet werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
+      spark: "Spark",
+      sparkNote:
+        "Ihre dauerhafte Spark-Adresse: Teilen Sie sie, der aus einer anderen Spark-Wallet gesendete Betrag kommt sofort in Ihrer Wallet an.",
+      sparkBitcoinOnly: "Nur Bitcoin: Token (Stablecoins…) werden nicht unterstützt.",
+      sparkFailed: "Die Spark-Adresse konnte nicht gelesen werden. Versuchen Sie es erneut.",
       received: "Zahlung erhalten",
       receivedOnchain: "Onchain-Zahlung erhalten, wird bestätigt"
     },
