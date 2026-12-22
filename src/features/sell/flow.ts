@@ -34,6 +34,7 @@ import type { MtpSessionStore } from "@/lib/mtpelerin/session-sync";
 import {
   awaitsFunds,
   checkSellOrder,
+  mayTrade,
   newSellOrder,
   sellAccountsOf,
   sellAssetOf,
@@ -460,8 +461,8 @@ export class SellFlow {
   /**
    * Reads what is not known yet from Mt Pelerin (and what `reread` names again), in the steps'
    * order, until the view is decided. What is read again replaces what was known only once its
-   * answer came: a read that fails leaves the last one, never "none". A Lightning address not
-   * proven yet is proven at once (proveAddress), once per read.
+   * answer came: a read that fails leaves the last one, never "none". A Lightning address Mt
+   * Pelerin has no proof of is proven at once (proveAddress), once per read.
    */
   private async advance(
     isCurrent: () => boolean,
@@ -521,7 +522,10 @@ export class SellFlow {
       this.unreadableBanks = unreadable;
     }
     let lightning = this.lightning;
-    if (lightning === null || lightning.status !== "active") {
+    if (
+      lightning === null ||
+      (lightning.status !== "active" && !(lightning.hasProof && mayTrade(lightning.status)))
+    ) {
       lightning = await this.proveAddress(isCurrent, lightningAddress);
       if (lightning === null) return;
     }
@@ -556,11 +560,12 @@ export class SellFlow {
   /**
    * The merchant's Lightning address proven by the wallet's signature of a new code's message
    * (`proveAddress`): its account created with the proof, never without; an account already there
-   * and not `active` (created by an older app, or its proof not taken) proven again
-   * (`proveLightningAccount`). Then read again, unless Mt Pelerin answered it `active`. Resolves
-   * with the account `active`; else null, the view telling why: 409 "Duplicate account" at its
-   * creation, another profile's (`addressTaken`); no signature, or the proof refused or not taken,
-   * `unproven`. Offline, a 5xx or an unreadable answer reject, as any read.
+   * without one (created by an older app) proven by `proveLightningAccount`. Resolves with the
+   * account Mt Pelerin answered, `active` or still `pending_validation` (it keeps the proof
+   * without telling whether it checked it: a sale's order tells); else null, the view telling why:
+   * 409 "Duplicate account" at its creation, another profile's (`addressTaken`); no signature, the
+   * proof refused or the account in another status, `unproven`. Offline, a 5xx or an unreadable
+   * answer reject, as any read.
    */
   private async proveAddress(
     isCurrent: () => boolean,
@@ -607,20 +612,14 @@ export class SellFlow {
       return null;
     }
     if (answered.kind !== "lightning") throw new MtPelerinError("malformed");
-    // Mt Pelerin may take the proof after its answer: what it lists then decides, unless it does
-    // not list the account yet (proven again by `proveLightningAccount`, never created twice).
-    const account =
-      answered.status === "active"
-        ? answered
-        : ((await this.readLightning(lightningAddress)) ?? answered);
     if (!isCurrent()) return null;
-    this.lightning = account;
-    if (account?.status !== "active") {
+    this.lightning = answered;
+    if (!mayTrade(answered.status)) {
       logFailure("Mt Pelerin did not take the proof of the Lightning address");
       this.unproven();
       return null;
     }
-    return account;
+    return answered;
   }
 
   /** The address not proven: said, "Try again" reads Mt Pelerin again and proves it again. */

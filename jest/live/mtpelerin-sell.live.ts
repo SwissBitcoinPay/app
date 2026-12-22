@@ -2,7 +2,7 @@
  * "Sell" with the app's own code against Mt Pelerin's REAL dev/test environment
  * (mtpelerin-dev-login.ts): its login by signature with a key of the test's own (not the app's,
  * whose login is production's, by SMS), handed to "Sell" as the session, then the profile, the
- * Lightning address's proof (a signature of no wallet of that address: never taken), a bank
+ * Lightning address's proof (a signature of no wallet of that address), a bank
  * account, not twice, its holder and
  * address changed (`PATCH /accounts/{id}`, undocumented), an estimate, the orders'
  * list, and an order, which Mt Pelerin can create although the address is not proven yet: the app
@@ -134,11 +134,9 @@ it("goes through \"Sell\"'s calls on Mt Pelerin's dev/test environment", async (
   await flow.start();
   expect(flow.getState().view).toMatchObject({ name: "profile", askPhone: true });
   await flow.saveProfile({ email: "sell.live@example.com", phone: "+41790000000" });
-  // A proof Mt Pelerin cannot take: said, nothing paid.
-  expect(flow.getState()).toMatchObject({
-    view: { name: "unread" },
-    failure: { kind: "unproven" }
-  });
+  // The proof kept, the account still `pending_validation`: on to the bank account.
+  expect(flow.getState()).toMatchObject({ view: { name: "bank" }, failure: null });
+  expect(flow.profile()?.lightning).toMatchObject({ status: "pending_validation", hasProof: true });
 
   const asset = sellAssetOf(await api.config());
   expect(asset).toEqual({ network: "lightning_mainnet", currency: "sat" });

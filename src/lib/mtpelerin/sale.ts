@@ -17,6 +17,7 @@ import {
 } from "./invoice";
 import { wiresSomething } from "./transfer-fee";
 import type {
+  MtpAccountStatus,
   MtpBankAccount,
   MtpConfig,
   MtpNewSellOrder,
@@ -95,15 +96,17 @@ export function transferRoute(currency: string): TransferRoute {
 }
 
 /**
- * The bank accounts a sale may go to, in a currency of SELL_CURRENCIES: active, or still
- * `pending_validation` (a new account's status: Mt Pelerin takes a sale to one).
+ * Whether an account of `status` may be part of a sale: active, or still `pending_validation` (a
+ * new account's status, a Lightning address's too once Mt Pelerin has its proof). Whether it takes
+ * the sale is then its order's answer.
  */
+export function mayTrade(status: MtpAccountStatus): boolean {
+  return status === "active" || status === "pending_validation";
+}
+
+/** The bank accounts a sale may go to (mayTrade), in a currency of SELL_CURRENCIES. */
 export function sellAccountsOf(accounts: readonly MtpBankAccount[]): MtpBankAccount[] {
-  return accounts.filter(
-    (account) =>
-      (account.status === "active" || account.status === "pending_validation") &&
-      isSellCurrency(account.currency)
-  );
+  return accounts.filter((account) => mayTrade(account.status) && isSellCurrency(account.currency));
 }
 
 /**

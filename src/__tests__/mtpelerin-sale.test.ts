@@ -979,6 +979,7 @@ describe('the accounts "Sell" creates (accounts.ts)', () => {
       id: "a1",
       status: "active",
       cryptoAddress: "merchant@breez.tips",
+      hasProof: false,
       scopeId: null
     };
     const other = { kind: "other" as const, id: "p1", type: "proxy", status: "active" };

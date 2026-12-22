@@ -5,16 +5,14 @@ import { secureRandomBytes } from "@/lib/random";
 import type { MtpRequest, MtpResponse } from "@/lib/mtpelerin/api";
 import { isValidIban, compactIban } from "@/lib/iban";
 
-import { FAKE_IDENTITY_PUBKEY, fakeMessageSignature } from "../breez-sdk";
 import { fakeInvoice } from "./invoice";
 
 /*
  * Mt Pelerin's API in memory, for the tests of "Sell" (src/features/sell/, through
  * jest/mtpelerin.ts): the answers of Mt Pelerin's API, their statuses (401 `token expired`,
  * 404 of `findOne`, 409 of a second `PUT /persons` and of "Duplicate account"), and what Mt Pelerin
- * does on its side, driven by hand (the proof of a Lightning address, `ownership`; a sale's
- * progress). Nothing leaves the device: SMS included (no SMS on dev/test either), its code is
- * `smsCode`. The wallet's id,
+ * does on its side, driven by hand (a sale's progress). Nothing leaves the device: SMS included (no
+ * SMS on dev/test either), its code is `smsCode`. The wallet's id,
  * the seed and the merchant's settings never reach it. Its rate and fees are its own (`chfPerBtc`,
  * `feePerMille`), in integers.
  */
@@ -168,16 +166,6 @@ export class FakeMtPelerin {
   tamperInvoice: "otherNetwork" | "otherAmount" | "expired" | null = null;
   /** An order of another amount than asked (sale.ts "otherOrder"). */
   tamperOrder = false;
-  /**
-   * The LNURL server of a Lightning address, as Mt Pelerin asks it (`ownershipVerify`): whether
-   * `signature` is the address's wallet's over `message`. By default, the fake account wallet's
-   * (jest/breez-sdk.ts `signMessage`), whatever the address.
-   */
-  ownership: (address: string, message: string, signature: string) => boolean = (
-    _address,
-    message,
-    signature
-  ) => signature === fakeMessageSignature(FAKE_IDENTITY_PUBKEY, message);
   /**
    * A Lightning account's proof (`verification_hash`) refused, 422, as an API that does not take
    * it: no account created, none proven.
@@ -703,9 +691,8 @@ export class FakeMtPelerin {
           account.crypto_address === body.crypto_address && account.user_is_owner === true
       );
       if (taken && body.user_is_owner === true) return error(409, "Duplicate account");
-      // Proven by its wallet's signature: active at once; else pending, as without a proof.
-      const status = this.proven(body) ? "active" : "pending_validation";
-      const account = { ...body, id: newId(), scope_id: user, status };
+      // "pending_validation", with a proof as without, as Mt Pelerin answers.
+      const account = { ...body, id: newId(), scope_id: user, status: "pending_validation" };
       this.accounts.push({ userId: user, account });
       return json(200, account);
     }
@@ -738,22 +725,11 @@ export class FakeMtPelerin {
     return json(200, account);
   }
 
-  /** Whether `body`'s proof is its Lightning address's wallet's signature of its code's message. */
-  private proven(body: Json): boolean {
-    const { crypto_address: address, verification_code: code, verification_hash: hash } = body;
-    return (
-      typeof address === "string" &&
-      typeof code === "string" &&
-      typeof hash === "string" &&
-      this.ownership(address, `MtPelerin-${code}`, hash)
-    );
-  }
-
   /**
    * `PATCH /accounts/{id}`, undocumented: as Mt Pelerin's dev/test does, the
    * fields sent replace the account's, `null` included, nothing else checked; another profile's
    * account (or none) is refused "Authorization Required" (a 401, not of the token). A Lightning
-   * account's proof (`verification_hash`): active once its wallet's signature, else as it was.
+   * account's proof (`verification_hash`) is kept, its status as it was.
    */
   private updateAccount(user: string, accountId: string, body: Json): MtpResponse {
     const entry = this.accounts.find(
@@ -768,12 +744,8 @@ export class FakeMtPelerin {
         }
       });
     }
-    if (entry.account.type === "lightning" && body.verification_hash !== undefined) {
-      if (this.refuseProofs) return error(422, "Invalid verification hash");
-      if (this.proven({ ...entry.account, ...body })) {
-        entry.account = { ...entry.account, ...body, status: "active" };
-      }
-      return json(200, entry.account);
+    if (this.refuseProofs && body.verification_hash !== undefined) {
+      return error(422, "Invalid verification hash");
     }
     entry.account = { ...entry.account, ...body, id: accountId };
     return json(200, entry.account);
@@ -917,7 +889,7 @@ export class FakeMtPelerin {
   /**
    * `POST /orders/create`: a sell to one of the profile's bank accounts. As on Mt Pelerin's
    * dev/test, a bank account still `pending_validation` takes it, and neither
-   * the Lightning address's proof nor anything else is asked: the app sells only once proven.
+   * the Lightning address's proof nor anything else is asked.
    */
   private createOrder(user: string, body: Json): MtpResponse {
     if (!this.persons.has(user)) return error(404, "Person not found");

@@ -283,7 +283,12 @@ describe('"Sell"\'s steps', () => {
 
     // The wallet proven by its signature, nothing paid: straight to the bank account.
     expect(fake.mtPelerin().accountsOfUser()).toEqual([
-      expect.objectContaining({ type: "lightning", crypto_address: ADDRESS, status: "active" })
+      expect.objectContaining({
+        type: "lightning",
+        crypto_address: ADDRESS,
+        verification_hash: expect.any(String),
+        status: "pending_validation"
+      })
     ]);
     // No account of the settings' to offer (they keep none): one typed, in the merchant's currency,
     // said: wired in Switzerland, no word of SWIFT.
@@ -315,17 +320,14 @@ describe('"Sell"\'s steps', () => {
 
   it("says when the wallet could not be verified, pays nothing, and tries again", async () => {
     await merchantDevice();
-    // The address's LNURL server confirms the wallet's signature only once `confirms`.
-    let confirms = false;
     await openSell("existingProfile", (mtp) => {
-      const ownership = mtp.ownership;
-      mtp.ownership = (...proof) => confirms && ownership(...proof);
+      mtp.refuseProofs = true;
     });
     expect(await screen.findByTestId("sell-failure", {}, SLOW)).toHaveTextContent(
       /Your wallet could not be verified with Mt Pelerin/
     );
     expect(mockBalance).toBe(100_000n);
-    confirms = true;
+    fake.mtPelerin().refuseProofs = false;
     await press("sell-retry");
     expect(await screen.findByTestId("sell-bank-step", {}, SLOW)).toBeTruthy();
   });
@@ -1119,6 +1121,17 @@ describe("a sale", () => {
       () => expect(screen.getByTestId("sell-receive")).toHaveTextContent(has(chf(732))),
       SLOW
     );
+  });
+
+  it("says when Mt Pelerin refuses the sale, not that its answer cannot be read", async () => {
+    await merchantDevice();
+    await openSell();
+    await type("sell-amount", "10");
+    await waitFor(() => expect(disabled("sell-quote")).toBe(false), SLOW);
+    fake.mtPelerin().failNext("POST /orders/create", 400);
+    await press("sell-quote");
+    expect(await screen.findByText("The request was refused", {}, SLOW)).toBeTruthy();
+    expect(mockBalance).toBe(100_000n);
   });
 
   it("sells nothing while the account's relays cannot keep the sale", async () => {

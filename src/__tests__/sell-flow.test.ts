@@ -17,6 +17,7 @@ import {
   mtpLanguage,
   normalizeCode,
   normalizePhone,
+  sellFailureKind,
   setupStep,
   type SaleQuote,
   type SellDeps,
@@ -98,14 +99,11 @@ function setUp(
     sessions = memorySessions(),
     referralCode = "cN9Kr3vP",
     balance,
-    newCode = () => "4821",
     transport = (request) => server.handle(request)
   }: {
     sessions?: ReturnType<typeof memorySessions>;
     referralCode?: string;
     balance?: bigint;
-    /** The verification codes drawn, one per proof. */
-    newCode?: () => string;
     /** Mt Pelerin as the flow reaches it: the fake's, as it is by default. */
     transport?: MtpTransport;
   } = {}
@@ -134,7 +132,7 @@ function setUp(
     },
     referralCode,
     nowMs: () => server.now(),
-    newCode,
+    newCode: () => "4821",
     newOid: () => "6f1d2c3b-4a59-4e68-9d7c-8b6a5f4e3d2c"
   });
   return { flow, sessions, wallet, records, prover };
@@ -239,7 +237,7 @@ describe("the steps before a first sale", () => {
     // The wallet's wait shown while it proves the address.
     expect(states.some(({ busy }) => busy === "provingAddress")).toBe(true);
     // The address made the merchant's own account with the wallet's signature of the code sent:
-    // active at once, nothing paid nor confirmed.
+    // nothing paid nor confirmed.
     expect(prover.codes).toEqual(["4821"]);
     expect(server.accountsOfUser()).toEqual([
       expect.objectContaining({
@@ -248,7 +246,7 @@ describe("the steps before a first sale", () => {
         verification_code: "4821",
         verification_hash: fakeMessageSignature(FAKE_IDENTITY_PUBKEY, "MtPelerin-4821"),
         user_is_owner: true,
-        status: "active"
+        status: "pending_validation"
       })
     ]);
     expect(wallet.paid).toEqual([]);
@@ -270,8 +268,8 @@ describe("the steps before a first sale", () => {
       name: "ready",
       ready: {
         asset: { network: "lightning_mainnet", currency: "sat" },
-        lightning: { cryptoAddress: ADDRESS, status: "active" },
-        // Pending at Mt Pelerin, as every new account: a sale may go to it.
+        // Both pending at Mt Pelerin, as every new account: a sale may go from one to the other.
+        lightning: { cryptoAddress: ADDRESS, status: "pending_validation", hasProof: true },
         accounts: [{ iban: SCENARIO_IBAN, status: "pending_validation" }]
       }
     });
@@ -390,7 +388,9 @@ describe("the steps before a first sale", () => {
     flow.getState().failure!.retry!();
     await waitForIdle(flow);
     expect(flow.getState()).toMatchObject({ view: { name: "bank" }, failure: null });
-    expect(server.accountsOfUser()).toEqual([expect.objectContaining({ status: "active" })]);
+    expect(server.accountsOfUser()).toEqual([
+      expect.objectContaining({ verification_hash: expect.any(String) })
+    ]);
   });
 
   it("says the wallet could not be verified when Mt Pelerin refuses its proof", async () => {
@@ -408,69 +408,73 @@ describe("the steps before a first sale", () => {
     expect(wallet.paid).toEqual([]);
   });
 
-  it("proves again an account whose proof Mt Pelerin did not take, once per read", async () => {
+  it("sells from an address whose proof Mt Pelerin keeps without validating it, proven once", async () => {
     const server = scenarioServer("existingProfile", ADDRESS);
-    // The address's LNURL server does not confirm the signature.
-    server.ownership = () => false;
-    const codes = ["4821", "5932", "6043"];
-    const { flow, wallet } = setUp(server, { newCode: () => codes.shift()! });
+    const { flow, wallet, prover, sessions } = setUp(server);
+    await smsLogin(flow, server);
+    expect(await flow.addBankAccount(COMPANY)).toBe(true);
+    // Still `pending_validation` at Mt Pelerin: everything a sale needs all the same.
+    expect(view(flow)).toMatchObject({
+      name: "ready",
+      ready: { lightning: { status: "pending_validation", hasProof: true } }
+    });
+
+    // Read again, by this visit or a next one: its proof is there, none sent again.
+    await flow.refresh();
+    expect(flow.getState()).toMatchObject({ view: { name: "ready" }, failure: null });
+    const next = setUp(server, { sessions });
+    await next.flow.start();
+    expect(next.flow.getState()).toMatchObject({ view: { name: "ready" }, failure: null });
+    expect([...prover.codes, ...next.prover.codes]).toEqual(["4821"]);
+
+    // Mt Pelerin's order decides: refused, the sale is told so and nothing is paid.
+    const account = flow.bankAccounts()![0]!;
+    server.failNext("POST /orders/create", 400, { error: { message: "Account not validated" } });
+    const refusal = await flow.quoteSale(20_000n, account).catch((error: unknown) => error);
+    expect(sellFailureKind(refusal)).toBe("refused");
+    expect(wallet.paid).toEqual([]);
+
+    // Taken: sold.
+    const read = await flow.quoteSale(20_000n, account);
+    expect(read.ok && (await flow.paySale(read.quote))).toBe("paid");
+    expect(wallet.paid).toHaveLength(1);
+  });
+
+  it("says the wallet could not be verified when Mt Pelerin rejected its account", async () => {
+    const server = new FakeMtPelerin();
+    server.onNewPhone = (phone) => {
+      server.seedProfile(phone);
+      server.seedAccount(phone, {
+        type: "lightning",
+        crypto_address: ADDRESS,
+        verification_code: "4821",
+        verification_hash: "3006020101020101",
+        user_is_owner: true,
+        status: "rejected"
+      });
+    };
+    const { flow } = setUp(server);
     await smsLogin(flow, server);
     expect(flow.getState()).toMatchObject({
       view: { name: "unread" },
       failure: { kind: "unproven" }
     });
-    const [account] = server.accountsOfUser();
-    expect(account).toMatchObject({ status: "pending_validation", verification_code: "4821" });
-
-    // "Try again": the same account proven by a new code and its signature (`PATCH`), not taken.
-    await flow.refresh();
-    expect(flow.getState().failure).toMatchObject({ kind: "unproven" });
-    expect(accountsSent(server).map(({ method, path, body }) => ({ method, path, body }))).toEqual([
-      expect.objectContaining({ method: "PUT", path: "/accounts" }),
-      {
-        method: "PATCH",
-        path: `/accounts/${account!.id as string}`,
-        body: {
-          verification_code: "5932",
-          verification_hash: fakeMessageSignature(FAKE_IDENTITY_PUBKEY, "MtPelerin-5932")
-        }
-      }
-    ]);
-
-    // Confirmed now: proven, on to the bank account.
-    server.ownership = (address, message, signature) =>
-      address === ADDRESS && signature === fakeMessageSignature(FAKE_IDENTITY_PUBKEY, message);
-    await flow.refresh();
-    expect(flow.getState()).toMatchObject({ view: { name: "bank" }, failure: null });
-    expect(server.accountsOfUser()).toEqual([
-      expect.objectContaining({ id: account!.id, status: "active", verification_code: "6043" })
-    ]);
-    expect(accountsSent(server)).toHaveLength(3);
-    expect(wallet.paid).toEqual([]);
+    // Proven again, once per read: its status alone tells.
+    expect(accountsSent(server).map(({ method }) => method)).toEqual(["PATCH"]);
   });
 
-  it("proves again the account it created while Mt Pelerin does not list it yet", async () => {
+  it("keeps the account it created while Mt Pelerin does not list it yet", async () => {
     const server = scenarioServer("existingProfile", ADDRESS);
-    server.ownership = () => false;
     server.unlisted = true;
     const { flow } = setUp(server);
     await smsLogin(flow, server);
-    expect(flow.getState().failure).toMatchObject({ kind: "unproven" });
-    const [account] = server.accountsOfUser();
+    expect(view(flow)).toEqual({ name: "bank" });
 
-    // "Try again", still unlisted: the account answered is proven (`PATCH`), never created again
-    // (409, "another profile's address").
-    server.ownership = (address, message, signature) =>
-      address === ADDRESS && signature === fakeMessageSignature(FAKE_IDENTITY_PUBKEY, message);
-    flow.getState().failure!.retry!();
-    await waitForIdle(flow);
+    // Read again, still unlisted: never created again (409, "another profile's address").
+    await flow.refresh();
     expect(flow.getState()).toMatchObject({ view: { name: "bank" }, failure: null });
     expect(accountsSent(server).map(({ method, path }) => ({ method, path }))).toEqual([
-      { method: "PUT", path: "/accounts" },
-      { method: "PATCH", path: `/accounts/${account!.id as string}` }
-    ]);
-    expect(server.accountsOfUser()).toEqual([
-      expect.objectContaining({ id: account!.id, status: "active" })
+      { method: "PUT", path: "/accounts" }
     ]);
   });
 
@@ -479,7 +483,11 @@ describe("the steps before a first sale", () => {
     const sessions = memorySessions({ paidValidations });
     const { flow, server, wallet } = await loggedIn("validationPending", { sessions });
     expect(view(flow)).toEqual({ name: "bank" });
-    expect(server.accountsOfUser()).toEqual([expect.objectContaining({ status: "active" })]);
+    expect(server.accountsOfUser()).toEqual([
+      expect.objectContaining({
+        verification_hash: fakeMessageSignature(FAKE_IDENTITY_PUBKEY, "MtPelerin-4821")
+      })
+    ]);
     expect(accountsSent(server).map(({ method }) => method)).toEqual(["PATCH"]);
     expect(wallet.paid).toEqual([]);
     // Another device's record of a 1 sat paid stays as it was, for the apps that read it.
@@ -536,7 +544,7 @@ describe("the steps before a first sale", () => {
     // Its own address proven as its account, the other one left as it is.
     expect(view(flow)).toMatchObject({
       name: "ready",
-      ready: { lightning: { cryptoAddress: ADDRESS, status: "active" } }
+      ready: { lightning: { cryptoAddress: ADDRESS, hasProof: true } }
     });
   });
 

@@ -251,6 +251,7 @@ export function readAccount(value: unknown): MtpAccount {
       id: field("id", id),
       status,
       cryptoAddress: field("crypto_address", lightningAddress),
+      hasProof: field("verification_hash", (v) => optionalText(v)) !== null,
       scopeId: field("scope_id", optionalId)
     };
   }

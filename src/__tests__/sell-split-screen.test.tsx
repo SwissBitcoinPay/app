@@ -563,9 +563,11 @@ describe('the split\'s sale in "Wallet"', () => {
     await merchantDevice();
     const server = await loggedIn();
     receive(100_000n);
-    server.failNext("POST /orders/create", 500);
+    server.failNext("POST /orders/create", 400);
     await press("show-wallet");
-    expect(await screen.findByTestId("split-issue", {}, SLOW)).toBeTruthy();
+    expect(await screen.findByTestId("split-issue", {}, SLOW)).toHaveTextContent(
+      /The request was refused/
+    );
     expect(screen.queryByTestId("split-sell")).toBeNull();
     await press("split-retry");
     expect(await screen.findByTestId("split-sell", {}, SLOW)).toBeTruthy();
