@@ -5708,7 +5708,8 @@ const fi: Translations = {
       notEnabled: {
         owner:
           "Ota se käyttöön kohdassa Asetukset › Maksujen vastaanotto › Pankkikortti. Tämän myynnin voi maksaa bitcoinilla.",
-        member: "Pyydä omistajaa ottamaan iPhonen Tap to Pay käyttöön asetuksistaan."
+        member:
+          "Omistajan on otettava se käyttöön puhelimellesi kohdassa Asetukset › Maksujen vastaanotto › Pankkikortti. Tämän myynnin voi maksaa bitcoinilla."
       }
     },
     // The sign-up's last step on a phone that can take bank cards (BankCardSignUpStep.tsx).

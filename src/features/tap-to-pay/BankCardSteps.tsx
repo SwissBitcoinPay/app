@@ -1,5 +1,6 @@
 import * as Clipboard from "expo-clipboard";
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { StackActions } from "expo-router/react-navigation";
 import type { TFunction } from "i18next";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -298,7 +299,7 @@ function LocationStep({ settings, draft }: { settings: MerchantSettings; draft: 
   const { t } = useTranslation();
   const { colors } = useTheme();
   const styles = useStyles();
-  const router = useRouter();
+  const navigation = useNavigation();
   const saved = useSettingsSaved();
   const fail = useSettingsFailure();
   const [locations, setLocations] = useState<StripeLocation[] | null>(draft.locations);
@@ -401,7 +402,9 @@ function LocationStep({ settings, draft }: { settings: MerchantSettings; draft: 
       saved("settings-bank-card", t("bankCard.settings.linked"), t("bankCard.settings.linkedBody"));
     }
     setBusy(null);
-    router.dismissTo("/settings/bank-card");
+    // Back to "Bank card" with its parameters (opened from a sale: useBackToSale). Not
+    // `router.dismissTo`, whose return replaces them.
+    navigation.dispatch(StackActions.popTo("bank-card/index", undefined, { merge: true }));
   };
 
   return (

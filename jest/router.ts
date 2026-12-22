@@ -17,6 +17,11 @@ export function walletScreens(router: RenderRouterResult): string[] {
   return stackScreens(router, "wallet");
 }
 
+/** The screens of "Settings"' stack, its first screen first. */
+export function settingsScreens(router: RenderRouterResult): string[] {
+  return stackScreens(router, "settings");
+}
+
 function stackScreens(router: RenderRouterResult, tab: string): string[] {
   const find = (state: State | undefined): string[] | undefined => {
     for (const route of state?.routes ?? []) {

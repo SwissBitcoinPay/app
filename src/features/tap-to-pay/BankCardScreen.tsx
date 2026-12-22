@@ -55,6 +55,7 @@ import { failureMessage, withConfigurationProgress } from "./BankCardParts";
 import { setLinkDraft, takeKeyReplaced } from "./link-draft";
 import { useDeviceRefusal, useReaderState } from "./reader-state";
 import { testBankCardSalesRecorded } from "./sale-record";
+import { useBackToSale } from "./useBankCardSetup";
 
 /*
  * "Settings › Payments › Bank card", the owner's: whether this phone takes bank cards, and the
@@ -297,6 +298,7 @@ function BankCardOverview({
   // A refusal known as the page opens shows at once; one told meanwhile folds in.
   const [refusedAtOpen] = useState(refusal !== null);
   const languageTag = useLanguageTag();
+  const back = useBackToSale();
   const link = settings.bankCard;
   const [team, setTeam] = useState<boolean | null>(null);
   const [disconnecting, setDisconnecting] = useState<"asking" | "working" | null>(null);
@@ -348,7 +350,7 @@ function BankCardOverview({
 
   if (unavailable !== null) {
     return (
-      <SettingsPage title={t("bankCard.settings.title")} testID="bank-card-page">
+      <SettingsPage title={t("bankCard.settings.title")} onBack={back} testID="bank-card-page">
         <Header summary={summary} lead={unavailableLead(unavailable, t)} />
         {unavailable === "web" ? null : (
           <SettingsGroup label={t("bankCard.settings.phone")}>
@@ -438,7 +440,7 @@ function BankCardOverview({
     ) : null;
 
   return (
-    <SettingsPage title={t("bankCard.settings.title")} testID="bank-card-page">
+    <SettingsPage title={t("bankCard.settings.title")} onBack={back} testID="bank-card-page">
       <Header summary={summary} lead={t("bankCard.settings.lead")} />
       {link && refusal !== null ? (
         <Fold open enter={!refusedAtOpen}>

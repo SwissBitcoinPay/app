@@ -5818,7 +5818,8 @@ const it: Translations = {
       notEnabled: {
         owner:
           "Attivalo in Impostazioni › Incassi › Carta bancaria. Questa vendita può essere pagata in bitcoin.",
-        member: "Chiedi al titolare di attivare Tap to Pay su iPhone nelle sue impostazioni."
+        member:
+          "Il titolare deve attivarlo per il tuo telefono, nelle sue Impostazioni › Incassi › Carta bancaria. Questa vendita può essere pagata in bitcoin."
       }
     },
     // The sign-up's last step on a phone that can take bank cards (BankCardSignUpStep.tsx).

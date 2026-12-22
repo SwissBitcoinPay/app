@@ -57,8 +57,8 @@ export type BankCardOffer =
   | { kind: "none" }
   /**
    * An iPhone that can take bank cards, without a link: Tap to Pay's button shows all the same
-   * (Apple's rules), its press tells where to turn it on. `known`: the device's link read (none),
-   * false while it is read.
+   * (Apple's rules), its press opens where to turn it on (the owner's), or tells to ask the owner.
+   * `known`: the device's link read (none), false while it is read.
    */
   | { kind: "notEnabled"; known: boolean }
   | { kind: "refused"; reason: BankCardNotOffered; currency: string | null }

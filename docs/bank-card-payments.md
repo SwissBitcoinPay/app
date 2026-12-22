@@ -97,9 +97,11 @@ account, its wallet or its customers.
 - The button "Tap to Pay on iPhone" (Apple's translation of its name, the `wave.3.right.circle`
   symbol, never Apple's logo) shows on the charge screen of every iPhone that can take bank cards,
   Stripe linked or not, never hidden, greyed nor disabled, even while the reader is prepared; its
-  press says why when the sale cannot be paid by card. Without a link, its press says Tap to Pay is
-  not turned on yet: where to turn it on (Settings › Payments › Bank card) on the owner's iPhone,
-  to ask the owner on an employee's; the sale stays open. Android shows its button once linked.
+  press says why when the sale cannot be paid by card. Without a link, its press on the owner's
+  iPhone opens Settings › Payments › Bank card over the sale (the passkey first in till mode), whose
+  back button returns to the sale; the passkey refused, it says Tap to Pay is not turned on yet and
+  where to turn it on. On an employee's, it says the owner turns it on for the phone, and that the
+  sale can be paid in bitcoin; the sale stays open. Android shows its button once linked.
 - The reader is prepared at launch and each return to the foreground. Pressed meanwhile, the button
   shows "Preparing Tap to Pay on iPhone…" until Apple's screen comes, with the configuration's
   progress as Stripe's SDK reports it (`readerConfigurationProgress`); the settings' reader row
