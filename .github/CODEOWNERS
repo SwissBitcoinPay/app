@@ -25,6 +25,7 @@
 /modules/ @sattleme
 /fingerprint.config.js @sattleme
 /metro.config.js @sattleme
+/zapstore.yaml @sattleme
 
 # Dependencies and the tooling that `npm install` and `npm run check` run.
 /package.json @sattleme

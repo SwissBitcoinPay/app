@@ -11,6 +11,9 @@ const fs = jest.requireActual<{
   readdirSync(path: string): string[];
   existsSync(path: string): boolean;
 }>("fs");
+const { execFileSync } = jest.requireActual<{
+  execFileSync(file: string, args: string[], options: { encoding: "utf8" }): string;
+}>("child_process");
 const { PUBLIC_EXPORT_VARIABLES } = jest.requireActual<{
   PUBLIC_EXPORT_VARIABLES: { name: string; required: boolean }[];
 }>("../../scripts/eas-public-env.js");
@@ -1121,24 +1124,31 @@ describe("the F-Droid repository (GitHub)", () => {
   });
 
   // The release's description is the version's English notes (release-notes/README.md), the file
-  // the app shows in "What's new": written when the job creates the release, or when it finds one
-  // with an empty description; one already written stays.
+  // the app shows in "What's new", without the previews' markers, which Zapstore would show
+  // (docs/zapstore.md): written when the job creates the release, or when it finds one with an
+  // empty description; one already written stays.
   it("describes the release with the version's English notes", () => {
     const publish = releaseJob["fdroid-publish"];
     expect(publish).toContain('notes="release-notes/${GITHUB_REF_NAME#v}/en.md"\n');
     expect(publish).toContain(
       'gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \\\n' +
-        '              --notes-file "$notes"\n'
+        '              --notes-file "$description"\n'
     );
     expect(publish).toContain(
       '            body="$(gh release view "$GITHUB_REF_NAME" --json body --jq \'.body\')"\n' +
         '            if [ -z "$(tr -d \'[:space:]\' <<< "$body")" ]; then\n' +
-        '              gh release edit "$GITHUB_REF_NAME" --notes-file "$notes"\n'
+        '              gh release edit "$GITHUB_REF_NAME" --notes-file "$description"\n'
     );
     expect(publish.match(/gh release (create|edit) /g)).toEqual([
       "gh release create ",
       "gh release edit "
     ]);
+    const strip = /sed -E '(.+)' "\$notes" > "\$description"\n/.exec(publish)?.[1] ?? "";
+    const marked = "release-notes/3.0.10/en.md";
+    expect(read(marked)).toContain(" <!-- preview:promotion -->\n");
+    expect(execFileSync("sed", ["-E", strip, marked], { encoding: "utf8" })).toBe(
+      read(marked).replace(" <!-- preview:promotion -->\n", "\n")
+    );
     expect(code(release)).not.toContain("The F-Droid APKs of");
     expect(code(release)).not.toMatch(/--notes "|--notes '|--generate-notes/);
 

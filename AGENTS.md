@@ -117,7 +117,8 @@ Each is marked at its definition and most are locked by a test.
   maintainers create `v*` tags. The same release builds the APKs of our F-Droid repository
   (`fdroid/`) on GitHub's runners, the stores' build without any secret; only `fdroid-sign` and
   `fdroid-sign-index` hold its keys (environment `fdroid`), and fdroidserver never runs beside
-  them.
+  them. Zapstore's indexer reads `zapstore.yaml` on `main`, and each GitHub release's `arm64-v8a`
+  APK and description (`docs/zapstore.md`).
 - A maintainer can put an open pull request's web app on staging by hand (Deploy staging, run from
   `main` with its number): its code is exported without any token, and the staging apps keep
   following `main` only (`deploy-staging.yml`). That code can write to `main`'s Actions cache, which

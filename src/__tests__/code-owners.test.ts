@@ -54,6 +54,7 @@ const GUARDED = [
   "modules/card-socket/x.ts",
   "fingerprint.config.js",
   "metro.config.js",
+  "zapstore.yaml",
   "package.json",
   "package-lock.json",
   ".nvmrc",
