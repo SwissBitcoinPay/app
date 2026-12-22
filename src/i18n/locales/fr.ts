@@ -480,13 +480,15 @@ const fr = {
       prompt: "Ouvrir votre ancien portefeuille",
       running: "Transfert de votre argent…",
       // While the old wallet's addresses are read: how many so far, said past 10 s with
-      // runningLong; the pause the explorer asked for ({{time}}: m:ss left), then they go on.
+      // runningLong; the pause they wait, asked or silent ({{time}}: m:ss left), then they go on.
       read_one: "{{formatted}} adresse lue.",
       read_other: "{{formatted}} adresses lues.",
       runningLong: "Cela peut prendre quelques minutes. Gardez l'application ouverte.",
-      paused: "En pause, reprise dans {{time}}",
+      paused: "Reprise dans {{time}}",
       pausedBody:
         "Le service qui lit votre ancien portefeuille est très sollicité. Rien n'est parti. Gardez l'application ouverte, la lecture reprend toute seule.",
+      silentBody:
+        "Le service qui lit votre ancien portefeuille ne répond pas pour l'instant. Gardez l'application ouverte : un nouvel essai se fait tout seul.",
       retry: "Réessayer",
       sentTitle: "{{amount}} en route vers votre nouveau compte",
       sent: "Ils apparaîtront dans « $t(navigation.destinations.wallet) » une fois confirmés par le réseau, en général dans l'heure. Frais du réseau : {{fee}}.",
@@ -499,6 +501,10 @@ const fr = {
       unreadable:
         "Votre téléphone n'a pas pu ouvrir votre ancien portefeuille. Réessayez, ou tapez ses 12 mots.",
       failed: "Le transfert n'a pas pu se faire. Vérifiez votre connexion et réessayez.",
+      failedExplorer:
+        "Le service qui lit votre ancien portefeuille est indisponible pour le moment. Rien n'est parti. Réessayez dans quelques minutes.",
+      failedUnconfirmed:
+        "L'envoi de votre argent n'a pas pu être confirmé. Réessayez dans quelques minutes : s'il est déjà parti, votre ancien portefeuille apparaîtra vide et l'argent arrivera dans « $t(navigation.destinations.wallet) ».",
       sheetTitle: "Transférer votre ancien portefeuille ?",
       from: "De",
       fromName: "Portefeuille Swiss Bitcoin Pay",

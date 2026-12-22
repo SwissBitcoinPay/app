@@ -434,9 +434,12 @@ export function ContactEditor({
               {scan.state === "retrying"
                 ? t("wallet.contacts.editor.retrying", { time: pauseClock(scan.until - clock) })
                 : scan.pause
-                  ? t("wallet.contacts.editor.paused", {
-                      time: pauseClock(scan.pause.until - clock)
-                    })
+                  ? t(
+                      scan.pause.reason === "silent"
+                        ? "wallet.contacts.editor.retrying"
+                        : "wallet.contacts.editor.paused",
+                      { time: pauseClock(scan.pause.until - clock) }
+                    )
                   : t("wallet.contacts.editor.scanning")}
             </Text>
           </View>

@@ -450,9 +450,11 @@ const es: Translations = {
       read_one: "{{formatted}} dirección leída.",
       read_other: "{{formatted}} direcciones leídas.",
       runningLong: "Puede tardar unos minutos. Mantén la app abierta.",
-      paused: "En pausa, se reanuda en {{time}}",
+      paused: "Se reanuda en {{time}}",
       pausedBody:
         "El servicio que lee tu antiguo monedero está muy saturado. No se ha enviado nada. Mantén la app abierta: la lectura se reanuda sola.",
+      silentBody:
+        "El servicio que lee tu antiguo monedero no responde por ahora. Mantén la app abierta: vuelve a intentarlo sola.",
       retry: "Reintentar",
       sentTitle: "{{amount}} en camino a tu nueva cuenta",
       sent: "Aparecerán en «$t(navigation.destinations.wallet)» cuando la red los confirme, normalmente en una hora. Comisión de red: {{fee}}.",
@@ -465,6 +467,10 @@ const es: Translations = {
       unreadable:
         "Tu teléfono no pudo abrir tu antiguo monedero. Vuelve a intentarlo o escribe sus 12 palabras.",
       failed: "La transferencia no se pudo hacer. Comprueba tu conexión y vuelve a intentarlo.",
+      failedExplorer:
+        "El servicio que lee tu antiguo monedero no está disponible por el momento. No se ha enviado nada. Vuelve a intentarlo en unos minutos.",
+      failedUnconfirmed:
+        "No se pudo confirmar el envío de tu dinero. Vuelve a intentarlo en unos minutos: si ya ha salido, tu antiguo monedero aparecerá vacío y el dinero llegará a «$t(navigation.destinations.wallet)».",
       sheetTitle: "¿Transferir tu antiguo monedero?",
       from: "De",
       fromName: "Monedero Swiss Bitcoin Pay",

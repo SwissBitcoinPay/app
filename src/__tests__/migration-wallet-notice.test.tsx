@@ -16,6 +16,7 @@ import {
 import { LONG_TRANSFER_MS } from "@/features/migration/useLegacyTransfer";
 import { useLegacyWalletNotice } from "@/features/migration/useLegacyWalletNotice";
 import { noteLegacyWalletOwner } from "@/features/migration/wallet-owner";
+import { heldForMs } from "@/lib/activity";
 import { LEGACY_KEYS } from "@/lib/legacy-v2/data";
 import { legacyAccountKey, legacyWatchKey } from "@/lib/legacy-v2/wallet";
 import { saveLegacyWatch } from "@/lib/legacy-v2/watch-store";
@@ -146,6 +147,9 @@ describe("useLegacyWalletNotice", () => {
       const running = () => screen.getByTestId("migration-transfer-running");
       expect(running()).toHaveTextContent("Moving your money…");
       expect(screen.queryByTestId("migration-transfer-running-caption")).toBeNull();
+      // No auto-lock meanwhile, within a bound.
+      expect(heldForMs()).toBeGreaterThan(0);
+      expect(heldForMs()).toBeLessThan(Infinity);
       await act(async () => tell({ read: 1_142, pause: null }));
       await act(async () => jest.advanceTimersByTime(LONG_TRANSFER_MS));
       expect(screen.getByTestId("migration-transfer-running-caption")).toHaveTextContent(
@@ -156,17 +160,29 @@ describe("useLegacyWalletNotice", () => {
 
       // Paused: the time left, why, and that it goes on by itself (after the content's fade).
       const now = Date.now();
-      await act(async () => tell({ read: 1_142, pause: { since: now, until: now + 40_000 } }));
+      await act(async () =>
+        tell({ read: 1_142, pause: { since: now, until: now + 40_000, reason: "refused" } })
+      );
       await act(async () => jest.advanceTimersByTime(200));
-      expect(running()).toHaveTextContent(/Paused, resuming in 0:40/);
+      expect(running()).toHaveTextContent(/Resuming in 0:40/);
       expect(screen.getByTestId("migration-transfer-running-paused")).toBeTruthy();
       expect(screen.getByTestId("migration-transfer-running-caption")).toHaveTextContent(
         "The service that reads your old wallet is very busy. Nothing has been sent. Keep the app open: reading resumes on its own."
       );
       expect(screen.queryByTestId("migration-transfer-retry")).toBeNull();
       await act(async () => jest.advanceTimersByTime(1_000));
-      expect(running()).toHaveTextContent(/Paused, resuming in 0:39/);
+      expect(running()).toHaveTextContent(/Resuming in 0:39/);
       expect(running().props.accessibilityValue).toEqual({ min: 0, max: 40, now: 1 });
+
+      // Then the explorer does not answer: the same pause, its own reason.
+      const later = Date.now();
+      await act(async () =>
+        tell({ read: 1_142, pause: { since: later, until: later + 5_000, reason: "silent" } })
+      );
+      expect(running()).toHaveTextContent(/Resuming in 0:05/);
+      expect(screen.getByTestId("migration-transfer-running-caption")).toHaveTextContent(
+        "The service that reads your old wallet is not answering for now. Keep the app open: it tries again on its own."
+      );
 
       // Over: reading again, then the outcome.
       await act(async () => tell({ read: 1_150, pause: null }));
@@ -182,6 +198,7 @@ describe("useLegacyWalletNotice", () => {
         })
       );
       await waitFor(() => expect(screen.getByTestId("migration-transfer-sent")).toBeTruthy());
+      expect(heldForMs()).toBe(0);
     } finally {
       jest.useRealTimers();
     }
@@ -215,6 +232,26 @@ describe("useLegacyWalletNotice", () => {
     await fireEvent.press(screen.getByTestId("legacy-wallet-transfer"));
     await waitFor(() => expect(screen.getByTestId("migration-transfer-failed")).toBeTruthy());
     expect(transferLegacyWallet).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [undefined, /Check your connection/],
+    ["explorer", /is unavailable for now\. Nothing has been sent\./],
+    ["unconfirmed", /We could not confirm that your money was sent\./]
+  ] as const)("says why a transfer failed (%s), and tries it again", async (reason, text) => {
+    await putOwnWords();
+    jest
+      .mocked(checkLegacyWallet)
+      .mockResolvedValue({ status: "funds", confirmedSats: 9_000n, waitingSats: 0n });
+    jest.mocked(transferLegacyWallet).mockClear().mockResolvedValue({ status: "failed", reason });
+    await render(<Notice />);
+    await waitFor(() => expect(screen.getByTestId("legacy-wallet-transfer")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("legacy-wallet-transfer"));
+    await waitFor(() =>
+      expect(screen.getByTestId("migration-transfer-failed")).toHaveTextContent(text)
+    );
+    await fireEvent.press(screen.getByTestId("migration-transfer-retry"));
+    await waitFor(() => expect(transferLegacyWallet).toHaveBeenCalledTimes(2));
   });
 
   it("leads to the words' screen for a wallet watched without its words on the device", async () => {

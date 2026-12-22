@@ -450,9 +450,11 @@ const pt: Translations = {
       read_one: "{{formatted}} endereço lido.",
       read_other: "{{formatted}} endereços lidos.",
       runningLong: "Pode demorar alguns minutos. Mantenha a app aberta.",
-      paused: "Em pausa, retoma dentro de {{time}}",
+      paused: "Retoma dentro de {{time}}",
       pausedBody:
         "O serviço que lê a sua antiga carteira está muito sobrecarregado. Nada foi enviado. Mantenha a app aberta: a leitura retoma sozinha.",
+      silentBody:
+        "O serviço que lê a sua antiga carteira não está a responder de momento. Mantenha a app aberta: volta a tentar sozinha.",
       retry: "Tentar novamente",
       sentTitle: "{{amount}} a caminho da sua nova conta",
       sent: "Vão aparecer em «$t(navigation.destinations.wallet)» quando a rede os confirmar, normalmente numa hora. Taxa de rede: {{fee}}.",
@@ -465,6 +467,10 @@ const pt: Translations = {
       unreadable:
         "O seu telemóvel não conseguiu abrir a sua antiga carteira. Tente novamente ou escreva as suas 12 palavras.",
       failed: "Não foi possível fazer a transferência. Verifique a ligação e tente novamente.",
+      failedExplorer:
+        "O serviço que lê a sua antiga carteira está indisponível de momento. Nada foi enviado. Tente novamente dentro de alguns minutos.",
+      failedUnconfirmed:
+        "Não foi possível confirmar o envio do seu dinheiro. Tente novamente dentro de alguns minutos: se já tiver saído, a sua antiga carteira aparecerá vazia e o dinheiro chegará a «$t(navigation.destinations.wallet)».",
       sheetTitle: "Transferir a sua antiga carteira?",
       from: "De",
       fromName: "Carteira Swiss Bitcoin Pay",

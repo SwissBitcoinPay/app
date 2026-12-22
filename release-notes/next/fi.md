@@ -16,3 +16,4 @@
 ### Korjattu
 
 - **Kortit**: ”Maksut ilman vahvistusta” -kohdan sivut vierivät, ja ”Vahvista passkeylläni” -painike pysyy näkyvissä myös suurennetulla tekstillä.
+- **Siirry Swiss Bitcoin Paystä**: vanhan lompakkosi siirto ei enää keskeydy, kun sitä lukeva palvelu lakkaa vastaamasta: sovellus odottaa ja yrittää uudelleen itsestään, ja kertoo todellisen syyn, jos sen on luovutettava.

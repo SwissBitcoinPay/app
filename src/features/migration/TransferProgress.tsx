@@ -28,9 +28,9 @@ import type { LegacyTransferPhase } from "./useLegacyTransfer";
 
 /*
  * A transfer of the v2 wallet while it runs (useLegacyTransfer's `running`): its look reads the
- * wallet's addresses, or waits for the pause the explorer asked for (transfer.ts), then goes on by
- * itself. How many addresses are left is not known until the end (the gap of unused ones), so the
- * bar never says a share while it reads: a segment crosses it. During a pause it fills up to the
+ * wallet's addresses, or waits a pause (the explorer refused, or is silent: transfer.ts), then goes
+ * on by itself. How many addresses are left is not known until the end (the gap of unused ones), so
+ * the bar never says a share while it reads: a segment crosses it. During a pause it fills up to the
  * pause's end. "Wallet" and "Type my 12 words" show it in a box of the warning's tone
  * (TransferProgress); the migration's last screen, as its step (end-steps.tsx, MigrationTimeline).
  */
@@ -55,7 +55,11 @@ export function transferProgressText(
   if (state.pause) {
     return {
       title: t("migration.transfer.paused", { time: pauseClock(state.pause.until - state.now) }),
-      caption: t("migration.transfer.pausedBody")
+      caption: t(
+        state.pause.reason === "silent"
+          ? "migration.transfer.silentBody"
+          : "migration.transfer.pausedBody"
+      )
     };
   }
   const title = t("migration.transfer.running");
@@ -80,7 +84,7 @@ export function pauseValue(
 }
 
 /** The share of `pause` gone at `now`, 0 to 1. */
-function waited(pause: PacePause, now: number): number {
+function waited(pause: Pick<PacePause, "since" | "until">, now: number): number {
   const length = pause.until - pause.since;
   return length > 0 ? Math.min(1, Math.max(0, (now - pause.since) / length)) : 1;
 }

@@ -214,19 +214,56 @@ describe("the v2 wallet's step", () => {
     expect(step({ ...running, long: true, read: 1 })?.caption).toBe(
       "1 address read. This can take a few minutes. Keep the app open."
     );
-    const pause = { since: running.now - 20_000, until: running.now + 100_500 };
+    const pause = {
+      since: running.now - 20_000,
+      until: running.now + 100_500,
+      reason: "refused" as const
+    };
     expect(step({ ...running, read: 142, pause })).toMatchObject({
       state: "warning",
       icon: "clock-regular",
       // 100.5 s left, rounded up.
-      title: "Paused, resuming in 1:41",
+      title: "Resuming in 1:41",
       caption:
         "The service that reads your old wallet is very busy. Nothing has been sent. Keep the app open: reading resumes on its own.",
       transfer: { pause, now: running.now },
       phase: "paused"
     });
+    // Silent: the same step, its own reason.
+    expect(step({ ...running, pause: { ...pause, reason: "silent" } })).toMatchObject({
+      state: "warning",
+      title: "Resuming in 1:41",
+      caption:
+        "The service that reads your old wallet is not answering for now. Keep the app open: it tries again on its own."
+    });
     // Never "Try again" while it runs.
     expect(step({ ...running, pause })?.actions).toBeUndefined();
+  });
+
+  it.each([
+    [undefined, "The transfer did not go through. Check your connection and try again."],
+    [
+      "explorer",
+      "The service that reads your old wallet is unavailable for now. Nothing has been sent. Try again in a few minutes."
+    ],
+    [
+      "unconfirmed",
+      "We could not confirm that your money was sent. Try again in a few minutes: if it already left, your old wallet will show as empty and the money will arrive in “Wallet”."
+    ]
+  ] as const)("says why the transfer failed (%s), and offers to try again", (reason, caption) => {
+    const state = { phase: "done" as const, outcome: { status: "failed" as const, reason } };
+    expect(
+      walletStep(
+        t,
+        { state, wordsNeeded: null, showTransfer: true, amount, ...LOCALE },
+        { retry: () => undefined }
+      )
+    ).toMatchObject({
+      state: "error",
+      caption,
+      actions: expect.anything(),
+      testID: "migration-transfer-failed"
+    });
   });
 
   it("offers the words' screen only when asked to", () => {
@@ -286,17 +323,20 @@ describe("MigrationTimeline", () => {
             ...reading,
             state: "warning",
             icon: "clock-regular",
-            title: "Paused, resuming in 0:30",
+            title: "Resuming in 0:30",
             caption: "Busy.",
-            transfer: { pause: { since: now - 10_000, until: now + 30_000 }, now },
+            transfer: {
+              pause: { since: now - 10_000, until: now + 30_000, reason: "refused" },
+              now
+            },
             phase: "paused"
           }
         ]}
       />
     );
-    expect(step().props.accessibilityLabel).toBe("Paused, resuming in 0:30. Busy.");
+    expect(step().props.accessibilityLabel).toBe("Resuming in 0:30. Busy.");
     expect(step().props.accessibilityValue).toEqual({ min: 0, max: 40, now: 10 });
     // Its words fade into the pause's.
-    await waitFor(() => expect(screen.getByText("Paused, resuming in 0:30")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Resuming in 0:30")).toBeTruthy());
   });
 });

@@ -4,6 +4,7 @@ import {
   ChainError,
   HttpStatusError,
   explorerRefusal,
+  explorerUnanswered,
   fetchAddressTxs,
   fetchTipHeight,
   fetchTipTime,
@@ -322,8 +323,16 @@ describe("Esplora client", () => {
         );
       });
     const late = await failing(hanging as typeof fetch, 10);
-    expect(describeError(late)?.cause).toMatchObject({ kind: "AbortError" });
+    expect(describeError(late)?.cause).toMatchObject({
+      kind: "TimeoutError",
+      cause: { kind: "AbortError" }
+    });
     expect(explorerRefusal(late)).toBeNull();
+    // Without an answer: a timeout, no network; never an HTTP error, nor an answer out of shape.
+    expect([late, offline].map(explorerUnanswered)).toEqual([true, true]);
+    expect([busy, missing, new ChainError("invalidResponse", "x")].map(explorerUnanswered)).toEqual(
+      [false, false, false]
+    );
     // Out of shape: no refusal either.
     expect(explorerRefusal(new ChainError("invalidResponse", "x"))).toBeNull();
     expect(explorerRefusal(new HttpStatusError(429))).toBeNull();

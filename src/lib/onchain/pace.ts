@@ -1,14 +1,17 @@
 import { logFailure } from "@/lib/log/log";
 
-import { explorerRefusal } from "./esplora";
+import { explorerRefusal, explorerUnanswered } from "./esplora";
 
 /*
  * The pace of many reads of an explorer, one after the other (the v2 wallet's addresses, hundreds
  * at a first transfer: src/features/migration/transfer.ts). A burst at once, then one read every
  * `spacingMs`. Refused (HTTP 429 or 503: explorerRefusal), every read waits a pause, the read
  * refused is made again after it, and the spacing doubles: refusals never fail a read, however
- * many. Any other failure (no network, a timeout) is tried again once, then rejects: a phone
- * offline knows it at once. What it waits for is told (`subscribe`): a screen shows the pause.
+ * many. Left without an answer (a timeout, a connection cut: explorerUnanswered) by an explorer
+ * that answered within `silenceMs`, a read waits the same way: an explorer may stop answering a
+ * device it just refused. Any other failure, and a silence without an answer before it, is tried
+ * again once, then rejects: a phone offline knows it at once. What it waits for is told
+ * (`subscribe`): a screen shows the pause.
  * No UI; the clock is Date.now() and setTimeout (Jest's fake timers).
  */
 
@@ -20,18 +23,23 @@ export type PaceSettings = {
   /** The spacing doubles at each refusal, up to this; never back down. */
   maxSpacingMs: number;
   /**
-   * The pauses of refusals that do not say how long to wait, one after the other, the last one
-   * again; back to the first after a read that succeeded.
+   * The pauses of silences, and of refusals that do not say how long to wait, one after the other,
+   * the last one again; back to the first after a read that succeeded.
    */
   cooldownsMs: readonly number[];
   /** The longest pause a refusal's `Retry-After` gets. */
   maxRetryAfterMs: number;
+  /** How long after the explorer's last answer (a refusal is one) its silence is waited out. */
+  silenceMs: number;
   /** After any other failure, the read is made again once after this. */
   retryMs: number;
 };
 
-/** A pause the explorer asked for: from when, until when (Date.now()). */
-export type PacePause = { since: number; until: number };
+/**
+ * A pause of the reads: from when, until when (Date.now()), and why: the explorer asked for it
+ * (`refused`), or did not answer (`silent`).
+ */
+export type PacePause = { since: number; until: number; reason: "refused" | "silent" };
 
 /** The shortest pause of a `Retry-After`: one of 0 would ask again at once. */
 const MIN_RETRY_AFTER_MS = 1_000;
@@ -50,8 +58,10 @@ export class Pace {
   /** The next cooldown taken (cooldownsMs). */
   private step = 0;
   private pause: PacePause | null = null;
-  /** When the last pause was decided: refusals of reads sent before it are the same refusal. */
+  /** When the last pause was decided: failures of reads sent before it are the same failure. */
   private pausedAt: number | null = null;
+  /** When the explorer last answered, a refusal included; null before its first answer. */
+  private answeredAt: number | null = null;
   private pauseEnd: ReturnType<typeof setTimeout> | null = null;
   private readonly listeners = new Set<(pause: PacePause | null) => void>();
 
@@ -67,6 +77,11 @@ export class Pace {
     return this.pause;
   }
 
+  /** Whether the explorer answered a read, were it by a refusal, at `at` (Date.now()) or later. */
+  answeredSince(at: number): boolean {
+    return this.answeredAt !== null && this.answeredAt >= at;
+  }
+
   /** Calls `listener` at each pause and at its end (null); returns the unsubscribe function. */
   subscribe(listener: (pause: PacePause | null) => void): () => void {
     this.listeners.add(listener);
@@ -76,10 +91,12 @@ export class Pace {
   }
 
   /**
-   * `read`, at the pace: once its turn comes, and again after a refusal's pause, as long as the
-   * explorer refuses. Rejects with another failure when the read made again once fails too.
+   * `read`, at the pace: once its turn comes, and again after a pause, as long as the explorer
+   * refuses, or is silent within `silenceMs` of its last answer (one given since `since` only: the
+   * network may have gone after an older one). Rejects with another failure when the read made
+   * again once fails too.
    */
-  async run<T>(read: () => Promise<T>): Promise<T> {
+  async run<T>(read: () => Promise<T>, since = 0): Promise<T> {
     let failed = false;
     for (;;) {
       await this.turn();
@@ -87,11 +104,18 @@ export class Pace {
       try {
         const value = await read();
         this.step = 0;
+        this.answeredAt = Date.now();
         return value;
       } catch (error) {
         const refusal = explorerRefusal(error);
         if (refusal) {
-          this.refused(refusal.retryAfterMs, startedAt, error);
+          this.answeredAt = Date.now();
+          this.hold("refused", this.refusalWait(refusal.retryAfterMs), startedAt, error);
+          continue;
+        }
+        const patience = explorerUnanswered(error) ? this.patience(since) : 0;
+        if (patience > 0) {
+          this.hold("silent", Math.min(this.cooldown(), patience), startedAt, error);
           continue;
         }
         if (failed) throw error;
@@ -111,6 +135,7 @@ export class Pace {
     this.step = 0;
     this.pause = null;
     this.pausedAt = null;
+    this.answeredAt = null;
   }
 
   /** Waits for a read of the reserve: never during a pause. */
@@ -139,21 +164,33 @@ export class Pace {
       this.tokens >= this.settings.burst ? now : this.refilledAt + gained * this.spacing;
   }
 
+  /** How long a silence is still waited out, in ms; 0 without an answer since `since`. */
+  private patience(since: number): number {
+    if (this.answeredAt === null || !this.answeredSince(since)) return 0;
+    return Math.max(0, this.answeredAt + this.settings.silenceMs - Date.now());
+  }
+
+  private cooldown(): number {
+    const { cooldownsMs } = this.settings;
+    return cooldownsMs[Math.min(this.step, cooldownsMs.length - 1)]!;
+  }
+
+  private refusalWait(retryAfterMs: number | null): number {
+    if (retryAfterMs === null) return this.cooldown();
+    return Math.min(Math.max(retryAfterMs, MIN_RETRY_AFTER_MS), this.settings.maxRetryAfterMs);
+  }
+
   /**
-   * A refusal of a read sent at `startedAt`: a pause for every read, unless it was sent before the
-   * last pause was decided (the reads in flight then are refused together: one pause).
+   * A read sent at `startedAt` was refused, or got no answer: a pause of `wait` ms for every read,
+   * unless it was sent before the last pause was decided (the reads in flight then fail together:
+   * one pause).
    */
-  private refused(retryAfterMs: number | null, startedAt: number, error: unknown): void {
+  private hold(reason: PacePause["reason"], wait: number, startedAt: number, error: unknown): void {
     if (this.pausedAt !== null && startedAt <= this.pausedAt) return;
-    const { cooldownsMs, maxRetryAfterMs, maxSpacingMs } = this.settings;
-    const wait =
-      retryAfterMs === null
-        ? cooldownsMs[Math.min(this.step, cooldownsMs.length - 1)]!
-        : Math.min(Math.max(retryAfterMs, MIN_RETRY_AFTER_MS), maxRetryAfterMs);
     this.step += 1;
-    this.spacing = Math.min(maxSpacingMs, this.spacing * 2);
+    this.spacing = Math.min(this.settings.maxSpacingMs, this.spacing * 2);
     const now = Date.now();
-    const pause = { since: now, until: now + wait };
+    const pause: PacePause = { since: now, until: now + wait, reason };
     // The reserve emptied: the first read after the pause goes at its end, the next ones spaced.
     this.tokens = 0;
     this.refilledAt = pause.until - this.spacing;
@@ -165,7 +202,12 @@ export class Pace {
       this.pause = null;
       this.tell(null);
     }, wait);
-    logFailure("The explorer asked to slow down", error);
+    logFailure(
+      reason === "refused"
+        ? "The explorer asked to slow down"
+        : "The explorer did not answer: waiting before asking again",
+      error
+    );
     this.tell(pause);
   }
 

@@ -451,9 +451,11 @@ const it: Translations = {
       read_one: "{{formatted}} indirizzo letto.",
       read_other: "{{formatted}} indirizzi letti.",
       runningLong: "Può richiedere qualche minuto. Tieni l'app aperta.",
-      paused: "In pausa, riprende tra {{time}}",
+      paused: "Riprende tra {{time}}",
       pausedBody:
         "Il servizio che legge il tuo vecchio portafoglio è molto sollecitato. Non è partito nulla. Tieni l'app aperta: la lettura riprende da sola.",
+      silentBody:
+        "Il servizio che legge il tuo vecchio portafoglio al momento non risponde. Tieni l'app aperta: riprova da sola.",
       retry: "Riprova",
       sentTitle: "{{amount}} in arrivo sul tuo nuovo account",
       sent: "Appariranno in «$t(navigation.destinations.wallet)» quando la rete li avrà confermati, di solito entro un'ora. Commissione di rete: {{fee}}.",
@@ -466,6 +468,10 @@ const it: Translations = {
       unreadable:
         "Il tuo telefono non è riuscito ad aprire il tuo vecchio portafoglio. Riprova, oppure digita le sue 12 parole.",
       failed: "Il trasferimento non è riuscito. Controlla la connessione e riprova.",
+      failedExplorer:
+        "Il servizio che legge il tuo vecchio portafoglio al momento non è disponibile. Non è partito nulla. Riprova tra qualche minuto.",
+      failedUnconfirmed:
+        "Non è stato possibile confermare l'invio dei tuoi soldi. Riprova tra qualche minuto: se sono già partiti, il tuo vecchio portafoglio risulterà vuoto e i soldi arriveranno in «$t(navigation.destinations.wallet)».",
       sheetTitle: "Trasferire il tuo vecchio portafoglio?",
       from: "Da",
       fromName: "Portafoglio Swiss Bitcoin Pay",
