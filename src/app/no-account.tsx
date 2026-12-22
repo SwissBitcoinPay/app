@@ -39,7 +39,8 @@ function NoAccount({ lookup }: { lookup: AccountNotFound }) {
   return (
     <DeviceRelaysScreen
       title={t(unreachable ? "noAccount.unreachableTitle" : "noAccount.title")}
-      lead={t("noAccount.lead")}
+      // A copied passkey is a reason only once relays answered that it has no account.
+      lead={[t("noAccount.lead"), ...(unreachable ? [] : [t("noAccount.copied")])].join("\n\n")}
       above={
         <Callout tone="warning" testID="no-account-callout">
           {t(`noAccount.answered.${lookup.answered}`)}

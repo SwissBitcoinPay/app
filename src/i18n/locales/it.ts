@@ -169,7 +169,9 @@ const it: Translations = {
       some: "Nessun account è associato a questa passkey sui relay Nostr qui sotto che hanno risposto. Altri non hanno risposto: «$t(relays.test)» indica quali.",
       none: "Nessuno dei relay Nostr qui sotto ha risposto: impossibile sapere se un account è associato a questa passkey. Controlla la tua connessione a internet."
     },
-    lead: "Hai scelto relay personalizzati per il tuo account? Aggiungili, salva, poi tocca «$t(welcome.login)». Se hai più passkey, verifica anche di aver scelto quella giusta."
+    lead: "Hai scelto relay personalizzati per il tuo account? Aggiungili, salva, poi tocca «$t(welcome.login)». Se hai più passkey, verifica anche di aver scelto quella giusta.",
+    copied:
+      "Passkey copiata da un altro gestore delle password? La copia potrebbe aver perso l'accesso al tuo account: accedi con la passkey originale, oppure apri l'account con le tue 12 parole."
   },
   // "Stay informed": the phone's notifications asked once, after the setup.
   notificationsOffer: {
@@ -4863,6 +4865,25 @@ const it: Translations = {
     }
   },
   settings: {
+    passkey: {
+      title: "Passkey",
+      description:
+        "La tua passkey apre il tuo account. Per averla in un altro gestore delle password, è lui a copiarla, se sa farlo. Verifica sempre la copia qui prima di eliminare quella vecchia.",
+      check: "Verifica una passkey",
+      hint: "Sceglila nella finestra che si apre.",
+      account: {
+        title: "Questa passkey apre questo account",
+        body: "Assicurati di aver scelto la copia prima di eliminare la vecchia passkey."
+      },
+      incompleteCopy: {
+        title: "Copia incompleta",
+        body: "È una copia della tua passkey, ma non apre questo account: il gestore delle password non ha copiato tutto. Conserva la vecchia passkey."
+      },
+      other: {
+        title: "Questa passkey non apre questo account",
+        body: "Non eliminare la tua passkey attuale."
+      }
+    },
     recovery: {
       group: "Sicurezza",
       title: "Frase di recupero",

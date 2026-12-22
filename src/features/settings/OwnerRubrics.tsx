@@ -79,6 +79,7 @@ import { FullLogoSetting } from "./FullLogoSetting";
 import { LegacyFreezeSetting } from "@/features/migration/LegacyFreezeSetting";
 import { LegacyHistorySetting } from "@/features/migration/LegacyHistorySetting";
 import { NameField, SettingBlock, TextSetting } from "./fields";
+import { PasskeyCheckSetting } from "./PasskeyCheckSetting";
 import { ThemeSetting, themeSummary } from "./ThemeSetting";
 import {
   AvatarBusy,
@@ -1031,6 +1032,7 @@ export function SecurityRubric({ cardHolder = false }: { cardHolder?: boolean })
   const appLock = useAppLockSwitch(usePos().profile, true);
   return (
     <>
+      <PasskeyCheckSetting />
       <SettingBlock
         title={t("settings.recovery.title")}
         description={t("settings.recovery.description")}

@@ -168,7 +168,9 @@ const pt: Translations = {
       some: "Nenhuma conta está associada a esta passkey nos relays Nostr abaixo que responderam. Outros não responderam: «$t(relays.test)» indica quais.",
       none: "Nenhum dos relays Nostr abaixo respondeu: não é possível saber se existe uma conta associada a esta passkey. Verifique a sua ligação à internet."
     },
-    lead: "Escolheu relays personalizados para a sua conta? Adicione-os, guarde e depois toque em «$t(welcome.login)». Se tiver várias passkeys, verifique também se escolheu a correta."
+    lead: "Escolheu relays personalizados para a sua conta? Adicione-os, guarde e depois toque em «$t(welcome.login)». Se tiver várias passkeys, verifique também se escolheu a correta.",
+    copied:
+      "Passkey copiada de outro gestor de palavras-passe? A cópia pode ter perdido o acesso à sua conta: inicie sessão com a passkey original ou abra a conta com as suas 12 palavras."
   },
   // "Stay informed": the phone's notifications asked once, after the setup.
   notificationsOffer: {
@@ -4821,6 +4823,25 @@ const pt: Translations = {
     }
   },
   settings: {
+    passkey: {
+      title: "Passkey",
+      description:
+        "A sua passkey abre a sua conta. Para a ter noutro gestor de palavras-passe, é ele que a copia, se o souber fazer. Verifique sempre a cópia aqui antes de eliminar a antiga.",
+      check: "Verificar uma passkey",
+      hint: "Escolha-a na janela que se abre.",
+      account: {
+        title: "Esta passkey abre esta conta",
+        body: "Certifique-se de que escolheu a cópia antes de eliminar a passkey antiga."
+      },
+      incompleteCopy: {
+        title: "Cópia incompleta",
+        body: "É uma cópia da sua passkey, mas não abre esta conta: o gestor de palavras-passe não copiou tudo. Guarde a passkey antiga."
+      },
+      other: {
+        title: "Esta passkey não abre esta conta",
+        body: "Não elimine a sua passkey atual."
+      }
+    },
     recovery: {
       group: "Segurança",
       title: "Frase de recuperação",

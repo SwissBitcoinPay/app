@@ -175,7 +175,9 @@ const de: Translations = {
       some: "Auf den Nostr-Relais unten, die geantwortet haben, ist mit diesem Passkey kein Konto verknüpft. Andere haben nicht geantwortet: „$t(relays.test)“ zeigt, welche.",
       none: "Keines der Nostr-Relais unten hat geantwortet: Es lässt sich nicht sagen, ob mit diesem Passkey ein Konto verknüpft ist. Prüfen Sie Ihre Internetverbindung."
     },
-    lead: "Haben Sie für Ihr Konto eigene Relais gewählt? Fügen Sie sie hinzu, speichern Sie und tippen Sie dann auf „$t(welcome.login)“. Wenn Sie mehrere Passkeys haben, prüfen Sie auch, ob Sie den richtigen gewählt haben."
+    lead: "Haben Sie für Ihr Konto eigene Relais gewählt? Fügen Sie sie hinzu, speichern Sie und tippen Sie dann auf „$t(welcome.login)“. Wenn Sie mehrere Passkeys haben, prüfen Sie auch, ob Sie den richtigen gewählt haben.",
+    copied:
+      "Passkey aus einem anderen Passwort-Manager kopiert? Die Kopie hat möglicherweise den Zugang zu Ihrem Konto verloren: Melden Sie sich mit dem ursprünglichen Passkey an, oder öffnen Sie das Konto mit Ihren 12 Wörtern."
   },
   // "Stay informed": the phone's notifications asked once, after the setup.
   notificationsOffer: {
@@ -4910,6 +4912,25 @@ const de: Translations = {
     }
   },
   settings: {
+    passkey: {
+      title: "Passkey",
+      description:
+        "Ihr Passkey öffnet Ihr Konto. Um ihn in einem anderen Passwort-Manager zu haben, muss dieser ihn kopieren, sofern er das kann. Prüfen Sie die Kopie immer hier, bevor Sie den alten löschen.",
+      check: "Passkey prüfen",
+      hint: "Wählen Sie ihn im Fenster, das sich öffnet.",
+      account: {
+        title: "Dieser Passkey öffnet dieses Konto",
+        body: "Vergewissern Sie sich, dass Sie die Kopie gewählt haben, bevor Sie den alten Passkey löschen."
+      },
+      incompleteCopy: {
+        title: "Unvollständige Kopie",
+        body: "Das ist eine Kopie Ihres Passkeys, aber sie öffnet dieses Konto nicht: Der Passwort-Manager hat nicht alles kopiert. Behalten Sie den alten Passkey."
+      },
+      other: {
+        title: "Dieser Passkey öffnet dieses Konto nicht",
+        body: "Löschen Sie Ihren aktuellen Passkey nicht."
+      }
+    },
     recovery: {
       group: "Sicherheit",
       title: "Wiederherstellungsphrase",

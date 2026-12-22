@@ -93,7 +93,7 @@ describe("The index of Settings", () => {
       const index = ids(settingsIndex(en, context(audience)));
       for (const id of business) expect(index).not.toContain(id);
     }
-    // A card holder's own: its display currency, "Create my merchant profile", its phrase.
+    // A card holder's own: its display currency, "Create my merchant profile", its passkey, its phrase.
     expect(ids(settingsIndex(en, context("cardHolder")))).toEqual([
       "merchant-profile",
       "currency",
@@ -102,6 +102,7 @@ describe("The index of Settings", () => {
       "install",
       "relays",
       "relays-add",
+      "passkey",
       "recovery",
       "recovery-check",
       "support",
@@ -269,13 +270,14 @@ describe("The search of Settings", () => {
   it("ranks the titles first, then title and path, then the rest, each in the index's order", () => {
     // "Bank account" and "Delete account" by their title, "IBAN" and
     // "Log out" by their path ("Payouts › Bank account", "Account").
-    // Then by a description: the tolerance's ("…du montant compte comme payé…").
+    // Then by a description: the tolerance's ("…du montant compte comme payé…"), the passkey's.
     expect(titles(index, "compte")).toEqual([
       "Compte bancaire",
       "Supprimer le compte",
       "IBAN",
       "Déconnexion",
-      "Tolérance de sous-paiement"
+      "Tolérance de sous-paiement",
+      "Passkey"
     ]);
   });
 

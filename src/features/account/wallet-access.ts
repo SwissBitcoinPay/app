@@ -1,3 +1,4 @@
+import { equalBytes } from "@noble/ciphers/utils.js";
 import { useIsFocused } from "expo-router";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
@@ -22,6 +23,7 @@ import {
   getAccountCredentialId,
   getAccountSeed,
   getAccountWalletId,
+  isAccountOpenedByWords,
   isAccountSeed
 } from "./session";
 import { toFailure, type AccountFailure } from "./usePasskeyAccount";
@@ -187,6 +189,36 @@ export async function revealRecoveryPhrase(): Promise<string[]> {
   const words = recoveryPhraseOf(seed);
   if (!words) throw new NoRecoveryPhraseError();
   return words;
+}
+
+/**
+ * What a passkey is to the open account (checkPasskey): it opens it (`account`); it has the id of
+ * the account's passkey but gives another seed (`incompleteCopy`: a password manager copied it
+ * without its PRF secret); or it is another passkey (`other`), also when either id is unknown.
+ */
+export type PasskeyCheck = "account" | "incompleteCopy" | "other";
+
+/**
+ * "Check a passkey": any passkey of the app, chosen in the system's prompt (never pinned to the
+ * account's, unlike signInWithAccountPasskey), and whether it opens the open account. Its seed is
+ * only compared, then dropped: neither the account, its passkey nor the one the device remembers
+ * change. Never asked again by its id, as a login does (usePasskeyAccount.ts): two password
+ * managers may hold that id, and the original chosen in the second prompt would vouch for a copy
+ * that does not open the account. A dismissed prompt rejects with the passkey's `cancelled`.
+ */
+export async function checkPasskey(): Promise<PasskeyCheck> {
+  const walletId = getAccountWalletId();
+  if (!walletId || isAccountOpenedByWords()) throw new WalletClosedError();
+  const { seed, credentialId } = await signInWithPasskey();
+  // Till mode (the account closed), or another account opened, during the prompt: nothing shows.
+  if (getAccountWalletId() !== walletId) throw new WalletClosedError();
+  if (isAccountSeed(seed)) return "account";
+  const accountPasskey = getAccountCredentialId();
+  return credentialId &&
+    accountPasskey &&
+    equalBytes(new Uint8Array(credentialId), new Uint8Array(accountPasskey))
+    ? "incompleteCopy"
+    : "other";
 }
 
 /**

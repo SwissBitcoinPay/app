@@ -12,6 +12,7 @@
 - **Carte**: un terminale ora può rimandarti del denaro, per esempio un rimborso. Arriva sul saldo della carta.
 - **Carte**: «Impostazioni» si apre direttamente da una carta: con la rotella in alto sullo schermo sul telefono, dalla barra laterale sul computer. «Cambia profilo» è in cima a «Impostazioni».
 - **Integrazioni**: ogni negozio mostra in tempo reale quanti dei suoi indirizzi onchain sono disponibili per i nuovi ordini.
+- **Sicurezza**: verifica che una passkey copiata in un altro gestore delle password apra il tuo account, prima di eliminare quella vecchia.
 
 ### Corretto
 

@@ -66,6 +66,7 @@ export const SETTING_ANCHORS = [
   "relays",
   "node",
   "product-lookup",
+  "passkey",
   "recovery",
   "app-lock",
   "support",
@@ -445,6 +446,13 @@ function definitions(t: TFunction, context: SettingsSearchContext): Definition[]
   });
 
   // "Security": never the phrase's own screen, nor its check.
+  add(owner, {
+    id: "passkey",
+    rubric: "security",
+    title: "settings.passkey.title",
+    hidden: ["settings.passkey.description", "settings.passkey.check"],
+    to: anchor("passkey")
+  });
   add(owner, {
     id: "recovery",
     rubric: "security",

@@ -2,7 +2,7 @@ import "@/i18n";
 
 import { DEFAULT_RELAYS } from "@/config/relays";
 import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
-import { Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 
 import AppLayout from "@/app/(app)/_layout";
 import EmployeesScreen from "@/app/(app)/employees";
@@ -19,9 +19,11 @@ import {
   getAccountWalletId,
   openAccount
 } from "@/features/account/session";
+import { devicePasskeyOf } from "@/features/account/device-passkey";
 import { NoMainWalletError } from "@/features/account/main-wallet";
 import {
   NoRecoveryPhraseError,
+  checkPasskey,
   closeAccountWallet,
   confirmAccountPasskey,
   isAccountWalletOpen,
@@ -290,6 +292,98 @@ describe("opening the account's wallet, then leaving", () => {
     expect((await lastInstance()).uniffiDestroy).toHaveBeenCalledTimes(1);
     // The account stays open.
     expect(getAccountWalletId()).toBe(TEST_WALLET_ID);
+  });
+});
+
+describe("checking a passkey", () => {
+  const ACCOUNT_PASSKEY = new Uint8Array([1, 2, 3, 4]).buffer;
+  const OTHER_PASSKEY = new Uint8Array([5, 6, 7, 8]).buffer;
+  const otherSeed = testSeed(OTHER_TEST_MNEMONIC);
+  const answer = (seed: WalletSeed, credentialId: ArrayBuffer | null) =>
+    signIn.mockResolvedValueOnce({ seed, credentialId, userHandle: null });
+
+  it("offers every passkey, and tells the one that opens the account, whatever its id", async () => {
+    await openTestAccount(TEST_WALLET_ID, ACCOUNT_PASSKEY);
+    for (const credentialId of [ACCOUNT_PASSKEY, OTHER_PASSKEY, null]) {
+      answer(testSeed(), credentialId);
+      await expect(checkPasskey()).resolves.toBe("account");
+    }
+    expect(signIn.mock.calls).toEqual([[], [], []]);
+  });
+
+  it.each(["ios", "android", "web"] as const)(
+    "tells an incomplete copy on %s: the account's passkey id, another seed, asked once",
+    async (os) => {
+      const platform = jest.replaceProperty(Platform, "OS", os);
+      try {
+        await openTestAccount(TEST_WALLET_ID, ACCOUNT_PASSKEY);
+        answer(otherSeed, ACCOUNT_PASSKEY.slice(0));
+        await expect(checkPasskey()).resolves.toBe("incompleteCopy");
+        // Asked again by its id, the original could answer for the copy.
+        expect(signIn).toHaveBeenCalledTimes(1);
+      } finally {
+        platform.restore();
+      }
+    }
+  );
+
+  it("tells another passkey, also when an id is unknown", async () => {
+    await openTestAccount(TEST_WALLET_ID, ACCOUNT_PASSKEY);
+    for (const credentialId of [OTHER_PASSKEY, null]) {
+      answer(otherSeed, credentialId);
+      await expect(checkPasskey()).resolves.toBe("other");
+    }
+    closeAccount();
+    await openTestAccount();
+    answer(otherSeed, ACCOUNT_PASSKEY);
+    await expect(checkPasskey()).resolves.toBe("other");
+  });
+
+  it("changes neither the account, its passkey nor the one the device remembers", async () => {
+    await openTestAccount(TEST_WALLET_ID, ACCOUNT_PASSKEY);
+    for (const [seed, credentialId] of [
+      [testSeed(), OTHER_PASSKEY],
+      [otherSeed, OTHER_PASSKEY]
+    ] as const) {
+      answer(seed, credentialId);
+      await checkPasskey();
+    }
+    expect(getAccountWalletId()).toBe(TEST_WALLET_ID);
+    expect(getAccountSeed()).toEqual(testSeed());
+    expect(new Uint8Array(getAccountCredentialId()!)).toEqual(new Uint8Array(ACCOUNT_PASSKEY));
+    expect(new Uint8Array((await devicePasskeyOf(TEST_WALLET_ID))!)).toEqual(
+      new Uint8Array(ACCOUNT_PASSKEY)
+    );
+    expect(sdk.connect).not.toHaveBeenCalled();
+  });
+
+  it("rejects a dismissed prompt as cancelled", async () => {
+    await openTestAccount();
+    signIn.mockRejectedValueOnce(new PasskeyError("cancelled", "Dismissed"));
+    await expect(checkPasskey()).rejects.toMatchObject({ code: "cancelled" });
+  });
+
+  it("tells nothing once the account closed during the prompt", async () => {
+    await openTestAccount();
+    signIn.mockImplementationOnce(async () => {
+      closeAccount();
+      return { seed: testSeed(), credentialId: null, userHandle: null };
+    });
+    await expect(checkPasskey()).rejects.toMatchObject({ name: "WalletClosedError" });
+  });
+
+  it("asks for no passkey without an account open through one", async () => {
+    await expect(checkPasskey()).rejects.toMatchObject({ name: "WalletClosedError" });
+    await openAccount({
+      seed: testSeed(),
+      walletId: TEST_WALLET_ID,
+      created: false,
+      openedBy: "words",
+      detect: () => Promise.reject(new Error("No sign-up expected")),
+      businessNameWord: "Merchant"
+    });
+    await expect(checkPasskey()).rejects.toMatchObject({ name: "WalletClosedError" });
+    expect(signIn).not.toHaveBeenCalled();
   });
 });
 

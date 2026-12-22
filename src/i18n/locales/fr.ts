@@ -195,7 +195,9 @@ const fr = {
       some: "Aucun compte n'est associé à cette passkey sur les relais Nostr ci-dessous qui ont répondu. D'autres n'ont pas répondu : « $t(relays.test) » indique lesquels.",
       none: "Aucun des relais Nostr ci-dessous n'a répondu : impossible de savoir si un compte est associé à cette passkey. Vérifiez votre connexion à internet."
     },
-    lead: "Avez-vous choisi des relais personnalisés pour votre compte ? Ajoutez-les, enregistrez, puis touchez « $t(welcome.login) ». Si vous avez plusieurs passkeys, vérifiez aussi que vous avez choisi la bonne."
+    lead: "Avez-vous choisi des relais personnalisés pour votre compte ? Ajoutez-les, enregistrez, puis touchez « $t(welcome.login) ». Si vous avez plusieurs passkeys, vérifiez aussi que vous avez choisi la bonne.",
+    copied:
+      "Passkey copiée depuis un autre gestionnaire ? La copie a pu perdre l'accès à votre compte : connectez-vous avec la passkey d'origine, ou ouvrez le compte avec vos 12 mots."
   },
   // "Stay informed": the phone's notifications asked once, after the setup.
   notificationsOffer: {
@@ -5095,6 +5097,25 @@ const fr = {
   },
   // "Settings".
   settings: {
+    passkey: {
+      title: "Passkey",
+      description:
+        "Votre passkey ouvre votre compte. Pour l'avoir dans un autre gestionnaire de mots de passe, c'est lui qui la recopie, s'il sait le faire. Vérifiez toujours la copie ici avant de supprimer l'ancienne.",
+      check: "Vérifier une passkey",
+      hint: "Choisissez-la dans la fenêtre qui s'ouvre.",
+      account: {
+        title: "Cette passkey ouvre bien ce compte",
+        body: "Assurez-vous d'avoir choisi la copie avant de supprimer l'ancienne passkey."
+      },
+      incompleteCopy: {
+        title: "Copie incomplète",
+        body: "C'est une copie de votre passkey, mais elle n'ouvre pas ce compte : le gestionnaire n'a pas tout recopié. Gardez l'ancienne passkey."
+      },
+      other: {
+        title: "Cette passkey n'ouvre pas ce compte",
+        body: "Ne supprimez pas votre passkey actuelle."
+      }
+    },
     recovery: {
       group: "Sécurité",
       title: "Phrase de récupération",
