@@ -56,13 +56,14 @@ describe("the link to Mt Pelerin's page that tops a card up", () => {
     });
   });
 
-  it("asks for a bank card in any currency, the dark theme and the profile's phone number, digits only", () => {
+  it("asks for a bank card in its currencies, the dark theme and the profile's phone number, digits only", () => {
     const params = paramsOf(
-      buyLink({ ...INPUT, means: "card", currency: "SEK", dark: true, phone: "+41791234567" })
+      buyLink({ ...INPUT, means: "card", currency: "USD", dark: true, phone: "+41791234567" })
     );
     expect(params).toMatchObject({
       pm: "card",
-      bsc: "SEK",
+      curs: "CHF,EUR,GBP,USD",
+      bsc: "USD",
       dnet: "lightning_mainnet",
       nets: "lightning_mainnet",
       crys: "sat",
@@ -71,11 +72,13 @@ describe("the link to Mt Pelerin's page that tops a card up", () => {
     });
   });
 
-  it("leaves a currency and a language Mt Pelerin has not to its page", () => {
-    const params = paramsOf(buyLink({ ...INPUT, means: "card", currency: "BRL", language: "fi" }));
+  it("leaves a currency the means does not take, and a language Mt Pelerin has not, to its page", () => {
+    const params = paramsOf(buyLink({ ...INPUT, means: "card", currency: "SEK", language: "fi" }));
     expect(params.bsc).toBeUndefined();
-    expect(params.curs).toBeUndefined();
+    expect(params.curs).toBe("CHF,EUR,GBP,USD");
     expect(params.lang).toBe("en");
+    expect(paramsOf(buyLink({ ...INPUT, currency: "SEK" })).bsc).toBe("SEK");
+    expect(paramsOf(buyLink({ ...INPUT, currency: "BRL" })).bsc).toBeUndefined();
     expect(paramsOf(buyLink({ ...INPUT, currency: null, language: "de-CH" }))).toMatchObject({
       lang: "de"
     });
@@ -120,16 +123,18 @@ describe("the Breez SDK's link to Mt Pelerin's page, shown as the app asks", () 
       nets: "lightning_mainnet",
       crys: "sat",
       pm: "card",
+      curs: "CHF,EUR,GBP,USD",
       bsc: "EUR",
       mode: "dark",
       phone: "41791234567"
     });
   });
 
-  it("drops a bank card from a link asked by bank transfer", () => {
-    const link = `${SDK_LINK}&pm=card`;
+  it("drops a bank card and its currencies from a link asked by bank transfer", () => {
+    const link = `${SDK_LINK}&pm=card&curs=CHF`;
     const params = paramsOf(withBuyOptions(link, { ...OPTIONS, means: "transfer", phone: null }));
     expect(params.pm).toBeUndefined();
+    expect(params.curs).toBeUndefined();
     expect(params).toMatchObject({
       dnet: "lightning_mainnet",
       nets: "lightning_mainnet",

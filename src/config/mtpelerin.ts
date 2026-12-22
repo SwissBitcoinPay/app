@@ -62,8 +62,7 @@ export const SELL_MIN_BALANCE_SATS = 10n;
  * The currencies a sale is wired in (`currency_out`), a bank account's currency, chosen by the
  * merchant: the 18 of Mt Pelerin's "Sell crypto" page ("withdraw funds in 18 fiat currencies"),
  * its bank-transfer currencies, the app's payout currencies too (`satisfies`: each has its flag
- * and its name). The same 18 on Mt Pelerin's page, where a card's top-up pays in any of them, by
- * bank transfer or bank card (buy-link.ts).
+ * and its name).
  * Written here, never read from Mt Pelerin: no call of its API lists them (`GET /currencies/fiats`
  * refuses a user's token), and those that take a currency do not prove Mt Pelerin wires it (on
  * dev/test, `POST /orders/create` took "BRL" and `PUT /accounts` "XYZ").
@@ -199,6 +198,9 @@ export const MTPELERIN_WIDGET_URL = "https://widget.mtpelerin.com/";
 
 /** The symbol of the Lightning network's asset, sats, on Mt Pelerin's page (`bdc`, `crys`). */
 export const WIDGET_LIGHTNING_ASSET = "sat";
+
+/** The currencies a bank card pays in on Mt Pelerin's page; a bank transfer takes SELL_CURRENCIES. */
+export const BUY_CARD_CURRENCIES = ["CHF", "EUR", "GBP", "USD"] as const;
 
 /** Mt Pelerin's support, which delivers a card's top-up: what a card holder writes to. */
 export const MTPELERIN_SUPPORT_EMAIL = "hello@mtpelerin.com";
