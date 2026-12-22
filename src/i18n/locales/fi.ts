@@ -4606,8 +4606,7 @@ const fi: Translations = {
     },
     history: {
       title: "Myyntisi",
-      empty: "Ei vielä myyntejä",
-      unreadable: "Liian monta myyntiä listattavaksi tässä"
+      empty: "Ei vielä myyntejä"
     },
     split: {
       quoting: "Myyntisi kurssia lukitaan…",
@@ -4666,7 +4665,16 @@ const fi: Translations = {
       perYear: "Vuodessa",
       identifyHow:
         "Myydäksesi enemmän vahvista henkilöllisyytesi Mt Pelerinin sivustolla tilisi puhelinnumerolla.",
-      fees: "Ratkaisevaa on myyty summa ennen kulujen vähentämistä. Laskettu myyntiesi perusteella."
+      fees: "Ratkaisevaa on myyty summa ennen kulujen vähentämistä. Laskettu myyntiesi perusteella.",
+      reading: "Myyntejäsi luetaan…",
+      read_one: "{{formatted}} myynti luettu.",
+      read_other: "{{formatted}} myyntiä luettu.",
+      readingLong:
+        "Ensimmäisellä kerralla tämä voi kestää muutaman minuutin. Voit poistua tältä näytöltä.",
+      pausedBody:
+        "Mt Pelerin pyytää odottamaan: lukeminen jatkuu itsestään. Voit poistua tältä näytöltä.",
+      silentBody:
+        "Mt Pelerin ei vastaa juuri nyt: sovellus yrittää uudelleen itsestään. Voit poistua tältä näytöltä."
     },
     settings: {
       title: "Myynnin asetukset",

@@ -10,9 +10,12 @@ import { hasIncompleteAddress } from "@/lib/mtpelerin/accounts";
 import { createMtPelerinApi } from "@/lib/mtpelerin/api";
 import { MtPelerinError } from "@/lib/mtpelerin/errors";
 import type { MtpSessionState } from "@/lib/mtpelerin/session-format";
-import type { MtpSessionStore } from "@/lib/mtpelerin/session-sync";
+import { readOrders } from "@/lib/mtpelerin/orders-book";
+import { readMtpOrders } from "@/lib/mtpelerin/orders-store";
+import { mtpSessionStore, type MtpSessionStore } from "@/lib/mtpelerin/session-sync";
 import type { MtpBankAccount } from "@/lib/mtpelerin/types";
 
+import { TEST_WALLET_ID } from "../../jest/account";
 import { SCENARIO_IBAN, scenarioServer, type Scenario } from "../../jest/mtpelerin-fake/scenarios";
 import { fakeIban, type FakeMtPelerin } from "../../jest/mtpelerin-fake/server";
 
@@ -320,6 +323,36 @@ describe("payoutAccounts.register", () => {
     expect(server.requests).toHaveLength(asked);
     expect(readLog().entries.at(-1)).toMatchObject({ event: "Logged out of Mt Pelerin" });
   });
+
+  it.each(["logged out", "its session lost"])(
+    "keeps none of the profile's orders, on the device nor in memory, once %s",
+    async (how) => {
+      const server = scenarioServer("ready", ADDRESS);
+      const api = createMtPelerinApi((request) => server.handle(request));
+      const sessions = mtpSessionStore(
+        { walletId: TEST_WALLET_ID, environment: "production" },
+        null
+      );
+      await sessions.keep(SHARED_TOKEN);
+      const accounts = payoutAccounts({ api, sessions });
+      await expect(accounts.read()).resolves.toMatchObject({ connected: true });
+      const list = jest.fn(async () => ({ orders: [] }));
+      const readBook = () =>
+        readOrders("person-1", { fromMs: Date.now() - 1e9, now: Date.now, list });
+      await readBook();
+      expect(await readMtpOrders()).not.toBeNull();
+
+      if (how === "logged out") await accounts.logout();
+      else {
+        server.revokeSessions();
+        await expect(accounts.read()).resolves.toEqual({ connected: false });
+      }
+
+      expect(await readMtpOrders()).toBeNull();
+      await readBook();
+      expect(list).toHaveBeenCalledTimes(2);
+    }
+  );
 
   it("says Mt Pelerin is not connected without a session", async () => {
     const { server, accounts } = setUp({ token: null });

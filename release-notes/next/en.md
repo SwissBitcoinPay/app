@@ -9,6 +9,7 @@
 ### Improved
 
 - **Sell**: your wallet is verified automatically, without paying 1 sat or waiting.
+- **Sell**: all your sales show, however many, and much faster when you come back to them.
 - **What's new**: the animated cards are bigger, show as soon as the app opens on a computer, and are also in “What's new”.
 - **Cards**: a terminal can now send you money back, a refund for example. It arrives on the card's balance.
 - **Cards**: “Settings” opens straight from a card: the gear at the top of the screen on a phone, the side bar on a computer. “Switch profile” is at the top of “Settings”.

@@ -9,6 +9,7 @@
 ### Melhorado
 
 - **Vender**: a sua carteira é verificada automaticamente, sem pagar 1 sat nem esperar.
+- **Vender**: todas as suas vendas são mostradas, mesmo que sejam muitas, e muito mais depressa quando volta a elas.
 - **Novidades**: os cartões animados são maiores, aparecem no computador logo ao abrir a app e também estão em «Novidades».
 - **Cartões**: um terminal já pode devolver-lhe dinheiro, por exemplo um reembolso. Chega ao saldo do cartão.
 - **Cartões**: «Definições» abre-se diretamente a partir de um cartão: com a roda dentada no topo do ecrã no telemóvel, na barra lateral no computador. «Mudar de perfil» está no topo de «Definições».

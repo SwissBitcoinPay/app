@@ -4923,8 +4923,7 @@ const fr = {
     },
     history: {
       title: "Vos ventes",
-      empty: "Aucune vente pour l'instant",
-      unreadable: "Trop de ventes pour les lister ici"
+      empty: "Aucune vente pour l'instant"
     },
     // The split's sale (src/features/sell/SplitSale.tsx).
     split: {
@@ -4987,7 +4986,18 @@ const fr = {
       perYear: "Par année",
       identifyHow:
         "Pour vendre davantage, faites vérifier votre identité sur le site de Mt Pelerin, avec le numéro de téléphone de votre compte.",
-      fees: "C'est le montant vendu qui compte, avant déduction des frais. Calculé d'après vos ventes."
+      fees: "C'est le montant vendu qui compte, avant déduction des frais. Calculé d'après vos ventes.",
+      // While the year's orders are read, when they are many: the bar's title and what is under it;
+      // the pause Mt Pelerin asked for, or its silence.
+      reading: "Lecture de vos ventes…",
+      read_one: "{{formatted}} vente lue.",
+      read_other: "{{formatted}} ventes lues.",
+      readingLong:
+        "La première fois, cela peut prendre quelques minutes. Vous pouvez quitter cet écran.",
+      pausedBody:
+        "Mt Pelerin demande de patienter, la lecture reprend toute seule. Vous pouvez quitter cet écran.",
+      silentBody:
+        "Mt Pelerin ne répond pas pour l'instant, un nouvel essai se fait tout seul. Vous pouvez quitter cet écran."
     },
     settings: {
       title: "Réglages de la vente",

@@ -8,6 +8,7 @@ import { RECORD_KIND, sealRecord } from "@/lib/nostr/record";
 import { MTP_ENVIRONMENTS } from "@/lib/mtpelerin/environment";
 import { MAX_PAID, type MtpSessionState } from "@/lib/mtpelerin/session-format";
 import { changeMtpSession, loadMtpSession } from "@/lib/mtpelerin/session-store";
+import { readMtpOrders, writeMtpOrders } from "@/lib/mtpelerin/orders-store";
 import { mergeSessions, mtpSessionStore } from "@/lib/mtpelerin/session-sync";
 import {
   deriveMtpSessionKeys,
@@ -224,6 +225,29 @@ describe("the account's Mt Pelerin session on its relays", () => {
     await expect(device({ now: T0 + 120 }).load()).resolves.toMatchObject({
       refreshToken: null
     });
+  });
+
+  it("forgets the orders kept here once another device logged out, never for want of a session", async () => {
+    const here = device();
+    await here.keep("fake.token.one");
+    await here.settled();
+    const held = await loadMtpSession(OWNER);
+    const there = otherDevice({ now: T0 + 60 });
+    await there.load();
+    writeMtpOrders("{}");
+    // Another account of this device, which never logged in to Mt Pelerin.
+    await mtpSessionStore({ ...OWNER, walletId: "wallet-2" }, null).load();
+    expect(await readMtpOrders()).toBe("{}");
+    await there.keep(null);
+    await there.settled();
+    for (const reloaded of [true, false]) {
+      // The web app's page reloaded holds no session of its own; a phone holds the one it had.
+      const again = otherDevice({ now: T0 + 120 });
+      if (!reloaded) await changeMtpSession(OWNER, () => held);
+      writeMtpOrders("{}");
+      await again.load();
+      expect(await readMtpOrders()).toBeNull();
+    }
   });
 
   it("keeps a change here while most relays are unreachable, then shares it at the next opening", async () => {

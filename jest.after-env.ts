@@ -285,6 +285,14 @@ beforeEach(async () => {
   jest
     .requireMock<typeof import("./jest/mtpelerin")>("./src/lib/mtpelerin/transport")
     .resetMtPelerin();
+  // Nor any order read of it by an earlier test, in memory or on the device, its pace the first
+  // (src/lib/mtpelerin/orders-book.ts, orders-pace.ts).
+  jest
+    .requireActual<typeof import("@/lib/mtpelerin/orders-book")>("./src/lib/mtpelerin/orders-book")
+    .forgetMtpOrders();
+  jest
+    .requireActual<typeof import("@/lib/mtpelerin/orders-pace")>("./src/lib/mtpelerin/orders-pace")
+    .mtpOrdersPace.reset();
   // A phone whose system shows no sign of a modification, read anew (jest/jail-monkey.ts).
   jest.requireMock<typeof import("./jest/jail-monkey")>("jail-monkey").resetJailMonkey();
   jest

@@ -9,6 +9,7 @@ import type { WalletPayment } from "@/lib/breez/types";
 import { createMtPelerinApi } from "@/lib/mtpelerin/api";
 import type { MtpSessionState } from "@/lib/mtpelerin/session-format";
 import type { MtpSessionStore } from "@/lib/mtpelerin/session-sync";
+import { mtpOrdersPace } from "@/lib/mtpelerin/orders-pace";
 import { salePayments, type SalePayment } from "@/lib/mtpelerin/sale";
 import { splitOid } from "@/lib/mtpelerin/split";
 import type { MtpBankAccount, MtpPerson } from "@/lib/mtpelerin/types";
@@ -350,6 +351,33 @@ describe("the split's sale proposed", () => {
     const company = { ...person, type: "company" as const };
     expect(offerOf(await read({ person: { ...company, kycLevel: 2 } })).short).toBe("limit");
     expect(offerOf(await read({ person: { ...company, kycLevel: 4 } })).short).toBeNull();
+  });
+
+  it("proposes the share however many sales the year has", async () => {
+    const { receive, read, offerOf, server } = await setUp();
+    // 1 200 sales of 0.09 CHF, before the month's: the year's limit holds them all.
+    for (let index = 0; index < 1_200; index++) {
+      server.seedSale(PHONE, { sats: 100n, at: server.now() - 31 * DAY - index * 4 * 3600_000 });
+    }
+    receive(100_000n);
+    jest.useFakeTimers();
+    try {
+      mtpOrdersPace.reset();
+      const reading = read();
+      await jest.advanceTimersByTimeAsync(60_000);
+      expect(offerOf(await reading)).toMatchObject({ sats: 20_000n, short: null });
+      // Read once: the next offer asks what may have changed only.
+      const calls = () => server.requests.filter(({ path }) => path === "/orders/status").length;
+      const before = calls();
+      expect(before).toBeGreaterThan(60);
+      const again = read();
+      await jest.advanceTimersByTimeAsync(5_000);
+      expect(offerOf(await again)).toMatchObject({ sats: 20_000n });
+      expect(calls() - before).toBeLessThanOrEqual(1);
+    } finally {
+      jest.useRealTimers();
+      mtpOrdersPace.reset();
+    }
   });
 
   it("asks to be identified when the limits leave nothing to sell", async () => {

@@ -153,15 +153,15 @@ type OrdersRead = { fromMs: number; orders: MtpOrder[] };
  * to `sinceMs`. The first period that holds one ends the search: a sale counts what came after the
  * one before it, so a later sale's checkpoint is the later one. `last` null when none was made;
  * `read`: the orders read on the way, every one from its start to now (the limits count them
- * rather than read them again). Undefined when a period's orders could not all be read (never a
- * part read as all). Rejects when the wallet cannot be read: never a sale guessed unpaid.
+ * rather than read them again). Rejects when the wallet cannot be read: never a sale guessed
+ * unpaid.
  */
 async function lastCheckpointSince(
   flow: SellFlow,
   sinceMs: number,
   nowMs: number,
   wallet: WalletRead
-): Promise<{ last: number | null; read: OrdersRead } | undefined> {
+): Promise<{ last: number | null; read: OrdersRead }> {
   const read: OrdersRead = { fromMs: nowMs, orders: [] };
   // The first period ends now (its orders made meanwhile too), each next one where the last began.
   let end: number | undefined;
@@ -169,7 +169,6 @@ async function lastCheckpointSince(
   for (;;) {
     const start = Math.max(sinceMs, (end ?? nowMs) - span);
     const orders = await flow.allOrders(start, end);
-    if (orders === null) return undefined;
     read.fromMs = start;
     read.orders.push(...orders);
     end = start;
@@ -181,10 +180,9 @@ async function lastCheckpointSince(
 
 /**
  * The orders the limits count (from `fromMs`, limits.ts `limitsFrom`): those `read` holds, and only
- * those before it read now; null when they cannot all be read (too many): no limit is told then. A
- * split's order without funds whose rate is still locked counts only while the wallet pays or paid
- * its invoice: the one a panel made and nobody paid sells nothing (the others, without funds and
- * their rate ended, count for nothing in limits.ts already).
+ * those before it read now. A split's order without funds whose rate is still locked counts only
+ * while the wallet pays or paid its invoice: the one a panel made and nobody paid sells nothing (the
+ * others, without funds and their rate ended, count for nothing in limits.ts already).
  */
 async function limitOrders(
   flow: SellFlow,
@@ -192,10 +190,9 @@ async function limitOrders(
   fromMs: number,
   nowSeconds: number,
   wallet: WalletRead
-): Promise<MtpOrder[] | null> {
+): Promise<MtpOrder[]> {
   const from = Math.floor(fromMs / 1000);
   const before = read.fromMs <= fromMs ? [] : await flow.allOrders(fromMs, read.fromMs);
-  if (before === null) return null;
   const orders = [...read.orders.filter((order) => order.createdAt >= from), ...before];
   const locked = orders.filter(
     (order) =>
@@ -243,7 +240,6 @@ export async function readSplitOffer(deps: SplitDeps): Promise<SplitRead> {
   // The wallet's payments, read for what each step needs, once (walletRead).
   const wallet = walletRead(readPayments);
   const found = await lastCheckpointSince(flow, settings.splitSince * 1000, now, wallet);
-  if (found === undefined) return { kind: "none" };
   const since = Math.max(settings.splitSince, found.last ?? 0);
   // The receipts since the last sale (or the split's start): every payment since then.
   const { payments } = await wallet(since);

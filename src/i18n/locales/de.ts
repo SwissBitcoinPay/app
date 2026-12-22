@@ -4744,8 +4744,7 @@ const de: Translations = {
     },
     history: {
       title: "Ihre Verkäufe",
-      empty: "Noch kein Verkauf",
-      unreadable: "Zu viele Verkäufe, um sie hier aufzulisten"
+      empty: "Noch kein Verkauf"
     },
     split: {
       quoting: "Der Kurs Ihres Verkaufs wird festgelegt …",
@@ -4806,7 +4805,16 @@ const de: Translations = {
       perYear: "Pro Jahr",
       identifyHow:
         "Um mehr zu verkaufen, lassen Sie Ihre Identität auf der Website von Mt Pelerin prüfen, mit der Telefonnummer Ihres Kontos.",
-      fees: "Es zählt der verkaufte Betrag vor Abzug der Gebühren. Berechnet aus Ihren Verkäufen."
+      fees: "Es zählt der verkaufte Betrag vor Abzug der Gebühren. Berechnet aus Ihren Verkäufen.",
+      reading: "Ihre Verkäufe werden gelesen…",
+      read_one: "{{formatted}} Verkauf gelesen.",
+      read_other: "{{formatted}} Verkäufe gelesen.",
+      readingLong:
+        "Beim ersten Mal kann das einige Minuten dauern. Sie können diesen Bildschirm verlassen.",
+      pausedBody:
+        "Mt Pelerin bittet um etwas Geduld: Das Lesen geht von selbst weiter. Sie können diesen Bildschirm verlassen.",
+      silentBody:
+        "Mt Pelerin antwortet zurzeit nicht: Die App versucht es von selbst erneut. Sie können diesen Bildschirm verlassen."
     },
     settings: {
       title: "Verkaufseinstellungen",

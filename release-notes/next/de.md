@@ -9,6 +9,7 @@
 ### Verbessert
 
 - **Verkaufen**: Ihr Wallet wird automatisch geprüft, ohne 1 Sat zu bezahlen oder zu warten.
+- **Verkaufen**: Alle Ihre Verkäufe werden angezeigt, auch sehr viele, und beim nächsten Mal viel schneller.
 - **Neuigkeiten**: Die animierten Karten sind größer, erscheinen auf dem Computer gleich beim Öffnen der App und finden sich auch in „Neuigkeiten“.
 - **Karten**: Ein Terminal kann Ihnen jetzt Geld zurücksenden, zum Beispiel eine Rückerstattung. Es kommt auf dem Guthaben der Karte an.
 - **Karten**: Die „Einstellungen“ öffnen sich direkt von einer Karte aus: über das Zahnrad oben auf dem Bildschirm am Telefon, über die Seitenleiste am Computer. „Profil wechseln“ steht ganz oben in den „Einstellungen“.
