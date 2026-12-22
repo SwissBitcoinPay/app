@@ -427,7 +427,9 @@ On Android, the app is on Google Play, and in our own F-Droid repository with th
 signed with our key: in the F-Droid app, Settings › Repositories › +, add
 `https://fdroid.sattle.me/repo` and check its fingerprint against the one on
 [its page](https://fdroid.sattle.me/repo/) ([`fdroid/README.md`](fdroid/README.md)). Each GitHub
-release also has the version's APKs, one per ABI. Bank cards need Google services on the phone.
+release also has the version's APKs, one per ABI;
+[Zapstore](https://zapstore.dev/apps/ch.swissbitcoinpay.checkout) lists the `arm64-v8a` one
+([`docs/zapstore.md`](docs/zapstore.md)). Bank cards need Google services on the phone.
 
 ## Reproducible builds
 
@@ -461,6 +463,7 @@ our F-Droid repository), and a comparison that leaves the signatures out (`apksi
 | -------------------------------------------- | -------------------------------------------------------------- |
 | [docs/integrations.md](docs/integrations.md) | Integrations: how a shop's server takes payments               |
 | [docs/card-relay.md](docs/card-relay.md)     | BoltCards and the card relay                                   |
+| [docs/zapstore.md](docs/zapstore.md)         | The Zapstore listing: its account, claim and updates           |
 | [SECURITY.md](SECURITY.md)                   | Reporting a vulnerability                                      |
 | [AGENTS.md](AGENTS.md)                       | The codebase's rules, and what must never change once released |
 

@@ -1,0 +1,15 @@
+# sattle.me on Zapstore (docs/zapstore.md). Read on main by Zapstore's indexer, which publishes each
+# GitHub release there, and by zsp, Zapstore's tool, when a maintainer runs it by hand. zsp refuses
+# a key it does not know (zapstore.test.ts).
+repository: https://github.com/SwissBitcoinPay/app
+release_filter: '^v[0-9]+\.[0-9]+\.[0-9]+$'
+# One APK per release: the name scripts/fdroid-plan.js gives arm64-v8a's.
+match: '_arm64-v8a\.apk$'
+name: sattle.me
+license: AGPL-3.0-only
+website: https://sattle.me
+tags: [bitcoin, lightning, wallet, point-of-sale, payments, nostr]
+icon: ./fastlane/metadata/android/en-US/images/icon.png
+supported_nips: ["01", "09", "40", "42", "44", "67", "78"]
+# The summary, description and screenshots: fastlane/metadata/android/en-US/, the only language read.
+metadata_sources: [fastlane]

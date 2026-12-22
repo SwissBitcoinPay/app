@@ -58,11 +58,13 @@ the ids they saw.
 
 ## The GitHub release
 
-The description of a version's GitHub release is its English notes, `en.md` as it is, written by
-the production release when it creates the release to attach the APKs of our F-Droid repository
-(`fdroid-publish`, `.github/workflows/release-production.yml`), or when it finds the release with
-an empty description. A description already written, by hand for example, is never replaced. The
-release fails before touching the GitHub release when the version's `en.md` is missing or empty.
+The description of a version's GitHub release is its English notes, `en.md` without the previews'
+markers, written by the production release when it creates the release to attach the APKs of our
+F-Droid repository (`fdroid-publish`, `.github/workflows/release-production.yml`), or when it finds
+the release with an empty description. Zapstore shows it as the version's notes
+(`docs/zapstore.md`), comments included. A description already written, by hand for example, is
+never replaced. The release fails before touching the GitHub release when the version's `en.md` is
+missing or empty.
 
 ## The stores' notes
 

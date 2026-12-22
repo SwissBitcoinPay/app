@@ -31,7 +31,7 @@ name: Release production
 #      the repository;
 #    - fdroid-publish: the signed APKs attached to the tag's GitHub release, one per ABI; the
 #      release, created if missing, has the version's English notes as its description
-#      (release-notes/<version>/en.md);
+#      (release-notes/<version>/en.md, without the previews' markers);
 #    - fdroid-index: the repository's site with the signed APKs, its indexes unsigned
 #      (scripts/fdroid-index.sh: fdroidserver, without any key);
 #    - fdroid-sign-index (environment fdroid): the indexes signed with the repository's key, as
@@ -447,6 +447,9 @@ jobs:
             echo "::error::$notes is missing or empty."
             exit 1
           fi
+          # Without the feature previews' markers: Zapstore shows the description's comments.
+          description="$RUNNER_TEMP/description.md"
+          sed -E 's/ *<!-- preview:[a-z0-9-]+ -->$//' "$notes" > "$description"
           if [ "$(jq length <<< "$APK_NAMES")" != "$(find "$RUNNER_TEMP/signed" -name '*.apk' | wc -l)" ]; then
             echo "::error::The signed APKs are not the plan's: $APK_NAMES"
             exit 1
@@ -463,11 +466,11 @@ jobs:
           done
           if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
-              --notes-file "$notes"
+              --notes-file "$description"
           else
             body="$(gh release view "$GITHUB_REF_NAME" --json body --jq '.body')"
             if [ -z "$(tr -d '[:space:]' <<< "$body")" ]; then
-              gh release edit "$GITHUB_REF_NAME" --notes-file "$notes"
+              gh release edit "$GITHUB_REF_NAME" --notes-file "$description"
             fi
           fi
           attached="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')"

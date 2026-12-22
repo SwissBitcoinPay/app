@@ -1,6 +1,6 @@
 Point of sale, invoices and NFC cards to get paid in bitcoin, over Lightning or onchain.
 
-Were you using Swiss Bitcoin Pay installed from F-Droid?
+Were you using Swiss Bitcoin Pay installed from F-Droid or Zapstore?
 sattle.me replaces it, but Android cannot install it over it: uninstall Swiss Bitcoin Pay, then install sattle.me and tap “Migrate from Swiss Bitcoin Pay”. Before uninstalling, make sure you have:
 • the 12 words you wrote down when you created your onchain wallet, if you have one: without them, its funds are lost;
 • your account's e-mail and password, to recover your Swiss Bitcoin Pay balance before the service ends on 31 December 2026.
