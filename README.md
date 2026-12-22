@@ -65,7 +65,8 @@ The app follows a few principles:
 - **A live sale screen**: countdown (10 minutes), "confirming", "paid", "underpaid" with the rest
   payable in Lightning or on-chain, "expired"; an optional underpayment tolerance for on-chain
   payments (0 to 10 %).
-- **BoltCard payments** at the till (LUD-03), and a **payment link** to let the payer finish on
+- **BoltCard payments** at the till (LUD-03), **contactless Lightning** from the payer's phone held
+  to the till's (Android 15 and later), and a **payment link** to let the payer finish on
   another device.
 - **Till mode**: after 5 minutes without activity the device locks to the point of sale; only the
   passkey opens the rest of the account. An optional **biometric lock** hides the whole app on

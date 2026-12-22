@@ -2430,6 +2430,16 @@ const it: Translations = {
         showCode: "Mostra il codice"
       }
     },
+    phoneTap: {
+      button: "Lightning",
+      buttonCaption: "contactless",
+      starting: "Un attimo…",
+      approach: "Avvicina il telefono del cliente",
+      read: "Richiesta letta: il cliente conferma sul suo telefono…",
+      back: "Leggi una carta",
+      failedTitle: "Lightning contactless non disponibile",
+      failed: "Fai scansionare il codice o riprova."
+    },
     paid: {
       pill: "Incassato",
       line: "Lightning · {{time}}",

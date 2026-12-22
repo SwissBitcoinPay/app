@@ -4,6 +4,7 @@
 - **Kontakte**: Wählen Sie beim Senden einen gespeicherten Empfänger, dann fehlt nur noch der Betrag. Adressen, LNURL und erweiterte öffentliche Schlüssel. <!-- preview:contacts -->
 - **Bankkarte**: Verbinden Sie Ihr Stripe-Konto unter **Einstellungen › Kassieren › Bankkarte**; auf Wunsch nehmen auch Ihre Mitarbeitenden Karten an.
 - **Laden Sie eine Karte von Ihrer Bank auf**: Zahlen Sie unter „Aufladen“ per Überweisung oder Bankkarte mit Mt Pelerin und verfolgen Sie, wie die Sats auf der Karte ankommen. <!-- preview:card-bank-topup -->
+- **Lightning kontaktlos**: Ab Android 15 zahlt Ihr Kunde, indem er sein Telefon an Ihres hält, ohne den Code zu scannen. <!-- preview:phone-tap -->
 
 ### Verbessert
 

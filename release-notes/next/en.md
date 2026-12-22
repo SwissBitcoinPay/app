@@ -4,6 +4,7 @@
 - **Contacts**: In Send, pick a saved recipient: only the amount is left. Addresses, LNURL and extended public keys. <!-- preview:contacts -->
 - **Bank card**: link your Stripe account in **Settings › Payments › Bank card**; your employees can take cards too if you wish.
 - **Top up a card from your bank**: In “Top up”, pay by bank transfer or bank card with Mt Pelerin, and follow the sats until they reach the card. <!-- preview:card-bank-topup -->
+- **Contactless Lightning**: On Android 15 or later, your customer pays by holding their phone to yours, without scanning the code. <!-- preview:phone-tap -->
 
 ### Improved
 

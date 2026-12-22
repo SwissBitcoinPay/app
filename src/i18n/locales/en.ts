@@ -2374,6 +2374,16 @@ const en: Translations = {
         showCode: "Show the code"
       }
     },
+    phoneTap: {
+      button: "Lightning",
+      buttonCaption: "contactless",
+      starting: "One moment…",
+      approach: "Hold the customer's phone close",
+      read: "Request read: the customer confirms on their phone…",
+      back: "Read a card",
+      failedTitle: "Contactless Lightning unavailable",
+      failed: "Have the code scanned, or try again."
+    },
     paid: {
       pill: "Paid",
       line: "Lightning · {{time}}",

@@ -2409,6 +2409,16 @@ const pt: Translations = {
         showCode: "Mostrar o código"
       }
     },
+    phoneTap: {
+      button: "Lightning",
+      buttonCaption: "sem contacto",
+      starting: "Um momento…",
+      approach: "Aproxime o telemóvel do cliente",
+      read: "Pedido lido: o cliente confirma no telemóvel…",
+      back: "Ler um cartão",
+      failedTitle: "Lightning sem contacto indisponível",
+      failed: "Peça para ler o código ou tente novamente."
+    },
     paid: {
       pill: "Recebido",
       line: "Lightning · {{time}}",

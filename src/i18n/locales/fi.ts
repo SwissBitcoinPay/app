@@ -2384,6 +2384,16 @@ const fi: Translations = {
         showCode: "Näytä koodi"
       }
     },
+    phoneTap: {
+      button: "Lightning",
+      buttonCaption: "lähimaksu",
+      starting: "Hetkinen…",
+      approach: "Tuo asiakkaan puhelin lähelle",
+      read: "Pyyntö luettu: asiakas vahvistaa puhelimellaan…",
+      back: "Lue kortti",
+      failedTitle: "Lightning-lähimaksu ei ole käytettävissä",
+      failed: "Pyydä skannaamaan koodi tai yritä uudelleen."
+    },
     paid: {
       pill: "Maksettu",
       line: "Lightning · {{time}}",

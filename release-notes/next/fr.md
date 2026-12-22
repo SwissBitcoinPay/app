@@ -4,6 +4,7 @@
 - **Contacts** : Dans Envoyer, choisissez un destinataire enregistré : il ne reste que le montant. Adresses, LNURL et clés publiques étendues. <!-- preview:contacts -->
 - **Carte bancaire** : reliez votre compte Stripe dans **Réglages › Encaissement › Carte bancaire** ; vos employés encaissent aussi par carte si vous le souhaitez.
 - **Rechargez une carte depuis votre banque** : Dans « Recharger », payez par virement ou par carte bancaire avec Mt Pelerin, et suivez l'arrivée des sats sur la carte. <!-- preview:card-bank-topup -->
+- **Lightning sans contact** : Sur Android 15 ou plus récent, votre client paie en approchant son téléphone du vôtre, sans scanner le code. <!-- preview:phone-tap -->
 
 ### Amélioré
 

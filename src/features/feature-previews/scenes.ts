@@ -4,6 +4,7 @@ import type { PreviewId } from "./registry";
 import { BankCardScene } from "./scenes/BankCardScene";
 import { CardBankTopUpScene } from "./scenes/CardBankTopUpScene";
 import { ContactsScene } from "./scenes/ContactsScene";
+import { PhoneTapScene } from "./scenes/PhoneTapScene";
 import { PromotionScene } from "./scenes/PromotionScene";
 import type { SceneProps } from "./scenes/Scene";
 import { SettingsSearchScene } from "./scenes/SettingsSearchScene";
@@ -14,5 +15,6 @@ export const SCENES: Readonly<Record<PreviewId, ComponentType<SceneProps>>> = {
   "settings-search": SettingsSearchScene,
   "bank-card": BankCardScene,
   contacts: ContactsScene,
-  "card-bank-topup": CardBankTopUpScene
+  "card-bank-topup": CardBankTopUpScene,
+  "phone-tap": PhoneTapScene
 };

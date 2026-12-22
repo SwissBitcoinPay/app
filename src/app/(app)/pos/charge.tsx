@@ -1,4 +1,4 @@
-import { useFocusEffect, useNavigation, useRouter } from "expo-router";
+import { useFocusEffect, useIsFocused, useNavigation, useRouter } from "expo-router";
 import type { TFunction } from "i18next";
 import {
   useEffect,
@@ -61,6 +61,7 @@ import {
   type OutcomeArrival,
   type WaitingLeave
 } from "@/features/terminal/PaidArrival";
+import { PhoneTapRow } from "@/features/terminal/PhoneTapRow";
 import {
   PosFrame,
   POS_COLUMN_WIDTH,
@@ -74,6 +75,7 @@ import { usePointOfSale, usePos, type InvoiceWait, type Sale } from "@/features/
 import { useBusinessRegistry } from "@/features/terminal/registry-key";
 import { useSaleAcceptance } from "@/features/terminal/useSaleAcceptance";
 import { useClockOffset } from "@/features/terminal/useClockOffset";
+import { usePhoneTap } from "@/features/terminal/usePhoneTap";
 import { acceptsOnchain } from "@/config/onchain";
 import { useSaleRecord } from "@/features/team/useSaleRecord";
 import { useTakerKey } from "@/features/team/useTakerKey";
@@ -1074,7 +1076,8 @@ function offerOf(state: ChargeState, endsAt: number): PaymentOffer | null {
  * rows are grouped so that the code and the rest leave apart (`leaving`, PaidArrival.tsx). A sale
  * that should offer Bitcoin and shows no address says why under the networks (OnchainWarning).
  * A card that did not pay says why over the code, blurred, for a few seconds (CardRefusalVeil);
- * a payment seen blurs the code its own way, and prevails.
+ * a payment seen blurs the code its own way, and prevails. Android 15 and later: beside the
+ * BoltCard's line, a button offers the invoice to the payer's phone instead (PhoneTapRow).
  * The business's verified domain, when proven, heads the screen (PosDomain).
  */
 function Waiting({
@@ -1226,8 +1229,21 @@ function Waiting({
   const [boltCardPaying, setBoltCardPaying] = useState(false);
   // The owner's iPhone without a link: "Bank card" of the settings opens over the sale.
   const setUpBankCard = useBankCardSetup(() => refuseBankCard(Date.now()));
-  const pressBankCard = (at: number) => {
+  // The invoice offered to the payer's phone held to this one, once asked: only while it may be paid
+  // on this screen, never once the sale is paid, ended or left (another screen over this one).
+  const focused = useIsFocused();
+  const phoneTap = usePhoneTap(
+    cardInvoice && !cardBusy && !leaving?.active && focused ? `lightning:${cardInvoice.pr}` : null,
+    () => {
+      if (cardInvoice === null) return;
+      const refusal = { title: t("pos.phoneTap.failedTitle"), message: t("pos.phoneTap.failed") };
+      setRefused({ pr: cardInvoice.pr, refusal, at: Date.now() });
+    }
+  );
+  const pressBankCard = async (at: number) => {
     if (boltCardPaying) return;
+    // Stripe's reader needs this phone's reading back first.
+    if (phoneTap.step !== null && !(await phoneTap.leave())) return;
     const { offer } = bankCard;
     if (offer.kind === "offered") bankCard.start();
     else if (owner && offer.kind === "notEnabled" && offer.known) setUpBankCard();
@@ -1336,9 +1352,9 @@ function Waiting({
     <BoltCardReader
       invoice={cardInvoice}
       stopped={leaving?.active}
-      paused={cardBusy}
+      paused={cardBusy || phoneTap.step !== null}
       bankCards={android && bankCard.offer.kind !== "none" && reader.status !== "failed"}
-      onBankCard={() => pressBankCard(Date.now())}
+      onBankCard={() => void pressBankCard(Date.now())}
       onPaying={setBoltCardPaying}
       bankCardHint={ios && bankCard.offer.kind !== "none"}
       onRefusal={(next) =>
@@ -1376,14 +1392,27 @@ function Waiting({
         {bankCard.state.phase === "unresolved" ? null : (
           <TapToPayButton
             brands={bankCard.offer.kind === "offered" ? bankCard.offer.brands : null}
-            onPress={() => pressBankCard(Date.now())}
+            onPress={() => void pressBankCard(Date.now())}
           />
         )}
         <View style={styles.methodsPairBolt}>{boltCard}</View>
       </View>
     ) : (
       <>
-        {cardBusy ? null : boltCard}
+        {cardBusy || phoneTap.available === null ? null : phoneTap.available && boltCard ? (
+          <PhoneTapRow
+            step={phoneTap.step}
+            boltCard={boltCard}
+            disabled={boltCardPaying}
+            onPress={() => {
+              setRefused(null);
+              phoneTap.enter();
+            }}
+            onBack={() => void phoneTap.leave()}
+          />
+        ) : (
+          boltCard
+        )}
         {android &&
         bankCard.offer.kind === "offered" &&
         open &&
@@ -1392,7 +1421,7 @@ function Waiting({
           <View style={styles.bankCardButton}>
             <BankCardButton
               brands={bankCard.offer.brands}
-              onPress={() => pressBankCard(Date.now())}
+              onPress={() => void pressBankCard(Date.now())}
             />
           </View>
         ) : null}
