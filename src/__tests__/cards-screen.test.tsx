@@ -7224,6 +7224,7 @@ describe('"Cards": the card\'s own wallet', () => {
       sdk.fakeMessageSignature(identityPubkey, `MtPelerin-${code}`)
     );
     expect(url.searchParams.get("pm")).toBeNull();
+    expect(url.searchParams.get("curs")).toBeNull();
     // Sats on Lightning only.
     expect(url.searchParams.get("dnet")).toBe("lightning_mainnet");
     expect(url.searchParams.get("crys")).toBe("sat");
@@ -7257,7 +7258,7 @@ describe('"Cards": the card\'s own wallet', () => {
     await fireEvent.press(panel.getByTestId("card-wallet-bank-open"));
     const params = new URL(opened.mock.calls[0]![0]).searchParams;
     expect(params.get("pm")).toBe("card");
-    expect(params.get("curs")).toBeNull();
+    expect(params.get("curs")).toBe("CHF,EUR,GBP,USD");
     expect(params.get("dnet")).toBe("lightning_mainnet");
     expect(params.get("crys")).toBe("sat");
     expect(readLog().entries.map((entry) => entry.event)).toContain(

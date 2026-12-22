@@ -1,4 +1,5 @@
 import {
+  BUY_CARD_CURRENCIES,
   LIGHTNING_NETWORK_ID,
   MTPELERIN_LANGUAGES,
   MTPELERIN_REFERRAL_CODE,
@@ -28,7 +29,7 @@ export type BuyMeans = "transfer" | "card";
 /** How Mt Pelerin's page shows. */
 export type BuyOptions = {
   means: BuyMeans;
-  /** The account's currency: passed when Mt Pelerin's page takes it, else its default. */
+  /** The account's currency: passed when the means takes it, else Mt Pelerin's default. */
   currency: string | null;
   /** The app's language ("fr", "de-CH"): English when Mt Pelerin has none of it. */
   language: string;
@@ -107,12 +108,17 @@ export function withBuyOptions(link: string, options: BuyOptions): string {
   params.set("dnet", LIGHTNING_NETWORK_ID);
   params.set("nets", LIGHTNING_NETWORK_ID);
   params.set("crys", WIDGET_LIGHTNING_ASSET);
-  if (options.means === "card") params.set("pm", "card");
-  else params.delete("pm");
-  if (
-    options.currency !== null &&
-    (SELL_CURRENCIES as readonly string[]).includes(options.currency)
-  ) {
+  // A bank card (`pm`), in the only currencies it pays in (`curs`); a bank transfer, in any.
+  if (options.means === "card") {
+    params.set("pm", "card");
+    params.set("curs", BUY_CARD_CURRENCIES.join(","));
+  } else {
+    params.delete("pm");
+    params.delete("curs");
+  }
+  const currencies: readonly string[] =
+    options.means === "card" ? BUY_CARD_CURRENCIES : SELL_CURRENCIES;
+  if (options.currency !== null && currencies.includes(options.currency)) {
     params.set("bsc", options.currency);
   }
   if (options.dark) params.set("mode", "dark");
