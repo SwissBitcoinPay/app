@@ -5884,12 +5884,20 @@ const en: Translations = {
         list: "In your Stripe account",
         none: "No location in your Stripe account yet.",
         create: "Create a location",
-        createCaption: "Prefilled with the business's name and address",
-        createNeedsAddress: "First add the business's address in Settings › Business.",
+        createCaption: "Enter its name and address",
         createJapan:
           "In Japan, create the location in Stripe (address in kana and kanji), then come back here.",
         continue: "Continue",
         refused: "Stripe refuses this location: {{reason}}"
+      },
+      locationForm: {
+        title: "New location",
+        subtitle: "For Stripe: your settings don't change.",
+        name: "Location name",
+        line2: "Address line 2",
+        state: "State, province or region",
+        required: "Required",
+        create: "Create location"
       },
       removal: {
         title: "Replace the Stripe key?",

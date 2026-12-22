@@ -63,8 +63,11 @@ export type StripeLocation = {
 export type NewLocation = {
   name: string;
   line1: string;
+  /** As the postal code, the city and the state: empty or absent, it is not sent. */
+  line2?: string;
   postalCode: string;
   city: string;
+  state?: string;
   country: string;
 };
 
@@ -181,17 +184,23 @@ export async function getLocation(stripe: StripeCall, id: string): Promise<Strip
   return location;
 }
 
-/** Creates a location with the business's name and address. */
+/**
+ * Creates a location with the name and address given. A part of the address left empty is not sent:
+ * which ones a country requires is Stripe's to say (locationAddressFields).
+ */
 export async function createLocation(
   stripe: StripeCall,
   location: NewLocation
 ): Promise<StripeLocation> {
+  const { line2, state, postalCode, city } = location;
   const created = parseLocation(
     await call(stripe, "POST", "/v1/terminal/locations", {
       display_name: location.name.trim().slice(0, MAX_LOCATION_NAME_LENGTH),
       "address[line1]": location.line1,
-      "address[postal_code]": location.postalCode,
-      "address[city]": location.city,
+      ...(line2 ? { "address[line2]": line2 } : {}),
+      ...(postalCode ? { "address[postal_code]": postalCode } : {}),
+      ...(city ? { "address[city]": city } : {}),
+      ...(state ? { "address[state]": state } : {}),
       "address[country]": location.country
     })
   );

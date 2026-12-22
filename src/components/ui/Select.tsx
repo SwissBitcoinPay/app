@@ -1,6 +1,6 @@
 import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 
-import { control, makeStyles, radius, sans, space, type, useTheme } from "@/theme";
+import { control, makeStyles, radius, sans, space, stroke, type, useTheme } from "@/theme";
 
 import { Icon } from "./Icon";
 import { Spinner } from "./Spinner";
@@ -20,6 +20,8 @@ type SelectProps = {
    * place of the chevron.
    */
   busy?: boolean;
+  /** Why the choice is refused ("Required"), in the frame as TextField's `error`. */
+  error?: string | null;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 };
@@ -33,6 +35,7 @@ export function Select({
   onPress,
   disabled: disabledProp = false,
   busy = false,
+  error,
   style,
   testID
 }: SelectProps) {
@@ -46,7 +49,9 @@ export function Select({
       {label ? <Text style={styles.label}>{label}</Text> : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={label ? `${label}, ${value ?? placeholder ?? ""}` : undefined}
+        accessibilityLabel={
+          label ? `${label}, ${error || (value ?? placeholder ?? "")}` : undefined
+        }
         accessibilityState={{ disabled, busy }}
         disabled={disabled}
         onPress={onPress}
@@ -59,7 +64,8 @@ export function Select({
               !disabled && (hovered || pressed)
                 ? colors.background.accentSubtle
                 : colors.background.subtle
-          }
+          },
+          !!error && styles.frameError
         ]}
       >
         <View style={styles.values}>
@@ -79,6 +85,11 @@ export function Select({
             </Text>
           ) : null}
         </View>
+        {error ? (
+          <Text accessibilityRole="alert" numberOfLines={1} style={styles.error}>
+            {error}
+          </Text>
+        ) : null}
         {busy ? (
           <Spinner size={16} testID={testID && `${testID}-saving`} />
         ) : (
@@ -104,6 +115,22 @@ const useStyles = makeStyles(({ colors }) => ({
     justifyContent: "space-between",
     paddingHorizontal: 18,
     gap: space[3]
+  },
+  // The border drawn inside the frame: its content stays in place.
+  frameError: {
+    borderWidth: stroke.control,
+    borderColor: colors.danger.fg,
+    paddingHorizontal: 18 - stroke.control
+  },
+  error: {
+    ...sans(600),
+    position: "absolute",
+    left: 18 - stroke.control,
+    right: 18,
+    bottom: 4,
+    fontSize: 10.5,
+    lineHeight: 12.6,
+    color: colors.danger.fg
   },
   values: {
     flex: 1,

@@ -21,6 +21,8 @@ type OptionCardProps = {
    * Ringed rather than raised, a little tighter ("Change mode" on a desktop): one of a dialog's choices, not a card on a screen.
    */
   outlined?: boolean;
+  /** Over the card's surface, under its content: the glow of one that just arrived (GlowFade). */
+  underlay?: ReactNode;
   testID?: string;
 };
 
@@ -34,6 +36,7 @@ export function OptionCard({
   onPress,
   disabled = false,
   outlined = false,
+  underlay,
   testID
 }: OptionCardProps) {
   const { colors } = useTheme();
@@ -54,6 +57,7 @@ export function OptionCard({
         }
       ]}
     >
+      {underlay}
       <View style={[styles.badge, outlined && styles.badgeOutlined]}>{leading}</View>
       <View style={styles.texts}>
         {tag ? (

@@ -14,7 +14,7 @@ currency; sattle.me never holds it, runs no server for it and receives nothing o
 | Stripe's REST API            | `src/lib/tap-to-pay/stripe-api.ts` (connection tokens, locations)                       |
 | Stripe Terminal's SDK        | `src/lib/tap-to-pay/terminal.ts`, mounted by `src/features/tap-to-pay/TapToPayHost.tsx` |
 | Device copy, pending payment | `src/lib/tap-to-pay/store.ts` (secure store, per profile slot, wiped by `wipeDevice`)   |
-| Owner's settings             | `src/features/tap-to-pay/BankCardScreen.tsx`, `BankCardSteps.tsx`                       |
+| Owner's settings             | `src/features/tap-to-pay/BankCardScreen.tsx`, `BankCardSteps.tsx`, `LocationSheet.tsx`  |
 | Charge screen                | `src/app/(app)/pos/charge.tsx`, `src/features/tap-to-pay/useBankCardPayment.ts`         |
 | Sign-up's last step          | `src/app/onboarding/tap-to-pay.tsx`, `src/features/tap-to-pay/BankCardSignUpStep.tsx`   |
 | Android card detection       | `src/lib/nfc/boltcard.ts` (`bankCards`), `src/lib/nfc/bank-card.ts`                     |
@@ -87,10 +87,10 @@ currency; sattle.me never holds it, runs no server for it and receives nothing o
 ## 2. What Stripe receives
 
 From the phone, with the merchant's key: the location's name and address when the merchant
-creates one (the business's name and address), connection tokens, and for each payment its amount,
-currency, the sale's note as description and `metadata.source = sattle.me`. Stripe's SDK reads the
-card and the phone's position (Stripe requires it while taking payments). Nothing else of the
-account, its wallet or its customers.
+creates one (as typed in its form, filled in with the business's), connection tokens, and for each
+payment its amount, currency, the sale's note as description and `metadata.source = sattle.me`.
+Stripe's SDK reads the card and the phone's position (Stripe requires it while taking payments).
+Nothing else of the account, its wallet or its customers.
 
 ## 3. Apple's requirements for Tap to Pay on iPhone
 

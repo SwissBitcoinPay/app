@@ -6010,12 +6010,20 @@ const it: Translations = {
         list: "Nel tuo account Stripe",
         none: "Ancora nessun luogo nel tuo account Stripe.",
         create: "Crea un luogo",
-        createCaption: "Precompilato con il nome e l'indirizzo dell'attività",
-        createNeedsAddress: "Aggiungi prima l'indirizzo dell'attività in Impostazioni › Attività.",
+        createCaption: "Inserisci il nome e l'indirizzo",
         createJapan:
           "In Giappone, crea il luogo in Stripe (indirizzo in kana e in kanji), poi torna qui.",
         continue: "Continua",
         refused: "Stripe rifiuta questo luogo: {{reason}}"
+      },
+      locationForm: {
+        title: "Nuovo luogo",
+        subtitle: "Per Stripe: le tue impostazioni non cambiano.",
+        name: "Nome del luogo",
+        line2: "Complemento d'indirizzo",
+        state: "Stato, provincia o regione",
+        required: "Obbligatorio",
+        create: "Crea il luogo"
       },
       removal: {
         title: "Sostituire la chiave Stripe?",

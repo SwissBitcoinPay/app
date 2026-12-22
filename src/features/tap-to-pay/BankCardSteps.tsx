@@ -1,21 +1,29 @@
 import * as Clipboard from "expo-clipboard";
 import { Redirect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { StackActions } from "expo-router/react-navigation";
-import type { TFunction } from "i18next";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Keyboard, View } from "react-native";
+import Animated, {
+  Easing,
+  FadeIn,
+  LinearTransition,
+  ReduceMotion,
+  useReducedMotion
+} from "react-native-reanimated";
 
 import { Button } from "@/components/ui/Button";
 import { openExternal } from "@/components/ui/external-link";
 import { Callout } from "@/components/ui/Callout";
+import { SHEET_IN } from "@/components/ui/easing";
+import { GlowFade } from "@/components/ui/GlowFade";
 import { Lead } from "@/components/ui/Heading";
 import { Icon } from "@/components/ui/Icon";
 import { OptionCard } from "@/components/ui/OptionCard";
 import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
-import { NO_LOCATION_CREATION_COUNTRIES, STRIPE_KEY_CREATION_URL } from "@/config/tap-to-pay";
+import { STRIPE_KEY_CREATION_URL } from "@/config/tap-to-pay";
 import { useUnlocked } from "@/features/navigation/lock";
 import { linkBankCard } from "@/features/settings/account-settings";
 import {
@@ -28,13 +36,11 @@ import {
 } from "@/features/settings/parts";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
 import { usePos } from "@/features/terminal/pos";
-import { logFailure } from "@/lib/log/log";
 import type { MerchantSettings } from "@/lib/settings/merchant";
 import { expectSystemUi } from "@/lib/system-ui";
 import { checkStripeKey } from "@/lib/tap-to-pay/key";
 import {
   createConnectionToken,
-  createLocation,
   getLocation,
   listLocations,
   StripeApiError,
@@ -42,17 +48,19 @@ import {
 } from "@/lib/tap-to-pay/stripe-api";
 import { tapToPayUnavailable } from "@/lib/tap-to-pay/terminal";
 import { isCardHolderProfile, isMemberProfile } from "@/lib/terminal/model";
-import { makeStyles, palette, sans, space, type, useTheme } from "@/theme";
+import { makeStyles, motion, palette, radius, sans, space, stroke, type, useTheme } from "@/theme";
 
 import { linkDraft, noteKeyReplaced, setLinkDraft, type LinkDraft } from "./link-draft";
+import { LocationSheet } from "./LocationSheet";
+import { logStripeFailure, stripeErrorMessage } from "./stripe-failure";
 
 /*
  * The steps of linking Stripe, from "Bank card" (BankCardScreen.tsx): the key, created in Stripe
  * from a link that fills in its name and its two permissions, pasted here and checked with Stripe
  * (it lists the account's locations); then the location the phones take payments at, one of the
- * account's or one created with the business's name and address. Replacing the key keeps the
- * location when the new key's account has it. Stripe is asked from this device only, with the key
- * pasted; it reaches the account's settings once every check passed.
+ * account's or one created from here (LocationSheet.tsx). Replacing the key keeps the location when
+ * the new key's account has it. Stripe is asked from this device only, with the key pasted; it
+ * reaches the account's settings once every check passed.
  */
 
 /** The owner's, on a device that takes bank cards: anything else goes back to "Settings". */
@@ -71,36 +79,6 @@ function useOwnerSettings(): MerchantSettings | null {
     return null;
   }
   return settings;
-}
-
-/** What Stripe's refusal of the key or of a location means for the merchant. */
-function stripeErrorMessage(error: unknown, t: TFunction): string {
-  if (!(error instanceof StripeApiError)) return t("bankCard.settings.keyStep.network");
-  switch (error.code) {
-    case "unknownKey":
-      return t("bankCard.settings.keyStep.unknownKey");
-    case "permission":
-      return t("bankCard.settings.keyStep.permission", {
-        permission: error.permission ?? "rak_terminal_connection_token_write"
-      });
-    case "locationUnknown":
-      return t("bankCard.failure.locationUnknown.owner");
-    case "refused":
-      return t("bankCard.settings.keyStep.refused", { reason: error.reason ?? "" });
-    default:
-      return t("bankCard.settings.keyStep.network");
-  }
-}
-
-/** A Stripe answer the merchant can do nothing about is the app's failure: logged. */
-function logStripeFailure(event: string, error: unknown): void {
-  if (
-    !(error instanceof StripeApiError) ||
-    error.code === "network" ||
-    error.code === "invalidResponse"
-  ) {
-    logFailure(event, error);
-  }
 }
 
 export function BankCardKeyScreen() {
@@ -286,15 +264,6 @@ export function BankCardLocationScreen() {
   return <LocationStep settings={settings} draft={draft} />;
 }
 
-/** Why the business's own location cannot be created from here, or null when it can. */
-function creationBlocked(settings: MerchantSettings): "address" | "japan" | null {
-  const address = settings.businessAddress;
-  if (!address?.street || !address.postalCode || !address.city || !address.country) {
-    return "address";
-  }
-  return NO_LOCATION_CREATION_COUNTRIES.includes(address.country) ? "japan" : null;
-}
-
 function LocationStep({ settings, draft }: { settings: MerchantSettings; draft: LinkDraft }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -305,9 +274,13 @@ function LocationStep({ settings, draft }: { settings: MerchantSettings; draft: 
   const [locations, setLocations] = useState<StripeLocation[] | null>(draft.locations);
   const [chosen, setChosen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"reading" | "creating" | "saving" | null>(
+  const [busy, setBusy] = useState<"reading" | "saving" | null>(
     draft.locations === null ? "reading" : null
   );
+  const [formOpen, setFormOpen] = useState(false);
+  // The location just created, which arrives in the list once the form is out of sight.
+  const [arrived, setArrived] = useState<string | null>(null);
+  const arrival = useArrivalMotion();
   const stripe = { key: draft.key };
 
   /** Reads the account's locations; `busy` is "reading" meanwhile (set by the caller). */
@@ -341,33 +314,14 @@ function LocationStep({ settings, draft }: { settings: MerchantSettings; draft: 
     locations?.find((location) => location.id === settings.bankCard?.locationId) ??
     locations?.[0] ??
     null;
-  const blocked = creationBlocked(settings);
 
-  const create = async () => {
-    const address = settings.businessAddress;
-    if (blocked !== null || !address?.country) return;
-    setBusy("creating");
+  const formHidden = (created: StripeLocation | null) => {
+    setFormOpen(false);
+    if (!created) return;
+    setLocations((current) => [created, ...(current ?? [])]);
+    setChosen(created.id);
+    setArrived(created.id);
     setError(null);
-    try {
-      const created = await createLocation(stripe, {
-        name: settings.businessName,
-        line1: address.street,
-        postalCode: address.postalCode,
-        city: address.city,
-        country: address.country
-      });
-      setLocations((current) => [created, ...(current ?? [])]);
-      setChosen(created.id);
-    } catch (reason) {
-      logStripeFailure("Creating a Stripe location failed", reason);
-      setError(
-        reason instanceof StripeApiError && reason.code === "refused"
-          ? t("bankCard.settings.locationStep.refused", { reason: reason.reason ?? "" })
-          : stripeErrorMessage(reason, t)
-      );
-    } finally {
-      setBusy(null);
-    }
   };
 
   const confirm = async () => {
@@ -433,7 +387,7 @@ function LocationStep({ settings, draft }: { settings: MerchantSettings; draft: 
         </Button>
       ) : (
         <>
-          <View style={styles.list}>
+          <Animated.View layout={arrival.slide} style={styles.list}>
             <GroupLabel>{t("bankCard.settings.locationStep.list")}</GroupLabel>
             {locations.length === 0 ? (
               <Text style={styles.empty} testID="bank-card-locations-none">
@@ -442,51 +396,104 @@ function LocationStep({ settings, draft }: { settings: MerchantSettings; draft: 
             ) : (
               <View style={styles.choices} accessibilityRole="radiogroup">
                 {locations.map((location) => (
-                  <OptionCard
+                  <Animated.View
                     key={location.id}
-                    title={location.name}
-                    description={[location.line1, location.city].filter((part) => part).join(", ")}
-                    leading={<Icon name="store" size={18} color={colors.text.primary} />}
-                    selected={selected?.id === location.id}
-                    disabled={busy !== null}
-                    onPress={() => setChosen(location.id)}
-                    testID={`bank-card-location-${location.id}`}
-                  />
+                    layout={arrival.slide}
+                    entering={location.id === arrived ? arrival.cardIn : undefined}
+                  >
+                    <OptionCard
+                      title={location.name}
+                      description={[location.line1, location.city]
+                        .filter((part) => part)
+                        .join(", ")}
+                      leading={<Icon name="store" size={18} color={colors.text.primary} />}
+                      selected={selected?.id === location.id}
+                      disabled={busy !== null}
+                      onPress={() => setChosen(location.id)}
+                      underlay={
+                        location.id === arrived ? (
+                          <GlowFade
+                            delay={ARRIVAL_DELAY_MS}
+                            fade={ARRIVAL_GLOW_FADE_MS}
+                            style={styles.glow}
+                            testID="bank-card-location-glow"
+                          />
+                        ) : null
+                      }
+                      testID={`bank-card-location-${location.id}`}
+                    />
+                  </Animated.View>
                 ))}
               </View>
             )}
-          </View>
-          <SettingsCard>
-            <SettingsRow
-              icon="plus"
-              label={t("bankCard.settings.locationStep.create")}
-              caption={
-                blocked === "address"
-                  ? t("bankCard.settings.locationStep.createNeedsAddress")
-                  : blocked === "japan"
-                    ? t("bankCard.settings.locationStep.createJapan")
-                    : t("bankCard.settings.locationStep.createCaption")
-              }
-              captionWarning={blocked !== null}
-              trailing={busy === "creating" ? <Spinner size={18} /> : undefined}
-              onPress={blocked === null && busy === null ? () => void create() : undefined}
-              wrap
-              testID="bank-card-location-create"
+          </Animated.View>
+          <Animated.View layout={arrival.slide}>
+            <SettingsCard>
+              <SettingsRow
+                icon="plus"
+                label={t("bankCard.settings.locationStep.create")}
+                caption={t("bankCard.settings.locationStep.createCaption")}
+                onPress={busy === null ? () => setFormOpen(true) : undefined}
+                wrap
+                testID="bank-card-location-create"
+              />
+            </SettingsCard>
+          </Animated.View>
+          {/* Once the first location arrived, the button that waited for it lights over its sand. */}
+          <Animated.View layout={arrival.slide} style={arrived !== null && styles.continueSand}>
+            <Animated.View
+              key={locations.length === 0 ? "waiting" : "ready"}
+              entering={arrived !== null ? arrival.buttonIn : undefined}
+            >
+              <Button
+                variant="primary"
+                loading={busy === "saving"}
+                disabled={selected === null}
+                onPress={() => void confirm()}
+                testID="bank-card-location-continue"
+              >
+                {t("bankCard.settings.locationStep.continue")}
+              </Button>
+            </Animated.View>
+          </Animated.View>
+          {formOpen ? (
+            <LocationSheet
+              stripe={stripe}
+              settings={settings}
+              locations={locations}
+              onHidden={formHidden}
             />
-          </SettingsCard>
-          <Button
-            variant="primary"
-            loading={busy === "saving"}
-            disabled={selected === null || (busy !== null && busy !== "saving")}
-            onPress={() => void confirm()}
-            testID="bank-card-location-continue"
-          >
-            {t("bankCard.settings.locationStep.continue")}
-          </Button>
+          ) : null}
         </>
       )}
     </SettingsPage>
   );
+}
+
+/** What arrives in the list fades in this long after what is under it started to make room. */
+const ARRIVAL_DELAY_MS = 80;
+/** Its glow, once held, fades back this fast: one location, looked at already. */
+const ARRIVAL_GLOW_FADE_MS = 450;
+
+/**
+ * How a location created arrives in the list, as a row in "Wallet": what is under it slides down
+ * (motion.activityFold) as it fades in, lit (GlowFade), and "Continue" with it. With Reduce
+ * Motion, the fades alone.
+ */
+function useArrivalMotion() {
+  const reduceMotion = useReducedMotion();
+  const fade = (duration: number) =>
+    FadeIn.duration(duration)
+      .delay(ARRIVAL_DELAY_MS)
+      .easing(Easing.out(Easing.cubic))
+      .reduceMotion(ReduceMotion.Never);
+  return {
+    slide: reduceMotion
+      ? undefined
+      : LinearTransition.duration(motion.activityFold).easing(Easing.bezier(...SHEET_IN)),
+    cardIn: fade(motion.activityFade),
+    buttonIn: fade(motion.loadingArrival)
+  };
 }
 
 const useStyles = makeStyles(({ colors }) => ({
@@ -514,6 +521,9 @@ const useStyles = makeStyles(({ colors }) => ({
   reading: { alignItems: "center", paddingVertical: space[8] },
   list: { gap: space[3] },
   choices: { gap: space[4] },
+  // Inside the card's border.
+  glow: { borderRadius: radius.lg - stroke.control },
+  continueSand: { borderRadius: radius.pill, backgroundColor: colors.background.subtle },
   empty: {
     ...sans(500),
     paddingHorizontal: 4,

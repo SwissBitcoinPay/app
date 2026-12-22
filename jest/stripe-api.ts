@@ -10,7 +10,14 @@
 export type FakeLocation = {
   id: string;
   display_name: string;
-  address: { line1: string; city: string; postal_code: string; country: string };
+  address: {
+    line1: string;
+    line2?: string;
+    city: string;
+    postal_code: string;
+    state?: string;
+    country: string;
+  };
 };
 
 type FakeAccount = {
@@ -148,8 +155,10 @@ function answer(url: URL, init: RequestInit | undefined): Response {
       display_name: body.display_name ?? "",
       address: {
         line1: body["address[line1]"] ?? "",
+        line2: body["address[line2]"],
         city: body["address[city]"] ?? "",
         postal_code: body["address[postal_code]"] ?? "",
+        state: body["address[state]"],
         country
       }
     };

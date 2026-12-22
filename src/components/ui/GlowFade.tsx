@@ -17,17 +17,28 @@ import { makeStyles, motion } from "@/theme";
  * mount, held (motion.arrivalGlowHold), then fading back (motion.arrivalGlowFade). A colour, not a
  * movement: kept with Reduce Motion. Over its parent's whole box (`style` widens or rounds it),
  * under the siblings drawn after it, taking no touch, hidden from screen readers. Mount it again
- * (a new `key`) to light it again.
+ * (a new `key`) to light it again. `delay`: held that much longer, what it lights fading in
+ * meanwhile. `fade`: how long it takes to fade back, when not motion.arrivalGlowFade.
  */
-export function GlowFade({ style, testID }: { style?: StyleProp<ViewStyle>; testID?: string }) {
+export function GlowFade({
+  delay = 0,
+  fade = motion.arrivalGlowFade,
+  style,
+  testID
+}: {
+  delay?: number;
+  fade?: number;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+}) {
   const styles = useStyles();
   const glow = useSharedValue(1);
   useEffect(() => {
     glow.set(
       withDelay(
-        motion.arrivalGlowHold,
+        delay + motion.arrivalGlowHold,
         withTiming(0, {
-          duration: motion.arrivalGlowFade,
+          duration: fade,
           easing: Easing.out(Easing.ease),
           reduceMotion: ReduceMotion.Never
         }),
@@ -35,7 +46,7 @@ export function GlowFade({ style, testID }: { style?: StyleProp<ViewStyle>; test
       )
     );
     return () => cancelAnimation(glow);
-  }, [glow]);
+  }, [glow, delay, fade]);
   const glowStyle = useAnimatedStyle(() => ({ opacity: glow.get() }));
   return (
     <Animated.View

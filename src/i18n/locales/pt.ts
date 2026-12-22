@@ -5968,12 +5968,20 @@ const pt: Translations = {
         list: "Na sua conta Stripe",
         none: "Ainda não há nenhum local na sua conta Stripe.",
         create: "Criar um local",
-        createCaption: "Pré-preenchido com o nome e a morada do negócio",
-        createNeedsAddress: "Adicione primeiro a morada do negócio em Definições › Negócio.",
+        createCaption: "Introduza o nome e a morada",
         createJapan:
           "No Japão, crie o local na Stripe (morada em kana e em kanji) e depois volte aqui.",
         continue: "Continuar",
         refused: "A Stripe recusa este local: {{reason}}"
+      },
+      locationForm: {
+        title: "Novo local",
+        subtitle: "Para a Stripe: as suas definições não mudam.",
+        name: "Nome do local",
+        line2: "Complemento de morada",
+        state: "Estado, província ou região",
+        required: "Obrigatório",
+        create: "Criar o local"
       },
       removal: {
         title: "Substituir a chave Stripe?",

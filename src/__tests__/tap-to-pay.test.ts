@@ -8,6 +8,7 @@ import { fakeStripeKey } from "../../jest/stripe-keys";
 import {
   STRIPE_COUNTRY_CURRENCIES,
   cardBrandsOf,
+  locationAddressFields,
   stripeCurrencyDigits,
   stripeCurrencyOf,
   stripePaymentUrl
@@ -244,6 +245,22 @@ describe("amounts", () => {
   });
 });
 
+describe("a new location's address", () => {
+  it.each([
+    ["CH", ["postalCode", "city"], ["postalCode", "city"]],
+    ["IT", ["postalCode", "city", "state"], ["postalCode", "city", "state"]],
+    ["IE", ["postalCode", "city"], ["postalCode"]],
+    ["HK", ["postalCode", "city", "state"], ["state"]],
+    ["GI", ["postalCode", "city"], []],
+    ["MX", ["line2", "postalCode", "city", "state"], ["line2", "postalCode", "city", "state"]],
+    // Not on Stripe's list, or none picked yet.
+    ["ZZ", ["postalCode", "city"], ["postalCode", "city"]],
+    [null, ["postalCode", "city"], ["postalCode", "city"]]
+  ])("in %s shows %j and requires %j", (country, shown, required) => {
+    expect(locationAddressFields(country)).toEqual({ shown, required });
+  });
+});
+
 describe("a payment's page in Stripe's dashboard", () => {
   it("is its PaymentIntent's, in the test data for a payment of the test mode", () => {
     expect(stripePaymentUrl("pi_3QhTestPaymentIntent01", false)).toBe(
@@ -293,6 +310,43 @@ describe("Stripe's API", () => {
       }
     });
     await expect(createConnectionToken(stripe, created.id)).resolves.toBe("pst_test_FakeToken");
+  });
+
+  it("creates a location with what its country asks for, an empty part not sent", async () => {
+    StripeApiFake.addStripeAccount({ key: LIVE_KEY, country: "MX" });
+    await createLocation(stripe, {
+      name: "Café Norte",
+      line1: "Calle Orizaba 42",
+      line2: "Roma Norte",
+      postalCode: "06700",
+      city: "Ciudad de México",
+      state: "CMX",
+      country: "MX"
+    });
+    expect(StripeApiFake.stripeCalls.at(-1)?.body).toEqual({
+      display_name: "Café Norte",
+      "address[line1]": "Calle Orizaba 42",
+      "address[line2]": "Roma Norte",
+      "address[postal_code]": "06700",
+      "address[city]": "Ciudad de México",
+      "address[state]": "CMX",
+      "address[country]": "MX"
+    });
+    StripeApiFake.addStripeAccount({ key: LIVE_KEY, country: "GI" });
+    await createLocation(stripe, {
+      name: "Rock Café",
+      line1: "1 Main Street",
+      line2: "",
+      postalCode: "",
+      city: "",
+      state: "",
+      country: "GI"
+    });
+    expect(StripeApiFake.stripeCalls.at(-1)?.body).toEqual({
+      display_name: "Rock Café",
+      "address[line1]": "1 Main Street",
+      "address[country]": "GI"
+    });
   });
 
   it("classes each failure", async () => {

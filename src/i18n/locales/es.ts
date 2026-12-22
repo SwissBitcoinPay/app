@@ -5974,12 +5974,20 @@ const es: Translations = {
         list: "En tu cuenta de Stripe",
         none: "Todavía no hay ninguna ubicación en tu cuenta de Stripe.",
         create: "Crear una ubicación",
-        createCaption: "Rellenada con el nombre y la dirección del negocio",
-        createNeedsAddress: "Añade primero la dirección del negocio en Ajustes › Negocio.",
+        createCaption: "Introduce su nombre y su dirección",
         createJapan:
           "En Japón, crea la ubicación en Stripe (dirección en kana y en kanji) y vuelve aquí.",
         continue: "Continuar",
         refused: "Stripe rechaza esta ubicación: {{reason}}"
+      },
+      locationForm: {
+        title: "Nueva ubicación",
+        subtitle: "Para Stripe: tus ajustes no cambian.",
+        name: "Nombre de la ubicación",
+        line2: "Complemento de dirección",
+        state: "Estado, provincia o región",
+        required: "Obligatorio",
+        create: "Crear la ubicación"
       },
       removal: {
         title: "¿Sustituir la clave de Stripe?",

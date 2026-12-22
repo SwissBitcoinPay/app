@@ -1,8 +1,15 @@
 import i18n, { resources } from "@/i18n";
 
 import * as Clipboard from "expo-clipboard";
-import { act, fireEvent, renderRouter, screen, waitFor } from "expo-router/testing-library";
-import { AppState, Linking, PermissionsAndroid, Platform, type AppStateStatus } from "react-native";
+import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
+import {
+  AppState,
+  Linking,
+  PermissionsAndroid,
+  Platform,
+  ScrollView,
+  type AppStateStatus
+} from "react-native";
 
 import AppLayout from "@/app/(app)/_layout";
 import AmountScreen from "@/app/(app)/pos/index";
@@ -20,6 +27,8 @@ import { linkBankCard } from "@/features/settings/account-settings";
 import { loadDeviceBankCardLink } from "@/features/tap-to-pay/device-link";
 import { resetPayRequests } from "@/features/terminal/invoice";
 import { getTerminalProfile, resetTerminalProfileCache } from "@/features/terminal/profile-cache";
+import type { Language } from "@/i18n/languages";
+import { getCountryName } from "@/lib/countries";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatPercent } from "@/lib/locale/format";
 import { readerState } from "@/lib/tap-to-pay/terminal";
@@ -30,7 +39,12 @@ import { TEST_WALLET_ID, openTestAccount } from "../../jest/account";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as NfcFake from "../../jest/nfc-manager";
 import type * as RelaysFake from "../../jest/nostr-relays";
-import { addStripeAccount, revokeStripeKey, stripeCalls } from "../../jest/stripe-api";
+import {
+  addStripeAccount,
+  revokeStripeKey,
+  stripeCalls,
+  stripeOffline
+} from "../../jest/stripe-api";
 import {
   connects,
   dropReader,
@@ -309,54 +323,234 @@ describe("Settings › Payments › Bank card, the owner's", () => {
     expect(getAccountSettings()?.bankCard).toBeNull();
   });
 
-  it("creates the location with the business's name and address, none in Stripe yet", async () => {
-    await ownerDevice({
-      businessAddress: {
-        street: "Rue du Lac 12",
-        postalCode: "1006",
-        city: "Lausanne",
-        country: "CH"
-      }
-    });
-    addStripeAccount({ key: LIVE_KEY });
-    const router = await open("/settings/bank-card/key");
-    await pasteKey(LIVE_KEY);
-    await fireEvent.press(screen.getByTestId("bank-card-key-verify"));
-    expect(await screen.findByTestId("bank-card-locations-none")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("bank-card-location-create"));
-    const creation = () =>
-      stripeCalls.find(
+  describe("a location created from the location step", () => {
+    const creations = () =>
+      stripeCalls.filter(
         ({ method, path }) => method === "POST" && path === "/v1/terminal/locations"
       );
-    await waitFor(() => expect(creation()).toBeTruthy());
-    expect(creation()?.body).toMatchObject({
-      display_name: getAccountSettings()!.businessName,
-      "address[line1]": "Rue du Lac 12",
-      "address[postal_code]": "1006",
-      "address[city]": "Lausanne",
-      "address[country]": "CH"
-    });
-    await fireEvent.press(await screen.findByTestId("bank-card-location-continue"));
-    await waitFor(() => expect(router.getPathname()).toBe("/settings/bank-card"));
-    expect(getAccountSettings()?.bankCard).toMatchObject({ country: "CH", team: true });
-  });
+    const type = (name: string, value: string) =>
+      fireEvent.changeText(screen.getByTestId(`location-form-${name}`), value);
+    const typed = (name: string) => screen.getByTestId(`location-form-${name}`).props.value;
+    const create = () => fireEvent.press(screen.getByTestId("location-form-create"));
+    async function pickCountry(search: string, name: string) {
+      await fireEvent.press(screen.getByTestId("location-form-country"));
+      await fireEvent.changeText(await screen.findByTestId("country-search"), search);
+      await fireEvent.press(await screen.findByText(name));
+      await waitFor(() => expect(screen.queryByTestId("country-search")).toBeNull());
+    }
+    /** The key pasted and checked, then the form of a new location opened. */
+    async function openForm() {
+      const router = await open("/settings/bank-card/key");
+      await pasteKey(LIVE_KEY);
+      await fireEvent.press(screen.getByTestId("bank-card-key-verify"));
+      await fireEvent.press(await screen.findByTestId("bank-card-location-create"));
+      await screen.findByTestId("location-form-name");
+      return router;
+    }
 
-  it("offers no creation without the business's address", async () => {
-    await ownerDevice({ businessAddress: null });
-    addStripeAccount({ key: LIVE_KEY });
-    await open("/settings/bank-card/key");
-    await pasteKey(LIVE_KEY);
-    await fireEvent.press(screen.getByTestId("bank-card-key-verify"));
-    const create = await screen.findByTestId("bank-card-location-create");
-    expect(create).toHaveTextContent(t("bankCard.settings.locationStep.createNeedsAddress"), {
-      exact: false
+    it("on a new account, without an address in the settings: typed, created, chosen, linked", async () => {
+      await ownerDevice({
+        businessName: "Merchant 7F3A",
+        businessAddress: null,
+        detectedCountry: "CH"
+      });
+      addStripeAccount({ key: LIVE_KEY });
+      const router = await openForm();
+      expect(screen.getByTestId("bank-card-locations-none")).toBeTruthy();
+      expect(typed("name")).toBe("Merchant 7F3A");
+      expect(typed("line1")).toBe("");
+      expect(screen.queryByTestId("location-form-state")).toBeNull();
+      await type("name", "Bakery");
+      await type("line1", " Rue du Marché 14 ");
+      await type("postalCode", "1003");
+      await type("city", "Lausanne");
+      await create();
+      // Arrived in the list once the form left, lit and chosen.
+      const card = await screen.findByTestId("bank-card-location-tml_Fake1");
+      expect(card.props.accessibilityState).toMatchObject({ checked: true });
+      expect(card).toHaveTextContent("Rue du Marché 14, Lausanne", { exact: false });
+      expect(
+        screen.getByTestId("bank-card-location-glow", { includeHiddenElements: true })
+      ).toBeTruthy();
+      expect(screen.queryByTestId("location-form")).toBeNull();
+      expect(creations().map(({ body }) => body)).toEqual([
+        {
+          display_name: "Bakery",
+          "address[line1]": "Rue du Marché 14",
+          "address[postal_code]": "1003",
+          "address[city]": "Lausanne",
+          "address[country]": "CH"
+        }
+      ]);
+      await fireEvent.press(screen.getByTestId("bank-card-location-continue"));
+      await waitFor(() => expect(router.getPathname()).toBe("/settings/bank-card"));
+      expect(getAccountSettings()).toMatchObject({
+        bankCard: { locationId: "tml_Fake1", locationName: "Bakery", country: "CH", team: true },
+        // The location's alone: the business keeps its own.
+        businessName: "Merchant 7F3A",
+        businessAddress: null
+      });
     });
-    await fireEvent.press(create);
-    expect(stripeCalls.filter(({ method }) => method === "POST")).toEqual([]);
-    expect(getAccountSettings()?.bankCard).toBeNull();
-    expect(
-      screen.getByTestId("bank-card-location-continue").props.accessibilityState
-    ).toMatchObject({ disabled: true });
+
+    it("opens filled in with the business's name and address, sent as they are", async () => {
+      await ownerDevice({
+        businessAddress: {
+          street: "Rue du Lac 12",
+          postalCode: "1006",
+          city: "Lausanne",
+          country: "CH"
+        }
+      });
+      addStripeAccount({ key: LIVE_KEY });
+      await openForm();
+      await create();
+      await screen.findByTestId("bank-card-location-tml_Fake1");
+      expect(creations().map(({ body }) => body)).toEqual([
+        {
+          display_name: getAccountSettings()!.businessName,
+          "address[line1]": "Rue du Lac 12",
+          "address[postal_code]": "1006",
+          "address[city]": "Lausanne",
+          "address[country]": "CH"
+        }
+      ]);
+    });
+
+    it("tells each field missing, the country too, and asks Stripe nothing", async () => {
+      await ownerDevice({ businessAddress: null, detectedCountry: null });
+      addStripeAccount({ key: LIVE_KEY });
+      await openForm();
+      const required = t("bankCard.settings.locationForm.required");
+      await create();
+      // The street, the postal code, the city and the country.
+      expect(screen.getAllByText(required)).toHaveLength(4);
+      await type("line1", "Rue du Marché 14");
+      expect(screen.getAllByText(required)).toHaveLength(3);
+      expect(creations()).toEqual([]);
+      expect(getAccountSettings()?.bankCard).toBeNull();
+    });
+
+    it("asks for the state where Stripe requires it", async () => {
+      await ownerDevice({ businessAddress: null, detectedCountry: "CH" });
+      addStripeAccount({ key: LIVE_KEY, country: "IT" });
+      await openForm();
+      await type("line1", "Via Dante 8");
+      await type("postalCode", "20121");
+      await type("city", "Milano");
+      await pickCountry("ital", getCountryName("IT", i18n.language as Language));
+      await create();
+      expect(screen.getAllByText(t("bankCard.settings.locationForm.required"))).toHaveLength(1);
+      expect(creations()).toEqual([]);
+      await type("state", "MI");
+      await create();
+      await screen.findByTestId("bank-card-location-tml_Fake1");
+      expect(creations()[0]?.body).toMatchObject({
+        "address[state]": "MI",
+        "address[country]": "IT"
+      });
+    });
+
+    it("creates none in Japan, and says where to", async () => {
+      await ownerDevice({ businessAddress: null, detectedCountry: "JP" });
+      addStripeAccount({ key: LIVE_KEY, country: "JP" });
+      await openForm();
+      expect(screen.getByTestId("location-form-japan")).toHaveTextContent(
+        t("bankCard.settings.locationStep.createJapan"),
+        { exact: false }
+      );
+      expect(screen.getByTestId("location-form-create").props.accessibilityState).toMatchObject({
+        disabled: true
+      });
+    });
+
+    it("keeps what was typed when Stripe refuses it or does not answer, then creates it", async () => {
+      await ownerDevice({ businessAddress: null, detectedCountry: "FR" });
+      addStripeAccount({ key: LIVE_KEY });
+      await openForm();
+      await type("line1", "Rue du Marché 14");
+      await type("postalCode", "1003");
+      await type("city", "Lausanne");
+      await create();
+      expect(await screen.findByTestId("location-form-error")).toHaveTextContent(
+        t("bankCard.settings.locationStep.refused", {
+          reason: "The location's country must be the account's country."
+        }),
+        { exact: false }
+      );
+      expect(typed("line1")).toBe("Rue du Marché 14");
+
+      await pickCountry("switz", getCountryName("CH", i18n.language as Language));
+      expect(screen.queryByTestId("location-form-error")).toBeNull();
+      stripeOffline();
+      await create();
+      expect(await screen.findByTestId("location-form-error")).toHaveTextContent(
+        t("bankCard.settings.keyStep.network"),
+        { exact: false }
+      );
+      expect(typed("city")).toBe("Lausanne");
+
+      stripeOffline(false);
+      await create();
+      expect(await screen.findByTestId("bank-card-location-tml_Fake1")).toBeTruthy();
+    });
+
+    it("from the overview too, for a business already linked: the new one first and chosen", async () => {
+      await ownerDevice({ businessAddress: null, detectedCountry: "FR" });
+      await linkLiveKey();
+      await open("/settings/bank-card");
+      await fireEvent.press(await screen.findByTestId("bank-card-location"));
+      await fireEvent.press(await screen.findByTestId("bank-card-location-create"));
+      // The country of the account's locations, before the one detected.
+      expect(
+        (await screen.findByTestId("location-form-country")).props.accessibilityLabel
+      ).toContain(getCountryName("CH", i18n.language as Language));
+      await type("name", "Market");
+      await type("line1", "Grande Place 1");
+      await type("postalCode", "1800");
+      await type("city", "Vevey");
+      await create();
+      const created = await screen.findByTestId("bank-card-location-tml_Fake1");
+      expect(created.props.accessibilityState).toMatchObject({ checked: true });
+      expect(
+        screen.getByTestId("bank-card-location-tml_Lac").props.accessibilityState
+      ).toMatchObject({ checked: false });
+      await fireEvent.press(screen.getByTestId("bank-card-location-continue"));
+      await waitFor(() =>
+        expect(getAccountSettings()?.bankCard).toMatchObject({ locationName: "Market" })
+      );
+    });
+
+    it("closed without creating: the list as it was, and the form afresh at the next opening", async () => {
+      await ownerDevice({ businessAddress: null });
+      addStripeAccount({ key: LIVE_KEY });
+      await openForm();
+      await type("line1", "Rue du Marché 14");
+      await fireEvent.press(
+        within(screen.getByTestId("location-form")).getByLabelText(t("settings.close"))
+      );
+      await waitFor(() => expect(screen.queryByTestId("location-form")).toBeNull());
+      expect(screen.getByTestId("bank-card-locations-none")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("bank-card-location-create"));
+      await screen.findByTestId("location-form-name");
+      expect(typed("line1")).toBe("");
+    });
+
+    it("scrolls to the field in use as the keyboard takes its room", async () => {
+      await ownerDevice({ businessAddress: null });
+      addStripeAccount({ key: LIVE_KEY });
+      await openForm();
+      const scrollTo = jest.spyOn(ScrollView.prototype, "scrollTo");
+      const layout = (y: number, height: number) => ({
+        nativeEvent: { layout: { x: 0, y, width: 346, height } }
+      });
+      const scroll = screen.getByTestId("location-form-scroll");
+      await fireEvent(scroll, "layout", layout(0, 370));
+      await fireEvent(screen.getByTestId("location-form-city"), "layout", layout(188, 85));
+      await fireEvent(screen.getByTestId("location-form-city"), "focus");
+      expect(scrollTo).not.toHaveBeenCalled();
+      await fireEvent(scroll, "layout", layout(0, 200));
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 113, animated: false });
+    });
   });
 
   it.each([
