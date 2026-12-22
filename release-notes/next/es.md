@@ -14,6 +14,7 @@
 - **Tarjetas**: «Ajustes» se abre directamente desde una tarjeta: con la rueda dentada en la parte superior de la pantalla en el teléfono, desde la barra lateral en el ordenador. «Cambiar de perfil» está al principio de «Ajustes».
 - **Integraciones**: cada tienda muestra en directo cuántas de sus direcciones onchain están disponibles para nuevos pedidos.
 - **Seguridad**: verifica que una passkey copiada en otro gestor de contraseñas abre tu cuenta, antes de eliminar la antigua.
+- **Monedero**: en «Recibir» encuentras ahora también tu dirección Spark, para recibir desde otro monedero Spark.
 
 ### Corregido
 

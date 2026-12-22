@@ -356,6 +356,9 @@ describe("engineWallet", () => {
     await expect(wallet.listPaymentsPage()).rejects.toEqual(
       expect.objectContaining({ code: "unavailable" })
     );
+    await expect(wallet.receiveSparkAddress("02ab")).rejects.toEqual(
+      expect.objectContaining({ code: "unavailable" })
+    );
     await expect(wallet.watchChanges(() => undefined)).rejects.toEqual(
       expect.objectContaining({ code: "unavailable" })
     );

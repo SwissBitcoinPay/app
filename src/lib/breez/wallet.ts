@@ -222,6 +222,39 @@ async function identityOf(sdk: BreezSdkInterface): Promise<string> {
   }
 }
 
+/** The Spark address of `sdk`'s wallet, as the SDK gives it. */
+async function sparkAddressOf(sdk: BreezSdkInterface): Promise<string> {
+  const { ReceivePaymentMethod } = loadSdk();
+  try {
+    const { paymentRequest } = await sdk.receivePayment({
+      paymentMethod: new ReceivePaymentMethod.SparkAddress()
+    });
+    return paymentRequest;
+  } catch (error) {
+    throw new WalletError("requestFailed", "Could not get the Spark address", { cause: error });
+  }
+}
+
+/**
+ * The Spark address `address` as the SDK reads it: its owner must be the wallet `walletId`, on this
+ * build's network. Throws otherwise.
+ */
+async function readSparkAddress(
+  sdk: BreezSdkInterface,
+  address: string,
+  walletId: string
+): Promise<string> {
+  const { InputType_Tags } = loadSdk();
+  const parsed = await sdk.parse(address);
+  if (parsed.tag !== InputType_Tags.SparkAddress) throw new Error("Not a Spark address");
+  const details = parsed.inner[0];
+  checkNetwork(details.network);
+  if (details.identityPublicKey.toLowerCase() !== walletId.toLowerCase()) {
+    throw new Error("The Spark address is another wallet's");
+  }
+  return details.address;
+}
+
 /**
  * A wallet of the app on an SDK instance and a storage of its own (`storageDir`): the account's
  * (the functions exported below) or a card's (cardWallet). Each has its own connection
@@ -803,38 +836,39 @@ function createWallet(storageDir: () => string): Wallet {
 
     getSparkAddress() {
       return wallet.use(async (sdk, current) => {
-        const { ReceivePaymentMethod } = loadSdk();
-        let paymentRequest: string;
+        const address = await sparkAddressOf(sdk);
+        if (!current()) throw new WalletError("notConnected", "The wallet was disconnected");
+        return address;
+      });
+    },
+
+    receiveSparkAddress(walletId) {
+      return wallet.use(async (sdk, current) => {
+        // As for a deposit address: another wallet's would take this wallet's payments.
+        if ((await identityOf(sdk)).toLowerCase() !== walletId.toLowerCase()) {
+          throw new WalletError("notConnected", "Another wallet is connected");
+        }
+        const given = await sparkAddressOf(sdk);
+        let address: string;
         try {
-          ({ paymentRequest } = await sdk.receivePayment({
-            paymentMethod: new ReceivePaymentMethod.SparkAddress()
-          }));
+          address = await readSparkAddress(sdk, given, walletId);
         } catch (error) {
-          throw new WalletError("requestFailed", "Could not get the Spark address", {
-            cause: error
-          });
+          throw new WalletError("requestFailed", "Unexpected Spark address", { cause: error });
         }
         if (!current()) throw new WalletError("notConnected", "The wallet was disconnected");
-        return paymentRequest;
+        return address;
       });
     },
 
     prepareTransfer(address, walletId, amountSats) {
       return wallet.use(async (sdk, current) => {
-        const { FeePolicy, InputType_Tags, PaymentRequest, SendPaymentMethod_Tags } = loadSdk();
+        const { FeePolicy, PaymentRequest, SendPaymentMethod_Tags } = loadSdk();
         let quote: TransferQuote;
         try {
           if (amountSats <= 0n) throw new Error("Nothing to transfer");
-          // The SDK reads the address: its owner must be the wallet meant, on this network.
-          const parsed = await sdk.parse(address);
-          if (parsed.tag !== InputType_Tags.SparkAddress) throw new Error("Not a Spark address");
-          const details = parsed.inner[0];
-          checkNetwork(details.network);
-          if (details.identityPublicKey.toLowerCase() !== walletId.toLowerCase()) {
-            throw new Error("The Spark address is another wallet's");
-          }
+          const input = await readSparkAddress(sdk, address, walletId);
           const response = await sdk.prepareSendPayment({
-            paymentRequest: new PaymentRequest.Input({ input: details.address }),
+            paymentRequest: new PaymentRequest.Input({ input }),
             amount: amountSats,
             tokenIdentifier: undefined,
             conversionOptions: undefined,
@@ -1682,6 +1716,14 @@ export function getWalletPayment(id: string): Promise<WalletPayment | null> {
  */
 export function getWalletSparkAddress(): Promise<string> {
   return account.getSparkAddress();
+}
+
+/**
+ * The account's wallet's Spark address to show in "Receive" (Wallet.receiveSparkAddress).
+ * `walletId` is getWalletId's.
+ */
+export function getReceiveSparkAddress(walletId: string): Promise<string> {
+  return account.receiveSparkAddress(walletId);
 }
 
 /**

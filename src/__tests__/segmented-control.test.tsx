@@ -335,6 +335,39 @@ describe("SegmentedControl", () => {
     expect(onChange).toHaveBeenCalledWith("amount");
   });
 
+  it("draws a sign out of the icon font as an icon, in its option's colour", async () => {
+    const sign = jest.fn((_props: { size: number; color: string }) => null);
+    await render(
+      <SegmentedControl
+        options={[
+          { value: "lightning", label: "Lightning", icon: "bolt" },
+          { value: "spark", label: "Spark", icon: sign }
+        ]}
+        value="lightning"
+        onChange={() => undefined}
+        label="Network"
+        testID="network"
+      />
+    );
+    // A segment with an icon: a tighter row.
+    expect(segmentStyle("network-spark")).toMatchObject({
+      flexDirection: "row",
+      paddingHorizontal: space[4]
+    });
+    expect(sign).toHaveBeenLastCalledWith({ size: 13, color: colors.text.secondary });
+
+    await screen.rerender(
+      <SegmentedControl
+        options={[{ value: "spark", label: "Spark", icon: sign }]}
+        value="spark"
+        onChange={() => undefined}
+        label="Network"
+        testID="network"
+      />
+    );
+    expect(sign).toHaveBeenLastCalledWith({ size: 13, color: colors.text.primary });
+  });
+
   describe("fitted to its parent (larger text sizes)", () => {
     // Two segments of 90 × 44: 4 + 90 + 4 + 90 + 4 = 192 px wide with both labels; 4 + 90 + 4 +
     // 44 + 4 = 146 px with the chosen one's alone; 4 + 44 + 4 + 44 + 4 = 100 px with icons only.

@@ -1276,13 +1276,16 @@ describe("wallet screen", () => {
       expect(screen.queryByTestId("wallet-receive")).toBeNull();
     });
 
-    it("offers Lightning alone on a build without on-chain payments", async () => {
+    it("offers Lightning and Spark on a build without on-chain payments", async () => {
       await openWalletScreen();
       const panel = await openReceive();
       expect(panel.getByTestId("wallet-receive-address")).toHaveTextContent(ADDRESS, {
         exact: false
       });
-      expect(panel.queryByTestId("wallet-receive-network-onchain")).toBeNull();
+      expect(panel.getAllByRole("radio").map((tab) => tab.props.accessibilityLabel)).toEqual([
+        "Lightning",
+        "Spark"
+      ]);
     });
 
     it("shows a bitcoin address of its own, then a new one once paid, the payment listed at once", async () => {
@@ -1341,13 +1344,129 @@ describe("wallet screen", () => {
       expect(next.props.accessibilityLabel).not.toBe(address);
     });
 
-    /** A payment received over Lightning, as the SDK stores and tells it. */
-    const receiveOverLightning = async (sats: bigint, id = "p-received") => {
+    const SPARK_ADDRESS = sdk.fakeSparkAddress(TEST_WALLET_ID);
+
+    it("shows the wallet's Spark address in a third tab, the same at each opening", async () => {
+      mockNetwork.mockReturnValue("mainnet");
+      const copied = jest.mocked(Clipboard.setStringAsync);
+      const shared = jest
+        .spyOn(Share, "share")
+        .mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+      try {
+        await openWalletScreen();
+        expect(await screen.findByText("Till B")).toBeTruthy();
+        let panel = await openReceive();
+        expect(panel.getAllByRole("radio").map((tab) => tab.props.accessibilityLabel)).toEqual([
+          "Lightning",
+          "On-chain",
+          "Spark"
+        ]);
+        expect(panel.getByTestId("wallet-receive-network-lightning")).toBeChecked();
+
+        await fireEvent.press(panel.getByTestId("wallet-receive-network-spark"));
+        const shown = await panel.findByTestId("wallet-receive-spark-address");
+        // In full, in two halves, selectable; its code; what it takes, and what it is for.
+        expect(shown.props.accessibilityLabel).toBe(SPARK_ADDRESS);
+        expect(shown.props.children).toBe(
+          `${SPARK_ADDRESS.slice(0, 36)}\n${SPARK_ADDRESS.slice(36)}`
+        );
+        expect(shown.props.selectable).toBe(true);
+        expect(
+          within(panel.getByTestId("wallet-receive-spark-code")).getByTestId("qr-code")
+        ).toBeTruthy();
+        expect(
+          panel.getByText("Bitcoin only: tokens (stablecoins…) are not supported.")
+        ).toBeTruthy();
+        expect(
+          panel.getByText(
+            "Your permanent Spark address: share it, the amount sent from another Spark wallet arrives in your wallet at once."
+          )
+        ).toBeTruthy();
+        expect(panel.queryByTestId("wallet-receive-address")).toBeNull();
+
+        await fireEvent.press(panel.getByTestId("wallet-receive-copy"));
+        await waitFor(() => expect(copied).toHaveBeenLastCalledWith(SPARK_ADDRESS));
+        await fireEvent.press(panel.getByTestId("wallet-receive-share"));
+        expect(shared).toHaveBeenLastCalledWith({ message: SPARK_ADDRESS });
+
+        // Lightning again at the next opening, the Spark address unchanged.
+        await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+        await waitFor(() => expect(screen.queryByTestId("wallet-receive")).toBeNull());
+        panel = await openReceive();
+        expect(panel.getByTestId("wallet-receive-address")).toBeTruthy();
+        await fireEvent.press(panel.getByTestId("wallet-receive-network-spark"));
+        const again = await panel.findByTestId("wallet-receive-spark-address");
+        expect(again.props.accessibilityLabel).toBe(SPARK_ADDRESS);
+      } finally {
+        shared.mockRestore();
+      }
+    });
+
+    it("waits for the Spark address, and says when it cannot be read or is not the wallet's", async () => {
+      await openWalletScreen();
+      expect(await screen.findByText("Till B")).toBeTruthy();
+      const wallet = await walletInstance();
+      const panel = await openReceive();
+      let refuse!: (error: Error) => void;
+      wallet.receivePayment!.mockReturnValueOnce(
+        new Promise((_resolve, reject) => {
+          refuse = reject;
+        })
+      );
+      await fireEvent.press(panel.getByTestId("wallet-receive-network-spark"));
+      // Being read: no address nor code, nothing to copy.
+      expect(panel.getByTestId("wallet-receive-spark-bitcoin-only")).toBeTruthy();
+      expect(panel.queryByTestId("wallet-receive-spark-address")).toBeNull();
+      expect(panel.queryByTestId("qr-code")).toBeNull();
+      expect(panel.getByTestId("wallet-receive-copy")).toBeDisabled();
+      expect(panel.getByTestId("wallet-receive-share")).toBeDisabled();
+
+      await act(async () => refuse(new Error("Service connection failed")));
+      expect(
+        await panel.findByText("The Spark address could not be read. Try again.")
+      ).toBeTruthy();
+      expect(logged()).toContain("Reading the wallet's Spark address failed");
+      expect(panel.queryByTestId("wallet-receive-spark-bitcoin-only")).toBeNull();
+      expect(panel.queryByTestId("wallet-receive-copy")).toBeNull();
+
+      // Another wallet's address given: never shown.
+      wallet.receivePayment!.mockResolvedValueOnce({
+        paymentRequest: sdk.fakeSparkAddress(`03${"ab".repeat(32)}`),
+        fee: 0n
+      });
+      await fireEvent.press(panel.getByTestId("wallet-receive-spark-retry"));
+      expect(await panel.findByTestId("wallet-receive-spark-failed")).toBeTruthy();
+      expect(panel.queryByTestId("wallet-receive-spark-address")).toBeNull();
+
+      // The other addresses still show.
+      await fireEvent.press(panel.getByTestId("wallet-receive-network-lightning"));
+      expect(panel.getByTestId("wallet-receive-address")).toBeTruthy();
+
+      wallet.receivePayment!.mockRejectedValueOnce(new Error("Service connection failed"));
+      await fireEvent.press(panel.getByTestId("wallet-receive-network-spark"));
+      await fireEvent.press(await panel.findByTestId("wallet-receive-spark-retry"));
+      const shown = await panel.findByTestId("wallet-receive-spark-address");
+      expect(shown.props.accessibilityLabel).toBe(SPARK_ADDRESS);
+      expect(panel.queryByTestId("wallet-receive-spark-failed")).toBeNull();
+    });
+
+    /** `change` of a payment received, as the SDK stores and tells it. */
+    const receive = async (sats: bigint, id: string, change: Record<string, unknown>) => {
       const received = {
         ...sdk.fakeWallet.payments[0]!,
         id,
         amount: sats,
         timestamp: BigInt(Math.floor(Date.now() / 1000)),
+        ...change
+      };
+      sdk.fakeWallet.payments = [received, ...sdk.fakeWallet.payments];
+      sdk.fakeWallet.balanceSats += sats;
+      await act(() =>
+        sdk.emitSdkEvent(sdk.fakeWallet, sdk.SdkEvent_Tags.PaymentSucceeded, received)
+      );
+    };
+    const receiveOverLightning = (sats: bigint, id = "p-received") =>
+      receive(sats, id, {
         details: {
           tag: sdk.PaymentDetails_Tags.Lightning,
           inner: {
@@ -1357,13 +1476,41 @@ describe("wallet screen", () => {
             htlcDetails: { paymentHash: `${id}-hash` }
           }
         }
-      };
-      sdk.fakeWallet.payments = [received, ...sdk.fakeWallet.payments];
-      sdk.fakeWallet.balanceSats += sats;
-      await act(() =>
-        sdk.emitSdkEvent(sdk.fakeWallet, sdk.SdkEvent_Tags.PaymentSucceeded, received)
-      );
-    };
+      });
+    const receiveOverSpark = (sats: bigint, id: string) =>
+      receive(sats, id, {
+        method: sdk.PaymentMethod.Spark,
+        details: { tag: sdk.PaymentDetails_Tags.Spark, inner: { invoiceDetails: undefined } }
+      });
+
+    it("closes once a Spark transfer is received, said by a notification and listed", async () => {
+      await openWalletScreen();
+      expect(await screen.findByText("Till B")).toBeTruthy();
+      const panel = await openReceive();
+      await fireEvent.press(panel.getByTestId("wallet-receive-network-spark"));
+      await waitFor(() => expect(sdk.sdkListenerCount(sdk.fakeWallet)).toBe(2));
+
+      await receiveOverSpark(25_000n, "p-spark");
+      await waitFor(() => expect(screen.queryByTestId("wallet-receive")).toBeNull());
+      const said = within(await screen.findByTestId("notification"));
+      expect(said.getByText("Payment received")).toBeTruthy();
+      expect(said.getByText(chf(2500))).toBeTruthy();
+      const row = await screen.findByTestId("activity-row-payment:p-spark");
+      expect(within(row).getByText(/ · Spark transfer$/)).toBeTruthy();
+    });
+
+    it('says a Spark transfer received without its amount while "Discreet" is on', async () => {
+      await openWalletScreen();
+      expect(await screen.findByText("Till B")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("wallet-discreet"));
+      await openReceive();
+      await waitFor(() => expect(sdk.sdkListenerCount(sdk.fakeWallet)).toBe(2));
+
+      await receiveOverSpark(25_000n, "p-spark");
+      const said = within(await screen.findByTestId("notification"));
+      expect(said.getByText("Payment received")).toBeTruthy();
+      expect(said.queryByText(/CHF|sats/, { includeHiddenElements: true })).toBeNull();
+    });
 
     it("closes once a payment is received over Lightning, said by a notification", async () => {
       await openWalletScreen();
@@ -1463,6 +1610,11 @@ describe("wallet screen", () => {
       expect(panel.getByTestId("wallet-receive-copy")).toHaveTextContent(/Copy the address$/);
       expect(panel.queryByTestId("wallet-receive-share")).toBeNull();
       expect(panel.queryByText("Share")).toBeNull();
+
+      await fireEvent.press(panel.getByTestId("wallet-receive-network-spark"));
+      expect(await panel.findByTestId("wallet-receive-spark-address")).toBeTruthy();
+      expect(panel.getByTestId("wallet-receive-copy")).toHaveTextContent(/Copy the address$/);
+      expect(panel.queryByTestId("wallet-receive-share")).toBeNull();
     });
   });
 

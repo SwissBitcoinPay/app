@@ -647,6 +647,95 @@ describe("newDepositAddress", () => {
   });
 });
 
+describe("getReceiveSparkAddress", () => {
+  const apiKey = process.env.EXPO_PUBLIC_BREEZ_API_KEY;
+  const WALLET_ID = "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5";
+  const OTHER_ID = "02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9";
+
+  beforeEach(() => {
+    process.env.EXPO_PUBLIC_BREEZ_API_KEY = "test-api-key";
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    if (apiKey === undefined) delete process.env.EXPO_PUBLIC_BREEZ_API_KEY;
+    else process.env.EXPO_PUBLIC_BREEZ_API_KEY = apiKey;
+  });
+
+  it("gives the wallet's own Spark address, the same each time", async () => {
+    const { connectWallet, getReceiveSparkAddress } = loadWallet();
+    const { fakeSparkAddress } = sdkMock();
+    await connectWallet(seed);
+
+    await expect(getReceiveSparkAddress(WALLET_ID)).resolves.toBe(fakeSparkAddress(WALLET_ID));
+    await expect(getReceiveSparkAddress(WALLET_ID.toUpperCase())).resolves.toBe(
+      fakeSparkAddress(WALLET_ID)
+    );
+  });
+
+  it("asks nothing of another wallet", async () => {
+    const { connectWallet, getReceiveSparkAddress } = loadWallet();
+    await connectWallet(seed);
+    const wallet = await lastInstance<{ receivePayment: jest.Mock }>();
+
+    await expect(getReceiveSparkAddress(OTHER_ID)).rejects.toMatchObject({ code: "notConnected" });
+    expect(wallet.receivePayment).not.toHaveBeenCalled();
+  });
+
+  it("refuses another wallet's address, another network's, and what is no Spark address", async () => {
+    const { connectWallet, getReceiveSparkAddress } = loadWallet();
+    const sdk = sdkMock();
+    await connectWallet(seed);
+    const wallet = await lastInstance<{ receivePayment: jest.Mock; parse: jest.Mock }>();
+    const refused = { code: "requestFailed", message: "Unexpected Spark address" };
+
+    for (const paymentRequest of [sdk.fakeSparkAddress(OTHER_ID), taprootAddress(7)]) {
+      wallet.receivePayment.mockResolvedValueOnce({ paymentRequest, fee: BigInt(0) });
+      await expect(getReceiveSparkAddress(WALLET_ID)).rejects.toMatchObject(refused);
+    }
+    wallet.parse.mockResolvedValueOnce({
+      tag: sdk.InputType_Tags.SparkAddress,
+      inner: [
+        {
+          address: sdk.fakeSparkAddress(WALLET_ID),
+          identityPublicKey: WALLET_ID,
+          network: sdk.BitcoinNetwork.Regtest
+        }
+      ]
+    });
+    await expect(getReceiveSparkAddress(WALLET_ID)).rejects.toMatchObject(refused);
+  });
+
+  it("gives no address once its wallet was disconnected meanwhile", async () => {
+    const { connectWallet, disconnectWallet, getReceiveSparkAddress } = loadWallet();
+    const { fakeSparkAddress } = sdkMock();
+    await connectWallet(seed);
+    const wallet = await lastInstance<{ receivePayment: jest.Mock }>();
+    const answer = deferred<{ paymentRequest: string; fee: bigint }>();
+    wallet.receivePayment.mockReturnValueOnce(answer.promise);
+
+    const address = getReceiveSparkAddress(WALLET_ID);
+    await waitForCall(wallet.receivePayment);
+    await disconnectWallet();
+    answer.resolve({ paymentRequest: fakeSparkAddress(WALLET_ID), fee: BigInt(0) });
+
+    await expect(address).rejects.toMatchObject({ code: "notConnected" });
+  });
+
+  it("wraps a failed SDK request", async () => {
+    const { connectWallet, getReceiveSparkAddress } = loadWallet();
+    await connectWallet(seed);
+    const wallet = await lastInstance<{ receivePayment: jest.Mock }>();
+    const sdkError = new Error("Service connection failed");
+    wallet.receivePayment.mockRejectedValueOnce(sdkError);
+
+    await expect(getReceiveSparkAddress(WALLET_ID)).rejects.toMatchObject({
+      code: "requestFailed",
+      cause: sdkError
+    });
+  });
+});
+
 describe("listPendingDeposits", () => {
   const apiKey = process.env.EXPO_PUBLIC_BREEZ_API_KEY;
   const TX = "AB".repeat(32);

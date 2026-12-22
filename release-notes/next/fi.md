@@ -14,6 +14,7 @@
 - **Kortit**: ”Asetukset” avautuu suoraan kortilta: puhelimella näytön yläreunan rataskuvakkeesta, tietokoneella sivupalkista. ”Vaihda profiilia” on ”Asetusten” alussa.
 - **Integraatiot**: jokainen kauppa näyttää reaaliajassa, montako sen onchain-osoitetta on vapaana uusille tilauksille.
 - **Turvallisuus**: tarkista, että toiseen salasanojen hallintasovellukseen kopioitu pääsyavain avaa tilisi, ennen kuin poistat vanhan.
+- **Lompakko**: kohdassa ”Vastaanota” näkyy nyt myös Spark-osoitteesi, jotta voit vastaanottaa toisesta Spark-lompakosta.
 
 ### Korjattu
 

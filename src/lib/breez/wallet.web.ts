@@ -192,6 +192,29 @@ async function identityOf(sdk: BreezSdk): Promise<string> {
   }
 }
 
+/** As in wallet.ts: the Spark address of `sdk`'s wallet, as the SDK gives it. */
+async function sparkAddressOf(sdk: BreezSdk): Promise<string> {
+  try {
+    const { paymentRequest } = await sdk.receivePayment({
+      paymentMethod: { type: "sparkAddress" }
+    });
+    return paymentRequest;
+  } catch (error) {
+    throw new WalletError("requestFailed", "Could not get the Spark address", { cause: error });
+  }
+}
+
+/** As in wallet.ts: `address` as the SDK reads it, the wallet `walletId`'s on this network. */
+async function readSparkAddress(sdk: BreezSdk, address: string, walletId: string): Promise<string> {
+  const parsed = await sdk.parse(address);
+  if (parsed.type !== "sparkAddress") throw new Error("Not a Spark address");
+  checkNetwork(parsed.network);
+  if (parsed.identityPublicKey.toLowerCase() !== walletId.toLowerCase()) {
+    throw new Error("The Spark address is another wallet's");
+  }
+  return parsed.address;
+}
+
 /**
  * Same API and rules as wallet.ts, on the web build of the SDK (WebAssembly, IndexedDB storage
  * named `storageName`): one connection per wallet (connection.ts), whose `free` frees the SDK's
@@ -730,18 +753,27 @@ function createWallet(storageName: string): Wallet {
 
     getSparkAddress() {
       return wallet.use(async (sdk, current) => {
-        let paymentRequest: string;
+        const address = await sparkAddressOf(sdk);
+        if (!current()) throw new WalletError("notConnected", "The wallet was disconnected");
+        return address;
+      });
+    },
+
+    receiveSparkAddress(walletId) {
+      return wallet.use(async (sdk, current) => {
+        // As for a deposit address: another wallet's would take this wallet's payments.
+        if ((await identityOf(sdk)).toLowerCase() !== walletId.toLowerCase()) {
+          throw new WalletError("notConnected", "Another wallet is connected");
+        }
+        const given = await sparkAddressOf(sdk);
+        let address: string;
         try {
-          ({ paymentRequest } = await sdk.receivePayment({
-            paymentMethod: { type: "sparkAddress" }
-          }));
+          address = await readSparkAddress(sdk, given, walletId);
         } catch (error) {
-          throw new WalletError("requestFailed", "Could not get the Spark address", {
-            cause: error
-          });
+          throw new WalletError("requestFailed", "Unexpected Spark address", { cause: error });
         }
         if (!current()) throw new WalletError("notConnected", "The wallet was disconnected");
-        return paymentRequest;
+        return address;
       });
     },
 
@@ -751,15 +783,9 @@ function createWallet(storageName: string): Wallet {
         let quote: TransferQuote;
         try {
           if (amountSats <= 0n) throw new Error("Nothing to transfer");
-          // The SDK reads the address: its owner must be the wallet meant, on this network.
-          const parsed = await sdk.parse(address);
-          if (parsed.type !== "sparkAddress") throw new Error("Not a Spark address");
-          checkNetwork(parsed.network);
-          if (parsed.identityPublicKey.toLowerCase() !== walletId.toLowerCase()) {
-            throw new Error("The Spark address is another wallet's");
-          }
+          const input = await readSparkAddress(sdk, address, walletId);
           const response = await sdk.prepareSendPayment({
-            paymentRequest: { type: "input", input: parsed.address },
+            paymentRequest: { type: "input", input },
             amount: amountSats
           });
           checkFeesExcluded(response.feePolicy === "feesExcluded");
@@ -1472,6 +1498,11 @@ export function getWalletPayment(id: string): Promise<WalletPayment | null> {
 /** Same as wallet.ts: the account's wallet's Spark address. */
 export function getWalletSparkAddress(): Promise<string> {
   return account.getSparkAddress();
+}
+
+/** Same as wallet.ts: the account's wallet's Spark address to show in "Receive". */
+export function getReceiveSparkAddress(walletId: string): Promise<string> {
+  return account.receiveSparkAddress(walletId);
 }
 
 /** Same as wallet.ts: a Spark transfer from the account's wallet to a card's, prepared. */

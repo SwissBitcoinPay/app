@@ -14,6 +14,7 @@
 - **Cartões**: «Definições» abre-se diretamente a partir de um cartão: com a roda dentada no topo do ecrã no telemóvel, na barra lateral no computador. «Mudar de perfil» está no topo de «Definições».
 - **Integrações**: cada loja mostra em direto quantos dos seus endereços onchain estão disponíveis para novas encomendas.
 - **Segurança**: verifique se uma passkey copiada para outro gestor de palavras-passe abre a sua conta, antes de eliminar a antiga.
+- **Carteira**: em «Receber» encontra agora também o seu endereço Spark, para receber de outra carteira Spark.
 
 ### Corrigido
 

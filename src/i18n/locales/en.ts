@@ -4170,6 +4170,11 @@ const en: Translations = {
         "Your bitcoin address, valid for life. The amount sent arrives in your wallet after 1 to 3 confirmations, less {{fee}} of fees at most. As soon as a payment is received, a new address replaces it here.",
       onchainFailed:
         "The bitcoin address could not be prepared. Check your internet connection, then try again.",
+      spark: "Spark",
+      sparkNote:
+        "Your permanent Spark address: share it, the amount sent from another Spark wallet arrives in your wallet at once.",
+      sparkBitcoinOnly: "Bitcoin only: tokens (stablecoins…) are not supported.",
+      sparkFailed: "The Spark address could not be read. Try again.",
       received: "Payment received",
       receivedOnchain: "On-chain payment received, confirming"
     },

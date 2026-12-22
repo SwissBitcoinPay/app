@@ -4224,6 +4224,11 @@ const pt: Translations = {
         "O seu endereço bitcoin, válido para sempre. O montante enviado chega à sua carteira após 1 a 3 confirmações, menos {{fee}} de taxa no máximo. Assim que chega um pagamento, um novo endereço substitui-o aqui.",
       onchainFailed:
         "Não foi possível preparar o endereço bitcoin. Verifique a ligação à internet e tente novamente.",
+      spark: "Spark",
+      sparkNote:
+        "O seu endereço Spark permanente: partilhe-o, o montante enviado de outra carteira Spark chega de imediato à sua carteira.",
+      sparkBitcoinOnly: "Apenas bitcoin: os tokens (stablecoins…) não são suportados.",
+      sparkFailed: "Não foi possível ler o endereço Spark. Tente novamente.",
       received: "Pagamento recebido",
       receivedOnchain: "Pagamento onchain recebido, em confirmação"
     },

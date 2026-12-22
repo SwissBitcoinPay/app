@@ -24,7 +24,10 @@ import { outOfReach } from "./reach";
 import { Text } from "./Text";
 import { useHover } from "./useHover";
 
-type Option<T extends string> = { value: T; label: string; icon?: IconName };
+/** A segment's icon: a glyph of the icon font, or a sign out of it (Spark's mark), drawn alike. */
+type SegmentIcon = IconName | ((props: { size: number; color: string }) => ReactNode);
+
+type Option<T extends string> = { value: T; label: string; icon?: SegmentIcon };
 
 type SegmentedControlProps<T extends string> = {
   /** With an icon, it shows before the label; the segments are then tighter (see `compact`). */
@@ -366,7 +369,7 @@ function Segment({
   testID
 }: {
   label: string;
-  icon: IconName | undefined;
+  icon: SegmentIcon | undefined;
   look: SegmentLook;
   selected: boolean;
   /** The option chosen, drawn in place until the thumb can be placed (not measured yet). */
@@ -416,20 +419,16 @@ function SegmentContent({
   ink
 }: {
   label: string;
-  icon: IconName | undefined;
+  icon: SegmentIcon | undefined;
   look: SegmentLook;
   ink: boolean;
 }) {
   const { colors } = useTheme();
+  const color = ink && !look.muted ? colors.text.primary : colors.text.secondary;
   return (
     <>
-      {icon ? (
-        <Icon
-          name={icon}
-          size={13}
-          color={ink && !look.muted ? colors.text.primary : colors.text.secondary}
-        />
-      ) : null}
+      {typeof icon === "string" ? <Icon name={icon} size={13} color={color} /> : null}
+      {typeof icon === "function" ? icon({ size: 13, color }) : null}
       {look.showLabel ? (
         <SegmentLabel label={label} ink={ink} stacked={look.stacked} muted={look.muted} />
       ) : null}
