@@ -114,6 +114,11 @@ require("./jest/passkey-signal").installPasskeySignal();
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded before the test's modules
 require("./jest/card-socket").installCardSocket();
 
+// The app's own module that offers an invoice as an NFC tag (Android 15 and later,
+// src/lib/nfc/phone-tap.ts): what it was asked (jest/invoice-tag.ts).
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- loaded before the test's modules
+require("./jest/invoice-tag").installInvoiceTag();
+
 // Stripe Terminal's SDK (src/features/tap-to-pay/TapToPayHost.tsx): loaded only where its native
 // module is in the build, which a test puts there (jest/stripe-terminal.tsx).
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- jest.mock factories are synchronous

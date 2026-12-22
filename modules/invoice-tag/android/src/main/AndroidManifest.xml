@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Optional: required, Google Play would hide the app from the phones without card emulation. -->
+  <uses-feature android:name="android.hardware.nfc.hce" android:required="false" />
+
+  <application>
+    <!-- The invoice's tag (InvoiceTagService): only the system's NFC service may bind to it. -->
+    <service
+      android:name=".InvoiceTagService"
+      android:exported="true"
+      android:permission="android.permission.BIND_NFC_SERVICE">
+      <intent-filter>
+        <action android:name="android.nfc.cardemulation.action.HOST_APDU_SERVICE" />
+      </intent-filter>
+      <meta-data
+        android:name="android.nfc.cardemulation.host_apdu_service"
+        android:resource="@xml/invoice_tag_service" />
+    </service>
+  </application>
+</manifest>

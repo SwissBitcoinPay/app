@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android asks for an AID here: the app's own ("sattle.me" after F0, the proprietary AIDs' first
+     byte), which no reader selects. The NDEF tag's (D2760000850101) is registered only while an
+     invoice is offered (InvoiceTagModule.kt): the app never answers as a tag otherwise. -->
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+  android:description="@string/invoice_tag_description"
+  android:requireDeviceUnlock="false">
+  <aid-group
+    android:category="other"
+    android:description="@string/invoice_tag_description">
+    <aid-filter android:name="F0736174746C652E6D65" />
+  </aid-group>
+</host-apdu-service>

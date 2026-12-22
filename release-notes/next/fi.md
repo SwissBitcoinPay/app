@@ -4,6 +4,7 @@
 - **Yhteystiedot**: Valitse Lähetä-näkymässä tallennettu vastaanottaja, jäljelle jää vain summa. Osoitteet, LNURL ja laajennetut julkiset avaimet. <!-- preview:contacts -->
 - **Pankkikortti**: yhdistä Stripe-tilisi kohdassa **Asetukset › Maksujen vastaanotto › Pankkikortti**; halutessasi myös työntekijäsi voivat ottaa vastaan kortteja.
 - **Lataa kortti pankistasi**: Valitse ”Lataa” ja maksa tilisiirrolla tai pankkikortilla Mt Pelerinin kautta, ja seuraa satsien saapumista kortille. <!-- preview:card-bank-topup -->
+- **Lightning-lähimaksu**: Android 15:ssä tai uudemmassa asiakkaasi maksaa tuomalla puhelimensa omasi lähelle, koodia skannaamatta. <!-- preview:phone-tap -->
 
 ### Parannettu
 

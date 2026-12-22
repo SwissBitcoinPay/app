@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useRef,
   useState,
   type ReactNode
 } from "react";
@@ -134,7 +135,8 @@ const FADE_IN = {
 
 /**
  * The opacity of a page, or a title: `enters` (fixed as it mounts: shown after another), it fades
- * in once the one left is mostly gone; `leaving`, it fades out.
+ * in once the one left is mostly gone; `leaving`, it fades out, and back in once no longer leaving
+ * (a part kept mounted meanwhile).
  */
 export function usePageFade(enters: boolean, leaving: boolean) {
   const [fadesIn] = useState(enters);
@@ -144,11 +146,45 @@ export function usePageFade(enters: boolean, leaving: boolean) {
     if (fadesIn) opacity.set(withDelay(motion.sheetPageInDelay, withTiming(1, FADE_IN)));
   }, [fadesIn, opacity]);
 
+  const left = useRef(false);
   useEffect(() => {
     if (leaving) opacity.set(withTiming(0, FADE_OUT));
+    else if (left.current) {
+      opacity.set(withDelay(motion.sheetPageInDelay, withTiming(1, FADE_IN)));
+    }
+    left.current = leaving;
   }, [leaving, opacity]);
 
   return useAnimatedStyle(() => ({ opacity: opacity.get() }));
+}
+
+/**
+ * What follows one another in place, in a part that stays (a button's label, a line): at a change
+ * of `page`, what showed fades out, centred where it was, as the new one fades in.
+ */
+export function FadeInPlace({ page, children }: { page: SheetPageKey; children: ReactNode }) {
+  return useSwap(page, children).map(({ id, value, leaving }) => (
+    <InPlace key={id} enters={id > 0} leaving={leaving}>
+      {value}
+    </InPlace>
+  ));
+}
+
+function InPlace({
+  enters,
+  leaving,
+  children
+}: {
+  enters: boolean;
+  leaving: boolean;
+  children: ReactNode;
+}) {
+  const fade = usePageFade(enters, leaving);
+  return (
+    <Animated.View {...outOfReach(leaving)} style={[leaving ? styles.over : styles.inPlace, fade]}>
+      {children}
+    </Animated.View>
+  );
 }
 
 /**
@@ -194,5 +230,12 @@ const styles = StyleSheet.create({
   // Shrinks with the panel to its greatest height (a list in it scrolls).
   shrink: { flexShrink: 1 },
   shown: { pointerEvents: "auto" },
-  left: { position: "absolute", top: 0, left: 0, right: 0, pointerEvents: "none" }
+  left: { position: "absolute", top: 0, left: 0, right: 0, pointerEvents: "none" },
+  inPlace: { maxWidth: "100%" },
+  over: {
+    ...StyleSheet.absoluteFill,
+    alignItems: "center",
+    justifyContent: "center",
+    pointerEvents: "none"
+  }
 });

@@ -2515,6 +2515,17 @@ const fr = {
         showCode: "Afficher le code"
       }
     },
+    // Beside the BoltCard, on half a phone's width: the button, its caption, then its line.
+    phoneTap: {
+      button: "Lightning",
+      buttonCaption: "sans contact",
+      starting: "Un instant…",
+      approach: "Approchez le téléphone du client",
+      read: "Demande lue : le client confirme sur son téléphone…",
+      back: "Lire une carte",
+      failedTitle: "Lightning sans contact indisponible",
+      failed: "Faites scanner le code, ou réessayez."
+    },
     paid: {
       pill: "Encaissé",
       line: "Lightning · {{time}}",

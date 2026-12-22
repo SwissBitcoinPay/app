@@ -1,5 +1,6 @@
 import type { Href } from "expo-router";
 
+import { phoneTapSupported } from "@/lib/nfc/phone-tap";
 import { tapToPayUnavailable } from "@/lib/tap-to-pay/terminal";
 
 /*
@@ -60,7 +61,16 @@ export const PREVIEWS = {
   },
   contacts: { audiences: ["owner"], action: "/wallet" },
   // A card's top-up from the bank through Mt Pelerin ("Cards" › "Top up", src/features/card/).
-  "card-bank-topup": { audiences: ["cardHolder"], action: "/cards" }
+  "card-bank-topup": { audiences: ["cardHolder"], action: "/cards" },
+  // An invoice offered to the payer's phone held to the till's (src/features/terminal/usePhoneTap.ts).
+  "phone-tap": {
+    audiences: ["owner"],
+    layouts: ["mobile"],
+    platforms: ["android"],
+    action: "/pos",
+    tillMode: true,
+    available: () => phoneTapSupported()
+  }
 } as const satisfies Record<string, Preview>;
 
 export type PreviewId = keyof typeof PREVIEWS;

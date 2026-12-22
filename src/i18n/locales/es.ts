@@ -2413,6 +2413,16 @@ const es: Translations = {
         showCode: "Mostrar el código"
       }
     },
+    phoneTap: {
+      button: "Lightning",
+      buttonCaption: "sin contacto",
+      starting: "Un momento…",
+      approach: "Acerca el teléfono del cliente",
+      read: "Solicitud leída: el cliente confirma en su teléfono…",
+      back: "Leer tarjeta",
+      failedTitle: "Lightning sin contacto no disponible",
+      failed: "Haz escanear el código o inténtalo de nuevo."
+    },
     paid: {
       pill: "Cobrado",
       line: "Lightning · {{time}}",

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, View } from "react-native";
 
@@ -18,35 +19,42 @@ export function BankCardScene({ playing, layout, style }: SceneProps) {
   // Android's label, longer than "Tap to Pay", fits a phone's frame only with a compact button.
   const compact = layout === "mobile" && Platform.OS !== "ios";
   const saleStyle = [styles.image, compact && styles.compactImage];
+  const { t } = useTranslation();
+  const button = (
+    <MiniPill
+      icon="credit-card"
+      label={t(Platform.OS === "ios" ? "bankCard.pos.tapToPay" : "bankCard.pos.button")}
+      compact={compact}
+    />
+  );
   return (
     <SceneFrame layout={layout} style={style}>
       <SceneImage clock={clock} index={0} style={saleStyle}>
-        <Sale compact={compact} />
+        <Sale button={button} />
       </SceneImage>
       <SceneImage clock={clock} index={1} style={saleStyle}>
-        <Sale compact={compact} tapped clock={clock} />
+        <Sale button={button} clock={clock} />
       </SceneImage>
       <SceneImage clock={clock} index={2} style={styles.image}>
-        <CardHeld />
+        <Held>
+          <Icon name="credit-card" size={34} color={palette.orange} />
+        </Held>
       </SceneImage>
       <SceneImage clock={clock} index={3} style={styles.image}>
-        <Paid />
+        <Paid label={t("bankCard.pos.paidPill")} />
       </SceneImage>
     </SceneFrame>
   );
 }
 
-type Clocked = { clock?: Parameters<typeof Tap>[0]["clock"] };
-
-/**
- * The sale: its amount, its code, the bank card's button (`tapped`: the finger on it; `compact`:
- * the button made compact).
- */
-function Sale({
-  tapped = false,
-  compact = false,
+/** The sale: its amount, its code and its `button`; with `clock`, the finger on the button. */
+export function Sale({
+  button,
   clock
-}: { tapped?: boolean; compact?: boolean } & Clocked) {
+}: {
+  button: ReactNode;
+  clock?: Parameters<typeof Tap>[0]["clock"];
+}) {
   const { t } = useTranslation();
   const styles = useStyles();
   const { colors } = useTheme();
@@ -59,29 +67,21 @@ function Sale({
         <Icon name="qrcode" size={30} color={colors.text.primary} />
       </View>
       <View>
-        <MiniPill
-          icon="credit-card"
-          label={t(Platform.OS === "ios" ? "bankCard.pos.tapToPay" : "bankCard.pos.button")}
-          compact={compact}
-        />
-        {tapped && clock ? <Tap clock={clock} index={1} size={18} style={styles.tap} /> : null}
+        {button}
+        {clock ? <Tap clock={clock} index={1} size={18} style={styles.tap} /> : null}
       </View>
     </>
   );
 }
 
-/** A bank card held to the phone. */
-function CardHeld() {
+/** What is held to the phone. */
+export function Held({ children }: { children: ReactNode }) {
   const styles = useStyles();
-  return (
-    <View style={styles.held}>
-      <Icon name="credit-card" size={34} color={palette.orange} />
-    </View>
-  );
+  return <View style={styles.held}>{children}</View>;
 }
 
-/** "Paid by card", under the sale's amount. */
-function Paid() {
+/** The sale paid: `label` under its amount. */
+export function Paid({ label }: { label: string }) {
   const { t } = useTranslation();
   const styles = useStyles();
   return (
@@ -91,7 +91,7 @@ function Paid() {
         {t("featurePreviews.scenes.amount")}
       </Text>
       <Text numberOfLines={1} style={styles.paid}>
-        {t("bankCard.pos.paidPill")}
+        {label}
       </Text>
     </>
   );

@@ -28,6 +28,7 @@ import BasketScreen from "@/app/(app)/pos/basket";
 import ChargeScreen from "@/app/(app)/pos/charge";
 import AmountScreen from "@/app/(app)/pos/index";
 import { KEY_HEIGHT, KEYPAD_HEIGHT, KEYPAD_MIN_HEIGHT } from "@/components/ui/Keypad";
+import { PAGE_TRANSITION } from "@/components/ui/sheet-pages";
 import { POS_COLUMN_WIDTH } from "@/features/terminal/PosFrame";
 import AppLayout from "@/app/(app)/_layout";
 import IntegrationsScreen from "@/app/(app)/integrations";
@@ -130,10 +131,12 @@ import * as saleRecord from "@/features/tap-to-pay/sale-record";
 import * as appInfo from "@/lib/app-info";
 import { PasskeyError } from "@/lib/breez/errors";
 import * as passkey from "@/lib/breez/passkey";
+import { READ_SHOWN_MS } from "@/features/terminal/usePhoneTap";
 import { UNRESOLVED_RETRY_MS } from "@/features/tap-to-pay/useBankCardPayment";
 import { REFUSAL_SHOWN_MS } from "@/features/terminal/CardRefusalVeil";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatPercent } from "@/lib/locale/format";
+import { readLog } from "@/lib/log/log";
 import { bankCardLinkId } from "@/lib/tap-to-pay/link";
 import { loadPendingBankCardPayment, savePendingBankCardPayment } from "@/lib/tap-to-pay/store";
 
@@ -155,6 +158,14 @@ import {
   resetTapToPayEducation,
   uninstallTapToPayEducation
 } from "../../jest/tap-to-pay-education";
+import {
+  InvoiceTag,
+  failOffers,
+  invoiceTagCalls,
+  readInvoiceTag,
+  resetInvoiceTag,
+  supportInvoiceTag
+} from "../../jest/invoice-tag";
 import { taprootAddress } from "../../jest/bitcoin";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
 import { posScreens, settingsScreens } from "../../jest/router";
@@ -254,20 +265,25 @@ jest.mock("@/components/ui/QrPlate", () => {
 const mockNfc = { reading: "none", lnurl: "", read: 0, bankCard: false };
 jest.mock("../lib/nfc/boltcard", () => ({
   getCardReading: async () => mockNfc.reading,
-  isReadCancelled: () => false,
-  readCard: () => ({
-    lnurl:
-      mockNfc.read++ !== 0
-        ? new Promise<string>(() => {})
-        : mockNfc.bankCard
-          ? Promise.reject(
-              new (jest.requireActual<typeof import("../lib/nfc/bank-card")>(
-                "../lib/nfc/bank-card"
-              ).BankCardDetected)()
-            )
-          : Promise.resolve(mockNfc.lnurl),
-    cancel: () => undefined
-  }),
+  isReadCancelled: (error: unknown) => (error as Error).message === "Cancelled",
+  readCard: () => {
+    let cancel = () => {};
+    const waiting = () =>
+      new Promise<string>((_, reject) => (cancel = () => reject(new Error("Cancelled"))));
+    return {
+      lnurl:
+        mockNfc.read++ !== 0
+          ? waiting()
+          : mockNfc.bankCard
+            ? Promise.reject(
+                new (jest.requireActual<typeof import("../lib/nfc/bank-card")>(
+                  "../lib/nfc/bank-card"
+                ).BankCardDetected)()
+              )
+            : Promise.resolve(mockNfc.lnurl),
+      cancel: () => cancel()
+    };
+  },
   stopCardReading: async () => undefined
 }));
 afterEach(() => {
@@ -5728,6 +5744,31 @@ describe("point of sale: bank cards through Stripe", () => {
     expect(screen.getByTestId("bank-card-receipt")).toBeTruthy();
   });
 
+  it("gives the phone's reading back before Stripe's reader starts, the invoice no longer offered", async () => {
+    lnurlService();
+    android();
+    supportInvoiceTag();
+    mockNfc.reading = "auto";
+    mockNfc.read = 1;
+    let paymentsAtStop = -1;
+    const { stop } = InvoiceTag;
+    jest.spyOn(InvoiceTag, "stop").mockImplementation(async () => {
+      await stop();
+      paymentsAtStop = intents.length;
+    });
+    await openLinkedPos();
+    const button = await chargeCard("2", "4", "5", "0");
+    await fireEvent.press(await screen.findByTestId("phone-tap"));
+    await waitFor(() => expect(invoiceTagCalls()).toHaveLength(1), WAIT);
+    // Twice: one payment.
+    await fireEvent.press(button);
+    await fireEvent.press(button);
+    expect(await screen.findByTestId("bank-card-paid-line", undefined, WAIT)).toBeTruthy();
+    expect(paymentsAtStop).toBe(0);
+    expect(intents).toHaveLength(1);
+    expect(invoiceTagCalls().slice(1)).toEqual(["stop"]);
+  });
+
   it("stops going back to the point of sale by itself once a receipt is shared", async () => {
     lnurlService();
     android();
@@ -6437,5 +6478,200 @@ describe("point of sale: bank cards through Stripe", () => {
     await fireEvent.press(screen.getByTestId("charge"));
     expect(await screen.findByTestId("tap-to-pay-button", undefined, WAIT)).toBeTruthy();
     expect(educationShown()).toBe(1);
+  });
+});
+
+describe("point of sale: the invoice offered to the payer's phone (Android 15 and later)", () => {
+  const { OS } = Platform;
+
+  beforeEach(() => {
+    mockPoints.clear();
+    closeAccount();
+    resetPayRequests();
+    resetLinkedAddresses();
+    relays.resetRelays();
+    mockDesktop.mockReturnValue(false);
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    Platform.OS = "android";
+    mockNfc.reading = "auto";
+    // A card is waited for, none comes.
+    mockNfc.read = 1;
+    supportInvoiceTag();
+  });
+
+  afterEach(() => {
+    Platform.OS = OS;
+  });
+
+  async function charge() {
+    await type("5", "0", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+    await screen.findByTestId("qr-value", undefined, WAIT);
+    // The cards are being read.
+    await settle();
+  }
+
+  /** The invoice of the code shown, as a tag's. */
+  const shownInvoice = () =>
+    `lightning:${/ln[a-z0-9]+/i.exec(String(screen.getByTestId("qr-value").props.children))![0]}`;
+  /** What the line beside the button says, after its icon. */
+  const expectLine = (text: string) =>
+    expect(screen.getByTestId("phone-tap-line")).toHaveTextContent(text, { exact: false });
+  const settle = (ms = 0) => act(async () => jest.advanceTimersByTimeAsync(ms));
+
+  async function offerToPhone() {
+    await charge();
+    await fireEvent.press(await screen.findByTestId("phone-tap"));
+    await waitFor(() => expectLine(i18n.t("pos.phoneTap.approach")), WAIT);
+  }
+
+  it.each([
+    ["on an iPhone", () => (Platform.OS = "ios")],
+    ["on a phone that cannot be a tag", () => resetInvoiceTag()],
+    ["with NFC off", () => (mockNfc.reading = "none")]
+  ])("shows no button %s", async (_, without) => {
+    lnurlService();
+    without();
+    await openPos();
+    await charge();
+    expect(screen.queryByTestId("phone-tap")).toBeNull();
+    expect(screen.queryAllByTestId("boltcard")).toHaveLength(mockNfc.reading === "none" ? 0 : 1);
+  });
+
+  it("asks nothing of the tag until pressed, the cards read as before", async () => {
+    lnurlService();
+    await openPos();
+    await charge();
+    expect(await screen.findByTestId("phone-tap")).toHaveTextContent("Lightningcontactless", {
+      exact: false
+    });
+    expect(screen.getByText("Or tap the BoltCard")).toBeTruthy();
+    expect(mockNfc.read).toBe(2);
+    expect(invoiceTagCalls()).toEqual([]);
+  });
+
+  it("invites the payer's phone once the invoice shown is offered, says it read, then invites again", async () => {
+    lnurlService();
+    await openPos();
+    await charge();
+    let offered = () => {};
+    const { offer } = InvoiceTag;
+    jest.spyOn(InvoiceTag, "offer").mockImplementationOnce(async (...files) => {
+      await new Promise<void>((resolve) => (offered = resolve));
+      return offer(...files);
+    });
+    await fireEvent.press(await screen.findByTestId("phone-tap"));
+    await settle(1000);
+    expectLine("One moment…");
+    await act(async () => offered());
+    expectLine("Hold the customer's phone close");
+    expect(invoiceTagCalls()).toEqual([`offer ${shownInvoice()}`]);
+    // The code stays, the BoltCard's line is out of reach and no card is waited for.
+    expect(screen.queryByText("Or tap the BoltCard")).toBeNull();
+    await settle(10_000);
+    expect(mockNfc.read).toBe(2);
+
+    await act(async () => readInvoiceTag());
+    await settle(PAGE_TRANSITION);
+    expectLine("Request read: the customer confirms on their phone…");
+    await settle(READ_SHOWN_MS);
+    expectLine("Hold the customer's phone close");
+    expect(invoiceTagCalls()).toHaveLength(1);
+  });
+
+  it("reads the cards again on “Read a card”", async () => {
+    lnurlService();
+    await openPos();
+    await offerToPhone();
+    await settle(PAGE_TRANSITION);
+    await fireEvent.press(screen.getByTestId("phone-tap-back"));
+    await settle(PAGE_TRANSITION);
+    expect(invoiceTagCalls().at(-1)).toBe("stop");
+    expect(invoiceTagCalls()).toHaveLength(2);
+    expect(screen.queryByTestId("phone-tap-line")).toBeNull();
+    expect(screen.getByText("Or tap the BoltCard")).toBeTruthy();
+    await settle(3000);
+    expect(mockNfc.read).toBe(3);
+  });
+
+  it("offers nothing more once the sale is paid, and reads cards at the next sale", async () => {
+    const service = lnurlService();
+    await openPos();
+    await offerToPhone();
+    service.settled.add(lastPaymentHash(service));
+    expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+    await settle(2000);
+    expect(invoiceTagCalls().slice(1)).toEqual(["stop"]);
+    await fireEvent.press(screen.getByTestId("back-to-pos"));
+    await charge();
+    expect(await screen.findByTestId("phone-tap")).toBeTruthy();
+    expect(screen.queryByTestId("phone-tap-line")).toBeNull();
+    expect(invoiceTagCalls()).toHaveLength(2);
+  });
+
+  it("offers nothing more once the request expired", async () => {
+    lnurlService().expiry = 20;
+    await openPos();
+    await offerToPhone();
+    await settle(21_000);
+    expect(await screen.findByText("Request expired", undefined, WAIT)).toBeTruthy();
+    expect(invoiceTagCalls().slice(1)).toEqual(["stop"]);
+  });
+
+  it("offers nothing more while another screen shows, then the invoice again back on the sale", async () => {
+    lnurlService();
+    const { router } = await openPos();
+    await offerToPhone();
+    await unlockPos();
+    await act(async () => expoRouter.navigate("/integrations"));
+    await waitFor(() => expect(router.getPathname()).toBe("/integrations"));
+    await settle();
+    expect(invoiceTagCalls().slice(1)).toEqual(["stop"]);
+    await act(async () => expoRouter.back());
+    await waitFor(() => expect(router.getPathname()).toBe("/pos/charge"));
+    await settle(1000);
+    expect(invoiceTagCalls().slice(2)).toEqual([`offer ${shownInvoice()}`]);
+  });
+
+  it("offers nothing more once the sale's screen is left", async () => {
+    lnurlService();
+    const { router } = await openPos();
+    await offerToPhone();
+    await fireEvent.press(screen.getByTestId("charge-back"));
+    await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+    await settle(1000);
+    expect(invoiceTagCalls().slice(1)).toEqual(["stop"]);
+  });
+
+  it("offers the sale's new invoice in place of the one before", async () => {
+    const service = lnurlService();
+    // The sale outlives the hour's point: its invoice is made again at the next one.
+    mockPoints.set(HOUR_END, 60000);
+    await openPos(PERIOD_END * 1000 - 60_000);
+    await offerToPhone();
+    const first = shownInvoice();
+    await settle(65_000);
+    await waitFor(() => expect(service.asked).toHaveLength(2), WAIT);
+    await waitFor(() => expect(shownInvoice()).not.toBe(first), WAIT);
+    await waitFor(() => expect(invoiceTagCalls()).toHaveLength(3), WAIT);
+    expect(invoiceTagCalls()).toEqual([`offer ${first}`, "stop", `offer ${shownInvoice()}`]);
+  });
+
+  it("says over the code when it cannot be offered, and reads the cards again", async () => {
+    lnurlService();
+    failOffers(new Error("NFC is off"));
+    await openPos();
+    await charge();
+    await fireEvent.press(await screen.findByTestId("phone-tap"));
+    const veil = await screen.findByTestId("card-refusal", undefined, WAIT);
+    expect(veil).toHaveTextContent("Contactless Lightning unavailable", { exact: false });
+    expect(veil).toHaveTextContent("Have the code scanned, or try again.", { exact: false });
+    expect(screen.getByTestId("phone-tap")).toBeTruthy();
+    expect(screen.getByText("Or tap the BoltCard")).toBeTruthy();
+    expect(readLog().entries.map(({ event }) => event)).toContain(
+      "Offering the invoice to a phone failed"
+    );
+    await settle(3000);
+    expect(mockNfc.read).toBe(3);
   });
 });

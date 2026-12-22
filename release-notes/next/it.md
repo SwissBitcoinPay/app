@@ -4,6 +4,7 @@
 - **Contatti**: In Invia, scegli un destinatario salvato: resta solo l'importo. Indirizzi, LNURL e chiavi pubbliche estese. <!-- preview:contacts -->
 - **Carta bancaria**: collega il tuo account Stripe in **Impostazioni › Incassi › Carta bancaria**; se vuoi, anche i tuoi dipendenti incassano con carta.
 - **Ricarica una carta dalla tua banca**: In «Ricarica», paga con bonifico o carta bancaria con Mt Pelerin e segui l'arrivo dei sats sulla carta. <!-- preview:card-bank-topup -->
+- **Lightning contactless**: Da Android 15 in poi, il tuo cliente paga avvicinando il suo telefono al tuo, senza scansionare il codice. <!-- preview:phone-tap -->
 
 ### Migliorato
 
