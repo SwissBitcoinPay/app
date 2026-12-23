@@ -11,7 +11,15 @@ import {
   type Ref
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, ScrollView, useWindowDimensions, View, type ViewInstance } from "react-native";
+import {
+  Platform,
+  ScrollView,
+  useWindowDimensions,
+  View,
+  type StyleProp,
+  type ViewInstance,
+  type ViewStyle
+} from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -110,7 +118,7 @@ import {
   type LinkLogos,
   type PaymentOffer
 } from "@/features/terminal/usePaymentLink";
-import { waitingLayout, type WaitingDensity } from "@/features/terminal/waiting-layout";
+import { WAITING_ROWS, waitingLayout } from "@/features/terminal/waiting-layout";
 import { formatDate } from "@/lib/locale/date";
 import { formatInteger } from "@/lib/locale/format";
 import { issuerSeconds } from "@/lib/clock";
@@ -152,12 +160,6 @@ const LOGO_BOX = { mobile: { width: 180, height: 48 }, desktop: { width: 240, he
 const DISC = { mobile: { size: 96, icon: 38 }, desktop: { size: 112, icon: 44 } };
 /** An outcome's and an underpaid sale's space between their rows. */
 const WAITING_GAP = 16;
-/** The waiting screen, mobile: the space between its rows, over its code's ring and at its ends. */
-const WAITING_ROWS = {
-  regular: { gap: 14, ring: 8, top: 6, bottom: 4 },
-  medium: { gap: 11, ring: 8, top: 6, bottom: 4 },
-  compact: { gap: 8, ring: 4, top: 0, bottom: 0 }
-} satisfies Record<WaitingDensity, object>;
 /** France's card brands, under "Tap to Pay on iPhone". */
 const TAP_TO_PAY_BRANDS = 31;
 
@@ -1121,7 +1123,7 @@ function offerOf(state: ChargeState, endsAt: number, kind: CodeKind): PaymentOff
  * prevails. Android 15 and later: a button offers the invoice to the payer's phone instead of
  * reading cards (PhoneTap.tsx). Android's bank card button shows once Stripe is linked, but on a
  * phone Stripe refuses for good (device-refusal.ts). The business's verified domain, when proven,
- * shows beside the amount (PosDomain).
+ * shows with the amount (PosDomain): on a phone, under it, in one row with the sale's note.
  */
 function Waiting({
   state,
@@ -1228,11 +1230,14 @@ function Waiting({
   const tapToPayBrands = ios && offer.kind === "offered" ? offer.brands : null;
   const frame = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  // On a phone, the domain and the note's row, under the amount.
+  const saleRow = domain !== null || note !== "";
   const { density, code: phoneCode } = waitingLayout({
     width: frame.width,
     height: frame.height - insets.top - insets.bottom,
     column: POS_COLUMN_WIDTH,
     buttons: Platform.OS === "android" ? "round" : "pair",
+    saleRow,
     extra: tapToPayBrands?.includes("cb") ? TAP_TO_PAY_BRANDS : 0
   });
   const compact = density === "compact" && !desktop;
@@ -1587,23 +1592,26 @@ function Waiting({
       alwaysBounceVertical={false}
       showsVerticalScrollIndicator={false}
     >
-      <Animated.View style={[styles.saleRow, leaving?.others]}>
-        <View style={styles.saleAmount}>
-          <AmountBlock
-            amount={amount}
-            currency={currency}
-            sats={satsLine}
-            satsLabel={satsLabel}
-            size={density === "regular" ? "large" : "medium"}
-            align="left"
-            bold
-            style={compact && styles.compactAmount}
-          />
-        </View>
-        {domain || note ? (
-          <View style={styles.saleAside}>
-            {domain ? <PosDomain domain={domain} aside compact={compact} /> : null}
-            <SaleNote note={note} align="right" compact={compact} testID="sale-note" />
+      <Animated.View style={[styles.sale, { gap: rows.gap }, leaving?.others]}>
+        <AmountBlock
+          amount={amount}
+          currency={currency}
+          sats={satsLine}
+          satsLabel={satsLabel}
+          size={density === "regular" ? "large" : "medium"}
+          bold
+          style={compact && styles.compactAmount}
+        />
+        {saleRow ? (
+          <View style={styles.saleRow} testID="sale-row">
+            {domain ? (
+              <PosDomain
+                domain={domain}
+                compact
+                style={[styles.saleDomain, note !== "" && styles.saleDomainWithNote]}
+              />
+            ) : null}
+            <SaleNote note={note} compact testID="sale-note" />
           </View>
         ) : null}
       </Animated.View>
@@ -1691,28 +1699,25 @@ function useSaleDomain(): string | null {
 /**
  * The business's verified domain, over the sale's amount, right under its logo (the header's on a
  * phone, the amount column's on a computer, aligned to its start) or at the top without one, or
- * `aside` that amount: the pill, without a (i), the payer never touching the merchant's device.
+ * under that amount (a phone's waiting screen): the pill, without a (i), the payer never touching
+ * the merchant's device.
  * Shown with the screen, as the amount: never hidden while the code comes.
  */
 function PosDomain({
   domain,
   desktop = false,
-  aside = false,
-  compact = false
+  compact = false,
+  style
 }: {
   domain: string;
   desktop?: boolean;
-  /** Beside the amount, at the screen's right edge (a phone's waiting screen). */
-  aside?: boolean;
   compact?: boolean;
+  style?: StyleProp<ViewStyle>;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
   return (
-    <View
-      style={[styles.domain, desktop && styles.domainDesktop, aside && styles.domainAside]}
-      testID="pos-domain"
-    >
+    <View style={[styles.domain, desktop && styles.domainDesktop, style]} testID="pos-domain">
       <VerifiedDomainBadge
         domain={domain}
         label={t("paymentLink.domain.label", { domain })}
@@ -2133,10 +2138,12 @@ const useStyles = makeStyles(({ colors }) => ({
   waitingContent: { flexGrow: 1, alignItems: "center" },
   // Laid out as the rows were without it (its gap, WAITING_ROWS).
   waitingGroup: { alignSelf: "stretch", alignItems: "center" },
-  // The amount, then the domain and the note at the right edge, half the width at most.
-  saleRow: { alignSelf: "stretch", flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  saleAmount: { flex: 1, minWidth: 0 },
-  saleAside: { maxWidth: "50%", alignItems: "flex-end", gap: 8 },
+  sale: { alignSelf: "stretch" },
+  // The domain and the note side by side: the domain as wide as it is, up to 60 % of the row, the
+  // note in what is left.
+  saleRow: { flexDirection: "row", justifyContent: "center", gap: 8 },
+  saleDomain: { marginBottom: 0 },
+  saleDomainWithNote: { maxWidth: "60%" },
   compactAmount: { gap: 4 },
   push: { flex: 1, minHeight: 4 },
   // As `push`, between rows whose gaps are enough.
@@ -2162,7 +2169,6 @@ const useStyles = makeStyles(({ colors }) => ({
   // Over the amount: the screen's gap, and 2 more.
   domain: { maxWidth: "100%", flexDirection: "row", justifyContent: "center", marginBottom: 2 },
   domainDesktop: { justifyContent: "flex-start", marginBottom: 0 },
-  domainAside: { justifyContent: "flex-end", marginBottom: 0 },
   warning: { alignSelf: "stretch" },
   // "Check in Stripe", then the action once checked, centred under it.
   unresolved: { alignSelf: "stretch", gap: 4 },

@@ -24,7 +24,7 @@ describe("the charge screen's rows and code, by the window", () => {
     });
     expect(waitingLayout({ ...iphone, width: 375, height: 647 })).toEqual({
       density: "compact",
-      code: 232
+      code: 242
     });
   });
 
@@ -40,6 +40,25 @@ describe("the charge screen's rows and code, by the window", () => {
     const plain = waitingLayout({ ...iphone, width: 390, height: 760 });
     const more = waitingLayout({ ...iphone, width: 390, height: 760, extra: 31 });
     expect(more).toEqual({ density: plain.density, code: plain.code - 31 });
+  });
+
+  it("counts the domain and note's row, its gap the density's, only when it shows", () => {
+    const sized = (height: number, saleRow: boolean) =>
+      waitingLayout({ ...android, width: 390, height, saleRow });
+    expect(sized(796, false)).toEqual({ density: "regular", code: 280 });
+    expect(sized(796, true)).toEqual({ density: "regular", code: 236 });
+    // Its 30 and the medium rows' gap of 11.
+    expect(sized(780, true)).toEqual({ density: "medium", code: 239 });
+    // Small phones: the code fills the room left (or the width), not raised to its floor, which
+    // would scroll.
+    expect(waitingLayout({ ...android, width: 360, height: 732, saleRow: true })).toEqual({
+      density: "compact",
+      code: 252
+    });
+    expect(waitingLayout({ ...iphone, width: 375, height: 647, saleRow: true })).toEqual({
+      density: "compact",
+      code: 206
+    });
   });
 });
 

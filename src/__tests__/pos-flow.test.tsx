@@ -754,6 +754,28 @@ describe("point of sale", () => {
     expect(within(screen.getByTestId("code-network")).queryByTestId("pos-domain")).toBeNull();
   });
 
+  it("centres the amount on a phone, the domain and the note in one row under it", async () => {
+    lnurlService();
+    await openPos();
+    await waitFor(() => expect(getDeviceDomain()).not.toBeNull());
+    recordDeviceDomain(WALLET, LINK_OWNER, "finebakery.ch", "verified");
+    await type("5", "0", "0");
+    await writeNote("Table 12, a birthday: the cake comes after the coffee");
+    await fireEvent.press(screen.getByTestId("charge"));
+    expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+    const block = screen.getByLabelText("CHF 5.00").parent!;
+    expect(StyleSheet.flatten(block.props.style)).toMatchObject({ alignItems: "center" });
+    const row = screen.getByTestId("sale-row");
+    expect(StyleSheet.flatten(row.props.style)).toMatchObject({
+      flexDirection: "row",
+      justifyContent: "center"
+    });
+    expect(StyleSheet.flatten(within(row).getByTestId("pos-domain").props.style)).toMatchObject({
+      maxWidth: "60%"
+    });
+    expect(within(row).getByTestId("sale-note").props.numberOfLines).toBe(1);
+  });
+
   it("shows the verified domain at the start of the amount's column on desktop", async () => {
     lnurlService();
     mockDesktop.mockReturnValue(true);
@@ -778,6 +800,8 @@ describe("point of sale", () => {
     await fireEvent.press(screen.getByTestId("charge"));
     expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
     expect(screen.queryByTestId("sale-note")).toBeNull();
+    // Nor a domain: no row kept for them.
+    expect(screen.queryByTestId("sale-row")).toBeNull();
   });
 
   it("shows the note under the amount on desktop, the header keeping its own lines", async () => {
