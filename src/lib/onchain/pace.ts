@@ -11,7 +11,8 @@ import { explorerRefusal, explorerUnanswered } from "./esplora";
  * that answered within `silenceMs`, a read waits the same way: an explorer may stop answering a
  * device it just refused. Any other failure, and a silence without an answer before it, is tried
  * again once, then rejects: a phone offline knows it at once. What it waits for is told
- * (`subscribe`): a screen shows the pause.
+ * (`subscribe`): a screen shows the pause. Another service's reads follow the same pace, their
+ * failures told apart its own way (PacedService: src/lib/mtpelerin/orders-pace.ts).
  * No UI; the clock is Date.now() and setTimeout (Jest's fake timers).
  */
 
@@ -41,6 +42,24 @@ export type PaceSettings = {
  */
 export type PacePause = { since: number; until: number; reason: "refused" | "silent" };
 
+/** The service read, and how its failures are told apart. */
+export type PacedService = {
+  /** Its name in the journal. */
+  name: string;
+  /** The refusal `error` is, with how long it asks to wait (null: not told); null for none. */
+  refusal: (error: unknown) => { retryAfterMs: number | null } | null;
+  /** Whether `error` is a silence: no answer. */
+  unanswered: (error: unknown) => boolean;
+  /** Whether asking again would change nothing: `error` rejects at once. */
+  final?: (error: unknown) => boolean;
+};
+
+const EXPLORER: PacedService = {
+  name: "The explorer",
+  refusal: explorerRefusal,
+  unanswered: explorerUnanswered
+};
+
 /** The shortest pause of a `Retry-After`: one of 0 would ask again at once. */
 const MIN_RETRY_AFTER_MS = 1_000;
 
@@ -50,6 +69,7 @@ function sleep(ms: number): Promise<void> {
 
 export class Pace {
   private readonly settings: PaceSettings;
+  private readonly service: PacedService;
   /** Reads that may go now: whole, at most `burst`. */
   private tokens: number;
   /** When the reserve last gained a read (Date.now()): the next one comes `spacing` later. */
@@ -65,8 +85,9 @@ export class Pace {
   private pauseEnd: ReturnType<typeof setTimeout> | null = null;
   private readonly listeners = new Set<(pause: PacePause | null) => void>();
 
-  constructor(settings: PaceSettings) {
+  constructor(settings: PaceSettings, service: PacedService = EXPLORER) {
     this.settings = settings;
+    this.service = service;
     this.tokens = settings.burst;
     this.refilledAt = Date.now();
     this.spacing = settings.spacingMs;
@@ -107,18 +128,18 @@ export class Pace {
         this.answeredAt = Date.now();
         return value;
       } catch (error) {
-        const refusal = explorerRefusal(error);
+        const refusal = this.service.refusal(error);
         if (refusal) {
           this.answeredAt = Date.now();
           this.hold("refused", this.refusalWait(refusal.retryAfterMs), startedAt, error);
           continue;
         }
-        const patience = explorerUnanswered(error) ? this.patience(since) : 0;
+        const patience = this.service.unanswered(error) ? this.patience(since) : 0;
         if (patience > 0) {
           this.hold("silent", Math.min(this.cooldown(), patience), startedAt, error);
           continue;
         }
-        if (failed) throw error;
+        if (failed || this.service.final?.(error)) throw error;
         failed = true;
         await sleep(this.settings.retryMs);
       }
@@ -204,8 +225,8 @@ export class Pace {
     }, wait);
     logFailure(
       reason === "refused"
-        ? "The explorer asked to slow down"
-        : "The explorer did not answer: waiting before asking again",
+        ? `${this.service.name} asked to slow down`
+        : `${this.service.name} did not answer: waiting before asking again`,
       error
     );
     this.tell(pause);

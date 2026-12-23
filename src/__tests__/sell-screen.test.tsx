@@ -11,6 +11,7 @@ import LaunchScreen from "@/app/index";
 import { openExternal } from "@/components/ui/external-link";
 import { closeAccount, getAccountBackupKey, getAccountSettings } from "@/features/account/session";
 import { SELL_RATE_REFRESH_MS } from "@/config/mtpelerin";
+import type * as MtPelerinConfig from "@/config/mtpelerin";
 import { SellSheet } from "@/features/sell/SellSheet";
 import { resetTerminalProfileCache } from "@/features/terminal/profile-cache";
 import { reportActivity } from "@/lib/activity";
@@ -19,6 +20,7 @@ import { formatIban } from "@/lib/iban";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatInteger } from "@/lib/locale/format";
 import { formatFiat } from "@/lib/terminal/amount";
+import { mtpOrdersPace } from "@/lib/mtpelerin/orders-pace";
 import type { SavedTerminalProfile } from "@/lib/terminal/model";
 import { saveTerminalProfile } from "@/lib/terminal/profile";
 import { lightColors } from "@/theme";
@@ -50,11 +52,16 @@ jest.mock("../lib/breez/config", () => ({
   ...jest.requireActual("../lib/breez/config"),
   getBreezNetwork: () => "mainnet"
 }));
-// A sale's progress read again every 300 ms rather than every minute.
-jest.mock("../config/mtpelerin", () => ({
-  ...jest.requireActual("../config/mtpelerin"),
-  MTPELERIN_POLL_MS: 300
-}));
+// A sale's progress read again every 300 ms rather than every minute, the orders' pages every 20 ms
+// (their pace: mtpelerin-orders-book.test.ts).
+jest.mock("../config/mtpelerin", () => {
+  const actual = jest.requireActual<typeof MtPelerinConfig>("../config/mtpelerin");
+  return {
+    ...actual,
+    MTPELERIN_POLL_MS: 300,
+    MTP_ORDERS_PACE: { ...actual.MTP_ORDERS_PACE, spacingMs: 20, retryMs: 20, silenceMs: 500 }
+  };
+});
 jest.mock("../components/ui/external-link", () => ({
   ...jest.requireActual("../components/ui/external-link"),
   openExternal: jest.fn()
@@ -1546,5 +1553,162 @@ describe("the sales, the limits and the settings", () => {
     // Its session forgotten: "Sell" asks the number again, from its first page.
     expect(await screen.findByTestId("sell-phone-step", {}, SLOW)).toBeTruthy();
     expect(screen.queryByTestId("sell-settings")).toBeNull();
+  });
+});
+
+describe("the sales of a busy merchant", () => {
+  const HOUR = 3600_000;
+
+  /** Mid-November whenever the tests run, the clock going: the year has room for the sales. */
+  beforeEach(() => {
+    jest.useFakeTimers({
+      now: Date.UTC(2026, 10, 15, 12),
+      advanceTimers: true,
+      doNotFake: [
+        "cancelAnimationFrame",
+        "cancelIdleCallback",
+        "clearImmediate",
+        "clearInterval",
+        "clearTimeout",
+        "hrtime",
+        "nextTick",
+        "performance",
+        "queueMicrotask",
+        "requestAnimationFrame",
+        "requestIdleCallback",
+        "setImmediate",
+        "setInterval",
+        "setTimeout"
+      ]
+    });
+    mtpOrdersPace.reset();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  /** `count` sales wired, one every six hours, the last one made an hour ago. */
+  const openSales = (count: number) =>
+    openSell("ready", (server) => {
+      const seedProfile = server.onNewPhone;
+      server.onNewPhone = (phone) => {
+        seedProfile?.(phone);
+        for (let index = 0; index < count; index++) {
+          server.seedSale(phone, { sats: 100n, at: server.now() - HOUR - index * 6 * HOUR });
+        }
+      };
+    });
+  const rows = () => screen.queryAllByTestId(/^sell-sale-[0-9a-f]/);
+  const listCalls = (server: ReturnType<typeof fake.startScenario>) =>
+    server.requests.filter(({ path }) => path === "/orders/status").length;
+
+  it("lists the latest 20, then 20 more each time, before the year is read", async () => {
+    await merchantDevice();
+    const { server } = await openSales(1_200);
+    await press("sell-settings-open");
+    await press("sell-settings-history");
+    await waitFor(() => expect(rows()).toHaveLength(20), SLOW);
+    // Without a word of how far the year is.
+    expect(listCalls(server)).toBeLessThan(30);
+    expect(screen.queryByTestId("sell-orders-reading")).toBeNull();
+    const newest = server
+      .ordersOfUser()
+      .map(({ id }) => `sell-sale-${id as string}`)
+      .slice(0, 60);
+    const shown = () => rows().map(({ props }) => props.testID as string);
+    expect(shown()).toEqual(newest.slice(0, 20));
+    await press("sell-history-more");
+    await waitFor(() => expect(rows()).toHaveLength(40), SLOW);
+    expect(shown()).toEqual(newest.slice(0, 40));
+    await press("sell-history-more");
+    await waitFor(() => expect(shown()).toEqual(newest), SLOW);
+  });
+
+  it("shows every sale of the year, without reading Mt Pelerin again, then no button", async () => {
+    await merchantDevice();
+    const { server } = await openSales(150);
+    await press("sell-settings-open");
+    await press("sell-settings-history");
+    await waitFor(() => expect(rows()).toHaveLength(20), SLOW);
+    // The year is read by the settings: once it is, "Show more" asks Mt Pelerin nothing.
+    await press("sheet-back");
+    await waitFor(
+      () => expect(screen.getByTestId("sell-settings-history")).toHaveTextContent(/150 this year/),
+      SLOW
+    );
+    await press("sell-settings-history");
+    await waitFor(() => expect(rows()).toHaveLength(20), SLOW);
+    const calls = listCalls(server);
+    for (const count of [40, 60, 80, 100, 120, 140, 150]) {
+      await press("sell-history-more");
+      await waitFor(() => expect(rows()).toHaveLength(count), SLOW);
+    }
+    expect(screen.queryByTestId("sell-history-more")).toBeNull();
+    expect(listCalls(server)).toBe(calls);
+  });
+
+  it("keeps the sales shown when the next ones cannot be read, and reads them again", async () => {
+    await merchantDevice();
+    const { server } = await openSales(1_200);
+    await press("sell-settings-open");
+    await press("sell-settings-history");
+    await waitFor(() => expect(rows()).toHaveLength(20), SLOW);
+    server.offline = true;
+    // Those read already show; then Mt Pelerin is asked for more, in vain.
+    let shown = 0;
+    while (screen.queryByTestId("sell-retry") === null) {
+      shown = rows().length;
+      await press("sell-history-more");
+      await waitFor(
+        () =>
+          expect(rows().length > shown || screen.queryByTestId("sell-retry") !== null).toBe(true),
+        SLOW
+      );
+    }
+    expect(rows()).toHaveLength(shown);
+    expect(screen.queryByTestId("sell-history-more")).toBeNull();
+    server.offline = false;
+    await press("sell-retry");
+    await waitFor(() => expect(rows()).toHaveLength(shown + 20), SLOW);
+    expect(screen.getByTestId("sell-history-more")).toBeTruthy();
+    expect(screen.queryByTestId("sell-retry")).toBeNull();
+  });
+
+  it("says how far it is in the limits, and why it waits; left, it goes on", async () => {
+    await merchantDevice();
+    const { server } = await openSales(1_200);
+    // Asked to slow down once a few slices are read (the period whole starts with the year).
+    server.failNext(
+      "GET /orders/status",
+      429,
+      {},
+      ({ query }) => query!.fromDate! > "2026-01-10" && query!.fromDate! < "2026-10-01"
+    );
+    await press("sell-settings-open");
+    await press("sell-settings-limits");
+    const reading = () => screen.getByTestId("sell-orders-reading");
+    await waitFor(
+      () =>
+        expect(reading()).toHaveTextContent(
+          /^Reading your sales…[1-9]\d?\s?%[1-9]\d* sales? read\. The first time, this can take/
+        ),
+      SLOW
+    );
+    await waitFor(
+      () =>
+        expect(reading()).toHaveTextContent(
+          /^Resuming in 0:0\d[1-9]\d?\s?%\d+ sales read\. Mt Pelerin asks to wait/
+        ),
+      SLOW
+    );
+    await waitFor(() => expect(reading()).toHaveTextContent(/^Reading your sales…/), SLOW);
+    // Left, it goes on: opened again, the page shows the year.
+    await press("sheet-back");
+    await press("sell-settings-limits");
+    expect(await screen.findByTestId("sell-limit-year", {}, { timeout: 20_000 })).toBeTruthy();
+    expect(screen.queryByTestId("sell-orders-reading")).toBeNull();
+    // Every page once, those of the slices' edges aside.
+    expect(listCalls(server)).toBeLessThan(110);
   });
 });

@@ -1,6 +1,7 @@
 import { logFailure } from "@/lib/log/log";
 import type { TeamKeys } from "@/lib/team/keys";
 
+import { forgetMtpOrders } from "./orders-book";
 import {
   emptyMtpSession,
   mergePaid,
@@ -22,7 +23,8 @@ import { fetchSharedSessions, publishSharedSession, type SharedSessions } from "
  * A token refused is first looked for again on the relays: another device may have rotated it
  * (the old one then permanently consumed) or logged in since. Without a newer one, it is dropped
  * here only, never on the other devices: one of them may hold the next token. "Log out of Mt
- * Pelerin" drops it on all of them.
+ * Pelerin" drops it on all of them. Without its token, a device keeps no order read with it either
+ * (orders-book.ts), whichever screen, or device, logged out.
  */
 
 /** What the store needs of the open account to share its session. */
@@ -104,13 +106,24 @@ export function mtpSessionStore(
   const change = async (
     update: (record: MtpDeviceRecord) => MtpDeviceRecord
   ): Promise<MtpDeviceRecord> => {
+    let loggedOut = false;
+    const noted = (record: MtpDeviceRecord) => {
+      const next = update(record);
+      // Its token dropped, or a logout this device did not know of (none held: a page reloaded). An
+      // account never logged in tells nothing of the orders kept, another one's.
+      loggedOut =
+        next.refreshToken === null &&
+        (record.refreshToken !== null || next.sessionAt > record.sessionAt);
+      return next;
+    };
     try {
-      last = await changeMtpSession(owner, update);
+      last = await changeMtpSession(owner, noted);
     } catch (error) {
       // Kept in memory meanwhile: lost once the app stops.
       logFailure("Saving the Mt Pelerin session failed", error);
-      last = update(last);
+      last = noted(last);
     }
+    if (loggedOut) forgetMtpOrders();
     return last;
   };
 

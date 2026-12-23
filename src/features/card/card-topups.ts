@@ -10,6 +10,7 @@ import {
 import { ORDERS_PAGE_SIZE } from "@/lib/mtpelerin/api";
 import { cardTopUps, type CardTopUp } from "@/lib/mtpelerin/buy";
 import { isE164 } from "@/lib/mtpelerin/guards";
+import { mtpOrdersPace } from "@/lib/mtpelerin/orders-pace";
 import { createMtpSession, MtpSessionLostError, type MtpSession } from "@/lib/mtpelerin/session";
 import type { MtpOrder, MtpTransactionGroup } from "@/lib/mtpelerin/types";
 import { within } from "@/lib/within";
@@ -56,20 +57,6 @@ export async function topUpPhone(access: AccountMtpAccess): Promise<string | nul
   }
 }
 
-/**
- * The pages of transactions, and of orders, read at most: beyond, the tracking is unavailable
- * (TooManyToTrackError), never a part of them shown as all. "Sell"'s sales are among them.
- */
-const MAX_PAGES = 25;
-
-/** More of the profile's transactions or orders in the tracked week than MAX_PAGES pages hold. */
-export class TooManyToTrackError extends Error {
-  constructor() {
-    super("Too many Mt Pelerin transactions or orders to track a card's top-ups");
-    this.name = "TooManyToTrackError";
-  }
-}
-
 /** Each record of `records` once (one on two pages, a new one listed meanwhile). */
 function once<T extends { id: string }>(records: readonly T[]): T[] {
   return [...new Map(records.map((record) => [record.id, record])).values()];
@@ -85,8 +72,8 @@ function isoDay(ms: number): string {
  * (logged out on another device). No Lightning account of the card's address at Mt Pelerin: none
  * made there yet (its page registers it at the first purchase). The profile's transactions are
  * read down to one older than the week tracked (BUY_AWAITED_MS, a day more), its orders of that
- * week all. Rejects when Mt Pelerin or the address could not be read, or when they are too many to
- * read (TooManyToTrackError): never told as none.
+ * week all, however many, at Mt Pelerin's pace (orders-pace.ts). Rejects when Mt Pelerin or the
+ * address could not be read: never told as none.
  */
 export type CardTopUpsRead =
   { kind: "signedOut" } | { kind: "read"; current: CardTopUp[]; ended: CardTopUp[] };
@@ -119,9 +106,8 @@ export async function readCardTopUps(
     // The transactions, newest first, down to one made before the week.
     const groups: MtpTransactionGroup[] = [];
     for (let page = 0; ; page++) {
-      if (page === MAX_PAGES) throw new TooManyToTrackError();
-      const read = await session.authed((token) =>
-        api.listTransactionGroups(token, page * ORDERS_PAGE_SIZE)
+      const read = await mtpOrdersPace.run(() =>
+        session.authed((token) => api.listTransactionGroups(token, page * ORDERS_PAGE_SIZE))
       );
       groups.push(...read);
       const oldest = read.at(-1);
@@ -132,9 +118,10 @@ export async function readCardTopUps(
     const toDate = isoDay(nowMs + 2 * day);
     const orders: MtpOrder[] = [];
     for (let page = 0; ; page++) {
-      if (page === MAX_PAGES) throw new TooManyToTrackError();
-      const read = await session.authed((token) =>
-        api.listOrders(token, { fromDate, toDate, skip: page * ORDERS_PAGE_SIZE })
+      const read = await mtpOrdersPace.run(() =>
+        session.authed((token) =>
+          api.listOrders(token, { fromDate, toDate, skip: page * ORDERS_PAGE_SIZE })
+        )
       );
       orders.push(...read.orders);
       if (read.orders.length < ORDERS_PAGE_SIZE) break;

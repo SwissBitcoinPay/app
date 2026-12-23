@@ -4596,8 +4596,7 @@ const en: Translations = {
     },
     history: {
       title: "Your sales",
-      empty: "No sale yet",
-      unreadable: "Too many sales to list here"
+      empty: "No sale yet"
     },
     split: {
       quoting: "Locking the rate of your sale…",
@@ -4656,7 +4655,14 @@ const en: Translations = {
       perYear: "Per year",
       identifyHow:
         "To sell more, have your identity verified on Mt Pelerin's site, with the phone number of your account.",
-      fees: "What counts is the amount sold, before fees are deducted. Calculated from your sales."
+      fees: "What counts is the amount sold, before fees are deducted. Calculated from your sales.",
+      reading: "Reading your sales…",
+      read_one: "{{formatted}} sale read.",
+      read_other: "{{formatted}} sales read.",
+      readingLong: "The first time, this can take a few minutes. You can leave this screen.",
+      pausedBody: "Mt Pelerin asks to wait: reading resumes on its own. You can leave this screen.",
+      silentBody:
+        "Mt Pelerin is not answering for now: the app tries again on its own. You can leave this screen."
     },
     settings: {
       title: "Sale settings",

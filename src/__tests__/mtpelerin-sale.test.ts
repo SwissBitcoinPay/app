@@ -39,6 +39,7 @@ import {
   isLightningSale,
   newSellOrder,
   orderOutcome,
+  orderSettled,
   salePayments,
   saleProgress,
   sellAccountsOf,
@@ -625,6 +626,43 @@ describe("a sale (sale.ts)", () => {
       [hash("e"), "completed"],
       [hash("f"), "pending"]
     ]);
+  });
+
+  it("knows an order that changes no more", () => {
+    const settled = (patch: Partial<MtpOrder>, now = NOW) => orderSettled(order(patch), now);
+    // With a transaction, once it ended: whatever the order's status or its rate's deadline.
+    for (const transactionStatus of ["finished", "refunded", "rejected", "cancelled", "deleted"]) {
+      expect(settled({ transactionStatus })).toBe(true);
+    }
+    for (const transactionStatus of [
+      "pending",
+      "onhold",
+      "validated",
+      "delayed",
+      "waiting_refund",
+      "validated_refund",
+      "a new one"
+    ]) {
+      expect(settled({ status: "finished", transactionStatus }, NOW + 365 * 86_400)).toBe(false);
+    }
+    // Without: finished or refused.
+    const none = { transactionStatus: null };
+    for (const status of ["finished", "rejected", "cancelled", "deleted"]) {
+      expect(settled({ ...none, status })).toBe(true);
+    }
+    // Else a day after its rate's lock ended, a week for a bank transfer.
+    const DAY = 86_400;
+    const lightning = { ...none, status: "pending", expiresAt: NOW };
+    expect(settled(lightning, NOW + DAY)).toBe(false);
+    expect(settled(lightning, NOW + DAY + 1)).toBe(true);
+    const transfer = { ...lightning, type: "buy", network: "sepa" };
+    expect(settled(transfer, NOW + 7 * DAY)).toBe(false);
+    expect(settled(transfer, NOW + 7 * DAY + 1)).toBe(true);
+    // Never on time alone without a deadline, nor a deferred sell whose francs are held.
+    expect(settled({ ...lightning, expiresAt: null }, NOW + 365 * DAY)).toBe(false);
+    expect(settled({ ...lightning, type: "spot", status: "validated" }, NOW + 365 * DAY)).toBe(
+      false
+    );
   });
 
   it('reads a sale of the list, and tells the sales of "Sell" from the other orders of the profile', () => {

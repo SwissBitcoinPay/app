@@ -1,6 +1,6 @@
 import { readLog } from "@/lib/log/log";
 import type { BankAccountInput } from "@/lib/mtpelerin/accounts";
-import { MTPELERIN_WID, SPLIT_UNFUNDED_GRACE_SECONDS } from "@/config/mtpelerin";
+import { MTPELERIN_WID, ORDERS_REUSE_MS, SPLIT_UNFUNDED_GRACE_SECONDS } from "@/config/mtpelerin";
 import { createMtPelerinApi, type MtpTransport } from "@/lib/mtpelerin/api";
 import { countsAgainstLimits, periodStarts } from "@/lib/mtpelerin/limits";
 import { orderOutcome, saleProgress, type SalePayment } from "@/lib/mtpelerin/sale";
@@ -1471,6 +1471,9 @@ describe("a sale", () => {
     for (let i = 1; i <= 44; i++) server.seedSale(phone, { sats: 1000n, at: now - i * 60_000 });
     // Last year's, which the window's extra day may bring: left out.
     server.seedSale(phone, { sats: 1000n, at: yearStart - 60_000 });
+    // Just read: the same answer, nothing asked again.
+    await expect(flow.orders(yearStart)).resolves.toHaveLength(1);
+    server.now = () => now + ORDERS_REUSE_MS + 1;
     const all = await flow.orders(yearStart);
     expect(all).toHaveLength(45);
     expect(all!.map(({ createdAt }) => createdAt)).toEqual(
@@ -1481,6 +1484,10 @@ describe("a sale", () => {
       .slice(1)
       .map(({ query: q }) => q?.skip);
     expect(skips).toEqual(["0", "20", "40"]);
+    // What may have changed only: the orders of the last hour, not the year's.
+    expect(server.requests.at(-1)?.query?.fromDate).toBe(
+      new Date(now - 25 * 60 * 60_000).toISOString().slice(0, 10)
+    );
   });
 
   it("tells a sale to a bank account the merchant chose among several", async () => {

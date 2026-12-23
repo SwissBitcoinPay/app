@@ -385,7 +385,8 @@ function paymentHash(value: unknown): string | null {
   return typeof value === "string" && /^[0-9a-fA-F]{64}$/.test(value) ? value.toLowerCase() : null;
 }
 
-function order(value: unknown): MtpOrder {
+/** One order of the list (`GET /orders/status`). */
+export function readOrder(value: unknown): MtpOrder {
   const v = object(value);
   const transaction =
     v.transaction === undefined || v.transaction === null ? null : object(v.transaction);
@@ -427,7 +428,7 @@ export function readBalances(value: unknown): MtpBalances {
 export function readOrdersPage(value: unknown): MtpOrdersPage {
   const v = object(value);
   if (!Array.isArray(v.orders) || v.orders.length > 20) return malformed();
-  return { orders: v.orders.map(order) };
+  return { orders: v.orders.map(readOrder) };
 }
 
 /** `GET /transactions/status?orderId=…`. */

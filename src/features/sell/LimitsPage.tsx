@@ -12,7 +12,8 @@ import { formatDate } from "@/lib/locale/date";
 import { MONTH_DAYS, isIdentified, sellLimits, type LimitUse } from "@/lib/mtpelerin/limits";
 import { makeStyles, radius, sans } from "@/theme";
 
-import { Card, Failure, SellBody, Waiting, busyText, fiatText } from "./parts";
+import { OrdersReading } from "./OrdersReading";
+import { Card, Failure, SellBody, fiatText } from "./parts";
 import { useSellNav } from "./SellSheet";
 import { useOrders } from "./useOrders";
 
@@ -69,7 +70,7 @@ export function LimitsPage() {
       <Lead style={styles.lead}>{t("sell.limits.lead")}</Lead>
       <View>
         {read.state === "loading" ? (
-          <Waiting label={busyText(t, "reading")} />
+          <OrdersReading flow={flow} />
         ) : read.state === "failed" || limits === null ? (
           <Failure failure={{ kind: "offline", retry }} />
         ) : (

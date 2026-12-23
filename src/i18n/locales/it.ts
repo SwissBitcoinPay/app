@@ -4696,8 +4696,7 @@ const it: Translations = {
     },
     history: {
       title: "Le tue vendite",
-      empty: "Nessuna vendita per ora",
-      unreadable: "Troppe vendite per elencarle qui"
+      empty: "Nessuna vendita per ora"
     },
     split: {
       quoting: "Definizione del cambio della sua vendita…",
@@ -4758,7 +4757,15 @@ const it: Translations = {
       perYear: "All'anno",
       identifyHow:
         "Per vendere di più, faccia verificare la sua identità sul sito di Mt Pelerin, con il numero di telefono del suo conto.",
-      fees: "Conta l'importo venduto, prima della deduzione delle commissioni. Calcolato dalle tue vendite."
+      fees: "Conta l'importo venduto, prima della deduzione delle commissioni. Calcolato dalle tue vendite.",
+      reading: "Lettura delle tue vendite…",
+      read_one: "{{formatted}} vendita letta.",
+      read_other: "{{formatted}} vendite lette.",
+      readingLong: "La prima volta può richiedere qualche minuto. Puoi lasciare questa schermata.",
+      pausedBody:
+        "Mt Pelerin chiede di attendere: la lettura riprende da sola. Puoi lasciare questa schermata.",
+      silentBody:
+        "Mt Pelerin al momento non risponde: l'app riprova da sola. Puoi lasciare questa schermata."
     },
     settings: {
       title: "Impostazioni della vendita",

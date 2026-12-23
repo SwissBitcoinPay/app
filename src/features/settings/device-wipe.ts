@@ -34,6 +34,8 @@ import { LEGACY_HISTORY_OWED_KEY } from "@/lib/legacy-v2/history-owed-format";
 import { LEGACY_WALLET_OWNER_KEY } from "@/lib/legacy-v2/wallet-owner-format";
 import { LEGACY_WATCH_KEY } from "@/lib/legacy-v2/watch-format";
 import { clearLog } from "@/lib/log/log";
+import { dropOrdersBooks } from "@/lib/mtpelerin/orders-book";
+import { MTP_ORDERS_DIR_NAME } from "@/lib/mtpelerin/orders-store";
 import { MTPELERIN_SESSION_KEY } from "@/lib/mtpelerin/session-format";
 import { OBSERVE_CHOICE_KEY } from "@/lib/observe/choice-format";
 import { resetObserveChoice } from "@/lib/observe/observe";
@@ -200,6 +202,7 @@ const DIRECTORIES = [
   CARD_WALLETS_NAME,
   MOVES_DIR_NAME,
   FOLLOWED_SALES_DIR_NAME,
+  MTP_ORDERS_DIR_NAME,
   CARD_PAYMENTS_DIR_NAME,
   CARD_PAYEES_DIR_NAME,
   CARD_WAKES_DIR_NAME
@@ -222,6 +225,8 @@ export async function wipeDevice(): Promise<void> {
   await attempt(() => cancelRecoveryReminders());
   // The card payments' device key, in memory too: a next account gets a new one.
   forgetDeviceKey();
+  // The Mt Pelerin orders in memory: none is written again once their directory is gone.
+  dropOrdersBooks();
   // "Ask for biometrics…" as read: a next account starts from its own default.
   resetAppLock();
   // "Send crash reports" too, applied at once (src/lib/observe/).

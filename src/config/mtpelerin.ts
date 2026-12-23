@@ -1,3 +1,5 @@
+import type { PaceSettings } from "@/lib/onchain/pace";
+
 import type { PayoutCurrency } from "./payout-currencies";
 
 /*
@@ -216,3 +218,36 @@ export const BUY_PHONE_READ_MS = 3_000;
  * Pelerin's orders: the week its orders' list reads by default.
  */
 export const BUY_AWAITED_MS = 7 * 24 * 60 * 60_000;
+
+/**
+ * The pace of the reads of Mt Pelerin's lists, orders and transactions (orders-pace.ts): 4 calls a
+ * second at most, one after the other, fewer once it asks to slow down.
+ */
+export const MTP_ORDERS_PACE: PaceSettings = {
+  burst: 1,
+  spacingMs: 250,
+  maxSpacingMs: 4_000,
+  cooldownsMs: [2_000, 5_000, 15_000, 30_000],
+  maxRetryAfterMs: 60_000,
+  silenceMs: 30_000,
+  retryMs: 1_000
+};
+
+/** A period's orders are first read whole, up to this many pages; longer, slice by slice. */
+export const ORDERS_WHOLE_READ_PAGES = 5;
+
+/**
+ * The slices a long period is read by, from now back: the first of a day, for the latest sales to
+ * show at once, each next one up to three times what is read already, a month at most.
+ */
+export const ORDERS_FIRST_SLICE_SECONDS = 24 * 3600;
+export const ORDERS_MAX_SLICE_SECONDS = 30 * 24 * 3600;
+
+/** How long the orders read answer another screen without asking Mt Pelerin again. */
+export const ORDERS_REUSE_MS = 10_000;
+
+/** The most orders the browser's copy holds, the newest: `localStorage` takes about 5 MB a site. */
+export const ORDERS_STORE_MAX_WEB = 8_000;
+
+/** The sales "Your sales" shows first, and adds at each "Show more". */
+export const SALES_PAGE = 20;

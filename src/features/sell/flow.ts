@@ -19,7 +19,7 @@ import {
   type BankAccountInput,
   type BankOwnerInput
 } from "@/lib/mtpelerin/accounts";
-import { ORDERS_PAGE_SIZE, type MtPelerinApi } from "@/lib/mtpelerin/api";
+import type { MtPelerinApi } from "@/lib/mtpelerin/api";
 import type { MtpDecimal } from "@/lib/mtpelerin/decimal";
 import {
   MtPelerinError,
@@ -29,11 +29,20 @@ import {
 } from "@/lib/mtpelerin/errors";
 import { isE164 } from "@/lib/mtpelerin/guards";
 import type { CheckedInvoice } from "@/lib/mtpelerin/invoice";
+import {
+  markOrdersStale,
+  orderDays,
+  ordersProgress,
+  readOrders,
+  subscribeOrdersProgress,
+  type OrdersProgress
+} from "@/lib/mtpelerin/orders-book";
 import { createMtpSession, MtpSessionLostError, type MtpSession } from "@/lib/mtpelerin/session";
 import type { MtpSessionStore } from "@/lib/mtpelerin/session-sync";
 import {
   awaitsFunds,
   checkSellOrder,
+  isLightningSale,
   mayTrade,
   newSellOrder,
   sellAccountsOf,
@@ -318,14 +327,6 @@ export type SaleQuoteRead =
   | { ok: false; issue: SellOrderIssue }
   /** The wallet's balance does not cover the order's invoice and its fees, as prepared. */
   | { ok: false; issue: "unaffordable"; payment: PaymentQuote };
-
-/** The year's orders, every page: at most this many pages, else "unknown". */
-const MAX_ORDER_PAGES = 50;
-
-/** The ISO 8601 day of `ms` (UTC), as the orders' `fromDate` / `toDate`. */
-function isoDay(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
 
 export class SellFlow {
   private state: SellState = SELL_STARTING;
@@ -972,6 +973,7 @@ export class SellFlow {
       deferred
     });
     const order = await this.authed((mtp, token) => mtp.createSellOrder(token, body));
+    this.ordersChanged();
     const fee = transferFeeMinor({
       deferred,
       currency: account.currency,
@@ -1061,7 +1063,13 @@ export class SellFlow {
       if (!stillLocked()) return "expired";
     }
     await this.deps.payer.pay(quote.payment);
+    this.ordersChanged();
     return "paid";
+  }
+
+  /** The orders already read no longer tell all: the next reading asks Mt Pelerin again. */
+  private ordersChanged(): void {
+    if (this.person) markOrdersStale(this.person.id);
   }
 
   /** The wallet's balance, read now. */
@@ -1075,54 +1083,91 @@ export class SellFlow {
   }
 
   /**
-   * A sale's progress, asked with the profile's `scope_id` (api.ts: production needs it). The
-   * profile known (a sale's pages show once it is, SellSheet), else read for this call only: kept
-   * by `advance` alone, never an answer that could come after the session was lost.
+   * The profile whose orders are read: the one known (a sale's pages show once it is, SellSheet),
+   * else read for this call only: kept by `advance` alone, never an answer that could come after
+   * the session was lost.
    */
-  async transactionStatus(orderId: string): Promise<MtpTransactionStatus> {
+  private async orderer(): Promise<MtpPerson> {
     const person = this.person ?? (await this.authed((mtp, token) => mtp.findPerson(token)));
     // No profile at Mt Pelerin: no order of it either.
     if (person === null) throw new MtPelerinError("notFound");
-    const { scopeId } = person;
+    return person;
+  }
+
+  /** A sale's progress, asked with the profile's `scope_id` (api.ts: production needs it). */
+  async transactionStatus(orderId: string): Promise<MtpTransactionStatus> {
+    const { scopeId } = await this.orderer();
     return this.authed((mtp, token) => mtp.transactionStatus(token, orderId, scopeId));
   }
 
   /**
-   * Every order of the profile since `fromMs`, newest first, as Mt Pelerin lists them; null
-   * when there are more than MAX_ORDER_PAGES pages (never a part shown as all). `toMs`: those made
-   * before it only (the split's last sale is looked for a period at a time, split-offer.ts, which
-   * tells itself which of the split's orders sold anything).
+   * The orders of the profile since `fromMs`, newest first, as Mt Pelerin lists them, from the book
+   * every flow of the profile shares (orders-book.ts `readOrders`, `options` its own).
    */
-  async allOrders(fromMs: number, toMs?: number): Promise<MtpOrder[] | null> {
-    const { fromDate, toDate } = this.orderDays(fromMs, toMs);
-    const fromSeconds = Math.floor(fromMs / 1000);
-    const toSeconds = toMs === undefined ? Infinity : Math.floor(toMs / 1000);
-    const orders: MtpOrder[] = [];
-    for (let page = 0; page < MAX_ORDER_PAGES; page++) {
-      const { orders: read } = await this.authed((mtp, token) =>
-        mtp.listOrders(token, { fromDate, toDate, skip: page * ORDERS_PAGE_SIZE })
-      );
-      orders.push(...read);
-      if (read.length < ORDERS_PAGE_SIZE) {
-        // One order on two pages (a new one meanwhile): once.
-        const unique = [...new Map(orders.map((order) => [order.id, order])).values()];
-        return unique
-          .filter((order) => order.createdAt >= fromSeconds && order.createdAt < toSeconds)
-          .sort((a, b) => b.createdAt - a.createdAt);
-      }
-    }
-    return null;
+  private async readBook(
+    fromMs: number,
+    options: Pick<Parameters<typeof readOrders>[1], "toMs" | "enough" | "maxAgeMs"> = {}
+  ) {
+    const { id } = await this.orderer();
+    return readOrders(id, {
+      ...options,
+      fromMs,
+      now: this.now,
+      list: (query) => this.authed((mtp, token) => mtp.listOrders(token, query))
+    });
+  }
+
+  /**
+   * Every order of the profile since `fromMs`, newest first. `toMs`: those made before it only (the
+   * split's last sale is looked for a period at a time, split-offer.ts, which tells itself which of
+   * the split's orders sold anything).
+   */
+  async allOrders(fromMs: number, toMs?: number): Promise<MtpOrder[]> {
+    return (await this.readBook(fromMs, { toMs })).orders;
   }
 
   /**
    * The profile's sales since `fromMs` (what the limits count, limits.ts `limitsFrom`), newest first:
-   * allOrders without the split's orders that sold nothing (withoutUnsoldSplits); null when there
-   * are too many to list.
+   * allOrders without the split's orders that sold nothing (withoutUnsoldSplits).
    */
-  async orders(fromMs: number, toMs?: number): Promise<MtpOrder[] | null> {
-    const orders = await this.allOrders(fromMs, toMs);
-    return orders === null ? null : this.withoutUnsoldSplits(orders);
+  async orders(fromMs: number, toMs?: number): Promise<MtpOrder[]> {
+    return this.withoutUnsoldSplits(await this.allOrders(fromMs, toMs));
   }
+
+  /**
+   * The `count` latest sales of "Sell" since `fromMs`, newest first, and whether there are `more`:
+   * no order older than it takes to tell is waited for. `maxAgeMs`: how old what was read already
+   * may be (readOrders).
+   */
+  async latestSales(
+    fromMs: number,
+    count: number,
+    maxAgeMs?: number
+  ): Promise<{ sales: MtpOrder[]; more: boolean }> {
+    const asset = this.asset;
+    if (asset === null) throw new Error("No asset to sell");
+    const listed = (orders: readonly MtpOrder[]) =>
+      orders.filter((order) => isLightningSale(order, asset));
+    // One more than shown tells whether there are more.
+    for (let wanted = count + 1; ;) {
+      const enough = (orders: readonly MtpOrder[]) => listed(orders).length >= wanted;
+      const { orders, complete } = await this.readBook(fromMs, { enough, maxAgeMs });
+      const read = listed(orders);
+      const sales = await this.withoutUnsoldSplits(read);
+      if (complete || sales.length > count) {
+        return { sales: sales.slice(0, count), more: sales.length > count };
+      }
+      wanted = read.length + count + 1 - sales.length;
+    }
+  }
+
+  /** How far the long reading of the profile's orders is; null while none runs. */
+  ordersProgress = (): OrdersProgress | null =>
+    this.person ? ordersProgress(this.person.id) : null;
+
+  /** Calls `listener` at each change of ordersProgress; returns the unsubscribe function. */
+  subscribeOrdersProgress = (listener: () => void): (() => void) =>
+    this.person ? subscribeOrdersProgress(this.person.id, listener) : () => undefined;
 
   /**
    * `orders` without the split's sales that sold nothing: the split's panel makes its order as it
@@ -1188,23 +1233,12 @@ export class SellFlow {
    * listed yet).
    */
   async order(orderId: string, fromMs: number): Promise<MtpOrder | null> {
-    const { fromDate, toDate } = this.orderDays(fromMs);
+    const { fromDate, toDate } = orderDays(fromMs, this.now());
     const { orders } = await this.authed((mtp, token) =>
       mtp.listOrders(token, { fromDate, toDate, skip: 0, orderId })
     );
     // That order only, whatever else the answer holds.
     return orders.find((order) => order.id === orderId) ?? null;
-  }
-
-  /**
-   * The orders' days from `fromMs` to `toMs` (now by default). It reads them at midnight in Zurich
-   * (`tz`'s default: 2026-01-01 is 2025-12-31T23:00:00Z), the device may be
-   * elsewhere: a day more on each side, then the orders of the period only. `toDate` defaults to
-   * `fromDate` + 7 days: always given.
-   */
-  private orderDays(fromMs: number, toMs?: number): { fromDate: string; toDate: string } {
-    const day = 24 * 60 * 60_000;
-    return { fromDate: isoDay(fromMs - day), toDate: isoDay((toMs ?? this.now()) + 2 * day) };
   }
 
   /** What "Sell" knows of the merchant at Mt Pelerin, once ready. */

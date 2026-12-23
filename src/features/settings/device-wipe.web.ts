@@ -6,6 +6,7 @@ import { forgetAccountSales } from "@/features/terminal/sale-follow";
 import { CARD_WALLETS_NAME } from "@/lib/breez/card-wallet-names";
 import { FEATURE_PREVIEWS_KEY } from "@/lib/feature-previews/state-format";
 import { clearLog } from "@/lib/log/log";
+import { dropOrdersBooks } from "@/lib/mtpelerin/orders-book";
 import { forgetMtpSession } from "@/lib/mtpelerin/session-store";
 import { clearDeviceProfiles } from "@/lib/profiles/registry";
 import { slotKey } from "@/lib/profiles/slots";
@@ -46,8 +47,10 @@ function deleteDatabase(name: string): Promise<void> {
 /** Removes everything the app keeps in this browser. Rejects when something could not be removed. */
 export async function wipeDevice(): Promise<void> {
   // The app's journal of this page (src/lib/log/), and its Mt Pelerin session
-  // (src/lib/mtpelerin/session-store.web.ts): in memory only.
+  // (src/lib/mtpelerin/session-store.web.ts): in memory only. Its orders too, before their entry
+  // goes: none is written again (orders-book.ts).
   clearLog();
+  dropOrdersBooks();
   await forgetMtpSession();
   // The release notes opened stay, the one exception (device-wipe.ts): "What's new" opens by
   // itself once per device, never again after a "Log out".

@@ -9,6 +9,7 @@
 ### Amélioré
 
 - **Vendre** : votre portefeuille est vérifié automatiquement, sans payer 1 sat ni attendre.
+- **Vendre** : toutes vos ventes s'affichent, même très nombreuses, et bien plus vite quand vous y revenez.
 - **Nouveautés** : les cartes animées sont plus grandes, s'affichent dès l'ouverture de l'app sur ordinateur et se retrouvent dans le journal « Nouveautés ».
 - **Cartes** : un terminal peut désormais vous renvoyer de l'argent, par exemple un remboursement. Il arrive sur le solde de la carte.
 - **Cartes** : « Réglages » s'ouvre directement depuis une carte : roue dentée en haut de l'écran sur téléphone, menu latéral sur ordinateur. « Changer de profil » est en tête de « Réglages ».

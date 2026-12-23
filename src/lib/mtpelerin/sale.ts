@@ -1,8 +1,10 @@
 import {
+  BUY_AWAITED_MS,
   LIGHTNING_ASSET,
   LIGHTNING_NETWORK_ID,
   MTPELERIN_WID,
   SELL_CURRENCIES,
+  SPLIT_UNFUNDED_GRACE_SECONDS,
   type SellCurrency
 } from "@/config/mtpelerin";
 import type { WalletPayment } from "@/lib/breez/types";
@@ -379,6 +381,23 @@ export function orderOutcome(
   if (FAILED.includes(current)) return "failed";
   if (current === "onhold") return "held";
   return "inProgress";
+}
+
+const SETTLED = ["finished", "refunded", ...FAILED];
+
+/**
+ * Whether `order` changes no more: the device keeps it, and never asks Mt Pelerin for it again
+ * (orders-book.ts). With a transaction, once that one ended. Without: finished or refused, or its
+ * rate's lock over for long enough that no funds can still come: a day for an invoice (as
+ * SPLIT_UNFUNDED_GRACE_SECONDS counts it), a week for a bank transfer (BUY_AWAITED_MS).
+ */
+export function orderSettled(order: MtpOrder, nowSeconds: number): boolean {
+  if (order.transactionStatus !== null) return SETTLED.includes(order.transactionStatus);
+  if (order.status === "finished" || FAILED.includes(order.status)) return true;
+  if (deferredSellFunded(order) || order.expiresAt === null) return false;
+  const lightning = order.paymentHash !== null || order.network === LIGHTNING_NETWORK_ID;
+  const grace = lightning ? SPLIT_UNFUNDED_GRACE_SECONDS : BUY_AWAITED_MS / 1000;
+  return order.expiresAt + grace < nowSeconds;
 }
 
 /** Whether `order` is one of "Sell"'s sales: a sell from Lightning (`type: "fixing"`). */

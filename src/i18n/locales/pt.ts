@@ -4656,8 +4656,7 @@ const pt: Translations = {
     },
     history: {
       title: "As suas vendas",
-      empty: "Nenhuma venda por agora",
-      unreadable: "Demasiadas vendas para as listar aqui"
+      empty: "Nenhuma venda por agora"
     },
     split: {
       quoting: "A fixar a taxa da sua venda…",
@@ -4717,7 +4716,15 @@ const pt: Translations = {
       perYear: "Por ano",
       identifyHow:
         "Para vender mais, faça verificar a sua identidade no site da Mt Pelerin, com o número de telefone da sua conta.",
-      fees: "Conta o montante vendido, antes da dedução das taxas. Calculado a partir das suas vendas."
+      fees: "Conta o montante vendido, antes da dedução das taxas. Calculado a partir das suas vendas.",
+      reading: "A ler as suas vendas…",
+      read_one: "{{formatted}} venda lida.",
+      read_other: "{{formatted}} vendas lidas.",
+      readingLong: "Da primeira vez, pode demorar alguns minutos. Pode sair deste ecrã.",
+      pausedBody:
+        "A Mt Pelerin pede para aguardar: a leitura retoma sozinha. Pode sair deste ecrã.",
+      silentBody:
+        "A Mt Pelerin não está a responder de momento: a app volta a tentar sozinha. Pode sair deste ecrã."
     },
     settings: {
       title: "Definições da venda",

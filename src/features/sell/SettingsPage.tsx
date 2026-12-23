@@ -40,8 +40,7 @@ export function SettingsPage() {
   const lightning = known?.lightning ?? null;
   const asset = state.view.name === "ready" ? state.view.ready.asset : null;
   // "Your sales": the year's, not the month's of December the limits read in January too.
-  const orders =
-    read.state === "ready" && read.orders !== null ? ofTheYear(read.orders, read.readAt) : null;
+  const orders = read.state === "ready" ? ofTheYear(read.orders, read.readAt) : null;
   // Identified at Mt Pelerin: a sale's limit only, never what an unverified month leaves.
   const person = known?.person ?? null;
   const identified = person !== null && isIdentified(person);

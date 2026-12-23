@@ -3,12 +3,14 @@ import { hasMainWallet } from "@/features/account/main-wallet";
 import {
   getAccountSettings,
   getAccountTeamKeys,
-  getAccountWalletId
+  getAccountWalletId,
+  subscribeAccount
 } from "@/features/account/session";
 import { invoiceNetwork } from "@/features/terminal/invoice";
 import { getAppInfo } from "@/lib/app-info";
 import { createMtPelerinApi, type MtPelerinApi } from "@/lib/mtpelerin/api";
 import { appMtpEnvironment } from "@/lib/mtpelerin/environment";
+import { dropOrdersBooks } from "@/lib/mtpelerin/orders-book";
 import { mtpSessionStore, type MtpSessionStore } from "@/lib/mtpelerin/session-sync";
 import { mtPelerinTransport } from "@/lib/mtpelerin/transport";
 import { currentRelays } from "@/lib/relays/current";
@@ -17,6 +19,9 @@ import type { OwnerTerminalProfile } from "@/lib/terminal/model";
 import { SellFlow, type SellPayer } from "./flow";
 import { recordMtpSale } from "./sale-records";
 import { walletPayer, walletProver } from "./wallet-payer";
+
+// The account closed (or another one opened): the orders read for it go from memory with it.
+subscribeAccount(dropOrdersBooks);
 
 /**
  * This build's Mt Pelerin (src/lib/mtpelerin/environment.ts) for the open merchant's account: its

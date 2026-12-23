@@ -1,7 +1,8 @@
 import type { AccountMtpAccess } from "@/features/sell/account-flow";
-import { readCardTopUps, TooManyToTrackError, topUpPhone } from "@/features/card/card-topups";
+import { readCardTopUps, topUpPhone } from "@/features/card/card-topups";
 import { readLog } from "@/lib/log/log";
 import { createMtPelerinApi } from "@/lib/mtpelerin/api";
+import { mtpOrdersPace } from "@/lib/mtpelerin/orders-pace";
 import type { MtpSessionState } from "@/lib/mtpelerin/session-format";
 import type { MtpSessionStore } from "@/lib/mtpelerin/session-sync";
 
@@ -155,16 +156,33 @@ describe("readCardTopUps", () => {
     expect(skips).toEqual(["0", "20"]);
   });
 
-  it("is unavailable when the week's orders are too many to read: never a part of them", async () => {
-    const now = Date.now();
-    const { access } = setUp({
-      fill: (server, phone, accountId) => {
-        for (let order = 0; order < 520; order++) {
-          server.seedBuyOrder(phone, { beneficiaryId: accountId, at: now - order * 60_000 });
+  it("reads every order of the week, however many, four calls a second at most", async () => {
+    jest.useFakeTimers();
+    try {
+      mtpOrdersPace.reset();
+      const now = Date.now();
+      const calls: number[] = [];
+      const { server, access } = setUp({
+        fill: (server, phone, accountId) => {
+          for (let order = 0; order < 520; order++) {
+            server.seedBuyOrder(phone, { beneficiaryId: accountId, at: now - order * 60_000 });
+          }
         }
-      }
-    });
-    await expect(readCardTopUps(access, readCard, now)).rejects.toThrow(TooManyToTrackError);
+      });
+      const handle = server.handle.bind(server);
+      server.handle = (request) => {
+        if (request.path === "/orders/status") calls.push(Date.now());
+        return handle(request);
+      };
+      const reading = readCardTopUps(access, readCard, now);
+      await jest.advanceTimersByTimeAsync(10_000);
+      expect((await reading).kind).toBe("read");
+      // 520 orders, 20 a page, and the empty page that ends them.
+      expect(calls).toHaveLength(27);
+      expect(calls.slice(1).every((at, index) => at - calls[index]! >= 250)).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("finds none while the card has no account at Mt Pelerin (its page makes it)", async () => {
@@ -186,6 +204,8 @@ describe("readCardTopUps", () => {
 
   it("rejects when Mt Pelerin fails: never told as no top-up", async () => {
     const { server, access } = setUp();
+    // Asked again once (orders-pace.ts).
+    server.failNext("GET /transaction_groups", 500);
     server.failNext("GET /transaction_groups", 500);
     await expect(readCardTopUps(access, readCard)).rejects.toThrow();
   });
