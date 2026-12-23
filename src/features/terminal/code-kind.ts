@@ -1,4 +1,4 @@
-import type { QrMark } from "@/components/ui/qr-modules";
+import { qrLevel, type QrLevel, type QrMark } from "@/components/ui/qr-modules";
 import { paymentUri } from "@/lib/onchain/bip21";
 
 import type { ChargeState } from "./useCharge";
@@ -37,4 +37,13 @@ export function codeUri(open: OpenRequest, kind: CodeKind): string | null {
     return paymentUri({ address, sats, invoice: only === null ? invoice?.pr : undefined });
   }
   return invoice ? `lightning:${invoice.pr}` : null;
+}
+
+/** The codes an open sale has to choose from, as drawn; none for a sale without a choice. */
+export function saleCodes(open: OpenRequest): { value: string; level: QrLevel }[] {
+  if (!hasCodeChoice(open)) return [];
+  return (["lightning", "both", "onchain"] as const).flatMap((kind) => {
+    const value = codeUri(open, kind);
+    return value === null ? [] : [{ value, level: qrLevel(codeMark(open, kind)) }];
+  });
 }

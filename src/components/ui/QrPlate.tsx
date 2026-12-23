@@ -1,5 +1,6 @@
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { View } from "react-native";
+import Svg, { Path } from "react-native-svg";
 
 import { makeStyles, palette, qr, radius, useTheme } from "@/theme";
 
@@ -26,9 +27,10 @@ type QrPlateProps = {
 
 /**
  * A scannable QR code on a white plate, in both themes (scanners read dark on light). Modules are
- * drawn as horizontal runs of Views (no SVG dependency); error correction M, Q under a `mark`.
+ * drawn as one path: a view per run would be some 2,000 of them for a long code, slow to mount.
+ * Error correction M, Q under a `mark`.
  */
-export function QrPlate({
+export const QrPlate = memo(function QrPlate({
   value,
   size = qr.size,
   elevation = "shadow",
@@ -39,9 +41,7 @@ export function QrPlate({
 }: QrPlateProps) {
   const { shadow } = useTheme();
   const styles = useStyles();
-  const rows = useMemo(() => qrRuns(value, qrLevel(mark)), [value, mark]);
-
-  const cell = size / rows.count;
+  const { count, path } = useMemo(() => qrRuns(value, qrLevel(mark)), [value, mark]);
 
   return (
     <View
@@ -50,27 +50,14 @@ export function QrPlate({
       style={[styles.plate, elevation === "shadow" ? { boxShadow: shadow.card } : styles.flat]}
     >
       <View style={[{ width: size, height: size }, faded && styles.faded]}>
-        {rows.rows.map((runs, row) =>
-          runs.map((run) => (
-            <View
-              key={`${row}-${run.start}`}
-              style={{
-                position: "absolute",
-                top: row * cell,
-                left: run.start * cell,
-                width: run.length * cell,
-                // Slight overlap hides hairline gaps between rows on fractional pixel sizes.
-                height: cell + 0.4,
-                backgroundColor: palette.ink
-              }}
-            />
-          ))
-        )}
+        <Svg width={size} height={size} viewBox={`0 0 ${count} ${count}`}>
+          <Path d={path} fill={palette.ink} />
+        </Svg>
         {mark ? <QrMarkDisc mark={mark} size={size} pops={markPops} /> : null}
       </View>
     </View>
   );
-}
+});
 
 const useStyles = makeStyles(({ colors }) => ({
   plate: {

@@ -267,6 +267,13 @@ jest.mock("@/components/ui/QrPlate", () => {
       createElement(Text, { testID: "qr-value", nativeID: mark }, value)
   };
 });
+// The codes made ahead, told; none is drawn here.
+const mockStopPreparing = jest.fn();
+const mockPrepareQrCodes = jest.fn((_codes: unknown) => mockStopPreparing);
+jest.mock("@/components/ui/qr-modules", () => ({
+  ...jest.requireActual("@/components/ui/qr-modules"),
+  prepareQrCodes: (codes: unknown) => mockPrepareQrCodes(codes)
+}));
 // No NFC reader under Jest, unless a test gives one (`mockNfc`): the BoltCard line is hidden. A
 // reader reads `mockNfc.lnurl` once, then waits for a card that never comes; a bank card
 // (`mockNfc.bankCard`) is told only to a reading that asks for them.
@@ -3923,6 +3930,39 @@ describe("point of sale, on-chain", () => {
       expect(mark()).toBeUndefined();
       // The code alone changed: no other invoice asked, no other address taken.
       expect((await loadOnchainPool("mainnet"))?.addresses).toHaveLength(2);
+    });
+
+    it("makes the three codes ahead, once, until the screen is left", async () => {
+      mockPrepareQrCodes.mockClear();
+      lnurlService();
+      await fillPool();
+      const { router } = await openPos();
+      await chargeFive();
+      const unified = qrValue();
+      const invoice = unified.split("lightning=")[1];
+      const sale = [
+        { value: `lightning:${invoice}`, level: "Q" },
+        { value: unified, level: "M" },
+        { value: unified.split("&")[0], level: "Q" }
+      ];
+      await choose("lightning");
+      await act(async () => jest.advanceTimersByTimeAsync(3000));
+      const prepared = mockPrepareQrCodes.mock.calls.filter(([codes]) => (codes as []).length > 0);
+      expect(prepared).toEqual([[sale]]);
+
+      mockStopPreparing.mockClear();
+      await fireEvent.press(screen.getByTestId("charge-back"));
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+      expect(mockStopPreparing).toHaveBeenCalled();
+    });
+
+    it("makes none ahead for a sale payable over one network", async () => {
+      mockPrepareQrCodes.mockClear();
+      lnurlService();
+      await openPos();
+      await chargeFive();
+      expect(networks()).toBe("Lightning");
+      for (const [codes] of mockPrepareQrCodes.mock.calls) expect(codes).toEqual([]);
     });
 
     it("offers it on desktop too, under the code", async () => {

@@ -1,4 +1,10 @@
-import { codeMark, codeUri, hasCodeChoice, type CodeKind } from "@/features/terminal/code-kind";
+import {
+  codeMark,
+  codeUri,
+  hasCodeChoice,
+  saleCodes,
+  type CodeKind
+} from "@/features/terminal/code-kind";
 import type { Invoice } from "@/lib/lightning/lnurl";
 
 /*
@@ -34,6 +40,13 @@ describe("the code of a sale payable over both networks", () => {
     expect(codeUri(bothNetworks, "onchain")).toBe(`bitcoin:${ADDRESS}?amount=0.00030625`);
     expect(codeMark(bothNetworks, "onchain")).toBe("bitcoin");
   });
+
+  it("is one of three, those with a mark at the level that restores what it hides", () =>
+    expect(saleCodes(bothNetworks)).toEqual([
+      { value: `lightning:${PR}`, level: "Q" },
+      { value: `bitcoin:${ADDRESS}?amount=0.00030625&lightning=${PR}`, level: "M" },
+      { value: `bitcoin:${ADDRESS}?amount=0.00030625`, level: "Q" }
+    ]));
 });
 
 describe("the code of a sale payable over one network", () => {
@@ -47,6 +60,11 @@ describe("the code of a sale payable over one network", () => {
     expect(hasCodeChoice(onchainOnly)).toBe(false);
     expect(codeUri(onchainOnly, kind)).toBe(`bitcoin:${ADDRESS}?amount=0.00030625`);
     expect(codeMark(onchainOnly, kind)).toBe("bitcoin");
+  });
+
+  it("has none to choose from", () => {
+    expect(saleCodes(lightningOnly)).toEqual([]);
+    expect(saleCodes(onchainOnly)).toEqual([]);
   });
 
   it("has no code without either", () =>
