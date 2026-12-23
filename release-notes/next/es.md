@@ -2,6 +2,7 @@
 
 - **Visa y Mastercard**: Sin contacto en tu teléfono Android, con tu propia cuenta de Stripe. <!-- preview:bank-card -->
 - **Contactos**: En Enviar, elige un destinatario guardado y solo queda el importe. Direcciones, LNURL y claves públicas extendidas. <!-- preview:contacts -->
+- **Contactos**: ponle a un contacto el logo de tu monedero físico: Ledger, BitBox, Trezor, Jade, Coldcard o SeedSigner.
 - **Tarjeta bancaria**: conecta tu cuenta de Stripe en **Ajustes › Cobros › Tarjeta bancaria**; tus empleados también pueden cobrar con tarjeta si lo deseas.
 - **Recarga una tarjeta desde tu banco**: En «Recargar», paga por transferencia o con tarjeta bancaria con Mt Pelerin y sigue la llegada de los sats a la tarjeta. <!-- preview:card-bank-topup -->
 - **Lightning sin contacto**: En Android 15 o posterior, tu cliente paga acercando su teléfono al tuyo, sin escanear el código. <!-- preview:phone-tap -->

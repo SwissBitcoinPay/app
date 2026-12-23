@@ -1,6 +1,6 @@
 /*
  * The wallet's contacts ("Send"): the recipients the owner keeps, each with a name, an icon (its
- * name's initial or a glyph) and a colour of the lists below.
+ * name's initial, a glyph or a hardware wallet's mark) and a colour of the lists below.
  */
 
 /** Most contacts an account keeps: one record each on the relays, all read when "Send" opens. */
@@ -10,10 +10,11 @@ export const MAX_CONTACTS = 200;
 export const CONTACT_LABEL_MAX_LENGTH = 40;
 
 /**
- * The icons a contact may have, by their stable ids (a contact's record names one: never rename
- * one). Each is a glyph of the design system (src/components/ui/Icon.tsx) of the same name.
+ * The glyphs a contact may have as its icon, by their stable ids (a contact's record names one:
+ * never rename one). Each is a glyph of the design system (src/components/ui/Icon.tsx) of the same
+ * name.
  */
-export const CONTACT_ICONS = [
+export const CONTACT_GLYPHS = [
   "user",
   "users",
   "store",
@@ -28,12 +29,30 @@ export const CONTACT_ICONS = [
   "heart"
 ] as const;
 
-export type ContactGlyph = (typeof CONTACT_ICONS)[number];
+export type ContactGlyph = (typeof CONTACT_GLYPHS)[number];
 
-/** The icon that is no glyph: the first letter of the contact's name (ContactBadge). A stable id. */
+/**
+ * The hardware wallets whose mark a contact may have as its icon (HardwareWalletMark), by their
+ * stable ids (a contact's record names one: never rename one).
+ */
+export const CONTACT_BRANDS = [
+  "ledger",
+  "bitbox",
+  "trezor",
+  "jade",
+  "coldcard",
+  "seedsigner"
+] as const;
+
+export type ContactBrand = (typeof CONTACT_BRANDS)[number];
+
+/** The icons a contact may have besides its initial, in the order they are offered. */
+export const CONTACT_ICONS = [...CONTACT_GLYPHS, ...CONTACT_BRANDS] as const;
+
+/** The icon that is no drawing: the first letter of the contact's name (ContactBadge). A stable id. */
 export const CONTACT_INITIAL_ICON = "initial";
 
-export type ContactIcon = ContactGlyph | typeof CONTACT_INITIAL_ICON;
+export type ContactIcon = ContactGlyph | ContactBrand | typeof CONTACT_INITIAL_ICON;
 
 /**
  * The colours a contact may have, by their stable ids (a contact's record names one: never rename

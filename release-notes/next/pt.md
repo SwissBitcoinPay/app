@@ -2,6 +2,7 @@
 
 - **Visa e Mastercard**: Contactless no seu telemóvel Android, com a sua própria conta Stripe. <!-- preview:bank-card -->
 - **Contactos**: Em Enviar, escolha um destinatário guardado: só falta o montante. Endereços, LNURL e chaves públicas estendidas. <!-- preview:contacts -->
+- **Contactos**: dê a um contacto o logótipo da sua carteira física: Ledger, BitBox, Trezor, Jade, Coldcard ou SeedSigner.
 - **Cartão bancário**: ligue a sua conta Stripe em **Definições › Cobranças › Cartão bancário**; se quiser, os seus funcionários também recebem com cartão.
 - **Carregue um cartão a partir do seu banco**: Em «Carregar», pague por transferência ou cartão bancário com a Mt Pelerin e acompanhe a chegada dos sats ao cartão. <!-- preview:card-bank-topup -->
 - **Lightning sem contacto**: No Android 15 ou mais recente, o seu cliente paga aproximando o telemóvel do seu, sem ler o código. <!-- preview:phone-tap -->

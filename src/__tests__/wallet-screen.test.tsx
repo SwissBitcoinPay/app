@@ -93,7 +93,7 @@ import { leaseEvent } from "@/lib/registry/onchain";
 import { onchainPaymentEvent } from "@/lib/registry/onchain-payments";
 import { saleAcceptanceAddress } from "@/lib/registry/sale-acceptance";
 import { pointHourOf } from "@/lib/rates/sources";
-import { lightColors as colors, control, type } from "@/theme";
+import { lightColors as colors, control, palette, type } from "@/theme";
 import { contactPaymentEvent, contactPaymentsOf } from "@/lib/contacts/payment-record";
 import { contactEntriesOf, contactEvent, type Contact } from "@/lib/contacts/record";
 import { extendedKeyAddress } from "@/lib/onchain/extended-key";
@@ -109,6 +109,7 @@ import type * as MempoolFake from "../../jest/mempool";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import { afterMinorityOf, majorityOf, minorityOf } from "../../jest/relay-lists";
+import { drawn, svgColour } from "../../jest/svg";
 
 jest.mock("../lib/breez/config", () => ({
   ...jest.requireActual("../lib/breez/config"),
@@ -5278,6 +5279,12 @@ describe('"Send"\'s contacts', () => {
 
   const unrecognized = "Enter an address or an invoice";
 
+  /** The marks drawn in white, as a contact's disc draws a hardware wallet's. */
+  const discMarks = (testID: string) =>
+    drawn("RNSVGPath", screen.getByTestId(testID)).filter(
+      (path) => svgColour(path.props.fill).rgb === palette.white.toUpperCase()
+    );
+
   beforeEach(async () => {
     closeAccount();
     relays.resetRelays();
@@ -5431,6 +5438,39 @@ describe('"Send"\'s contacts', () => {
     await waitFor(() =>
       expect(contactsStored()).toEqual([expect.objectContaining({ icon: "initial" })])
     );
+  });
+
+  it("takes a hardware wallet's mark, shown in the list and in the recipient chosen", async () => {
+    await openSend();
+    await fireEvent.press(await screen.findByTestId("contacts-add"));
+    await fireEvent.changeText(screen.getByLabelText("Name"), "Vault");
+    await fireEvent.changeText(screen.getByLabelText("Destination"), ADDRESS);
+    expect(screen.getAllByText("V")).toHaveLength(2);
+    await fireEvent.press(screen.getByRole("radio", { name: "Ledger" }));
+    expect(screen.getByTestId("contact-icon-ledger")).toBeChecked();
+    // On its choice only: the disc shows the mark, whatever its colour.
+    expect(screen.getAllByText("V")).toHaveLength(1);
+    expect(discMarks("send-sheet")).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId("contact-color-plum"));
+    expect(discMarks("send-sheet")).toHaveLength(1);
+    await waitFor(() => expect(screen.getByTestId("contact-save")).toBeEnabled(), {
+      timeout: 4000
+    });
+    await fireEvent.press(screen.getByTestId("contact-save"));
+    await waitFor(() =>
+      expect(contactsStored()).toEqual([expect.objectContaining({ icon: "ledger", color: "plum" })])
+    );
+    const [saved] = contactsStored();
+    const row = `contact-${saved!.id}`;
+    await screen.findByTestId(row);
+    expect(discMarks(row)).toHaveLength(1);
+    // The editor left, its disc with it, once faded out.
+    await waitFor(() =>
+      expect(screen.queryByTestId("contact-save", { includeHiddenElements: true })).toBeNull()
+    );
+    await fireEvent.press(screen.getByTestId(row));
+    await screen.findByTestId("send-contact-target");
+    expect(discMarks("send-sheet")).toHaveLength(1);
   });
 
   it("draws a new contact's colour at random, once", async () => {
@@ -5763,5 +5803,23 @@ describe('"Send"\'s contacts', () => {
     expect(
       (await screen.findAllByText("Bakery supplier", {}, { timeout: 10_000 })).length
     ).toBeGreaterThan(0);
+  }, 30_000);
+
+  it("shows a sending's hardware wallet in the wallet's list and in its detail", async () => {
+    const note = contactPaymentEvent(deriveContactPaymentKeys(team), {
+      payment: "p2",
+      contact: alice.id,
+      label: "Vault",
+      icon: "coldcard",
+      color: "fir",
+      at
+    });
+    for (const relay of DEFAULT_RELAYS) relays.stored.set(relay, [note]);
+    await openWalletScreen();
+    await screen.findAllByText("Vault", {}, { timeout: 10_000 });
+    expect(discMarks("activity-row-payment:p2")).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId("activity-row-payment:p2"));
+    await screen.findByTestId("activity-contact");
+    expect(discMarks("activity-contact")).toHaveLength(1);
   }, 30_000);
 });

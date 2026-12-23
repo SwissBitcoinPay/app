@@ -5,6 +5,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
 import { contactIconOf, contactInitial, contactMark } from "@/components/ui/ContactBadge";
+import { CONTACT_ICONS } from "@/config/contacts";
 import { majority } from "@/config/registry";
 import { DEFAULT_RELAYS } from "@/config/relays";
 import { closeAccount, getAccountTeamKeys } from "@/features/account/session";
@@ -228,11 +229,36 @@ describe("a contact's disc", () => {
   });
 
   it("shows the initial for the icon `initial` and a newer app's, the silhouette for a name still empty", () => {
-    expect(contactMark("initial", "Bakery")).toEqual({ glyph: "user", initial: "B" });
-    expect(contactMark("initial", "")).toEqual({ glyph: "user", initial: "" });
-    expect(contactMark("piggy-bank", "Bakery")).toEqual({ glyph: "piggy-bank", initial: "" });
+    expect(contactMark("initial", "Bakery")).toEqual({
+      glyph: "user",
+      initial: "B",
+      brand: null
+    });
+    expect(contactMark("initial", "")).toEqual({ glyph: "user", initial: "", brand: null });
+    expect(contactMark("piggy-bank", "Bakery")).toEqual({
+      glyph: "piggy-bank",
+      initial: "",
+      brand: null
+    });
     expect(contactIconOf("rocket")).toBe("initial");
-    expect(contactMark("rocket", "Bakery")).toEqual({ glyph: "user", initial: "B" });
+    expect(contactMark("rocket", "Bakery")).toEqual({
+      glyph: "user",
+      initial: "B",
+      brand: null
+    });
+  });
+
+  it("shows a hardware wallet's mark in place of the initial", () => {
+    expect(contactIconOf("ledger")).toBe("ledger");
+    expect(contactMark("trezor", "Vault")).toEqual({ glyph: "user", initial: "", brand: "trezor" });
+  });
+
+  it("has icons of unique ids, each kept by a record and a sending's note", () => {
+    expect(new Set(CONTACT_ICONS).size).toBe(CONTACT_ICONS.length);
+    for (const icon of CONTACT_ICONS) {
+      expect(parseContactEntry({ ...contact, icon })).toEqual({ ...contact, icon });
+      expect(parseContactPayment({ version: 1, ...note, icon })).toEqual({ ...note, icon });
+    }
   });
 
   it("is read from a record and a sending's note", () => {

@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/ContactBadge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
+import { HardwareWalletMark } from "@/components/ui/HardwareWalletMark";
 import { Icon } from "@/components/ui/Icon";
 import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
@@ -464,7 +465,7 @@ export function ContactEditor({
           {ICON_CHOICES.map((icon) => {
             const chosen = icon === form.icon;
             const color = chosen ? colors.text.accent : colors.text.secondary;
-            const { glyph, initial } = contactMark(icon, form.label);
+            const { glyph, initial, brand } = contactMark(icon, form.label);
             return (
               <Pressable
                 key={icon}
@@ -475,7 +476,9 @@ export function ContactEditor({
                 style={[styles.iconChoice, chosen && styles.chosen]}
                 testID={`contact-icon-${icon}`}
               >
-                {initial !== "" ? (
+                {brand ? (
+                  <HardwareWalletMark brand={brand} size={20} color={color} />
+                ) : initial !== "" ? (
                   <Text style={[styles.iconInitial, { color }]}>{initial}</Text>
                 ) : (
                   <Icon name={glyph} size={16} color={color} />

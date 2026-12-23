@@ -4330,7 +4330,13 @@ const it: Translations = {
           "shield-halved": "Cassaforte",
           "mug-hot": "Caffè",
           truck: "Fornitore",
-          heart: "Persona cara"
+          heart: "Persona cara",
+          ledger: "Ledger",
+          bitbox: "BitBox",
+          trezor: "Trezor",
+          jade: "Jade",
+          coldcard: "Coldcard",
+          seedsigner: "SeedSigner"
         },
         colors: {
           orange: "Arancione",
