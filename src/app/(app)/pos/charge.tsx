@@ -43,6 +43,7 @@ import {
   notOfferedRefusal,
   shareBankCardReceipt
 } from "@/features/tap-to-pay/BankCardParts";
+import { useRememberedRefusal } from "@/features/tap-to-pay/device-refusal";
 import { useReaderState } from "@/features/tap-to-pay/reader-state";
 import { testBankCardSalesRecorded } from "@/features/tap-to-pay/sale-record";
 import {
@@ -1102,8 +1103,9 @@ function offerOf(state: ChargeState, endsAt: number, kind: CodeKind): PaymentOff
  * address says why under its network (OnchainWarning). A card that did not pay says why over the
  * code for a few seconds (CardRefusalVeil); a payment seen blurs the code its own way, and
  * prevails. Android 15 and later: a button offers the invoice to the payer's phone instead of
- * reading cards (PhoneTap.tsx). The business's verified domain, when proven, shows beside the
- * amount (PosDomain).
+ * reading cards (PhoneTap.tsx). Android's bank card button shows once Stripe is linked, but on a
+ * phone Stripe refuses for good (device-refusal.ts). The business's verified domain, when proven,
+ * shows beside the amount (PosDomain).
  */
 function Waiting({
   state,
@@ -1201,6 +1203,10 @@ function Waiting({
   const reader = useReaderState();
   const ios = bankCard.device === "iphone";
   const android = bankCard.device === "android";
+  // Android: Stripe refuses this phone for good (remembered as soon as its reader tells it), or
+  // that is not read yet: no bank card button nor detection, until a reader is ready.
+  const rememberedRefusal = useRememberedRefusal();
+  const deviceRefused = android && reader.status !== "ready" && rememberedRefusal !== null;
   const { offer } = bankCard;
   const unresolved = bankCard.state.phase === "unresolved" ? bankCard.state : null;
   const tapToPayBrands = ios && offer.kind === "offered" ? offer.brands : null;
@@ -1433,13 +1439,14 @@ function Waiting({
       />
     ) : undefined;
   // Android: a bank card presented to the BoltCard's reading is recognised (a ready Stripe link
-  // only) and opens Stripe's screen, where it is presented again.
+  // only, on a phone Stripe does not refuse) and opens Stripe's screen, where it is presented
+  // again.
   const boltCard = cardInvoice ? (
     <BoltCardReader
       invoice={cardInvoice}
       stopped={leaving?.active}
       paused={cardBusy || phoneTap.step !== null}
-      bankCards={android && offer.kind !== "none" && reader.status !== "failed"}
+      bankCards={android && offer.kind !== "none" && reader.status !== "failed" && !deviceRefused}
       onBankCard={() => void pressBankCard(Date.now())}
       onPaying={setBoltCardPaying}
       bankCardHint={ios && offer.kind !== "none"}
@@ -1461,7 +1468,7 @@ function Waiting({
     boltCard
   );
   const bankCardButton =
-    android && offer.kind === "offered" && open && !cardBusy && !unresolved ? (
+    android && offer.kind === "offered" && !deviceRefused && open && !cardBusy && !unresolved ? (
       <BankCardButton brands={offer.brands} onPress={() => void pressBankCard(Date.now())} />
     ) : null;
   const phoneTapButton =

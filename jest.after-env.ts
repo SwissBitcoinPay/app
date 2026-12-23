@@ -44,6 +44,12 @@ beforeEach(async () => {
   jest
     .requireActual<typeof import("@/lib/tap-to-pay/terminal")>("./src/lib/tap-to-pay/terminal")
     .resetTerminalForTests();
+  // Nor its refusal of the phone, not read yet (src/features/tap-to-pay/device-refusal.ts).
+  jest
+    .requireActual<typeof import("@/features/tap-to-pay/device-refusal")>(
+      "./src/features/tap-to-pay/device-refusal"
+    )
+    .resetDeviceRefusal();
   jest.requireMock<typeof KeychainFake>("react-native-keychain").resetKeychain();
   jest.requireMock<typeof BreezFake>("@breeztech/breez-sdk-spark-react-native").resetFakeWallet();
   jest.requireMock<typeof BreezFake>("@breeztech/breez-sdk-spark-react-native").resetFakeSend();

@@ -3,7 +3,8 @@ import { parseBankCardLink, type BankCardLink } from "./link";
 /*
  * What a device keeps of bank card payments, in its secure storage, per profile slot
  * (src/lib/profiles/slots.ts): the Stripe link it takes them with, and the one payment whose
- * outcome Stripe has not told yet. Persisted names: never rename them (device-wipe.ts lists them).
+ * outcome Stripe has not told yet; and, for the whole device, Stripe's refusal of the phone.
+ * Persisted names: never rename them (device-wipe.ts lists them).
  */
 
 /** The device's Stripe link (BankCardRecord). */
@@ -11,6 +12,9 @@ export const BANK_CARD_RECORD_KEY = "terminal-bank-card";
 
 /** The payment sent to Stripe whose outcome is not known yet (PendingBankCardPayment). */
 export const BANK_CARD_PENDING_KEY = "terminal-bank-card-pending";
+
+/** Stripe's refusal of this phone (BankCardRefusalRecord): the phone's, never a profile slot's. */
+export const BANK_CARD_REFUSAL_KEY = "tap-to-pay-device-refusal";
 
 const ACCOUNT = /^(?:[0-9a-f]{64}|[0-9a-f]{66})$/i;
 
@@ -129,4 +133,24 @@ export function parsePendingBankCardPayment(value: unknown): PendingBankCardPaym
     sentAt: v.sentAt as number,
     test: v.test
   };
+}
+
+/** Why Stripe refuses a phone for good (BankCardFailure, terminal.ts). */
+export type DeviceRefusal = "modifiedSystem" | "unsupportedDevice";
+
+/** Stripe's refusal of this phone, kept until its reader is ready. */
+export type BankCardRefusalRecord = {
+  /** Format of this record. A change of format needs a new version. */
+  version: 1;
+  reason: DeviceRefusal;
+};
+
+export const BANK_CARD_REFUSAL_VERSION = 1;
+
+export function parseBankCardRefusal(value: unknown): BankCardRefusalRecord | null {
+  if (value === null || typeof value !== "object") return null;
+  const { version, reason } = value as Record<string, unknown>;
+  if (version !== BANK_CARD_REFUSAL_VERSION) return null;
+  if (reason !== "modifiedSystem" && reason !== "unsupportedDevice") return null;
+  return { version: BANK_CARD_REFUSAL_VERSION, reason };
 }

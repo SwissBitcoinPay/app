@@ -62,6 +62,7 @@ export type BankCardOffer =
    */
   | { kind: "notEnabled"; known: boolean }
   | { kind: "refused"; reason: BankCardNotOffered; currency: string | null }
+  /** Android's charge screen shows it, but on a phone Stripe refuses for good (device-refusal). */
   | { kind: "offered"; brands: CardBrand[]; country: string; test: boolean };
 
 export type BankCardState =
