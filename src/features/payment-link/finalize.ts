@@ -21,10 +21,21 @@ import {
   type LinkCopy
 } from "@/lib/payment-link/link";
 import { saleOwnerSecretKey } from "@/lib/payment-link/owner-key";
-import { parsePaymentLinkPayload, type PaymentLinkPayload } from "@/lib/payment-link/payload";
-import { removePendingLink, type PendingLink } from "@/lib/payment-link/pending";
+import {
+  parsePaymentLinkPayload,
+  type LinkCard,
+  type PaymentLinkPayload
+} from "@/lib/payment-link/payload";
+import {
+  phoneCardOf,
+  removePendingLink,
+  type PendingLink,
+  type PhoneCardPayment
+} from "@/lib/payment-link/pending";
 import { nowUnix } from "@/lib/rates/snapshot";
 import { deriveLinkOwner, type TeamKeys } from "@/lib/team/keys";
+
+import { cardFinal, settleCard } from "./card-settle";
 
 /*
  * Publishing the final version of a payment link (src/lib/payment-link/final.ts), from what its
@@ -168,10 +179,16 @@ export type FinalizeOutcome =
   | "published"
   /** A final version was there already: the link is forgotten. */
   | "alreadyFinal"
-  /** The outcome is not final yet (an expired sale within its 3 hours). */
+  /**
+   * The outcome is not final yet (an expired sale within its 3 hours), or only the owner can tell
+   * it (a bank card this device cannot read at Stripe).
+   */
   | "notReady"
   /** Not published (relays out of reach, or fewer than a majority took it): kept for later. */
   | "failed";
+
+/** Told a sale paid twice: the card payment to refund, and whether the other was by card too. */
+export type PaidTwiceListener = (card: LinkCard | PhoneCardPayment, byCards?: boolean) => void;
 
 /** The business's registry key `pending` names, and its relays (copySettledDeclarations). */
 function registryOf(pending: PendingLink): { registryKey: Uint8Array; relays: readonly string[] } {
@@ -215,17 +232,26 @@ async function forget(pending: PendingLink, unpaid: boolean): Promise<boolean> {
  * (`team`): it alone knows the address it gave the sale (the owner never vouches for an on-chain
  * payment to an address of one of its devices, owner-finals.ts). Otherwise the link is kept,
  * its address with it, until the owner's settlement is there ("notReady").
+ *
+ * A link that takes a bank card has it read at Stripe first (settleCard), which may settle it
+ * before its sale's end: `settlement` null then, for a sale that received nothing. So does a card
+ * held to the phone (phoneCardOf), of any link. `onPaidTwice`: its final version is published, its
+ * payer having paid in bitcoin and by the card given; or by both cards (`byCards`), its own given.
  */
 export async function finalizePendingLink(
   pending: PendingLink,
-  settlement: Settlement,
+  settlement: Settlement | null,
   now: number = nowUnix(),
-  team: TeamKeys | null = getAccountTeamKeys()
+  team: TeamKeys | null = getAccountTeamKeys(),
+  onPaidTwice?: PaidTwiceListener
 ): Promise<FinalizeOutcome> {
-  if (settlement.finalFrom > now) return "notReady";
+  const due = settlement !== null && settlement.finalFrom <= now;
+  const { card } = pending.payload;
   if (finalizing.has(pending.id)) return "failed";
   finalizing.add(pending.id);
   try {
+    const phoneCard = await phoneCardOf(pending.id);
+    if (!due && !card && !phoneCard) return "notReady";
     const key = hexToBytes(pending.key);
     const secretKey = hexToBytes(pending.secret);
     const existing = await existingFinal(
@@ -237,19 +263,36 @@ export async function finalizePendingLink(
     );
     if (existing === null) return "failed";
     if (existing && isProvisionalCancel(existing)) {
-      return await settleCanceled(pending, settlement, team, now);
+      return due ? await settleCanceled(pending, settlement, team, now) : "notReady";
     }
     if (existing) {
-      return (await forget(pending, settlement.onchain === null)) ? "alreadyFinal" : "failed";
+      return (await forget(pending, !settlement?.onchain)) ? "alreadyFinal" : "failed";
     }
-    const final = finalOf(settlement, bytesToHex(schnorr.getPublicKey(secretKey)));
+    const verdict = await settleCard(
+      pending.payload,
+      settlement,
+      now,
+      isLinkOwner(team, pending.payload.owner),
+      phoneCard !== null
+    );
+    if (verdict === "notReady" || verdict === "failed") return verdict;
+    const author = bytesToHex(schnorr.getPublicKey(secretKey));
+    const final =
+      verdict === "card" || verdict === "cardTwice" || settlement === null
+        ? cardFinal(author, now)
+        : finalOf(settlement, author);
     // A version the payer's page would refuse is never published (it would be ignored).
     if (!isValidFinal(pending.payload, final)) {
       logFailure("Refused final version of a payment link", final);
       return "failed";
     }
     // Its payments' declarations where "Wallet" reads them, first (settled-declarations.ts).
-    if (!(await copySettledDeclarations(registryOf(pending), settlement, team))) return "failed";
+    if (
+      settlement !== null &&
+      !(await copySettledDeclarations(registryOf(pending), settlement, team))
+    ) {
+      return "failed";
+    }
     const event = finalLinkEvent(
       { secretKey, key, payload: pending.payload },
       pending.createdAt,
@@ -257,12 +300,24 @@ export async function finalizePendingLink(
       now
     );
     await publishFinal(event, secretKey, pending.relays);
+    if (verdict === "paidTwice") onPaidTwice?.((phoneCard ?? card)!);
+    if (verdict === "cardTwice") onPaidTwice?.(card!, true);
     return (await forget(pending, final.onchain === null)) ? "published" : "failed";
   } catch (error) {
     logFailure("Publishing the final version of a payment link failed", error);
     return "failed";
   } finally {
     finalizing.delete(pending.id);
+  }
+}
+
+/** Whether `team` is the open account of the business whose link owner key is `owner`. */
+export function isLinkOwner(team: TeamKeys | null, owner: string): boolean {
+  try {
+    return team !== null && deriveLinkOwner(team).publicKey === owner;
+  } catch {
+    // The account closed meanwhile (its keys wiped).
+    return false;
   }
 }
 

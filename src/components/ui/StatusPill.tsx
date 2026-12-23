@@ -19,13 +19,14 @@ import { Text } from "./Text";
  * payment refused, "History" of a card), `clock` a clock in the state's text colour (a card's
  * top-up whose delivery Mt Pelerin postponed).
  */
-export type PillSign = "pulse" | "warning" | "check" | "spinner" | "ban" | "clock";
+export type PillSign = "pulse" | "warning" | "check" | "spinner" | "ban" | "clock" | "hourglass";
 
 const GLYPHS = {
   warning: "triangle-exclamation",
   check: "check",
   ban: "ban",
-  clock: "clock"
+  clock: "clock",
+  hourglass: "hourglass-half"
 } as const;
 
 type StatusPillProps = {
@@ -61,7 +62,7 @@ export function StatusPill({ state, label, sign, size = "md" }: StatusPillProps)
           testID="status-pill-spinner"
         />
       ) : null}
-      {sign === "warning" || sign === "check" || sign === "ban" || sign === "clock" ? (
+      {sign !== undefined && sign !== "pulse" && sign !== "spinner" ? (
         // Decorative, as StateDot (aria-hidden for the web): the label says what it means.
         <View
           aria-hidden

@@ -29,6 +29,7 @@ import {
   useNotificationArea,
   useOptionalNotifications
 } from "@/features/notifications/NotificationsProvider";
+import { CardValidationFrame } from "@/features/payment-link/CardValidationBanner";
 import { RecoveryCheckFrame } from "@/features/recovery-check/RecoveryCheckBanner";
 import { useWhatsNewOnArrival } from "@/features/release-notes/useWhatsNewOnArrival";
 import { WhatsNewSheet } from "@/features/release-notes/WhatsNewSheet";
@@ -559,7 +560,14 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
                       shown={unlocked && !pathname.startsWith("/settings/recovery")}
                       onCheck={() => treeRouter.push("/settings/recovery-check")}
                     >
-                      {slot}
+                      {/* A card payment of a payment link to validate, in till mode only. */}
+                      <CardValidationFrame
+                        locked={!unlocked}
+                        unlocking={unlocking || preparing}
+                        onUnlock={() => void unlockTo(null)}
+                      >
+                        {slot}
+                      </CardValidationFrame>
                     </RecoveryCheckFrame>
                   </ShellMain>
                 </HeaderNavigationContext.Provider>

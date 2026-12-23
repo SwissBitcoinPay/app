@@ -1,6 +1,7 @@
 ### Uutta
 
 - **Visa ja Mastercard**: Lähimaksut Android-puhelimellasi, omalla Stripe-tililläsi. <!-- preview:bank-card -->
+- **Kortti etänä**: Maksulinkkisi ja laskusi voi maksaa myös kortilla Stripe-tililläsi. <!-- preview:card-links -->
 - **Yhteystiedot**: Valitse Lähetä-näkymässä tallennettu vastaanottaja, jäljelle jää vain summa. Osoitteet, LNURL ja laajennetut julkiset avaimet. <!-- preview:contacts -->
 - **Yhteystiedot**: anna yhteystiedolle laitteistolompakkosi logo: Ledger, BitBox, Trezor, Jade, Coldcard tai SeedSigner.
 - **Pankkikortti**: yhdistä Stripe-tilisi kohdassa **Asetukset › Maksujen vastaanotto › Pankkikortti**; halutessasi myös työntekijäsi voivat ottaa vastaan kortteja.

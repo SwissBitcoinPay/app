@@ -95,6 +95,7 @@ export function invoiceHtml(
   invoice: Invoice,
   {
     businessName,
+    card = false,
     language,
     languageTag,
     t,
@@ -103,6 +104,8 @@ export function invoiceHtml(
     logo = null
   }: {
     businessName: string;
+    /** Whether its payment link takes a bank card too. */
+    card?: boolean;
     /**
      * Its address and numbers ("Settings › Business", business-details.ts), under its name: each
      * once typed.
@@ -204,7 +207,7 @@ export function invoiceHtml(
     ? `<section class="pay">
   <div class="qr">${qrSvg(link, 200)}</div>
   <div class="how">
-    <h2>${text(t("invoices.pdf.pay"))}${BITCOIN_LOGO}</h2>
+    <h2>${text(t(card ? "invoices.pdf.payCard" : "invoices.pdf.pay"))}${BITCOIN_LOGO}</h2>
     <p>${text(t("invoices.pdf.payHint"))}</p>
     <p class="link">${isHttpsUrl(link) ? `<a href="${escapeHtml(link)}">${text(link)}</a>` : text(link)}</p>
   </div>

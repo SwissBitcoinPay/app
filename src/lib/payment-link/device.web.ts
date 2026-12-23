@@ -98,3 +98,47 @@ export function rememberRedirect(id: string): void {
     // Kept for as long as the page is loaded.
   }
 }
+
+/**
+ * Where the browser keeps the URL fragment of a payment link whose payer went to Stripe's page, by
+ * the hash its card names (`back`, payload.ts): Stripe brings them back without it, with that
+ * hash's secret alone, in another tab at times. Erased once the link has its final version. Never
+ * rename it.
+ */
+const CARD_RETURN_PREFIX = "card-return.";
+
+/** Without localStorage (blocked, private mode): for as long as the page is loaded. */
+const cardReturns = new Map<string, string>();
+
+export function rememberCardReturn(back: string, fragment: string): void {
+  cardReturns.set(back, fragment);
+  try {
+    window.localStorage.setItem(`${CARD_RETURN_PREFIX}${back}`, fragment);
+  } catch {
+    // Kept for as long as the page is loaded.
+  }
+}
+
+export function recallCardReturn(back: string): string | null {
+  try {
+    const kept = window.localStorage.getItem(`${CARD_RETURN_PREFIX}${back}`);
+    if (kept !== null) return kept;
+  } catch {
+    // What the page kept itself.
+  }
+  return cardReturns.get(back) ?? null;
+}
+
+export function forgetCardReturn(back: string): void {
+  cardReturns.delete(back);
+  try {
+    window.localStorage.removeItem(`${CARD_RETURN_PREFIX}${back}`);
+  } catch {
+    // Nothing was kept there.
+  }
+}
+
+/** Puts `fragment` ("#…") in the page's address, its query left out, without a step of history. */
+export function replaceFragment(fragment: string): void {
+  window.history.replaceState(window.history.state, "", `${window.location.pathname}${fragment}`);
+}

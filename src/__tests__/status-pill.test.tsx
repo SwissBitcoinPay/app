@@ -170,7 +170,7 @@ describe("StatusPillBox", () => {
 });
 
 describe("the activity's pills", () => {
-  it('give "Open" the pulsing dot and "Underpaid" the triangle, nothing else', () => {
-    expect(PILL_SIGNS).toEqual({ open: "pulse", underpaid: "warning" });
+  it('give "Open" the pulsing dot, "Underpaid" the triangle and a card being confirmed the hourglass', () => {
+    expect(PILL_SIGNS).toEqual({ open: "pulse", underpaid: "warning", validating: "hourglass" });
   });
 });

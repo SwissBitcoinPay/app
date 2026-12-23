@@ -5,11 +5,17 @@ import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { logFailure } from "@/lib/log/log";
 import { toleranceOf } from "@/lib/onchain/tolerance";
 import { decodeRelayList, encodeRelayList } from "@/lib/relays/list";
+import type { BankCardPaymentRef } from "@/lib/team/member-records";
 import { parseAddressPool, type AddressPool } from "@/lib/terminal/model";
 
 import type { PaymentLink } from "./link";
 import { getItem, removeItem, setItem } from "./pending-backend";
-import { parsePaymentLinkPayload, payloadOfSale, type PaymentLinkPayload } from "./payload";
+import {
+  linkCardOf,
+  parsePaymentLinkPayload,
+  payloadOfSale,
+  type PaymentLinkPayload
+} from "./payload";
 
 /*
  * The payment links this device made whose final version is not published yet: what the device
@@ -22,7 +28,10 @@ import { parsePaymentLinkPayload, payloadOfSale, type PaymentLinkPayload } from 
  * Each link keeps the relays it went to (version 2): its final version goes there,
  * where its payer's page reads, even once the device has another list. The list is an entry of its
  * own, `terminal-pending-relays.<16 hex digits of its hash>`, shared by the links made on it and
- * removed with the last of them: in the link's entry, a list of 10 relays would pass the 2 KB.
+ * removed with the last of them: in the link's entry, a list of 10 relays would pass the 2 KB. So
+ * would a link's bank card: `terminal-pending-card.<short id>`, removed with the link. A link whose
+ * sale was paid by a card held to the phone says so in `terminal-pending-paid.<short id>`, removed
+ * with it too.
  */
 
 /**
@@ -33,7 +42,13 @@ export const PENDING_LINKS_KEY = "terminal-pending-links";
 const ENTRY_PREFIX = "terminal-pending-link.";
 /** A list of relays of pending links, by 16 hex digits of its hash (relaysId). Never rename it. */
 const RELAYS_PREFIX = "terminal-pending-relays.";
+/** The bank card of a pending link, by its short id. Never rename it. */
+const CARD_PREFIX = "terminal-pending-card.";
+/** The card payment a phone took for the sale of a pending link, by its short id. Never rename it. */
+const PHONE_CARD_PREFIX = "terminal-pending-paid.";
 const PENDING_LINK_VERSION = 2;
+/** The entry of a link with a bank card, kept apart: otherwise as PENDING_LINK_VERSION's. */
+const PENDING_CARD_LINK_VERSION = 3;
 /**
  * At most this many links wait for their final version on a device; a new one then drops the
  * oldest, whose final version only the owner can publish (src/features/payment-link/). A link waits
@@ -143,6 +158,72 @@ async function readRelays(id: string): Promise<string[] | null> {
   return relays && relaysId(relays) === id ? relays : null;
 }
 
+/**
+ * The stored entry `value` of link `short` with its bank card, when it is kept apart; null without
+ * that card: the link would be settled as if nobody could have paid by card.
+ */
+async function withCard(value: unknown, short: string): Promise<unknown> {
+  const entry = value as { version?: unknown; payload?: object } | null;
+  if (entry?.version !== PENDING_CARD_LINK_VERSION) return value;
+  const stored = await getItem(`${CARD_PREFIX}${short}`);
+  const v = stored === null ? null : (JSON.parse(stored) as Record<string, unknown> | null);
+  if (v?.version !== 1) return null;
+  const payload = { ...entry.payload, card: v.card };
+  return linkCardOf(v.card).card ? { ...entry, version: PENDING_LINK_VERSION, payload } : null;
+}
+
+/** Removes the entry of link `short` (its signing key first), and what is kept apart from it. */
+async function removeEntry(short: string): Promise<void> {
+  await removeItem(`${ENTRY_PREFIX}${short}`);
+  await removeItem(`${CARD_PREFIX}${short}`);
+  await removeItem(`${PHONE_CARD_PREFIX}${short}`);
+}
+
+/** A sale's payment by a card held to the phone (Tap to Pay), as Stripe names it. */
+export type PhoneCardPayment = Pick<BankCardPaymentRef, "paymentIntent" | "test">;
+
+/** The sales (their keys, hex) paid so in this session: their link may still be being made. */
+const phoneCardSales = new Map<string, PhoneCardPayment>();
+
+function keepPhoneCard(short: string, { paymentIntent, test }: PhoneCardPayment): Promise<void> {
+  return setItem(
+    `${PHONE_CARD_PREFIX}${short}`,
+    JSON.stringify({ version: 1, paymentIntent, ...(test ? { test } : {}) })
+  );
+}
+
+/**
+ * Keeps that the sale `saleKey` (hex) was paid by a card held to the phone, for its pending links
+ * and the one being made, if any: they are settled so (finalizePendingLink), after a restart too.
+ */
+export function markPhoneCardSale(saleKey: string, payment: PhoneCardPayment): Promise<void> {
+  phoneCardSales.set(saleKey, payment);
+  return serialized(async () => {
+    for (const short of await readIndex()) {
+      try {
+        const stored = await getItem(`${ENTRY_PREFIX}${short}`);
+        const entry = stored === null ? null : (JSON.parse(stored) as { key?: unknown } | null);
+        if (entry?.key === saleKey) await keepPhoneCard(short, payment);
+      } catch (error) {
+        logFailure("Keeping the card payment of a payment link failed", error);
+      }
+    }
+  });
+}
+
+/** The payment markPhoneCardSale kept for link `id`; null without one, or unreadable. */
+export async function phoneCardOf(id: string): Promise<PhoneCardPayment | null> {
+  try {
+    const stored = await getItem(`${PHONE_CARD_PREFIX}${shortId(id)}`);
+    const v = stored === null ? null : (JSON.parse(stored) as Record<string, unknown> | null);
+    if (v?.version !== 1 || typeof v.paymentIntent !== "string") return null;
+    return { paymentIntent: v.paymentIntent, ...(v.test === true ? { test: true } : {}) };
+  } catch (error) {
+    logFailure("Unreadable card payment of a payment link", error);
+    return null;
+  }
+}
+
 /** The id of the list the stored entry of link `short` names, null without one. */
 async function entryRelaysId(short: string): Promise<string | null> {
   try {
@@ -231,15 +312,21 @@ export function savePendingLink(
         JSON.stringify({ version: 1, relays: encodeRelayList(entry.relays) })
       );
     }
-    // Without its id, which its key gives, and with its list's id only: the entry stays below the
-    // Keychain's 2 KB with a business name and a note of their longest (pending-link size test).
-    // Its tolerance only when it has one, as apps before it wrote none.
+    // Without its id, which its key gives, and with its list's id only, its bank card apart: the
+    // entry stays below the Keychain's 2 KB with a business name and a note of their longest
+    // (pending-link size test). Its tolerance only when it has one, as apps before it wrote none.
     const { id: _id, relays: _relays, tolerance: _tolerance, ...stored } = entry;
+    const { card, ...payload } = entry.payload;
+    if (card) await setItem(`${CARD_PREFIX}${short}`, JSON.stringify({ version: 1, card }));
+    const phoneCard = phoneCardSales.get(entry.key);
+    if (phoneCard) await keepPhoneCard(short, phoneCard);
     await setItem(
       entryKey(link.id),
       JSON.stringify({
         ...stored,
+        payload,
         relays: listId,
+        ...(card ? { version: PENDING_CARD_LINK_VERSION } : {}),
         ...(entry.tolerance > 0 ? { tolerance: entry.tolerance } : {})
       })
     );
@@ -250,7 +337,7 @@ export function savePendingLink(
     const droppedLists: (string | null)[] = [];
     for (const id of dropped) {
       droppedLists.push(await entryRelaysId(id));
-      await removeItem(`${ENTRY_PREFIX}${id}`);
+      await removeEntry(id);
     }
     await releaseRelays(droppedLists, kept);
   });
@@ -270,7 +357,7 @@ export async function loadPendingLinks(network: string): Promise<PendingLink[]> 
   for (const id of ids) {
     try {
       const stored = await getItem(`${ENTRY_PREFIX}${id}`);
-      const value: unknown = stored === null ? null : JSON.parse(stored);
+      const value = await withCard(stored === null ? null : JSON.parse(stored), id);
       const listId = (value as { relays?: unknown } | null)?.relays;
       if (typeof listId === "string" && /^[0-9a-f]{16}$/.test(listId) && !lists.has(listId)) {
         lists.set(listId, await readRelays(listId).catch(() => null));
@@ -298,7 +385,7 @@ export function removePendingLink(id: string): Promise<boolean> {
     const listId = existed ? await entryRelaysId(short) : null;
     // The entry goes first: an index that cannot be read is left as it is, its name then leads to
     // nothing.
-    await removeItem(entryKey(id));
+    await removeEntry(short);
     const ids = await readIndex();
     const remaining = ids.filter((other) => other !== short);
     if (ids.includes(short)) {
@@ -311,10 +398,11 @@ export function removePendingLink(id: string): Promise<boolean> {
 }
 
 /**
- * Forgets every pending link and their lists of relays ("Log out"): their final versions
- * are then the owner's to publish, for the employees' links only (owner-finals.ts).
+ * Forgets every pending link, their bank cards and their lists of relays ("Log out"): their final
+ * versions are then the owner's to publish, for the employees' links only (owner-finals.ts).
  */
 export function clearPendingLinks(): Promise<void> {
+  phoneCardSales.clear();
   return serialized(async () => {
     let ids: string[] = [];
     try {
@@ -326,7 +414,7 @@ export function clearPendingLinks(): Promise<void> {
     for (const id of ids) {
       const list = await entryRelaysId(id);
       if (list !== null) lists.add(list);
-      await removeItem(`${ENTRY_PREFIX}${id}`);
+      await removeEntry(id);
     }
     for (const list of lists) await removeItem(`${RELAYS_PREFIX}${list}`);
     await removeItem(PENDING_LINKS_KEY);

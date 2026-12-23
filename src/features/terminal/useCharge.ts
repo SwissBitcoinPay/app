@@ -75,6 +75,8 @@ export function useCharge({
   now: number;
   dueNow: bigint | null;
   settlement: Settlement | null;
+  /** The first answers of its checks came (useSale). */
+  answered: boolean;
   /** The proofs of the Lightning payments counted (useSale): the paid record carries them. */
   lightningProofs: { invoice: string; preimage: string }[];
 } {
@@ -90,29 +92,37 @@ export function useCharge({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [registry, key]
   );
-  const { state, reached, now, address, dueNow, onchainRead, settlement, lightningProofs } =
-    useSale({
-      key,
-      fiat,
-      rate,
-      startsAt: startedAt,
-      endsAt: startedAt + INVOICE_EXPIRY_SECONDS,
-      takeAddress: pool === null ? undefined : () => takeOnchainAddress(pool),
-      releaseAddress:
-        pool === null ? undefined : (taken) => void releaseOnchainAddress(pool, taken),
-      lightningAddress,
-      note,
-      own: "all",
-      // The point of sale: the merchant's own node when the account names one.
-      explorer: "device",
-      registry: registry ?? null,
-      // The point of sale records what pays its sales (and the owner settling them reads it), and
-      // declares it in the registry ("Wallet" tells its deposits' sale for good).
-      sightings,
-      tolerance,
-      // Nothing asked before the device's registry key is read: every invoice declared or none.
-      active: registry !== undefined
-    });
+  const {
+    state,
+    reached,
+    now,
+    address,
+    dueNow,
+    onchainRead,
+    settlement,
+    answered,
+    lightningProofs
+  } = useSale({
+    key,
+    fiat,
+    rate,
+    startsAt: startedAt,
+    endsAt: startedAt + INVOICE_EXPIRY_SECONDS,
+    takeAddress: pool === null ? undefined : () => takeOnchainAddress(pool),
+    releaseAddress: pool === null ? undefined : (taken) => void releaseOnchainAddress(pool, taken),
+    lightningAddress,
+    note,
+    own: "all",
+    // The point of sale: the merchant's own node when the account names one.
+    explorer: "device",
+    registry: registry ?? null,
+    // The point of sale records what pays its sales (and the owner settling them reads it), and
+    // declares it in the registry ("Wallet" tells its deposits' sale for good).
+    sightings,
+    tolerance,
+    // Nothing asked before the device's registry key is read: every invoice declared or none.
+    active: registry !== undefined
+  });
 
   // The address of a sale paid over Lightning, with nothing on-chain, goes back to the pool once
   // the explorer confirms nothing paid it (onchain-pool.ts); that of a sale shared as a link, with
@@ -123,5 +133,5 @@ export function useCharge({
     void recycleOnchainAddress(pool, address);
   }, [recyclable, address, pool]);
 
-  return { state, reached, now, dueNow, settlement, lightningProofs };
+  return { state, reached, now, dueNow, settlement, answered, lightningProofs };
 }

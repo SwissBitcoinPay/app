@@ -365,6 +365,72 @@ describe("ownerActivity", () => {
     expect(linksAwaitingFinal(items, [])).toEqual([]);
   });
 
+  describe("a payment link that takes a bank card", () => {
+    const card = { url: "https://buy.stripe.com/Fake1", id: "plink_Fake1", back: "x" };
+    const paidByCard = {
+      status: "expired" as const,
+      received: 0n,
+      due: null,
+      lightning: [],
+      transactions: [],
+      card: { at: NOW - 60 }
+    };
+    const rowOf = (over: Partial<LinkInfo>, payments: WalletPayment[] = []) => {
+      const links = [link({ id: "l1", card, ...over })];
+      const items = ownerActivity({
+        payments,
+        declarations: new Map([[hash(1), [{ author: "sale-l1", fiat: CHF(25000), note: "" }]]]),
+        links,
+        sales: [],
+        now: NOW
+      });
+      expect(items).toHaveLength(1);
+      return { item: items[0]!, asked: linksAwaitingFinal(items, links) };
+    };
+
+    it("is open until its payer comes back from Stripe's page, then being confirmed", () => {
+      const open = rowOf({});
+      expect(open.item).toMatchObject({ state: "open", link: { card } });
+      expect(open.asked).toEqual([]);
+      const { item, asked } = rowOf({ announced: true });
+      expect(item).toMatchObject({ state: "validating", sats: null });
+      expect(item).not.toHaveProperty("bankCard");
+      // The owner's device reads it at Stripe at once.
+      expect(asked).toEqual(["l1"]);
+      // Its sale over, never said expired: the payment may have been made.
+      expect(rowOf({ announced: true, endsAt: NOW - 60 }).item.state).toBe("validating");
+    });
+
+    it("is paid once read at Stripe, its money never in the wallet's", () => {
+      const { item, asked } = rowOf({ announced: true, final: paidByCard });
+      expect(item).toMatchObject({
+        state: null,
+        sats: null,
+        fiat: CHF(25000),
+        timestamp: NOW - 60,
+        by: ERIN,
+        bankCard: { paymentLink: "plink_Fake1" }
+      });
+      expect(asked).toEqual([]);
+      expect(rowOf({ card: { ...card, test: true }, final: paidByCard }).item.bankCard).toEqual({
+        paymentLink: "plink_Fake1",
+        test: true
+      });
+    });
+
+    it("never hides a payment in bitcoin that reached the wallet too", () => {
+      const paid = payment({ id: "p1", paymentHash: hash(1), amountSats: 26375n });
+      const { item } = rowOf({ final: paidByCard }, [paid]);
+      expect(item).toMatchObject({ state: null, payments: [paid] });
+      expect(item).not.toHaveProperty("bankCard");
+      // Announced, and paid in bitcoin: that payment tells.
+      expect(rowOf({ announced: true }, [paid]).item).toMatchObject({
+        state: "unconfirmed",
+        sats: 26375n
+      });
+    });
+  });
+
   it("never hides a payment of a canceled link: being judged, then as its settlement says", () => {
     const canceled = {
       status: "canceled" as const,

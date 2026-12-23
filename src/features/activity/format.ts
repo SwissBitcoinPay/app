@@ -92,6 +92,7 @@ const PILL_STATES: Record<ActivityState, PaymentState> = {
   open: "open",
   underpaid: "underpaid",
   unconfirmed: "unconfirmed",
+  validating: "unconfirmed",
   expired: "expired",
   canceled: "canceled",
   inProgress: "open",
@@ -105,7 +106,8 @@ const PILL_STATES: Record<ActivityState, PaymentState> = {
  */
 export const PILL_SIGNS: Partial<Record<ActivityState, PillSign>> = {
   open: "pulse",
-  underpaid: "warning"
+  underpaid: "warning",
+  validating: "hourglass"
 };
 
 /**

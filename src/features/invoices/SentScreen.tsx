@@ -6,10 +6,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DocumentLanguageChip, type DocumentKind } from "@/components/DocumentLanguage";
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { Button } from "@/components/ui/Button";
+import { Callout } from "@/components/ui/Callout";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { Text } from "@/components/ui/Text";
 import { useHover } from "@/components/ui/useHover";
+import { cardMissingReason, type CardMissing } from "@/features/payment-link/card-link";
 import { formatInvoiceNumber, type Invoice } from "@/lib/invoice/record";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { canShareUrl } from "@/lib/payment-link/device";
@@ -39,17 +41,24 @@ import { dueDateLabel } from "./format";
  * app sends no mail itself), copy its payment link, share it, download its PDF; beside the mail and
  * the PDF, their language (DocumentLanguageChip), one for both. "Share" only where a share sheet
  * opens: a browser without one would only copy the link, as "Copy the link" does. At the bottom,
- * "New invoice" and "View the invoice" (full width, one above the other).
+ * "New invoice" and "View the invoice" (full width, one above the other). When its payment link
+ * should take a bank card and does not (`cardMissing`), a callout says why.
  */
 export function SentScreen({
   invoice,
   businessName,
+  card,
+  cardMissing,
   onClose,
   onNew,
   onView
 }: {
   invoice: Invoice;
   businessName: string;
+  /** Whether its payment link takes a bank card too. */
+  card: boolean;
+  /** Why it takes none when it should; null otherwise. */
+  cardMissing: CardMissing | null;
   onClose: () => void;
   onNew: () => void;
   onView: () => void;
@@ -60,7 +69,7 @@ export function SentScreen({
   const desktop = useIsDesktop();
   const insets = useSafeAreaInsets();
   const [languageTag] = useState(() => getDeviceLocale().languageTag);
-  const actions = useInvoiceActions(invoice, businessName);
+  const actions = useInvoiceActions(invoice, businessName, card);
   const number = formatInvoiceNumber(invoice.number);
   const date = invoice.dueDate ? dueDateLabel(invoice.dueDate, languageTag, "dayMonth") : "";
   const url = invoice.sent?.link.url;
@@ -147,6 +156,13 @@ export function SentScreen({
           <Text style={[styles.lead, desktop && styles.leadDesktop]}>
             {t("invoices.sent.lead", { date })}
           </Text>
+          {cardMissing ? (
+            <View style={styles.cardMissing} testID="invoice-sent-card-missing">
+              <Callout tone="warning" title={t("bankCard.links.invoiceTitle")}>
+                {t("bankCard.links.invoiceBody", { reason: cardMissingReason(cardMissing, t) })}
+              </Callout>
+            </View>
+          ) : null}
           {desktop ? (
             <View style={styles.tiles}>
               {items.map(({ document, ...item }) => (
@@ -283,6 +299,7 @@ const useStyles = makeStyles(({ colors }) => ({
     maxWidth: 460,
     marginTop: 12
   },
+  cardMissing: { alignSelf: "stretch", marginTop: 22 },
   list: {
     marginTop: 22,
     backgroundColor: colors.background.surface,

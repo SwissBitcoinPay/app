@@ -20,6 +20,7 @@ import { deriveIntegrationKeys } from "@/lib/integrations/keys";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import type { Invoice } from "@/lib/lightning/lnurl";
 import { publishToRelays } from "@/lib/nostr/pool";
+import { newCardReturn, publishCardAnnouncement } from "@/lib/payment-link/card-announcement";
 import { finalPayload } from "@/lib/payment-link/final";
 import {
   createPaymentLink,
@@ -225,6 +226,46 @@ describe("the owner's activity, from the relays", () => {
         now: START + 200
       })
     ).toMatchObject([{ id: `link:${link.id}`, state: null, sats: 49_000n, by: ALICE }]);
+  });
+
+  it("reads the return of a link's payer from Stripe's page, then that it was paid by card", async () => {
+    const { secret, back } = newCardReturn();
+    const card = { url: "https://buy.stripe.com/Fake1", id: "plink_Fake1", back };
+    const { link, saleKey } = await employeeSale(null, { ...payload, card });
+    const read = async () => {
+      const { links } = await readOwnerRecords(team, [member], START + 200);
+      expect(links).toHaveLength(1);
+      return links[0]!;
+    };
+    const before = await read();
+    expect(before).toMatchObject({ card, final: null });
+    expect(before).not.toHaveProperty("announced");
+
+    await publishCardAnnouncement(saleKey, secret, link.relays);
+    expect(await read()).toMatchObject({ announced: true, final: null });
+
+    const at = START + 150;
+    await publishLinkEvent(
+      finalLinkEvent(
+        link,
+        link.event.created_at,
+        finalPayload({
+          status: "expired",
+          received: 0n,
+          due: null,
+          point: null,
+          lightning: [],
+          onchain: null,
+          link: link.id,
+          card: { at }
+        })
+      ),
+      link.secretKey
+    );
+    const after = await read();
+    expect(after).toMatchObject({ card, final: { status: "expired", card: { at } } });
+    // Told by its final version: its announcement is not asked any more.
+    expect(after).not.toHaveProperty("announced");
   });
 
   it("reads the records as their authors on the account's connections, the registry and links on the anonymous ones", async () => {

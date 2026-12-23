@@ -13,11 +13,12 @@ import {
  * The business's choices that change what this device's point of sale offers ("Settings"):
  * whether its invoices also offer an on-chain address, the tolerance of on-chain underpayments
  * its sales are judged with (src/lib/onchain/tolerance.ts), the merchant's own Bitcoin node it
- * reads the chain on (src/lib/onchain/node.ts), and when the account takes no new payment any
- * more (suspension.tsx). The owner's device saves them from the account's settings once the
- * account is open (account-settings.ts), an employee's from its channel (member.ts). Until then,
- * or for another account, the defaults apply: on-chain payments accepted, as before the choice
- * existed, without tolerance, on mempool.space, never suspended.
+ * reads the chain on (src/lib/onchain/node.ts), when the account takes no new payment any more
+ * (suspension.tsx), and whether its payment links also take a bank card (card-link.ts). The
+ * owner's device saves them from the account's settings once the account is open
+ * (account-settings.ts), an employee's from its channel (member.ts). Until then, or for another
+ * account, the defaults apply: on-chain payments accepted, as before the choice existed, without
+ * tolerance, on mempool.space, never suspended, no bank card on the links.
  */
 
 export type PosOptions = {
@@ -28,6 +29,8 @@ export type PosOptions = {
   bitcoinNode: BitcoinNode | null;
   /** Unix seconds: from then on, no new sale (suspension.tsx); null for never. */
   suspendedFrom: number | null;
+  /** Whether the payment links made here take a bank card too, on Stripe's page; absent: no. */
+  cardLinks?: true;
 };
 
 /**
@@ -51,7 +54,8 @@ const options = accountRecord<PosOptions>({
             onchain: saved.onchain,
             onchainTolerance: saved.onchainTolerance ?? 0,
             bitcoinNode: saved.bitcoinNode ?? null,
-            suspendedFrom: saved.suspendedFrom ?? null
+            suspendedFrom: saved.suspendedFrom ?? null,
+            ...(saved.cardLinks ? { cardLinks: true } : {})
           }
         }
       : null;
@@ -63,13 +67,15 @@ const options = accountRecord<PosOptions>({
       onchain: value.onchain,
       ...(value.onchainTolerance > 0 ? { onchainTolerance: value.onchainTolerance } : {}),
       ...(value.bitcoinNode ? { bitcoinNode: value.bitcoinNode } : {}),
-      ...(value.suspendedFrom !== null ? { suspendedFrom: value.suspendedFrom } : {})
+      ...(value.suspendedFrom !== null ? { suspendedFrom: value.suspendedFrom } : {}),
+      ...(value.cardLinks ? { cardLinks: true } : {})
     }),
   same: (a, b) =>
     a.onchain === b.onchain &&
     a.onchainTolerance === b.onchainTolerance &&
     sameBitcoinNode(a.bitcoinNode, b.bitcoinNode) &&
-    a.suspendedFrom === b.suspendedFrom
+    a.suspendedFrom === b.suspendedFrom &&
+    a.cardLinks === b.cardLinks
 });
 
 /** Saves the options of `account` (profileAccount), unless they are the ones saved. */

@@ -1,6 +1,7 @@
 ### Neu
 
 - **Visa und Mastercard**: Kontaktlos auf Ihrem Android-Telefon, über Ihr eigenes Stripe-Konto. <!-- preview:bank-card -->
+- **Karte online**: Ihre Zahlungslinks und Rechnungen lassen sich auch per Karte bezahlen, mit Ihrem Stripe-Konto. <!-- preview:card-links -->
 - **Kontakte**: Wählen Sie beim Senden einen gespeicherten Empfänger, dann fehlt nur noch der Betrag. Adressen, LNURL und erweiterte öffentliche Schlüssel. <!-- preview:contacts -->
 - **Kontakte**: Geben Sie einem Kontakt das Logo Ihrer Hardware-Wallet: Ledger, BitBox, Trezor, Jade, Coldcard oder SeedSigner.
 - **Bankkarte**: Verbinden Sie Ihr Stripe-Konto unter **Einstellungen › Kassieren › Bankkarte**; auf Wunsch nehmen auch Ihre Mitarbeitenden Karten an.

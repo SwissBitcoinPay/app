@@ -12,17 +12,19 @@ import currencyTable from "./currencies.json";
 /** Lowest Android version Stripe's Tap to Pay runs on: Android 13. */
 export const TAP_TO_PAY_MIN_ANDROID_API = 33;
 
-/** Stripe's API: the connection tokens and the locations (src/lib/tap-to-pay/stripe-api.ts). */
+/** Stripe's API: connection tokens, locations, payment links (src/lib/tap-to-pay/stripe-api.ts). */
 export const STRIPE_API_ORIGIN = "https://api.stripe.com";
 
 /**
- * Where the merchant creates the restricted key, filled in: its name, and the two permissions it
- * needs (Terminal connection tokens and Terminal locations, both written), nothing else.
+ * Where the merchant creates the restricted key, filled in: its name, and the three permissions it
+ * needs (Terminal connection tokens, Terminal locations and Payment Links, all written), nothing
+ * else.
  */
 export const STRIPE_KEY_CREATION_URL =
   "https://dashboard.stripe.com/apikeys/create?name=sattle.me" +
   "&permissions%5B%5D=rak_terminal_connection_token_write" +
-  "&permissions%5B%5D=rak_terminal_location_write";
+  "&permissions%5B%5D=rak_terminal_location_write" +
+  "&permissions%5B%5D=rak_payment_links_write";
 
 /** Stripe's list of the account's keys: where a former key is deleted. */
 export const STRIPE_API_KEYS_URL = "https://dashboard.stripe.com/apikeys";
@@ -35,6 +37,20 @@ export const STRIPE_API_KEYS_URL = "https://dashboard.stripe.com/apikeys";
 export function stripePaymentUrl(paymentIntent: string, test: boolean): string {
   return `https://dashboard.stripe.com/${test ? "test/" : ""}payments/${encodeURIComponent(paymentIntent)}`;
 }
+
+/**
+ * A Stripe Payment Link's page in the merchant's dashboard (`plink_…`), as stripePaymentUrl: the
+ * payment of a payment link of sattle.me is found there.
+ */
+export function stripePaymentLinkUrl(paymentLink: string, test: boolean): string {
+  return `https://dashboard.stripe.com/${test ? "test/" : ""}payment-links/${encodeURIComponent(paymentLink)}`;
+}
+
+/** The address of a Stripe Payment Link's page, the only one a payer is ever sent to. */
+export const STRIPE_PAYMENT_LINK_URL = /^https:\/\/buy\.stripe\.com\/[A-Za-z0-9_]{1,64}$/;
+
+/** A Stripe Payment Link's id. */
+export const STRIPE_PAYMENT_LINK_ID = /^plink_[A-Za-z0-9]{1,64}$/;
 
 /**
  * Stripe Terminal takes payments in the local currency of the account's country only

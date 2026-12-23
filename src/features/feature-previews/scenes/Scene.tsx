@@ -256,19 +256,24 @@ export function MiniCheck() {
   );
 }
 
-/** A drawn primary button: an orange pill, its icon and label (`compact`: tighter, smaller). */
+/**
+ * A drawn primary button: an orange pill, its icon and label (`compact`: tighter, smaller; `wide`:
+ * as wide as its place).
+ */
 export function MiniPill({
   icon,
   label,
-  compact = false
+  compact = false,
+  wide = false
 }: {
   icon?: IconName;
   label: string;
   compact?: boolean;
+  wide?: boolean;
 }) {
   const styles = useStyles();
   return (
-    <View style={[styles.pill, compact && styles.pillCompact]}>
+    <View style={[styles.pill, compact && styles.pillCompact, wide && styles.pillWide]}>
       {icon ? <Icon name={icon} size={7} color={palette.white} /> : null}
       <Text numberOfLines={1} style={[styles.pillLabel, compact && styles.pillLabelCompact]}>
         {label}
@@ -380,6 +385,7 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   pillLabel: { ...sans(700), fontSize: 7, color: palette.white },
   pillCompact: { gap: 3, paddingHorizontal: 6 },
+  pillWide: { alignSelf: "stretch" },
   pillLabelCompact: { fontSize: 6 },
   field: {
     flexDirection: "row",

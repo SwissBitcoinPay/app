@@ -1,5 +1,6 @@
+import { useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,7 +20,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
 import { LoadingScene, useLoadingScene, type LoadingSceneSpec } from "@/components/ui/LoadingScene";
 import { outOfReach } from "@/components/ui/reach";
-import { StatusPill } from "@/components/ui/StatusPill";
+import { StatusPill, type PillSign } from "@/components/ui/StatusPill";
 import { Text } from "@/components/ui/Text";
 import { VerifiedDomainBadge } from "@/components/ui/VerifiedDomainBadge";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
@@ -54,16 +55,25 @@ import { formatInteger } from "@/lib/locale/format";
 import { acceptsOnchain, REQUIRED_CONFIRMATIONS } from "@/config/onchain";
 import { formatBtcAmount, paymentUri } from "@/lib/onchain/bip21";
 import type { PayerNode } from "@/lib/onchain/node";
+import { cardReturnHash } from "@/lib/payment-link/card-announcement";
 import { parseCheckoutFragment } from "@/lib/payment-link/checkout";
 import {
   canCopyText,
   copyText,
   openRedirect,
   openUri,
+  recallCardReturn,
+  rememberCardReturn,
   rememberRedirect,
+  replaceFragment,
   wasRedirected
 } from "@/lib/payment-link/device";
-import { isLongSale, type LinkFiat, type SharedInvoice } from "@/lib/payment-link/payload";
+import {
+  isLongSale,
+  type LinkCard,
+  type LinkFiat,
+  type SharedInvoice
+} from "@/lib/payment-link/payload";
 import { formatFiat, formatFiatPlain, formatSatsGrouped, splitFiat } from "@/lib/terminal/amount";
 import {
   control,
@@ -94,14 +104,57 @@ const QR_DESKTOP = 260;
  * the page checks before it sends the payer back to the shop (useCheckoutLink). Composed of the point
  * of sale's pieces. Opens without an account, and shows nothing of the
  * device's own (profile, settings).
+ *
+ * Stripe's page brings the payer of a bank card back to `/pay?card=<secret>`: the link is the one
+ * this browser kept when they left for it, whose address takes the place of that one.
  */
 export default function PaymentLinkScreen() {
-  const fragment = useUrlFragment();
+  const { card } = useLocalSearchParams<{ card?: string }>();
+  const urlFragment = useUrlFragment();
+  const returned = useMemo(() => cardReturnOf(card), [card]);
+  const returnedFragment = returned?.fragment ?? null;
+  useEffect(() => {
+    if (returnedFragment !== null) replaceFragment(returnedFragment);
+  }, [returnedFragment]);
+  const fragment = urlFragment || (returnedFragment ?? "");
+  if (fragment === "" && returned) return <PageFrame logo={null}>{() => <CardReturn />}</PageFrame>;
   // Another link pasted in this tab only changes the fragment: it starts afresh.
   if (parseCheckoutFragment(fragment).status !== "other") {
     return <CheckoutPage key={fragment} fragment={fragment} />;
   }
-  return <SharedInvoicePage key={fragment} fragment={fragment} />;
+  return (
+    <SharedInvoicePage
+      key={fragment}
+      fragment={fragment}
+      cardSecret={returned && fragment === returnedFragment ? returned.secret : null}
+    />
+  );
+}
+
+/** What Stripe's page brought its payer back with, and the link this browser kept for it, if any. */
+function cardReturnOf(card: unknown): { secret: string; fragment: string | null } | null {
+  if (typeof card !== "string") return null;
+  const back = cardReturnHash(card);
+  return { secret: card, fragment: back === null ? null : recallCardReturn(back) };
+}
+
+/**
+ * Back from Stripe's page without the link (another browser, its storage emptied): nothing is known
+ * of the sale here, the merchant's link follows it.
+ */
+function CardReturn() {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  return (
+    <View style={styles.cardReturn} testID="card-return">
+      <Outcome
+        state="expired"
+        icon="credit-card"
+        title={t("paymentLink.cardReturn.title")}
+        notice={t("paymentLink.cardReturn.notice")}
+      />
+    </View>
+  );
 }
 
 /** sattle.me's site, which the page's footer links to. */
@@ -193,9 +246,16 @@ function PoweredBySattle() {
   );
 }
 
-function SharedInvoicePage({ fragment }: { fragment: string }) {
+function SharedInvoicePage({
+  fragment,
+  cardSecret
+}: {
+  fragment: string;
+  /** What Stripe's page brought the payer back to this link with (useSharedInvoice). */
+  cardSecret: string | null;
+}) {
   const { t } = useTranslation();
-  const { state, now, logo, retry, proof } = useSharedInvoice(fragment);
+  const { state, now, logo, retry, proof } = useSharedInvoice(fragment, cardSecret);
   const loading =
     state.phase === "checking"
       ? waitingLabel(t, state)
@@ -225,7 +285,17 @@ function SharedInvoicePage({ fragment }: { fragment: string }) {
               testID={paidPhase(state) ? "details-domain" : "verified-domain"}
             />
           ) : null}
-          <Content state={state} now={now} desktop={desktop} onRetry={retry} />
+          <Content
+            state={state}
+            now={now}
+            desktop={desktop}
+            onRetry={retry}
+            onCard={(card) => {
+              // Stripe's page brings the payer back without the link.
+              rememberCardReturn(card.back, fragment);
+              void openUri(card.url).catch(() => undefined);
+            }}
+          />
         </WaitThen>
       )}
     </PageFrame>
@@ -243,6 +313,7 @@ function shownBusiness(state: SharedInvoiceState): string | null {
     case "underpaid":
     case "paid":
     case "unconfirmed":
+    case "sent":
       return state.view.businessName;
     default:
       return null;
@@ -256,7 +327,7 @@ function showsDomain(state: SharedInvoiceState): boolean {
 
 /** A payment received: the screens of its outcome, not of a code to pay. */
 function paidPhase(state: SharedInvoiceState): boolean {
-  return state.phase === "paid" || state.phase === "unconfirmed";
+  return state.phase === "paid" || state.phase === "unconfirmed" || state.phase === "sent";
 }
 
 /**
@@ -762,12 +833,15 @@ function Content({
   state,
   now,
   desktop,
-  onRetry
+  onRetry,
+  onCard
 }: {
   state: SharedInvoiceState;
   now: number;
   desktop: boolean;
   onRetry: () => void;
+  /** Leaves for the page of Stripe of the link's bank card. */
+  onCard: (card: LinkCard) => void;
 }) {
   const { t } = useTranslation();
   switch (state.phase) {
@@ -837,6 +911,25 @@ function Content({
           checking={state.checking ?? null}
           now={now}
           desktop={desktop}
+          onCard={onCard}
+        />
+      );
+    case "cardReturn":
+      return <CardReturn />;
+    case "sent":
+      return (
+        <Outcome
+          state="unconfirmed"
+          icon="hourglass-half"
+          pill={t("paymentLink.cardSent.pill")}
+          sign="hourglass"
+          view={state.view}
+          notice={t("paymentLink.cardSent.notice")}
+          details={{
+            details: state.details,
+            businessName: state.view.businessName,
+            node: state.view.bitcoinNode
+          }}
         />
       );
     case "unconfirmed":
@@ -863,7 +956,10 @@ function Content({
         <Outcome
           state="settled"
           icon="check"
-          pill={t("paymentLink.paid.pill")}
+          pill={t(
+            state.details.method === "card" ? "paymentLink.cardPaid.pill" : "paymentLink.paid.pill"
+          )}
+          sign={state.details.method === "card" ? "check" : undefined}
           view={state.view}
           notice={t("paymentLink.paid.notice", { business: state.view.businessName })}
           details={{
@@ -1009,15 +1105,18 @@ function Waiting({
   invoice,
   checking,
   now,
-  desktop
+  desktop,
+  onCard
 }: {
   invoice: SharedInvoice;
   checking: PaymentCheck | null;
   now: number;
   desktop: boolean;
+  onCard: (card: LinkCard) => void;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
+  const { card } = invoice;
   // Above the most the merchant's Lightning address accepts, its address alone (useSale.ts).
   const pr = invoice.invoice?.pr ?? null;
   const code = codeOf(invoice.onchainAddress, invoice.sats, pr);
@@ -1041,6 +1140,7 @@ function Waiting({
       <PayActions
         checking={checking !== null}
         wallet={wallet}
+        onCard={card ? () => onCard(card) : undefined}
         receipt={
           <Receipt
             invoice={pr}
@@ -1242,19 +1342,22 @@ function waitingLabel(t: TFunction, checking: PaymentCheck | null): string {
 }
 
 /**
- * The payer's wallet, then what to copy (`receipt`), with a `notice` between them. While a payment
- * seen is checked (`checking`), the wallet's button is disabled (the receipt withholds its copy
- * buttons too): nothing offers to pay again.
+ * The payer's wallet, then the bank card when the link takes one, then what to copy (`receipt`),
+ * with a `notice` before it. While a payment seen is checked (`checking`), the buttons are disabled
+ * (the receipt withholds its copy buttons too): nothing offers to pay again.
  */
 function PayActions({
   checking,
   wallet,
+  onCard,
   notice,
   receipt
 }: {
   checking: boolean;
   /** What the wallet opens; null while there is nothing to open. */
   wallet: string | null;
+  /** Leaves for the page where a bank card pays; absent when the link takes none. */
+  onCard?: () => void;
   notice?: ReactNode;
   receipt: ReactNode;
 }) {
@@ -1274,6 +1377,18 @@ function PayActions({
       >
         {t("paymentLink.openWallet")}
       </Button>
+      {onCard ? (
+        <Button
+          variant="secondary"
+          size="md"
+          icon="credit-card"
+          disabled={checking}
+          onPress={onCard}
+          testID="pay-by-card"
+        >
+          {t("paymentLink.payByCard")}
+        </Button>
+      ) : null}
       {notice}
       {receipt}
     </View>
@@ -1615,6 +1730,7 @@ function Outcome({
   state,
   icon,
   pill,
+  sign,
   title,
   view,
   notice,
@@ -1624,6 +1740,8 @@ function Outcome({
   state: PaymentState;
   icon: IconName;
   pill?: string;
+  /** The pill's, when its state has none of its own (StatusPill). */
+  sign?: PillSign;
   title?: string;
   /** The amount shown: a sale's, or a checkout link's (its fiat amount null for sats alone). */
   view?: { fiat: LinkFiat | null; sats: bigint | null; note?: string };
@@ -1646,7 +1764,7 @@ function Outcome({
       <View style={[styles.disc, { backgroundColor: colors.state[state].bg }]}>
         <Icon name={icon} size={38} color={colors.state[state].fg} />
       </View>
-      {pill ? <StatusPill state={state} label={pill} /> : null}
+      {pill ? <StatusPill state={state} label={pill} sign={sign} /> : null}
       {title ? (
         <Text accessibilityRole="header" style={styles.title}>
           {title}
@@ -1667,12 +1785,13 @@ function Outcome({
   );
 }
 
-/** The label of each way to pay, and its sign (as the point of sale's paid line). */
+/** The label of each way to pay, and bitcoin's signs (as the point of sale's paid line). */
 const METHODS = {
   lightning: { label: "paymentLink.details.methods.lightning", icon: "bolt" },
   onchain: { label: "paymentLink.details.methods.onchain", icon: "bitcoin" },
-  mixed: { label: "paymentLink.details.methods.mixed", icon: "bitcoin" }
-} as const satisfies Record<PaymentMethod, { label: string; icon: IconName }>;
+  mixed: { label: "paymentLink.details.methods.mixed", icon: "bitcoin" },
+  card: { label: "paymentLink.details.methods.card", icon: null }
+} as const satisfies Record<PaymentMethod | "card", { label: string; icon: IconName | null }>;
 
 /**
  * The payer's receipt: who is paid, how, when the request was
@@ -1697,10 +1816,14 @@ function PaymentDetailsCard({
   const [languageTag] = useState(() => getDeviceLocale().languageTag);
   const { method, transactions } = details;
   // A record's time is only a safe integer (checkout.ts): one no date can be is not shown.
-  const createdDate = new Date(details.createdAt * 1000);
-  const created = Number.isNaN(createdDate.getTime())
-    ? null
-    : formatDate(createdDate, languageTag, { dateStyle: "short", timeStyle: "short" });
+  const dateTime = (at: number) => {
+    const date = new Date(at * 1000);
+    return Number.isNaN(date.getTime())
+      ? null
+      : formatDate(date, languageTag, { dateStyle: "short", timeStyle: "short" });
+  };
+  const created = dateTime(details.createdAt);
+  const paid = details.paidAt === undefined ? null : dateTime(details.paidAt);
   const rows: ReactNode[] = [
     <DetailRow key="business" label={t("paymentLink.details.business")}>
       <Text style={styles.detailValue} numberOfLines={1}>
@@ -1709,9 +1832,10 @@ function PaymentDetailsCard({
     </DetailRow>
   ];
   if (method !== null) {
+    const { icon } = METHODS[method];
     rows.push(
       <DetailRow key="method" label={t("paymentLink.details.method")}>
-        <Icon name={METHODS[method].icon} size={13} color={palette.orange} />
+        {icon ? <Icon name={icon} size={13} color={palette.orange} /> : null}
         <Text style={styles.detailValue} testID="details-method">
           {t(METHODS[method].label)}
         </Text>
@@ -1723,6 +1847,15 @@ function PaymentDetailsCard({
       <DetailRow key="created" label={t("paymentLink.details.createdAt")}>
         <Text style={styles.detailFigure} testID="details-created">
           {created}
+        </Text>
+      </DetailRow>
+    );
+  }
+  if (paid !== null) {
+    rows.push(
+      <DetailRow key="paid" label={t("paymentLink.details.paidAt")}>
+        <Text style={styles.detailFigure} testID="details-paid">
+          {paid}
         </Text>
       </DetailRow>
     );
@@ -1896,6 +2029,8 @@ const useStyles = makeStyles(({ colors, shadow, scheme }) => ({
   },
   copiedLabel: { ...sans(700), fontSize: type.caption, color: colors.state.settled.fg },
   outcome: { alignItems: "center", gap: 20 },
+  // Without a business nor an amount: lower on the page.
+  cardReturn: { paddingTop: 96 },
   disc: {
     width: 96,
     height: 96,

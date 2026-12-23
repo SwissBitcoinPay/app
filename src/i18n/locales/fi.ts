@@ -2586,14 +2586,16 @@ const fi: Translations = {
       methods: {
         lightning: "Lightning",
         onchain: "Bitcoin",
-        mixed: "Bitcoin + Lightning"
+        mixed: "Bitcoin + Lightning",
+        card: "Pankkikortti"
       },
       createdAt: "Luotu",
       transaction: "Transaktio",
       transactionNumber: "Transaktio {{number}}",
       confirmations_one: "Vahvistuksia {{count}}/{{required}}",
       confirmations_other: "Vahvistuksia {{count}}/{{required}}",
-      confirmed: "Vahvistettu"
+      confirmed: "Vahvistettu",
+      paidAt: "Maksettu"
     },
     // The merchant's domain, proven (src/lib/domain-proof/): by the QR codes and in the details.
     domain: {
@@ -2650,6 +2652,19 @@ const fi: Translations = {
           "Maksuaika on päättynyt eikä maksua vastaanotettu. Palaa yrityksen {{business}} kauppaan pyytämään uusi.",
         late: "Maksuaika on päättynyt: maksu saapui määräajan jälkeen eikä se koske tätä tilausta. Ota yhteyttä kauppiaaseen ({{business}})."
       }
+    },
+    payByCard: "Maksa kortilla",
+    cardSent: {
+      pill: "Korttimaksu lähetetty",
+      notice: "Kauppiaan on vielä vahvistettava se."
+    },
+    cardPaid: {
+      pill: "Maksettu kortilla"
+    },
+    cardReturn: {
+      title: "Seuraa korttimaksuasi",
+      notice:
+        "Jos maksoit Stripen sivulla, maksusi on tehty. Avaa kauppiaan linkki uudelleen ja seuraa sen vahvistusta."
     }
   },
   appLock: {
@@ -3963,7 +3978,8 @@ const fi: Translations = {
       expired: "Vanhentunut",
       canceled: "Peruttu",
       inProgress: "Käynnissä",
-      failed: "Epäonnistui"
+      failed: "Epäonnistui",
+      validating: "Korttia vahvistetaan"
     },
     done: {
       paid: "Maksettu",
@@ -3983,7 +3999,8 @@ const fi: Translations = {
       offBalance: "Ei saldossa",
       card: "Kortti",
       stripeReference: "Stripe-viite",
-      stripeLink: "Avaa maksu {{reference}} Stripessä"
+      stripeLink: "Avaa maksu {{reference}} Stripessä",
+      validatingShort: "Korttia vahvistetaan"
     },
     titles: {
       link: "Lasku",
@@ -5618,7 +5635,9 @@ const fi: Translations = {
     },
     mail: {
       subject: "Lasku {{number}} · {{business}}",
-      body: "Hei,\n\nAlla on lasku {{number}} yritykseltä {{business}}, summa {{amount}}, maksettava viimeistään {{date}}.\n\nMaksa bitcoineilla: {{url}}\n\nYstävällisin terveisin\n{{business}}"
+      body: "Hei,\n\nAlla on lasku {{number}} yritykseltä {{business}}, summa {{amount}}, maksettava viimeistään {{date}}.\n\nMaksa bitcoineilla: {{url}}\n\nYstävällisin terveisin\n{{business}}",
+      bodyCard:
+        "Hei,\n\nAlla on lasku {{number}} yritykseltä {{business}}, summa {{amount}}, maksettava viimeistään {{date}}.\n\nMaksa bitcoineilla tai pankkikortilla: {{url}}\n\nYstävällisin terveisin\n{{business}}"
     },
     pdf: {
       invoice: "Lasku",
@@ -5628,7 +5647,8 @@ const fi: Translations = {
       billedTo: "Laskun saaja",
       pay: "Maksa bitcoineilla",
       payHint: "Skannaa QR-koodi tai avaa linkki.",
-      title: "Lasku {{number}}"
+      title: "Lasku {{number}}",
+      payCard: "Maksa bitcoineilla tai pankkikortilla"
     },
     detail: {
       totalDue: "Maksettava yhteensä",
@@ -5666,7 +5686,9 @@ const fi: Translations = {
       cancelRelays:
         "Tilisi releet eivät vahvistaneet peruutusta. Yritä hetken päästä uudelleen; jos tämä jatkuu, tarkista ne kohdassa $t(navigation.destinations.settings) › $t(settings.groups.network)",
       cancelLinkRelays:
-        "Releet, joiden kautta tämä lasku lähetettiin, eivät vahvistaneet peruutusta. Yritä hetken päästä uudelleen"
+        "Releet, joiden kautta tämä lasku lähetettiin, eivät vahvistaneet peruutusta. Yritä hetken päästä uudelleen",
+      paidByCardOn: "Maksettu kortilla",
+      cardValidating: "Korttimaksua vahvistetaan. Sinun ei tarvitse tehdä mitään."
     },
     draftDetail: {
       edit: "Muokkaa luonnosta",
@@ -6023,7 +6045,50 @@ const fi: Translations = {
         body: "{{name}} ei enää pääse sovellukseen. Jos hän on säilyttänyt kopion avaimesta, hän voisi yhä ottaa vastaan maksuja Stripe-tilillesi. Uusi avain tekee kopiosta käyttökelvottoman.",
         later: "Myöhemmin",
         replace: "Vaihda avain"
-      }
+      },
+      links: "Maksulinkit",
+      linksSwitch: "Pankkikortti maksulinkeissä",
+      linksCaption: "Kassalta jaetut linkit ja laskut",
+      linksCaptionTest:
+        "Testiavain: linkeissäsi ei ole pankkikorttia. Lisää se liittämällä rk_live_-avain.",
+      linksPermission: {
+        title: "Stripe-käyttöoikeus puuttuu",
+        body: "Nykyinen avaimesi pysyy samana: siltä puuttuu yksi käyttöoikeus linkkien luomiseen.",
+        open: "Avaa avaimesi Stripessä",
+        edit: "Muokkaa avainta ”sattle.me”",
+        editCaption: "Napauta avaimen vieressä ⋯ ja sitten ”Muokkaa avainta”.",
+        grant: "Payment Links: Kirjoitus",
+        grantCaption: "Valitse tällä rivillä ”Kirjoitus” ja tallenna.",
+        check: "Tarkista"
+      },
+      linksFailedTitle: "Tarkistus ei onnistu",
+      linksOfflineTitle: "Stripeen ei saada yhteyttä",
+      linksOffline: "Tarkista internetyhteytesi ja yritä uudelleen."
+    },
+    links: {
+      missing: {
+        unreachable: "Stripe ei vastannut",
+        key: "Stripe hylkäsi yrityksen avaimen",
+        amount: "Tätä summaa ei voi maksaa pankkikortilla",
+        refused: "Stripe hylkäsi ({{detail}})"
+      },
+      shareTitle: "Linkki jaettu ilman pankkikorttia",
+      shareBody: "{{reason}}: asiakas voi maksaa bitcoineilla",
+      invoiceTitle: "Pankkikorttia ei lisätty",
+      invoiceBody: "{{reason}}. Asiakkaasi voi maksaa tämän laskun bitcoineilla.",
+      validating: "Korttimaksua vahvistetaan",
+      validatingMember:
+        "Omistajan sovelluksen on vahvistettava se: pyydä omistajaa avaamaan sovellus ja sen lukitus.",
+      validatingLocked: "Avaa sovelluksen lukitus: maksu vahvistuu sen jälkeen itsestään.",
+      unlockToValidate: "Vahvista avaamalla lukitus",
+      toValidate: "Vahvistettava korttimaksu",
+      checking: "Tarkistetaan korttimaksua…",
+      twiceTitle: "Myynti maksettu kahdesti",
+      twiceBody:
+        "Asiakas maksoi bitcoineilla ja pankkikortilla. Hyvitä kortti Stripessä: {{reference}}",
+      twiceCardsBody:
+        "Asiakas maksoi kahdesti pankkikortilla. Hyvitä toinen korteista Stripessä: {{reference}}",
+      newSale: "Uusi myynti"
     }
   },
   whatsNew: {
@@ -6060,7 +6125,12 @@ const fi: Translations = {
       cardBefore: "12 400 sats",
       cardAfter: "135 540 sats",
       topUpSats: "+123 140 sats",
-      topUpPaid: "Tilisiirto · 100,00 CHF"
+      topUpPaid: "Tilisiirto · 100,00 CHF",
+      stripe: "Stripe",
+      cardNumber: "•••• 4242",
+      cardExpiry: "12/29",
+      cardCode: "•••",
+      pay: "Maksa"
     }
   }
 };

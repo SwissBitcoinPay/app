@@ -65,7 +65,7 @@ import {
   type SentRecipient
 } from "@/features/wallet/model";
 import { getPaymentLinkOrigin } from "@/config/payment-links";
-import { stripePaymentUrl } from "@/config/tap-to-pay";
+import { stripePaymentLinkUrl, stripePaymentUrl } from "@/config/tap-to-pay";
 import { logFailure } from "@/lib/log/log";
 import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
 import { PAYMENT_LINK_PATH, paymentLinkFragment } from "@/lib/payment-link/link";
@@ -639,7 +639,8 @@ const STATE_GLYPHS: Partial<Record<NonNullable<ActivityItem["state"]>, IconName>
   canceled: "ban",
   failed: "ban",
   underpaid: "triangle-exclamation",
-  unconfirmed: "clock"
+  unconfirmed: "clock",
+  validating: "hourglass-half"
 };
 
 /**
@@ -684,8 +685,10 @@ function rowCaption(
 ): { text: string; color: string } {
   const pill = format.pill(item);
   if (pill === null) return { text: format.meta(item), color: colors.text.secondary };
+  // On one line of a phone: its state in short.
+  const kind = item.state === "validating" ? t("activity.bankCard.validatingShort") : pill.label;
   return {
-    text: t("wallet.meta", { time: format.time(item.timestamp), kind: pill.label }),
+    text: t("wallet.meta", { time: format.time(item.timestamp), kind }),
     color: colors.state[pill.state].fg
   };
 }
@@ -890,19 +893,21 @@ const MIN_TITLE = 148;
  * The table's columns for its width: the widest (1440 px wide; without "By" for an employee), its
  * "Amount" and "sats" one column, as the other screens write a movement (the unit "Currency shown
  * first" chooses first, the other under it), then, on narrower desktops (from 1024 px, side bar
- * included), without "Source" (in a row's details), then tighter, rather than overflowing. The
- * date's column is 24 px wider than the widest's, taken from "Source", and never tightens: it holds
- * the device's word for today ("Yesterday · 02:32 PM", 130 px in Plus Jakarta Sans SemiBold 13,
- * `sans(500)`, the hour having two digits) unabbreviated.
+ * included), with less room for its longest state ("Card being confirmed"), then without "Source"
+ * (in a row's details), then tighter, rather than overflowing. The date's column is 24 px wider than
+ * the widest's, taken from "Source", and never tightens: it holds the device's word for today
+ * ("Yesterday · 02:32 PM", 130 px in Plus Jakarta Sans SemiBold 13, `sans(500)`, the hour having two
+ * digits) unabbreviated.
  * "Source" keeps room for its longest label, icon included ("Ponto de venda", 126 px in Poppins,
  * wider than Plus Jakarta Sans).
  */
 function columnsFor(width: number, showBy: boolean): Columns {
   const widest: Columns = showBy
-    ? { date: 136, source: 136, by: 120, state: 160, amount: 130 }
-    : { date: 136, source: 156, by: null, state: 170, amount: 130 };
+    ? { date: 136, source: 136, by: 120, state: 200, amount: 130 }
+    : { date: 136, source: 156, by: null, state: 200, amount: 130 };
   const steps: Columns[] = [
     widest,
+    { ...widest, state: showBy ? 160 : 170 },
     { ...widest, source: null },
     { date: 136, source: null, by: showBy ? 110 : null, state: 140, amount: 120 }
   ];
@@ -1489,7 +1494,7 @@ export function ActivitySheet({
                   </DetailRow>
                 </>
               ) : null}
-              {shown.link && shown.state === "open" ? (
+              {shown.link && (shown.state === "open" || shown.state === "validating") ? (
                 <DetailRow label={t("activity.detail.endsAt")}>
                   <Text style={styles.detailValue}>{format.dateTime(shown.link.endsAt)}</Text>
                 </DetailRow>
@@ -1605,7 +1610,8 @@ export function ActivitySheet({
 /**
  * The details of a sale paid by bank card: the card ("Visa •••• 4242", when the SDK told its brand
  * or digits), and Stripe's reference of the payment (its PaymentIntent, `pi_…`), to find it in the
- * merchant's Stripe dashboard: shortened, copied whole. `linked` (the owner's view, who holds the
+ * merchant's Stripe dashboard; or, paid on a payment link's page of Stripe, that link's (`plink_…`),
+ * which lists it: shortened, copied whole. `linked` (the owner's view, who holds the
  * Stripe account): the reference opens the payment's page in that dashboard.
  */
 function BankCardRows({
@@ -1617,8 +1623,10 @@ function BankCardRows({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const text = bankCardText(card);
-  const reference = shortReference(card.paymentIntent);
+  const text = "paymentLink" in card ? null : bankCardText(card);
+  const id = "paymentLink" in card ? card.paymentLink : card.paymentIntent;
+  const urlOf = "paymentLink" in card ? stripePaymentLinkUrl : stripePaymentUrl;
+  const reference = shortReference(id);
   return (
     <>
       {text !== null ? (
@@ -1632,7 +1640,7 @@ function BankCardRows({
         <View style={styles.reference}>
           {linked ? (
             <IdLink
-              url={stripePaymentUrl(card.paymentIntent, card.test === true)}
+              url={urlOf(id, card.test === true)}
               label={reference}
               accessibilityLabel={t("activity.bankCard.stripeLink", { reference })}
               fontSize={14.5}
@@ -1644,7 +1652,7 @@ function BankCardRows({
               {reference}
             </Text>
           )}
-          <CopyReference key={card.paymentIntent} reference={card.paymentIntent} />
+          <CopyReference key={id} reference={id} />
         </View>
       </DetailRow>
     </>

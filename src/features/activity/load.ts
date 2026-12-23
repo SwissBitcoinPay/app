@@ -7,6 +7,7 @@ import { openTeam } from "@/features/team/owner";
 import { knownRoster, readRoster, type Roster } from "@/features/team/roster";
 import { INVOICE_EXPIRY_SECONDS, invoiceNetwork } from "@/features/terminal/invoice";
 import { readRecoveredTransactions } from "@/features/wallet/funds-recovery";
+import { readCardAnnouncements } from "@/lib/payment-link/card-announcement";
 import {
   betterCopy,
   fetchLinkCopies,
@@ -89,6 +90,7 @@ export function outcomeOf(sale: SharedSale, provisional = false): LinkOutcome | 
   if (!final) return null;
   return {
     ...(provisional ? { provisional: true as const } : {}),
+    ...(final.card ? { card: final.card } : {}),
     status: final.status,
     received: final.received,
     due: final.due,
@@ -133,7 +135,9 @@ function namesBusiness(sale: SharedSale, business: Business): boolean {
  * copy that does not name it is left out too: an employee's modified app could record a link of
  * another Lightning address, or naming another owner key; and the owner's final versions are asked
  * at once with the links (the owner key every link must name is known): one after the other, a
- * relay that never answers held the list for its timeout twice.
+ * relay that never answers held the list for its timeout twice. Of a link that takes a bank card and
+ * has no final version of its own, whether its payer came back from Stripe's page is read too
+ * (readCardAnnouncements).
  */
 async function readLinks(
   refs: readonly LinkRef[],
@@ -183,8 +187,15 @@ async function readLinks(
       return sale !== undefined && sale.final === null;
     })
   );
-  const ownerFinals =
-    (await early) ?? (await readOwnerFinals([...unsettled], (ref) => sales.get(ref.id)!.owner));
+  const awaitingCard = [...unsettled].flatMap((ref) => {
+    const { card } = sales.get(ref.id)!;
+    return card ? [{ id: ref.id, key: ref.key, back: card.back, relays: ref.relays }] : [];
+  });
+  const [ownerFinals, ...announcements] = await Promise.all([
+    early ?? readOwnerFinals([...unsettled], (ref) => sales.get(ref.id)!.owner),
+    ...byRelays(awaitingCard).map((group) => readCardAnnouncements(group, group[0]!.relays))
+  ]);
+  const announced = new Set(announcements.flatMap((group) => [...group].map(({ id }) => id)));
   const links: LinkInfo[] = [];
   for (const ref of refs) {
     // Only for a link without a final version of its own, as its copy names the business.
@@ -203,6 +214,8 @@ async function readLinks(
       note: known.note,
       endsAt: known.endsAt,
       final: sale ? outcomeOf(sale, owned !== undefined && isProvisionalCancel(owned)) : null,
+      ...(sale?.card ? { card: sale.card } : {}),
+      ...(announced.has(ref.id) ? { announced: true as const } : {}),
       by: ref.by
     });
   }

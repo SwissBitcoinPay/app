@@ -40,6 +40,10 @@
  * - A sale of the point of sale paid by bank card (Stripe's Tap to Pay): its device's record alone
  *   tells it (`team-sale-card`), a row of its own, its money in Stripe: no sats, never in the
  *   balance, a day's net nor "Export". The invoices shown before for that sale are not listed.
+ *   Nor is the link that sale was shared as, unless bitcoin reached it too (paidOnPhone).
+ * - A payment link paid by bank card, on Stripe's page: its final version tells it, the same way.
+ *   Its payer's return from that page, announced (card-announcement.ts), is no proof: "Card being
+ *   confirmed" until a device of the business read it at Stripe.
  */
 
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -54,6 +58,7 @@ import { sameTargetText, type Contact } from "@/lib/contacts/record";
 import { SATS_CURRENCY, deriveSaleKeys } from "@/lib/registry/registry";
 import type { ImageRef } from "@/lib/media/image";
 import { coversWith } from "@/lib/onchain/tolerance";
+import type { LinkCard } from "@/lib/payment-link/payload";
 import type { BankCardPaymentRef } from "@/lib/team/member-records";
 import { splitFiat } from "@/lib/terminal/amount";
 
@@ -80,8 +85,12 @@ export const FOLLOW_UPS = ["open", "underpaid", "unconfirmed"] as const;
 export const OWNER_FOLLOW_UPS = [...FOLLOW_UPS, "draft"] as const;
 export type FollowUp = (typeof OWNER_FOLLOW_UPS)[number];
 
-/** A row's state: none for what is done (paid, received, sent). */
-export type ActivityState = FollowUp | "expired" | "canceled" | "inProgress" | "failed";
+/**
+ * A row's state: none for what is done (paid, received, sent). "validating": a payment link whose
+ * payer came back from Stripe's page, its card payment not read there yet.
+ */
+export type ActivityState =
+  FollowUp | "validating" | "expired" | "canceled" | "inProgress" | "failed";
 
 /**
  * The invoice of "New invoice" a row is (src/features/invoices/activity.ts): a draft, or the
@@ -146,9 +155,16 @@ export type ActivityItem = {
   payments: WalletPayment[];
   /**
    * A payment link's row: its author (which names it), its sale's end, and what its URL holds
-   * besides (its sale's key and its relays), for its details' link to its page.
+   * besides (its sale's key and its relays), for its details' link to its page; and the bank card
+   * it takes, if any.
    */
-  link: { id: string; endsAt: number; key: Uint8Array; relays: readonly string[] } | null;
+  link: {
+    id: string;
+    endsAt: number;
+    key: Uint8Array;
+    relays: readonly string[];
+    card?: LinkCard;
+  } | null;
   /** The invoice of "New invoice" the row is; absent for anything else. */
   invoice?: InvoiceRef;
   /**
@@ -200,10 +216,11 @@ export type ActivityItem = {
   acceptance?: AcceptanceState;
   /**
    * A sale paid by bank card (bankCardItem): Stripe's reference of the payment, the card's brand and
-   * last 4 digits. Its money is in Stripe: no sats, no payment of the wallet, never in the balance,
-   * a day's net nor "Export". Absent for any other row.
+   * last 4 digits; or a payment link's, paid on Stripe's page (linkItem): its id there alone. Its
+   * money is in Stripe: no sats, no payment of the wallet, never in the balance, a day's net nor
+   * "Export". Absent for any other row.
    */
-  bankCard?: BankCardPaymentRef;
+  bankCard?: BankCardPaymentRef | { paymentLink: string; test?: true };
 };
 
 /**
@@ -281,6 +298,8 @@ export type LinkOutcome = {
    * otherwise.
    */
   provisional?: true;
+  /** Paid by bank card, nothing in bitcoin: when a device of the business learned it from Stripe. */
+  card?: { at: number };
 };
 
 /** A payment link, as read from the relays (or this device's pending links). */
@@ -299,6 +318,10 @@ export type LinkInfo = {
   note: string;
   endsAt: number;
   final: LinkOutcome | null;
+  /** The bank card it takes, absent without one. */
+  card?: LinkCard;
+  /** Its payer came back from Stripe's page (card-announcement.ts); absent when not known. */
+  announced?: true;
   /** The owner's view: who made it. */
   by: ActivityBy | null;
 };
@@ -635,9 +658,10 @@ function keyOfSale(key: Uint8Array | undefined, author: string): Uint8Array | un
 }
 
 /**
- * The links among `items` (their authors) that are "Confirming" for want of a final version: a
- * payment of their sale reached the wallet, nothing proves it covered the amount due yet
- * (linkItem). The owner's device settles them (src/features/payment-link/finals-wake.ts).
+ * The links among `items` (their authors) that wait for a final version: "Confirming", a payment of
+ * their sale reached the wallet, nothing proves it covered the amount due yet; or their card payment
+ * announced, not read at Stripe yet (linkItem). The owner's device settles them
+ * (src/features/payment-link/finals-wake.ts).
  */
 export function linksAwaitingFinal(
   items: readonly ActivityItem[],
@@ -645,7 +669,9 @@ export function linksAwaitingFinal(
 ): string[] {
   const withoutFinal = new Set(links.flatMap((link) => (link.final === null ? [link.id] : [])));
   return items.flatMap((item) =>
-    item.state === "unconfirmed" && item.link !== null && withoutFinal.has(item.link.id)
+    (item.state === "unconfirmed" || item.state === "validating") &&
+    item.link !== null &&
+    withoutFinal.has(item.link.id)
       ? [item.link.id]
       : []
   );
@@ -712,7 +738,7 @@ function openSaleItems(
  * payment of its sale in the wallet (`received`) does not tell whether it covered the amount due,
  * which the point of its hour fixes; its final version does. Until then "Confirming", with what was
  * received: the list asks the owner's device to settle it at once (linksAwaitingFinal,
- * finals-wake.ts).
+ * finals-wake.ts); as for a card payment announced, "Card being confirmed".
  */
 function linkItem(
   link: LinkInfo,
@@ -725,7 +751,12 @@ function linkItem(
   let state: ActivityState | null = null;
   let rest: ActivityItem["rest"] = null;
   let sats: bigint | null = received > 0n ? received : null;
-  if (final) {
+  // Paid by bank card, dated when it was read at Stripe. A payment in bitcoin that reached the
+  // wallet all the same makes it a row of the wallet's, whose sats are never hidden.
+  const paidByCard = received === 0n ? final?.card : undefined;
+  if (final?.card) {
+    // Paid: no state.
+  } else if (final) {
     sats = final.received > 0n ? final.received : null;
     if (final.status === "expired") state = "expired";
     // Canceled by the owner ("Cancel the invoice", an employee removed) while nothing was received.
@@ -755,6 +786,8 @@ function linkItem(
   } else if (received > 0n) {
     // A payment of its sale reached the wallet, in full or in part: its final version tells.
     state = "unconfirmed";
+  } else if (link.announced) {
+    state = "validating";
   } else if (now < link.endsAt) {
     // Still payable, nothing received.
     state = "open";
@@ -765,7 +798,7 @@ function linkItem(
   const item: ActivityItem = {
     id: `link:${link.id}`,
     source: "link",
-    timestamp: payments[0]?.timestamp ?? link.createdAt,
+    timestamp: paidByCard?.at ?? payments[0]?.timestamp ?? link.createdAt,
     note: link.note,
     fiat: saleFiatOf(link.fiat),
     sats,
@@ -773,10 +806,46 @@ function linkItem(
     rest,
     by: link.by,
     payments,
-    link: { id: link.id, endsAt: link.endsAt, key: link.key, relays: link.relays },
+    link: {
+      id: link.id,
+      endsAt: link.endsAt,
+      key: link.key,
+      relays: link.relays,
+      ...(link.card ? { card: link.card } : {})
+    },
+    ...(paidByCard && link.card
+      ? {
+          bankCard: {
+            paymentLink: link.card.id,
+            ...(link.card.test ? { test: true as const } : {})
+          }
+        }
+      : {}),
     acceptTarget: { kind: "sale", saleKey: link.key, relays: link.relays }
   };
   return item;
+}
+
+/**
+ * Whether `item`, a link's row, tells nothing its sale's own row does not: the sale is among those
+ * paid by a card held to a phone (`bankCardSales`), and nothing reached it in bitcoin.
+ */
+function paidOnPhone(
+  item: ActivityItem,
+  link: LinkInfo,
+  bankCardSales: readonly BankCardSale[]
+): boolean {
+  return (
+    // A card its link was paid by before is another payment: its row stays.
+    bankCardSales.some(
+      ({ sale, paidAt }) => sale === link.saleAuthor && (link.final?.card?.at ?? paidAt) >= paidAt
+    ) &&
+    item.sats === null &&
+    item.state !== "unconfirmed" &&
+    item.state !== "underpaid" &&
+    // Paid: by card, not as its point of sale recorded it.
+    (item.state !== null || link.final?.card !== undefined)
+  );
 }
 
 /**
@@ -1269,6 +1338,7 @@ export function ownerActivity({
       if (link.createdAt < oldest) continue;
     }
     const item = linkItem(link, 0n, [], now, outcomes.get(link.saleAuthor));
+    if (paidOnPhone(item, link, bankCardSales)) continue;
     // Paid on-chain by a transaction the wallet has not credited (a deposit too young to claim, or
     // not seen yet): its sats are not in the balance.
     const uncreditedTx = (link.final?.transactions ?? []).some((txid) => !listedTx.has(txid));
@@ -1376,9 +1446,10 @@ export function memberActivity({
 }): ActivityItem[] {
   const ofLinks = new Set(links.flatMap((link) => link.final?.lightning ?? []));
   const outcomes = recordedOutcomes(sales);
-  const items: ActivityItem[] = links.map((link) =>
-    linkItem(link, 0n, [], now, outcomes.get(link.saleAuthor))
-  );
+  const items: ActivityItem[] = links.flatMap((link) => {
+    const item = linkItem(link, 0n, [], now, outcomes.get(link.saleAuthor));
+    return paidOnPhone(item, link, bankCardSales) ? [] : [item];
+  });
   const linkSales = new Set(links.map((link) => link.saleAuthor));
   for (const sale of sales) {
     if (sale.paidAt === null || (sale.paymentHash !== null && ofLinks.has(sale.paymentHash))) {

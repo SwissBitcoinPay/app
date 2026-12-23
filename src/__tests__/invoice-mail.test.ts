@@ -1,7 +1,10 @@
 import { Linking } from "react-native";
 
+import i18n from "@/i18n";
+import { invoiceMailText } from "@/features/invoices/actions";
 import { openInvoiceMail, type InvoiceMail } from "@/features/invoices/invoice-mail";
 import { openInvoiceMail as openInvoiceMailWeb } from "@/features/invoices/invoice-mail.web";
+import type { Invoice } from "@/lib/invoice/record";
 import { readLog } from "@/lib/log/log";
 
 import type * as MailComposerFake from "../../jest/expo-mail-composer";
@@ -28,6 +31,49 @@ beforeEach(() => {
     html: jest.fn(async () => HTML),
     fileName: "Invoice-2026-0004.pdf"
   };
+});
+
+describe("invoiceMailText", () => {
+  it("offers the bank card only when the invoice's link takes one", () => {
+    const invoice: Invoice = {
+      version: 1,
+      id: "0123456789abcdef0123456789abcdef",
+      number: { year: 2026, sequence: 4 },
+      status: "sent",
+      recipient: {
+        name: "Bastion Coffee LLC",
+        street: "",
+        postalCode: "",
+        city: "",
+        country: "CH",
+        reference: ""
+      },
+      currency: { code: "CHF", digits: 2 },
+      lines: [{ name: "Bread", quantity: 100, unitMinor: 650, vatRate: 260 }],
+      dueDate: "2026-11-14",
+      dueAt: 1794700799,
+      terms: "",
+      legal: "",
+      redirectUrl: null,
+      createdAt: 1793318400,
+      updatedAt: 1793318400,
+      sent: {
+        at: 1793318400,
+        link: {
+          id: "a".repeat(64),
+          key: "b".repeat(64),
+          relays: [],
+          url: "https://web.example/pay"
+        }
+      }
+    };
+    const context = { businessName: "Fine Bakery", languageTag: "en-CH", t: i18n.t.bind(i18n) };
+    const bitcoin = invoiceMailText(invoice, { ...context, card: false });
+    const both = invoiceMailText(invoice, { ...context, card: true });
+    expect(bitcoin.body).toContain("To pay it in bitcoin: https://web.example/pay");
+    expect(both.body).toContain("To pay it in bitcoin or by bank card: https://web.example/pay");
+    expect(both.subject).toBe(bitcoin.subject);
+  });
 });
 
 describe("openInvoiceMail", () => {

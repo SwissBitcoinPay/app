@@ -1,5 +1,6 @@
 import "@/i18n";
 
+import { hexToBytes } from "@noble/hashes/utils.js";
 import { router as appRouter } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
 import { Linking } from "react-native";
@@ -30,6 +31,7 @@ import { bytesToBase64 } from "@/lib/base64";
 import { signInWithPasskey } from "@/lib/breez/passkey";
 import type { Invoice } from "@/lib/invoice/record";
 import { PNG_MIME, createImage, publishImage } from "@/lib/media/image";
+import { publishCardAnnouncement } from "@/lib/payment-link/card-announcement";
 import { fetchPaymentLink, parsePaymentLinkFragment } from "@/lib/payment-link/link";
 import type { MerchantSettings } from "@/lib/settings/merchant";
 import { saveMerchantSettings } from "@/lib/settings/store";
@@ -44,6 +46,15 @@ import { setCoingeckoPrice } from "../../jest/coingecko";
 import { bottomInsetOf } from "../../jest/layout";
 import { expectOneLineBox } from "../../jest/line-box";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import {
+  addStripeAccount,
+  ALL_PERMISSIONS,
+  payStripeLink,
+  stripeOffline,
+  stripePaymentLinks,
+  tryFetch as stripeFetch
+} from "../../jest/stripe-api";
+import { fakeStripeKey } from "../../jest/stripe-keys";
 import { walletScreens } from "../../jest/router";
 import type * as MailComposerFake from "../../jest/expo-mail-composer";
 import * as printFake from "../../jest/expo-print";
@@ -88,10 +99,11 @@ const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const mailComposer = jest.requireMock<typeof MailComposerFake>("expo-mail-composer");
 
 const settings: MerchantSettings = {
-  version: 24,
+  version: 25,
   withCards: false,
   memberships: [],
   bankCard: null,
+  bankCardLinks: false,
   domain: null,
   fullLogo: null,
   fullLogoOnDark: null,
@@ -482,6 +494,54 @@ describe("an invoice's details", () => {
     expect(screen.queryByText(`Rechnung ${number}`)).toBeNull();
   });
 
+  it.each([["mobile"], ["desktop"]])(
+    "follows its bank card on %s: being confirmed, then paid, its money in Stripe",
+    async (layout) => {
+      mockDesktop.mockReturnValue(layout === "desktop");
+      const key = fakeStripeKey("rk", "live", "51QbXaaaaaaaaaaaaaaaaaaaa7Qx2");
+      const answer = jest.mocked(globalThis.fetch).getMockImplementation()!;
+      jest
+        .mocked(globalThis.fetch)
+        .mockImplementation((input, init) => stripeFetch(input, init) ?? answer(input, init));
+      addStripeAccount({ key, permissions: [...ALL_PERMISSIONS] });
+      await saveMerchantSettings(TEST_WALLET_ID, {
+        ...settings,
+        bankCard: { key, locationId: "tml_Lac", locationName: "Lac", country: "CH", team: false },
+        bankCardLinks: true
+      });
+      await openWallet();
+      const invoice = await sent();
+      const [stripe] = stripePaymentLinks();
+      const { key: saleKey, relays: linkRelays } = invoice.sent!.link;
+      const back = new URL(stripe!.body["after_completion[redirect][url]"]!);
+      // The payer is back from Stripe's page, which does not answer yet.
+      stripeOffline();
+      await act(() =>
+        publishCardAnnouncement(hexToBytes(saleKey), back.searchParams.get("card")!, linkRelays)
+      );
+      await show(invoice);
+      expect(
+        await screen.findByTestId("invoice-detail-validating", undefined, { timeout: 10_000 })
+      ).toBeTruthy();
+      expect(screen.getAllByText("Card being confirmed").length).toBeGreaterThan(0);
+      expect(screen.queryByTestId("invoice-remind")).toBeNull();
+      await screen.unmount();
+
+      stripeOffline(false);
+      expect(payStripeLink(stripe!.id)).toBe(true);
+      closeAccount();
+      await openWallet();
+      await show(invoice);
+      const paid = await screen.findByTestId("invoice-detail-stripe-link", undefined, {
+        timeout: 20_000
+      });
+      expect(paid).toBeTruthy();
+      expect(screen.getByText("Paid by card on")).toBeTruthy();
+      expect(screen.getByTestId("invoice-detail-off-balance")).toHaveTextContent("Not in balance");
+      expect(screen.queryByTestId("invoice-detail-validating")).toBeNull();
+    }
+  );
+
   it('opens a draft from "To follow up": "Edit the draft", or removes it', async () => {
     const { router } = await openWallet();
     const draft = await act(() => saveDraft(form({ lines: [] }), null, []));
@@ -713,6 +773,7 @@ describe("an invoice's phase", () => {
     expect(invoicePhase(sentOne, row("open"), false)).toBe("open");
     expect(invoicePhase(sentOne, row("underpaid"), false)).toBe("underpaid");
     expect(invoicePhase(sentOne, row("unconfirmed"), false)).toBe("unconfirmed");
+    expect(invoicePhase(sentOne, row("validating"), false)).toBe("validating");
     expect(invoicePhase(sentOne, row("expired"), false)).toBe("expired");
     expect(invoicePhase(sentOne, row("canceled"), false)).toBe("canceled");
     // A transfer's states are never a link's.

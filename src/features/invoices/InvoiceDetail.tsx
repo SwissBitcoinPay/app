@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,6 +10,7 @@ import {
   type DocumentKind
 } from "@/components/DocumentLanguage";
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
+import { stripePaymentLinkUrl } from "@/config/tap-to-pay";
 import { Arrival } from "@/components/ui/Arrival";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -27,7 +28,10 @@ import { Failed, Waiting } from "@/features/activity/parts";
 import { useOwnerActivity } from "@/features/activity/useActivity";
 import { usePushOnce } from "@/features/navigation/push-once";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
+import { IdLink } from "@/features/onchain/TxLink";
+import { askOwnerFinals } from "@/features/payment-link/finals-wake";
 import { usePos } from "@/features/terminal/pos";
+import { shortReference } from "@/features/wallet/model";
 import type { Language } from "@/i18n/languages";
 import { invoiceTotals } from "@/lib/invoice/amounts";
 import { formatInvoiceNumber, type Invoice } from "@/lib/invoice/record";
@@ -86,7 +90,15 @@ function toWallet() {
  * final version published), before the next read says so.
  */
 export type InvoicePhase =
-  "draft" | "unknown" | "open" | "underpaid" | "unconfirmed" | "paid" | "expired" | "canceled";
+  | "draft"
+  | "unknown"
+  | "open"
+  | "underpaid"
+  | "unconfirmed"
+  | "validating"
+  | "paid"
+  | "expired"
+  | "canceled";
 
 export type InvoiceTimelineEvent = "created" | "sent" | "paid" | "due";
 
@@ -117,6 +129,7 @@ export function invoicePhase(
     case "open":
     case "underpaid":
     case "unconfirmed":
+    case "validating":
     case "expired":
     case "canceled":
       return row.state;
@@ -141,6 +154,7 @@ const PILLS: Record<Exclude<InvoicePhase, "unknown">, PaymentState> = {
   open: "open",
   underpaid: "underpaid",
   unconfirmed: "unconfirmed",
+  validating: "unconfirmed",
   paid: "settled",
   expired: "expired",
   canceled: "canceled"
@@ -236,11 +250,12 @@ function Detail({
   arrival: boolean;
 }) {
   const styles = useStyles();
+  const { colors } = useTheme();
   const { t, i18n } = useTranslation();
   const desktop = useIsDesktop();
   const { notify } = useNotifications();
   const [languageTag] = useState(() => getDeviceLocale().languageTag);
-  const actions = useInvoiceActions(invoice, businessName);
+  const actions = useInvoiceActions(invoice, businessName, row?.link?.card !== undefined);
   const [canceledHere, setCanceledHere] = useState(false);
   const [menu, setMenu] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -262,6 +277,13 @@ function Detail({
   const { totalMinor } = invoiceTotals(invoice.lines);
   const draft = phase === "draft";
   const payable = phase === "unknown" || phase === "open" || phase === "underpaid";
+  // Paid, or a payment on its way: nothing to ask its recipient any more.
+  const received = phase === "paid" || phase === "unconfirmed" || phase === "validating";
+  // Its bank card is read at Stripe as the invoice opens, not at the next round.
+  const cardLink = phase === "open" && row?.link?.card ? row.link.id : null;
+  useEffect(() => {
+    if (cardLink !== null) askOwnerFinals([cardLink]);
+  }, [cardLink]);
 
   const leave = () => {
     if (router.canGoBack()) router.back();
@@ -331,7 +353,7 @@ function Detail({
   if (draft) {
     list.push({ key: "edit", icon: "pen", label: t("invoices.draftDetail.edit"), onPress: edit });
   }
-  if (payable) {
+  if (payable || (desktop && phase === "validating")) {
     list.push({
       key: "copy",
       icon: "copy",
@@ -396,7 +418,7 @@ function Detail({
           testID: "invoice-remind",
           document: "mail"
         }
-      : phase === "paid" || phase === "unconfirmed"
+      : received
         ? {
             icon: "file-pdf",
             label: t("invoices.detail.pdf"),
@@ -410,7 +432,6 @@ function Detail({
             onPress: duplicate,
             testID: "invoice-duplicate"
           };
-  const withDuplicate = phase === "paid" || phase === "unconfirmed";
   // The language of its mail and PDF, one for both: at the end of the filled button when it sends
   // the mail or makes the PDF (a split button), and beside "Download the PDF" among the actions.
   const primaryButton = (desktop: boolean) => {
@@ -463,9 +484,48 @@ function Detail({
       />
     );
   const paid = phase === "paid" && row !== null;
+  // Paid on its link's page of Stripe: its money is there, never in the balance.
+  const card = paid && row.bankCard && "paymentLink" in row.bankCard ? row.bankCard : null;
+  const offBalance = card ? (
+    <Text style={styles.offBalance} testID="invoice-detail-off-balance">
+      {t("activity.bankCard.offBalance")}
+    </Text>
+  ) : null;
+  const cardReference = card ? shortReference(card.paymentLink) : "";
+  const cardLine = card ? (
+    <View style={styles.bandLine}>
+      <Text style={styles.bandLineLabel}>{t("activity.bankCard.stripeReference")}</Text>
+      <IdLink
+        url={stripePaymentLinkUrl(card.paymentLink, card.test === true)}
+        label={cardReference}
+        accessibilityLabel={t("activity.bankCard.stripeLink", { reference: cardReference })}
+        fontSize={type.label}
+        face="sans"
+        testID="invoice-detail-stripe-link"
+      />
+    </View>
+  ) : null;
+  const validating =
+    phase === "validating" ? (
+      <View
+        style={[styles.validating, !desktop && styles.validatingMobile]}
+        testID="invoice-detail-validating"
+      >
+        <Icon
+          name="circle-info"
+          size={15}
+          color={colors.state.unconfirmed.fg}
+          style={styles.validatingIcon}
+        />
+        <Text style={styles.validatingText}>{t("invoices.detail.cardValidating")}</Text>
+      </View>
+    ) : null;
   const rest = phase === "underpaid" && row?.rest ? row.rest.minor : null;
   const dateLine = paid
-    ? { label: t("invoices.detail.paidOn"), value: momentLabel(row.timestamp, languageTag) }
+    ? {
+        label: t(card ? "invoices.detail.paidByCardOn" : "invoices.detail.paidOn"),
+        value: momentLabel(row.timestamp, languageTag)
+      }
     : invoice.dueDate
       ? {
           label: t("invoices.detail.due"),
@@ -586,7 +646,7 @@ function Detail({
         onBack={leave}
         aside={
           <>
-            {withDuplicate ? (
+            {received ? (
               <Button
                 variant="secondary"
                 size="md"
@@ -608,6 +668,7 @@ function Detail({
               <View style={styles.bandStart}>
                 {amountLabel}
                 {amount}
+                {offBalance}
               </View>
               <View style={styles.bandEnd}>
                 <Text style={styles.bandLineLabel}>{t("invoices.detail.createdBy")}</Text>
@@ -618,8 +679,10 @@ function Detail({
                     <Text style={styles.bandLineValue}>{dateLine.value}</Text>
                   </View>
                 ) : null}
+                {cardLine}
               </View>
             </View>
+            {validating}
             {lines}
             {notices.length > 0 ? (
               <View style={[styles.card, styles.notices]}>
@@ -684,7 +747,7 @@ function Detail({
       onMore={() => setMenu(true)}
       footer={
         <View style={styles.footer}>
-          {withDuplicate ? (
+          {received && phase !== "validating" ? (
             <Button
               variant="secondary"
               size="md"
@@ -710,6 +773,7 @@ function Detail({
             {pill}
           </View>
           {amount}
+          {offBalance}
           {restLine}
           {dateLine ? (
             <View style={[styles.bandLine, styles.bandRule]}>
@@ -717,7 +781,9 @@ function Detail({
               <Text style={styles.bandLineValue}>{dateLine.value}</Text>
             </View>
           ) : null}
+          {cardLine}
         </View>
+        {validating}
         <View style={[styles.card, styles.recipient]} testID="invoice-detail-recipient">
           <Text style={styles.recipientName}>{recipient.name}</Text>
           {address.length > 0 ? <Text style={styles.secondary}>{address.join(" · ")}</Text> : null}
@@ -1008,6 +1074,29 @@ const useStyles = makeStyles(({ colors }) => ({
     letterSpacing: tracked.label,
     fontVariant: ["tabular-nums"],
     color: colors.text.primary
+  },
+  offBalance: {
+    ...sans(600),
+    marginTop: 8,
+    fontSize: type.sats,
+    color: colors.text.secondary
+  },
+  validating: {
+    flexDirection: "row",
+    gap: 12,
+    borderRadius: 16,
+    paddingVertical: 15,
+    paddingHorizontal: 17,
+    backgroundColor: colors.state.unconfirmed.bg
+  },
+  validatingMobile: { marginTop: 14 },
+  validatingIcon: { marginTop: (proseLineHeight - 15 * 1.15) / 2 },
+  validatingText: {
+    ...sans(600),
+    flex: 1,
+    fontSize: type.prose,
+    lineHeight: proseLineHeight,
+    color: colors.state.unconfirmed.fg
   },
   card: {
     backgroundColor: colors.background.surface,

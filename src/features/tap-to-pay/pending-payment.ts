@@ -1,5 +1,6 @@
 import { hexToBytes } from "@noble/hashes/utils.js";
 
+import { settlePhoneCardSale } from "@/features/payment-link/card-returns";
 import type { PendingBankCardPayment } from "@/lib/tap-to-pay/store-format";
 import { clearPendingBankCardPayment, loadPendingBankCardPayment } from "@/lib/tap-to-pay/store";
 import { resolveBankCardPayment } from "@/lib/tap-to-pay/terminal";
@@ -55,11 +56,12 @@ export function showBankCardSale(saleKey: string): () => void {
 
 /**
  * The payment left without Stripe's answer by the account of `profile`, read again from Stripe:
- * recorded in the history once paid (dated when it was sent), forgotten once declined or
- * cancelled, then told to watchLeftBankCardRefusals' listeners. Returns what is still pending: that
- * payment while Stripe does not tell, or when it has no client secret to be read with; null once
- * settled, or when the account has none. Read by the point of sale's host (TapToPayHost.tsx) and
- * before each card payment; a payment recorded twice is one record (sale-record.ts).
+ * recorded in the history once paid (dated when it was sent), the link its sale was shared as
+ * settled so (settlePhoneCardSale), forgotten once declined or cancelled, then told to
+ * watchLeftBankCardRefusals' listeners. Returns what is still pending: that payment while Stripe
+ * does not tell, or when it has no client secret to be read with; null once settled, or when the
+ * account has none. Read by the point of sale's host (TapToPayHost.tsx) and before each card
+ * payment; a payment recorded twice is one record (sale-record.ts).
  */
 export async function settleLeftBankCardPayment(
   profile: TerminalProfile
@@ -88,6 +90,10 @@ export async function settleLeftBankCardPayment(
         last4: outcome.payment.last4,
         livemode: outcome.payment.livemode
       }
+    });
+    void settlePhoneCardSale(pending.saleKey, {
+      paymentIntent: outcome.payment.paymentIntentId,
+      ...(outcome.payment.livemode ? {} : { test: true })
     });
   }
   await clearPendingBankCardPayment(pending.saleKey);

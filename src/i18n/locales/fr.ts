@@ -2733,7 +2733,8 @@ const fr = {
       methods: {
         lightning: "Lightning",
         onchain: "Bitcoin",
-        mixed: "Bitcoin + Lightning"
+        mixed: "Bitcoin + Lightning",
+        card: "Carte bancaire"
       },
       createdAt: "Créée le",
       transaction: "Transaction",
@@ -2741,7 +2742,8 @@ const fr = {
       // A transaction's pill ("1/3"), read aloud.
       confirmations_one: "{{count}} confirmation sur {{required}}",
       confirmations_other: "{{count}} confirmations sur {{required}}",
-      confirmed: "Confirmée"
+      confirmed: "Confirmée",
+      paidAt: "Payée le"
     },
     // The merchant's domain, proven (src/lib/domain-proof/): by the QR codes and in the details.
     domain: {
@@ -2803,6 +2805,19 @@ const fr = {
           "Le délai de paiement est dépassé et aucun paiement n'a été reçu. Retournez sur la boutique de {{business}} pour en demander un nouveau.",
         late: "Le délai de paiement est dépassé : un paiement est arrivé après la fin du délai et ne compte pas pour cette commande. Contactez {{business}}."
       }
+    },
+    payByCard: "Payer par carte",
+    cardSent: {
+      pill: "Paiement par carte envoyé",
+      notice: "Le commerçant doit encore le confirmer."
+    },
+    cardPaid: {
+      pill: "Payé par carte"
+    },
+    cardReturn: {
+      title: "Suivez votre paiement par carte",
+      notice:
+        "Si vous avez payé sur la page de Stripe, votre paiement est fait. Rouvrez le lien reçu du commerçant pour suivre sa confirmation."
     }
   },
   // Navigation: side bar on desktop, dock on mobile, till mode.
@@ -4217,7 +4232,8 @@ const fr = {
       expired: "Expirée",
       canceled: "Annulée",
       inProgress: "En cours",
-      failed: "Échoué"
+      failed: "Échoué",
+      validating: "Carte en cours de validation"
     },
     // The desktop table's "Status" and a row's details, for what is done.
     done: {
@@ -4241,7 +4257,8 @@ const fr = {
       offBalance: "Hors solde",
       card: "Carte",
       stripeReference: "Référence Stripe",
-      stripeLink: "Ouvrir le paiement {{reference}} dans Stripe"
+      stripeLink: "Ouvrir le paiement {{reference}} dans Stripe",
+      validatingShort: "Carte en validation"
     },
     // A payment link without a note (a sale of the point of sale: "—", activity/format.ts).
     titles: {
@@ -5999,7 +6016,9 @@ const fr = {
     },
     mail: {
       subject: "Facture {{number}} · {{business}}",
-      body: "Bonjour,\n\nVeuillez trouver ci-dessous la facture {{number}} de {{business}}, d'un montant de {{amount}}, payable jusqu'au {{date}}.\n\nPour la régler en bitcoin : {{url}}\n\nMeilleures salutations\n{{business}}"
+      body: "Bonjour,\n\nVeuillez trouver ci-dessous la facture {{number}} de {{business}}, d'un montant de {{amount}}, payable jusqu'au {{date}}.\n\nPour la régler en bitcoin : {{url}}\n\nMeilleures salutations\n{{business}}",
+      bodyCard:
+        "Bonjour,\n\nVeuillez trouver ci-dessous la facture {{number}} de {{business}}, d'un montant de {{amount}}, payable jusqu'au {{date}}.\n\nPour la régler en bitcoin ou par carte bancaire : {{url}}\n\nMeilleures salutations\n{{business}}"
     },
     pdf: {
       invoice: "Facture",
@@ -6009,7 +6028,8 @@ const fr = {
       billedTo: "Facturé à",
       pay: "Payer en bitcoin",
       payHint: "Scannez le code QR, ou ouvrez le lien.",
-      title: "Facture {{number}}"
+      title: "Facture {{number}}",
+      payCard: "Payer en bitcoin ou par carte bancaire"
     },
     detail: {
       totalDue: "Total dû",
@@ -6050,7 +6070,9 @@ const fr = {
       cancelRelays:
         "Les relais de votre compte n'ont pas confirmé l'annulation. Réessayez dans un instant ; si cela continue, vérifiez-les dans $t(navigation.destinations.settings) › $t(settings.groups.network)",
       cancelLinkRelays:
-        "Les relais sur lesquels cette facture a été envoyée n'ont pas confirmé l'annulation. Réessayez dans un instant"
+        "Les relais sur lesquels cette facture a été envoyée n'ont pas confirmé l'annulation. Réessayez dans un instant",
+      paidByCardOn: "Payée par carte le",
+      cardValidating: "Paiement par carte en cours de validation. Vous n'avez rien à faire."
     },
     draftDetail: {
       edit: "Modifier le brouillon",
@@ -6414,7 +6436,50 @@ const fr = {
         body: "{{name}} n'a plus accès à l'app. S'il avait gardé une copie de la clé, il pourrait encore encaisser vers votre compte Stripe. Une nouvelle clé coupe cette copie.",
         later: "Plus tard",
         replace: "Remplacer la clé"
-      }
+      },
+      links: "Liens de paiement",
+      linksSwitch: "Carte bancaire sur les liens de paiement",
+      linksCaption: "Liens partagés depuis la caisse et factures",
+      linksCaptionTest:
+        "Clé de test : vos liens restent sans carte bancaire. Collez une clé rk_live_ pour l'ajouter.",
+      linksPermission: {
+        title: "Autorisation Stripe à ajouter",
+        body: "Votre clé actuelle reste la même : il lui manque une autorisation pour créer les liens.",
+        open: "Ouvrez vos clés dans Stripe",
+        edit: "Modifiez la clé « sattle.me »",
+        editCaption: "À côté de la clé, touchez ⋯ puis « Modifier la clé ».",
+        grant: "Payment Links : Écriture",
+        grantCaption: "Choisissez « Écriture » sur cette ligne, puis enregistrez.",
+        check: "Vérifier"
+      },
+      linksFailedTitle: "Vérification impossible",
+      linksOfflineTitle: "Stripe injoignable",
+      linksOffline: "Vérifiez votre connexion à internet, puis réessayez."
+    },
+    links: {
+      missing: {
+        unreachable: "Stripe n'a pas répondu",
+        key: "Stripe a refusé la clé du commerce",
+        amount: "Ce montant ne se paie pas par carte bancaire",
+        refused: "Stripe a refusé ({{detail}})"
+      },
+      shareTitle: "Lien partagé sans carte bancaire",
+      shareBody: "{{reason}} : le client peut payer en bitcoin",
+      invoiceTitle: "Carte bancaire non ajoutée",
+      invoiceBody: "{{reason}}. Votre client peut payer cette facture en bitcoin.",
+      validating: "Paiement par carte en cours de validation",
+      validatingMember:
+        "L'app du propriétaire doit le valider : demandez-lui de l'ouvrir et de la déverrouiller.",
+      validatingLocked: "Déverrouillez l'app : le paiement se valide ensuite tout seul.",
+      unlockToValidate: "Déverrouiller pour valider",
+      toValidate: "Paiement par carte à valider",
+      checking: "Vérification du paiement par carte…",
+      twiceTitle: "Vente payée deux fois",
+      twiceBody:
+        "Le client a payé en bitcoin et par carte bancaire. Remboursez la carte dans Stripe : {{reference}}",
+      twiceCardsBody:
+        "Le client a payé deux fois par carte bancaire. Remboursez une des deux cartes dans Stripe : {{reference}}",
+      newSale: "Nouvelle vente"
     }
   },
   // "What's new": the window the version's label opens (src/features/release-notes/).
@@ -6454,7 +6519,12 @@ const fr = {
       cardBefore: "12 400 sats",
       cardAfter: "135 540 sats",
       topUpSats: "+123 140 sats",
-      topUpPaid: "Virement · 100,00 CHF"
+      topUpPaid: "Virement · 100,00 CHF",
+      stripe: "Stripe",
+      cardNumber: "•••• 4242",
+      cardExpiry: "12/29",
+      cardCode: "•••",
+      pay: "Payer"
     }
   }
 };

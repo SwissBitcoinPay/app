@@ -708,18 +708,25 @@ describe("channel", () => {
       status: "found",
       channel: withLink
     });
+    // Its payment links take a bank card: with the link only.
+    const cardLinks = { ...withLink, bankCardLinks: true, updatedAt: NOW + 2 } as TeamChannel;
+    await publish(channelEvent(team, keys, cardLinks));
+    await expect(fetchChannel(team.publicKey, keys)).resolves.toEqual({
+      status: "found",
+      channel: cardLinks
+    });
     // Invalid (or with a field of more): none, and the channel stays valid, as an app before it
     // reads it.
     for (const [at, value] of [
-      [NOW + 2, { ...bankCard, key: fakeStripeKey("sk", "live", "51QbXaaaaaaaaaaaaaaaaaaaa7Qx2") }],
-      [NOW + 3, { ...bankCard, team: true }],
-      [NOW + 4, { ...bankCard, locationId: "nope" }],
-      [NOW + 5, fakeStripeKey("rk", "live", "51QbXaaaaaaaaaaaaaaaaaaaa7Qx2")]
+      [NOW + 3, { ...bankCard, key: fakeStripeKey("sk", "live", "51QbXaaaaaaaaaaaaaaaaaaaa7Qx2") }],
+      [NOW + 4, { ...bankCard, team: true }],
+      [NOW + 5, { ...bankCard, locationId: "nope" }],
+      [NOW + 6, fakeStripeKey("rk", "live", "51QbXaaaaaaaaaaaaaaaaaaaa7Qx2")]
     ] as const) {
       await publish(
         sealRecord({
           type: "team-channel",
-          value: { ...active, bankCard: value, updatedAt: at },
+          value: { ...active, bankCard: value, bankCardLinks: true, updatedAt: at },
           signer: team.secretKey,
           encryptionKey: keys.channel.encryptionKey,
           address: keys.channel.address,
@@ -729,6 +736,7 @@ describe("channel", () => {
       const found = await fetchChannel(team.publicKey, keys);
       expect(found).toMatchObject({ status: "found", channel: { updatedAt: at } });
       expect(found.status === "found" && "bankCard" in found.channel).toBe(false);
+      expect(found.status === "found" && "bankCardLinks" in found.channel).toBe(false);
     }
   });
 

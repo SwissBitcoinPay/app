@@ -44,7 +44,7 @@ export type MerchantSettings = {
    * address and numbers); settings of an older format are invalid (no data of before is kept),
    * those of a newer one are never replaced.
    */
-  version: 24;
+  version: 25;
   /**
    * Last change, in Unix seconds, strictly increasing (`touchSettings`): the newest of the device's
    * copy and the backup wins.
@@ -252,6 +252,12 @@ export type MerchantSettings = {
    * none for an account of before.
    */
   bankCard: BankCardSetting | null;
+  /**
+   * "Bank card on payment links": whether the payment links made from then on (the point of sale's,
+   * the invoices') also take a bank card, on Stripe's page (src/features/payment-link/card-link.ts).
+   * Never without Stripe linked. Format 25, off for an account of before.
+   */
+  bankCardLinks: boolean;
 };
 
 /** The business's domain (`MerchantSettings.domain`). */
@@ -521,12 +527,14 @@ export function isMerchantSettings(value: unknown): value is MerchantSettings {
     (settings.domain === null || isSettingsDomain(settings.domain)) &&
     typeof settings.withCards === "boolean" &&
     isSavedMemberships(settings.memberships) &&
-    (settings.bankCard === null || isBankCardSetting(settings.bankCard));
+    (settings.bankCard === null || isBankCardSetting(settings.bankCard)) &&
+    typeof settings.bankCardLinks === "boolean" &&
+    (settings.bankCard !== null || !settings.bankCardLinks);
   return valid && isConsistent(value as MerchantSettings);
 }
 
 /** Format of the settings this version of the app writes. */
-const CURRENT_VERSION = 24;
+const CURRENT_VERSION = 25;
 
 /**
  * A RecoveryCheck: its times each null or Unix seconds, `aboveThresholdAt` Unix seconds or absent,
@@ -698,6 +706,16 @@ function fromFormat23(value: Record<string, unknown>): Record<string, unknown> {
 }
 
 /**
+ * Settings of format 24 as format 25: the same, no bank card on the payment links. The choice in
+ * format 24 is none it ever wrote: refused; anything else, the validator judges.
+ */
+function fromFormat24(value: Record<string, unknown>): Record<string, unknown> {
+  return "bankCardLinks" in value
+    ? { ...value, version: 25, bankCardLinks: undefined }
+    : { ...value, version: 25, bankCardLinks: false };
+}
+
+/**
  * Settings saved by a newer version of the app, in a format this one cannot read (staging gets
  * OTA updates, which can be rolled back): never replace them, they would be lost.
  */
@@ -710,7 +728,7 @@ export class NewerSettingsFormatError extends Error {
 
 /**
  * Settings read back (device, backup). Throws NewerSettingsFormatError for a format newer than this
- * app's; formats 23 to 12 are converted (fromFormat23 to fromFormat12); null when the value is not
+ * app's; formats 24 to 12 are converted (fromFormat24 to fromFormat12); null when the value is not
  * valid settings, those of a format before 12 included
  * (none is converted: no data of before is kept).
  */
@@ -734,7 +752,8 @@ export function parseMerchantSettings(value: unknown): MerchantSettings | null {
     [20, fromFormat20],
     [21, fromFormat21],
     [22, fromFormat22],
-    [23, fromFormat23]
+    [23, fromFormat23],
+    [24, fromFormat24]
   ];
   const current =
     typeof version === "number" && version >= 12 && version < CURRENT_VERSION
@@ -801,7 +820,7 @@ export function initialSettings(
   now: number = Date.now()
 ): MerchantSettings {
   return {
-    version: 24,
+    version: 25,
     updatedAt: unixSeconds(now),
     signUp: "usage",
     businessName,
@@ -832,7 +851,8 @@ export function initialSettings(
     domain: null,
     withCards: false,
     memberships: [],
-    bankCard: null
+    bankCard: null,
+    bankCardLinks: false
   };
 }
 

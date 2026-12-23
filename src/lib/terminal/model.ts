@@ -322,6 +322,12 @@ export type TerminalOptions = {
    * from the records of apps before it, read as none; an app before it ignores it.
    */
   suspendedFrom?: number;
+  /**
+   * Whether the payment links made on this device take a bank card too (`bankCardLinks` of the
+   * settings, from its channel on an employee's device). Optional, the format unchanged: absent
+   * for no, and from the records of apps before it, whose links take none.
+   */
+  cardLinks?: true;
 };
 
 export const TERMINAL_OPTIONS_VERSION = 1;
@@ -349,7 +355,8 @@ export function parseTerminalOptions(value: unknown): TerminalOptions | null {
     onchain: o.onchain,
     ...(onchainTolerance > 0 ? { onchainTolerance } : {}),
     ...(bitcoinNode ? { bitcoinNode } : {}),
-    ...(suspendedFrom !== null ? { suspendedFrom } : {})
+    ...(suspendedFrom !== null ? { suspendedFrom } : {}),
+    ...(o.cardLinks === true ? { cardLinks: true } : {})
   };
 }
 

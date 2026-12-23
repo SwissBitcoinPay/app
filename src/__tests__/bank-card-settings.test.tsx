@@ -40,6 +40,7 @@ import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as NfcFake from "../../jest/nfc-manager";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import {
+  ALL_PERMISSIONS,
   addStripeAccount,
   revokeStripeKey,
   stripeCalls,
@@ -892,6 +893,50 @@ describe("Settings › Payments › Bank card, the owner's", () => {
     expect(await screen.findByTestId("bank-card-summary-notReady")).toBeTruthy();
     const profile = await getTerminalProfile();
     await waitFor(async () => expect(await loadDeviceBankCardLink(profile!)).toBeNull());
+  });
+
+  it("turns the bank card on for the payment links once the key may make them, and off with Stripe", async () => {
+    await ownerDevice();
+    await linkLiveKey();
+    await open("/settings/bank-card");
+    const toggle = await screen.findByTestId("bank-card-links-switch");
+    expect(toggle.props.accessibilityState).toMatchObject({ checked: false });
+
+    // No answer: said, the switch as it was.
+    stripeOffline();
+    await fireEvent(toggle, "valueChange", true);
+    expect(await screen.findByText(t("bankCard.settings.linksOfflineTitle"))).toBeTruthy();
+    expect(screen.queryByTestId("bank-card-links-permission")).toBeNull();
+    expect(getAccountSettings()?.bankCardLinks).toBe(false);
+
+    // A key made before the links took cards: how to add the permission to it, nothing turned on.
+    stripeOffline(false);
+    await fireEvent(screen.getByTestId("bank-card-links-switch"), "valueChange", true);
+    expect(await screen.findByTestId("bank-card-links-permission")).toBeTruthy();
+    expect(getAccountSettings()?.bankCardLinks).toBe(false);
+    await fireEvent.press(screen.getByTestId("bank-card-links-keys"));
+    expect(Linking.openURL).toHaveBeenCalledWith(STRIPE_API_KEYS_URL);
+
+    // Added in Stripe, to the same key: "Check" turns it on.
+    addStripeAccount({ key: LIVE_KEY, permissions: [...ALL_PERMISSIONS] });
+    await fireEvent.press(screen.getByTestId("bank-card-links-check"));
+    await waitFor(() => expect(getAccountSettings()?.bankCardLinks).toBe(true));
+    await waitFor(() => expect(screen.queryByTestId("bank-card-links-permission")).toBeNull());
+
+    await fireEvent.press(screen.getByTestId("bank-card-disconnect"));
+    await fireEvent.press(await screen.findByTestId("bank-card-disconnect-confirm"));
+    expect(await screen.findByText(t("bankCard.settings.disconnected"))).toBeTruthy();
+    expect(getAccountSettings()).toMatchObject({ bankCard: null, bankCardLinks: false });
+  });
+
+  it("says that a test key adds no bank card to the links", async () => {
+    await ownerDevice();
+    addStripeAccount({ key: TEST_KEY, permissions: [...ALL_PERMISSIONS] });
+    await act(() =>
+      linkBankCard({ key: TEST_KEY, locationId: "tml_Lac", locationName: "Lac", country: "CH" })
+    );
+    await open("/settings/bank-card");
+    expect(await screen.findByText(t("bankCard.settings.linksCaptionTest"))).toBeTruthy();
   });
 
   it("says why a build cannot take bank cards: one without Stripe's SDK", async () => {

@@ -9,6 +9,7 @@ import {
   type ActivityItem,
   type BankCardSale,
   type DeclaredSale,
+  type LinkInfo,
   type RecordedSale
 } from "@/features/activity/model";
 import { netPartOf } from "@/features/activity/parts";
@@ -273,6 +274,9 @@ describe("the owner's records, with the sales paid by bank card", () => {
   });
 });
 
+/** A link's final version paid in bitcoin. */
+const PAID = { status: "paid", received: 27_700n, due: 27_700n, card: undefined } as const;
+
 const ownerCard: BankCardSale = {
   sale: SALE,
   fiat: CHF(2450),
@@ -393,6 +397,57 @@ describe("a sale paid by bank card in the activity", () => {
       [`bank-card:${PI}`, null, null, null],
       [`sale:${other.paymentHash}`, "open", null, null]
     ]);
+  });
+
+  it("is the one row of a sale shared as a link too, but when the link was paid as well", () => {
+    const link = (final: LinkInfo["final"]): LinkInfo => ({
+      id: "aa".repeat(32),
+      saleAuthor: SALE,
+      key: SALE_KEY,
+      relays: ["wss://relay.example"],
+      createdAt: NOW - 190,
+      fiat: CHF(2450),
+      note: "Table 12",
+      endsAt: NOW + 400,
+      final,
+      card: { id: "plink_Fake1", url: "https://buy.stripe.com/fake1", back: "bb".repeat(32) },
+      by: LEA
+    });
+    const byCard = (at: number): LinkInfo["final"] => ({
+      status: "expired",
+      received: 0n,
+      due: null,
+      lightning: [],
+      transactions: [],
+      card: { at }
+    });
+    const rows = (final: LinkInfo["final"], bankCardSales = [ownerCard]) => [
+      ownerActivity({
+        payments: [],
+        declarations: new Map(),
+        links: [link(final)],
+        sales: [openInvoice(SALE, 1)],
+        bankCardSales,
+        now: NOW
+      }).map(({ id }) => id),
+      memberActivity({
+        sales: [openInvoice(SALE, 1)],
+        links: [link(final)],
+        bankCardSales,
+        now: NOW
+      }).map(({ id }) => id)
+    ];
+    const phone = `bank-card:${PI}`;
+    const shared = `link:${"aa".repeat(32)}`;
+    // Not settled yet, then settled by the phone's payment.
+    expect(rows(null)).toEqual([[phone], [phone]]);
+    expect(rows(byCard(NOW - 95))).toEqual([[phone], [phone]]);
+    // Paid by its own card before, or in bitcoin.
+    for (const [ids] of [rows(byCard(NOW - 150)), rows({ ...byCard(0)!, ...PAID })]) {
+      expect([...ids!].sort()).toEqual([phone, shared].sort());
+    }
+    // Another sale's card hides nothing.
+    expect(rows(null, [{ ...ownerCard, sale: "ef".repeat(32) }])[0]).toContain(shared);
   });
 
   it("leaves the wallet's figures as they were: sats, days' nets and the export", () => {

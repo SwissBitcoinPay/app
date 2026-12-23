@@ -1,6 +1,7 @@
 ### Novità
 
 - **Visa e Mastercard**: Contactless sul tuo telefono Android, con il tuo account Stripe. <!-- preview:bank-card -->
+- **Carta a distanza**: I tuoi link di pagamento e le tue fatture si pagano anche con carta, con il tuo account Stripe. <!-- preview:card-links -->
 - **Contatti**: In Invia, scegli un destinatario salvato: resta solo l'importo. Indirizzi, LNURL e chiavi pubbliche estese. <!-- preview:contacts -->
 - **Contatti**: dai a un contatto il logo del tuo portafoglio hardware: Ledger, BitBox, Trezor, Jade, Coldcard o SeedSigner.
 - **Carta bancaria**: collega il tuo account Stripe in **Impostazioni › Incassi › Carta bancaria**; se vuoi, anche i tuoi dipendenti incassano con carta.

@@ -111,13 +111,14 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-async function follow(followed: SharedSale, saleKey: Uint8Array, tolerance = 0) {
+async function follow(followed: SharedSale, saleKey: Uint8Array, tolerance = 0, cardPaid = false) {
   const done: SettleResult[] = [];
   await render(
     <SaleSettler
       sale={followed}
       saleKey={saleKey}
       tolerance={tolerance}
+      cardPaid={cardPaid}
       onDone={(result) => done.push(result)}
     />
   );
@@ -151,6 +152,32 @@ describe("SaleSettler, a sale that still lasts", () => {
     expect(done).toEqual([]);
     await act(async () => jest.advanceTimersByTimeAsync(SETTLE_TIMEOUT_MS));
     expect(done).toHaveLength(1);
+  });
+});
+
+describe("SaleSettler, a sale whose bank card was paid", () => {
+  const NOTHING = { kind: "pending", phase: expect.any(String), nothing: true };
+
+  it("says nothing came in bitcoin once the relays and its invoices answered", async () => {
+    const done = await follow(sale(), new Uint8Array(32).fill(5), 0, true);
+    await act(async () => jest.advanceTimersByTimeAsync(5_000));
+    expect(done).toEqual([NOTHING]);
+
+    const saleKey = new Uint8Array(32).fill(6);
+    await declareInvoice(saleRegistry(business, saleKey), invoice(6, NOW - 120), {
+      fiat: FIAT,
+      note: "Invoice 2026-0042"
+    });
+    const checked = await follow(sale(), saleKey, 0, true);
+    await act(async () => jest.advanceTimersByTimeAsync(5_000));
+    expect(checked).toEqual([NOTHING]);
+  });
+
+  it("never says so while a majority of the relays has not answered", async () => {
+    for (const relay of DEFAULT_RELAYS) relays.unreachable.add(relay);
+    const done = await follow(sale(), new Uint8Array(32).fill(7), 0, true);
+    await act(async () => jest.advanceTimersByTimeAsync(SETTLE_TIMEOUT_MS + 5_000));
+    expect(done).toEqual([{ kind: "pending", phase: expect.any(String) }]);
   });
 });
 

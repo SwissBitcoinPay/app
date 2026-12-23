@@ -60,3 +60,25 @@ export function wasRedirected(id: string): boolean {
 export function rememberRedirect(id: string): void {
   redirected.add(id);
 }
+
+/**
+ * The URL fragment of a payment link whose payer went to Stripe's page, by the hash its card names
+ * (`back`, payload.ts): Stripe brings them back without it, with that hash's secret alone. In the
+ * apps, for the session (web: device.web.ts, in the browser's storage).
+ */
+const cardReturns = new Map<string, string>();
+
+export function rememberCardReturn(back: string, fragment: string): void {
+  cardReturns.set(back, fragment);
+}
+
+export function recallCardReturn(back: string): string | null {
+  return cardReturns.get(back) ?? null;
+}
+
+export function forgetCardReturn(back: string): void {
+  cardReturns.delete(back);
+}
+
+/** The apps show no address: nothing to replace (web: device.web.ts). */
+export function replaceFragment(_fragment: string): void {}

@@ -1,6 +1,7 @@
 ### Nouveau
 
 - **Visa et Mastercard** : Sans contact sur votre téléphone Android, avec votre propre compte Stripe. <!-- preview:bank-card -->
+- **Carte à distance** : Vos liens de paiement et vos factures se paient aussi par carte, avec votre compte Stripe. <!-- preview:card-links -->
 - **Contacts** : Dans Envoyer, choisissez un destinataire enregistré : il ne reste que le montant. Adresses, LNURL et clés publiques étendues. <!-- preview:contacts -->
 - **Contacts** : donnez à un contact le logo de votre portefeuille matériel : Ledger, BitBox, Trezor, Jade, Coldcard ou SeedSigner.
 - **Carte bancaire** : reliez votre compte Stripe dans **Réglages › Encaissement › Carte bancaire** ; vos employés encaissent aussi par carte si vous le souhaitez.
