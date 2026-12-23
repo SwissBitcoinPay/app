@@ -4245,7 +4245,13 @@ const fi: Translations = {
           "shield-halved": "Holvi",
           "mug-hot": "Kahvi",
           truck: "Toimittaja",
-          heart: "Läheinen"
+          heart: "Läheinen",
+          ledger: "Ledger",
+          bitbox: "BitBox",
+          trezor: "Trezor",
+          jade: "Jade",
+          coldcard: "Coldcard",
+          seedsigner: "SeedSigner"
         },
         colors: {
           orange: "Oranssi",

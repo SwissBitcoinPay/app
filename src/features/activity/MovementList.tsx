@@ -3,9 +3,11 @@ import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 
 import { Masked, spokenAmount, useDiscreet } from "@/components/ui/Discreet";
+import { HardwareWalletMark } from "@/components/ui/HardwareWalletMark";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { ListRow } from "@/components/ui/ListRow";
 import { Text } from "@/components/ui/Text";
+import type { ContactBrand } from "@/config/contacts";
 import { makeStyles, radius, sans, type, useTheme } from "@/theme";
 
 /*
@@ -16,8 +18,17 @@ import { makeStyles, radius, sans, type, useTheme } from "@/theme";
  * screens: each says what goes in it.
  */
 
-/** A row's round icon: its glyph, or a letter in its place (a contact's initial), on its fill. */
-export type MovementIcon = { name: IconName; initial?: string; bg: string; fg: string };
+/**
+ * A row's round icon: its glyph, or in its place a letter (a contact's initial) or a hardware
+ * wallet's mark (a contact's), on its fill.
+ */
+export type MovementIcon = {
+  name: IconName;
+  initial?: string;
+  brand?: ContactBrand | null;
+  bg: string;
+  fg: string;
+};
 
 /**
  * A day of the list: its title, its net at its right (dayNetText; null: none told), then its rows
@@ -94,7 +105,9 @@ export function MovementRow({
   const content = (
     <>
       <View style={[styles.icon, { backgroundColor: icon.bg }]}>
-        {icon.initial ? (
+        {icon.brand ? (
+          <HardwareWalletMark brand={icon.brand} size={24} color={icon.fg} />
+        ) : icon.initial ? (
           <Text style={[styles.initial, { color: icon.fg }]}>{icon.initial}</Text>
         ) : (
           <Icon name={icon.name} size={14} color={icon.fg} />

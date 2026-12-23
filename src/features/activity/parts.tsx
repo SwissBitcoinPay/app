@@ -651,10 +651,11 @@ function rowIcon(item: ActivityItem, format: ActivityFormat, colors: ThemeColors
   if (pill === null || item.state === null) {
     // A sending to a contact: the contact's disc.
     if (item.contact) {
-      const { glyph, initial } = contactMark(item.contact.icon, item.contact.label);
+      const { glyph, initial, brand } = contactMark(item.contact.icon, item.contact.label);
       return {
         name: glyph,
         initial,
+        brand,
         bg: contactFill(colors, contactColorOf(item.contact.color)),
         fg: palette.white
       };

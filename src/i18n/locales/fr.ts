@@ -4546,7 +4546,13 @@ const fr = {
           "shield-halved": "Coffre",
           "mug-hot": "Café",
           truck: "Fournisseur",
-          heart: "Proche"
+          heart: "Proche",
+          ledger: "Ledger",
+          bitbox: "BitBox",
+          trezor: "Trezor",
+          jade: "Jade",
+          coldcard: "Coldcard",
+          seedsigner: "SeedSigner"
         },
         colors: {
           orange: "Orange",

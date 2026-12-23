@@ -4372,7 +4372,13 @@ const de: Translations = {
           "shield-halved": "Tresor",
           "mug-hot": "Kaffee",
           truck: "Lieferant",
-          heart: "Nahestehende Person"
+          heart: "Nahestehende Person",
+          ledger: "Ledger",
+          bitbox: "BitBox",
+          trezor: "Trezor",
+          jade: "Jade",
+          coldcard: "Coldcard",
+          seedsigner: "SeedSigner"
         },
         colors: {
           orange: "Orange",
