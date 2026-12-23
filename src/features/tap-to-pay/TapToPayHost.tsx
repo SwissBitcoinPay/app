@@ -12,6 +12,7 @@ import { isTestKey } from "@/lib/tap-to-pay/key";
 import {
   fetchConnectionToken,
   hasTerminalModule,
+  isDeviceRefusal,
   prepareReader,
   readerConfigurationProgress,
   readerDisconnected,
@@ -25,6 +26,7 @@ import { formatFiat } from "@/lib/terminal/amount";
 import { isCardHolderProfile, isMemberProfile, type TerminalProfile } from "@/lib/terminal/model";
 
 import { useDeviceBankCardLink } from "./device-link";
+import { forgetDeviceRefusal, rememberDeviceRefusal } from "./device-refusal";
 import {
   settleLeftBankCardPayment,
   watchLeftBankCardRefusals,
@@ -94,8 +96,9 @@ export function TapToPayHost({ profile }: { profile: TerminalProfile }) {
  * Registers the SDK's calls for src/lib/tap-to-pay/terminal.ts and prepares the reader. Each time
  * it is ready, and at each return to the foreground, the payment left without Stripe's answer, if
  * any, is read again (pending-payment.ts) until Stripe tells, and told over the app once not paid
- * (useLeftRefusalNotice); the first time, Apple's education is shown when `education` says so
- * (once per device, src/lib/tap-to-pay/education.ts).
+ * (useLeftRefusalNotice), and Stripe's refusal of this phone, remembered once the reader told it
+ * (device-refusal.ts), is forgotten; the first time, Apple's education is shown when `education`
+ * says so (once per device, src/lib/tap-to-pay/education.ts).
  */
 function TerminalBridge({
   useTerminal,
@@ -154,7 +157,11 @@ function TerminalBridge({
         });
     };
     const stopWatching = watchReader((state) => {
+      if (state.status === "failed" && isDeviceRefusal(state.reason)) {
+        rememberDeviceRefusal(state.reason);
+      }
       if (state.status !== "ready") return;
+      forgetDeviceRefusal();
       if (latestEducation.current) void showTapToPayEducationOnce();
       settleLeft();
     });

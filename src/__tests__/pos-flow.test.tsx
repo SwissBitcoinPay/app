@@ -138,7 +138,13 @@ import { getDeviceLocale } from "@/lib/locale/device";
 import { formatPercent } from "@/lib/locale/format";
 import { readLog } from "@/lib/log/log";
 import { bankCardLinkId } from "@/lib/tap-to-pay/link";
-import { loadPendingBankCardPayment, savePendingBankCardPayment } from "@/lib/tap-to-pay/store";
+import {
+  loadBankCardRefusal,
+  loadPendingBankCardPayment,
+  saveBankCardRefusal,
+  savePendingBankCardPayment
+} from "@/lib/tap-to-pay/store";
+import { readerState } from "@/lib/tap-to-pay/terminal";
 
 import { openTestAccount, testBackupKey, testSeed } from "../../jest/account";
 import { addStripeAccount, tryFetch as stripeFetch } from "../../jest/stripe-api";
@@ -262,18 +268,19 @@ jest.mock("@/components/ui/QrPlate", () => {
   };
 });
 // No NFC reader under Jest, unless a test gives one (`mockNfc`): the BoltCard line is hidden. A
-// reader reads `mockNfc.lnurl` once, then waits for a card that never comes.
+// reader reads `mockNfc.lnurl` once, then waits for a card that never comes; a bank card
+// (`mockNfc.bankCard`) is told only to a reading that asks for them.
 const mockNfc = { reading: "none", lnurl: "", read: 0, bankCard: false };
 jest.mock("../lib/nfc/boltcard", () => ({
   getCardReading: async () => mockNfc.reading,
   isReadCancelled: (error: unknown) => (error as Error).message === "Cancelled",
-  readCard: () => {
+  readCard: ({ bankCards = false }: { bankCards?: boolean }) => {
     let cancel = () => {};
     const waiting = () =>
       new Promise<string>((_, reject) => (cancel = () => reject(new Error("Cancelled"))));
     return {
       lnurl:
-        mockNfc.read++ !== 0
+        (mockNfc.bankCard && !bankCards) || mockNfc.read++ !== 0
           ? waiting()
           : mockNfc.bankCard
             ? Promise.reject(
@@ -6112,23 +6119,127 @@ describe("point of sale: bank cards through Stripe", () => {
     expect(screen.getByTestId("qr-code")).toBeTruthy();
   });
 
-  it("says why Stripe refuses this phone once its card button is pressed, and keeps the code", async () => {
-    lnurlService();
-    android();
-    stripeReader.connectError = { code: "TAP_TO_PAY_DEVICE_TAMPERED" };
-    await openLinkedPos();
-    // Shown though the reader failed: pressed, it tells why.
-    await fireEvent.press(await chargeCard("2", "4", "5", "0"));
-    expect(await screen.findByTestId("card-refusal-message", undefined, WAIT)).toHaveTextContent(
-      i18n.t("bankCard.failure.modifiedSystem")
+  describe("on a phone Stripe refuses", () => {
+    /** The sale's code shown, whatever becomes of the bank card button. */
+    async function chargeCode() {
+      await type("2", "4", "5", "0");
+      await fireEvent.press(screen.getByTestId("charge"));
+      await screen.findByTestId("qr-code", undefined, WAIT);
+    }
+
+    it.each([
+      ["TAP_TO_PAY_DEVICE_TAMPERED", "modifiedSystem"],
+      ["TAP_TO_PAY_UNSUPPORTED_DEVICE", "unsupportedDevice"]
+    ])(
+      "shows no bank card button once the reader told %s, and remembers it",
+      async (code, reason) => {
+        lnurlService();
+        android();
+        stripeReader.connectError = { code };
+        await openLinkedPos();
+        await waitFor(() => expect(readerState()).toEqual({ status: "failed", reason }), WAIT);
+        await chargeCode();
+        expect(screen.queryByTestId("bank-card-button")).toBeNull();
+        expect(await loadBankCardRefusal()).toBe(reason);
+        expect(intents).toEqual([]);
+      }
     );
-    expect(screen.getByTestId("card-refusal")).toHaveTextContent(
-      i18n.t("bankCard.pos.failedTitle"),
-      { exact: false }
-    );
-    expect(intents).toEqual([]);
-    await fireEvent.press(screen.getByTestId("card-refusal-show-code"));
-    expect(screen.getByTestId("qr-code")).toBeTruthy();
+
+    it("starts no card payment for a bank card held to it", async () => {
+      lnurlService();
+      android();
+      mockNfc.reading = "auto";
+      mockNfc.bankCard = true;
+      stripeReader.connect = "hold";
+      await saveBankCardRefusal("modifiedSystem");
+      await openLinkedPos();
+      await chargeCode();
+      // The BoltCard still listened for.
+      expect(await screen.findByTestId("boltcard", undefined, WAIT)).toBeTruthy();
+      await act(async () => jest.advanceTimersByTimeAsync(1000));
+      expect(screen.queryByTestId("bank-card-busy")).toBeNull();
+      expect(screen.queryByTestId("card-refusal")).toBeNull();
+      expect(intents).toEqual([]);
+    });
+
+    it("hides the button at the next launch, before Stripe answers and once it cannot", async () => {
+      lnurlService();
+      android();
+      await saveBankCardRefusal("modifiedSystem");
+      stripeReader.connect = "hold";
+      stripeReader.connectError = { code: "STRIPE_API_CONNECTION_ERROR" };
+      await openLinkedPos();
+      await waitFor(() => expect(stripeCalls).toContain("easyConnect"), WAIT);
+      await chargeCode();
+      expect(readerState().status).toBe("preparing");
+      expect(screen.queryByTestId("bank-card-button")).toBeNull();
+      await act(async () => releaseConnect());
+      await waitFor(
+        () => expect(readerState()).toEqual({ status: "failed", reason: "network" }),
+        WAIT
+      );
+      expect(screen.queryByTestId("bank-card-button")).toBeNull();
+      expect(await loadBankCardRefusal()).toBe("modifiedSystem");
+    });
+
+    it("brings the button back once Stripe takes the phone", async () => {
+      lnurlService();
+      android();
+      await saveBankCardRefusal("modifiedSystem");
+      stripeReader.connect = "hold";
+      await openLinkedPos();
+      await waitFor(() => expect(stripeCalls).toContain("easyConnect"), WAIT);
+      await chargeCode();
+      expect(screen.queryByTestId("bank-card-button")).toBeNull();
+      await act(async () => releaseConnect());
+      expect(await screen.findByTestId("bank-card-button", undefined, WAIT)).toBeTruthy();
+      expect(await loadBankCardRefusal()).toBeNull();
+    });
+
+    it("says why when pressed before Stripe told it, keeps the code, then hides the button", async () => {
+      lnurlService();
+      android();
+      stripeReader.connect = "hold";
+      stripeReader.connectError = { code: "TAP_TO_PAY_DEVICE_TAMPERED" };
+      await openLinkedPos();
+      await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+      await act(async () => releaseConnect());
+      expect(await screen.findByTestId("card-refusal-message", undefined, WAIT)).toHaveTextContent(
+        i18n.t("bankCard.failure.modifiedSystem")
+      );
+      expect(screen.getByTestId("card-refusal")).toHaveTextContent(
+        i18n.t("bankCard.pos.failedTitle"),
+        { exact: false }
+      );
+      expect(intents).toEqual([]);
+      await fireEvent.press(screen.getByTestId("card-refusal-show-code"));
+      expect(screen.getByTestId("qr-code")).toBeTruthy();
+      expect(screen.queryByTestId("bank-card-button")).toBeNull();
+    });
+
+    it("keeps the button for a failure the merchant can fix, its press saying why", async () => {
+      lnurlService();
+      android();
+      stripeReader.connectError = { code: "TAP_TO_PAY_NFC_DISABLED" };
+      await openLinkedPos();
+      await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+      expect(await screen.findByTestId("card-refusal-message", undefined, WAIT)).toHaveTextContent(
+        i18n.t("bankCard.failure.nfcOff")
+      );
+      expect(await loadBankCardRefusal()).toBeNull();
+      await fireEvent.press(screen.getByTestId("card-refusal-show-code"));
+      expect(screen.getByTestId("bank-card-button")).toBeTruthy();
+    });
+
+    it("keeps Tap to Pay on the iPhone", async () => {
+      lnurlService();
+      jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(true);
+      stripeReader.connectError = { code: "TAP_TO_PAY_UNSUPPORTED_DEVICE" };
+      await openLinkedPos();
+      await waitFor(() => expect(readerState().status).toBe("failed"), WAIT);
+      await chargeCode();
+      expect(screen.getByTestId("tap-to-pay-button")).toBeTruthy();
+    });
   });
 
   it("keeps a payment Stripe did not answer, to check in Stripe, and charges no card again", async () => {

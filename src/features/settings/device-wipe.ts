@@ -41,6 +41,7 @@ import { OBSERVE_CHOICE_KEY } from "@/lib/observe/choice-format";
 import { resetObserveChoice } from "@/lib/observe/observe";
 import { clearPendingLinks } from "@/lib/payment-link/pending";
 import { PROFILES_HINT_KEY } from "@/features/profiles/hint-format";
+import { resetDeviceRefusal } from "@/features/tap-to-pay/device-refusal";
 import { forgetAccountSales } from "@/features/terminal/sale-follow";
 import { PROFILE_CARDS_KEY } from "@/lib/profiles/card-summary";
 import { UNKNOWN_SLOTS } from "@/lib/profiles/registry-format";
@@ -49,7 +50,11 @@ import { loadStoredProfiles } from "@/lib/profiles/registry-store";
 import { slotKey } from "@/lib/profiles/slots";
 import { MOVES_DIR_NAME } from "@/lib/registry/moves-store";
 import { TAP_TO_PAY_EDUCATION_KEY } from "@/lib/tap-to-pay/education";
-import { BANK_CARD_PENDING_KEY, BANK_CARD_RECORD_KEY } from "@/lib/tap-to-pay/store-format";
+import {
+  BANK_CARD_PENDING_KEY,
+  BANK_CARD_RECORD_KEY,
+  BANK_CARD_REFUSAL_KEY
+} from "@/lib/tap-to-pay/store-format";
 import { FOLLOWED_SALES_DIR_NAME } from "@/lib/terminal/followed-sales-store";
 import { RELAYS_KEY } from "@/lib/relays/stored";
 import { MEMBER_LOT_KEY } from "@/lib/team/member-lot";
@@ -137,6 +142,7 @@ const SECURE_KEYS = [
   FEATURE_PREVIEWS_KEY,
   BANK_CARD_RECORD_KEY,
   BANK_CARD_PENDING_KEY,
+  BANK_CARD_REFUSAL_KEY,
   TAP_TO_PAY_EDUCATION_KEY
 ] as const;
 
@@ -240,6 +246,8 @@ export async function wipeDevice(): Promise<void> {
   resetAmountUnit();
   // "Theme" too: the device's own theme again, at once (src/features/appearance/).
   resetThemePreference();
+  // Stripe's refusal of this phone too: proven again by the next account's reader.
+  resetDeviceRefusal();
   for (const name of DIRECTORIES) {
     await attempt(() => {
       const directory = new Directory(Paths.document, name);

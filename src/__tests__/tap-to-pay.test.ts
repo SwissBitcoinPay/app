@@ -32,8 +32,10 @@ import { bankCardLinkId, parseBankCardLink } from "@/lib/tap-to-pay/link";
 import {
   clearPendingBankCardPayment,
   loadBankCardRecord,
+  loadBankCardRefusal,
   loadPendingBankCardPayment,
   saveBankCardRecord,
+  saveBankCardRefusal,
   savePendingBankCardPayment
 } from "@/lib/tap-to-pay/store";
 import {
@@ -46,6 +48,7 @@ import {
 import {
   PENDING_BANK_CARD_VERSION,
   parseBankCardRecord,
+  parseBankCardRefusal,
   parsePendingBankCardPayment,
   paymentIntentIdOf
 } from "@/lib/tap-to-pay/store-format";
@@ -132,6 +135,15 @@ describe("Stripe link", () => {
     expect(parseBankCardRecord({ version: 1, account, link: { ...LINK, key: "sk" } })).toBeNull();
   });
 
+  it("keeps Stripe's refusal of the phone only for a reason it knows", () => {
+    const refusal = { version: 1, reason: "modifiedSystem" };
+    expect(parseBankCardRefusal(refusal)).toEqual(refusal);
+    expect(parseBankCardRefusal({ version: 1, reason: "unsupportedDevice" })).not.toBeNull();
+    expect(parseBankCardRefusal({ ...refusal, version: 2 })).toBeNull();
+    expect(parseBankCardRefusal({ ...refusal, reason: "nfcOff" })).toBeNull();
+    expect(parseBankCardRefusal(null)).toBeNull();
+  });
+
   it("keeps a payment pending only whole", () => {
     const pending = {
       version: 1,
@@ -209,7 +221,10 @@ describe("Stripe link", () => {
     });
     // Apple's education, shown once on the device (education.ts).
     await SecureStore.setItemAsync(TAP_TO_PAY_EDUCATION_KEY, JSON.stringify({ version: 1 }));
+    await saveBankCardRefusal("modifiedSystem");
+    await expect(loadBankCardRefusal()).resolves.toBe("modifiedSystem");
     await wipeDevice();
+    await expect(loadBankCardRefusal()).resolves.toBeNull();
     await expect(loadBankCardRecord()).resolves.toBeNull();
     await expect(loadPendingBankCardPayment()).resolves.toBeNull();
     await expect(SecureStore.getItemAsync(TAP_TO_PAY_EDUCATION_KEY)).resolves.toBeNull();

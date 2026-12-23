@@ -18,7 +18,12 @@ import { rescaleMinor } from "@/lib/terminal/amount";
 
 import { isTestKey } from "./key";
 import type { BankCardLink } from "./link";
-import { isClientSecret, isPaymentIntentId, paymentIntentIdOf } from "./store-format";
+import {
+  isClientSecret,
+  isPaymentIntentId,
+  paymentIntentIdOf,
+  type DeviceRefusal
+} from "./store-format";
 import { StripeApiError, createConnectionToken } from "./stripe-api";
 
 /*
@@ -304,7 +309,7 @@ const APPLE_TERMS_ERRORS: ReadonlySet<string> = new Set(["3930", "3940", "2970",
  * A refusal of the phone itself, for good: Stripe's requirements of the device, the same for its
  * simulated reader, which no retry nor setting of the app changes.
  */
-export function isDeviceRefusal(failure: BankCardFailure): boolean {
+export function isDeviceRefusal(failure: BankCardFailure): failure is DeviceRefusal {
   return failure === "unsupportedDevice" || failure === "modifiedSystem";
 }
 

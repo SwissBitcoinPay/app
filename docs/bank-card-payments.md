@@ -78,11 +78,15 @@ currency; sattle.me never holds it, runs no server for it and receives nothing o
   than 12 months old; developer options off (the real reader only). `failureOf` tells its refusals
   apart. `TAP_TO_PAY_DEVICE_TAMPERED` (`modifiedSystem`) and `TAP_TO_PAY_UNSUPPORTED_DEVICE`,
   `_PROCESSOR`, `_ANDROID_VERSION` (`unsupportedDevice`) refuse the phone for good
-  (`isDeviceRefusal`): the settings say why, without a retry, and the charge screen's card button
-  tells it when pressed. An outdated security update (API code
+  (`isDeviceRefusal`): the settings say why, without a retry, and Android's charge screen hides its
+  card button and no longer detects bank cards. That refusal is remembered on the device, for every
+  profile (`src/features/tap-to-pay/device-refusal.ts`), until a reader is ready or the device is
+  wiped: the button does not come back at the next launch, even without a network. Pressed before
+  Stripe told it, the button tells it, then goes. An outdated security update (API code
   `terminal_unsupported_android_patch`, `securityUpdate`) and an SDK Stripe no longer takes
-  (`appOutdated`) are fixed by an update, then retried. Nothing of it is stored: the reader is
-  prepared again at each launch and each return to the foreground.
+  (`appOutdated`) are fixed by an update, then retried; as every failure but a refusal for good,
+  they are not stored and keep the button, whose press says what to do. The reader is prepared
+  again at each launch and each return to the foreground, on a refused phone too.
 
 ## 2. What Stripe receives
 
@@ -101,7 +105,8 @@ Nothing else of the account, its wallet or its customers.
   iPhone opens Settings › Payments › Bank card over the sale (the passkey first in till mode), whose
   back button returns to the sale; the passkey refused, it says Tap to Pay is not turned on yet and
   where to turn it on. On an employee's, it says the owner turns it on for the phone, and that the
-  sale can be paid in bitcoin; the sale stays open. Android shows its button once linked.
+  sale can be paid in bitcoin; the sale stays open. Android shows its button once linked,
+  but on a phone Stripe refuses for good (§1).
 - The reader is prepared at launch and each return to the foreground. Pressed meanwhile, the button
   shows "Preparing Tap to Pay on iPhone…" until Apple's screen comes, with the configuration's
   progress as Stripe's SDK reports it (`readerConfigurationProgress`); the settings' reader row
