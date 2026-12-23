@@ -1,11 +1,20 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
+import type { TestInstance } from "test-renderer";
 
 import { CodePlate } from "@/components/ui/CodePlate";
+import { failureMessage } from "@/features/tap-to-pay/BankCardParts";
 import { cardRefusalOf, cleanServiceReason } from "@/features/terminal/card-refusal";
-import { CardRefusalVeil, REFUSAL_SHOWN_MS } from "@/features/terminal/CardRefusalVeil";
+import {
+  CardRefusalVeil,
+  REASON_STEPS,
+  REFUSAL_SHOWN_MS,
+  refusalStep
+} from "@/features/terminal/CardRefusalVeil";
 import i18n from "@/i18n";
 import { LANGUAGES } from "@/i18n/languages";
 import { LnurlError } from "@/lib/lightning/lnurl";
+import { radius } from "@/theme";
 
 const t = i18n.getFixedT("en");
 const ch = (code: number) => String.fromCodePoint(code);
@@ -67,8 +76,8 @@ describe("cardRefusalOf", () => {
   it("says so in the point of sale's words when the service gave no reason", () => {
     const noReason = {
       title: "Card declined",
-      message:
-        "The card's service gave no reason. Present the card again, or have the code scanned."
+      message: "The card's service gave no reason.",
+      next: "Present the card again."
     };
     expect(cardRefusalOf(new LnurlError("service", "GET …", ""), t)).toEqual(noReason);
     expect(cardRefusalOf(new LnurlError("service", "GET …", null), t)).toEqual(noReason);
@@ -82,17 +91,17 @@ describe("cardRefusalOf", () => {
       cardRefusalOf(new LnurlError("outOfRange", "Amount outside the card's limits"), t)
     ).toEqual({
       title: "Card declined",
-      message: "The amount is outside the card's limits. Have the code scanned."
+      message: "The amount is outside the card's limits."
     });
     expect(cardRefusalOf(new LnurlError("network", "GET … failed"), t)).toEqual({
       title: "Card payment interrupted",
-      message:
-        "The card's service did not answer. Present the card again, or have the code scanned."
+      message: "The card's service did not answer.",
+      next: "Present the card again."
     });
     const unread = {
       title: "Card not read",
-      message:
-        "This is not a payment card that can be read here. Present it again, or have the code scanned."
+      message: "This is not a payment card that can be read here.",
+      next: "Present it again."
     };
     expect(cardRefusalOf(new LnurlError("invalidResponse", "not a withdrawRequest"), t)).toEqual(
       unread
@@ -113,9 +122,41 @@ describe("cardRefusalOf", () => {
         const refusal = cardRefusalOf(error, lt);
         expect(refusal.title).not.toMatch(/^pos\./);
         expect(refusal.message).not.toMatch(/^pos\./);
+        expect(refusal.next ?? "").not.toMatch(/^pos\./);
       }
       expect(lt("pos.boltcard.refusal.showCode")).not.toMatch(/^pos\./);
     }
+  });
+});
+
+describe("the point of sale's refusals", () => {
+  // "Show the code" says it already, on the button under them.
+  it("never tell to have the code scanned, in any language", () => {
+    const scanning = /scan|skann|escane|scansion|ler o código/i;
+    for (const language of LANGUAGES) {
+      const lt = i18n.getFixedT(language);
+      const failures = ["timedOut", "network", "other"] as const;
+      const refusals = [
+        new LnurlError("service", "", ""),
+        new LnurlError("outOfRange", ""),
+        new LnurlError("network", ""),
+        new Error("x")
+      ].map((error) => cardRefusalOf(error, lt));
+      const texts = [
+        ...refusals.flatMap(({ message, next }) => [message, next ?? ""]),
+        ...failures.map((failure) => failureMessage(failure, true, lt)),
+        lt("bankCard.pos.declined"),
+        lt("bankCard.pos.declinedNext"),
+        lt("pos.phoneTap.failed")
+      ];
+      expect([language, texts.filter((text) => scanning.test(text))]).toEqual([language, []]);
+    }
+  });
+
+  it("read as one text where no code shows (the settings)", () => {
+    expect(failureMessage("network", true, t)).toBe(
+      "Stripe is not answering. Check the connection, then try again."
+    );
   });
 });
 
@@ -126,7 +167,7 @@ describe("the refusal over the code", () => {
     jest.useFakeTimers({ now: Date.now(), doNotFake: ["queueMicrotask", "nextTick"] });
     try {
       const onDone = jest.fn();
-      await render(<CardRefusalVeil refusal={refusal} desktop={false} onDone={onDone} />);
+      await render(<CardRefusalVeil refusal={refusal} plate={280} onDone={onDone} />);
       expect(screen.getByTestId("card-refusal-message")).toHaveTextContent(
         "Insufficient card balance."
       );
@@ -147,13 +188,94 @@ describe("the refusal over the code", () => {
 
   it('gives the code back at once when "Show the code" is pressed', async () => {
     const onDone = jest.fn();
-    await render(<CardRefusalVeil refusal={refusal} desktop onDone={onDone} />);
+    await render(<CardRefusalVeil refusal={refusal} plate={388} onDone={onDone} />);
     fireEvent.press(screen.getByTestId("card-refusal-show-code"));
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
+  it("goes past the white plate under it on every side, none of its corners seen", async () => {
+    await render(<CardRefusalVeil refusal={refusal} plate={268} onDone={() => undefined} />);
+    const veil = StyleSheet.flatten(screen.getByTestId("card-refusal").props.style);
+    expect(veil.margin).toBeLessThan(0);
+    // The same centres of its corners as the plate's.
+    expect(veil.borderRadius).toBe(radius.lg - Number(veil.margin));
+  });
+
+  /** The veil laid out: its texts as high as `heights` says at each size of the reason. */
+  async function layOut(heights: number[], buttons = 44) {
+    const texts = () => screen.getByTestId("card-refusal").children[0] as TestInstance;
+    const buttonsRow = screen.getByTestId("card-refusal").children[1] as TestInstance;
+    await fireEvent(buttonsRow, "layout", { nativeEvent: { layout: { height: buttons } } });
+    for (const height of heights) await fireEvent(texts(), "contentSizeChange", 200, height);
+  }
+  const sizeOf = (testID: string) =>
+    StyleSheet.flatten(screen.getByTestId(testID).props.style).fontSize;
+  const shown = () =>
+    StyleSheet.flatten((screen.getByTestId("card-refusal").children[0] as TestInstance).props.style)
+      .opacity !== 0;
+
+  it("writes the reason in the greatest size its plate holds, unseen until it is known", async () => {
+    const words = { ...refusal, next: "Try another card." };
+    await render(<CardRefusalVeil refusal={words} plate={264} onDone={() => undefined} />);
+    expect(shown()).toBe(false);
+    await layOut([400]);
+    expect(shown()).toBe(false);
+    expect(sizeOf("card-refusal-message")).toBe(19);
+    await layOut([300, 260]);
+    expect(sizeOf("card-refusal-message")).toBe(15);
+    expect(sizeOf("card-refusal-next")).toBe(13.5);
+    // Never smaller: past it, the texts scroll over the buttons.
+    await layOut([240]);
+    expect(sizeOf("card-refusal-message")).toBe(15);
+    expect(shown()).toBe(true);
+  });
+
+  it("keeps the greatest size when all fits, its “what to do” large too", async () => {
+    const words = { ...refusal, next: "Try another card." };
+    await render(<CardRefusalVeil refusal={words} plate={388} onDone={() => undefined} />);
+    await layOut([180]);
+    expect(shown()).toBe(true);
+    expect(sizeOf("card-refusal-message")).toBe(28);
+    expect(sizeOf("card-refusal-next")).toBe(17);
+  });
+
+  it("goes one size down at a time, never past the smallest", () => {
+    expect(REASON_STEPS.map(({ reason }) => reason.fontSize)).toEqual([28, 19, 17, 15]);
+    expect(refusalStep(0, 201, 200)).toBe(1);
+    expect(refusalStep(1, 200, 200)).toBe(1);
+    expect(refusalStep(3, 500, 200)).toBe(3);
+  });
+
+  it("sets the icon over a title of two lines", async () => {
+    await render(<CardRefusalVeil refusal={refusal} plate={264} onDone={() => undefined} />);
+    const head = () => StyleSheet.flatten(screen.getByText("Card declined").parent!.props.style);
+    expect(head().flexDirection).toBe("row");
+    await fireEvent(screen.getByText("Card declined"), "layout", {
+      nativeEvent: { layout: { height: 48 } }
+    });
+    expect(head().flexDirection).toBe("column");
+  });
+
+  it("leaves no empty line without anything to do, is an alert, and keeps its other action", async () => {
+    const onPress = jest.fn();
+    await render(
+      <CardRefusalVeil
+        refusal={refusal}
+        plate={264}
+        onDone={() => undefined}
+        action={{ label: "Send a receipt", icon: "receipt", onPress, testID: "receipt" }}
+      />
+    );
+    expect(screen.queryByTestId("card-refusal-next")).toBeNull();
+    expect(screen.getByRole("alert")).toHaveTextContent("Insufficient card balance.", {
+      exact: false
+    });
+    await fireEvent.press(screen.getByTestId("receipt"));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
   it("is drawn over a code only, and gives way to a payment seen", async () => {
-    const notice = <CardRefusalVeil refusal={refusal} desktop={false} onDone={() => undefined} />;
+    const notice = <CardRefusalVeil refusal={refusal} plate={264} onDone={() => undefined} />;
     const view = await render(<CodePlate value="lnbc1test" size={216} notice={notice} />);
     expect(screen.getByTestId("card-refusal")).toBeTruthy();
     expect(screen.getByTestId("qr-blurred", { includeHiddenElements: true })).toBeTruthy();

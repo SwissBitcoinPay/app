@@ -2337,6 +2337,13 @@ const en: Translations = {
       body: "The check is taking longer than usual. It carries on by itself."
     },
     updatingRate: "Updating to this hour's rate…",
+    code: {
+      label: "Code shown",
+      lightning: "Lightning",
+      both: "Unified",
+      onchain: "Bitcoin"
+    },
+    orContactless: "or contactless",
     networks: {
       scan: "Scan with your wallet",
       lightning: "Lightning",
@@ -2344,10 +2351,11 @@ const en: Translations = {
       or: "or"
     },
     onchainUnavailable: {
+      title: "Bitcoin on-chain unavailable for this sale",
       explorer:
-        "Bitcoin on-chain unavailable for this sale: {{explorer}} could not check the Bitcoin address in time. The customer can pay over Lightning.",
-      pool: "Bitcoin on-chain unavailable for this sale: this device has no Bitcoin address ready. It prepares some at each unlock with your passkey, while connected to the internet. The customer can pay over Lightning.",
-      lot: "Bitcoin on-chain unavailable for this sale: this device has no Bitcoin address available. The business owner gives it some when unlocking their app with their passkey, while connected to the internet. The customer can pay over Lightning."
+        "{{explorer}} could not check the Bitcoin address in time. The customer can pay over Lightning.",
+      pool: "This device has no Bitcoin address ready. It prepares some at each unlock with your passkey, while connected to the internet. The customer can pay over Lightning.",
+      lot: "This device has no Bitcoin address available. The business owner gives it some when unlocking their app with their passkey, while connected to the internet. The customer can pay over Lightning."
     },
     note: {
       label: "Note for this payment",
@@ -2355,7 +2363,7 @@ const en: Translations = {
     },
     boltcard: {
       approach: "Or tap the BoltCard",
-      tap: "Or touch here, then tap the BoltCard",
+      button: "BoltCard",
       alert: "Hold the BoltCard near the top of the phone.",
       paying: "Card payment in progress…",
       sent: "Card payment sent, waiting for its confirmation…",
@@ -2363,26 +2371,26 @@ const en: Translations = {
         refused: "Card declined",
         interrupted: "Card payment interrupted",
         unread: "Card not read",
-        noReason:
-          "The card's service gave no reason. Present the card again, or have the code scanned.",
-        outOfRange: "The amount is outside the card's limits. Have the code scanned.",
-        noAnswer:
-          "The card's service did not answer. Present the card again, or have the code scanned.",
-        unreadable:
-          "This is not a payment card that can be read here. Present it again, or have the code scanned.",
+        noReason: "The card's service gave no reason.",
+        noReasonNext: "Present the card again.",
+        outOfRange: "The amount is outside the card's limits.",
+        noAnswer: "The card's service did not answer.",
+        noAnswerNext: "Present the card again.",
+        unreadable: "This is not a payment card that can be read here.",
+        unreadableNext: "Present it again.",
         bankCardHint: "For a bank card, touch “Tap to Pay on iPhone”.",
         showCode: "Show the code"
       }
     },
     phoneTap: {
-      button: "Lightning",
-      buttonCaption: "contactless",
+      button: "Contactless Lightning",
+      buttonShort: "Lightning",
       starting: "One moment…",
       approach: "Hold the customer's phone close",
       read: "Request read: the customer confirms on their phone…",
       back: "Read a card",
       failedTitle: "Contactless Lightning unavailable",
-      failed: "Have the code scanned, or try again."
+      failed: "Try again."
     },
     paid: {
       pill: "Paid",
@@ -5764,7 +5772,8 @@ const en: Translations = {
       preparing: "Preparing the card reader…",
       preparingIos: "Preparing Tap to Pay on iPhone…",
       declinedTitle: "Card declined",
-      declined: "The card's bank declined the payment. Try another card, or have the code scanned.",
+      declined: "The card's bank declined the payment.",
+      declinedNext: "Try another card.",
       failedTitle: "Card payment not possible",
       timedOutTitle: "Card read timed out",
       notOfferedTitle: "Bank card not accepted",
@@ -5775,7 +5784,7 @@ const en: Translations = {
         amount: "This amount cannot be paid by bank card."
       },
       unresolved:
-        "Check in Stripe. The card payment's answer did not arrive. Check in Stripe before taking payment another way.",
+        "The card payment's answer did not arrive. Check in Stripe before taking payment another way.",
       unresolvedReference: "Stripe reference: {{id}}",
       checked: "Checked in Stripe",
       forgetTitle: "Forget this card payment?",
@@ -5783,8 +5792,9 @@ const en: Translations = {
         "Only do this once you have checked it in Stripe. It will not appear in the history, and its sale can be paid by card again.",
       forgetConfirm: "Forget the payment",
       blockedTitle: "Check in Stripe",
-      blocked:
-        "An earlier card payment is still waiting for Stripe's answer. Check it in Stripe before taking another card; this sale can be paid in bitcoin.",
+      blocked: "An earlier card payment is still waiting for Stripe's answer.",
+      blockedNext:
+        "Check it in Stripe before taking another card; this sale can be paid in bitcoin.",
       receipt: "Send a receipt",
       paidPill: "Paid by card",
       paidLine: "{{card}} · {{time}}",
@@ -5793,9 +5803,10 @@ const en: Translations = {
       leftRefusedTitle: "Card payment not made",
       notEnabledTitle: "Tap to Pay on iPhone is not turned on yet",
       notEnabled: {
-        owner: "Turn it on in Settings › Payments › Bank card. This sale can be paid in bitcoin.",
+        owner: "Turn it on in Settings › Payments › Bank card.",
         member:
-          "The owner must turn it on for your phone, in their Settings › Payments › Bank card. This sale can be paid in bitcoin."
+          "The owner must turn it on for your phone, in their Settings › Payments › Bank card.",
+        next: "This sale can be paid in bitcoin."
       }
     },
     // The sign-up's last step on a phone that can take bank cards (BankCardSignUpStep.tsx).
@@ -5843,11 +5854,13 @@ const en: Translations = {
         member: "Ask the owner to open the app on their iPhone and accept Apple's terms."
       },
       amountTooSmall: "This amount is below Stripe's minimum for a card payment.",
-      timedOut:
-        "No card was read in time: nothing was charged. Try again, or have the code scanned.",
+      timedOut: "No card was read in time: nothing was charged.",
+      timedOutNext: "Try again.",
       accountRefused: "Stripe refuses card payments for this account: check it in Stripe.",
-      network: "Stripe is not answering. Check the connection, then try again.",
-      other: "The card payment could not start. Try again, or have the code scanned."
+      network: "Stripe is not answering.",
+      networkNext: "Check the connection, then try again.",
+      other: "The card payment could not start.",
+      otherNext: "Try again."
     },
     receipt: {
       amount: "Amount: {{amount}}",

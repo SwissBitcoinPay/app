@@ -17,6 +17,8 @@
 - **Integrations**: each shop shows live how many of its on-chain addresses are available for new orders.
 - **Security**: check that a passkey copied to another password manager opens your account, before deleting the old one.
 - **Wallet**: “Receive” now also shows your Spark address, to receive from another Spark wallet.
+- **Pick the code**: When charging, show the Lightning code alone or the Bitcoin code alone when the customer's wallet cannot read the unified one. <!-- preview:code-choice -->
+- **Charge screen**: redesigned, the time left runs around the code, a declined card is written large and everything fits without scrolling.
 
 ### Fixed
 

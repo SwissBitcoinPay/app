@@ -17,6 +17,8 @@
 - **Intégrations** : chaque boutique affiche en direct combien de ses adresses onchain sont disponibles pour de nouvelles commandes.
 - **Sécurité** : vérifiez qu'une passkey copiée dans un autre gestionnaire de mots de passe ouvre bien votre compte, avant de supprimer l'ancienne.
 - **Portefeuille** : dans « Recevoir », retrouvez aussi votre adresse Spark, pour recevoir depuis un autre portefeuille Spark.
+- **Code au choix** : À l'encaissement, affichez le code Lightning seul ou Bitcoin seul quand le portefeuille du client ne lit pas le code unifié. <!-- preview:code-choice -->
+- **Encaissement** : l'écran est redessiné, le temps restant tourne autour du code, un refus de carte s'écrit en grand et tout tient sans défiler.
 
 ### Corrigé
 

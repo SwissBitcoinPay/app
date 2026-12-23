@@ -2426,6 +2426,13 @@ const de: Translations = {
       body: "Die Prüfung dauert länger als üblich. Sie läuft von selbst weiter."
     },
     updatingRate: "Kurs der neuen Stunde wird geladen…",
+    code: {
+      label: "Angezeigter Code",
+      lightning: "Lightning",
+      both: "Kombiniert",
+      onchain: "Bitcoin"
+    },
+    orContactless: "oder kontaktlos",
     networks: {
       scan: "Scannen Sie mit Ihrer Wallet",
       lightning: "Lightning",
@@ -2433,10 +2440,11 @@ const de: Translations = {
       or: "oder"
     },
     onchainUnavailable: {
+      title: "Bitcoin onchain für diesen Verkauf nicht verfügbar",
       explorer:
-        "Bitcoin onchain für diesen Verkauf nicht verfügbar: {{explorer}} konnte die Bitcoin-Adresse nicht rechtzeitig prüfen. Der Kunde kann über Lightning bezahlen.",
-      pool: "Bitcoin onchain für diesen Verkauf nicht verfügbar: Dieses Gerät hat keine Bitcoin-Adresse bereit. Es bereitet bei jedem Entsperren mit Ihrem Passkey neue vor, mit Internetverbindung. Der Kunde kann über Lightning bezahlen.",
-      lot: "Bitcoin onchain für diesen Verkauf nicht verfügbar: Diesem Gerät steht keine Bitcoin-Adresse zur Verfügung. Die Inhaberin oder der Inhaber gibt ihm neue beim Entsperren der eigenen App mit dem Passkey, mit Internetverbindung. Der Kunde kann über Lightning bezahlen."
+        "{{explorer}} konnte die Bitcoin-Adresse nicht rechtzeitig prüfen. Der Kunde kann über Lightning bezahlen.",
+      pool: "Dieses Gerät hat keine Bitcoin-Adresse bereit. Es bereitet bei jedem Entsperren mit Ihrem Passkey neue vor, mit Internetverbindung. Der Kunde kann über Lightning bezahlen.",
+      lot: "Diesem Gerät steht keine Bitcoin-Adresse zur Verfügung. Die Inhaberin oder der Inhaber gibt ihm neue beim Entsperren der eigenen App mit dem Passkey, mit Internetverbindung. Der Kunde kann über Lightning bezahlen."
     },
     note: {
       label: "Notiz zu dieser Zahlung",
@@ -2444,7 +2452,7 @@ const de: Translations = {
     },
     boltcard: {
       approach: "Oder die BoltCard hinhalten",
-      tap: "Oder hier tippen und dann die BoltCard hinhalten",
+      button: "BoltCard",
       alert: "Halten Sie die BoltCard an den oberen Rand des Telefons.",
       paying: "Kartenzahlung läuft…",
       sent: "Kartenzahlung gesendet, Bestätigung ausstehend…",
@@ -2452,27 +2460,26 @@ const de: Translations = {
         refused: "Karte abgelehnt",
         interrupted: "Kartenzahlung unterbrochen",
         unread: "Karte nicht gelesen",
-        noReason:
-          "Der Dienst der Karte hat keinen Grund angegeben. Halten Sie die Karte erneut hin oder lassen Sie den Code scannen.",
-        outOfRange:
-          "Der Betrag liegt außerhalb der Grenzen der Karte. Lassen Sie den Code scannen.",
-        noAnswer:
-          "Der Dienst der Karte hat nicht geantwortet. Halten Sie die Karte erneut hin oder lassen Sie den Code scannen.",
-        unreadable:
-          "Dies ist keine hier lesbare Zahlungskarte. Halten Sie sie erneut hin oder lassen Sie den Code scannen.",
+        noReason: "Der Dienst der Karte hat keinen Grund angegeben.",
+        noReasonNext: "Halten Sie die Karte erneut hin.",
+        outOfRange: "Der Betrag liegt außerhalb der Grenzen der Karte.",
+        noAnswer: "Der Dienst der Karte hat nicht geantwortet.",
+        noAnswerNext: "Halten Sie die Karte erneut hin.",
+        unreadable: "Dies ist keine hier lesbare Zahlungskarte.",
+        unreadableNext: "Halten Sie sie erneut hin.",
         bankCardHint: "Für eine Bankkarte tippen Sie auf „Tap to Pay auf dem iPhone“.",
         showCode: "Code anzeigen"
       }
     },
     phoneTap: {
-      button: "Lightning",
-      buttonCaption: "kontaktlos",
+      button: "Lightning kontaktlos",
+      buttonShort: "Lightning",
       starting: "Einen Moment…",
       approach: "Halten Sie das Kundentelefon heran",
       read: "Anfrage gelesen: Der Kunde bestätigt auf seinem Telefon…",
       back: "Karte lesen",
       failedTitle: "Lightning kontaktlos nicht verfügbar",
-      failed: "Lassen Sie den Code scannen oder versuchen Sie es erneut."
+      failed: "Versuchen Sie es erneut."
     },
     paid: {
       pill: "Bezahlt",
@@ -5950,8 +5957,8 @@ const de: Translations = {
       preparing: "Kartenleser wird vorbereitet…",
       preparingIos: "Tap to Pay auf dem iPhone wird vorbereitet…",
       declinedTitle: "Karte abgelehnt",
-      declined:
-        "Die Bank der Karte hat die Zahlung abgelehnt. Versuchen Sie eine andere Karte oder lassen Sie den Code scannen.",
+      declined: "Die Bank der Karte hat die Zahlung abgelehnt.",
+      declinedNext: "Versuchen Sie eine andere Karte.",
       failedTitle: "Kartenzahlung nicht möglich",
       timedOutTitle: "Zeitüberschreitung beim Kartenlesen",
       notOfferedTitle: "Bankkarte nicht akzeptiert",
@@ -5962,7 +5969,7 @@ const de: Translations = {
         amount: "Dieser Betrag kann nicht mit Bankkarte bezahlt werden."
       },
       unresolved:
-        "In Stripe prüfen. Die Antwort zur Kartenzahlung ist nicht eingetroffen. Prüfen Sie in Stripe, bevor Sie anders bezahlen lassen.",
+        "Die Antwort zur Kartenzahlung ist nicht eingetroffen. Prüfen Sie in Stripe, bevor Sie anders bezahlen lassen.",
       unresolvedReference: "Stripe-Referenz: {{id}}",
       checked: "In Stripe geprüft",
       forgetTitle: "Diese Kartenzahlung vergessen?",
@@ -5970,8 +5977,9 @@ const de: Translations = {
         "Tun Sie das erst, nachdem Sie sie in Stripe geprüft haben. Sie erscheint nicht im Verlauf, und ihr Verkauf kann wieder mit Karte bezahlt werden.",
       forgetConfirm: "Zahlung vergessen",
       blockedTitle: "In Stripe prüfen",
-      blocked:
-        "Eine frühere Kartenzahlung wartet noch auf die Antwort von Stripe. Prüfen Sie sie in Stripe, bevor Sie eine weitere Karte annehmen; dieser Verkauf kann in Bitcoin bezahlt werden.",
+      blocked: "Eine frühere Kartenzahlung wartet noch auf die Antwort von Stripe.",
+      blockedNext:
+        "Prüfen Sie sie in Stripe, bevor Sie eine weitere Karte annehmen; dieser Verkauf kann in Bitcoin bezahlt werden.",
       receipt: "Beleg senden",
       paidPill: "Mit Karte bezahlt",
       paidLine: "{{card}} · {{time}}",
@@ -5980,10 +5988,10 @@ const de: Translations = {
       leftRefusedTitle: "Kartenzahlung nicht ausgeführt",
       notEnabledTitle: "Tap to Pay auf dem iPhone ist noch nicht aktiviert",
       notEnabled: {
-        owner:
-          "Aktivieren Sie es unter Einstellungen › Kassieren › Bankkarte. Dieser Verkauf kann in Bitcoin bezahlt werden.",
+        owner: "Aktivieren Sie es unter Einstellungen › Kassieren › Bankkarte.",
         member:
-          "Die Inhaberin oder der Inhaber muss es für Ihr Telefon aktivieren, in den Einstellungen › Kassieren › Bankkarte. Dieser Verkauf kann in Bitcoin bezahlt werden."
+          "Die Inhaberin oder der Inhaber muss es für Ihr Telefon aktivieren, in den Einstellungen › Kassieren › Bankkarte.",
+        next: "Dieser Verkauf kann in Bitcoin bezahlt werden."
       }
     },
     // The sign-up's last step on a phone that can take bank cards (BankCardSignUpStep.tsx).
@@ -6041,12 +6049,13 @@ const de: Translations = {
       },
       amountTooSmall:
         "Dieser Betrag liegt unter dem Mindestbetrag von Stripe für eine Kartenzahlung.",
-      timedOut:
-        "Es wurde keine Karte rechtzeitig gelesen: Nichts wurde belastet. Versuchen Sie es erneut oder lassen Sie den Code scannen.",
+      timedOut: "Es wurde keine Karte rechtzeitig gelesen: Nichts wurde belastet.",
+      timedOutNext: "Versuchen Sie es erneut.",
       accountRefused: "Stripe lehnt Kartenzahlungen für dieses Konto ab: Prüfen Sie es in Stripe.",
-      network: "Stripe antwortet nicht. Prüfen Sie die Verbindung und versuchen Sie es erneut.",
-      other:
-        "Die Kartenzahlung konnte nicht gestartet werden. Versuchen Sie es erneut oder lassen Sie den Code scannen."
+      network: "Stripe antwortet nicht.",
+      networkNext: "Prüfen Sie die Verbindung und versuchen Sie es erneut.",
+      other: "Die Kartenzahlung konnte nicht gestartet werden.",
+      otherNext: "Versuchen Sie es erneut."
     },
     receipt: {
       amount: "Betrag: {{amount}}",

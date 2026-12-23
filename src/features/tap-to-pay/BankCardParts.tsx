@@ -4,14 +4,14 @@ import { Platform, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
-import { Text } from "@/components/ui/Text";
 import type { CardBrand } from "@/config/tap-to-pay";
 import type { CardRefusal } from "@/features/terminal/card-refusal";
+import { COMPACT_BUTTON, ContactlessLine, RoundButton } from "@/features/terminal/Contactless";
 import { formatDate } from "@/lib/locale/date";
 import { formatPercent } from "@/lib/locale/format";
 import { shareWithSystem } from "@/lib/system-ui";
 import type { BankCardFailure, BankCardReceipt, ReaderState } from "@/lib/tap-to-pay/terminal";
-import { makeStyles, sans, tracked, type } from "@/theme";
+import { makeStyles } from "@/theme";
 
 import { BrandMarks, TapToPayGlyph } from "./BrandMarks";
 import type { BankCardNotOffered, BankCardState } from "./useBankCardPayment";
@@ -26,7 +26,7 @@ function brandsLabel(brands: readonly CardBrand[], t: TFunction): string {
   return brands.includes("cb") ? t("bankCard.pos.buttonFrance") : t("bankCard.pos.button");
 }
 
-/** Android: the bank card's button, under the BoltCard's line. */
+/** Android: the bank card's round button, under the BoltCard's line. */
 export function BankCardButton({
   brands,
   onPress
@@ -36,16 +36,19 @@ export function BankCardButton({
 }) {
   const { t } = useTranslation();
   return (
-    <Button
-      variant="secondary"
-      size="md"
+    <RoundButton
+      label={brandsLabel(brands, t)}
       onPress={onPress}
-      leading={() => <BrandMarks brands={brands} />}
       accessibilityHint={t("bankCard.pos.hint")}
       testID="bank-card-button"
     >
-      {brandsLabel(brands, t)}
-    </Button>
+      {/* All in the disc, France's three smaller. */}
+      {brands.length > 2 ? (
+        <BrandMarks brands={brands} width={19} gap={-2} />
+      ) : (
+        <BrandMarks brands={brands} width={26} gap={-5} />
+      )}
+    </RoundButton>
   );
 }
 
@@ -57,9 +60,12 @@ export function BankCardButton({
  */
 export function TapToPayButton({
   brands,
+  compact = false,
   onPress
 }: {
   brands: readonly CardBrand[] | null;
+  /** A small phone: a lower button. */
+  compact?: boolean;
   onPress: () => void;
 }) {
   const styles = useStyles();
@@ -72,6 +78,7 @@ export function TapToPayButton({
         onPress={onPress}
         leading={(color) => <TapToPayGlyph color={color} />}
         accessibilityLabel={t("bankCard.pos.tapToPayLabel")}
+        style={compact ? COMPACT_BUTTON : undefined}
         testID="tap-to-pay-button"
       >
         {t("bankCard.pos.tapToPay")}
@@ -108,7 +115,6 @@ export function BankCardBusyLine({
   reader: ReaderState;
   languageTag: string;
 }) {
-  const styles = useStyles();
   const { t } = useTranslation();
   const text =
     reader.status === "preparing"
@@ -119,11 +125,9 @@ export function BankCardBusyLine({
         )
       : t("pos.boltcard.paying");
   return (
-    <View style={styles.busy} testID="bank-card-busy">
-      <Text style={styles.busyText} accessibilityLiveRegion="polite">
-        {text}
-      </Text>
-    </View>
+    <ContactlessLine rules={Platform.OS === "ios"} testID="bank-card-busy">
+      {text}
+    </ContactlessLine>
   );
 }
 
@@ -134,26 +138,54 @@ export function BankCardBusyLine({
 export function BankCardUnresolved({ reference }: { reference: string | null }) {
   const { t } = useTranslation();
   return (
-    <Callout tone="warning" small testID="bank-card-unresolved">
-      {reference
-        ? `${t("bankCard.pos.unresolved")} ${t("bankCard.pos.unresolvedReference", { id: reference })}`
-        : t("bankCard.pos.unresolved")}
+    <Callout
+      tone="warning"
+      large
+      title={t("bankCard.pos.blockedTitle")}
+      testID="bank-card-unresolved"
+    >
+      {withReference(t("bankCard.pos.unresolved"), reference, t)}
     </Callout>
   );
 }
 
-/** What a failure of the card's payment says, on this device (`owner`: the owner's). */
-export function failureMessage(failure: BankCardFailure, owner: boolean, t: TFunction): string {
+/** `text`, then the payment's id when the SDK gave it. */
+function withReference(text: string, reference: string | null, t: TFunction): string {
+  return reference ? `${text} ${t("bankCard.pos.unresolvedReference", { id: reference })}` : text;
+}
+
+/** What a failure of the card's payment says, on this device (`owner`: the owner's), in two parts. */
+function failureParts(
+  failure: BankCardFailure,
+  owner: boolean,
+  t: TFunction
+): Pick<CardRefusal, "message" | "next"> {
   switch (failure) {
     case "keyRefused":
     case "permission":
     case "locationUnknown":
-      return t(owner ? `bankCard.failure.${failure}.owner` : `bankCard.failure.${failure}.member`);
     case "appleTerms":
-      return t(owner ? "bankCard.failure.appleTerms.owner" : "bankCard.failure.appleTerms.member");
+      return {
+        message: t(
+          owner ? `bankCard.failure.${failure}.owner` : `bankCard.failure.${failure}.member`
+        )
+      };
+    case "timedOut":
+    case "network":
+    case "other":
+      return {
+        message: t(`bankCard.failure.${failure}`),
+        next: t(`bankCard.failure.${failure}Next`)
+      };
     default:
-      return t(`bankCard.failure.${failure}`);
+      return { message: t(`bankCard.failure.${failure}`) };
   }
+}
+
+/** The same in one text, where there is no code to come back to (the settings' "Bank card"). */
+export function failureMessage(failure: BankCardFailure, owner: boolean, t: TFunction): string {
+  const { message, next } = failureParts(failure, owner, t);
+  return next ? `${message} ${next}` : message;
 }
 
 /** What shows over the code once a card payment did not go through (CardRefusalVeil). */
@@ -163,15 +195,18 @@ export function bankCardRefusalOf(
   t: TFunction
 ): CardRefusal | null {
   if (state.phase === "declined") {
-    return { title: t("bankCard.pos.declinedTitle"), message: t("bankCard.pos.declined") };
+    return {
+      title: t("bankCard.pos.declinedTitle"),
+      message: t("bankCard.pos.declined"),
+      next: t("bankCard.pos.declinedNext")
+    };
   }
   if (state.phase === "blocked") {
     const reference = state.left.paymentIntentId;
     return {
       title: t("bankCard.pos.blockedTitle"),
-      message: reference
-        ? `${t("bankCard.pos.blocked")} ${t("bankCard.pos.unresolvedReference", { id: reference })}`
-        : t("bankCard.pos.blocked")
+      message: t("bankCard.pos.blocked"),
+      next: withReference(t("bankCard.pos.blockedNext"), reference, t)
     };
   }
   if (state.phase === "failed") {
@@ -183,7 +218,7 @@ export function bankCardRefusalOf(
             ? "bankCard.pos.timedOutTitle"
             : "bankCard.pos.failedTitle"
       ),
-      message: failureMessage(state.failure, owner, t)
+      ...failureParts(state.failure, owner, t)
     };
   }
   return null;
@@ -290,15 +325,7 @@ export function brandName(brand: string | null): string | null {
   return names[brand.toLowerCase()] ?? brand;
 }
 
-const useStyles = makeStyles(({ colors }) => ({
+const useStyles = makeStyles(() => ({
   tapColumn: { flex: 1, gap: 9 },
-  marks: { flexDirection: "row", justifyContent: "center" },
-  busy: { minHeight: 44, alignItems: "center", justifyContent: "center" },
-  busyText: {
-    ...sans(500),
-    fontSize: type.label,
-    letterSpacing: tracked.label,
-    color: colors.text.secondary,
-    textAlign: "center"
-  }
+  marks: { flexDirection: "row", justifyContent: "center" }
 }));

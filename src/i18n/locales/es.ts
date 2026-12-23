@@ -2376,6 +2376,13 @@ const es: Translations = {
       body: "La verificación tarda más de lo previsto. Continúa por sí sola."
     },
     updatingRate: "Actualizando al tipo de esta hora…",
+    code: {
+      label: "Código mostrado",
+      lightning: "Lightning",
+      both: "Unificado",
+      onchain: "Bitcoin"
+    },
+    orContactless: "o sin contacto",
     networks: {
       scan: "Escanea con tu monedero",
       lightning: "Lightning",
@@ -2383,10 +2390,11 @@ const es: Translations = {
       or: "o"
     },
     onchainUnavailable: {
+      title: "Bitcoin onchain no disponible para esta venta",
       explorer:
-        "Bitcoin onchain no disponible para esta venta: {{explorer}} no pudo comprobar la dirección Bitcoin a tiempo. El cliente puede pagar por Lightning.",
-      pool: "Bitcoin onchain no disponible para esta venta: este dispositivo no tiene ninguna dirección Bitcoin lista. Prepara nuevas en cada desbloqueo con tu passkey, con conexión a internet. El cliente puede pagar por Lightning.",
-      lot: "Bitcoin onchain no disponible para esta venta: este dispositivo no tiene ninguna dirección Bitcoin disponible. El propietario le da nuevas al desbloquear su app con su passkey, con conexión a internet. El cliente puede pagar por Lightning."
+        "{{explorer}} no pudo comprobar la dirección Bitcoin a tiempo. El cliente puede pagar por Lightning.",
+      pool: "Este dispositivo no tiene ninguna dirección Bitcoin lista. Prepara nuevas en cada desbloqueo con tu passkey, con conexión a internet. El cliente puede pagar por Lightning.",
+      lot: "Este dispositivo no tiene ninguna dirección Bitcoin disponible. El propietario le da nuevas al desbloquear su app con su passkey, con conexión a internet. El cliente puede pagar por Lightning."
     },
     note: {
       label: "Nota del cobro",
@@ -2394,7 +2402,7 @@ const es: Translations = {
     },
     boltcard: {
       approach: "O acerca la tarjeta BoltCard",
-      tap: "O toca aquí y luego acerca la tarjeta BoltCard",
+      button: "BoltCard",
       alert: "Acerca la tarjeta BoltCard a la parte superior del teléfono.",
       paying: "Pago con tarjeta en curso…",
       sent: "Pago con tarjeta enviado, esperando su confirmación…",
@@ -2402,26 +2410,26 @@ const es: Translations = {
         refused: "Tarjeta rechazada",
         interrupted: "Pago con tarjeta interrumpido",
         unread: "Tarjeta no leída",
-        noReason:
-          "El servicio de la tarjeta no ha dado ningún motivo. Vuelve a presentar la tarjeta o haz escanear el código.",
-        outOfRange: "El importe está fuera de los límites de la tarjeta. Haz escanear el código.",
-        noAnswer:
-          "El servicio de la tarjeta no ha respondido. Vuelve a presentar la tarjeta o haz escanear el código.",
-        unreadable:
-          "No es una tarjeta de pago que se pueda leer aquí. Vuelve a presentarla o haz escanear el código.",
+        noReason: "El servicio de la tarjeta no ha dado ningún motivo.",
+        noReasonNext: "Vuelve a presentar la tarjeta.",
+        outOfRange: "El importe está fuera de los límites de la tarjeta.",
+        noAnswer: "El servicio de la tarjeta no ha respondido.",
+        noAnswerNext: "Vuelve a presentar la tarjeta.",
+        unreadable: "No es una tarjeta de pago que se pueda leer aquí.",
+        unreadableNext: "Vuelve a presentarla.",
         bankCardHint: "Para una tarjeta bancaria, toca «Tap to Pay en iPhone».",
         showCode: "Mostrar el código"
       }
     },
     phoneTap: {
-      button: "Lightning",
-      buttonCaption: "sin contacto",
+      button: "Lightning sin contacto",
+      buttonShort: "Lightning",
       starting: "Un momento…",
       approach: "Acerca el teléfono del cliente",
       read: "Solicitud leída: el cliente confirma en su teléfono…",
       back: "Leer tarjeta",
       failedTitle: "Lightning sin contacto no disponible",
-      failed: "Haz escanear el código o inténtalo de nuevo."
+      failed: "Inténtalo de nuevo."
     },
     paid: {
       pill: "Cobrado",
@@ -5851,8 +5859,8 @@ const es: Translations = {
       preparing: "Preparando el lector de tarjetas…",
       preparingIos: "Preparando Tap to Pay en iPhone…",
       declinedTitle: "Tarjeta rechazada",
-      declined:
-        "El banco de la tarjeta ha rechazado el pago. Prueba con otra tarjeta o haz escanear el código.",
+      declined: "El banco de la tarjeta ha rechazado el pago.",
+      declinedNext: "Prueba con otra tarjeta.",
       failedTitle: "No se puede pagar con tarjeta",
       timedOutTitle: "Tiempo de lectura agotado",
       notOfferedTitle: "Tarjeta bancaria no aceptada",
@@ -5863,7 +5871,7 @@ const es: Translations = {
         amount: "Este importe no se puede pagar con tarjeta bancaria."
       },
       unresolved:
-        "Por comprobar en Stripe. No ha llegado la respuesta del pago con tarjeta. Comprueba en Stripe antes de cobrar de otra forma.",
+        "No ha llegado la respuesta del pago con tarjeta. Comprueba en Stripe antes de cobrar de otra forma.",
       unresolvedReference: "Referencia de Stripe: {{id}}",
       checked: "Comprobado en Stripe",
       forgetTitle: "¿Olvidar este pago con tarjeta?",
@@ -5871,8 +5879,9 @@ const es: Translations = {
         "Hazlo solo después de comprobarlo en Stripe. No aparecerá en el historial y su venta podrá volver a pagarse con tarjeta.",
       forgetConfirm: "Olvidar el pago",
       blockedTitle: "Por comprobar en Stripe",
-      blocked:
-        "Un pago con tarjeta anterior sigue esperando la respuesta de Stripe. Compruébalo en Stripe antes de cobrar otra tarjeta; esta venta se puede pagar en bitcoin.",
+      blocked: "Un pago con tarjeta anterior sigue esperando la respuesta de Stripe.",
+      blockedNext:
+        "Compruébalo en Stripe antes de cobrar otra tarjeta; esta venta se puede pagar en bitcoin.",
       receipt: "Enviar un recibo",
       paidPill: "Pagado con tarjeta",
       paidLine: "{{card}} · {{time}}",
@@ -5881,10 +5890,10 @@ const es: Translations = {
       leftRefusedTitle: "Pago con tarjeta no realizado",
       notEnabledTitle: "Tap to Pay en iPhone aún no está activado",
       notEnabled: {
-        owner:
-          "Actívalo en Ajustes › Cobros › Tarjeta bancaria. Esta venta se puede pagar en bitcoin.",
+        owner: "Actívalo en Ajustes › Cobros › Tarjeta bancaria.",
         member:
-          "El propietario debe activarlo para tu teléfono, en sus Ajustes › Cobros › Tarjeta bancaria. Esta venta se puede pagar en bitcoin."
+          "El propietario debe activarlo para tu teléfono, en sus Ajustes › Cobros › Tarjeta bancaria.",
+        next: "Esta venta se puede pagar en bitcoin."
       }
     },
     // The sign-up's last step on a phone that can take bank cards (BankCardSignUpStep.tsx).
@@ -5933,12 +5942,13 @@ const es: Translations = {
           "Pide al propietario que abra la app en su iPhone y acepte las condiciones de Apple."
       },
       amountTooSmall: "Este importe está por debajo del mínimo de Stripe para un pago con tarjeta.",
-      timedOut:
-        "No se ha leído ninguna tarjeta a tiempo: no se ha cobrado nada. Vuelve a intentarlo o haz escanear el código.",
+      timedOut: "No se ha leído ninguna tarjeta a tiempo: no se ha cobrado nada.",
+      timedOutNext: "Vuelve a intentarlo.",
       accountRefused: "Stripe rechaza los pagos con tarjeta de esta cuenta: compruébala en Stripe.",
-      network: "Stripe no responde. Comprueba la conexión y vuelve a intentarlo.",
-      other:
-        "No se ha podido iniciar el pago con tarjeta. Vuelve a intentarlo o haz escanear el código."
+      network: "Stripe no responde.",
+      networkNext: "Comprueba la conexión y vuelve a intentarlo.",
+      other: "No se ha podido iniciar el pago con tarjeta.",
+      otherNext: "Vuelve a intentarlo."
     },
     receipt: {
       amount: "Importe: {{amount}}",

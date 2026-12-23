@@ -24,6 +24,7 @@ export function VerifiedDomainBadge({
   label,
   onInfo,
   infoHint,
+  compact = false,
   testID
 }: {
   domain: string;
@@ -32,6 +33,8 @@ export function VerifiedDomainBadge({
   onInfo?: () => void;
   /** What a tap does, for screen readers ("What is a verified domain?"). */
   infoHint?: string;
+  /** Lower, not a button (a small phone's charge screen). */
+  compact?: boolean;
   testID?: string;
 }) {
   const { colors } = useTheme();
@@ -48,7 +51,7 @@ export function VerifiedDomainBadge({
   if (!onInfo) {
     return (
       <View
-        style={[styles.pill, styles.plain]}
+        style={[styles.pill, styles.plain, compact && styles.compact]}
         accessible
         accessibilityLabel={label}
         testID={testID}
@@ -103,6 +106,7 @@ const useStyles = makeStyles(({ colors }) => ({
     backgroundColor: colors.success.bg
   },
   plain: { paddingRight: 14 },
+  compact: { height: 30 },
   withInfo: { paddingRight: 4 },
   active: { opacity: 0.8 },
   domain: {

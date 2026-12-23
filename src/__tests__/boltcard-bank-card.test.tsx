@@ -219,8 +219,8 @@ describe("the point of sale's reading, with bank cards (Android, a Stripe link r
     expect(onBankCard).not.toHaveBeenCalled();
     expect(onRefusal).toHaveBeenLastCalledWith({
       title: "Card not read",
-      message:
-        "This is not a payment card that can be read here. Present it again, or have the code scanned."
+      message: "This is not a payment card that can be read here.",
+      next: "Present it again."
     });
     expect(refusals()).toBe(1);
   });
@@ -409,8 +409,8 @@ describe("the iPhone's tap reading, with Tap to Pay on iPhone", () => {
 
     expect(onRefusal).toHaveBeenLastCalledWith({
       title: "Card not read",
-      message:
-        "This is not a payment card that can be read here. Present it again, or have the code scanned."
+      message: "This is not a payment card that can be read here.",
+      next: "Present it again."
     });
   });
 });

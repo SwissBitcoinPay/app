@@ -17,6 +17,8 @@
 - **Integrationen**: Jeder Shop zeigt live, wie viele seiner Onchain-Adressen für neue Bestellungen verfügbar sind.
 - **Sicherheit**: Prüfen Sie, ob ein in einen anderen Passwort-Manager kopierter Passkey Ihr Konto öffnet, bevor Sie den alten löschen.
 - **Wallet**: Unter „Empfangen“ finden Sie jetzt auch Ihre Spark-Adresse, um aus einer anderen Spark-Wallet zu empfangen.
+- **Code zur Wahl**: Zeigen Sie beim Kassieren nur den Lightning- oder nur den Bitcoin-Code, wenn die Wallet des Kunden den kombinierten nicht liest. <!-- preview:code-choice -->
+- **Kassieren**: Der Bildschirm ist neu gestaltet: Die Restzeit läuft um den Code, eine abgelehnte Karte steht in großer Schrift da, und alles passt ohne Scrollen.
 
 ### Behoben
 

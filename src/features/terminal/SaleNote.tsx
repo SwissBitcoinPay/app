@@ -18,11 +18,17 @@ const PEN = 12;
 export function SaleNote({
   note,
   align = "center",
+  compact = false,
   testID
 }: {
   note: string | undefined;
-  /** Under an amount aligned to the left (the point of sale's desktop column), or centred. */
-  align?: "center" | "left";
+  /**
+   * Under an amount aligned to the left (the point of sale's desktop column), beside it, at the
+   * screen's right edge (a phone's charge screen), or centred.
+   */
+  align?: "center" | "left" | "right";
+  /** A lower pill (a small phone's charge screen). */
+  compact?: boolean;
   /** Of the note's text. */
   testID?: string;
 }) {
@@ -30,10 +36,10 @@ export function SaleNote({
   const { colors } = useTheme();
   if (!note) return null;
   return (
-    <View style={[styles.note, align === "left" ? styles.left : styles.center]}>
+    <View style={[styles.note, styles[align], compact && styles.compact]}>
       <Icon name="pen" size={PEN} color={colors.text.secondary} style={styles.pen} />
       <Text
-        style={[styles.text, align === "left" ? styles.textLeft : styles.textCenter]}
+        style={[styles.text, align === "center" ? styles.textCenter : styles.textLeft]}
         numberOfLines={3}
         testID={testID}
       >
@@ -56,6 +62,8 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   center: { alignSelf: "center" },
   left: { alignSelf: "flex-start" },
+  right: { alignSelf: "flex-end" },
+  compact: { paddingVertical: 6 },
   pen: { marginTop: (LINE - PEN * 1.15) / 2 },
   text: {
     ...sans(500),

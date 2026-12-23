@@ -250,14 +250,15 @@ jest.mock("@/components/layout/useIsDesktop", () => ({
   ...jest.requireActual("@/components/layout/useIsDesktop"),
   useIsDesktop: () => mockDesktop()
 }));
-// The code's content, readable: the plate draws it as squares.
+// The code's content, readable, and its mark: the plate draws them.
 jest.mock("@/components/ui/QrPlate", () => {
   /* eslint-disable @typescript-eslint/no-require-imports -- jest.mock factories are synchronous */
   const { createElement } = require("react") as typeof import("react");
   const { Text } = require("react-native") as typeof import("react-native");
   /* eslint-enable @typescript-eslint/no-require-imports */
   return {
-    QrPlate: ({ value }: { value: string }) => createElement(Text, { testID: "qr-value" }, value)
+    QrPlate: ({ value, mark }: { value: string; mark?: string }) =>
+      createElement(Text, { testID: "qr-value", nativeID: mark }, value)
   };
 });
 // No NFC reader under Jest, unless a test gives one (`mockNfc`): the BoltCard line is hidden. A
@@ -735,8 +736,8 @@ describe("point of sale", () => {
     // Never a button: the payer does not touch the merchant's device.
     expect(within(screen.getByTestId("pos-domain")).queryByRole("button")).toBeNull();
     expect(screen.queryByTestId("domain-info-open")).toBeNull();
-    // Out of the networks' lines, which hide while the code comes: shown with the screen.
-    expect(within(screen.getByTestId("invitation")).queryByTestId("pos-domain")).toBeNull();
+    // Out of the code's choice, which changes while the code comes: shown with the screen.
+    expect(within(screen.getByTestId("code-network")).queryByTestId("pos-domain")).toBeNull();
   });
 
   it("shows the verified domain at the start of the amount's column on desktop", async () => {
@@ -1680,6 +1681,8 @@ describe("point of sale", () => {
     await type("5", "0", "0");
     await fireEvent.press(screen.getByTestId("charge"));
 
+    expect(await screen.findByLabelText(/^Expires in \d\d:\d\d$/)).toBeTruthy();
+
     // Ended: no code any more, the invoice still checked for 2 minutes, then "Expired". The plate
     // says the request expired, the countdown counts those 2 minutes down (a blank plate under a
     // spinner, at 00:00, would look stuck).
@@ -1687,7 +1690,7 @@ describe("point of sale", () => {
     expect(screen.getByText("A payment sent at the last second may still arrive.")).toBeTruthy();
     expect(screen.queryByTestId("qr-value")).toBeNull();
     expect(screen.queryByTestId("qr-spinner", { includeHiddenElements: true })).toBeNull();
-    expect(screen.queryByText("Expires in")).toBeNull();
+    expect(screen.queryByLabelText(/^Expires in/)).toBeNull();
     expect(screen.getByText("Check ends in")).toBeTruthy();
     expect(screen.getByText("02:00")).toBeTruthy();
     expect(screen.getByText("Checking the payment…")).toBeTruthy();
@@ -2689,6 +2692,9 @@ describe("point of sale", () => {
       // A minute on, still not known: received, being checked, before the sale's end.
       await act(async () => jest.advanceTimersByTimeAsync(UNIQUENESS_SLOW_SECONDS * 1000));
       expect(screen.getByTestId("payment-settling")).toBeTruthy();
+      // Its time out of sight, nothing to choose.
+      expect(screen.queryByRole("timer")).toBeNull();
+      expect(screen.queryByTestId("code-network")).toBeNull();
       expect(screen.getByText("Payment received, being checked")).toBeTruthy();
       expect(screen.queryByTestId("qr-value", { includeHiddenElements: true })).toBeNull();
       expect(screen.queryByText(/^\d\d:\d\d$/)).toBeNull();
@@ -3015,10 +3021,38 @@ describe("point of sale, on-chain", () => {
     return String(screen.getByTestId("qr-value", options).props.children);
   }
 
-  /** The networks named under the QR: those its code carries. */
+  /**
+   * The networks the code carries, as the screen says them: both under the choice of the code, one
+   * named in its place, or an underpaid sale's lines.
+   */
   function networks(): string {
-    expect(screen.getByText("Scan with your wallet")).toBeTruthy();
-    return screen.getByTestId("networks").props.accessibilityLabel;
+    const lines = screen.queryByTestId("networks");
+    if (lines) {
+      expect(screen.getByText("Scan with your wallet")).toBeTruthy();
+      return lines.props.accessibilityLabel;
+    }
+    const alone = screen.queryByTestId("code-network");
+    if (alone) return within(alone).getByText(/^(Lightning|Bitcoin)$/).props.children;
+    expect(codeKinds()).toEqual(["Lightning", "Unified", "Bitcoin"]);
+    expect(chosenKind()).toBe("Unified");
+    return "Lightning or Bitcoin";
+  }
+
+  /** The codes to choose from, in their order. */
+  function codeKinds(): string[] {
+    return within(screen.getByLabelText("Code shown"))
+      .getAllByRole("radio")
+      .map((option) => option.props.accessibilityLabel);
+  }
+
+  function chosenKind(): string {
+    return within(screen.getByLabelText("Code shown")).getByRole("radio", { checked: true }).props
+      .accessibilityLabel;
+  }
+
+  /** The mark in the middle of the code shown, undefined without one. */
+  function mark(): string | undefined {
+    return screen.getByTestId("qr-value").props.nativeID ?? undefined;
   }
 
   /**
@@ -3027,15 +3061,17 @@ describe("point of sale, on-chain", () => {
    */
   function onchainWarning(): string | null {
     const callout = screen.queryByTestId("onchain-unavailable");
-    return callout === null ? null : within(callout).getByText(/.+/).props.children;
+    if (callout === null) return null;
+    expect(within(callout).getByText("Bitcoin on-chain unavailable for this sale")).toBeTruthy();
+    return within(callout).getByText(/\.$/).props.children;
   }
 
   const EXPLORER_WARNING =
-    "Bitcoin on-chain unavailable for this sale: mempool.space could not check the Bitcoin address in time. The customer can pay over Lightning.";
+    "mempool.space could not check the Bitcoin address in time. The customer can pay over Lightning.";
   const POOL_WARNING =
-    "Bitcoin on-chain unavailable for this sale: this device has no Bitcoin address ready. It prepares some at each unlock with your passkey, while connected to the internet. The customer can pay over Lightning.";
+    "This device has no Bitcoin address ready. It prepares some at each unlock with your passkey, while connected to the internet. The customer can pay over Lightning.";
   const LOT_WARNING =
-    "Bitcoin on-chain unavailable for this sale: this device has no Bitcoin address available. The business owner gives it some when unlocking their app with their passkey, while connected to the internet. The customer can pay over Lightning.";
+    "This device has no Bitcoin address available. The business owner gives it some when unlocking their app with their passkey, while connected to the internet. The customer can pay over Lightning.";
 
   it("puts both networks in one code while the device has addresses left", async () => {
     lnurlService();
@@ -3501,7 +3537,7 @@ describe("point of sale, on-chain", () => {
       )
     ).toBeTruthy();
     expect(screen.getByText(/^Bitcoin · /)).toBeTruthy();
-    expect(screen.queryByText("Expires in")).toBeNull();
+    expect(screen.queryByLabelText(/^Expires in/)).toBeNull();
 
     await act(async () => mempool.mine(2));
     expect(screen.getByText("Confirming")).toBeTruthy();
@@ -3782,7 +3818,7 @@ describe("point of sale, on-chain", () => {
 
     await waitFor(() => expect(qrValue()).toMatch(/^lightning:lnbc/));
     expect(onchainWarning()).toBe(
-      "Bitcoin on-chain unavailable for this sale: node.example.ch could not check the Bitcoin address in time. The customer can pay over Lightning."
+      "node.example.ch could not check the Bitcoin address in time. The customer can pay over Lightning."
     );
     // "Lightning only": mempool.space was not asked in its place.
     expect(mempool.chain.calls.some(({ base }) => base === MEMPOOL_API_URL)).toBe(false);
@@ -3840,6 +3876,236 @@ describe("point of sale, on-chain", () => {
     expect((await loadOnchainPool("mainnet"))?.addresses).toHaveLength(3);
   });
 
+  describe("the choice of the code", () => {
+    const LIGHTNING = /^lightning:lnbc/;
+    const BITCOIN = new RegExp(`^bitcoin:${FIRST}\\?amount=0\\.0001$`);
+    const BOTH = new RegExp(`^bitcoin:${FIRST}\\?amount=0\\.0001&lightning=lnbc`);
+
+    const choose = (kind: "lightning" | "both" | "onchain") =>
+      fireEvent.press(screen.getByTestId(`code-kind-${kind}`));
+    const disabled = () =>
+      screen.getAllByTestId(/^code-kind-(lightning|both|onchain)$/).map((option) => {
+        return option.props.accessibilityState.disabled as boolean;
+      });
+
+    it("shows both networks first, then the one chosen alone with its mark, and both again", async () => {
+      lnurlService();
+      await fillPool();
+      await openPos();
+      await chargeFive();
+      expect(codeKinds()).toEqual(["Lightning", "Unified", "Bitcoin"]);
+      expect(chosenKind()).toBe("Unified");
+      expect(mark()).toBeUndefined();
+      const unified = qrValue();
+      expect(unified).toMatch(BOTH);
+
+      await choose("lightning");
+      expect(chosenKind()).toBe("Lightning");
+      expect(qrValue()).toMatch(LIGHTNING);
+      // The very invoice of the unified code.
+      expect(unified).toContain(`lightning=${qrValue().slice("lightning:".length)}`);
+      expect(mark()).toBe("lightning");
+
+      await choose("onchain");
+      expect(chosenKind()).toBe("Bitcoin");
+      expect(qrValue()).toMatch(BITCOIN);
+      expect(mark()).toBe("bitcoin");
+
+      await choose("both");
+      expect(qrValue()).toBe(unified);
+      expect(mark()).toBeUndefined();
+      // The code alone changed: no other invoice asked, no other address taken.
+      expect((await loadOnchainPool("mainnet"))?.addresses).toHaveLength(2);
+    });
+
+    it("offers it on desktop too, under the code", async () => {
+      mockDesktop.mockReturnValue(true);
+      lnurlService();
+      await fillPool();
+      await openPos();
+      await chargeFive();
+      await choose("lightning");
+      expect(qrValue()).toMatch(LIGHTNING);
+      expect(mark()).toBe("lightning");
+      // The time stays in the amount's column.
+      expect(screen.getByText("Expires in")).toBeTruthy();
+      expect(screen.queryByTestId("code-ring")).toBeNull();
+    });
+
+    it("names the only network of a sale, marked, in its place", async () => {
+      lnurlService();
+      await openPos();
+      await chargeFive();
+      expect(screen.queryByLabelText("Code shown")).toBeNull();
+      expect(networks()).toBe("Lightning");
+      expect(mark()).toBe("lightning");
+    });
+
+    it("shows none while the code comes, its place kept", async () => {
+      lnurlService();
+      await fillPool();
+      const answer = jest.mocked(globalThis.fetch).getMockImplementation()!;
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      jest.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+        if (String(input).includes("/invoice")) await held;
+        return answer(input, init);
+      });
+      await openPos();
+      await type("5", "0", "0");
+      await fireEvent.press(screen.getByTestId("charge"));
+      expect(await screen.findByTestId("code-network")).toBeEmptyElement();
+      expect(screen.queryByLabelText("Code shown")).toBeNull();
+      await act(async () => release());
+      await waitFor(() => expect(codeKinds()).toHaveLength(3));
+      expect(screen.queryByTestId("code-network")).toBeNull();
+    });
+
+    it("counts a Lightning payment while Bitcoin shows", async () => {
+      const service = lnurlService();
+      await fillPool();
+      await openPos();
+      await chargeFive();
+      await choose("onchain");
+      service.settled.add(lastPaymentHash(service));
+      expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+      expect(screen.getByText(/^Lightning · /)).toBeTruthy();
+    });
+
+    it("counts an on-chain payment while Lightning shows", async () => {
+      lnurlService();
+      await fillPool();
+      await openPos();
+      await chargeFive();
+      await choose("lightning");
+      await act(async () => {
+        mempool.pay(FIRST, SATS);
+      });
+      expect(await screen.findByText("Confirming")).toBeTruthy();
+    });
+
+    it("keeps the code chosen, unable to change, while a payment seen is checked", async () => {
+      const service = lnurlService();
+      await fillPool();
+      await openPos();
+      await chargeFive();
+      await choose("lightning");
+      const code = qrValue();
+      expect(disabled()).toEqual([false, false, false]);
+
+      for (const relay of majorityOf(PAYMENT_LINK_RELAYS)) relays.unreachable.add(relay);
+      service.settled.add(lastPaymentHash(service));
+      expect(await screen.findByText("Checking the payment…", undefined, WAIT)).toBeTruthy();
+      expect(chosenKind()).toBe("Lightning");
+      expect(disabled()).toEqual([true, true, true]);
+      await choose("onchain");
+      expect(qrValue()).toBe(code);
+    });
+
+    it("is kept with the hour's new invoice", async () => {
+      mockPoints.set(HOUR_END, 40000);
+      const service = lnurlService();
+      await fillPool();
+      await openPos(Date.UTC(2026, 9, 3, 14, 4));
+      await chargeFive();
+      await choose("lightning");
+      const first = qrValue();
+      await act(async () => jest.advanceTimersByTimeAsync(PERIOD_END * 1000 + 1000 - Date.now()));
+      await waitFor(() => expect(service.asked).toHaveLength(2));
+      await waitFor(() => expect(qrValue()).not.toBe(first));
+      expect(qrValue()).toMatch(LIGHTNING);
+      expect(chosenKind()).toBe("Lightning");
+    });
+
+    it("is of its sale only: the next one shows both networks", async () => {
+      lnurlService();
+      await fillPool();
+      const { router } = await openPos();
+      await chargeFive();
+      await choose("onchain");
+      await fireEvent.press(screen.getByTestId("charge-back"));
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+      await fireEvent.press(screen.getByTestId("charge"));
+      expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+      await waitFor(() => expect(chosenKind()).toBe("Unified"));
+      expect(mark()).toBeUndefined();
+    });
+
+    it("shows both networks again once the request is created again", async () => {
+      const service = lnurlService();
+      service.expiry = 5;
+      await fillPool();
+      await openPos();
+      await chargeFive();
+      await choose("lightning");
+      expect(await screen.findByText("Request expired", undefined, WAIT)).toBeTruthy();
+      // Ended: no code to choose, nor its place.
+      expect(screen.queryByLabelText("Code shown")).toBeNull();
+      expect(screen.queryByTestId("code-network")).toBeNull();
+      await pastGrace();
+      service.expiry = undefined;
+      await fireEvent.press(await screen.findByText("Create the request again", undefined, WAIT));
+      expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+      await waitFor(() => expect(chosenKind()).toBe("Unified"));
+    });
+
+    it("is what “Share” shares in a build without a web app for its links", async () => {
+      lnurlService();
+      mockLinkOrigin.mockReturnValue(null);
+      const share = mockShare();
+      await fillPool();
+      await openPos();
+      await chargeFive();
+      await choose("onchain");
+      await fireEvent.press(screen.getByTestId("share"));
+      expect(share).toHaveBeenCalledWith({ message: expect.stringMatching(BITCOIN) });
+    });
+
+    it("leaves a BoltCard the sale's invoice, and stays while the card is refused", async () => {
+      lnurlService();
+      await fillPool();
+      const answer = jest.mocked(globalThis.fetch).getMockImplementation()!;
+      const paid: string[] = [];
+      jest.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+        const url = new URL(String(input));
+        if (url.hostname !== "relay.sattle.me") return answer(input, init);
+        if (url.searchParams.has("pr")) paid.push(url.searchParams.get("pr")!);
+        const body =
+          url.pathname === "/w"
+            ? {
+                tag: "withdrawRequest",
+                callback: "https://relay.sattle.me/cb/0123456789abcdef0123456789abcdef",
+                k1: "a".repeat(64),
+                minWithdrawable: 1000,
+                maxWithdrawable: 100_000_000_000,
+                payeeProof: true
+              }
+            : { status: "ERROR", reason: "" };
+        return { ok: true, status: 200, json: async () => body } as Response;
+      });
+      mockNfc.reading = "tap";
+      mockNfc.lnurl =
+        "lnurlw://relay.sattle.me/w?p=00112233445566778899AABBCCDDEEFF&c=0011223344556677";
+      await openPos();
+      await chargeFive();
+      await choose("lightning");
+      const invoice = qrValue().slice("lightning:".length);
+      await choose("onchain");
+      await fireEvent.press(await screen.findByTestId("boltcard"));
+      expect(await screen.findByTestId("card-refusal-message", undefined, WAIT)).toHaveTextContent(
+        "The card's service gave no reason."
+      );
+      expect(paid).toEqual([invoice]);
+      expect(screen.getByTestId("card-refusal-next")).toHaveTextContent("Present the card again.");
+      // The ways to pay stay where they are, the code comes back by itself.
+      expect(chosenKind()).toBe("Bitcoin");
+      expect(screen.getByTestId("boltcard")).toBeTruthy();
+      await act(async () => jest.advanceTimersByTimeAsync(REFUSAL_SHOWN_MS + 500));
+      expect(screen.queryByTestId("card-refusal")).toBeNull();
+      expect(qrValue()).toMatch(BITCOIN);
+    });
+  });
+
   describe("above the most the Lightning address accepts", () => {
     /** 5 000 sats at most over Lightning: 5.00 CHF is 10 000 sats. */
     const MAX_MSAT = 5_000_000;
@@ -3854,11 +4120,12 @@ describe("point of sale, on-chain", () => {
 
       expect(qrValue()).toMatch(ADDRESS_ONLY);
       expect(networks()).toBe("Bitcoin");
+      expect(mark()).toBe("bitcoin");
       expect(onchainWarning()).toBeNull();
       // No invoice: no card can pay it either.
       expect(service.asked).toHaveLength(0);
       expect(screen.queryByTestId("boltcard")).toBeNull();
-      expect(screen.getByText("Expires in")).toBeTruthy();
+      expect(screen.getByRole("timer", { name: /^Expires in \d\d:\d\d$/ })).toBeTruthy();
       // Taken before it was shown, as with an invoice.
       expect((await loadOnchainPool("mainnet"))?.addresses).toEqual([
         taprootAddress(2),
@@ -5744,6 +6011,24 @@ describe("point of sale: bank cards through Stripe", () => {
     expect(screen.getByTestId("bank-card-receipt")).toBeTruthy();
   });
 
+  it("lets no other code be chosen while a bank card is read", async () => {
+    lnurlService();
+    android();
+    await saveOnchainPool({ version: 1, walletId: WALLET, addresses: [taprootAddress(1)] });
+    stripeReader.confirmHeld = true;
+    await openLinkedPos();
+    const button = await chargeCard("2", "4", "5", "0");
+    const lightning = () => screen.getByTestId("code-kind-lightning").props.accessibilityState;
+    expect(lightning()).toMatchObject({ checked: false, disabled: false });
+    await fireEvent.press(button);
+    await waitFor(() => expect(confirming()).toBe(true), WAIT);
+    expect(lightning()).toMatchObject({ checked: false, disabled: true });
+    await fireEvent.press(screen.getByTestId("code-kind-lightning"));
+    expect(lightning()).toMatchObject({ checked: false });
+    releaseConfirm();
+    expect(await screen.findByTestId("bank-card-paid-line", undefined, WAIT)).toBeTruthy();
+  });
+
   it("gives the phone's reading back before Stripe's reader starts, the invoice no longer offered", async () => {
     lnurlService();
     android();
@@ -5818,6 +6103,10 @@ describe("point of sale: bank cards through Stripe", () => {
     await fireEvent.press(await chargeCard("2", "4", "5", "0"));
     expect(await screen.findByTestId("card-refusal", undefined, WAIT)).toBeTruthy();
     expect(screen.getByTestId("bank-card-declined-receipt")).toBeTruthy();
+    expect(screen.getByTestId("card-refusal-message")).toHaveTextContent(
+      "The card's bank declined the payment."
+    );
+    expect(screen.getByTestId("card-refusal-next")).toHaveTextContent("Try another card.");
     expect(await loadPendingBankCardPayment()).toBeNull();
     await fireEvent.press(screen.getByTestId("card-refusal-show-code"));
     expect(screen.getByTestId("qr-code")).toBeTruthy();
@@ -5877,8 +6166,10 @@ describe("point of sale: bank cards through Stripe", () => {
     await fireEvent.press(await chargeCard("0"));
     const blocked = await screen.findByTestId("card-refusal-message", undefined, WAIT);
     expect(blocked).toHaveTextContent(i18n.t("bankCard.pos.blocked"), { exact: false });
-    // The reference of the payment that stops it, to find in Stripe.
-    expect(blocked).toHaveTextContent("pi_Fake1", { exact: false });
+    // What to do, with the reference of the payment that stops it, to find in Stripe.
+    const next = screen.getByTestId("card-refusal-next");
+    expect(next).toHaveTextContent(i18n.t("bankCard.pos.blockedNext"), { exact: false });
+    expect(next).toHaveTextContent("pi_Fake1", { exact: false });
     expect(intents).toHaveLength(1);
     expect(await loadPendingBankCardPayment()).toEqual(pending);
 
@@ -6440,6 +6731,29 @@ describe("point of sale: bank cards through Stripe", () => {
     expect(screen.queryByTestId("bank-card-button")).toBeNull();
   });
 
+  it("keeps Tap to Pay on the iPhone while an answer of Stripe lacks, its press saying why", async () => {
+    lnurlService();
+    jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(true);
+    mockNfc.reading = "tap";
+    stripeReader.confirm = "noAnswer";
+    await openLinkedPos();
+    await type("2", "4", "5", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+    await fireEvent.press(await screen.findByTestId("tap-to-pay-button", undefined, WAIT));
+    const warning = await screen.findByTestId("bank-card-unresolved", undefined, WAIT);
+    expect(within(warning).getByText(i18n.t("bankCard.pos.blockedTitle"))).toBeTruthy();
+    expect(warning).toHaveTextContent("pi_Fake1", { exact: false });
+    const button = screen.getByTestId("tap-to-pay-button");
+    expect(button.props.accessibilityState).toMatchObject({ disabled: false });
+    expect(screen.getByTestId("boltcard")).toHaveTextContent("BoltCard");
+    await fireEvent.press(button);
+    expect(await screen.findByTestId("card-refusal-message", undefined, WAIT)).toHaveTextContent(
+      i18n.t("bankCard.pos.unresolved")
+    );
+    // No other card charged for the sale.
+    expect(intents).toHaveLength(1);
+  });
+
   it("keeps Tap to Pay usable while it is configured, then tells its progress once pressed", async () => {
     lnurlService();
     jest.spyOn(tapToPayConfig, "iosTapToPayEnabled").mockReturnValue(true);
@@ -6542,7 +6856,7 @@ describe("point of sale: the invoice offered to the payer's phone (Android 15 an
     lnurlService();
     await openPos();
     await charge();
-    expect(await screen.findByTestId("phone-tap")).toHaveTextContent("Lightningcontactless", {
+    expect(await screen.findByTestId("phone-tap")).toHaveTextContent("Contactless Lightning", {
       exact: false
     });
     expect(screen.getByText("Or tap the BoltCard")).toBeTruthy();
@@ -6577,6 +6891,19 @@ describe("point of sale: the invoice offered to the payer's phone (Android 15 an
     await settle(READ_SHOWN_MS);
     expectLine("Hold the customer's phone close");
     expect(invoiceTagCalls()).toHaveLength(1);
+  });
+
+  it("offers the sale's invoice to the phone, whatever code shows", async () => {
+    lnurlService();
+    await saveOnchainPool({ version: 1, walletId: WALLET, addresses: [taprootAddress(1)] });
+    await openPos();
+    await charge();
+    const invoice = shownInvoice();
+    await fireEvent.press(screen.getByTestId("code-kind-onchain"));
+    expect(screen.getByTestId("qr-value").props.children).not.toMatch(/ln/);
+    await fireEvent.press(await screen.findByTestId("phone-tap"));
+    await waitFor(() => expectLine(i18n.t("pos.phoneTap.approach")), WAIT);
+    expect(invoiceTagCalls()).toEqual([`offer ${invoice}`]);
   });
 
   it("reads the cards again on “Read a card”", async () => {
@@ -6665,7 +6992,8 @@ describe("point of sale: the invoice offered to the payer's phone (Android 15 an
     await fireEvent.press(await screen.findByTestId("phone-tap"));
     const veil = await screen.findByTestId("card-refusal", undefined, WAIT);
     expect(veil).toHaveTextContent("Contactless Lightning unavailable", { exact: false });
-    expect(veil).toHaveTextContent("Have the code scanned, or try again.", { exact: false });
+    expect(within(veil).getByTestId("card-refusal-message")).toHaveTextContent("Try again.");
+    expect(within(veil).queryByTestId("card-refusal-next")).toBeNull();
     expect(screen.getByTestId("phone-tap")).toBeTruthy();
     expect(screen.getByText("Or tap the BoltCard")).toBeTruthy();
     expect(readLog().entries.map(({ event }) => event)).toContain(

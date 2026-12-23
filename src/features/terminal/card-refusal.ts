@@ -15,6 +15,11 @@ export type CardRefusal = {
    * Otherwise the point of sale's own sentence.
    */
   message: string;
+  /**
+   * What the payer can do about it, in the point of sale's own words; none when nothing helps but
+   * the code, nor after a service's reason, which may say it itself.
+   */
+  next?: string;
 };
 
 /**
@@ -27,10 +32,13 @@ export function cardRefusalOf(error: unknown, t: TFunction): CardRefusal {
   if (error instanceof LnurlError) {
     switch (error.code) {
       case "service": {
+        const title = t("pos.boltcard.refusal.refused");
         const reason = cleanServiceReason(error.reason ?? "");
+        if (reason !== "") return { title, message: reason };
         return {
-          title: t("pos.boltcard.refusal.refused"),
-          message: reason === "" ? t("pos.boltcard.refusal.noReason") : reason
+          title,
+          message: t("pos.boltcard.refusal.noReason"),
+          next: t("pos.boltcard.refusal.noReasonNext")
         };
       }
       case "outOfRange":
@@ -41,14 +49,19 @@ export function cardRefusalOf(error: unknown, t: TFunction): CardRefusal {
       case "network":
         return {
           title: t("pos.boltcard.refusal.interrupted"),
-          message: t("pos.boltcard.refusal.noAnswer")
+          message: t("pos.boltcard.refusal.noAnswer"),
+          next: t("pos.boltcard.refusal.noAnswerNext")
         };
       default:
         break;
     }
   }
   // Not read (the NFC reading failed), not an LNURL-withdraw, or a service's answer out of shape.
-  return { title: t("pos.boltcard.refusal.unread"), message: t("pos.boltcard.refusal.unreadable") };
+  return {
+    title: t("pos.boltcard.refusal.unread"),
+    message: t("pos.boltcard.refusal.unreadable"),
+    next: t("pos.boltcard.refusal.unreadableNext")
+  };
 }
 
 /**

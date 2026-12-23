@@ -3,6 +3,7 @@ import type { ComponentType } from "react";
 import type { PreviewId } from "./registry";
 import { BankCardScene } from "./scenes/BankCardScene";
 import { CardBankTopUpScene } from "./scenes/CardBankTopUpScene";
+import { CodeChoiceScene } from "./scenes/CodeChoiceScene";
 import { ContactsScene } from "./scenes/ContactsScene";
 import { PhoneTapScene } from "./scenes/PhoneTapScene";
 import { PromotionScene } from "./scenes/PromotionScene";
@@ -16,5 +17,6 @@ export const SCENES: Readonly<Record<PreviewId, ComponentType<SceneProps>>> = {
   "bank-card": BankCardScene,
   contacts: ContactsScene,
   "card-bank-topup": CardBankTopUpScene,
-  "phone-tap": PhoneTapScene
+  "phone-tap": PhoneTapScene,
+  "code-choice": CodeChoiceScene
 };

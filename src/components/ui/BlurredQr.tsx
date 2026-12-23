@@ -4,7 +4,7 @@ import Svg, { Defs, FeGaussianBlur, Filter, Path } from "react-native-svg";
 
 import { palette, qr, radius } from "@/theme";
 
-import { qrRuns } from "./qr-modules";
+import { qrLevel, qrRuns, type QrMark } from "./qr-modules";
 
 /**
  * How far the blur spreads, in modules of the code: about one module's width, so that the code no
@@ -27,13 +27,22 @@ const ANDROID_DEVIATION = 12.5;
 /**
  * The plate of `value`'s code (QrPlate, same size and quiet zone), its modules blurred: drawn over
  * the plate while its payment is being checked, so that the code shows what was asked without
- * being scanned again. Decorative: hidden from screen readers.
+ * being scanned again. Its `mark`, if any, is not drawn: the modules are those of the plate under it.
+ * Decorative: hidden from screen readers.
  */
-export function BlurredQr({ value, size = qr.size }: { value: string; size?: number }) {
+export function BlurredQr({
+  value,
+  size = qr.size,
+  mark = null
+}: {
+  value: string;
+  size?: number;
+  mark?: QrMark | null;
+}) {
   // An id per drawing: on the web, every SVG of the page shares one namespace of ids.
   const filterId = `qr-blur-${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const { path, cell } = useMemo(() => {
-    const { count, rows } = qrRuns(value);
+    const { count, rows } = qrRuns(value, qrLevel(mark));
     const module = size / count;
     const at = (n: number) => Math.round(n * 100) / 100;
     const parts: string[] = [];
@@ -47,7 +56,7 @@ export function BlurredQr({ value, size = qr.size }: { value: string; size?: num
       }
     });
     return { path: parts.join(""), cell: module };
-  }, [value, size]);
+  }, [value, size, mark]);
   const plate = size + qr.quietZone * 2;
   const deviation = Platform.OS === "android" ? ANDROID_DEVIATION : cell * BLUR_MODULES;
 
