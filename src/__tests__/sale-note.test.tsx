@@ -21,4 +21,9 @@ describe("SaleNote", () => {
     // A sign, as every icon (Icon): screen readers read the note alone.
     expect(screen.getByText(PEN).props.accessible).toBe(false);
   });
+
+  it("keeps to one line when compact", async () => {
+    await render(<SaleNote note={"Table 12\nBirthday"} compact testID="note" />);
+    expect(screen.getByTestId("note").props.numberOfLines).toBe(1);
+  });
 });

@@ -33,7 +33,7 @@ export function VerifiedDomainBadge({
   onInfo?: () => void;
   /** What a tap does, for screen readers ("What is a verified domain?"). */
   infoHint?: string;
-  /** Lower, not a button (a small phone's charge screen). */
+  /** Lower, not a button (a phone's charge screen). */
   compact?: boolean;
   testID?: string;
 }) {

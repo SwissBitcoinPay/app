@@ -12,8 +12,8 @@ const PEN = 12;
  * A sale's note, under its amount: on the payer's page and on the point of
  * sale's screens of the sale, where it takes the header's place, a pen before
  * it so that it reads as a note (as "Add a note" under the keypad's amount, NoteCaption).
- * Three lines at most: a note is 100 characters (NOTE_MAX_LENGTH), it may hold line breaks. Nothing
- * without one. The payer page's pill, shared.
+ * Three lines at most (one when `compact`): a note is 100 characters (NOTE_MAX_LENGTH), it may hold
+ * line breaks. Nothing without one. The payer page's pill, shared.
  */
 export function SaleNote({
   note,
@@ -22,12 +22,9 @@ export function SaleNote({
   testID
 }: {
   note: string | undefined;
-  /**
-   * Under an amount aligned to the left (the point of sale's desktop column), beside it, at the
-   * screen's right edge (a phone's charge screen), or centred.
-   */
-  align?: "center" | "left" | "right";
-  /** A lower pill (a small phone's charge screen). */
+  /** Under an amount aligned to the left (the point of sale's desktop column), or centred. */
+  align?: "center" | "left";
+  /** A lower pill on one line, in what its row leaves it (a phone's charge screen). */
   compact?: boolean;
   /** Of the note's text. */
   testID?: string;
@@ -40,7 +37,7 @@ export function SaleNote({
       <Icon name="pen" size={PEN} color={colors.text.secondary} style={styles.pen} />
       <Text
         style={[styles.text, align === "center" ? styles.textCenter : styles.textLeft]}
-        numberOfLines={3}
+        numberOfLines={compact ? 1 : 3}
         testID={testID}
       >
         {note}
@@ -62,8 +59,7 @@ const useStyles = makeStyles(({ colors }) => ({
   },
   center: { alignSelf: "center" },
   left: { alignSelf: "flex-start" },
-  right: { alignSelf: "flex-end" },
-  compact: { paddingVertical: 6 },
+  compact: { flexShrink: 1, paddingVertical: 6 },
   pen: { marginTop: (LINE - PEN * 1.15) / 2 },
   text: {
     ...sans(500),
