@@ -17,6 +17,8 @@
 - **Integraatiot**: jokainen kauppa näyttää reaaliajassa, montako sen onchain-osoitetta on vapaana uusille tilauksille.
 - **Turvallisuus**: tarkista, että toiseen salasanojen hallintasovellukseen kopioitu pääsyavain avaa tilisi, ennen kuin poistat vanhan.
 - **Lompakko**: kohdassa ”Vastaanota” näkyy nyt myös Spark-osoitteesi, jotta voit vastaanottaa toisesta Spark-lompakosta.
+- **Valitse koodi**: Näytä veloittaessasi pelkkä Lightning- tai Bitcoin-koodi, kun asiakkaan lompakko ei lue yhdistettyä koodia. <!-- preview:code-choice -->
+- **Veloitus**: näkymä on uudistettu: jäljellä oleva aika kiertää koodia, hylätty kortti näkyy suurella ja kaikki mahtuu vierittämättä.
 
 ### Korjattu
 

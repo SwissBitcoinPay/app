@@ -2473,6 +2473,14 @@ const fr = {
       body: "La vérification prend plus de temps que prévu. Elle continue d'elle-même."
     },
     updatingRate: "Mise à jour du cours de l'heure…",
+    // Under the QR, the choice of the code it shows (CodeKindSwitch.tsx).
+    code: {
+      label: "Code affiché",
+      lightning: "Lightning",
+      both: "Unifié",
+      onchain: "Bitcoin"
+    },
+    orContactless: "ou sans contact",
     // Under the QR, the networks its code carries.
     networks: {
       scan: "Scannez avec votre portefeuille",
@@ -2481,14 +2489,15 @@ const fr = {
       or: "ou"
     },
     // A sale that should offer Bitcoin and shows no address:
-    // why, under the networks (charge.tsx). Only the causes the merchant can act on.
+    // why, under the choice of the code (charge.tsx). Only the causes the merchant can act on.
     onchainUnavailable: {
+      title: "Bitcoin onchain indisponible pour cette vente",
       // {{explorer}}: the merchant's node's host when the device reads it, else mempool.space
       // (explorerName).
       explorer:
-        "Bitcoin onchain indisponible pour cette vente : {{explorer}} n'a pas pu vérifier l'adresse Bitcoin à temps. Le client peut payer en Lightning.",
-      pool: "Bitcoin onchain indisponible pour cette vente : cet appareil n'a pas d'adresse Bitcoin prête. Il en prépare à chaque déverrouillage avec votre passkey, connecté à internet. Le client peut payer en Lightning.",
-      lot: "Bitcoin onchain indisponible pour cette vente : cet appareil n'a pas d'adresse Bitcoin disponible. Le propriétaire lui en donne en déverrouillant son app avec sa passkey, connecté à internet. Le client peut payer en Lightning."
+        "{{explorer}} n'a pas pu vérifier l'adresse Bitcoin à temps. Le client peut payer en Lightning.",
+      pool: "Cet appareil n'a pas d'adresse Bitcoin prête. Il en prépare à chaque déverrouillage avec votre passkey, connecté à internet. Le client peut payer en Lightning.",
+      lot: "Cet appareil n'a pas d'adresse Bitcoin disponible. Le propriétaire lui en donne en déverrouillant son app avec sa passkey, connecté à internet. Le client peut payer en Lightning."
     },
     note: {
       label: "Note de l'encaissement",
@@ -2496,7 +2505,7 @@ const fr = {
     },
     boltcard: {
       approach: "Ou approcher la carte BoltCard",
-      tap: "Ou toucher ici, puis approcher la carte BoltCard",
+      button: "BoltCard",
       alert: "Approchez la carte BoltCard du haut du téléphone.",
       paying: "Paiement par carte en cours…",
       sent: "Paiement par carte envoyé, en attente de sa confirmation…",
@@ -2504,27 +2513,27 @@ const fr = {
         refused: "Carte refusée",
         interrupted: "Paiement par carte interrompu",
         unread: "Carte non lue",
-        noReason:
-          "Le service de la carte n'a pas donné de raison. Représentez la carte, ou faites scanner le code.",
-        outOfRange: "Le montant est hors des limites de la carte. Faites scanner le code.",
-        noAnswer:
-          "Le service de la carte n'a pas répondu. Représentez la carte, ou faites scanner le code.",
-        unreadable:
-          "Ce n'est pas une carte de paiement lisible ici. Représentez-la, ou faites scanner le code.",
+        noReason: "Le service de la carte n'a pas donné de raison.",
+        noReasonNext: "Représentez la carte.",
+        outOfRange: "Le montant est hors des limites de la carte.",
+        noAnswer: "Le service de la carte n'a pas répondu.",
+        noAnswerNext: "Représentez la carte.",
+        unreadable: "Ce n'est pas une carte de paiement lisible ici.",
+        unreadableNext: "Représentez-la.",
         bankCardHint: "Pour une carte bancaire, touchez « Tap to Pay sur iPhone ».",
         showCode: "Afficher le code"
       }
     },
-    // Beside the BoltCard, on half a phone's width: the button, its caption, then its line.
+    // Under the QR: the button's label, then its line. `buttonShort`: the preview's pill.
     phoneTap: {
-      button: "Lightning",
-      buttonCaption: "sans contact",
+      button: "Lightning sans contact",
+      buttonShort: "Lightning",
       starting: "Un instant…",
       approach: "Approchez le téléphone du client",
       read: "Demande lue : le client confirme sur son téléphone…",
       back: "Lire une carte",
       failedTitle: "Lightning sans contact indisponible",
-      failed: "Faites scanner le code, ou réessayez."
+      failed: "Réessayez."
     },
     paid: {
       pill: "Encaissé",
@@ -6159,8 +6168,8 @@ const fr = {
       preparing: "Préparation du lecteur de carte…",
       preparingIos: "Préparation de Tap to Pay sur iPhone…",
       declinedTitle: "Carte refusée",
-      declined:
-        "La banque de la carte a refusé le paiement. Essayez une autre carte, ou faites scanner le code.",
+      declined: "La banque de la carte a refusé le paiement.",
+      declinedNext: "Essayez une autre carte.",
       failedTitle: "Paiement par carte impossible",
       timedOutTitle: "Délai de lecture dépassé",
       notOfferedTitle: "Carte bancaire non acceptée",
@@ -6171,7 +6180,7 @@ const fr = {
         amount: "Ce montant ne se paie pas par carte bancaire."
       },
       unresolved:
-        "À vérifier dans Stripe. La réponse du paiement par carte n'est pas arrivée. Vérifiez dans Stripe avant de faire payer autrement.",
+        "La réponse du paiement par carte n'est pas arrivée. Vérifiez dans Stripe avant de faire payer autrement.",
       unresolvedReference: "Référence Stripe : {{id}}",
       checked: "C'est vérifié dans Stripe",
       forgetTitle: "Oublier ce paiement par carte ?",
@@ -6179,8 +6188,9 @@ const fr = {
         "Faites-le seulement après l'avoir vérifié dans Stripe. Il n'apparaîtra pas dans l'historique, et sa vente pourra de nouveau être payée par carte.",
       forgetConfirm: "Oublier le paiement",
       blockedTitle: "À vérifier dans Stripe",
-      blocked:
-        "Un paiement par carte précédent attend encore la réponse de Stripe. Vérifiez-le dans Stripe avant d'encaisser une autre carte ; cette vente peut être payée en bitcoin.",
+      blocked: "Un paiement par carte précédent attend encore la réponse de Stripe.",
+      blockedNext:
+        "Vérifiez-le dans Stripe avant d'encaisser une autre carte ; cette vente peut être payée en bitcoin.",
       receipt: "Envoyer un reçu",
       paidPill: "Payé par carte",
       paidLine: "{{card}} · {{time}}",
@@ -6189,10 +6199,10 @@ const fr = {
       leftRefusedTitle: "Paiement par carte non effectué",
       notEnabledTitle: "Tap to Pay sur iPhone n'est pas encore activé",
       notEnabled: {
-        owner:
-          "Activez-le dans Réglages › Encaissement › Carte bancaire. Cette vente peut être payée en bitcoin.",
+        owner: "Activez-le dans Réglages › Encaissement › Carte bancaire.",
         member:
-          "Le propriétaire doit l'activer pour votre téléphone, dans ses Réglages › Encaissement › Carte bancaire. Cette vente peut être payée en bitcoin."
+          "Le propriétaire doit l'activer pour votre téléphone, dans ses Réglages › Encaissement › Carte bancaire.",
+        next: "Cette vente peut être payée en bitcoin."
       }
     },
     // The sign-up's last step on a phone that can take bank cards (BankCardSignUpStep.tsx).
@@ -6246,12 +6256,14 @@ const fr = {
           "Demandez au propriétaire d'ouvrir l'app sur son iPhone et d'accepter les conditions d'Apple."
       },
       amountTooSmall: "Ce montant est sous le minimum de Stripe pour un paiement par carte.",
-      timedOut:
-        "Aucune carte n'a été lue à temps : rien n'a été débité. Réessayez, ou faites scanner le code.",
+      timedOut: "Aucune carte n'a été lue à temps : rien n'a été débité.",
+      timedOutNext: "Réessayez.",
       accountRefused:
         "Stripe refuse les paiements par carte de ce compte : vérifiez-le dans Stripe.",
-      network: "Stripe ne répond pas. Vérifiez la connexion, puis réessayez.",
-      other: "Le paiement par carte n'a pas pu démarrer. Réessayez, ou faites scanner le code."
+      network: "Stripe ne répond pas.",
+      networkNext: "Vérifiez la connexion, puis réessayez.",
+      other: "Le paiement par carte n'a pas pu démarrer.",
+      otherNext: "Réessayez."
     },
     receipt: {
       amount: "Montant : {{amount}}",

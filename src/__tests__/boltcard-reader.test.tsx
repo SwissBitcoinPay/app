@@ -188,8 +188,8 @@ describe("a BoltCard tapped at the point of sale", () => {
       });
       expect(onRefusal).toHaveBeenLastCalledWith({
         title: "Card payment interrupted",
-        message:
-          "The card's service did not answer. Present the card again, or have the code scanned."
+        message: "The card's service did not answer.",
+        next: "Present the card again."
       });
       // The line invites a card again; the refusal shows over the code (CardRefusalVeil).
       expect(screen.getByText("Or tap the BoltCard")).toBeTruthy();
@@ -224,8 +224,8 @@ describe("a BoltCard tapped at the point of sale", () => {
     await waitFor(() =>
       expect(onRefusal).toHaveBeenLastCalledWith({
         title: "Card declined",
-        message:
-          "The card's service gave no reason. Present the card again, or have the code scanned."
+        message: "The card's service gave no reason.",
+        next: "Present the card again."
       })
     );
   });
@@ -238,7 +238,7 @@ describe("a BoltCard tapped at the point of sale", () => {
     await waitFor(() =>
       expect(onRefusal).toHaveBeenLastCalledWith({
         title: "Card declined",
-        message: "The amount is outside the card's limits. Have the code scanned."
+        message: "The amount is outside the card's limits."
       })
     );
     expect(callbacks).toHaveLength(0);

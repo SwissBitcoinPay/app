@@ -93,7 +93,7 @@ type AmountBlockProps = {
   /** Grouped sats under the amount; none while the rate is unknown. */
   sats?: string;
   satsLabel?: string;
-  size?: "display" | "large";
+  size?: "display" | "large" | "medium";
   align?: "center" | "left";
   /**
    * The amount in minor units, for an amount typed in place (the keypad): each change of the
@@ -115,8 +115,11 @@ type AmountBlockProps = {
   style?: StyleProp<ViewStyle>;
 };
 
+const FIGURE_SIZES = { display: type.amountDisplay, large: type.amountLarge, medium: 44 };
+
 /**
- * The amount of a sale: the fiat figure (76 px on the keypad, 52 elsewhere) in tabular figures so
+ * The amount of a sale: the fiat figure (76 px on the keypad, 52 elsewhere, 44 on a small phone's
+ * charge screen) in tabular figures so
  * that nothing moves as it changes, the currency's symbol on the side the device locale writes it
  * ("24,50 €", "$24.50": currencyPattern), and the sats underneath. In a screen's discreet mode, the
  * figures are masked (Masked): the symbol stays.
@@ -142,7 +145,7 @@ export function AmountBlock({
   const { symbol, position } = currencyPattern(currency, languageTag);
   const label = withCurrency(amount, currency, languageTag);
   const display = size === "display";
-  const fontSize = display ? type.amountDisplay : type.amountLarge;
+  const fontSize = FIGURE_SIZES[size];
   const figureStyle = [
     styles.figure,
     bold && styles.figureBold,

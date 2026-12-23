@@ -25,7 +25,6 @@ import {
 } from "@/theme";
 
 import { Icon, type IconName } from "./Icon";
-import { FadeInPlace } from "./sheet-pages";
 import { Spinner } from "./Spinner";
 import { Text } from "./Text";
 import { useHover } from "./useHover";
@@ -68,11 +67,6 @@ type ButtonProps = {
    * checkout link: "Redirecting to shop.example").
    */
   caption?: string;
-  /**
-   * What tells its labels apart, for a button that stays as what it does changes: at a change, the
-   * label left (its icon, its caption) fades out as the new one fades in, the button still.
-   */
-  labelKey?: string;
   disabled?: boolean;
   /**
    * Where the button leads, as a link: on the web, the button is an `<a href>` the browser
@@ -221,7 +215,6 @@ export function Button({
   accessory,
   leading,
   caption,
-  labelKey,
   disabled: disabledProp = false,
   href,
   loading = false,
@@ -328,19 +321,18 @@ export function Button({
       </>
     );
     // The fade on the outermost view of the label, which keeps its layout as it was.
-    const labelled = caption ? (
-      <Animated.View style={[styles.captioned, labelFade]}>
-        <View style={styles.content}>{row}</View>
-        <Text numberOfLines={1} style={[styles.caption, { color }, textShadow]}>
-          {caption}
-        </Text>
-      </Animated.View>
-    ) : (
-      <Animated.View style={[styles.content, labelFade]}>{row}</Animated.View>
-    );
     return (
       <>
-        {labelKey === undefined ? labelled : <FadeInPlace page={labelKey}>{labelled}</FadeInPlace>}
+        {caption ? (
+          <Animated.View style={[styles.captioned, labelFade]}>
+            <View style={styles.content}>{row}</View>
+            <Text numberOfLines={1} style={[styles.caption, { color }, textShadow]}>
+              {caption}
+            </Text>
+          </Animated.View>
+        ) : (
+          <Animated.View style={[styles.content, labelFade]}>{row}</Animated.View>
+        )}
         {spinner}
       </>
     );

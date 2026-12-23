@@ -74,23 +74,32 @@ const MARKS: Record<CardBrand, (props: { width: number }) => React.JSX.Element> 
   mastercard: MastercardMark
 };
 
-/** The brands' marks in a row, each `width` wide (34 by default: Visa's and Mastercard's). */
+/**
+ * The brands' marks in a row, each `width` wide (34 by default: Visa's and Mastercard's), `gap`
+ * apart (negative: one over the edge of the other).
+ */
 export function BrandMarks({
   brands,
   width = TILE.width,
+  gap = 4,
   testID
 }: {
   brands: readonly CardBrand[];
   width?: number;
+  gap?: number;
   testID?: string;
 }) {
   const styles = useStyles();
   return (
     <View style={styles.row} testID={testID}>
-      {brands.map((brand) => {
+      {brands.map((brand, i) => {
         const Mark = MARKS[brand];
         return (
-          <View key={brand} testID={testID && `${testID}-${brand}`}>
+          <View
+            key={brand}
+            style={i > 0 && { marginLeft: gap }}
+            testID={testID && `${testID}-${brand}`}
+          >
             <Mark width={width} />
           </View>
         );
@@ -125,5 +134,5 @@ export function TapToPayGlyph({ size = 17, color }: { size?: number; color: stri
 }
 
 const useStyles = makeStyles(() => ({
-  row: { flexDirection: "row", alignItems: "center", gap: 4 }
+  row: { flexDirection: "row", alignItems: "center" }
 }));

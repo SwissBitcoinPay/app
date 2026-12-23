@@ -16,6 +16,9 @@ export function cssBezier([x1, y1, x2, y2]: Bezier): string {
  */
 export const NAV_EASING = Easing.bezier(0.2, 0.9, 0.3, 1);
 
+/** A payment code giving way to another of the same sale (CodePlate, QrMarkDisc). */
+export const CODE_CHANGE_EASING = Easing.bezier(0.2, 0.7, 0.2, 1);
+
 /** How a bottom sheet comes in, like the iOS sheets: SHEET_EASING.in. */
 export const SHEET_IN: Bezier = [0.32, 0.72, 0, 1];
 

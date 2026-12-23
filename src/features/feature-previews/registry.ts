@@ -70,7 +70,10 @@ export const PREVIEWS = {
     action: "/pos",
     tillMode: true,
     available: () => phoneTapSupported()
-  }
+  },
+  // The code of one network alone, for a wallet that cannot read the unified one
+  // (src/features/terminal/CodeKindSwitch.tsx).
+  "code-choice": { audiences: ["owner"], action: "/pos", tillMode: true }
 } as const satisfies Record<string, Preview>;
 
 export type PreviewId = keyof typeof PREVIEWS;

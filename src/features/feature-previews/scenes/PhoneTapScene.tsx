@@ -17,7 +17,7 @@ export function PhoneTapScene({ playing, layout, style }: SceneProps) {
   const styles = useStyles();
   const { colors } = useTheme();
   const { t } = useTranslation();
-  const button = <MiniPill icon="bolt" label={t("pos.phoneTap.button")} />;
+  const button = <MiniPill icon="bolt" label={t("pos.phoneTap.buttonShort")} />;
   return (
     <SceneFrame layout={layout} style={style}>
       <SceneImage clock={clock} index={0} style={styles.image}>

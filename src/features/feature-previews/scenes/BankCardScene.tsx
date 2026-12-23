@@ -47,12 +47,17 @@ export function BankCardScene({ playing, layout, style }: SceneProps) {
   );
 }
 
-/** The sale: its amount, its code and its `button`; with `clock`, the finger on the button. */
+/**
+ * The sale: its amount, its code (`code`: another drawing of it) and its `button`; with `clock`, the
+ * finger on the button.
+ */
 export function Sale({
   button,
+  code,
   clock
 }: {
   button: ReactNode;
+  code?: ReactNode;
   clock?: Parameters<typeof Tap>[0]["clock"];
 }) {
   const { t } = useTranslation();
@@ -63,9 +68,11 @@ export function Sale({
       <Text numberOfLines={1} style={styles.amount}>
         {t("featurePreviews.scenes.amount")}
       </Text>
-      <View style={styles.code}>
-        <Icon name="qrcode" size={30} color={colors.text.primary} />
-      </View>
+      {code ?? (
+        <View style={styles.code}>
+          <Icon name="qrcode" size={30} color={colors.text.primary} />
+        </View>
+      )}
       <View>
         {button}
         {clock ? <Tap clock={clock} index={1} size={18} style={styles.tap} /> : null}

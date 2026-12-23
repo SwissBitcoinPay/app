@@ -58,6 +58,8 @@ type CalloutProps = {
    * Mt Pelerin's), its text at the caption's size in a tighter box.
    */
   small?: boolean;
+  /** A title and its text to be read at arm's length (the charge screen): larger. */
+  large?: boolean;
   /**
    * Under the text, past a rule: a value to read out or copy, after its label (a failure's code
    * for support). Not with `steps`, `small` nor `action`.
@@ -95,6 +97,7 @@ export function Callout({
   children,
   rich,
   small,
+  large = false,
   action,
   detail,
   alert,
@@ -117,9 +120,15 @@ export function Callout({
   if (!steps) {
     const content = (
       <>
-        <Glyph name={icon ?? look.icon} color={look.fg} line={title ? "title" : "body"} />
+        <Glyph
+          name={icon ?? look.icon}
+          color={look.fg}
+          line={large ? "large" : title ? "title" : "body"}
+        />
         <View style={styles.texts}>
-          {title ? <Text style={[styles.title, textColor]}>{title}</Text> : null}
+          {title ? (
+            <Text style={[styles.title, large && styles.largeTitle, textColor]}>{title}</Text>
+          ) : null}
           {children && rich ? (
             <View
               accessible={alert || undefined}
@@ -133,7 +142,10 @@ export function Callout({
               ))}
             </View>
           ) : children ? (
-            <Text accessibilityRole={alert ? "alert" : undefined} style={[styles.body, textColor]}>
+            <Text
+              accessibilityRole={alert ? "alert" : undefined}
+              style={[styles.body, large && styles.largeBody, textColor]}
+            >
               {children}
             </Text>
           ) : null}
@@ -191,8 +203,9 @@ function Glyph({
 }: {
   name: IconName;
   color: string;
-  line: "title" | "body" | "small";
+  line: "title" | "body" | "small" | "large";
 }) {
+  const size = line === "small" ? SMALL_GLYPH_SIZE : line === "large" ? type.title : GLYPH_SIZE;
   return (
     <View
       aria-hidden
@@ -203,10 +216,12 @@ function Glyph({
           ? styles.glyphTitle
           : line === "small"
             ? styles.glyphSmall
-            : styles.glyphBody
+            : line === "large"
+              ? styles.glyphLarge
+              : styles.glyphBody
       }
     >
-      <Icon name={name} size={line === "small" ? SMALL_GLYPH_SIZE : GLYPH_SIZE} color={color} />
+      <Icon name={name} size={size} color={color} />
     </View>
   );
 }
@@ -292,6 +307,7 @@ const TITLE_LINE = 20;
 const BODY_LINE = type.label * 1.45;
 const SMALL_GLYPH_SIZE = 13;
 const SMALL_LINE = type.caption * 1.4;
+const LARGE_TITLE_LINE = 22;
 /** The gap between the title and the text; the action sits `space[5]` under them. */
 const TEXTS_GAP = 3;
 
@@ -306,6 +322,9 @@ const styles = StyleSheet.create({
     fontSize: type.sats,
     lineHeight: TITLE_LINE
   },
+  largeTitle: { fontSize: type.action, lineHeight: LARGE_TITLE_LINE },
+  largeBody: { fontSize: type.body, letterSpacing: 0, lineHeight: 21 },
+  glyphLarge: { marginTop: (LARGE_TITLE_LINE - type.title * 1.15) / 2 },
   glyphTitle: { marginTop: (TITLE_LINE - GLYPH_SIZE * 1.15) / 2 },
   glyphBody: { marginTop: (BODY_LINE - GLYPH_SIZE * 1.15) / 2 },
   smallBox: { borderRadius: radius.sm, paddingVertical: space[4], paddingHorizontal: space[5] },

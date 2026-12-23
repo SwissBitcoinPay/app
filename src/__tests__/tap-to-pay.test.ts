@@ -634,7 +634,8 @@ describe("bank card payments", () => {
       bankCardRefusalOf({ phase: "failed", failure: "timedOut", at: 0 }, true, i18n.t)
     ).toEqual({
       title: i18n.t("bankCard.pos.timedOutTitle"),
-      message: i18n.t("bankCard.failure.timedOut")
+      message: i18n.t("bankCard.failure.timedOut"),
+      next: i18n.t("bankCard.failure.timedOutNext")
     });
   });
 

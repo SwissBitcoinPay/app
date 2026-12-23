@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, Pressable, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
-import { Text } from "@/components/ui/Text";
+import { Button } from "@/components/ui/Button";
 import { CARD_POS_WAIT_MS } from "@/config/card";
-import { useBoltCardImage } from "@/features/card/boltcard-image";
 import {
   fetchWithdrawRequest,
   lnurlToUrl,
@@ -20,9 +19,9 @@ import {
   type CardRead,
   type CardReading
 } from "@/lib/nfc/boltcard";
-import { makeStyles, sans, tracked, type } from "@/theme";
 
 import { bankCardHintRefusal, cardRefusalOf, type CardRefusal } from "./card-refusal";
+import { BoltCardMark, COMPACT_BUTTON, ContactlessButtons, ContactlessLine } from "./Contactless";
 
 /** `resting`: shown as `idle`, Android listening again RETRY_DELAY_MS later. */
 type Status = "idle" | "reading" | "paying" | "sent" | "resting";
@@ -42,8 +41,10 @@ const SENT_TIMEOUT_MS = 20_000;
 /**
  * "Or tap the BoltCard": a BoltCard is an LNURL-withdraw on an NFC tag. Its
  * tap asks the card's service to pay the invoice shown (LUD-03); the payment is then seen like any
- * other, by the invoice's checks. Android listens on its own while the invoice is shown; iOS and
- * the web need a tap on the line to open their reader. Hidden without an NFC reader.
+ * other, by the invoice's checks. Android listens on its own while the invoice is shown: a line
+ * says so. iOS and the web need a press to open their reader: a button, `beside` which the screen
+ * may set another ("Tap to Pay on iPhone"), under a line that tells a card being paid, or `busy`
+ * (the other button's payment). Hidden without an NFC reader, `beside` apart.
  *
  * `stopped`: the sale was paid and its screen is leaving (PaidArrival.tsx), still shown: the line
  * keeps what it showed, but reads no card any more and a card being read no longer pays.
@@ -72,6 +73,9 @@ export function BoltCardReader({
   paused = false,
   bankCards = false,
   bankCardHint = false,
+  beside,
+  busy,
+  compact = false,
   onRefusal,
   onBankCard,
   onPaying
@@ -81,12 +85,14 @@ export function BoltCardReader({
   paused?: boolean;
   bankCards?: boolean;
   bankCardHint?: boolean;
+  beside?: ReactNode;
+  busy?: ReactNode;
+  /** A small phone: a lower button. */
+  compact?: boolean;
   onRefusal?: (refusal: CardRefusal | null) => void;
   onBankCard?: () => void;
   onPaying?: (paying: boolean) => void;
 }) {
-  const styles = useStyles();
-  const boltCard = useBoltCardImage();
   const { t } = useTranslation();
   const [reading, setReading] = useState<CardReading | null>(null);
   const [status, setStatus] = useState<Status>("idle");
@@ -229,60 +235,49 @@ export function BoltCardReader({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reading, status, halted]);
 
-  if (reading === null || reading === "none") return null;
+  const card =
+    status === "paying" || status === "sent" ? (
+      <ContactlessLine leading={<BoltCardMark size={32} />} testID="boltcard-status">
+        {t(status === "paying" ? "pos.boltcard.paying" : "pos.boltcard.sent")}
+      </ContactlessLine>
+    ) : null;
 
-  const label =
-    status === "paying"
-      ? t("pos.boltcard.paying")
-      : status === "sent"
-        ? t("pos.boltcard.sent")
-        : reading === "tap"
-          ? t("pos.boltcard.tap")
-          : t("pos.boltcard.approach");
-
-  const content = (
-    <>
-      <Image source={boltCard} style={styles.card} accessibilityIgnoresInvertColors />
-      <Text style={styles.label} accessibilityLiveRegion="polite">
-        {label}
-      </Text>
-    </>
-  );
-
-  if (reading === "tap" && (status === "idle" || status === "resting")) {
+  if (reading === "auto") {
     return (
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => void readOnce()}
-        style={styles.row}
-        testID="boltcard"
-      >
-        {content}
-      </Pressable>
+      <View testID="boltcard">
+        {card ?? (
+          <ContactlessLine leading={<BoltCardMark size={32} listening={!halted} />}>
+            {t("pos.boltcard.approach")}
+          </ContactlessLine>
+        )}
+      </View>
     );
   }
+  if (reading !== "tap" && !beside) return null;
   return (
-    <View style={styles.row} testID="boltcard">
-      {content}
-    </View>
+    <ContactlessButtons line={busy ?? card ?? undefined}>
+      {beside}
+      {/* Its place kept until the reader is known: the button beside it does not move. */}
+      {reading === "none" ? null : (
+        <View style={styles.half}>
+          {reading === "tap" ? (
+            <Button
+              variant="secondary"
+              size="md"
+              leading={() => <BoltCardMark size={28} />}
+              accessibilityHint={t("pos.boltcard.alert")}
+              disabled={paying || halted}
+              onPress={() => void readOnce()}
+              style={compact ? COMPACT_BUTTON : undefined}
+              testID="boltcard"
+            >
+              {t("pos.boltcard.button")}
+            </Button>
+          ) : null}
+        </View>
+      )}
+    </ContactlessButtons>
   );
 }
 
-const useStyles = makeStyles(({ colors }) => ({
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 11,
-    minHeight: 44
-  },
-  card: { width: 32, height: 32 },
-  label: {
-    ...sans(500),
-    fontSize: type.label,
-    letterSpacing: tracked.label,
-    color: colors.text.secondary,
-    flexShrink: 1,
-    textAlign: "center"
-  }
-}));
+const styles = StyleSheet.create({ half: { flex: 1 } });

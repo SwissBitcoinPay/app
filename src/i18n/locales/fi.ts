@@ -2347,6 +2347,13 @@ const fi: Translations = {
       body: "Tarkistus kestää tavallista kauemmin. Se jatkuu itsestään."
     },
     updatingRate: "Päivitetään tämän tunnin kurssiin…",
+    code: {
+      label: "Näytettävä koodi",
+      lightning: "Lightning",
+      both: "Yhdistetty",
+      onchain: "Bitcoin"
+    },
+    orContactless: "tai lähimaksu",
     networks: {
       scan: "Skannaa lompakollasi",
       lightning: "Lightning",
@@ -2354,10 +2361,11 @@ const fi: Translations = {
       or: "tai"
     },
     onchainUnavailable: {
+      title: "Bitcoin onchain ei ole käytettävissä tässä myynnissä",
       explorer:
-        "Bitcoin onchain ei ole käytettävissä tässä myynnissä: {{explorer}} ei pystynyt tarkistamaan Bitcoin-osoitetta ajoissa. Asiakas voi maksaa Lightning-verkossa.",
-      pool: "Bitcoin onchain ei ole käytettävissä tässä myynnissä: tällä laitteella ei ole valmiita Bitcoin-osoitteita. Se valmistelee uusia aina, kun avaat lukituksen pääsyavaimellasi internetyhteyden ollessa päällä. Asiakas voi maksaa Lightning-verkossa.",
-      lot: "Bitcoin onchain ei ole käytettävissä tässä myynnissä: tällä laitteella ei ole käytettävissä olevia Bitcoin-osoitteita. Yrityksen omistaja antaa sille uusia, kun hän avaa oman sovelluksensa lukituksen pääsyavaimellaan internetyhteyden ollessa päällä. Asiakas voi maksaa Lightning-verkossa."
+        "{{explorer}} ei pystynyt tarkistamaan Bitcoin-osoitetta ajoissa. Asiakas voi maksaa Lightning-verkossa.",
+      pool: "Tällä laitteella ei ole valmiita Bitcoin-osoitteita. Se valmistelee uusia aina, kun avaat lukituksen pääsyavaimellasi internetyhteyden ollessa päällä. Asiakas voi maksaa Lightning-verkossa.",
+      lot: "Tällä laitteella ei ole käytettävissä olevia Bitcoin-osoitteita. Yrityksen omistaja antaa sille uusia, kun hän avaa oman sovelluksensa lukituksen pääsyavaimellaan internetyhteyden ollessa päällä. Asiakas voi maksaa Lightning-verkossa."
     },
     note: {
       label: "Maksun muistiinpano",
@@ -2365,7 +2373,7 @@ const fi: Translations = {
     },
     boltcard: {
       approach: "Tai näytä BoltCard-korttia",
-      tap: "Tai napauta tästä ja näytä sitten BoltCard-korttia",
+      button: "BoltCard",
       alert: "Pidä BoltCard-korttia puhelimen yläosan lähellä.",
       paying: "Korttimaksu käynnissä…",
       sent: "Korttimaksu lähetetty, odotetaan vahvistusta…",
@@ -2373,26 +2381,26 @@ const fi: Translations = {
         refused: "Kortti hylätty",
         interrupted: "Korttimaksu keskeytyi",
         unread: "Korttia ei luettu",
-        noReason:
-          "Kortin palvelu ei kertonut syytä. Näytä kortti uudelleen tai pyydä skannaamaan koodi.",
-        outOfRange: "Summa on kortin rajojen ulkopuolella. Pyydä skannaamaan koodi.",
-        noAnswer:
-          "Kortin palvelu ei vastannut. Näytä kortti uudelleen tai pyydä skannaamaan koodi.",
-        unreadable:
-          "Tämä ei ole täällä luettava maksukortti. Näytä se uudelleen tai pyydä skannaamaan koodi.",
+        noReason: "Kortin palvelu ei kertonut syytä.",
+        noReasonNext: "Näytä kortti uudelleen.",
+        outOfRange: "Summa on kortin rajojen ulkopuolella.",
+        noAnswer: "Kortin palvelu ei vastannut.",
+        noAnswerNext: "Näytä kortti uudelleen.",
+        unreadable: "Tämä ei ole täällä luettava maksukortti.",
+        unreadableNext: "Näytä se uudelleen.",
         bankCardHint: "Jos kyseessä on pankkikortti, napauta ”iPhonen Tap to Pay”.",
         showCode: "Näytä koodi"
       }
     },
     phoneTap: {
-      button: "Lightning",
-      buttonCaption: "lähimaksu",
+      button: "Lightning-lähimaksu",
+      buttonShort: "Lightning",
       starting: "Hetkinen…",
       approach: "Tuo asiakkaan puhelin lähelle",
       read: "Pyyntö luettu: asiakas vahvistaa puhelimellaan…",
       back: "Lue kortti",
       failedTitle: "Lightning-lähimaksu ei ole käytettävissä",
-      failed: "Pyydä skannaamaan koodi tai yritä uudelleen."
+      failed: "Yritä uudelleen."
     },
     paid: {
       pill: "Maksettu",
@@ -5770,7 +5778,8 @@ const fi: Translations = {
       preparing: "Valmistellaan kortinlukijaa…",
       preparingIos: "Valmistellaan iPhonen Tap to Pay -ominaisuutta…",
       declinedTitle: "Kortti hylätty",
-      declined: "Kortin pankki hylkäsi maksun. Kokeile toista korttia tai pyydä skannaamaan koodi.",
+      declined: "Kortin pankki hylkäsi maksun.",
+      declinedNext: "Kokeile toista korttia.",
       failedTitle: "Korttimaksu ei onnistu",
       timedOutTitle: "Kortin lukuaika umpeutui",
       notOfferedTitle: "Pankkikorttia ei hyväksytä",
@@ -5781,7 +5790,7 @@ const fi: Translations = {
         amount: "Tätä summaa ei voi maksaa pankkikortilla."
       },
       unresolved:
-        "Tarkistettava Stripessä. Korttimaksun vastausta ei saatu. Tarkista Stripessä ennen kuin veloitat muulla tavalla.",
+        "Korttimaksun vastausta ei saatu. Tarkista Stripessä ennen kuin veloitat muulla tavalla.",
       unresolvedReference: "Stripe-viite: {{id}}",
       checked: "Tarkistettu Stripessä",
       forgetTitle: "Unohdetaanko tämä korttimaksu?",
@@ -5789,8 +5798,9 @@ const fi: Translations = {
         "Tee näin vasta, kun olet tarkistanut sen Stripessä. Se ei näy historiassa, ja sen myynnin voi taas maksaa kortilla.",
       forgetConfirm: "Unohda maksu",
       blockedTitle: "Tarkistettava Stripessä",
-      blocked:
-        "Aiempi korttimaksu odottaa yhä Stripen vastausta. Tarkista se Stripessä ennen kuin veloitat toisen kortin; tämän myynnin voi maksaa bitcoinilla.",
+      blocked: "Aiempi korttimaksu odottaa yhä Stripen vastausta.",
+      blockedNext:
+        "Tarkista se Stripessä ennen kuin veloitat toisen kortin; tämän myynnin voi maksaa bitcoinilla.",
       receipt: "Lähetä kuitti",
       paidPill: "Maksettu kortilla",
       paidLine: "{{card}} · {{time}}",
@@ -5799,10 +5809,10 @@ const fi: Translations = {
       leftRefusedTitle: "Korttimaksua ei tehty",
       notEnabledTitle: "iPhonen Tap to Pay ei ole vielä käytössä",
       notEnabled: {
-        owner:
-          "Ota se käyttöön kohdassa Asetukset › Maksujen vastaanotto › Pankkikortti. Tämän myynnin voi maksaa bitcoinilla.",
+        owner: "Ota se käyttöön kohdassa Asetukset › Maksujen vastaanotto › Pankkikortti.",
         member:
-          "Omistajan on otettava se käyttöön puhelimellesi kohdassa Asetukset › Maksujen vastaanotto › Pankkikortti. Tämän myynnin voi maksaa bitcoinilla."
+          "Omistajan on otettava se käyttöön puhelimellesi kohdassa Asetukset › Maksujen vastaanotto › Pankkikortti.",
+        next: "Tämän myynnin voi maksaa bitcoinilla."
       }
     },
     // The sign-up's last step on a phone that can take bank cards (BankCardSignUpStep.tsx).
@@ -5854,11 +5864,13 @@ const fi: Translations = {
         member: "Pyydä omistajaa avaamaan sovellus iPhonellaan ja hyväksymään Applen ehdot."
       },
       amountTooSmall: "Tämä summa alittaa Stripen vähimmäissumman korttimaksulle.",
-      timedOut:
-        "Korttia ei luettu ajoissa: mitään ei veloitettu. Yritä uudelleen tai pyydä skannaamaan koodi.",
+      timedOut: "Korttia ei luettu ajoissa: mitään ei veloitettu.",
+      timedOutNext: "Yritä uudelleen.",
       accountRefused: "Stripe hylkää tämän tilin korttimaksut: tarkista tili Stripessä.",
-      network: "Stripe ei vastaa. Tarkista yhteys ja yritä uudelleen.",
-      other: "Korttimaksua ei voitu aloittaa. Yritä uudelleen tai pyydä skannaamaan koodi."
+      network: "Stripe ei vastaa.",
+      networkNext: "Tarkista yhteys ja yritä uudelleen.",
+      other: "Korttimaksua ei voitu aloittaa.",
+      otherNext: "Yritä uudelleen."
     },
     receipt: {
       amount: "Summa: {{amount}}",

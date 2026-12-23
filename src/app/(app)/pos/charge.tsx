@@ -10,8 +10,9 @@ import {
   type Ref
 } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, View, type ViewInstance } from "react-native";
+import { Platform, ScrollView, useWindowDimensions, View, type ViewInstance } from "react-native";
 import Animated from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { AmountBlock, SatsAmount } from "@/components/ui/AmountBlock";
@@ -23,6 +24,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Countdown } from "@/components/ui/Countdown";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import type { QrMark } from "@/components/ui/qr-modules";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { Text } from "@/components/ui/Text";
 import { VerifiedDomainBadge } from "@/components/ui/VerifiedDomainBadge";
@@ -53,6 +55,10 @@ import { useBankCardSetup } from "@/features/tap-to-pay/useBankCardSetup";
 import { BoltCardReader } from "@/features/terminal/BoltCardReader";
 import type { CardRefusal } from "@/features/terminal/card-refusal";
 import { CardRefusalVeil } from "@/features/terminal/CardRefusalVeil";
+import { codeMark, codeUri, hasCodeChoice, type CodeKind } from "@/features/terminal/code-kind";
+import { CodeKindSwitch } from "@/features/terminal/CodeKindSwitch";
+import { CodeRing } from "@/features/terminal/CodeRing";
+import { ContactlessButtons } from "@/features/terminal/Contactless";
 import {
   ArrivalStage,
   isWaitingPhase,
@@ -61,7 +67,7 @@ import {
   type OutcomeArrival,
   type WaitingLeave
 } from "@/features/terminal/PaidArrival";
-import { PhoneTapRow } from "@/features/terminal/PhoneTapRow";
+import { PhoneTapButton, PhoneTapLine } from "@/features/terminal/PhoneTap";
 import {
   PosFrame,
   POS_COLUMN_WIDTH,
@@ -80,7 +86,12 @@ import { acceptsOnchain } from "@/config/onchain";
 import { useSaleRecord } from "@/features/team/useSaleRecord";
 import { useTakerKey } from "@/features/team/useTakerKey";
 import { INVOICE_EXPIRY_SECONDS } from "@/features/terminal/invoice";
-import { EndedRequest, LateCountdown, SettlingPayment } from "@/features/terminal/LateCheck";
+import {
+  EndedRequest,
+  LateCountdown,
+  lateCheckTime,
+  SettlingPayment
+} from "@/features/terminal/LateCheck";
 import { addressPoolOf, type OnchainUnavailable } from "@/features/terminal/onchain-pool";
 import { usePosOptions, type PosOptions } from "@/features/terminal/options";
 import { isTakingsSuspended } from "@/features/recovery-check/policy";
@@ -91,6 +102,7 @@ import {
   type LinkLogos,
   type PaymentOffer
 } from "@/features/terminal/usePaymentLink";
+import { waitingLayout, type WaitingDensity } from "@/features/terminal/waiting-layout";
 import { formatDate } from "@/lib/locale/date";
 import { formatInteger } from "@/lib/locale/format";
 import { issuerSeconds } from "@/lib/clock";
@@ -130,8 +142,19 @@ const LOGO_BOX = { mobile: { width: 180, height: 48 }, desktop: { width: 240, he
 
 /** The paid and expired screens: the outcome's disc, and its icon. */
 const DISC = { mobile: { size: 96, icon: 38 }, desktop: { size: 112, icon: 44 } };
-/** The waiting screen, mobile: the space between its rows. */
+/** An outcome's and an underpaid sale's space between their rows. */
 const WAITING_GAP = 16;
+/** The waiting screen, mobile: the space between its rows, over its code's ring and at its ends. */
+const WAITING_ROWS = {
+  regular: { gap: 14, ring: 8, top: 6, bottom: 4 },
+  medium: { gap: 11, ring: 8, top: 6, bottom: 4 },
+  compact: { gap: 8, ring: 4, top: 0, bottom: 0 }
+} satisfies Record<WaitingDensity, object>;
+/** France's card brands, under "Tap to Pay on iPhone". */
+const TAP_TO_PAY_BRANDS = 31;
+
+/** A code the sale showed: its network when it has one only, and whether another could show. */
+type ShownCode = { uri: string; choice: boolean; mark: QrMark | null };
 
 type WaitingState = Extract<ChargeState, { phase: "creating" | "open" | "checking" }>;
 
@@ -353,17 +376,26 @@ function Charge({ sale }: { sale: Sale }) {
     registry: onchain === undefined || refused !== false ? undefined : registry,
     tolerance
   });
+  // Which code the sale shows, chosen for this sale only: the next one, and this one created again,
+  // show both networks.
+  const [chosen, setChosen] = useState<{ sale: number; kind: CodeKind } | null>(null);
+  const codeKind = chosen?.sale === sale.tappedAt ? chosen.kind : "both";
   // What the screen asks for, and what "Share" shares (offerOf).
-  const offer = offerOf(state, startedAt + INVOICE_EXPIRY_SECONDS);
+  const offer = offerOf(state, startedAt + INVOICE_EXPIRY_SECONDS, codeKind);
   // The code shown last for this sale (its invoice, or an underpayment's rest): kept, blurred under
   // the spinner (on mobile, after VEIL_DELAY_MS sharp: useCodeVeil), while a payment seen is being
   // checked (Waiting).
   const shownCode = offer?.uri ?? null;
-  const [lastCode, setLastCode] = useState<{ sale: number; uri: string } | null>(null);
+  const [lastCode, setLastCode] = useState<({ sale: number } & ShownCode) | null>(null);
   if (shownCode !== null && (lastCode?.sale !== sale.tappedAt || lastCode.uri !== shownCode)) {
-    setLastCode({ sale: sale.tappedAt, uri: shownCode });
+    setLastCode({
+      sale: sale.tappedAt,
+      uri: shownCode,
+      choice: state.phase === "open" && hasCodeChoice(state),
+      mark: state.phase === "open" ? codeMark(state, codeKind) : null
+    });
   }
-  const keptCode = lastCode?.sale === sale.tappedAt ? lastCode.uri : null;
+  const keptCode = lastCode?.sale === sale.tappedAt ? lastCode : null;
   // The amount shown: due at the point of the hour, what was paid once it is, else the amount of
   // the hour the sale was charged in, until the next hour's is known.
   const sats =
@@ -548,6 +580,8 @@ function Charge({ sale }: { sale: Sale }) {
       now={now}
       endsAt={startedAt + INVOICE_EXPIRY_SECONDS}
       kept={keptCode}
+      codeKind={codeKind}
+      onCodeKind={(kind) => setChosen({ sale: sale.tappedAt, kind })}
       desktop={desktop}
       amount={amount}
       currency={currency}
@@ -1016,17 +1050,6 @@ function failureNotice(
 }
 
 /**
- * The QR of an open sale: both networks in one BIP-21 URI, Lightning alone, or its address alone
- * above the most the Lightning address accepts. Null when there is neither (never so: useSale).
- */
-function invoiceUri(open: Extract<ChargeState, { phase: "open" }>): string | null {
-  if (open.address) {
-    return paymentUri({ address: open.address, sats: open.sats, invoice: open.invoice?.pr });
-  }
-  return open.invoice ? `lightning:${open.invoice.pr}` : null;
-}
-
-/**
  * The QR of an underpaid sale: the rest over Lightning when the service made an invoice of it, and
  * on-chain from `MIN_ONCHAIN_SATS`. Null while there is
  * nothing to show (a small rest whose invoice is being asked).
@@ -1049,10 +1072,10 @@ function restUri(underpaid: Extract<ChargeState, { phase: "underpaid" }>): strin
  * end. The link carries the sale, not the invoice shown: the payer's page asks its own
  * (useSharedInvoice.ts).
  */
-function offerOf(state: ChargeState, endsAt: number): PaymentOffer | null {
+function offerOf(state: ChargeState, endsAt: number, kind: CodeKind): PaymentOffer | null {
   switch (state.phase) {
     case "open":
-      return { address: state.address, endsAt, uri: invoiceUri(state) };
+      return { address: state.address, endsAt, uri: codeUri(state, kind) };
     case "underpaid":
       return { address: state.address, endsAt, uri: restUri(state) };
     default:
@@ -1061,30 +1084,34 @@ function offerOf(state: ChargeState, endsAt: number): PaymentOffer | null {
 }
 
 /**
- * The waiting screen: amount, QR, networks, BoltCard, then the countdown (without a cancel
- * button). "Share", in the header, sends the payer a payment link; what became of it shows as a
- * notification (usePaymentLink). While the invoice is being created, the plate shows a spinner
- * instead of a code. Once the sale ended with nothing received (`checking` without `paymentSeen`),
- * the plate says the request expired, and the countdown counts down the 2 minutes its invoices are
- * still checked for a payment reported late (`lateUntil`, `LateCountdown`), then gives way
- * while the sale is still checked (the address or the declarations not read, the LNURL server
+ * The waiting screen: the amount, the code, which code (CodeKindSwitch), the contactless ways, and
+ * what is awaited (without a cancel button). On a phone, the time left runs around the code
+ * (CodeRing), and all of it fits without scrolling (waitingLayout); on a computer, it is a bar in
+ * the amount's column. "Share", in the header, sends the payer a payment link; what became of it
+ * shows as a notification (usePaymentLink). While the invoice is being created, the plate shows a
+ * spinner instead of a code. Once the sale ended with nothing received (`checking` without
+ * `paymentSeen`), the plate says the request expired, and the time counts down the 2 minutes its
+ * invoices are still checked for a payment reported late (`lateUntil`, `lateCheckTime`), then gives
+ * way while the sale is still checked (the address or the declarations not read, the LNURL server
  * failing). A payment seen but not counted yet, before the sale's end (`checking` with
  * `paymentSeen`: the registry read, when a transaction was sent…), keeps the code shown last,
- * blurred under the spinner (on mobile, after VEIL_DELAY_MS sharp: useCodeVeil), and the countdown
+ * blurred under the spinner (on mobile, after VEIL_DELAY_MS sharp: useCodeVeil), and the time
  * goes on: the sale goes on if the payment does not count (a BoltCard's payment checked must not
- * empty the plate nor set the countdown to 00:00). On mobile, its
- * rows are grouped so that the code and the rest leave apart (`leaving`, PaidArrival.tsx). A sale
- * that should offer Bitcoin and shows no address says why under the networks (OnchainWarning).
- * A card that did not pay says why over the code, blurred, for a few seconds (CardRefusalVeil);
- * a payment seen blurs the code its own way, and prevails. Android 15 and later: beside the
- * BoltCard's line, a button offers the invoice to the payer's phone instead (PhoneTapRow).
- * The business's verified domain, when proven, heads the screen (PosDomain).
+ * empty the plate nor set the time to 00:00). On mobile, its rows are grouped so that the code and
+ * the rest leave apart (`leaving`, PaidArrival.tsx). A sale that should offer Bitcoin and shows no
+ * address says why under its network (OnchainWarning). A card that did not pay says why over the
+ * code for a few seconds (CardRefusalVeil); a payment seen blurs the code its own way, and
+ * prevails. Android 15 and later: a button offers the invoice to the payer's phone instead of
+ * reading cards (PhoneTap.tsx). The business's verified domain, when proven, shows beside the
+ * amount (PosDomain).
  */
 function Waiting({
   state,
   now,
   endsAt,
   kept,
+  codeKind,
+  onCodeKind,
   desktop,
   amount,
   currency,
@@ -1106,7 +1133,9 @@ function Waiting({
   /** Unix seconds: the end of the sale, whatever invoice of the hour is shown. */
   endsAt: number;
   /** The code shown last for the sale (the open invoice's while it shows), null before any. */
-  kept: string | null;
+  kept: ShownCode | null;
+  codeKind: CodeKind;
+  onCodeKind: (kind: CodeKind) => void;
   desktop: boolean;
   amount: string;
   currency: string;
@@ -1157,8 +1186,8 @@ function Waiting({
   const end = open ? open.endsAt : endsAt;
   const secondsLeft =
     checking && !verifying ? 0 : Math.max(0, Math.min(INVOICE_EXPIRY_SECONDS, end - now));
-  const size = desktop ? QR_DESKTOP : QR_MOBILE;
-  const value = open !== null || verifying ? kept : null;
+  const shownCode = open !== null || verifying ? kept : null;
+  const value = shownCode?.uri ?? null;
   const veiled = useCodeVeil(verifying, value !== null, desktop, leaving?.active ?? false);
   // The last card's refusal, for the invoice it was tapped for: another invoice shows none.
   const [refused, setRefused] = useState<{ pr: string; refusal: CardRefusal; at: number } | null>(
@@ -1172,12 +1201,27 @@ function Waiting({
   const reader = useReaderState();
   const ios = bankCard.device === "iphone";
   const android = bankCard.device === "android";
+  const { offer } = bankCard;
+  const unresolved = bankCard.state.phase === "unresolved" ? bankCard.state : null;
+  const tapToPayBrands = ios && offer.kind === "offered" ? offer.brands : null;
+  const frame = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const { density, code: phoneCode } = waitingLayout({
+    width: frame.width,
+    height: frame.height - insets.top - insets.bottom,
+    column: POS_COLUMN_WIDTH,
+    buttons: Platform.OS === "android" ? "round" : "pair",
+    extra: tapToPayBrands?.includes("cb") ? TAP_TO_PAY_BRANDS : 0
+  });
+  const compact = density === "compact" && !desktop;
+  const size = desktop ? QR_DESKTOP : phoneCode;
+  const plate = size + qr.quietZone * 2;
   // An employee's iPhone whose Tap to Pay is not turned on yet (Apple's terms, accepted on the
   // owner's iPhone): told over the screen as it shows, the code and the BoltCard still usable.
   const appleTerms =
     ios &&
     !owner &&
-    bankCard.offer.kind !== "none" &&
+    offer.kind !== "none" &&
     reader.status === "failed" &&
     reader.reason === "appleTerms";
   const notifications = useOptionalNotifications();
@@ -1211,7 +1255,6 @@ function Waiting({
    * where to turn it on.
    */
   const refuseBankCard = (at: number) => {
-    const { offer } = bankCard;
     if (cardInvoice === null) return;
     const refusal: CardRefusal | null =
       offer.kind === "refused"
@@ -1219,7 +1262,10 @@ function Waiting({
         : offer.kind === "notEnabled" && offer.known
           ? {
               title: t("bankCard.pos.notEnabledTitle"),
-              message: t(owner ? "bankCard.pos.notEnabled.owner" : "bankCard.pos.notEnabled.member")
+              message: t(
+                owner ? "bankCard.pos.notEnabled.owner" : "bankCard.pos.notEnabled.member"
+              ),
+              next: t("bankCard.pos.notEnabled.next")
             }
           : null;
     if (refusal !== null) setRefused({ pr: cardInvoice.pr, refusal, at });
@@ -1244,7 +1290,14 @@ function Waiting({
     if (boltCardPaying) return;
     // Stripe's reader needs this phone's reading back first.
     if (phoneTap.step !== null && !(await phoneTap.leave())) return;
-    const { offer } = bankCard;
+    if (unresolved) {
+      const refusal = {
+        title: t("bankCard.pos.blockedTitle"),
+        message: t("bankCard.pos.unresolved")
+      };
+      if (cardInvoice !== null) setRefused({ pr: cardInvoice.pr, refusal, at });
+      return;
+    }
     if (offer.kind === "offered") bankCard.start();
     else if (owner && offer.kind === "notEnabled" && offer.known) setUpBankCard();
     else refuseBankCard(at);
@@ -1276,18 +1329,18 @@ function Waiting({
     />
   );
 
-  const code = (
-    // Centred by its row: the plate aligns itself to the start (QrPlate).
-    <View style={styles.qrRow}>
+  const codePlate = (
+    <>
       <CodePlate
         value={value}
         size={size}
+        mark={shownCode?.mark}
         blurred={veiled || cardBusy}
         ended={
           late ? (
-            <EndedRequest desktop={desktop} />
+            <EndedRequest desktop={desktop} plate={plate} />
           ) : settling ? (
-            <SettlingPayment desktop={desktop} />
+            <SettlingPayment desktop={desktop} plate={plate} />
           ) : undefined
         }
         notice={
@@ -1295,7 +1348,7 @@ function Waiting({
             <CardRefusalVeil
               key={`bank-${bankRefusalAt}`}
               refusal={bankRefusal}
-              desktop={desktop}
+              plate={plate}
               onDone={bankCard.dismiss}
               // A declined card's receipt (Apple's requirement: accepted or declined); a payment
               // left unanswered that stops this one, forgotten once checked in Stripe.
@@ -1321,7 +1374,7 @@ function Waiting({
             <CardRefusalVeil
               key={refusal.at}
               refusal={refusal.refusal}
-              desktop={desktop}
+              plate={plate}
               onDone={() => setRefused(null)}
             />
           ) : undefined
@@ -1329,50 +1382,27 @@ function Waiting({
         plateRef={plateRef}
       />
       {forgetDialog}
-    </View>
+    </>
   );
-  const networks = (
-    <Invitation
-      shown={open !== null}
-      lightning={open?.invoice !== null}
-      bitcoin={open?.address != null}
-    />
-  );
+  // Its place kept while the code comes; nothing to choose once no code is awaited.
+  const codeChoice =
+    late || settling ? null : (
+      <CodeKindSwitch
+        choice={shownCode?.choice ?? false}
+        mark={shownCode?.mark ?? null}
+        kind={codeKind}
+        onChange={onCodeKind}
+        disabled={open === null || cardBusy || (leaving?.active ?? false)}
+      />
+    );
   const warning = open ? (
-    <OnchainWarning
-      reason={open.onchainUnavailable}
-      member={member}
-      explorer={explorer}
-      desktop={desktop}
-    />
+    <OnchainWarning reason={open.onchainUnavailable} member={member} explorer={explorer} />
   ) : null;
-  // Android: a bank card presented to the BoltCard's reading is recognised (a ready Stripe link
-  // only) and opens Stripe's screen, where it is presented again.
-  const boltCard = cardInvoice ? (
-    <BoltCardReader
-      invoice={cardInvoice}
-      stopped={leaving?.active}
-      paused={cardBusy || phoneTap.step !== null}
-      bankCards={android && bankCard.offer.kind !== "none" && reader.status !== "failed"}
-      onBankCard={() => void pressBankCard(Date.now())}
-      onPaying={setBoltCardPaying}
-      bankCardHint={ios && bankCard.offer.kind !== "none"}
-      onRefusal={(next) =>
-        setRefused(next ? { pr: cardInvoice.pr, refusal: next, at: Date.now() } : null)
-      }
-    />
-  ) : null;
-  // The bank card's way in: Android's button under the BoltCard's line, once Stripe is linked; the
-  // iPhone's "Tap to Pay on iPhone" beside it, never hidden nor greyed (Apple's rules), Stripe
-  // linked or not, even for a sale it cannot pay (its press says why, or opens "Bank card" of the
-  // owner's settings). Its line while the reader is prepared and a card read; Stripe's answer never
-  // come: check in Stripe, no other card payment for the sale.
-  const bankCardLine =
-    bankCard.offer.kind === "none" || !open ? null : cardBusy ? (
-      <BankCardBusyLine reader={reader} languageTag={languageTag} />
-    ) : bankCard.state.phase === "unresolved" ? (
+  // Stripe's answer never come: check in Stripe, no other card payment for the sale.
+  const toCheck =
+    unresolved && open && offer.kind !== "none" ? (
       <View style={styles.unresolved}>
-        <BankCardUnresolved reference={bankCard.state.paymentIntentId} />
+        <BankCardUnresolved reference={unresolved.paymentIntentId} />
         <View style={styles.unresolvedAction}>
           <Button
             variant="text"
@@ -1386,56 +1416,78 @@ function Waiting({
         </View>
       </View>
     ) : null;
-  const card =
-    ios && bankCard.offer.kind !== "none" && open && !cardBusy ? (
-      <View style={styles.methodsPair}>
-        {bankCard.state.phase === "unresolved" ? null : (
-          <TapToPayButton
-            brands={bankCard.offer.kind === "offered" ? bankCard.offer.brands : null}
-            onPress={() => void pressBankCard(Date.now())}
-          />
-        )}
-        <View style={styles.methodsPairBolt}>{boltCard}</View>
-      </View>
-    ) : (
-      <>
-        {cardBusy || phoneTap.available === null ? null : phoneTap.available && boltCard ? (
-          <PhoneTapRow
-            step={phoneTap.step}
-            boltCard={boltCard}
-            disabled={boltCardPaying}
-            onPress={() => {
-              setRefused(null);
-              phoneTap.enter();
-            }}
-            onBack={() => void phoneTap.leave()}
-          />
-        ) : (
-          boltCard
-        )}
-        {android &&
-        bankCard.offer.kind === "offered" &&
-        open &&
-        !cardBusy &&
-        bankCard.state.phase !== "unresolved" ? (
-          <View style={styles.bankCardButton}>
-            <BankCardButton
-              brands={bankCard.offer.brands}
-              onPress={() => void pressBankCard(Date.now())}
-            />
-          </View>
-        ) : null}
-      </>
-    );
-  const countdown = late ? (
-    <LateCountdown lateUntil={late.lateUntil} now={now} />
-  ) : (
-    <Countdown
-      label={t("pos.expiresIn")}
-      seconds={secondsLeft}
-      progress={secondsLeft / INVOICE_EXPIRY_SECONDS}
-      hidden={settling}
+  // While the reader is prepared and a card read.
+  const busyLine =
+    cardBusy && open && offer.kind !== "none" ? (
+      <BankCardBusyLine reader={reader} languageTag={languageTag} />
+    ) : undefined;
+  // The iPhone's "Tap to Pay on iPhone", never hidden nor greyed (Apple's rules), Stripe linked or
+  // not, even for a sale it cannot pay (its press says why, or opens "Bank card" of the owner's
+  // settings).
+  const tapToPay =
+    ios && offer.kind !== "none" && open ? (
+      <TapToPayButton
+        brands={tapToPayBrands}
+        compact={compact}
+        onPress={() => void pressBankCard(Date.now())}
+      />
+    ) : undefined;
+  // Android: a bank card presented to the BoltCard's reading is recognised (a ready Stripe link
+  // only) and opens Stripe's screen, where it is presented again.
+  const boltCard = cardInvoice ? (
+    <BoltCardReader
+      invoice={cardInvoice}
+      stopped={leaving?.active}
+      paused={cardBusy || phoneTap.step !== null}
+      bankCards={android && offer.kind !== "none" && reader.status !== "failed"}
+      onBankCard={() => void pressBankCard(Date.now())}
+      onPaying={setBoltCardPaying}
+      bankCardHint={ios && offer.kind !== "none"}
+      beside={tapToPay}
+      busy={busyLine}
+      compact={compact}
+      onRefusal={(next) =>
+        setRefused(next ? { pr: cardInvoice.pr, refusal: next, at: Date.now() } : null)
+      }
     />
+  ) : null;
+  // Android: the line that listens, then a round button for each other way; the line alone while a
+  // bank card is read.
+  const listening = busyLine ? (
+    busyLine
+  ) : phoneTap.available === null ? null : phoneTap.available && boltCard ? (
+    <PhoneTapLine step={phoneTap.step} boltCard={boltCard} />
+  ) : (
+    boltCard
+  );
+  const bankCardButton =
+    android && offer.kind === "offered" && open && !cardBusy && !unresolved ? (
+      <BankCardButton brands={offer.brands} onPress={() => void pressBankCard(Date.now())} />
+    ) : null;
+  const phoneTapButton =
+    phoneTap.available && boltCard && !cardBusy ? (
+      <PhoneTapButton
+        active={phoneTap.step !== null}
+        disabled={boltCardPaying}
+        onPress={() => {
+          setRefused(null);
+          phoneTap.enter();
+        }}
+        onBack={() => void phoneTap.leave()}
+      />
+    ) : null;
+  const contactless = tapToPay ? (
+    (boltCard ?? <ContactlessButtons line={busyLine}>{tapToPay}</ContactlessButtons>)
+  ) : (
+    <>
+      {listening}
+      {bankCardButton || phoneTapButton ? (
+        <View style={styles.roundButtons}>
+          {bankCardButton}
+          {phoneTapButton}
+        </View>
+      ) : null}
+    </>
   );
   const waiting = (
     <WaitingIndicator
@@ -1452,6 +1504,12 @@ function Waiting({
       )}
     />
   );
+  const time = {
+    label: t("pos.expiresIn"),
+    seconds: secondsLeft,
+    progress: secondsLeft / INVOICE_EXPIRY_SECONDS,
+    hidden: settling
+  };
   if (desktop) {
     return (
       <View style={styles.desktopRow}>
@@ -1475,58 +1533,76 @@ function Waiting({
             />
             <SaleNote note={note} align="left" testID="sale-note" />
           </View>
-          {countdown}
+          {late ? <LateCountdown lateUntil={late.lateUntil} now={now} /> : <Countdown {...time} />}
           {waiting}
         </View>
-        <View style={styles.desktopRight}>
-          {code}
-          {networks}
+        <View style={[styles.desktopRight, styles.desktopCode]}>
+          {codePlate}
+          {codeChoice}
           {warning}
-          {card}
-          {bankCardLine}
+          {toCheck}
+          {contactless}
         </View>
       </View>
     );
   }
 
+  const rows = WAITING_ROWS[density];
+  const group = [styles.waitingGroup, { gap: rows.gap }];
+  const lateTime = late
+    ? { label: t("pos.lateCheck.endsIn"), caption: true, ...lateCheckTime(late.lateUntil, now) }
+    : null;
   return (
-    // As laid out while it fits; scrolled otherwise, as the outcomes (a warning on a small phone,
-    // OnchainWarning: the countdown would leave the screen).
+    // As laid out while it fits; scrolled otherwise, as the outcomes (a warning, a small phone,
+    // larger text sizes).
     <ScrollView
       style={styles.waitingScroll}
-      contentContainerStyle={styles.waitingContent}
+      contentContainerStyle={[
+        styles.waitingContent,
+        { gap: rows.gap, paddingTop: rows.top, paddingBottom: rows.bottom }
+      ]}
       alwaysBounceVertical={false}
       showsVerticalScrollIndicator={false}
     >
-      <Animated.View style={[styles.waitingGroup, leaving?.others]}>
-        {domain ? <PosDomain domain={domain} /> : null}
-        <AmountBlock
-          amount={amount}
-          currency={currency}
-          sats={satsLine}
-          satsLabel={satsLabel}
-          bold
-        />
-        <SaleNote note={note} testID="sale-note" />
+      <Animated.View style={[styles.saleRow, leaving?.others]}>
+        <View style={styles.saleAmount}>
+          <AmountBlock
+            amount={amount}
+            currency={currency}
+            sats={satsLine}
+            satsLabel={satsLabel}
+            size={density === "regular" ? "large" : "medium"}
+            align="left"
+            bold
+            style={compact && styles.compactAmount}
+          />
+        </View>
+        {domain || note ? (
+          <View style={styles.saleAside}>
+            {domain ? <PosDomain domain={domain} aside compact={compact} /> : null}
+            <SaleNote note={note} align="right" compact={compact} testID="sale-note" />
+          </View>
+        ) : null}
       </Animated.View>
-      <Animated.View style={[styles.waitingGroup, leaving?.code]}>{code}</Animated.View>
-      <Animated.View style={[styles.waitingGroup, leaving?.others]}>
-        {networks}
+      <Animated.View style={[group, { marginTop: rows.ring }, leaving?.code]}>
+        <CodeRing size={size} {...(lateTime ?? time)}>
+          {codePlate}
+        </CodeRing>
+      </Animated.View>
+      <Animated.View style={[group, leaving?.others]}>
+        {codeChoice}
         {warning}
-        {card}
-        {bankCardLine}
+        {toCheck}
+        {contactless}
       </Animated.View>
-      <View style={styles.push} />
-      <Animated.View style={[styles.waitingGroup, leaving?.others]}>
-        {countdown}
-        {waiting}
-      </Animated.View>
+      <View style={styles.fill} />
+      <Animated.View style={[group, leaving?.others]}>{waiting}</Animated.View>
     </ScrollView>
   );
 }
 
 /**
- * Under the QR: how to pay it, then the networks its
+ * Under the QR of an underpaid sale: how to pay it, then the networks its
  * code carries, "Lightning or Bitcoin". A network out of the code (under `MIN_ONCHAIN_SATS`, no
  * address left, an invoice of the rest being asked, Lightning above the most its address accepts)
  * is not named. While no code is shown, the lines keep their place, hidden: nothing moves when the
@@ -1590,24 +1666,42 @@ function useSaleDomain(): string | null {
 }
 
 /**
- * The business's verified domain over the sale's amount, right under its logo (the header's on a
- * phone, the amount column's on a computer, aligned to its start), or at the top without one: the
- * pill, without a (i), the payer never touching the merchant's device. Shown with the screen, as
- * the amount: never hidden while the code comes.
+ * The business's verified domain, over the sale's amount, right under its logo (the header's on a
+ * phone, the amount column's on a computer, aligned to its start) or at the top without one, or
+ * `aside` that amount: the pill, without a (i), the payer never touching the merchant's device.
+ * Shown with the screen, as the amount: never hidden while the code comes.
  */
-function PosDomain({ domain, desktop = false }: { domain: string; desktop?: boolean }) {
+function PosDomain({
+  domain,
+  desktop = false,
+  aside = false,
+  compact = false
+}: {
+  domain: string;
+  desktop?: boolean;
+  /** Beside the amount, at the screen's right edge (a phone's waiting screen). */
+  aside?: boolean;
+  compact?: boolean;
+}) {
   const styles = useStyles();
   const { t } = useTranslation();
   return (
-    <View style={[styles.domain, desktop && styles.domainDesktop]} testID="pos-domain">
-      <VerifiedDomainBadge domain={domain} label={t("paymentLink.domain.label", { domain })} />
+    <View
+      style={[styles.domain, desktop && styles.domainDesktop, aside && styles.domainAside]}
+      testID="pos-domain"
+    >
+      <VerifiedDomainBadge
+        domain={domain}
+        label={t("paymentLink.domain.label", { domain })}
+        compact={compact}
+      />
     </View>
   );
 }
 
 /**
  * Why a sale that should offer Bitcoin shows no address, in the
- * underpaid ochre, under the networks the code carries: only the causes the merchant can act on.
+ * underpaid ochre, under the network the code carries: only the causes the merchant can act on.
  * The explorer out of reach (mempool.space, or the merchant's node, named: the address's watch
  * reads it alone, no other one stands in), or no address left on the device: the owner's are
  * prepared at each unlocking, then after each address taken while the account stays open
@@ -1615,20 +1709,17 @@ function PosDomain({ domain, desktop = false }: { domain: string; desktop?: bool
  * filled again when the owner unlocks the owner's app (owner-addresses.ts); the device reads it
  * again when a sale finds it empty (readEmptyLot). Stored addresses that could not be read or
  * written are not said: nothing the merchant can do about it. Never asked again for the sale
- * (useSale.ts): its code, and a link shared of it, would change. A Callout, as wide as the code's
- * plate on desktop.
+ * (useSale.ts): its code, and a link shared of it, would change.
  */
 function OnchainWarning({
   reason,
   member,
-  explorer,
-  desktop
+  explorer
 }: {
   reason: OnchainUnavailable | null;
   member: boolean;
   /** The explorer the device reads the chain on, as named (explorerName). */
   explorer: string;
-  desktop: boolean;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -1645,8 +1736,13 @@ function OnchainWarning({
       return null;
   }
   return (
-    <View style={desktop ? styles.warningDesktop : styles.warning}>
-      <Callout tone="warning" testID="onchain-unavailable">
+    <View style={styles.warning}>
+      <Callout
+        tone="warning"
+        large
+        title={t("pos.onchainUnavailable.title")}
+        testID="onchain-unavailable"
+      >
         {text}
       </Callout>
     </View>
@@ -2011,16 +2107,17 @@ function AutoReturnButton({
 const useStyles = makeStyles(({ colors }) => ({
   waiting: { flex: 1, alignItems: "center", gap: WAITING_GAP, paddingTop: 6, paddingBottom: 4 },
   waitingScroll: { flex: 1, minHeight: 0 },
-  waitingContent: {
-    flexGrow: 1,
-    alignItems: "center",
-    gap: WAITING_GAP,
-    paddingTop: 6,
-    paddingBottom: 4
-  },
-  // Laid out as the rows were without it.
-  waitingGroup: { alignSelf: "stretch", alignItems: "center", gap: WAITING_GAP },
+  waitingContent: { flexGrow: 1, alignItems: "center" },
+  // Laid out as the rows were without it (its gap, WAITING_ROWS).
+  waitingGroup: { alignSelf: "stretch", alignItems: "center" },
+  // The amount, then the domain and the note at the right edge, half the width at most.
+  saleRow: { alignSelf: "stretch", flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  saleAmount: { flex: 1, minWidth: 0 },
+  saleAside: { maxWidth: "50%", alignItems: "flex-end", gap: 8 },
+  compactAmount: { gap: 4 },
   push: { flex: 1, minHeight: 4 },
+  // As `push`, between rows whose gaps are enough.
+  fill: { flex: 1 },
   qrRow: { alignSelf: "stretch", flexDirection: "row", justifyContent: "center" },
   invitation: { alignItems: "center", gap: 3 },
   hidden: { opacity: 0 },
@@ -2042,17 +2139,12 @@ const useStyles = makeStyles(({ colors }) => ({
   // Over the amount: the screen's gap, and 2 more.
   domain: { maxWidth: "100%", flexDirection: "row", justifyContent: "center", marginBottom: 2 },
   domainDesktop: { justifyContent: "flex-start", marginBottom: 0 },
+  domainAside: { justifyContent: "flex-end", marginBottom: 0 },
   warning: { alignSelf: "stretch" },
   // "Check in Stripe", then the action once checked, centred under it.
   unresolved: { alignSelf: "stretch", gap: 4 },
   unresolvedAction: { alignItems: "center" },
-  // iPhone: "Tap to Pay on iPhone" and the BoltCard side by side, aligned at their top (France's
-  // brands under the first).
-  methodsPair: { alignSelf: "stretch", flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  methodsPairBolt: { flex: 1 },
-  bankCardButton: { alignSelf: "stretch" },
-  // As wide as the code's plate (CodePlate: the code and its quiet zone).
-  warningDesktop: { width: QR_DESKTOP + qr.quietZone * 2 },
+  roundButtons: { alignSelf: "stretch", flexDirection: "row", justifyContent: "space-evenly" },
   desktopRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -2065,6 +2157,8 @@ const useStyles = makeStyles(({ colors }) => ({
   desktopIdentity: { gap: 12 },
   amountWithNote: { gap: WAITING_GAP },
   desktopRight: { alignItems: "center", gap: 20 },
+  // As wide as the code's plate (CodePlate: the code and its quiet zone).
+  desktopCode: { width: QR_DESKTOP + qr.quietZone * 2 },
   outcome: { flex: 1, alignItems: "center", paddingBottom: 4 },
   outcomeScroll: { alignSelf: "stretch" },
   outcomeBody: { flexGrow: 1, alignItems: "center" },

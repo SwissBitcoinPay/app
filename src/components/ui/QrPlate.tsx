@@ -3,7 +3,8 @@ import { View } from "react-native";
 
 import { makeStyles, palette, qr, radius, useTheme } from "@/theme";
 
-import { qrRuns } from "./qr-modules";
+import { qrLevel, qrRuns, type QrMark } from "./qr-modules";
+import { QrMarkDisc } from "./QrMarkDisc";
 
 type QrPlateProps = {
   value: string;
@@ -17,22 +18,28 @@ type QrPlateProps = {
    * a desktop).
    */
   faded?: boolean;
+  /** The one network the code carries, drawn in its middle (QrMarkDisc); none by default. */
+  mark?: QrMark | null;
+  /** The mark pops in as the plate shows (a change of code, CodePlate). */
+  markPops?: boolean;
 };
 
 /**
  * A scannable QR code on a white plate, in both themes (scanners read dark on light). Modules are
- * drawn as horizontal runs of Views (no SVG dependency); error correction M.
+ * drawn as horizontal runs of Views (no SVG dependency); error correction M, Q under a `mark`.
  */
 export function QrPlate({
   value,
   size = qr.size,
   elevation = "shadow",
   accessibilityLabel,
-  faded = false
+  faded = false,
+  mark = null,
+  markPops = false
 }: QrPlateProps) {
   const { shadow } = useTheme();
   const styles = useStyles();
-  const rows = useMemo(() => qrRuns(value), [value]);
+  const rows = useMemo(() => qrRuns(value, qrLevel(mark)), [value, mark]);
 
   const cell = size / rows.count;
 
@@ -59,6 +66,7 @@ export function QrPlate({
             />
           ))
         )}
+        {mark ? <QrMarkDisc mark={mark} size={size} pops={markPops} /> : null}
       </View>
     </View>
   );

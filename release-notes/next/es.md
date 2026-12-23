@@ -17,6 +17,8 @@
 - **Integraciones**: cada tienda muestra en directo cuántas de sus direcciones onchain están disponibles para nuevos pedidos.
 - **Seguridad**: verifica que una passkey copiada en otro gestor de contraseñas abre tu cuenta, antes de eliminar la antigua.
 - **Monedero**: en «Recibir» encuentras ahora también tu dirección Spark, para recibir desde otro monedero Spark.
+- **Código a elegir**: Al cobrar, muestra solo el código Lightning o solo el de Bitcoin cuando la cartera del cliente no lea el código unificado. <!-- preview:code-choice -->
+- **Cobro**: la pantalla se ha rediseñado, el tiempo restante gira alrededor del código, una tarjeta rechazada se muestra en grande y todo cabe sin desplazarse.
 
 ### Corregido
 

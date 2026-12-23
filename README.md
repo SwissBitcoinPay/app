@@ -58,7 +58,8 @@ The app follows a few principles:
   charging).
 - **One QR code for every wallet**: a Lightning invoice and, from 1,000 sats, an on-chain deposit
   address of the merchant's wallet in a single BIP-21 code. Above the Lightning address's ceiling,
-  the sale goes on-chain only.
+  the sale goes on-chain only. For a wallet that cannot read it, the till shows the **Lightning** or
+  the **Bitcoin** code alone.
 - **No wallet needed at the till**: invoices come from the merchant's Lightning address (LUD-06/16)
   and on-chain payments go to deposit addresses prepared beforehand, so the point of sale works
   without the passkey and without connecting the wallet.
