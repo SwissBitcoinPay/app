@@ -1,6 +1,7 @@
 import { useFocusEffect, useIsFocused, useNavigation, useRouter } from "expo-router";
 import type { TFunction } from "i18next";
 import {
+  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -24,7 +25,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Countdown } from "@/components/ui/Countdown";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Icon, type IconName } from "@/components/ui/Icon";
-import type { QrMark } from "@/components/ui/qr-modules";
+import { prepareQrCodes, type QrMark } from "@/components/ui/qr-modules";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { Text } from "@/components/ui/Text";
 import { VerifiedDomainBadge } from "@/components/ui/VerifiedDomainBadge";
@@ -56,7 +57,13 @@ import { useBankCardSetup } from "@/features/tap-to-pay/useBankCardSetup";
 import { BoltCardReader } from "@/features/terminal/BoltCardReader";
 import type { CardRefusal } from "@/features/terminal/card-refusal";
 import { CardRefusalVeil } from "@/features/terminal/CardRefusalVeil";
-import { codeMark, codeUri, hasCodeChoice, type CodeKind } from "@/features/terminal/code-kind";
+import {
+  codeMark,
+  codeUri,
+  hasCodeChoice,
+  saleCodes,
+  type CodeKind
+} from "@/features/terminal/code-kind";
 import { CodeKindSwitch } from "@/features/terminal/CodeKindSwitch";
 import { CodeRing } from "@/features/terminal/CodeRing";
 import { ContactlessButtons } from "@/features/terminal/Contactless";
@@ -381,8 +388,10 @@ function Charge({ sale }: { sale: Sale }) {
   // show both networks.
   const [chosen, setChosen] = useState<{ sale: number; kind: CodeKind } | null>(null);
   const codeKind = chosen?.sale === sale.tappedAt ? chosen.kind : "both";
+  // The code drawn follows in a render of its own: the switch answers the tap first.
+  const drawnKind = useDeferredValue(codeKind);
   // What the screen asks for, and what "Share" shares (offerOf).
-  const offer = offerOf(state, startedAt + INVOICE_EXPIRY_SECONDS, codeKind);
+  const offer = offerOf(state, startedAt + INVOICE_EXPIRY_SECONDS, drawnKind);
   // The code shown last for this sale (its invoice, or an underpayment's rest): kept, blurred under
   // the spinner (on mobile, after VEIL_DELAY_MS sharp: useCodeVeil), while a payment seen is being
   // checked (Waiting).
@@ -393,10 +402,17 @@ function Charge({ sale }: { sale: Sale }) {
       sale: sale.tappedAt,
       uri: shownCode,
       choice: state.phase === "open" && hasCodeChoice(state),
-      mark: state.phase === "open" ? codeMark(state, codeKind) : null
+      mark: state.phase === "open" ? codeMark(state, drawnKind) : null
     });
   }
   const keptCode = lastCode?.sale === sale.tappedAt ? lastCode : null;
+  // The sale's other codes, made before they are chosen.
+  const open = state.phase === "open" ? state : null;
+  useEffect(() => {
+    if (open) return prepareQrCodes(saleCodes(open));
+    // Again only for another request: `state` is a new object at each render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open?.address, open?.invoice?.pr, open?.sats]);
   // The amount shown: due at the point of the hour, what was paid once it is, else the amount of
   // the hour the sale was charged in, until the next hour's is known.
   const sats =

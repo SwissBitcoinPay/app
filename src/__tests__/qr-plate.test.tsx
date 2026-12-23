@@ -7,9 +7,10 @@ import { CodePlate } from "@/components/ui/CodePlate";
 import { qrLevel, qrRuns } from "@/components/ui/qr-modules";
 import { MARK_SHARE } from "@/components/ui/QrMarkDisc";
 import { QrPlate } from "@/components/ui/QrPlate";
-import { motion, qr, radius } from "@/theme";
+import { motion, palette, qr, radius } from "@/theme";
 
 import { getAnimatedStyle } from "../../jest/animated-style";
+import { drawn, svgColour } from "../../jest/svg";
 
 // Reanimated runs for real here (driven by fake timers); only Reduce Motion is switchable.
 jest.mock("react-native-reanimated", () => ({
@@ -38,6 +39,19 @@ describe("QrPlate", () => {
       padding: qr.quietZone,
       borderRadius: radius.lg
     });
+  });
+
+  it("draws all its dark modules as one path, without a view for each", async () => {
+    const { count, rows } = qrRuns(VALUE);
+    const { root } = await render(<QrPlate value={VALUE} size={200} />);
+    const [svg] = drawn("RNSVGSvgView");
+    expect(svg.props).toMatchObject({ minX: 0, minY: 0, vbWidth: count, vbHeight: count });
+    expect(svg).toHaveStyle({ width: 200, height: 200 });
+    const paths = drawn("RNSVGPath");
+    expect(paths).toHaveLength(1);
+    expect((paths[0].props.d as string).match(/M/g)).toHaveLength(rows.flat().length);
+    expect(svgColour(paths[0].props.fill)).toEqual({ rgb: palette.ink, alpha: 1 });
+    expect(root?.queryAll(() => true).length).toBeLessThan(10);
   });
 
   it("draws the mark of a network in its middle, on a code that spares room for it", async () => {
