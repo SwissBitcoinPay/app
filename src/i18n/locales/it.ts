@@ -2444,7 +2444,7 @@ const it: Translations = {
       starting: "Un attimo…",
       approach: "Avvicina il telefono del cliente",
       read: "Richiesta letta: il cliente conferma sul suo telefono…",
-      back: "Leggi una carta",
+      back: "Leggi una BoltCard",
       failedTitle: "Lightning contactless non disponibile",
       failed: "Riprova."
     },

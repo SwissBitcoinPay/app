@@ -2398,7 +2398,7 @@ const fi: Translations = {
       starting: "Hetkinen…",
       approach: "Tuo asiakkaan puhelin lähelle",
       read: "Pyyntö luettu: asiakas vahvistaa puhelimellaan…",
-      back: "Lue kortti",
+      back: "Lue BoltCard",
       failedTitle: "Lightning-lähimaksu ei ole käytettävissä",
       failed: "Yritä uudelleen."
     },

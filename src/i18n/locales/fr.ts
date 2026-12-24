@@ -2531,7 +2531,7 @@ const fr = {
       starting: "Un instant…",
       approach: "Approchez le téléphone du client",
       read: "Demande lue : le client confirme sur son téléphone…",
-      back: "Lire une carte",
+      back: "Lire une BoltCard",
       failedTitle: "Lightning sans contact indisponible",
       failed: "Réessayez."
     },

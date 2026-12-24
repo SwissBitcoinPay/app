@@ -2427,7 +2427,7 @@ const es: Translations = {
       starting: "Un momento…",
       approach: "Acerca el teléfono del cliente",
       read: "Solicitud leída: el cliente confirma en su teléfono…",
-      back: "Leer tarjeta",
+      back: "Leer BoltCard",
       failedTitle: "Lightning sin contacto no disponible",
       failed: "Inténtalo de nuevo."
     },
