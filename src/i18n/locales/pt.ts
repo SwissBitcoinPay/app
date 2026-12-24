@@ -2423,7 +2423,7 @@ const pt: Translations = {
       starting: "Um momento…",
       approach: "Aproxime o telemóvel do cliente",
       read: "Pedido lido: o cliente confirma no telemóvel…",
-      back: "Ler um cartão",
+      back: "Ler um BoltCard",
       failedTitle: "Lightning sem contacto indisponível",
       failed: "Tente novamente."
     },

@@ -7357,6 +7357,12 @@ describe("point of sale: the invoice offered to the payer's phone (Android 15 an
   /** What the line beside the button says, after its icon. */
   const expectLine = (text: string) =>
     expect(screen.getByTestId("phone-tap-line")).toHaveTextContent(text, { exact: false });
+  /** The images a button holds: a logo, not an icon. */
+  const imagesOf = (testID: string) =>
+    screen
+      .getByTestId(testID)
+      .queryAll((node) => node.type === "Image")
+      .map((node) => node.props.source);
   const settle = (ms = 0) => act(async () => jest.advanceTimersByTimeAsync(ms));
 
   async function offerToPhone() {
@@ -7385,6 +7391,7 @@ describe("point of sale: the invoice offered to the payer's phone (Android 15 an
     expect(await screen.findByTestId("phone-tap")).toHaveTextContent("Contactless Lightning", {
       exact: false
     });
+    expect(imagesOf("phone-tap")).toEqual([]);
     expect(screen.getByText("Or tap the BoltCard")).toBeTruthy();
     expect(mockNfc.read).toBe(2);
     expect(invoiceTagCalls()).toEqual([]);
@@ -7432,11 +7439,15 @@ describe("point of sale: the invoice offered to the payer's phone (Android 15 an
     expect(invoiceTagCalls()).toEqual([`offer ${invoice}`]);
   });
 
-  it("reads the cards again on “Read a card”", async () => {
+  it("reads the cards again on “Read a BoltCard”", async () => {
     lnurlService();
     await openPos();
     await offerToPhone();
     await settle(PAGE_TRANSITION);
+    expect(screen.getByTestId("phone-tap-back")).toHaveTextContent("Read a BoltCard");
+    expect(new Set(imagesOf("phone-tap-back"))).toEqual(
+      new Set([require("../../assets/images/boltcard.png")])
+    );
     await fireEvent.press(screen.getByTestId("phone-tap-back"));
     await settle(PAGE_TRANSITION);
     expect(invoiceTagCalls().at(-1)).toBe("stop");

@@ -9,12 +9,13 @@ import { FadeInPlace, usePageFade } from "@/components/ui/sheet-pages";
 import { Spinner } from "@/components/ui/Spinner";
 import { makeStyles, palette } from "@/theme";
 
-import { ContactlessLine, RoundButton } from "./Contactless";
+import { BoltCardMark, ContactlessLine, RoundButton } from "./Contactless";
 import type { PhoneTapStep } from "./usePhoneTap";
 
 /**
- * "Contactless Lightning" (usePhoneTap): pressed, the button becomes "Read a card" (PhoneTapButton)
- * and the BoltCard's line invites the payer's phone instead, each fading in place, nothing moving.
+ * "Contactless Lightning" (usePhoneTap): pressed, the button becomes "Read a BoltCard"
+ * (PhoneTapButton) and the BoltCard's line invites the payer's phone instead, each fading in place,
+ * nothing moving.
  * `boltCard` stays mounted meanwhile, paused by the screen, out of sight.
  */
 export function PhoneTapLine({
@@ -90,7 +91,7 @@ export function PhoneTapButton({
     >
       <FadeInPlace page={active ? "back" : "phone"}>
         {active ? (
-          <Icon name="credit-card" size={20} />
+          <BoltCardMark size={32} />
         ) : (
           <Icon name="mobile-screen-button" size={22} color={palette.orange} />
         )}

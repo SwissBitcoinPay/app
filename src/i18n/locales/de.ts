@@ -2477,7 +2477,7 @@ const de: Translations = {
       starting: "Einen Moment…",
       approach: "Halten Sie das Kundentelefon heran",
       read: "Anfrage gelesen: Der Kunde bestätigt auf seinem Telefon…",
-      back: "Karte lesen",
+      back: "BoltCard lesen",
       failedTitle: "Lightning kontaktlos nicht verfügbar",
       failed: "Versuchen Sie es erneut."
     },

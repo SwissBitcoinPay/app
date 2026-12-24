@@ -2388,7 +2388,7 @@ const en: Translations = {
       starting: "One moment…",
       approach: "Hold the customer's phone close",
       read: "Request read: the customer confirms on their phone…",
-      back: "Read a card",
+      back: "Read a BoltCard",
       failedTitle: "Contactless Lightning unavailable",
       failed: "Try again."
     },
