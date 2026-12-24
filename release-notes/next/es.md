@@ -1,6 +1,7 @@
 ### Novedades
 
 - **Visa y Mastercard**: Sin contacto en tu teléfono Android, con tu propia cuenta de Stripe. <!-- preview:bank-card -->
+- **Tarjeta a distancia**: Tus enlaces de pago y tus facturas también se pagan con tarjeta, con tu cuenta de Stripe. <!-- preview:card-links -->
 - **Contactos**: En Enviar, elige un destinatario guardado y solo queda el importe. Direcciones, LNURL y claves públicas extendidas. <!-- preview:contacts -->
 - **Contactos**: ponle a un contacto el logo de tu monedero físico: Ledger, BitBox, Trezor, Jade, Coldcard o SeedSigner.
 - **Tarjeta bancaria**: conecta tu cuenta de Stripe en **Ajustes › Cobros › Tarjeta bancaria**; tus empleados también pueden cobrar con tarjeta si lo deseas.

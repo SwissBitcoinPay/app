@@ -51,6 +51,8 @@ import {
 } from "@/lib/media/image";
 import { NOTIFICATION_DURATION } from "@/features/notifications/stack";
 import { FINALIZE_INTERVAL_MS } from "@/features/payment-link/PendingLinksFinalizer";
+import { resetValidatingLinks } from "@/features/payment-link/card-returns";
+import { SHOWN_CARD_INTERVAL_MS } from "@/features/payment-link/useShownCardSale";
 import { VEIL_DELAY_MS } from "@/features/terminal/PaidArrival";
 import { SALES_FOLLOW_INTERVAL_MS } from "@/features/terminal/SalesFollower";
 import { applyLot, lotAddresses } from "@/features/team/member-addresses";
@@ -76,6 +78,7 @@ import {
   parsePaymentLinkFragment,
   saleLinkAddress
 } from "@/lib/payment-link/link";
+import { publishCardAnnouncement } from "@/lib/payment-link/card-announcement";
 import { loadPendingLinks } from "@/lib/payment-link/pending";
 import { clockOffsetSeconds } from "@/lib/clock";
 import { signEvent } from "@/lib/nostr/event";
@@ -147,7 +150,15 @@ import {
 import { readerState } from "@/lib/tap-to-pay/terminal";
 
 import { openTestAccount, testBackupKey, testSeed } from "../../jest/account";
-import { addStripeAccount, tryFetch as stripeFetch } from "../../jest/stripe-api";
+import {
+  addStripeAccount,
+  ALL_PERMISSIONS,
+  payStripeLink,
+  revokeStripeKey,
+  stripeOffline,
+  stripePaymentLinks,
+  tryFetch as stripeFetch
+} from "../../jest/stripe-api";
 import {
   calls as stripeCalls,
   confirming,
@@ -559,7 +570,9 @@ function mockShare() {
 
 /** The link of the share sheet's `call`-th opening (iOS shares it as a URL). */
 function sharedLink(share: ReturnType<typeof mockShare>, call = 0) {
-  const { url } = share.mock.calls[call][0] as { url: string };
+  // Android's share sheet takes a text.
+  const content = share.mock.calls[call][0] as { url: string; message?: string };
+  const url = content.url ?? content.message;
   const ref = parsePaymentLinkFragment(LINK.exec(url)?.[1] ?? "");
   if (ref?.kind !== "sale") throw new Error(`Not a payment link: ${url}`);
   return { url, ref, id: ref.author, key: ref.key };
@@ -6967,6 +6980,344 @@ describe("point of sale: bank cards through Stripe", () => {
     await fireEvent.press(screen.getByTestId("charge"));
     expect(await screen.findByTestId("tap-to-pay-button", undefined, WAIT)).toBeTruthy();
     expect(educationShown()).toBe(1);
+  });
+
+  describe("on payment links", () => {
+    const NEW_KEY = fakeStripeKey("rk", "live", "51QbXaaaaaaaaaaaaaaaaaaaa7Qx3");
+    const TEAM_ID = "a".repeat(64);
+
+    beforeEach(() => resetValidatingLinks());
+
+    /** The device whose links take a card, for `account`, with the business's key. */
+    async function takeCards(account = WALLET) {
+      addStripeAccount({ key: LINK.key, permissions: [...ALL_PERMISSIONS] });
+      answerStripe();
+      await saveDeviceBankCardLink(account, LINK);
+      await savePosOptions(account, {
+        onchain: false,
+        onchainTolerance: 0,
+        bitcoinNode: null,
+        suspendedFrom: null,
+        cardLinks: true
+      });
+    }
+
+    /** An employee's device, as openPos opens the owner's. */
+    async function openEmployeePos() {
+      setClock(START);
+      await saveTerminalProfile({
+        version: 3,
+        team: TEAM_ID,
+        memberName: "Alice",
+        lightningAddress: ADDRESS,
+        businessName: "Fine Bakery",
+        currency: "CHF"
+      });
+      await saveBusinessRegistry(TEAM_ID, BUSINESS);
+      const router = await renderRouter(routes, { initialUrl: "/" });
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+      return { router };
+    }
+
+    /** A sale of 24.50 CHF shared: its link, published. */
+    async function shareSale() {
+      const share = mockShare();
+      const before = publications().length;
+      await type("2", "4", "5", "0");
+      await writeNote("Table 12");
+      await fireEvent.press(screen.getByTestId("charge"));
+      expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("share"));
+      const { ref } = sharedLink(share);
+      await waitFor(
+        () => expect(publications()).toHaveLength(before + PAYMENT_LINK_RELAYS.length),
+        WAIT
+      );
+      return ref;
+    }
+
+    async function saleOf(ref: Awaited<ReturnType<typeof shareSale>>) {
+      const lookup = await fetchPaymentLink(ref, "bc");
+      if (lookup.status !== "found" || lookup.value.kind !== "sale") throw new Error("No sale");
+      return lookup.value.sale;
+    }
+
+    /** The payer's page, back from Stripe's, announces it. */
+    async function payerReturns(
+      ref: Awaited<ReturnType<typeof shareSale>>,
+      [link] = stripePaymentLinks()
+    ) {
+      const back = new URL(link.body["after_completion[redirect][url]"]);
+      await act(() =>
+        publishCardAnnouncement(ref.key, back.searchParams.get("card")!, PAYMENT_LINK_RELAYS)
+      );
+    }
+
+    const pass = (ms: number) => act(async () => jest.advanceTimersByTimeAsync(ms));
+
+    it.each([
+      ["the owner's device in till mode", WALLET, () => openPos()],
+      ["an employee's device with the key", TEAM_ID, () => openEmployeePos()]
+    ])("shows the sale paid by card on %s, and publishes it so", async (_, account, open) => {
+      lnurlService();
+      await takeCards(account);
+      await open();
+      const ref = await shareSale();
+      const [stripe] = stripePaymentLinks();
+      expect(stripe.body).toMatchObject({
+        "line_items[0][price_data][unit_amount]": "2450",
+        "line_items[0][price_data][currency]": "chf",
+        "line_items[0][price_data][product_data][name]": "Table 12"
+      });
+      expect((await saleOf(ref)).card).toMatchObject({ id: stripe.id, url: stripe.url });
+
+      expect(payStripeLink(stripe.id)).toBe(true);
+      await pass(SHOWN_CARD_INTERVAL_MS);
+      expect(await screen.findByText("Paid by card", undefined, WAIT)).toBeTruthy();
+      expect(screen.getByText("Table 12")).toBeTruthy();
+      await waitFor(
+        async () =>
+          expect((await saleOf(ref)).final).toMatchObject({
+            status: "expired",
+            received: 0n,
+            card: { at: expect.any(Number) }
+          }),
+        WAIT
+      );
+      expect(await loadPendingLinks("bc")).toEqual([]);
+    });
+
+    it("shares the link without a card when Stripe does not answer, saying so", async () => {
+      lnurlService();
+      await takeCards();
+      await openPos();
+      stripeOffline();
+      const ref = await shareSale();
+      expect((await saleOf(ref)).card).toBeUndefined();
+      expect(await screen.findByText(/Stripe did not answer/, undefined, WAIT)).toBeTruthy();
+      expect(screen.getByText("Waiting for the payment")).toBeTruthy();
+    });
+
+    it("closes the card once the sale was paid in bitcoin", async () => {
+      const service = lnurlService();
+      await takeCards();
+      await openPos();
+      await shareSale();
+      service.settled.add(lastPaymentHash(service));
+      expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+      await waitFor(() => expect(stripePaymentLinks()[0].active).toBe(false), WAIT);
+    });
+
+    describe("once the sale is paid by a card held to the phone", () => {
+      const paidByCard = { status: "expired", received: 0n, card: { at: expect.any(Number) } };
+
+      /** The phone, linked to Stripe; its links take a card too, or bitcoin only. */
+      async function openPhone({ cardLinks = true } = {}) {
+        lnurlService();
+        android();
+        stripeReader.livemode = true;
+        await takeCards();
+        addStripeAccount({
+          key: LINK.key,
+          permissions: [...ALL_PERMISSIONS],
+          locations: [{ id: LINK.locationId, name: LINK.locationName }]
+        });
+        if (!cardLinks) {
+          await savePosOptions(WALLET, {
+            onchain: false,
+            onchainTolerance: 0,
+            bitcoinNode: null,
+            suspendedFrom: null
+          });
+        }
+        return openPos();
+      }
+
+      async function holdCard() {
+        await fireEvent.press(await screen.findByTestId("bank-card-button", undefined, WAIT));
+        expect(await screen.findByTestId("bank-card-paid-line", undefined, WAIT)).toBeTruthy();
+      }
+
+      it.each([
+        ["takes a card", true],
+        ["takes bitcoin only", false]
+      ])("closes its link that %s, which says paid by card", async (_, cardLinks) => {
+        await openPhone({ cardLinks });
+        const ref = await shareSale();
+        expect((await saleOf(ref)).card !== undefined).toBe(cardLinks);
+        await holdCard();
+        await waitFor(
+          async () => expect((await saleOf(ref)).final).toMatchObject(paidByCard),
+          WAIT
+        );
+        expect(stripePaymentLinks().map(({ active }) => active)).toEqual(cardLinks ? [false] : []);
+        await waitFor(async () => expect(await loadPendingLinks("bc")).toEqual([]), WAIT);
+        expect(screen.queryByText("Sale paid twice")).toBeNull();
+      });
+
+      it("closes the link Stripe was still asked a card for", async () => {
+        await openPhone();
+        const share = mockShare();
+        const answer = jest.mocked(globalThis.fetch).getMockImplementation()!;
+        let release = () => {};
+        const held = new Promise<void>((resolve) => (release = resolve));
+        jest.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+          if (String(input).includes("/v1/payment_links")) await held;
+          return answer(input, init);
+        });
+        await type("2", "4", "5", "0");
+        await fireEvent.press(screen.getByTestId("charge"));
+        await fireEvent.press(await screen.findByTestId("share", undefined, WAIT));
+        const { ref } = sharedLink(share);
+        await holdCard();
+        expect(stripePaymentLinks()).toEqual([]);
+        await act(async () => release());
+        await waitFor(
+          async () => expect((await saleOf(ref)).final).toMatchObject(paidByCard),
+          WAIT
+        );
+        expect(stripePaymentLinks().map(({ active }) => active)).toEqual([false]);
+      });
+
+      it("tries again until Stripe closes the link's page, its screen left", async () => {
+        const { router } = await openPhone();
+        const ref = await shareSale();
+        stripeOffline();
+        await holdCard();
+        await fireEvent.press(screen.getByTestId("back-to-pos"));
+        await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+        await pass(1000);
+        expect((await saleOf(ref)).final).toBeNull();
+        expect(await loadPendingLinks("bc")).toHaveLength(1);
+        stripeOffline(false);
+        await pass(FINALIZE_INTERVAL_MS);
+        await waitFor(
+          async () => expect((await saleOf(ref)).final).toMatchObject(paidByCard),
+          WAIT
+        );
+        expect(stripePaymentLinks()[0].active).toBe(false);
+      });
+
+      it("closes it once Stripe tells a payment it had not answered, the sale left", async () => {
+        const { router } = await openPhone();
+        stripeReader.confirm = "noAnswer";
+        stripeReader.retrieve = "noAnswer";
+        const ref = await shareSale();
+        await fireEvent.press(await screen.findByTestId("bank-card-button", undefined, WAIT));
+        expect(await screen.findByTestId("bank-card-unresolved", undefined, WAIT)).toBeTruthy();
+        await fireEvent.press(screen.getByTestId("charge-back"));
+        await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+        expect((await saleOf(ref)).final).toBeNull();
+        // Read again before another sale's card.
+        stripeReader.confirm = "succeed";
+        stripeReader.retrieve = "answer";
+        await type("0");
+        await fireEvent.press(screen.getByTestId("charge"));
+        await holdCard();
+        await waitFor(
+          async () => expect((await saleOf(ref)).final).toMatchObject(paidByCard),
+          WAIT
+        );
+      });
+
+      it("tells the merchant when the link was paid by card as well", async () => {
+        await openPhone();
+        const ref = await shareSale();
+        await screen.findByTestId("bank-card-button", undefined, WAIT);
+        // Between two readings of the link's card.
+        expect(payStripeLink(stripePaymentLinks()[0].id)).toBe(true);
+        await holdCard();
+        expect(await screen.findByText(/paid twice by bank card/, undefined, WAIT)).toBeTruthy();
+        expect((await saleOf(ref)).final).toMatchObject(paidByCard);
+      });
+
+      it("leaves the link payable after a payment simulated with a test key", async () => {
+        const record = jest.spyOn(saleRecord, "bankCardSaleRecorded").mockReturnValue(false);
+        await openPhone();
+        const ref = await shareSale();
+        await holdCard();
+        await pass(1000);
+        expect(record).toHaveBeenCalled();
+        expect((await saleOf(ref)).final).toBeNull();
+        expect(stripePaymentLinks()[0].active).toBe(true);
+      });
+    });
+
+    it("says it checks the card while Stripe does not answer to the payer's return", async () => {
+      lnurlService();
+      await takeCards();
+      await openPos();
+      const ref = await shareSale();
+      stripeOffline();
+      await payerReturns(ref);
+      expect(await screen.findByText("Checking the card payment…", undefined, WAIT)).toBeTruthy();
+      expect(screen.queryByText("Paid by card")).toBeNull();
+      payStripeLink(stripePaymentLinks()[0].id);
+      stripeOffline(false);
+      await pass(SHOWN_CARD_INTERVAL_MS);
+      expect(await screen.findByText("Paid by card", undefined, WAIT)).toBeTruthy();
+    });
+
+    it("tells an employee without the key that the owner validates the payment", async () => {
+      lnurlService();
+      await takeCards(TEAM_ID);
+      const { router } = await openEmployeePos();
+      const ref = await shareSale();
+      const made = stripePaymentLinks();
+      revokeStripeKey(LINK.key);
+      await payerReturns(ref, made);
+      expect(await screen.findByText("Card payment being confirmed", undefined, WAIT)).toBeTruthy();
+      expect(
+        screen.getByText("The owner's app must confirm it: ask them to open and unlock it.")
+      ).toBeTruthy();
+      expect(screen.queryByTestId("card-unlock")).toBeNull();
+      expect(screen.queryByText("Paid by card")).toBeNull();
+      await fireEvent.press(screen.getByTestId("card-new-sale"));
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+      // Nothing an employee could unlock.
+      expect(screen.queryByTestId("card-validation-banner")).toBeNull();
+    });
+
+    it("asks to unlock the owner's device in till mode, then settles the sale by itself", async () => {
+      lnurlService();
+      setClock(START);
+      // The account holds the key that replaced this device's copy.
+      await unlockPos({ ...OWNER_SETTINGS, bankCard: { ...LINK, key: NEW_KEY, team: false } });
+      closeAccount();
+      await takeCards();
+      const signIn = jest
+        .spyOn(passkey, "signInWithPasskey")
+        .mockRejectedValueOnce(new PasskeyError("cancelled", "Cancelled"))
+        .mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
+      const { router } = await openPos(START, { backupKey: testBackupKey() });
+      const ref = await shareSale();
+      const stripe = stripePaymentLinks()[0];
+      payStripeLink(stripe.id);
+      revokeStripeKey(LINK.key);
+      await payerReturns(ref, [stripe]);
+      expect(await screen.findByText("Card payment being confirmed", undefined, WAIT)).toBeTruthy();
+      expect(screen.queryByTestId("card-validation-banner")).toBeNull();
+
+      // Its passkey dismissed: still to validate.
+      await fireEvent.press(screen.getByTestId("card-unlock"));
+      await waitFor(() => expect(signIn).toHaveBeenCalled(), WAIT);
+      expect(await screen.findByText("Card payment being confirmed")).toBeTruthy();
+
+      // Another sale meanwhile: a banner stays over the till.
+      await fireEvent.press(screen.getByTestId("card-new-sale"));
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+      expect(await screen.findByTestId("card-validation-banner", undefined, WAIT)).toBeTruthy();
+
+      const renewed = addStripeAccount({ key: NEW_KEY, permissions: [...ALL_PERMISSIONS] });
+      renewed.paymentLinks.push(stripe);
+      await fireEvent.press(screen.getByTestId("card-validation-unlock"));
+      await waitFor(
+        async () =>
+          expect((await saleOf(ref)).final).toMatchObject({ card: { at: expect.any(Number) } }),
+        WAIT
+      );
+      expect(screen.queryByTestId("card-validation-banner")).toBeNull();
+    });
   });
 });
 

@@ -26,7 +26,12 @@ import {
   getAccountSettings,
   getAccountTeamKeys
 } from "@/features/account/session";
-import { changeBankCardTeam, changeLogo, linkBankCard } from "@/features/settings/account-settings";
+import {
+  changeBankCardLinks,
+  changeBankCardTeam,
+  changeLogo,
+  linkBankCard
+} from "@/features/settings/account-settings";
 import { leaveBusiness } from "@/features/settings/sign-out";
 import {
   JOIN_RECHECK_MS,
@@ -2666,8 +2671,10 @@ describe("team", () => {
       country: "CH"
     };
     await linkBankCard(link);
+    await changeBankCardLinks(true);
     // The owner's own device holds its copy.
     await expect(loadDeviceBankCardLink(ownerProfile)).resolves.toEqual(link);
+    await expect(loadPosOptions(ownerProfile)).resolves.toMatchObject({ cardLinks: true });
     const { url, member } = await inviteEmployee("Alice");
     const team = getAccountTeamKeys()!;
     const keys = deriveMemberKeys(memberSecret(team, member.id));
@@ -2677,12 +2684,14 @@ describe("team", () => {
     }
     // In the channel, without the owner's switch; never in the profile the point of sale shows.
     expect(found.channel.bankCard).toEqual(link);
+    expect(found.channel.bankCardLinks).toBe(true);
     expect(found.channel.profile).not.toHaveProperty("bankCard");
 
     secureStore.resetSecureStore();
     resetTerminalProfileCache();
     const joined = await joinTeam(await previewInvite(inviteLinkOf(url)!));
     await expect(loadDeviceBankCardLink(joined)).resolves.toEqual(link);
+    await expect(loadPosOptions(joined)).resolves.toMatchObject({ cardLinks: true });
 
     // The owner turns the employees' phones off: out of the channel, and off Alice's device.
     await saveTerminalProfile(ownerProfile);
@@ -2692,6 +2701,7 @@ describe("team", () => {
     await expect(loadDeviceBankCardLink(ownerProfile)).resolves.toEqual(link);
     const after = await fetchChannel(team.publicKey, keys);
     expect(after.status === "found" && after.channel).not.toHaveProperty("bankCard");
+    expect(after.status === "found" && after.channel).not.toHaveProperty("bankCardLinks");
     await saveTerminalProfile({
       version: 3,
       team: team.publicKey,
@@ -2703,6 +2713,7 @@ describe("team", () => {
     resetTerminalProfileCache();
     await expect(syncMembership()).resolves.toBe("active");
     await expect(loadDeviceBankCardLink(joined)).resolves.toBeNull();
+    expect(await loadPosOptions(joined)).not.toHaveProperty("cardLinks");
   });
 
   it("never joins without a relay taking the closed invitation", async () => {

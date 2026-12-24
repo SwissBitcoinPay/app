@@ -7,24 +7,38 @@ import { useNotifications } from "@/features/notifications/NotificationsProvider
 import { logFailure } from "@/lib/log/log";
 import type { ImageView } from "@/lib/media/image";
 import type { PayerNode } from "@/lib/onchain/node";
+import { randomNostrKeys } from "@/lib/nostr/keys";
 import { shareUrl } from "@/lib/payment-link/device";
 import { shareWithSystem } from "@/lib/system-ui";
+import {
+  cardMissingReason,
+  cardOfferOf,
+  type CardMissing
+} from "@/features/payment-link/card-link";
+import { askCardLinks, usePaidTwiceNotice } from "@/features/payment-link/card-returns";
 import { finalizePendingLink, followLink } from "@/features/payment-link/finalize";
 import { recordLink } from "@/features/team/member";
-import { createPaymentLink, publishPaymentLink, type PaymentLink } from "@/lib/payment-link/link";
+import {
+  createPaymentLink,
+  paymentLinkUrl,
+  publishPaymentLink,
+  type PaymentLink
+} from "@/lib/payment-link/link";
 import {
   linkLogos,
   linkRegistryEpoch,
   PAYMENT_LINK_VERSION,
   parsePaymentLinkPayload,
+  type LinkCard,
   type PaymentLinkPayload
 } from "@/lib/payment-link/payload";
-import { pendingOf, savePendingLink } from "@/lib/payment-link/pending";
+import { pendingOf, savePendingLink, type PendingLink } from "@/lib/payment-link/pending";
 import type { BusinessRegistry } from "@/lib/registry/registry";
 
 import type { PointOfSaleProfile, Sale } from "./pos";
 import { invoiceNetwork } from "./invoice";
 import { addressPoolOf, keepAddressForLink } from "./onchain-pool";
+import { usePosOptions } from "./options";
 import type { Settlement } from "./useSale";
 
 export type PaymentLinkFeedback =
@@ -94,19 +108,22 @@ export type PaymentOffer = {
 type Current = {
   /** The sale the link is of: another sale makes another link. */
   sale: Sale;
-  link: PaymentLink;
+  /** Known before the link is made (paymentLinkUrl): what "Share" shares. */
+  url: string;
+  /** Null while its bank card is asked from Stripe. */
+  link: PaymentLink | null;
   /** Whether a relay took the link's event, or one is being asked. */
   publication: "none" | "publishing" | "published";
 };
 
 /**
- * Publishes the link's event, unless a relay took it or is being asked; `onFailure` when none took
- * it (then the next call publishes it again).
+ * Publishes the link's event once it is made, unless a relay took it or is being asked; `onFailure`
+ * when none took it (then the next call publishes it again).
  */
 function publish(entry: Current, onFailure: () => void): void {
-  if (entry.publication !== "none") return;
-  entry.publication = "publishing";
   const { link } = entry;
+  if (link === null || entry.publication !== "none") return;
+  entry.publication = "publishing";
   publishPaymentLink(link).then(
     () => {
       entry.publication = "published";
@@ -130,6 +147,10 @@ function publish(entry: Current, onFailure: () => void): void {
  * The link is kept on the device until its final version is published (pending.ts): at once when
  * this screen sees the sale paid (`settlement`), else by the pending links' worker once the screen
  * is gone (src/features/payment-link/PendingLinksFinalizer.tsx).
+ *
+ * When the business's links take a bank card (card-link.ts), the link waits for Stripe, a few
+ * seconds at most, before it is sealed and published: its URL, shared meanwhile, does not depend on
+ * it. Without a card, a notification says why.
  *
  * What became of it shows as a notification: the link copied (success), or why it does
  * not work yet (error, with "Try again", which shares again). A failed publication is not replaced
@@ -177,7 +198,11 @@ export function usePaymentLink({
    * final version, published here at once when paid.
    */
   settlement: Settlement | null;
-}): { share: () => void } {
+}): {
+  share: () => void;
+  /** The sale's link as this device keeps it, once made; null before. */
+  pending: PendingLink | null;
+} {
   const { t } = useTranslation();
   const { notify, dismiss } = useNotifications();
   // Where the sale's on-chain address came from: it goes back there with the link's final version.
@@ -187,6 +212,8 @@ export function usePaymentLink({
   const shownSale = useRef<Sale | null>(null);
   // The last message, for its sale.
   const last = useRef<{ sale: Sale; feedback: PaymentLinkFeedback; id: number } | null>(null);
+  // Why the link shown takes no bank card, beside the last message.
+  const cardNotice = useRef<number | null>(null);
   // "Try again" shares the sale shown when it is pressed.
   const shareAgain = useRef<() => void>(() => undefined);
 
@@ -217,6 +244,16 @@ export function usePaymentLink({
     [notify, dismiss, t]
   );
 
+  const showCardMissing = (forSale: Sale, missing: CardMissing) => {
+    if (forSale !== shownSale.current) return;
+    cardNotice.current = notify({
+      tone: "warning",
+      title: t("bankCard.links.shareTitle"),
+      body: t("bankCard.links.shareBody", { reason: cardMissingReason(missing, t) }),
+      key: "payment-link-card"
+    });
+  };
+
   // Another sale, or no request shown (paid, expired, the next hour's invoice being asked, left):
   // the last message goes. The link stays the same through the sale's hours.
   const asking = offer !== null ? sale : null;
@@ -226,28 +263,35 @@ export function usePaymentLink({
       shownSale.current = null;
       if (last.current) dismiss(last.current.id);
       last.current = null;
+      if (cardNotice.current !== null) dismiss(cardNotice.current);
+      cardNotice.current = null;
     };
   }, [asking, dismiss]);
 
   // The sale's link, once made: this screen follows its sale, the pending links' worker leaves it.
-  const [linkId, setLinkId] = useState<{ sale: Sale; id: string } | null>(null);
-  const followedId = linkId?.sale === sale ? linkId.id : null;
-  useEffect(() => (followedId === null ? undefined : followLink(followedId)), [followedId]);
+  const [made, setMade] = useState<{ sale: Sale; pending: PendingLink } | null>(null);
+  const pending = made?.sale === sale ? made.pending : null;
+  useEffect(() => {
+    if (pending === null) return;
+    const unfollow = followLink(pending.id);
+    return () => {
+      unfollow();
+      if (pending.payload.card) askCardLinks();
+    };
+  }, [pending]);
+  const onPaidTwice = usePaidTwiceNotice();
 
   // Paid: the link's final version, at once, tried once here (an expired sale's waits 3 hours,
   // and a failure is tried again, by the worker once this screen is gone).
   const paidSettlement = settlement?.status === "paid" ? settlement : null;
   const finalized = useRef<string | null>(null);
   useEffect(() => {
-    const entry = current.current;
-    if (!paidSettlement || !entry || entry.sale !== sale || followedId === null) return;
-    if (finalized.current === followedId) return;
-    finalized.current = followedId;
-    void finalizePendingLink(
-      pendingOf(entry.link, entry.link.payload.onchainAddress === null ? null : pool, tolerance),
-      paidSettlement
-    );
-  }, [paidSettlement, sale, followedId, pool, tolerance]);
+    if (!paidSettlement || pending === null || finalized.current === pending.id) return;
+    finalized.current = pending.id;
+    void finalizePendingLink(pending, paidSettlement, undefined, undefined, onPaidTwice);
+  }, [paidSettlement, pending, onPaidTwice]);
+
+  const options = usePosOptions(profile);
 
   const share = () => {
     if (!offer) return;
@@ -258,52 +302,79 @@ export function usePaymentLink({
       return;
     }
     const feedback = (next: PaymentLinkFeedback | null) => show(sale, next);
+    const publishEntry = (entry: Current) => publish(entry, () => feedback("publishFailed"));
     let entry = current.current;
     if (entry?.sale !== sale) {
       const payload = paymentLinkPayload(offer, sale, profile, business, taker, payerNode, logos);
-      try {
-        // The payer's page would refuse it (a business name too long…): never shared.
-        if (!parsePaymentLinkPayload(payload, invoiceNetwork())) throw new Error("Invalid payload");
-        entry = {
-          sale,
-          // Sealed with the sale's own key: the payer's page declares its invoices with the keys
-          // it gives (src/lib/registry/).
-          link: createPaymentLink(payload, origin, undefined, sale.key, sale.relays),
-          publication: "none"
-        };
-      } catch (error) {
-        logFailure("Creating the payment link failed", error);
+      // The payer's page would refuse it (a business name too long…): never shared.
+      if (!parsePaymentLinkPayload(payload, invoiceNetwork())) {
+        logFailure("Creating the payment link failed: its payload is not valid");
         feedback("shareFailed");
         return;
       }
-      current.current = entry;
-      setLinkId({ sale, id: entry.link.id });
-      // Kept until its final version is published, also after a restart; its on-chain address
-      // goes back to the pool with it when nothing paid it (finalize.ts), never before.
-      if (offer.address !== null) keepAddressForLink(offer.address);
-      savePendingLink(entry.link, offer.address === null ? null : pool, tolerance).catch(
-        (error: unknown) => {
-          logFailure("Keeping the payment link failed", error);
+      const author = randomNostrKeys();
+      const made: Current = {
+        sale,
+        url: paymentLinkUrl(origin, author.publicKey, sale.key, sale.relays),
+        link: null,
+        publication: "none"
+      };
+      // Sealed with the sale's own key: the payer's page declares its invoices with the keys it
+      // gives (src/lib/registry/).
+      const make = (card: LinkCard | null) => {
+        const link = createPaymentLink(
+          card ? { ...payload, card } : payload,
+          origin,
+          undefined,
+          sale.key,
+          sale.relays,
+          author
+        );
+        const linkPool = offer.address === null ? null : pool;
+        made.link = link;
+        // Another sale's may be shared since.
+        if (current.current === made) {
+          setMade({ sale, pending: pendingOf(link, linkPool, tolerance) });
         }
-      );
-      // The owner can publish its final version if this device does not, and sees from any of its
-      // devices that the sale is not final yet (an employee's, or one of its own devices).
-      recordLink(profile, {
-        id: entry.link.id,
-        key: entry.link.key,
-        createdAt: entry.link.event.created_at,
-        onchainAddress: entry.link.payload.onchainAddress,
-        relays: entry.link.relays,
-        secretKey: entry.link.secretKey,
-        business,
-        tolerance
-      });
+        // Kept until its final version is published, also after a restart; its on-chain address
+        // goes back to the pool with it when nothing paid it (finalize.ts), never before.
+        savePendingLink(link, linkPool, tolerance).then(
+          // Left, or paid by a card held to the phone, while Stripe was asked: the pending links'
+          // worker follows it from now.
+          () => askCardLinks(),
+          (error: unknown) => logFailure("Keeping the payment link failed", error)
+        );
+        // The owner can publish its final version if this device does not, and sees from any of its
+        // devices that the sale is not final yet (an employee's, or one of its own devices).
+        recordLink(profile, {
+          id: link.id,
+          key: link.key,
+          createdAt: link.event.created_at,
+          onchainAddress: link.payload.onchainAddress,
+          relays: link.relays,
+          secretKey: link.secretKey,
+          business,
+          tolerance
+        });
+      };
+      // Its payer may hold it as soon as it is shared, before it is made.
+      if (offer.address !== null) keepAddressForLink(offer.address);
+      current.current = made;
+      entry = made;
+      if (options && !options.cardLinks) {
+        make(null);
+      } else {
+        void cardOfferOf(profile, payload).then(({ card, missing }) => {
+          make(card);
+          publishEntry(made);
+          if (missing) showCardMissing(sale, missing);
+        });
+      }
     }
-    const link = entry;
     feedback(null);
     // First, within the tap: browsers only open their share sheet right after a gesture.
-    const sharing = shareUrl(link.link.url);
-    publish(link, () => feedback("publishFailed"));
+    const sharing = shareUrl(entry.url);
+    publishEntry(entry);
     // A failed publication keeps its message: the link does not work until it is published.
     const unlessUnpublished = (next: PaymentLinkFeedback) => {
       if (last.current?.sale === sale && last.current.feedback === "publishFailed") return;
@@ -324,5 +395,5 @@ export function usePaymentLink({
     shareAgain.current = share;
   });
 
-  return { share };
+  return { share, pending };
 }

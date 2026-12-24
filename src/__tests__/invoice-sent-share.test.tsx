@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { NotificationsProvider } from "@/features/notifications/NotificationsProvider";
 import { SentScreen } from "@/features/invoices/SentScreen";
+import type { CardMissing } from "@/features/payment-link/card-link";
 import type { Invoice } from "@/lib/invoice/record";
 import { canShareUrl } from "@/lib/payment-link/device.web";
 
@@ -89,10 +90,12 @@ describe("canShareUrl in a browser", () => {
 });
 
 describe("the invoice created, in the web app", () => {
-  const renderSent = () =>
+  const renderSent = (cardMissing: CardMissing | null = null) =>
     render(
       <NotificationsProvider>
         <SentScreen
+          card={false}
+          cardMissing={cardMissing}
           invoice={invoice}
           businessName="Fine Bakery"
           onClose={jest.fn()}
@@ -119,5 +122,19 @@ describe("the invoice created, in the web app", () => {
     expect(screen.getByTestId("invoice-sent-copy")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("invoice-sent-share"));
     expect(share).toHaveBeenCalledWith({ url: URL });
+  });
+
+  it("says why its link takes no bank card when it should", async () => {
+    browser(undefined);
+    await renderSent();
+    expect(screen.queryByTestId("invoice-sent-card-missing")).toBeNull();
+    await screen.unmount();
+    await renderSent({ reason: "refused", detail: "Amount too small" });
+    expect(screen.getByText("Bank card not added")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Stripe refused (Amount too small). Your customer can pay this invoice in bitcoin."
+      )
+    ).toBeTruthy();
   });
 });

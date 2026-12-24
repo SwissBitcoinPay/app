@@ -325,7 +325,8 @@ export async function joinTeam({
     onchain,
     onchainTolerance: channel.onchainTolerance ?? 0,
     bitcoinNode: channel.bitcoinNode ?? null,
-    suspendedFrom: channel.suspendedFrom ?? null
+    suspendedFrom: channel.suspendedFrom ?? null,
+    ...(channel.bankCardLinks ? { cardLinks: true } : {})
   });
   await saveBranding(invite.team, {
     logo,
@@ -962,7 +963,8 @@ async function syncChannel(): Promise<MembershipSync> {
       onchain,
       onchainTolerance: channel.onchainTolerance ?? 0,
       bitcoinNode: channel.bitcoinNode ?? null,
-      suspendedFrom: channel.suspendedFrom ?? null
+      suspendedFrom: channel.suspendedFrom ?? null,
+      ...(channel.bankCardLinks ? { cardLinks: true } : {})
     });
     // The business's avatar and full logo, with the photo of now (a photo being saved waits:
     // withOwnBranding).

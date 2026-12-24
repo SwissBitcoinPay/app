@@ -173,6 +173,12 @@ export type TeamChannel =
        * field: apps before then ignore it, no new version.
        */
       bankCard?: BankCardLink;
+      /**
+       * An employee's, with `bankCard` only: the payment links of its point of sale take a bank
+       * card too ("Bank card on payment links"). Absent otherwise, and from the channels of apps
+       * before then. An optional field: apps before then ignore it, no new version.
+       */
+      bankCardLinks?: true;
       /** Unix seconds, strictly increasing: the record's `created_at`. */
       updatedAt: number;
     }
@@ -290,6 +296,7 @@ function parseChannel(value: unknown, event: NostrEvent): TeamChannel | null {
     ...(exportEpoch ? { exportEpoch } : {}),
     ...(suspendedFrom !== null ? { suspendedFrom } : {}),
     ...(bankCard ? { bankCard } : {}),
+    ...(bankCard && v.bankCardLinks === true ? { bankCardLinks: true } : {}),
     updatedAt: v.updatedAt
   };
 }

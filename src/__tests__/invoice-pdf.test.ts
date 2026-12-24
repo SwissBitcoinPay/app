@@ -125,6 +125,19 @@ describe("invoiceHtml", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
+  it("offers the bank card beside bitcoin when its link takes one", () => {
+    const withCard = invoiceHtml(invoice(), {
+      businessName: "Fine Bakery",
+      card: true,
+      language: "en",
+      languageTag: "en-CH",
+      t,
+      business: NO_DETAILS
+    });
+    expect(body(withCard)).toContain("Pay in bitcoin or by bank card");
+    expect(body(html())).not.toContain("bank card");
+  });
+
   it("writes the business's address under its name, once a line of it is typed", () => {
     const address = {
       street: "4 Market Street",

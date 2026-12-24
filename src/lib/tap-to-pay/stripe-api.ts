@@ -1,12 +1,17 @@
-import { STRIPE_API_ORIGIN } from "@/config/tap-to-pay";
+import {
+  STRIPE_API_ORIGIN,
+  STRIPE_PAYMENT_LINK_ID,
+  STRIPE_PAYMENT_LINK_URL
+} from "@/config/tap-to-pay";
 
 import { isLocationId, isLocationName, MAX_LOCATION_NAME_LENGTH } from "./link";
 
 /*
  * Stripe's REST API, called by the device itself with the merchant's restricted key (no server of
  * sattle.me in between): a connection token for the reader of the phone (Stripe Terminal's SDK
- * asks for one when it connects), and the account's Terminal locations. Bodies are form-encoded,
- * as Stripe's API takes them; every answer is checked before use. The key is never logged.
+ * asks for one when it connects), the account's Terminal locations, and the Payment Links the
+ * business's own payment links offer the bank card with. Bodies are form-encoded, as Stripe's API
+ * takes them; every answer is checked before use. The key is never logged.
  */
 
 /** How long a call may take, its body included. */
@@ -19,6 +24,8 @@ export type StripeApiErrorCode =
   | "permission"
   /** The location is not one of the account (deleted in Stripe): 404. */
   | "locationUnknown"
+  /** The Payment Link is not one of the account (another account's key): 404. */
+  | "linkUnknown"
   /** Stripe refused the request itself (`reason`: its message): another 4xx. */
   | "refused"
   /** No answer: offline, timeout, or Stripe failing (429, 5xx). */
@@ -71,8 +78,11 @@ export type NewLocation = {
   country: string;
 };
 
-/** The key a call is made with, and the fetch it goes through (tests: the fake API). */
-export type StripeCall = { key: string; fetchImpl?: typeof fetch };
+/**
+ * The key a call is made with, the fetch it goes through (tests: the fake API), and how long it
+ * may take (STRIPE_TIMEOUT_MS).
+ */
+export type StripeCall = { key: string; fetchImpl?: typeof fetch; timeoutMs?: number };
 
 function formBody(fields: Record<string, string>): string {
   return Object.entries(fields)
@@ -80,16 +90,21 @@ function formBody(fields: Record<string, string>): string {
     .join("&");
 }
 
+const PAYMENT_LINKS_PATH = "/v1/payment_links";
+
 /** The longest part of Stripe's message kept. */
 const MAX_REASON_LENGTH = 300;
 
-function errorOf(status: number, body: unknown): StripeApiError {
+function errorOf(status: number, body: unknown, path: string): StripeApiError {
   const error = (body as { error?: { message?: unknown; code?: unknown } } | null)?.error;
   const message = typeof error?.message === "string" ? error.message : "";
   if (status === 401) return new StripeApiError("unknownKey", "Stripe refused the key");
   if (status === 403) {
     const permission = /\b(rak_[a-z_]+)\b/.exec(message)?.[1] ?? null;
     return new StripeApiError("permission", "The key lacks a permission", { permission });
+  }
+  if (status === 404 && path.startsWith(PAYMENT_LINKS_PATH)) {
+    return new StripeApiError("linkUnknown", "Stripe has no such payment link");
   }
   if (status === 404) return new StripeApiError("locationUnknown", "Stripe has no such location");
   if (status === 429 || status >= 500) {
@@ -103,13 +118,13 @@ function errorOf(status: number, body: unknown): StripeApiError {
 }
 
 async function call(
-  { key, fetchImpl = fetch }: StripeCall,
+  { key, fetchImpl = fetch, timeoutMs = STRIPE_TIMEOUT_MS }: StripeCall,
   method: "GET" | "POST",
   path: string,
   fields?: Record<string, string>
 ): Promise<unknown> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), STRIPE_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     let response: Response;
     try {
@@ -135,7 +150,7 @@ async function call(
         throw new StripeApiError("invalidResponse", "Stripe's answer is not JSON", { cause });
       }
     }
-    if (!response.ok) throw errorOf(response.status, body);
+    if (!response.ok) throw errorOf(response.status, body, path);
     return body;
   } finally {
     clearTimeout(timer);
@@ -224,4 +239,111 @@ export async function createConnectionToken(
     throw new StripeApiError("invalidResponse", "Stripe's connection token is out of shape");
   }
   return v.secret;
+}
+
+/** What a new Payment Link charges and says (createPaymentLink). */
+export type NewPaymentLink = {
+  /** As Stripe writes it (stripeAmountOf). */
+  amount: number;
+  /** ISO 4217, upper case. */
+  currency: string;
+  /** The product's name, on Stripe's page and its receipt. */
+  name: string;
+  /** The payment's description in the merchant's dashboard; "" for none. */
+  description: string;
+  /** Where Stripe sends the payer back once they paid. */
+  returnUrl: string;
+};
+
+/**
+ * Creates a Payment Link of a fixed amount, by card only (Apple Pay and Google Pay are cards),
+ * paid at most once: Stripe hosts its page. Without a message of the app's: Stripe writes its page
+ * in the payer's language.
+ */
+export async function createPaymentLink(
+  stripe: StripeCall,
+  { amount, currency, name, description, returnUrl }: NewPaymentLink
+): Promise<{ id: string; url: string; livemode: boolean }> {
+  const body = await call(stripe, "POST", PAYMENT_LINKS_PATH, {
+    "line_items[0][price_data][currency]": currency.toLowerCase(),
+    "line_items[0][price_data][unit_amount]": String(amount),
+    "line_items[0][price_data][product_data][name]": name,
+    "line_items[0][quantity]": "1",
+    "payment_method_types[0]": "card",
+    "restrictions[completed_sessions][limit]": "1",
+    submit_type: "pay",
+    ...(description ? { "payment_intent_data[description]": description } : {}),
+    "payment_intent_data[metadata][source]": "sattle.me",
+    "metadata[source]": "sattle.me",
+    "after_completion[type]": "redirect",
+    "after_completion[redirect][url]": returnUrl
+  });
+  const v = body as Record<string, unknown> | null;
+  if (
+    v?.object !== "payment_link" ||
+    typeof v.id !== "string" ||
+    !STRIPE_PAYMENT_LINK_ID.test(v.id) ||
+    typeof v.url !== "string" ||
+    !STRIPE_PAYMENT_LINK_URL.test(v.url) ||
+    typeof v.livemode !== "boolean"
+  ) {
+    throw new StripeApiError("invalidResponse", "Stripe's payment link is out of shape");
+  }
+  return { id: v.id, url: v.url, livemode: v.livemode };
+}
+
+/** A Payment Link as Stripe tells it. */
+export type StripePaymentLink = {
+  /** Whether its page still takes a payment. */
+  active: boolean;
+  livemode: boolean;
+  /** How many times it was paid: a card pays as its session completes. */
+  completed: number;
+};
+
+async function paymentLinkCall(
+  stripe: StripeCall,
+  method: "GET" | "POST",
+  id: string,
+  fields?: Record<string, string>
+): Promise<StripePaymentLink> {
+  if (!STRIPE_PAYMENT_LINK_ID.test(id)) {
+    throw new StripeApiError("linkUnknown", "Not a payment link id");
+  }
+  const body = await call(stripe, method, `${PAYMENT_LINKS_PATH}/${id}`, fields);
+  const v = body as {
+    object?: unknown;
+    id?: unknown;
+    active?: unknown;
+    livemode?: unknown;
+    restrictions?: { completed_sessions?: { count?: unknown } | null } | null;
+  } | null;
+  const completed = v?.restrictions?.completed_sessions?.count;
+  if (
+    v?.object !== "payment_link" ||
+    v.id !== id ||
+    typeof v.active !== "boolean" ||
+    typeof v.livemode !== "boolean" ||
+    typeof completed !== "number" ||
+    !Number.isSafeInteger(completed) ||
+    completed < 0
+  ) {
+    throw new StripeApiError("invalidResponse", "Stripe's payment link is out of shape");
+  }
+  return { active: v.active, livemode: v.livemode, completed };
+}
+
+/** One Payment Link of the account; StripeApiError "linkUnknown" when it has none of this id. */
+export function getPaymentLink(stripe: StripeCall, id: string): Promise<StripePaymentLink> {
+  return paymentLinkCall(stripe, "GET", id);
+}
+
+/** Closes a Payment Link, whose page takes no payment any more, and tells whether it was paid. */
+export function closePaymentLink(stripe: StripeCall, id: string): Promise<StripePaymentLink> {
+  return paymentLinkCall(stripe, "POST", id, { active: "false" });
+}
+
+/** Resolves when the key may make Payment Links; StripeApiError "permission" when it lacks it. */
+export async function checkPaymentLinksAccess(stripe: StripeCall): Promise<void> {
+  await call(stripe, "GET", `${PAYMENT_LINKS_PATH}?limit=1`);
 }

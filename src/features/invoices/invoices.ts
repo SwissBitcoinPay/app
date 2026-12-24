@@ -64,6 +64,8 @@ import { queryRelaysPaged, type RelayCall } from "@/lib/nostr/pool";
 import { RECORD_KIND } from "@/lib/nostr/record";
 import { payerNodeOf, type PayerNode } from "@/lib/onchain/node";
 import type { ImageView } from "@/lib/media/image";
+import { cardOfferOf, type CardMissing } from "@/features/payment-link/card-link";
+import { askCardLinks } from "@/features/payment-link/card-returns";
 import { createPaymentLink, publishPaymentLink, type PaymentLink } from "@/lib/payment-link/link";
 import {
   linkLogos,
@@ -668,6 +670,8 @@ export type PreparedInvoice = {
   signature: string;
   link: PaymentLink;
   pool: AddressPool | null;
+  /** Why it takes no bank card when it should; null otherwise. */
+  cardMissing: CardMissing | null;
   /**
    * The tolerance of on-chain underpayments its sale is settled with (basis points, the account's
    * when the link was made: src/lib/onchain/tolerance.ts); never in the link.
@@ -792,26 +796,29 @@ async function requireLightningBounds(
 /**
  * Makes the payment link of an invoice to send (not published) with its `terms`: a sale of `total`
  * from now to the end of its due date, the business's registry and the link owner key of the open
- * account, who took it (this device, as the point of sale says it), and its on-chain address if
- * any. The address goes back to the pool when the link is not made.
+ * account, who took it (this device, as the point of sale says it), its on-chain address if any,
+ * and the bank card the business's links take, when Stripe gives one (cardOfferOf). The address goes
+ * back to the pool when the link is not made.
  */
-function prepareLink(
+async function prepareLink(
   open: OpenInvoices,
   form: InvoiceForm,
   number: InvoiceNumber,
   profile: OwnerTerminalProfile,
   note: LinkNote,
   { origin, endsAt, pool, address, tolerance, saleKey, taker, payerNode, logos }: LinkTerms
-): { link: PaymentLink; pool: AddressPool | null; tolerance: number } {
+): Promise<Pick<PreparedInvoice, "link" | "pool" | "cardMissing" | "tolerance">> {
   const { totalMinor } = invoiceTotals(form.lines);
   const business = deriveBusinessRegistry(open.team);
+  const fiat = { minor: totalMinor, digits: form.currency.digits, currency: form.currency.code };
+  const linkNote = note(formatInvoiceNumber(number));
   const startsAt = nowUnix();
   const payload: PaymentLinkPayload = {
     version: LONG_SALE_LINK_VERSION,
     businessName: profile.businessName,
     lightningAddress: profile.lightningAddress,
-    fiat: { minor: totalMinor, digits: form.currency.digits, currency: form.currency.code },
-    note: note(formatInvoiceNumber(number)),
+    fiat,
+    note: linkNote,
     onchainAddress: address,
     startsAt,
     endsAt,
@@ -830,10 +837,11 @@ function prepareLink(
     if (address !== null) void releaseOnchainAddress(pool, address);
     throw new InvoiceError("invalid", "Invalid payment link");
   }
-  const link = createPaymentLink(payload, origin, startsAt, saleKey);
+  const { card, missing } = await cardOfferOf(profile, { fiat, note: linkNote });
+  const link = createPaymentLink(card ? { ...payload, card } : payload, origin, startsAt, saleKey);
   // Its address goes back to the pool with its final version only (finalize.ts).
   if (address !== null) keepAddressForLink(address);
-  return { link, pool: address === null ? null : pool, tolerance };
+  return { link, pool: address === null ? null : pool, cardMissing: missing, tolerance };
 }
 
 /**
@@ -896,21 +904,19 @@ export async function sendInvoice({
       }
       throw error;
     }
-    const { link, pool, tolerance } = prepareLink(open, values, number, profile, note, terms);
     made = {
       id,
       number,
       createdAt: saved?.createdAt ?? prepared?.createdAt ?? nowUnix(),
       signature,
-      link,
-      pool,
-      tolerance
+      ...(await prepareLink(open, values, number, profile, note, terms))
     };
     onPrepared(made);
     // Kept until its final version is published, also after a restart.
-    await savePendingLink(link, pool, tolerance).catch((error: unknown) => {
+    await savePendingLink(made.link, made.pool, made.tolerance).catch((error: unknown) => {
       logFailure("Keeping the invoice's payment link failed", error);
     });
+    if (made.link.payload.card) askCardLinks();
   }
   const { link } = made;
   try {

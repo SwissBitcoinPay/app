@@ -210,6 +210,8 @@ function Wizard({ source, copy }: { source: Invoice | null; copy: boolean }) {
       <SentScreen
         invoice={sent}
         businessName={owner.businessName}
+        card={prepared?.link.payload.card !== undefined}
+        cardMissing={prepared?.cardMissing ?? null}
         onClose={toWallet}
         onNew={() => router.replace("/wallet/invoice/new")}
         onView={() => router.replace(`/wallet/invoice/${sent.id}`)}

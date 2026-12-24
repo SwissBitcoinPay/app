@@ -15,14 +15,22 @@ import PosLayout from "@/app/(app)/pos/_layout";
 import { DEFAULT_RELAYS as PAYMENT_LINK_RELAYS } from "@/config/relays";
 import { ThemeProvider } from "@/features/appearance/ThemeProvider";
 import { parseThemePreference, THEME_KEY } from "@/features/appearance/theme-format";
-import { LINK_FIRST_CHECK_TIMEOUT_MS } from "@/features/payment-link/useSharedInvoice";
+import {
+  ANNOUNCE_RETRY_MS,
+  LINK_FIRST_CHECK_TIMEOUT_MS
+} from "@/features/payment-link/useSharedInvoice";
 import { EXPIRY_GRACE_SECONDS, resetPayRequests } from "@/features/terminal/invoice";
 import { DECLARATIONS_INTERVAL_MS } from "@/features/terminal/useSale";
 import { bytesToBase64Url } from "@/lib/base64";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import { formatDate } from "@/lib/locale/date";
 import type { Invoice } from "@/lib/lightning/lnurl";
-import { copyText, openUri } from "@/lib/payment-link/device";
+import {
+  newCardReturn,
+  publishCardAnnouncement,
+  readCardAnnouncements
+} from "@/lib/payment-link/card-announcement";
+import { copyText, openUri, replaceFragment } from "@/lib/payment-link/device";
 import { darkColors, lightColors, motion, palette } from "@/theme";
 import {
   createPaymentLink,
@@ -85,8 +93,14 @@ jest.mock("../lib/payment-link/device", () => ({
   canCopyText: () => true,
   copyText: jest.fn(async () => undefined),
   openUri: jest.fn(async () => undefined),
-  shareUrl: jest.fn()
+  shareUrl: jest.fn(),
+  rememberCardReturn: (back: string, kept: string) => void mockCardReturns.set(back, kept),
+  recallCardReturn: (back: string) => mockCardReturns.get(back) ?? null,
+  forgetCardReturn: (back: string) => void mockCardReturns.delete(back),
+  replaceFragment: jest.fn()
 }));
+/** The links this browser left for Stripe's page. */
+const mockCardReturns = new Map<string, string>();
 
 // The point of each hour (src/lib/rates/ is tested on its own): 50 000 CHF per bitcoin unless a
 // test sets another. A point prices from 5 minutes after its hour, for an hour (pointHourOf).
@@ -399,6 +413,7 @@ describe("payment link page", () => {
     resetPayRequests();
     settled.clear();
     fragment = "";
+    mockCardReturns.clear();
     jest.mocked(copyText).mockClear();
     jest.mocked(openUri).mockClear();
     verifyService();
@@ -2155,6 +2170,127 @@ describe("payment link page", () => {
       await openLink();
 
       expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+    });
+  });
+
+  describe("by bank card", () => {
+    const { secret, back } = newCardReturn();
+    const CARD = { url: "https://buy.stripe.com/Fake1", id: "plink_Fake1", back };
+
+    /** Opens the page as Stripe's brings the payer back: with the secret, without the link. */
+    const comeBack = (value = secret) =>
+      act(async () => void (await renderRouter(routes, { initialUrl: `/pay?card=${value}` })));
+
+    /** The final version of the sale, read paid at Stripe at `at`. */
+    const cardFinal = (link: PaymentLink, at: number): FinalPayload => ({
+      status: "expired",
+      received: "0",
+      due: null,
+      point: null,
+      lightning: [],
+      onchain: null,
+      link: link.id,
+      card: { at }
+    });
+
+    it("sends the payer to Stripe's page, without calling Stripe", async () => {
+      const { link } = newLink(null, 600, { card: CARD });
+      await publishPaymentLink(link);
+      await openLink();
+      await fireEvent.press(await screen.findByTestId("pay-by-card", undefined, WAIT));
+      expect(openUri).toHaveBeenCalledWith(CARD.url);
+      expect(mockCardReturns.get(back)).toBe(fragment);
+      // Still payable in bitcoin: leaving proves nothing.
+      expect(screen.getByTestId("open-wallet")).toBeTruthy();
+      expect(screen.getByText("Waiting for the payment")).toBeTruthy();
+      for (const [input] of jest.mocked(globalThis.fetch).mock.calls) {
+        expect(String(input)).not.toContain("stripe");
+      }
+    });
+
+    it("offers bitcoin alone when the link takes no card", async () => {
+      const { link } = newLink();
+      await publishPaymentLink(link);
+      await openLink();
+      expect(await screen.findByTestId("open-wallet", undefined, WAIT)).toBeTruthy();
+      expect(screen.queryByTestId("pay-by-card")).toBeNull();
+    });
+
+    it("says the payment sent back from Stripe's page, announces it, then says it paid", async () => {
+      const { link } = newLink(null, 600, { card: CARD });
+      await publishPaymentLink(link);
+      mockCardReturns.set(back, fragment);
+      await comeBack();
+      expect(await screen.findByText("Card payment sent", undefined, WAIT)).toBeTruthy();
+      expect(screen.getByText("The merchant still has to confirm it.")).toBeTruthy();
+      expect(screen.queryByTestId("qr-value")).toBeNull();
+      expect(screen.queryByTestId("pay-by-card")).toBeNull();
+      expect(screen.queryByText("Paid by card")).toBeNull();
+      // The link again in the address, and the business's devices told.
+      expect(replaceFragment).toHaveBeenCalledWith(fragment);
+      const watched = { key: link.key, back };
+      expect(await readCardAnnouncements([watched], link.relays)).toEqual(new Set([watched]));
+
+      // A device of the business read it paid at Stripe.
+      const at = START / 1000 + 90;
+      await act(() =>
+        publishLinkEvent(
+          finalLinkEvent(link, link.event.created_at, cardFinal(link, at)),
+          link.secretKey
+        )
+      );
+      expect(await screen.findByText("Paid by card", undefined, WAIT)).toBeTruthy();
+      expect(screen.getByTestId("details-method")).toHaveTextContent("Bank card");
+      expect(screen.getByTestId("details-paid")).toHaveTextContent(createdOn(at));
+      expect(mockCardReturns.has(back)).toBe(false);
+    });
+
+    it("says it sent on another page open on the link too", async () => {
+      const { link } = newLink(null, 600, { card: CARD });
+      await publishPaymentLink(link);
+      await openLink();
+      expect(await screen.findByTestId("pay-by-card", undefined, WAIT)).toBeTruthy();
+      await act(() => publishCardAnnouncement(link.key, newCardReturn().secret, link.relays));
+      expect(screen.queryByText("Card payment sent")).toBeNull();
+      // The relays keep one of two events of the same second, whichever.
+      await act(async () => jest.advanceTimersByTimeAsync(1000));
+      await act(() => publishCardAnnouncement(link.key, secret, link.relays));
+      expect(await screen.findByText("Card payment sent", undefined, WAIT)).toBeTruthy();
+      expect(screen.queryByTestId("qr-value")).toBeNull();
+    });
+
+    it("announces the payment again until enough relays took it", async () => {
+      const { link } = newLink(null, 600, { card: CARD });
+      await publishPaymentLink(link);
+      mockCardReturns.set(back, fragment);
+      for (const relay of link.relays) relays.readOnly.add(relay);
+      await comeBack();
+      expect(await screen.findByText("Card payment sent", undefined, WAIT)).toBeTruthy();
+      const watched = { key: link.key, back };
+      expect((await readCardAnnouncements([watched], link.relays)).size).toBe(0);
+      relays.readOnly.clear();
+      await act(async () => jest.advanceTimersByTimeAsync(ANNOUNCE_RETRY_MS));
+      expect((await readCardAnnouncements([watched], link.relays)).size).toBe(1);
+    });
+
+    it("says what to do back from Stripe's page without the link, or with another secret", async () => {
+      await comeBack();
+      expect(await screen.findByTestId("card-return", undefined, WAIT)).toBeTruthy();
+      expect(screen.getByText("Follow your card payment")).toBeTruthy();
+      expect(screen.queryByText("Card payment sent")).toBeNull();
+      expect(relays.calls.filter(({ operation }) => operation === "publish")).toHaveLength(0);
+    });
+
+    it("keeps the bitcoin payment the page saw over the card's announcement", async () => {
+      const { link } = newLink(null, 600, { card: CARD });
+      await publishPaymentLink(link);
+      await openLink();
+      expect(await screen.findByTestId("pay-by-card", undefined, WAIT)).toBeTruthy();
+      settled.add(pageHash(0));
+      expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+      await act(() => publishCardAnnouncement(link.key, secret, link.relays));
+      expect(screen.getByText("Paid")).toBeTruthy();
+      expect(screen.queryByText("Card payment sent")).toBeNull();
     });
   });
 

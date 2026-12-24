@@ -1,3 +1,4 @@
+import { readCard } from "@/features/payment-link/card-settle";
 import {
   canceledFinal,
   existingFinal,
@@ -43,6 +44,9 @@ import { deriveLinkOwner, type TeamKeys } from "@/lib/team/keys";
  * on-chain address, can still be paid; the payment reaches the merchant's wallet all the same, and
  * the sale is then settled as any other, over its cancellation (isProvisionalCancel of
  * src/features/payment-link/finalize.ts).
+ *
+ * A link that takes a bank card has its Stripe page closed first, and read in the same answer: paid,
+ * it gets the owner's final version of its card at once.
  *
  * A link that received a payment is not canceled: its sale is followed for a moment (`settle`, the
  * screen's SaleSettler, as OwnerLinksFinalizer does), and when its outcome is final by then (paid,
@@ -127,6 +131,20 @@ async function receivedBy(
     if (!unused) return "something";
   }
   return "nothing";
+}
+
+/**
+ * What the bank card of a link that received nothing in bitcoin says of canceling it, its Stripe
+ * page closed: "received" once the owner's final version says it was paid by card. A card the
+ * owner's Stripe account does not have is settled as without one.
+ */
+async function closeCard(team: TeamKeys, job: OwnerFinalJob): Promise<Received> {
+  const { card } = job.sale;
+  const reading = card ? await readCard(card, true) : "unpaid";
+  if (reading === "unreachable") return "unknown";
+  if (reading !== "paid") return "nothing";
+  const published = await publishOwnerFinal(team, job, null);
+  return published === "published" || published === "alreadyFinal" ? "something" : "unknown";
 }
 
 /**
@@ -256,6 +274,10 @@ export async function cancelOpenLinks(
     if (outcome !== "canceled") return outcome;
   }
   for (const job of nothing) {
+    const card = await closeCard(team, job);
+    if (card === "unknown") return "unreachable";
+    // Its final version is there: nothing to cancel.
+    if (card === "something") continue;
     if ((await publishCanceled(team, job)) !== "published") return "unreachable";
   }
   return "canceled";
@@ -263,15 +285,15 @@ export async function cancelOpenLinks(
 
 /**
  * What a final version found by then says of canceling its link: "received" when its sale received
- * a payment (paid or underpaid: nothing to cancel), else "canceled" (canceled or expired: it can no
- * longer be paid). Null without a final version among `copies`.
+ * a payment (paid, by card too, or underpaid: nothing to cancel), else "canceled" (canceled or
+ * expired: it can no longer be paid). Null without a final version among `copies`.
  */
 function outcomeOfFinals(copies: readonly LinkCopy[]): CancelOutcome | null {
   const finals = copies.flatMap(({ link }) =>
     link.kind === "sale" && link.sale.final !== null ? [link.sale.final] : []
   );
   if (finals.length === 0) return null;
-  return finals.some((final) => final.received > 0n) ? "received" : "canceled";
+  return finals.some((final) => final.received > 0n || final.card) ? "received" : "canceled";
 }
 
 /**
@@ -312,6 +334,8 @@ export async function cancelLink(
   const received = await receivedBy(job.sale, job.saleKey, job.relays);
   if (received === "unknown") return "unreachable";
   if (received === "something") return "received";
+  const card = await closeCard(team, job);
+  if (card !== "nothing") return card === "something" ? "received" : "unreachable";
   const published = await publishCanceled(team, job);
   if (published === "published") return "canceled";
   return published === "unpublished" ? "unpublished" : "unreachable";

@@ -1,5 +1,7 @@
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
+import { STRIPE_PAYMENT_LINK_ID, STRIPE_PAYMENT_LINK_URL } from "@/config/tap-to-pay";
+import { base64UrlToBytes } from "@/lib/base64";
 import { epochReaderFor } from "@/lib/nostr/epochs";
 import type { ReaderEpoch } from "@/lib/registry/registry";
 import { MAX_EXPORT_EPOCH } from "@/lib/team/export-epoch";
@@ -16,8 +18,8 @@ import { parseSaleFinal, type FinalPayload, type SaleFinal } from "./final";
  * (src/lib/registry/), so that a link works while the point of sale is offline; and, once the sale
  * is settled, its final version (final.ts). An optional field that readers without it
  * may ignore needs none: `taker`, which an older page leaves aside, `bitcoinNode`,
- * for which an older page reads mempool.space, and `logo` / `logoOnDark`, which an older page does
- * not show.
+ * for which an older page reads mempool.space, `logo` / `logoOnDark`, which an older page does not
+ * show, and `card`, without which an older page offers bitcoin alone.
  *
  * The point of sale's links stay of version 3: a sale of 10 minutes from its start, which its end
  * gives (V3_SALE_SECONDS). Version 4 (an invoice of "New invoice", payable until
@@ -54,6 +56,22 @@ const MAX_REDIRECT_LENGTH = 500;
 
 /** The fiat amount of a sale, in minor units, with the digits of its currency. */
 export type LinkFiat = { minor: number; digits: number; currency: string };
+
+/**
+ * The bank card of a link whose business takes one on it (src/features/payment-link/card-link.ts):
+ * a Payment Link of the business's own Stripe account, for the sale's amount, paid once at most.
+ * The payer's page only sends its payer to `url`: it never calls Stripe, nor holds a key of it.
+ */
+export type LinkCard = {
+  /** Its page, Stripe's (STRIPE_PAYMENT_LINK_URL). */
+  url: string;
+  /** Its id (`plink_…`): what the business's devices read, and close, at Stripe. */
+  id: string;
+  /** The hash of the secret its payer comes back with (cardReturnHash of card-announcement.ts). */
+  back: string;
+  /** Made with a key of Stripe's test mode: its payment is simulated. Absent otherwise. */
+  test?: true;
+};
 
 /**
  * What a payment link carries, encrypted (link.ts): the sale, as the payer's page needs it to ask
@@ -123,6 +141,8 @@ export type PaymentLinkPayload = {
   logo?: string;
   /** The view of the logo's light version, for the page's dark theme; only with `logo`. */
   logoOnDark?: string;
+  /** The bank card the payer may pay with instead. Optional, the version unchanged. */
+  card?: LinkCard;
   /**
    * The sale's outcome, in the final version of the link only (final.ts): nothing follows the sale
    * any more. Its `onchainAddress` is then null when nothing paid it.
@@ -158,6 +178,8 @@ export type SharedSale = {
   logo: ImageView | null;
   /** Its light version (`logoOnDark`), null when none, and always without `logo`. */
   logoOnDark: ImageView | null;
+  /** The bank card the payer may pay with, absent when the link takes none. */
+  card?: LinkCard;
   /** The sale's outcome, in a final version (final.ts); null otherwise. */
   final: SaleFinal | null;
 };
@@ -202,6 +224,8 @@ export type SharedInvoice = Omit<SharedView, "sats"> & {
    * on-chain only, to `onchainAddress` (never null so: useSale.ts).
    */
   invoice: Invoice | null;
+  /** The bank card the payer may pay with instead; absent without one. */
+  card?: LinkCard;
   /** Whole sats: the invoice's amount (on-chain only: the amount due at the hour's point). */
   sats: bigint;
   /**
@@ -338,9 +362,29 @@ export function parsePaymentLinkPayload(value: unknown, network: string): Shared
       bitcoinNode: parsePayerNode(p.bitcoinNode),
       // One not in its form is left aside: no logo, the link valid. No light version alone.
       ...linkLogosOf(p.logo, p.logoOnDark),
+      // One not in its form is left aside: the link takes bitcoin alone.
+      ...linkCardOf(p.card),
       final
     }
   };
+}
+
+/** A link's bank card as a sale holds it: absent when none, or not in its form. */
+export function linkCardOf(value: unknown): { card?: LinkCard } {
+  if (value === null || typeof value !== "object") return {};
+  const { url, id, back, test } = value as Record<string, unknown>;
+  if (
+    typeof url !== "string" ||
+    !STRIPE_PAYMENT_LINK_URL.test(url) ||
+    typeof id !== "string" ||
+    !STRIPE_PAYMENT_LINK_ID.test(id) ||
+    typeof back !== "string" ||
+    base64UrlToBytes(back)?.length !== 16 ||
+    (test !== undefined && test !== true)
+  ) {
+    return {};
+  }
+  return { card: { url, id, back, ...(test ? { test } : {}) } };
 }
 
 /** A link's logos as a sale holds them: each a view in its form, the light one only with the other. */
@@ -424,6 +468,7 @@ export function payloadOfSale(sale: SharedSale): PaymentLinkPayload {
     owner: sale.owner,
     ...(sale.taker ? { taker: sale.taker } : {}),
     ...(sale.bitcoinNode ? { bitcoinNode: sale.bitcoinNode } : {}),
-    ...linkLogos(sale.logo, sale.logoOnDark)
+    ...linkLogos(sale.logo, sale.logoOnDark),
+    ...(sale.card ? { card: sale.card } : {})
   };
 }

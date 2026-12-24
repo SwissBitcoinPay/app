@@ -1,6 +1,6 @@
 /*
  * The Stripe key that takes bank cards: a restricted key (`rk_live_…`, `rk_test_…`) the merchant
- * creates with two permissions only (STRIPE_KEY_CREATION_URL). A secret key (`sk_…`) can do
+ * creates with three permissions only (STRIPE_KEY_CREATION_URL). A secret key (`sk_…`) can do
  * anything on the account and a publishable one (`pk_…`) cannot open a reader: both are refused.
  * The key is never logged nor shown whole.
  */

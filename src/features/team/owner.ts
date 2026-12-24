@@ -285,6 +285,8 @@ type ChannelProfile = TeamProfile & {
    * (MerchantSettings.bankCard's `team`); null otherwise.
    */
   bankCard: BankCardLink | null;
+  /** Whether the payment links take a bank card too (MerchantSettings.bankCardLinks). */
+  bankCardLinks: boolean;
 };
 
 /**
@@ -312,7 +314,8 @@ async function teamProfile(settings: MerchantSettings): Promise<ChannelProfile |
     bitcoinNode: settings.bitcoinNode,
     suspendedFrom: takingsSuspendedFrom(settings.recoveryCheck),
     invoicing: invoicingBaseOf(settings),
-    bankCard: settings.bankCard?.team ? linkOf(settings.bankCard) : null
+    bankCard: settings.bankCard?.team ? linkOf(settings.bankCard) : null,
+    bankCardLinks: settings.bankCardLinks
   };
 }
 
@@ -380,7 +383,15 @@ function invoicingOfChannel(
 function activeChannel(
   team: TeamKeys,
   member: Pick<Seat, "name" | "role" | "id" | "invoicing">,
-  { onchainTolerance, bitcoinNode, suspendedFrom, invoicing, bankCard, ...profile }: ChannelProfile,
+  {
+    onchainTolerance,
+    bitcoinNode,
+    suspendedFrom,
+    invoicing,
+    bankCard,
+    bankCardLinks,
+    ...profile
+  }: ChannelProfile,
   relays: readonly string[],
   updatedAt: number,
   /** For an assistant: the roster its writers of numbers come from, else the one known. */
@@ -429,7 +440,9 @@ function activeChannel(
     ...(suspendedFrom !== null ? { suspendedFrom } : {}),
     // An employee's point of sale takes bank cards with the business's Stripe link, while the
     // owner lets it; an integration's server and an assistant never get the key.
-    ...(member.role === "employee" && bankCard ? { bankCard } : {}),
+    ...(member.role === "employee" && bankCard
+      ? { bankCard, ...(bankCardLinks ? { bankCardLinks: true } : {}) }
+      : {}),
     updatedAt
   };
 }
@@ -2126,6 +2139,8 @@ function sameChannel(a: TeamChannel, b: TeamChannel): boolean {
     // The deadline of the check of the 12 words, set or moved by a check.
     (a.suspendedFrom ?? null) === (b.suspendedFrom ?? null) &&
     // The Stripe link, linked, replaced, or no longer given to the employees.
-    sameBankCardLink(a.bankCard ?? null, b.bankCard ?? null)
+    sameBankCardLink(a.bankCard ?? null, b.bankCard ?? null) &&
+    // Whether the employees' payment links take a bank card.
+    a.bankCardLinks === b.bankCardLinks
   );
 }

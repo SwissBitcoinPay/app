@@ -2578,14 +2578,16 @@ const en: Translations = {
       methods: {
         lightning: "Lightning",
         onchain: "Bitcoin",
-        mixed: "Bitcoin + Lightning"
+        mixed: "Bitcoin + Lightning",
+        card: "Bank card"
       },
       createdAt: "Created on",
       transaction: "Transaction",
       transactionNumber: "Transaction {{number}}",
       confirmations_one: "{{count}} confirmation of {{required}}",
       confirmations_other: "{{count}} confirmations of {{required}}",
-      confirmed: "Confirmed"
+      confirmed: "Confirmed",
+      paidAt: "Paid on"
     },
     // The merchant's domain, proven (src/lib/domain-proof/): by the QR codes and in the details.
     domain: {
@@ -2642,6 +2644,19 @@ const en: Translations = {
           "The time to pay is over and no payment was received. Go back to {{business}}'s shop to ask for a new one.",
         late: "The time to pay is over: a payment came after it ended and does not count for this order. Contact {{business}}."
       }
+    },
+    payByCard: "Pay by card",
+    cardSent: {
+      pill: "Card payment sent",
+      notice: "The merchant still has to confirm it."
+    },
+    cardPaid: {
+      pill: "Paid by card"
+    },
+    cardReturn: {
+      title: "Follow your card payment",
+      notice:
+        "If you paid on Stripe's page, your payment is done. Open the merchant's link again to follow its confirmation."
     }
   },
   appLock: {
@@ -3951,7 +3966,8 @@ const en: Translations = {
       expired: "Expired",
       canceled: "Canceled",
       inProgress: "In progress",
-      failed: "Failed"
+      failed: "Failed",
+      validating: "Card being confirmed"
     },
     done: {
       paid: "Paid",
@@ -3971,7 +3987,8 @@ const en: Translations = {
       offBalance: "Not in balance",
       card: "Card",
       stripeReference: "Stripe reference",
-      stripeLink: "Open payment {{reference}} in Stripe"
+      stripeLink: "Open payment {{reference}} in Stripe",
+      validatingShort: "Card being confirmed"
     },
     titles: {
       link: "Invoice",
@@ -5610,7 +5627,9 @@ const en: Translations = {
     },
     mail: {
       subject: "Invoice {{number}} · {{business}}",
-      body: "Hello,\n\nPlease find below invoice {{number}} from {{business}}, for {{amount}}, payable until {{date}}.\n\nTo pay it in bitcoin: {{url}}\n\nKind regards\n{{business}}"
+      body: "Hello,\n\nPlease find below invoice {{number}} from {{business}}, for {{amount}}, payable until {{date}}.\n\nTo pay it in bitcoin: {{url}}\n\nKind regards\n{{business}}",
+      bodyCard:
+        "Hello,\n\nPlease find below invoice {{number}} from {{business}}, for {{amount}}, payable until {{date}}.\n\nTo pay it in bitcoin or by bank card: {{url}}\n\nKind regards\n{{business}}"
     },
     pdf: {
       invoice: "Invoice",
@@ -5620,7 +5639,8 @@ const en: Translations = {
       billedTo: "Billed to",
       pay: "Pay in bitcoin",
       payHint: "Scan the QR code, or open the link.",
-      title: "Invoice {{number}}"
+      title: "Invoice {{number}}",
+      payCard: "Pay in bitcoin or by bank card"
     },
     detail: {
       totalDue: "Total due",
@@ -5659,7 +5679,9 @@ const en: Translations = {
       cancelRelays:
         "Your account's relays did not confirm the cancellation. Try again in a moment; if it keeps happening, check them in $t(navigation.destinations.settings) › $t(settings.groups.network)",
       cancelLinkRelays:
-        "The relays this invoice was sent on did not confirm the cancellation. Try again in a moment"
+        "The relays this invoice was sent on did not confirm the cancellation. Try again in a moment",
+      paidByCardOn: "Paid by card on",
+      cardValidating: "Card payment being confirmed. You have nothing to do."
     },
     draftDetail: {
       edit: "Edit the draft",
@@ -6010,7 +6032,49 @@ const en: Translations = {
         body: "{{name}} no longer has access to the app. If they kept a copy of the key, they could still take payments into your Stripe account. A new key cuts off that copy.",
         later: "Later",
         replace: "Replace the key"
-      }
+      },
+      links: "Payment links",
+      linksSwitch: "Bank card on payment links",
+      linksCaption: "Links shared from the point of sale and invoices",
+      linksCaptionTest:
+        "Test key: your links stay without bank card. Paste an rk_live_ key to add it.",
+      linksPermission: {
+        title: "Stripe permission to add",
+        body: "Your current key stays the same: it lacks one permission to create the links.",
+        open: "Open your keys in Stripe",
+        edit: "Edit the “sattle.me” key",
+        editCaption: "Next to the key, tap ⋯ then “Edit key”.",
+        grant: "Payment Links: Write",
+        grantCaption: "Choose “Write” on this line, then save.",
+        check: "Check"
+      },
+      linksFailedTitle: "Check failed",
+      linksOfflineTitle: "Stripe unreachable",
+      linksOffline: "Check your internet connection, then try again."
+    },
+    links: {
+      missing: {
+        unreachable: "Stripe did not answer",
+        key: "Stripe refused the business's key",
+        amount: "This amount cannot be paid by bank card",
+        refused: "Stripe refused ({{detail}})"
+      },
+      shareTitle: "Link shared without bank card",
+      shareBody: "{{reason}}: the customer can pay in bitcoin",
+      invoiceTitle: "Bank card not added",
+      invoiceBody: "{{reason}}. Your customer can pay this invoice in bitcoin.",
+      validating: "Card payment being confirmed",
+      validatingMember: "The owner's app must confirm it: ask them to open and unlock it.",
+      validatingLocked: "Unlock the app: the payment is then confirmed by itself.",
+      unlockToValidate: "Unlock to confirm",
+      toValidate: "Card payment to confirm",
+      checking: "Checking the card payment…",
+      twiceTitle: "Sale paid twice",
+      twiceBody:
+        "The customer paid in bitcoin and by bank card. Refund the card in Stripe: {{reference}}",
+      twiceCardsBody:
+        "The customer paid twice by bank card. Refund one of the two cards in Stripe: {{reference}}",
+      newSale: "New sale"
     }
   },
   whatsNew: {
@@ -6047,7 +6111,12 @@ const en: Translations = {
       cardBefore: "12,400 sats",
       cardAfter: "135,540 sats",
       topUpSats: "+123,140 sats",
-      topUpPaid: "Bank transfer · CHF 100.00"
+      topUpPaid: "Bank transfer · CHF 100.00",
+      stripe: "Stripe",
+      cardNumber: "•••• 4242",
+      cardExpiry: "12/29",
+      cardCode: "•••",
+      pay: "Pay"
     }
   }
 };

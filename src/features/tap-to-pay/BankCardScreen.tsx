@@ -7,6 +7,7 @@ import { AppState, Platform, View } from "react-native";
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { openExternal } from "@/components/ui/external-link";
 import { ExternalLink } from "@/components/ui/ExternalLink";
 import { Fold } from "@/components/ui/Fold";
 import { Lead } from "@/components/ui/Heading";
@@ -17,7 +18,12 @@ import { Switch } from "@/components/ui/Switch";
 import { Text } from "@/components/ui/Text";
 import { INTERAC_COUNTRIES, STRIPE_API_KEYS_URL } from "@/config/tap-to-pay";
 import { useUnlocked } from "@/features/navigation/lock";
-import { changeBankCardTeam, disconnectBankCard } from "@/features/settings/account-settings";
+import { useNotifications } from "@/features/notifications/NotificationsProvider";
+import {
+  changeBankCardLinks,
+  changeBankCardTeam,
+  disconnectBankCard
+} from "@/features/settings/account-settings";
 import {
   SettingsCard,
   SettingsGroup,
@@ -47,25 +53,29 @@ import {
   type TapToPayUnavailable
 } from "@/lib/tap-to-pay/terminal";
 import { hasTapToPayEducation, showTapToPayEducation } from "@/lib/tap-to-pay/education";
-import { openSystemSettings } from "@/lib/system-ui";
+import { expectSystemUi, openSystemSettings } from "@/lib/system-ui";
+import { StripeApiError, checkPaymentLinksAccess } from "@/lib/tap-to-pay/stripe-api";
 import { isCardHolderProfile, isMemberProfile } from "@/lib/terminal/model";
 import { makeStyles, proseLineHeight, sans, space, type, useTheme } from "@/theme";
 
 import { failureMessage, withConfigurationProgress } from "./BankCardParts";
+import { NumberedStep } from "./BankCardSteps";
 import { setLinkDraft, takeKeyReplaced } from "./link-draft";
 import { useDeviceRefusal, useReaderState } from "./reader-state";
 import { testBankCardSalesRecorded } from "./sale-record";
+import { logStripeFailure, stripeErrorMessage } from "./stripe-failure";
 import { useBackToSale } from "./useBankCardSetup";
 
 /*
  * "Settings › Payments › Bank card", the owner's: whether this phone takes bank cards, and the
  * Stripe link of the account. Each check is a row ("This phone": compatible, contactless on; "Stripe
  * account": the key, the location, the phone's position), ticked once proven, with its fix in place
- * otherwise; the pill above sums them up. Linked, the switch of the employees' phones, "Replace the
- * key" and "Disconnect Stripe". The link is the account's (linkBankCard): every device of the owner
- * follows it, and the employees' while the switch is on. A device that cannot take bank cards (the
- * web app, Android before 13, a build without Stripe's SDK) says why, with no action; an iPad, or
- * an iPhone build without Apple's entitlement, has no such row nor page.
+ * otherwise; the pill above sums them up. Linked, the switches of the payment links and of the
+ * employees' phones, "Replace the key" and "Disconnect Stripe". The link is the account's
+ * (linkBankCard): every device of the owner follows it, and the employees' while the switch is on. A
+ * device that cannot take bank cards (the web app, Android before 13, a build without Stripe's SDK)
+ * says why, with no action; an iPad, or an iPhone build without Apple's entitlement, has no such row
+ * nor page.
  */
 
 /** Whether this device opens the settings of bank cards: not an iPad, not an iPhone build without. */
@@ -543,6 +553,7 @@ function BankCardOverview({
               />
             </SettingsCard>
           ) : null}
+          <PaymentLinksGroup link={link} on={settings.bankCardLinks} />
           <SettingsGroup label={t("bankCard.settings.team")}>
             <SettingsRow
               icon="users"
@@ -596,6 +607,127 @@ function BankCardOverview({
         </Button>
       )}
     </SettingsPage>
+  );
+}
+
+/**
+ * "Bank card on payment links": turned on once Stripe says the key may make Payment Links, else
+ * the steps that add the permission to that same key, and "Check", which turns it on. A key of
+ * Stripe's test mode adds no card to a link of the production app: said in its caption.
+ */
+function PaymentLinksGroup({ link, on }: { link: BankCardSetting; on: boolean }) {
+  const { t } = useTranslation();
+  const styles = useStyles();
+  const { notify } = useNotifications();
+  const fail = useSettingsFailure();
+  // What the switch goes to, while Stripe is asked and the setting saved.
+  const [next, setNext] = useState<boolean | null>(null);
+  const [permissionMissing, setPermissionMissing] = useState(false);
+  const change = async (value: boolean) => {
+    setNext(value);
+    try {
+      if (value) await checkPaymentLinksAccess({ key: link.key });
+      setPermissionMissing(false);
+      await changeBankCardLinks(value);
+    } catch (error) {
+      if (!(error instanceof StripeApiError)) {
+        fail(error, "settings-bank-card");
+      } else if (error.code === "permission") {
+        setPermissionMissing(true);
+      } else {
+        logStripeFailure("Checking the payment links' permission failed", error);
+        const offline = error.code === "network";
+        notify({
+          tone: "error",
+          title: t(
+            offline ? "bankCard.settings.linksOfflineTitle" : "bankCard.settings.linksFailedTitle"
+          ),
+          body: offline ? t("bankCard.settings.linksOffline") : stripeErrorMessage(error, t),
+          key: "settings-bank-card"
+        });
+      }
+    } finally {
+      setNext(null);
+    }
+  };
+  const openKeys = () => {
+    // The browser over the app, which the merchant comes back from with the permission added.
+    expectSystemUi();
+    openExternal(STRIPE_API_KEYS_URL);
+  };
+  return (
+    <View style={styles.links}>
+      <SettingsGroup label={t("bankCard.settings.links")}>
+        <SettingsRow
+          icon="link"
+          label={t("bankCard.settings.linksSwitch")}
+          caption={t(
+            isTestKey(link.key) && !testBankCardSalesRecorded()
+              ? "bankCard.settings.linksCaptionTest"
+              : "bankCard.settings.linksCaption"
+          )}
+          trailing={
+            <Switch
+              value={next ?? on}
+              onValueChange={(value) => void change(value)}
+              label={t("bankCard.settings.linksSwitch")}
+              loading={next !== null}
+              testID="bank-card-links-switch"
+            />
+          }
+          wrap
+          testID="bank-card-links"
+        />
+      </SettingsGroup>
+      {permissionMissing ? (
+        <>
+          <Callout
+            tone="warning"
+            title={t("bankCard.settings.linksPermission.title")}
+            testID="bank-card-links-permission"
+          >
+            {t("bankCard.settings.linksPermission.body")}
+          </Callout>
+          <SettingsCard>
+            <View style={styles.linksSteps}>
+              <NumberedStep number={1} title={t("bankCard.settings.linksPermission.open")}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  fullWidth={false}
+                  accessory={(color) => (
+                    <Icon name="arrow-up-right-from-square" size={13} color={color} />
+                  )}
+                  onPress={openKeys}
+                  testID="bank-card-links-keys"
+                >
+                  {t("bankCard.settings.keyStep.open")}
+                </Button>
+              </NumberedStep>
+              <NumberedStep
+                number={2}
+                title={t("bankCard.settings.linksPermission.edit")}
+                caption={t("bankCard.settings.linksPermission.editCaption")}
+              />
+              <NumberedStep
+                number={3}
+                title={t("bankCard.settings.linksPermission.grant")}
+                caption={t("bankCard.settings.linksPermission.grantCaption")}
+              />
+              <Button
+                variant="secondary"
+                size="md"
+                loading={next !== null}
+                onPress={() => void change(true)}
+                testID="bank-card-links-check"
+              >
+                {t("bankCard.settings.linksPermission.check")}
+              </Button>
+            </View>
+          </SettingsCard>
+        </>
+      ) : null}
+    </View>
   );
 }
 
@@ -725,6 +857,8 @@ const useStyles = makeStyles(({ colors }) => ({
     fontSize: type.title,
     color: colors.text.primary
   },
+  links: { gap: space[5] },
+  linksSteps: { gap: space[6], padding: space[6] },
   pending: {
     width: 20,
     height: 20,

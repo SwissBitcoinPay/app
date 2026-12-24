@@ -19,8 +19,11 @@ export type SettleResult =
    * `finalFrom` may be ahead).
    */
   | { kind: "settled"; settlement: Settlement }
-  /** Not settled within the time allowed: its phase then (underpaid, being confirmed, checking). */
-  | { kind: "pending"; phase: SaleState["phase"] };
+  /**
+   * Not settled within the time allowed: its phase then (underpaid, being confirmed, checking).
+   * `nothing`: its bank card was paid (`cardPaid`), and nothing reached it in bitcoin.
+   */
+  | { kind: "pending"; phase: SaleState["phase"]; nothing?: true };
 
 /**
  * What following a sale needs of it: its link's sale (SharedSale), or a point of sale's sale kept
@@ -55,7 +58,8 @@ export type SettledSale = Pick<
  * A sale that still lasts (a sale paid in full is settled at once, whatever
  * its end, an invoice's months away) is pending as soon as nothing can have paid it: no invoice
  * declared for it (on a majority of the relays) and its address, if any, read unpaid. Otherwise it is
- * followed as long as an ended one, for its invoices' payments to be checked.
+ * followed as long as an ended one, for its invoices' payments to be checked. A sale whose bank card
+ * was paid is pending as soon as all its bitcoin payments answered and none was received.
  */
 export function SaleSettler({
   sale,
@@ -64,6 +68,7 @@ export function SaleSettler({
   proof = null,
   tolerance,
   sightings = DEVICE_SIGHTINGS,
+  cardPaid = false,
   onDone
 }: {
   sale: SettledSale;
@@ -83,6 +88,8 @@ export function SaleSettler({
    * (DEVICE_SIGHTINGS); for a point of sale's sale, declared in the registry too (saleSightings).
    */
   sightings?: SightingsBook;
+  /** Its link's bank card was read paid at Stripe (card-settle.ts). */
+  cardPaid?: boolean;
   onDone: (result: SettleResult) => void;
 }) {
   const rate = useRate(sale.fiat.currency);
@@ -103,7 +110,7 @@ export function SaleSettler({
           ),
     [sale, saleKey, relays]
   );
-  const { state, settlement, declaredCount, onchainRead } = useSale({
+  const { state, settlement, declaredCount, onchainRead, answered } = useSale({
     key: `settle|${sale.endsAt}|${sale.lightningAddress}`,
     fiat: sale.fiat,
     rate:
@@ -147,8 +154,19 @@ export function SaleSettler({
     if (settlement) report({ kind: "settled", settlement });
   }, [settlement]);
 
+  // Paid by card, and nothing in bitcoin: told first, before a sale that lasts is only "pending".
+  const nothing =
+    cardPaid &&
+    !settlement &&
+    answered &&
+    (state.phase === "creating" || state.phase === "open" || state.phase === "expired");
+  useEffect(() => {
+    if (nothing) report({ kind: "pending", phase: phase.current, nothing: true });
+  }, [nothing]);
+
   // Still lasting, and nothing can have paid it: pending, without waiting for the time allowed.
   const unpaid =
+    !cardPaid &&
     !settlement &&
     nowUnix() < sale.endsAt &&
     declaredCount === 0 &&

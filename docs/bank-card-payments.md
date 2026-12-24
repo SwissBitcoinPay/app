@@ -3,7 +3,8 @@
 The point of sale takes Visa, Mastercard and other bank cards with the phone's own contactless
 reader, through the merchant's Stripe account: Stripe's Tap to Pay on Android, and Apple's Tap to
 Pay on iPhone through Stripe. The money goes to the merchant's Stripe account, in its country's
-currency; sattle.me never holds it, runs no server for it and receives nothing of it.
+currency; sattle.me never holds it, runs no server for it and receives nothing of it. The payment
+links and the invoices take bank cards the same way, on a page Stripe hosts (§2).
 
 ## 1. Architecture
 
@@ -11,7 +12,7 @@ currency; sattle.me never holds it, runs no server for it and receives nothing o
 | ---------------------------- | --------------------------------------------------------------------------------------- |
 | Business rules               | `src/config/tap-to-pay.ts` (countries, currencies, minimum Android API, Stripe's links) |
 | Key and link validation      | `src/lib/tap-to-pay/key.ts`, `src/lib/tap-to-pay/link.ts`                               |
-| Stripe's REST API            | `src/lib/tap-to-pay/stripe-api.ts` (connection tokens, locations)                       |
+| Stripe's REST API            | `src/lib/tap-to-pay/stripe-api.ts` (connection tokens, locations, Payment Links)        |
 | Stripe Terminal's SDK        | `src/lib/tap-to-pay/terminal.ts`, mounted by `src/features/tap-to-pay/TapToPayHost.tsx` |
 | Device copy, pending payment | `src/lib/tap-to-pay/store.ts` (secure store, per profile slot, wiped by `wipeDevice`)   |
 | Owner's settings             | `src/features/tap-to-pay/BankCardScreen.tsx`, `BankCardSteps.tsx`, `LocationSheet.tsx`  |
@@ -19,6 +20,7 @@ currency; sattle.me never holds it, runs no server for it and receives nothing o
 | Sign-up's last step          | `src/app/onboarding/tap-to-pay.tsx`, `src/features/tap-to-pay/BankCardSignUpStep.tsx`   |
 | Android card detection       | `src/lib/nfc/boltcard.ts` (`bankCards`), `src/lib/nfc/bank-card.ts`                     |
 | History                      | `team-sale-card` records (`src/lib/team/member-records.ts`), `sale-record.ts`           |
+| Payment links                | `card-link.ts`, `card-settle.ts`, `card-returns.ts` of `src/features/payment-link/`     |
 | Native build                 | `plugins/tap-to-pay/app.plugin.ts`, `modules/tap-to-pay-education/` (iOS)               |
 
 - **The sign-up ends on bank cards.** A merchant's sign-up, on a phone that can take them
@@ -32,8 +34,10 @@ currency; sattle.me never holds it, runs no server for it and receives nothing o
   devices copy it into their secure store from the settings; employees' devices receive it in
   their team channel (`bankCard`, employees only, never integrations nor assistants) while the
   switch is on. "Disconnect Stripe" empties it everywhere.
-- **The key** is a restricted key (`rk_live_` / `rk_test_`) with two permissions only: Terminal
-  connection tokens and Terminal locations, created from a link that fills them in. It cannot
+- **The key** is a restricted key (`rk_live_` / `rk_test_`) with three permissions only:
+  Terminal connection tokens, Terminal locations and Payment Links, created from a link that fills
+  them in. One made before the payment links took cards lacks the third: the settings ask for it
+  when the merchant turns them on. It cannot
   read payments, refund nor pay out. A secret or publishable key is refused before Stripe is
   asked.
 - **Where the key is kept**: in the account's settings, stored as every setting of the account is:
@@ -41,7 +45,7 @@ currency; sattle.me never holds it, runs no server for it and receives nothing o
   on iPhone; Android's backups are off); in the web app, the browser's `localStorage`; and the
   account's settings backup, encrypted, on the Nostr relays (`src/lib/backup/`). The owner's
   phones also copy the link into their secure store, left out of backups; the web app takes no
-  card and keeps no such copy. Whoever reads the key gets its two permissions only. It stops
+  card and keeps no such copy. Whoever reads the key gets its three permissions only. It stops
   working once deleted in Stripe's dashboard: "Disconnect Stripe" or a new key removes it from the
   account, not from Stripe.
 - **Nothing of Stripe without a link**: the SDK is required lazily, only where its native module
@@ -88,15 +92,50 @@ currency; sattle.me never holds it, runs no server for it and receives nothing o
   they are not stored and keep the button, whose press says what to do. The reader is prepared
   again at each launch and each return to the foreground, on a refused phone too.
 
-## 2. What Stripe receives
+## 2. Payment links
+
+- **A Payment Link of the merchant's Stripe account** per link shared (`cardOfferOf`), when "Bank
+  card on payment links" is on: the sale's exact amount in its currency, cards only, paid once at
+  most. It is made as the link is shared or the invoice sent, within a few seconds; without an
+  answer, or refused, the link goes out in bitcoin only and the merchant is told why. None for a
+  sale in sats or bitcoin, nor with a test key outside the staging app. The payer's page only sends
+  its payer to `buy.stripe.com`: it never calls Stripe.
+- **The payer's return is a signal, never a proof.** Stripe sends the payer back to
+  `/pay?card=<random secret>`; the page announces it on the link's relays
+  (`src/lib/payment-link/card-announcement.ts`), shows "Card payment sent", and has the business's
+  open devices read Stripe at once.
+- **Paid only when Stripe says so** (`readCard`: the link's completed sessions), read by a device
+  that holds the key: the one that made the link, an employee's too when the key is shared, or the
+  owner's with its account open. The charge screen reads it every 5 seconds while it shows the sale;
+  the others at each round of the links' workers.
+- **No final version before Stripe's page is closed** and read in the same answer (`settleCard`).
+  Paid by card, it is "expired" with `card` (nothing came in bitcoin); Stripe out of reach, it waits.
+  Paid in bitcoin and by card, it is the bitcoin payment's, and the merchant is told to refund the
+  card in Stripe. A session already open as the page closes may still be paid: it shows in Stripe
+  only.
+- **A sale shared, then paid by a card held to the phone**: the device keeps it with the link
+  (`markPhoneCardSale`), closes its Stripe page and publishes the same final version at once, tried
+  again until Stripe answers, after a restart too. The history keeps the phone's payment alone, and
+  the merchant is told when the link was paid as well.
+- **A device without the key** (the sharing stopped since, the owner's web app in till mode) shows
+  the announced payment "being validated", and publishes nothing: the owner's account settles it as
+  soon as it is open.
+- **In the history**, paid and "off balance", its reference the Payment Link's (`plink_…`). No
+  `team-sale-card` record: the link's final version is its trace.
+
+## 3. What Stripe receives
 
 From the phone, with the merchant's key: the location's name and address when the merchant
 creates one (as typed in its form, filled in with the business's), connection tokens, and for each
 payment its amount, currency, the sale's note as description and `metadata.source = sattle.me`.
 Stripe's SDK reads the card and the phone's position (Stripe requires it while taking payments).
-Nothing else of the account, its wallet or its customers.
+For each payment link that takes a card, its amount, currency, the sale's note (the invoice's
+number), else the business's name, as the product's name, the note as description,
+`metadata.source`, and the address the payer comes back to, with its random secret: never the link
+itself nor its key. The payer gives Stripe their card on its page. Nothing else of the account, its
+wallet or its customers.
 
-## 3. Apple's requirements for Tap to Pay on iPhone
+## 4. Apple's requirements for Tap to Pay on iPhone
 
 - The button "Tap to Pay on iPhone" (Apple's translation of its name, the `wave.3.right.circle`
   symbol, never Apple's logo) shows on the charge screen of every iPhone that can take bank cards,
@@ -131,7 +170,7 @@ Nothing else of the account, its wallet or its customers.
   development provisioning profiles only, its publishing grant every profile. A build with the
   entitlement that the grant does not cover does not sign.
 
-## 4. Outside the code
+## 5. Outside the code
 
 - Apple: request the Tap to Pay on iPhone entitlement for the App ID, then record its grant in
   `IOS_TAP_TO_PAY_GRANTS`. The staging App ID holds the development grant: the staging app is

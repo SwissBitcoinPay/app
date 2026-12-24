@@ -13,13 +13,15 @@ export type DetailTransaction = { txid: string; confirmations: number | null; co
  * What the payer's page tells of a payment being confirmed, or paid: when the request was made,
  * how it was paid, and each transaction
  * that paid its address with its confirmations. No time of payment: LUD-21 tells none, nor does a
- * final version.
+ * final version, but for a bank card's.
  */
 export type PaymentDetails = {
   /** Unix seconds: when the request was made (the sale's start, the invoice's date). */
   createdAt: number;
   /** How it was paid; null when nothing proves it. */
-  method: PaymentMethod | null;
+  method: PaymentMethod | "card" | null;
+  /** Unix seconds: when a device of the business read its card payment at Stripe. */
+  paidAt?: number;
   /** In the order they were received, those whose time is not known last. */
   transactions: DetailTransaction[];
 };

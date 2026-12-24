@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 
 import { cardBrandsOf, stripeCurrencyOf, type CardBrand } from "@/config/tap-to-pay";
+import { settlePhoneCardSale } from "@/features/payment-link/card-returns";
 import type { Sale } from "@/features/terminal/pos";
 import { logFailure } from "@/lib/log/log";
 import { stopCardReading } from "@/lib/nfc/boltcard";
@@ -137,7 +138,10 @@ export function useBankCardPayment({
   sale: Sale;
   /** A bitcoin payment reached the sale, even in part: no card for it any more. */
   bitcoinPaid: boolean;
-  /** A bitcoin payment is being checked or was seen: a card reading under way is stopped. */
+  /**
+   * A bitcoin payment is being checked or was seen, or the sale's link was paid by card: a card
+   * reading under way is stopped.
+   */
   bitcoinSeen: boolean;
 }): {
   offer: BankCardOffer;
@@ -205,6 +209,10 @@ export function useBankCardPayment({
               last4: outcome.payment.last4,
               livemode: outcome.payment.livemode
             }
+          });
+          void settlePhoneCardSale(saleKey, {
+            paymentIntent: outcome.payment.paymentIntentId,
+            ...(outcome.payment.livemode ? {} : { test: true })
           });
         }
         set({ phase: "paid", payment: outcome.payment, paidAt, test });

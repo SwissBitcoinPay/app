@@ -1,10 +1,13 @@
 /**
  * A fake of Stripe's REST API as the app calls it with a merchant's restricted key
- * (src/lib/tap-to-pay/stripe-api.ts): the Terminal connection tokens and locations, in memory.
+ * (src/lib/tap-to-pay/stripe-api.ts): the Terminal connection tokens and locations, and the
+ * Payment Links, in memory.
  * Routed by the global fetch of jest.setup.ts; emptied before each test (jest.after-env.ts).
  *
- * `addStripeAccount` makes an account and its key (both permissions by default); `stripeOffline`
- * makes every call fail as with no network; `stripeCalls` records what was asked (never the key).
+ * `addStripeAccount` makes an account and its key (the two Terminal permissions by default, as a key
+ * made before the payment links took cards: `ALL_PERMISSIONS` for the three); `payStripeLink` pays
+ * a Payment Link; `stripeOffline` makes every call fail as with no network; `stripeCalls` records
+ * what was asked (never the key).
  */
 
 export type FakeLocation = {
@@ -20,27 +23,41 @@ export type FakeLocation = {
   };
 };
 
+type FakePaymentLink = {
+  id: string;
+  url: string;
+  active: boolean;
+  livemode: boolean;
+  completed: number;
+  /** What it was created with. */
+  body: Record<string, string>;
+};
+
 type FakeAccount = {
   country: string;
   permissions: Set<string>;
   locations: FakeLocation[];
+  paymentLinks: FakePaymentLink[];
 };
 
-export const ALL_PERMISSIONS = [
+export const TERMINAL_PERMISSIONS = [
   "rak_terminal_connection_token_write",
   "rak_terminal_location_write"
 ] as const;
 
+export const ALL_PERMISSIONS = [...TERMINAL_PERMISSIONS, "rak_payment_links_write"] as const;
+
 const accounts = new Map<string, FakeAccount>();
 let offline = false;
 let nextLocation = 1;
+let nextPaymentLink = 1;
 
 export const stripeCalls: { method: string; path: string; body: Record<string, string> }[] = [];
 
 export function addStripeAccount({
   key,
   country = "CH",
-  permissions = [...ALL_PERMISSIONS],
+  permissions = [...TERMINAL_PERMISSIONS],
   locations = []
 }: {
   key: string;
@@ -60,7 +77,8 @@ export function addStripeAccount({
         postal_code: "1000",
         country: location.country ?? country
       }
-    }))
+    })),
+    paymentLinks: []
   };
   accounts.set(key, account);
   return account;
@@ -71,6 +89,19 @@ export function revokeStripeKey(key: string): void {
   accounts.delete(key);
 }
 
+/** The Payment Links of every account, in the order of their creation. */
+export function stripePaymentLinks(): FakePaymentLink[] {
+  return [...accounts.values()].flatMap((account) => account.paymentLinks);
+}
+
+/** The payer pays the Payment Link `id` by card; false when its page takes no payment. */
+export function payStripeLink(id: string): boolean {
+  const link = stripePaymentLinks().find((found) => found.id === id);
+  if (!link?.active || link.completed > 0) return false;
+  link.completed = 1;
+  return true;
+}
+
 export function stripeOffline(value = true): void {
   offline = value;
 }
@@ -79,6 +110,7 @@ export function resetStripeApi(): void {
   accounts.clear();
   offline = false;
   nextLocation = 1;
+  nextPaymentLink = 1;
   stripeCalls.length = 0;
 }
 
@@ -98,6 +130,17 @@ function stripeError(status: number, message: string, code?: string): Response {
 
 function locationObject(location: FakeLocation) {
   return { object: "terminal.location", livemode: false, metadata: {}, ...location };
+}
+
+function paymentLinkObject({ id, url, active, livemode, completed }: FakePaymentLink) {
+  return {
+    object: "payment_link",
+    id,
+    url,
+    active,
+    livemode,
+    restrictions: { completed_sessions: { count: completed, limit: 1 } }
+  };
 }
 
 function parseBody(body: unknown): Record<string, string> {
@@ -173,6 +216,41 @@ function answer(url: URL, init: RequestInit | undefined): Response {
     return found
       ? json(locationObject(found))
       : stripeError(404, `No such location: '${single[1]}'`, "resource_missing");
+  }
+  if (url.pathname === "/v1/payment_links") {
+    const missing = needs("rak_payment_links_write");
+    if (missing) return missing;
+    if (method === "GET") {
+      return json({
+        object: "list",
+        data: account.paymentLinks.map(paymentLinkObject),
+        has_more: false,
+        url: "/v1/payment_links"
+      });
+    }
+    const livemode = !key.startsWith("rk_test_");
+    const number = nextPaymentLink++;
+    const created: FakePaymentLink = {
+      id: `plink_Fake${number}`,
+      url: `https://buy.stripe.com/${livemode ? "" : "test_"}Fake${number}`,
+      active: true,
+      livemode,
+      completed: 0,
+      body
+    };
+    account.paymentLinks.push(created);
+    return json(paymentLinkObject(created));
+  }
+  const paymentLink = /^\/v1\/payment_links\/([^/]+)$/.exec(url.pathname);
+  if (paymentLink) {
+    const missing = needs("rak_payment_links_write");
+    if (missing) return missing;
+    const found = account.paymentLinks.find((link) => link.id === paymentLink[1]);
+    if (!found) {
+      return stripeError(404, `No such payment link: '${paymentLink[1]}'`, "resource_missing");
+    }
+    if (method === "POST" && body.active === "false") found.active = false;
+    return json(paymentLinkObject(found));
   }
   return stripeError(404, "Unrecognized request URL");
 }

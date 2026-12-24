@@ -30,7 +30,13 @@ import { sharePdf } from "./pdf";
  * what to do in a notification (no final period).
  */
 
-type MailContext = { businessName: string; languageTag: string; t: TFunction };
+type MailContext = {
+  businessName: string;
+  /** Whether its payment link takes a bank card too. */
+  card: boolean;
+  languageTag: string;
+  t: TFunction;
+};
 
 /**
  * The longest wait for the business's full logo before its invoice's PDF is made without it: read
@@ -56,13 +62,13 @@ export async function invoiceLogo(ref: ImageRef | null): Promise<string | null> 
 /** The subject and the body of an invoice's mail. */
 export function invoiceMailText(
   invoice: Invoice,
-  { businessName, languageTag, t }: MailContext
+  { businessName, card, languageTag, t }: MailContext
 ): { subject: string; body: string } {
   const number = formatInvoiceNumber(invoice.number);
   const { totalMinor } = invoiceTotals(invoice.lines);
   return {
     subject: t("invoices.mail.subject", { number, business: businessName }),
-    body: t("invoices.mail.body", {
+    body: t(card ? "invoices.mail.bodyCard" : "invoices.mail.body", {
       number,
       business: businessName,
       amount: moneyWithCode(totalMinor, invoice.currency, languageTag),
@@ -86,8 +92,9 @@ export function invoiceMailto(invoice: Invoice, context: MailContext): string {
  * An invoice's actions, its documents (its PDF, its mail and the PDF attached) in `language`: the
  * app's until the merchant picks another (DocumentLanguageChip), for both, their numbers and dates
  * in that language in the merchant's region (documentLocale). Notifications stay in the app's.
+ * They say so when its payment link takes a bank card too (`card`).
  */
-export function useInvoiceActions(invoice: Invoice | null, businessName: string) {
+export function useInvoiceActions(invoice: Invoice | null, businessName: string, card: boolean) {
   const { t, i18n } = useTranslation();
   const { notify } = useNotifications();
   const [deviceTag] = useState(() => getDeviceLocale().languageTag);
@@ -113,6 +120,7 @@ export function useInvoiceActions(invoice: Invoice | null, businessName: string)
     ]);
     return invoiceHtml(invoice, {
       businessName,
+      card,
       language,
       languageTag,
       t: dt,
@@ -131,7 +139,7 @@ export function useInvoiceActions(invoice: Invoice | null, businessName: string)
     mail: () => {
       if (!invoice || mailing.current) return;
       mailing.current = true;
-      const context = { businessName, languageTag, t: dt };
+      const context = { businessName, card, languageTag, t: dt };
       openInvoiceMail({
         ...invoiceMailText(invoice, context),
         mailto: invoiceMailto(invoice, context),

@@ -5,7 +5,7 @@ import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from "@noble/hashes/
 import { majority } from "@/config/registry";
 import { base64UrlToBytes, bytesToBase64Url } from "@/lib/base64";
 import type { NostrEvent } from "@/lib/nostr/event";
-import { randomNostrKeys } from "@/lib/nostr/keys";
+import { randomNostrKeys, type NostrKeys } from "@/lib/nostr/keys";
 import {
   eachRelayAnswer,
   publishToQuorum,
@@ -147,18 +147,20 @@ export function paymentLinkUrl(
 
 /**
  * A new payment link for `payload`, on the web app at `origin`, sealed with `key` (the sale's own,
- * 32 bytes), on `relays` (the sale's: the device's when it was tapped). Its event does not expire.
+ * 32 bytes), on `relays` (the sale's: the device's when it was tapped), signed by `author`, keys
+ * made for it: given ahead, its URL is known before its payload (paymentLinkUrl). Its event does not
+ * expire.
  */
 export function createPaymentLink(
   payload: PaymentLinkPayload,
   origin: string,
   now: number = nowUnix(),
   key: Uint8Array = secureRandomBytes(KEY_LENGTH),
-  relays: readonly string[] = currentRelays()
+  relays: readonly string[] = currentRelays(),
+  author: NostrKeys = randomNostrKeys()
 ): PaymentLink {
   if (key.length !== KEY_LENGTH) throw new Error("A payment link's key has 32 bytes");
-  const { secretKey, publicKey } = randomNostrKeys();
-  const id = publicKey;
+  const { secretKey, publicKey: id } = author;
   const event = sealRecord({
     type: RECORD_TYPE,
     value: payload,

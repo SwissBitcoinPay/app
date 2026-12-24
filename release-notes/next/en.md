@@ -1,6 +1,7 @@
 ### New
 
 - **Visa & Mastercard**: Contactless on your Android phone, through your own Stripe account. <!-- preview:bank-card -->
+- **Remote card**: Your payment links and invoices can be paid by card too, with your Stripe account. <!-- preview:card-links -->
 - **Contacts**: In Send, pick a saved recipient: only the amount is left. Addresses, LNURL and extended public keys. <!-- preview:contacts -->
 - **Contacts**: give a contact the logo of your hardware wallet: Ledger, BitBox, Trezor, Jade, Coldcard or SeedSigner.
 - **Bank card**: link your Stripe account in **Settings › Payments › Bank card**; your employees can take cards too if you wish.

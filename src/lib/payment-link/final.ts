@@ -27,6 +27,10 @@ import { fiatToSats } from "@/lib/terminal/amount";
  * learn (whoever holds the link reads its final version). The business's side alone decides it, as
  * it signs the final version: its payer's page shows the sale paid from then on. An app from before
  * then refuses such a copy (a paid sale received less than due) and follows the sale.
+ *
+ * A sale paid by bank card on Stripe's page (payload.ts, `card`), which a device of the business
+ * that holds the Stripe key read there, or by a card held to its phone, received nothing in bitcoin:
+ * its final version is "expired" with `card`. An app from before then reads it as expired: it no longer offers to pay either.
  */
 
 const HEX_32 = /^[0-9a-f]{64}$/;
@@ -75,6 +79,11 @@ export type FinalPayload = {
    * `due`, something paid on-chain, by no more than the highest tolerance (MAX_ONCHAIN_TOLERANCE).
    */
   accepted?: true;
+  /**
+   * Paid by bank card: when a device of the business learned it from Stripe (Unix seconds). Only
+   * in an expired final version (nothing was received in bitcoin); absent otherwise.
+   */
+  card?: { at: number };
 };
 
 /** A final version, checked. */
@@ -92,6 +101,8 @@ export type SaleFinal = {
   link: string;
   /** Paid with less than due: the business's tolerance accepted it (FinalPayload.accepted). */
   accepted: boolean;
+  /** Paid by bank card (FinalPayload.card); absent otherwise. */
+  card?: { at: number };
 };
 
 function isPositiveSafe(value: unknown): value is number {
@@ -170,7 +181,7 @@ function onchainOf(value: unknown, address: string | null): SaleFinal["onchain"]
  * cover, or fall short of when its tolerance accepted them (`accepted`, something paid on-chain,
  * short by no more than MAX_ONCHAIN_TOLERANCE);
  * one said underpaid with the point of what was due, which they fall short of; one said expired or
- * canceled received nothing.
+ * canceled received nothing, and one paid by bank card (`card`) is said expired.
  */
 export function parseSaleFinal(
   value: unknown,
@@ -190,10 +201,13 @@ export function parseSaleFinal(
     typeof v.link !== "string" ||
     !HEX_32.test(v.link) ||
     // Absent, or true in a paid final version only (below).
-    (v.accepted !== undefined && (v.accepted !== true || v.status !== "paid"))
+    (v.accepted !== undefined && (v.accepted !== true || v.status !== "paid")) ||
+    (v.card !== undefined && v.status !== "expired")
   ) {
     return null;
   }
+  const cardAt = (v.card as { at?: unknown } | null | undefined)?.at;
+  if (v.card !== undefined && !isPositiveSafe(cardAt)) return null;
   const accepted = v.accepted === true;
   const lightning = lightningOf(v.lightning, network);
   const onchain = onchainOf(v.onchain, address);
@@ -204,7 +218,13 @@ export function parseSaleFinal(
   const base = { received, lightning, onchain, link: v.link, accepted };
   if (v.status === "expired" || v.status === "canceled") {
     return v.due === null && v.point === null && received === 0n
-      ? { status: v.status, due: null, point: null, ...base }
+      ? {
+          status: v.status,
+          due: null,
+          point: null,
+          ...base,
+          ...(isPositiveSafe(cardAt) ? { card: { at: cardAt } } : {})
+        }
       : null;
   }
   const point = v.point as Record<string, unknown> | null;
@@ -283,6 +303,7 @@ export function finalPayload(final: FinalInput): FinalPayload {
     link: final.link,
     // Only when the tolerance accepted a payment short of what was due: absent otherwise, as in the
     // final versions of before.
-    ...(final.accepted ? { accepted: true as const } : {})
+    ...(final.accepted ? { accepted: true as const } : {}),
+    ...(final.card ? { card: { at: final.card.at } } : {})
   };
 }

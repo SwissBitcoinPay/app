@@ -39,9 +39,12 @@ import {
 import {
   PENDING_LINKS_KEY,
   PENDING_LINKS_LIMIT,
+  clearPendingLinks,
   loadPendingLinks,
+  markPhoneCardSale,
   parsePendingLink,
   pendingOf,
+  phoneCardOf,
   removePendingLink,
   savePendingLink
 } from "@/lib/payment-link/pending";
@@ -85,6 +88,13 @@ const payload: PaymentLinkPayload = {
   registryKey: REGISTRY_KEY,
   registryReader: "52d64e4fbc5670d62bad80c169aac897172117ce88c4978506f0c7dd9675ff18",
   owner: OWNER
+};
+
+/** The bank card of a link (LinkCard), its hash of 16 bytes. */
+const CARD = {
+  url: "https://buy.stripe.com/9B6dR9fMwbWQ3Vlctu5kk00",
+  id: "plink_1TU2rAIBSYBMKoPFWVnU8W2W",
+  back: "6ixcb1TKMmEIe8QmHPXkjQ"
 };
 
 /** A payload of version 2: the point of sale's invoice. No longer read. */
@@ -779,7 +789,13 @@ describe("pending links", () => {
       taker: "ab".repeat(16),
       // An invoice's link ("New invoice"): its start besides its end.
       version: 4 as const,
-      startsAt: payload.endsAt - 280 * 24 * 3600
+      startsAt: payload.endsAt - 280 * 24 * 3600,
+      card: {
+        ...CARD,
+        url: `https://buy.stripe.com/test_${"x".repeat(59)}`,
+        id: `plink_${"x".repeat(64)}`,
+        test: true as const
+      }
     };
     const link = newLink(longest);
     // With a tolerance of the most digits (10 %).
@@ -801,6 +817,49 @@ describe("pending links", () => {
     const list: unknown = JSON.parse(secureStore.items.get(name!)!).relays;
     secureStore.items.set(name!, JSON.stringify({ ...other, relays: list }));
     expect(await loadPendingLinks("bc")).toEqual([]);
+  });
+
+  it("keep a link's bank card in an entry of its own, never loaded without it", async () => {
+    const link = newLink({ ...payload, card: CARD });
+    await savePendingLink(link);
+    const name = [...secureStore.items.keys()].find((key) =>
+      key.startsWith("terminal-pending-card.")
+    )!;
+    expect(JSON.parse(secureStore.items.get(name)!)).toEqual({ version: 1, card: CARD });
+    expect((await loadPendingLinks("bc"))[0]).toEqual(pendingOf(link));
+    // Missing or not in its form: the link would be said expired with nobody asking Stripe.
+    for (const stored of [null, "null", `{"version":2,"card":{}}`, `{"version":1,"card":{}}`]) {
+      const kept = secureStore.items.get(name)!;
+      if (stored === null) secureStore.items.delete(name);
+      else secureStore.items.set(name, stored);
+      expect(await loadPendingLinks("bc")).toEqual([]);
+      secureStore.items.set(name, kept);
+    }
+    // Forgotten with its link, and none for a link that takes no card.
+    await removePendingLink(link.id);
+    await savePendingLink(newLink());
+    expect([...secureStore.items.keys()].join()).not.toContain("terminal-pending-card.");
+  });
+
+  it("keep that a card held to the phone paid their sale, the link made before or after", async () => {
+    const first = newLink();
+    const other = newLink(payload, new Uint8Array(32).fill(6));
+    await savePendingLink(first);
+    await savePendingLink(other);
+    await markPhoneCardSale(bytesToHex(first.key), { paymentIntent: "pi_Fake1", test: true });
+    const later = newLink(payload, first.key);
+    await savePendingLink(later);
+    const paid = { paymentIntent: "pi_Fake1", test: true };
+    expect(await phoneCardOf(first.id)).toEqual(paid);
+    expect(await phoneCardOf(later.id)).toEqual(paid);
+    expect(await phoneCardOf(other.id)).toBeNull();
+    // Forgotten with its link, and with them all.
+    await removePendingLink(first.id);
+    expect(await phoneCardOf(first.id)).toBeNull();
+    await clearPendingLinks();
+    expect([...secureStore.items.keys()]).toEqual([]);
+    await savePendingLink(newLink());
+    expect([...secureStore.items.keys()].join()).not.toContain("terminal-pending-paid.");
   });
 
   it("keep the sale's tolerance of on-chain underpayments, written only when it has one", async () => {
@@ -963,6 +1022,35 @@ describe("parsePaymentLinkPayload", () => {
     expect(parsePaymentLinkPayload({ ...payload, invoice: INVOICE }, "bc")?.kind).toBe("sale");
   });
 
+  it("reads the bank card a link takes, Stripe's page alone", () => {
+    expect(parse({})).not.toHaveProperty("card");
+    expect(parse({ card: CARD })).toEqual({ ...sale, card: CARD });
+    expect(parse({ card: { ...CARD, test: true } })?.card).toEqual({ ...CARD, test: true });
+    // What it does not know of it is left out.
+    expect(parse({ card: { ...CARD, secret: "x" } })?.card).toEqual(CARD);
+    // Its final version keeps it.
+    expect(payloadOfSale({ ...sale, card: CARD })).toMatchObject({ card: CARD });
+    expect(payloadOfSale(sale)).not.toHaveProperty("card");
+    // Not in its form: bitcoin alone, the link still read. Never another site's page.
+    for (const card of [
+      null,
+      CARD.url,
+      { ...CARD, url: CARD.url.replace("https", "http") },
+      { ...CARD, url: "https://buy.stripe.com.example.ch/9B6dR9" },
+      { ...CARD, url: "https://user@buy.stripe.com/9B6dR9" },
+      { ...CARD, url: `${CARD.url}?client_reference_id=1` },
+      { ...CARD, url: `${CARD.url}\n` },
+      { ...CARD, url: "javascript:alert(1)" },
+      { ...CARD, id: "pi_1TU2rAIBSYBMKoPFWVnU8W2W" },
+      { ...CARD, id: "plink_../../refunds" },
+      { ...CARD, back: undefined },
+      { ...CARD, back: "6ixcb1TKMmEIe8QmHPXk" },
+      { ...CARD, test: false }
+    ]) {
+      expect(parse({ card })).toEqual(sale);
+    }
+  });
+
   it("reads a sale of version 4 with its own start (an invoice, payable for months)", () => {
     const startsAt = NOW - 30 * 24 * 3600;
     const long = { version: 4, startsAt, endsAt: NOW + 200 * 24 * 3600 };
@@ -1084,6 +1172,22 @@ describe("parsePaymentLinkPayload, final versions", () => {
     // An expired sale names no point.
     expect(parseFinal({ ...expired, point: { hour: HOUR, rate: RATE } })).toBeNull();
     expect(parseFinal({ ...expired, due: DUE.toString() })).toBeNull();
+  });
+
+  it("accepts a sale paid by bank card: expired, nothing received in bitcoin", () => {
+    const expired = { status: "expired", due: null, point: null, received: "0", lightning: [] };
+    const card = { at: NOW + 60 };
+    expect(parseFinal({ ...expired, card })).toMatchObject({ status: "expired", card });
+    expect(parseFinal(expired)).not.toHaveProperty("card");
+    // Of any other outcome, or without its time: refused.
+    expect(parseFinal({ card })).toBeNull();
+    expect(parseFinal({ ...expired, status: "canceled", card })).toBeNull();
+    for (const invalid of [null, 7, {}, { at: 0 }, { at: 1.5 }, { at: String(NOW) }]) {
+      expect(parseFinal({ ...expired, card: invalid })).toBeNull();
+    }
+    // Written as read.
+    const final = parseFinal({ ...expired, card })!;
+    expect(finalPayload(final)).toMatchObject({ ...expired, card });
   });
 
   it("accepts an underpaid sale: the point of what was due, which the payments fall short of", () => {

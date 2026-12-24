@@ -73,7 +73,16 @@ export const PREVIEWS = {
   },
   // The code of one network alone, for a wallet that cannot read the unified one
   // (src/features/terminal/CodeKindSwitch.tsx).
-  "code-choice": { audiences: ["owner"], action: "/pos", tillMode: true }
+  "code-choice": { audiences: ["owner"], action: "/pos", tillMode: true },
+  // Bank cards on the payment links and the invoices (Settings › Payments › Bank card, "Bank
+  // card on payment links"): where that setting is.
+  "card-links": {
+    audiences: ["owner"],
+    layouts: ["mobile"],
+    platforms: ["ios", "android"],
+    action: "/settings/bank-card",
+    available: () => tapToPayUnavailable() === null
+  }
 } as const satisfies Record<string, Preview>;
 
 export type PreviewId = keyof typeof PREVIEWS;

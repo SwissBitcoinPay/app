@@ -11,6 +11,7 @@ import {
   locationAddressFields,
   stripeCurrencyDigits,
   stripeCurrencyOf,
+  stripePaymentLinkUrl,
   stripePaymentUrl
 } from "@/config/tap-to-pay";
 import { wipeDevice } from "@/features/settings/device-wipe";
@@ -40,9 +41,13 @@ import {
 } from "@/lib/tap-to-pay/store";
 import {
   StripeApiError,
+  checkPaymentLinksAccess,
+  closePaymentLink,
   createConnectionToken,
   createLocation,
+  createPaymentLink,
   getLocation,
+  getPaymentLink,
   listLocations
 } from "@/lib/tap-to-pay/stripe-api";
 import {
@@ -285,6 +290,15 @@ describe("a payment's page in Stripe's dashboard", () => {
       "https://dashboard.stripe.com/test/payments/pi_3QhTestPaymentIntent01"
     );
   });
+
+  it("is a Payment Link's for a payment link", () => {
+    expect(stripePaymentLinkUrl("plink_1SFake", false)).toBe(
+      "https://dashboard.stripe.com/payment-links/plink_1SFake"
+    );
+    expect(stripePaymentLinkUrl("plink_1SFake", true)).toBe(
+      "https://dashboard.stripe.com/test/payment-links/plink_1SFake"
+    );
+  });
 });
 
 describe("Stripe's API", () => {
@@ -413,6 +427,139 @@ describe("Stripe's API", () => {
     await expect(
       createConnectionToken({ key: LIVE_KEY, fetchImpl: token }, "tml_A")
     ).rejects.toMatchObject({ code: "invalidResponse" });
+  });
+
+  describe("its Payment Links", () => {
+    const LINK = {
+      amount: 2450,
+      currency: "CHF",
+      name: "Boulangerie du Lac",
+      description: "Table 4",
+      returnUrl: "https://app.sattle.me/pay?card=AAAAAAAAAAAAAAAAAAAAAA"
+    };
+    const codeOf = (call: Promise<unknown>) =>
+      call.then(
+        () => null,
+        (error: StripeApiError) => error.code
+      );
+
+    it("are created for one payment by card, read, then closed", async () => {
+      StripeApiFake.addStripeAccount({
+        key: LIVE_KEY,
+        permissions: [...StripeApiFake.ALL_PERMISSIONS]
+      });
+      await expect(checkPaymentLinksAccess(stripe)).resolves.toBeUndefined();
+      const link = await createPaymentLink(stripe, LINK);
+      expect(link).toEqual({
+        id: "plink_Fake1",
+        url: "https://buy.stripe.com/Fake1",
+        livemode: true
+      });
+      expect(StripeApiFake.stripeCalls.at(-1)).toEqual({
+        method: "POST",
+        path: "/v1/payment_links",
+        body: {
+          "line_items[0][price_data][currency]": "chf",
+          "line_items[0][price_data][unit_amount]": "2450",
+          "line_items[0][price_data][product_data][name]": "Boulangerie du Lac",
+          "line_items[0][quantity]": "1",
+          "payment_method_types[0]": "card",
+          "restrictions[completed_sessions][limit]": "1",
+          submit_type: "pay",
+          "payment_intent_data[description]": "Table 4",
+          "payment_intent_data[metadata][source]": "sattle.me",
+          "metadata[source]": "sattle.me",
+          "after_completion[type]": "redirect",
+          "after_completion[redirect][url]": LINK.returnUrl
+        }
+      });
+      await expect(getPaymentLink(stripe, link.id)).resolves.toEqual({
+        active: true,
+        livemode: true,
+        completed: 0
+      });
+      expect(StripeApiFake.payStripeLink(link.id)).toBe(true);
+      await expect(closePaymentLink(stripe, link.id)).resolves.toEqual({
+        active: false,
+        livemode: true,
+        completed: 1
+      });
+      // Without a description, none is sent.
+      await createPaymentLink(stripe, { ...LINK, description: "" });
+      expect(StripeApiFake.stripeCalls.at(-1)?.body).not.toHaveProperty(
+        "payment_intent_data[description]"
+      );
+    });
+
+    it("tell a key that may not make them, a link of another account, and no answer", async () => {
+      await expect(codeOf(createPaymentLink(stripe, LINK))).resolves.toBe("unknownKey");
+      StripeApiFake.addStripeAccount({ key: LIVE_KEY });
+      await expect(checkPaymentLinksAccess(stripe)).rejects.toMatchObject({
+        code: "permission",
+        permission: "rak_payment_links_write"
+      });
+      await expect(codeOf(createPaymentLink(stripe, LINK))).resolves.toBe("permission");
+      StripeApiFake.addStripeAccount({
+        key: LIVE_KEY,
+        permissions: [...StripeApiFake.ALL_PERMISSIONS]
+      });
+      await expect(codeOf(getPaymentLink(stripe, "plink_Gone"))).resolves.toBe("linkUnknown");
+      await expect(codeOf(closePaymentLink(stripe, "plink_Gone"))).resolves.toBe("linkUnknown");
+      // Never asked with an id that is none.
+      const asked = StripeApiFake.stripeCalls.length;
+      await expect(codeOf(getPaymentLink(stripe, "../charges"))).resolves.toBe("linkUnknown");
+      expect(StripeApiFake.stripeCalls).toHaveLength(asked);
+      StripeApiFake.stripeOffline();
+      await expect(codeOf(getPaymentLink(stripe, "plink_Fake1"))).resolves.toBe("network");
+    });
+
+    it("are refused out of shape: another host's page, a count that is none", async () => {
+      const answering = (body: unknown) => ({
+        key: LIVE_KEY,
+        fetchImpl: jest.fn(async () => new Response(JSON.stringify(body)))
+      });
+      const created = {
+        object: "payment_link",
+        id: "plink_1",
+        url: "https://buy.stripe.com/abc",
+        livemode: true
+      };
+      await expect(createPaymentLink(answering(created), LINK)).resolves.toMatchObject({
+        id: "plink_1"
+      });
+      for (const broken of [
+        { ...created, url: "https://pay.example.com/abc" },
+        { ...created, url: "https://buy.stripe.com.example.com/abc" },
+        { ...created, id: "pi_1" },
+        { ...created, livemode: undefined },
+        null
+      ]) {
+        await expect(codeOf(createPaymentLink(answering(broken), LINK))).resolves.toBe(
+          "invalidResponse"
+        );
+      }
+      const read = {
+        object: "payment_link",
+        id: "plink_1",
+        active: true,
+        livemode: true,
+        restrictions: { completed_sessions: { count: 0, limit: 1 } }
+      };
+      await expect(getPaymentLink(answering(read), "plink_1")).resolves.toMatchObject({
+        completed: 0
+      });
+      for (const broken of [
+        { ...read, id: "plink_2" },
+        { ...read, restrictions: null },
+        { ...read, restrictions: { completed_sessions: { count: -1 } } },
+        { ...read, restrictions: { completed_sessions: { count: "1" } } },
+        { ...read, active: "true" }
+      ]) {
+        await expect(codeOf(getPaymentLink(answering(broken), "plink_1"))).resolves.toBe(
+          "invalidResponse"
+        );
+      }
+    });
   });
 
   it("never logs the key", async () => {

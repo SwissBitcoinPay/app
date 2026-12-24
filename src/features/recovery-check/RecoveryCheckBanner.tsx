@@ -1,11 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
-import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { BannerFrame } from "@/components/layout/BannerFrame";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { WindowInsetsContext } from "@/components/ui/overlay";
 import { Text } from "@/components/ui/Text";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
 import { nowUnix } from "@/lib/clock";
@@ -51,10 +50,10 @@ export function useRecoveryCheckState(): {
 /**
  * The banner over the app's screens from 30 days before the deadline of the check of the 12 words:
  * "Your spare key is not checked", the days left and "Check my 12 words"; past the deadline, red,
- * the takings suspended (src/features/terminal/suspension.tsx). On top of the screens, in the status bar's room: the screens under it get a
- * safe area without its top (a panel takes the window's back: WindowInsetsContext). Shown by
- * AppShell to the owner only, the app unlocked: never in till mode, before a customer, nor on an
- * employee's device. In the dark theme its ink turns cream, as the ink buttons.
+ * the takings suspended (src/features/terminal/suspension.tsx). On top of the screens, in the status
+ * bar's room (BannerFrame). Shown by AppShell to the owner only, the app unlocked: never in till
+ * mode, before a customer, nor on an employee's device. In the dark theme its ink turns cream, as
+ * the ink buttons.
  */
 export function RecoveryCheckFrame({
   shown,
@@ -66,22 +65,18 @@ export function RecoveryCheckFrame({
   onCheck: () => void;
   children: ReactNode;
 }) {
-  const insets = useSafeAreaInsets();
   const { state, now } = useRecoveryCheckState();
   const banner = shown && state.kind !== "none" ? state : null;
-  // One tree whether the banner shows or not: the screens are never mounted again as it comes or
-  // goes (an invoice shown would be asked anew, the wallet connected again: AppShell.tsx).
   return (
-    <>
-      {banner ? (
-        <RecoveryCheckBanner state={banner} now={now} top={insets.top} onCheck={onCheck} />
-      ) : null}
-      <WindowInsetsContext.Provider value={banner ? insets : null}>
-        <SafeAreaInsetsContext.Provider value={banner ? { ...insets, top: 0 } : insets}>
-          {children}
-        </SafeAreaInsetsContext.Provider>
-      </WindowInsetsContext.Provider>
-    </>
+    <BannerFrame
+      banner={
+        banner
+          ? (top) => <RecoveryCheckBanner state={banner} now={now} top={top} onCheck={onCheck} />
+          : null
+      }
+    >
+      {children}
+    </BannerFrame>
   );
 }
 

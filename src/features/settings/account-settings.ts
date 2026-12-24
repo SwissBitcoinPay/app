@@ -125,8 +125,8 @@ function openSettings(): MerchantSettings {
 /**
  * Brings this device's point of sale in step with the account's settings: its profile (business
  * name and currency), its options (on-chain payments, their tolerance, the Bitcoin node, the
- * deadline of the check of the 12 words) and its branding (the avatar, and the views of the full
- * logo and of its light version). Never rejects.
+ * deadline of the check of the 12 words, the bank card on its payment links) and its branding
+ * (the avatar, and the views of the full logo and of its light version). Never rejects.
  */
 export async function applyToThisDevice(settings: MerchantSettings): Promise<void> {
   const walletId = getAccountWalletId();
@@ -137,7 +137,8 @@ export async function applyToThisDevice(settings: MerchantSettings): Promise<voi
       onchain: settings.onchainPayments,
       onchainTolerance: settings.onchainTolerance,
       bitcoinNode: settings.bitcoinNode,
-      suspendedFrom: takingsSuspendedFrom(settings.recoveryCheck)
+      suspendedFrom: takingsSuspendedFrom(settings.recoveryCheck),
+      ...(settings.bankCardLinks ? { cardLinks: true } : {})
     });
     await saveBranding(walletId, {
       logo: settings.logo,
@@ -420,9 +421,17 @@ export function changeBankCardTeam(team: boolean): Promise<MerchantSettings> {
   });
 }
 
+/** "Bank card on payment links": whether the links made from then on take a bank card too. */
+export function changeBankCardLinks(bankCardLinks: boolean): Promise<MerchantSettings> {
+  return save((settings) => {
+    if (!settings.bankCard) throw new SettingsError("invalid", "Stripe is not linked");
+    return { bankCardLinks };
+  });
+}
+
 /** "Disconnect Stripe": the link leaves the settings, hence the owner's devices and the team's. */
 export function disconnectBankCard(): Promise<MerchantSettings> {
-  return save(() => ({ bankCard: null }));
+  return save(() => ({ bankCard: null, bankCardLinks: false }));
 }
 
 /**

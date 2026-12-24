@@ -20,7 +20,7 @@ import {
   type LinkCopy
 } from "@/lib/payment-link/link";
 import { saleOwnerSecretKey } from "@/lib/payment-link/owner-key";
-import { payloadOfSale, type SharedSale } from "@/lib/payment-link/payload";
+import { payloadOfSale, type LinkCard, type SharedSale } from "@/lib/payment-link/payload";
 import { nowUnix } from "@/lib/rates/snapshot";
 import type { OwnerDevice } from "@/lib/settings/merchant";
 import {
@@ -38,6 +38,7 @@ import { fetchLinks } from "@/lib/team/member-records";
 import { isIssuedAddress } from "@/lib/team/onchain-lot";
 import type { Assistant, RemovedSeat, TeamMember } from "@/lib/team/roster";
 
+import { cardFinal, settleCard } from "./card-settle";
 import {
   existingFinal,
   finalOf,
@@ -390,16 +391,23 @@ export function ownerJobsOf(
   return jobs;
 }
 
+/** Whether a sale ended too recently for the owner to settle its bitcoin payments. */
+export function isLeftToItsDevice({ endsAt }: Pick<SharedSale, "endsAt">, now: number): boolean {
+  return endsAt <= now && now < endsAt + FINAL_DELAY_SECONDS + OWNER_FINALS_MARGIN_SECONDS;
+}
+
 /**
  * The links `holders` made in the last year (OWNER_FINALS_LOOKBACK_SECONDS) that have no final
  * version yet, the link's own nor the owner's, once their sale ended more than FINAL_DELAY_SECONDS +
  * OWNER_FINALS_MARGIN_SECONDS ago, or while it lasts (a sale paid in full is
- * settled at once, an invoice's months before its end; SaleSettler finds the others pending). A
- * link the owner canceled provisionally (isProvisionalCancel: every owner's final version of it
- * one) is followed alike, its settlement replacing the cancellation (publishOwnerFinal). A
- * link counts only when it names this business (its Lightning address, registry key and owner key).
- * Each link is read on its own relays; the links of relays that could not be read wait for the next
- * round. Null when the records could not be read.
+ * settled at once, an invoice's months before its end; SaleSettler finds the others pending), or in
+ * between when it takes a bank card, which settles it as soon as it is read paid
+ * (isLeftToItsDevice tells the others). A link the owner canceled
+ * provisionally (isProvisionalCancel: every owner's final version of it one) is followed alike, its
+ * settlement replacing the cancellation (publishOwnerFinal). A link counts only when it names this
+ * business (its Lightning address, registry key and owner key). Each link is read on its own
+ * relays; the links of relays that could not be read wait for the next round. Null when the records
+ * could not be read.
  */
 export async function findOwnerFinalJobs(
   team: TeamKeys,
@@ -415,8 +423,8 @@ export async function findOwnerFinalJobs(
     found.open,
     (sale) =>
       sale.lightningAddress === lightningAddress &&
-      (sale.endsAt + FINAL_DELAY_SECONDS + OWNER_FINALS_MARGIN_SECONDS <= now ||
-        (sale.startsAt <= now && now < sale.endsAt))
+      sale.startsAt <= now &&
+      (sale.card !== undefined || !isLeftToItsDevice(sale, now))
   );
   const jobs: OwnerFinalJob[] = [];
   for (const group of byRelays(candidates)) {
@@ -469,14 +477,21 @@ export function walletProof(
  * cancellation (isProvisionalCancel), the owner's settlement of the sale (ownerSettlementOf: paid,
  * underpaid, or canceled for good). The link itself goes again to every relay with it: a payer's
  * page finds the owner's final version through the owner key the link names.
+ *
+ * A link that takes a bank card has it read at Stripe first, as finalizePendingLink does:
+ * `settlement` null for a sale that received nothing, `onPaidTwice` once its payer is known to have
+ * paid in bitcoin and by card.
  */
 export async function publishOwnerFinal(
   team: TeamKeys,
   job: OwnerFinalJob,
-  settlement: Settlement,
-  now: number = nowUnix()
+  settlement: Settlement | null,
+  now: number = nowUnix(),
+  onPaidTwice?: (card: LinkCard) => void
 ): Promise<FinalizeOutcome> {
-  if (settlement.finalFrom > now) return "notReady";
+  const due = settlement !== null && settlement.finalFrom <= now;
+  const { card } = job.sale;
+  if (!due && !card) return "notReady";
   try {
     const ownerSecret = deriveLinkOwner(team).secretKey;
     const signer = saleOwnerSecretKey(ownerSecret, job.saleKey);
@@ -486,19 +501,29 @@ export async function publishOwnerFinal(
     if (existing === null) return "failed";
     const canceled = existing !== false && isProvisionalCancel(existing);
     if (existing && !canceled) return "alreadyFinal";
+    if (canceled && !due) return "notReady";
     // Paid on-chain: only to an address the owner gave the employee (its tag in the employee's
     // record of the link). An employee's modified app could name an address of its own: the owner never vouches
     // for a payment it did not receive, and the employee's device publishes that version itself.
-    if (settlement.onchain !== null && !job.onchainVerified) return "failed";
+    if (settlement?.onchain && !job.onchainVerified) return "failed";
+    const verdict = canceled ? "usual" : await settleCard(job.sale, settlement, now, true);
+    if (verdict === "notReady" || verdict === "failed") return verdict;
     const payload = payloadOfSale(job.sale);
-    const final = canceled ? ownerSettlementOf(settlement, job.id) : finalOf(settlement, job.id);
+    const final =
+      verdict === "card" || settlement === null
+        ? cardFinal(job.id, now)
+        : canceled
+          ? ownerSettlementOf(settlement, job.id)
+          : finalOf(settlement, job.id);
     if (!isValidFinal(payload, final)) {
       logFailure("Refused final version of a payment link", final);
       return "failed";
     }
     // Its payments' declarations where "Wallet" reads them, first (settled-declarations.ts).
     const registry = { registryKey: job.sale.registryKey, relays };
-    if (!(await copySettledDeclarations(registry, settlement, team))) return "failed";
+    if (settlement !== null && !(await copySettledDeclarations(registry, settlement, team))) {
+      return "failed";
+    }
     await publishToRelays(
       job.linkEvent,
       {
@@ -511,6 +536,7 @@ export async function publishOwnerFinal(
     );
     const event = ownerFinalLinkEvent(ownerSecret, job.id, job.saleKey, payload, final, now);
     await publishFinal(event, signer, relays);
+    if (verdict === "paidTwice" && card) onPaidTwice?.(card);
     return "published";
   } catch (error) {
     logFailure("Publishing the owner's final version failed", error);

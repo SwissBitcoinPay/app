@@ -347,7 +347,11 @@ function definitions(t: TFunction, context: SettingsSearchContext): Definition[]
     id: "bank-card",
     rubric: "charging",
     title: "bankCard.settings.row",
-    hidden: ["bankCard.settings.rowNotLinked", "bankCard.settings.teamSwitch"],
+    hidden: [
+      "bankCard.settings.rowNotLinked",
+      "bankCard.settings.linksSwitch",
+      "bankCard.settings.teamSwitch"
+    ],
     to: anchor("methods")
   });
   add(merchant, {

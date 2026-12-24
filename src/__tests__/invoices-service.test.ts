@@ -38,6 +38,14 @@ import { setCoingeckoPrice } from "../../jest/coingecko";
 import type * as MempoolFake from "../../jest/mempool";
 import { afterMinorityOf, majorityOf, minorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import {
+  addStripeAccount,
+  ALL_PERMISSIONS,
+  stripeOffline,
+  stripePaymentLinks,
+  tryFetch as stripeFetch
+} from "../../jest/stripe-api";
+import { fakeStripeKey } from "../../jest/stripe-keys";
 
 /*
  * The owner's invoices ("New invoice"): a draft takes its number when
@@ -281,6 +289,85 @@ describe("sending", () => {
     expect(await sendWith(true)).toMatchObject({
       status: "found",
       value: { kind: "sale", sale: { bitcoinNode: node } }
+    });
+  });
+
+  describe("with a bank card on its link", () => {
+    const KEY = fakeStripeKey("rk", "live", "51QbXaaaaaaaaaaaaaaaaaaaa7Qx2");
+
+    beforeEach(async () => {
+      const answer = jest.mocked(globalThis.fetch).getMockImplementation()!;
+      jest
+        .mocked(globalThis.fetch)
+        .mockImplementation((input, init) => stripeFetch(input, init) ?? answer(input, init));
+      addStripeAccount({ key: KEY, permissions: [...ALL_PERMISSIONS] });
+      await updateAccount({
+        bankCard: {
+          key: KEY,
+          locationId: "tml_Lac",
+          locationName: "Lac",
+          country: "CH",
+          team: false
+        }
+      });
+    });
+
+    const withCards = (cardLinks: boolean) =>
+      savePosOptions(TEST_WALLET_ID, {
+        onchain: false,
+        onchainTolerance: 0,
+        bitcoinNode: null,
+        suspendedFrom: null,
+        ...(cardLinks ? { cardLinks: true } : {})
+      });
+
+    async function send() {
+      let prepared: PreparedInvoice | null = null;
+      const sent = await sendInvoice({
+        form: form(),
+        saved: null,
+        known: [],
+        profile,
+        prepared: null,
+        onPrepared: (made) => (prepared = made),
+        note
+      });
+      const ref = parsePaymentLinkFragment(new URL(sent.sent!.link.url).hash);
+      const lookup = await fetchPaymentLink(ref!, "bc");
+      if (lookup.status !== "found" || lookup.value.kind !== "sale") throw new Error("No link");
+      return { prepared: prepared!, card: lookup.value.sale.card };
+    }
+
+    it("makes a Stripe page of its total", async () => {
+      await withCards(true);
+      const { prepared, card } = await send();
+      const [stripe] = stripePaymentLinks();
+      expect(stripe!.body).toMatchObject({
+        "line_items[0][price_data][unit_amount]": "31951",
+        "line_items[0][price_data][currency]": "chf",
+        "line_items[0][price_data][product_data][name]": "Invoice 2026-0001"
+      });
+      expect(card).toMatchObject({ id: stripe!.id, url: stripe!.url });
+      expect(prepared.cardMissing).toBeNull();
+      expect((await loadPendingLinks("bc"))[0]?.payload.card).toEqual(card);
+      // Never the key in what the payers read.
+      expect(JSON.stringify(prepared.link.payload)).not.toContain(KEY);
+    });
+
+    it("goes out without it, saying why, when Stripe does not answer", async () => {
+      await withCards(true);
+      stripeOffline();
+      const { prepared, card } = await send();
+      expect(card).toBeUndefined();
+      expect(prepared.cardMissing).toEqual({ reason: "unreachable" });
+    });
+
+    it("asks nothing of Stripe while the choice is off", async () => {
+      await withCards(false);
+      const { prepared, card } = await send();
+      expect(card).toBeUndefined();
+      expect(prepared.cardMissing).toBeNull();
+      expect(stripePaymentLinks()).toEqual([]);
     });
   });
 

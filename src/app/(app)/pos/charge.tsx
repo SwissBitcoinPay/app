@@ -62,6 +62,9 @@ import {
   type BankCardState
 } from "@/features/tap-to-pay/useBankCardPayment";
 import { useBankCardSetup } from "@/features/tap-to-pay/useBankCardSetup";
+import { useUnlocked } from "@/features/navigation/lock";
+import { useShellUnlock } from "@/features/navigation/unlock-context";
+import { useShownCardSale } from "@/features/payment-link/useShownCardSale";
 import { BoltCardReader } from "@/features/terminal/BoltCardReader";
 import type { CardRefusal } from "@/features/terminal/card-refusal";
 import { CardRefusalVeil } from "@/features/terminal/CardRefusalVeil";
@@ -130,7 +133,7 @@ import { secureRandomBytes } from "@/lib/random";
 import { currentRelays } from "@/lib/relays/current";
 import { SATS_CURRENCY } from "@/lib/sats";
 import { fiatToSats, formatFiat, formatSatsGrouped, splitFiat } from "@/lib/terminal/amount";
-import { isMemberProfile, profileAccount } from "@/lib/terminal/model";
+import { isMemberProfile, ownerProfile, profileAccount } from "@/lib/terminal/model";
 import { posUnitOf } from "@/lib/terminal/pos-unit";
 import {
   makeStyles,
@@ -296,6 +299,10 @@ function Charge({ sale }: { sale: Sale }) {
     setInvoiceWait,
     reset
   } = usePointOfSale();
+  // The owner's device in till mode: its passkey opens the account.
+  const unlockPrompt = useShellUnlock();
+  const locked = !useUnlocked(ownerProfile(profile)?.walletId ?? "");
+  const shellUnlock = locked ? unlockPrompt : null;
   // The sale's own currency and digits (Sale): the till's unit when it was charged, whose rate is
   // `unitRate` (another unit or reference currency since ends the sale: pos.tsx). A sale typed in
   // sats or BTC is recorded in sats, at the constant price of 1 BTC in sats (src/lib/rates/): its
@@ -369,7 +376,7 @@ function Charge({ sale }: { sale: Sale }) {
     () => (onchain === true && refused === false ? addressPoolOf(profile) : null),
     [onchain, refused, profile]
   );
-  const { state, reached, now, dueNow, settlement, lightningProofs } = useCharge({
+  const { state, reached, now, dueNow, settlement, answered, lightningProofs } = useCharge({
     pool,
     lightningAddress: profile.lightningAddress,
     fiat: saleFiat,
@@ -446,16 +453,47 @@ function Charge({ sale }: { sale: Sale }) {
   const paidNow = paidIn(state.phase);
   const [paidHeld, setPaidHeld] = useState(false);
   if (paidNow !== undefined && paidNow !== paidHeld) setPaidHeld(paidNow);
+  const paymentLink = usePaymentLink({
+    offer,
+    sale,
+    profile,
+    business: business ?? null,
+    taker: registry?.taker ?? null,
+    // The merchant's node, when the owner passes it on to the payers' pages.
+    payerNode: payerNodeOf(chainNode),
+    logos,
+    tolerance,
+    settlement
+  });
+  // The bank card of its payment link, on Stripe's page: read while nothing came in bitcoin.
+  const focused = useIsFocused();
+  const late = state.phase === "checking" && !state.paymentSeen;
+  // A card held to the phone paid it (`onPhoneFor`, below): nothing more is awaited of its page.
+  const [onPhoneFor, setOnPhoneFor] = useState<number | null>(null);
+  const linkCard = useShownCardSale(paymentLink.pending, {
+    waiting:
+      onPhoneFor !== sale.tappedAt &&
+      (late ||
+        state.phase === "creating" ||
+        state.phase === "open" ||
+        state.phase === "expired" ||
+        state.phase === "failed"),
+    answered,
+    ended: late || state.phase === "expired",
+    shown: focused
+  });
   // The sale's bank card payment (src/features/tap-to-pay/), apart from its bitcoin payments:
   // offered while nothing reached it in bitcoin; a card reading is stopped once a bitcoin payment
   // is seen before the card is presented.
   const bankCard = useBankCardPayment({
     profile,
     sale,
-    bitcoinPaid: paidNow ?? paidHeld,
-    bitcoinSeen: state.phase === "checking" && state.paymentSeen
+    // Paid on Stripe's page by its link: no other payment either.
+    bitcoinPaid: (paidNow ?? paidHeld) || linkCard?.phase === "paid",
+    bitcoinSeen: (state.phase === "checking" && state.paymentSeen) || linkCard?.phase === "paid"
   });
-  const paidByCard = bankCard.state.phase === "paid";
+  if (bankCard.state.phase === "paid" && onPhoneFor !== sale.tappedAt) setOnPhoneFor(sale.tappedAt);
+  const paidByCard = bankCard.state.phase === "paid" || linkCard?.phase === "paid";
   // A receipt being shared from the paid sale: the system's sheet stays over it, so the screen
   // no longer returns to the point of sale by itself.
   const [receiptSharedFor, setReceiptSharedFor] = useState<number | null>(null);
@@ -537,18 +575,6 @@ function Charge({ sale }: { sale: Sale }) {
     setAttempt((a) => a + 1);
   };
 
-  const paymentLink = usePaymentLink({
-    offer,
-    sale,
-    profile,
-    business: business ?? null,
-    taker: registry?.taker ?? null,
-    // The merchant's node, when the owner passes it on to the payers' pages.
-    payerNode: payerNodeOf(chainNode),
-    logos,
-    tolerance,
-    settlement
-  });
   useSaleRecord({
     // What the payments reached: a disputed payment is shown, the records stay as they were.
     state: reached,
@@ -617,6 +643,7 @@ function Charge({ sale }: { sale: Sale }) {
       leaving={arrival.waiting}
       logo={desktop ? businessLogo(LOGO_BOX.desktop, "left") : undefined}
       bankCard={bankCard}
+      cardChecking={linkCard?.phase === "checking" && !late}
       owner={!isMemberProfile(profile)}
       receipt={(paidCard) =>
         shareBankCardReceipt(
@@ -636,9 +663,23 @@ function Charge({ sale }: { sale: Sale }) {
     />
   );
 
-  if (bankCard.state.phase === "paid") {
-    const { payment, paidAt } = bankCard.state;
-    const card = [brandName(payment.brand), payment.last4 ? `•••• ${payment.last4}` : null]
+  // Paid by card, on this phone or on Stripe's page by its link (which tells no card).
+  const cardPaid =
+    bankCard.state.phase === "paid"
+      ? bankCard.state
+      : linkCard?.phase === "paid"
+        ? {
+            payment: null,
+            paidAt: linkCard.paidAt,
+            test: paymentLink.pending?.payload.card?.test === true
+          }
+        : null;
+  if (cardPaid) {
+    const { payment, paidAt } = cardPaid;
+    const card = [
+      brandName(payment?.brand ?? null),
+      payment?.last4 ? `•••• ${payment.last4}` : null
+    ]
       .filter(Boolean)
       .join(" ");
     const time = formatDate(paidAt, languageTag, { timeStyle: "medium" });
@@ -662,9 +703,7 @@ function Charge({ sale }: { sale: Sale }) {
             </View>
           }
           notice={
-            bankCard.state.test && !testBankCardSalesRecorded()
-              ? t("bankCard.pos.testPaid")
-              : undefined
+            cardPaid.test && !testBankCardSalesRecorded() ? t("bankCard.pos.testPaid") : undefined
           }
           footer={
             <>
@@ -682,8 +721,9 @@ function Charge({ sale }: { sale: Sale }) {
                       amount: `${amount} ${currency}`,
                       at: paidAt,
                       paid: true,
-                      receipt: payment.receipt,
-                      reference: payment.paymentIntentId || null
+                      receipt: payment?.receipt ?? null,
+                      reference:
+                        payment?.paymentIntentId || paymentLink.pending?.payload.card?.id || null
                     })
                   );
                 }}
@@ -698,6 +738,60 @@ function Charge({ sale }: { sale: Sale }) {
               />
             </>
           }
+        />
+      </ChargeFrame>
+    );
+  }
+
+  // Its payer came back from Stripe's page: only the owner's account can check the payment here, or
+  // Stripe has not answered yet once the sale is over.
+  if (
+    linkCard?.phase === "validating" ||
+    (linkCard?.phase === "checking" && state.phase === "expired")
+  ) {
+    const validating = linkCard.phase === "validating";
+    const newSale = (
+      <Button
+        key="new"
+        variant={validating && shellUnlock ? "text" : "primary"}
+        onPress={afterPayment}
+        testID="card-new-sale"
+      >
+        {t("bankCard.links.newSale")}
+      </Button>
+    );
+    const unlock =
+      validating && shellUnlock ? (
+        <Button
+          key="unlock"
+          icon="lock-open"
+          onPress={() => void shellUnlock.unlock(null)}
+          loading={shellUnlock.unlocking || shellUnlock.preparing}
+          testID="card-unlock"
+        >
+          {t("bankCard.links.unlockToValidate")}
+        </Button>
+      ) : null;
+    return (
+      <ChargeFrame subtitle={subtitle} leading={back}>
+        <Outcome
+          desktop={desktop}
+          state="unconfirmed"
+          icon="hourglass-half"
+          title={t(validating ? "bankCard.links.validating" : "bankCard.links.checking")}
+          amount={amount}
+          currency={currency}
+          note={sale.note}
+          notice={
+            validating
+              ? t(
+                  shellUnlock
+                    ? "bankCard.links.validatingLocked"
+                    : "bankCard.links.validatingMember"
+                )
+              : undefined
+          }
+          footer={desktop ? [unlock, newSale] : [newSale, unlock]}
         />
       </ChargeFrame>
     );
@@ -1144,6 +1238,7 @@ function Waiting({
   leaving,
   logo,
   bankCard,
+  cardChecking,
   owner,
   receipt,
   languageTag
@@ -1184,6 +1279,8 @@ function Waiting({
     leftSale: string | null;
     forget: (saleKey: string) => Promise<void>;
   };
+  /** The payer came back from Stripe's page (its link's bank card), which does not answer yet. */
+  cardChecking: boolean;
   /** The owner's device (an employee's asks the owner what only the owner can do). */
   owner: boolean;
   /** Shares the receipt of a declined card payment. */
@@ -1362,7 +1459,7 @@ function Waiting({
         value={value}
         size={size}
         mark={shownCode?.mark}
-        blurred={veiled || cardBusy}
+        blurred={veiled || cardBusy || cardChecking}
         ended={
           late ? (
             <EndedRequest desktop={desktop} plate={plate} />
@@ -1520,15 +1617,17 @@ function Waiting({
   const waiting = (
     <WaitingIndicator
       label={t(
-        open
-          ? "pos.waiting"
-          : checking
-            ? state.bitcoin
-              ? "pos.checking"
-              : "pos.checkingPayment"
-            : updating
-              ? "pos.updatingRate"
-              : "pos.creating"
+        cardChecking
+          ? "bankCard.links.checking"
+          : open
+            ? "pos.waiting"
+            : checking
+              ? state.bitcoin
+                ? "pos.checking"
+                : "pos.checkingPayment"
+              : updating
+                ? "pos.updatingRate"
+                : "pos.creating"
       )}
     />
   );
@@ -1569,7 +1668,7 @@ function Waiting({
           {codeChoice}
           {warning}
           {toCheck}
-          {contactless}
+          {cardChecking ? null : contactless}
         </View>
       </View>
     );
@@ -1624,7 +1723,7 @@ function Waiting({
         {codeChoice}
         {warning}
         {toCheck}
-        {contactless}
+        {cardChecking ? null : contactless}
       </Animated.View>
       <View style={styles.fill} />
       <Animated.View style={[group, leaving?.others]}>{waiting}</Animated.View>
@@ -1786,6 +1885,7 @@ function Outcome({
   icon,
   pill,
   pillOnDesktop = false,
+  title,
   amount,
   currency,
   satsLine,
@@ -1804,6 +1904,8 @@ function Outcome({
   /** The state's pill, on mobile; on desktop too with `pillOnDesktop`. */
   pill?: string;
   pillOnDesktop?: boolean;
+  /** In place of the pill: a state a pill cannot hold. */
+  title?: string;
   amount: string;
   currency: string;
   satsLine?: string;
@@ -1868,6 +1970,11 @@ function Outcome({
         <Animated.View style={[styles.pill, arrival?.pill]}>
           <StatusPill state={state} label={pill} />
         </Animated.View>
+      ) : null}
+      {title ? (
+        <Text style={styles.title} accessibilityRole="header">
+          {title}
+        </Text>
       ) : null}
       <Animated.View
         style={[styles.outcomeAmount, { marginTop: desktop ? 30 : 24 }, arrival?.amount]}
@@ -2200,6 +2307,16 @@ const useStyles = makeStyles(({ colors }) => ({
   outcomeAmount: { alignSelf: "stretch", gap: WAITING_GAP },
   disc: { alignItems: "center", justifyContent: "center" },
   pill: { marginTop: 22 },
+  title: {
+    ...sans(700),
+    marginTop: 22,
+    maxWidth: 300,
+    textAlign: "center",
+    fontSize: type.title,
+    lineHeight: 25,
+    letterSpacing: tracked.title,
+    color: colors.text.primary
+  },
   // Laid out as the detail was without it (centred, or stretched: an underpaid sale's cards).
   detail: { alignSelf: "stretch", alignItems: "center" },
   notice: {

@@ -56,7 +56,7 @@ import { logStripeFailure, stripeErrorMessage } from "./stripe-failure";
 
 /*
  * The steps of linking Stripe, from "Bank card" (BankCardScreen.tsx): the key, created in Stripe
- * from a link that fills in its name and its two permissions, pasted here and checked with Stripe
+ * from a link that fills in its name and its three permissions, pasted here and checked with Stripe
  * (it lists the account's locations); then the location the phones take payments at, one of the
  * account's or one created from here (LocationSheet.tsx). Replacing the key keeps the location when
  * the new key's account has it. Stripe is asked from this device only, with the key pasted; it
@@ -230,7 +230,8 @@ function KeyStep({ settings, replacing }: { settings: MerchantSettings; replacin
   );
 }
 
-function NumberedStep({
+/** A step to follow in Stripe: its number, what to do, and the button that leads there. */
+export function NumberedStep({
   number,
   title,
   caption,
@@ -238,7 +239,7 @@ function NumberedStep({
 }: {
   number: number;
   title: string;
-  caption: string;
+  caption?: string;
   children?: ReactNode;
 }) {
   const styles = useStyles();
@@ -249,7 +250,7 @@ function NumberedStep({
       </View>
       <View style={styles.stepTexts}>
         <Text style={styles.stepTitle}>{title}</Text>
-        <Text style={styles.stepCaption}>{caption}</Text>
+        {caption ? <Text style={styles.stepCaption}>{caption}</Text> : null}
         {children ? <View style={styles.stepAction}>{children}</View> : null}
       </View>
     </View>

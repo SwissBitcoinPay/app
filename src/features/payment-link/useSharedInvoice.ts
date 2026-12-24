@@ -16,10 +16,18 @@ import {
   useSale,
   type ChargeFailure,
   type SaleReceipt,
+  type SaleState,
   type SaleTransaction
 } from "@/features/terminal/useSale";
 import { LNURL_TIMEOUT_MS, type Invoice } from "@/lib/lightning/lnurl";
+import { logFailure } from "@/lib/log/log";
 import { CHAIN_TIMEOUT_MS } from "@/lib/onchain/esplora";
+import {
+  cardReturnHash,
+  publishCardAnnouncement,
+  watchCardAnnouncements
+} from "@/lib/payment-link/card-announcement";
+import { forgetCardReturn } from "@/lib/payment-link/device";
 import {
   fetchPaymentLink,
   parsePaymentLinkFragment,
@@ -41,6 +49,9 @@ import type { LinkLogo } from "./link-logo";
  * while the link is being published (usePaymentLink), a payer opening it at once may be early.
  */
 export const NOT_FOUND_RETRY_MS = 3000;
+
+/** The payer's return from Stripe's page is announced again after this if too few relays took it. */
+export const ANNOUNCE_RETRY_MS = 10_000;
 
 /**
  * How long a checkout link's page (useCheckoutLink) waits for the first answers of its checks (the
@@ -124,6 +135,14 @@ export type SharedInvoiceState =
       businessName: string;
     }
   | { phase: "open"; invoice: SharedInvoice; checking?: PaymentCheck }
+  /**
+   * The payer came back from Stripe's page (here, or on another page open on the link:
+   * card-announcement.ts): nothing to pay any more, nothing proven either; the business's final
+   * version tells.
+   */
+  | { phase: "sent"; view: SharedView; details: PaymentDetails }
+  /** Back from Stripe's page with a secret that is not this link's: nothing to tell of it. */
+  | { phase: "cardReturn" }
   /** Paid on-chain, enough: the network confirms the transaction. */
   | { phase: "unconfirmed"; view: SharedView; details: PaymentDetails }
   /**
@@ -175,6 +194,15 @@ export type SharedInvoiceState =
 type Lookup =
   { phase: "loading" | "notFound" | "unreachable" } | { phase: "found"; link: SharedLink };
 
+/** The sale's phases a card payment announced takes the place of: nothing received in bitcoin. */
+const BEFORE_CARD: ReadonlySet<SaleState["phase"]> = new Set<SaleState["phase"]>([
+  "creating",
+  "checking",
+  "failed",
+  "open",
+  "expired"
+]);
+
 /** A screen with a code: kept, blurred, while a payment seen is checked. */
 type CodeScreen = Extract<SharedInvoiceState, { phase: "open" | "underpaid" }>;
 
@@ -215,8 +243,14 @@ function codeScreenOf(state: SharedInvoiceState): { signature: string; state: Co
  * as long as no other sale declared it. It also watches the on-chain address, and after an
  * underpayment asks for the rest until the sale's end, as the point of sale does. The proof of the
  * merchant's domain is read alongside, once the sale is (`proof`, src/features/domain-proof/).
+ *
+ * `cardSecret`: what Stripe's page brought its payer back with. Accepted when it is this link's
+ * (cardReturnHash), it is published for the business's devices and the other pages open on the link.
  */
-export function useSharedInvoice(fragment: string): {
+export function useSharedInvoice(
+  fragment: string,
+  cardSecret: string | null = null
+): {
   state: SharedInvoiceState;
   now: number;
   /** The business's logo the link names, once read; null before, and without one. */
@@ -271,6 +305,46 @@ export function useSharedInvoice(fragment: string): {
       watchLinkFinal(link, watchOwner, network, (copy) => setLookup({ phase: "found", link: copy }))
     );
   }, [link, watchOwner]);
+
+  // The bank card, while the link has no final version: its payer's return from Stripe's page,
+  // published from here, or followed from another page.
+  const card = final === null ? sale?.card : undefined;
+  const returned = card && cardSecret !== null ? cardReturnHash(cardSecret) === card.back : false;
+  const [announced, setAnnounced] = useState(false);
+  useEffect(() => {
+    if (!link || !returned || cardSecret === null) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let alive = true;
+    const announce = () => {
+      publishCardAnnouncement(link.key, cardSecret, link.relays ?? currentRelays()).catch(
+        (error: unknown) => {
+          logFailure("Announcing the card payment failed", error);
+          if (alive) timer = setTimeout(announce, ANNOUNCE_RETRY_MS);
+        }
+      );
+    };
+    announce();
+    return () => {
+      alive = false;
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [link, returned, cardSecret]);
+  const watchedBack = returned || announced ? undefined : card?.back;
+  useEffect(() => {
+    if (!link || watchedBack === undefined) return;
+    return watchWhileActive(() =>
+      watchCardAnnouncements(
+        [{ key: link.key, back: watchedBack }],
+        link.relays ?? currentRelays(),
+        () => setAnnounced(true)
+      )
+    );
+  }, [link, watchedBack]);
+  // Its final version tells the rest: nothing to come back to.
+  const settledBack = final ? sale?.card?.back : undefined;
+  useEffect(() => {
+    if (settledBack !== undefined) forgetCardReturn(settledBack);
+  }, [settledBack]);
 
   // The proof of the merchant's domain, read once the sale is (from its first copy read), on the
   // relays its URL names: none for a link that is not, or not found.
@@ -376,6 +450,7 @@ export function useSharedInvoice(fragment: string): {
     if (!link) return { phase: "invalid" };
     if (lookup.phase !== "found") return lookup;
     if (!sale) return { phase: "loading" };
+    if (cardSecret !== null && !final && !returned) return { phase: "cardReturn" };
     // When the request was made: the sale's start.
     const createdAt = sale.startsAt;
     const view = (sats: bigint | null): SharedView => ({
@@ -394,6 +469,14 @@ export function useSharedInvoice(fragment: string): {
       bitcoinNode: sale.bitcoinNode,
       sats
     });
+    if (final?.card) {
+      return {
+        phase: "paid",
+        view: view(null),
+        paidAt: new Date(final.card.at * 1000),
+        details: { createdAt, method: "card", paidAt: final.card.at, transactions: [] }
+      };
+    }
     if (final) {
       switch (final.status) {
         case "paid":
@@ -424,6 +507,13 @@ export function useSharedInvoice(fragment: string): {
         }
       }
     }
+    if ((returned || announced) && BEFORE_CARD.has(tracked.phase)) {
+      return {
+        phase: "sent",
+        view: view(null),
+        details: { createdAt, method: "card", transactions: [] }
+      };
+    }
     switch (tracked.phase) {
       case "open":
         if (firstAnswers) return { phase: "checking", bitcoin: false };
@@ -434,7 +524,8 @@ export function useSharedInvoice(fragment: string): {
             invoice: tracked.invoice,
             sats: tracked.sats,
             expiresAt: tracked.invoiceExpiresAt,
-            rateHour: tracked.hour
+            rateHour: tracked.hour,
+            ...(sale.card ? { card: sale.card } : {})
           }
         };
       // The address is still watched (useSale): its transactions as deep as they are now,
