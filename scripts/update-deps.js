@@ -27,7 +27,8 @@
 //                  (bundledNativeModules.json) names, and expo-doctor, to the versions to install
 //   pin            pins each direct dependency to the exact version installed
 //   overrides-drop takes package.json's overrides out, kept in the state file
-//   transitive     moves the packages of the tree within their ranges (`npm update --before`)
+//   transitive     moves the packages of the tree within their ranges (`npm update --before`),
+//                  but the new majors that have not waited 14 days
 //   overrides-audit pins with an override each package `npm audit` still finds vulnerable, on
 //                  the fixed release of its major (never a major its dependents do not accept)
 //   audit-status   lists what `npm audit` still finds; fails when the audit itself fails
@@ -35,11 +36,11 @@
 //                  <ref> already had unapproved
 //   actions        moves each SHA-pinned GitHub Action to the commit of its tag to install
 //   node           moves Node.js (.nvmrc, eas.json, the EAS workflows)
-//   verify-ages <ref> fails on a version of the lockfile that is not <ref>'s, published after the
-//                  cutoff, and no security fix; or deprecated, and no version of that package was
-//                  under the same notice in <ref>, unless the environment's DEPS_ACCEPT_DEPRECATED
-//                  ("name@version name@version") accepts it by hand. Lists the lockfile's
-//                  deprecated packages for the report.
+//   verify-ages <ref> fails on a version of the lockfile that is not <ref>'s, published after its
+//                  cutoff (a new major's: 14 days), and no security fix; or deprecated, and no
+//                  version of that package was under the same notice in <ref>, unless the
+//                  environment's DEPS_ACCEPT_DEPRECATED ("name@version name@version") accepts it
+//                  by hand. Lists the lockfile's deprecated packages for the report.
 //   report <ref>   prints the pull request's tables: what changed since <ref>, what was not
 //                  applied, what to replace (deprecated), and the deprecated versions accepted
 //
@@ -573,6 +574,56 @@ function transitiveNames({ tree, direct, times, cut }) {
     )
     .map(([name]) => name)
     .sort();
+}
+
+/**
+ * Whether `version` is a new major of a package whose installed versions were `earlier`: of none of
+ * their lines. A package the tree did not have is no upgrade; a pre-release tells nothing.
+ */
+function isNewMajor(earlier, version) {
+  return (
+    earlier.length > 0 &&
+    [version, ...earlier].every(parts) &&
+    earlier.every((from) => isMajorUpgrade(from, version))
+  );
+}
+
+/** The versions of each package of a lockfile's `pairs` (registryPairs): name → versions. */
+function versionsByName(pairs) {
+  const versions = new Map();
+  for (const { name, version } of pairs.values()) {
+    versions.set(name, [...(versions.get(name) ?? []), version]);
+  }
+  return versions;
+}
+
+/**
+ * The packages `npm update` must leave as they are, by the names the tree installs them under, for
+ * the tree to hold no new major that has not waited: `after` and `before` are the lockfile's
+ * packages with and without the update, `recent` the registry names of those majors. Each one, and
+ * whatever moved to a version that refuses the versions `before` had, up to direct ones.
+ */
+function namesToHold({ before, after, recent, satisfies }) {
+  const earlier = versionsByName(registryPairs(before));
+  const held = new Set();
+  const queue = Object.entries(after)
+    .filter(([location, entry]) => location && recent.has(registryName(location, entry)))
+    .map(([location, entry]) => ({
+      name: packageName(location),
+      registry: registryName(location, entry)
+    }));
+  while (queue.length > 0) {
+    const { name, registry } = queue.pop();
+    if (held.has(name)) continue;
+    held.add(name);
+    for (const [location, entry] of Object.entries(after)) {
+      const range = entry.dependencies?.[name] ?? entry.peerDependencies?.[name];
+      if (!location || !range || before[location]?.version === entry.version) continue;
+      if ((earlier.get(registry) ?? []).some((version) => satisfies(version, range))) continue;
+      queue.push({ name: packageName(location), registry: registryName(location, entry) });
+    }
+  }
+  return [...held].sort();
 }
 
 /** The package npm's --before found no version of, from its error output, or null. */
@@ -1158,7 +1209,9 @@ async function commandTransitive({ cut }) {
       }
     })
   );
-  const eligible = transitiveNames({ tree, direct, times, cut });
+  let eligible = transitiveNames({ tree, direct, times, cut });
+  const lockfile = fs.readFileSync(path.join(ROOT, "package-lock.json"));
+  const base = registryPairs(tree);
   console.log(`${eligible.length} of ${names.length} packages of the tree may move.`);
   for (let attempt = 0; attempt < 50; attempt++) {
     const result = spawnSync(
@@ -1167,7 +1220,24 @@ async function commandTransitive({ cut }) {
       { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 26 }
     );
     process.stdout.write(result.stdout);
-    if (result.status === 0) return;
+    if (result.status === 0) {
+      // npm has one cutoff for all: the new majors it let in after 7 days wait 14. The update is
+      // done again without them, nor what needs them.
+      const after = readJson("package-lock.json").packages;
+      const recent = new Set(
+        recentVersions({ base, lock: registryPairs(after), times, security: new Map(), cut })
+          .filter(({ published }) => published !== null)
+          .map(({ name }) => name)
+      );
+      const held = namesToHold({ before: tree, after, recent, satisfies: semverSatisfies() });
+      const left = eligible.filter((name) => !held.includes(name));
+      // What is left came with a direct dependency: verify-ages tells.
+      if (left.length === eligible.length) return;
+      console.log(`Left as they are, for new majors less than 14 days old: ${held.join(", ")}.`);
+      eligible = left;
+      fs.writeFileSync(path.join(ROOT, "package-lock.json"), lockfile);
+      continue;
+    }
     const name = notargetPackage(result.stderr);
     const at = eligible.indexOf(name);
     if (at === -1) {
@@ -1427,18 +1497,20 @@ function gitShow(ref, file) {
 
 /**
  * The versions of the lockfile (`lock`: location → its registry name and version) that are not
- * `base`'s (location → version) and were published after the cutoff (`times`: registry name →
- * npm's `time`), but the security fixes (`security`: name → the versions installed as one); and
- * those whose publication is unknown (`published` null), which nothing proves old enough. The
+ * `base`'s (the same) and were published after the cutoff, a new major's its own (`times`: registry
+ * name → npm's `time`), but the security fixes (`security`: name → the versions installed as one);
+ * and those whose publication is unknown (`published` null), which nothing proves old enough. The
  * update must have brought none.
  */
 function recentVersions({ base, lock, times, security, cut }) {
   const recent = [];
+  const earlier = versionsByName(base);
   for (const [location, { name, version }] of lock) {
-    if (base.get(location) === version) continue;
+    if (base.get(location)?.version === version) continue;
     if (security.get(name)?.has(version)) continue;
     const published = times.get(name)?.[version] ?? null;
-    if (published !== null && new Date(published) < cut.minor) continue;
+    const limit = isNewMajor(earlier.get(name) ?? [], version) ? cut.major : cut.minor;
+    if (published !== null && new Date(published) < limit) continue;
     recent.push({ name, version, published });
   }
   return recent;
@@ -1452,12 +1524,10 @@ async function commandVerifyAges({ cut, state, ref }) {
   const accepted = parseAccepted(process.env.DEPS_ACCEPT_DEPRECATED);
   const tree = readJson("package-lock.json").packages;
   const before = JSON.parse(gitShow(ref, "package-lock.json")).packages;
-  const base = new Map(
-    Object.entries(before).map(([location, entry]) => [location, entry.version])
-  );
+  const base = registryPairs(before);
   const lock = registryPairs(tree);
   const changed = new Set(
-    [...lock].filter(([l, e]) => base.get(l) !== e.version).map(([, e]) => e.name)
+    [...lock].filter(([l, e]) => base.get(l)?.version !== e.version).map(([, e]) => e.name)
   );
   const run = promisify(execFile);
   const view = async ({ name, version }, fields) => {
@@ -1492,7 +1562,7 @@ async function commandVerifyAges({ cut, state, ref }) {
   });
   // <ref>'s versions of a package a deprecated version arrived for: their notices. One that
   // cannot be read any more (unpublished) has no notice to share.
-  const basePairs = [...registryPairs(before).values()];
+  const basePairs = [...base.values()];
   const baseKeys = new Set(basePairs.map(pairKey));
   const arrivedNames = new Set(
     pairs
@@ -1738,6 +1808,7 @@ module.exports = {
   overrideKey,
   semverLine,
   transitiveNames,
+  namesToHold,
   recentVersions,
   registryPairs,
   deprecatedArrivals,

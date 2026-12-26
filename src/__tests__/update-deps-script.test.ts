@@ -125,8 +125,14 @@ const script = jest.requireActual<{
   notargetPackage(output: string): string | null;
   parseAudit(output: string): { vulnerabilities: Record<string, unknown> };
   scriptsToApprove(input: { wanted: string[]; base: string[]; approved: Set<string> }): string[];
+  namesToHold(input: {
+    before: Record<string, TreeEntry>;
+    after: Record<string, TreeEntry>;
+    recent: Set<string>;
+    satisfies(version: string, range: string): boolean;
+  }): string[];
   recentVersions(input: {
-    base: Map<string, string>;
+    base: Map<string, { name: string; version: string }>;
     lock: Map<string, { name: string; version: string }>;
     times: Map<string, Record<string, string>>;
     security: Map<string, Set<string>>;
@@ -778,6 +784,38 @@ describe("the tree's packages", () => {
     expect(script.registryName("node_modules/a/node_modules/ms", {})).toBe("ms");
   });
 
+  it("stay as they are when they are, or need, a new major that has not waited", () => {
+    const at = (name: string, version: string, dependencies?: Record<string, string>) => ({
+      version,
+      resolved: registry(name),
+      dependencies
+    });
+    const before = {
+      "": { version: "1.0.0" },
+      "node_modules/xml2js": at("xml2js", "0.5.0", { sax: ">=0.6.0" }),
+      "node_modules/sax": at("sax", "1.6.1"),
+      "node_modules/flat-cache": at("flat-cache", "6.1.23", { cacheable: "^2.5.0" }),
+      "node_modules/cacheable": at("cacheable", "2.5.0", { qified: "^0.10.0" }),
+      "node_modules/qified": at("qified", "0.10.1"),
+      "node_modules/ms": at("ms", "2.1.2")
+    };
+    const after = {
+      ...before,
+      // Moved too, but accepts the sax in place: it moves.
+      "node_modules/xml2js": at("xml2js", "0.6.0", { sax: ">=0.6.0" }),
+      "node_modules/sax": at("sax", "2.0.0"),
+      "node_modules/flat-cache": at("flat-cache", "6.1.25", { cacheable: "^2.6.0" }),
+      "node_modules/cacheable": at("cacheable", "2.6.0", { qified: "^0.13.2" }),
+      "node_modules/qified": at("qified", "0.13.4"),
+      "node_modules/ms": at("ms", "2.1.3")
+    };
+    const hold = (recent: string[]) =>
+      script.namesToHold({ before, after, recent: new Set(recent), satisfies });
+    expect(hold(["sax"])).toEqual(["sax"]);
+    expect(hold(["qified"])).toEqual(["cacheable", "flat-cache", "qified"]);
+    expect(hold([])).toEqual([]);
+  });
+
   it("name the package npm found no version of before the cutoff", () => {
     const output =
       "npm error code ETARGET\nnpm error notarget No matching version found for " +
@@ -830,13 +868,13 @@ describe("the lockfile after the update", () => {
     // Another package on npm than the alias installs: no 4.2.x there.
     ["string-width-cjs", { "1.0.0": "2023-01-01T00:00:00.000Z" }]
   ]);
-  const base = new Map([
-    ["node_modules/@react-native/jest-preset", "0.88.1"],
-    ["node_modules/css-what", "6.2.2"],
-    ["node_modules/@expo/cli", "58.1.24"],
-    ["node_modules/string-width-cjs", "4.2.3"]
-  ]);
   const at = (name: string, version: string) => ({ name, version });
+  const base = new Map([
+    ["node_modules/@react-native/jest-preset", at("@react-native/jest-preset", "0.88.1")],
+    ["node_modules/css-what", at("css-what", "6.2.2")],
+    ["node_modules/@expo/cli", at("@expo/cli", "58.1.24")],
+    ["node_modules/string-width-cjs", at("string-width", "4.2.3")]
+  ]);
   const lock = new Map([
     ["node_modules/@react-native/jest-preset", at("@react-native/jest-preset", "0.88.2")],
     ["node_modules/css-what", at("css-what", "6.2.3")],
@@ -860,6 +898,26 @@ describe("the lockfile after the update", () => {
         published: "2026-12-07T12:51:02.122Z"
       }
     ]);
+  });
+
+  it("holds no new major that has not waited 14 days, transitive ones included", () => {
+    const published = { name: "sax", published: "2026-11-30T00:00:00.000Z" };
+    const recent = (version: string, from: string[]) =>
+      script.recentVersions({
+        base: new Map(from.map((v, i) => [`node_modules/${i}/node_modules/sax`, at("sax", v)])),
+        lock: new Map([["node_modules/sax", at("sax", version)]]),
+        times: new Map([["sax", { [version]: published.published }]]),
+        security: new Map(),
+        cut
+      });
+    // 12 days old: a new major waits 2 more, for 0.x a new minor too.
+    expect(recent("2.0.0", ["1.6.1"])).toEqual([{ ...published, version: "2.0.0" }]);
+    expect(recent("0.13.4", ["0.10.1"])).toEqual([{ ...published, version: "0.13.4" }]);
+    expect(recent("1.7.0", ["1.6.1"])).toEqual([]);
+    // A line another copy had, or a package the tree did not have: no upgrade to a new major.
+    expect(recent("2.0.0", ["1.6.1", "2.0.0-rc.1"])).toEqual([]);
+    expect(recent("2.0.1", ["1.6.1", "2.0.0"])).toEqual([]);
+    expect(recent("2.0.0", [])).toEqual([]);
   });
 
   it("checks an alias by the package it installs, and fails a version of unknown date", () => {
