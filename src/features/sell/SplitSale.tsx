@@ -12,10 +12,16 @@ import { Icon } from "@/components/ui/Icon";
 import { Sheet } from "@/components/ui/Sheet";
 import { Text } from "@/components/ui/Text";
 import { MTPELERIN_IDENTITY_URL, SELL_LIMITS_CHF_MINOR } from "@/config/mtpelerin";
+import { isAccountWalletOpen } from "@/features/account/wallet-access";
+import { useActivityFormat } from "@/features/activity/format";
+import { useSettingsFailure } from "@/features/settings/parts";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
 import { usePos } from "@/features/terminal/pos";
 import { readWalletPayments } from "@/features/wallet/payments-history";
+import type { WalletData } from "@/features/wallet/useWalletData";
 import { holdActivity } from "@/lib/activity";
+import { getWalletConnectionId } from "@/lib/breez/wallet";
+import { withCurrency } from "@/lib/locale/currency";
 import { formatDate } from "@/lib/locale/date";
 import { formatPercent } from "@/lib/locale/format";
 import { logFailure } from "@/lib/log/log";
@@ -39,6 +45,8 @@ import {
 } from "@/theme";
 
 import { accountSellFlow } from "./account-flow";
+import { attemptAutoSale, isAutoSaleAsked, subscribeAutoSale } from "./auto-sale";
+import { KeepInBitcoin } from "./KeepInBitcoin";
 import { sellFailureKind, type SaleQuote, type SellFlow } from "./flow";
 import {
   DeferredNote,
@@ -55,19 +63,25 @@ import {
 } from "./parts";
 import { quoteIssueText, saleAccount, useSecondsLeft } from "./SalePage";
 import { quoteSplitSale, readSplitOffer, type SplitOffer, type SplitRead } from "./split-offer";
+import { releaseSplit } from "./split-release";
 import { PayoutGauge, SplitShare } from "./SplitShare";
+import { KEPT_MS, WaitingSale, type Waiting as WaitingCard } from "./WaitingSale";
 
 /*
- * The split's sale, in "Wallet" (a semi-automatic sale, split-offer.ts): once the wallet's data
- * shows, what the split proposes is
- * read, told in a notice under the balance, and its panel opens by itself, once for the receipts
- * it counts: what the wallet received since the last such sale, and the share to sell. As it opens,
- * the panel makes the sale's order at Mt Pelerin: its rate locked
- * 60 minutes, its figures shown as they are, and "Sell" pays it, the passkey asked as
- * for any payment (confirmAccountPasskey). Once its rate's lock is over, "Refresh the quote"
- * makes another. An order the merchant does not pay sells nothing and lapses; closed and opened
- * again while its rate is locked, the panel shows the same one. The notice tells Mt Pelerin's
- * estimate ("about"), before any order.
+ * The split's sale, in "Wallet" (src/lib/mtpelerin/split.ts): the share to convert that waits for
+ * it, told under the balance (WaitingSale.tsx), with "Keep in bitcoin" (split-release.ts).
+ *
+ * The attempt the unlock still owes is made here, on "Wallet"'s connection (auto-sale.ts): the sale
+ * when it is automatic (`saleMode` "auto"), the question while the merchant has not chosen
+ * ("unset"). Automatic, there is nothing to accept, and no panel but for an identity verification.
+ * Accepted by the merchant ("manual", and "unset" until they choose), what the split
+ * proposes is read once the wallet's data shows (split-offer.ts), and its panel opens by itself,
+ * once for the receipts it counts: what the wallet received since the last sale, and the share to
+ * sell. As it opens, the panel makes the sale's order at Mt Pelerin: its rate locked 60 minutes, its
+ * figures shown as they are, and "Sell" pays it, the passkey asked as for any payment
+ * (confirmAccountPasskey). Once its rate's lock is over, "Refresh the quote" makes another. An order
+ * the merchant does not pay sells nothing and lapses; closed and opened again while its rate is
+ * locked, the panel shows the same one.
  *
  * Less than the share is proposed with its reason: the balance, or Mt Pelerin's limits without an
  * identity verification, where the merchant may be identified first (Mt Pelerin's own pages,
@@ -75,14 +89,13 @@ import { PayoutGauge, SplitShare } from "./SplitShare";
  * too: "Set up selling" opens "Sell".
  *
  * Closed without a sale, the panel does not open by itself again for the same receipts (this run
- * of the app); the notice stays. "Sell"'s parts (parts.tsx)
- * in a panel of its own, a Callout and a secondary button as the wallet's other notices.
+ * of the app); the card stays. "Sell"'s parts (parts.tsx) in a panel of its own.
  */
 
 /** What the notice and the panel show. */
 type Shown =
   | SplitRead
-  | { kind: "setup"; fiatPercent: number; currency: string }
+  | { kind: "setup" }
   | { kind: "unread" }
   /** Not read (Mt Pelerin or the wallet unreachable): nothing proposed, the share not known. */
   | { kind: "failed" };
@@ -115,13 +128,12 @@ function offerKey(offer: SplitOffer): string {
 
 /**
  * Whether `quoted` is still `offer`'s: of the same receipts and account, and, made, for no more
- * sats than the offer allows now. The offer's sats move with a live rate where the limits cap it
- * (split-offer.ts `satsWithin`): an order a few sats smaller stays, sold as it is, rather than
- * another made at each reading; one for more than the limits or the balance now leave does not.
+ * sats than the offer allows now: one made again for less, its Lightning fees deducted, stays.
  */
 function isQuoteOf(quoted: Quoted, offer: SplitOffer): boolean {
   return (
-    quoted.key === offerKey(offer) && (quoted.quote === null || quoted.quote.sats <= offer.sats)
+    quoted.key === offerKey(offer) &&
+    (quoted.quote === null || quoted.quote.sats <= offer.due.dueSats)
   );
 }
 
@@ -142,28 +154,27 @@ export function resetSplitSale(): void {
 }
 
 export function useSplitSale({
-  enabled,
+  data,
   openWallet,
   onSold,
   openSell
 }: {
-  /** Once the wallet's data shows, synced: nothing is read before. */
-  enabled: boolean;
+  /** The wallet's data once it shows, synced: nothing is read before (null). */
+  data: WalletData | null;
   /** "Wallet"'s connection of the account's wallet, which pays Mt Pelerin. */
   openWallet: () => Promise<void>;
-  /** A sale sent: "Wallet" reads its balance again. */
+  /** A sale sent, or the share kept in bitcoin: "Wallet" reads its balance again. */
   onSold: () => void;
   /** Opens "Sell"'s panel (the sale's steps to set up). */
   openSell: () => void;
 }): {
+  /** What waits for its sale, under the balance; null when nothing ever did. */
+  waiting: ReactNode | null;
+  /** The sale to set up, while nothing waits yet. */
   notice: ReactNode | null;
   sheet: ReactNode;
-  /**
-   * The split's share of the receipts still to sell, in sats, once read: 0 when nothing is due,
-   * null while unread or not known (no sale set up, Mt Pelerin unreachable). The check of the
-   * recovery phrase counts the wallet's balance less it (WalletScreen.tsx, holdings.ts).
-   */
-  dueSats: bigint | null;
+  /** The share just kept in bitcoin joins the balance, which fades to its new amounts. */
+  kept: boolean;
 } {
   const { t, i18n } = useTranslation();
   const { profile, languageTag } = usePos();
@@ -186,26 +197,44 @@ export function useSplitSale({
   const making = useRef<{ id: string; made: Promise<Quoted> } | null>(null);
   // Read again after a sale, and once its panel closed.
   const [reads, setReads] = useState(0);
+  // "Keep in bitcoin": its confirmation, what it waits for, then the card saying it (KEPT_MS).
+  const [keeping, setKeeping] = useState<"no" | "asked" | "saving">("no");
+  const [kept, setKept] = useState(false);
+  // Up to when what waited was released here: told so until the wallet is read again.
+  const [releasedThrough, setReleasedThrough] = useState(0);
+  const format = useActivityFormat();
+  const fail = useSettingsFailure();
 
   const fiatPercent = settings && settings.signUp === "done" ? 100 - settings.bitcoinPercent : 0;
-  const splitSince = settings?.splitSince ?? 0;
-  const transfers = settings?.legacyTransfers.join(",") ?? "";
   const payoutCurrency = settings?.payoutCurrency ?? "";
+  const automatic = settings?.saleMode === "auto";
   const language = i18n.language;
+  // What waits, null while not known: read again when it changes, not at each read of the wallet.
+  const pending = data?.pending ?? null;
+  const pendingKey =
+    pending === null ? null : `${pending.since}:${pending.due?.checkpoint}:${pending.due?.dueSats}`;
 
   useEffect(() => {
-    if (!enabled || walletId === null || fiatPercent <= 0) return;
-    const made = accountSellFlow({ owner, language, openWallet });
+    if (pending === null || walletId === null || owner === null || fiatPercent <= 0) return;
+    const made = accountSellFlow({ owner, language, openWallet, splitSale: true });
     if (!made) return;
     let live = true;
     void (async () => {
       try {
+        if (settings?.saleMode !== "manual") {
+          const connection = getWalletConnectionId();
+          await attemptAutoSale(
+            owner,
+            () => isAccountWalletOpen() && getWalletConnectionId() === connection
+          );
+          if (!live) return;
+        }
         await made.start();
         if (!live) return;
         const { view } = made.getState();
         if (view.name === "phone") {
           // No session of Mt Pelerin's: the sale was never set up for this account.
-          setShown({ kind: "setup", fiatPercent, currency: payoutCurrency });
+          setShown({ kind: "setup" });
           return;
         }
         if (view.name !== "ready") {
@@ -216,20 +245,18 @@ export function useSplitSale({
           flow: made,
           person: view.ready.person,
           account: saleAccount(view.ready, null),
-          settings: {
-            bitcoinPercent: 100 - fiatPercent,
-            splitSince,
-            legacyTransfers: transfers === "" ? [] : transfers.split(",")
-          },
+          pending,
           readPayments: readWalletPayments,
           nowMs: Date.now
         });
         if (!live) return;
         setFlow(made);
         setShown(read);
-        if (read.kind === "none") return;
+        // Sold by itself: only what stops it asks for the merchant.
+        if (read.kind === "none" || (automatic && read.kind === "offer")) return;
         const checkpoint = read.kind === "offer" ? read.offer.due.checkpoint : read.due.checkpoint;
-        if (dismissed.get(walletId) !== checkpoint) setOpen(true);
+        // Never over the question of the automatic sale (AutoSale.tsx).
+        if (dismissed.get(walletId) !== checkpoint && !isAutoSaleAsked()) setOpen(true);
       } catch (error) {
         // Not read: nothing is proposed, never a share guessed. The next visit reads again.
         logFailure("Reading the split's sale failed", error, false);
@@ -241,9 +268,24 @@ export function useSplitSale({
       made.close();
     };
     // `owner` and `openWallet` are the screen's, new at each render: the account (`walletId`) is
-    // what they stand for here.
+    // what they stand for here, as `pendingKey` for `pending`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, walletId, fiatPercent, splitSince, transfers, payoutCurrency, language, reads]);
+  }, [pendingKey, walletId, fiatPercent, automatic, language, reads]);
+
+  // Sold in the background while "Wallet" shows: its balance is read again.
+  useEffect(
+    () =>
+      subscribeAutoSale((event) => {
+        if (event.kind === "sold") onSold();
+      }),
+    [onSold]
+  );
+
+  useEffect(() => {
+    if (!kept) return;
+    const timer = setTimeout(() => setKept(false), KEPT_MS);
+    return () => clearTimeout(timer);
+  }, [kept]);
 
   const offer = shown.kind === "offer" ? shown.offer : null;
   const key = offer === null ? null : offerKey(offer);
@@ -255,7 +297,7 @@ export function useSplitSale({
    */
   const orderFor = (wanted: SplitOffer, made: SellFlow): Promise<Quoted> => {
     const wantedKey = offerKey(wanted);
-    const id = `${wantedKey}:${wanted.sats}`;
+    const id = `${wantedKey}:${wanted.due.dueSats}`;
     if (making.current?.id === id) return making.current.made;
     const order = (async (): Promise<Quoted> => {
       try {
@@ -266,7 +308,7 @@ export function useSplitSale({
               quote: read.quote,
               issue: null,
               over: false,
-              feesDeducted: read.quote.sats < wanted.sats
+              feesDeducted: read.quote.sats < wanted.due.dueSats
             }
           : {
               key: wantedKey,
@@ -313,7 +355,7 @@ export function useSplitSale({
     };
     // `offer` is told by `key` and its sats; `orderFor` is this render's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [needsOrder, flow, key, offer?.sats]);
+  }, [needsOrder, flow, key, offer?.due.dueSats]);
 
   /** "Refresh the quote", "Try again": another order (the effect above), the panel waiting. */
   const renew = () => {
@@ -358,8 +400,8 @@ export function useSplitSale({
     return holdActivity();
   }, [selling]);
 
-  if (!enabled || walletId === null || fiatPercent <= 0) {
-    return { notice: null, sheet: null, dueSats: null };
+  if (data === null || walletId === null) {
+    return { waiting: null, notice: null, sheet: null, kept: false };
   }
 
   const close = () => {
@@ -412,48 +454,86 @@ export function useSplitSale({
   };
 
   const identify = () => openExternal(MTPELERIN_IDENTITY_URL);
-  const percent = formatPercent(fiatPercent, languageTag);
   const limit = fiatText(SELL_LIMITS_CHF_MINOR.month, "CHF", languageTag);
   const day = (seconds: number) =>
     formatDate(new Date(seconds * 1000), languageTag, { day: "numeric", month: "long" });
 
-  let notice: ReactNode = null;
-  if (phase.name !== "sold") {
-    if (shown.kind === "offer") {
-      const fiat = decimalText(
-        shown.offer.estimate.destAmount,
-        shown.offer.account.currency,
-        languageTag,
-        "down"
-      );
-      notice = (
-        <Notice
-          text={t("sell.split.notice", {
-            amount: satsText(shown.offer.sats, languageTag),
-            fiat: fiat ?? "—"
-          })}
-          action={t("sell.split.noticeSell")}
-          onPress={() => setOpen(true)}
-        />
-      );
-    } else if (shown.kind === "identify") {
-      notice = (
-        <Notice
-          text={t("sell.split.noticeIdentify", { due: satsText(shown.due.dueSats, languageTag) })}
-          action={t("sell.split.noticeSee")}
-          onPress={() => setOpen(true)}
-        />
-      );
-    } else if (shown.kind === "setup") {
-      notice = (
-        <Notice
-          text={t("sell.split.setup", { percent, currency: shown.currency })}
-          action={t("sell.split.setupOpen")}
-          onPress={openSell}
-        />
-      );
+  /** `sats` at the current rate, its currency included; null without a rate. */
+  const worth = (sats: bigint) => {
+    const figure = format.fiatFigure(sats);
+    return figure === null ? null : withCurrency(figure, format.currency, languageTag);
+  };
+
+  const due = pending?.due ?? null;
+  const waits = due !== null && due.checkpoint > releasedThrough ? due : null;
+
+  /** "Keep in bitcoin", confirmed: released on the relays, then told and the balance read again. */
+  const keep = async () => {
+    setKeeping("saving");
+    const release = holdActivity();
+    try {
+      const { through } = await releaseSplit();
+      setReleasedThrough(through);
+      setKept(true);
+      onSold();
+    } catch (error) {
+      fail(error);
+    } finally {
+      release();
+      setKeeping("no");
     }
-  }
+  };
+
+  /** What the sale waits for, and what the merchant can do towards it. */
+  const step = (): Pick<WaitingCard, "caption" | "action"> => {
+    if (fiatPercent <= 0) return { caption: t("sell.waiting.notPlanned"), action: null };
+    if (shown.kind === "setup") {
+      return {
+        caption: t("sell.waiting.toSetUp"),
+        action: { label: t("sell.split.setupOpen"), onPress: openSell }
+      };
+    }
+    if (shown.kind === "identify") {
+      return {
+        caption: t("sell.waiting.toIdentify"),
+        action: { label: t("sell.split.noticeSee"), onPress: () => setOpen(true) }
+      };
+    }
+    if (automatic) return { caption: t("sell.waiting.nextUnlock"), action: null };
+    return {
+      caption: t("sell.waiting.toValidate"),
+      action: {
+        label: t("sell.split.noticeSell"),
+        icon: "landmark",
+        disabled: shown.kind !== "offer",
+        onPress: () => setOpen(true)
+      }
+    };
+  };
+
+  const waiting = (
+    <WaitingSale
+      waiting={
+        waits === null
+          ? null
+          : { ...step(), fiat: worth(waits.dueSats), sats: satsText(waits.dueSats, languageTag) }
+      }
+      kept={kept}
+      currency={payoutCurrency}
+      onKeep={() => setKeeping("asked")}
+    />
+  );
+  const notice =
+    due === null && shown.kind === "setup" && fiatPercent > 0 ? (
+      <Notice
+        text={t("sell.split.setup", {
+          percent: formatPercent(fiatPercent, languageTag),
+          currency: payoutCurrency
+        })}
+        action={t("sell.split.setupOpen")}
+        onPress={openSell}
+      />
+    ) : null;
 
   let body: ReactNode = null;
   if (phase.name === "sold") {
@@ -520,12 +600,7 @@ export function useSplitSale({
             })}
           </Lead>
         </View>
-        <SplitShare
-          due={shown.due}
-          fiatPercent={shown.fiatPercent}
-          currency={shown.account.currency}
-          testID="split-bar"
-        />
+        <SplitShare due={shown.due} currency={shown.account.currency} testID="split-bar" />
         <Callout tone="warning">{t("sell.split.identifyHow")}</Callout>
       </SellBody>
     );
@@ -546,15 +621,23 @@ export function useSplitSale({
       {body}
     </Sheet>
   );
-  const dueSats =
-    shown.kind === "offer"
-      ? shown.offer.due.dueSats
-      : shown.kind === "identify"
-        ? shown.due.dueSats
-        : shown.kind === "none"
-          ? 0n
-          : null;
-  return { notice, sheet, dueSats };
+  return {
+    waiting,
+    notice,
+    sheet: (
+      <>
+        {sheet}
+        <KeepInBitcoin
+          visible={keeping !== "no"}
+          working={keeping === "saving"}
+          share={{ dueSats: waits?.dueSats ?? 0n, feeSats: data.releaseSats }}
+          onConfirm={() => void keep()}
+          onCancel={() => setKeeping("no")}
+        />
+      </>
+    ),
+    kept
+  };
 }
 
 /**
@@ -599,7 +682,7 @@ function OfferBody({
   const left = useSecondsLeft(sale?.order.expiresAt ?? 0);
   const over = sale !== null && (quoted?.over === true || left <= 0);
   // What is sold: the order's sats once made (isQuoteOf: at most the offer's).
-  const amount = satsText(sale?.sats ?? offer.sats, languageTag);
+  const amount = satsText(sale?.sats ?? offer.due.dueSats, languageTag);
   const identifyButton =
     offer.short === "limit" ? (
       <Button
@@ -630,14 +713,7 @@ function OfferBody({
       })}
     </Lead>
   );
-  const share = (
-    <SplitShare
-      due={offer.due}
-      fiatPercent={offer.fiatPercent}
-      currency={offer.account.currency}
-      testID="split-bar"
-    />
-  );
+  const share = <SplitShare due={offer.due} currency={offer.account.currency} testID="split-bar" />;
 
   if (sale === null) {
     // Its order being made, or refused.
@@ -842,7 +918,7 @@ const useStyles = makeStyles(({ colors }) => ({
   clock: { ...mono(700), fontSize: 13.5, color: colors.text.primary }
 }));
 
-/** The wallet's notice of the split's sale: what it says, and the gesture under it. */
+/** The wallet's notice of a sale to set up: what it says, and the gesture under it. */
 function Notice({ text, action, onPress }: { text: string; action: string; onPress: () => void }) {
   return (
     <View style={styles.block} testID="split-notice">

@@ -27,21 +27,18 @@ import {
 } from "@/features/account/passkey-name";
 import { useAppLockSwitch } from "@/features/app-lock/useAppLockSwitch";
 import type { ThemePreference } from "@/features/appearance/theme-format";
+import { feeFreeUntilText, feeRateText, feeStarted } from "@/features/fees/terms";
 import { vatText } from "@/features/invoices/form";
 import { vatLabel } from "@/features/invoices/format";
 import { rememberImage, useImageUri } from "@/features/media/images";
 import { pickSquareImage } from "@/features/media/pick-image";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { membershipsOnDevice, saveDeviceMemberships } from "@/features/profiles/memberships";
-import {
-  BITCOIN_FEE_PERCENT,
-  bitcoinFeeFreeUntilText,
-  bitcoinFeeWaived,
-  mtPelerinFeeRangeText
-} from "@/features/onboarding/SplitFees";
+import { mtPelerinFeeRangeText } from "@/features/onboarding/SplitFees";
 import { ReadOnlyRelays, useTestOnce } from "@/features/relays/RelaysEditor";
 import { RelaysDialog } from "@/features/relays/RelaysPanel";
 import { accountMtpAccess } from "@/features/sell/account-flow";
+import { AutoSaleRow } from "@/features/sell/AutoSale";
 import { BankCardSettingsRow, bankCardSettingsShown } from "@/features/tap-to-pay/BankCardScreen";
 import { usePos } from "@/features/terminal/pos";
 import { useLightningMax } from "@/features/terminal/useLightningMax";
@@ -789,15 +786,19 @@ export function PayoutsRubric({ settings }: { settings: MerchantSettings }) {
   return (
     <SettingBlock
       anchor="payouts"
-      description={t(
-        bitcoinFeeWaived() ? "settings.splitDescriptionFree" : "settings.splitDescription",
+      description={`${t(
+        feeStarted("account") ? "settings.splitDescription" : "settings.splitDescriptionFree",
         {
-          bitcoin: percent(BITCOIN_FEE_PERCENT),
+          bitcoin: feeRateText("account", languageTag),
           free: percent(0),
-          date: bitcoinFeeFreeUntilText(languageTag),
-          fiat: mtPelerinFeeRangeText(t, languageTag)
+          date: feeFreeUntilText("account", languageTag)
         }
-      )}
+      )} ${t(
+        settings.saleMode === "auto"
+          ? "settings.splitConvertedAuto"
+          : "settings.splitConvertedManual",
+        { fiat: mtPelerinFeeRangeText(t, languageTag) }
+      )}`}
     >
       <View
         style={styles.bar}
@@ -861,8 +862,10 @@ export function PayoutsRubric({ settings }: { settings: MerchantSettings }) {
                 : t("settings.noBankAccount")
           }
           onPress={() => openPayoutBank(settings)}
+          separated={hasFiat}
           testID="bank-row"
         />
+        {hasFiat ? <AutoSaleRow settings={settings} /> : null}
       </SettingsCard>
     </SettingBlock>
   );

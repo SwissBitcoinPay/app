@@ -1,12 +1,15 @@
 import { CARD_ADDRESS_CHECK_MS, CARD_INVOICE_EXPIRY_SECS } from "@/config/card";
 import { isOnchainAvailable } from "@/config/onchain";
-import { getAccountWalletId } from "@/features/account/session";
+import { getAccountTeamKeys, getAccountWalletId } from "@/features/account/session";
 import {
   confirmAccountPasskey,
   isAccountWalletOpen,
   openAccountWallet
 } from "@/features/account/wallet-access";
 import { isAddressUnused } from "@/features/onchain/explorer";
+import { readCardAvailable, readSendableSats } from "@/features/fees/available";
+import { withoutFeeTransfers } from "@/features/fees/fee-transfers";
+import { settleCardFeesNow } from "@/features/fees/collect-sync";
 import { releaseWallet } from "@/features/terminal/activate";
 import type { SendSource } from "@/features/wallet/send/useSend";
 import { WalletError } from "@/lib/breez/errors";
@@ -20,7 +23,6 @@ import type {
 } from "@/lib/breez/types";
 import {
   cardWallet,
-  getWalletBalance,
   getWalletConnectionId,
   getWalletSparkAddress,
   prepareWalletTransfer,
@@ -29,11 +31,13 @@ import {
 } from "@/lib/breez/wallet";
 import { isPassOf, type CardPass } from "@/lib/card/card-pass";
 import { cardWalletPhrase, walletPhraseOf, type CardWalletOf } from "@/lib/card/keys";
+import { internalTransferId } from "@/lib/fees/fee-id";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import { logFailure } from "@/lib/log/log";
 import { buyLink, type BuyOptions } from "@/lib/mtpelerin/buy-link";
 import { addressProofMessage, newVerificationCode } from "@/lib/mtpelerin/verification-code";
 import { randomUuid } from "@/lib/random";
+import { deriveFeeKey } from "@/lib/team/keys";
 import { within } from "@/lib/within";
 
 import type { CardAccess } from "./states";
@@ -160,7 +164,10 @@ export async function leaseCardWallet(
 
 /** What a card's panel shows of its wallet. */
 export type CardWalletView = {
-  /** Its balance once the SDK's first sync has ended (Wallet.getBalance's `ensureSynced`). */
+  /**
+   * Its balance once the SDK's first sync has ended (Wallet.getBalance's `ensureSynced`), less the
+   * fees it owes (readCardAvailable).
+   */
   balanceSats: bigint;
   /** Its on-chain deposits not credited yet (an on-chain recharge). */
   pending: PendingDeposit[];
@@ -174,7 +181,7 @@ export async function readCardWallet(
   lease: CardWalletLease,
   balanceRead?: () => void
 ): Promise<CardWalletView> {
-  const balanceSats = await lease.wallet.getBalance(true);
+  const balanceSats = await readCardAvailable(lease, true);
   balanceRead?.();
   const pending = await lease.wallet.listPendingDeposits();
   return { balanceSats, pending };
@@ -185,7 +192,8 @@ const PAYMENTS_PAGE_SIZE = 200;
 
 /**
  * Every payment of a card's wallet, newest first, as its storage holds them (synced once connected:
- * readCardWallet): "History" tells its movements and its payments' fees from them.
+ * readCardWallet), but the transfers of its fees to sattle.me, which nothing shows
+ * (withoutFeeTransfers): "History" tells its movements and its payments' fees from them.
  */
 export async function listCardWalletPayments(lease: CardWalletLease): Promise<WalletPayment[]> {
   const payments: WalletPayment[] = [];
@@ -194,7 +202,7 @@ export async function listCardWalletPayments(lease: CardWalletLease): Promise<Wa
     for (const payment of page.payments) payments.push(payment);
     if (page.listed < PAYMENTS_PAGE_SIZE) break;
   }
-  return payments;
+  return withoutFeeTransfers(payments, lease.walletId);
 }
 
 /** What a card's wallet holds or waits for, once synced (readCardWalletContents). */
@@ -260,15 +268,15 @@ export function isEmptyCardWallet(contents: CardWalletContents): boolean {
 export type CardTransfer = {
   quote: TransferQuote;
   /**
-   * The card's wallet's balance once synced, read as the transfer was prepared: what "Card balance
-   * after" is told from.
+   * The card's wallet's balance once synced, less the fees it owes, read as the transfer was
+   * prepared: what "Card balance after" is told from.
    */
   cardBalanceSats: bigint;
   send(): Promise<SentPayment>;
   cancel(): Promise<void>;
 };
 
-/** The account's wallet holds less than a top-up and its fee ("From my main balance"). */
+/** The account's wallet may send less than a top-up and its fee ("From my main balance"). */
 export class InsufficientMainBalanceError extends Error {
   constructor(readonly balanceSats: bigint) {
     super("The account's wallet holds too little for this recharge");
@@ -339,7 +347,8 @@ export async function holdAccountWallet(): Promise<() => Promise<void>> {
 export const MAIN_BALANCE_READ_MS = 8_000;
 
 /**
- * The account's wallet's balance once synced, by MAIN_BALANCE_READ_MS (null past it): "Top up"
+ * What the account's wallet may send (readSendableSats) once synced, by MAIN_BALANCE_READ_MS (null
+ * past it): "Top up"
  * opens on its keypad when it holds sats, else on the means of any other wallet. Read past that
  * wait all the same, its balance goes to `onLate`. The wallet is
  * connected for it if nothing held it, then disconnected again once the read ends, even late.
@@ -349,7 +358,7 @@ export function readMainBalance(onLate?: (balanceSats: bigint) => void): Promise
   const read = (async () => {
     const done = await holdAccountWallet();
     try {
-      return await getWalletBalance(true);
+      return await readSendableSats(true);
     } finally {
       await done();
     }
@@ -365,8 +374,8 @@ export function readMainBalance(onLate?: (balanceSats: bigint) => void): Promise
 /**
  * "From my main balance": `amountSats` from the account's wallet to the card's, by a
  * Spark transfer to the card's wallet's own address (its identity checked by the wallet layer).
- * InsufficientMainBalanceError when the account's wallet, once synced, holds less than that and the
- * fee: never offered, rather than failing once confirmed.
+ * InsufficientMainBalanceError when the account's wallet, once synced, may send less than that and
+ * the fee: never offered, rather than failing once confirmed.
  */
 export async function prepareRecharge(
   lease: CardWalletLease,
@@ -379,11 +388,11 @@ export async function prepareRecharge(
       lease.walletId,
       amountSats
     );
-    const available = await getWalletBalance(true);
+    const available = await readSendableSats(true);
     if (available < quote.amountSats + quote.feeSats) {
       throw new InsufficientMainBalanceError(available);
     }
-    const cardBalanceSats = await lease.wallet.getBalance(true);
+    const cardBalanceSats = await readCardAvailable(lease, true);
     const key = randomUuid();
     return {
       quote,
@@ -412,21 +421,24 @@ export async function prepareRecharge(
  * wallet, or everything it holds once synced
  * (`undefined`), to the account's wallet, by a Spark transfer to its own address (its id, the open
  * account's, checked). A fee, if the SDK ever quotes one, comes out of what is sent when it all
- * goes, on top of an amount: never more than the card holds. NothingToReturnError when it holds
- * nothing; InsufficientCardBalanceError when it holds less than the amount and its fee.
+ * goes, on top of an amount: never more than the card holds, less the fees it owes sattle.me, sent
+ * first when it all goes (settleCardFeesNow). NothingToReturnError when it holds
+ * nothing; InsufficientCardBalanceError when it holds less than the amount and its fee. Its id tells
+ * it from a transfer of anyone else (internalTransferId): it never pays sattle.me's fees.
  */
 export async function prepareReturn(
   lease: CardWalletLease,
   amountSats?: bigint
 ): Promise<CardTransfer> {
   const accountWalletId = getAccountWalletId();
-  if (!accountWalletId) throw new WalletError("notConnected", "No account is open");
+  const team = getAccountTeamKeys();
+  if (!accountWalletId || !team) throw new WalletError("notConnected", "No account is open");
   if (amountSats !== undefined && amountSats <= 0n) {
     throw new WalletError("requestFailed", "A transfer of nothing");
   }
   const done = await holdAccountWallet();
   try {
-    const balance = await lease.wallet.getBalance(true);
+    const balance = await readCardAvailable(lease, true);
     if (balance <= 0n) throw new NothingToReturnError();
     if (amountSats !== undefined && amountSats > balance) {
       throw new InsufficientCardBalanceError(balance);
@@ -444,13 +456,14 @@ export async function prepareReturn(
         throw new WalletError("requestFailed", "The transfer would spend more than the card holds");
       }
     }
-    const key = randomUuid();
+    const key = internalTransferId(deriveFeeKey(team));
     return {
       quote,
       cardBalanceSats: balance,
       async send() {
         // As a top-up: the passkey first.
         await confirmAccountPasskey();
+        if (amountSats === undefined) await settleCardFeesNow(lease);
         const sent = await lease.wallet.sendTransfer(quote, key);
         await syncWallet().catch((error: unknown) => {
           logFailure("Syncing the account's wallet failed", error);

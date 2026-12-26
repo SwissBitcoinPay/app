@@ -13,6 +13,7 @@ import { gutter, space } from "@/theme";
 
 import { AddCardFlow, addCardBack } from "./AddCardFlow";
 import { AppStoreLink, pairOnPhoneKey, storePhoneOf } from "./AppStoreLink";
+import { CardFeeNotice } from "./CardFeeNotice";
 import { useCardPairing } from "./useCardPairing";
 import { useReadsCards } from "./useReadsCards";
 
@@ -117,6 +118,7 @@ export function PairCardScreen() {
       ) : (
         <ScrollView contentContainerStyle={styles.web} testID="pair-card">
           <Lead>{t(pairOnPhoneKey(phone))}</Lead>
+          <CardFeeNotice adding />
           {phone ? <AppStoreLink phone={phone} /> : null}
         </ScrollView>
       )}

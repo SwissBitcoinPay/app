@@ -27,7 +27,9 @@ import {
   changeOnchainTolerance,
   changeProductLookup,
   changeRelays,
-  changeSplit
+  changeSaleMode,
+  changeSplit,
+  releaseSplitShare
 } from "@/features/settings/account-settings";
 import { leaveBusiness, signOut } from "@/features/settings/sign-out";
 import {
@@ -44,6 +46,8 @@ import { resetOwnerDeviceCache } from "@/features/team/owner-device";
 import { loadBrandingOf } from "@/features/terminal/branding";
 import { loadOnchainPayments, loadPosOptions } from "@/features/terminal/options";
 import { getTerminalProfile, resetTerminalProfileCache } from "@/features/terminal/profile-cache";
+import { PasskeyError } from "@/lib/breez/errors";
+import { signInWithPasskey } from "@/lib/breez/passkey";
 import { walletSecret } from "@/lib/breez/seed";
 import { RELAY_TIMEOUT_MS, fetchBackup } from "@/lib/backup/settings-backup";
 import { deriveBackupKeys } from "@/lib/backup/keys";
@@ -112,6 +116,10 @@ jest.mock("../lib/breez/wallet", () => ({
   getWalletId: jest.fn(),
   getWalletLightningAddress: jest.fn()
 }));
+jest.mock("../lib/breez/passkey", () => ({
+  ...jest.requireActual("../lib/breez/passkey"),
+  signInWithPasskey: jest.fn()
+}));
 // Mainnet: invoices of "bc" (the app config has no network under Jest).
 jest.mock("../lib/breez/config", () => ({
   ...jest.requireActual("../lib/breez/config"),
@@ -122,6 +130,7 @@ jest.mock("../config/team", () => ({
   getInviteOrigin: () => "https://web.example"
 }));
 
+const signIn = jest.mocked(signInWithPasskey);
 const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const secureStore = jest.requireMock<typeof SecureStoreFake>("expo-secure-store");
 const fileSystem = jest.requireMock<typeof FileSystemFake>("expo-file-system");
@@ -263,6 +272,7 @@ function sequenceBackups(plan: ("held" | "refused" | "refused after release")[])
 jest.setTimeout(20_000);
 
 beforeEach(() => {
+  signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   closeAccount();
   relays.resetRelays();
   fileSystem.resetFileSystem();
@@ -472,6 +482,45 @@ describe("the owner's settings, saved live", () => {
     ).rejects.toMatchObject({ code: "invalid" });
     await changeSplit({ bitcoinPercent: 100, payoutCurrency: "EUR", payoutAccountId: null });
     expect(getAccountSettings()).toMatchObject({ bitcoinPercent: 100, payoutCurrency: "EUR" });
+  });
+
+  it("ask for the passkey before another bank account, while the share is sold by itself", async () => {
+    const split = { bitcoinPercent: 40, payoutCurrency: "EUR", payoutAccountId: ACCOUNT_ID };
+    await ownerDevice();
+    signIn.mockRejectedValueOnce(new PasskeyError("cancelled", "Dismissed"));
+    await expect(changeSplit(split)).rejects.toMatchObject({ code: "cancelled" });
+    expect(getAccountSettings()).toMatchObject({ bitcoinPercent: 100, payoutAccountId: null });
+
+    await changeSplit(split);
+    expect(signIn).toHaveBeenCalledTimes(2);
+    expect(getAccountSettings()).toMatchObject(split);
+    // The same account, or none: nothing asked.
+    await changeSplit({ ...split, bitcoinPercent: 70 });
+    await changeSplit({ bitcoinPercent: 100, payoutCurrency: "EUR", payoutAccountId: null });
+    // Accepted in "Wallet" each time: the passkey is asked for each sale.
+    await changeSaleMode("manual");
+    await changeSplit(split);
+    expect(signIn).toHaveBeenCalledTimes(2);
+  });
+
+  it("keep what waits in bitcoin with the split's change, each receipt released once", async () => {
+    await ownerDevice();
+    await changeSplit({
+      bitcoinPercent: 100,
+      payoutCurrency: "CHF",
+      payoutAccountId: null,
+      release: { since: 0, through: 1_800_000_000, at: 1_799_999_990 }
+    });
+    // Never kept before the last receipt it covers (a clock behind).
+    const first = { since: 0, through: 1_800_000_000, at: 1_800_000_000 };
+    expect(getAccountSettings()?.splitReleases).toEqual([first]);
+    // Another device's, over the same receipts and later ones: the later ones only.
+    await releaseSplitShare({ since: 0, through: 1_800_000_500, at: 1_800_000_600 });
+    await releaseSplitShare({ since: 0, through: 1_800_000_100, at: 1_800_000_700 });
+    expect(getAccountSettings()?.splitReleases).toEqual([
+      first,
+      { since: 1_800_000_000, through: 1_800_000_500, at: 1_800_000_600 }
+    ]);
   });
 
   it("let a card holder choose a split, as a merchant", async () => {

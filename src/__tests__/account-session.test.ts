@@ -3,7 +3,9 @@ import { waitFor } from "@testing-library/react-native";
 import { DEFAULT_RELAYS as BACKUP_RELAYS, FORMER_DEFAULT_RELAYS } from "@/config/relays";
 import {
   AccountNotFoundError,
+  areSettingsConfirmed,
   closeAccount,
+  confirmSettings,
   getAccountBackupKey,
   getAccountTeamKeys,
   getAccountRevision,
@@ -50,7 +52,10 @@ const DAY = 24 * 60 * 60;
 const MOST = Math.floor(BACKUP_RELAYS.length / 2) + 1;
 
 const finished: MerchantSettings = {
-  version: 25,
+  version: 26,
+  formerSplits: [],
+  saleMode: "auto",
+  splitReleases: [],
   withCards: false,
   memberships: [],
   bankCard: null,
@@ -166,6 +171,28 @@ describe("account session", () => {
     );
   });
 
+  it("dates settings held in an older format again, once: an older app asks for its update", async () => {
+    const {
+      formerSplits: _former,
+      saleMode: _mode,
+      splitReleases: _releases,
+      ...older
+    } = { ...finished, version: 25 };
+    await publishBackup(older as unknown as MerchantSettings, keys);
+
+    await login();
+    await settle();
+    const dated = getAccountSettings()!;
+    expect(dated.updatedAt).toBeGreaterThan(finished.updatedAt);
+    expect(dated.version).toBe(26);
+    await everyRelayHolds(dated.updatedAt);
+
+    closeAccount();
+    await login();
+    await settle();
+    expect(getAccountSettings()?.updatedAt).toBe(dated.updatedAt);
+  });
+
   it("does not date them again while most relays could hold a newer copy", async () => {
     const old = { ...finished, updatedAt: unixSeconds() - 31 * DAY };
     await publishBackup(old, keys);
@@ -203,6 +230,36 @@ describe("account session", () => {
 
     expect(getAccountSettings()).toMatchObject({ signUp: "bank", bitcoinPercent: 40 });
     expect(getAccountRevision()).not.toBe(opened);
+  });
+
+  it("confirms the settings once a majority of the relays answered, and asks them again until then", async () => {
+    await expect(confirmSettings()).resolves.toBe(false);
+    await saveMerchantSettings(WALLET, { ...finished, updatedAt: finished.updatedAt - 100 });
+    // The newer copy where nobody answers: this device's is all that is known.
+    const down = majorityOf(BACKUP_RELAYS);
+    await publishBackup({ ...finished, bitcoinPercent: 40 }, keys, down);
+    for (const relay of down) relays.unreachable.add(relay);
+
+    await login();
+    await whenAccountSynced();
+    expect(getAccountSettings()?.bitcoinPercent).toBe(100);
+    expect(areSettingsConfirmed()).toBe(false);
+    await expect(confirmSettings()).resolves.toBe(false);
+
+    for (const relay of BACKUP_RELAYS) relays.unreachable.delete(relay);
+    relays.calls.length = 0;
+    await expect(Promise.all([confirmSettings(), confirmSettings()])).resolves.toEqual([
+      true,
+      true
+    ]);
+    expect(getAccountSettings()?.bitcoinPercent).toBe(40);
+    expect(areSettingsConfirmed()).toBe(true);
+    // Read once for both, and not again once confirmed.
+    const reads = () => relays.calls.filter(({ operation }) => operation !== "publish").length;
+    const read = reads();
+    expect(read).toBeLessThanOrEqual(2 * BACKUP_RELAYS.length);
+    await expect(confirmSettings()).resolves.toBe(true);
+    expect(reads()).toBe(read);
   });
 
   it("does not count the same settings dated again elsewhere as a change, in any key order", async () => {

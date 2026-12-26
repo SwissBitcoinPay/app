@@ -221,20 +221,23 @@ export function shortReference(reference: string): string {
  * The least the balance will gain from what the wallet received on-chain, confirmed (3
  * confirmations at least), but has not credited yet ("at least … not in balance yet" under the
  * balance; net): each such deposit's value less the most its claim may take (`maxClaimFeeSats`, the
- * ceiling given to the SDK, MAX_DEPOSIT_CLAIM_FEE_SATS), whatever paid it (a sale of an
- * integration, of the point of sale, or none). A deposit worth no more than that fee adds nothing:
- * its claim would leave nothing. Deposits not confirmed yet are left out, as their rows are. Null
- * while not read (or their read failed): "not read" is never "none".
+ * ceiling given to the SDK, MAX_DEPOSIT_CLAIM_FEE_SATS), then sattle.me's fee on what is left
+ * (`feeOnNext`, WalletData), whatever paid it (a sale of an integration, of the point of sale, or
+ * none). A deposit worth no more than that fee adds nothing: its claim would leave nothing.
+ * Deposits not confirmed yet are left out, as their rows are. Null while not read (or their read
+ * failed): "not read" is never "none".
  */
 export function pendingBalanceSats(
   deposits: readonly PendingDeposit[] | null,
-  maxClaimFeeSats: bigint
+  maxClaimFeeSats: bigint,
+  feeOnNext: (sats: bigint) => bigint
 ): bigint | null {
   if (deposits === null) return null;
   let sats = 0n;
   for (const deposit of deposits) {
     if (deposit.mature && deposit.amountSats > maxClaimFeeSats) {
-      sats += deposit.amountSats - maxClaimFeeSats;
+      const credited = deposit.amountSats - maxClaimFeeSats;
+      sats += credited - feeOnNext(credited);
     }
   }
   return sats;

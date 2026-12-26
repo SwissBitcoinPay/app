@@ -1,7 +1,8 @@
 import { router, useIsFocused } from "expo-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
 import {
   WalletFollowArt,
@@ -14,10 +15,13 @@ import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { useLoadingScene, type LoadingSceneSpec } from "@/components/ui/LoadingScene";
 import { DiscreetProvider, Masked, spokenAmount, useDiscreet } from "@/components/ui/Discreet";
+import { FADE_EASING } from "@/components/ui/Fold";
 import { Icon } from "@/components/ui/Icon";
 import { IconButton } from "@/components/ui/IconButton";
+import { outOfReach } from "@/components/ui/reach";
 import { StepGuide } from "@/components/ui/StepGuide";
 import { Text } from "@/components/ui/Text";
+import { useEased } from "@/components/ui/useEased";
 import { useActivityFormat, type ActivityFormat } from "@/features/activity/format";
 import { OWNER_FOLLOW_UPS, type ActivityItem } from "@/features/activity/model";
 import { Failed, SectionTitle, Waiting } from "@/features/activity/parts";
@@ -31,21 +35,20 @@ import { useBankReleaseNotice } from "@/features/migration/useBankReleaseNotice"
 import { useLegacyWalletNotice } from "@/features/migration/useLegacyWalletNotice";
 import { usePushOnce } from "@/features/navigation/push-once";
 import { useAmountUnit } from "@/features/settings/amount-unit";
-import { useAccountSettings } from "@/features/settings/useAccountSettings";
 import type { AmountUnit } from "@/features/settings/amount-unit-format";
 import { currencyPattern, withCurrency } from "@/lib/locale/currency";
 import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { usePos } from "@/features/terminal/pos";
 import { SELL_MIN_BALANCE_SATS } from "@/config/mtpelerin";
-import { noteWalletKept, walletKept } from "@/features/recovery-check/holdings";
+import { noteWalletKept } from "@/features/recovery-check/holdings";
 import { saleOrderTarget } from "@/features/sell/sale-detail";
 import { SellSheet } from "@/features/sell/SellSheet";
 import { useSplitSale } from "@/features/sell/SplitSale";
 import { MAX_DEPOSIT_CLAIM_FEE_SATS } from "@/lib/breez/config";
 import { formatInteger } from "@/lib/locale/format";
 import { ownerProfile } from "@/lib/terminal/model";
-import { makeStyles, palette, sans, space, tracked, type, useTheme } from "@/theme";
+import { makeStyles, motion, palette, sans, space, tracked, type, useTheme } from "@/theme";
 
 import { ExportSheet } from "./export/ExportSheet";
 import { LIST_LIMIT, pendingBalanceSats } from "./model";
@@ -128,11 +131,10 @@ export function WalletScreen() {
   // A sale of the list followed ("Track the sale"): "Sell" opens on its order's progress. Null: on
   // the sale.
   const [sellOrder, setSellOrder] = useState<{ orderId: string; fromMs: number } | null>(null);
-  // The split's sale (src/features/sell/SplitSale.tsx): the fiat share of what the wallet received
-  // since the last one, proposed once its data shows, synced (a receipt the device does not hold
-  // yet would not be counted).
+  // The split's sale (src/features/sell/SplitSale.tsx): the share to convert that waits for it, once
+  // the wallet's data shows, synced (a receipt the device does not hold yet would not be counted).
   const split = useSplitSale({
-    enabled: data !== null && wallet.synced,
+    data: wallet.synced ? data : null,
     openWallet: async () => wallet.open(),
     onSold: wallet.refresh,
     openSell: () => {
@@ -140,13 +142,9 @@ export function WalletScreen() {
       setSelling(true);
     }
   });
-  // What the wallet keeps, for the check of the recovery phrase (holdings.ts): its balance once
-  // synced, less the split's share still to sell.
-  const settings = useAccountSettings();
-  const kept =
-    wallet.synced && read
-      ? walletKept(read.balanceSats, settings?.bitcoinPercent ?? 100, split.dueSats)
-      : null;
+  // What the wallet keeps, for the check of the recovery phrase (holdings.ts): what it may send once
+  // synced, the share still to sell left out, once that share is known.
+  const kept = wallet.synced && read !== null && read.pending !== null ? read.sendableSats : null;
   useEffect(() => {
     if (kept !== null) noteWalletKept(kept);
   }, [kept]);
@@ -239,7 +237,7 @@ export function WalletScreen() {
       <SendSheet
         visible={sending && data !== null}
         onClose={() => setSending(false)}
-        balanceSats={data?.balanceSats ?? 0n}
+        balanceSats={data?.sendableSats ?? 0n}
         onSent={wallet.refresh}
         hidden={discreet.hidden}
       />
@@ -341,12 +339,14 @@ export function WalletScreen() {
               data ? (
                 <DesktopBalance
                   data={data}
+                  fading={split.kept}
                   onSend={openSend}
                   toggle={discreetToggle}
                   receive={receiveButton}
                 />
               ) : null
             }
+            waiting={split.waiting}
             notice={notice}
             listAction={
               // At the right of "All transactions", small, after "Export".
@@ -428,7 +428,13 @@ export function WalletScreen() {
               more={showMore}
               top={
                 <>
-                  <MobileBalance data={data} toggle={discreetToggle} receive={receiveButton} />
+                  <MobileBalance
+                    data={data}
+                    fading={split.kept}
+                    toggle={discreetToggle}
+                    receive={receiveButton}
+                  />
+                  {split.waiting}
                   {notice ? <View style={styles.mobileNotice}>{notice}</View> : null}
                 </>
               }
@@ -543,7 +549,7 @@ function WalletGuide({ desktop }: { desktop: boolean }) {
 
 /** "Sell" from SELL_MIN_BALANCE_SATS: a sale and its fees. */
 function canSell(data: WalletData | null): boolean {
-  return data !== null && data.balanceSats >= SELL_MIN_BALANCE_SATS;
+  return data !== null && data.sendableSats >= SELL_MIN_BALANCE_SATS;
 }
 
 /**
@@ -582,10 +588,13 @@ function DiscreetToggle({
  */
 function MobileBalance({
   data,
+  fading,
   toggle,
   receive
 }: {
   data: WalletData;
+  /** Its amounts fade to the new ones (BalanceFade). */
+  fading: boolean;
   toggle: ReactNode;
   /** "Receive" (null: no owner's address on this device). */
   receive: ReactNode;
@@ -595,7 +604,6 @@ function MobileBalance({
   const format = useActivityFormat();
   const { languageTag } = usePos();
   const unit = useAmountUnit();
-  const { first, second } = balanceAmounts(data.balanceSats, unit, format, languageTag);
   return (
     <View style={styles.balance} testID="wallet-balance">
       <View style={styles.balanceHead}>
@@ -603,14 +611,81 @@ function MobileBalance({
         <SectionTitle>{t("wallet.balance")}</SectionTitle>
         <View style={styles.balanceToggle}>{toggle}</View>
       </View>
-      <View style={styles.balanceAmounts}>
-        <AmountBlock amount={first.figure} currency={first.unit} languageTag={languageTag} />
-        {second ? (
-          <SmallAmount amount={second} languageTag={languageTag} testID="wallet-balance-second" />
-        ) : null}
-      </View>
+      <BalanceFade sats={data.sendableSats} fading={fading}>
+        {(sats) => {
+          const { first, second } = balanceAmounts(sats, unit, format, languageTag);
+          return (
+            <View style={styles.balanceAmounts}>
+              <AmountBlock amount={first.figure} currency={first.unit} languageTag={languageTag} />
+              {second ? (
+                <SmallAmount
+                  amount={second}
+                  languageTag={languageTag}
+                  testID="wallet-balance-second"
+                />
+              ) : null}
+            </View>
+          );
+        }}
+      </BalanceFade>
       <PendingBalance data={data} format={format} centered />
     </View>
+  );
+}
+
+/**
+ * The balance drawn for `sats`. While `fading` (the share kept in bitcoin joins it), a new balance
+ * fades in as the one before goes; any other change shows at once.
+ */
+function BalanceFade({
+  sats,
+  fading,
+  children
+}: {
+  sats: bigint;
+  fading: boolean;
+  children: (sats: bigint) => ReactNode;
+}) {
+  const [shown, setShown] = useState<{ sats: bigint; before: bigint | null }>({
+    sats,
+    before: null
+  });
+  if (shown.sats !== sats) setShown({ sats, before: fading ? shown.sats : null });
+  const { before } = shown;
+  if (before === null) return children(sats);
+  return (
+    <View key={String(sats)}>
+      <Fading to={1} duration={motion.balanceIn} delay={motion.balanceInDelay}>
+        {children(sats)}
+      </Fading>
+      <View style={StyleSheet.absoluteFill} {...outOfReach(true)}>
+        <Fading to={0} duration={motion.balanceOut}>
+          {children(before)}
+        </Fading>
+      </View>
+    </View>
+  );
+}
+
+/** Its content fading in (`to` 1) or out (0) once it is there. */
+function Fading({
+  to,
+  duration,
+  delay = 0,
+  children
+}: {
+  to: 0 | 1;
+  duration: number;
+  delay?: number;
+  children: ReactNode;
+}) {
+  const [there, setThere] = useState(false);
+  const opacity = useEased(there ? to : 1 - to, { duration, delay, easing: FADE_EASING });
+  const animated = useAnimatedStyle(() => ({ opacity: opacity.get() }));
+  return (
+    <Animated.View style={animated} onLayout={() => setThere(true)}>
+      {children}
+    </Animated.View>
   );
 }
 
@@ -694,11 +769,14 @@ function SmallAmount({
  */
 function DesktopBalance({
   data,
+  fading,
   onSend,
   toggle,
   receive
 }: {
   data: WalletData;
+  /** Its amounts fade to the new ones (BalanceFade). */
+  fading: boolean;
   onSend: () => void;
   toggle: ReactNode;
   /** "Receive" (null: no owner's address on this device). */
@@ -710,7 +788,6 @@ function DesktopBalance({
   const format = useActivityFormat();
   const { languageTag } = usePos();
   const unit = useAmountUnit();
-  const { first, second } = balanceAmounts(data.balanceSats, unit, format, languageTag);
   return (
     <View style={styles.aside}>
       <View style={styles.asideIcons}>
@@ -718,25 +795,34 @@ function DesktopBalance({
         {toggle}
       </View>
       <View style={styles.desktopBalance} testID="wallet-balance">
-        <Masked>
-          <Text numberOfLines={1} style={styles.desktopBalanceFirst}>
-            {withCurrency(first.figure, first.unit, languageTag)}
-          </Text>
-        </Masked>
-        <View style={styles.desktopBalanceLine}>
-          <Text style={styles.desktopBalanceLabel}>{t("wallet.balance")}</Text>
-          {second ? (
-            <Masked color={colors.text.secondary}>
-              <Text
-                numberOfLines={1}
-                style={styles.desktopBalanceSecond}
-                testID="wallet-balance-second"
-              >
-                {withCurrency(second.figure, second.unit, languageTag)}
-              </Text>
-            </Masked>
-          ) : null}
-        </View>
+        <BalanceFade sats={data.sendableSats} fading={fading}>
+          {(sats) => {
+            const { first, second } = balanceAmounts(sats, unit, format, languageTag);
+            return (
+              <View style={styles.desktopBalanceAmounts}>
+                <Masked>
+                  <Text numberOfLines={1} style={styles.desktopBalanceFirst}>
+                    {withCurrency(first.figure, first.unit, languageTag)}
+                  </Text>
+                </Masked>
+                <View style={styles.desktopBalanceLine}>
+                  <Text style={styles.desktopBalanceLabel}>{t("wallet.balance")}</Text>
+                  {second ? (
+                    <Masked color={colors.text.secondary}>
+                      <Text
+                        numberOfLines={1}
+                        style={styles.desktopBalanceSecond}
+                        testID="wallet-balance-second"
+                      >
+                        {withCurrency(second.figure, second.unit, languageTag)}
+                      </Text>
+                    </Masked>
+                  ) : null}
+                </View>
+              </View>
+            );
+          }}
+        </BalanceFade>
         <PendingBalance data={data} format={format} compact />
       </View>
       <Button
@@ -778,7 +864,7 @@ function PendingBalance({
   const { t } = useTranslation();
   const { languageTag } = usePos();
   const discreet = useDiscreet();
-  const sats = pendingBalanceSats(data.deposits, MAX_DEPOSIT_CLAIM_FEE_SATS);
+  const sats = pendingBalanceSats(data.deposits, MAX_DEPOSIT_CLAIM_FEE_SATS, data.feeOnNext);
   if (sats === null || sats === 0n) return null;
   // A minimum: its francs rounded down, never above what it is worth at today's rate.
   const amount = format.fiat(sats, "+", "down") ?? `+${formatInteger(sats, languageTag)} sats`;
@@ -855,6 +941,7 @@ const useStyles = makeStyles(({ colors }) => ({
   mobileNotice: { paddingTop: 26 },
   listActions: { flexDirection: "row", alignItems: "center", gap: 10 },
   desktopBalance: { alignItems: "flex-end", gap: 4 },
+  desktopBalanceAmounts: { alignItems: "flex-end", gap: 4 },
   desktopBalanceFirst: {
     ...sans(700),
     fontSize: 24,

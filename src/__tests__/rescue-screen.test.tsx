@@ -12,6 +12,7 @@ import {
   isAccountOpenedByWords
 } from "@/features/account/session";
 import { recordCardState, withCardAccess } from "@/features/card/states";
+import * as available from "@/features/fees/available";
 import { AUTO_LOCK_WARNING_MS } from "@/features/navigation/auto-lock";
 import { rescueOffered } from "@/features/rescue/offer";
 import { closeRescue, isRescueOpen, RESCUE_IDLE_CLOSE_MS } from "@/features/rescue/rescue";
@@ -21,6 +22,7 @@ import { PasskeyError } from "@/lib/breez/errors";
 import { signInWithPasskey } from "@/lib/breez/passkey";
 import { walletSecret } from "@/lib/breez/seed";
 import type { CardState } from "@/lib/card/card-record";
+import { feeDayStart } from "@/lib/fees/fee-day";
 
 import {
   TEST_MNEMONIC,
@@ -122,6 +124,7 @@ beforeEach(() => {
 afterEach(async () => {
   await closeRescue();
   process.env.EXPO_PUBLIC_BREEZ_API_KEY = apiKey;
+  delete process.env.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS;
   jest.restoreAllMocks();
 });
 
@@ -213,6 +216,98 @@ describe("a merchant's funds", () => {
 
     await fireEvent.press(sheet.getByTestId("card-drain-finish"));
     expect(await screen.findByTestId("rescue-line-wallet-empty", {}, SLOW)).toBeTruthy();
+  });
+
+  describe("with fees owed", () => {
+    /** The wallet's line, then its drain to BTC_ADDRESS, ready to confirm. */
+    async function openDrain() {
+      await fireEvent.press(await screen.findByTestId("rescue-line-wallet-drain", {}, SLOW));
+      const sheet = within(await screen.findByTestId("rescue-drain-sheet"));
+      await fireEvent.changeText(
+        await sheet.findByTestId("card-drain-recipient", {}, SLOW),
+        BTC_ADDRESS
+      );
+      return sheet;
+    }
+
+    /** What left the wallet, the oldest first. */
+    const sent = () =>
+      sdk.fakeWallet.payments
+        .filter(({ paymentType }) => paymentType === sdk.PaymentType.Send)
+        .map(({ method }) => method)
+        .reverse();
+
+    // 50 000 sats received on the fees' first day, all kept in bitcoin: 500 owed.
+    beforeEach(async () => {
+      process.env.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS = `spark1${"03".repeat(33)}`;
+      const now = feeDayStart(0) + 12 * 3600;
+      jest.spyOn(Date, "now").mockImplementation(() => now * 1000);
+      await accountOnRelaysOnly(() => openMerchantAccount({ bitcoinPercent: 100 }));
+      sdk.fakeWallet.balanceSats = 50_000n;
+      sdk.fakeWallet.payments = [
+        {
+          id: "received",
+          paymentType: sdk.PaymentType.Receive,
+          status: sdk.PaymentStatus.Completed,
+          amount: 50_000n,
+          fees: 0n,
+          timestamp: BigInt(now - 3600),
+          method: sdk.PaymentMethod.Lightning,
+          details: {
+            tag: sdk.PaymentDetails_Tags.Lightning,
+            inner: {
+              invoice: "lnbc1",
+              destinationPubkey: "02ef",
+              htlcDetails: { paymentHash: "received" }
+            }
+          }
+        }
+      ];
+      await renderRouter(routes, { initialUrl: "/rescue" });
+    });
+
+    it("leaves them out of what is sent, and sends them first", async () => {
+      await typeWords();
+      expect(await screen.findByTestId("rescue-line-wallet-amount", {}, SLOW)).toHaveTextContent(
+        /49.500 sats/
+      );
+      expect(screen.getByTestId("rescue-line-wallet-fees")).toHaveTextContent(
+        /sattle\.me fee already deducted: .*500 sats/
+      );
+      const sheet = await openDrain();
+      await fireEvent.press(await sheet.findByTestId("card-drain-confirm", {}, SLOW));
+      expect(await sheet.findByTestId("card-drain-done", {}, SLOW)).toBeTruthy();
+
+      expect(sent()).toEqual([sdk.PaymentMethod.Spark, sdk.PaymentMethod.Withdraw]);
+      expect(sdk.fakeWallet.balanceSats).toBe(0n);
+      expect(signIn).not.toHaveBeenCalled();
+    });
+
+    it("shows what is left once fees not known before are sent, and sends that", async () => {
+      // Not told on the screen, though they can be sent.
+      jest.spyOn(available, "readAccountFees").mockRejectedValue(new Error("Unreadable"));
+      await typeWords();
+      expect(await screen.findByTestId("rescue-line-wallet-amount", {}, SLOW)).toHaveTextContent(
+        /50.000 sats/
+      );
+      expect(screen.queryByTestId("rescue-line-wallet-fees")).toBeNull();
+      const sheet = await openDrain();
+      await fireEvent.press(await sheet.findByTestId("card-drain-confirm", {}, SLOW));
+      await waitFor(() => expect(sent()).toEqual([sdk.PaymentMethod.Spark]), SLOW);
+      await waitFor(
+        () => expect(sheet.getByTestId("card-drain")).toHaveTextContent(/49.500/),
+        SLOW
+      );
+      expect(sheet.queryByTestId("card-drain-done")).toBeNull();
+      expect(sheet.getByTestId("card-drain-fees-taken")).toHaveTextContent(
+        /the amount has changed\. Check it, then confirm again/
+      );
+
+      await fireEvent.press(await sheet.findByTestId("card-drain-confirm", {}, SLOW));
+      expect(await sheet.findByTestId("card-drain-done", {}, SLOW)).toBeTruthy();
+      expect(sent()).toEqual([sdk.PaymentMethod.Spark, sdk.PaymentMethod.Withdraw]);
+      expect(sdk.fakeWallet.balanceSats).toBe(0n);
+    });
   });
 
   it("opens \"Wallet\"'s export of the account's history", async () => {

@@ -42,13 +42,10 @@ const MIN_BLOCK = 10;
  */
 export function SplitShare({
   due,
-  fiatPercent,
   currency,
   testID
 }: {
   due: SplitDue;
-  /** The fiat share, an integer from 1 to 100. */
-  fiatPercent: number;
   /** The bank account's currency: the colour of its block. */
   currency: string;
   testID?: string;
@@ -56,6 +53,7 @@ export function SplitShare({
   const styles = useStyles();
   const { t } = useTranslation();
   const { languageTag } = usePos();
+  const { fiatPercent } = due;
   const bitcoinPercent = 100 - fiatPercent;
   const keptSats = due.receivedSats - due.dueSats;
   const fill = isPayoutCurrency(currency) ? currencyColors[currency].fill : palette.stone;

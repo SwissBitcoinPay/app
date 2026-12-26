@@ -5,7 +5,7 @@ import {
   walletPayer,
   walletProver
 } from "@/features/sell/wallet-payer";
-import { closeAccount, getAccountWalletId } from "@/features/account/session";
+import { closeAccount, getAccountWalletId, updateAccount } from "@/features/account/session";
 import {
   closeAccountWallet,
   isAccountWalletOpen,
@@ -17,6 +17,7 @@ import type { CheckedInvoice } from "@/lib/mtpelerin/invoice";
 
 import { OTHER_TEST_MNEMONIC, openMerchantAccount, testSeed } from "../../jest/account";
 import type * as BreezFake from "../../jest/breez-sdk";
+import type * as FileSystemFake from "../../jest/expo-file-system";
 
 /*
  * Mt Pelerin's invoices paid from the account's own wallet (wallet-payer.ts), each sale's, and its
@@ -36,6 +37,7 @@ jest.mock("../lib/breez/passkey", () => ({
 }));
 
 const sdk = jest.requireMock<typeof BreezFake>("@breeztech/breez-sdk-spark-react-native");
+const fileSystem = jest.requireMock<typeof FileSystemFake>("expo-file-system");
 const signIn = jest.mocked(signInWithPasskey);
 
 const PR = "lnbc100u1pfakesale";
@@ -77,6 +79,7 @@ const sends = () =>
 
 beforeEach(() => {
   closeAccount();
+  fileSystem.resetFileSystem();
   jest.spyOn(console, "warn").mockImplementation(() => undefined);
   signIn.mockReset().mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   sdk.fakeWallet.balanceSats = BigInt(20_000);
@@ -140,6 +143,28 @@ describe("Mt Pelerin's invoices paid from the account's wallet (wallet-payer.ts)
     await expect(payer.covers(quote)).resolves.toBe(false);
     sdk.fakeWallet.balanceSats = BigInt(10_003);
     await expect(payer.covers(quote)).resolves.toBe(true);
+  });
+
+  it("sells what does not wait for the split's sale, which alone pays from the whole", async () => {
+    await openMerchantAccount({ bitcoinPercent: 80 });
+    await updateAccount({ splitSince: Math.floor(Date.now() / 1000) - 3600 });
+    sdk.fakeWallet.payments = [
+      {
+        id: "received-1",
+        paymentType: sdk.PaymentType.Receive,
+        status: sdk.PaymentStatus.Completed,
+        amount: BigInt(20_000),
+        fees: BigInt(0),
+        timestamp: BigInt(Math.floor(Date.now() / 1000) - 60),
+        method: sdk.PaymentMethod.Lightning,
+        details: undefined
+      }
+    ];
+    const openWallet = () => openAccountWallet();
+    await expect(walletPayer({ openWallet }).balance()).resolves.toBe(BigInt(16_000));
+    await expect(walletPayer({ openWallet, splitSale: true }).balance()).resolves.toBe(
+      BigInt(20_000)
+    );
   });
 
   it("pays nothing but the sats checked, as the SDK reads the invoice", async () => {

@@ -17,6 +17,7 @@ import {
   withCardAccessOf,
   type CardIdsRead
 } from "@/features/card/states";
+import { settleAccountFeesNow, settleCardFeesNow } from "@/features/fees/collect-sync";
 import { holdFeaturePreviews } from "@/features/feature-previews/sync";
 import { logFailure } from "@/lib/log/log";
 import { within } from "@/lib/within";
@@ -325,6 +326,7 @@ async function requireEmptyCardWallets(): Promise<CheckedCards> {
   const deadline = Date.now() + DELETION_WALLET_TIMEOUT_MS;
   for (const wallet of cards.wallets) {
     await withCardWallet(wallet, deadline, async (lease) => {
+      await settleCardFeesNow(lease);
       const left = deadline - Date.now();
       const contents = await within(readCardWalletContents(lease, left), left).catch(
         (error: unknown) => {
@@ -438,6 +440,8 @@ async function withCheckedWallet(
     checked = await withAccountWallet(
       deadline,
       async (walletId, own) => {
+        // What it owes sattle.me would keep it from being empty.
+        await settleAccountFeesNow(own);
         const wallet = await readWallet(own, deadline);
         requireEmpty(wallet);
         const cards = await requireEmptyCardWallets();

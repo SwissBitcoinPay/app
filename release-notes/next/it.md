@@ -7,6 +7,9 @@
 - **Carta bancaria**: collega il tuo account Stripe in **Impostazioni › Incassi › Carta bancaria**; se vuoi, anche i tuoi dipendenti incassano con carta.
 - **Ricarica una carta dalla tua banca**: In «Ricarica», paga con bonifico o carta bancaria con Mt Pelerin e segui l'arrivo dei sats sulla carta. <!-- preview:card-bank-topup -->
 - **Lightning contactless**: Da Android 15 in poi, il tuo cliente paga avvicinando il suo telefono al tuo, senza scansionare il codice. <!-- preview:phone-tap -->
+- **Commissioni sattle.me**: dal 1° gennaio 2027, 1 % sulla quota dei tuoi incassi che tieni in bitcoin. Il dettaglio di ogni incasso indica le sue commissioni, e il tuo saldo le deduce subito.
+- **Vendita automatica**: la quota dei tuoi incassi da convertire si vende da sola quando sblocchi l'app. Un messaggio te lo conferma. In attesa della vendita, questa quota è messa da parte; tenerla in bitcoin costa l'1 %, come il resto.
+- **Carte**: dal 1° febbraio 2027, 0,5 % di ciò che una carta riceve da un altro portafoglio. Le ricariche dal tuo saldo principale restano gratuite.
 
 ### Migliorato
 

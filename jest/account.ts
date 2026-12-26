@@ -4,8 +4,14 @@
  * Its wallet id is TEST_WALLET_ID: a test that connects the wallet mocks `getWalletId` with it.
  */
 import { detectSignUpLocation, type SignUpLocation } from "../src/features/account/detection";
-import { openAccount, updateAccount } from "../src/features/account/session";
+import {
+  closeAccount,
+  getAccountSettings,
+  openAccount,
+  updateAccount
+} from "../src/features/account/session";
 import { deriveBackupKeys } from "../src/lib/backup/keys";
+import { publishBackup } from "../src/lib/backup/settings-backup";
 import { walletSecret } from "../src/lib/breez/seed";
 import type { WalletSeed } from "../src/lib/breez/types";
 import type { SettingsPatch } from "../src/lib/settings/merchant";
@@ -52,6 +58,30 @@ export async function openMerchantAccount(
   detect?: () => Promise<SignUpLocation>
 ): Promise<void> {
   await openTestAccount({ signUp: "done", usage: "merchant", ...settings }, detect);
+}
+
+/**
+ * Closes the open account, then changes its settings on another of its devices, whose backup every
+ * relay takes: this device keeps its own copy, reopenAccount opens it.
+ */
+export async function changeOnOtherDevice(patch: SettingsPatch): Promise<void> {
+  const settings = getAccountSettings()!;
+  closeAccount();
+  await publishBackup(
+    { ...settings, ...patch, updatedAt: settings.updatedAt + 1 },
+    deriveBackupKeys(walletSecret(testSeed()))
+  );
+}
+
+/** Opens the test account again from this device's copy, as at an unlock. */
+export async function reopenAccount(): Promise<void> {
+  await openAccount({
+    seed: testSeed(),
+    walletId: TEST_WALLET_ID,
+    created: false,
+    detect: () => Promise.reject(new Error("No sign-up expected")),
+    businessNameWord: "Merchant"
+  });
 }
 
 /** A card holder's account, its sign-up done: it never has a wallet of its own. */

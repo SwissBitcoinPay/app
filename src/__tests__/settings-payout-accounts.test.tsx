@@ -25,10 +25,11 @@ import { formatIban } from "@/lib/iban";
 import { resetPayRequests } from "@/features/terminal/invoice";
 import { resetTerminalProfileCache } from "@/features/terminal/profile-cache";
 import { currentRelays } from "@/lib/relays/current";
+import { signInWithPasskey } from "@/lib/breez/passkey";
 import type { SavedTerminalProfile } from "@/lib/terminal/model";
 import { saveTerminalProfile } from "@/lib/terminal/profile";
 
-import { TEST_WALLET_ID, openTestAccount } from "../../jest/account";
+import { TEST_WALLET_ID, openTestAccount, testSeed } from "../../jest/account";
 import { fakeIban, type FakeMtPelerin } from "../../jest/mtpelerin-fake/server";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as MtPelerinFake from "../../jest/mtpelerin";
@@ -224,6 +225,10 @@ async function typeAccount(iban: string = SETTINGS_IBAN) {
 jest.setTimeout(30_000);
 
 beforeEach(() => {
+  // The account's own passkey, asked before another bank account is saved.
+  jest
+    .mocked(signInWithPasskey)
+    .mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   mockVariant = "staging";
   resetPayRequests();
   closeAccount();

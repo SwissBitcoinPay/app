@@ -17,62 +17,61 @@ import {
   splitCheckpointOf,
   splitDue,
   splitOid,
+  splitWithin,
   unfundedSplitOrder,
+  type PendingSplit,
   type SplitDue
 } from "@/lib/mtpelerin/split";
 import type { MtpBankAccount, MtpEstimate, MtpOrder, MtpPerson } from "@/lib/mtpelerin/types";
-import type { MerchantSettings } from "@/lib/settings/merchant";
 
 import type { SaleQuoteRead, SellFlow } from "./flow";
 
 /*
- * The split's sale proposed (src/lib/mtpelerin/split.ts): read
- * once the account is open, its wallet connected and "Sell" ready (the Lightning address
- * proven, a bank account), from the wallet's payments and Mt Pelerin's orders. What is proposed is
- * the fiat share of what the wallet received since the last such sale, as a deferred sell (its
- * francs join the bank account's balance at Mt Pelerin, wired in one transfer once it reaches
- * Mt Pelerin's threshold, the equivalent of 50 CHF), less when it
- * cannot all be sold now, and then why:
+ * The split's sale proposed (src/lib/mtpelerin/split.ts): read once the account is open, its wallet
+ * connected and "Sell" ready (the Lightning address proven, a bank account), from what waits for its
+ * sale (the wallet's payments, the sales' records, src/features/fees/ledger-read.ts) and Mt
+ * Pelerin's orders. What is proposed is the fiat share of what waits, as a deferred sell (its francs
+ * join the bank account's balance at Mt Pelerin, wired in one transfer once it reaches Mt Pelerin's
+ * threshold, the equivalent of 50 CHF), of its oldest receipts only when it cannot all be sold now,
+ * and then why:
  * - "limit": the profile is not identified at Mt Pelerin, whose limits leave less: the
  *   merchant sells what they leave, or is identified first (Mt Pelerin's own pages);
  * - "balance": the wallet no longer holds the share (sats sent since).
- * What is not sold then is not carried over (split.ts). The payment's Lightning fees are paid from
+ * The other receipts wait for the next sale (split.ts). The payment's Lightning fees are paid from
  * the balance, over the sats sold, and are known only from the order's invoice: its order is made
  * again for what the balance holds less those fees when it does not hold both (quoteSplitSale).
  */
 
 export type SplitOffer = {
-  /** Since when (Unix seconds) the receipts are counted: the last sale's checkpoint, else the split's start. */
+  /**
+   * Since when (Unix seconds) the receipts are counted: the last sale's checkpoint or the last
+   * release, else the split's start.
+   */
   since: number;
-  /** The fiat share, an integer from 1 to 100. */
-  fiatPercent: number;
-  /** What the wallet received, and its share. */
+  /** The receipts the sale counts, and their share. */
   due: SplitDue;
   /** The bank account the sale goes to. */
   account: MtpBankAccount;
-  /** What is proposed for sale now, in sats: `due.dueSats`, or less (`short`). */
-  sats: bigint;
-  /** Why less than the share is proposed; null when the whole share is. */
+  /** Why not all that waits is proposed, only its oldest receipts; null when all of it is. */
   short: "limit" | "balance" | null;
   /**
-   * Mt Pelerin's estimate of the sale of `sats`, indicative: the notice tells it; the panel
+   * Mt Pelerin's estimate of the sale of the share, indicative: the notice tells it; the panel
    * makes the order (quoteSplitSale) and shows the order's own figures, at the rate it locks.
    */
   estimate: MtpEstimate;
 };
 
 export type SplitRead =
-  /** Nothing to propose: no fiat share, no receipt since, a share too small to wire anything. */
+  /** Nothing to propose: nothing waits, or a share too small to wire anything. */
   | { kind: "none" }
   | { kind: "offer"; offer: SplitOffer }
   /**
-   * A share is due, and Mt Pelerin's limits without an identity verification leave nothing to
-   * sell (the month's or the year's are used up): the merchant is identified first.
+   * A share is due, and Mt Pelerin's limits without an identity verification leave too little for
+   * its oldest receipt (the month's or the year's are used up): the merchant is identified first.
    */
   | {
       kind: "identify";
       since: number;
-      fiatPercent: number;
       due: SplitDue;
       account: MtpBankAccount;
     };
@@ -83,7 +82,8 @@ export type SplitDeps = {
   person: MtpPerson;
   /** The bank account of the sale. */
   account: MtpBankAccount;
-  settings: Pick<MerchantSettings, "bitcoinPercent" | "splitSince" | "legacyTransfers">;
+  /** What waits for its sale (split.ts pendingSplit), the wallet synced. */
+  pending: PendingSplit;
   /** Every payment of the account's wallet created at or after `since` (Unix seconds). */
   readPayments: (since: number) => Promise<WalletPayment[]>;
   nowMs: () => number;
@@ -92,19 +92,17 @@ export type SplitDeps = {
 /**
  * The wallet's payments as readSplitOffer needs them: read once from the earliest time asked for
  * (WalletPayment.timestamp, Unix seconds), every later ask for a time after it answered from that
- * read. What is asked for is the receipts since the last split's sale and the payments of its
- * orders' invoices, never every payment since the split's start.
+ * read. What is asked for is the hashes its payments of the orders' invoices paid.
  */
-type WalletRead = (since: number) => Promise<{ payments: WalletPayment[]; paid: Set<string> }>;
+type WalletRead = (since: number) => Promise<Set<string>>;
 
 function walletRead(readPayments: SplitDeps["readPayments"]): WalletRead {
-  let read: { since: number; payments: WalletPayment[]; paid: Set<string> } | null = null;
+  let read: { since: number; paid: Set<string> } | null = null;
   return async (since) => {
     if (read === null || since < read.since) {
-      const payments = await readPayments(since);
-      read = { since, payments, paid: paidHashes(payments) };
+      read = { since, paid: paidHashes(await readPayments(since)) };
     }
-    return read;
+    return read.paid;
   };
 }
 
@@ -140,7 +138,7 @@ async function settledCheckpoint(
       (funded === null || (splitCheckpointOf(order.oid) ?? 0) > funded)
   );
   if (later.length === 0) return funded;
-  const { paid } = await wallet(paymentsSince(later));
+  const paid = await wallet(paymentsSince(later));
   return lastSplitCheckpoint(asOrders(orders), paid);
 }
 
@@ -199,7 +197,7 @@ async function limitOrders(
       unfundedSplitOrder(order) && (order.expiresAt === null || order.expiresAt > nowSeconds)
   );
   if (locked.length === 0) return orders;
-  const { paid } = await wallet(paymentsSince(locked));
+  const paid = await wallet(paymentsSince(locked));
   return orders.filter(
     (order) =>
       !locked.includes(order) || (order.paymentHash !== null && paid.has(order.paymentHash))
@@ -232,29 +230,21 @@ function limitsApply({ person, account }: Pick<SplitDeps, "person" | "account">)
 
 /** Reads what the split proposes now. Rejects when the wallet or Mt Pelerin cannot be read. */
 export async function readSplitOffer(deps: SplitDeps): Promise<SplitRead> {
-  const { flow, account, settings, readPayments, nowMs } = deps;
-  const fiatPercent = 100 - settings.bitcoinPercent;
-  if (fiatPercent <= 0) return { kind: "none" };
+  const { flow, account, pending, readPayments, nowMs } = deps;
+  if (pending.due === null) return { kind: "none" };
   const now = nowMs();
   const nowSeconds = Math.floor(now / 1000);
-  // The wallet's payments, read for what each step needs, once (walletRead).
   const wallet = walletRead(readPayments);
-  const found = await lastCheckpointSince(flow, settings.splitSince * 1000, now, wallet);
-  const since = Math.max(settings.splitSince, found.last ?? 0);
-  // The receipts since the last sale (or the split's start): every payment since then.
-  const { payments } = await wallet(since);
-  const due = splitDue({
-    payments,
-    since,
-    nowSeconds,
-    fiatPercent,
-    exclusions: { legacyTransfers: new Set(settings.legacyTransfers) }
-  });
-  if (due === null || due.dueSats <= 0n) return { kind: "none" };
+  // A sale whose record the relays lost is told by its order: its receipts are never sold twice.
+  const found = await lastCheckpointSince(flow, pending.since * 1000, now, wallet);
+  const since = Math.max(pending.since, found.last ?? 0);
+  const receipts = pending.receipts.filter(({ timestamp }) => timestamp > since);
+  const whole = splitDue(receipts);
+  if (whole === null) return { kind: "none" };
 
-  let sats = due.dueSats;
+  let estimate = await flow.estimate(whole.dueSats, account.currency);
   let short: SplitOffer["short"] = null;
-  let estimate = await flow.estimate(sats, account.currency);
+  let maxSats = whole.dueSats;
   // What the limits leave, from the orders they count: those the search above read are not read
   // again.
   const fromMs = limitsFrom(new Date(now)) * 1000;
@@ -265,26 +255,27 @@ export async function readSplitOffer(deps: SplitDeps): Promise<SplitRead> {
     : null;
   if (leftMinor !== null && estimate.rate !== null) {
     const within = satsWithin(leftMinor, estimate.rate);
-    if (within < sats) {
-      sats = within;
+    if (within < maxSats) {
+      maxSats = within;
       short = "limit";
     }
   }
   // The share within the balance; its payment's fees are taken at its quote (quoteSplitSale).
   const balance = await flow.balance();
-  if (sats > balance) {
-    sats = balance > 0n ? balance : 0n;
+  if (balance < maxSats) {
+    maxSats = balance;
     short = "balance";
   }
-  if (sats !== due.dueSats && sats > 0n) estimate = await flow.estimate(sats, account.currency);
-  // A deferred sell: no transfer fee of its own (transfer-fee.ts).
-  if (sats <= 0n || !wiresSomething(estimate.destAmount, account.currency, 0)) {
-    // Nothing the limits leave would wire anything: identified, the whole share could be sold.
-    return short === "limit"
-      ? { kind: "identify", since, fiatPercent, due, account }
-      : { kind: "none" };
+  const due = short === null ? whole : splitWithin(receipts, maxSats);
+  if (due !== null && due.dueSats !== whole.dueSats) {
+    estimate = await flow.estimate(due.dueSats, account.currency);
   }
-  return { kind: "offer", offer: { since, fiatPercent, due, account, sats, short, estimate } };
+  // A deferred sell: no transfer fee of its own (transfer-fee.ts).
+  if (due === null || !wiresSomething(estimate.destAmount, account.currency, 0)) {
+    // Nothing the limits leave would wire anything: identified, the whole share could be sold.
+    return short === "limit" ? { kind: "identify", since, due: whole, account } : { kind: "none" };
+  }
+  return { kind: "offer", offer: { since, due, account, short, estimate } };
 }
 
 /**
@@ -294,23 +285,26 @@ export async function readSplitOffer(deps: SplitDeps): Promise<SplitRead> {
 const FEE_FIT_ATTEMPTS = 2;
 
 /**
- * The order of `offer`'s sale: a deferred sell of its sats that carries its checkpoint (split.ts),
- * checked as any sale's (flow.ts `quoteSale`). Nothing is paid here. When the balance does not
- * cover its invoice and that invoice's Lightning fees (a fiat share of 100 % with nothing else in
- * the wallet, or the share spent since), the order is made again for the balance, read now, less
- * those fees, as prepared by the wallet (never a guess): the sale's sats are then fewer than the
- * offer's, by its fees. The order made before is left unpaid, as one whose rate's lock ended: it
+ * The order of `offer`'s sale: a deferred sell of its share that carries the receipts it counts
+ * (split.ts `splitOid`), checked as any sale's (flow.ts `quoteSale`). Nothing is paid here. When the
+ * balance covers the share but not its invoice's Lightning fees too (a fiat share of 100 % with
+ * nothing else in the wallet), the order is made again for the balance, read now, less those fees,
+ * as prepared by the wallet (never a guess): the sale's sats are then fewer than the share, by its
+ * fees only. Less than the share left since (sats spent meanwhile), no sale: the next reading
+ * proposes a smaller one. The order made before is left unpaid, as one whose rate's lock ended: it
  * sells nothing and counts for nothing (split.ts `unfundedSplitOrder`).
  */
 export async function quoteSplitSale(flow: SellFlow, offer: SplitOffer): Promise<SaleQuoteRead> {
-  const terms = { oid: splitOid(offer.due.checkpoint), deferred: true };
-  let read = await flow.quoteSale(offer.sats, offer.account, terms);
+  const { dueSats, checkpoint } = offer.due;
+  const terms = { oid: splitOid(offer.since, checkpoint), deferred: true };
+  let read = await flow.quoteSale(dueSats, offer.account, terms);
   for (let attempt = 0; attempt < FEE_FIT_ATTEMPTS; attempt += 1) {
     if (read.ok || read.issue !== "unaffordable") return read;
     const balance = await flow.balance();
-    // Never more than the offer's sats (the balance may have grown since), nor a sale of nothing.
+    if (balance < dueSats) return read;
+    // Never more than the share: the balance may have grown since.
     const fit = balance - read.payment.feeSats;
-    const sats = fit < offer.sats ? fit : offer.sats;
+    const sats = fit < dueSats ? fit : dueSats;
     if (sats <= 0n) return read;
     read = await flow.quoteSale(sats, offer.account, terms);
   }

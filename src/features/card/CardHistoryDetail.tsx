@@ -52,6 +52,7 @@ import {
   msatsText,
   nothingMoved,
   paymentValue,
+  rowSattleFee,
   satsText,
   tapTitle,
   unidentifiedTitle,
@@ -107,7 +108,9 @@ export function CardHistoryDetail({
     case "tap":
       return <TapDetail entry={row.entry} fees={fees} />;
     case "movement":
-      return <MovementDetail movement={row.movement} note={row.note} />;
+      return (
+        <MovementDetail movement={row.movement} note={row.note} sattleFee={rowSattleFee(row)} />
+      );
     case "unidentified":
       return <UnidentifiedDetail movement={row.movement} />;
     case "legacy":
@@ -468,7 +471,16 @@ function Approval({ entry }: { entry: CardPaymentEntry }) {
   );
 }
 
-function MovementDetail({ movement, note }: { movement: CardMovement; note?: string }) {
+function MovementDetail({
+  movement,
+  note,
+  sattleFee
+}: {
+  movement: CardMovement;
+  note?: string;
+  /** rowSattleFee. */
+  sattleFee: bigint | null;
+}) {
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
@@ -481,6 +493,17 @@ function MovementDetail({ movement, note }: { movement: CardMovement; note?: str
     movement.feeSats === 0n
       ? t("cards.history.detail.noFee")
       : satsText(movement.feeSats, languageTag);
+  const sattleFeeRows: DetailRow[] =
+    sattleFee === null
+      ? []
+      : [
+          {
+            icon: "coins",
+            label: t("split.sattleFee"),
+            value:
+              sattleFee === 0n ? t("cards.history.detail.noFee") : satsText(sattleFee, languageTag)
+          }
+        ];
   const rows: DetailRow[] = [
     {
       icon: "calendar-day",
@@ -522,7 +545,8 @@ function MovementDetail({ movement, note }: { movement: CardMovement; note?: str
             : t("cards.history.detail.feeDeducted", {
                 fee: satsText(movement.feeSats, languageTag)
               })
-      }
+      },
+      ...sattleFeeRows
     );
     if (movement.txid) {
       rows.push({
@@ -548,7 +572,10 @@ function MovementDetail({ movement, note }: { movement: CardMovement; note?: str
       });
     }
     if (note) rows.push({ icon: "pen", label: t("cards.history.detail.note"), value: note });
-    rows.push({ icon: "coins", label: t("cards.history.detail.fees"), value: feeText });
+    rows.push(
+      { icon: "coins", label: t("cards.history.detail.fees"), value: feeText },
+      ...sattleFeeRows
+    );
   }
   return (
     <View style={styles.content} testID="card-history-movement">

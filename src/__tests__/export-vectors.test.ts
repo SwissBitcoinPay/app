@@ -42,10 +42,17 @@ import {
   historyStateEvent
 } from "@/lib/legacy-v2/history-records";
 import type { WalletPayment } from "@/lib/breez/types";
+import type { PaymentFee } from "@/lib/fees/fee-of";
 import type { NostrEvent } from "@/lib/nostr/event";
 import { sealRecord } from "@/lib/nostr/record";
+import { WALLET_FEE_RECORDS, walletFeeEvent, walletFeesOf } from "@/lib/wallet-fees/record";
 import { paymentRateEvent, paymentRatesOf } from "@/lib/rates/payment-rates";
-import { walletSendEvent, walletSendOf, walletSendsOf } from "@/lib/wallet-sends/record";
+import {
+  WALLET_SEND_RECORDS,
+  walletRecordsOf,
+  walletSendEvent,
+  walletSendOf
+} from "@/lib/wallet-sends/record";
 import {
   assistantSecretKey,
   derivePaymentRateKeys,
@@ -70,11 +77,11 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
  * transactions' export of an assistant as "Wallet › Export" writes it, and is tested against the
  * app's own output: src/__tests__/fixtures/mcp-server/export.json.
  * Each case gives lines as the server builds them (a line: what a row of "Wallet" holds that
- * the export reads), the options of an export (language, locale, time zone, currency, columns),
- * and what the app's code makes of them: the CSV, the report's HTML (without its fonts,
- * which the server embeds its own way) and the files' names. The app reads its rows, the server its
- * lines: this file checks that the app still writes exactly these files from them. Made again on
- * purpose only: WRITE_EXPORT_VECTORS=1 npx jest src/__tests__/export-vectors.test.ts
+ * the export reads), sattle.me's fees on the payments received, the options of an export (language,
+ * locale, time zone, currency, columns), and what the app's code makes of them: the CSV, the report's
+ * HTML (without its fonts, which the server embeds its own way) and the files' names. The app reads
+ * its rows, the server its lines: this file checks that the app still writes exactly these files
+ * from them. Made again on purpose only: WRITE_EXPORT_VECTORS=1 npx jest src/__tests__/export-vectors.test.ts
  */
 
 // Node's own modules, which the app's typings leave out (jest.requireActual: the files, unmocked).
@@ -667,6 +674,35 @@ const CASES: Omit<VectorCase, "csv" | "html" | "fileNames">[] = [
   }
 ];
 
+/**
+ * sattle.me's fees published of the payments received, in sats, both parts added up, by their
+ * reference: some, a fee of 0, and none for the others.
+ */
+const FEES: Record<string, string> = {
+  [HASH(1)]: "92",
+  [HASH(2)]: "0",
+  [HASH(3)]: "1000",
+  [TXID(3)]: "36000",
+  [HASH(4)]: "129",
+  [TXID(6)]: "49"
+};
+
+/** The fees of a line's payments (ActivityItem.sattleFee); none for one without any. */
+function sattleFeeOf({ payments }: VectorLine): Pick<ActivityItem, "sattleFee"> {
+  const fees = payments.flatMap(
+    ({ paymentHash, txId, id }) => FEES[paymentHash ?? txId ?? id] ?? []
+  );
+  return fees.length === 0
+    ? {}
+    : {
+        sattleFee: {
+          sats: fees.reduce((total, sats) => total + BigInt(sats), 0n),
+          keptPercent: 100,
+          released: false
+        }
+      };
+}
+
 function walletPayment(p: VectorPayment): WalletPayment {
   return {
     id: p.id,
@@ -712,6 +748,7 @@ function itemOf(line: VectorLine): ActivityItem {
           : { kind: "member", id: "0".repeat(32), name: line.by.name },
     payments: line.payments.map(walletPayment),
     link: null,
+    ...sattleFeeOf(line),
     ...(line.invoice
       ? {
           invoice: {
@@ -939,6 +976,47 @@ function sendLine(p: VectorPayment): VectorLine {
     imported: false,
     acceptance: null
   };
+}
+
+/** Payments received with sattle.me's fee on each: its share kept only, the rest kept too, 0. */
+const FEE_PAYMENTS: { payment: VectorPayment; fee: PaymentFee }[] = [
+  {
+    payment: payment("fee-ln", {
+      direction: "receive",
+      amountSats: "18420",
+      timestamp: T + 100,
+      paymentHash: HASH(30)
+    }),
+    fee: { keptSats: 92n, releasedSats: 0n, releasedAt: null, keptPercent: 50 }
+  },
+  {
+    payment: payment("fee-chain", {
+      direction: "receive",
+      amountSats: "3600000",
+      timestamp: T + 200,
+      network: "bitcoin",
+      txId: TXID(31)
+    }),
+    fee: { keptSats: 7_200n, releasedSats: 28_800n, releasedAt: T + 400, keptPercent: 20 }
+  },
+  {
+    payment: payment("fee-spark", {
+      direction: "receive",
+      amountSats: "99",
+      timestamp: T + 300,
+      network: "spark"
+    }),
+    fee: { keptSats: 0n, releasedSats: 0n, releasedAt: null, keptPercent: 100 }
+  }
+];
+const FEE_SUMS = { [HASH(30)]: "92", [TXID(31)]: "36000", "fee-spark": "0" };
+
+/** The records the app publishes of those fees (made once, then kept). */
+function feeEvents(): NostrEvent[] {
+  const keys = deriveWalletSendKeys(team);
+  return FEE_PAYMENTS.flatMap(({ payment: p, fee }) =>
+    walletFeesOf(walletPayment(p), fee).map((record) => walletFeeEvent(keys, record))
+  );
 }
 
 /** The records the app publishes of the sendings and their rates (made once, then kept). */
@@ -1309,8 +1387,9 @@ function tillLines(): VectorLine[] {
 function vectors() {
   return {
     source:
-      'Made by the sattle.me app (src/__tests__/export-vectors.test.ts, Node\'s ICU): "Wallet › Export" of these lines with these options. An implementation writes `csv` and `html` exactly from `lines` and `options` (docs/etude-export-assistant.md).',
+      "Made by the sattle.me app (src/__tests__/export-vectors.test.ts, Node's ICU): \"Wallet › Export\" of these lines with these options. An implementation writes `csv` and `html` exactly from `lines`, `fees` (sattle.me's on the payments received, in sats, by their reference) and `options` (docs/etude-export-assistant.md).",
     lines: LINES,
+    fees: FEES,
     cases: CASES.map(made)
   };
 }
@@ -1331,6 +1410,7 @@ describe("the export's vectors (src/__tests__/fixtures/mcp-server/export.json)",
         source:
           "Records of the account of `grant` as the app publishes them, each source with the lines an implementation builds from them, read within `range` with the keys of `grant.keys`.",
         sends: { range: SEND_RANGE, events: sendEvents(), lines: SEND_PAYMENTS.map(sendLine) },
+        fees: { range: SEND_RANGE, events: feeEvents(), fees: FEE_SUMS },
         history: {
           range: HISTORY_RANGE,
           events: historyEvents(),
@@ -1411,6 +1491,11 @@ describe("the export's source vectors", () => {
             events: NostrEvent[];
             lines: VectorLine[];
           };
+          fees: {
+            range: { start: number; end: number };
+            events: NostrEvent[];
+            fees: Record<string, string>;
+          };
           history: {
             range: { start: number; end: number };
             events: NostrEvent[];
@@ -1431,10 +1516,27 @@ describe("the export's source vectors", () => {
     const { events, lines, range } = read().sends;
     expect(range).toEqual(SEND_RANGE);
     expect(lines).toEqual(JSON.parse(JSON.stringify(SEND_PAYMENTS.map(sendLine))));
-    const sends = walletSendsOf(deriveWalletSendKeys(team), events);
-    expect([...sends.sends.keys()].sort()).toEqual(SEND_PAYMENTS.map(({ id }) => id).sort());
+    const sends = walletRecordsOf(WALLET_SEND_RECORDS, deriveWalletSendKeys(team), events);
+    expect([...sends.records.values()].map(({ payment }) => payment).sort()).toEqual(
+      SEND_PAYMENTS.map(({ id }) => id).sort()
+    );
     const rates = paymentRatesOf(derivePaymentRateKeys(team), events);
     expect([...rates.rates.values()]).toEqual(expect.arrayContaining(SEND_RATES));
+  });
+
+  it("hold the fees the app published, both parts of a payment's added up", () => {
+    const { events, fees, range } = read().fees;
+    expect(range).toEqual(SEND_RANGE);
+    expect(fees).toEqual(FEE_SUMS);
+    const { records } = walletRecordsOf(WALLET_FEE_RECORDS, deriveWalletSendKeys(team), events);
+    expect(records.size).toBe(4);
+    const sums = new Map<string, bigint>();
+    for (const { reference, feeSats } of records.values()) {
+      sums.set(reference, (sums.get(reference) ?? 0n) + feeSats);
+    }
+    expect(Object.fromEntries([...sums].map(([key, sats]) => [key, sats.toString()]))).toEqual(
+      FEE_SUMS
+    );
   });
 
   it("make the files the app writes of the same payments", () => {

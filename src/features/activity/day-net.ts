@@ -8,7 +8,8 @@ import { rescaleMinor } from "@/lib/terminal/amount";
  * The net of a day of movements: at the right of the day's title, in "Wallet" and the history of a
  * card, what came in less what left, signed "+" or "−" (only there: a row's amount coming in is
  * unsigned). Only what is proven counts: a payment done, a transfer done; never an invoice open, a
- * payment being confirmed or sent, refused, failed or uncertain. Each screen says which of its rows
+ * payment being confirmed or sent, refused, failed or uncertain. What came in counts less
+ * sattle.me's fees on it (lessFee). Each screen says which of its rows
  * count (NetPart), and whether all of a day is listed (dayListedWhole): a day shown in part has no
  * total, as a list still read or partly read. Exact: integer sats and minor units, never a float.
  */
@@ -18,6 +19,20 @@ export type NetValue = { minor: bigint; digits: number; currency: string };
 
 /** A movement a day's net counts: which way it went, its sats, and its value (null: none known). */
 export type NetPart = { way: "in" | "out"; sats: bigint; value: NetValue | null };
+
+/** `part`, received, less `feeSats` of sattle.me's fees, its value less their part of it. */
+export function lessFee(part: NetPart, feeSats: bigint): NetPart {
+  const { sats, value } = part;
+  if (feeSats === 0n || sats === 0n) return part;
+  return {
+    ...part,
+    sats: sats - feeSats,
+    value: value && {
+      ...value,
+      minor: value.minor - (2n * value.minor * feeSats + sats) / (2n * sats)
+    }
+  };
+}
 
 export type DayNet =
   | { unit: "fiat"; minor: bigint; digits: number; currency: string }

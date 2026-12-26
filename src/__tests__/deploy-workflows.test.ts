@@ -966,7 +966,11 @@ describe("the F-Droid repository (GitHub)", () => {
     expect(build).toMatch(
       /\n {6}matrix:\n {8}include: \$\{\{ fromJSON\(needs\.fdroid-plan\.outputs\.apks\) \}\}\n/
     );
-    for (const name of ["EXPO_PUBLIC_BREEZ_API_KEY", "EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL"]) {
+    for (const name of [
+      "EXPO_PUBLIC_BREEZ_API_KEY",
+      "EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL",
+      "EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS"
+    ]) {
       expect(build).toContain(`${name}: \${{ needs.config.outputs.${name} }}\n`);
     }
     expect(build).toContain("PASSKEY_RP_ID: ${{ needs.config.outputs.PASSKEY_RP_ID }}\n");

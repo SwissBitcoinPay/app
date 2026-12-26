@@ -1,4 +1,4 @@
-import type { MerchantSettings } from "@/lib/settings/merchant";
+import { settingsHaveMainWallet } from "@/lib/settings/merchant";
 
 import { getAccountSettings } from "./session";
 
@@ -13,17 +13,14 @@ import { getAccountSettings } from "./session";
  * sale.
  */
 
+export { settingsHaveMainWallet };
+
 /** The account is not a merchant's: it has no main wallet (see above). */
 export class NoMainWalletError extends Error {
   constructor() {
     super("The account has no main wallet");
     this.name = "NoMainWalletError";
   }
-}
-
-/** Whether the account of `settings` has a wallet of its own: a merchant's, its sign-up done. */
-export function settingsHaveMainWallet(settings: MerchantSettings): boolean {
-  return settings.signUp === "done" && settings.usage === "merchant";
 }
 
 /** Whether the open account may connect its own wallet: a merchant's, its sign-up done. */

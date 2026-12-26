@@ -283,6 +283,7 @@ const es: Translations = {
       unread: "Aún sin leer",
       empty: "Vacío",
       arriving: "{{amount}} en camino",
+      fees: "Comisión de sattle.me ya descontada: {{amount}}",
       send: "Vaciar",
       retry: "$t(wallet.retry)",
       cardsUnread:
@@ -697,14 +698,13 @@ const es: Translations = {
   split: {
     title: "¿Cómo quieres que te paguen?",
     description:
-      "La app te propondrá vender esta parte de tus cobros. Modificable en cualquier momento.",
+      "La app vende esta parte de tus cobros cuando la desbloqueas. Modificable en cualquier momento.",
     bitcoin: "Bitcoin",
     freeUntil: "Gratis hasta el {{date}}",
     sattleFee: "Comisión de sattle.me",
-    sattleFeeScope: "Sobre todo lo que cobras, convertido o no",
-    conversionFee: "Conversión a {{currency}}",
-    conversionFeeScope: "Comisiones de venta de Mt Pelerin, solo sobre la parte convertida",
-    extraFee: "+ {{fee}}",
+    sattleFeeScope: "Sobre el {{bitcoin}} guardado en bitcoin",
+    conversionFee: "Comisión de Mt Pelerin",
+    conversionFeeScope: "Sobre el {{fiat}} convertido a {{currency}}",
     transferNote:
       "Transferencia gratis desde {{threshold}}. Por debajo, tus ventas se agrupan hasta alcanzarlo, o se transfieren al instante por {{fee}}.",
     waivedRate: "{{free}} en lugar de {{fee}}",
@@ -743,9 +743,9 @@ const es: Translations = {
       accountSms: "Tu número de móvil y un código recibido por SMS, luego tu correo electrónico",
       bankTitle: "Tu cuenta bancaria",
       bankSub: "Registrada con nuestro socio, que te transfiere allí tus ventas",
-      saleTitle: "Nada se vende sin ti",
+      saleTitle: "Una venta automática",
       saleSub:
-        "La app te propone vender esta parte, tú confirmas con tu passkey. Antes de la primera venta, la app verifica tu monedero con su firma, sin pagar nada",
+        "La app vende esta parte cuando la desbloqueas, sin otra confirmación. Antes de la primera venta, la app verifica tu monedero con su firma, sin pagar nada",
       connected: "Cuenta Mt Pelerin conectada: esta cuenta bancaria se registrará allí",
       create: "Crear mi cuenta Mt Pelerin",
       existing: "Ya tengo una cuenta Mt Pelerin",
@@ -1904,6 +1904,8 @@ const es: Translations = {
       empty: "Esta tarjeta no contiene nada que retirar.",
       quoteFailed:
         "No se pudo preparar el vaciado. Comprueba el destinatario y tu conexión a internet y vuelve a intentarlo.",
+      feesTaken:
+        "Se acaba de descontar una comisión de sattle.me: el importe ha cambiado. Compruébalo y confirma de nuevo.",
       done: "{{amount}} retirados: la tarjeta está vacía.",
       pending: "Retiro de {{amount}} en camino: llegará en cuanto se complete.",
       failed: "El retiro no se completó. Revisa el saldo de la tarjeta y vuelve a intentarlo."
@@ -2321,6 +2323,12 @@ const es: Translations = {
         text: "Conectado al relé de tus tarjetas para pagar con la app cerrada",
         stop: "Detener"
       }
+    },
+    fee: {
+      title: "Comisión de sattle.me: {{fee}}",
+      scope: "Sobre lo que la tarjeta recibe de otro monedero.",
+      scopeFrom: "Sobre lo que la tarjeta recibe de otro monedero, a partir del {{date}}.",
+      freeFromBalance: "Gratis desde tu saldo principal."
     }
   },
   pos: {
@@ -4235,6 +4243,8 @@ const es: Translations = {
       fee: "Comisiones",
       sendFee: "Comisiones de envío",
       noFee: "Ninguna",
+      feeReleased: "Parte por convertir guardada en bitcoin",
+      allConverted: "Todo se convierte a {{currency}}",
       reference: "Referencia",
       copy: "Copiar la referencia",
       copied: "Referencia copiada",
@@ -4268,6 +4278,11 @@ const es: Translations = {
       sparkFailed: "No se pudo leer la dirección Spark. Vuelve a intentarlo.",
       received: "Pago recibido",
       receivedOnchain: "Pago onchain recibido, en confirmación"
+    },
+    fees: {
+      each: "Sobre cada pago recibido",
+      eachConverted: "Sobre cada pago recibido, convertido a {{currency}}",
+      from: "{{scope}}, a partir del {{date}}"
     },
     // The owner's contacts, in "Send": the list under the field, a contact chosen, its editor.
     contacts: {
@@ -4712,9 +4727,10 @@ const es: Translations = {
       lightningFeeDeducted: "Comisiones Lightning, descontadas de la parte",
       deferred:
         "Las ventas diferidas se agrupan y se transferirán de una vez, en cuanto alcancen {{threshold}}.",
-      balance: "Su saldo solo permite vender {{amount}}. El resto de la parte no se venderá.",
+      balance:
+        "Su saldo solo permite vender {{amount}}. El resto de la parte esperará a la próxima venta.",
       limit:
-        "Sin verificación de identidad, sus ventas están limitadas a {{limit}} al mes. Venda {{amount}} ahora (el resto de la parte no se venderá), o identifíquese primero para vender toda la parte.",
+        "Sin verificación de identidad, sus ventas están limitadas a {{limit}} al mes. Venda {{amount}} ahora (el resto de la parte esperará a la próxima venta), o identifíquese primero para vender toda la parte.",
       sell: "Vender {{amount}}",
       identify: "Identificarme en Mt Pelerin",
       identifyHeading: "Identifíquese para vender su parte",
@@ -4734,13 +4750,49 @@ const es: Translations = {
         left: "Faltan <strong>{{left}}</strong> de ventas; luego todo se transferirá a tu cuenta bancaria.",
         reached: "Se ha alcanzado el umbral: todo se transferirá a tu cuenta bancaria."
       },
-      notice: "Reparto: {{amount}} por vender, aproximadamente {{fiat}}.",
       noticeSell: "Vender",
-      noticeIdentify: "Reparto: {{due}} por vender, una vez verificada su identidad.",
       noticeSee: "Ver",
       setup:
         "Su reparto prevé el {{percent}} en {{currency}}. Configure la venta para vender esa parte.",
       setupOpen: "Configurar la venta"
+    },
+    auto: {
+      title: "Venta automática",
+      lead: "Su reparto prevé {{fiat}} en {{currency}}. Ahora la app puede vender esta parte por sí sola, sin pedirle que confirme cada venta.",
+      first:
+        "La primera venta se hace en cuanto acepta, las siguientes cada vez que desbloquea la app.",
+      bank: "Mt Pelerin, nuestro socio suizo, transfiere el importe a su cuenta bancaria.",
+      fees: "Comisiones de venta de Mt Pelerin: {{range}}.",
+      change:
+        "Puede cambiar su reparto en cualquier momento en «$t(navigation.destinations.settings)», «$t(settings.groups.payouts)».",
+      turnOn: "Activar la venta automática",
+      keepConfirming: "Seguir confirmando cada venta",
+      note: "Si sigue confirmando, mantiene el control de cada venta. Hasta su venta, la parte por convertir queda apartada. Podrá activar la venta automática en «$t(navigation.destinations.settings)», «$t(settings.groups.payouts)».",
+      on: "Activada",
+      off: "Desactivada",
+      offTitle: "¿Desactivar la venta automática?",
+      offBody:
+        "Confirmará cada venta en «$t(navigation.destinations.wallet)». Hasta su venta, la parte por convertir queda apartada.",
+      turnOff: "Desactivar",
+      soldTitle: "{{sats}} vendidos por {{amount}}",
+      soldBody: "Consulte «$t(navigation.destinations.wallet)» para más información"
+    },
+    waiting: {
+      title: "Pendiente de venta",
+      nextUnlock: "En el próximo desbloqueo",
+      toValidate: "Por confirmar",
+      toIdentify: "Identidad por verificar",
+      toSetUp: "Venta por configurar",
+      notPlanned: "Ninguna venta prevista",
+      keep: "Guardar en bitcoin",
+      kept: "Guardado en bitcoin",
+      keepTitle: "¿Guardar en bitcoin?",
+      keepBody: "Estos {{amount}} no se venderán: se suman a su saldo.",
+      keepAllBody:
+        "{{amount}} están pendientes de venta. Al {{percent}} en bitcoin, ya no se venderán: se suman a su saldo.",
+      keepAll: "Guardar todo en bitcoin",
+      fee: "Comisión de sattle.me: {{fee}}.",
+      limit: "{{amount}} están pendientes de venta y no se pueden enviar."
     },
     limits: {
       title: "Límites de venta",
@@ -4865,6 +4917,7 @@ const es: Translations = {
       received: "Total cobrado",
       sent: "Total enviado",
       fees: "Comisiones de envío",
+      sattleFees: "Comisión de sattle.me",
       lines: "Detalle de las transacciones",
       none: "Ninguna transacción finalizada en este periodo.",
       amount: "Importe ({{unit}})",
@@ -5064,10 +5117,13 @@ const es: Translations = {
     onchainDescription:
       "Confirmación en 10 a 60 minutos. Se aplica al punto de venta, el tuyo y el de tus empleados. Tus facturas e integraciones siempre ofrecen el pago onchain.",
     split: "Reparto",
-    splitDescription:
-      "Comisión de sattle.me: {{bitcoin}} sobre todo lo que cobras. Parte convertida: {{fiat}} de comisiones de venta de Mt Pelerin adicionales, vendida cuando la aceptas en «Monedero».",
+    splitDescription: "Parte guardada en bitcoin: {{bitcoin}} de comisión de sattle.me.",
     splitDescriptionFree:
-      "Comisión de sattle.me: {{free}} en lugar de {{bitcoin}} hasta el {{date}}, sobre todo lo que cobras. Parte convertida: {{fiat}} de comisiones de venta de Mt Pelerin adicionales, vendida cuando la aceptas en «Monedero».",
+      "Parte guardada en bitcoin: {{free}} de comisión de sattle.me en lugar de {{bitcoin}}, hasta el {{date}}.",
+    splitConvertedAuto:
+      "Parte convertida: {{fiat}} de comisiones de venta de Mt Pelerin, vendida automáticamente cuando desbloqueas la app. Hasta su venta, queda apartada.",
+    splitConvertedManual:
+      "Parte convertida: {{fiat}} de comisiones de venta de Mt Pelerin, vendida cuando la aceptas en «Monedero». Hasta su venta, queda apartada.",
     splitShort: "{{percent}} en {{currency}}",
     allBitcoin: "Todo en bitcoin",
     bankAccount: "Cuenta bancaria",
@@ -5490,7 +5546,7 @@ const es: Translations = {
       integrationsPending:
         "Una integración tiene un pago en curso (una solicitud de pago abierta o un pago Bitcoin en confirmación). Vuelve a intentarlo cuando haya terminado."
     },
-    splitLead: "La app te propondrá vender esta parte de tus cobros.",
+    splitLead: "La app vende esta parte de tus cobros cuando la desbloqueas.",
     ibanRefused: "Comprueba los dígitos del IBAN"
   },
   relays: {

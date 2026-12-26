@@ -3,6 +3,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { getAccountWalletId } from "@/features/account/session";
 import { useAccountWallet } from "@/features/account/wallet-access";
+import { accountBalances, readAccountFees, type AccountBalances } from "@/features/fees/available";
+import { withoutFeeTransfers } from "@/features/fees/fee-transfers";
+import { collectAccountFees } from "@/features/fees/collect-sync";
+import type { WalletFees } from "@/features/fees/ledger-read";
 import { WalletError } from "@/lib/breez/errors";
 import {
   getWalletBalance,
@@ -15,6 +19,7 @@ import {
 } from "@/lib/breez/wallet";
 import type { PendingDeposit, WalletPayment } from "@/lib/breez/types";
 import { logFailure } from "@/lib/log/log";
+import type { PendingSplit } from "@/lib/mtpelerin/split";
 
 import { recoverAccountFunds } from "./funds-recovery-sync";
 import { LIST_LIMIT, TOTALS_WINDOW_SEC } from "./model";
@@ -34,8 +39,19 @@ export const WALLET_REFRESH_MS = 15_000;
  */
 export const WALLET_SYNC_LATE_MS = 60_000;
 
-export type WalletData = {
-  balanceSats: bigint;
+/** Its balances are what it shows and sends (AccountBalances), never the SDK's own. */
+export type WalletData = AccountBalances & {
+  /** What waits for the split's sale; null while not known. */
+  pending: PendingSplit | null;
+  /** What keeping it in bitcoin would pay in fees. */
+  releaseSats: bigint;
+  /**
+   * sattle.me's fee on a payment received (WalletFees.feeOf): "unknown" until what tells it is read,
+   * the wallet read again then.
+   */
+  feeOf: WalletFees["feeOf"];
+  /** What `sats` received now will pay at least (WalletFees.feeOnNext). */
+  feeOnNext: WalletFees["feeOnNext"];
   /** The newest payments, at most `listLimit`. */
   payments: WalletPayment[];
   /** How many payments the read asked for (useWalletData's `listLimit` then). */
@@ -126,11 +142,13 @@ export function useWalletData(listLimit: number = LIST_LIMIT) {
     if (focused && !connected && !opening && failure === null) void open();
   }, [focused, connected, opening, failure, open]);
 
-  // Synced: the funds that left its balance go back to it, on this connection
-  // (funds-recovery-sync.ts).
+  // Synced: the funds that left its balance go back to it (funds-recovery-sync.ts), and the fees it
+  // owes leave (src/features/fees/collect-sync.ts), on this connection.
   useEffect(() => {
     const walletId = getAccountWalletId();
-    if (focused && connected && synced && walletId) void recoverAccountFunds(walletId);
+    if (!focused || !connected || !synced || !walletId) return;
+    void recoverAccountFunds(walletId);
+    void collectAccountFees(walletId);
   }, [focused, connected, synced]);
 
   useEffect(() => {
@@ -147,6 +165,8 @@ export function useWalletData(listLimit: number = LIST_LIMIT) {
     // A sync of this connection reached the network (`syncLate` false for good), read or not since.
     let reached = false;
     let retrying = false;
+    // What tells the fees and the split's share is being read (readMore), the wallet read after it.
+    let readingMore = false;
     const late = setTimeout(() => {
       if (alive && !reached) setSyncLate(true);
     }, WALLET_SYNC_LATE_MS);
@@ -168,7 +188,7 @@ export function useWalletData(listLimit: number = LIST_LIMIT) {
         clearTimeout(late);
         if (alive) setSyncLate(false);
       }
-      const balanceSats = await getWalletBalance(false);
+      const sats = await getWalletBalance(false);
       // Once that sync is done for a read that waited for it: as recent as a read starting then,
       // not as one started before the sync.
       const order = ++numbered;
@@ -197,7 +217,17 @@ export function useWalletData(listLimit: number = LIST_LIMIT) {
         // token payments included (left out of `payments`): never told all when one is not.
         listedAll = page.listed < wanted;
       }
+      const fees = await readAccountFees({
+        since: Math.min(since, payments.at(-1)?.timestamp ?? since)
+      });
       if (!alive) return;
+      if (fees?.readMore && !readingMore) {
+        readingMore = true;
+        void fees.readMore().then((told) => {
+          readingMore = false;
+          if (told) readSoon();
+        });
+      }
       // What shows from now on read the wallet after the sync: this read, or a later one (its
       // balance came after this one's), whose data it would have replaced.
       if (proven) {
@@ -208,11 +238,15 @@ export function useWalletData(listLimit: number = LIST_LIMIT) {
       if (order < shown) return;
       shown = order;
       setData({
-        balanceSats,
-        payments,
+        ...accountBalances(sats, fees),
+        pending: fees?.pending ?? null,
+        releaseSats: fees?.releaseSats ?? 0n,
+        feeOf: fees?.feeOf ?? (() => null),
+        feeOnNext: fees?.feeOnNext ?? (() => 0n),
+        payments: withoutFeeTransfers(payments),
         listLimit: wanted,
         listedAll,
-        lastDays,
+        lastDays: withoutFeeTransfers(lastDays),
         since,
         deposits: deposits && !fresh ? withoutStaleFees(deposits) : deposits
       });

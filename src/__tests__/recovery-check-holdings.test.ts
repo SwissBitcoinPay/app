@@ -11,8 +11,7 @@ import {
 import {
   noteCardHeld,
   noteWalletKept,
-  resetRecoveryHoldings,
-  walletKept
+  resetRecoveryHoldings
 } from "@/features/recovery-check/holdings";
 import { RECOVERY_CHECK_INTERVAL, RECOVERY_CHECK_WINDOW } from "@/features/recovery-check/policy";
 import { nowUnix } from "@/lib/clock";
@@ -71,18 +70,6 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.restoreAllMocks();
-});
-
-describe("what the account's wallet keeps", () => {
-  it("is its balance less the split's share still to sell", () => {
-    expect(walletKept(5_000n, 100, null)).toBe(5_000n);
-    expect(walletKept(5_000n, 70, 900n)).toBe(4_100n);
-    expect(walletKept(5_000n, 70, 0n)).toBe(5_000n);
-    // A share to sell above the balance (sent away meanwhile): nothing kept, never less.
-    expect(walletKept(500n, 70, 900n)).toBe(0n);
-    // The share unknown: the share kept in bitcoin of the balance, rounded down.
-    expect(walletKept(5_001n, 70, null)).toBe(3_500n);
-  });
 });
 
 describe("a check starting", () => {

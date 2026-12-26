@@ -7,6 +7,9 @@
 - **Pankkikortti**: yhdistä Stripe-tilisi kohdassa **Asetukset › Maksujen vastaanotto › Pankkikortti**; halutessasi myös työntekijäsi voivat ottaa vastaan kortteja.
 - **Lataa kortti pankistasi**: Valitse ”Lataa” ja maksa tilisiirrolla tai pankkikortilla Mt Pelerinin kautta, ja seuraa satsien saapumista kortille. <!-- preview:card-bank-topup -->
 - **Lightning-lähimaksu**: Android 15:ssä tai uudemmassa asiakkaasi maksaa tuomalla puhelimensa omasi lähelle, koodia skannaamatta. <!-- preview:phone-tap -->
+- **sattle.me-kulut**: 1. tammikuuta 2027 alkaen 1 % siitä osuudesta vastaanottamiasi maksuja, jonka pidät bitcoineina. Jokaisen maksun tiedot kertovat sen kulut, ja saldosi vähentää ne heti.
+- **Automaattinen myynti**: muunnettava osuus vastaanottamistasi maksuista myydään itsestään, kun avaat sovelluksen lukituksen. Viesti vahvistaa sen. Kunnes osuus on myyty, se on varattuna; sen pitäminen bitcoineina maksaa 1 %, kuten muukin.
+- **Kortit**: 1. helmikuuta 2027 alkaen 0,5 % siitä, mitä kortti vastaanottaa toisesta lompakosta. Lataukset pääsaldostasi pysyvät maksuttomina.
 
 ### Parannettu
 

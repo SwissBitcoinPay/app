@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
 import { Sheet } from "@/components/ui/Sheet";
 import { Spinner } from "@/components/ui/Spinner";
+import { readCardAvailable } from "@/features/fees/available";
+import { settleCardFeesNow } from "@/features/fees/collect-sync";
 
 import { CardDrain } from "./CardDrain";
 import { cardSendSource, type CardWalletOf } from "./card-wallet";
@@ -50,7 +52,8 @@ export function ErasedDrainSheet({
           // Another wallet, or the same one leased again: its form afresh.
           key={`${loaded.lease.cardId}/${loaded.lease.generation}`}
           source={noted ? cardWithdrawalSource(loaded.lease) : cardSendSource(loaded.lease)}
-          readBalance={() => loaded.lease.wallet.getBalance(true)}
+          readBalance={() => readCardAvailable(loaded.lease, true)}
+          settleFees={() => settleCardFeesNow(loaded.lease)}
           desktop={desktop}
           onBusy={setBusy}
           onDone={onClose}

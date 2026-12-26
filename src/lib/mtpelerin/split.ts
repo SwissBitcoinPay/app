@@ -1,53 +1,80 @@
 import { LEGACY_PAYOUT_COMMENT } from "@/config/legacy-v2";
+import { FEE_LOOKBACK_DAYS } from "@/config/fees";
 import type { WalletPayment } from "@/lib/breez/types";
+import { receiptOrigin, type OriginContext } from "@/lib/fees/receipt-origin";
+import type { SaleWindow } from "@/lib/fees/sale-windows";
+import { splitAt, type AccountSplits } from "@/lib/settings/merchant";
 
 import { deferredSellFunded, salePayments } from "./sale";
 import type { MtpOrder } from "./types";
 
 /*
- * The split's sale (a semi-automatic sale): no sale is made without the merchant, so the fiat
- * share of the split ("Split", 100 − `bitcoinPercent`) is proposed for sale when the account
- * opens: that share of the sats the account's wallet received since the last such sale, in one
- * gesture and the passkey. This file is what that proposal counts. Pure.
+ * The split's sale: the fiat share of what the account's wallet receives ("Split",
+ * 100 − `bitcoinPercent`), sold by itself when the owner unlocks the app or accepted in "Wallet"
+ * (`saleMode`, src/features/sell/). This file is what a sale counts. Pure.
  *
- * What counts (by exclusion): everything the wallet received, a deposit of the owner's
- * included, but a card's return and the funds migrated from the v2 app, which are no takings.
+ * What counts (by exclusion): everything the wallet received, over Lightning, on-chain or by a
+ * Spark transfer from anyone else, a deposit of the owner's included, but a card's return and the
+ * funds migrated from the v2 app, which are no takings. Each receipt at the share of its time
+ * (splitAt): a change of the split leaves what came before it as it was.
+ *
+ * Until it is sold, the share is reserved (pendingSplit): it is neither sent nor put on a card. It
+ * leaves that state by a sale, or kept in bitcoin (a release, `splitReleases` of the settings),
+ * which pays sattle.me's fee on it.
  *
  * Where the last sale stands is kept by the sale itself: its order at Mt Pelerin carries, as its
- * `oid` (the integrator's own internal reference), the time up to which the wallet's receipts were
- * counted (its checkpoint). Mt Pelerin gives it back with the order's payment hash on every
- * device of the owner's (`GET /orders/status`: `options.oid`, `hash`, as dev/test answers), and
- * the wallet tells, on every device too, whether that hash was paid. Nothing
- * else is stored: no copy that a device could hold out of date.
+ * `oid` (the integrator's own internal reference), the receipts it counted: those after a time, up
+ * to another (its checkpoint). Mt Pelerin gives it back with the order's payment hash on every
+ * device of the owner's (`GET /orders/status`: `options.oid`, `hash`, as dev/test answers), the
+ * sale's record too (sale-record.ts), and the wallet tells, on every device too, whether that hash
+ * was paid. Nothing else is stored: no copy that a device could hold out of date.
  *
- * What a proposal could not sell (the balance spent meanwhile, the limits without an identity
- * verification) is not carried over: its sale's checkpoint covers the receipts it was counted
- * from, and the next proposal counts those after it.
+ * A sale that cannot take the whole share (the balance spent meanwhile, the limits without an
+ * identity verification) takes the oldest receipts, each one whole (splitWithin): a receipt is
+ * covered or not, never in part, and the others wait for the next sale.
  */
 
 /**
- * The `oid` of a split's sale: this prefix, then its checkpoint in Unix seconds. **Never change**
- * it once released: the orders made before would no longer be read as split's sales, and their
- * receipts would be proposed for sale again. A new format gets a new prefix, this one still read.
+ * The `oid` of a split's sale: this prefix, then the times its receipts came after and up to, in
+ * Unix seconds. **Never change** it once released: the orders made before would no longer be read
+ * as split's sales, and their receipts would be sold again. A new format gets a new prefix, the
+ * former ones still read.
  */
-const SPLIT_OID_PREFIX = "sattle-split-1:";
+const SPLIT_OID_PREFIX = "sattle-split-2:";
 
-/** A checkpoint as an `oid` writes it: Unix seconds of this century's, ten digits. */
-const SPLIT_OID = /^sattle-split-1:([1-9][0-9]{9})$/;
+/** The times as an `oid` writes them: a checkpoint of this century's, ten digits; from 0 on. */
+const SPLIT_OID = /^sattle-split-2:(0|[1-9][0-9]{0,9}):([1-9][0-9]{9})$/;
 
-/** The `oid` of the split's sale that counted the wallet's receipts up to `checkpoint`. */
-export function splitOid(checkpoint: number): string {
-  const oid = `${SPLIT_OID_PREFIX}${checkpoint}`;
-  if (!Number.isSafeInteger(checkpoint) || !SPLIT_OID.test(oid)) {
-    throw new RangeError("A split's checkpoint out of range");
+/** The first version, no longer written: its checkpoint alone. */
+const SPLIT_OID_1 = /^sattle-split-1:([1-9][0-9]{9})$/;
+
+/** The `oid` of the split's sale that counted the wallet's receipts of `]since ; checkpoint]`. */
+export function splitOid(since: number, checkpoint: number): string {
+  const oid = `${SPLIT_OID_PREFIX}${since}:${checkpoint}`;
+  if (!Number.isSafeInteger(checkpoint) || !SPLIT_OID.test(oid) || since >= checkpoint) {
+    throw new RangeError("A split's window out of range");
   }
   return oid;
 }
 
+/**
+ * The receipts an order's `oid` says it counted: `]since ; checkpoint]`, `since` null for an order
+ * of the first version, which does not say it; null for any other order (a sale of "Sell").
+ */
+export function splitWindowOf(
+  oid: string | null
+): { since: number | null; checkpoint: number } | null {
+  if (oid === null) return null;
+  const first = SPLIT_OID_1.exec(oid);
+  if (first) return { since: null, checkpoint: Number(first[1]) };
+  const match = SPLIT_OID.exec(oid);
+  if (!match || Number(match[1]) >= Number(match[2])) return null;
+  return { since: Number(match[1]), checkpoint: Number(match[2]) };
+}
+
 /** The checkpoint an order's `oid` carries; null for any other order (a sale of "Sell"). */
 export function splitCheckpointOf(oid: string | null): number | null {
-  const match = oid === null ? null : SPLIT_OID.exec(oid);
-  return match ? Number(match[1]) : null;
+  return splitWindowOf(oid)?.checkpoint ?? null;
 }
 
 /** What tells the receipts the split never counts. */
@@ -57,39 +84,66 @@ export type SplitExclusions = {
    * src/features/migration/transfer.ts), as the account's settings keep them.
    */
   legacyTransfers: ReadonlySet<string>;
+  /** What tells a card's return from a Spark transfer of anyone else. */
+  origin: OriginContext;
 };
 
 /**
+ * Whether the receipt `payment` is of the v2 app's funds, no takings: a transfer of the v2 wallet's
+ * coins (`legacyTransfers`), or a payout of the v2 server to the account's Lightning address, which
+ * it marks with LEGACY_PAYOUT_COMMENT (LUD-12; the SDK reads the comment from the LNURL server at a
+ * sync, the payment's or a later one).
+ */
+export function isLegacyFunds(
+  payment: WalletPayment,
+  legacyTransfers: ReadonlySet<string>
+): boolean {
+  if (payment.network === "lightning") return payment.senderComment === LEGACY_PAYOUT_COMMENT;
+  // The settings keep the ids in lowercase hex: the SDK's spelling is not relied on.
+  return (
+    payment.network === "bitcoin" &&
+    payment.txId !== undefined &&
+    legacyTransfers.has(payment.txId.toLowerCase())
+  );
+}
+
+/**
  * What the split makes of `payment`:
- * - "counted": a receipt over Lightning or on-chain, completed;
- * - "excluded": not a receipt, or one the split never counts. A Spark transfer: a card's return
- *   (src/features/card/card-wallet.ts): the account's Spark address is given to its cards' wallets
- *   only, never shown to a payer, and a sale is paid over Lightning or on-chain. A transfer the SDK
- *   cannot tell (WalletPayment.network "unknown"): it may be a return. A transfer of the v2
- *   wallet's coins (`legacyTransfers`). A payout of the v2 server to the account's Lightning
- *   address, which it marks with LEGACY_PAYOUT_COMMENT (LUD-12; the SDK reads the comment from the
- *   LNURL server at a sync, the payment's or a later one);
- * - "unsettled": a receipt that may count but cannot be told yet: still pending, or on-chain
- *   without its transaction (the SDK gives it with the provider's record of the claim), which
- *   alone tells a transfer of the v2 wallet's coins.
+ * - "counted": a receipt over Lightning, on-chain or by a Spark transfer from outside, completed;
+ * - "excluded": not a receipt, or one the split never counts: a card's return (receiptOrigin), a
+ *   transfer the SDK cannot tell (WalletPayment.network "unknown"), the v2 app's funds
+ *   (isLegacyFunds), or a Spark transfer whose origin could not be read for FEE_LOOKBACK_DAYS;
+ * - "unsettled": a receipt that may count but cannot be told yet: still pending, on-chain without
+ *   its transaction (the SDK gives it with the provider's record of the claim), which alone tells
+ *   a transfer of the v2 wallet's coins, or a Spark transfer whose origin is not read.
  */
 function splitPart(
   payment: WalletPayment,
-  exclusions: SplitExclusions
+  exclusions: SplitExclusions,
+  nowSeconds: number
 ): "counted" | "excluded" | "unsettled" {
   if (payment.direction !== "receive" || payment.status === "failed") return "excluded";
-  if (payment.amountSats <= 0n) return "excluded";
-  if (payment.network !== "lightning" && payment.network !== "bitcoin") return "excluded";
-  if (payment.network === "lightning" && payment.senderComment === LEGACY_PAYOUT_COMMENT) {
-    return "excluded";
-  }
-  if (payment.network === "bitcoin") {
-    if (payment.txId === undefined) return "unsettled";
-    // The settings keep the ids in lowercase hex: the SDK's spelling is not relied on.
-    if (exclusions.legacyTransfers.has(payment.txId.toLowerCase())) return "excluded";
+  if (payment.amountSats <= 0n || payment.network === "unknown") return "excluded";
+  if (isLegacyFunds(payment, exclusions.legacyTransfers)) return "excluded";
+  if (payment.network === "bitcoin" && payment.txId === undefined) return "unsettled";
+  if (payment.network === "spark") {
+    const origin = receiptOrigin(payment, exclusions.origin);
+    if (origin === "internal") return "excluded";
+    if (origin === "unknown") {
+      return nowSeconds - payment.timestamp > FEE_LOOKBACK_DAYS * 86_400 ? "excluded" : "unsettled";
+    }
   }
   return payment.status === "completed" ? "counted" : "unsettled";
 }
+
+/** A receipt a sale counts: when it came, its sats, and its share to sell. */
+export type SplitReceipt = {
+  timestamp: number;
+  amountSats: bigint;
+  shareSats: bigint;
+  /** The share, in percent: the split's of its time. */
+  fiatPercent: number;
+};
 
 /** What a proposal counts: the receipts, and the share of them to sell. */
 export type SplitDue = {
@@ -97,8 +151,13 @@ export type SplitDue = {
   receivedSats: bigint;
   /** How many receipts. */
   receipts: number;
-  /** The fiat share of `receivedSats`, rounded down: never more than the share. */
+  /** Their fiat shares, each rounded down: never more than the share. */
   dueSats: bigint;
+  /**
+   * The fiat share, an integer from 1 to 100: theirs when it is the same for all, else what
+   * `dueSats` comes to of `receivedSats`, to the nearest percent (to tell, never to reckon with).
+   */
+  fiatPercent: number;
   /**
    * The time (Unix seconds) up to which the receipts are counted: the latest counted. A sale of
    * `dueSats` carries it (splitOid); the next proposal counts the receipts after it.
@@ -107,9 +166,8 @@ export type SplitDue = {
 };
 
 /**
- * The split's share of what the wallet received after `since` (Unix seconds: the last split
- * sale's checkpoint, else when the split was set), from `payments`: every payment of the wallet
- * since `since`, in any order. Null when no receipt counts yet.
+ * The receipts of `payments` (in any order) after `since` (Unix seconds) that have a share to sell,
+ * each at the split of its time, the oldest first.
  *
  * Only what is settled before `nowSeconds` is counted, so that a checkpoint never passes a
  * receipt it did not count:
@@ -117,55 +175,127 @@ export type SplitDue = {
  *   later, it is counted then (its time is its creation's, WalletPayment.timestamp);
  * - a receipt of the current second waits: another one may still come in that second.
  */
-export function splitDue({
+export function splitReceipts({
   payments,
   since,
   nowSeconds,
-  fiatPercent,
+  splits,
   exclusions
 }: {
   payments: readonly WalletPayment[];
   since: number;
   nowSeconds: number;
-  /** The fiat share, an integer from 0 to 100 (100 − `bitcoinPercent`). */
-  fiatPercent: number;
+  splits: AccountSplits;
   exclusions: SplitExclusions;
-}): SplitDue | null {
-  if (!Number.isInteger(fiatPercent) || fiatPercent < 0 || fiatPercent > 100) {
-    throw new RangeError("A split's fiat share out of range");
-  }
+}): SplitReceipt[] {
   let before = nowSeconds;
-  for (const payment of payments) {
-    if (payment.timestamp > since && splitPart(payment, exclusions) === "unsettled") {
-      before = Math.min(before, payment.timestamp);
-    }
-  }
-  let receivedSats = 0n;
-  let receipts = 0;
-  let checkpoint = since;
   // One payment listed twice (two pages read while one arrived) is one receipt.
-  const seen = new Set<string>();
+  const counted = new Map<string, SplitReceipt>();
   for (const payment of payments) {
-    if (
-      payment.timestamp <= since ||
-      payment.timestamp >= before ||
-      seen.has(payment.id) ||
-      splitPart(payment, exclusions) !== "counted"
-    ) {
-      continue;
-    }
-    seen.add(payment.id);
-    receivedSats += payment.amountSats;
-    receipts += 1;
-    checkpoint = Math.max(checkpoint, payment.timestamp);
+    const { id, timestamp, amountSats } = payment;
+    if (timestamp <= since) continue;
+    const fiatPercent = 100 - splitAt(splits, timestamp);
+    if (fiatPercent <= 0) continue;
+    const part = splitPart(payment, exclusions, nowSeconds);
+    if (part === "unsettled") before = Math.min(before, timestamp);
+    if (part !== "counted") continue;
+    counted.set(id, {
+      timestamp,
+      amountSats,
+      shareSats: (amountSats * BigInt(fiatPercent)) / 100n,
+      fiatPercent
+    });
   }
-  if (receipts === 0) return null;
-  return {
-    receivedSats,
-    receipts,
-    dueSats: (receivedSats * BigInt(fiatPercent)) / 100n,
-    checkpoint
-  };
+  return [...counted.values()]
+    .filter(({ timestamp }) => timestamp < before)
+    .sort((a, b) => a.timestamp - b.timestamp);
+}
+
+/** What a sale of all of `receipts` counts; null when nothing of them is to sell. */
+export function splitDue(receipts: readonly SplitReceipt[]): SplitDue | null {
+  return splitWithin(receipts, null);
+}
+
+/** What `part` comes to of `whole`, to the nearest percent, from 1 to 100. */
+function overallPercent(part: bigint, whole: bigint): number {
+  return Math.max(1, Number((part * 200n + whole) / (whole * 2n)));
+}
+
+/**
+ * What a sale of at most `maxSats` counts (null: no limit): the oldest of `receipts`, the oldest
+ * first, each one whole, as many as fit, a whole second at a time (a checkpoint cannot tell two
+ * receipts of one second apart). Null when nothing fits.
+ */
+export function splitWithin(
+  receipts: readonly SplitReceipt[],
+  maxSats: bigint | null
+): SplitDue | null {
+  let due: SplitDue | null = null;
+  let receivedSats = 0n;
+  let dueSats = 0n;
+  let same = true;
+  for (let i = 0; i < receipts.length; i += 1) {
+    const receipt = receipts[i]!;
+    receivedSats += receipt.amountSats;
+    dueSats += receipt.shareSats;
+    same &&= receipt.fiatPercent === receipts[0]!.fiatPercent;
+    if (maxSats !== null && dueSats > maxSats) break;
+    if (receipts[i + 1]?.timestamp === receipt.timestamp) continue;
+    const { timestamp: checkpoint, fiatPercent } = receipt;
+    due = {
+      receivedSats,
+      receipts: i + 1,
+      dueSats,
+      fiatPercent: same ? fiatPercent : overallPercent(dueSats, receivedSats),
+      checkpoint
+    };
+  }
+  return due !== null && due.dueSats > 0n ? due : null;
+}
+
+/**
+ * From when (Unix seconds, excluded) the receipts may still be to sell: the last release, or the
+ * oldest share known, which what came before never had a share of. The wallet's payments are read
+ * back to it at most, less far once a settled sale is found (pendingSplit).
+ */
+export function pendingFloor(splits: AccountSplits): number {
+  return Math.max(
+    splits.formerSplits[0]?.since ?? splits.splitSince,
+    splits.splitReleases.at(-1)?.through ?? 0
+  );
+}
+
+/** Whether a share was ever to convert: without one, nothing is ever to sell nor was sold. */
+export function everConverts(splits: AccountSplits): boolean {
+  return (
+    splits.bitcoinPercent < 100 || splits.formerSplits.some((former) => former.bitcoinPercent < 100)
+  );
+}
+
+/** What waits for its sale: the receipts after `since`, and what a sale of them all counts. */
+export type PendingSplit = { since: number; receipts: SplitReceipt[]; due: SplitDue | null };
+
+/**
+ * What waits for its sale: the share of the receipts that came after the last settled sale and the
+ * last release. Null while the sales are not read (`sales` null): what waits is then not known.
+ * `payments`: every payment of the wallet since then, in any order.
+ */
+export function pendingSplit({
+  sales,
+  splits,
+  ...read
+}: {
+  payments: readonly WalletPayment[];
+  splits: AccountSplits;
+  /** The settled sales' windows (sale-windows.ts). */
+  sales: readonly SaleWindow[] | null;
+  exclusions: SplitExclusions;
+  nowSeconds: number;
+}): PendingSplit | null {
+  if (sales === null) return null;
+  const since = Math.max(pendingFloor(splits), ...sales.map(({ checkpoint }) => checkpoint));
+  const receipts = splitReceipts({ ...read, splits, since });
+  return { since, receipts, due: splitDue(receipts) };
 }
 
 /**

@@ -7,6 +7,9 @@
 - **Bankkarte**: Verbinden Sie Ihr Stripe-Konto unter **Einstellungen › Kassieren › Bankkarte**; auf Wunsch nehmen auch Ihre Mitarbeitenden Karten an.
 - **Laden Sie eine Karte von Ihrer Bank auf**: Zahlen Sie unter „Aufladen“ per Überweisung oder Bankkarte mit Mt Pelerin und verfolgen Sie, wie die Sats auf der Karte ankommen. <!-- preview:card-bank-topup -->
 - **Lightning kontaktlos**: Ab Android 15 zahlt Ihr Kunde, indem er sein Telefon an Ihres hält, ohne den Code zu scannen. <!-- preview:phone-tap -->
+- **sattle.me-Gebühren**: ab dem 1. Januar 2027 1 % auf den Anteil Ihrer Einnahmen, den Sie in Bitcoin behalten. Die Details jeder Einnahme zeigen ihre Gebühren, und Ihr Guthaben zieht sie sofort ab.
+- **Automatischer Verkauf**: der umzuwandelnde Anteil Ihrer Einnahmen wird von selbst verkauft, wenn Sie die App entsperren. Eine Meldung bestätigt es Ihnen. Bis zum Verkauf wird dieser Anteil zurückgelegt; ihn in Bitcoin zu behalten kostet 1 %, wie der Rest.
+- **Karten**: ab dem 1. Februar 2027 0,5 % auf das, was eine Karte von einer anderen Wallet erhält. Aufladungen von Ihrem Hauptguthaben bleiben kostenlos.
 
 ### Verbessert
 

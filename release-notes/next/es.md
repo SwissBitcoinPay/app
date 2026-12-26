@@ -7,6 +7,9 @@
 - **Tarjeta bancaria**: conecta tu cuenta de Stripe en **Ajustes › Cobros › Tarjeta bancaria**; tus empleados también pueden cobrar con tarjeta si lo deseas.
 - **Recarga una tarjeta desde tu banco**: En «Recargar», paga por transferencia o con tarjeta bancaria con Mt Pelerin y sigue la llegada de los sats a la tarjeta. <!-- preview:card-bank-topup -->
 - **Lightning sin contacto**: En Android 15 o posterior, tu cliente paga acercando su teléfono al tuyo, sin escanear el código. <!-- preview:phone-tap -->
+- **Comisiones de sattle.me**: a partir del 1 de enero de 2027, 1 % sobre la parte de tus cobros que conservas en bitcoin. El detalle de cada cobro indica sus comisiones, y tu saldo las descuenta enseguida.
+- **Venta automática**: la parte de tus cobros por convertir se vende sola cuando desbloqueas la app. Un mensaje te lo confirma. Hasta que se venda, esta parte queda apartada; conservarla en bitcoin cuesta un 1 %, como el resto.
+- **Tarjetas**: desde el 1 de febrero de 2027, 0,5 % de lo que una tarjeta recibe de otro monedero. Las recargas desde tu saldo principal siguen siendo gratuitas.
 
 ### Mejorado
 

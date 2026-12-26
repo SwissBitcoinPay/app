@@ -332,6 +332,7 @@ export function DesktopActivity({
   title,
   aside,
   notice,
+  waiting,
   items,
   children,
   arrival = false,
@@ -340,6 +341,8 @@ export function DesktopActivity({
   title: string;
   aside: ReactNode;
   notice?: ReactNode;
+  /** The share that waits for its sale, above the notice; it brings its own margins (it folds). */
+  waiting?: ReactNode;
   items: readonly ActivityItem[] | null;
   listAction?: ReactNode;
   children?: ReactNode;
@@ -355,6 +358,7 @@ export function DesktopActivity({
         </Text>
         {aside}
       </View>
+      {waiting}
       {notice ? <View style={styles.notice}>{notice}</View> : null}
       {items ? (
         <Arrival fade={arrival} style={styles.arrival}>

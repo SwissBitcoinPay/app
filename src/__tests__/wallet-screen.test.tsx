@@ -36,6 +36,8 @@ import { walletSecret } from "@/lib/breez/seed";
 import { deriveIntegrationKeys } from "@/lib/integrations/keys";
 import { lateAcceptanceAddress } from "@/lib/integrations/late-acceptance";
 import { orderAcceptanceEvent } from "@/lib/integrations/onchain-acceptance";
+import { feeDayOf } from "@/lib/fees/fee-day";
+import { feeTransferId } from "@/lib/fees/fee-id";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import { mtpSaleEvent, mtpSaleRecordOf } from "@/lib/mtpelerin/sale-record";
 import { createPaymentLink, publishPaymentLink } from "@/lib/payment-link/link";
@@ -65,6 +67,7 @@ import {
   deriveBusinessRegistry,
   deriveContactKeys,
   deriveContactPaymentKeys,
+  deriveFeeKey,
   deriveLateAcceptanceKeys,
   deriveMemberKeys,
   deriveMtpSaleKeys,
@@ -176,7 +179,10 @@ const secureStore = jest.requireMock<typeof SecureStoreFake>("expo-secure-store"
 const storedDiscreet = () => parseStoredDiscreet(secureStore.items.get(DISCREET_STORE_KEY) ?? null);
 
 const settings: MerchantSettings = {
-  version: 25,
+  version: 26,
+  formerSplits: [],
+  saleMode: "auto",
+  splitReleases: [],
   withCards: false,
   memberships: [],
   bankCard: null,
@@ -5822,5 +5828,142 @@ describe('"Send"\'s contacts', () => {
     await fireEvent.press(screen.getByTestId("activity-row-payment:p2"));
     await screen.findByTestId("activity-contact");
     expect(discMarks("activity-contact")).toHaveLength(1);
+  }, 30_000);
+});
+
+describe("sattle.me's fees and the share that waits for its sale", () => {
+  /** 10 January 2027 at midday: the fees started. */
+  const NOON = new Date(2027, 0, 10, 12, 0);
+  const seconds = NOON.getTime() / 1000;
+  const FEE_KEY = deriveFeeKey(deriveTeamKeys(walletSecret(testSeed())));
+
+  const payment = (id: string, sats: number, at: number, patch: Record<string, unknown> = {}) => ({
+    id,
+    paymentType: sdk.PaymentType.Receive,
+    status: sdk.PaymentStatus.Completed,
+    amount: BigInt(sats),
+    fees: BigInt(0),
+    timestamp: BigInt(at),
+    method: sdk.PaymentMethod.Lightning,
+    details: {
+      tag: sdk.PaymentDetails_Tags.Lightning,
+      inner: {
+        description: `Till ${id}`,
+        invoice: "lnbc1",
+        destinationPubkey: "02ab",
+        htlcDetails: { paymentHash: id.repeat(16) }
+      }
+    },
+    ...patch
+  });
+
+  beforeEach(async () => {
+    jest.useFakeTimers({ advanceTimers: true, now: NOON });
+    process.env.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS = `spark1${"03".repeat(33)}`;
+    closeAccount();
+    relays.resetRelays();
+    mockDesktop.mockReturnValue(false);
+    mockNetwork.mockReset().mockReturnValue("mainnet");
+    mockRate = 100000;
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    signIn
+      .mockReset()
+      .mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
+    await saveMerchantSettings(TEST_WALLET_ID, {
+      ...settings,
+      bitcoinPercent: 70,
+      splitSince: seconds - 3 * 24 * 3600,
+      saleMode: "manual",
+      payoutAccountId: "account-1"
+    });
+    sdk.fakeWallet.balanceSats = 142_203n;
+    sdk.fakeWallet.payments = [
+      payment("aa", 42_500, seconds - 600),
+      // Yesterday's receipts, their fees already sent.
+      payment(
+        feeTransferId(FEE_KEY, TEST_WALLET_ID, feeDayOf(seconds) - 1, 0),
+        700,
+        seconds - 700,
+        {
+          paymentType: sdk.PaymentType.Send,
+          method: sdk.PaymentMethod.Spark,
+          details: undefined
+        }
+      ),
+      payment("bb", 100_000, seconds - 24 * 3600)
+    ];
+    priceTheLastDays();
+    addSendInputs();
+  });
+
+  afterEach(() => {
+    delete process.env.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS;
+    jest.useRealTimers();
+  });
+
+  it("takes the fees off the balance, lists no transfer of theirs, and tells each in its details", async () => {
+    await openWalletScreen();
+    // 142 203 sats less 297 owed on today's receipt: 141.90 CHF.
+    await waitFor(
+      () => expect(screen.getByTestId("split-waiting-amount")).toHaveTextContent(/42[.,]75/),
+      { timeout: 10_000 }
+    );
+    expect(screen.getAllByTestId(/^activity-row-/)).toHaveLength(2);
+
+    await fireEvent.press(screen.getByTestId("activity-row-payment:aa"));
+    const detail = within(await screen.findByTestId("activity-detail"));
+    const fee = detail.getByTestId("activity-detail-sattle-fee");
+    expect(fee).toHaveTextContent(/297sats/);
+    expect(fee).toHaveTextContent(/On the 70% kept in bitcoin/);
+    expect(detail.getByTestId("activity-detail-conversion-fee")).toHaveTextContent(
+      /On the 30% converted to CHF/
+    );
+  }, 30_000);
+
+  it("sends no more than what does not wait for its sale, and says why", async () => {
+    await openWalletScreen();
+    await screen.findByTestId("split-waiting-amount", {}, { timeout: 10_000 });
+    await fireEvent.press(screen.getByTestId("wallet-send"));
+    await fireEvent.changeText(await screen.findByLabelText("Recipient"), ADDRESS);
+    await screen.findByText("Lightning address", {}, { timeout: 4000 });
+    // 100 CHF: within the wallet's balance, not within what may be sent (99 156 sats).
+    await fireEvent.changeText(screen.getByLabelText("Amount"), "100");
+    expect(await screen.findByTestId("reserved-note", {}, { timeout: 4000 })).toHaveTextContent(
+      /42[.,]75 are waiting to be sold and cannot be sent/
+    );
+    expect(screen.getByTestId("send-confirm")).toBeDisabled();
+    await fireEvent.changeText(screen.getByLabelText("Amount"), "90");
+    await quoted(`Send ${chf(9000)}`);
+    expect(screen.queryByTestId("reserved-note")).toBeNull();
+  }, 30_000);
+
+  it("announces the fees under the code to receive, none in a build that takes none", async () => {
+    await openWalletScreen();
+    await screen.findByTestId("split-waiting-amount", {}, { timeout: 10_000 });
+    await fireEvent.press(
+      within(screen.getByTestId("wallet-balance")).getByRole("button", { name: "Receive" })
+    );
+    expect(await screen.findByTestId("receive-sattle-fee")).toHaveTextContent(
+      /On the 70% kept in bitcoin.*1%/
+    );
+    expect(screen.getByTestId("receive-conversion-fee")).toHaveTextContent(
+      /On the 30% converted to CHF/
+    );
+  }, 30_000);
+
+  it("tells no fee in a build without an address, and still sets the share aside", async () => {
+    delete process.env.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS;
+    await openWalletScreen();
+    await screen.findByTestId("split-waiting-amount", {}, { timeout: 10_000 });
+    await fireEvent.press(screen.getByTestId("activity-row-payment:aa"));
+    await screen.findByTestId("activity-detail");
+    expect(screen.queryByTestId("activity-detail-sattle-fee")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByTestId("activity-detail-sheet")).toBeNull());
+    await fireEvent.press(
+      within(screen.getByTestId("wallet-balance")).getByRole("button", { name: "Receive" })
+    );
+    await screen.findByRole("header", { name: "Receive" });
+    expect(screen.queryByTestId("wallet-receive-fees")).toBeNull();
   }, 30_000);
 });

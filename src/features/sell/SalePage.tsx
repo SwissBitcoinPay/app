@@ -68,6 +68,7 @@ import {
   satsText,
   timeText
 } from "./parts";
+import { ReservedNote } from "./ReservedNote";
 import { useSellNav } from "./SellSheet";
 
 /*
@@ -393,6 +394,7 @@ export function SalePage({ ready }: { ready: SellReady }) {
             </Text>
           ) : null}
         </View>
+        <ReservedNote over={aboveBalance} />
       </View>
 
       <Card>

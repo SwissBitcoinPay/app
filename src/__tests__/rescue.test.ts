@@ -4,12 +4,16 @@ import { waitFor } from "@testing-library/react-native";
 import { t } from "i18next";
 
 import { DEFAULT_CARD_RELAY_HOST } from "@/config/card";
+import { DEFAULT_RELAYS } from "@/config/relays";
 import {
   closeAccount,
+  getAccountSettings,
   getAccountWalletId,
   isAccountOpenedByWords
 } from "@/features/account/session";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
+import * as available from "@/features/fees/available";
+import { resetFailedFeeTransfers } from "@/features/fees/collect";
 import { accountUnlocked } from "@/features/navigation/lock";
 import {
   RescueClosedError,
@@ -21,6 +25,7 @@ import {
   readRescueCardFunds,
   rescueCardWallets,
   rescueWalletSource,
+  settleRescueWalletFees,
   walletOnlyRescueSeed,
   wordsProblem
 } from "@/features/rescue/rescue";
@@ -29,6 +34,8 @@ import { fetchBackup } from "@/lib/backup/settings-backup";
 import { walletSecret } from "@/lib/breez/seed";
 import { cardWallet, disconnectWallet, isWalletConnected } from "@/lib/breez/wallet";
 import type { CardState } from "@/lib/card/card-record";
+import { feeDayStart } from "@/lib/fees/fee-day";
+import type { SettingsPatch } from "@/lib/settings/merchant";
 
 import { TEST_MNEMONIC, TEST_WALLET_ID, openMerchantAccount, testSeed } from "../../jest/account";
 import type * as BreezFake from "../../jest/breez-sdk";
@@ -92,9 +99,9 @@ function state(
 }
 
 /** A merchant's account backed up on the relays, unknown to this device (as a new phone). */
-async function accountOnRelaysOnly(): Promise<void> {
+async function accountOnRelaysOnly(settings: SettingsPatch = {}): Promise<void> {
   const keys = deriveBackupKeys(walletSecret(testSeed()));
-  await openMerchantAccount({ businessName: "Fine Bakery" });
+  await openMerchantAccount({ businessName: "Fine Bakery", ...settings });
   await waitFor(async () => expect((await fetchBackup(keys)).newest).not.toBeNull());
   closeAccount();
   fileSystem.resetFileSystem();
@@ -239,6 +246,7 @@ describe("the cards' wallets found", () => {
 
     await expect(readRescueCardFunds({ cardId: CARD, walletGeneration: 1 })).resolves.toEqual({
       sats: 2_100n,
+      feeSats: 0n,
       arrivingSats: 30_000n
     });
     // Released once read.
@@ -264,6 +272,7 @@ describe("the wallet of the words", () => {
 
     await expect(readRescueWalletFunds(TEST_WALLET_ID)).resolves.toEqual({
       sats: 120_000n,
+      feeSats: 0n,
       arrivingSats: 0n
     });
     expect(isWalletConnected()).toBe(true);
@@ -275,6 +284,7 @@ describe("the wallet of the words", () => {
 
     await expect(readRescueWalletFunds(TEST_WALLET_ID)).resolves.toEqual({
       sats: 7_000n,
+      feeSats: 0n,
       arrivingSats: 0n
     });
   });
@@ -319,6 +329,153 @@ describe("the wallet of the words", () => {
     // Said as such, never as a passkey's failure: none is asked in this mode.
     expect(unlockFailureMessage(toUnlockFailure(error)!, t)).toBe(
       "Rescue mode closed: nothing was sent. Open it again with your 12 words."
+    );
+  });
+});
+
+describe("sattle.me's fees", () => {
+  const HOUR = 3600;
+  const FEE_ADDRESS = `spark1${"03".repeat(33)}`;
+  /** Noon of the fees' first day. */
+  const NOON = feeDayStart(0) + 12 * HOUR;
+  let now = 0;
+
+  /** A Lightning payment of `amountSats` received at NOON. */
+  function received(amountSats: number, state: BreezFake.FakeCardWallet | typeof sdk.fakeWallet) {
+    state.balanceSats += BigInt(amountSats);
+    state.payments = [
+      {
+        id: "received",
+        paymentType: sdk.PaymentType.Receive,
+        status: sdk.PaymentStatus.Completed,
+        amount: BigInt(amountSats),
+        fees: 0n,
+        timestamp: BigInt(NOON),
+        method: sdk.PaymentMethod.Lightning,
+        details: {
+          tag: sdk.PaymentDetails_Tags.Lightning,
+          inner: {
+            invoice: "lnbc1",
+            destinationPubkey: "02ef",
+            htlcDetails: { paymentHash: "received" }
+          }
+        }
+      }
+    ];
+  }
+
+  /** The Spark transfers that left the account's wallet, in sats. */
+  const feesSent = () =>
+    sdk.fakeWallet.payments
+      .filter(
+        ({ paymentType, method }) =>
+          paymentType === sdk.PaymentType.Send && method === sdk.PaymentMethod.Spark
+      )
+      .map(({ amount }) => Number(amount));
+
+  beforeEach(() => {
+    process.env.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS = FEE_ADDRESS;
+    jest.spyOn(console, "warn").mockImplementation(() => undefined);
+    jest.spyOn(Date, "now").mockImplementation(() => now * 1000);
+    now = feeDayStart(0) - 60 * 24 * HOUR;
+    resetFailedFeeTransfers();
+  });
+
+  afterEach(() => {
+    delete process.env.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS;
+  });
+
+  it("are left out of what the wallet holds, then sent before it is emptied", async () => {
+    await accountOnRelaysOnly({ bitcoinPercent: 100 });
+    received(42_500, sdk.fakeWallet);
+    now = NOON + HOUR;
+    await openRescue(WORDS, "Merchant");
+
+    await expect(readRescueWalletFunds(TEST_WALLET_ID)).resolves.toMatchObject({
+      sats: 42_075n,
+      feeSats: 425n
+    });
+    await settleRescueWalletFees(TEST_WALLET_ID);
+
+    expect(feesSent()).toEqual([425]);
+    expect(sdk.fakeWallet.balanceSats).toBe(42_075n);
+  });
+
+  it("are on the share that waits for its sale too, kept in bitcoin as it leaves", async () => {
+    await accountOnRelaysOnly({ bitcoinPercent: 0, saleMode: "auto" });
+    received(42_500, sdk.fakeWallet);
+    now = NOON + HOUR;
+    await openRescue(WORDS, "Merchant");
+    const releases = getAccountSettings()!.splitReleases.length;
+
+    await expect(readRescueWalletFunds(TEST_WALLET_ID)).resolves.toMatchObject({
+      sats: 42_075n,
+      feeSats: 425n
+    });
+    await settleRescueWalletFees(TEST_WALLET_ID);
+
+    expect(getAccountSettings()!.splitReleases).toHaveLength(releases + 1);
+    expect(feesSent()).toEqual([425]);
+    expect(sdk.fakeWallet.balanceSats).toBe(42_075n);
+  });
+
+  it("never hold the funds back: what cannot be sent stays in the wallet", async () => {
+    await accountOnRelaysOnly({ bitcoinPercent: 0, saleMode: "auto" });
+    received(42_500, sdk.fakeWallet);
+    now = NOON + HOUR;
+    await openRescue(WORDS, "Merchant");
+    const { sats } = await readRescueWalletFunds(TEST_WALLET_ID);
+    // Neither the release nor the transfer can leave.
+    for (const relay of DEFAULT_RELAYS) relays.unreachable.add(relay);
+    sdk.fakeSend.sendError = new Error("offline");
+
+    await expect(settleRescueWalletFees(TEST_WALLET_ID)).resolves.toBeUndefined();
+
+    expect(feesSent()).toEqual([]);
+    expect(sdk.fakeWallet.balanceSats).toBeGreaterThanOrEqual(sats);
+  });
+
+  it("never hold the funds back: all a wallet holds while they cannot be read", async () => {
+    await accountOnRelaysOnly();
+    await openRescue(WORDS, "Merchant");
+    sdk.fakeWallet.balanceSats = 42_500n;
+    sdk.fakeCardWallet(CARD).balanceSats = 20_000n;
+    jest.spyOn(available, "readAccountFees").mockRejectedValue(new Error("Unreadable"));
+    jest.spyOn(available, "readCardFees").mockRejectedValue(new Error("Unreadable"));
+
+    await expect(readRescueWalletFunds(TEST_WALLET_ID)).resolves.toMatchObject({
+      sats: 42_500n,
+      feeSats: 0n
+    });
+    await expect(readRescueCardFunds({ cardId: CARD, walletGeneration: 1 })).resolves.toMatchObject(
+      { sats: 20_000n }
+    );
+  });
+
+  it("cannot be told without the account: all the wallet holds", async () => {
+    received(42_500, sdk.fakeWallet);
+    now = NOON + HOUR;
+    await openRescue(WORDS, "Merchant");
+
+    await expect(readRescueWalletFunds(TEST_WALLET_ID)).resolves.toMatchObject({
+      sats: 42_500n,
+      feeSats: 0n
+    });
+    await settleRescueWalletFees(TEST_WALLET_ID);
+    expect(feesSent()).toEqual([]);
+  });
+
+  it("are left out of what a card's wallet holds", async () => {
+    await accountOnRelaysOnly();
+    // From 1 February 2027.
+    const february = 31 * 24 * HOUR;
+    received(20_000, sdk.fakeCardWallet(CARD));
+    sdk.fakeCardWallet(CARD).payments[0].timestamp = BigInt(NOON + february);
+    now = NOON + february + HOUR;
+    await openRescue(WORDS, "Merchant");
+
+    await expect(readRescueCardFunds({ cardId: CARD, walletGeneration: 1 })).resolves.toMatchObject(
+      { sats: 19_900n }
     );
   });
 });

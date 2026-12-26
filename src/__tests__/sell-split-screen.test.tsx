@@ -15,19 +15,23 @@ import {
   getAccountSettings,
   updateAccount
 } from "@/features/account/session";
+import * as walletAccess from "@/features/account/wallet-access";
+import { isAutoSaleAsked, resetAutoSale, sellAtUnlock } from "@/features/sell/auto-sale";
 import { SellSheet } from "@/features/sell/SellSheet";
 import { resetSplitSale, useSplitSale } from "@/features/sell/SplitSale";
 import { resetTerminalProfileCache } from "@/features/terminal/profile-cache";
+import type { WalletData } from "@/features/wallet/useWalletData";
 import { getAppInfo, type AppInfo } from "@/lib/app-info";
 import type { WalletPayment } from "@/lib/breez/types";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatInteger } from "@/lib/locale/format";
 import { maskedIban } from "@/lib/mtpelerin/accounts";
 import type * as Sale from "@/lib/mtpelerin/sale";
-import { splitOid } from "@/lib/mtpelerin/split";
+import { saleWindows } from "@/lib/fees/sale-windows";
+import { paidHashes, pendingSplit, splitOid } from "@/lib/mtpelerin/split";
 import { formatFiat } from "@/lib/terminal/amount";
-import type { SavedTerminalProfile } from "@/lib/terminal/model";
-import { saveTerminalProfile } from "@/lib/terminal/profile";
+import type { OwnerTerminalProfile, SavedTerminalProfile } from "@/lib/terminal/model";
+import { loadTerminalProfile, saveTerminalProfile } from "@/lib/terminal/profile";
 
 import { TEST_WALLET_ID, openMerchantAccount } from "../../jest/account";
 import { SCENARIO_IBAN } from "../../jest/mtpelerin-fake/scenarios";
@@ -111,6 +115,14 @@ jest.mock("@/features/wallet/payments-history", () => ({
     mockPayments.filter((payment) => payment.timestamp >= since)
 }));
 
+// "Keep in bitcoin": what the wallet read again would release (split-release.test.ts).
+let mockReleaseSats = 0n;
+const mockRelease = jest.fn();
+jest.mock("@/features/sell/split-release", () => ({
+  ...jest.requireActual("@/features/sell/split-release"),
+  releaseSplit: () => mockRelease()
+}));
+
 const fake = jest.requireMock<typeof MtPelerinFake>("@/lib/mtpelerin/transport");
 const relays = jest.requireMock<typeof RelaysFake>("@/lib/nostr/relay");
 const fileSystem = jest.requireMock<typeof FileSystemFake>("expo-file-system");
@@ -126,14 +138,61 @@ const PRODUCTION: AppInfo = {
   updates: null
 };
 
-/** "Wallet", as far as the split's sale goes: its notice, its panel, "Sell"'s. */
+/**
+ * What waits for its sale, as "Wallet" reads it (src/features/fees/ledger-read.ts): the wallet's
+ * payments, and the sales of the fake Mt Pelerin it paid.
+ */
+function pendingNow() {
+  const settings = getAccountSettings()!;
+  const sales = fake
+    .mtPelerin()
+    .ordersOfUser()
+    .map(({ options, hash }) => ({
+      oid: String((options as { oid?: string } | null)?.oid),
+      at: nowSeconds(),
+      paymentHash: String(hash)
+    }));
+  return pendingSplit({
+    payments: mockPayments,
+    splits: settings,
+    sales: saleWindows(sales, paidHashes(mockPayments), settings),
+    exclusions: {
+      legacyTransfers: new Set(),
+      origin: { key: new Uint8Array(32), cardSends: null }
+    },
+    nowSeconds: nowSeconds()
+  });
+}
+
+const walletData = (): WalletData => ({
+  balanceSats: mockBalance,
+  reservedSats: 0n,
+  sendableSats: mockBalance,
+  pending: pendingNow(),
+  releaseSats: mockReleaseSats,
+  feeOf: () => null,
+  feeOnNext: () => 0n,
+  payments: mockPayments,
+  listLimit: 20,
+  listedAll: true,
+  lastDays: mockPayments,
+  since: 0,
+  deposits: []
+});
+
+/** "Wallet", as far as the split's sale goes: what waits, its notice, its panel, "Sell"'s. */
 function SplitHost() {
   const [selling, setSelling] = useState(false);
-  const [enabled, setEnabled] = useState(false);
+  const [data, setData] = useState<WalletData | null>(null);
+  const setEnabled = (enabled: boolean) => setData(enabled ? walletData() : null);
+  const [read] = useState(() => () => {
+    onSold();
+    setData(walletData());
+  });
   const split = useSplitSale({
-    enabled,
+    data,
     openWallet: async () => undefined,
-    onSold,
+    onSold: read,
     openSell: () => setSelling(true)
   });
   return (
@@ -146,6 +205,7 @@ function SplitHost() {
         onPress={() => setEnabled(false)}
         testID="hide-wallet"
       />
+      {split.waiting}
       {split.notice}
       <SellSheet
         visible={selling}
@@ -169,13 +229,16 @@ const routes = {
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
-/** The owner's device, unlocked: a merchant's account that keeps `bitcoinPercent` in bitcoin. */
+/**
+ * The owner's device, unlocked: a merchant's account that keeps `bitcoinPercent` in bitcoin, and
+ * accepts each sale.
+ */
 async function merchantDevice(bitcoinPercent = 80) {
   // No Mt Pelerin account chosen yet: the split's sale goes to the first in the payout currency
   // (SalePage.tsx `saleAccount`), the scenario's.
   await openMerchantAccount({ bitcoinPercent });
   // The split set an hour ago: what the wallet received since counts.
-  await updateAccount({ splitSince: nowSeconds() - 3600 });
+  await updateAccount({ splitSince: nowSeconds() - 3600, saleMode: "manual" });
   const profile: SavedTerminalProfile = {
     version: 2,
     walletId: TEST_WALLET_ID,
@@ -216,6 +279,10 @@ const sats = (count: number) => `${formatInteger(BigInt(count), tag())} sats`;
 const has = (text: string) =>
   new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s/g, "\\s"));
 
+/** The sale read: the card's action opens its panel. */
+const ready = () =>
+  waitFor(() => expect(screen.getByTestId("split-waiting-action")).not.toBeDisabled(), SLOW);
+
 /** "Wallet" rendered, Mt Pelerin logged in by SMS in `scenario`'s state, its panel closed. */
 async function loggedIn(scenario: Parameters<typeof fake.startScenario>[0] = "ready") {
   const server = fake.startScenario(scenario, ADDRESS);
@@ -237,9 +304,12 @@ beforeEach(() => {
   fileSystem.resetFileSystem();
   relays.resetRelays();
   resetSplitSale();
+  resetAutoSale();
   mockBalance = 10_000_000n;
   mockConfirm = async () => true;
   mockPayments = [];
+  mockReleaseSats = 0n;
+  mockRelease.mockReset();
   onSold.mockClear();
   jest.mocked(openExternal).mockClear();
   jest.mocked(getAppInfo).mockReturnValue(PRODUCTION);
@@ -307,14 +377,14 @@ describe('the split\'s sale in "Wallet"', () => {
     expect(screen.queryByTestId("sell-deferred")).toBeNull();
     // The panel names Mt Pelerin only beside its logo.
     expect(screen.getByTestId("split-offer")).not.toHaveTextContent(/Mt Pelerin/);
-    // One order, a deferred sell that carries the checkpoint of what it counted (the latest
-    // receipt); nothing paid yet.
+    // One order, a deferred sell that carries the receipts it counted (up to the latest
+    // one); nothing paid yet.
     const orders = () => server.requests.filter(({ path }) => path === "/orders/create");
     expect(orders()).toHaveLength(1);
     expect(orders()[0]?.body).toMatchObject({
       amount_in: 20_000,
       withdraw: "manual",
-      oid: splitOid(mockPayments[1]!.timestamp)
+      oid: splitOid(getAccountSettings()!.splitSince, mockPayments[1]!.timestamp)
     });
     expect(mockBalance).toBe(10_000_000n);
 
@@ -333,7 +403,7 @@ describe('the split\'s sale in "Wallet"', () => {
     // Closed: read again, nothing left to propose.
     await press("split-done");
     await waitFor(() => expect(screen.queryByTestId("split-sold")).toBeNull(), SLOW);
-    await waitFor(() => expect(screen.queryByTestId("split-notice")).toBeNull(), SLOW);
+    await waitFor(() => expect(screen.queryByTestId("split-waiting")).toBeNull(), SLOW);
     expect(server.requests.filter(({ path }) => path === "/orders/create")).toHaveLength(1);
   });
 
@@ -390,7 +460,7 @@ describe('the split\'s sale in "Wallet"', () => {
     expect(screen.queryByTestId("split-payout")).toBeNull();
   });
 
-  it("keeps its notice once its panel is closed, and does not open by itself again", async () => {
+  it("tells what waits once its panel is closed, and does not open by itself again", async () => {
     await merchantDevice();
     await loggedIn();
     receive(100_000n);
@@ -401,17 +471,20 @@ describe('the split\'s sale in "Wallet"', () => {
     expect(screen.getByTestId("split-offer")).not.toHaveTextContent(/Later/);
     await press("sheet-close");
     await waitFor(() => expect(screen.queryByTestId("split-offer")).toBeNull(), SLOW);
-    expect(screen.getByTestId("split-notice-text")).toHaveTextContent(
-      has(`Split: ${sats(20_000)} to sell, about ${chf(1_664)}`)
-    );
+    const waiting = screen.getByTestId("split-waiting");
+    expect(waiting).toHaveTextContent(/Waiting to be sold/);
+    expect(screen.getByTestId("split-waiting-caption")).toHaveTextContent("To confirm");
+    // At the rate now (100 000 a bitcoin).
+    expect(screen.getByTestId("split-waiting-amount")).toHaveTextContent(has(chf(2_000)));
+    expect(screen.getByTestId("split-waiting-amount")).toHaveTextContent(has(sats(20_000)));
     // "Wallet" left and shown again: read again, its panel stays closed.
     await press("hide-wallet");
-    await waitFor(() => expect(screen.queryByTestId("split-notice")).toBeNull(), SLOW);
+    await waitFor(() => expect(screen.queryByTestId("split-waiting")).toBeNull(), SLOW);
     await press("show-wallet");
-    await screen.findByTestId("split-notice", {}, SLOW);
+    await ready();
     expect(screen.queryByTestId("split-offer")).toBeNull();
-    // The notice's gesture opens it.
-    await press("split-notice-action");
+    // The card's gesture opens it.
+    await press("split-waiting-action");
     expect(await screen.findByTestId("split-offer", {}, SLOW)).toBeTruthy();
     // New receipts: proposed by itself again.
     await press("sheet-close");
@@ -427,20 +500,23 @@ describe('the split\'s sale in "Wallet"', () => {
     await merchantDevice();
     // 420.01 CHF sold this month: 578.99 CHF left of the month's 999.
     const server = await loggedIn("readyWithSales");
-    receive(5_000_000n);
+    // Three receipts, 200 000, 400 000 and 400 000 sats to sell: the first two fit, whole.
+    for (const amountSats of [1_000_000n, 2_000_000n, 2_000_000n]) receive(amountSats);
     await press("show-wallet");
     await screen.findByTestId("split-offer", {}, SLOW);
-    expect(screen.getByTestId("split-share")).toHaveTextContent(has(sats(1_000_000)));
-    expect(screen.getByTestId("split-now")).toHaveTextContent(has(sats(686_674)));
+    expect(screen.getByTestId("split-share")).toHaveTextContent(has(sats(600_000)));
+    expect(screen.getByTestId("split-now")).toHaveTextContent(has(sats(600_000)));
     expect(screen.getByTestId("split-limit")).toHaveTextContent(has(chf(99_900)));
-    expect(screen.getByTestId("split-limit")).toHaveTextContent(has(sats(686_674)));
+    expect(screen.getByTestId("split-limit")).toHaveTextContent(has(sats(600_000)));
+    // The whole share waits, under the balance.
+    expect(screen.getByTestId("split-waiting-amount")).toHaveTextContent(has(sats(1_000_000)));
     // More than the transfer's threshold with what Mt Pelerin holds: the transfer is told reached.
     expect(await screen.findByTestId("split-payout-left", {}, SLOW)).toHaveTextContent(
       has("The threshold is reached: it will all be wired to your bank account.")
     );
     // Two choices: what the limits leave now, or the identity first, at Mt Pelerin's.
     expect(await screen.findByTestId("split-sell", {}, SLOW)).toHaveTextContent(
-      has(`Sell ${sats(686_674)}`)
+      has(`Sell ${sats(600_000)}`)
     );
     await press("split-identify");
     expect(openExternal).toHaveBeenCalledWith("https://app.mtpelerin.com");
@@ -448,7 +524,7 @@ describe('the split\'s sale in "Wallet"', () => {
     expect(server.requests.filter(({ path }) => path === "/orders/create")).toHaveLength(1);
     await press("split-sell");
     await screen.findByTestId("split-sold", {}, SLOW);
-    expect(mockBalance).toBe(10_000_000n - 686_675n);
+    expect(mockBalance).toBe(10_000_000n - 600_001n);
   });
 
   it("shows the same order when opened again while its rate is locked, another once it is over", async () => {
@@ -460,10 +536,10 @@ describe('the split\'s sale in "Wallet"', () => {
     // The orders Mt Pelerin made (a request refused for an expired session made none).
     const orders = () => server.ordersOfUser();
     expect(orders()).toHaveLength(1);
-    // Closed, then opened from the notice: the same order, none made again.
+    // Closed, then opened from the card: the same order, none made again.
     await press("sheet-close");
     await waitFor(() => expect(screen.queryByTestId("split-offer")).toBeNull(), SLOW);
-    await press("split-notice-action");
+    await press("split-waiting-action");
     await screen.findByTestId("split-locked", {}, SLOW);
     expect(orders()).toHaveLength(1);
 
@@ -525,38 +601,36 @@ describe('the split\'s sale in "Wallet"', () => {
     await merchantDevice();
     // 420.01 CHF sold this month: 578.99 CHF left of the month's 999.
     const server = await loggedIn("readyWithSales");
-    receive(5_000_000n);
+    receive(3_430_000n);
+    receive(1_000_000n);
     await press("show-wallet");
     expect(await screen.findByTestId("split-sell", {}, SLOW)).toHaveTextContent(
-      has(`Sell ${sats(686_674)}`)
+      has(`Sell ${sats(686_000)}`)
     );
     const creates = () => server.requests.filter(({ path }) => path === "/orders/create").length;
     expect(creates()).toBe(1);
     await press("sheet-close");
 
-    // Back on "Wallet", the bitcoin a little cheaper: the limits leave a few sats more (the
+    // Back on "Wallet", the bitcoin a little cheaper: the limits still leave the same receipt (the
     // order made and unpaid counts in none). The same order shows, as it is.
     server.chfPerBtc = 84_300n;
     await press("hide-wallet");
     await press("show-wallet");
-    await waitFor(() => expect(screen.getByTestId("split-notice-text")).toBeTruthy(), SLOW);
-    await press("split-notice-action");
+    await ready();
+    await press("split-waiting-action");
     expect(await screen.findByTestId("split-sell", {}, SLOW)).toHaveTextContent(
-      has(`Sell ${sats(686_674)}`)
+      has(`Sell ${sats(686_000)}`)
     );
-    expect(screen.getByTestId("split-now")).toHaveTextContent(has(sats(686_674)));
+    expect(screen.getByTestId("split-now")).toHaveTextContent(has(sats(686_000)));
     expect(creates()).toBe(1);
     await press("sheet-close");
 
-    // Dearer: the limits leave less than that order: another, of what they leave.
-    server.chfPerBtc = 84_400n;
+    // Dearer: the limits no longer leave that receipt whole: the merchant is identified first.
+    server.chfPerBtc = 84_500n;
     await press("hide-wallet");
     await press("show-wallet");
-    await waitFor(() => expect(screen.getByTestId("split-notice-text")).toBeTruthy(), SLOW);
-    await press("split-notice-action");
-    await waitFor(() => expect(creates()).toBe(2), SLOW);
-    const sell = await screen.findByTestId("split-sell", {}, SLOW);
-    expect(sell).not.toHaveTextContent(has(sats(686_674)));
+    expect(await screen.findByTestId("split-identify-first", {}, SLOW)).toBeTruthy();
+    expect(creates()).toBe(1);
   });
 
   it("says why Mt Pelerin refused the order, and tries again", async () => {
@@ -573,20 +647,119 @@ describe('the split\'s sale in "Wallet"', () => {
     expect(await screen.findByTestId("split-sell", {}, SLOW)).toBeTruthy();
   });
 
-  it("says the balance when the share was spent", async () => {
+  it("sells the oldest receipts the balance covers when the share was spent, and says so", async () => {
+    await merchantDevice();
+    await loggedIn();
+    receive(25_000n);
+    receive(75_000n);
+    mockBalance = 6_000n;
+    await press("show-wallet");
+    await screen.findByTestId("split-offer", {}, SLOW);
+    expect(screen.getByTestId("split-now")).toHaveTextContent(has(sats(5_000)));
+    expect(screen.getByTestId("split-balance")).toHaveTextContent(has(sats(5_000)));
+    expect(screen.queryByTestId("split-identify")).toBeNull();
+    // Sold: the other receipt still waits, under the balance.
+    await press("split-sell");
+    await screen.findByTestId("split-sold", {}, SLOW);
+    await press("split-done");
+    await waitFor(
+      () => expect(screen.getByTestId("split-waiting-amount")).toHaveTextContent(has(sats(15_000))),
+      SLOW
+    );
+  });
+
+  it("keeps what waits in bitcoin once confirmed, with its fee, then says so and folds", async () => {
     await merchantDevice();
     await loggedIn();
     receive(100_000n);
-    mockBalance = 5_000n;
+    mockReleaseSats = 200n;
+    mockRelease.mockImplementation(async () => {
+      const release = { since: 0, through: mockPayments[0]!.timestamp, at: nowSeconds() };
+      await updateAccount({ splitReleases: [release] });
+      return release;
+    });
     await press("show-wallet");
     await screen.findByTestId("split-offer", {}, SLOW);
-    // What the balance holds less its invoice's Lightning fees (1 sat).
-    expect(screen.getByTestId("split-now")).toHaveTextContent(has(sats(4_999)));
-    expect(screen.getByTestId("split-balance")).toHaveTextContent(has(sats(4_999)));
-    expect(screen.getByTestId("split-lightning-fee")).toHaveTextContent(
-      has("taken from the share")
+    await press("sheet-close");
+    await waitFor(() => expect(screen.queryByTestId("split-offer")).toBeNull(), SLOW);
+    await press("split-waiting-keep");
+    const dialog = await screen.findByTestId("keep-in-bitcoin", {}, SLOW);
+    expect(dialog).toHaveTextContent(
+      has(`These ${chf(2_000)} will not be sold: they join your balance. sattle.me fee: ${chf(20)}`)
     );
-    expect(screen.queryByTestId("split-identify")).toBeNull();
+    expect(dialog).toHaveTextContent(has(sats(200)));
+    // Cancelled: nothing changes.
+    await fireEvent.press(screen.getByText("Cancel"));
+    expect(mockRelease).not.toHaveBeenCalled();
+    // Refused by the relays: it still waits.
+    mockRelease.mockRejectedValueOnce(new Error("Unreachable"));
+    await press("split-waiting-keep");
+    await press("keep-in-bitcoin-confirm");
+    await waitFor(() => expect(mockRelease).toHaveBeenCalledTimes(1), SLOW);
+    expect(await screen.findByTestId("split-waiting-keep", {}, SLOW)).toBeTruthy();
+    expect(onSold).not.toHaveBeenCalled();
+
+    await press("split-waiting-keep");
+    await press("keep-in-bitcoin-confirm");
+    expect(await screen.findByText("Kept in bitcoin", {}, SLOW)).toBeTruthy();
+    expect(onSold).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByTestId("split-waiting")).toBeNull(), SLOW);
+    expect(screen.queryByTestId("split-notice")).toBeNull();
+  });
+
+  it("asks for no confirmation and opens no panel once the sale is automatic", async () => {
+    await merchantDevice();
+    await updateAccount({ saleMode: "auto" });
+    const server = await loggedIn();
+    receive(100_000n);
+    await press("show-wallet");
+    expect(await screen.findByTestId("split-waiting-caption", {}, SLOW)).toHaveTextContent(
+      "At the next unlock"
+    );
+    await waitFor(
+      () => expect(server.requests.some(({ path }) => path === "/orders/status")).toBe(true),
+      SLOW
+    );
+    expect(screen.queryByTestId("split-waiting-action")).toBeNull();
+    expect(screen.queryByTestId("split-offer")).toBeNull();
+    // The fee of keeping it, none here: not said.
+    await press("split-waiting-keep");
+    expect(await screen.findByTestId("keep-in-bitcoin", {}, SLOW)).not.toHaveTextContent(/fee/);
+  });
+
+  it("asks how to sell when the unlock's attempt could not, its panel closed", async () => {
+    await merchantDevice();
+    await loggedIn();
+    receive(100_000n);
+    await updateAccount({ saleMode: "unset" });
+    // The background gets no connection of the wallet: the attempt is left to "Wallet"'s.
+    await sellAtUnlock((await loadTerminalProfile()) as OwnerTerminalProfile);
+    expect(isAutoSaleAsked()).toBe(false);
+    jest.spyOn(walletAccess, "isAccountWalletOpen").mockReturnValue(true);
+    await press("show-wallet");
+    await waitFor(() => expect(isAutoSaleAsked()).toBe(true), SLOW);
+    // One panel at a time: it comes once "Stay informed" is answered.
+    await press("notifications-offer-later");
+    expect(await screen.findByTestId("auto-sale", {}, SLOW)).toBeTruthy();
+    await waitFor(
+      () => expect(screen.getByTestId("split-waiting-action")).not.toBeDisabled(),
+      SLOW
+    );
+    expect(screen.queryByTestId("split-offer")).toBeNull();
+  });
+
+  it("tells what waited before the split went to 100 % in bitcoin: no sale planned", async () => {
+    await merchantDevice();
+    fake.startScenario("ready", ADDRESS);
+    await renderRouter(routes, { initialUrl: "/wallet" });
+    receive(100_000n);
+    await updateAccount({ bitcoinPercent: 100, payoutAccountId: null });
+    await press("show-wallet");
+    expect(await screen.findByTestId("split-waiting-caption", {}, SLOW)).toHaveTextContent(
+      "No sale planned"
+    );
+    expect(screen.queryByTestId("split-waiting-action")).toBeNull();
+    expect(screen.getByTestId("split-waiting-keep")).toBeTruthy();
   });
 
   it("takes the Lightning fees from the share when the wallet holds the share only", async () => {
@@ -612,13 +785,24 @@ describe('the split\'s sale in "Wallet"', () => {
     await merchantDevice();
     fake.startScenario("newCustomer", ADDRESS);
     await renderRouter(routes, { initialUrl: "/wallet" });
-    receive(100_000n);
     await press("show-wallet");
+    // Nothing waits yet: a notice.
     const notice = await screen.findByTestId("split-notice-text", {}, SLOW);
     expect(notice).toHaveTextContent(/Your split puts 20\s?% in CHF/);
+    expect(screen.queryByTestId("split-waiting")).toBeNull();
+    // A share waits: its card says it, instead of the notice.
+    await press("hide-wallet");
+    receive(100_000n);
+    await press("show-wallet");
+    await waitFor(
+      () =>
+        expect(screen.getByTestId("split-waiting-caption")).toHaveTextContent("Selling to set up"),
+      SLOW
+    );
+    expect(screen.queryByTestId("split-notice")).toBeNull();
     expect(screen.queryByTestId("split-offer")).toBeNull();
     // "Set up selling" opens "Sell".
-    await press("split-notice-action");
+    await press("split-waiting-action");
     expect(await screen.findByTestId("sell-phone", {}, SLOW)).toBeTruthy();
   });
 
@@ -631,6 +815,7 @@ describe('the split\'s sale in "Wallet"', () => {
     // Whatever it would have started has run.
     for (let turn = 0; turn < 10; turn++) await act(async () => Promise.resolve());
     expect(screen.queryByTestId("split-notice")).toBeNull();
+    expect(screen.queryByTestId("split-waiting")).toBeNull();
     expect(server.requests).toHaveLength(0);
   });
 });

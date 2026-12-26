@@ -153,7 +153,9 @@ describe("the sign-up's Mt Pelerin before the bank details", () => {
     expect(screen.getByTestId("mtpelerin-intro")).toHaveTextContent(
       /Your mobile number and a code received by SMS, then your e-mail/
     );
-    expect(screen.getByTestId("mtpelerin-intro")).toHaveTextContent(/Nothing is sold without you/);
+    expect(screen.getByTestId("mtpelerin-intro")).toHaveTextContent(
+      /sells this share when you unlock it, without any other confirmation/
+    );
     expect(screen.queryByTestId("bank-iban")).toBeNull();
     expect(screen.queryByTestId("bank-submit")).toBeNull();
     // Its two buttons, then "Powered by" and Mt Pelerin's logo.

@@ -17,7 +17,7 @@ import { createPasskeyWallet } from "@/lib/breez/passkey";
 import { disconnectWallet, getWalletLightningAddress } from "@/lib/breez/wallet";
 import { loadTerminalProfile } from "@/lib/terminal/profile";
 import { closeAccount, getAccountSettings, updateAccount } from "@/features/account/session";
-import { bitcoinFeeWaived } from "@/features/onboarding/SplitFees";
+import { feeStarted } from "@/features/fees/terms";
 import { DEFAULT_RELAYS as BACKUP_RELAYS } from "@/config/relays";
 import * as tapToPayConfig from "@/config/tap-to-pay";
 import * as store from "@/lib/settings/store";
@@ -265,12 +265,12 @@ describe("sign-up flow", () => {
     // Swiss format of the device locale. The bitcoin fee
     // waived until the end of 2026 (split-fees.test.tsx), Mt Pelerin's range on the share sold.
     expect(screen.getByTestId("sattle-fee")).toHaveTextContent(
-      bitcoinFeeWaived()
-        ? /On everything you take in, converted or notFree until 31 December 20261%0%$/
-        : /On everything you take in, converted or not1%$/
+      feeStarted("account")
+        ? /On the 100% kept in bitcoin1%$/
+        : /On the 100% kept in bitcoinFree until 31 December 20261%0%$/
     );
     expect(screen.getByTestId("conversion-fee")).toHaveTextContent(
-      /^Conversion to Swiss francs.*\+ 0\.5% to 1\.3%/
+      /On the 0% converted to CHF.*0\.5% to 1\.3%/
     );
 
     await setSplit(50);
@@ -429,7 +429,10 @@ describe("sign-up flow", () => {
 
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
     await expect(savedSettings()).resolves.toEqual({
-      version: 25,
+      version: 26,
+      formerSplits: [],
+      saleMode: "auto",
+      splitReleases: [],
       withCards: false,
       memberships: [],
       bankCard: null,
@@ -543,7 +546,7 @@ describe("sign-up flow", () => {
       "Payout currency: Euros"
     );
     expect(screen.getByTestId("conversion-fee")).toHaveTextContent(
-      /^Conversion to euros.*0\.5% to 1\.3%/
+      /On the 0% converted to EUR.*0\.5% to 1\.3%/
     );
 
     await setSplit(70);
@@ -579,7 +582,10 @@ describe("sign-up flow", () => {
 
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
     await expect(savedSettings()).resolves.toEqual({
-      version: 25,
+      version: 26,
+      formerSplits: [],
+      saleMode: "auto",
+      splitReleases: [],
       withCards: false,
       memberships: [],
       bankCard: null,
@@ -860,7 +866,10 @@ describe("sign-up flow", () => {
     // Saved as soon as the account exists, the payout currency and the welcome screen's answer
     // included.
     await expect(savedSettings()).resolves.toEqual({
-      version: 25,
+      version: 26,
+      formerSplits: [],
+      saleMode: "auto",
+      splitReleases: [],
       withCards: false,
       memberships: [],
       bankCard: null,

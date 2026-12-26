@@ -6,6 +6,7 @@ import {
   getAccountSettings,
   getAccountTeamKeys,
   getAccountWalletId,
+  isAccountOpenedByWords,
   updateAccount,
   whenAccountSynced,
   whenBackedUp,
@@ -23,7 +24,9 @@ import { moveTeam, relayCall, syncTeamChannels } from "@/features/team/owner";
 import { readRoster } from "@/features/team/roster";
 import { findUnsettled } from "@/features/team/unsettled";
 import { refreshTerminalDetails } from "@/features/terminal/activate";
+import { settingsHaveMainWallet } from "@/features/account/main-wallet";
 import { renameAccountPasskey } from "@/features/account/passkey-name";
+import { confirmAccountPasskey } from "@/features/account/wallet-access";
 import { syncAddressDescription } from "@/features/terminal/address-description";
 import { saveDeviceBankCardLink } from "@/features/tap-to-pay/device-link";
 import { saveBranding } from "@/features/terminal/branding";
@@ -61,7 +64,9 @@ import {
   type BusinessAddress,
   fullLogoViews,
   type MerchantSettings,
-  type SettingsPatch
+  type SettingsPatch,
+  type SplitRelease,
+  SPLIT_RELEASES_MAX
 } from "@/lib/settings/merchant";
 
 /*
@@ -156,9 +161,11 @@ export async function applyToThisDevice(settings: MerchantSettings): Promise<voi
  * After a change of the open account's settings, saved or cancelled (here, or the check of its 12
  * words: src/features/recovery-check/): this device follows the settings as they are now, not
  * the copy the change saved (another change, saved after it, may have been cancelled since), then
- * the members' channels in the background (syncTeamChannels). Never rejects.
+ * the members' channels in the background (syncTeamChannels). Nothing follows an account opened
+ * with its words: the device, borrowed maybe, keeps nothing of it. Never rejects.
  */
 export async function followAccountSettings(): Promise<void> {
+  if (isAccountOpenedByWords()) return;
   const settings = getAccountSettings();
   if (settings) await applyToThisDevice(settings);
   void syncTeamChannels();
@@ -452,21 +459,65 @@ export function changeVatRate(vatRate: number | null): Promise<MerchantSettings>
 /**
  * "Split" and "Bank account": the share kept in bitcoin, the payout currency and the
  * Mt Pelerin bank account the fiat share is wired to (its id: null at 100 % bitcoin, required
- * below; its details stay Mt Pelerin's).
+ * below; its details stay Mt Pelerin's). Another bank account while the share is sold automatically
+ * (`saleMode`) asks for the passkey first: no sale asks for it. Its prompt dismissed, nothing is
+ * saved and it rejects with the passkey's `cancelled` (toUnlockFailure gives null for it).
  */
-export function changeSplit({
+export async function changeSplit({
   bitcoinPercent,
   payoutCurrency,
-  payoutAccountId
+  payoutAccountId,
+  release = null
 }: {
   bitcoinPercent: number;
   payoutCurrency: string;
   payoutAccountId: string | null;
+  /** What waits for its sale, kept in bitcoin in the same change (releaseSplitShare). */
+  release?: SplitRelease | null;
 }): Promise<MerchantSettings> {
   if ((bitcoinPercent === 100) !== (payoutAccountId === null)) {
-    return Promise.reject(new SettingsError("invalid", "A bank account exactly below 100 %"));
+    throw new SettingsError("invalid", "A bank account exactly below 100 %");
   }
-  return save(() => ({ bitcoinPercent, payoutCurrency, payoutAccountId }));
+  const settings = openSettings();
+  if (
+    payoutAccountId !== null &&
+    payoutAccountId !== settings.payoutAccountId &&
+    settings.saleMode === "auto" &&
+    settingsHaveMainWallet(settings)
+  ) {
+    await confirmAccountPasskey({ accountWallet: false });
+  }
+  return save((current) => ({
+    bitcoinPercent,
+    payoutCurrency,
+    payoutAccountId,
+    ...(release === null ? {} : { splitReleases: withRelease(current.splitReleases, release) })
+  }));
+}
+
+/** `releases` with `release`, what of it one of them covers already left out. */
+function withRelease(releases: SplitRelease[], { through, ...release }: SplitRelease) {
+  const since = Math.max(release.since, releases.at(-1)?.through ?? 0);
+  if (since >= through) return releases;
+  return [...releases, { since, through, at: Math.max(release.at, through) }].slice(
+    -SPLIT_RELEASES_MAX
+  );
+}
+
+/**
+ * "Keep in bitcoin": the share to convert of the receipts of `release` that no sale covers is no
+ * longer to sell (src/features/sell/split-release.ts).
+ */
+export function releaseSplitShare(release: SplitRelease): Promise<MerchantSettings> {
+  return save((current) => ({ splitReleases: withRelease(current.splitReleases, release) }));
+}
+
+/**
+ * How the share to convert is sold. "auto" is asked for with the passkey first
+ * (src/features/sell/auto-sale.ts): the sales no longer ask for it.
+ */
+export function changeSaleMode(saleMode: "auto" | "manual"): Promise<MerchantSettings> {
+  return save(() => ({ saleMode }));
 }
 
 /**

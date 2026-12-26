@@ -353,6 +353,8 @@ export function CardSheet({
       onClose={framedHere ? () => setFraming(null) : onClose}
       dismissible={!held}
       dialogWidth={framedHere ? 560 : dialogWidthOf(mode)}
+      // A Bitcoin address under the fee's notice takes more than 640.
+      dialogMaxHeight={mode.kind === "wallet" ? 700 : undefined}
       // While held, shown disabled (Sheet).
       back={
         framedHere

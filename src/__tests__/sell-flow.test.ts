@@ -1085,7 +1085,7 @@ describe("a sale", () => {
   });
 
   it.each([
-    { kind: "of the split", oid: splitOid(1763168400) },
+    { kind: "of the split", oid: splitOid(1763164800, 1763168400) },
     { kind: 'of "Sell"', oid: undefined }
   ])(
     "follows a deferred sell $kind paid, which never has a transaction: received, listed, counted",

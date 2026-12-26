@@ -3,53 +3,20 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 
-import { Callout } from "@/components/ui/Callout";
 import { Text } from "@/components/ui/Text";
 import { SELL_TRANSFER_FEE } from "@/config/mtpelerin";
+import { FeeDisc } from "@/features/fees/FeeDisc";
+import { feeFreeUntilText, feeRateText, feeStarted } from "@/features/fees/terms";
 import { fiatText, transferThresholdText } from "@/features/sell/parts";
-import { formatDate } from "@/lib/locale/date";
 import { formatPercent } from "@/lib/locale/format";
 import { makeStyles, radius, sans, type } from "@/theme";
 import type { PayoutCurrency } from "@/config/payout-currencies";
 
 /**
- * sattle.me's fee (percent points), on everything the merchant takes in: the share kept in bitcoin
- * and the share sold alike. Hard-coded in the app, not read from an API. Waived until
- * BITCOIN_FEE_FREE_UNTIL: shown struck through, 0 % after it, until then.
- */
-export const BITCOIN_FEE_PERCENT = 1;
-
-/**
- * The end of the bitcoin fee's waiver: the 31 December 2026 over in Switzerland (Unix ms, midnight
- * of 1 January 2027 in Zurich, UTC+1 in winter). From then on, the fee shows as it is.
- */
-export const BITCOIN_FEE_FREE_UNTIL = Date.parse("2026-12-31T23:00:00Z");
-
-/**
- * The last day of the waiver, as it is written: noon of the 31 December in the device's own time
- * zone, which formatDate writes in (noon UTC is already the 1st of January from UTC+12 on).
- */
-const BITCOIN_FEE_FREE_LAST_DAY = new Date(2026, 11, 31, 12);
-
-/**
- * Mt Pelerin's fees on the share sold, in addition: its own, set by Mt Pelerin and not sattle.me's,
+ * Mt Pelerin's fees on the share sold: its own, set by Mt Pelerin and not sattle.me's,
  * shown as a range. A sale shows Mt Pelerin's exact fees before it is made (its estimate).
  */
 export const MTPELERIN_FEE_RANGE_PERCENT = { min: 0.5, max: 1.3 } as const;
-
-/** Whether the bitcoin fee is waived at `now` (Unix ms). */
-export function bitcoinFeeWaived(now: number = Date.now()): boolean {
-  return now < BITCOIN_FEE_FREE_UNTIL;
-}
-
-/** "31 December 2026": the waiver's last day, in the device's locale. */
-export function bitcoinFeeFreeUntilText(languageTag: string): string {
-  return formatDate(BITCOIN_FEE_FREE_LAST_DAY, languageTag, {
-    day: "numeric",
-    month: "long",
-    year: "numeric"
-  });
-}
 
 /** "0.5% to 1.3%": Mt Pelerin's range, in the device's locale. */
 export function mtPelerinFeeRangeText(t: TFunction, languageTag: string): string {
@@ -60,33 +27,37 @@ export function mtPelerinFeeRangeText(t: TFunction, languageTag: string): string
 }
 
 /**
- * The fees card of "Split", under the bar: one row per fee, each saying what it applies to, so that
- * neither reads as a column's alone. sattle.me's fee first, on everything taken in, converted or
- * not: while it is waived, its rate struck through, 0 % beside it in the green of "Free until …",
- * under it. Then the conversion's, Mt Pelerin's range with its "+", on the share sold only (grey
- * without a fiat share), and how its transfers go in a small warning under it, the row's whole
- * width (with a fiat share only). The sign-up's split and the settings' share it.
+ * The fees card of "Split", under the bar: one row per share, each saying what it pays and on how
+ * much of what is taken in. sattle.me's fee on the share kept in bitcoin (grey without one): before
+ * it starts, its rate struck through, 0 % beside it in the green of "Free until …", under it. Then
+ * Mt Pelerin's range on the share converted (grey without one), and how its transfers go under it.
+ * The sign-up's split and the settings' share it.
  */
 export function SplitFees({
   payoutCurrency,
-  hasFiat,
+  bitcoinPercent,
   languageTag
 }: {
   payoutCurrency: PayoutCurrency;
-  hasFiat: boolean;
+  bitcoinPercent: number;
   languageTag: string;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const waived = bitcoinFeeWaived();
-  const fee = formatPercent(BITCOIN_FEE_PERCENT, languageTag);
+  const waived = !feeStarted("account");
+  const fee = feeRateText("account", languageTag);
   const free = formatPercent(0, languageTag);
+  const hasFiat = bitcoinPercent < 100;
+  const hasBitcoin = bitcoinPercent > 0;
   return (
     <View style={styles.fees}>
       <FeeRow
+        currency={null}
         title={t("split.sattleFee")}
-        scope={t("split.sattleFeeScope")}
-        promo={waived ? t("split.freeUntil", { date: bitcoinFeeFreeUntilText(languageTag) }) : null}
+        scope={t("split.sattleFeeScope", { bitcoin: formatPercent(bitcoinPercent, languageTag) })}
+        promo={
+          waived ? t("split.freeUntil", { date: feeFreeUntilText("account", languageTag) }) : null
+        }
         rate={
           waived ? (
             // Read as one: "0 % instead of 1 %", not the two figures in a row.
@@ -98,27 +69,32 @@ export function SplitFees({
               <Text singleLine style={[styles.rate, styles.struck]}>
                 {fee}
               </Text>
-              <Text singleLine style={[styles.rate, styles.free]}>
+              <Text singleLine style={[styles.rate, hasBitcoin ? styles.free : styles.muted]}>
                 {free}
               </Text>
             </View>
           ) : (
-            <Text singleLine style={styles.rate}>
+            <Text singleLine style={[styles.rate, !hasBitcoin && styles.muted]}>
               {fee}
             </Text>
           )
         }
+        muted={!hasBitcoin}
         testID="sattle-fee"
       />
       <View style={styles.divider} />
       <FeeRow
-        title={t("split.conversionFee", { currency: t(`currencies.${payoutCurrency}`) })}
-        scope={t("split.conversionFeeScope")}
-        // No share sold, no transfer: no warning.
+        currency={payoutCurrency}
+        title={t("split.conversionFee")}
+        scope={t("split.conversionFeeScope", {
+          fiat: formatPercent(100 - bitcoinPercent, languageTag),
+          currency: payoutCurrency
+        })}
+        // No share sold, no transfer: no note.
         note={hasFiat ? transferNoteText(t, payoutCurrency, languageTag) : null}
         rate={
           <Text singleLine style={[styles.rate, !hasFiat && styles.muted]}>
-            {t("split.extraFee", { fee: mtPelerinFeeRangeText(t, languageTag) })}
+            {mtPelerinFeeRangeText(t, languageTag)}
           </Text>
         }
         muted={!hasFiat}
@@ -150,6 +126,7 @@ function transferNoteText(t: TFunction, currency: PayoutCurrency, languageTag: s
 
 /** One fee: what it is and what it applies to on the left, its rate on the right. */
 function FeeRow({
+  currency,
   title,
   scope,
   note = null,
@@ -158,39 +135,42 @@ function FeeRow({
   muted = false,
   testID
 }: {
+  /** The share it is on: null for the one kept in bitcoin, else the payout currency. */
+  currency: PayoutCurrency | null;
   title: string;
   scope: string;
-  /** A small warning under the row, its whole width (Mt Pelerin's transfer fee). */
+  /** Under it, how Mt Pelerin's transfers go. */
   note?: string | null;
   /** "Free until 31 December 2026", under its scope. */
   promo?: string | null;
   rate: ReactNode;
-  /** No share it applies to (0 % in fiat): its title turns grey. */
+  /** No share it applies to: grey. */
   muted?: boolean;
   testID: string;
 }) {
   const styles = useStyles();
   return (
     <View style={styles.fee} testID={testID}>
-      <View style={styles.row}>
-        <View style={styles.texts}>
-          <Text style={[styles.title, muted && styles.muted]}>{title}</Text>
-          <Text style={styles.scope}>{scope}</Text>
-          {promo === null ? null : (
-            // The pill is a view: on iOS, a text whose line is shorter than its font's reaches
-            // above and below its box (Text), which its own background would show.
-            <View style={styles.promo}>
-              <Text style={styles.promoText}>{promo}</Text>
-            </View>
-          )}
-        </View>
-        {rate}
+      <View style={muted && styles.faded}>
+        <FeeDisc currency={currency} size={28} />
       </View>
-      {note === null ? null : (
-        <Callout tone="warning" small>
-          {note}
-        </Callout>
-      )}
+      <View style={styles.body}>
+        <View style={styles.row}>
+          <View style={styles.texts}>
+            <Text style={[styles.title, muted && styles.muted]}>{title}</Text>
+            <Text style={styles.scope}>{scope}</Text>
+            {promo === null ? null : (
+              // The pill is a view: on iOS, a text whose line is shorter than its font's reaches
+              // above and below its box (Text), which its own background would show.
+              <View style={styles.promo}>
+                <Text style={styles.promoText}>{promo}</Text>
+              </View>
+            )}
+          </View>
+          {rate}
+        </View>
+        {note === null ? null : <Text style={styles.scope}>{note}</Text>}
+      </View>
     </View>
   );
 }
@@ -205,9 +185,12 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     borderRadius: radius.lg,
     boxShadow: shadow.card
   },
-  fee: { gap: 10, paddingVertical: 14 },
+  fee: { flexDirection: "row", gap: 12, paddingVertical: 14 },
+  faded: { opacity: 0.45 },
+  body: { flex: 1, minWidth: 0, gap: 8 },
   row: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
-  divider: { height: 1, backgroundColor: colors.border.faint },
+  // Under the texts, past the disc.
+  divider: { height: 1, marginLeft: 40, backgroundColor: colors.border.faint },
   texts: { flex: 1, minWidth: 0, gap: 3, alignItems: "flex-start" },
   title: {
     ...sans(700),

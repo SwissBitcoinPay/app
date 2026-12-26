@@ -1,13 +1,15 @@
 import type { TFunction } from "i18next";
 
 import type { IconName } from "@/components/ui/Icon";
-import type { NetPart, NetValue } from "@/features/activity/day-net";
+import { getFeeAddress } from "@/config/fees";
+import { lessFee, type NetPart, type NetValue } from "@/features/activity/day-net";
 import { formatSignedFiat } from "@/features/wallet/model";
 import type { PendingDeposit } from "@/lib/breez/types";
 import { MAX_DEPOSIT_CLAIM_FEE_SATS } from "@/lib/breez/config";
 import { cleanDescription } from "@/lib/card/card-invoice";
 import type { MovementValue } from "@/lib/card/movement-value";
 import type { CardPaymentEntry } from "@/lib/card/payment-entry";
+import { cardFeeOf } from "@/lib/fees/fee-of";
 import { withCurrency } from "@/lib/locale/currency";
 import { decimalSeparator, formatInteger } from "@/lib/locale/format";
 import type { ThemeColors } from "@/theme";
@@ -358,11 +360,17 @@ function netValueOf(value: KeptValue | null): NetValue | null {
     : { minor: BigInt(value.minor), digits: value.digits, currency: value.currency };
 }
 
+/** sattle.me's fee on a top-up from outside (cardFeeOf); null for any other row that pays none. */
+export function rowSattleFee(row: CardHistoryRow): bigint | null {
+  if (row.kind !== "movement" || row.recovered || getFeeAddress() === null) return null;
+  return cardFeeOf(row.movement);
+}
+
 /**
  * What a row adds to its day's net (activity/day-net.ts): only what moved, proven (a
  * payment sent, a recharge, funds recovered, a return, a withdrawal, a movement the SDK cannot
- * tell, a row of the card's v2 history); never a payment refused, failed, being sent or uncertain.
- * Its value as it was kept (none: its sats).
+ * tell, a row of the card's v2 history), a top-up less sattle.me's fee; never a payment refused,
+ * failed, being sent or uncertain. Its value as it was kept (none: its sats).
  */
 export function rowNetPart(row: CardHistoryRow): NetPart | null {
   switch (row.kind) {
@@ -373,12 +381,15 @@ export function rowNetPart(row: CardHistoryRow): NetPart | null {
         value: null
       };
     case "movement":
-      return {
-        // A return and a withdrawal left the card; only a recharge came in.
-        way: row.movement.kind === "recharge" ? "in" : "out",
-        sats: row.movement.amountSats,
-        value: netValueOf(row.movement.value)
-      };
+      return lessFee(
+        {
+          // A return and a withdrawal left the card; only a recharge came in.
+          way: row.movement.kind === "recharge" ? "in" : "out",
+          sats: row.movement.amountSats,
+          value: netValueOf(row.movement.value)
+        },
+        rowSattleFee(row) ?? 0n
+      );
     case "legacy":
       return {
         way: row.row.kind === "recharge" ? "in" : "out",

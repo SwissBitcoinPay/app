@@ -53,6 +53,7 @@ import { mtpSaleLines } from "@/features/sell/sale-detail";
 import { useBranding } from "@/features/terminal/branding";
 import { usePos } from "@/features/terminal/pos";
 import { IdLink, TxLink } from "@/features/onchain/TxLink";
+import { mtPelerinFeeRangeText } from "@/features/onboarding/SplitFees";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
 import {
   addressGroups,
@@ -70,7 +71,7 @@ import { logFailure } from "@/lib/log/log";
 import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
 import { PAYMENT_LINK_PATH, paymentLinkFragment } from "@/lib/payment-link/link";
 import { datePeriodOf } from "@/lib/date-periods";
-import { formatInteger } from "@/lib/locale/format";
+import { formatInteger, formatPercent } from "@/lib/locale/format";
 import type { ColumnValue, TableFilters } from "@/lib/table";
 import { formatSatsGrouped } from "@/lib/terminal/amount";
 import {
@@ -103,8 +104,15 @@ import {
 } from "./format";
 import { AcceptAction, acceptanceTexts, shopOf } from "./AcceptAction";
 import { acceptanceAmounts } from "./acceptance";
-import { dayListedWhole, dayNet, dayNetText, localDayStart, type NetPart } from "./day-net";
-import type { ActivityBy, ActivityItem, FollowUp } from "./model";
+import {
+  dayListedWhole,
+  dayNet,
+  dayNetText,
+  lessFee,
+  localDayStart,
+  type NetPart
+} from "./day-net";
+import type { ActivityBy, ActivityItem, FollowUp, SattleFee } from "./model";
 import {
   MovementAmounts,
   MovementDay,
@@ -763,12 +771,17 @@ function RowAmounts({
 
 /**
  * What a row adds to its day's net (day-net.ts): only what is proven, done and credited (no state,
- * no credit waiting), received ("+") or sent ("−"), its sats and its value. Never a sale paid by
- * bank card: its money is in Stripe, not in the balance.
+ * no credit waiting), received ("+", less sattle.me's fees) or sent ("−"), its sats and its value.
+ * Never a sale paid by bank card: its money is in Stripe, not in the balance.
  */
 export function netPartOf(item: ActivityItem, format: ActivityFormat): NetPart | null {
   if (item.bankCard || item.state !== null || item.pendingCredit || item.sats === null) return null;
-  return { way: item.source === "send" ? "out" : "in", sats: item.sats, value: format.value(item) };
+  const part: NetPart = {
+    way: item.source === "send" ? "out" : "in",
+    sats: item.sats,
+    value: format.value(item)
+  };
+  return item.sattleFee ? lessFee(part, item.sattleFee.sats) : part;
 }
 
 /**
@@ -1553,6 +1566,14 @@ export function ActivitySheet({
                   ) : null}
                 </>
               ) : null}
+              {shown.sattleFee ? (
+                <SattleFeeRows
+                  item={shown}
+                  fee={shown.sattleFee}
+                  format={format}
+                  satsFirst={satsFirst}
+                />
+              ) : null}
               {shown.payments.length > 1 ? (
                 <DetailRow label={t("activity.detail.payments")}>
                   <Text style={styles.detailValue}>{shown.payments.length}</Text>
@@ -1845,8 +1866,66 @@ function Recipient({ recipient }: { recipient: SentRecipient }) {
 }
 
 /**
- * "Sending fees": in the unit shown first (as the amount above, "Currency shown first"), the other
- * under it, smaller; its sats alone while no rate values them (feeText).
+ * What a receipt pays: sattle.me's fee on the share kept in bitcoin, and Mt Pelerin's range on the
+ * share to convert, unless it was kept in bitcoin instead. Only the one there is when all of it was
+ * kept, or all of it to convert.
+ */
+function SattleFeeRows({
+  item,
+  fee,
+  format,
+  satsFirst
+}: {
+  item: ActivityItem;
+  fee: SattleFee;
+  format: ActivityFormat;
+  satsFirst: boolean;
+}) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const { languageTag } = usePos();
+  const currency = useAccountSettings()?.payoutCurrency ?? "";
+  const { sats, keptPercent, released } = fee;
+  const percent = (share: number) => formatPercent(share, languageTag);
+  return (
+    <>
+      {keptPercent > 0 || released ? (
+        <DetailRow label={t("split.sattleFee")}>
+          <View style={styles.feeStack} testID="activity-detail-sattle-fee">
+            {sats === 0n ? (
+              <Text style={styles.detailValue}>{t("wallet.detail.noFee")}</Text>
+            ) : (
+              <SendFee sats={sats} fiat={format.feeText(item, sats)} satsFirst={satsFirst} />
+            )}
+            {keptPercent < 100 ? (
+              <Text style={styles.feeUnder}>
+                {released
+                  ? t("wallet.detail.feeReleased")
+                  : t("split.sattleFeeScope", { bitcoin: percent(keptPercent) })}
+              </Text>
+            ) : null}
+          </View>
+        </DetailRow>
+      ) : null}
+      {keptPercent < 100 && !released ? (
+        <DetailRow label={t("split.conversionFee")}>
+          <View style={styles.feeStack} testID="activity-detail-conversion-fee">
+            <Text style={styles.detailValue}>{mtPelerinFeeRangeText(t, languageTag)}</Text>
+            <Text style={styles.feeUnder}>
+              {keptPercent === 0
+                ? t("wallet.detail.allConverted", { currency })
+                : t("split.conversionFeeScope", { fiat: percent(100 - keptPercent), currency })}
+            </Text>
+          </View>
+        </DetailRow>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * "Sending fees" and sattle.me's: in the unit shown first (as the amount above, "Currency shown
+ * first"), the other under it, smaller; its sats alone while no rate values them (feeText).
  */
 function SendFee({
   sats,

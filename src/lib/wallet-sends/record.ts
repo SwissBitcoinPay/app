@@ -146,7 +146,10 @@ export function walletSendEvent(keys: WalletSendKeys, send: WalletSend): NostrEv
   });
 }
 
-/** The records of the payments sent from `since` to `until` (Unix seconds, both included). */
+/**
+ * The records of the wallet's payments, sendings and fees (src/lib/wallet-fees/), from `since` to
+ * `until` (Unix seconds, both included).
+ */
 export function walletSendsFilter(
   keys: WalletSendKeys,
   since: number,
@@ -164,93 +167,116 @@ function addressOf(event: NostrEvent): string | undefined {
   return event.tags.find(([name]) => name === "d")?.[1];
 }
 
-/** The payments sent among events relays sent (walletSendsOf). */
-export type WalletSends = {
-  /** By payment id. */
-  sends: Map<string, WalletSend>;
-  /** The record of each, by payment id (the copy relays keep). */
+/** One type of the records of the wallet's payments: how its value reads, and where it is. */
+export type WalletRecordType<T> = {
+  type: string;
+  /** Throws NewerRecordError for a value of a newer version. */
+  parse(value: unknown): T | null;
+  addressOf(keys: WalletSendKeys, record: T): string;
+};
+
+export const WALLET_SEND_RECORDS: WalletRecordType<WalletSend> = {
+  type: RECORD_TYPE,
+  parse: parseWalletSend,
+  addressOf: (keys, send) => walletSendAddress(keys, send.payment)
+};
+
+/** The records of the wallet's payments among events relays sent (walletRecordsOf), by address. */
+export type WalletRecords<T> = {
+  records: Map<string, T>;
+  /** The event of each (the copy relays keep). */
   events: Map<string, NostrEvent>;
   /** The addresses of records of a newer format: neither told nor written over. */
   newer: Set<string>;
 };
 
 /**
- * The sendings among `events` (openRecord: author, decryption, type, signature), each checked
- * against its address and its date (the payment's); of two copies of one (two devices wrote it at
- * once), the one of the lower id, which relays keep (NIP-01).
+ * The records of `recordType` among `events` (openRecord: author, decryption, type, signature), each
+ * checked against its address and its date (the payment's); of two copies of one (two devices wrote
+ * it at once), the one of the lower id, which relays keep (NIP-01).
  */
-export function walletSendsOf(keys: WalletSendKeys, events: readonly unknown[]): WalletSends {
-  const sends = new Map<string, WalletSend>();
-  const records = new Map<string, NostrEvent>();
+export function walletRecordsOf<T extends { at: number }>(
+  recordType: WalletRecordType<T>,
+  keys: WalletSendKeys,
+  events: readonly unknown[]
+): WalletRecords<T> {
+  const records = new Map<string, T>();
+  const kept = new Map<string, NostrEvent>();
   const newer = new Set<string>();
   const checked = new Set<string>();
   for (const value of events) {
     const id = (value as { id?: unknown } | null)?.id;
     if (typeof id === "string" && checked.has(id)) continue;
     const opened = openRecord(value, {
-      type: RECORD_TYPE,
+      type: recordType.type,
       encryptionKey: keys.encryptionKey,
       address: () => true,
       author: keys.nostr.publicKey,
       parse: (payload, event) => {
-        const send = parseWalletSend(payload);
-        return send &&
-          event.created_at === send.at &&
-          addressOf(event) === walletSendAddress(keys, send.payment)
-          ? send
+        const record = recordType.parse(payload);
+        return record &&
+          event.created_at === record.at &&
+          addressOf(event) === recordType.addressOf(keys, record)
+          ? record
           : null;
       }
     });
     if (!opened) continue;
     checked.add(opened.event.id);
+    const address = addressOf(opened.event)!;
     if (opened.status === "newer") {
-      const address = addressOf(opened.event);
-      if (address !== undefined) newer.add(address);
+      newer.add(address);
       continue;
     }
-    const known = records.get(opened.value.payment);
+    const known = kept.get(address);
     if (!known || opened.event.id < known.id) {
-      sends.set(opened.value.payment, opened.value);
-      records.set(opened.value.payment, opened.event);
+      records.set(address, opened.value);
+      kept.set(address, opened.event);
     }
   }
-  for (const [payment] of sends) {
-    if (newer.has(walletSendAddress(keys, payment))) {
-      sends.delete(payment);
-      records.delete(payment);
-    }
+  for (const address of newer) {
+    records.delete(address);
+    kept.delete(address);
   }
-  return { sends, events: records, newer };
+  return { records, events: kept, newer };
 }
 
-export type WalletSendsRead = WalletSends & {
+export type WalletRecordsRead = Omit<WalletRecords<never>, "records"> & {
   /** How many relays answered, each with every page of its events. */
   answered: number;
-  /** How many of them hold each sending's record, by payment id. */
+  /** How many of them hold each record, by address. */
   copies: Map<string, number>;
 };
 
 /**
- * The sendings of `since` to `until` that the relays of `call` hold, read whole, page by page.
- * Never rejects: `answered` says how many relays did.
+ * The records of `types` of `since` to `until` that the relays of `call` hold, read whole, page by
+ * page. Never rejects: `answered` says how many relays did.
  */
-export async function fetchWalletSends(
+export async function fetchWalletRecords(
+  types: readonly WalletRecordType<{ at: number }>[],
   keys: WalletSendKeys,
   call: RelayCall,
   since: number,
   until?: number
-): Promise<WalletSendsRead> {
+): Promise<WalletRecordsRead> {
   const answers = await queryRelaysPaged(walletSendsFilter(keys, since, until), call, {
     whole: true,
     quorum: "majority"
   });
-  const read = walletSendsOf(keys, [...answers.values()].flat());
+  const all = [...answers.values()].flat();
+  const read = types.map((type) => walletRecordsOf(type, keys, all));
+  const kept = new Map(read.flatMap(({ events }) => [...events]));
   const copies = new Map<string, number>();
   for (const events of answers.values()) {
     const ids = new Set(events.map((event) => (event as { id?: unknown } | null)?.id));
-    for (const [payment, event] of read.events) {
-      if (ids.has(event.id)) copies.set(payment, (copies.get(payment) ?? 0) + 1);
+    for (const [address, event] of kept) {
+      if (ids.has(event.id)) copies.set(address, (copies.get(address) ?? 0) + 1);
     }
   }
-  return { ...read, answered: answers.size, copies };
+  return {
+    events: kept,
+    newer: new Set(read.flatMap(({ newer }) => [...newer])),
+    answered: answers.size,
+    copies
+  };
 }

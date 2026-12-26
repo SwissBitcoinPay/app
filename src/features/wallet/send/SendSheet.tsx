@@ -40,6 +40,7 @@ import {
 import { destinationKind, kindGlyph, KindIcon, targetKind } from "@/features/contacts/kind";
 import { useContacts } from "@/features/contacts/useContacts";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
+import { ReservedNote } from "@/features/sell/ReservedNote";
 import { usePos } from "@/features/terminal/pos";
 import { holdActivity } from "@/lib/activity";
 import type { SendDestination, SentPayment } from "@/lib/breez/types";
@@ -583,7 +584,7 @@ export function SendForm({
         ) : null}
 
         {destination ? (
-          <Form send={send} format={format} desktop={desktop} />
+          <Form send={send} reserves={source === undefined} format={format} desktop={desktop} />
         ) : aside !== null ? (
           <View style={desktop ? styles.asideDesktop : null}>{aside}</View>
         ) : null}
@@ -782,10 +783,13 @@ function RecipientStatus({ send }: { send: SendState }) {
 /** The form for the kind read: the invoice's amount, else the amount to send. */
 function Form({
   send,
+  reserves,
   format,
   desktop
 }: {
   send: SendState;
+  /** From the account's wallet, where the share that waits for its sale is set aside. */
+  reserves: boolean;
   format: WalletFormat;
   desktop: boolean;
 }) {
@@ -795,6 +799,10 @@ function Form({
   const destination = send.destination;
   if (!destination) return null;
   const locked = send.phase !== "edit";
+  const issue = send.amountIssue?.kind;
+  const reserved = (
+    <ReservedNote over={reserves && (issue === "aboveBalance" || issue === "feesAboveBalance")} />
+  );
   const fixedInvoice = destination.kind === "bolt11" && destination.amountSats !== null;
   // A balance in the unit being typed (in francs for an invoice of its own amount), to compare
   // it with the amount at a glance: francs rounded down, as francs typed become sats rounded up
@@ -824,6 +832,7 @@ function Form({
           <View style={styles.invoiceSats}>
             <SatsAmount value={formatSatsGrouped(destination.amountSats)} size={16} />
           </View>
+          {reserved}
         </View>
       ) : (
         <View style={styles.amount}>
@@ -857,6 +866,7 @@ function Form({
               {t("wallet.sendSheet.available", { amount: balanceWords(send.balanceSats) })}
             </Text>
           </View>
+          {reserved}
         </View>
       )}
 

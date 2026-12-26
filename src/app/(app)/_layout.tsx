@@ -110,7 +110,7 @@ function AccountCardPayments({ profile }: { profile: TerminalProfile }) {
 }
 
 function OwnerShell({ profile }: { profile: OwnerTerminalProfile }) {
-  useTeamChannelsSync(profile.walletId);
+  useTeamChannelsSync(profile);
   // Back in the foreground, the replacement of the relays sattle.me retired that waits is tried at
   // once (retired-relays.ts).
   useRetiredRelaysRetry();

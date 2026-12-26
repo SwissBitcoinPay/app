@@ -1,15 +1,19 @@
 import { MAX_SAVED_MEMBERSHIPS } from "@/config/profiles";
 import {
+  FORMER_SPLITS_MAX,
+  MAX_FORMER_ADDRESS_METADATA,
   MAX_LEGACY_TRANSFERS,
   NewerSettingsFormatError,
+  SPLIT_RELEASES_MAX,
   businessName,
   fullLogoViews,
   initialSettings,
-  MAX_FORMER_ADDRESS_METADATA,
   isMerchantSettings,
   parseMerchantSettings,
   shownFullLogoOnDark,
+  splitAt,
   touchSettings,
+  wereConverted,
   type MerchantSettings
 } from "@/lib/settings/merchant";
 import { imageViewOf } from "@/lib/media/image";
@@ -30,7 +34,10 @@ const SETTINGS_DIR =
   "file:///data/user/0/ch.swissbitcoinpay.checkout.staging/files/merchant-settings";
 
 const allBitcoin: MerchantSettings = {
-  version: 25,
+  version: 26,
+  formerSplits: [],
+  saleMode: "auto",
+  splitReleases: [],
   withCards: false,
   memberships: [],
   bankCard: null,
@@ -74,6 +81,27 @@ const halfFiat: MerchantSettings = {
   payoutAccountId: ACCOUNT_ID
 };
 
+/** `settings` as a format before 26 wrote them: no former share, sale mode nor release. */
+function before26({
+  formerSplits: _former,
+  saleMode: _mode,
+  splitReleases: _releases,
+  ...settings
+}: MerchantSettings): Omit<MerchantSettings, "formerSplits" | "saleMode" | "splitReleases"> {
+  return settings;
+}
+
+/** halfFiat read back from there: how it is sold is asked once, what was left unsold stays. */
+const halfFiat26: MerchantSettings = {
+  ...halfFiat,
+  saleMode: "unset",
+  splitReleases: [{ since: 0, through: halfFiat.splitSince, at: halfFiat.splitSince }]
+};
+const allBitcoin26: MerchantSettings = {
+  ...allBitcoin,
+  splitReleases: halfFiat26.splitReleases
+};
+
 /**
  * The bank details formats 12 to 17 kept (format 13 to 17's holder; format 12 said it otherwise).
  * Clearly fake details: the IBAN is the example of the Swiss IBAN documentation.
@@ -105,6 +133,9 @@ function before18(settings: MerchantSettings): {
     | "memberships"
     | "bankCard"
     | "bankCardLinks"
+    | "formerSplits"
+    | "saleMode"
+    | "splitReleases"
     | "version"
   > & {
     version: number;
@@ -123,11 +154,13 @@ function before18(settings: MerchantSettings): {
     bankCard: _bankCard,
     bankCardLinks: _links,
     ...rest
-  } = settings;
+  } = before26(settings);
   return {
     value: { ...rest, bank: settings.bitcoinPercent < 100 ? BANK_17 : null },
     expected: {
       ...settings,
+      saleMode: settings.bitcoinPercent < 100 ? "unset" : "auto",
+      splitReleases: halfFiat26.splitReleases,
       payoutAccountId: null,
       passkeyUserHandle: null,
       domain: null,
@@ -170,7 +203,10 @@ describe("isMerchantSettings", () => {
       1790000000123
     );
     expect(created).toEqual({
-      version: 25,
+      version: 26,
+      formerSplits: [],
+      saleMode: "auto",
+      splitReleases: [],
       withCards: false,
       memberships: [],
       bankCard: null,
@@ -282,7 +318,7 @@ describe("parseMerchantSettings", () => {
     const { formerAddressMetadata: _former, ...v11 } = { ...halfFiat, version: 11 };
     expect(parseMerchantSettings(v11)).toBeNull();
     // A newer one still throws: it is never replaced.
-    expect(() => parseMerchantSettings({ ...v11, version: 26 })).toThrow(NewerSettingsFormatError);
+    expect(() => parseMerchantSettings({ ...v11, version: 27 })).toThrow(NewerSettingsFormatError);
   });
 
   it("keeps the former metadata of the address only as the payee's metadata, each once", () => {
@@ -356,7 +392,7 @@ describe("parseMerchantSettings", () => {
   });
 
   it("refuses settings of a newer format", () => {
-    expect(() => parseMerchantSettings({ ...halfFiat, version: 26 })).toThrow(
+    expect(() => parseMerchantSettings({ ...halfFiat, version: 27 })).toThrow(
       NewerSettingsFormatError
     );
   });
@@ -391,17 +427,142 @@ describe("parseMerchantSettings", () => {
     expect(isMerchantSettings(without)).toBe(false);
   });
 
+  it("reads format 25: the sale mode asked for a share to convert, what was unsold released", () => {
+    const v25 = { ...before26(halfFiat), version: 25 };
+    const read = parseMerchantSettings(v25)!;
+    expect(read).toEqual(halfFiat26);
+    expect(wereConverted(read)).toBe(true);
+    expect(wereConverted(parseMerchantSettings(halfFiat)!)).toBe(false);
+    expect(parseMerchantSettings({ ...before26(allBitcoin), version: 25 })).toEqual(allBitcoin26);
+    // A sign-up under way, or a card holder's account, had nothing to sell.
+    for (const none of [
+      { ...v25, signUp: "bank", payoutAccountId: null },
+      { ...before26(allBitcoin), version: 25, usage: "card" }
+    ]) {
+      expect(parseMerchantSettings(none)).toMatchObject({
+        saleMode: "auto",
+        splitReleases: []
+      });
+    }
+    // Format 25 holding a field of format 26: not a file format 25 ever wrote, refused.
+    expect(parseMerchantSettings({ ...v25, formerSplits: [] })).toBeNull();
+    expect(parseMerchantSettings({ ...v25, saleMode: "auto" })).toBeNull();
+    expect(parseMerchantSettings({ ...v25, splitReleases: [] })).toBeNull();
+  });
+
+  it("keeps a merchant's former shares, the split's start never going back", () => {
+    const first = touchSettings(halfFiat, { bitcoinPercent: 80 }, 1_795_000_000_000);
+    expect(first).toMatchObject({
+      bitcoinPercent: 80,
+      splitSince: 1_795_000_000,
+      formerSplits: [{ since: 1_790_000_000, bitcoinPercent: 50 }]
+    });
+    // A clock behind the last change: one second after it.
+    const second = touchSettings(first, { bitcoinPercent: 20 }, 1_792_000_000_000);
+    expect(second.splitSince).toBe(1_795_000_001);
+    expect(second.formerSplits).toHaveLength(2);
+    expect(isMerchantSettings(second)).toBe(true);
+    // The same share, or another change: nothing to keep.
+    expect(touchSettings(second, { bitcoinPercent: 20 }).formerSplits).toBe(second.formerSplits);
+    expect(touchSettings(second, { businessName: "Bakery" }).splitSince).toBe(second.splitSince);
+    // During the sign-up, nothing was received yet.
+    expect(
+      touchSettings({ ...halfFiat, signUp: "bank" }, { bitcoinPercent: 80 }).formerSplits
+    ).toEqual([]);
+    let many = halfFiat;
+    for (let change = 0; change < FORMER_SPLITS_MAX + 5; change += 1) {
+      many = touchSettings(many, { bitcoinPercent: change % 2 ? 50 : 60 }, 1_795_000_000_000);
+    }
+    expect(many.formerSplits).toHaveLength(FORMER_SPLITS_MAX);
+    expect(many.formerSplits[0]!.since).toBeGreaterThan(halfFiat.splitSince);
+    expect(isMerchantSettings(many)).toBe(true);
+  });
+
+  it("gives the share of a payment's time, its first second the former one's", () => {
+    const splits = {
+      bitcoinPercent: 20,
+      splitSince: 3_000,
+      formerSplits: [
+        { since: 1_000, bitcoinPercent: 50 },
+        { since: 2_000, bitcoinPercent: 80 }
+      ]
+    };
+    expect(
+      [500, 1_000, 1_001, 2_000, 2_001, 3_000, 3_001].map((at) => splitAt(splits, at))
+    ).toEqual([50, 50, 50, 50, 80, 80, 20]);
+    expect(splitAt({ ...splits, formerSplits: [] }, 10)).toBe(20);
+  });
+
+  it("checks the former shares, the sale mode and the releases", () => {
+    const since = halfFiat.splitSince;
+    for (const valid of [
+      { formerSplits: [{ since: 1, bitcoinPercent: 0 }] },
+      { saleMode: "manual" },
+      { splitReleases: [{ since: 0, through: 10, at: 10 }] },
+      {
+        splitReleases: [
+          { since: 0, through: 10, at: 12 },
+          { since: 10, through: 20, at: 20 }
+        ]
+      }
+    ]) {
+      expect(isMerchantSettings({ ...halfFiat, ...valid })).toBe(true);
+    }
+    for (const invalid of [
+      { formerSplits: undefined },
+      { formerSplits: [{ since, bitcoinPercent: 50 }] },
+      { formerSplits: [{ since: 1, bitcoinPercent: 101 }] },
+      { formerSplits: [{ since: 1, bitcoinPercent: 1.5 }] },
+      {
+        formerSplits: [
+          { since: 2, bitcoinPercent: 50 },
+          { since: 2, bitcoinPercent: 60 }
+        ]
+      },
+      {
+        formerSplits: Array.from({ length: FORMER_SPLITS_MAX + 1 }, (_, index) => ({
+          since: index,
+          bitcoinPercent: 50
+        }))
+      },
+      { saleMode: undefined },
+      { saleMode: "never" },
+      { splitReleases: undefined },
+      { splitReleases: [{ since: 10, through: 10, at: 10 }] },
+      { splitReleases: [{ since: 0, through: 10, at: 9 }] },
+      {
+        splitReleases: [
+          { since: 0, through: 10, at: 10 },
+          { since: 9, through: 20, at: 20 }
+        ]
+      },
+      {
+        splitReleases: Array.from({ length: SPLIT_RELEASES_MAX + 1 }, (_, index) => ({
+          since: index,
+          through: index + 1,
+          at: 1_000
+        }))
+      }
+    ]) {
+      expect(isMerchantSettings({ ...halfFiat, ...invalid })).toBe(false);
+    }
+  });
+
   it("reads format 24: no bank card on the payment links", () => {
-    const { bankCardLinks: _links, ...v24 } = { ...halfFiat, version: 24 };
-    expect(parseMerchantSettings(v24)).toEqual(halfFiat);
+    const { bankCardLinks: _links, ...v24 } = { ...before26(halfFiat), version: 24 };
+    expect(parseMerchantSettings(v24)).toEqual(halfFiat26);
     expect(parseMerchantSettings(v24)?.updatedAt).toBe(halfFiat.updatedAt);
     // Format 24 holding a field of format 25: not a file format 24 ever wrote, refused.
     expect(parseMerchantSettings({ ...v24, bankCardLinks: false })).toBeNull();
   });
 
   it("reads format 23: Stripe not linked", () => {
-    const { bankCard: _bankCard, bankCardLinks: _links, ...v23 } = { ...halfFiat, version: 23 };
-    expect(parseMerchantSettings(v23)).toEqual(halfFiat);
+    const {
+      bankCard: _bankCard,
+      bankCardLinks: _links,
+      ...v23
+    } = { ...before26(halfFiat), version: 23 };
+    expect(parseMerchantSettings(v23)).toEqual(halfFiat26);
     // Its date kept: the newest copy still wins (and a backup's date is its event's).
     expect(parseMerchantSettings(v23)?.updatedAt).toBe(halfFiat.updatedAt);
     // Format 23 holding a field of format 24: not a file format 23 ever wrote, refused.
@@ -444,8 +605,8 @@ describe("parseMerchantSettings", () => {
       bankCard: _bankCard,
       bankCardLinks: _links,
       ...v22
-    } = { ...halfFiat, version: 22 };
-    expect(parseMerchantSettings(v22)).toEqual({ ...halfFiat, memberships: [] });
+    } = { ...before26(halfFiat), version: 22 };
+    expect(parseMerchantSettings(v22)).toEqual({ ...halfFiat26, memberships: [] });
     // Its date kept: the newest copy still wins (and a backup's date is its event's).
     expect(parseMerchantSettings(v22)?.updatedAt).toBe(halfFiat.updatedAt);
     // Format 22 holding a field of format 23: not a file format 22 ever wrote, refused.
@@ -499,8 +660,8 @@ describe("parseMerchantSettings", () => {
       bankCard: _bankCard,
       bankCardLinks: _links,
       ...v21
-    } = { ...halfFiat, version: 21 };
-    expect(parseMerchantSettings(v21)).toEqual({ ...halfFiat, withCards: false });
+    } = { ...before26(halfFiat), version: 21 };
+    expect(parseMerchantSettings(v21)).toEqual({ ...halfFiat26, withCards: false });
     // Its date kept: the newest copy still wins (and a backup's date is its event's).
     expect(parseMerchantSettings(v21)?.updatedAt).toBe(halfFiat.updatedAt);
     // Format 21 holding a field of format 22: not a file format 21 ever wrote, refused.
@@ -528,8 +689,8 @@ describe("parseMerchantSettings", () => {
       bankCard: _bankCard,
       bankCardLinks: _links,
       ...v20
-    } = { ...halfFiat, version: 20 };
-    expect(parseMerchantSettings(v20)).toEqual({ ...halfFiat, domain: null });
+    } = { ...before26(halfFiat), version: 20 };
+    expect(parseMerchantSettings(v20)).toEqual({ ...halfFiat26, domain: null });
     // Its date kept: the newest copy still wins (and a backup's date is its event's).
     expect(parseMerchantSettings(v20)?.updatedAt).toBe(halfFiat.updatedAt);
     // Format 20 holding a field of format 21: not a file format 20 ever wrote, refused.
@@ -571,8 +732,8 @@ describe("parseMerchantSettings", () => {
       bankCard: _bankCard,
       bankCardLinks: _links,
       ...v19
-    } = { ...halfFiat, version: 19 };
-    expect(parseMerchantSettings(v19)).toEqual(halfFiat);
+    } = { ...before26(halfFiat), version: 19 };
+    expect(parseMerchantSettings(v19)).toEqual(halfFiat26);
     // Its date kept: the newest copy still wins (and a backup's date is its event's).
     expect(parseMerchantSettings(v19)?.updatedAt).toBe(halfFiat.updatedAt);
     // Format 19 holding a field of format 20: not a file format 19 ever wrote, refused.
@@ -618,8 +779,8 @@ describe("parseMerchantSettings", () => {
       bankCard: _bankCard,
       bankCardLinks: _links,
       ...v18
-    } = { ...halfFiat, version: 18 };
-    expect(parseMerchantSettings(v18)).toEqual({ ...halfFiat, passkeyUserHandle: null });
+    } = { ...before26(halfFiat), version: 18 };
+    expect(parseMerchantSettings(v18)).toEqual({ ...halfFiat26, passkeyUserHandle: null });
     // Its date kept: the newest copy still wins (and a backup's date is its event's).
     expect(parseMerchantSettings(v18)?.updatedAt).toBe(halfFiat.updatedAt);
     // Format 18 holding a field of format 19: not a file format 18 ever wrote, refused.
@@ -735,7 +896,7 @@ describe("parseMerchantSettings", () => {
     expect(parseMerchantSettings(v17)?.updatedAt).toBe(halfFiat.updatedAt);
     // At 100 % bitcoin, the same settings.
     expect(parseMerchantSettings({ ...before18(allBitcoin).value, version: 17 })).toEqual(
-      allBitcoin
+      allBitcoin26
     );
     // Its bank details, whatever they held, dropped all the same.
     expect(parseMerchantSettings({ ...v17, bank: { iban: "not one" } })).toEqual(expected);
@@ -802,7 +963,8 @@ describe("parseMerchantSettings", () => {
     expect(parseMerchantSettings(v15)).toEqual({
       ...before18(halfFiat).expected,
       updatedAt: 1_791_234_567,
-      splitSince: 1_791_234_567
+      splitSince: 1_791_234_567,
+      splitReleases: [{ since: 0, through: 1_791_234_567, at: 1_791_234_567 }]
     });
     // Format 15 holding a field of format 16: not a file format 15 ever wrote, refused.
     expect(parseMerchantSettings({ ...v15, splitSince: 1_790_000_000 })).toBeNull();
@@ -930,7 +1092,7 @@ describe("parseMerchantSettings", () => {
     // Its date kept: the newest copy still wins (and a backup's date is its event's).
     expect(parseMerchantSettings(v12)?.updatedAt).toBe(halfFiat.updatedAt);
     // Without a bank account (100 % bitcoin): the same settings.
-    expect(parseMerchantSettings({ ...allBitcoin12, version: 12 })).toEqual(allBitcoin);
+    expect(parseMerchantSettings({ ...allBitcoin12, version: 12 })).toEqual(allBitcoin26);
     // Format 12 holding a field of a later format: not a file format 12 ever wrote, refused.
     expect(parseMerchantSettings({ ...v12, businessAddress: null })).toBeNull();
   });

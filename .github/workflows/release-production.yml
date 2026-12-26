@@ -135,6 +135,7 @@ jobs:
     outputs:
       EXPO_PUBLIC_BREEZ_API_KEY: ${{ steps.values.outputs.EXPO_PUBLIC_BREEZ_API_KEY }}
       EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL: ${{ steps.values.outputs.EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL }}
+      EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS: ${{ steps.values.outputs.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS }}
       PASSKEY_RP_ID: ${{ steps.values.outputs.PASSKEY_RP_ID }}
       PASSKEY_APPLE_TEAM_ID: ${{ steps.values.outputs.PASSKEY_APPLE_TEAM_ID }}
       PASSKEY_ANDROID_CERT_SHA256: ${{ steps.values.outputs.PASSKEY_ANDROID_CERT_SHA256 }}
@@ -184,6 +185,7 @@ jobs:
       EXPO_PUBLIC_SKIP_POSTINSTALL: "1"
       EXPO_PUBLIC_BREEZ_API_KEY: ${{ needs.config.outputs.EXPO_PUBLIC_BREEZ_API_KEY }}
       EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL: ${{ needs.config.outputs.EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL }}
+      EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS: ${{ needs.config.outputs.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS }}
       PASSKEY_RP_ID: ${{ needs.config.outputs.PASSKEY_RP_ID }}
       PASSKEY_APPLE_TEAM_ID: ${{ needs.config.outputs.PASSKEY_APPLE_TEAM_ID }}
       PASSKEY_ANDROID_CERT_SHA256: ${{ needs.config.outputs.PASSKEY_ANDROID_CERT_SHA256 }}
@@ -322,6 +324,7 @@ jobs:
     env:
       EXPO_PUBLIC_BREEZ_API_KEY: ${{ needs.config.outputs.EXPO_PUBLIC_BREEZ_API_KEY }}
       EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL: ${{ needs.config.outputs.EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL }}
+      EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS: ${{ needs.config.outputs.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS }}
       PASSKEY_RP_ID: ${{ needs.config.outputs.PASSKEY_RP_ID }}
     steps:
       - name: Use the runner's own temporary directory

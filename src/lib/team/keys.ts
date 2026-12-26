@@ -358,6 +358,21 @@ export function fundsRecoveryAddressOf(keys: FundsRecoveryKeys, name: string): s
   return bytesToHex(deriveKey(keys.addressKey, TEAM_SALT, `funds-recovery/address/v1/${name}`));
 }
 
+/**
+ * The key of the ids of the transfers the app makes by itself (src/lib/fees/fee-id.ts): sattle.me's
+ * fees, a card's return, the split's automatic sale. Only the owner's devices derive it: they
+ * recognise these transfers among the wallets' payments, no one else does. Never change the `info`
+ * (vector in fee-id.test.ts).
+ */
+export function deriveFeeKey(team: TeamKeys): Uint8Array {
+  return deriveKey(usableTeamKeys(team).root, TEAM_SALT, "fee/transfer-key/v1");
+}
+
+/** 32 bytes derived from the fee key for `name` (fee-id.ts), under the team's salt. */
+export function feeIdBytes(key: Uint8Array, name: string): Uint8Array {
+  return deriveKey(key, TEAM_SALT, name);
+}
+
 /** The keys of the team's roster (src/lib/team/roster.ts). */
 export type RosterKeys = {
   /** Signs every seat's record: readers ask the relays for this author's events only. */

@@ -28,6 +28,7 @@ import { Text } from "@/components/ui/Text";
 import { OtherAccountError, getAccountWalletId } from "@/features/account/session";
 import { guideStep } from "@/features/empty-states/guide";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
+import { collectCardFees } from "@/features/fees/collect-sync";
 import { DockScrollView } from "@/features/navigation/dock-area";
 import { destinationOf } from "@/features/navigation/destinations";
 import { useHeaderNavigation } from "@/features/navigation/header-navigation";
@@ -1258,10 +1259,13 @@ function CardHome({
       void recordCardMovementsDaily(walletId, { cardId, walletGeneration });
     }
   }, [historyShown, read, cardId, walletGeneration]);
-  // The funds that left its wallet's balance, back to it (funds-recovery-sync.ts), once read.
+  // The funds that left its wallet's balance, back to it (funds-recovery-sync.ts), and the fees it
+  // owes, sent (collect-sync.ts), once read.
   useEffect(() => {
     const walletId = getAccountWalletId();
-    if (read && walletId) void recoverCardFunds(walletId, { cardId, walletGeneration });
+    if (!read || !walletId) return;
+    void recoverCardFunds(walletId, { cardId, walletGeneration });
+    void collectCardFees(walletId, { cardId, walletGeneration });
   }, [read, cardId, walletGeneration]);
   const balance = (
     <CardBalance
