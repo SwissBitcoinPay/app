@@ -13,7 +13,7 @@ import { mtPelerinFeeRangeText } from "@/features/onboarding/SplitFees";
 import { changeSaleMode } from "@/features/settings/account-settings";
 import { SettingsRow, useSettingsFailure } from "@/features/settings/parts";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { formatPercent } from "@/lib/locale/format";
 import type { MerchantSettings } from "@/lib/settings/merchant";
 import { ownerProfile } from "@/lib/terminal/model";
@@ -35,7 +35,7 @@ import { decimalText, satsText } from "./parts";
 export function AutoSaleHost({ calm }: { calm: boolean }) {
   const { t } = useTranslation();
   const { notify } = useNotifications();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const settings = useAccountSettings();
   const panelShown = usePanelShown();
   const [asked, setAsked] = useState(isAutoSaleAsked);
@@ -78,7 +78,7 @@ export function AutoSaleSheet({ visible, onClose }: { visible: boolean; onClose:
   const styles = useStyles();
   const { t } = useTranslation();
   const desktop = useIsDesktop();
-  const { profile, languageTag } = usePos();
+  const { profile, languageTag } = usePosProfile();
   const settings = useAccountSettings();
   const fail = useSettingsFailure();
   const [saving, setSaving] = useState<"auto" | "manual" | null>(null);

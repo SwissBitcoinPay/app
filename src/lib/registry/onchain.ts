@@ -8,7 +8,7 @@ import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import { isHttpsUrl, type Invoice } from "@/lib/lightning/lnurl";
 import type { NostrEvent } from "@/lib/nostr/event";
 import type { NostrKeys } from "@/lib/nostr/keys";
-import { conversationKey, nip44Decrypt, nip44Encrypt } from "@/lib/nostr/nip44";
+import { nip44Decrypt, nip44Encrypt, sharedConversationKey } from "@/lib/nostr/nip44";
 import { queryRelaysPaged } from "@/lib/nostr/pool";
 import { NewerRecordError, RECORD_KIND, openRecord, sealRecord } from "@/lib/nostr/record";
 import { parseTaprootAddress } from "@/lib/onchain/address";
@@ -358,7 +358,7 @@ export async function ownerLeasesOf(
       try {
         const lease = parseLease(
           outside,
-          conversationKey(owner.reader.secretKey, event.pubkey),
+          sharedConversationKey(owner.reader.secretKey, event.pubkey),
           owner.key,
           place,
           network

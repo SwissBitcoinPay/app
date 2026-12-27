@@ -21,9 +21,11 @@ import { monthOf, type ArchivedSale } from "@/lib/registry/archive";
 import { deriveSaleKeys, ownerDeclarationsOf } from "@/lib/registry/registry";
 import type { OwnerDevice } from "@/lib/settings/merchant";
 import {
+  areTeamKeysUsable,
   deriveLinkOwner,
   deriveRegistryKey,
   deriveRegistryReader,
+  usableTeamKeys,
   type TeamKeys
 } from "@/lib/team/keys";
 import { fetchMemberRecords, fetchProfiles, type MemberRecords } from "@/lib/team/member-records";
@@ -142,7 +144,8 @@ function namesBusiness(sale: SharedSale, business: Business): boolean {
 async function readLinks(
   refs: readonly LinkRef[],
   network: string,
-  business: Business | null = null
+  business: Business | null = null,
+  alive?: () => boolean
 ): Promise<LinkInfo[]> {
   if (refs.length === 0) return [];
   const readOwnerFinals = async (
@@ -155,7 +158,8 @@ async function readLinks(
         const finals = await fetchOwnerFinalCopies(
           group.map((ref) => ({ author: ref.id, key: ref.key, owner: ownerOf(ref) })),
           network,
-          group[0]!.relays
+          group[0]!.relays,
+          alive
         ).catch(() => null);
         for (const [author, copy] of finals ?? []) found.set(author, copy);
       })
@@ -169,7 +173,8 @@ async function readLinks(
       const found = await fetchLinkCopies(
         group.map(({ id, key }) => ({ author: id, key })),
         network,
-        group[0]!.relays
+        group[0]!.relays,
+        alive
       );
       for (const [author, list] of found ?? []) copies.set(author, list);
     })
@@ -375,6 +380,7 @@ export async function readOwnerRecords(
     lightningAddress
   };
   const since = now - ACTIVITY_LOOKBACK_SECONDS;
+  const alive = () => areTeamKeysUsable(team);
   // The employees and the owner's devices, as the owner's finalization reads them.
   const holders = linkHolders(team, members, devices);
   const names = new Map(members.map((member) => [member.id, member.name]));
@@ -389,7 +395,7 @@ export async function readOwnerRecords(
       by: employee
         ? ({ kind: "member", id, name: names.get(id) ?? "" } as const)
         : ({ kind: "you" } as const),
-      records: await fetchMemberRecords(keys, since).catch(() => null)
+      records: await fetchMemberRecords(keys, since, undefined, undefined, alive).catch(() => null)
     }))
   );
   const avatars = await profiles;
@@ -428,7 +434,9 @@ export async function readOwnerRecords(
       relays: link.relays
     }))
   );
-  const links = await readLinks(refs, network, business);
+  const links = await readLinks(refs, network, business, alive);
+  // The account closed meanwhile: what its reads left out is no list.
+  usableTeamKeys(team);
   return { sales, links, bankCardSales, unread, members: people, roster: null };
 }
 
@@ -506,7 +514,8 @@ export async function readDeclarations(
   const found = await ownerDeclarationsOf(
     { key: registryKey, reader: deriveRegistryReader(team) },
     paymentHashes,
-    network
+    network,
+    { alive: () => areTeamKeysUsable(team) }
   );
   if (found === null) return null;
   const authors = [...found.values()].flatMap((declarations) =>

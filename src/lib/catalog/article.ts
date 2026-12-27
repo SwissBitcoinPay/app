@@ -9,6 +9,7 @@ import type { NostrEvent } from "@/lib/nostr/event";
 import { publishToQuorum, queryRelaysPaged, type RelayCall } from "@/lib/nostr/pool";
 import { NewerRecordError, RECORD_KIND, openRecord, sealRecord } from "@/lib/nostr/record";
 import type { RelayFilter } from "@/lib/nostr/relay";
+import { readAll, readPaced, unlessStopped, type Reader } from "@/lib/pace";
 import { secureRandomBytes } from "@/lib/random";
 import type { CatalogKeys, CatalogReader } from "@/lib/team/keys";
 
@@ -221,11 +222,19 @@ export function catalogFilter(keys: CatalogReader): RelayFilter {
 /**
  * Every article the relays of `call` hold, read page by page (one author, up to MAX_ARTICLES and
  * more), until a majority answered (every article is published to one, and copied to one at a
- * change of relays), as articlesOf reads them. Never rejects.
+ * change of relays), as articlesOf reads them; as if no relay answered once `alive` tells no more
+ * (pacedEach). Never rejects.
  */
-export async function fetchArticles(keys: CatalogReader, call: RelayCall): Promise<CatalogRead> {
+export async function fetchArticles(
+  keys: CatalogReader,
+  call: RelayCall,
+  alive?: () => boolean
+): Promise<CatalogRead> {
   const answers = await queryRelaysPaged(catalogFilter(keys), call, { quorum: "majority" });
-  return { ...articlesOf(keys, [...answers.values()].flat()), answered: answers.size };
+  const reader = catalogEntriesReader(keys, [...answers.values()].flat());
+  const entries = await unlessStopped(() => readPaced(reader, alive), null);
+  if (entries === null) return { articles: [], newerUnreadable: false, answered: 0 };
+  return { ...articlesAmong(keys, entries), answered: answers.size };
 }
 
 /** An entry of the catalogue as relays hold it: the newest copy of its address that opened. */
@@ -242,32 +251,38 @@ export type CatalogCopy = {
  * against its id, signature); of an entry on several relays, the newest copy. `newer`: the
  * addresses holding a record of a newer format, with the date of the newest there.
  */
-export function catalogEntriesOf(
+export function catalogEntriesOf(keys: CatalogReader, events: readonly unknown[]): CatalogEntries {
+  return readAll(catalogEntriesReader(keys, events));
+}
+
+type CatalogEntries = { copies: Map<string, CatalogCopy>; newer: Map<string, number> };
+
+function catalogEntriesReader(
   keys: CatalogReader,
   events: readonly unknown[]
-): { copies: Map<string, CatalogCopy>; newer: Map<string, number> } {
+): Reader<unknown, CatalogEntries> {
   const newest = new Map<string, CatalogCopy>();
   const newer = new Map<string, number>();
   // The same event from every relay: opened once, but only once valid (as copyEvents): a relay
   // that sent garbage under a real event's id must not hide the real one other relays sent.
   const checked = new Set<string>();
   const tried = [keys.encryptionKey, ...(keys.otherKeys ?? [])];
-  for (const value of events) {
+  const take = (value: unknown) => {
     const id = (value as { id?: unknown } | null)?.id;
-    if (typeof id === "string" && checked.has(id)) continue;
+    if (typeof id === "string" && checked.has(id)) return;
     let opened: ReturnType<typeof openEntry> = null;
     let index = 0;
     for (; index < tried.length && !opened; index += 1) {
       opened = openEntry(keys, tried[index]!, value);
     }
-    if (!opened) continue;
+    if (!opened) return;
     checked.add(opened.event.id);
     if (opened.status === "newer") {
       const address = opened.event.tags.find(([name]) => name === "d")?.[1];
       if (address !== undefined) {
         newer.set(address, Math.max(newer.get(address) ?? 0, opened.event.created_at));
       }
-      continue;
+      return;
     }
     const known = newest.get(opened.value.id);
     if (
@@ -282,8 +297,8 @@ export function catalogEntriesOf(
         keyIndex: index - 1
       });
     }
-  }
-  return { copies: newest, newer };
+  };
+  return { items: events, take, result: () => ({ copies: newest, newer }) };
 }
 
 /** One record opened with `encryptionKey` (openRecord), null when it does not open with it. */
@@ -309,7 +324,13 @@ export function articlesOf(
   keys: CatalogReader,
   events: readonly unknown[]
 ): Omit<CatalogRead, "answered"> {
-  const { copies, newer } = catalogEntriesOf(keys, events);
+  return articlesAmong(keys, catalogEntriesOf(keys, events));
+}
+
+function articlesAmong(
+  keys: CatalogReader,
+  { copies, newer }: CatalogEntries
+): Omit<CatalogRead, "answered"> {
   const articles = [...copies.values()]
     // An article a newer app changed since is not shown as it was: changed here, it would replace
     // what that app wrote.

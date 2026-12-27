@@ -8,6 +8,7 @@ import type { NostrKeys } from "@/lib/nostr/keys";
 import { publishToQuorum, queryRelays } from "@/lib/nostr/pool";
 import { NewerRecordError, RECORD_KIND, openRecord, sealRecord } from "@/lib/nostr/record";
 import { parseTaprootAddress } from "@/lib/onchain/address";
+import { unlessStopped } from "@/lib/pace";
 import { nowUnix } from "@/lib/rates/snapshot";
 import { currentRelays } from "@/lib/relays/current";
 
@@ -195,8 +196,8 @@ export type OnchainPayments = {
  * The declarations of `txids` (the wallet's deposits), read by the owner with the business's
  * reading key: one per sale that declared it, each opened for that very transaction and signed by
  * the sale it names (whoever holds another sale's key cannot speak for it). Anything else at d(T)
- * is no declaration of this business. Null when a read got fewer than a majority of the relays.
- * Never rejects.
+ * is no declaration of this business. Null when a read got fewer than a majority of the relays, or
+ * once `alive` tells no more (pacedEach). Never rejects.
  */
 export async function ownerOnchainPaymentsOf(
   owner: { key: Uint8Array; reader: NostrKeys },
@@ -204,8 +205,9 @@ export async function ownerOnchainPaymentsOf(
   network: string,
   {
     relays = currentRelays(),
-    timeoutMs = REGISTRY_TIMEOUT_MS
-  }: { relays?: readonly string[]; timeoutMs?: number } = {}
+    timeoutMs = REGISTRY_TIMEOUT_MS,
+    alive
+  }: { relays?: readonly string[]; timeoutMs?: number; alive?: () => boolean } = {}
 ): Promise<OnchainPayments | null> {
   const result: OnchainPayments = { declared: new Map(), newer: new Set() };
   // The authors of a declaration of a newer format, by txid.
@@ -226,7 +228,8 @@ export async function ownerOnchainPaymentsOf(
     ).catch(() => null);
     if (answers === null || answers.size < majority(relays.length)) return null;
     const bySale = new Map<string, Map<string, OnchainPaymentDeclaration>>();
-    eachDeclaration(answers, byAddress, (value, { address, hash: txid, author }) => {
+    const open = (value: unknown, at: { address: string; hash: string; author: string }) => {
+      const { address, hash: txid, author } = at;
       const found = openRecord(value, {
         type: RECORD_TYPE,
         encryptionKey: outerKey(owner.key, address, author),
@@ -251,7 +254,9 @@ export async function ownerOnchainPaymentsOf(
       // Not taken as opened: an older copy of the same author, on another relay, may open.
       if (found?.status === "newer") newer.set(txid, (newer.get(txid) ?? new Set()).add(author));
       return false;
-    });
+    };
+    const read = () => eachDeclaration(answers, byAddress, open, alive).then(() => true);
+    if (!(await unlessStopped(read, false))) return null;
     for (const txid of byAddress.values()) {
       result.declared.set(txid, [...(bySale.get(txid)?.values() ?? [])]);
     }

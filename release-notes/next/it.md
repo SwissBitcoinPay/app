@@ -23,6 +23,7 @@
 - **Portafoglio**: in «Ricevi» trovi ora anche il tuo indirizzo Spark, per ricevere da un altro portafoglio Spark.
 - **Codice a scelta**: All'incasso, mostra solo il codice Lightning o solo quello Bitcoin quando il portafoglio del cliente non legge il codice unificato. <!-- preview:code-choice -->
 - **Incasso**: la schermata è ridisegnata, il tempo rimasto gira attorno al codice, una carta rifiutata è scritta in grande e tutto sta senza scorrere.
+- **Reattività**: l'app risponde più in fretta, soprattutto subito dopo lo sblocco.
 
 ### Corretto
 

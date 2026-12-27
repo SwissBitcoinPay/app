@@ -15,7 +15,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { Sheet } from "@/components/ui/Sheet";
 import { SELL_CURRENCIES, type SellCurrency } from "@/config/mtpelerin";
 import type { PayoutCurrency } from "@/config/payout-currencies";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import type { AmountUnit } from "@/features/wallet/send/amount";
 import { holdActivity } from "@/lib/activity";
 import type { MtpBankAccount } from "@/lib/mtpelerin/types";
@@ -155,7 +155,7 @@ export function SellSheet(props: SellSheetProps) {
 
 function SellPanel({ visible, onClose, openWallet, onSold, order = null }: SellSheetProps) {
   const { t, i18n } = useTranslation();
-  const owner = ownerProfile(usePos().profile);
+  const owner = ownerProfile(usePosProfile().profile);
   const [flow] = useState(() => accountSellFlow({ owner, language: i18n.language, openWallet }));
   const state = useSyncExternalStore(
     flow?.subscribe ?? NONE,

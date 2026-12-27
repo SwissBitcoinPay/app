@@ -7,7 +7,7 @@ import { openExternal } from "@/components/ui/external-link";
 import { Lead } from "@/components/ui/Heading";
 import { Text } from "@/components/ui/Text";
 import { MTPELERIN_IDENTITY_URL, SELL_LIMITS_IDENTIFIED_CHF_MINOR } from "@/config/mtpelerin";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { formatDate } from "@/lib/locale/date";
 import { MONTH_DAYS, isIdentified, sellLimits, type LimitUse } from "@/lib/mtpelerin/limits";
 import { makeStyles, radius, sans } from "@/theme";
@@ -31,7 +31,7 @@ export function LimitsPage() {
   const styles = useStyles();
   const { t } = useTranslation();
   const { flow } = useSellNav();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const { read, retry } = useOrders(flow);
   const person = flow.profile()?.person ?? null;
   // Identified at Mt Pelerin: the limits without a verification no longer hold, those of
@@ -128,7 +128,7 @@ function Meter({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const { usedMinor, limitMinor } = use;
   const share = usedMinor === null ? 0 : Math.min(1, usedMinor / limitMinor);
   return (

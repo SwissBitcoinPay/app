@@ -37,7 +37,7 @@ import { MtpLoginSheet } from "@/features/onboarding/MtpLoginSheet";
 import { cardMtpAccess, type AccountMtpAccess } from "@/features/sell/account-flow";
 import { SettingsGroup, SettingsRow } from "@/features/settings/parts";
 import { PosFrame, type HeaderAction } from "@/features/terminal/PosFrame";
-import { useCardHolder, useMainBalanceOffered, usePos } from "@/features/terminal/pos";
+import { useCardHolder, useMainBalanceOffered, usePosProfile } from "@/features/terminal/pos";
 import { useWalletFormat } from "@/features/wallet/format";
 import { recoverCardFunds } from "@/features/wallet/funds-recovery-sync";
 import { formatSats } from "@/features/wallet/send/amount";
@@ -480,7 +480,7 @@ function CardsHome({
   // balance follows it: its amount, exact, and the card it reached; counted when the card's panel is
   // open (`received`): its top-up's code closes on it (CardWalletFlow.tsx).
   const { notify } = useNotifications();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const [received, setReceived] = useState(0);
   const walletOf = useCardWallets(
     focused && view.phase === "ready" ? view.cards : NO_CARDS,
@@ -947,7 +947,7 @@ function ErasedFundsNotice({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const { notify } = useNotifications();
   const { funds, reread } = useErasedFunds(states, paused);
   const cardHolder = useCardHolder();
@@ -1129,7 +1129,7 @@ function CardHome({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const { notify } = useNotifications();
   const cardHolder = useCardHolder();
   // "Withdraw" names the main balance among its ways where it is offered (CardWalletFlow.tsx).
@@ -1523,7 +1523,7 @@ function CardBalance({
 } & BalanceActions) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const withdrawLabel = t("cards.home.withdraw");
   const withdrawA11y = t("cards.home.withdrawA11y");
   const format = useWalletFormat();

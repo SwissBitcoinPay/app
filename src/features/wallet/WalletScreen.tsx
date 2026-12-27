@@ -39,7 +39,7 @@ import type { AmountUnit } from "@/features/settings/amount-unit-format";
 import { currencyPattern, withCurrency } from "@/lib/locale/currency";
 import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
 import { PosFrame } from "@/features/terminal/PosFrame";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { SELL_MIN_BALANCE_SATS } from "@/config/mtpelerin";
 import { noteWalletKept } from "@/features/recovery-check/holdings";
 import { saleOrderTarget } from "@/features/sell/sale-detail";
@@ -94,7 +94,7 @@ export function WalletScreen() {
   const [listLimit, setListLimit] = useState(LIST_LIMIT);
   const { wallet, items, exportSources, listedFrom, more, loadingMore, refreshAcceptances } =
     useOwnerActivity(listLimit);
-  const { profile, languageTag } = usePos();
+  const { profile, languageTag } = usePosProfile();
   const format = useActivityFormat();
   const name = t("navigation.destinations.wallet");
   // The data effect clears it a render after the wallet disconnects: never shown meanwhile.
@@ -602,7 +602,7 @@ function MobileBalance({
   const styles = useStyles();
   const { t } = useTranslation();
   const format = useActivityFormat();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const unit = useAmountUnit();
   return (
     <View style={styles.balance} testID="wallet-balance">
@@ -786,7 +786,7 @@ function DesktopBalance({
   const styles = useStyles();
   const { t } = useTranslation();
   const format = useActivityFormat();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const unit = useAmountUnit();
   return (
     <View style={styles.aside}>
@@ -862,7 +862,7 @@ function PendingBalance({
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const discreet = useDiscreet();
   const sats = pendingBalanceSats(data.deposits, MAX_DEPOSIT_CLAIM_FEE_SATS, data.feeOnNext);
   if (sats === null || sats === 0n) return null;

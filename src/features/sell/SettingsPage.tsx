@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { ListRow } from "@/components/ui/ListRow";
 import { Text } from "@/components/ui/Text";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { SELL_LIMITS_IDENTIFIED_CHF_MINOR } from "@/config/mtpelerin";
 import { chfLeftMinor, isIdentified, sellLimits } from "@/lib/mtpelerin/limits";
 import { isLightningSale } from "@/lib/mtpelerin/sale";
@@ -30,7 +30,7 @@ export function SettingsPage() {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const { flow, state, push } = useSellNav();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const [confirming, setConfirming] = useState(false);
   // A logout asked here: its failure says so on this page.
   const [loggingOut, setLoggingOut] = useState(false);

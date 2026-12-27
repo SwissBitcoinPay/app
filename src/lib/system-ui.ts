@@ -32,6 +32,11 @@ export const SYSTEM_UI_EXPECTED_MS = 10_000;
  * phone; longer, the holder left while a card was awaited.
  */
 export const CARD_PAUSE_MS = 5_000;
+/**
+ * How long the app may be away for what it opened itself (ms) before it counts as gone
+ * (foreground.ts): its relay connections and what it read of them hold meanwhile.
+ */
+export const SHORT_TRIP_MS = 30_000;
 
 /**
  * Runs `show`, which opens something of the system's over the app, and waits for its end: a trip
@@ -73,6 +78,14 @@ export function leavingForSystemUi(): SystemUiDeparture {
   if (expected || (android && open > 0)) return "trip";
   if (android && reading > 0) return "pause";
   return null;
+}
+
+/**
+ * Whether what puts the app in the background now is its own: something of the system's it waits
+ * for, or a card read (Android only, see above). Changes nothing, unlike leavingForSystemUi.
+ */
+export function ownUiShowing(): boolean {
+  return Platform.OS === "android" && (open > 0 || reading > 0);
 }
 
 /** The system's settings of the app, which its holder comes back from (an expected trip). */

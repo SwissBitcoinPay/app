@@ -19,7 +19,7 @@ import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { OtherAccountError, getAccountWalletId } from "@/features/account/session";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { bookOf, payeesView } from "@/lib/card/payee-book";
 import { PasskeyError } from "@/lib/breez/errors";
 import { cleanDescription } from "@/lib/card/card-invoice";
@@ -534,7 +534,7 @@ function PayeesList({
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   // Newest approval first: the order the holder met them in.
   const sorted = [...payees.approved].sort((a, b) => b.approvedAt - a.approvedAt);
   return (
@@ -735,7 +735,7 @@ function PayeeDetail({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const desktop = useIsDesktop();
   const [text, setText] = useState(payee.localName ?? "");
   const tooLong = text.trim().length > MAX_LOCAL_PAYEE_NAME_LENGTH;

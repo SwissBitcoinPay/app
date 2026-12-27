@@ -8,6 +8,7 @@ import i18n from "@/i18n";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { router as expoRouter } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
+import { useEffect } from "react";
 import {
   AppState,
   Keyboard,
@@ -16,6 +17,7 @@ import {
   Platform,
   Share,
   StyleSheet,
+  Text,
   type AppStateStatus,
   type StyleProp,
   type TextStyle,
@@ -29,6 +31,7 @@ import ChargeScreen from "@/app/(app)/pos/charge";
 import AmountScreen from "@/app/(app)/pos/index";
 import { KEY_HEIGHT, KEYPAD_HEIGHT, KEYPAD_MIN_HEIGHT } from "@/components/ui/Keypad";
 import { PAGE_TRANSITION } from "@/components/ui/sheet-pages";
+import { PosProvider, usePos, usePosProfile } from "@/features/terminal/pos";
 import { POS_COLUMN_WIDTH } from "@/features/terminal/PosFrame";
 import AppLayout from "@/app/(app)/_layout";
 import IntegrationsScreen from "@/app/(app)/integrations";
@@ -57,6 +60,7 @@ import { VEIL_DELAY_MS } from "@/features/terminal/PaidArrival";
 import { SALES_FOLLOW_INTERVAL_MS } from "@/features/terminal/SalesFollower";
 import { applyLot, lotAddresses } from "@/features/team/member-addresses";
 import { saveCatalogKeys } from "@/features/terminal/catalog-key";
+import { useWalletFormat } from "@/features/wallet/format";
 import type { NostrEvent } from "@/lib/nostr/event";
 import { EXPIRY_GRACE_SECONDS, resetPayRequests } from "@/features/terminal/invoice";
 import { resetLinkedAddresses } from "@/features/terminal/onchain-pool";
@@ -2326,7 +2330,9 @@ describe("point of sale", () => {
       // The next round, 15 minutes later, would come past the sale's end: the app's return to the
       // front settles it while it lasts.
       await act(async () => {
-        for (const listener of [...listeners]) listener("active");
+        for (const state of ["background", "active"] as const) {
+          for (const listener of [...listeners]) listener(state);
+        }
       });
       await waitFor(
         () => expect(publications()).toHaveLength(PAYMENT_LINK_RELAYS.length * 2),
@@ -7538,5 +7544,61 @@ describe("point of sale: the invoice offered to the payer's phone (Android 15 an
     );
     await settle(3000);
     expect(mockNfc.read).toBe(3);
+  });
+});
+
+/** The components that rendered (each reads the point of sale's state its own way). */
+const rendered = jest.fn();
+
+function TypingKey() {
+  const { minor, setMinor } = usePos();
+  return (
+    <Text testID="key" onPress={() => setMinor(minor * 10 + 5)}>
+      {String(minor)}
+    </Text>
+  );
+}
+
+function BusinessName() {
+  const { businessName } = usePosProfile().profile;
+  useEffect(() => rendered("name"));
+  return <Text testID="name">{businessName}</Text>;
+}
+
+function WalletAmount() {
+  const amount = useWalletFormat().fiat(1_000n);
+  useEffect(() => rendered("amount"));
+  return <Text testID="amount">{amount}</Text>;
+}
+
+describe("the point of sale's state, for the other screens", () => {
+  it("renders nothing again at a keypad key where only the profile, or the wallet's amounts, are read", async () => {
+    const profile = {
+      version: 2,
+      walletId: WALLET,
+      backupKey: testBackupKey(),
+      lightningAddress: ADDRESS,
+      businessName: "Fine Bakery",
+      currency: "CHF"
+    } as const;
+    await renderRouter({
+      index: () => (
+        <PosProvider profile={profile}>
+          <TypingKey />
+          <BusinessName />
+          <WalletAmount />
+        </PosProvider>
+      )
+    });
+    expect(screen.getByTestId("name")).toHaveTextContent("Fine Bakery");
+    // The rate, once read, reaches them.
+    await waitFor(() => expect(screen.getByTestId("amount")).toHaveTextContent(/CHF/));
+    expect(rendered.mock.calls).toEqual(expect.arrayContaining([["name"], ["amount"]]));
+
+    rendered.mockClear();
+    await fireEvent.press(screen.getByTestId("key"));
+    await fireEvent.press(screen.getByTestId("key"));
+    expect(screen.getByTestId("key")).toHaveTextContent("55");
+    expect(rendered).not.toHaveBeenCalled();
   });
 });

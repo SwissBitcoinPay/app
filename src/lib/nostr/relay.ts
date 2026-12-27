@@ -1,6 +1,7 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { AppState, Platform } from "react-native";
+import { Platform } from "react-native";
 
+import { onLeaveFront } from "@/lib/foreground";
 import { logFailure } from "@/lib/log/log";
 import { secureRandomBytes } from "@/lib/random";
 
@@ -518,15 +519,16 @@ export function closeRelayConnections(): void {
 let followingAppState = false;
 
 /**
- * Once the app went to the background (the system may cut its connections there, without a
- * close), its shared connections are retired: the calls made after go over new ones. Not on the
- * web, where a hidden tab keeps its connections (each switch of tabs would open them again).
+ * Once the app left the front (the system may cut its connections in the background, without a
+ * close), its shared connections are retired: the calls made after go over new ones. A short trip
+ * of the app's own (the passkey's prompt, a card held to the phone: foreground.ts) keeps them, and
+ * their authentications: the heartbeat tells one cut meanwhile. Not on the web, where a hidden tab
+ * keeps its connections (each switch of tabs would open them again).
  */
 function followAppState() {
   if (followingAppState || Platform.OS === "web") return;
   followingAppState = true;
-  AppState.addEventListener("change", (state) => {
-    if (state !== "background") return;
+  onLeaveFront(() => {
     for (const byKey of [...connections.values()]) {
       for (const connection of [...byKey.values()]) connection.retire();
     }

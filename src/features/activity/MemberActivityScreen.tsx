@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { useLoadingScene } from "@/components/ui/LoadingScene";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { isMemberProfile } from "@/lib/terminal/model";
 
@@ -28,7 +28,7 @@ const MEMBER_FOLLOW_UPS: readonly FollowUp[] = ["open", "underpaid"];
 export function MemberActivityScreen() {
   const { t } = useTranslation();
   const desktop = useIsDesktop();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const { items, failed, retry } = useMemberActivity();
   const format = useActivityFormat();
   const title = t("navigation.memberWallet");

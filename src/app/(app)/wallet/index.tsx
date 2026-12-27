@@ -1,5 +1,5 @@
 import { MemberActivityScreen } from "@/features/activity/MemberActivityScreen";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { WalletScreen } from "@/features/wallet/WalletScreen";
 import { isMemberProfile } from "@/lib/terminal/model";
 
@@ -8,6 +8,6 @@ import { isMemberProfile } from "@/lib/terminal/model";
  * (an employee: its own sales and links), one screen with two views.
  */
 export default function WalletRoute() {
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   return isMemberProfile(profile) ? <MemberActivityScreen /> : <WalletScreen />;
 }

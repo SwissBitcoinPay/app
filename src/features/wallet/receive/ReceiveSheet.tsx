@@ -16,7 +16,7 @@ import { isOnchainAvailable } from "@/config/onchain";
 import { KindIcon } from "@/features/contacts/kind";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { useOnchainWatch } from "@/features/onchain/useOnchainPayment";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { useAccountTakingsSuspended } from "@/features/terminal/suspension";
 import { useWalletFormat } from "@/features/wallet/format";
 import { formatSats } from "@/features/wallet/send/amount";
@@ -124,7 +124,7 @@ function ReceiveContent({
   const { t } = useTranslation();
   const desktop = useIsDesktop();
   const { notify } = useNotifications();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const format = useWalletFormat();
   // Lightning at each opening (the sheet's content is mounted afresh).
   const [network, setNetwork] = useState<Network>("lightning");
@@ -280,7 +280,7 @@ function useReceivedWhileShown(walletId: string, onReceived: (received: Received
 function OnchainAddress({ walletId, desktop }: { walletId: string; desktop: boolean }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const { address, busy, failed } = useReceiveOnchain(walletId);
   // Read just now at the arrival on the wallet: not asked again.
   useEffect(() => {

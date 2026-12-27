@@ -5,6 +5,10 @@ import { bytesToHex, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { secureRandomBytes } from "@/lib/random";
 import { hasLoneSurrogate } from "@/lib/text";
 
+import { publicKeyOf } from "./keys";
+import { BoundedMap } from "./memo";
+import { countWork } from "./work";
+
 /** A signed Nostr event (NIP-01). */
 export type NostrEvent = {
   /** Hex SHA-256 of the serialized event. */
@@ -25,21 +29,34 @@ export type EventTemplate = Pick<NostrEvent, "created_at" | "kind" | "tags" | "c
 const HEX_32 = /^[0-9a-f]{64}$/;
 const HEX_64 = /^[0-9a-f]{128}$/;
 
+/**
+ * The signature of each event known to be valid, by its id: the same events come back at each read
+ * and from each relay. The id is hashed again each time and commits to the author, the date, the
+ * tags and the content, so that only the check of a pair already proven is left out; the same id
+ * with another signature is checked.
+ */
+const verified = new BoundedMap<string>(10_000);
+
+/** Forgets the signatures known to be valid (tests). */
+export function resetVerifiedEvents(): void {
+  verified.clear();
+}
+
 /** The event id: SHA-256 of the NIP-01 serialization. */
 function eventHash(pubkey: string, { created_at, kind, tags, content }: EventTemplate) {
   return sha256(utf8ToBytes(JSON.stringify([0, pubkey, created_at, kind, tags, content])));
 }
 
 export function signEvent(template: EventTemplate, secretKey: Uint8Array): NostrEvent {
-  const pubkey = bytesToHex(schnorr.getPublicKey(secretKey));
+  const pubkey = publicKeyOf(secretKey);
   const hash = eventHash(pubkey, template);
-  return {
-    ...template,
-    id: bytesToHex(hash),
-    pubkey,
-    // Fresh auxiliary random data, as BIP-340 recommends (src/lib/random.ts).
-    sig: bytesToHex(schnorr.sign(hash, secretKey, secureRandomBytes(32)))
-  };
+  const id = bytesToHex(hash);
+  // Fresh auxiliary random data, as BIP-340 recommends (src/lib/random.ts). noble checks the
+  // signature it made before giving it.
+  const sig = bytesToHex(schnorr.sign(hash, secretKey, secureRandomBytes(32)));
+  countWork("signed");
+  verified.set(id, sig);
+  return { ...template, id, pubkey, sig };
 }
 
 /**
@@ -70,8 +87,13 @@ export function isValidEvent(value: unknown): value is NostrEvent {
   const valid = event as NostrEvent;
   if ([valid.content, ...valid.tags.flat()].some(hasLoneSurrogate)) return false;
   const hash = eventHash(valid.pubkey, valid);
-  return (
-    bytesToHex(hash) === valid.id &&
-    schnorr.verify(hexToBytes(valid.sig), hash, hexToBytes(valid.pubkey))
-  );
+  if (bytesToHex(hash) !== valid.id) return false;
+  if (verified.get(valid.id) === valid.sig) {
+    countWork("known");
+    return true;
+  }
+  countWork("checked");
+  if (!schnorr.verify(hexToBytes(valid.sig), hash, hexToBytes(valid.pubkey))) return false;
+  verified.set(valid.id, valid.sig);
+  return true;
 }

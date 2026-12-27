@@ -33,6 +33,7 @@ import {
   queryRelaysPaged
 } from "@/lib/nostr/pool";
 import {
+  areTeamKeysUsable,
   catalogReaderAt,
   deriveCatalogKeys,
   deriveCatalogWriter,
@@ -158,7 +159,9 @@ export function priceCurrency(): { currency: string; digits: number } {
 export async function loadCatalog(): Promise<CatalogRead> {
   const { team, relays } = openCatalog();
   const reader = await ownerReader(team, relays);
-  return fetchArticles(reader, catalogCall(team, relays, TEAM_TIMEOUT_MS.waiting));
+  return fetchArticles(reader, catalogCall(team, relays, TEAM_TIMEOUT_MS.waiting), () =>
+    areTeamKeysUsable(team)
+  );
 }
 
 /** What the owner typed ("New item", "Edit the item"). */

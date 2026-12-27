@@ -23,6 +23,7 @@
 - **Wallet**: “Receive” now also shows your Spark address, to receive from another Spark wallet.
 - **Pick the code**: When charging, show the Lightning code alone or the Bitcoin code alone when the customer's wallet cannot read the unified one. <!-- preview:code-choice -->
 - **Charge screen**: redesigned, the time left runs around the code, a declined card is written large and everything fits without scrolling.
+- **Responsiveness**: the app responds faster, especially right after you unlock it.
 
 ### Fixed
 

@@ -1,6 +1,5 @@
 import { hexToBytes } from "@noble/hashes/utils.js";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AppState } from "react-native";
 
 import {
   getAccountTeamKeys,
@@ -8,6 +7,7 @@ import {
   subscribeAccount
 } from "@/features/account/session";
 import { invoiceNetwork } from "@/features/terminal/invoice";
+import { onReturnToFront } from "@/lib/foreground";
 import { logFailure } from "@/lib/log/log";
 import { parsePaymentLinkPayload, type SharedSale } from "@/lib/payment-link/payload";
 import { loadPendingLinks, phoneCardOf, type PendingLink } from "@/lib/payment-link/pending";
@@ -171,13 +171,12 @@ export function PendingLinksFinalizer() {
   }, [waiting]);
 
   useEffect(() => {
-    const timer = setInterval(() => setRound((count) => count + 1), FINALIZE_INTERVAL_MS);
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") setRound((count) => count + 1);
-    });
+    const next = () => setRound((count) => count + 1);
+    const timer = setInterval(next, FINALIZE_INTERVAL_MS);
+    const unfollow = onReturnToFront(next);
     return () => {
       clearInterval(timer);
-      subscription.remove();
+      unfollow();
     };
   }, []);
 

@@ -13,7 +13,7 @@ import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { OtherAccountError } from "@/features/account/session";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { useWalletFormat } from "@/features/wallet/format";
 import { PasskeyError } from "@/lib/breez/errors";
 import { cardLimitUsage, type CardLimitUsage } from "@/lib/card/card-limits";
@@ -169,7 +169,7 @@ export function LimitsOverview({
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const format = useWalletFormat();
   const desktop = useIsDesktop();
   const onWeb = Platform.OS === "web";
@@ -294,7 +294,7 @@ export function LimitsPreview({
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const onWeb = Platform.OS === "web";
   const { log, now } = limits;
   const usage = log.phase === "ready" ? cardLimitUsage(card, log.log, now) : null;
@@ -762,7 +762,7 @@ export function LimitEditor({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const format = useWalletFormat();
   const desktop = useIsDesktop();
   const current = BigInt(card[limit]);

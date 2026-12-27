@@ -51,7 +51,7 @@ import { usePeriodLabel } from "@/features/table/period-label";
 import { initialsOf } from "@/features/team/EmployeesScreen";
 import { mtpSaleLines } from "@/features/sell/sale-detail";
 import { useBranding } from "@/features/terminal/branding";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { IdLink, TxLink } from "@/features/onchain/TxLink";
 import { mtPelerinFeeRangeText } from "@/features/onboarding/SplitFees";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
@@ -720,7 +720,7 @@ function RowAmounts({
 }) {
   const { colors } = useTheme();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const sign = format.sign(item);
   const sats = item.sats === null ? null : `${formatInteger(item.sats, languageTag)} sats`;
   const value = format.amount(item);
@@ -819,7 +819,7 @@ export function ActivityList({
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const unit = useAmountUnit();
   const groups = byDay(items, new Date());
   const padded = { paddingHorizontal: inset };
@@ -1107,7 +1107,7 @@ export function ActivityTable({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   // Measured: the columns that fit (columnsFor).
   const [width, setWidth] = useState(0);
   const columns = columnsFor(width, showBy);
@@ -1284,7 +1284,7 @@ export function ActivitySheet({
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   // While the sheet closes, the row it showed stays in it.
   const [last, setLast] = useState(item);
   if (item !== null && item !== last) setLast(item);
@@ -1689,7 +1689,7 @@ function SaleSection({ sale, onFollow }: { sale: MtpSaleRecord; onFollow?: () =>
   const styles = useStyles();
   const { colors } = useTheme();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const lines = mtpSaleLines(sale, t, languageTag);
   return (
     <View style={styles.sale} testID="activity-sale">
@@ -1883,7 +1883,7 @@ function SattleFeeRows({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const currency = useAccountSettings()?.payoutCurrency ?? "";
   const { sats, keptPercent, released } = fee;
   const percent = (share: number) => formatPercent(share, languageTag);
@@ -2039,7 +2039,7 @@ type BusinessFace = { name: string; image: string | null };
 
 /** Read once by the table and the details, not by each row (the branding is a stored record). */
 function useBusinessFace(): BusinessFace {
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const image = useImageUri(useBranding(profile)?.logo ?? null);
   return { name: profile.businessName, image };
 }

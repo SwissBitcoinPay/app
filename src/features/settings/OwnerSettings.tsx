@@ -13,7 +13,7 @@ import { ShownProfileCard } from "@/features/profiles/ShownProfileCard";
 import { PromotionRubric } from "@/features/promotion/PromotionSettings";
 import { SupportPanel } from "@/features/support/SupportSettings";
 import { PosFrame } from "@/features/terminal/PosFrame";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import type { MerchantSettings } from "@/lib/settings/merchant";
 import { gutter, space } from "@/theme";
 
@@ -162,7 +162,7 @@ function OwnerDesktop({
   onTab: (tab: OwnerRubric) => void;
 }) {
   const { t } = useTranslation();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const rubrics = ownerRubrics(cardHolder || card);
   // A card holder who became a merchant, a card's profile left for the business's or the other
   // way round: its first tab, not one it no longer has.
@@ -273,7 +273,7 @@ function OwnerHub({
 }) {
   const { t } = useTranslation();
   const router = useRouter();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const search = useSettingsSearch(ownerAudience(cardHolder, card), settings, profile);
   const [focus, request] = useFocusRequest();
   const scroll = useRef<ScrollViewInstance>(null);

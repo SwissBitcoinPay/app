@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Text } from "@/components/ui/Text";
 import { useActivityFormat } from "@/features/activity/format";
 import { knownReservedSats } from "@/features/fees/available";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { withCurrency } from "@/lib/locale/currency";
 import { makeStyles, sans, type } from "@/theme";
 
@@ -16,7 +16,7 @@ import { satsText } from "./parts";
 export function ReservedNote({ over }: { over: boolean }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const format = useActivityFormat();
   const sats = over ? knownReservedSats() : 0n;
   if (sats === 0n) return null;

@@ -11,7 +11,7 @@ import { Text } from "@/components/ui/Text";
 import { MTPELERIN_POLL_MS } from "@/config/mtpelerin";
 import { cardMtpAccess } from "@/features/sell/account-flow";
 import { decimalText } from "@/features/sell/parts";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { formatSats } from "@/features/wallet/send/amount";
 import { formatDate } from "@/lib/locale/date";
 import { formatInteger } from "@/lib/locale/format";
@@ -198,7 +198,7 @@ export function CardTopUps({
 /** "Bank transfer · 100.00 CHF": its means and what was paid, when told. */
 function useTopUpTexts() {
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const paidText = (topUp: CardTopUp) =>
     topUp.paid === null
       ? null
@@ -325,7 +325,7 @@ function TopUpDetail({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const texts = useTopUpTexts();
   const awaited = topUp.state === "awaited";
   const delivered = topUp.state === "delivered";

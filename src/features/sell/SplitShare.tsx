@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/Icon";
 import { RichText } from "@/components/ui/RichText";
 import { Text } from "@/components/ui/Text";
 import { isPayoutCurrency } from "@/config/payout-currencies";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { formatPercent } from "@/lib/locale/format";
 import { payoutProgress } from "@/lib/mtpelerin/payout";
 import type { SplitDue } from "@/lib/mtpelerin/split";
@@ -52,7 +52,7 @@ export function SplitShare({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const { fiatPercent } = due;
   const bitcoinPercent = 100 - fiatPercent;
   const keptSats = due.receivedSats - due.dueSats;
@@ -141,7 +141,7 @@ export function PayoutGauge({
   const styles = useStyles();
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const progress = payoutProgress(heldMinor, saleMinor, currency);
   if (progress === null) return null;
   const amount = (minor: number) => fiatText(minor, currency, languageTag);

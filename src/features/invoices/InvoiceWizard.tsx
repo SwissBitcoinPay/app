@@ -11,7 +11,7 @@ import { getAccountSettings } from "@/features/account/session";
 import { Failed, Waiting } from "@/features/activity/parts";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { TakingsSuspendedError } from "@/features/recovery-check/policy";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import type { Invoice } from "@/lib/invoice/record";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatDate } from "@/lib/locale/date";
@@ -95,7 +95,7 @@ const arrivalStyles = StyleSheet.create({ arrival: { flex: 1 } });
 function Wizard({ source, copy }: { source: Invoice | null; copy: boolean }) {
   const { t } = useTranslation();
   const { notify } = useNotifications();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const owner = ownerProfile(profile);
   const invoices = useInvoices();
   const known = invoices.status === "ready" ? invoices.invoices : [];

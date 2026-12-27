@@ -481,7 +481,9 @@ describe("the relays sattle.me retired", () => {
       return { remove: jest.fn() } as unknown as ReturnType<typeof AppState.addEventListener>;
     });
     const foreground = () => {
-      for (const listener of listeners) listener("active");
+      for (const state of ["background", "active"]) {
+        for (const listener of listeners) listener(state);
+      }
     };
     await ownerDevice();
     retiredDead();

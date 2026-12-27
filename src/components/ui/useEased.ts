@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import {
   cancelAnimation,
   ReduceMotion,
@@ -34,7 +34,13 @@ export function useEased(
   } = {}
 ): SharedValue<number> {
   const value = useSharedValue(target);
+  // Where it started, until the effect ran once: nothing to animate there (a screen mounts dozens
+  // of these at once). Not read from `value`, which waits for the UI thread.
+  const started = useRef<number | null>(target);
   useEffect(() => {
+    const from = started.current;
+    started.current = null;
+    if (from === target) return;
     if (!animate) {
       value.set(target);
       return;

@@ -4,7 +4,7 @@ import { View } from "react-native";
 
 import { Text } from "@/components/ui/Text";
 import { pauseClock, PhaseFade } from "@/features/migration/TransferProgress";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { formatInteger, formatPercent } from "@/lib/locale/format";
 import { mtpOrdersPace } from "@/lib/mtpelerin/orders-pace";
 import type { PacePause } from "@/lib/onchain/pace";
@@ -47,7 +47,7 @@ function ReadingBar({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const phase = pause ? "paused" : "reading";
   const reading = t("sell.limits.reading");
   const read = t("sell.limits.read", { count, formatted: formatInteger(count, languageTag) });

@@ -5,7 +5,7 @@ import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { useUnlocked } from "@/features/navigation/lock";
 import { PromotionPage } from "@/features/promotion/PromotionSettings";
 import { SupportPanel } from "@/features/support/SupportSettings";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { isCardHolderProfile, isMemberProfile } from "@/lib/terminal/model";
 
 import { ownerRubrics, RubricContent } from "./OwnerSettings";
@@ -24,7 +24,7 @@ import { useAccountSettings } from "./useAccountSettings";
 export function OwnerRubricScreen({ rubric }: { rubric: Exclude<OwnerRubric, "help"> }) {
   const { t } = useTranslation();
   const desktop = useIsDesktop();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const settings = useAccountSettings();
   const unlocked = useUnlocked(isMemberProfile(profile) ? "" : profile.walletId);
   const focus = useFocusParam();
@@ -62,7 +62,7 @@ export function OwnerRubricScreen({ rubric }: { rubric: Exclude<OwnerRubric, "he
 export function HelpScreen() {
   const { t } = useTranslation();
   const desktop = useIsDesktop();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const unlocked = useUnlocked(isMemberProfile(profile) ? "" : profile.walletId);
   const focus = useFocusParam();
   if (desktop) return <Redirect href="/settings" />;

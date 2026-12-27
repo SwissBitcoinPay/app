@@ -41,7 +41,7 @@ import { destinationKind, kindGlyph, KindIcon, targetKind } from "@/features/con
 import { useContacts } from "@/features/contacts/useContacts";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { ReservedNote } from "@/features/sell/ReservedNote";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { holdActivity } from "@/lib/activity";
 import type { SendDestination, SentPayment } from "@/lib/breez/types";
 import { nowUnix } from "@/lib/clock";
@@ -107,7 +107,7 @@ export function SendSheet({
   const desktop = useIsDesktop();
   const { notify } = useNotifications();
   const format = useWalletFormat();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   // Kept here, not in the content: the sheet must not close while a payment is being sent.
   const [locked, setLocked] = useState(false);
   // An LNURL-withdraw shows: the sheet receives.
@@ -196,7 +196,7 @@ export function SendForm({
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const format = useWalletFormat();
   const book = useContacts(onHeader !== undefined);
   const contacts = book.view.state === "ready" ? book.view.contacts : [];
@@ -795,7 +795,7 @@ function Form({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag, profile } = usePos();
+  const { languageTag, profile } = usePosProfile();
   const destination = send.destination;
   if (!destination) return null;
   const locked = send.phase !== "edit";
@@ -959,7 +959,7 @@ function amountError(send: SendState, t: TFunction, languageTag: string): string
  * sats typed. Null while there is none.
  */
 function useAmountWords(send: SendState, format: WalletFormat): string | null {
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const destination = send.destination;
   if (destination?.kind === "bolt11" && destination.amountSats !== null) {
     return format.fiat(destination.amountSats) ?? formatSats(destination.amountSats, languageTag);

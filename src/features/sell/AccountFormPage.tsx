@@ -9,7 +9,7 @@ import { getAccountSettings } from "@/features/account/session";
 import { BankDetailsFields } from "@/features/bank/BankDetailsFields";
 import { bankHolderOf, emptyBankDetails, type BankDetails } from "@/features/bank/bank-details";
 import { bankDetailsOfAccount } from "@/features/settings/payout-accounts";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import {
   bankAccountChange,
   newBankAccount,
@@ -52,7 +52,7 @@ export function AccountFormPage({
 }) {
   const { t } = useTranslation();
   const { flow, state, pop, pickCountry } = useSellNav();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const [details, setDetails] = useState<BankDetails>(() =>
     editing ? bankDetailsOfAccount(editing, null) : emptyBankDetails()
   );

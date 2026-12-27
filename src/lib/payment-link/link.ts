@@ -14,6 +14,7 @@ import {
   type RelayLookup
 } from "@/lib/nostr/pool";
 import { RECORD_KIND, openRecord, sealRecord } from "@/lib/nostr/record";
+import { pacedEach, unlessStopped } from "@/lib/pace";
 import { secureRandomBytes } from "@/lib/random";
 import { currentRelays } from "@/lib/relays/current";
 import { decodeRelayList, encodeRelayList } from "@/lib/relays/list";
@@ -539,6 +540,16 @@ export function watchLinkFinal(
 /** At most this many links per read: relays bound the size of a filter. */
 const LINKS_PER_READ = 50;
 
+/** Hands `take` each event of `answers`, in slices: whether it did to the end (pacedEach). */
+function takeAnswers(
+  answers: ReadonlyMap<string, readonly unknown[]>,
+  take: (value: unknown) => void,
+  alive?: () => boolean
+): Promise<boolean> {
+  const read = () => pacedEach([...answers.values()].flat(), take, alive).then(() => true);
+  return unlessStopped(read, false);
+}
+
 /** The `pubkey` a relay sent with an event, unchecked. */
 function pubkeyOf(value: unknown): string | undefined {
   const pubkey = (value as { pubkey?: unknown } | null)?.pubkey;
@@ -549,12 +560,13 @@ function pubkeyOf(value: unknown): string | undefined {
  * The copies the relays hold of the links `links` name (each its author and the sale's key), by
  * author: the link, or its final version by its author; for the owner, who learns each link's
  * author from its employee's records (src/lib/team/member-records.ts). Null when a read got no
- * answer.
+ * answer, or once `alive` tells no more (pacedEach).
  */
 export async function fetchLinkCopies(
   links: readonly { author: string; key: Uint8Array }[],
   network: string,
-  relays: readonly string[] = currentRelays()
+  relays: readonly string[] = currentRelays(),
+  alive?: () => boolean
 ): Promise<Map<string, LinkCopy[]> | null> {
   const result = new Map<string, LinkCopy[]>();
   for (let start = 0; start < links.length; start += LINKS_PER_READ) {
@@ -575,16 +587,15 @@ export async function fetchLinkCopies(
     if (answers.size === 0) return null;
     const byAuthor = new Map(chunk.map((link) => [link.author, link]));
     const seen = new Set<string>();
-    for (const events of answers.values()) {
-      for (const value of events) {
-        const link = byAuthor.get(pubkeyOf(value) ?? "");
-        if (!link) continue;
-        const copy = readLinkCopy(value, { kind: "sale", ...link }, network);
-        if (!copy || seen.has(copy.event.id)) continue;
-        seen.add(copy.event.id);
-        result.set(link.author, [...(result.get(link.author) ?? []), copy]);
-      }
-    }
+    const take = (value: unknown) => {
+      const link = byAuthor.get(pubkeyOf(value) ?? "");
+      if (!link) return;
+      const copy = readLinkCopy(value, { kind: "sale", ...link }, network);
+      if (!copy || seen.has(copy.event.id)) return;
+      seen.add(copy.event.id);
+      result.set(link.author, [...(result.get(link.author) ?? []), copy]);
+    };
+    if (!(await takeAnswers(answers, take, alive))) return null;
   }
   return result;
 }
@@ -605,14 +616,15 @@ export async function fetchOwnerFinals(
 /**
  * The owner's final versions of the links among `links` (each its author, the sale's key and the
  * owner key it names) on the relays that answered, by author: of two, the one that counts
- * (betterCopy). Null when a read got no answer.
+ * (betterCopy). Null when a read got no answer, or once `alive` tells no more (pacedEach).
  */
 export async function fetchOwnerFinalCopies(
   links: readonly { author: string; key: Uint8Array; owner: string }[],
   network: string,
-  relays: readonly string[] = currentRelays()
+  relays: readonly string[] = currentRelays(),
+  alive?: () => boolean
 ): Promise<Map<string, LinkCopy> | null> {
-  const lists = await fetchOwnerFinalLists(links, network, relays);
+  const lists = await fetchOwnerFinalLists(links, network, relays, alive);
   if (lists === null) return null;
   const finals = new Map<string, LinkCopy>();
   for (const [author, copies] of lists) {
@@ -625,12 +637,13 @@ export async function fetchOwnerFinalCopies(
  * Every owner's final version of the links among `links` (each its author, the sale's key and the
  * owner key it names) on the relays that answered, by author (each event once): a relay that missed
  * the latest still sends the one it replaced (the owner's final versions of a link share one
- * address). Null when a read got no answer.
+ * address). Null when a read got no answer, or once `alive` tells no more (pacedEach).
  */
 export async function fetchOwnerFinalLists(
   links: readonly { author: string; key: Uint8Array; owner: string }[],
   network: string,
-  relays: readonly string[] = currentRelays()
+  relays: readonly string[] = currentRelays(),
+  alive?: () => boolean
 ): Promise<Map<string, LinkCopy[]> | null> {
   const finals = new Map<string, LinkCopy[]>();
   for (let start = 0; start < links.length; start += LINKS_PER_READ) {
@@ -657,20 +670,19 @@ export async function fetchOwnerFinalLists(
     if (answers.size === 0) return null;
     // One event goes to every relay: identical copies are checked once (a signature each).
     const seen = new Set<string>();
-    for (const events of answers.values()) {
-      for (const value of events) {
-        const link = signers.get(pubkeyOf(value) ?? "");
-        if (!link) continue;
-        const raw = JSON.stringify(value) ?? "";
-        if (seen.has(raw)) continue;
-        seen.add(raw);
-        const copy = readLinkCopy(value, { kind: "sale", ...link }, network, link.owner);
-        if (copy?.author !== "owner") continue;
-        const known = finals.get(link.author) ?? [];
-        if (known.some(({ event }) => event.id === copy.event.id)) continue;
-        finals.set(link.author, [...known, copy]);
-      }
-    }
+    const take = (value: unknown) => {
+      const link = signers.get(pubkeyOf(value) ?? "");
+      if (!link) return;
+      const raw = JSON.stringify(value) ?? "";
+      if (seen.has(raw)) return;
+      seen.add(raw);
+      const copy = readLinkCopy(value, { kind: "sale", ...link }, network, link.owner);
+      if (copy?.author !== "owner") return;
+      const known = finals.get(link.author) ?? [];
+      if (known.some(({ event }) => event.id === copy.event.id)) return;
+      finals.set(link.author, [...known, copy]);
+    };
+    if (!(await takeAnswers(answers, take, alive))) return null;
   }
   return finals;
 }

@@ -1,14 +1,18 @@
 import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
+import { closeAccount } from "@/features/account/session";
 import {
   UnknownNip44VersionError,
   conversationKey,
+  forgetConversationKeys,
   messageKeys,
   nip44Decrypt,
   nip44Encrypt,
-  paddedLength
+  paddedLength,
+  sharedConversationKey
 } from "@/lib/nostr/nip44";
+import { nostrWork, resetNostrWork } from "@/lib/nostr/work";
 
 import vectors from "./fixtures/nip44-vectors.json";
 
@@ -89,5 +93,50 @@ describe("NIP-44 v2", () => {
     expect(() => nip44Encrypt("", key)).toThrow("Invalid plaintext length");
     expect(() => nip44Encrypt("a".repeat(65536), key)).toThrow("Invalid plaintext length");
     expect(nip44Decrypt(nip44Encrypt("a".repeat(65535), key), key)).toHaveLength(65535);
+  });
+});
+
+describe("the conversation keys of the account's readers", () => {
+  const [vector] = vectors.get_conversation_key;
+  const read = () => sharedConversationKey(hexToBytes(vector!.sec1), vector!.pub2);
+  const computed = () => {
+    const { sharedKeys, knownSharedKeys } = nostrWork();
+    return { sharedKeys, knownSharedKeys };
+  };
+
+  beforeEach(() => {
+    forgetConversationKeys();
+    resetNostrWork();
+  });
+
+  it("are the spec's, computed once", () => {
+    for (const { sec1, pub2, conversation_key } of vectors.get_conversation_key) {
+      for (let again = 0; again < 2; again += 1) {
+        expect(bytesToHex(sharedConversationKey(hexToBytes(sec1), pub2))).toBe(conversation_key);
+      }
+    }
+    const pairs = vectors.get_conversation_key.length;
+    expect(computed()).toEqual({ sharedKeys: pairs, knownSharedKeys: pairs });
+  });
+
+  it("are given as copies, each its caller's to wipe", () => {
+    read().fill(0);
+    read().fill(0);
+    expect(bytesToHex(read())).toBe(vector!.conversation_key);
+    expect(computed()).toEqual({ sharedKeys: 1, knownSharedKeys: 2 });
+  });
+
+  it("are computed again once forgotten, as the account closed", () => {
+    read();
+    closeAccount();
+    expect(bytesToHex(read())).toBe(vector!.conversation_key);
+    expect(computed()).toEqual({ sharedKeys: 2, knownSharedKeys: 0 });
+  });
+
+  it("refuse a key wiped since", () => {
+    const secret = hexToBytes(vector!.sec1);
+    sharedConversationKey(secret, vector!.pub2);
+    secret.fill(0);
+    expect(() => sharedConversationKey(secret, vector!.pub2)).toThrow();
   });
 });

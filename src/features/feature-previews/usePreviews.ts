@@ -1,10 +1,11 @@
 import { router } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AppState, Platform } from "react-native";
+import { Platform } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { subscribeAccount } from "@/features/account/session";
 import { getAppInfo } from "@/lib/app-info";
+import { onReturnToFront } from "@/lib/foreground";
 
 import { duePreviews } from "./due";
 import { previewOf, type Audience, type PreviewId, type PreviewPlatform } from "./registry";
@@ -57,12 +58,10 @@ export function usePreviews({
 
   useEffect(() => {
     void syncFeaturePreviews();
-    const states = AppState.addEventListener("change", (state) => {
-      if (state === "active") void syncFeaturePreviews();
-    });
+    const unfollow = onReturnToFront(() => void syncFeaturePreviews());
     const accounts = subscribeAccount(() => void syncFeaturePreviews());
     return () => {
-      states.remove();
+      unfollow();
       accounts();
     };
   }, []);

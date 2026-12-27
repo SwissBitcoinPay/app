@@ -23,6 +23,7 @@
 - **Wallet**: Unter „Empfangen“ finden Sie jetzt auch Ihre Spark-Adresse, um aus einer anderen Spark-Wallet zu empfangen.
 - **Code zur Wahl**: Zeigen Sie beim Kassieren nur den Lightning- oder nur den Bitcoin-Code, wenn die Wallet des Kunden den kombinierten nicht liest. <!-- preview:code-choice -->
 - **Kassieren**: Der Bildschirm ist neu gestaltet: Die Restzeit läuft um den Code, eine abgelehnte Karte steht in großer Schrift da, und alles passt ohne Scrollen.
+- **Reaktionszeit**: Die App reagiert schneller, vor allem direkt nach dem Entsperren.
 
 ### Behoben
 

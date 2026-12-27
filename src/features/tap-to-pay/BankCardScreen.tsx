@@ -34,7 +34,7 @@ import {
   useSettingsSaved
 } from "@/features/settings/parts";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { canProgramCards, hasNfc, openNfcSettings } from "@/lib/card/nfc-session";
 import type { MerchantSettings } from "@/lib/settings/merchant";
 import { isTestKey, maskStripeKey } from "@/lib/tap-to-pay/key";
@@ -126,7 +126,7 @@ export function BankCardSettingsRow({ settings }: { settings: MerchantSettings }
 }
 
 export function BankCardScreen() {
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const settings = useAccountSettings();
   const unlocked = useUnlocked(isMemberProfile(profile) ? "" : profile.walletId);
   const unavailable = tapToPayUnavailable();

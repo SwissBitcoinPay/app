@@ -14,6 +14,7 @@ import { walletSecret } from "@/lib/breez/seed";
 import type { WalletSeed } from "@/lib/breez/types";
 import { notePreviewsArrival } from "@/lib/feature-previews/arrival";
 import { logFailure } from "@/lib/log/log";
+import { forgetConversationKeys } from "@/lib/nostr/nip44";
 import type { Quorum } from "@/lib/nostr/pool";
 import { closeRelayConnections } from "@/lib/nostr/relay";
 import { currentRelays, hasOwnRelays, setCurrentRelays } from "@/lib/relays/current";
@@ -360,6 +361,7 @@ export function closeAccount(): void {
   const closed = current;
   current = null;
   revision++;
+  forgetConversationKeys();
   if (!closed) return;
   closed.closing.abort();
   // Authenticated as its keys (NIP-42): the next account's calls go over new connections.

@@ -27,6 +27,7 @@ import {
 import { taprootAddress } from "../../jest/bitcoin";
 import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { slowItems } from "../../jest/pace";
 
 /*
  * The registry's declarations of the point of sale's on-chain payments (onchain-payments.ts): a
@@ -205,6 +206,23 @@ describe("ownerOnchainPaymentsOf", () => {
     expect(read?.declared.get(TX(1))?.map(({ author }) => author)).toEqual([
       registry(1).saleKeys.nostr.publicKey
     ]);
+  });
+
+  it("gives the same in slices, and null once the account closes meanwhile", async () => {
+    await declareOnchainPayment(registry(1), { txid: TX(1), address: ADDRESS }, SALE);
+    await declareOnchainPayment(registry(2), { txid: TX(2), address: ADDRESS }, SALE);
+    const txids = [TX(1), TX(2)];
+    const atOnce = await ownerOnchainPaymentsOf(owner, txids, "bc");
+    expect(atOnce?.declared.get(TX(2))).toHaveLength(1);
+
+    const slow = slowItems();
+    expect(await ownerOnchainPaymentsOf(owner, txids, "bc")).toEqual(atOnce);
+    slow.restore();
+
+    let open = true;
+    const closing = slowItems(() => (open = false));
+    expect(await ownerOnchainPaymentsOf(owner, txids, "bc", { alive: () => open })).toBeNull();
+    closing.restore();
   });
 
   it("is null without a majority of answers", async () => {

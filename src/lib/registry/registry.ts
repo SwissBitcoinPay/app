@@ -8,7 +8,12 @@ import { isHttpsUrl, type Invoice, type PayRequest } from "@/lib/lightning/lnurl
 import { readPayeeMetadata } from "@/lib/lightning/metadata";
 import type { NostrEvent } from "@/lib/nostr/event";
 import { deriveKey, nostrKeys, type NostrKeys } from "@/lib/nostr/keys";
-import { conversationKey, nip44Decrypt, nip44Encrypt } from "@/lib/nostr/nip44";
+import {
+  conversationKey,
+  nip44Decrypt,
+  nip44Encrypt,
+  sharedConversationKey
+} from "@/lib/nostr/nip44";
 import {
   COPIES_AT_ONCE,
   PAGE_FLOOR,
@@ -25,6 +30,7 @@ import {
   openRecord,
   sealRecord
 } from "@/lib/nostr/record";
+import { pacedEach, unlessStopped } from "@/lib/pace";
 import { currentRelays } from "@/lib/relays/current";
 import { pointEnd, pointHourOf } from "@/lib/rates/sources";
 import { nowUnix } from "@/lib/rates/snapshot";
@@ -218,7 +224,10 @@ export function declarationKey(registry: Registry): Uint8Array {
  * registry's reading key of before epochs (`key`), and with the reading key of an epoch its
  * envelope names (`epochKey`, null when the reader has none of it).
  */
-export type InnerKeys = { key: Uint8Array; epochKey: (epoch: number) => Uint8Array | null };
+export type InnerKeys = {
+  readonly key: Uint8Array;
+  epochKey: (epoch: number) => Uint8Array | null;
+};
 
 /**
  * The inside of a declaration of `registry` holding `value`: sealed for the sale and the business
@@ -287,14 +296,17 @@ export function openInside(sealed: string, inner: InnerKeys): unknown {
 /**
  * What the owner opens the inside of a declaration of `author` with: `reader`, the registry's
  * reading key of before epochs, and the reading keys of the epochs this device holds for it
- * (epochReadersOf). Each conversation is computed once asked (an ECDH).
+ * (epochReadersOf). Each conversation is computed once asked (an ECDH): only for a declaration
+ * whose outside opened.
  */
 export function ownerInnerKeys(reader: NostrKeys, author: string): InnerKeys {
   return {
-    key: conversationKey(reader.secretKey, author),
+    get key() {
+      return sharedConversationKey(reader.secretKey, author);
+    },
     epochKey: (epoch) => {
       const held = epochReadersOf(epoch, reader.publicKey).find(({ secretKey }) => secretKey);
-      return held?.secretKey ? conversationKey(held.secretKey, author) : null;
+      return held?.secretKey ? sharedConversationKey(held.secretKey, author) : null;
     }
   };
 }
@@ -436,6 +448,9 @@ export function declarationEvent(
 }
 
 type RelayList = { relays?: readonly string[]; timeoutMs?: number };
+
+/** The owner's reads: `alive`, how long what they read with is valid (pacedEach): unread after. */
+type OwnerRead = RelayList & { alive?: () => boolean };
 
 /**
  * Declares `invoice` for the sale: resolves once a majority of the relays took the declaration,
@@ -633,7 +648,7 @@ export async function ownerDeclarations(
   owner: { key: Uint8Array; reader: NostrKeys },
   paymentHash: string,
   network: string,
-  list: RelayList = {}
+  list: OwnerRead = {}
 ): Promise<OwnerDeclaration[] | null> {
   const found = await ownerDeclarationsOf(owner, [paymentHash], network, list);
   return found === null ? null : (found.get(paymentHash) ?? []);
@@ -650,7 +665,7 @@ export async function ownerDeclarationsOf(
   owner: { key: Uint8Array; reader: NostrKeys },
   paymentHashes: readonly string[],
   network: string,
-  { relays = currentRelays(), timeoutMs = REGISTRY_TIMEOUT_MS }: RelayList = {}
+  { relays = currentRelays(), timeoutMs = REGISTRY_TIMEOUT_MS, alive }: OwnerRead = {}
 ): Promise<Map<string, OwnerDeclaration[]> | null> {
   const result = new Map<string, OwnerDeclaration[]>();
   const hashes = [...new Set(paymentHashes)];
@@ -682,7 +697,12 @@ export async function ownerDeclarationsOf(
       );
       for (const [relay, events] of paged) answers.set(relay, events);
     }
-    const { opened } = ownerDeclarationsIn(owner, network, answers, byAddress);
+    const read = await unlessStopped(
+      () => ownerDeclarationsIn(owner, network, answers, byAddress, alive),
+      null
+    );
+    if (read === null) return null;
+    const { opened } = read;
     for (const hash of byAddress.values()) {
       result.set(hash, [...(opened.get(hash)?.values() ?? [])]);
     }
@@ -697,31 +717,31 @@ export async function ownerDeclarationsOf(
  * that does not open hides no other: a relay may send a damaged copy, or garbage under a real
  * event's id, and a declaration left out could decide a conflict "unique" for good
  * (settledDeclarationsOf). `open` throwing (a key that is not a point, conversationKey) is a copy
- * that does not open.
+ * that does not open. In slices, for as long as `alive` tells (pacedEach: rejects then).
  */
 export function eachDeclaration(
   answers: ReadonlyMap<string, readonly unknown[]>,
   byAddress: ReadonlyMap<string, string>,
-  open: (value: unknown, at: { address: string; hash: string; author: string }) => boolean
-): void {
+  open: (value: unknown, at: { address: string; hash: string; author: string }) => boolean,
+  alive?: () => boolean
+): Promise<void> {
   const done = new Set<string>();
-  for (const events of answers.values()) {
-    for (const value of events) {
-      const author = (value as Partial<NostrEvent> | null)?.pubkey;
-      const address = dTagOf(value);
-      const hash = address === null ? undefined : byAddress.get(address);
-      if (typeof author !== "string" || address === null || hash === undefined) continue;
-      const seen = `${address}:${author}`;
-      if (done.has(seen)) continue;
-      let opened = false;
-      try {
-        opened = open(value, { address, hash, author });
-      } catch {
-        // Not a declaration of this business: another relay may hold a good one.
-      }
-      if (opened) done.add(seen);
+  const visit = (value: unknown) => {
+    const author = (value as Partial<NostrEvent> | null)?.pubkey;
+    const address = dTagOf(value);
+    const hash = address === null ? undefined : byAddress.get(address);
+    if (typeof author !== "string" || address === null || hash === undefined) return;
+    const seen = `${address}:${author}`;
+    if (done.has(seen)) return;
+    let opened = false;
+    try {
+      opened = open(value, { address, hash, author });
+    } catch {
+      // Not a declaration of this business: another relay may hold a good one.
     }
-  }
+    if (opened) done.add(seen);
+  };
+  return pacedEach([...answers.values()].flat(), visit, alive);
 }
 
 /**
@@ -731,15 +751,20 @@ export function eachDeclaration(
  * `newer`, the authors of one of a newer format. Anything else at d(H) is no declaration of this
  * business.
  */
-function ownerDeclarationsIn(
+async function ownerDeclarationsIn(
   owner: { key: Uint8Array; reader: NostrKeys },
   network: string,
   answers: ReadonlyMap<string, readonly unknown[]>,
-  byAddress: ReadonlyMap<string, string>
-): { opened: Map<string, Map<string, OwnerDeclaration>>; newer: Map<string, Set<string>> } {
+  byAddress: ReadonlyMap<string, string>,
+  alive?: () => boolean
+): Promise<{
+  opened: Map<string, Map<string, OwnerDeclaration>>;
+  newer: Map<string, Set<string>>;
+}> {
   const opened = new Map<string, Map<string, OwnerDeclaration>>();
   const newer = new Map<string, Set<string>>();
-  eachDeclaration(answers, byAddress, (value, { address, hash, author }) => {
+  const open = (value: unknown, at: { address: string; hash: string; author: string }) => {
+    const { address, hash, author } = at;
     const found = openRecord(value, {
       type: RECORD_TYPE,
       encryptionKey: outerKey(owner.key, address, author),
@@ -767,7 +792,8 @@ function ownerDeclarationsIn(
     // Not taken as opened: an older copy of the same author, on another relay, may open.
     if (found?.status === "newer") newer.set(hash, (newer.get(hash) ?? new Set()).add(author));
     return false;
-  });
+  };
+  await eachDeclaration(answers, byAddress, open, alive);
   return { opened, newer };
 }
 
@@ -809,7 +835,7 @@ export async function settledDeclarationsOf(
   owner: { key: Uint8Array; reader: NostrKeys },
   paymentHashes: readonly string[],
   network: string,
-  { relays = currentRelays(), timeoutMs = REGISTRY_TIMEOUT_MS }: RelayList = {}
+  { relays = currentRelays(), timeoutMs = REGISTRY_TIMEOUT_MS, alive }: OwnerRead = {}
 ): Promise<Map<string, SettledDeclaration> | null> {
   const result = new Map<string, SettledDeclaration>();
   const hashes = [...new Set(paymentHashes)];
@@ -825,7 +851,12 @@ export async function settledDeclarationsOf(
     );
     const whole = [...answers.values()].filter((events) => events.length < SETTLED_READ_LIMIT);
     if (whole.length < majority(relays.length)) return null;
-    const { opened, newer } = ownerDeclarationsIn(owner, network, answers, byAddress);
+    const read = await unlessStopped(
+      () => ownerDeclarationsIn(owner, network, answers, byAddress, alive),
+      null
+    );
+    if (read === null) return null;
+    const { opened, newer } = read;
     for (const hash of byAddress.values()) {
       const sales = opened.get(hash) ?? new Map<string, OwnerDeclaration>();
       // A newer app's declaration, of another sale than those opened: maybe a conflict.

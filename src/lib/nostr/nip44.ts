@@ -9,6 +9,9 @@ import { concatBytes, hexToBytes, utf8ToBytes } from "@noble/hashes/utils.js";
 import { base64ToBytes, bytesToBase64 } from "@/lib/base64";
 import { secureRandomBytes } from "@/lib/random";
 
+import { BoundedMap, secretLabel } from "./memo";
+import { countWork } from "./work";
+
 /*
  * NIP-44 version 2 (https://github.com/nostr-protocol/nips/blob/master/44.md): the encrypted
  * payload format of Nostr clients, so that the app's events look like any other client's private
@@ -46,6 +49,32 @@ export function conversationKey(secretKey: Uint8Array, publicKey: string): Uint8
   if (!/^[0-9a-f]{64}$/.test(publicKey)) throw new Error("Invalid public key");
   const shared = secp256k1.getSharedSecret(secretKey, hexToBytes(`02${publicKey}`));
   return extract(sha256, shared.subarray(1, 33), utf8ToBytes("nip44-v2"));
+}
+
+/** The conversation keys of the account's readers (sharedConversationKey), by secretLabel. */
+const sharedKeys = new BoundedMap<Uint8Array>(512, (key) => key.fill(0));
+
+/**
+ * conversationKey for the account's readers, which open the same senders' payloads at each read:
+ * computed once while the account is open (forgetConversationKeys). A copy each time, the caller's
+ * to wipe. Never for a writer: its key is one sale's.
+ */
+export function sharedConversationKey(secretKey: Uint8Array, publicKey: string): Uint8Array {
+  const label = secretLabel(secretKey, utf8ToBytes(publicKey));
+  const known = sharedKeys.get(label);
+  if (known) {
+    countWork("knownSharedKeys");
+    return known.slice();
+  }
+  const key = conversationKey(secretKey, publicKey);
+  countWork("sharedKeys");
+  sharedKeys.set(label, key.slice());
+  return key;
+}
+
+/** Wipes the keys sharedConversationKey keeps, once the account closes (session.ts). */
+export function forgetConversationKeys(): void {
+  sharedKeys.clear();
 }
 
 /** The spec's padded length of a plaintext of `length` bytes (`calc_padded_len`). */

@@ -23,7 +23,7 @@ import {
   type OwnDomainCheck
 } from "@/features/domain-proof/owner";
 import { useUnlocked } from "@/features/navigation/lock";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import type { DnsCheck } from "@/lib/domain-proof/dns";
 import { dnsRecordOf } from "@/lib/domain-proof/keys";
 import { logFailure } from "@/lib/log/log";
@@ -146,7 +146,7 @@ export function DomainBlock({ settings }: { settings: MerchantSettings }) {
 export function DomainScreen() {
   const { t } = useTranslation();
   const desktop = useIsDesktop();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const settings = useAccountSettings();
   const unlocked = useUnlocked(isMemberProfile(profile) ? "" : profile.walletId);
   if (

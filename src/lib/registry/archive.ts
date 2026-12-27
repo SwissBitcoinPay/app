@@ -13,6 +13,7 @@ import {
   sealRecord,
   sealWithinRelays
 } from "@/lib/nostr/record";
+import { eachAnswer, readAll, type Reader } from "@/lib/pace";
 import { openLinkKey, sealLinkKey } from "@/lib/payment-link/sealed-key";
 import { parseRelayList } from "@/lib/relays/list";
 import { isMemberId, type ArchiveKeys } from "@/lib/team/keys";
@@ -736,6 +737,14 @@ export function archiveOf(
   keys: ArchiveKeys,
   answers: ReadonlyMap<string, readonly unknown[]>
 ): ArchiveAnswers {
+  return readAll(archiveReader(keys, answers));
+}
+
+/** What archiveOf reads, one event at a time (src/lib/pace.ts). */
+export function archiveReader(
+  keys: ArchiveKeys,
+  answers: ReadonlyMap<string, readonly unknown[]>
+): Reader<readonly [relay: string, value: unknown], ArchiveAnswers> {
   // Each event once, but only once valid: a relay that sent garbage under a real event's id must
   // not hide the real one other relays sent (as rosterOf).
   const opened = new Map<string, Opened>();
@@ -784,37 +793,37 @@ export function archiveOf(
   };
   const newest = new Map<string, PartEntry>();
   const newestAny = new Map<string, Opened>();
-  const held = new Map<string, Map<string, number>>();
-  for (const [relay, values] of answers) {
-    const ofRelay = new Map<string, number>();
-    held.set(relay, ofRelay);
-    for (const value of values) {
-      const read = open(value);
-      if (!read) continue;
-      const address = addressOf(read.event);
-      if (address === undefined) continue;
-      ofRelay.set(address, Math.max(ofRelay.get(address) ?? -1, read.event.created_at));
-      if (newerThan(read.event, newestAny.get(address)?.event)) newestAny.set(address, read);
-      if (read.status === "ok" && newerThan(read.event, newest.get(address)?.event)) {
-        newest.set(address, {
-          part: read.part,
-          event: read.event,
-          ...(read.clearKeys ? { clearKeys: true as const } : {})
-        });
-      }
+  const held = new Map([...answers.keys()].map((relay) => [relay, new Map<string, number>()]));
+  const take = ([relay, value]: readonly [relay: string, value: unknown]) => {
+    const read = open(value);
+    if (!read) return;
+    const address = addressOf(read.event);
+    if (address === undefined) return;
+    const ofRelay = held.get(relay)!;
+    ofRelay.set(address, Math.max(ofRelay.get(address) ?? -1, read.event.created_at));
+    if (newerThan(read.event, newestAny.get(address)?.event)) newestAny.set(address, read);
+    if (read.status === "ok" && newerThan(read.event, newest.get(address)?.event)) {
+      newest.set(address, {
+        part: read.part,
+        event: read.event,
+        ...(read.clearKeys ? { clearKeys: true as const } : {})
+      });
     }
-  }
-  const parts = new Map<string, PartEntry>();
-  const newer = new Set<string>();
-  const events = new Map<string, NostrEvent>();
-  let state: StateEntry | null = null;
-  for (const [address, read] of newestAny) {
-    events.set(address, read.event);
-    if (read.status === "newer") newer.add(address);
-    else if (read.status === "state") state = { state: read.state, event: read.event };
-    else parts.set(address, newest.get(address)!);
-  }
-  return { parts, newer, held, events, state };
+  };
+  const result = () => {
+    const parts = new Map<string, PartEntry>();
+    const newer = new Set<string>();
+    const events = new Map<string, NostrEvent>();
+    let state: StateEntry | null = null;
+    for (const [address, read] of newestAny) {
+      events.set(address, read.event);
+      if (read.status === "newer") newer.add(address);
+      else if (read.status === "state") state = { state: read.state, event: read.event };
+      else parts.set(address, newest.get(address)!);
+    }
+    return { parts, newer, held, events, state };
+  };
+  return { items: eachAnswer(answers), take, result };
 }
 
 /** A month as the copies tell it. */

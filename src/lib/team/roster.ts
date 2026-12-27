@@ -6,6 +6,7 @@ import type { NostrEvent } from "@/lib/nostr/event";
 import { queryRelays, queryRelaysPaged, type Quorum, type RelayCall } from "@/lib/nostr/pool";
 import { NewerRecordError, RECORD_KIND, openRecord, sealRecord } from "@/lib/nostr/record";
 import type { RelayFilter } from "@/lib/nostr/relay";
+import { eachAnswer, readAll, type Reader } from "@/lib/pace";
 
 import type { MemberRole } from "./channel";
 import { isMemberId, type RosterKeys } from "./keys";
@@ -390,6 +391,14 @@ export function rosterOf(
   keys: RosterKeys,
   answers: ReadonlyMap<string, readonly unknown[]>
 ): RosterAnswers {
+  return readAll(rosterReader(keys, answers));
+}
+
+/** What rosterOf reads, one event at a time (src/lib/pace.ts). */
+export function rosterReader(
+  keys: RosterKeys,
+  answers: ReadonlyMap<string, readonly unknown[]>
+): Reader<readonly [relay: string, value: unknown], RosterAnswers> {
   // Each event once, but only once valid: a relay that sent garbage under a real event's id must
   // not hide the real one other relays sent (as articlesOf).
   const opened = new Map<string, Opened>();
@@ -419,42 +428,42 @@ export function rosterOf(
   };
   const newest = new Map<string, RosterEntry>();
   const newerAt = new Map<string, number>();
-  const held = new Map<string, Map<string, number>>();
-  for (const [relay, events] of answers) {
-    const ofRelay = new Map<string, number>();
-    held.set(relay, ofRelay);
-    for (const value of events) {
-      const read = open(value);
-      if (!read) continue;
-      const address = addressOf(read.event);
-      if (address === undefined) continue;
-      ofRelay.set(address, Math.max(ofRelay.get(address) ?? -1, read.event.created_at));
-      if (read.status === "newer") {
-        newerAt.set(address, Math.max(newerAt.get(address) ?? -1, read.event.created_at));
-        continue;
-      }
-      const key = seatKey(read.seat);
-      const known = newest.get(key);
-      if (
-        !known ||
-        read.event.created_at > known.event.created_at ||
-        (read.event.created_at === known.event.created_at && read.event.id < known.event.id)
-      ) {
-        newest.set(key, { seat: read.seat, event: read.event });
-      }
+  const held = new Map([...answers.keys()].map((relay) => [relay, new Map<string, number>()]));
+  const take = ([relay, value]: readonly [relay: string, value: unknown]) => {
+    const read = open(value);
+    if (!read) return;
+    const address = addressOf(read.event);
+    if (address === undefined) return;
+    const ofRelay = held.get(relay)!;
+    ofRelay.set(address, Math.max(ofRelay.get(address) ?? -1, read.event.created_at));
+    if (read.status === "newer") {
+      newerAt.set(address, Math.max(newerAt.get(address) ?? -1, read.event.created_at));
+      return;
     }
-  }
-  const seats = new Map<string, RosterEntry>();
-  // An address whose newest record is of a newer format, whether an older copy is readable or not.
-  const newer = new Set(newerAt.keys());
-  for (const [key, entry] of newest) {
-    const address = addressOf(entry.event)!;
-    const at = newerAt.get(address);
-    if (at !== undefined && at >= entry.event.created_at) continue;
-    newer.delete(address);
-    seats.set(key, entry);
-  }
-  return { seats, newer, held };
+    const key = seatKey(read.seat);
+    const known = newest.get(key);
+    if (
+      !known ||
+      read.event.created_at > known.event.created_at ||
+      (read.event.created_at === known.event.created_at && read.event.id < known.event.id)
+    ) {
+      newest.set(key, { seat: read.seat, event: read.event });
+    }
+  };
+  const result = () => {
+    const seats = new Map<string, RosterEntry>();
+    // An address whose newest record is of a newer format, whether an older copy is readable or not.
+    const newer = new Set(newerAt.keys());
+    for (const [key, entry] of newest) {
+      const address = addressOf(entry.event)!;
+      const at = newerAt.get(address);
+      if (at !== undefined && at >= entry.event.created_at) continue;
+      newer.delete(address);
+      seats.set(key, entry);
+    }
+    return { seats, newer, held };
+  };
+  return { items: eachAnswer(answers), take, result };
 }
 
 /**

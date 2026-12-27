@@ -1,4 +1,4 @@
-import { AppState, type AppStateStatus } from "react-native";
+import { AppState, Platform, type AppStateStatus } from "react-native";
 
 import { deriveBackupKeys } from "@/lib/backup/keys";
 import * as log from "@/lib/log/log";
@@ -19,6 +19,7 @@ import {
   refusesReads
 } from "@/lib/nostr/relay-errors";
 import { encodeWalletSecret } from "@/lib/breez/secret";
+import { SHORT_TRIP_MS, withSystemUi } from "@/lib/system-ui";
 
 /** The client's AppState listener (it follows the app to the background): the tests drive it. */
 const appStateListeners = new Set<(state: AppStateStatus) => void>();
@@ -1370,6 +1371,58 @@ describe("Nostr relay client", () => {
         await next;
         expect(relay.createSocket).toHaveBeenCalledTimes(2);
       } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("keeps its connection and its authentication over a short trip of the app's own, retired after a long one", async () => {
+      jest.useFakeTimers();
+      jest.replaceProperty(Platform, "OS", "android");
+      let ended: () => void = () => undefined;
+      const passkey = withSystemUi(() => new Promise<void>((resolve) => (ended = resolve)));
+      const go = (state: AppStateStatus) => {
+        for (const listener of appStateListeners) listener(state);
+      };
+      try {
+        const relay = fakeRelay((message, reply, connection) => {
+          if (message[0] === "REQ" && connection.authed.size === 0) {
+            reply(["AUTH", "c1"]);
+            reply(["CLOSED", message[1], "auth-required: authors only"]);
+          } else if (message[0] === "REQ") {
+            reply(["EOSE", message[1]]);
+          } else if (message[0] === "AUTH") {
+            const auth = message[1] as NostrEvent;
+            connection.authed.add(auth.pubkey);
+            reply(["OK", auth.id, true, ""]);
+          }
+        });
+        const read = async () => {
+          const answer = queryEvents(URL, {}, relay.options("account"));
+          await jest.advanceTimersByTimeAsync(10);
+          await answer;
+        };
+        const authentications = () =>
+          relay.connections.flatMap(({ sent }) => sent.filter(([type]) => type === "AUTH")).length;
+        await read();
+        expect(authentications()).toBe(1);
+
+        go("background");
+        go("active");
+        await read();
+        expect(relay.createSocket).toHaveBeenCalledTimes(1);
+        expect(authentications()).toBe(1);
+
+        go("background");
+        jest.setSystemTime(Date.now() + SHORT_TRIP_MS);
+        go("active");
+        expect(relay.connections[0]!.isClosed()).toBe(true);
+        await read();
+        expect(relay.createSocket).toHaveBeenCalledTimes(2);
+        expect(authentications()).toBe(2);
+      } finally {
+        ended();
+        await passkey;
+        jest.restoreAllMocks();
         jest.useRealTimers();
       }
     });

@@ -40,7 +40,7 @@ import { RelaysDialog } from "@/features/relays/RelaysPanel";
 import { accountMtpAccess } from "@/features/sell/account-flow";
 import { AutoSaleRow } from "@/features/sell/AutoSale";
 import { BankCardSettingsRow, bankCardSettingsShown } from "@/features/tap-to-pay/BankCardScreen";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { useLightningMax } from "@/features/terminal/useLightningMax";
 import { useWalletFormat } from "@/features/wallet/format";
 import { formatIban } from "@/lib/iban";
@@ -624,7 +624,7 @@ export function ChargingRubric({ settings }: { settings: MerchantSettings }) {
   // currency, for scale (rounded down: a ceiling), none without a point for the present. Above it,
   // a sale shows its on-chain address alone, or is refused while on-chain payments are off
   // (useSale.ts).
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const lightningMax = useLightningMax(
     isCardHolderProfile(profile) ? null : profile.lightningAddress
   );
@@ -1032,7 +1032,7 @@ export function SecurityRubric({ cardHolder = false }: { cardHolder?: boolean })
   const router = useRouter();
   const desktop = useIsDesktop();
   // "Ask for biometrics to unlock the app", this device's choice (app-lock/).
-  const appLock = useAppLockSwitch(usePos().profile, true);
+  const appLock = useAppLockSwitch(usePosProfile().profile, true);
   return (
     <>
       <PasskeyCheckSetting />
@@ -1096,7 +1096,7 @@ export function LogoutButton({ cardHolder }: { cardHolder: boolean }) {
   const { notify } = useNotifications();
   const [confirming, setConfirming] = useState(false);
   // "Ask for biometrics…" is one of the device's choices "Log out" loses (the apps).
-  const appLock = useAppLockSwitch(usePos().profile, true);
+  const appLock = useAppLockSwitch(usePosProfile().profile, true);
   // The device's employee's profiles, which "Log out" removes too: kept with the account first
   // (src/features/profiles/memberships.ts), the dialog says which could not be.
   const [checking, setChecking] = useState(false);

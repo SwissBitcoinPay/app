@@ -30,7 +30,7 @@ import { usePushOnce } from "@/features/navigation/push-once";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { IdLink } from "@/features/onchain/TxLink";
 import { askOwnerFinals } from "@/features/payment-link/finals-wake";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { shortReference } from "@/features/wallet/model";
 import type { Language } from "@/i18n/languages";
 import { invoiceTotals } from "@/lib/invoice/amounts";
@@ -183,7 +183,7 @@ type Action = {
 export function InvoiceDetail({ id }: { id: string }) {
   const { t } = useTranslation();
   const desktop = useIsDesktop();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const owner = ownerProfile(profile);
   // This screen judges the rows as "Wallet" does (it is focused, the list is not); until its first
   // read, the row the list judged last.

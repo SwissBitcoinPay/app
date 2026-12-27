@@ -1,6 +1,6 @@
 import { MemberRubricScreen } from "@/features/settings/MemberSettings";
 import { OwnerRubricScreen } from "@/features/settings/RubricScreen";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { isMemberProfile } from "@/lib/terminal/model";
 
 /**
@@ -8,7 +8,7 @@ import { isMemberProfile } from "@/lib/terminal/model";
  * an employee's, its device's "Theme" (MemberSettings.tsx).
  */
 export default function SettingsDisplay() {
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   return isMemberProfile(profile) ? (
     <MemberRubricScreen rubric="display" />
   ) : (

@@ -86,6 +86,7 @@ import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
 import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { slowItems } from "../../jest/pace";
 import { publishIntegration, publishMember, publishRemoved } from "../../jest/roster";
 
 /** What a witness of these tests says its transaction pays and spends (SPEC.md §31). */
@@ -656,6 +657,25 @@ describe("the registry's settled declarations", () => {
     // A majority of the relays out of reach: nothing decided.
     for (const relay of majorityOf(DEFAULT_RELAYS)) relays.unreachable.add(relay);
     expect(await settledDeclarationsOf(owner, [hashOf(1)], "bc")).toBeNull();
+  });
+
+  it("are read the same in slices, and undecided once the account closes meanwhile", async () => {
+    const team = await ownerAccount();
+    await declare(team, 1, { takerKey: ownerMark(team) });
+    await declare(team, 2, { sale: 2 });
+    await declare(team, 2, { sale: 9 });
+    const owner = { key: deriveRegistryKey(team), reader: deriveRegistryReader(team) };
+    const hashes = [hashOf(1), hashOf(2), hashOf(3)];
+    const atOnce = await settledDeclarationsOf(owner, hashes, "bc");
+
+    const slow = slowItems();
+    expect(await settledDeclarationsOf(owner, hashes, "bc")).toEqual(atOnce);
+    slow.restore();
+
+    let open = true;
+    const closing = slowItems(() => (open = false));
+    expect(await settledDeclarationsOf(owner, hashes, "bc", { alive: () => open })).toBeNull();
+    closing.restore();
   });
 
   it("is not hidden by garbage a relay sends under a real declaration's id", async () => {

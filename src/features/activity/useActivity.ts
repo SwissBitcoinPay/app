@@ -13,7 +13,7 @@ import { readMtpSales } from "@/features/sell/sale-records";
 import { readContactPayments } from "@/features/contacts/contact-payments";
 import { contactsMatching } from "@/features/contacts/ContactList";
 import { useContacts } from "@/features/contacts/useContacts";
-import { usePointOfSale, usePos } from "@/features/terminal/pos";
+import { usePointOfSaleProfile, usePosProfile } from "@/features/terminal/pos";
 import { useBusinessRegistry } from "@/features/terminal/registry-key";
 import { everyPaymentSince, LIST_LIMIT } from "@/features/wallet/model";
 import { useReceiveOnchain } from "@/features/wallet/receive/onchain-receive";
@@ -217,7 +217,7 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
   // The business's links name it: an employee's link of another one is left out (load.ts). An empty
   // address is none known ("Open with my 12 words", RescueScreen.tsx): the links are then told by
   // the business's keys alone.
-  const lightningAddress = usePointOfSale().profile.lightningAddress || null;
+  const lightningAddress = usePointOfSaleProfile().lightningAddress || null;
   const linksRef = useRef(invoiceLinks);
   useEffect(() => {
     linksRef.current = invoiceLinks;
@@ -390,7 +390,7 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
   // at each read of the wallet); the rows do not wait for it: unread, such a deposit shows as a
   // reception, never as a sale (no sale's address receives it).
   const [recovered, setRecovered] = useState<ReadonlyMap<string, bigint>>(new Map());
-  const account = usePos().profile;
+  const account = usePosProfile().profile;
   const walletId = wallet.connected && !isMemberProfile(account) ? account.walletId : null;
   // The payments this device saw to "Receive"'s bitcoin addresses (onchain-receive.ts): their rows
   // until the wallet credits them.
@@ -437,7 +437,7 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
     "Reading the sendings' contacts failed"
   );
   // The contacts as they are now (renamed since a sending: its new name), read at each focus.
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const book = useContacts(focused && walletId !== null);
   const contactsView = book.view;
   const contacts = useMemo(
@@ -829,7 +829,7 @@ export function useMemberActivity() {
     : null;
   // The owner's acceptances of its sales "Underpaid" (acceptance.ts), signed by the owner's key of
   // each sale, which the business's link owner key gives (its channel's).
-  const registry = useBusinessRegistry(usePos().profile);
+  const registry = useBusinessRegistry(usePosProfile().profile);
   const reader: AcceptanceReader | null = registry
     ? { owner: registry.owner, team: null, relays: currentRelays() }
     : null;

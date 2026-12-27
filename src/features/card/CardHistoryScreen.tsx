@@ -14,7 +14,7 @@ import { MovementAmounts, MovementDay, MovementRow } from "@/features/activity/M
 import { useAmountUnit } from "@/features/settings/amount-unit";
 import type { AmountUnit } from "@/features/settings/amount-unit-format";
 import { PosFrame } from "@/features/terminal/PosFrame";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { useWalletFormat } from "@/features/wallet/format";
 import { dayKey, dayOf } from "@/features/wallet/model";
 import type { PendingDeposit } from "@/lib/breez/types";
@@ -103,7 +103,7 @@ export function CardHistoryScreen({ card }: { card: CardState }) {
 export function CardHistoryList({ card, refreshKey }: { card: CardState; refreshKey?: number }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const { view, reload, refresh, showOlder, copyLegacy } = useCardHistory(
     card,
     card.issuer?.number ?? null
@@ -276,7 +276,7 @@ function monthLabel(month: string, languageTag: string): string {
 function PendingGroup({ deposits }: { deposits: PendingDeposit[] }) {
   const { colors } = useTheme();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   return (
     <MovementDay label={t("cards.history.pendingGroup")} net={null} testID="card-history-pending">
       {deposits.map((deposit, index) => {
@@ -317,7 +317,7 @@ function Days({
   onOpen: (row: CardHistoryRow) => void;
 }) {
   const format = useWalletFormat();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const unit = useAmountUnit();
   const now = new Date();
   const days: { key: string; label: string; rows: CardHistoryRow[] }[] = [];
@@ -378,7 +378,7 @@ function HistoryRow({
 }) {
   const { colors } = useTheme();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const format = useWalletFormat();
   const look = rowLook(row, format.time(Math.floor(row.at / 1000)), t, languageTag, colors);
   const valueFirst = unit === "fiat" && look.fiat !== null;

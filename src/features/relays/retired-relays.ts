@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { AppState } from "react-native";
 
 import { RETIRED_HOLD_MAX_MS } from "@/config/relays";
 import {
@@ -15,6 +14,7 @@ import {
 } from "@/features/settings/account-settings";
 import { TeamError } from "@/features/team/owner";
 import { holdActivity } from "@/lib/activity";
+import { onReturnToFront } from "@/lib/foreground";
 import { logEvent, logFailure } from "@/lib/log/log";
 import { updatedRelays } from "@/lib/relays/retired";
 
@@ -147,12 +147,7 @@ export function retryRetiredRelaysNow(): void {
  * (retryRetiredRelaysNow).
  */
 export function useRetiredRelaysRetry(): void {
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") retryRetiredRelaysNow();
-    });
-    return () => subscription.remove();
-  }, []);
+  useEffect(() => onReturnToFront(retryRetiredRelaysNow), []);
 }
 
 async function tryReplacing(): Promise<void> {

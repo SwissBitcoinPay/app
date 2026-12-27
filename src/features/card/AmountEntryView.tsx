@@ -4,7 +4,7 @@ import { View } from "react-native";
 import { Keypad } from "@/components/ui/Keypad";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Text } from "@/components/ui/Text";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { currencyPattern, withCurrency } from "@/lib/locale/currency";
 import { formatInteger } from "@/lib/locale/format";
 import { formatFiat, type KeypadKey } from "@/lib/terminal/amount";
@@ -43,7 +43,7 @@ export function AmountEntryView({
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { profile, digits, languageTag } = usePos();
+  const { profile, digits, languageTag } = usePosProfile();
   const figure =
     entry.unit === "sats"
       ? formatInteger(entry.sats, languageTag)

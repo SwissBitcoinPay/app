@@ -1,4 +1,12 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from "react";
 
 import { settingsHaveMainWallet } from "@/features/account/main-wallet";
 import { useCanScanBarcodes } from "@/features/catalog/camera-available";
@@ -72,6 +80,17 @@ export type Sale = {
    * keypad's amount: the lines its payment empties, and gives back if it is replaced (RBF).
    */
   basket: Basket | null;
+};
+
+/** What the app's other screens read of the point of sale: nothing the keypad changes. */
+export type PosProfile = {
+  profile: TerminalProfile;
+  /** Decimal digits of the reference currency's minor unit (the profile's). */
+  digits: number;
+  /** BCP 47 tag of the device, for numbers. */
+  languageTag: string;
+  /** The rate of the reference currency to show (`rate.rate` of PosState), undefined in an outage. */
+  shownRate: number | undefined;
 };
 
 type PosState = {
@@ -165,6 +184,8 @@ export function posViewsOf(
 }
 
 const PosContext = createContext<PosState | null>(null);
+/** Apart from `PosContext`: its readers do not render again at each keypad key (usePosProfile). */
+const PosProfileContext = createContext<PosProfile | null>(null);
 /** Apart from `PosContext`: the navigation reads it without rendering again at each keypad key. */
 const InvoiceWaitContext = createContext<InvoiceWait>(null);
 
@@ -283,6 +304,11 @@ export function PosProvider({
     setSale(null);
   }
 
+  const shownRate = rate.rate;
+  const shared = useMemo<PosProfile>(
+    () => ({ profile, digits, languageTag, shownRate }),
+    [profile, digits, languageTag, shownRate]
+  );
   const value: PosState = {
     profile,
     digits,
@@ -334,7 +360,9 @@ export function PosProvider({
           }
         />
       ))}
-      <InvoiceWaitContext.Provider value={invoiceWait}>{children}</InvoiceWaitContext.Provider>
+      <PosProfileContext.Provider value={shared}>
+        <InvoiceWaitContext.Provider value={invoiceWait}>{children}</InvoiceWaitContext.Provider>
+      </PosProfileContext.Provider>
     </PosContext.Provider>
   );
 }
@@ -363,9 +391,17 @@ function RateFeed({
   return null;
 }
 
+/** The whole state, rendered again at each keypad key: usePosProfile for what does not need it. */
 export function usePos(): PosState {
   const state = useContext(PosContext);
   if (!state) throw new Error("usePos outside of PosProvider");
+  return state;
+}
+
+/** The profile, its currency and the device's language, without the sale being typed. */
+export function usePosProfile(): PosProfile {
+  const state = useContext(PosProfileContext);
+  if (!state) throw new Error("usePosProfile outside of PosProvider");
   return state;
 }
 
@@ -379,7 +415,7 @@ export function usePos(): PosState {
  * uses the main wallet meanwhile.
  */
 export function useCardHolder(): boolean {
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const settings = useAccountSettings();
   return isCardHolderProfile(profile) || (settings !== null && !settingsHaveMainWallet(settings));
 }
@@ -398,24 +434,29 @@ export function useMainBalanceOffered(): boolean {
 export type PointOfSaleProfile = OwnerTerminalProfile | MemberTerminalProfile;
 
 /**
- * The point of sale's state, with its profile, for the screens of a device that takes payments.
+ * The profile of a device that takes payments, for its screens.
  * A card holder's device has none (CardHolderProfile): its navigation never shows them
  * (AppShell's card holder destinations), and one shown there all the same fails loudly rather
  * than charging without a Lightning address.
  */
-export function usePointOfSale(): PosState & { profile: PointOfSaleProfile } {
-  const state = usePos();
-  const { profile } = state;
+export function usePointOfSaleProfile(): PointOfSaleProfile {
+  const { profile } = usePosProfile();
   if (isCardHolderProfile(profile)) throw new Error("A card holder's device has no point of sale");
-  return { ...state, profile };
+  return profile;
+}
+
+/** The point of sale's state, with its profile (usePointOfSaleProfile). */
+export function usePointOfSale(): PosState & { profile: PointOfSaleProfile } {
+  const profile = usePointOfSaleProfile();
+  return { ...usePos(), profile };
 }
 
 /**
- * The point of sale's state on the app's screens, null on a screen shared with the sign-up, which
- * has none ("Add a card", src/features/card/AddCardFlow.tsx).
+ * usePosProfile on the app's screens, null on a screen shared with the sign-up, which has none
+ * ("Add a card", src/features/card/AddCardFlow.tsx).
  */
-export function useOptionalPos(): PosState | null {
-  return useContext(PosContext);
+export function useOptionalPos(): PosProfile | null {
+  return useContext(PosProfileContext);
 }
 
 /** What the invoice screen's sale still waits for (`InvoiceWait`): the navigation's dot. */

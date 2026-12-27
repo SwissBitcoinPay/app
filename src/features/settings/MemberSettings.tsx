@@ -23,7 +23,7 @@ import { SupportPanel } from "@/features/support/SupportSettings";
 import { LeaveError, setOwnAvatar } from "@/features/team/member";
 import { useBranding } from "@/features/terminal/branding";
 import { PosFrame } from "@/features/terminal/PosFrame";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { logFailure } from "@/lib/log/log";
 import { isMemberProfile, type MemberTerminalProfile } from "@/lib/terminal/model";
 import { cardInset, gutter, makeStyles, radius, sans, space, type, useTheme } from "@/theme";
@@ -215,7 +215,7 @@ function MemberHub({ profile }: { profile: MemberTerminalProfile }) {
 export function MemberRubricScreen({ rubric }: { rubric: "profile" | "display" | "network" }) {
   const { t } = useTranslation();
   const desktop = useIsDesktop();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const focus = useFocusParam();
   if (desktop || !isMemberProfile(profile)) return <Redirect href="/settings" />;
   return (
