@@ -276,7 +276,8 @@ sale whose screen was left keeps being followed in the background until its verd
 - **The seed never leaves memory**: never stored, logged nor written in the code. Keys derived from
   it are wiped when the account closes.
 - **The passkey is asked before each payment sent.** The documented exceptions are card payments
-  within the card's limits and mode, and rescue mode, where the 12 words just typed confirm.
+  within the card's limits and mode, rescue mode, where the 12 words just typed confirm, the
+  sending of sattle.me's fees, and the automatic sale of the share to convert, when it is on.
 - **No over-the-air updates in production.** Nobody, even with access to the Expo account, can push
   JavaScript to production users: every production change is a reviewed store release.
 - **Everything from outside is untrusted**: relay events, LNURL and explorer answers, URL fragments,
@@ -352,11 +353,12 @@ npm install
 
 Copy [`.env.example`](.env.example) to `.env.local` (ignored by git) and fill it in:
 
-| Variable                            | Purpose                                                                             |
-| ----------------------------------- | ----------------------------------------------------------------------------------- |
-| `EXPO_PUBLIC_BREEZ_API_KEY`         | Breez API key. Without it the app starts but connects no wallet.                    |
-| `PASSKEY_RP_ID`                     | The passkeys' domain. Without it, no passkey.                                       |
-| `EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL` | Contact address that Open Food Facts asks for in the User-Agent of barcode lookups. |
+| Variable                               | Purpose                                                                                        |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `EXPO_PUBLIC_BREEZ_API_KEY`            | Breez API key. Without it the app starts but connects no wallet.                               |
+| `PASSKEY_RP_ID`                        | The passkeys' domain. Without it, no passkey.                                                  |
+| `EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL`    | Contact address that Open Food Facts asks for in the User-Agent of barcode lookups.            |
+| `EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS` | The Spark address (`spark1…`) of sattle.me's fees: none without it. Release builds require it. |
 
 > [!CAUTION]
 > `EXPO_PUBLIC_*` variables are inlined into the JavaScript bundle: they are **not** secret. Never
@@ -445,8 +447,9 @@ build ([`plugins/reproducible-build`](plugins/reproducible-build)):
   app's updates are off, and expo-updates reads neither.
 
 A rebuild needs the release tag's commit and the values the production build is given, all public:
-`APP_VARIANT=production`, `PASSKEY_RP_ID`, `EXPO_PUBLIC_BREEZ_API_KEY` and
-`EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL`. Then `npx expo prebuild --platform android` and Gradle
+`APP_VARIANT=production`, `PASSKEY_RP_ID`, `EXPO_PUBLIC_BREEZ_API_KEY`,
+`EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL` and `EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS`. Then
+`npx expo prebuild --platform android` and Gradle
 (`:app:bundleRelease` for the stores' AAB, `:app:assembleRelease` with `FDROID_ABI` for an APK of
 our F-Droid repository), and a comparison that leaves the signatures out (`apksigcopier compare`).
 
@@ -480,3 +483,12 @@ Everything is written in English, except the app's translations (`src/i18n/local
 follow Conventional Commits.
 
 The codebase's rules, and what must never change once released, are in [AGENTS.md](AGENTS.md).
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE).
+
+sattle.me and Swiss Bitcoin Pay are trademarks of Swiss Bitcoin Pay Sàrl. The license grants no
+right to use them (its section 7(e)): a fork or a modified version must not be presented under these
+names or their logos, those of this repository included, nor as made or endorsed by Swiss Bitcoin
+Pay Sàrl.

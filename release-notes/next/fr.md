@@ -7,6 +7,9 @@
 - **Carte bancaire** : reliez votre compte Stripe dans **Réglages › Encaissement › Carte bancaire** ; vos employés encaissent aussi par carte si vous le souhaitez.
 - **Rechargez une carte depuis votre banque** : Dans « Recharger », payez par virement ou par carte bancaire avec Mt Pelerin, et suivez l'arrivée des sats sur la carte. <!-- preview:card-bank-topup -->
 - **Lightning sans contact** : Sur Android 15 ou plus récent, votre client paie en approchant son téléphone du vôtre, sans scanner le code. <!-- preview:phone-tap -->
+- **Frais sattle.me** : à partir du 1er janvier 2027, 1 % sur la part de vos encaissements que vous gardez en bitcoin. Le détail de chaque encaissement indique ses frais, et votre solde les déduit aussitôt.
+- **Vente automatique** : la part de vos encaissements à convertir se vend toute seule quand vous déverrouillez l'app. Un message vous le confirme. En attendant sa vente, cette part est mise de côté ; la garder en bitcoin coûte 1 %, comme le reste.
+- **Cartes** : dès le 1er février 2027, 0,5 % de ce qu'une carte reçoit d'un autre portefeuille. Les recharges depuis votre solde principal restent gratuites.
 
 ### Amélioré
 

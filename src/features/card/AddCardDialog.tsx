@@ -13,6 +13,7 @@ import { browserDevice } from "@/lib/browser-device";
 import { makeStyles, radius, sans, space, tracked, type, useTheme } from "@/theme";
 
 import { storePhoneOf, type StorePhone } from "./AppStoreLink";
+import { CardFeeNotice } from "./CardFeeNotice";
 import { CardShop } from "./CardShop";
 import { ComputerNote } from "./ComputerNote";
 import type { CardStatesRefresh } from "./states";
@@ -92,6 +93,7 @@ export function AddCardDialog({
                   : "cards.adding.web.noteDevice"
           )}
         </ComputerNote>
+        <CardFeeNotice adding />
         <View style={beside ? styles.row : styles.column}>
           <View style={[styles.guide, beside && styles.guideBeside]}>
             <Text accessibilityRole="header" style={styles.title}>

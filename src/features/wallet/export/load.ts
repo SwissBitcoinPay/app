@@ -10,13 +10,14 @@ import {
   applyAcceptances,
   readAcceptances
 } from "@/features/activity/acceptance";
-import { ownerActivity, type ActivityItem } from "@/features/activity/model";
+import { ownerActivity, withSattleFees, type ActivityItem } from "@/features/activity/model";
 import {
   activityPeople,
   receivedDeposits,
   receivedPayments,
   type ExportSources
 } from "@/features/activity/useActivity";
+import { readAccountFees } from "@/features/fees/available";
 import { withInvoices } from "@/features/invoices/activity";
 import { legacyHistoryItems } from "@/features/activity/legacy-history";
 import { readMtpSales } from "@/features/sell/sale-records";
@@ -59,6 +60,9 @@ import { ExportError, exportRows, type ExportRow } from "./rows";
  * is bounded by its own end (exportWindow).
  */
 export const SALE_SPAN_SECONDS = 24 * 3600;
+
+/** How long the export waits for what tells sattle.me's fees on what was received. */
+const FEES_READ_MS = 30_000;
 
 /**
  * The payments to read for `range`, in Unix seconds (both included): SALE_SPAN_SECONDS around it,
@@ -176,7 +180,9 @@ export async function loadExportRows(
   if (walletId === null) throw new ExportError("unread");
   const recovered = await loadRecoveredTransactions(walletId);
   if (recovered === null) throw new ExportError("unread");
-  const items = ownerActivity({
+  // What tells them unread: a line's fees stay untold.
+  const fees = await readAccountFees({ since: window.start, waitMs: FEES_READ_MS });
+  const activity = ownerActivity({
     payments,
     declarations,
     onchainSales: onchain.sales,
@@ -192,6 +198,7 @@ export async function loadExportRows(
     contacts: sources.contacts,
     now
   });
+  const items = fees ? withSattleFees(activity, fees.feeOf) : activity;
   // The owner's acceptances of its sales "Underpaid" (acceptance.ts): an accepted sale is a line,
   // "Paid" at what it received. Unread, it would be left out: from a majority of the relays.
   const targets = acceptanceTargets(items);

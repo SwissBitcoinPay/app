@@ -7,14 +7,20 @@
 //   node scripts/eas-public-env.js <file written by eas env:pull>
 //
 // Writes `NAME=value` lines to $GITHUB_OUTPUT (stdout without it). Fails when a required value is
-// missing, or when a value could break out of its line. Needs Node.js only: no package.
+// missing or out of shape, or when a value could break out of its line. Needs Node.js only: no
+// package.
 const fs = require("node:fs");
+
+/** A Spark address of the main network, as src/config/fees.ts takes it (a test compares them). */
+const SPARK_ADDRESS = /^spark1[0-9a-z]{20,200}$/;
 
 /** What the web export reads (app.config.ts, scripts/passkey-association.js), and whether it must be set. */
 const PUBLIC_EXPORT_VARIABLES = [
   { name: "EXPO_PUBLIC_BREEZ_API_KEY", required: true },
   // Without it, the Open Food Facts User-Agent names the source repository.
   { name: "EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL", required: false },
+  // Without it, or out of shape, the build would take no fee, and nothing would tell it.
+  { name: "EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS", required: true, shape: SPARK_ADDRESS },
   { name: "PASSKEY_RP_ID", required: true },
   { name: "PASSKEY_APPLE_TEAM_ID", required: true },
   { name: "PASSKEY_ANDROID_CERT_SHA256", required: true }
@@ -37,13 +43,14 @@ function parseEnvFile(text) {
 
 /** The export's values among `variables`, in a stable order. Throws on a missing required one. */
 function publicExportValues(variables) {
-  return PUBLIC_EXPORT_VARIABLES.map(({ name, required }) => {
+  return PUBLIC_EXPORT_VARIABLES.map(({ name, required, shape }) => {
     const value = (variables.get(name) ?? "").trim();
     if (required && value === "") {
       throw new Error(`${name} is not set in the EAS environment.`);
     }
     // One line each in $GITHUB_OUTPUT: a value with a line break could set another output.
     if (/[\r\n]/.test(value)) throw new Error(`${name} spans several lines.`);
+    if (shape && !shape.test(value)) throw new Error(`${name} is not of the expected shape.`);
     return { name, value };
   });
 }

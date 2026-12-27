@@ -5,10 +5,19 @@ import {
   isAccountOpenedByWords,
   openAccount
 } from "@/features/account/session";
-import { openAccountWallet } from "@/features/account/wallet-access";
+import { isAccountWalletOpen, openAccountWallet } from "@/features/account/wallet-access";
 import { cardSendSource, leaseCardWallet, type CardWalletLease } from "@/features/card/card-wallet";
 import { refreshCardStates, resetCardStates, withCardAccess } from "@/features/card/states";
 import { cardWithdrawalSource } from "@/features/card/withdrawal-source";
+import {
+  atLeastZero,
+  readAccountFees,
+  readCardFees,
+  RESERVED_READ_MS
+} from "@/features/fees/available";
+import { settleAccountFeesNow } from "@/features/fees/collect-sync";
+import type { WalletFees } from "@/features/fees/ledger-read";
+import { releaseSplit } from "@/features/sell/split-release";
 import { recoverCardFunds } from "@/features/wallet/funds-recovery-sync";
 import type { SendSource } from "@/features/wallet/send/useSend";
 import { BIP39_ENGLISH } from "@/lib/breez/bip39-english";
@@ -237,12 +246,59 @@ export async function connectRescueWallet(walletId: string): Promise<void> {
   return connectingWalletOnly;
 }
 
-/** What the wallet of the words, `walletId`, holds once synced (connectRescueWallet first). */
+/**
+ * `balanceSats` less the fees `reading` tells, and these fees; all of it while they cannot be told:
+ * they never hold the funds back.
+ */
+async function lessFees(
+  balanceSats: bigint,
+  reading: Promise<WalletFees | null>
+): Promise<Pick<RescueFunds, "sats" | "feeSats">> {
+  const fees = await reading.catch((error: unknown) => {
+    logFailure("Reading the fees in the rescue failed", error);
+    return null;
+  });
+  const sats =
+    fees === null ? balanceSats : atLeastZero(balanceSats - fees.ledger.dueSats - fees.releaseSats);
+  return { sats, feeSats: balanceSats - sats };
+}
+
+/**
+ * What the wallet of the words, `walletId`, holds once synced (connectRescueWallet first), less
+ * sattle.me's fees: the ones it owes, and the one on the share that waits for its sale, which leaves
+ * unsold (settleRescueWalletFees). Without account, or while they cannot be told, all it holds.
+ */
 export async function readRescueWalletFunds(walletId: string): Promise<RescueFunds> {
   await connectRescueWallet(walletId);
-  const sats = await getWalletBalance(true);
+  const balance = await lessFees(
+    await getWalletBalance(true),
+    readAccountFees({ waitMs: RESERVED_READ_MS })
+  );
   const pending = await listPendingDeposits();
-  return { sats, arrivingSats: pending.reduce((sum, deposit) => sum + deposit.amountSats, 0n) };
+  return {
+    ...balance,
+    arrivingSats: pending.reduce((sum, deposit) => sum + deposit.amountSats, 0n)
+  };
+}
+
+/** How long the share that waits for its sale is released for before the fees leave without it. */
+const RELEASE_MS = 30_000;
+
+/**
+ * Sends the fees readRescueWalletFunds left out, before the wallet of the words, `walletId`, is
+ * emptied: the share that waits for its sale is kept in bitcoin first (releaseSplit). What cannot
+ * be sent stays in the wallet, and never holds the funds back. Never rejects.
+ */
+export async function settleRescueWalletFees(walletId: string): Promise<void> {
+  if (!isAccountOpenedByWords()) return;
+  try {
+    await connectRescueWallet(walletId);
+    const fees = await readAccountFees({ waitMs: RESERVED_READ_MS });
+    if (fees?.pending?.due) await within(releaseSplit(), RELEASE_MS);
+  } catch (error) {
+    logFailure("Keeping in bitcoin what waits for its sale failed in the rescue", error);
+  }
+  await settleAccountFeesNow(() => isAccountOpenedByWords() && isAccountWalletOpen());
 }
 
 /**
@@ -308,13 +364,26 @@ export function readRescueCards(): Promise<RescueCards> {
   });
 }
 
-/** What a wallet holds once synced: its balance, and its on-chain deposits not credited yet. */
-export type RescueFunds = { sats: bigint; arrivingSats: bigint };
+/**
+ * What a wallet holds once synced: its balance, less sattle.me's fees (`feeSats`), and its on-chain
+ * deposits not credited yet.
+ */
+export type RescueFunds = { sats: bigint; feeSats: bigint; arrivingSats: bigint };
+
+/** The balance of the card's wallet leased, once synced, less the fees it owes (lessFees). */
+export async function readRescueCardBalance(
+  lease: CardWalletLease
+): Promise<Pick<RescueFunds, "sats" | "feeSats">> {
+  return lessFees(
+    await lease.wallet.getBalance(true),
+    readCardFees(lease, { waitMs: RESERVED_READ_MS })
+  );
+}
 
 /**
- * What the card's wallet `card` holds once synced; null when it could not be read within
- * CARD_WALLET_CHECK_MS (never told empty then). Funds out of its balance are brought back to it in
- * the background, as "Cards" does (erased-funds.ts). Never rejects.
+ * What the card's wallet `card` holds once synced, less the fees it owes; null when it could not be
+ * read within CARD_WALLET_CHECK_MS (never told empty then). Funds out of its balance are brought
+ * back to it in the background, as "Cards" does (erased-funds.ts). Never rejects.
  */
 export async function readRescueCardFunds(card: CardWalletOf): Promise<RescueFunds | null> {
   try {
@@ -322,13 +391,13 @@ export async function readRescueCardFunds(card: CardWalletOf): Promise<RescueFun
       withCardAccess(async (access) => {
         const lease = await leaseCardWallet(access, card);
         try {
-          const sats = await lease.wallet.getBalance(true);
+          const balance = await readRescueCardBalance(lease);
           const pending = await lease.wallet.listPendingDeposits();
           if ((await lease.wallet.getRecoverableFunds(false)) > 0n) {
             void recoverCardFunds(access.walletId, card, { connect: true });
           }
           return {
-            sats,
+            ...balance,
             arrivingSats: pending.reduce((sum, deposit) => sum + deposit.amountSats, 0n)
           };
         } finally {

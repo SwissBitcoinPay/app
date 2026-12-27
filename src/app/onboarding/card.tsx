@@ -17,6 +17,7 @@ import { getCardAddingOrigin } from "@/config/card";
 import { AppStoreLink, storePhoneOf } from "@/features/card/AppStoreLink";
 import { AddCardFlow, writingCard } from "@/features/card/AddCardFlow";
 import { cardLabel } from "@/features/card/card-label";
+import { CardFeeNotice } from "@/features/card/CardFeeNotice";
 import { CardFaceView } from "@/features/card/CardFaceView";
 import { useCardAdded } from "@/features/card/useCardsReadAgain";
 import { useCardPairing } from "@/features/card/useCardPairing";
@@ -223,6 +224,9 @@ function CardOnWeb({
                 : "card.webDescription"
           )}
         </Lead>
+        <View style={styles.notice}>
+          <CardFeeNotice adding />
+        </View>
         {phone ? (
           <View style={styles.store}>
             <AppStoreLink phone={phone} />
@@ -247,6 +251,7 @@ function CardOnWeb({
     <StepScreen fill testID="onboarding-card-computer">
       <View style={styles.computer}>
         <ScreenTitle>{t("card.computerTitle")}</ScreenTitle>
+        <CardFeeNotice adding />
         <View style={beside ? styles.computerRow : styles.computerColumn} testID="card-code-row">
           <Lead style={[styles.computerLead, beside && styles.computerLeadBeside]}>
             {description}
@@ -281,6 +286,7 @@ const BESIDE_MIN_WIDTH = 600;
 
 const useStyles = makeStyles(({ colors, shadow }) => ({
   flex: { flex: 1, minWidth: 0 },
+  notice: { marginTop: space[4] },
   // The store's link under the description.
   store: { marginTop: space[3] },
   // The wait 108 px from the bottom, as the title is from the

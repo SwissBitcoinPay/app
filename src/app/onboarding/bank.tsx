@@ -50,9 +50,9 @@ import { formatPercent } from "@/lib/locale/format";
  * there, nothing is saved. An IBAN another Mt Pelerin profile has is said in place of "connected",
  * with "Change number" (MtpLogout.tsx): logged out, the login opens again, for the number of the
  * profile that has it, the details typed kept. A
- * session refused meanwhile leads back to the login. Nothing is sold here: the app offers each sale
- * of the share, the merchant makes it (no automatic sale), after
- * "Sell" has proven the Lightning address by the wallet's signature.
+ * session refused meanwhile leads back to the login. Nothing is sold here: the app sells the share
+ * when the account opens (sell/auto-sale.ts), after "Sell" has proven the Lightning address by the
+ * wallet's signature.
  *
  * A v2 owner's migration (its v2 account's freeze still owed on this device): before Mt Pelerin,
  * the v2 server is asked to release the v2 IBAN, which Swiss Bitcoin Pay's own Mt Pelerin profile

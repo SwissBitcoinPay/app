@@ -111,7 +111,7 @@ export function reportHtml(
   const { businessName, days, currency, digits, language, languageTag, t, madeAt } = options;
   const fontFaces = options.fontFaces ?? "";
   const valueOf = (index: number): RowValue | null => values[index] ?? null;
-  // A sending's fees in its value's currency, when its value tells them.
+  // A line's fees in its value's currency, when its value tells them.
   const feeOf = (index: number): Money | null => {
     const value = valueOf(index);
     return value && value.feeMinor !== null ? { ...value, minor: value.feeMinor } : null;
@@ -123,6 +123,7 @@ export function reportHtml(
   const received = new Total();
   const sent = new Total();
   const fees = new Total();
+  const sattleFees = new Total();
   const counts = new Map<ActivitySource, number>();
   // A sending whose fees are not told (a payout copied from the v2 account): no total of the fees
   // then, which would tell less than was paid (never "0").
@@ -132,7 +133,10 @@ export function reportHtml(
     if (row.kind === "sent") {
       sent.add(row.sats, valueOf(index));
       if (row.feeSats !== null) fees.add(row.feeSats, feeOf(index));
-    } else received.add(row.sats, valueOf(index));
+    } else {
+      received.add(row.sats, valueOf(index));
+      if (row.feeSats !== null) sattleFees.add(row.feeSats, feeOf(index));
+    }
   });
 
   const day = (value: string) =>
@@ -140,9 +144,9 @@ export function reportHtml(
   const period = t("walletExport.pdf.period", { first: day(days.first), last: day(days.last) });
   const made = formatDate(madeAt, languageTag, { day: "numeric", month: "long", year: "numeric" });
 
-  // v2's blocks: what was counted, what came in, what went out (with what sending cost). Each line
-  // of three cells: its label, in BTC, in the currency. A total of several currencies: one line
-  // each, the label and the BTC on the first.
+  // v2's blocks: what was counted, what came in (with sattle.me's fees on it), what went out (with
+  // what sending cost). Each line of three cells: its label, in BTC, in the currency. A total of
+  // several currencies: one line each, the label and the BTC on the first.
   const line = (kind: "lead" | "sub", label: string, btc: string, value: string) =>
     `<tr class="${kind}"><td>${escapeHtml(label)}</td><td class="num">${escapeHtml(btc)}</td><td class="num">${escapeHtml(value)}</td></tr>`;
   const count = (kind: "lead" | "sub", label: string, n: number) =>
@@ -170,7 +174,13 @@ export function reportHtml(
         return n === 0 ? [] : [count("sub", t(`walletExport.pdf.countOf.${source}`), n)];
       })
     ],
-    amounts("lead", t("walletExport.pdf.received"), received, false),
+    [
+      ...amounts("lead", t("walletExport.pdf.received"), received, false),
+      // None told without a line that pays them.
+      ...(rows.some((row) => row.kind !== "sent" && row.feeSats !== null)
+        ? amounts("sub", t("walletExport.pdf.sattleFees"), sattleFees, true)
+        : [])
+    ],
     ...(counts.has("send")
       ? [
           [

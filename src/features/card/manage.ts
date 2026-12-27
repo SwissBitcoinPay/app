@@ -9,6 +9,7 @@ import {
   MAX_CARD_PAYMENT_SATS
 } from "@/config/card";
 import { confirmAccountPasskey } from "@/features/account/wallet-access";
+import { settleCardFeesNow } from "@/features/fees/collect-sync";
 import { isCardName, isCardShown, type CardLook, type CardState } from "@/lib/card/card-record";
 import { CARD_STATES_KEPT_ON_DEVICE } from "@/lib/card/card-store";
 import { loadDeviceKey } from "@/lib/card/device-key";
@@ -332,6 +333,7 @@ async function closeWalletBeforeDeletion(access: CardAccess, card: CardWalletOf)
       return await inAddressTurn(card, async () => {
         // Its time ran out while an earlier attempt's work on the address ended: nothing read.
         if (late()) return null;
+        await settleCardFeesNow(lease);
         const read = await readCardWalletContents(lease, deadline - Date.now());
         if (late() || !isEmptyCardWallet(read)) return read;
         try {

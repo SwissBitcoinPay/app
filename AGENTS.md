@@ -143,7 +143,8 @@ Each is marked at its definition and most are locked by a test.
 - Every SDK call goes through `wallet.use(...)` (`src/lib/breez/connection.ts`); never keep the SDK
   object. Mainnet in every variant.
 - The passkey is asked before each payment sent (`confirmAccountPasskey`); the exceptions (card
-  payments within the holder's mode and limits, rescue mode) are in the code.
+  payments within the holder's mode and limits, rescue mode, sattle.me's fees, the split's automatic
+  sale) are in the code.
 - An invoice is checked (network, exact amount, description hash) and declared on a majority of
   the relays before its code shows. A payment counts only with the preimage of that very invoice
   (LUD-21), and only when no other sale declared it. An amount is fixed only with a fresh rate.

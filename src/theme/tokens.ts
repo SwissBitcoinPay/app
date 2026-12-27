@@ -477,6 +477,12 @@ export const motion = {
   // (their height) and fade, as the title and the other states.
   activityFold: 260,
   activityFade: 200,
+  // "Waiting to be sold" kept in bitcoin: the check grows into place on the card turned green
+  // (WaitingSale.tsx), and the balance's amounts give way to the new ones.
+  keptCheck: 240,
+  balanceOut: 160,
+  balanceIn: 200,
+  balanceInDelay: 100,
   // Step dots (ProgressDots): a change of step, a dot added to or removed from the path.
   dots: 260,
   // Split bar (SplitBar): the blocks and handle follow the share, the colours fade

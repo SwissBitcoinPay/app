@@ -51,7 +51,8 @@ import {
   type DeclaredSale,
   type LinkInfo,
   type RecordedSale,
-  type RemovedBy
+  type RemovedBy,
+  withSattleFees
 } from "./model";
 import { depositTxid } from "./onchain-sales";
 import { legacyHistoryItems, listWindow } from "./legacy-history";
@@ -565,26 +566,30 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
   // Built again only when what it is built from changes (useMemo): the rows' identity tells the
   // acceptances' read (useAcceptances) and an invoice's details (rows.ts) that nothing changed.
   const deposits = data?.deposits;
+  const feeOf = data?.feeOf ?? noFee;
   const built: ActivityItem[] | null = useMemo(
     () =>
       ready
-        ? ownerActivity({
-            payments: payments ?? [],
-            declarations: declared,
-            onchainSales,
-            deposits: deposits ?? [],
-            links,
-            sales,
-            bankCardSales,
-            ...activityPeople(records),
-            integrationOrders: orders,
-            recovered,
-            mtpSales,
-            contactPayments,
-            contacts,
-            onchainReceipts,
-            now
-          })
+        ? withSattleFees(
+            ownerActivity({
+              payments: payments ?? [],
+              declarations: declared,
+              onchainSales,
+              deposits: deposits ?? [],
+              links,
+              sales,
+              bankCardSales,
+              ...activityPeople(records),
+              integrationOrders: orders,
+              recovered,
+              mtpSales,
+              contactPayments,
+              contacts,
+              onchainReceipts,
+              now
+            }),
+            feeOf
+          )
         : null,
     [
       ready,
@@ -602,7 +607,8 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
       contactPayments,
       contacts,
       onchainReceipts,
-      now
+      now,
+      feeOf
     ]
   );
   useAskOwnerFinals(built, links, focused);
@@ -653,6 +659,8 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
     refreshAcceptances: accepted.refresh
   };
 }
+
+const noFee = () => null;
 
 const readMtpSalesFound = (hashes: readonly string[]) =>
   readMtpSales(hashes).then(({ sales, complete }) => ({ found: sales, complete }));

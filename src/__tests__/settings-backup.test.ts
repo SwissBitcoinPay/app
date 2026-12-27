@@ -26,7 +26,10 @@ const keys = deriveBackupKeys(encodeWalletSecret({ mnemonic: MNEMONIC }));
 const otherKeys = deriveBackupKeys(encodeWalletSecret({ mnemonic: `${MNEMONIC} zoo` }));
 
 const settings: MerchantSettings = {
-  version: 25,
+  version: 26,
+  formerSplits: [],
+  saleMode: "auto",
+  splitReleases: [],
   withCards: false,
   memberships: [],
   bankCard: null,
@@ -224,15 +227,25 @@ describe("settings backup", () => {
       memberships: _memberships,
       bankCard: _bankCard,
       bankCardLinks: _links,
+      formerSplits: _former,
+      saleMode: _mode,
+      splitReleases: _releases,
       ...v17
     } = {
       ...settings,
       version: 17,
       bank: { ...bank, holder: { kind: "company", name: "Fine Bakery LLC" } }
     };
+    const { splitSince } = settings;
+    const read = {
+      ...settings,
+      payoutAccountId: null,
+      saleMode: "unset",
+      splitReleases: [{ since: 0, through: splitSince, at: splitSince }]
+    };
     await publishBackup(v17 as unknown as MerchantSettings, keys);
     await expect(fetchBackup(keys)).resolves.toMatchObject({
-      newest: { ...settings, payoutAccountId: null }
+      newest: read
     });
     expect((await fetchBackup(keys)).newest).not.toHaveProperty("bank");
 
@@ -255,6 +268,9 @@ describe("settings backup", () => {
       memberships: _memberships12,
       bankCard: _bankCard12,
       bankCardLinks: _links12,
+      formerSplits: _former12,
+      saleMode: _mode12,
+      splitReleases: _releases12,
       ...rest
     } = settings;
     const v12 = {
@@ -266,7 +282,7 @@ describe("settings backup", () => {
 
     const state = await fetchBackup(keys);
 
-    expect(state.newest).toEqual({ ...settings, payoutAccountId: null });
+    expect(state.newest).toEqual(read);
     expect(state.newerUnreadable).toBe(false);
   });
 

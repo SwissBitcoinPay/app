@@ -246,22 +246,33 @@ describe("pendingBalanceSats", () => {
     mature,
     waitsForFees: true
   });
+  const noFee = () => 0n;
 
   it("adds up the least each confirmed deposit will add, net of the most its claim takes", () => {
     // 1 500 − 99 and 2 000 − 99: what the balance gains at least, whatever paid them.
-    expect(pendingBalanceSats([deposit(1500n, true), deposit(2000n, true, 1)], 99n)).toBe(3302n);
+    expect(pendingBalanceSats([deposit(1500n, true), deposit(2000n, true, 1)], 99n, noFee)).toBe(
+      3302n
+    );
     // Not confirmed yet: not told, as their rows.
-    expect(pendingBalanceSats([deposit(1500n, true), deposit(9000n, false, 1)], 99n)).toBe(1401n);
-    expect(pendingBalanceSats([deposit(9000n, false)], 99n)).toBe(0n);
-    expect(pendingBalanceSats([], 99n)).toBe(0n);
+    expect(pendingBalanceSats([deposit(1500n, true), deposit(9000n, false, 1)], 99n, noFee)).toBe(
+      1401n
+    );
+    expect(pendingBalanceSats([deposit(9000n, false)], 99n, noFee)).toBe(0n);
+    expect(pendingBalanceSats([], 99n, noFee)).toBe(0n);
   });
 
   it("adds nothing for a deposit its claim would leave nothing of", () => {
-    expect(pendingBalanceSats([deposit(99n, true)], 99n)).toBe(0n);
-    expect(pendingBalanceSats([deposit(50n, true), deposit(100n, true, 1)], 99n)).toBe(1n);
+    expect(pendingBalanceSats([deposit(99n, true)], 99n, noFee)).toBe(0n);
+    expect(pendingBalanceSats([deposit(50n, true), deposit(100n, true, 1)], 99n, noFee)).toBe(1n);
+  });
+
+  it("takes off sattle.me's fee on what each will add", () => {
+    const deposits = [deposit(1_599n, true), deposit(2_099n, true, 1)];
+    // 1 500 and 2 000 credited, 1 % of each.
+    expect(pendingBalanceSats(deposits, 99n, (sats) => sats / 100n)).toBe(3_465n);
   });
 
   it("tells nothing while the deposits are not read", () => {
-    expect(pendingBalanceSats(null, 99n)).toBeNull();
+    expect(pendingBalanceSats(null, 99n, noFee)).toBeNull();
   });
 });

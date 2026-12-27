@@ -37,6 +37,7 @@ import { useDrain, type DrainState } from "./useDrain";
 export function CardDrain({
   source,
   readBalance,
+  settleFees,
   desktop,
   onBusy,
   onDone,
@@ -45,6 +46,8 @@ export function CardDrain({
 }: {
   source: SendSource;
   readBalance: () => Promise<bigint>;
+  /** As useDrain's. */
+  settleFees?: () => Promise<void>;
   desktop: boolean;
   onBusy: (busy: boolean) => void;
   onDone: (changed: boolean) => void;
@@ -58,6 +61,7 @@ export function CardDrain({
   const drain = useDrain({
     source,
     readBalance,
+    settleFees,
     onSent: () => setChanged(true),
     initialRecipient
   });
@@ -300,6 +304,11 @@ function Actions({
   return (
     <View style={styles.actions}>
       {message ? <ErrorMessage testID="card-drain-failure">{message}</ErrorMessage> : null}
+      {failure?.kind === "feesTaken" ? (
+        <Callout tone="warning" testID="card-drain-fees-taken">
+          {t("cards.drain.feesTaken")}
+        </Callout>
+      ) : null}
       {waiting ??
         (desktop ? (
           <View style={styles.actionsDesktop}>

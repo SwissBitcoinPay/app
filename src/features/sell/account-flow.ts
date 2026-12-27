@@ -18,7 +18,7 @@ import type { OwnerTerminalProfile } from "@/lib/terminal/model";
 
 import { SellFlow, type SellPayer } from "./flow";
 import { recordMtpSale } from "./sale-records";
-import { walletPayer, walletProver } from "./wallet-payer";
+import { walletPayer, walletProver, type SaleWallet } from "./wallet-payer";
 
 // The account closed (or another one opened): the orders read for it go from memory with it.
 subscribeAccount(dropOrdersBooks);
@@ -92,19 +92,18 @@ function openAccountMtpAccess(): AccountMtpAccess | null {
  * (`openWallet`), each sale's record written first on the account's relays (sale-records.ts). The
  * Lightning address is the point of sale's. Null without the open owner's account, or for an
  * account without a wallet of its own (main-wallet.ts). Made by "Sell"'s panel
- * (SellSheet.tsx) and by the split's sale (SplitSale.tsx), each its own.
+ * (SellSheet.tsx) and by the split's sale (SplitSale.tsx, auto-sale.ts), each its own, with the
+ * wallet as each uses it (SaleWallet).
  */
 export function accountSellFlow({
   owner,
   language,
-  openWallet
+  ...wallet
 }: {
   owner: OwnerTerminalProfile | null;
   /** The app's language (Mt Pelerin's e-mails). */
   language: string;
-  /** "Wallet"'s connection of the account's wallet, which pays Mt Pelerin. */
-  openWallet: () => Promise<void>;
-}): SellFlow | null {
+} & SaleWallet): SellFlow | null {
   const access = owner ? accountMtpAccess() : null;
   if (!owner || !access) return null;
   const { api, sessions } = access;
@@ -112,11 +111,11 @@ export function accountSellFlow({
     api,
     sessions,
     lightningAddress: owner.lightningAddress,
-    proveAddress: walletProver({ openWallet: () => openWallet() }),
+    proveAddress: walletProver(wallet),
     appVersion: getAppInfo().version,
     language,
     network: invoiceNetwork(),
-    payer: walletPayer({ openWallet: () => openWallet() }),
+    payer: walletPayer(wallet),
     recordSale: recordMtpSale,
     referralCode: MTPELERIN_REFERRAL_CODE
   });

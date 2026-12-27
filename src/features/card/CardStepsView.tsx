@@ -94,6 +94,7 @@ export function CardStepsView({
   steps,
   stepsLabel,
   stateWords,
+  banner = null,
   notice = null,
   primary,
   secondary = null,
@@ -109,6 +110,8 @@ export function CardStepsView({
   stepsLabel: string;
   /** How each state is said after a step's title, to screen readers (": done"). */
   stateWords: Record<CardStepState, string>;
+  /** Between the title and the steps: what to know before starting (the card's fee). */
+  banner?: ReactNode;
   /** Under the steps: what the operation's outcome leaves to know (a channel not ready yet). */
   notice?: ReactNode;
   /** "Done" once done, "Try again" after a failure. */
@@ -145,6 +148,7 @@ export function CardStepsView({
             ) : null}
           </View>
         </View>
+        {banner}
         {steps.length > 0 ? (
           <View accessibilityRole="list" accessibilityLabel={stepsLabel} style={styles.steps}>
             {steps.map((step, index) => (

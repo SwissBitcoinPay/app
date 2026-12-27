@@ -1,6 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
 
+import { FEE_COLLECTION_RETRY_MS } from "@/config/fees";
 import {
   getAccountSettings,
   getAccountTeamKeys,
@@ -9,10 +10,12 @@ import {
 } from "@/features/account/session";
 import { archiveDeclarations } from "@/features/activity/archive";
 import { checkOwnDomain } from "@/features/domain-proof/owner";
+import { collectFeesInBackground } from "@/features/fees/collect-sync";
 import { keepInvoices } from "@/features/invoices/invoices";
 import { useUnlocked } from "@/features/navigation/lock";
 import { watchWhileActive } from "@/features/relays/live-watch";
 import { replaceRetiredRelaysInBackground } from "@/features/relays/retired-relays";
+import { sellAtUnlock } from "@/features/sell/auto-sale";
 import { applyToThisDevice } from "@/features/settings/account-settings";
 import { copyPendingDeclarations, copyPendingRecords } from "@/features/settings/declarations-copy";
 import { syncAddressDescriptionAtUnlock } from "@/features/terminal/address-description";
@@ -20,6 +23,7 @@ import { syncOnchainPool } from "@/features/terminal/onchain-pool";
 import { saveBusinessRegistry } from "@/features/terminal/registry-key";
 import { logFailure } from "@/lib/log/log";
 import { deriveBusinessRegistry } from "@/lib/team/keys";
+import type { OwnerTerminalProfile } from "@/lib/terminal/model";
 
 import { syncIntegrationAddresses } from "./integration-addresses";
 import { syncMembership, watchMembership } from "./member";
@@ -37,10 +41,18 @@ import { syncEmployeeAddresses } from "./owner-addresses";
  * sale's on-chain addresses are filled up again too (onchain-pool.ts). The device is added to
  * the account's devices (owner-device.ts): it publishes its sales and links from then on. A relay
  * sattle.me retired is replaced in the account's list (retired-relays.ts). The claim of the
- * business's domain is brought in step, and its proof read (src/features/domain-proof/).
+ * business's domain is brought in step, and its proof read (src/features/domain-proof/). What the
+ * wallet owes sattle.me leaves (src/features/fees/), then the share to convert is sold
+ * (src/features/sell/auto-sale.ts).
  */
-export function useTeamChannelsSync(walletId: string): void {
+export function useTeamChannelsSync(profile: OwnerTerminalProfile): void {
+  const { walletId } = profile;
   const unlocked = useUnlocked(walletId);
+  // Read at the unlock, as the point of sale shows it then.
+  const owner = useRef(profile);
+  useEffect(() => {
+    owner.current = profile;
+  }, [profile]);
   useEffect(() => {
     if (!unlocked) return;
     const team = getAccountTeamKeys();
@@ -95,6 +107,14 @@ export function useTeamChannelsSync(walletId: string): void {
     void syncTeamChannels()
       .then(() => syncEmployeeAddresses())
       .then(() => syncIntegrationAddresses());
+    // sattle.me's fees of the days over, then the split's sale when the merchant chose it automatic
+    // (src/features/sell/auto-sale.ts); the fees again while the app stays open.
+    void sellAtUnlock(owner.current);
+    const timer = setInterval(
+      () => void collectFeesInBackground(walletId),
+      FEE_COLLECTION_RETRY_MS
+    );
+    return () => clearInterval(timer);
   }, [unlocked, walletId]);
 }
 

@@ -387,6 +387,22 @@ describe("app.config", () => {
     }
   });
 
+  // The app would take no fee, and nothing would tell it.
+  it("is refused on EAS Build without the address sattle.me's fees go to", () => {
+    const eas = { EAS_BUILD: "true", PASSKEY_RP_ID: "passkeys.example.com" };
+    for (const variant of ["staging", "production"]) {
+      for (const address of [undefined, " "]) {
+        const env = { EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS: address };
+        expect(() => resolve(variant, {}, env)).not.toThrow();
+        expect(() => resolve(variant, {}, { ...eas, ...env })).toThrow(
+          /EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS is not set/
+        );
+      }
+      const env = { EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS: "spark1example" };
+      expect(() => resolve(variant, {}, { ...eas, ...env })).not.toThrow();
+    }
+  });
+
   // The RP ID is a host: a URL, a port or another case would bind the passkeys to nothing valid.
   it("only takes a bare, lowercase domain name as PASSKEY_RP_ID", () => {
     expect(parsePasskeyRpId(undefined)).toBeUndefined();
@@ -1044,7 +1060,12 @@ describe("app.config without its plugins", () => {
 
   it("is refused on EAS Build, outside GitHub Actions, and for any other value", () => {
     const refused = [
-      { ...github, EAS_BUILD: "true", PASSKEY_RP_ID: "example.test" },
+      {
+        ...github,
+        EAS_BUILD: "true",
+        PASSKEY_RP_ID: "example.test",
+        EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS: "spark1example"
+      },
       { ...github, GITHUB_ACTIONS: undefined },
       { ...github, GITHUB_ACTIONS: "false" },
       { ...github, APP_CONFIG_WITHOUT_PLUGINS: "true" },

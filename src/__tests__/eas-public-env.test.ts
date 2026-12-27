@@ -2,11 +2,20 @@
 // the file `eas env:pull` writes (EAS CLI 24.8.0, commands/env/pull.js), for a job that holds no
 // token.
 
+import { getFeeAddress } from "@/config/fees";
+
+jest.mock("expo-constants", () => ({
+  __esModule: true,
+  default: { expoConfig: { extra: { breezNetwork: "mainnet" } } }
+}));
+
 const { PUBLIC_EXPORT_VARIABLES, parseEnvFile, publicExportValues } = jest.requireActual<{
   PUBLIC_EXPORT_VARIABLES: { name: string; required: boolean }[];
   parseEnvFile(text: string): Map<string, string>;
   publicExportValues(variables: Map<string, string>): { name: string; value: string }[];
 }>("../../scripts/eas-public-env.js");
+
+const FEE_ADDRESS = `spark1${"03".repeat(33)}`;
 
 /** A file as `eas env:pull` writes it: its comment, a blank line, one line per variable. */
 const pulled = (lines: string[]) => `# Environment: preview\n\n${lines.join("\n")}`;
@@ -14,6 +23,7 @@ const pulled = (lines: string[]) => `# Environment: preview\n\n${lines.join("\n"
 const COMPLETE = [
   "EXPO_PUBLIC_BREEZ_API_KEY=breez-key",
   "EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL=contact@example.test",
+  `EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS=${FEE_ADDRESS}`,
   "PASSKEY_RP_ID=example.test",
   "PASSKEY_APPLE_TEAM_ID=ABCDE12345",
   "PASSKEY_ANDROID_CERT_SHA256=AA:BB",
@@ -27,6 +37,7 @@ describe("the EAS environment's values for the web export", () => {
     expect(publicExportValues(parseEnvFile(pulled(COMPLETE)))).toEqual([
       { name: "EXPO_PUBLIC_BREEZ_API_KEY", value: "breez-key" },
       { name: "EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL", value: "contact@example.test" },
+      { name: "EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS", value: FEE_ADDRESS },
       { name: "PASSKEY_RP_ID", value: "example.test" },
       { name: "PASSKEY_APPLE_TEAM_ID", value: "ABCDE12345" },
       { name: "PASSKEY_ANDROID_CERT_SHA256", value: "AA:BB" }
@@ -51,6 +62,28 @@ describe("the EAS environment's values for the web export", () => {
       const empty = [...without, `${name}=  `];
       expect(() => publicExportValues(parseEnvFile(pulled(empty)))).toThrow(name);
     }
+  });
+
+  // The app would take no fee, and nothing would tell it.
+  it("refuse a fees' address the app would not take", () => {
+    const NAME = "EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS";
+    const variables = parseEnvFile(pulled(COMPLETE));
+    const taken = [FEE_ADDRESS, ` ${FEE_ADDRESS} `];
+    const refused = ["spark1", FEE_ADDRESS.toUpperCase(), `sparkrt1${"03".repeat(33)}`, "bc1qfees"];
+    for (const address of [...taken, ...refused]) {
+      variables.set(NAME, address);
+      process.env.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS = address;
+      expect({ address, taken: getFeeAddress() !== null }).toEqual({
+        address,
+        taken: taken.includes(address)
+      });
+      if (taken.includes(address)) {
+        expect(publicExportValues(variables)).toContainEqual({ name: NAME, value: FEE_ADDRESS });
+      } else {
+        expect(() => publicExportValues(variables)).toThrow(NAME);
+      }
+    }
+    delete process.env.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS;
   });
 
   it("let the Open Food Facts contact be missing", () => {

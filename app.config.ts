@@ -362,6 +362,19 @@ function getPasskeyRpId(): string | undefined {
 }
 
 /**
+ * Refuses a build on EAS Build without the Spark address sattle.me's fees go to
+ * (src/config/fees.ts): the app would take no fee, and nothing would tell it. Its shape is checked
+ * where the release reads it (scripts/eas-public-env.js).
+ */
+function requireFeeAddress(): void {
+  if (process.env.EAS_BUILD && !process.env.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS?.trim()) {
+    throw new Error(
+      "EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS is not set: add it to this build's EAS environment."
+    );
+  }
+}
+
+/**
  * The config without its plugins, for EAS CLI in the GitHub jobs that hold an Expo token and run
  * none of the project's packages (the web app's deploy on EAS Hosting). `eas env:pull` and
  * `eas deploy` evaluate the config with its plugins (EAS CLI 24.8.0: `getPrivateExpoConfigAsync`,
@@ -426,6 +439,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const v = VARIANTS[variant];
   const buildNumber = getBuildNumber(version);
   const passkeyRpId = getPasskeyRpId();
+  requireFeeAddress();
   // Every variant's web app is served on the host of its passkeys' RP ID (staging: the project's
   // EAS Hosting domain, set on expo.dev, never written in the repository; production: its custom
   // domain): no other origin to declare for its passkeys. Its links open in the app itself, every

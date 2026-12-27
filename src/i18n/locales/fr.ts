@@ -313,6 +313,7 @@ const fr = {
       unread: "Pas encore lu",
       empty: "Vide",
       arriving: "{{amount}} en route",
+      fees: "Frais sattle.me déjà déduits : {{amount}}",
       send: "Vider",
       retry: "$t(wallet.retry)",
       cardsUnread:
@@ -735,16 +736,15 @@ const fr = {
   split: {
     title: "Comment voulez-vous être payé ?",
     description:
-      "L'app vous proposera de vendre cette part de vos encaissements. Modifiable à tout moment.",
+      "L'app vend cette part de vos encaissements quand vous la déverrouillez. Modifiable à tout moment.",
     bitcoin: "Bitcoin",
     freeUntil: "Gratuit jusqu'au {{date}}",
-    // The fees card (SplitFees.tsx): sattle.me's fee, on everything taken in, then the conversion's,
-    // Mt Pelerin's, in addition on the share converted only.
+    // The fees card (SplitFees.tsx): sattle.me's fee, on the share kept in bitcoin, then the
+    // conversion's, Mt Pelerin's, on the share converted.
     sattleFee: "Frais sattle.me",
-    sattleFeeScope: "Sur tout ce que vous encaissez, converti ou non",
-    conversionFee: "Conversion en {{currency}}",
-    conversionFeeScope: "Frais de vente de Mt Pelerin, seulement sur la part convertie",
-    extraFee: "+ {{fee}}",
+    sattleFeeScope: "Sur les {{bitcoin}} gardés en bitcoin",
+    conversionFee: "Frais Mt Pelerin",
+    conversionFeeScope: "Sur les {{fiat}} convertis en {{currency}}",
     // Under Mt Pelerin's fees: a transfer is free from the equivalent of 50 CHF, the threshold of the
     // grouped transfer and of the transfer fee alike; a smaller sale waits in the grouped transfer,
     // or goes at once for the fee (SELL_TRANSFER_FEE: 1 CHF, EUR or GBP, else the equivalent of 1 CHF).
@@ -793,9 +793,9 @@ const fr = {
       accountSms: "Votre numéro de mobile et un code reçu par SMS, puis votre e-mail",
       bankTitle: "Votre compte bancaire",
       bankSub: "Enregistré chez notre partenaire, qui y vire vos ventes",
-      saleTitle: "Rien n'est vendu sans vous",
+      saleTitle: "Une vente automatique",
       saleSub:
-        "L'app vous propose de vendre cette part, vous validez avec votre passkey. Avant la première vente, l'app vérifie votre portefeuille par sa signature, sans rien payer",
+        "L'app vend cette part quand vous la déverrouillez, sans autre confirmation. Avant la première vente, l'app vérifie votre portefeuille par sa signature, sans rien payer",
       connected: "Compte Mt Pelerin connecté : ce compte bancaire y sera enregistré",
       create: "Créer mon compte Mt Pelerin",
       existing: "J'ai déjà un compte Mt Pelerin",
@@ -1989,6 +1989,8 @@ const fr = {
       empty: "Cette carte ne contient rien à retirer.",
       quoteFailed:
         "Le vidage n'a pas pu être préparé. Vérifiez le destinataire et votre connexion à internet, puis réessayez.",
+      feesTaken:
+        "Des frais sattle.me viennent d'être déduits : le montant a changé. Vérifiez-le, puis confirmez à nouveau.",
       done: "{{amount}} retirés : la carte est vide.",
       pending: "Retrait de {{amount}} parti : il arrivera dès qu'il aura abouti.",
       failed: "Le retrait n'a pas abouti. Vérifiez le solde de la carte, puis réessayez."
@@ -2413,6 +2415,13 @@ const fr = {
         text: "Connecté au relais de vos cartes pour payer l'application fermée",
         stop: "Arrêter"
       }
+    },
+    // sattle.me's fee on a card's top-ups from another wallet (CardFeeNotice.tsx).
+    fee: {
+      title: "Frais sattle.me : {{fee}}",
+      scope: "Sur ce que la carte reçoit d'un autre portefeuille.",
+      scopeFrom: "Sur ce que la carte reçoit d'un autre portefeuille, dès le {{date}}.",
+      freeFromBalance: "Gratuit depuis votre solde principal."
     }
   },
   /** "Point of Sale". */
@@ -4475,6 +4484,10 @@ const fr = {
       fee: "Frais",
       sendFee: "Frais d'envoi",
       noFee: "Aucun",
+      // Under sattle.me's fee: the share to convert was kept in bitcoin. Under Mt Pelerin's: nothing was
+      // kept.
+      feeReleased: "Part à convertir gardée en bitcoin",
+      allConverted: "Tout est converti en {{currency}}",
       reference: "Référence",
       copy: "Copier la référence",
       copied: "Référence copiée",
@@ -4514,6 +4527,12 @@ const fr = {
       sparkFailed: "L'adresse Spark n'a pas pu être lue. Réessayez.",
       received: "Paiement reçu",
       receivedOnchain: "Paiement onchain reçu, en confirmation"
+    },
+    // "Receive": what a payment received pays (ReceiveFees.tsx). `from`: before the date it starts.
+    fees: {
+      each: "Sur chaque paiement reçu",
+      eachConverted: "Sur chaque paiement reçu, converti en {{currency}}",
+      from: "{{scope}}, dès le {{date}}"
     },
     // The owner's contacts, in "Send": the list under the field, a contact chosen, its editor.
     contacts: {
@@ -4971,9 +4990,9 @@ const fr = {
       deferred:
         "Les ventes différées sont regroupées et seront virées en une fois, dès qu'elles atteignent {{threshold}}.",
       balance:
-        "Votre solde ne permet de vendre que {{amount}}. Le reste de la part ne sera pas vendu.",
+        "Votre solde ne permet de vendre que {{amount}}. Le reste de la part attendra la prochaine vente.",
       limit:
-        "Sans vérification d'identité, vos ventes sont limitées à {{limit}} par mois. Vendez {{amount}} maintenant (le reste de la part ne sera pas vendu), ou identifiez-vous d'abord pour vendre toute la part.",
+        "Sans vérification d'identité, vos ventes sont limitées à {{limit}} par mois. Vendez {{amount}} maintenant (le reste de la part attendra la prochaine vente), ou identifiez-vous d'abord pour vendre toute la part.",
       sell: "Vendre {{amount}}",
       identify: "M'identifier chez Mt Pelerin",
       identifyHeading: "Identifiez-vous pour vendre votre part",
@@ -4994,13 +5013,52 @@ const fr = {
         left: "Encore <strong>{{left}}</strong> de ventes, puis le tout sera viré sur votre compte bancaire.",
         reached: "Le seuil est atteint : le tout sera viré sur votre compte bancaire."
       },
-      notice: "Répartition : {{amount}} à vendre, environ {{fiat}}.",
       noticeSell: "Vendre",
-      noticeIdentify: "Répartition : {{due}} à vendre, une fois votre identité vérifiée.",
       noticeSee: "Voir",
       setup:
         "Votre répartition prévoit {{percent}} en {{currency}}. Configurez la vente pour vendre cette part.",
       setupOpen: "Configurer la vente"
+    },
+    // The split sold without asking (AutoSale.tsx): the question, the settings' row and the message.
+    auto: {
+      title: "Vente automatique",
+      lead: "Votre répartition prévoit {{fiat}} en {{currency}}. L'app peut maintenant vendre cette part toute seule, sans vous demander de valider chaque vente.",
+      first:
+        "La première vente part dès que vous acceptez, les suivantes à chaque déverrouillage de l'app.",
+      bank: "Mt Pelerin, notre partenaire suisse, vire le montant sur votre compte bancaire.",
+      fees: "Frais de vente de Mt Pelerin : {{range}}.",
+      change:
+        "Votre répartition se change à tout moment dans « $t(navigation.destinations.settings) », « $t(settings.groups.payouts) ».",
+      turnOn: "Activer la vente automatique",
+      keepConfirming: "Continuer à valider chaque vente",
+      note: "En continuant à valider, vous gardez la main sur chaque vente. En attendant sa vente, la part à convertir est mise de côté. Vous pourrez activer la vente automatique dans « $t(navigation.destinations.settings) », « $t(settings.groups.payouts) ».",
+      on: "Activée",
+      off: "Désactivée",
+      offTitle: "Désactiver la vente automatique ?",
+      offBody:
+        "Vous validerez chaque vente dans « $t(navigation.destinations.wallet) ». En attendant sa vente, la part à convertir est mise de côté.",
+      turnOff: "Désactiver",
+      soldTitle: "{{sats}} vendus pour {{amount}}",
+      soldBody: "Consultez le $t(navigation.destinations.wallet) pour plus d'informations"
+    },
+    // The share to convert until it is sold (WaitingSale.tsx): the card under the balance, by state,
+    // and "Keep in bitcoin", which releases it. `limit`: why "Send" stops short of the balance.
+    waiting: {
+      title: "En attente de vente",
+      nextUnlock: "Au prochain déverrouillage",
+      toValidate: "À valider",
+      toIdentify: "Identité à vérifier",
+      toSetUp: "Vente à configurer",
+      notPlanned: "Aucune vente prévue",
+      keep: "Garder en bitcoin",
+      kept: "Gardé en bitcoin",
+      keepTitle: "Garder en bitcoin ?",
+      keepBody: "Ces {{amount}} ne seront pas vendus : ils rejoignent votre solde.",
+      keepAllBody:
+        "{{amount}} attendent d'être vendus. À {{percent}} en bitcoin, ils ne seront plus vendus : ils rejoignent votre solde.",
+      keepAll: "Tout garder en bitcoin",
+      fee: "Frais sattle.me : {{fee}}.",
+      limit: "{{amount}} attendent d'être vendus et ne peuvent pas être envoyés."
     },
     limits: {
       title: "Limites de vente",
@@ -5130,6 +5188,7 @@ const fr = {
       received: "Montant total encaissé",
       sent: "Montant total envoyé",
       fees: "Frais d'envoi",
+      sattleFees: "Frais sattle.me",
       lines: "Détail des transactions",
       none: "Aucune transaction terminée sur cette période.",
       amount: "Montant ({{unit}})",
@@ -5343,10 +5402,14 @@ const fr = {
     onchainDescription:
       "Confirmation en 10 à 60 minutes. S'applique au Point de Vente, le vôtre et celui de vos employés. Vos factures et vos intégrations proposent toujours le paiement onchain.",
     split: "Répartition",
-    splitDescription:
-      "Frais sattle.me : {{bitcoin}} sur tous vos encaissements. Part convertie : {{fiat}} de frais de vente de Mt Pelerin en plus, vendue quand vous l'acceptez dans « Portefeuille ».",
+    splitDescription: "Part gardée en bitcoin : {{bitcoin}} de frais sattle.me.",
     splitDescriptionFree:
-      "Frais sattle.me : {{free}} au lieu de {{bitcoin}} jusqu'au {{date}}, sur tous vos encaissements. Part convertie : {{fiat}} de frais de vente de Mt Pelerin en plus, vendue quand vous l'acceptez dans « Portefeuille ».",
+      "Part gardée en bitcoin : {{free}} de frais sattle.me au lieu de {{bitcoin}}, jusqu'au {{date}}.",
+    // After either: the converted share, sold by itself or accepted in "Wallet" (`saleMode`).
+    splitConvertedAuto:
+      "Part convertie : {{fiat}} de frais de vente de Mt Pelerin, vendue automatiquement quand vous déverrouillez l'app. En attendant sa vente, elle est mise de côté.",
+    splitConvertedManual:
+      "Part convertie : {{fiat}} de frais de vente de Mt Pelerin, vendue quand vous l'acceptez dans « Portefeuille ». En attendant sa vente, elle est mise de côté.",
     splitShort: "{{percent}} en {{currency}}",
     allBitcoin: "Tout en bitcoin",
     bankAccount: "Compte bancaire",
@@ -5787,7 +5850,7 @@ const fr = {
         "Une intégration a un paiement en cours (une demande de paiement ouverte ou un paiement Bitcoin en confirmation). Réessayez une fois qu'il est terminé."
     },
     // "Split" and "Bank account": the sign-up's screens, from the settings.
-    splitLead: "L'app vous proposera de vendre cette part de vos encaissements.",
+    splitLead: "L'app vend cette part de vos encaissements quand vous la déverrouillez.",
     ibanRefused: "Vérifier les chiffres de l'IBAN"
   },
   // The list of relays.

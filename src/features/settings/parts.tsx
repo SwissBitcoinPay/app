@@ -16,6 +16,8 @@ import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
 import { useHover } from "@/components/ui/useHover";
 import { VersionLabel } from "@/components/VersionLabel";
+import { OtherAccountError } from "@/features/account/session";
+import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
 import { useImageUri } from "@/features/media/images";
 import { PickImageError } from "@/features/media/pick-image";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
@@ -24,6 +26,7 @@ import { AvatarError } from "@/features/team/member";
 import { TeamError } from "@/features/team/owner";
 import { useBranding } from "@/features/terminal/branding";
 import { POS_COLUMN_WIDTH, PosFrame } from "@/features/terminal/PosFrame";
+import { PasskeyError } from "@/lib/breez/errors";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { logFailure } from "@/lib/log/log";
 import type { TerminalProfile } from "@/lib/terminal/model";
@@ -638,7 +641,7 @@ export function useSettingsErrorMessage(): (error: unknown) => string {
 
 /**
  * Notifies why a change of the settings failed (an error notification, "Error while
- * saving"). `key`: the notification it replaces, the
+ * saving"), a passkey asked before it included. `key`: the notification it replaces, the
  * same field's success or failure (useSettingsSaved).
  */
 export function useSettingsFailure(): (error: unknown, key?: string) => void {
@@ -646,10 +649,14 @@ export function useSettingsFailure(): (error: unknown, key?: string) => void {
   const { notify } = useNotifications();
   const message = useSettingsErrorMessage();
   return (error, key = "settings") => {
+    const passkey = error instanceof PasskeyError || error instanceof OtherAccountError;
+    const failure = passkey ? toUnlockFailure(error) : null;
+    // The passkey's prompt dismissed: nothing changed, nothing to say.
+    if (passkey && failure === null) return;
     notify({
       tone: "error",
       title: t("settings.saveFailedTitle"),
-      body: message(error),
+      body: failure === null ? message(error) : unlockFailureMessage(failure, t),
       key
     });
   };

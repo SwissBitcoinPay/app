@@ -30,9 +30,12 @@ import { MTPELERIN_SUPPORT_EMAIL } from "@/config/mtpelerin";
 import { hasMainWallet } from "@/features/account/main-wallet";
 import { OtherAccountError } from "@/features/account/session";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
+import { readCardAvailable } from "@/features/fees/available";
+import { settleCardFeesNow } from "@/features/fees/collect-sync";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { cardMtpAccess } from "@/features/sell/account-flow";
 import { PoweredByMtPelerin } from "@/features/sell/MtPelerinLogo";
+import { ReservedNote } from "@/features/sell/ReservedNote";
 import { useCardHolder, usePos } from "@/features/terminal/pos";
 import { useAccountTakingsSuspended } from "@/features/terminal/suspension";
 import { useWalletFormat } from "@/features/wallet/format";
@@ -78,6 +81,7 @@ import {
 import { AmountEntryView } from "./AmountEntryView";
 import { CardDrain } from "./CardDrain";
 import { CardMini } from "./CardFaceView";
+import { CardFeeNotice } from "./CardFeeNotice";
 import { useHeldAccountWallet } from "./CardWalletPanel";
 import {
   InsufficientCardBalanceError,
@@ -604,7 +608,8 @@ export function CardWalletFlow({
         <CardDrain
           source={cardSource}
           initialRecipient={step.recipient}
-          readBalance={() => lease.wallet.getBalance(true)}
+          readBalance={() => readCardAvailable(lease, true)}
+          settleFees={() => settleCardFeesNow(lease)}
           desktop={desktop}
           onBusy={onBusy}
           onDone={(changed) => onDone(changed || sentFromCard.current)}
@@ -829,9 +834,11 @@ export function CardWalletFlow({
     <SheetPages page={page}>
       <ScrollView
         style={styles.scroll}
+        contentContainerStyle={styles.pages}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
+        {SHOWS_CODE.has(step.kind) ? <CardFeeNotice /> : null}
         {content}
       </ScrollView>
     </SheetPages>
@@ -1399,6 +1406,7 @@ function RechargeDesktop({
         sub={over || shortOf ? t("cards.wallet.mainShort") : entry.sub}
         warned={over || shortOf}
       />
+      <ReservedNote over={over || shortOf} />
       <View>
         <DialogRow label={t("cards.wallet.rowTo")}>
           <CardValue card={card} label={label} />
@@ -1769,6 +1777,7 @@ function RechargeAmount({
   return (
     <View style={styles.content} testID="card-wallet-amount-recharge">
       <MainSource available={available} disabled={running} onChange={onChange} />
+      <ReservedNote over={over} />
       <AmountEntryView
         entry={entry.entry}
         sub={over ? t("cards.wallet.mainShort") : entry.sub}
@@ -2881,6 +2890,7 @@ const FIGURE_SIZES = {
 const useStyles = makeStyles(({ colors }) => ({
   // Within the panel's height on a small screen (as "Send").
   scroll: { flexGrow: 0, flexShrink: 1 },
+  pages: { gap: 14 },
   // The gaps: 12 for the keypads, 14 for the codes, 16 for a summary.
   content: { gap: space[5] },
   contentWide: { gap: 14 },

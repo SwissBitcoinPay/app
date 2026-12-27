@@ -30,6 +30,7 @@ import {
   touchSettings,
   unixSeconds,
   type MerchantSettings,
+  wereConverted,
   type SettingsPatch
 } from "@/lib/settings/merchant";
 import { loadMerchantSettings, saveMerchantSettings } from "@/lib/settings/store";
@@ -138,6 +139,11 @@ type Account = {
    * after it only, once `backupFrozen` tells whether a backup of a newer format is there.
    */
   synced: Promise<void>;
+  /**
+   * Whether a majority of the relays answered since it opened, none with a newer format: `settings`
+   * are then the account's latest, not only this device's copy.
+   */
+  confirmed: boolean;
 };
 
 let current: Account | null = null;
@@ -317,6 +323,33 @@ export function whenAccountSynced(): Promise<void> {
   return current?.synced ?? Promise.resolve();
 }
 
+/** Whether the open account's settings are known to be its latest (confirmSettings). */
+export function areSettingsConfirmed(): boolean {
+  return current?.confirmed ?? false;
+}
+
+/**
+ * Whether the open account's settings are its latest, as a majority of its relays hold them: for
+ * what cannot be undone once made from outdated ones. Waits for the answer of the sign-in, and
+ * reads the relays again when no majority had answered. Never rejects.
+ */
+export async function confirmSettings(): Promise<boolean> {
+  const account = current;
+  if (!account) return false;
+  const { synced } = account;
+  await synced;
+  if (current === account && !account.confirmed) {
+    // One read at a time, shared by the calls that wait.
+    if (account.synced === synced) {
+      const { keys, settings, closing } = account;
+      const { backup, deletion } = askRelays(keys, settings, closing.signal);
+      account.synced = sync(account, backup, deletion);
+    }
+    await account.synced;
+  }
+  return current === account && account.confirmed;
+}
+
 /**
  * Forgets the open account, before another one opens or in till mode (its wallet is disconnected
  * apart). Its relay reads stop and its backup keys are wiped at once: a backup being published
@@ -463,22 +496,7 @@ export async function openAccount({
       settings = local ?? (await startSignUp());
     } else if (local) {
       settings = local;
-      backup = fetchAccountBackup(
-        keys,
-        readRelays(local),
-        RELAY_TIMEOUT_MS.background,
-        closing.signal,
-        // A majority of each list: the account's backup is on a majority of its own.
-        { lists: [currentRelays(), local.relays] }
-      );
-      deletion = fetchAccountDeletion(
-        keys.publicKey,
-        readRelays(local),
-        RELAY_TIMEOUT_MS.background,
-        closing.signal,
-        () => usableKeys(keys).secretKey,
-        [currentRelays(), local.relays]
-      );
+      ({ backup, deletion } = askRelays(keys, local, closing.signal));
     } else {
       const lists = signInLists();
       const relays = lists.reduce<string[]>((all, list) => unionRelays(all, list), []);
@@ -553,18 +571,15 @@ export async function openAccount({
     backupFrozen: false,
     leftRelays: [],
     relaysMoved: false,
-    synced: Promise.resolve()
+    synced: Promise.resolve(),
+    // A new account: no other device has changed it.
+    confirmed: backup === null
   };
   current = account;
   revision++;
   accountChanged();
   if (backup) {
-    account.synced = reconcile(account, backup, deletion).catch((error: unknown) => {
-      // Closed meanwhile: the read was aborted on purpose.
-      if (!account.closing.signal.aborted) {
-        logFailure("Syncing the merchant settings backup failed", error);
-      }
-    });
+    account.synced = sync(account, backup, deletion);
   } else {
     void backUp(account, settings, settings.relays);
   }
@@ -590,6 +605,29 @@ function signInLists(): readonly (readonly string[])[] {
  */
 function readRelays(local: MerchantSettings): string[] {
   return unionRelays(currentRelays(), local.relays);
+}
+
+/** The backup and the deletion of the account of settings `local`, read in the background. */
+function askRelays(
+  keys: BackupKeys,
+  local: MerchantSettings,
+  signal: AbortSignal
+): { backup: Promise<BackupState>; deletion: Promise<AccountDeletion> } {
+  const relays = readRelays(local);
+  // A majority of each list: the account's backup is on a majority of its own.
+  const lists = [currentRelays(), local.relays];
+  const timeoutMs = RELAY_TIMEOUT_MS.background;
+  return {
+    backup: fetchAccountBackup(keys, relays, timeoutMs, signal, { lists }),
+    deletion: fetchAccountDeletion(
+      keys.publicKey,
+      relays,
+      timeoutMs,
+      signal,
+      () => usableKeys(keys).secretKey,
+      lists
+    )
+  };
 }
 
 /** Moves of the account's relays a read of its backup follows (fetchAccountBackup). */
@@ -666,10 +704,21 @@ async function loadLocalSettings(walletId: string): Promise<MerchantSettings | n
   }
 }
 
+/** `reconcile`, its failure logged: never rejects. */
+function sync(account: Account, ...answers: [Promise<BackupState>, Promise<AccountDeletion>]) {
+  return reconcile(account, ...answers).catch((error: unknown) => {
+    // Closed meanwhile: the read was aborted on purpose.
+    if (!account.closing.signal.aborted) {
+      logFailure("Syncing the merchant settings backup failed", error);
+    }
+  });
+}
+
 /**
  * Brings the account and the relays in step once they answered, in the background: a newer
  * backup (another device's change) replaces the device's copy without a word; the newest copy goes
- * to the relays that answered without it; settings unchanged for a month are dated again. Damaged
+ * to the relays that answered without it; settings unchanged for a month are dated again, and so are
+ * those the relays hold in an older format, once: an older app then asks for its update. Damaged
  * copies were ignored (readCopy in settings-backup.ts).
  */
 async function reconcile(
@@ -699,18 +748,20 @@ async function reconcile(
     if (current !== account) return;
     let settings = account.settings;
     // Most relays answered without a newer copy: one elsewhere is unlikely enough to date ours.
-    const mostAnswered = backup.copies.size * 2 > backup.relays.length;
-    if (backup.newest && backup.newest.updatedAt > settings.updatedAt) {
-      settings = backup.newest;
-    } else if (
-      mostAnswered &&
-      !account.backupFrozen &&
-      unixSeconds() - settings.updatedAt > REFRESH_AFTER_SECONDS
-    ) {
+    const answered = backup.copies.size * 2 > backup.relays.length;
+    const mayDate = answered && !account.backupFrozen;
+    const { newest } = backup;
+    if (mayDate && newest && newest.updatedAt >= settings.updatedAt && wereConverted(newest)) {
+      settings = touchSettings(newest, {});
+    } else if (newest && newest.updatedAt > settings.updatedAt) {
+      settings = newest;
+    } else if (mayDate && unixSeconds() - settings.updatedAt > REFRESH_AFTER_SECONDS) {
       settings = touchSettings(settings, {});
     }
-    if (settings !== account.settings) {
-      await saveMerchantSettings(account.walletId, settings);
+    const changed = settings !== account.settings;
+    if (changed) await saveMerchantSettings(account.walletId, settings);
+    account.confirmed = answered && !backup.newerUnreadable;
+    if (changed) {
       // Another device's change: the answers shown since the sign-in are stale. Not the same
       // settings dated again by another device (a month later), nor ours dated again here.
       if (!sameAnswers(settings, account.settings)) revision++;

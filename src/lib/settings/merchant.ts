@@ -36,7 +36,7 @@ export type AccountUsage = "merchant" | "card";
  */
 export type MerchantSettings = {
   /**
-   * Format version of the stored file. This one is read, and 22 to 12 converted to it
+   * Format version of the stored file. This one is read, and 25 to 12 converted to it
    * (`parseMerchantSettings`: the employee's profiles kept, the cards held, the verified domain, the
    * business's full logo, the
    * passkey's user handle, the bank details dropped, the recovery phrase's check, the split's
@@ -44,7 +44,7 @@ export type MerchantSettings = {
    * address and numbers); settings of an older format are invalid (no data of before is kept),
    * those of a newer one are never replaced.
    */
-  version: 25;
+  version: 26;
   /**
    * Last change, in Unix seconds, strictly increasing (`touchSettings`): the newest of the device's
    * copy and the backup wins.
@@ -192,13 +192,33 @@ export type MerchantSettings = {
    */
   productLookup: boolean;
   /**
-   * Since when (Unix seconds) the split's sale counts what the wallet receives
-   * (src/lib/mtpelerin/split.ts): the account's creation, then each change of
-   * `bitcoinPercent` (touchSettings: a new share starts from nothing, what came under the former
-   * one is never sold at the new one). Format 16: for an account of before, its last change of
-   * then (`updatedAt`), which no change of its share came after.
+   * Since when (Unix seconds) `bitcoinPercent` applies to what the wallet receives: the account's
+   * creation, then each change of the share (touchSettings), never earlier than the one before.
+   * What came under a former share keeps it (`formerSplits`, splitAt). Format 16: for an account of
+   * before, its last change of then (`updatedAt`), which no change of its share came after.
    */
   splitSince: number;
+  /**
+   * The shares that ended, the oldest first, each with since when it applied (as `splitSince`), at
+   * most FORMER_SPLITS_MAX: what a payment pays in sattle.me's fees, and what of it is to sell,
+   * follow the share of its time (splitAt). Kept from the end of a merchant's sign-up on
+   * (touchSettings). Format 26, none known for an account of before.
+   */
+  formerSplits: FormerSplit[];
+  /**
+   * How the share to convert is sold (src/features/sell/): "auto", by itself when the owner unlocks
+   * the app; "manual", each sale accepted in "Wallet"; "unset", as "manual" until the owner
+   * answers the question asked once. Format 26: "unset" for a merchant of before who converts a
+   * share, "auto" for any other account.
+   */
+  saleMode: SaleMode;
+  /**
+   * What was to be sold and is kept in bitcoin instead ("Keep in bitcoin"), the oldest first, at
+   * most SPLIT_RELEASES_MAX: the receipts of `]since ; through]` that no sale covers
+   * (src/lib/fees/sale-windows.ts), kept since `at`. Format 26: for a merchant of before, what the
+   * changes of its share had left unsold, up to its last one.
+   */
+  splitReleases: SplitRelease[];
   /**
    * The transactions that moved the v2 wallet's coins to this account's wallet (lowercase hex,
    * src/features/migration/transfer.ts), the oldest first, at most MAX_LEGACY_TRANSFERS: the
@@ -259,6 +279,41 @@ export type MerchantSettings = {
    */
   bankCardLinks: boolean;
 };
+
+/** A share kept in bitcoin that ended (`MerchantSettings.formerSplits`). */
+export type FormerSplit = {
+  /** Unix seconds: it applied to what came after it, up to the next one's. */
+  since: number;
+  bitcoinPercent: number;
+};
+
+/** How the share to convert is sold (`MerchantSettings.saleMode`). */
+export type SaleMode = "auto" | "manual" | "unset";
+
+/** Receipts kept in bitcoin instead of sold (`MerchantSettings.splitReleases`), Unix seconds. */
+export type SplitRelease = { since: number; through: number; at: number };
+
+/** The shares of an account over time, and what it kept in bitcoin instead of selling it. */
+export type AccountSplits = Pick<
+  MerchantSettings,
+  "bitcoinPercent" | "splitSince" | "formerSplits" | "splitReleases"
+>;
+
+/** Shares that ended kept (`formerSplits`): the oldest go first. */
+export const FORMER_SPLITS_MAX = 100;
+
+/** Releases kept (`splitReleases`): the oldest go first. */
+export const SPLIT_RELEASES_MAX = 100;
+
+/**
+ * Whether the account of `settings` has a wallet of its own: a merchant's, its sign-up done
+ * (src/features/account/main-wallet.ts).
+ */
+export function settingsHaveMainWallet(
+  settings: Pick<MerchantSettings, "signUp" | "usage">
+): boolean {
+  return settings.signUp === "done" && settings.usage === "merchant";
+}
 
 /** The business's domain (`MerchantSettings.domain`). */
 export type SettingsDomain = {
@@ -476,6 +531,57 @@ function isLegacyTransfers(value: unknown): value is string[] {
   );
 }
 
+/** Whether `value` is an object of exactly the fields `names`. */
+function hasFields(value: unknown, names: readonly string[]): value is Record<string, unknown> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === names.length &&
+    names.every((name) => name in value)
+  );
+}
+
+/** `formerSplits`: each since after the one before, all before the share in force. */
+function isFormerSplits(value: unknown, splitSince: number): value is FormerSplit[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= FORMER_SPLITS_MAX &&
+    value.every(
+      (split: unknown, i) =>
+        hasFields(split, ["since", "bitcoinPercent"]) &&
+        isUnixSeconds(split.since) &&
+        isPercent(split.bitcoinPercent) &&
+        split.since < splitSince &&
+        // Checked in order: the one before is a share.
+        (i === 0 || (value[i - 1] as FormerSplit).since < split.since)
+    )
+  );
+}
+
+/** `splitReleases`: windows that do not overlap, the oldest first, each closed when it was made. */
+function isSplitReleases(value: unknown): value is SplitRelease[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= SPLIT_RELEASES_MAX &&
+    value.every(
+      (release: unknown, i) =>
+        hasFields(release, ["since", "through", "at"]) &&
+        isUnixSeconds(release.since) &&
+        isUnixSeconds(release.through) &&
+        isUnixSeconds(release.at) &&
+        release.since < release.through &&
+        release.through <= release.at &&
+        // Checked in order: the one before is a release.
+        (i === 0 || (value[i - 1] as SplitRelease).through <= release.since)
+    )
+  );
+}
+
+function isSaleMode(value: unknown): value is SaleMode {
+  return value === "auto" || value === "manual" || value === "unset";
+}
+
 /** Checks the settings before they are written, and what is read back (device, backup). */
 export function isMerchantSettings(value: unknown): value is MerchantSettings {
   if (typeof value !== "object" || value === null) return false;
@@ -521,6 +627,9 @@ export function isMerchantSettings(value: unknown): value is MerchantSettings {
     (settings.bitcoinNode === null || parseBitcoinNode(settings.bitcoinNode) !== null) &&
     typeof settings.productLookup === "boolean" &&
     isUnixSeconds(settings.splitSince) &&
+    isFormerSplits(settings.formerSplits, settings.splitSince) &&
+    isSaleMode(settings.saleMode) &&
+    isSplitReleases(settings.splitReleases) &&
     isLegacyTransfers(settings.legacyTransfers) &&
     isRecoveryCheck(settings.recoveryCheck) &&
     (settings.passkeyUserHandle === null || isPasskeyUserHandle(settings.passkeyUserHandle)) &&
@@ -534,7 +643,7 @@ export function isMerchantSettings(value: unknown): value is MerchantSettings {
 }
 
 /** Format of the settings this version of the app writes. */
-const CURRENT_VERSION = 25;
+const CURRENT_VERSION = 26;
 
 /**
  * A RecoveryCheck: its times each null or Unix seconds, `aboveThresholdAt` Unix seconds or absent,
@@ -716,6 +825,30 @@ function fromFormat24(value: Record<string, unknown>): Record<string, unknown> {
 }
 
 /**
+ * Settings of format 25 as format 26: the same, no former share known. A merchant who converts a
+ * share is asked once how it is sold; what the changes of the share had left unsold stays in
+ * bitcoin, as the app left it then (a release up to the last change). Any of the three fields in
+ * format 25 is none it ever wrote: refused; anything else, the validator judges.
+ */
+function fromFormat25(value: Record<string, unknown>): Record<string, unknown> {
+  if ("formerSplits" in value || "saleMode" in value || "splitReleases" in value) {
+    return { ...value, version: 26, formerSplits: undefined };
+  }
+  const { splitSince, bitcoinPercent } = value;
+  const merchant = settingsHaveMainWallet(value as Pick<MerchantSettings, "signUp" | "usage">);
+  return {
+    ...value,
+    version: 26,
+    formerSplits: [],
+    saleMode: merchant && isPercent(bitcoinPercent) && bitcoinPercent < 100 ? "unset" : "auto",
+    splitReleases:
+      merchant && isUnixSeconds(splitSince) && splitSince > 0
+        ? [{ since: 0, through: splitSince, at: splitSince }]
+        : []
+  };
+}
+
+/**
  * Settings saved by a newer version of the app, in a format this one cannot read (staging gets
  * OTA updates, which can be rolled back): never replace them, they would be lost.
  */
@@ -728,7 +861,7 @@ export class NewerSettingsFormatError extends Error {
 
 /**
  * Settings read back (device, backup). Throws NewerSettingsFormatError for a format newer than this
- * app's; formats 24 to 12 are converted (fromFormat24 to fromFormat12); null when the value is not
+ * app's; formats 25 to 12 are converted (fromFormat25 to fromFormat12); null when the value is not
  * valid settings, those of a format before 12 included
  * (none is converted: no data of before is kept).
  */
@@ -753,7 +886,8 @@ export function parseMerchantSettings(value: unknown): MerchantSettings | null {
     [21, fromFormat21],
     [22, fromFormat22],
     [23, fromFormat23],
-    [24, fromFormat24]
+    [24, fromFormat24],
+    [25, fromFormat25]
   ];
   const current =
     typeof version === "number" && version >= 12 && version < CURRENT_VERSION
@@ -762,7 +896,17 @@ export function parseMerchantSettings(value: unknown): MerchantSettings | null {
           record
         )
       : value;
-  return isMerchantSettings(current) ? current : null;
+  if (!isMerchantSettings(current)) return null;
+  if (current !== value) convertedSettings.add(current);
+  return current;
+}
+
+/** The settings read in an older format (parseMerchantSettings). */
+const convertedSettings = new WeakSet<MerchantSettings>();
+
+/** Whether `settings`, as parseMerchantSettings gave them, were read in an older format. */
+export function wereConverted(settings: MerchantSettings): boolean {
+  return convertedSettings.has(settings);
 }
 
 /** Unix time in seconds, the unit of `updatedAt` (and of Nostr's `created_at`). */
@@ -773,8 +917,8 @@ export function unixSeconds(now: number = Date.now()): number {
 /**
  * The settings changed by `patch`, with an `updatedAt` after the previous one even when the
  * clock is behind it or two changes fall in the same second: the newest copy must always win.
- * A change of the share kept in bitcoin starts the split's count again (`splitSince`), at the
- * time of the change (`now`), unless the patch says since when itself.
+ * A change of the share kept in bitcoin applies from the time of the change (`now`, `splitSince`),
+ * unless the patch says since when itself; a merchant's former share is kept (`formerSplits`).
  */
 export function touchSettings(
   previous: MerchantSettings,
@@ -783,12 +927,35 @@ export function touchSettings(
 ): MerchantSettings {
   const shareChanged =
     patch.bitcoinPercent !== undefined && patch.bitcoinPercent !== previous.bitcoinPercent;
+  const { splitSince, bitcoinPercent } = previous;
   return {
     ...previous,
     ...patch,
-    ...(shareChanged && patch.splitSince === undefined ? { splitSince: unixSeconds(now) } : {}),
+    ...(shareChanged && patch.splitSince === undefined
+      ? { splitSince: Math.max(unixSeconds(now), splitSince + 1) }
+      : {}),
+    ...(shareChanged && settingsHaveMainWallet(previous)
+      ? {
+          formerSplits: [...previous.formerSplits, { since: splitSince, bitcoinPercent }].slice(
+            -FORMER_SPLITS_MAX
+          )
+        }
+      : {}),
     updatedAt: Math.max(unixSeconds(now), previous.updatedAt + 1)
   };
+}
+
+/**
+ * The share of a payment received at `timestamp` (Unix seconds) kept in bitcoin: that of its time.
+ * Before the oldest share known, that one.
+ */
+export function splitAt(
+  splits: Pick<AccountSplits, "bitcoinPercent" | "splitSince" | "formerSplits">,
+  timestamp: number
+): number {
+  if (timestamp > splits.splitSince) return splits.bitcoinPercent;
+  const former = splits.formerSplits.findLast(({ since }) => since < timestamp);
+  return (former ?? splits.formerSplits[0] ?? splits).bitcoinPercent;
 }
 
 /** The newest of `copies` by `updatedAt`, the first one on a tie; null when there is none. */
@@ -820,7 +987,7 @@ export function initialSettings(
   now: number = Date.now()
 ): MerchantSettings {
   return {
-    version: 25,
+    version: 26,
     updatedAt: unixSeconds(now),
     signUp: "usage",
     businessName,
@@ -845,6 +1012,9 @@ export function initialSettings(
     bitcoinNode: null,
     productLookup: true,
     splitSince: unixSeconds(now),
+    formerSplits: [],
+    saleMode: "auto",
+    splitReleases: [],
     legacyTransfers: [],
     recoveryCheck: { ...NO_RECOVERY_CHECK },
     passkeyUserHandle,

@@ -50,6 +50,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 
 import { REMOVED_SEAT_GRACE_SECONDS } from "@/config/team";
 import type { PendingDeposit, WalletPayment } from "@/lib/breez/types";
+import { feeTotal, type PaymentFee } from "@/lib/fees/fee-of";
 import type { PaymentRate } from "@/lib/rates/payment-rates";
 import type { LegacyHistoryKind } from "@/lib/legacy-v2/history";
 import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
@@ -207,6 +208,12 @@ export type ActivityItem = {
    */
   recovery?: { feeSats: bigint | null };
   /**
+   * The owner's view: sattle.me's fees on what the row received (withSattleFees). Absent while they
+   * are not known, and for a row that pays none (a transfer sent, a card's return, the wallet's own
+   * funds recovered, a bank card, a copied row, anything received before the fees).
+   */
+  sattleFee?: SattleFee;
+  /**
    * What the owner's acceptance of the sale, paid short, is made for (acceptance.ts): its sale's
    * key, or its integration's order's invoice. Absent when the row tells neither (a transfer, a
    * sale whose key was not read).
@@ -222,6 +229,39 @@ export type ActivityItem = {
    */
   bankCard?: BankCardPaymentRef | { paymentLink: string; test?: true };
 };
+
+/** sattle.me's fees on a row's payments (feeOf). */
+export type SattleFee = {
+  sats: bigint;
+  /** The share of it kept in bitcoin, in percent (its newest payment's). */
+  keptPercent: number;
+  /** The share to convert was kept in bitcoin instead of sold, and pays too. */
+  released: boolean;
+};
+
+/**
+ * `items` with sattle.me's fees on what each received (`feeOf`, WalletData), its payments' together;
+ * none while one of them is not known.
+ */
+export function withSattleFees(
+  items: readonly ActivityItem[],
+  feeOf: (payment: WalletPayment) => PaymentFee | "unknown" | null
+): ActivityItem[] {
+  return items.map((item) => {
+    let sattleFee: SattleFee | undefined;
+    for (const payment of item.payments) {
+      const fee = feeOf(payment);
+      if (fee === null) continue;
+      if (fee === "unknown" || fee.releasedSats === "unknown") return item;
+      sattleFee = {
+        sats: (sattleFee?.sats ?? 0n) + feeTotal(fee),
+        keptPercent: sattleFee?.keptPercent ?? fee.keptPercent ?? 100,
+        released: (sattleFee?.released ?? false) || fee.releasedAt !== null
+      };
+    }
+    return sattleFee ? { ...item, sattleFee } : item;
+  });
+}
 
 /**
  * Who took a sale, as its declaration's mark tells it (load.ts): the owner, an employee, or an

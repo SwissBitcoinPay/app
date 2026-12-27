@@ -11,8 +11,10 @@ import type { MtpSessionState } from "@/lib/mtpelerin/session-format";
 import type { MtpSessionStore } from "@/lib/mtpelerin/session-sync";
 import { mtpOrdersPace } from "@/lib/mtpelerin/orders-pace";
 import { salePayments, type SalePayment } from "@/lib/mtpelerin/sale";
-import { splitOid } from "@/lib/mtpelerin/split";
+import { pendingSplit, splitOid } from "@/lib/mtpelerin/split";
 import type { MtpBankAccount, MtpPerson } from "@/lib/mtpelerin/types";
+import type { SaleWindow } from "@/lib/fees/sale-windows";
+import type { AccountSplits } from "@/lib/settings/merchant";
 
 import { scenarioServer, type Scenario } from "../../jest/mtpelerin-fake/scenarios";
 import type { FakeMtPelerin } from "../../jest/mtpelerin-fake/server";
@@ -123,11 +125,15 @@ async function setUp(scenario: Scenario = "ready") {
   if (view.name !== "ready") throw new Error(`Not ready: ${view.name}`);
   const { person, accounts } = view.ready;
   const account = accounts[0]!;
-  const settings = {
+  const settings: AccountSplits & { legacyTransfers: string[] } = {
     bitcoinPercent: 80,
     splitSince: Math.floor(now / 1000) - 30 * 24 * 3600,
-    legacyTransfers: [] as string[]
+    formerSplits: [],
+    splitReleases: [],
+    legacyTransfers: []
   };
+  // The sales' records: none by default, as if the relays had lost them.
+  const sales: SaleWindow[] = [];
   // Since when each reading of the wallet's payments went (Unix seconds), and whether it fails.
   const walletReads: number[] = [];
   const walletRead = { fails: false };
@@ -136,7 +142,16 @@ async function setUp(scenario: Scenario = "ready") {
       flow,
       person: patch.person ?? person,
       account: patch.account ?? account,
-      settings,
+      pending: pendingSplit({
+        payments: wallet.payments,
+        splits: settings,
+        sales,
+        exclusions: {
+          legacyTransfers: new Set(settings.legacyTransfers),
+          origin: { key: new Uint8Array(32), cardSends: { ids: new Set(["card"]), through: 4e9 } }
+        },
+        nowSeconds: Math.floor(server.now() / 1000)
+      })!,
       readPayments: async (since) => {
         if (walletRead.fails) throw new Error("Wallet closed");
         walletReads.push(since);
@@ -166,6 +181,7 @@ async function setUp(scenario: Scenario = "ready") {
     person,
     account,
     settings,
+    sales,
     read,
     offerOf,
     sell,
@@ -191,10 +207,14 @@ describe("the split's sale proposed", () => {
     const offer = offerOf(await read());
     expect(offer).toMatchObject({
       since: settings.splitSince,
-      fiatPercent: 20,
-      due: { receivedSats: 100_000n, receipts: 2, dueSats: 20_000n, checkpoint: latest.timestamp },
+      due: {
+        receivedSats: 100_000n,
+        receipts: 2,
+        dueSats: 20_000n,
+        fiatPercent: 20,
+        checkpoint: latest.timestamp
+      },
       account,
-      sats: 20_000n,
       short: null
     });
     // Mt Pelerin's estimate of those sats: 260 of fees, 16.64 CHF.
@@ -214,10 +234,11 @@ describe("the split's sale proposed", () => {
     receive(50n);
     await expect(read()).resolves.toEqual({ kind: "none" });
     receive(100_000n);
+    // All in bitcoin from the start: nothing ever waits.
     settings.bitcoinPercent = 100;
     const before = server.requests.length;
     await expect(read()).resolves.toEqual({ kind: "none" });
-    // All in bitcoin: Mt Pelerin is not even asked.
+    // Mt Pelerin is not even asked.
     expect(server.requests).toHaveLength(before);
   });
 
@@ -226,11 +247,11 @@ describe("the split's sale proposed", () => {
     receive(100_000n);
     const first = offerOf(await read());
     const quote = await sell(first);
-    // A deferred sell that carries the checkpoint of what it counted.
+    // A deferred sell that carries the receipts it counted.
     const body = server.requests.find(({ path }) => path === "/orders/create")?.body;
     expect(body).toMatchObject({
       amount_in: 20_000,
-      oid: splitOid(first.due.checkpoint),
+      oid: splitOid(first.since, first.due.checkpoint),
       withdraw: "manual"
     });
     expect(quote.deferred).toBe(true);
@@ -242,8 +263,7 @@ describe("the split's sale proposed", () => {
     const second = offerOf(await read());
     expect(second).toMatchObject({
       since: first.due.checkpoint,
-      due: { receivedSats: 50_000n, dueSats: 10_000n },
-      sats: 10_000n
+      due: { receivedSats: 50_000n, dueSats: 10_000n }
     });
   });
 
@@ -259,33 +279,71 @@ describe("the split's sale proposed", () => {
     later(21 * DAY);
     await expect(read()).resolves.toEqual({ kind: "none" });
     receive(10_000n);
-    expect(offerOf(await read())).toMatchObject({ since: first.due.checkpoint, sats: 2_000n });
+    expect(offerOf(await read())).toMatchObject({
+      since: first.due.checkpoint,
+      due: { dueSats: 2_000n }
+    });
   });
 
-  it("reads the wallet's payments since the last sale only, never since the split's start", async () => {
-    const { receive, read, offerOf, sell, wallet, walletReads, settings, later } = await setUp();
+  it("reads the wallet's payments only for a sale Mt Pelerin has not told", async () => {
+    const { receive, read, offerOf, sell, wallet, walletReads, later } = await setUp();
     receive(100_000n);
-    // Nothing sold yet: what was received since the split's start counts.
     const first = offerOf(await read());
-    expect(walletReads).toEqual([settings.splitSince]);
     await sell(first);
-    // Told by Mt Pelerin (funded): the receipts since that sale only, once.
-    walletReads.length = 0;
+    // Told by Mt Pelerin (funded): what waits is known already.
     later(3600_000);
     receive(50_000n);
-    expect(offerOf(await read())).toMatchObject({ since: first.due.checkpoint });
-    expect(walletReads).toEqual([first.due.checkpoint]);
-
-    // A sale the wallet paid and Mt Pelerin has not told yet: its payment looked for from its
-    // order's creation (an hour earlier for the clocks' gap), the receipts after it then.
     const second = offerOf(await read());
+    expect(second).toMatchObject({ since: first.due.checkpoint });
+    expect(walletReads).toEqual([]);
+
+    // Paid by the wallet and not told yet: its payment looked for from its order's creation (an
+    // hour earlier for the clocks' gap).
     wallet.paysMtPelerin = false;
     const sold = await sell(second);
-    walletReads.length = 0;
     await expect(read()).resolves.toEqual({ kind: "none" });
     // Its creation: its rate's lock less the 60 minutes it lasts.
     expect(walletReads).toEqual([sold.order.expiresAt - 3600 - 3600]);
-    expect(Math.min(...walletReads)).toBeGreaterThan(first.due.checkpoint);
+  });
+
+  it("counts from the last sale recorded or released, Mt Pelerin's orders of before not read", async () => {
+    const { receive, read, offerOf, sales, settings, server } = await setUp();
+    const old = receive(100_000n, 5 * 3600);
+    const kept = receive(100_000n, 3600);
+    receive(50_000n);
+    sales.push({ since: settings.splitSince, checkpoint: old.timestamp });
+    expect(offerOf(await read())).toMatchObject({
+      since: old.timestamp,
+      due: { dueSats: 30_000n }
+    });
+    settings.splitReleases = [
+      { since: old.timestamp, through: kept.timestamp, at: kept.timestamp + 5 }
+    ];
+    const before = server.requests.length;
+    expect(offerOf(await read())).toMatchObject({
+      since: kept.timestamp,
+      due: { receipts: 1, dueSats: 10_000n }
+    });
+    const lists = server.requests.slice(before).filter(({ path }) => path === "/orders/status");
+    expect(lists.length).toBeLessThanOrEqual(2);
+  });
+
+  it("counts each receipt at the split of its time", async () => {
+    const { receive, read, offerOf, settings, server } = await setUp();
+    receive(100_000n, 7200);
+    settings.formerSplits = [{ since: settings.splitSince, bitcoinPercent: 80 }];
+    settings.splitSince = Math.floor(server.now() / 1000) - 3600;
+    settings.bitcoinPercent = 40;
+    receive(100_000n);
+    expect(offerOf(await read())).toMatchObject({
+      due: { receivedSats: 200_000n, dueSats: 80_000n, fiatPercent: 40 }
+    });
+    // All in bitcoin since: what came before still waits.
+    settings.formerSplits.push({ since: settings.splitSince, bitcoinPercent: 40 });
+    settings.splitSince = Math.floor(server.now() / 1000) - 30;
+    settings.bitcoinPercent = 100;
+    receive(100_000n, 10);
+    expect(offerOf(await read()).due.dueSats).toBe(80_000n);
   });
 
   it("proposes nothing when the wallet cannot tell whether a sale was paid", async () => {
@@ -306,10 +364,13 @@ describe("the split's sale proposed", () => {
     const quoted = await quoteSplitSale(flow, offer);
     expect(quoted.ok).toBe(true);
     // The passkey dismissed, the rate over: its order sold nothing.
-    expect(offerOf(await read())).toMatchObject({ sats: 20_000n, since: offer.since });
+    expect(offerOf(await read())).toMatchObject({
+      due: { dueSats: 20_000n },
+      since: offer.since
+    });
   });
 
-  it("leaves out a card's return and the v2 wallet's coins", async () => {
+  it("leaves out a card's return and the v2 wallet's coins, never a transfer from outside", async () => {
     const { receive, read, offerOf, wallet, settings } = await setUp();
     receive(100_000n);
     const migrated = receive(900_000n);
@@ -318,20 +379,22 @@ describe("the split's sale proposed", () => {
     settings.legacyTransfers = [migrated.txId];
     const returned = receive(500_000n);
     returned.network = "spark";
-    expect(wallet.payments).toHaveLength(3);
+    returned.id = "card";
+    const outside = receive(50_000n);
+    outside.network = "spark";
+    expect(wallet.payments).toHaveLength(4);
     expect(offerOf(await read())).toMatchObject({
-      due: { receivedSats: 100_000n, receipts: 1 },
-      sats: 20_000n
+      due: { receivedSats: 150_000n, receipts: 2, dueSats: 30_000n }
     });
   });
 
   it("sells what Mt Pelerin's limits leave to a profile not identified, and says why", async () => {
     // 420,01 CHF sold this month: 578,99 CHF left of the month's 999.
     const { receive, read, offerOf, person, server } = await setUp("readyWithSales");
-    receive(5_000_000n);
+    // Five receipts, 200 000 sats to sell each.
+    const receipts = [50, 40, 30, 20, 10].map((minutes) => receive(1_000_000n, minutes * 60));
     const listed = server.requests.length;
     const offer = offerOf(await read());
-    expect(offer.due.dueSats).toBe(1_000_000n);
     // The orders read to find the last sale count in the limits as they are: the year's are read
     // up to where that search began, never twice (a period up to now once).
     const lists = server.requests
@@ -341,12 +404,15 @@ describe("the split's sale proposed", () => {
     expect(lists.length).toBeGreaterThan(1);
     expect(new Set(lists).size).toBe(lists.length);
     expect(lists.slice(1).every((day) => (day ?? "") < (lists[0] ?? ""))).toBe(true);
-    // 686 674 sats at 0,00084318 CHF: 578,99 CHF, fees included.
-    expect(offer).toMatchObject({ sats: 686_674n, short: "limit" });
-    expect(offer.estimate.sourceAmount).toEqual({ units: 686_674n, scale: 0 });
+    // 686 674 sats at 0,00084318 CHF are 578,99 CHF: the three oldest receipts fit, whole.
+    expect(offer).toMatchObject({
+      due: { receipts: 3, dueSats: 600_000n, checkpoint: receipts[2]!.timestamp },
+      short: "limit"
+    });
+    expect(offer.estimate.sourceAmount).toEqual({ units: 600_000n, scale: 0 });
     // Identified at Mt Pelerin: the whole share.
     const identified = offerOf(await read({ person: { ...person, kycLevel: 2 } }));
-    expect(identified).toMatchObject({ sats: 1_000_000n, short: null });
+    expect(identified).toMatchObject({ due: { dueSats: 1_000_000n }, short: null });
     // A company's file is approved at 4.
     const company = { ...person, type: "company" as const };
     expect(offerOf(await read({ person: { ...company, kycLevel: 2 } })).short).toBe("limit");
@@ -365,14 +431,17 @@ describe("the split's sale proposed", () => {
       mtpOrdersPace.reset();
       const reading = read();
       await jest.advanceTimersByTimeAsync(60_000);
-      expect(offerOf(await reading)).toMatchObject({ sats: 20_000n, short: null });
+      expect(offerOf(await reading)).toMatchObject({
+        due: { dueSats: 20_000n },
+        short: null
+      });
       // Read once: the next offer asks what may have changed only.
       const calls = () => server.requests.filter(({ path }) => path === "/orders/status").length;
       const before = calls();
       expect(before).toBeGreaterThan(60);
       const again = read();
       await jest.advanceTimersByTimeAsync(5_000);
-      expect(offerOf(await again)).toMatchObject({ sats: 20_000n });
+      expect(offerOf(await again)).toMatchObject({ due: { dueSats: 20_000n } });
       expect(calls() - before).toBeLessThanOrEqual(1);
     } finally {
       jest.useRealTimers();
@@ -388,29 +457,42 @@ describe("the split's sale proposed", () => {
     const result = await read();
     expect(result).toMatchObject({
       kind: "identify",
-      fiatPercent: 20,
-      due: { dueSats: 1_000_000n }
+      due: { fiatPercent: 20, dueSats: 1_000_000n }
     });
     await expect(read({ person: { ...person, kycLevel: 2 } })).resolves.toMatchObject({
       kind: "offer",
-      offer: { sats: 1_000_000n, short: null }
+      offer: { due: { dueSats: 1_000_000n }, short: null }
     });
   });
 
-  it("sells what the wallet still holds when the share was spent, and says why", async () => {
-    const { receive, read, offerOf, sell, wallet } = await setUp();
-    receive(100_000n);
+  it("sells the oldest receipts the balance still covers when the share was spent, and says why", async () => {
+    const { receive, read, offerOf, sell, wallet, later } = await setUp();
+    const first = receive(25_000n, 120);
+    receive(75_000n);
     // Sent elsewhere since: nothing left, nothing to sell.
     wallet.balance = 0n;
     await expect(read()).resolves.toEqual({ kind: "none" });
-    // 5 000 sats left.
+    // Less than the oldest receipt's share: never a part of it.
+    wallet.balance = 4_999n;
+    await expect(read()).resolves.toEqual({ kind: "none" });
     wallet.balance = 5_000n;
     const offer = offerOf(await read());
-    expect(offer).toMatchObject({ due: { dueSats: 20_000n }, sats: 5_000n, short: "balance" });
+    expect(offer).toMatchObject({
+      due: { receipts: 1, dueSats: 5_000n, checkpoint: first.timestamp },
+      short: "balance"
+    });
     // Its order is made for what the balance holds less its invoice's fees, exactly.
     const quote = await sell(offer);
     expect(quote).toMatchObject({ sats: 4_998n, payment: { amountSats: 4_998n, feeSats: 2n } });
     expect(wallet.balance).toBe(0n);
+    // The other receipt still waits, for a balance that covers it.
+    wallet.balance = 20_000n;
+    later(1_000);
+    expect(offerOf(await read())).toMatchObject({
+      since: first.timestamp,
+      due: { receipts: 1, dueSats: 15_000n },
+      short: null
+    });
   });
 
   it("sells the whole share less its exact Lightning fees when the wallet holds the share only", async () => {
@@ -420,7 +502,7 @@ describe("the split's sale proposed", () => {
     receive(100_000n);
     wallet.balance = 100_000n;
     const offer = offerOf(await read());
-    expect(offer).toMatchObject({ due: { dueSats: 100_000n }, sats: 100_000n, short: null });
+    expect(offer).toMatchObject({ due: { dueSats: 100_000n }, short: null });
     const quote = await sell(offer);
     expect(quote).toMatchObject({ sats: 99_998n, payment: { amountSats: 99_998n, feeSats: 2n } });
     // Nothing left in bitcoin, not a sat.
@@ -428,8 +510,8 @@ describe("the split's sale proposed", () => {
     // Two orders, the same checkpoint: the first, never paid, sells nothing.
     const orders = server.requests.filter(({ path }) => path === "/orders/create");
     expect(orders.map(({ body }) => body)).toMatchObject([
-      { amount_in: 100_000, oid: splitOid(offer.due.checkpoint) },
-      { amount_in: 99_998, oid: splitOid(offer.due.checkpoint) }
+      { amount_in: 100_000, oid: splitOid(offer.since, offer.due.checkpoint) },
+      { amount_in: 99_998, oid: splitOid(offer.since, offer.due.checkpoint) }
     ]);
     // Sold once: the receipts are never proposed again.
     await expect(read()).resolves.toEqual({ kind: "none" });
@@ -468,15 +550,16 @@ describe("the split's sale proposed", () => {
   it("never counts nor lists an order the panel made and nobody paid", async () => {
     // 420,01 CHF sold this month: 578,99 CHF left of the month's 999.
     const { receive, read, offerOf, flow, payer, server, later } = await setUp("readyWithSales");
-    receive(5_000_000n);
+    receive(3_000_000n, 120);
+    receive(2_000_000n);
     const first = offerOf(await read());
-    expect(first).toMatchObject({ sats: 686_674n, short: "limit" });
+    expect(first).toMatchObject({ due: { dueSats: 600_000n }, short: "limit" });
     // The panel opened: its order made at Mt Pelerin, its rate locked, then closed unpaid.
     const quoted = await quoteSplitSale(flow, first);
     if (!quoted.ok) throw new Error(quoted.issue);
-    const oid = splitOid(first.due.checkpoint);
+    const oid = splitOid(first.since, first.due.checkpoint);
     // Read again: the same limit, as if that order did not exist (it never will be paid)…
-    expect(offerOf(await read())).toMatchObject({ sats: 686_674n, short: "limit" });
+    expect(offerOf(await read())).toMatchObject({ due: { dueSats: 600_000n }, short: "limit" });
     // …nor among the year's sales ("Your sales", "Sale limits").
     const year = Date.UTC(2026, 0, 1);
     const listed = await flow.orders(year);
@@ -499,27 +582,29 @@ describe("the split's sale proposed", () => {
 
   it("counts a sale paid just before the share changed against the limits", async () => {
     const { receive, read, offerOf, flow, wallet, settings, later } = await setUp("readyWithSales");
-    receive(5_000_000n);
+    // 567 CHF of the 578,99 CHF left.
+    receive(3_360_000n);
     const offer = offerOf(await read());
     const quoted = await quoteSplitSale(flow, offer);
     if (!quoted.ok) throw new Error(quoted.issue);
     wallet.paysMtPelerin = false;
     await expect(flow.paySale(quoted.quote)).resolves.toBe("paid");
-    // The share changed a minute later: the split counts from then on, the sale not told yet.
+    // The share changed a minute later, the sale not told yet.
     later(60_000);
+    settings.formerSplits = [{ since: settings.splitSince, bitcoinPercent: 80 }];
     settings.bitcoinPercent = 70;
     settings.splitSince = Math.floor(Date.UTC(2026, 10, 15, 12, 1) / 1000);
     later(60_000);
     receive(5_000_000n, 10);
-    // That sale used what the month's limit left: the share waits for the identity.
+    // That sale used most of what the month's limit left: the share waits for the identity.
     await expect(read()).resolves.toMatchObject({ kind: "identify" });
   });
 
   it("counts a sale the wallet paid and Mt Pelerin has not told yet against the limits", async () => {
     const { receive, read, offerOf, flow, wallet } = await setUp("readyWithSales");
-    receive(5_000_000n);
+    receive(3_360_000n);
     const offer = offerOf(await read());
-    expect(offer).toMatchObject({ sats: 686_674n, short: "limit" });
+    expect(offer).toMatchObject({ due: { dueSats: 672_000n }, short: null });
     const quoted = await quoteSplitSale(flow, offer);
     if (!quoted.ok) throw new Error(quoted.issue);
     // Paid by the wallet, not told to Mt Pelerin yet: that sale's receipts are done with…
@@ -528,10 +613,11 @@ describe("the split's sale proposed", () => {
     await expect(read()).resolves.toEqual({ kind: "none" });
     expect(
       (await flow.orders(Date.UTC(2026, 0, 1)))?.some(
-        (order) => order.oid === splitOid(offer.due.checkpoint)
+        (order) => order.oid === splitOid(offer.since, offer.due.checkpoint)
       )
     ).toBe(true);
-    // …and it used what the month's limit left: received since, the share waits for the identity.
+    // …and it used most of what the month's limit left: received since, the share waits for the
+    // identity.
     receive(5_000_000n, 10);
     await expect(read()).resolves.toMatchObject({ kind: "identify" });
   });

@@ -233,12 +233,12 @@ it("goes through \"Sell\"'s calls on Mt Pelerin's dev/test environment", async (
   }
 
   // The split's sale (src/lib/mtpelerin/split.ts): a deferred sell whose reference carries
-  // its checkpoint. Mt Pelerin's list gives that reference back, and the payment hash of its
-  // invoice: how the sale is found again on every device. Nothing held for the bank account, since
-  // nothing is paid, and a new profile is not identified.
+  // the times its receipts came between. Mt Pelerin's list gives that reference back, and the
+  // payment hash of its invoice: how the sale is found again on every device. Nothing held for the
+  // bank account, since nothing is paid, and a new profile is not identified.
   const checkpoint = Math.floor(Date.now() / 1000) - 60;
   const split = await flow
-    .quoteSale(5_000n, banks[0]!, { oid: splitOid(checkpoint), deferred: true })
+    .quoteSale(5_000n, banks[0]!, { oid: splitOid(0, checkpoint), deferred: true })
     .catch((error: unknown) => error);
   if (!isMtpError(split) && (split as SaleQuoteRead).ok) {
     const { quote } = split as Extract<SaleQuoteRead, { ok: true }>;
@@ -246,7 +246,7 @@ it("goes through \"Sell\"'s calls on Mt Pelerin's dev/test environment", async (
     const row = await flow.order(quote.order.id, periodStarts(new Date()).year * 1000);
     expect(row).toMatchObject({
       type: "spot",
-      oid: splitOid(checkpoint),
+      oid: splitOid(0, checkpoint),
       paymentHash: quote.payment.invoice.paymentHash,
       transactionStatus: null
     });

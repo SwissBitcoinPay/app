@@ -23,8 +23,9 @@ import { randomUuid } from "@/lib/random";
  * anything leaves, exactly (DrainQuote); the passkey is asked, then it is sent once (one
  * idempotency key per quote: a retry after a failure, which may have left all the same, sends the
  * same one). A quote past its end that no attempt used is prepared again and shown again: nothing
- * leaves on figures the card holder did not see; one an attempt used is never renewed (its retry
- * keeps its key), the panel opened again starts afresh from the balance.
+ * leaves on figures the card holder did not see. So is one the fees sent first (settleFees) left too
+ * little for. One an attempt used is never renewed (its retry keeps its key), the panel opened again
+ * starts afresh from the balance.
  */
 
 /** The recipient: being read, read (a destination that can take a whole balance), or refused. */
@@ -37,7 +38,8 @@ export type DrainRecipient =
 export type DrainQuoteState =
   | { state: "none" }
   | { state: "preparing" }
-  | { state: "ready"; quote: DrainQuote; key: string }
+  /** `balanceSats`: the balance it spends. */
+  | { state: "ready"; quote: DrainQuote; balanceSats: bigint; key: string }
   /** `empty`: the card holds nothing (once synced); else the SDK refused it, or did not answer. */
   | { state: "failed"; empty: boolean };
 
@@ -45,6 +47,8 @@ export type DrainFailure =
   | { kind: "passkey"; failure: UnlockFailure }
   /** The withdrawal could not be noted before it leaves (SendSource.beforeSend): nothing left. */
   | { kind: "record" }
+  /** Fees left that the quote did not count: nothing else did, another quote is shown. */
+  | { kind: "feesTaken" }
   | { kind: "send" };
 
 export type DrainPhase = "edit" | "confirming" | "sending" | "done";
@@ -67,6 +71,7 @@ const QUOTE_MARGIN_SEC = 30;
 export function useDrain({
   source,
   readBalance,
+  settleFees,
   onSent,
   initialRecipient = ""
 }: {
@@ -74,6 +79,11 @@ export function useDrain({
   source: SendSource;
   /** The card's wallet's balance once synced: what the drain spends, exactly. */
   readBalance: () => Promise<bigint>;
+  /**
+   * Sends the fees the wallet owes, which `readBalance` left out, once the passkey confirmed the
+   * drain (settleCardFeesNow): the wallet then holds nothing. Never rejects.
+   */
+  settleFees?: () => Promise<void>;
   /** Something may have left: the card's balance is read again. */
   onSent: () => void;
   /** The recipient read in "Withdraw" (CardWalletFlow.tsx): read again at once, as if pasted. */
@@ -189,6 +199,7 @@ export function useDrain({
             : {
                 state: "ready",
                 quote: await wallet.prepareDrain(destination, balance),
+                balanceSats: balance,
                 key: randomUuid()
               };
       } catch (error) {
@@ -243,6 +254,23 @@ export function useDrain({
         return;
       }
       if (!alive.current) return;
+      if (settleFees && attempted !== ready.key) {
+        await settleFees();
+        // Fees not known when the quote was prepared left too: it would spend more than is left.
+        const left = await balanceOf().catch((error: unknown) => {
+          logFailure("Reading the balance after the fees failed", error);
+          return null;
+        });
+        if (left !== null && left < ready.balanceSats) {
+          onSent();
+          if (!alive.current) return;
+          setPhase("edit");
+          setFailure({ kind: "feesTaken" });
+          setRound((count) => count + 1);
+          return;
+        }
+        if (!alive.current) return;
+      }
       if (wallet.beforeSend && destination) {
         try {
           await wallet.beforeSend(ready.key, destination);

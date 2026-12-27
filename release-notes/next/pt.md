@@ -7,6 +7,9 @@
 - **Cartão bancário**: ligue a sua conta Stripe em **Definições › Cobranças › Cartão bancário**; se quiser, os seus funcionários também recebem com cartão.
 - **Carregue um cartão a partir do seu banco**: Em «Carregar», pague por transferência ou cartão bancário com a Mt Pelerin e acompanhe a chegada dos sats ao cartão. <!-- preview:card-bank-topup -->
 - **Lightning sem contacto**: No Android 15 ou mais recente, o seu cliente paga aproximando o telemóvel do seu, sem ler o código. <!-- preview:phone-tap -->
+- **Comissões sattle.me**: a partir de 1 de janeiro de 2027, 1 % sobre a parte dos seus recebimentos que mantém em bitcoin. O detalhe de cada recebimento indica as suas comissões, e o seu saldo deduz-as de imediato.
+- **Venda automática**: a parte dos seus recebimentos a converter vende-se sozinha quando desbloqueia a app. Uma mensagem confirma-o. Enquanto não é vendida, esta parte fica de lado; mantê-la em bitcoin custa 1 %, como o resto.
+- **Cartões**: a partir de 1 de fevereiro de 2027, 0,5 % do que um cartão recebe de outra carteira. Os carregamentos a partir do seu saldo principal continuam gratuitos.
 
 ### Melhorado
 

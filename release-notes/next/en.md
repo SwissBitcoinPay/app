@@ -7,6 +7,9 @@
 - **Bank card**: link your Stripe account in **Settings › Payments › Bank card**; your employees can take cards too if you wish.
 - **Top up a card from your bank**: In “Top up”, pay by bank transfer or bank card with Mt Pelerin, and follow the sats until they reach the card. <!-- preview:card-bank-topup -->
 - **Contactless Lightning**: On Android 15 or later, your customer pays by holding their phone to yours, without scanning the code. <!-- preview:phone-tap -->
+- **sattle.me fee**: from 1 January 2027, 1% on the share of your payments you keep in bitcoin. The details of each payment show its fee, and your balance takes it off at once.
+- **Automatic sale**: the share of your payments to convert sells by itself when you unlock the app. A message confirms it. Until it is sold, this share is set aside; keeping it in bitcoin costs 1%, like the rest.
+- **Cards**: from 1 February 2027, 0.5% of what a card receives from another wallet. Top-ups from your main balance stay free.
 
 ### Improved
 

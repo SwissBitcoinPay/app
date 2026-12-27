@@ -272,6 +272,7 @@ const en: Translations = {
       unread: "Not read yet",
       empty: "Empty",
       arriving: "{{amount}} on its way",
+      fees: "sattle.me fee already deducted: {{amount}}",
       send: "Empty",
       retry: "$t(wallet.retry)",
       cardsUnread:
@@ -680,14 +681,13 @@ const en: Translations = {
   split: {
     title: "How do you want to be paid?",
     description:
-      "The app will offer to sell this share of what you receive. You can change it at any time.",
+      "The app sells this share of what you receive when you unlock it. You can change it at any time.",
     bitcoin: "Bitcoin",
     freeUntil: "Free until {{date}}",
     sattleFee: "sattle.me fee",
-    sattleFeeScope: "On everything you take in, converted or not",
-    conversionFee: "Conversion to {{currency}}",
-    conversionFeeScope: "Mt Pelerin's sale fees, only on the share converted",
-    extraFee: "+ {{fee}}",
+    sattleFeeScope: "On the {{bitcoin}} kept in bitcoin",
+    conversionFee: "Mt Pelerin fee",
+    conversionFeeScope: "On the {{fiat}} converted to {{currency}}",
     transferNote:
       "Free transfer from {{threshold}}. Below it, your sales are grouped until they reach it, or transferred at once for {{fee}}.",
     waivedRate: "{{free}} instead of {{fee}}",
@@ -726,9 +726,9 @@ const en: Translations = {
       accountSms: "Your mobile number and a code received by SMS, then your e-mail",
       bankTitle: "Your bank account",
       bankSub: "Registered with our partner, which wires your sales to it",
-      saleTitle: "Nothing is sold without you",
+      saleTitle: "An automatic sale",
       saleSub:
-        "The app offers to sell this share, you confirm with your passkey. Before the first sale, the app verifies your wallet with its signature, without paying anything",
+        "The app sells this share when you unlock it, without any other confirmation. Before the first sale, the app verifies your wallet with its signature, without paying anything",
       connected: "Mt Pelerin account connected: this bank account will be registered there",
       create: "Create my Mt Pelerin account",
       existing: "I already have a Mt Pelerin account",
@@ -1867,6 +1867,8 @@ const en: Translations = {
       empty: "This card holds nothing to withdraw.",
       quoteFailed:
         "Emptying the card could not be prepared. Check the recipient and your internet connection, then try again.",
+      feesTaken:
+        "A sattle.me fee has just been deducted, so the amount has changed. Check it, then confirm again.",
       done: "{{amount}} withdrawn: the card is empty.",
       pending: "Withdrawal of {{amount}} sent: it will arrive once it completes.",
       failed: "The withdrawal did not go through. Check the card's balance, then try again."
@@ -2282,6 +2284,12 @@ const en: Translations = {
         text: "Connected to your cards' relay to pay with the app closed",
         stop: "Stop"
       }
+    },
+    fee: {
+      title: "sattle.me fee: {{fee}}",
+      scope: "On what the card receives from another wallet.",
+      scopeFrom: "On what the card receives from another wallet, from {{date}}.",
+      freeFromBalance: "Free from your main balance."
     }
   },
   pos: {
@@ -4169,6 +4177,8 @@ const en: Translations = {
       fee: "Fees",
       sendFee: "Sending fees",
       noFee: "None",
+      feeReleased: "Share to convert kept in bitcoin",
+      allConverted: "All converted to {{currency}}",
       reference: "Reference",
       copy: "Copy the reference",
       copied: "Reference copied",
@@ -4202,6 +4212,11 @@ const en: Translations = {
       sparkFailed: "The Spark address could not be read. Try again.",
       received: "Payment received",
       receivedOnchain: "On-chain payment received, confirming"
+    },
+    fees: {
+      each: "On each payment received",
+      eachConverted: "On each payment received, converted to {{currency}}",
+      from: "{{scope}}, from {{date}}"
     },
     // The owner's contacts, in "Send": the list under the field, a contact chosen, its editor.
     contacts: {
@@ -4642,9 +4657,9 @@ const en: Translations = {
       deferred:
         "Deferred sales are grouped and will be wired at once, as soon as they reach {{threshold}}.",
       balance:
-        "Your balance only allows selling {{amount}}. The rest of the share will not be sold.",
+        "Your balance only allows selling {{amount}}. The rest of the share will wait for the next sale.",
       limit:
-        "Without an identity verification, your sales are limited to {{limit}} a month. Sell {{amount}} now (the rest of the share will not be sold), or get verified first to sell the whole share.",
+        "Without an identity verification, your sales are limited to {{limit}} a month. Sell {{amount}} now (the rest of the share will wait for the next sale), or get verified first to sell the whole share.",
       sell: "Sell {{amount}}",
       identify: "Get verified at Mt Pelerin",
       identifyHeading: "Get verified to sell your share",
@@ -4663,12 +4678,48 @@ const en: Translations = {
         left: "<strong>{{left}}</strong> more in sales, then it will all be wired to your bank account.",
         reached: "The threshold is reached: it will all be wired to your bank account."
       },
-      notice: "Split: {{amount}} to sell, about {{fiat}}.",
       noticeSell: "Sell",
-      noticeIdentify: "Split: {{due}} to sell, once your identity is verified.",
       noticeSee: "View",
       setup: "Your split puts {{percent}} in {{currency}}. Set up selling to sell that share.",
       setupOpen: "Set up selling"
+    },
+    auto: {
+      title: "Automatic sale",
+      lead: "Your split sets {{fiat}} in {{currency}}. The app can now sell this share by itself, without asking you to confirm each sale.",
+      first:
+        "The first sale is made as soon as you accept, the next ones each time you unlock the app.",
+      bank: "Mt Pelerin, our Swiss partner, transfers the amount to your bank account.",
+      fees: "Mt Pelerin sale fees: {{range}}.",
+      change:
+        "You can change your split at any time in “$t(navigation.destinations.settings)”, “$t(settings.groups.payouts)”.",
+      turnOn: "Turn on the automatic sale",
+      keepConfirming: "Keep confirming each sale",
+      note: "If you keep confirming, you stay in control of each sale. Until it is sold, the share to convert is set aside. You can turn on the automatic sale later in “$t(navigation.destinations.settings)”, “$t(settings.groups.payouts)”.",
+      on: "On",
+      off: "Off",
+      offTitle: "Turn off the automatic sale?",
+      offBody:
+        "You will confirm each sale in “$t(navigation.destinations.wallet)”. Until it is sold, the share to convert is set aside.",
+      turnOff: "Turn off",
+      soldTitle: "{{sats}} sold for {{amount}}",
+      soldBody: "See “$t(navigation.destinations.wallet)” for more information"
+    },
+    waiting: {
+      title: "Waiting to be sold",
+      nextUnlock: "At the next unlock",
+      toValidate: "To confirm",
+      toIdentify: "Identity to verify",
+      toSetUp: "Selling to set up",
+      notPlanned: "No sale planned",
+      keep: "Keep in bitcoin",
+      kept: "Kept in bitcoin",
+      keepTitle: "Keep in bitcoin?",
+      keepBody: "These {{amount}} will not be sold: they join your balance.",
+      keepAllBody:
+        "{{amount}} are waiting to be sold. At {{percent}} in bitcoin, they will no longer be sold: they join your balance.",
+      keepAll: "Keep it all in bitcoin",
+      fee: "sattle.me fee: {{fee}}.",
+      limit: "{{amount}} are waiting to be sold and cannot be sent."
     },
     limits: {
       title: "Sale limits",
@@ -4790,6 +4841,7 @@ const en: Translations = {
       received: "Total received",
       sent: "Total sent",
       fees: "Sending fees",
+      sattleFees: "sattle.me fee",
       lines: "Transaction details",
       none: "No completed transaction in this period.",
       amount: "Amount ({{unit}})",
@@ -4987,10 +5039,13 @@ const en: Translations = {
     onchainDescription:
       "Confirmed in 10 to 60 minutes. Applies to the point of sale, yours and your employees'. Your invoices and integrations always offer on-chain payment.",
     split: "Split",
-    splitDescription:
-      "sattle.me fee: {{bitcoin}} on everything you take in. Converted share: {{fiat}} Mt Pelerin sale fees on top, sold when you accept it in “Wallet”.",
+    splitDescription: "Share kept in bitcoin: {{bitcoin}} sattle.me fee.",
     splitDescriptionFree:
-      "sattle.me fee: {{free}} instead of {{bitcoin}} until {{date}}, on everything you take in. Converted share: {{fiat}} Mt Pelerin sale fees on top, sold when you accept it in “Wallet”.",
+      "Share kept in bitcoin: {{free}} sattle.me fee instead of {{bitcoin}}, until {{date}}.",
+    splitConvertedAuto:
+      "Converted share: {{fiat}} Mt Pelerin sale fees, sold automatically when you unlock the app. Until it is sold, it is set aside.",
+    splitConvertedManual:
+      "Converted share: {{fiat}} Mt Pelerin sale fees, sold when you accept it in “Wallet”. Until it is sold, it is set aside.",
     splitShort: "{{percent}} in {{currency}}",
     allBitcoin: "All in bitcoin",
     bankAccount: "Bank account",
@@ -5407,7 +5462,7 @@ const en: Translations = {
       integrationsPending:
         "An integration has a payment in progress (an open payment request or a Bitcoin payment being confirmed). Try again once it is over."
     },
-    splitLead: "The app will offer to sell this share of what you receive.",
+    splitLead: "The app sells this share of what you receive when you unlock it.",
     ibanRefused: "Check the IBAN's digits"
   },
   relays: {

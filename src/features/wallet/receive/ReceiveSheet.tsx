@@ -27,12 +27,15 @@ import { shareWithSystem } from "@/lib/system-ui";
 import { makeStyles, mono, sans, space, type } from "@/theme";
 
 import { refreshReceiveOnchain, useReceiveOnchain } from "./onchain-receive";
+import { ReceiveFees } from "./ReceiveFees";
 import { useReceiveSpark } from "./spark-receive";
 
-/** A permanent address's code (25 modules of 8 px), as a card's in its "Top up". */
-const CODE_SIZE = 200;
-/** On a desktop (a plate of 204 px, its quiet zone of 18 kept). */
-const DESKTOP_CODE_SIZE = 168;
+/**
+ * The codes, on a phone then on a desktop (their quiet zone of 18 px kept around): a Lightning
+ * address's as a card's in its "Top up" (25 modules of 8 px), the longer addresses' smaller, so that
+ * what a payment pays (ReceiveFees) holds under them.
+ */
+const CODE_SIZES = { lightning: [200, 168], onchain: [160, 168], spark: [132, 140] } as const;
 
 type Network = "lightning" | "onchain" | "spark";
 
@@ -48,7 +51,8 @@ type Received = { network: Network; sats: bigint };
  * the address in two halves. "Spark": the wallet's Spark address, permanent (spark-receive.ts), what
  * it does not take said before its code, the address in two halves too. A change of tab cross-fades
  * what is under the selector (SheetPages). On a phone, "Copy" and "Share" side by side, "Copy"
- * alone in a browser without a share sheet; on a desktop, "Copy the address" alone. "Discreet"
+ * alone in a browser without a share sheet; on a desktop, "Copy the address" alone; what a payment
+ * received there pays, under them (ReceiveFees.tsx). "Discreet"
  * leaves it shown: an address, no amount. While it shows, a payment received at any of them (the
  * wallet's, over Lightning or Spark; the explorer's watch of the bitcoin address) closes it, said
  * by a notification, its amount masked by "Discreet"; on-chain, the payment is recorded and the
@@ -79,6 +83,7 @@ export function ReceiveSheet({
       closeLabel={t("wallet.receive.close")}
       visible={visible}
       onClose={onClose}
+      dialogMaxHeight={700}
       testID="wallet-receive"
     >
       {suspended ? (
@@ -192,7 +197,7 @@ function LightningAddress({ address, desktop }: { address: string; desktop: bool
       <View style={[styles.code, desktop && styles.codeDesktop]}>
         <CodePlate
           value={address}
-          size={desktop ? DESKTOP_CODE_SIZE : CODE_SIZE}
+          size={CODE_SIZES.lightning[desktop ? 1 : 0]}
           testID="wallet-receive-code"
         />
         <Text
@@ -205,6 +210,7 @@ function LightningAddress({ address, desktop }: { address: string; desktop: bool
         <Text style={[styles.note, desktop && styles.noteDesktop]}>{t("wallet.receive.note")}</Text>
       </View>
       <Actions value={address} desktop={desktop} />
+      <ReceiveFees />
     </>
   );
 }
@@ -302,7 +308,7 @@ function OnchainAddress({ walletId, desktop }: { walletId: string; desktop: bool
       <View style={[styles.code, desktop && styles.codeDesktop]}>
         <CodePlate
           value={address ? `bitcoin:${address}` : null}
-          size={desktop ? DESKTOP_CODE_SIZE : CODE_SIZE}
+          size={CODE_SIZES.onchain[desktop ? 1 : 0]}
           testID="wallet-receive-onchain-code"
         />
         {address ? (
@@ -315,6 +321,7 @@ function OnchainAddress({ walletId, desktop }: { walletId: string; desktop: bool
         </Text>
       </View>
       <Actions value={address} desktop={desktop} />
+      <ReceiveFees />
     </>
   );
 }
@@ -348,7 +355,7 @@ function SparkAddress({ walletId, desktop }: { walletId: string; desktop: boolea
       <View style={[styles.code, desktop && styles.codeDesktop]}>
         <CodePlate
           value={address}
-          size={desktop ? DESKTOP_CODE_SIZE : CODE_SIZE}
+          size={CODE_SIZES.spark[desktop ? 1 : 0]}
           testID="wallet-receive-spark-code"
         />
         {address ? (
@@ -359,6 +366,7 @@ function SparkAddress({ walletId, desktop }: { walletId: string; desktop: boolea
         </Text>
       </View>
       <Actions value={address} desktop={desktop} />
+      <ReceiveFees />
     </>
   );
 }

@@ -80,7 +80,7 @@ export default function SplitScreen() {
 
       <SplitFees
         payoutCurrency={payoutCurrency}
-        hasFiat={hasFiat}
+        bitcoinPercent={bitcoinPercent}
         languageTag={device.languageTag}
       />
 

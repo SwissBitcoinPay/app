@@ -30,7 +30,7 @@ import { RECOVERY_CHECK_THRESHOLD_CHF_MINOR, seenAboveThreshold } from "./policy
 
 type Held = {
   walletId: string;
-  /** The account's own wallet: its balance less the split's share still to sell, null unread. */
+  /** The account's own wallet: what it may send (available.ts), null unread. */
   wallet: bigint | null;
   /** Each card's wallet's balance, by `<card id>/<generation>`. */
   cards: Map<string, bigint>;
@@ -44,7 +44,7 @@ function heldFor(walletId: string): Held {
   return held;
 }
 
-/** The open account's own wallet keeps `sats` (its balance less the split's share to sell). */
+/** The open account's own wallet keeps `sats`: its balance less the split's share still to sell. */
 export function noteWalletKept(sats: bigint): void {
   const walletId = getAccountWalletId();
   if (walletId === null || sats < 0n) return;
@@ -58,22 +58,6 @@ export function noteCardHeld(card: CardWalletOf, sats: bigint): void {
   if (walletId === null || sats < 0n) return;
   heldFor(walletId).cards.set(`${card.cardId}/${card.walletGeneration}`, sats);
   evaluate(walletId);
-}
-
-/**
- * What the account's wallet keeps of `balance`: all of it at 100 % bitcoin; else less the split's
- * share still to sell (`dueSats`, SplitSale.tsx). Without that share known (no sale set up, Mt
- * Pelerin unreachable), the share kept in bitcoin of the balance, rounded down: an estimate that
- * only decides when to ask for the words, never an amount sent nor shown.
- */
-export function walletKept(
-  balance: bigint,
-  bitcoinPercent: number,
-  dueSats: bigint | null
-): bigint {
-  if (bitcoinPercent >= 100) return balance;
-  if (dueSats !== null) return balance > dueSats ? balance - dueSats : 0n;
-  return (balance * BigInt(bitcoinPercent)) / 100n;
 }
 
 /** For the tests: as a new run of the app. */

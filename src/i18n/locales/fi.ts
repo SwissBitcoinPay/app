@@ -278,6 +278,7 @@ const fi: Translations = {
       unread: "Ei vielä luettu",
       empty: "Tyhjä",
       arriving: "{{amount}} matkalla",
+      fees: "sattle.me-palkkio jo vähennetty: {{amount}}",
       send: "Tyhjennä",
       retry: "$t(wallet.retry)",
       cardsUnread:
@@ -688,14 +689,13 @@ const fi: Translations = {
   split: {
     title: "Miten haluat saada maksusi?",
     description:
-      "Sovellus ehdottaa tämän osuuden myymistä vastaanottamistasi maksuista. Voit muuttaa sitä milloin tahansa.",
+      "Sovellus myy tämän osuuden vastaanottamistasi maksuista, kun avaat sen lukituksen. Voit muuttaa sitä milloin tahansa.",
     bitcoin: "Bitcoin",
     freeUntil: "Maksuton {{date}} asti",
     sattleFee: "sattle.me-palkkio",
-    sattleFeeScope: "Kaikesta, mitä vastaanotat, muunnettuna tai ei",
-    conversionFee: "Muunto {{currency}}",
-    conversionFeeScope: "Mt Pelerinin myyntikulut, vain muunnetusta osuudesta",
-    extraFee: "+ {{fee}}",
+    sattleFeeScope: "Bitcoineina pidettävästä {{bitcoin}} osuudesta",
+    conversionFee: "Mt Pelerinin palkkio",
+    conversionFeeScope: "Muunnettavasta {{fiat}} osuudesta ({{currency}})",
     transferNote:
       "Tilisiirto maksuton alkaen {{threshold}}. Sitä pienemmät myyntisi kootaan, kunnes summa täyttyy, tai siirretään heti hintaan {{fee}}.",
     waivedRate: "{{free}}, muuten {{fee}}",
@@ -734,9 +734,9 @@ const fi: Translations = {
         "Matkapuhelinnumerosi ja tekstiviestillä saatu koodi, sitten sähköpostiosoitteesi",
       bankTitle: "Pankkitilisi",
       bankSub: "Rekisteröity kumppanillemme, joka siirtää myyntisi sinne",
-      saleTitle: "Mitään ei myydä ilman sinua",
+      saleTitle: "Automaattinen myynti",
       saleSub:
-        "Sovellus ehdottaa tämän osuuden myyntiä, ja vahvistat sen pääsyavaimellasi. Ennen ensimmäistä myyntiä sovellus vahvistaa lompakkosi sen allekirjoituksella maksamatta mitään",
+        "Sovellus myy tämän osuuden, kun avaat sen lukituksen, ilman muuta vahvistusta. Ennen ensimmäistä myyntiä sovellus vahvistaa lompakkosi sen allekirjoituksella maksamatta mitään",
       connected: "Mt Pelerin -tili yhdistetty: tämä pankkitili rekisteröidään sinne",
       create: "Luo Mt Pelerin -tilini",
       existing: "Minulla on jo Mt Pelerin -tili",
@@ -1880,6 +1880,8 @@ const fi: Translations = {
       empty: "Kortilla ei ole mitään nostettavaa.",
       quoteFailed:
         "Tyhjennystä ei voitu valmistella. Tarkista vastaanottaja ja internetyhteys ja yritä uudelleen.",
+      feesTaken:
+        "sattle.me-palkkio vähennettiin juuri: summa on muuttunut. Tarkista se ja vahvista sitten uudelleen.",
       done: "{{amount}} nostettu: kortti on tyhjä.",
       pending: "{{amount}} nosto on lähtenyt: se saapuu, kun se on valmis.",
       failed: "Nosto ei onnistunut. Tarkista kortin saldo ja yritä uudelleen."
@@ -2292,6 +2294,12 @@ const fi: Translations = {
         text: "Yhdistetty korttiesi välittimeen maksamaan sovelluksen ollessa suljettuna",
         stop: "Pysäytä"
       }
+    },
+    fee: {
+      title: "sattle.me-palkkio: {{fee}}",
+      scope: "Siitä, mitä kortti saa toisesta lompakosta.",
+      scopeFrom: "Siitä, mitä kortti saa toisesta lompakosta, {{date}} alkaen.",
+      freeFromBalance: "Maksuton pääsaldostasi."
     }
   },
   pos: {
@@ -4181,6 +4189,8 @@ const fi: Translations = {
       fee: "Kulut",
       sendFee: "Lähetyskulut",
       noFee: "Ei kuluja",
+      feeReleased: "Muunnettava osuus pidetty bitcoineina",
+      allConverted: "Kaikki muunnetaan valuuttaan {{currency}}",
       reference: "Viite",
       copy: "Kopioi viite",
       copied: "Viite kopioitu",
@@ -4214,6 +4224,11 @@ const fi: Translations = {
       sparkFailed: "Spark-osoitetta ei voitu lukea. Yritä uudelleen.",
       received: "Maksu vastaanotettu",
       receivedOnchain: "Onchain-maksu vastaanotettu, vahvistetaan"
+    },
+    fees: {
+      each: "Jokaisesta vastaanotetusta maksusta",
+      eachConverted: "Jokaisesta vastaanotetusta maksusta, muunnetaan valuuttaan {{currency}}",
+      from: "{{scope}}, {{date}} alkaen"
     },
     // The owner's contacts, in "Send": the list under the field, a contact chosen, its editor.
     contacts: {
@@ -4650,9 +4665,10 @@ const fi: Translations = {
       lightningFee: "Lightning-kulut, lisäksi",
       lightningFeeDeducted: "Lightning-kulut, vähennetty osuudesta",
       deferred: "Lykätyt myynnit yhdistetään ja siirretään kerralla, kun ne yltävät {{threshold}}.",
-      balance: "Saldosi riittää vain {{amount}} myyntiin. Loppuosaa osuudesta ei myydä.",
+      balance:
+        "Saldosi riittää vain {{amount}} myyntiin. Loppuosa osuudesta odottaa seuraavaa myyntiä.",
       limit:
-        "Ilman henkilöllisyyden vahvistamista myyntisi on rajoitettu {{limit}} kuukaudessa. Myy {{amount}} nyt (loppuosaa osuudesta ei myydä) tai vahvista ensin henkilöllisyytesi myydäksesi koko osuuden.",
+        "Ilman henkilöllisyyden vahvistamista myyntisi on rajoitettu {{limit}} kuukaudessa. Myy {{amount}} nyt (loppuosa osuudesta odottaa seuraavaa myyntiä) tai vahvista ensin henkilöllisyytesi myydäksesi koko osuuden.",
       sell: "Myy {{amount}}",
       identify: "Vahvista henkilöllisyys Mt Pelerinissä",
       identifyHeading: "Vahvista henkilöllisyytesi myydäksesi osuutesi",
@@ -4672,13 +4688,49 @@ const fi: Translations = {
         left: "Vielä <strong>{{left}}</strong> myyntiä, sitten kaikki siirretään pankkitilillesi.",
         reached: "Raja on saavutettu: kaikki siirretään pankkitilillesi."
       },
-      notice: "Jako: {{amount}} myytävänä, noin {{fiat}}.",
       noticeSell: "Myy",
-      noticeIdentify: "Jako: {{due}} myytävänä, kun henkilöllisyytesi on vahvistettu.",
       noticeSee: "Näytä",
       setup:
         "Jakosi mukaan {{percent}} on valuutassa {{currency}}. Ota myynti käyttöön myydäksesi tämän osuuden.",
       setupOpen: "Ota myynti käyttöön"
+    },
+    auto: {
+      title: "Automaattinen myynti",
+      lead: "Jakosi mukaan {{fiat}} muunnetaan valuuttaan {{currency}}. Sovellus voi nyt myydä tämän osuuden itse pyytämättä sinua vahvistamaan jokaista myyntiä.",
+      first:
+        "Ensimmäinen myynti tehdään heti, kun hyväksyt, seuraavat aina, kun avaat sovelluksen lukituksen.",
+      bank: "Sveitsiläinen kumppanimme Mt Pelerin siirtää summan pankkitilillesi.",
+      fees: "Mt Pelerinin myyntikulut: {{range}}.",
+      change:
+        "Voit muuttaa jakoa milloin tahansa: ”$t(navigation.destinations.settings)”, ”$t(settings.groups.payouts)”.",
+      turnOn: "Ota automaattinen myynti käyttöön",
+      keepConfirming: "Vahvista jatkossakin jokainen myynti",
+      note: "Kun vahvistat myynnit itse, päätät jokaisesta myynnistä. Muunnettava osuus pidetään erillään myyntiin asti. Voit ottaa automaattisen myynnin käyttöön myöhemmin: ”$t(navigation.destinations.settings)”, ”$t(settings.groups.payouts)”.",
+      on: "Käytössä",
+      off: "Pois käytöstä",
+      offTitle: "Poistetaanko automaattinen myynti käytöstä?",
+      offBody:
+        "Vahvistat jokaisen myynnin näkymässä ”$t(navigation.destinations.wallet)”. Muunnettava osuus pidetään erillään myyntiin asti.",
+      turnOff: "Poista käytöstä",
+      soldTitle: "{{sats}} myyty, saatu {{amount}}",
+      soldBody: "Katso lisätietoja näkymästä ”$t(navigation.destinations.wallet)”"
+    },
+    waiting: {
+      title: "Odottaa myyntiä",
+      nextUnlock: "Seuraavalla avauksella",
+      toValidate: "Vahvistettava",
+      toIdentify: "Henkilöllisyys vahvistettava",
+      toSetUp: "Myynti otettava käyttöön",
+      notPlanned: "Ei suunniteltua myyntiä",
+      keep: "Pidä bitcoineina",
+      kept: "Pidetty bitcoineina",
+      keepTitle: "Pidetäänkö bitcoineina?",
+      keepBody: "Näitä {{amount}} ei myydä: ne lisätään saldoosi.",
+      keepAllBody:
+        "{{amount}} odottaa myyntiä. Kun bitcoinin osuus on {{percent}}, niitä ei enää myydä: ne lisätään saldoosi.",
+      keepAll: "Pidä kaikki bitcoineina",
+      fee: "sattle.me-palkkio: {{fee}}.",
+      limit: "{{amount}} odottaa myyntiä, eikä sitä voi lähettää."
     },
     limits: {
       title: "Myyntirajat",
@@ -4802,6 +4854,7 @@ const fi: Translations = {
       received: "Vastaanotettu yhteensä",
       sent: "Lähetetty yhteensä",
       fees: "Lähetyskulut",
+      sattleFees: "sattle.me-palkkio",
       lines: "Tapahtumat eriteltyinä",
       none: "Ei päättyneitä tapahtumia tällä aikavälillä.",
       amount: "Summa ({{unit}})",
@@ -4997,10 +5050,13 @@ const fi: Translations = {
     onchainDescription:
       "Vahvistus 10–60 minuutissa. Koskee omaa kassaasi ja työntekijöidesi kassoja. Laskusi ja integraatiosi tarjoavat aina onchain-maksun.",
     split: "Jako",
-    splitDescription:
-      "sattle.me-palkkio: {{bitcoin}} kaikesta, mitä vastaanotat. Muunnettu osuus: {{fiat}} Mt Pelerinin myyntikuluja lisäksi, myydään, kun hyväksyt sen Lompakossa.",
+    splitDescription: "Bitcoineina pidettävä osuus: sattle.me-palkkio {{bitcoin}}.",
     splitDescriptionFree:
-      "sattle.me-palkkio: {{free}} {{date}} asti, muuten {{bitcoin}}, kaikesta, mitä vastaanotat. Muunnettu osuus: {{fiat}} Mt Pelerinin myyntikuluja lisäksi, myydään, kun hyväksyt sen Lompakossa.",
+      "Bitcoineina pidettävä osuus: sattle.me-palkkio {{free}} {{date}} asti, muuten {{bitcoin}}.",
+    splitConvertedAuto:
+      "Muunnettu osuus: {{fiat}} Mt Pelerinin myyntikuluja, myydään automaattisesti, kun avaat sovelluksen lukituksen. Se pidetään erillään myyntiin asti.",
+    splitConvertedManual:
+      "Muunnettu osuus: {{fiat}} Mt Pelerinin myyntikuluja, myydään, kun hyväksyt sen Lompakossa. Se pidetään erillään myyntiin asti.",
     splitShort: "{{percent}} valuutassa {{currency}}",
     allBitcoin: "Kaikki bitcoinina",
     bankAccount: "Pankkitili",
@@ -5415,7 +5471,7 @@ const fi: Translations = {
       integrationsPending:
         "Integraatiolla on keskeneräinen maksu (avoin maksupyyntö tai vahvistettavana oleva Bitcoin-maksu). Yritä uudelleen, kun se on valmis."
     },
-    splitLead: "Sovellus ehdottaa tämän osuuden myymistä vastaanottamistasi maksuista.",
+    splitLead: "Sovellus myy tämän osuuden vastaanottamistasi maksuista, kun avaat sen lukituksen.",
     ibanRefused: "Tarkista IBANin numerot"
   },
   relays: {

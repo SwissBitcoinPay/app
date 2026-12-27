@@ -31,6 +31,7 @@ import {
 } from "@/features/notifications/NotificationsProvider";
 import { CardValidationFrame } from "@/features/payment-link/CardValidationBanner";
 import { RecoveryCheckFrame } from "@/features/recovery-check/RecoveryCheckBanner";
+import { AutoSaleHost } from "@/features/sell/AutoSale";
 import { useWhatsNewOnArrival } from "@/features/release-notes/useWhatsNewOnArrival";
 import { WhatsNewSheet } from "@/features/release-notes/WhatsNewSheet";
 import { ProfilesPanel } from "@/features/profiles/ProfilesPanel";
@@ -598,6 +599,8 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
             open={Platform.OS !== "web" && unlocked && !covered && !whatsNew.holding}
             onShownChange={setOfferShown}
           />
+          {/* The split's sale made by itself: its message, and its question while unlocked. */}
+          {kind === "merchant" ? <AutoSaleHost calm={unlocked && previewsCalm} /> : null}
           <WhatsNewSheet
             visible={whatsNew.visible}
             onClose={whatsNew.close}

@@ -72,6 +72,7 @@ import {
 import { getCardWalletStorageDir, getPayLinkWalletStorageDir, getStorageDir } from "./storage";
 import type {
   DrainQuote,
+  FeeWallet,
   LnurlPayRequest,
   LnurlWithdrawRequest,
   OnchainSpeed,
@@ -1773,6 +1774,17 @@ export const accountRecoveryWallet: RecoveryWallet = {
   prepareRecovery: (destination, feeRateSatPerVbyte, leafIds) =>
     account.prepareRecovery(destination, feeRateSatPerVbyte, leafIds),
   buildRecovery: (quote) => account.buildRecovery(quote)
+};
+
+/** The account's wallet as the fees use it (src/features/fees/), as accountRecoveryWallet. */
+export const accountFeeWallet: FeeWallet = {
+  getBalance: (ensureSynced) => account.getBalance(ensureSynced),
+  waitNetworkSync: () => account.waitNetworkSync(),
+  listPaymentsPage: (query) => account.listPaymentsPage(query),
+  getSparkAddress: () => account.getSparkAddress(),
+  parseSendInput: (text) => account.parseSendInput(text),
+  prepareSend: (destination, amountSats) => account.prepareSend(destination, amountSats),
+  sendPrepared: (quote, options) => account.sendPrepared(quote, options)
 };
 
 /**

@@ -8,8 +8,8 @@
 #
 # Usage, after `npm ci`, with ANDROID_HOME set:
 #   scripts/fdroid-build-apk.sh <abi> <output directory>
-# Env: EXPO_PUBLIC_BREEZ_API_KEY, PASSKEY_RP_ID, EXPO_PUBLIC_GIT_COMMIT (required),
-#      EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL (optional).
+# Env: EXPO_PUBLIC_BREEZ_API_KEY, PASSKEY_RP_ID, EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS,
+#      EXPO_PUBLIC_GIT_COMMIT (required), EXPO_PUBLIC_OPEN_FOOD_FACTS_EMAIL (optional).
 # Writes ch.swissbitcoinpay.checkout_<versionCode>.apk, unsigned, and R8's mapping of its code,
 # ch.swissbitcoinpay.checkout_<versionCode>.mapping.txt, into the output directory. Fails when the
 # APK holds a value of the machine that built it (scripts/fdroid-apk-fixed-values.js).
@@ -21,8 +21,9 @@ if [ "$#" -ne 2 ]; then
 fi
 : "${ANDROID_HOME:?Set ANDROID_HOME first}"
 # Without its RP ID, the app could use no passkey; without the Breez API key, no wallet
-# (src/lib/breez/config.ts).
-for name in EXPO_PUBLIC_BREEZ_API_KEY PASSKEY_RP_ID EXPO_PUBLIC_GIT_COMMIT; do
+# (src/lib/breez/config.ts); without the fees' address, it would take no fee (src/config/fees.ts).
+for name in EXPO_PUBLIC_BREEZ_API_KEY PASSKEY_RP_ID EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS \
+  EXPO_PUBLIC_GIT_COMMIT; do
   if [ -z "${!name:-}" ]; then
     echo "$name is not set." >&2
     exit 2

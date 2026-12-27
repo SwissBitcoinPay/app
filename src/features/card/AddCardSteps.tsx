@@ -11,6 +11,7 @@ import { openSystemSettings } from "@/lib/system-ui";
 
 import { activationNotice, type ActivationNotice } from "./activation-notice";
 import { cardLabel } from "./card-label";
+import { CardFeeNotice } from "./CardFeeNotice";
 import { CardShop } from "./CardShop";
 import {
   CardStepsView,
@@ -443,6 +444,7 @@ export function AddCardSteps({
         failed: t("cards.adding.steps.stateFailed"),
         warning: t("cards.adding.steps.stateWarning")
       }}
+      banner={guide ? <CardFeeNotice adding /> : null}
       notice={
         <>
           {/* Before "Start", which card to hold (its subtitle), and where to order one. */}

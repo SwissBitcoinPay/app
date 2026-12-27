@@ -13,6 +13,7 @@ import { settingsHaveMainWallet } from "@/features/account/main-wallet";
 import { useOwnerActivity } from "@/features/activity/useActivity";
 import { CardDrain } from "@/features/card/CardDrain";
 import { useCardWallet } from "@/features/card/CardWalletPanel";
+import { settleCardFeesNow } from "@/features/fees/collect-sync";
 import { usePos } from "@/features/terminal/pos";
 import { ExportSheet } from "@/features/wallet/export/ExportSheet";
 import { useWalletFormat } from "@/features/wallet/format";
@@ -21,11 +22,13 @@ import { logFailure } from "@/lib/log/log";
 import { makeStyles, radius, sans, space, type } from "@/theme";
 
 import {
+  readRescueCardBalance,
   readRescueCardFunds,
   readRescueCards,
   readRescueWalletFunds,
   rescueCardSource,
   rescueWalletSource,
+  settleRescueWalletFees,
   type RescueCardWallet,
   type RescueFunds as Funds,
   type RescueOpening
@@ -284,6 +287,11 @@ function FundsLine({
                 {figure(held.funds.sats)}
               </Text>
             ) : null}
+            {held.funds.feeSats > 0n ? (
+              <Text style={styles.lineCaption} testID={`${testID}-fees`}>
+                {t("rescue.funds.fees", { amount: figure(held.funds.feeSats) })}
+              </Text>
+            ) : null}
             {held.funds.arrivingSats > 0n ? (
               <Text style={styles.lineCaption} testID={`${testID}-arriving`}>
                 {t("rescue.funds.arriving", { amount: figure(held.funds.arrivingSats) })}
@@ -359,6 +367,7 @@ function DrainSheet({
         <CardDrain
           source={rescueWalletSource(walletId)}
           readBalance={async () => (await readRescueWalletFunds(walletId)).sats}
+          settleFees={() => settleRescueWalletFees(walletId)}
           desktop={desktop}
           onBusy={setBusy}
           onDone={onClose}
@@ -388,7 +397,8 @@ function CardWalletDrain({
       <CardDrain
         key={`${loaded.lease.cardId}/${loaded.lease.generation}`}
         source={rescueCardSource(loaded.lease, card.current)}
-        readBalance={() => loaded.lease.wallet.getBalance(true)}
+        readBalance={async () => (await readRescueCardBalance(loaded.lease)).sats}
+        settleFees={() => settleCardFeesNow(loaded.lease)}
         desktop={desktop}
         onBusy={onBusy}
         onDone={onDone}

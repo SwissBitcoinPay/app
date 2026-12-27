@@ -6,13 +6,12 @@ import {
 } from "@/features/account/session";
 import { isAccountWalletOpen } from "@/features/account/wallet-access";
 import { leaseCardWallet, type CardWalletLease } from "@/features/card/card-wallet";
-import { NoAccountError, withCardAccess } from "@/features/card/states";
-import { WalletError } from "@/lib/breez/errors";
+import { withCardAccess } from "@/features/card/states";
 import { accountRecoveryWallet, cardWallet, getWalletConnectionId } from "@/lib/breez/wallet";
 import type { CardWalletOf } from "@/lib/card/keys";
-import { logFailure } from "@/lib/log/log";
 import { currentRelays } from "@/lib/relays/current";
 
+import { createAttempts } from "./attempts";
 import { recoverFunds, type FundsRecoveryOutcome } from "./funds-recovery";
 
 /*
@@ -37,51 +36,14 @@ export const FUNDS_RECOVERY_INTERVAL_MS = 6 * 3600 * 1000;
 /** After an attempt that left something for later, the wallet's next one waits this long. */
 export const FUNDS_RECOVERY_RETRY_MS = 10 * 60 * 1000;
 
-/** By wallet (`account/<id>`, `card/<id>/<card id>/<generation>`): when its next attempt may be. */
-const nextAttempt = new Map<string, number>();
-
-/** By wallet: its attempt running, shared by the calls that come meanwhile. */
-const running = new Map<string, Promise<void>>();
-
-function delayAfter(outcome: FundsRecoveryOutcome | null): number {
-  if (outcome === null || outcome.status === "none") return FUNDS_RECOVERY_INTERVAL_MS;
-  return outcome.status === "done" && !outcome.waiting
-    ? FUNDS_RECOVERY_INTERVAL_MS
-    : FUNDS_RECOVERY_RETRY_MS;
-}
-
-/** Runs `attempt` for `key` unless one runs or its time has not come; never rejects. */
-function attemptOnce(
-  key: string,
-  now: number,
-  attempt: () => Promise<FundsRecoveryOutcome | null>
-): Promise<void> {
-  const current = running.get(key);
-  if (current) return current;
-  const next = nextAttempt.get(key);
-  if (next !== undefined && now < next) return Promise.resolve();
-  // Not twice at once, whatever it ends with.
-  nextAttempt.set(key, now + FUNDS_RECOVERY_RETRY_MS);
-  const run = attempt()
-    .then(
-      (outcome) => outcome,
-      (error: unknown) => {
-        // The wallet stayed busy (a wallet screen), the account closed: not a failure, the next
-        // opportunity tries.
-        const busy = error instanceof WalletError && error.code === "alreadyConnected";
-        if (!busy && !(error instanceof NoAccountError)) {
-          logFailure("Starting a funds recovery failed", error);
-        }
-        return { status: "later" } as const;
-      }
-    )
-    .then((outcome) => {
-      nextAttempt.set(key, Date.now() + delayAfter(outcome));
-    })
-    .finally(() => running.delete(key));
-  running.set(key, run);
-  return run;
-}
+const attempts = createAttempts<FundsRecoveryOutcome>({
+  what: "a funds recovery",
+  retryMs: FUNDS_RECOVERY_RETRY_MS,
+  delayAfter: (outcome) =>
+    outcome === null || outcome.status === "none" || (outcome.status === "done" && !outcome.waiting)
+      ? FUNDS_RECOVERY_INTERVAL_MS
+      : FUNDS_RECOVERY_RETRY_MS
+});
 
 /**
  * Recovers the funds that left the balance of the open account's wallet `walletId` (see above), on
@@ -92,7 +54,7 @@ function attemptOnce(
 export function recoverAccountFunds(walletId: string, now: number = Date.now()): Promise<void> {
   if (!isOnchainAvailable()) return Promise.resolve();
   const id = walletId.toLowerCase();
-  return attemptOnce(`account/${id}`, now, async () => {
+  return attempts.once(`account/${id}`, now, async () => {
     // The account's relays as the sync left them.
     await whenAccountSynced();
     const team = getAccountTeamKeys();
@@ -128,7 +90,7 @@ export function recoverCardFunds(
 ): Promise<void> {
   if (!isOnchainAvailable()) return Promise.resolve();
   const id = walletId.toLowerCase();
-  return attemptOnce(`card/${id}/${card.cardId}/${card.walletGeneration}`, now, async () => {
+  return attempts.once(`card/${id}/${card.cardId}/${card.walletGeneration}`, now, async () => {
     const team = getAccountTeamKeys();
     if (getAccountWalletId()?.toLowerCase() !== id || !team) return null;
     let notConnected = false;
@@ -162,6 +124,5 @@ export function recoverCardFunds(
 
 /** Forgets the attempts made (tests). */
 export function resetFundsRecoveryAttempts(): void {
-  nextAttempt.clear();
-  running.clear();
+  attempts.reset();
 }

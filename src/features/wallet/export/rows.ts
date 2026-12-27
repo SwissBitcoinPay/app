@@ -34,8 +34,8 @@ export type ExportRow = {
   /** What moved, in sats: received positive, sent negative (fees excluded, as the list). */
   sats: bigint;
   /**
-   * What the wallet paid on top of a transfer it sent (its payments' fees); null for what it
-   * received, whose fees the app does not tell (the details' "Fees" are a sending's only).
+   * What the wallet paid on top of a transfer it sent (its payments' fees), or sattle.me's fees on
+   * what it received; null when it pays none, or while they are not known.
    */
   feeSats: bigint | null;
 };
@@ -93,13 +93,15 @@ export function exportRows(items: readonly ActivityItem[], range: TimeRange): Ex
       sats: kind === "sent" ? -item.sats : item.sats,
       // A row copied from the v2 account tells no fee: none told, never "0".
       feeSats:
-        kind === "sent" && !item.imported
-          ? item.payments.reduce(
-              (total, payment) =>
-                payment.status === "completed" ? total + payment.feeSats : total,
-              0n
-            )
-          : null
+        kind !== "sent"
+          ? (item.sattleFee?.sats ?? null)
+          : !item.imported
+            ? item.payments.reduce(
+                (total, payment) =>
+                  payment.status === "completed" ? total + payment.feeSats : total,
+                0n
+              )
+            : null
     });
   }
   return rows.sort(
@@ -283,7 +285,7 @@ export function rowRate(
  * price, its fees in that currency its transfer fee and its network fees at that price (rounded
  * half up), whether a rate was recorded or not; else its sats at the rate recorded at its payment
  * (rowRate), in that rate's currency, rounded to the nearest minor unit (satsToFiatMinor, on
- * integers), at that rate; null without either (the line tells bitcoin only). A sending's fees at
+ * integers), at that rate; null without either (the line tells bitcoin only). Its fees at
  * the same rate.
  */
 export function rowValue(row: ExportRow, rates: ReadonlyMap<string, PaymentRate>): RowValue | null {
@@ -294,7 +296,10 @@ export function rowValue(row: ExportRow, rates: ReadonlyMap<string, PaymentRate>
       minor: BigInt(fiat.minor),
       currency: fiat.currency,
       digits: fiat.digits,
-      feeMinor: null,
+      feeMinor:
+        row.feeSats === null || row.sats === 0n
+          ? null
+          : roundHalfUp(row.feeSats * BigInt(fiat.minor), abs(row.sats)),
       own: true,
       rate,
       shown: ownRate(row)

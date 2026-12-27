@@ -19,10 +19,11 @@ import { NewerRecordError, sealRecord } from "@/lib/nostr/record";
 import { deriveTeamKeys, deriveWalletSendKeys, type TeamKeys } from "@/lib/team/keys";
 import {
   parseWalletSend,
+  WALLET_SEND_RECORDS,
+  walletRecordsOf,
   walletSendAddress,
   walletSendEvent,
   walletSendOf,
-  walletSendsOf,
   type WalletSend
 } from "@/lib/wallet-sends/record";
 
@@ -48,6 +49,9 @@ const MNEMONIC =
   "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 const team = deriveTeamKeys(encodeWalletSecret({ mnemonic: MNEMONIC }));
 const keys = deriveWalletSendKeys(team);
+
+const sendsOf = (of: typeof keys, events: readonly unknown[]) =>
+  walletRecordsOf(WALLET_SEND_RECORDS, of, events).records;
 
 /** 24.10.2026 at 14:32 UTC. */
 const NOW = Date.UTC(2026, 9, 24, 14, 32) / 1000;
@@ -136,7 +140,7 @@ describe("a sending's record", () => {
     expect(event.pubkey).toBe(keys.nostr.publicKey);
     expect(event.tags).toContainEqual(["d", walletSendAddress(keys, "to-address")]);
     expect(event.content).not.toContain("supplier");
-    expect(walletSendsOf(keys, [event]).sends.get("to-address")).toEqual(send);
+    expect(sendsOf(keys, [event]).get(walletSendAddress(keys, "to-address"))).toEqual(send);
   });
 
   it("is refused at another payment's address, dated otherwise, or signed by another key", () => {
@@ -160,12 +164,8 @@ describe("a sending's record", () => {
         address,
         createdAt
       });
-    expect(walletSendsOf(keys, [seal(walletSendAddress(keys, "other"), send.at)]).sends.size).toBe(
-      0
-    );
-    expect(
-      walletSendsOf(keys, [seal(walletSendAddress(keys, send.payment), send.at + 1)]).sends.size
-    ).toBe(0);
+    expect(sendsOf(keys, [seal(walletSendAddress(keys, "other"), send.at)]).size).toBe(0);
+    expect(sendsOf(keys, [seal(walletSendAddress(keys, send.payment), send.at + 1)]).size).toBe(0);
     const stranger = deriveWalletSendKeys(
       deriveTeamKeys(
         encodeWalletSecret({
@@ -174,9 +174,9 @@ describe("a sending's record", () => {
       )
     );
     expect(
-      walletSendsOf(keys, [
+      sendsOf(keys, [
         seal(walletSendAddress(keys, send.payment), send.at, stranger.nostr.secretKey)
-      ]).sends.size
+      ]).size
     ).toBe(0);
   });
 
@@ -221,7 +221,7 @@ describe("publishing the sendings", () => {
       (call) => call.operation === "publish" && call.event?.pubkey === accountKeys().nostr.publicKey
     ).length;
   const sendsOn = (relay: string): WalletSend[] =>
-    [...walletSendsOf(accountKeys(), relays.stored.get(relay) ?? []).sends.values()].sort(
+    [...sendsOf(accountKeys(), relays.stored.get(relay) ?? []).values()].sort(
       (a, b) => a.at - b.at
     );
 

@@ -34,8 +34,10 @@ import { SplitFees } from "@/features/onboarding/SplitFees";
 import { MtpIntro, MtpLoginActions, useMtpGate } from "@/features/onboarding/mtp-gate";
 import { accountMtpAccess, merchantProfileMtpAccess } from "@/features/sell/account-flow";
 import { sellFailureKind, type SellFailureKind } from "@/features/sell/flow";
+import { KeepInBitcoin } from "@/features/sell/KeepInBitcoin";
 import { IbanTakenSwitch } from "@/features/sell/MtpLogout";
 import { Failure, Waiting } from "@/features/sell/parts";
+import { readPendingSplit, type WaitingShare } from "@/features/sell/split-release";
 import { usePos } from "@/features/terminal/pos";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatPercent } from "@/lib/locale/format";
@@ -43,6 +45,7 @@ import { logFailure } from "@/lib/log/log";
 import { hasIncompleteAddress, maskedIban, ownerNameText } from "@/lib/mtpelerin/accounts";
 import { isSellCurrency } from "@/lib/mtpelerin/sale";
 import type { MtpBankAccount } from "@/lib/mtpelerin/types";
+import type { SplitRelease } from "@/lib/settings/merchant";
 import { isCardHolderProfile } from "@/lib/terminal/model";
 import { makeStyles, useTheme } from "@/theme";
 
@@ -122,6 +125,9 @@ export function PayoutSplitScreen({ merchant = false }: { merchant?: boolean } =
   const [device] = useState(getDeviceLocale);
   const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
+  // What waits for its sale as the split goes to 100 % bitcoin, and whether it is asked about.
+  const [waiting, setWaiting] = useState<WaitingShare | null>(null);
+  const [confirming, setConfirming] = useState(false);
   // The shell keeps the band below its hidden dock (dock-area.tsx).
   const dockBelow = useDockArea() !== null;
   // From the account's settings each time the split opens (not when coming back from the bank).
@@ -147,25 +153,49 @@ export function PayoutSplitScreen({ merchant = false }: { merchant?: boolean } =
       });
       return;
     }
-    changeSplit({
-      bitcoinPercent: 100,
-      payoutCurrency: draft.payoutCurrency,
-      payoutAccountId: null
-    }).then(
-      () => {
-        notify({
-          tone: "success",
-          title: t("settings.splitSavedTitle"),
-          body: t("settings.splitSavedBitcoin"),
-          key: "settings"
-        });
-        backToSettings();
-      },
-      (error: unknown) => {
-        setSaving(false);
-        fail(error);
-      }
-    );
+    void saveAllBitcoin();
+  };
+
+  /**
+   * The split at 100 % bitcoin. A share still waiting for its sale would no longer be sold: it is
+   * kept in bitcoin in the same change, once confirmed. Not read, it stays set aside: "Wallet" keeps
+   * it in bitcoin.
+   */
+  const saveAllBitcoin = async () => {
+    const converted = (getAccountSettings()?.bitcoinPercent ?? 100) < 100;
+    const share = converted ? await readPendingSplit() : null;
+    if (share !== null && share.release !== null) {
+      setWaiting(share);
+      setConfirming(true);
+      setSaving(false);
+      return;
+    }
+    await saveSplit(null);
+  };
+
+  const saveSplit = async (release: SplitRelease | null) => {
+    setSaving(true);
+    try {
+      await changeSplit({
+        bitcoinPercent: 100,
+        payoutCurrency: draft.payoutCurrency,
+        payoutAccountId: null,
+        release
+      });
+    } catch (error) {
+      setSaving(false);
+      setConfirming(false);
+      fail(error);
+      return;
+    }
+    setConfirming(false);
+    notify({
+      tone: "success",
+      title: t("settings.splitSavedTitle"),
+      body: t("settings.splitSavedBitcoin"),
+      key: "settings"
+    });
+    backToSettings();
   };
 
   if (merchant && !cardHolder) return <Redirect href="/settings" />;
@@ -210,7 +240,7 @@ export function PayoutSplitScreen({ merchant = false }: { merchant?: boolean } =
         />
         <SplitFees
           payoutCurrency={draft.payoutCurrency}
-          hasFiat={hasFiat}
+          bitcoinPercent={draft.bitcoinPercent}
           languageTag={device.languageTag}
         />
         <CurrencyPicker
@@ -221,6 +251,16 @@ export function PayoutSplitScreen({ merchant = false }: { merchant?: boolean } =
           onClose={() => setPicking(false)}
         />
       </StepScreen>
+      {waiting === null ? null : (
+        <KeepInBitcoin
+          visible={confirming}
+          working={saving}
+          share={waiting}
+          everything
+          onConfirm={() => void saveSplit(waiting.release)}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
     </View>
   );
 }

@@ -78,6 +78,7 @@ import { resetPayRequests } from "@/features/terminal/invoice";
 import { getProfileCards, resetProfileCards } from "@/features/profiles/card-summary";
 import { getTerminalProfile, resetTerminalProfileCache } from "@/features/terminal/profile-cache";
 import { saveDiscreet } from "@/features/wallet/discreet-store";
+import { signInWithPasskey } from "@/lib/breez/passkey";
 import { walletSecret } from "@/lib/breez/seed";
 import { base64ToBytes } from "@/lib/base64";
 import { logFailure, readLog } from "@/lib/log/log";
@@ -511,6 +512,10 @@ function testIDsInOrder(): string[] {
 jest.setTimeout(30_000);
 
 beforeEach(() => {
+  // The account's own passkey, asked before another bank account is saved.
+  jest
+    .mocked(signInWithPasskey)
+    .mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
   mockRate = 50000;
   mockJournalKey = null;
   resetPayRequests();

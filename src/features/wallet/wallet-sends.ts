@@ -1,25 +1,36 @@
 import { majority } from "@/config/registry";
+import { readAccountFees } from "@/features/fees/available";
+import type { WalletFees } from "@/features/fees/ledger-read";
 import { ownerEpochSettled } from "@/features/team/export-epochs";
 import {
+  areSettingsConfirmed,
+  confirmSettings,
   getAccountSettings,
   getAccountTeamKeys,
   subscribeAccount
 } from "@/features/account/session";
 import { inBatches } from "@/lib/batches";
 import type { WalletPayment } from "@/lib/breez/types";
+import { feeDayStart } from "@/lib/fees/fee-day";
 import { logFailure } from "@/lib/log/log";
 import type { NostrEvent } from "@/lib/nostr/event";
 import { COPIES_AT_ONCE, copyEveryEvent, publishAgain, type RelayCall } from "@/lib/nostr/pool";
-import { deriveWalletSendKeys, type TeamKeys } from "@/lib/team/keys";
+import { deriveWalletSendKeys, type TeamKeys, type WalletSendKeys } from "@/lib/team/keys";
 import { TEAM_TIMEOUT_MS } from "@/lib/team/shared";
 import { sameRelayList } from "@/lib/relays/list";
 import {
-  fetchWalletSends,
+  WALLET_FEE_RECORDS,
+  walletFeeAddress,
+  walletFeeEvent,
+  walletFeesOf
+} from "@/lib/wallet-fees/record";
+import {
+  fetchWalletRecords,
+  WALLET_SEND_RECORDS,
   walletSendAddress,
   walletSendEvent,
   walletSendOf,
-  walletSendsFilter,
-  type WalletSend
+  walletSendsFilter
 } from "@/lib/wallet-sends/record";
 
 import { readWalletPayments } from "./payments-history";
@@ -31,7 +42,10 @@ import { readWalletPayments } from "./payments-history";
  * (useWalletSends), as it records the payments' rates (payment-rates.ts): every sending done that
  * is not published, once its list is read after the wallet's sync and at each payment done since;
  * the first round of an opening of the account goes through the wallet's whole history (its
- * storage, page by page), so that the sendings of before are published once.
+ * storage, page by page), so that the sendings of before are published once. sattle.me's fees on
+ * what it received (src/lib/wallet-fees/record.ts) are published the same way, in the same rounds,
+ * once decided and the account's settings confirmed: a record is never written again, and the split
+ * may have changed on another device.
  *
  * A record is written only after a whole read of the sendings' span from a majority of the relays
  * told it was not there (another of the owner's devices may have written it); one that fewer than a
@@ -40,9 +54,15 @@ import { readWalletPayments } from "./payments-history";
  * would outlive them.
  */
 
+/** How long a round waits for what tells the fees: one untold is published later. */
+const FEES_READ_MS = 30_000;
+
 type Known = {
   team: TeamKeys;
-  /** The payments whose record a majority of the relays holds, read or written since the account opened. */
+  /**
+   * The addresses of the records a majority of the relays holds, read or written since the account
+   * opened.
+   */
   published: Set<string>;
   /** The addresses of records a newer app wrote: never written over. */
   newer: Set<string>;
@@ -50,7 +70,10 @@ type Known = {
   running: Promise<SendsOutcome> | null;
   /** A round asked while one ran: it runs next, with these payments. */
   again: readonly WalletPayment[] | null;
-  /** A round went through the wallet's whole history: later ones through the payments shown. */
+  /**
+   * A round went through the wallet's whole history, its fees included: later ones go through the
+   * payments shown.
+   */
   whole: boolean;
 };
 
@@ -95,67 +118,118 @@ function sendsCall(team: TeamKeys, relays: readonly string[]): RelayCall {
   };
 }
 
-/** The sendings of `payments` to publish: done, not known published, not of a newer record, each once. */
-export function sendsToPublish(
+/** A record to publish: its address, its date and its event, made when no relay holds it. */
+type Due = { address: string; at: number; event: () => NostrEvent };
+
+/**
+ * The records of `payments` to publish: a sending's once done, a fee's once decided; not known
+ * published, not of a newer record, each once.
+ */
+function recordsToPublish(
   state: Pick<Known, "published" | "newer">,
-  team: TeamKeys,
-  payments: readonly WalletPayment[]
-): WalletSend[] {
-  const keys = deriveWalletSendKeys(team);
-  const due = new Map<string, WalletSend>();
+  keys: WalletSendKeys,
+  payments: readonly WalletPayment[],
+  feeOf: WalletFees["feeOf"]
+): Due[] {
+  const due = new Map<string, Due>();
   for (const payment of payments) {
     const send = walletSendOf(payment);
-    if (!send || state.published.has(send.payment)) continue;
-    if (state.newer.size > 0 && state.newer.has(walletSendAddress(keys, send.payment))) continue;
-    due.set(send.payment, send);
+    const records: Due[] = walletFeesOf(payment, feeOf(payment)).map((fee) => ({
+      address: walletFeeAddress(keys, fee),
+      at: fee.at,
+      event: () => walletFeeEvent(keys, fee)
+    }));
+    if (send) {
+      records.push({
+        address: walletSendAddress(keys, send.payment),
+        at: send.at,
+        event: () => walletSendEvent(keys, send)
+      });
+    }
+    for (const record of records) {
+      if (state.published.has(record.address) || state.newer.has(record.address)) continue;
+      due.set(record.address, record);
+    }
   }
   return [...due.values()].sort((a, b) => a.at - b.at);
 }
 
+/** A round: the sendings at once, the fees once the account's settings are confirmed. */
 async function round(state: Known, shown: readonly WalletPayment[]): Promise<SendsOutcome> {
+  if (!areSettingsConfirmed()) {
+    await publish(state, shown, { fees: false });
+    if (!(await confirmSettings())) return "left";
+  }
+  return publish(state, shown, { fees: true });
+}
+
+/** sattle.me's fees on `payments`, as the settings and the relays tell them now. */
+async function readFeeOf(payments: readonly WalletPayment[]): Promise<WalletFees["feeOf"]> {
+  const oldest = payments.reduce((time, { timestamp }) => Math.min(time, timestamp), Infinity);
+  const since = Math.max(feeDayStart(0), oldest);
+  const fees = await readAccountFees({ since, waitMs: FEES_READ_MS });
+  return fees?.feeOf ?? noFee;
+}
+
+const noFee = () => null;
+
+async function publish(
+  state: Known,
+  shown: readonly WalletPayment[],
+  { fees }: { fees: boolean }
+): Promise<SendsOutcome> {
   const open = openAccount();
   if (!open || open.team !== state.team || state.held) return "left";
   const { team, relays } = open;
   // The whole history once (the sendings of before), then the payments shown.
   const payments = state.whole ? shown : await readWalletPayments(0);
-  const wanted = sendsToPublish(state, team, payments);
+  const feeOf = fees ? await readFeeOf(payments) : noFee;
+  const keys = deriveWalletSendKeys(team);
+  const wanted = recordsToPublish(state, keys, payments, feeOf);
   if (wanted.length === 0) {
-    state.whole = true;
+    if (fees) state.whole = true;
     return "done";
   }
   // The account's export epoch first (export-epochs.ts): what a withdrawn grant read never opens it.
   await ownerEpochSettled();
-  const keys = deriveWalletSendKeys(team);
   const call = sendsCall(team, relays);
   const quorum = majority(relays.length);
-  const read = await fetchWalletSends(keys, call, wanted[0]!.at, wanted[wanted.length - 1]!.at);
+  const read = await fetchWalletRecords(
+    [WALLET_SEND_RECORDS, WALLET_FEE_RECORDS],
+    keys,
+    call,
+    wanted[0]!.at,
+    wanted[wanted.length - 1]!.at
+  );
   for (const address of read.newer) state.newer.add(address);
   if (read.answered < quorum) return "left";
-  const writes: { payment: string; event: NostrEvent }[] = [];
-  for (const send of wanted) {
+  const writes: { address: string; event: NostrEvent }[] = [];
+  for (const { address, event: make } of wanted) {
     // Its address holds a record of a newer format, found by this read: left as it is.
-    if (state.newer.has(walletSendAddress(keys, send.payment))) continue;
-    const event = read.events.get(send.payment);
-    if (event && (read.copies.get(send.payment) ?? 0) >= quorum) state.published.add(send.payment);
+    if (state.newer.has(address)) continue;
+    const event = read.events.get(address);
+    if (event && (read.copies.get(address) ?? 0) >= quorum) state.published.add(address);
     // Held by too few relays (a write that half failed): the same record, again; else a new one.
-    else writes.push({ payment: send.payment, event: event ?? walletSendEvent(keys, send) });
+    else writes.push({ address, event: event ?? make() });
   }
   const took = await inBatches(writes, COPIES_AT_ONCE, async (write) => {
     if (state.held) return null;
     const held = await publishAgain(write.event, call, { quorum: "majority" });
     if (held.length < quorum) return false;
-    state.published.add(write.payment);
+    state.published.add(write.address);
     return true;
   });
   const done = took !== null && took.every(Boolean);
-  if (done) state.whole = true;
+  if (done && fees) state.whole = true;
   return done ? "done" : "left";
 }
 
 /**
- * Publishes every sending of the open account's wallet (connected) not published, as above. One
- * round at a time: asked while one runs, another follows it. Resolves with "left" when one could not
- * be published (no majority's answer, the wallet closed): a later round tries again. Never rejects.
+ * Publishes every sending and fee of the open account's wallet (connected) not published, as above:
+ * `shown`, the payments "Wallet" shows.
+ * One round at a time: asked while one runs, another follows it. Resolves with "left" when one
+ * could not be published (no majority's answer, the wallet closed): a later round tries again.
+ * Never rejects.
  */
 export function recordWalletSends(shown: readonly WalletPayment[]): Promise<SendsOutcome> {
   const open = openAccount();

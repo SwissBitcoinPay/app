@@ -291,6 +291,7 @@ const de: Translations = {
       unread: "Noch nicht gelesen",
       empty: "Leer",
       arriving: "{{amount}} unterwegs",
+      fees: "Gebühr von sattle.me bereits abgezogen: {{amount}}",
       send: "Leeren",
       retry: "$t(wallet.retry)",
       cardsUnread:
@@ -715,14 +716,13 @@ const de: Translations = {
   split: {
     title: "Wie möchten Sie bezahlt werden?",
     description:
-      "Die App schlägt Ihnen vor, diesen Anteil Ihrer Einnahmen zu verkaufen. Jederzeit änderbar.",
+      "Die App verkauft diesen Anteil Ihrer Einnahmen, wenn Sie sie entsperren. Jederzeit änderbar.",
     bitcoin: "Bitcoin",
     freeUntil: "Gratis bis {{date}}",
     sattleFee: "Gebühr von sattle.me",
-    sattleFeeScope: "Auf alle Ihre Einnahmen, umgewandelt oder nicht",
-    conversionFee: "Umwandlung in {{currency}}",
-    conversionFeeScope: "Verkaufsgebühren von Mt Pelerin, nur auf den umgewandelten Anteil",
-    extraFee: "+ {{fee}}",
+    sattleFeeScope: "Auf die {{bitcoin}}, die in Bitcoin bleiben",
+    conversionFee: "Gebühr von Mt Pelerin",
+    conversionFeeScope: "Auf die {{fiat}}, die in {{currency}} umgewandelt werden",
     transferNote:
       "Überweisung gratis ab {{threshold}}. Darunter werden Ihre Verkäufe gesammelt, bis sie den Betrag erreichen, oder sofort für {{fee}} überwiesen.",
     waivedRate: "{{free}} statt {{fee}}",
@@ -762,9 +762,9 @@ const de: Translations = {
       accountSms: "Ihre Handynummer und ein per SMS erhaltener Code, dann Ihre E-Mail-Adresse",
       bankTitle: "Ihr Bankkonto",
       bankSub: "Bei unserem Partner hinterlegt, der Ihre Verkäufe dorthin überweist",
-      saleTitle: "Nichts wird ohne Sie verkauft",
+      saleTitle: "Ein automatischer Verkauf",
       saleSub:
-        "Die App schlägt Ihnen den Verkauf dieses Anteils vor, Sie bestätigen mit Ihrem Passkey. Vor dem ersten Verkauf prüft die App Ihre Wallet anhand ihrer Signatur, ohne Zahlung",
+        "Die App verkauft diesen Anteil, wenn Sie sie entsperren, ohne weitere Bestätigung. Vor dem ersten Verkauf prüft die App Ihre Wallet anhand ihrer Signatur, ohne Zahlung",
       connected: "Mt-Pelerin-Konto verbunden: Dieses Bankkonto wird dort hinterlegt",
       create: "Mein Mt-Pelerin-Konto erstellen",
       existing: "Ich habe bereits ein Mt-Pelerin-Konto",
@@ -1949,6 +1949,8 @@ const de: Translations = {
       empty: "Diese Karte enthält nichts zum Auszahlen.",
       quoteFailed:
         "Das Leeren konnte nicht vorbereitet werden. Prüfen Sie den Empfänger und Ihre Internetverbindung und versuchen Sie es erneut.",
+      feesTaken:
+        "Eine Gebühr von sattle.me wurde soeben abgezogen: Der Betrag hat sich geändert. Prüfen Sie ihn und bestätigen Sie dann erneut.",
       done: "{{amount}} ausgezahlt: Die Karte ist leer.",
       pending: "Auszahlung von {{amount}} unterwegs: Sie kommt an, sobald sie abgeschlossen ist.",
       failed:
@@ -2371,6 +2373,12 @@ const de: Translations = {
         text: "Mit dem Relais Ihrer Karten verbunden, um bei geschlossener App zu zahlen",
         stop: "Beenden"
       }
+    },
+    fee: {
+      title: "Gebühr von sattle.me: {{fee}}",
+      scope: "Auf das, was die Karte von einer anderen Wallet erhält.",
+      scopeFrom: "Auf das, was die Karte von einer anderen Wallet erhält, ab {{date}}.",
+      freeFromBalance: "Kostenlos aus Ihrem Hauptguthaben."
     }
   },
   pos: {
@@ -4305,6 +4313,8 @@ const de: Translations = {
       fee: "Gebühren",
       sendFee: "Sendegebühren",
       noFee: "Keine",
+      feeReleased: "Umzuwandelnder Anteil in Bitcoin behalten",
+      allConverted: "Alles wird in {{currency}} umgewandelt",
       reference: "Referenz",
       copy: "Referenz kopieren",
       copied: "Referenz kopiert",
@@ -4338,6 +4348,11 @@ const de: Translations = {
       sparkFailed: "Die Spark-Adresse konnte nicht gelesen werden. Versuchen Sie es erneut.",
       received: "Zahlung erhalten",
       receivedOnchain: "Onchain-Zahlung erhalten, wird bestätigt"
+    },
+    fees: {
+      each: "Auf jede erhaltene Zahlung",
+      eachConverted: "Auf jede erhaltene Zahlung, umgewandelt in {{currency}}",
+      from: "{{scope}}, ab {{date}}"
     },
     // The owner's contacts, in "Send": the list under the field, a contact chosen, its editor.
     contacts: {
@@ -4789,9 +4804,9 @@ const de: Translations = {
       deferred:
         "Die aufgeschobenen Verkäufe werden zusammengefasst und auf einmal überwiesen, sobald sie {{threshold}} erreichen.",
       balance:
-        "Ihr Guthaben erlaubt nur den Verkauf von {{amount}}. Der Rest des Anteils wird nicht verkauft.",
+        "Ihr Guthaben erlaubt nur den Verkauf von {{amount}}. Der Rest des Anteils wartet auf den nächsten Verkauf.",
       limit:
-        "Ohne Identitätsprüfung sind Ihre Verkäufe auf {{limit}} pro Monat begrenzt. Verkaufen Sie jetzt {{amount}} (der Rest des Anteils wird nicht verkauft) oder lassen Sie zuerst Ihre Identität prüfen, um den ganzen Anteil zu verkaufen.",
+        "Ohne Identitätsprüfung sind Ihre Verkäufe auf {{limit}} pro Monat begrenzt. Verkaufen Sie jetzt {{amount}} (der Rest des Anteils wartet auf den nächsten Verkauf) oder lassen Sie zuerst Ihre Identität prüfen, um den ganzen Anteil zu verkaufen.",
       sell: "{{amount}} verkaufen",
       identify: "Identität bei Mt Pelerin prüfen lassen",
       identifyHeading: "Identität prüfen lassen, um Ihren Anteil zu verkaufen",
@@ -4811,13 +4826,49 @@ const de: Translations = {
         left: "Noch <strong>{{left}}</strong> an Verkäufen, dann wird alles auf Ihr Bankkonto überwiesen.",
         reached: "Die Schwelle ist erreicht: Alles wird auf Ihr Bankkonto überwiesen."
       },
-      notice: "Aufteilung: {{amount}} zu verkaufen, etwa {{fiat}}.",
       noticeSell: "Verkaufen",
-      noticeIdentify: "Aufteilung: {{due}} zu verkaufen, sobald Ihre Identität geprüft ist.",
       noticeSee: "Ansehen",
       setup:
         "Ihre Aufteilung sieht {{percent}} in {{currency}} vor. Richten Sie den Verkauf ein, um diesen Anteil zu verkaufen.",
       setupOpen: "Verkauf einrichten"
+    },
+    auto: {
+      title: "Automatischer Verkauf",
+      lead: "Ihre Aufteilung sieht {{fiat}} in {{currency}} vor. Die App kann diesen Anteil jetzt selbst verkaufen, ohne dass Sie jeden Verkauf bestätigen.",
+      first:
+        "Der erste Verkauf erfolgt, sobald Sie zustimmen, die weiteren bei jedem Entsperren der App.",
+      bank: "Mt Pelerin, unser Schweizer Partner, überweist den Betrag auf Ihr Bankkonto.",
+      fees: "Verkaufsgebühren von Mt Pelerin: {{range}}.",
+      change:
+        "Ihre Aufteilung lässt sich jederzeit unter „$t(navigation.destinations.settings)“, „$t(settings.groups.payouts)“ ändern.",
+      turnOn: "Automatischen Verkauf aktivieren",
+      keepConfirming: "Weiterhin jeden Verkauf bestätigen",
+      note: "Wenn Sie weiterhin bestätigen, behalten Sie jeden Verkauf in der Hand. Bis zum Verkauf wird der umzuwandelnde Anteil zurückgelegt. Sie können den automatischen Verkauf unter „$t(navigation.destinations.settings)“, „$t(settings.groups.payouts)“ aktivieren.",
+      on: "Aktiviert",
+      off: "Deaktiviert",
+      offTitle: "Automatischen Verkauf deaktivieren?",
+      offBody:
+        "Sie bestätigen jeden Verkauf unter „$t(navigation.destinations.wallet)“. Bis zum Verkauf wird der umzuwandelnde Anteil zurückgelegt.",
+      turnOff: "Deaktivieren",
+      soldTitle: "{{sats}} für {{amount}} verkauft",
+      soldBody: "Mehr dazu unter „$t(navigation.destinations.wallet)“"
+    },
+    waiting: {
+      title: "Wartet auf den Verkauf",
+      nextUnlock: "Beim nächsten Entsperren",
+      toValidate: "Zu bestätigen",
+      toIdentify: "Identität zu prüfen",
+      toSetUp: "Verkauf einzurichten",
+      notPlanned: "Kein Verkauf geplant",
+      keep: "In Bitcoin behalten",
+      kept: "In Bitcoin behalten",
+      keepTitle: "In Bitcoin behalten?",
+      keepBody: "Diese {{amount}} werden nicht verkauft: Sie kommen zu Ihrem Guthaben.",
+      keepAllBody:
+        "{{amount}} warten auf den Verkauf. Bei {{percent}} in Bitcoin werden sie nicht mehr verkauft: Sie kommen zu Ihrem Guthaben.",
+      keepAll: "Alles in Bitcoin behalten",
+      fee: "Gebühr von sattle.me: {{fee}}.",
+      limit: "{{amount}} warten auf den Verkauf und können nicht gesendet werden."
     },
     limits: {
       title: "Verkaufslimits",
@@ -4942,6 +4993,7 @@ const de: Translations = {
       received: "Insgesamt eingenommen",
       sent: "Insgesamt gesendet",
       fees: "Sendegebühren",
+      sattleFees: "Gebühr von sattle.me",
       lines: "Transaktionen im Detail",
       none: "Keine abgeschlossene Transaktion in diesem Zeitraum.",
       amount: "Betrag ({{unit}})",
@@ -5147,10 +5199,13 @@ const de: Translations = {
     onchainDescription:
       "Bestätigung in 10 bis 60 Minuten. Gilt für die Kasse, Ihre und die Ihrer Mitarbeitenden. Ihre Rechnungen und Integrationen bieten die Onchain-Zahlung immer an.",
     split: "Aufteilung",
-    splitDescription:
-      "Gebühr von sattle.me: {{bitcoin}} auf alle Ihre Einnahmen. Umgewandelter Anteil: {{fiat}} Verkaufsgebühren von Mt Pelerin zusätzlich, verkauft, sobald Sie es unter „Wallet“ annehmen.",
+    splitDescription: "In Bitcoin behaltener Anteil: {{bitcoin}} Gebühr von sattle.me.",
     splitDescriptionFree:
-      "Gebühr von sattle.me: {{free}} statt {{bitcoin}} bis {{date}}, auf alle Ihre Einnahmen. Umgewandelter Anteil: {{fiat}} Verkaufsgebühren von Mt Pelerin zusätzlich, verkauft, sobald Sie es unter „Wallet“ annehmen.",
+      "In Bitcoin behaltener Anteil: {{free}} statt {{bitcoin}} Gebühr von sattle.me, bis {{date}}.",
+    splitConvertedAuto:
+      "Umgewandelter Anteil: {{fiat}} Verkaufsgebühren von Mt Pelerin, automatisch verkauft, wenn Sie die App entsperren. Bis zum Verkauf wird er zurückgelegt.",
+    splitConvertedManual:
+      "Umgewandelter Anteil: {{fiat}} Verkaufsgebühren von Mt Pelerin, verkauft, sobald Sie es unter „Wallet“ annehmen. Bis zum Verkauf wird er zurückgelegt.",
     splitShort: "{{percent}} in {{currency}}",
     allBitcoin: "Alles in Bitcoin",
     bankAccount: "Bankkonto",
@@ -5582,7 +5637,7 @@ const de: Translations = {
       integrationsPending:
         "Eine Integration hat eine laufende Zahlung (eine offene Zahlungsanfrage oder eine Bitcoin-Zahlung in Bestätigung). Versuchen Sie es erneut, sobald sie abgeschlossen ist."
     },
-    splitLead: "Die App schlägt Ihnen vor, diesen Anteil Ihrer Einnahmen zu verkaufen.",
+    splitLead: "Die App verkauft diesen Anteil Ihrer Einnahmen, wenn Sie sie entsperren.",
     ibanRefused: "Prüfen Sie die Ziffern der IBAN"
   },
   relays: {

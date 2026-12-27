@@ -532,3 +532,17 @@ export type RecoveryWallet = Pick<
   | "prepareRecovery"
   | "buildRecovery"
 >;
+
+/**
+ * What the fees use of a wallet (src/features/fees/): the account's (accountFeeWallet) or a card's.
+ */
+export type FeeWallet = Pick<
+  Wallet,
+  | "getBalance"
+  | "waitNetworkSync"
+  | "listPaymentsPage"
+  | "getSparkAddress"
+  | "parseSendInput"
+  | "prepareSend"
+  | "sendPrepared"
+>;
