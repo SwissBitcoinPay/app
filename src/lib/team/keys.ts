@@ -54,9 +54,14 @@ export function wipeTeamKeys(keys: TeamKeys): void {
   wiped.add(keys);
 }
 
+/** Whether `keys` were not wiped: how long a paced read made with them is valid (src/lib/pace.ts). */
+export function areTeamKeysUsable(keys: TeamKeys): boolean {
+  return !wiped.has(keys);
+}
+
 /** `keys`, unless wiped: throws then, so that zeros never sign nor derive anything. */
 export function usableTeamKeys(keys: TeamKeys): TeamKeys {
-  if (wiped.has(keys)) throw new Error("The team keys were wiped");
+  if (!areTeamKeysUsable(keys)) throw new Error("The team keys were wiped");
   return keys;
 }
 

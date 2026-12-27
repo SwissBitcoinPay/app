@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
 
 import { majority } from "@/config/registry";
 import { loadImage } from "@/features/media/images";
@@ -12,6 +11,7 @@ import {
   type CatalogEntry
 } from "@/lib/catalog/article";
 import { catalogReaderOf, type ChannelCatalog } from "@/lib/catalog/reader";
+import { onReturnToFront } from "@/lib/foreground";
 import { logFailure } from "@/lib/log/log";
 import { currentRelays } from "@/lib/relays/current";
 import { catalogKeysAhead, type CatalogReader } from "@/lib/team/keys";
@@ -113,11 +113,11 @@ export function usePosCatalog(profile: TerminalProfile): {
       const relays = currentRelays();
       readerFor(profile, keys)
         .then((reader) =>
-          fetchArticles(reader, {
-            channel: "account",
-            relays,
-            timeoutMs: TEAM_TIMEOUT_MS.background
-          })
+          fetchArticles(
+            reader,
+            { channel: "account", relays, timeoutMs: TEAM_TIMEOUT_MS.background },
+            () => alive
+          )
         )
         .then(async (found) => {
           if (!alive) return;
@@ -148,13 +148,11 @@ export function usePosCatalog(profile: TerminalProfile): {
     };
     read();
     const timer = setInterval(read, POS_CATALOG_REFRESH_MS);
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") read();
-    });
+    const unfollow = onReturnToFront(read);
     return () => {
       alive = false;
       clearInterval(timer);
-      subscription.remove();
+      unfollow();
     };
     // Keyed by the keys' value (`id`): the same keys read again read nothing again.
     // eslint-disable-next-line react-hooks/exhaustive-deps

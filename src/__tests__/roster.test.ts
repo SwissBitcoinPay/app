@@ -14,7 +14,7 @@ import {
   removeIntegration,
   syncTeamChannels
 } from "@/features/team/owner";
-import { ROSTER_REFRESH_SECONDS, recordRemoval } from "@/features/team/roster";
+import { ROSTER_REFRESH_SECONDS, readRoster, recordRemoval } from "@/features/team/roster";
 import { TEAM_TIMEOUT_MS } from "@/lib/team/shared";
 import { resetTerminalProfileCache } from "@/features/terminal/profile-cache";
 import { encodeWalletSecret } from "@/lib/breez/secret";
@@ -58,6 +58,7 @@ import { TEST_WALLET_ID, openTestAccount, testSeed } from "../../jest/account";
 import { publishSeat, rosterOn } from "../../jest/roster";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { slowItems } from "../../jest/pace";
 import {
   afterMajorityOf,
   afterMinorityOf,
@@ -165,6 +166,28 @@ describe("roster keys", () => {
     const closing = deriveTeamKeys(encodeWalletSecret({ mnemonic: MNEMONIC }));
     wipeTeamKeys(closing);
     expect(() => deriveRosterKeys(closing)).toThrow();
+  });
+});
+
+describe("a read of the roster", () => {
+  const open = () => deriveTeamKeys(encodeWalletSecret({ mnemonic: MNEMONIC }));
+
+  it("gives the same in slices, and nothing once the account closes meanwhile", async () => {
+    await publishSeat(team, employeeSeat(alice));
+    await publishSeat(team, integrationSeat(shop));
+    const atOnce = await read();
+    expect(atOnce.seats.size).toBe(2);
+
+    const slow = slowItems();
+    const paced = await readRoster(open(), DEFAULT_RELAYS);
+    slow.restore();
+    expect(paced.status).toBe("read");
+    expect(paced.answers).toEqual(atOnce);
+
+    const closing = open();
+    const slowed = slowItems(() => wipeTeamKeys(closing));
+    await expect(readRoster(closing, DEFAULT_RELAYS)).rejects.toThrow("stopped");
+    slowed.restore();
   });
 });
 

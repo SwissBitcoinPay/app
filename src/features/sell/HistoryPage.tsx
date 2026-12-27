@@ -14,7 +14,7 @@ import { SHEET_EASING } from "@/components/ui/easing";
 import { ListRow } from "@/components/ui/ListRow";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { Text } from "@/components/ui/Text";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { formatDate, formatDateCapitalized } from "@/lib/locale/date";
 import { decimalToInteger } from "@/lib/mtpelerin/decimal";
 import { orderOutcome } from "@/lib/mtpelerin/sale";
@@ -49,7 +49,7 @@ export function HistoryPage() {
   const styles = useStyles();
   const { t } = useTranslation();
   const { flow, push } = useSellNav();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const button = useSharedValue(1);
   const buttonStyle = useAnimatedStyle(() => ({ opacity: button.get() }));
   const hideButton = async () => {

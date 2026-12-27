@@ -54,7 +54,8 @@ import {
   memberTakerKey,
   ownerDeviceSecret,
   ownerDevicesSecret,
-  ownerTakerKey
+  ownerTakerKey,
+  wipeTeamKeys
 } from "@/lib/team/keys";
 import { saveMembership } from "@/lib/team/membership-store";
 import { employeeSeat, integrationSeat } from "@/lib/team/roster";
@@ -65,6 +66,7 @@ import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
 import { publishMember, publishRemoved } from "../../jest/roster";
 import { majorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { slowItems } from "../../jest/pace";
 
 // Mainnet: invoices of "bc" (the app config has no network under Jest).
 jest.mock("../lib/breez/config", () => ({
@@ -226,6 +228,31 @@ describe("the owner's activity, from the relays", () => {
         now: START + 200
       })
     ).toMatchObject([{ id: `link:${link.id}`, state: null, sats: 49_000n, by: ALICE }]);
+  });
+
+  it("reads the same in slices, and gives no list once the account closes meanwhile", async () => {
+    const { shown } = await employeeSale(START + 120);
+    const hashes = [shown.decoded.paymentHash];
+    const records = await readOwnerRecords(team, [member], START + 200);
+    const declarations = await readDeclarations(team, hashes);
+    expect([records.sales.length, records.links.length, declarations?.size]).toEqual([1, 1, 1]);
+
+    const slow = slowItems();
+    expect(await readOwnerRecords(team, [member], START + 200)).toEqual(records);
+    expect(await readDeclarations(team, hashes)).toEqual(declarations);
+    slow.restore();
+
+    const open = () => deriveTeamKeys(encodeWalletSecret({ mnemonic: MNEMONIC }));
+    const recordsTeam = open();
+    let closing = slowItems(() => wipeTeamKeys(recordsTeam));
+    await expect(readOwnerRecords(recordsTeam, [member], START + 200)).rejects.toThrow(
+      "The team keys were wiped"
+    );
+    closing.restore();
+    const declarationsTeam = open();
+    closing = slowItems(() => wipeTeamKeys(declarationsTeam));
+    expect(await readDeclarations(declarationsTeam, hashes)).toBeNull();
+    closing.restore();
   });
 
   it("reads the return of a link's payer from Stripe's page, then that it was paid by card", async () => {

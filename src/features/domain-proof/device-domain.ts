@@ -1,10 +1,10 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { AppState } from "react-native";
 
 import { DEVICE_DOMAIN_MAX_AGE_MS, DEVICE_DOMAIN_REFRESH_MS } from "@/config/domain-proof";
 import { getTerminalProfile } from "@/features/terminal/profile-cache";
 import { checkDns, type DnsCheck } from "@/lib/domain-proof/dns";
 import { readClaim } from "@/lib/domain-proof/records";
+import { onReturnToFront } from "@/lib/foreground";
 import { logFailure } from "@/lib/log/log";
 import { currentRelays } from "@/lib/relays/current";
 import { isCardHolderProfile, profileAccount, type TerminalProfile } from "@/lib/terminal/model";
@@ -170,10 +170,7 @@ export function useDeviceDomain(): DeviceDomain | null {
 export function useDeviceDomainSync(account: string): void {
   useEffect(() => {
     void refreshDeviceDomain({ force: state !== null && state.account !== account.toLowerCase() });
-    const subscription = AppState.addEventListener("change", (next) => {
-      if (next === "active") void refreshDeviceDomain();
-    });
-    return () => subscription.remove();
+    return onReturnToFront(() => void refreshDeviceDomain());
   }, [account]);
 }
 

@@ -7,7 +7,7 @@ import { FeeDisc } from "@/features/fees/FeeDisc";
 import { feeRateText, feeStartText, feeStarted } from "@/features/fees/terms";
 import { mtPelerinFeeRangeText } from "@/features/onboarding/SplitFees";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { formatPercent } from "@/lib/locale/format";
 import { makeStyles, sans, type } from "@/theme";
 
@@ -19,7 +19,7 @@ import { makeStyles, sans, type } from "@/theme";
 export function ReceiveFees() {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const settings = useAccountSettings();
   if (getFeeAddress() === null || settings === null) return null;
   const { bitcoinPercent, payoutCurrency } = settings;

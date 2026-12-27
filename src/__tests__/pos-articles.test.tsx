@@ -911,7 +911,9 @@ describe("point of sale's scan", () => {
     });
     const readAgain = async () => {
       await act(async () => {
-        for (const listener of listeners) listener("active");
+        for (const state of ["background", "active"] as const) {
+          for (const listener of [...listeners]) listener(state);
+        }
       });
       await act(async () => undefined);
     };

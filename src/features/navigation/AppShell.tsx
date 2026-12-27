@@ -1,7 +1,7 @@
 import { router, useGlobalSearchParams, usePathname, useRouter } from "expo-router";
 import { CommonActions, StackActions } from "expo-router/react-navigation";
 import { TabSlot, useTabsWithTriggers, type TabsSlotRenderOptions } from "expo-router/ui";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, Linking, Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -143,6 +143,8 @@ function requestKeyOf(
   return link ? `printed:${link.number}:${link.scan}` : null;
 }
 
+const NONE_OPENED: ReadonlySet<string> = new Set();
+
 /** What the side bar and the dock need from the app. */
 export type NavigationProps = {
   /** A point of sale's navigation, a card's profile's, or a card holder's ("Cards", "Settings"). */
@@ -215,6 +217,13 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
   // The check of the 12 words told by the phone too, the app closed
   // (src/features/recovery-check/reminders.ts).
   useRecoveryReminders(unlocked);
+  // The destinations shown since the last unlock (renderScreen): adjusted while rendering.
+  const [opened, setOpened] = useState(NONE_OPENED);
+  if (!unlocked) {
+    if (opened.size > 0) setOpened(NONE_OPENED);
+  } else if (current !== null && !opened.has(current)) {
+    setOpened(new Set([...opened, current]));
+  }
   const { unlock, unlocking, preparing } = useUnlock(profile);
   // The app's own lock, over everything (app-lock/): a code's link waits until it is lifted.
   const covered = useAppLockCovered();
@@ -469,7 +478,10 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
   // Hidden (a screen of the whole window, an invoice): closed, not opened again.
   if (profilesAsked && (fullScreen || invoiceShown)) setProfilesAsked(false);
   const profilesOpen = profilesAsked && !fullScreen && !invoiceShown;
-  const opener = { open: () => setProfilesAsked(true), shown: profilesOpen };
+  const opener = useMemo(
+    () => ({ open: () => setProfilesAsked(true), shown: profilesOpen }),
+    [profilesOpen]
+  );
   // The feature previews stay over a screen of the whole window ("Try it" opens one): they keep
   // their place from one screen to the next.
   const previewsCalm =
@@ -505,16 +517,24 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
   };
 
   // A point of sale's phone has its dock; a card's, none: the headers lead from one destination to
-  // the other (header-navigation.tsx), its profiles' list opens from "Settings". The context's
-  // value stays the same function (the latest `navigate` behind it): a new one at each of this
-  // shell's renders would render every screen reading it again.
+  // the other (header-navigation.tsx), its profiles' list opens from "Settings". The contexts'
+  // values stay the same (the latest functions behind them): new ones at each of this shell's
+  // renders would render every screen reading them again.
   const docked = !desktop && kind === "merchant";
-  const latestNavigate = useRef(props.navigate);
+  const latest = useRef({ navigate: props.navigate, unlock: unlockTo });
   useEffect(() => {
-    latestNavigate.current = props.navigate;
+    latest.current = { navigate: props.navigate, unlock: unlockTo };
   });
   const [headerNavigate] = useState(
-    () => (destination: Destination) => latestNavigate.current(destination)
+    () => (destination: Destination) => latest.current.navigate(destination)
+  );
+  const shellUnlock = useMemo(
+    () => ({
+      unlock: (destination: Destination | null) => latest.current.unlock(destination),
+      unlocking,
+      preparing
+    }),
+    [unlocking, preparing]
   );
   const slot = away ? null : (
     <TabSlot
@@ -522,7 +542,7 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
       // The screens are plain views (ScreenTransition), not react-native-screens' Screen.
       detachInactiveScreens={false}
       renderFn={(descriptor, options) =>
-        renderScreen(descriptor.route.name, descriptor.render(), options, unlocked, kind)
+        renderScreen(descriptor.route.name, descriptor.render(), options, unlocked, kind, opened)
       }
     />
   );
@@ -530,7 +550,7 @@ export function AppShell({ profile, kind }: { profile: AccountProfile; kind: She
   return (
     <NavigationContent>
       <ProfilesOpenerContext.Provider value={opener}>
-        <ShellUnlockContext.Provider value={{ unlock: unlockTo, unlocking, preparing }}>
+        <ShellUnlockContext.Provider value={shellUnlock}>
           {/* One tree for both layouts: the screens keep their place when the window crosses the
           desktop width (resized, a tablet turned), so they are never mounted again (an invoice
           shown would be requested anew, and a payment of the first one never seen). */}
@@ -642,7 +662,10 @@ export function MemberAppShell() {
   const [profilesAsked, setProfilesAsked] = useState(false);
   if (profilesAsked && (fullScreen || invoiceShown)) setProfilesAsked(false);
   const profilesOpen = profilesAsked && !fullScreen && !invoiceShown;
-  const opener = { open: () => setProfilesAsked(true), shown: profilesOpen };
+  const opener = useMemo(
+    () => ({ open: () => setProfilesAsked(true), shown: profilesOpen }),
+    [profilesOpen]
+  );
   const hintAllowed = !invoiceShown && !fullScreen && !profilesOpen;
   const props: NavigationProps = {
     kind: "merchant",
@@ -839,17 +862,22 @@ function SidebarHint({ allowed, onOpen }: { allowed: boolean; onOpen: () => void
 
 /**
  * Like expo-router's default tab slot: screens stay mounted once shown, hidden while another is.
- * In till mode, nothing of a locked destination renders (but those that open in it, `kind`'s).
+ * In till mode, nothing of a locked destination renders (but those that open in it, `kind`'s), and
+ * after an unlock it mounts once shown again (`opened`): mounting all of them at once would hold up
+ * the one shown. Those that open in till mode stay mounted, the till with its invoice.
  */
 function renderScreen(
   name: string,
   screen: ReactNode,
   { isFocused, loaded }: TabsSlotRenderOptions,
   unlocked: boolean,
-  kind: ShellKind = "merchant"
+  kind: ShellKind = "merchant",
+  opened?: ReadonlySet<string>
 ) {
-  if (!unlocked && !opensInTillMode(name, kind)) return null;
-  if (!loaded && !isFocused) return null;
+  const locks = !opensInTillMode(name, kind);
+  if (!unlocked && locks) return null;
+  const mounted = locks && opened ? opened.has(name) : loaded;
+  if (!mounted && !isFocused) return null;
   return (
     <ScreenTransition key={name} focused={isFocused}>
       {screen}

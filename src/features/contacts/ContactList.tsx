@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { ListRow } from "@/components/ui/ListRow";
 import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import type { Contact } from "@/lib/contacts/record";
 import { foldText } from "@/lib/text/fold";
 import { makeStyles, proseLineHeight, radius, sans, type, useTheme } from "@/theme";
@@ -51,7 +51,7 @@ export function ContactList({
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const typed = query.trim() !== "";
 
   if (view.state === "loading") {

@@ -15,7 +15,7 @@ import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { useUnlocked } from "@/features/navigation/lock";
 import { testBitcoinNode, type NodeTest } from "@/features/onchain/node-test";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { formatInteger } from "@/lib/locale/format";
 import {
   isPayersNode,
@@ -56,7 +56,7 @@ import { useAccountSettings } from "./useAccountSettings";
 
 export function BitcoinNodeScreen() {
   const desktop = useIsDesktop();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const settings = useAccountSettings();
   const unlocked = useUnlocked(isMemberProfile(profile) ? "" : profile.walletId);
   if (

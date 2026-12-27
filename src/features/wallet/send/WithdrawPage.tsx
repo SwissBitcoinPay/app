@@ -9,7 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { useAccountTakingsSuspended } from "@/features/terminal/suspension";
 import { holdActivity } from "@/lib/activity";
 import type { Wallet, WithdrawSource } from "@/lib/breez/types";
@@ -114,7 +114,7 @@ function About({
   const styles = useSendStyles();
   const own = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const fiat = fixed ? format.fiat(source.maxSats) : null;
   return (
     <View style={own.about}>
@@ -156,7 +156,7 @@ function About({
 function Amount({ withdraw, format }: { withdraw: WithdrawState; format: WalletFormat }) {
   const styles = useSendStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const { source } = withdraw;
   if (withdraw.fixed) return null;
   const fiat = withdraw.amountSats !== null ? format.fiat(withdraw.amountSats) : null;
@@ -220,7 +220,7 @@ function Actions({
   const styles = useSendStyles();
   const own = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const { state } = withdraw;
   const label =
     withdraw.amountSats !== null && withdraw.amountIssue === null

@@ -21,7 +21,7 @@ import {
   SPLIT_PAYOUT_THRESHOLD_CHF_MINOR
 } from "@/config/mtpelerin";
 import { getAccountSettings } from "@/features/account/session";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { fiatPlaceholder, parseFiatMinor, parseSats } from "@/features/wallet/send/amount";
 import { withCurrency } from "@/lib/locale/currency";
 import { formatInteger } from "@/lib/locale/format";
@@ -168,7 +168,7 @@ export function SalePage({ ready }: { ready: SellReady }) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const { flow, draft, setDraft, push } = useSellNav();
-  const { digits, languageTag, profile } = usePos();
+  const { digits, languageTag, profile } = usePosProfile();
   const saleRate = useSaleRate(flow, profile.currency);
   // No rate of Mt Pelerin's to convert francs: sats only (never the app's rate, see above).
   const fiatAvailable = saleRate.state !== "failed";
@@ -589,7 +589,7 @@ function TransferChoice({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const feeThreshold = transferThresholdText(
     t,
     currency,
@@ -670,7 +670,7 @@ function PendingGauge({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const digits = currencyDigits(currency);
   const amount = (minor: number) => formatFiat(minor, digits, languageTag);
   const known = typeof held === "number";
@@ -751,7 +751,7 @@ function PendingGauge({
 function LimitMeter({ label, use, testID }: { label: string; use: LimitUse; testID: string }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const { usedMinor, limitMinor } = use;
   const limit = fiatText(limitMinor, "CHF", languageTag);
   return (
@@ -810,7 +810,7 @@ export function QuotePage({ quote }: { quote: SaleQuote }) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const { flow, replace, lock, draft, setDraft, onSold } = useSellNav();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const { order, account, sats, payment } = quote;
   const left = useSecondsLeft(order.expiresAt);
   const [paying, setPaying] = useState(false);

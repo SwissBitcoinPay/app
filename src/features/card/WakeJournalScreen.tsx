@@ -13,7 +13,7 @@ import { Text } from "@/components/ui/Text";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { GroupLabel, SettingsCard, SettingsRow } from "@/features/settings/parts";
 import { PosFrame } from "@/features/terminal/PosFrame";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import {
   cardSocketStatus,
   openCardSocketBatterySettings,
@@ -114,7 +114,7 @@ function JournalBody() {
   const styles = useStyles();
   const { t } = useTranslation();
   const { notify } = useNotifications();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const [view, setView] = useState<JournalView>({ phase: "loading" });
   // Each clearing starts the reads again: one begun before it never shows the wakes cleared.
   const [clearings, setClearings] = useState(0);

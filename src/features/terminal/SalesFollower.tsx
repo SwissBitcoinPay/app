@@ -1,6 +1,5 @@
 import { hexToBytes } from "@noble/hashes/utils.js";
 import { useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
 
 import { ACTIVITY_LOOKBACK_SECONDS } from "@/features/activity/load";
 import { JUDGED_MARGIN_SECONDS } from "@/features/activity/model";
@@ -12,6 +11,7 @@ import {
 import { recordSaleVerdict } from "@/features/team/member";
 import { saleSightings } from "@/features/team/sale-sightings";
 import type { SightingsBook } from "@/features/onchain/useOnchainTimes";
+import { onReturnToFront } from "@/lib/foreground";
 import { logFailure } from "@/lib/log/log";
 import { saleRegistry } from "@/lib/registry/registry";
 import type { Settlement } from "@/features/terminal/useSale";
@@ -212,13 +212,11 @@ export function SalesFollower({ profile }: { profile: TerminalProfile }) {
   useEffect(() => {
     const next = () => setRound((count) => count + 1);
     const timer = setInterval(next, SALES_FOLLOW_INTERVAL_MS);
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") next();
-    });
+    const unfollow = onReturnToFront(next);
     const unsubscribe = subscribeSaleReleases(next);
     return () => {
       clearInterval(timer);
-      subscription.remove();
+      unfollow();
       unsubscribe();
     };
   }, []);

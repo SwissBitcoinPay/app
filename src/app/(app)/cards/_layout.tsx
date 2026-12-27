@@ -2,7 +2,7 @@ import { Stack } from "expo-router";
 
 import { LockedCards } from "@/features/card/LockedCards";
 import { useUnlocked } from "@/features/navigation/lock";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { accountProfile } from "@/lib/terminal/model";
 import { useTheme } from "@/theme";
 
@@ -18,7 +18,7 @@ import { useTheme } from "@/theme";
  */
 export default function CardsLayout() {
   const { colors } = useTheme();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const account = accountProfile(profile);
   const unlocked = useUnlocked(account?.walletId ?? "");
   if (account && !unlocked) return <LockedCards />;

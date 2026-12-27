@@ -14,7 +14,7 @@ import { useOwnerActivity } from "@/features/activity/useActivity";
 import { CardDrain } from "@/features/card/CardDrain";
 import { useCardWallet } from "@/features/card/CardWalletPanel";
 import { settleCardFeesNow } from "@/features/fees/collect-sync";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { ExportSheet } from "@/features/wallet/export/ExportSheet";
 import { useWalletFormat } from "@/features/wallet/format";
 import { formatSats } from "@/features/wallet/send/amount";
@@ -329,7 +329,7 @@ function FundsLine({
 /** An amount in the display currency with its exact sats, else in sats alone (no rate). */
 function useFigure(): (sats: bigint) => string {
   const format = useWalletFormat();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   return (sats) => {
     const exact = formatSats(sats, languageTag);
     const fiat = format.fiat(sats);

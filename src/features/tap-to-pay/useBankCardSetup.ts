@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 
 import { useUnlocked } from "@/features/navigation/lock";
 import { useShellUnlock } from "@/features/navigation/unlock-context";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { isMemberProfile } from "@/lib/terminal/model";
 
 /** "Bank card" of the settings, opened from a sale: its back button returns to that sale. */
@@ -19,7 +19,7 @@ export const BANK_CARD_FROM_SALE = "/settings/bank-card?from=sale";
  */
 export function useBankCardSetup(refused: () => void): () => void {
   const router = useRouter();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const unlocked = useUnlocked(isMemberProfile(profile) ? "" : profile.walletId);
   const shell = useShellUnlock();
   const latestRefused = useRef(refused);

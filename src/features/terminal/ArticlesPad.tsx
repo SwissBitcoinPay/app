@@ -23,7 +23,7 @@ import {
   type
 } from "@/theme";
 
-import { usePos } from "./pos";
+import { usePos, usePosProfile } from "./pos";
 
 /** Between the tiles, both ways. */
 const GAP = space[4];
@@ -134,7 +134,7 @@ function ArticleTile({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const { hovered, hoverProps } = useHover();
   return (
     <View style={width === undefined ? styles.tileFallback : { width }}>
@@ -236,7 +236,7 @@ export function QuantityStepper({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   return (
     <View style={styles.stepper} testID={testID}>
       <IconButton

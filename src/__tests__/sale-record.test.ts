@@ -3,22 +3,26 @@ import { renderHook, waitFor } from "@testing-library/react-native";
 
 import type { PointOfSaleProfile, Sale } from "@/features/terminal/pos";
 import type { ChargeState } from "@/features/terminal/useCharge";
+import { DEFAULT_RELAYS } from "@/config/relays";
 import { useSaleRecord } from "@/features/team/useSaleRecord";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import type { Invoice } from "@/lib/lightning/lnurl";
 import { deriveSaleKeys } from "@/lib/registry/registry";
 import { deriveMemberKeys } from "@/lib/team/keys";
 import {
+  fetchMemberRecords,
   memberRecordsOf,
+  type MemberSale,
+  publishMemberRecord,
   saleEvent,
-  saleRecordKey,
-  type MemberSale
+  saleRecordKey
 } from "@/lib/team/member-records";
 
 import { loadFollowedSales, resetFollowedSales } from "@/features/terminal/sale-follow";
 
 import { taprootAddress } from "../../jest/bitcoin";
 import { makeInvoice, preimagePair } from "../../jest/lightning";
+import { slowItems } from "../../jest/pace";
 
 jest.mock("../features/team/member", () => ({
   recordSale: jest.fn(),
@@ -248,6 +252,40 @@ describe("useSaleRecord", () => {
     // As every reader reads it back.
     const record = { version: 1, onchainTag: null, ...paid } as MemberSale;
     expect(memberRecordsOf(KEYS, [saleEvent(KEYS, record)]).sales).toEqual([record]);
+  });
+
+  it("gives records read the same in slices, and none once the account closes meanwhile", async () => {
+    jest.useRealTimers();
+    const KEYS = deriveMemberKeys(new Uint8Array(32).fill(8));
+    const events = [1, 2, 3].map((n) =>
+      saleEvent(KEYS, {
+        version: 1,
+        paymentHash: invoice(n).decoded.paymentHash,
+        sats: "10000",
+        fiat: { minor: 500, digits: 2, currency: "CHF" },
+        note: "",
+        verifyUrl: invoice(n).verifyUrl,
+        createdAt: NOW + n,
+        expiresAt: NOW + 600,
+        paidAt: null,
+        onchainAddress: null,
+        onchainTag: null,
+        sale: "e1".repeat(32)
+      })
+    );
+    for (const event of events) await publishMemberRecord(KEYS, event, DEFAULT_RELAYS);
+    const atOnce = memberRecordsOf(KEYS, events);
+    expect(atOnce.sales).toHaveLength(3);
+
+    const slow = slowItems();
+    expect(await fetchMemberRecords(KEYS, 0, DEFAULT_RELAYS)).toEqual(atOnce);
+    slow.restore();
+
+    let open = true;
+    const closing = slowItems(() => (open = false));
+    const read = fetchMemberRecords(KEYS, 0, DEFAULT_RELAYS, undefined, () => open);
+    expect(await read).toBeNull();
+    closing.restore();
   });
 
   it("reads a record's proofs only as written: on a paid record, each once, 64 hex digits", () => {

@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useActivityFormat } from "@/features/activity/format";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { withCurrency } from "@/lib/locale/currency";
 import { formatPercent } from "@/lib/locale/format";
 
@@ -26,7 +26,7 @@ export function KeepInBitcoin({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const format = useActivityFormat();
   const worth = (sats: bigint) => {
     const figure = format.fiatFigure(sats);

@@ -23,9 +23,10 @@ import { logFailure } from "@/lib/log/log";
 import type { NostrEvent } from "@/lib/nostr/event";
 import { COPIES_AT_ONCE, publishAgain, publishToRelays, type RelayCall } from "@/lib/nostr/pool";
 import { EPOCH_PART_BYTES, signedAt } from "@/lib/nostr/record";
+import { readPaced } from "@/lib/pace";
 import { nowUnix } from "@/lib/rates/snapshot";
 import {
-  archiveOf,
+  archiveReader,
   archivedMonth,
   fetchArchiveAnswers,
   monthEnd,
@@ -51,6 +52,7 @@ import {
 import { openRecordLinkKey } from "@/lib/payment-link/sealed-key";
 import { settledDeclarationsOf } from "@/lib/registry/registry";
 import {
+  areTeamKeysUsable,
   deriveArchiveKeys,
   deriveLinkKeyReader,
   deriveLinkOwner,
@@ -220,7 +222,9 @@ async function readNow(state: Known, relays: readonly string[]): Promise<Archive
     archiveCall(state.team, relays)
   );
   // Derived again: wiped meanwhile (the account closed), nothing read is kept.
-  const answers = archiveOf(deriveArchiveKeys(state.team), raw);
+  const answers = await readPaced(archiveReader(deriveArchiveKeys(state.team), raw), () =>
+    areTeamKeysUsable(state.team)
+  );
   for (const [address, entry] of answers.parts) learn(state, address, entry);
   for (const address of answers.newer) state.newer.add(address);
   if (answers.state) learnState(state, answers.state);
@@ -470,7 +474,7 @@ async function copyMonth(
       { key: deriveRegistryKey(team), reader: deriveRegistryReader(team) },
       undecided.map(({ hash }) => hash),
       invoiceNetwork(),
-      { relays }
+      { relays, alive: () => areTeamKeysUsable(team) }
     );
     if (settled === null) return "left";
     const takerOf = takers();

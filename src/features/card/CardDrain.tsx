@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { unlockFailureMessage } from "@/features/account/usePasskeyAccount";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { useWalletFormat } from "@/features/wallet/format";
 import { formatSats } from "@/features/wallet/send/amount";
 import { Scanner, canScan } from "@/features/wallet/send/Scanner";
@@ -394,7 +394,7 @@ function useDrainText(subject: DrainSubject): (key: DrainTextKey, amount?: strin
 /** Sats as the card's panel shows them: in the display currency, else in sats. */
 function useAmount(): (sats: bigint) => string {
   const format = useWalletFormat();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   return (sats) => format.fiat(sats) ?? formatSats(sats, languageTag);
 }
 
@@ -403,7 +403,7 @@ type Figure = { value: string; sats?: string };
 
 function useFigure(): (sats: bigint) => Figure {
   const format = useWalletFormat();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   return (sats) => {
     const exact = formatSats(sats, languageTag);
     const fiat = format.fiat(sats);

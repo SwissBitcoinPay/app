@@ -9,7 +9,7 @@ import { useNotifications } from "@/features/notifications/NotificationsProvider
 import { RelaysScreenBody } from "@/features/relays/RelaysPanel";
 import { loadIntegrations } from "@/features/team/owner";
 import { PosFrame } from "@/features/terminal/PosFrame";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { isMemberProfile } from "@/lib/terminal/model";
 import { space } from "@/theme";
 
@@ -82,7 +82,7 @@ export function useIntegrationsRelaysNotice(open: boolean): string | null {
 export function AccountRelaysScreen() {
   const router = useRouter();
   const desktop = useIsDesktop();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const settings = useAccountSettings();
   const back = () => (router.canGoBack() ? router.back() : router.replace("/settings"));
 

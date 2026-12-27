@@ -36,7 +36,7 @@ import { useNotifications } from "@/features/notifications/NotificationsProvider
 import { cardMtpAccess } from "@/features/sell/account-flow";
 import { PoweredByMtPelerin } from "@/features/sell/MtPelerinLogo";
 import { ReservedNote } from "@/features/sell/ReservedNote";
-import { useCardHolder, usePos } from "@/features/terminal/pos";
+import { useCardHolder, usePos, usePosProfile } from "@/features/terminal/pos";
 import { useAccountTakingsSuspended } from "@/features/terminal/suspension";
 import { useWalletFormat } from "@/features/wallet/format";
 import { fiatPlaceholder, formatSats } from "@/features/wallet/send/amount";
@@ -252,7 +252,7 @@ export function CardWalletFlow({
   const styles = useStyles();
   const { t } = useTranslation();
   const { notify } = useNotifications();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const desktop = useIsDesktop();
   // The account's takings suspended: no top-up from another wallet (OtherWallet).
   const suspended = useAccountTakingsSuspended();
@@ -1056,7 +1056,7 @@ function MainSource({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const { hovered, hoverProps } = useHover();
   const availableText = t("cards.wallet.mainAvailable", {
     amount: formatSats(available, languageTag)
@@ -1303,7 +1303,7 @@ function CardValue({
  */
 function useQuoteLines(quote: TransferQuote, action: Action) {
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   if (quote.state !== "ready") {
     return {
       fee: quote.state === "preparing" ? t("wallet.sendSheet.feePreparing") : "—",
@@ -2035,7 +2035,7 @@ export function useBuyLink(
 ): { url: string | null; phone: boolean } | null {
   const { scheme } = useTheme();
   const { i18n } = useTranslation();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const language = i18n.language;
   const dark = scheme === "dark";
   const { currency } = profile;
@@ -2341,7 +2341,7 @@ function InvoiceView({
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const format = useWalletFormat();
   // Past its time by this device's clock (its deadline: counted from when the wallet gave it), and
   // read since without its payment: never said on the time alone.
@@ -2523,7 +2523,7 @@ function BitcoinAddress({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const [attempt, setAttempt] = useState(0);
   const [made, setMade] = useState<{ attempt: number; address: string | null } | null>(null);
   useEffect(() => {
@@ -2664,7 +2664,7 @@ function ReturnAmount({
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const format = useWalletFormat();
   const [running, setRunning] = useState(false);
   const all = sats > 0n && sats === held;
@@ -2764,7 +2764,7 @@ function Confirmation({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const format = useWalletFormat();
   const { quote, cardBalanceSats } = step.transfer;
   const recharge = step.action === "recharge";

@@ -31,7 +31,7 @@ import {
 } from "@/config/contacts";
 import { CopyButton } from "@/features/activity/parts";
 import { pauseClock } from "@/features/migration/TransferProgress";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { RecipientTools } from "@/features/wallet/send/SendSheet";
 import { PARSE_DELAY_MS } from "@/features/wallet/send/useSend";
 import { SendError } from "@/lib/breez/errors";
@@ -157,7 +157,7 @@ export function ContactEditor({
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   // What "Send"'s reader answered for the text `text` (the latest only).
   const [answer, setAnswer] = useState<{ text: string; read: Read } | null>(null);
   // What the look for the key `for` (its key, format and round) told last.

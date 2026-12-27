@@ -11,7 +11,7 @@ import { Text } from "@/components/ui/Text";
 import { TextField } from "@/components/ui/TextField";
 import { CALLING_CODES, DEFAULT_PHONE_COUNTRY, dialCodeOf } from "@/config/calling-codes";
 import { getAccountSettings } from "@/features/account/session";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import type { Language } from "@/i18n/languages";
 import { getCountryName } from "@/lib/countries";
 import { proposedSellCurrency } from "@/lib/mtpelerin/sale";
@@ -457,7 +457,7 @@ function BankStep() {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const { push } = useSellNav();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const currency = proposedSellCurrency({
     payout: getAccountSettings()?.payoutCurrency ?? null,
     display: profile.currency,

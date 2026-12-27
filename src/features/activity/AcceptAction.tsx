@@ -8,7 +8,7 @@ import { Callout } from "@/components/ui/Callout";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { openTeam } from "@/features/team/owner";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { nowUnix } from "@/lib/clock";
 import { logFailure } from "@/lib/log/log";
 import { formatInteger } from "@/lib/locale/format";
@@ -140,7 +140,7 @@ export function AcceptAction({
   onAccepted: () => void;
 }) {
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const { acceptance, open, dialog } = useAcceptDialog(
     item,
     acceptanceTexts((fiat) => format.fiatText(fiat), languageTag),

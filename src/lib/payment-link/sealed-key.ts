@@ -2,7 +2,12 @@ import { schnorr } from "@noble/curves/secp256k1.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
 import type { NostrKeys } from "@/lib/nostr/keys";
-import { conversationKey, nip44Decrypt, nip44Encrypt } from "@/lib/nostr/nip44";
+import {
+  conversationKey,
+  nip44Decrypt,
+  nip44Encrypt,
+  sharedConversationKey
+} from "@/lib/nostr/nip44";
 
 /*
  * A payment link's own signing key, sealed for the owner alone:
@@ -53,7 +58,7 @@ export function sealLinkKeyFor(
  */
 export function openLinkKey(sealed: string, reader: NostrKeys, author: string): Uint8Array | null {
   try {
-    const text = nip44Decrypt(sealed, conversationKey(reader.secretKey, author));
+    const text = nip44Decrypt(sealed, sharedConversationKey(reader.secretKey, author));
     if (!/^[0-9a-f]{64}$/.test(text)) return null;
     const secretKey = hexToBytes(text);
     return bytesToHex(schnorr.getPublicKey(secretKey)) === author ? secretKey : null;

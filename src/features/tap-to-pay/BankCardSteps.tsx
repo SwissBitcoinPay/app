@@ -35,7 +35,7 @@ import {
   useSettingsSaved
 } from "@/features/settings/parts";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import type { MerchantSettings } from "@/lib/settings/merchant";
 import { expectSystemUi } from "@/lib/system-ui";
 import { checkStripeKey } from "@/lib/tap-to-pay/key";
@@ -65,7 +65,7 @@ import { logStripeFailure, stripeErrorMessage } from "./stripe-failure";
 
 /** The owner's, on a device that takes bank cards: anything else goes back to "Settings". */
 function useOwnerSettings(): MerchantSettings | null {
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const settings = useAccountSettings();
   const unlocked = useUnlocked(isMemberProfile(profile) ? "" : profile.walletId);
   if (

@@ -22,7 +22,7 @@ import { OverlayModal } from "@/components/ui/overlay";
 import { Text } from "@/components/ui/Text";
 import type { CardImageSource } from "@/features/media/card-image";
 import { cardJpeg } from "@/features/media/pick-image";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { formatPercent } from "@/lib/locale/format";
 import { logFailure } from "@/lib/log/log";
 import {
@@ -305,7 +305,7 @@ function Framer({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const insets = useSafeAreaInsets();
   // The room the window has (its slot, between the texts and the buttons), once laid out.
   const [slot, setSlot] = useState<LayoutRectangle | null>(null);
@@ -515,7 +515,7 @@ function FramerDialog({
   const styles = useStyles();
   const dialogStyles = useDialogStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const window = DIALOG_WINDOW;
   const framer = useFraming(source, window, onUse);
   const { shown, ink, making } = framer;

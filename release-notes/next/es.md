@@ -23,6 +23,7 @@
 - **Monedero**: en «Recibir» encuentras ahora también tu dirección Spark, para recibir desde otro monedero Spark.
 - **Código a elegir**: Al cobrar, muestra solo el código Lightning o solo el de Bitcoin cuando la cartera del cliente no lea el código unificado. <!-- preview:code-choice -->
 - **Cobro**: la pantalla se ha rediseñado, el tiempo restante gira alrededor del código, una tarjeta rechazada se muestra en grande y todo cabe sin desplazarse.
+- **Fluidez**: la app responde más rápido, sobre todo justo después de desbloquearla.
 
 ### Corregido
 

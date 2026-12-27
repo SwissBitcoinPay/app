@@ -12,7 +12,7 @@ import type { ExportSources } from "@/features/activity/useActivity";
 import { DueDateField } from "@/features/invoices/DueDateField";
 import { dueDateLabel } from "@/features/invoices/format";
 import { calendarDate } from "@/features/invoices/invoices";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { documentLocale, toLanguage, type Language } from "@/i18n/languages";
 import { formatInteger } from "@/lib/locale/format";
 import { logFailure } from "@/lib/log/log";
@@ -83,7 +83,7 @@ function ExportForm({ sources, onDone }: { sources: ExportSources | null; onDone
   const { colors } = useTheme();
   const styles = useStyles();
   const { t, i18n } = useTranslation();
-  const { profile, digits, languageTag } = usePos();
+  const { profile, digits, languageTag } = usePosProfile();
   const inset = useSheetInset();
   const today = new Date();
   const [period, setPeriod] = useState<ExportPeriod>("thisMonth");

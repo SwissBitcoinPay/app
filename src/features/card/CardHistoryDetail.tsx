@@ -18,7 +18,7 @@ import { confirmAccountPasskey } from "@/features/account/wallet-access";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { useAmountUnit } from "@/features/settings/amount-unit";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
-import { usePos } from "@/features/terminal/pos";
+import { usePos, usePosProfile } from "@/features/terminal/pos";
 import { useRate } from "@/features/terminal/useRate";
 import { useWalletFormat } from "@/features/wallet/format";
 import { formatSignedFiat, satsToFiatMinor } from "@/features/wallet/model";
@@ -128,7 +128,7 @@ function TapDetail({
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const format = useWalletFormat();
   const moved = !nothingMoved(entry);
   const value = paymentValue(entry);
@@ -484,7 +484,7 @@ function MovementDetail({
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const format = useWalletFormat();
   const back = movement.kind === "return";
   // What left: a return, a withdrawal (its fee on top, an on-chain one's too).
@@ -639,7 +639,7 @@ function LegacyDetail({ row }: { row: LegacyCardRow }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const format = useWalletFormat();
   const received = row.kind === "recharge";
   const fee = msatsText(row.feeMsat, languageTag);
@@ -823,7 +823,7 @@ function Figure({
   struck: boolean;
 }) {
   const styles = useStyles();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const unit = useAmountUnit();
   if (unit === "fiat" && value !== null && !struck) {
     // The symbol on the side the device locale writes it, the sign before both ("−CHF 2.89").

@@ -23,6 +23,7 @@
 - **Lompakko**: kohdassa ”Vastaanota” näkyy nyt myös Spark-osoitteesi, jotta voit vastaanottaa toisesta Spark-lompakosta.
 - **Valitse koodi**: Näytä veloittaessasi pelkkä Lightning- tai Bitcoin-koodi, kun asiakkaan lompakko ei lue yhdistettyä koodia. <!-- preview:code-choice -->
 - **Veloitus**: näkymä on uudistettu: jäljellä oleva aika kiertää koodia, hylätty kortti näkyy suurella ja kaikki mahtuu vierittämättä.
+- **Nopeus**: sovellus vastaa nopeammin, varsinkin heti lukituksen avaamisen jälkeen.
 
 ### Korjattu
 

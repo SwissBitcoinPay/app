@@ -9,7 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { Text } from "@/components/ui/Text";
 import { MTPELERIN_POLL_MS } from "@/config/mtpelerin";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { formatDate } from "@/lib/locale/date";
 import { logFailure } from "@/lib/log/log";
 import { maskedIban, ownerNameText } from "@/lib/mtpelerin/accounts";
@@ -89,7 +89,7 @@ export function OrderPage({
   const { colors } = useTheme();
   const { t } = useTranslation();
   const { flow, close, push } = useSellNav();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   // The order (its amounts, its date), read by its id until Mt Pelerin lists it: a sale just
   // paid may not be listed yet. Never the whole year's orders for one.
   const [order, setOrder] = useState<MtpOrder | null>(null);
@@ -366,7 +366,7 @@ function Timeline({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const received: SaleStep = paid ? "done" : (progress?.received ?? "todo");
   const converted: SaleStep =
     progress?.converted === "done" || progress?.converted === "failed"

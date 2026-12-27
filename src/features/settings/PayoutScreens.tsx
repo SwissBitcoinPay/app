@@ -38,7 +38,7 @@ import { KeepInBitcoin } from "@/features/sell/KeepInBitcoin";
 import { IbanTakenSwitch } from "@/features/sell/MtpLogout";
 import { Failure, Waiting } from "@/features/sell/parts";
 import { readPendingSplit, type WaitingShare } from "@/features/sell/split-release";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { formatPercent } from "@/lib/locale/format";
 import { logFailure } from "@/lib/log/log";
@@ -105,7 +105,7 @@ function useBackToSettings() {
  * sale as "Create my merchant profile" ends, while its screen still shows.
  */
 function useOpenedForCardHolder(): boolean {
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const [cardHolder] = useState(() => isCardHolderProfile(profile));
   return cardHolder;
 }

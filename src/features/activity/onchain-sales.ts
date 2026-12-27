@@ -8,6 +8,7 @@ import { paymentParts } from "@/lib/onchain/replacement";
 import { ownerLeasesOf, type OwnerLease } from "@/lib/registry/onchain";
 import { ownerOnchainPaymentsOf } from "@/lib/registry/onchain-payments";
 import {
+  areTeamKeysUsable,
   deriveRegistryKey,
   deriveRegistryReader,
   integrationSecretKey,
@@ -162,7 +163,7 @@ async function readPosSales(
     { key: deriveRegistryKey(team), reader: deriveRegistryReader(team) },
     deposits.map(({ txid }) => txid),
     invoiceNetwork(),
-    { relays }
+    { relays, alive: () => areTeamKeysUsable(team) }
   );
   if (read === null) return null;
   const sales = new Map<string, DeclaredSale[]>();

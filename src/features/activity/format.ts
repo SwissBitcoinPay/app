@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { CalloutStep } from "@/components/ui/Callout";
 import type { IconName } from "@/components/ui/Icon";
 import type { PillSign } from "@/components/ui/StatusPill";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { useWalletFormat } from "@/features/wallet/format";
 import {
   dayOf,
@@ -206,7 +206,7 @@ export function paidRate(
 export function useActivityFormat() {
   const { t } = useTranslation();
   const wallet = useWalletFormat();
-  const { languageTag, digits, rate } = usePos();
+  const { languageTag, digits, shownRate } = usePosProfile();
   const rates = useSyncExternalStore(followPaymentRates, knownPaymentRates);
 
   const fiatText = (fiat: Fiat, sign: Sign = ""): string =>
@@ -247,8 +247,8 @@ export function useActivityFormat() {
       if (paid === null) return null;
       return { rate: paid.rate, digits: currencyDigits(paid.currency), currency: paid.currency };
     }
-    if (rate.rate === undefined) return null;
-    return { rate: rate.rate, digits, currency: wallet.currency };
+    if (shownRate === undefined) return null;
+    return { rate: shownRate, digits, currency: wallet.currency };
   };
 
   /**
@@ -469,8 +469,8 @@ export function useActivityFormat() {
         else parts.push({ minor: BigInt(value.fiat.minor), digits: value.fiat.digits });
       } else {
         sats += value.sats;
-        if (rate.rate === undefined) convertible = false;
-        else parts.push({ minor: satsToFiatMinor(value.sats, digits, rate.rate), digits });
+        if (shownRate === undefined) convertible = false;
+        else parts.push({ minor: satsToFiatMinor(value.sats, digits, shownRate), digits });
       }
     }
     let text: string | null;

@@ -1,6 +1,7 @@
 import { AppState } from "react-native";
 
 import { resetClock } from "@/lib/clock";
+import { resetPace } from "@/lib/pace";
 
 import type * as BreezFake from "./jest/breez-sdk";
 import type * as DatePickerFake from "./jest/datetimepicker";
@@ -166,6 +167,8 @@ beforeEach(async () => {
     .resetRelayStatuses();
   // Back to the device's clock: an invoice of a test may have corrected it (src/lib/clock.ts).
   resetClock();
+  // No paced read of an earlier test waiting for a turn its fake clock never gave (src/lib/pace.ts).
+  resetPace();
   // No node announces an alias but those the test names (jest/node-aliases.ts).
   jest
     .requireActual<typeof import("./jest/node-aliases")>("./jest/node-aliases")
@@ -335,4 +338,10 @@ afterEach(() => {
       "./src/features/terminal/address-description"
     )
     .resetAddressDescription();
+  // Nor does the measure of an unlock's load (src/features/navigation/unlock-load.ts).
+  jest
+    .requireActual<typeof import("@/features/navigation/unlock-load")>(
+      "./src/features/navigation/unlock-load"
+    )
+    .dropUnlockLoad();
 });

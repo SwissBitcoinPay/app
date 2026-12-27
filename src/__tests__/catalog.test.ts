@@ -31,6 +31,7 @@ import { changesArticle, copyCatalog } from "@/features/catalog/catalog";
 import { createImage, fetchImage, publishImage } from "@/lib/media/image";
 
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { slowItems } from "../../jest/pace";
 
 const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 
@@ -192,6 +193,26 @@ describe("articles", () => {
       .find((stored) => stored.tags[0]?.[1] === articleAddress(keys, older.id))!;
     expect(event.content).not.toContain("Espresso");
     expect(JSON.stringify(event.tags)).not.toContain(older.id);
+  });
+
+  it("are read the same in slices, and as if no relay answered once the account closes meanwhile", async () => {
+    await publishArticle(articleEvent(keys, article({ name: "Espresso" })), call);
+    await publishArticle(articleEvent(keys, article({ name: "Butter croissant" })), call);
+    const atOnce = await fetchArticles(keys, call);
+    expect(atOnce.articles).toHaveLength(2);
+
+    const slow = slowItems();
+    expect(await fetchArticles(keys, call)).toEqual(atOnce);
+    slow.restore();
+
+    let open = true;
+    const closing = slowItems(() => (open = false));
+    expect(await fetchArticles(keys, call, () => open)).toEqual({
+      articles: [],
+      newerUnreadable: false,
+      answered: 0
+    });
+    closing.restore();
   });
 
   it("ignore records at another article's address, and other authors", async () => {

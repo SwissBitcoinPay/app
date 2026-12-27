@@ -16,7 +16,7 @@ import { isAccountWalletOpen } from "@/features/account/wallet-access";
 import { useActivityFormat } from "@/features/activity/format";
 import { useSettingsFailure } from "@/features/settings/parts";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { readWalletPayments } from "@/features/wallet/payments-history";
 import type { WalletData } from "@/features/wallet/useWalletData";
 import { holdActivity } from "@/lib/activity";
@@ -177,7 +177,7 @@ export function useSplitSale({
   kept: boolean;
 } {
   const { t, i18n } = useTranslation();
-  const { profile, languageTag } = usePos();
+  const { profile, languageTag } = usePosProfile();
   const owner = ownerProfile(profile);
   const walletId = owner?.walletId ?? null;
   const settings = useAccountSettings();
@@ -677,7 +677,7 @@ function OfferBody({
   const styles = useStyles();
   const { colors } = useTheme();
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const sale = quoted?.quote ?? null;
   const left = useSecondsLeft(sale?.order.expiresAt ?? 0);
   const over = sale !== null && (quoted?.over === true || left <= 0);

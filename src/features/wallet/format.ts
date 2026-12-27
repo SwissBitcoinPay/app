@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import { relativeDayLabel } from "@/features/table/period-label";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import type { WalletPayment } from "@/lib/breez/types";
 import { withCurrency } from "@/lib/locale/currency";
 import { formatDate, formatDateCapitalized, withYear } from "@/lib/locale/date";
@@ -27,9 +27,8 @@ const DAY: Intl.DateTimeFormatOptions = { weekday: "long", day: "numeric", month
  */
 export function useWalletFormat() {
   const { t } = useTranslation();
-  const { profile, digits, languageTag, rate } = usePos();
+  const { profile, digits, languageTag, shownRate: current } = usePosProfile();
   const currency = profile.currency;
-  const current = rate.rate;
 
   /** "+17,46 CHF", null without a rate; `down`: rounded down, for a minimum (satsToFiatMinor). */
   const fiat = (

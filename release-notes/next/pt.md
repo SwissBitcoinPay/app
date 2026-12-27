@@ -23,6 +23,7 @@
 - **Carteira**: em «Receber» encontra agora também o seu endereço Spark, para receber de outra carteira Spark.
 - **Código à escolha**: Ao cobrar, mostre só o código Lightning ou só o Bitcoin quando a carteira do cliente não ler o código unificado. <!-- preview:code-choice -->
 - **Cobrança**: o ecrã foi redesenhado, o tempo restante corre à volta do código, um cartão recusado aparece em grande e tudo cabe sem deslizar.
+- **Rapidez**: a app responde mais depressa, sobretudo logo após o desbloqueio.
 
 ### Corrigido
 

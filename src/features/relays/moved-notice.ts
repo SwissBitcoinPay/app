@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { AppState } from "react-native";
 
 import { MOVE_RECORDS_MARGIN_SECONDS } from "@/config/relays";
 import { getAccountWalletId } from "@/features/account/session";
@@ -7,6 +6,7 @@ import { ownerDeviceKeys, ownerDevicesShared } from "@/features/team/owner-devic
 import { invoiceNetwork } from "@/features/terminal/invoice";
 import { getTerminalProfile } from "@/features/terminal/profile-cache";
 import { loadBusinessRegistry } from "@/features/terminal/registry-key";
+import { onReturnToFront } from "@/lib/foreground";
 import { logFailure } from "@/lib/log/log";
 import { currentRelays } from "@/lib/relays/current";
 import { sameRelayList } from "@/lib/relays/list";
@@ -83,12 +83,10 @@ export function useRelaysMoveWatch(profile: OwnerTerminalProfile): void {
     const look = () => void followRelaysMove(walletId, backupKey);
     look();
     const timer = setInterval(look, MOVED_CHECK_INTERVAL_MS);
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") look();
-    });
+    const unfollow = onReturnToFront(look);
     return () => {
       clearInterval(timer);
-      subscription.remove();
+      unfollow();
     };
   }, [walletId, backupKey]);
 }

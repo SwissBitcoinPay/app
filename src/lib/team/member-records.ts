@@ -23,6 +23,7 @@ import {
 import { parseTaprootAddress } from "@/lib/onchain/address";
 import { HOUR_SECONDS } from "@/lib/rates/sources";
 import { toleranceOf } from "@/lib/onchain/tolerance";
+import { readAll, readPaced, unlessStopped, type Reader } from "@/lib/pace";
 import { currentRelays } from "@/lib/relays/current";
 import { ONCHAIN_PAYMENT_DECLARATIONS } from "@/lib/registry/onchain-payments";
 import { copyDeclarations, sumCopies, type DeclarationsCopy } from "@/lib/registry/registry";
@@ -1155,13 +1156,15 @@ export type MemberRecords = {
  * `wanted` are read (the owner's links alone skip a year of sales), authenticated as each of them
  * (a relay may give an author's records to that author only). Read until a majority answered:
  * each record is published to one (member.ts). Null when fewer did: a sale not final yet, or a
- * link, may be missing (unsettled.ts decides with them whether the account may be deleted).
+ * link, may be missing (unsettled.ts decides with them whether the account may be deleted), or once
+ * `alive` tells no more (pacedEach).
  */
 export async function fetchMemberRecords(
   keys: MemberKeys,
   since: number,
   relays: readonly string[] = currentRelays(),
-  wanted: { sales: boolean; links: boolean } = { sales: true, links: true }
+  wanted: { sales: boolean; links: boolean } = { sales: true, links: true },
+  alive?: () => boolean
 ): Promise<MemberRecords | null> {
   const authors = [...(wanted.sales ? [keys.nostr] : []), ...(wanted.links ? [keys.links] : [])];
   // Every record of the member since then: more than a relay sends for one filter, page after page.
@@ -1176,7 +1179,8 @@ export async function fetchMemberRecords(
     { quorum: "majority" }
   );
   if (answers.size < majority(relays.length)) return null;
-  return memberRecordsOf(keys, [...answers.values()].flat(), wanted);
+  const reader = memberRecordsReader(keys, [...answers.values()].flat(), wanted);
+  return unlessStopped(() => readPaced(reader, alive), null);
 }
 
 /**
@@ -1190,6 +1194,14 @@ export function memberRecordsOf(
   events: readonly unknown[],
   wanted: { sales: boolean; links: boolean } = { sales: true, links: true }
 ): MemberRecords {
+  return readAll(memberRecordsReader(keys, events, wanted));
+}
+
+function memberRecordsReader(
+  keys: MemberKeys,
+  events: readonly unknown[],
+  wanted: { sales: boolean; links: boolean }
+): Reader<unknown, MemberRecords> {
   // By saleRecordKey: an invoice's, or an hour's shown with the address alone.
   const sales = new Map<string, { sale: MemberSale; createdAt: number }>();
   const links = new Map<string, MemberLink>();
@@ -1198,9 +1210,9 @@ export function memberRecordsOf(
   const bankCardSales = new Map<string, { sale: MemberBankCardSale; createdAt: number }>();
   // One event goes to every relay: identical copies are opened once.
   const seen = new Set<string>();
-  for (const value of events) {
+  const take = (value: unknown) => {
     const key = JSON.stringify(value) ?? "";
-    if (seen.has(key)) continue;
+    if (seen.has(key)) return;
     seen.add(key);
     const sale = !wanted.sales
       ? null
@@ -1222,7 +1234,7 @@ export function memberRecordsOf(
       if (!known || sale.event.created_at > known.createdAt) {
         sales.set(key, { sale: sale.value, createdAt: sale.event.created_at });
       }
-      continue;
+      return;
     }
     const bankCard = !wanted.sales
       ? null
@@ -1246,7 +1258,7 @@ export function memberRecordsOf(
       if (!known || bankCard.event.created_at > known.createdAt) {
         bankCardSales.set(key, { sale: bankCard.value, createdAt: bankCard.event.created_at });
       }
-      continue;
+      return;
     }
     // The transactions its device saw paying its sales' addresses, of either network a sale's
     // address may be of (parseSale); of two versions of one, the latest.
@@ -1254,9 +1266,9 @@ export function memberRecordsOf(
     if (sighting) {
       const at = `${sighting.address}:${sighting.txid}`;
       if ((sightings.get(at)?.at ?? -1) < sighting.at) sightings.set(at, sighting);
-      continue;
+      return;
     }
-    if (!wanted.links) continue;
+    if (!wanted.links) return;
     const link = openRecord(value, {
       type: LINK_TYPE,
       encryptionKey: keys.records.encryptionKey,
@@ -1270,15 +1282,16 @@ export function memberRecordsOf(
       }
     });
     if (link?.status === "ok") links.set(link.value.link, link.value);
-  }
-  return {
+  };
+  const result = () => ({
     sales: [...sales.values()].map(({ sale }) => sale).sort((a, b) => b.createdAt - a.createdAt),
     links: [...links.values()],
     sightings: [...sightings.values()],
     bankCardSales: [...bankCardSales.values()]
       .map(({ sale }) => sale)
       .sort((a, b) => b.paidAt - a.paidAt)
-  };
+  });
+  return { items: events, take, result };
 }
 
 /**

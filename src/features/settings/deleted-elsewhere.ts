@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { AppState } from "react-native";
 
 import {
   getAccountWalletId,
@@ -8,6 +7,7 @@ import {
 } from "@/features/account/session";
 import { fetchAccountDeletion } from "@/lib/backup/deletion";
 import { RELAY_TIMEOUT_MS } from "@/lib/backup/settings-backup";
+import { onReturnToFront } from "@/lib/foreground";
 import { logFailure } from "@/lib/log/log";
 import { currentRelays } from "@/lib/relays/current";
 import type { AccountProfile } from "@/lib/terminal/model";
@@ -95,15 +95,13 @@ export function useAccountDeletionWatch(profile: AccountProfile): void {
     const look = () => void checkDeletedElsewhere(profile);
     look();
     const timer = setInterval(look, DELETED_CHECK_INTERVAL_MS);
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") look();
-    });
+    const unfollow = onReturnToFront(look);
     const unsubscribe = subscribeAccountDeletion((walletId) => {
       if (walletId.toLowerCase() === profile.walletId.toLowerCase()) void forgetOnce(profile);
     });
     return () => {
       clearInterval(timer);
-      subscription.remove();
+      unfollow();
       unsubscribe();
     };
   }, [profile]);

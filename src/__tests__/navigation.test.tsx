@@ -2572,6 +2572,36 @@ describe("navigation", () => {
       });
     });
 
+    it("mounts a destination again after an unlock only once it shows, the till all along", async () => {
+      const mounted = (testID: string) =>
+        screen.queryByTestId(testID, { includeHiddenElements: true }) !== null;
+      const { router } = await openApp();
+      await fireEvent.press(screen.getByTestId("key-5"));
+      await fireEvent.press(screen.getByTestId("sidebar-integrations"));
+      await waitFor(() => expect(router.getPathname()).toBe("/integrations"));
+      await fireEvent.press(screen.getByTestId("sidebar-employees"));
+      await waitFor(() => expect(router.getPathname()).toBe("/employees"));
+      // Each stays mounted once shown.
+      expect([mounted("integrations"), mounted("employees")]).toEqual([true, true]);
+
+      await fireEvent.press(screen.getByTestId("till-mode"));
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+      expect([mounted("integrations"), mounted("employees")]).toEqual([false, false]);
+
+      await fireEvent.press(screen.getByTestId("sidebar-employees"));
+      await waitFor(() => expect(router.getPathname()).toBe("/employees"));
+      await act(async () => undefined);
+      expect([mounted("integrations"), mounted("employees")]).toEqual([false, true]);
+      await fireEvent.press(screen.getByTestId("sidebar-integrations"));
+      await waitFor(() => expect(router.getPathname()).toBe("/integrations"));
+      expect([mounted("integrations"), mounted("employees")]).toEqual([true, true]);
+
+      // The till, mounted all along: the amount typed before the unlocks.
+      await fireEvent.press(screen.getByTestId("sidebar-pos"));
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+      expect(screen.getByTestId("charge").props.accessibilityState?.disabled).not.toBe(true);
+    });
+
     it("shows the point of sale as it was left, its invoice included, under no second keypad", async () => {
       const { router } = await openApp();
       for (const key of ["5", "0", "0"]) await fireEvent.press(screen.getByTestId(`key-${key}`));

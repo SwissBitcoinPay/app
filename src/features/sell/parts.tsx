@@ -11,7 +11,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { Text } from "@/components/ui/Text";
 import { SPLIT_PAYOUT_THRESHOLD_CHF_MINOR } from "@/config/mtpelerin";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { withCurrency } from "@/lib/locale/currency";
 import { formatDate } from "@/lib/locale/date";
 import { formatInteger } from "@/lib/locale/format";
@@ -133,7 +133,7 @@ export function transferThresholdText(
  */
 export function DeferredNote({ currency }: { currency: string }) {
   const { t } = useTranslation();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   return (
     <Callout tone="success" icon="circle-info" testID="sell-deferred">
       {t("sell.split.deferred", { threshold: transferThresholdText(t, currency, languageTag) })}

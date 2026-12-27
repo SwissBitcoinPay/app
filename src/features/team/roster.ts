@@ -9,8 +9,9 @@ import {
   publishToRelays,
   type RelayCall
 } from "@/lib/nostr/pool";
+import { readPaced } from "@/lib/pace";
 import { unionRelays } from "@/lib/relays/list";
-import { deriveRosterKeys, type TeamKeys } from "@/lib/team/keys";
+import { areTeamKeysUsable, deriveRosterKeys, type TeamKeys } from "@/lib/team/keys";
 import {
   assistantOf,
   earliestDate,
@@ -20,6 +21,7 @@ import {
   isRemovedSeat,
   memberOf,
   rosterOf,
+  rosterReader,
   seatAddress,
   seatEvent,
   seatKey,
@@ -195,7 +197,9 @@ async function readNow(
     { whole }
   );
   // Derived again: wiped meanwhile (the account closed), nothing read is kept.
-  const answers = rosterOf(deriveRosterKeys(state.team), raw);
+  const answers = await readPaced(rosterReader(deriveRosterKeys(state.team), raw), () =>
+    areTeamKeysUsable(state.team)
+  );
   for (const { seat } of answers.seats.values()) learn(state, seat);
   for (const address of answers.newer) state.newer.add(address);
   const status: RosterStatus =

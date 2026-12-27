@@ -96,7 +96,13 @@ import {
 import { SaleNote } from "@/features/terminal/SaleNote";
 import { ReceivedTransactions } from "@/features/onchain/ReceivedTransactions";
 import { UnderpaidChain } from "@/features/onchain/UnderpaidChain";
-import { usePointOfSale, usePos, type InvoiceWait, type Sale } from "@/features/terminal/pos";
+import {
+  usePointOfSale,
+  usePos,
+  usePosProfile,
+  type InvoiceWait,
+  type Sale
+} from "@/features/terminal/pos";
 import { useBusinessRegistry } from "@/features/terminal/registry-key";
 import { useSaleAcceptance } from "@/features/terminal/useSaleAcceptance";
 import { useClockOffset } from "@/features/terminal/useClockOffset";
@@ -1791,7 +1797,7 @@ function Invitation({
  * (useShownDomain): nothing moves after. Null without one.
  */
 function useSaleDomain(): string | null {
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   return useShownDomain(profileAccount(profile));
 }
 

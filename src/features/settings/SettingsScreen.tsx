@@ -8,7 +8,7 @@ import { useUnlocked } from "@/features/navigation/lock";
 import { useShellUnlock } from "@/features/navigation/unlock-context";
 import { useShownCard } from "@/features/profiles/lines";
 import { PosFrame } from "@/features/terminal/PosFrame";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { isCardHolderProfile, isMemberProfile } from "@/lib/terminal/model";
 
 import { LockedSettings } from "./LockedSettings";
@@ -26,7 +26,7 @@ import { useAccountSettings } from "./useAccountSettings";
  */
 export function SettingsScreen() {
   const { t } = useTranslation();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const settings = useAccountSettings();
   const headerNavigation = useHeaderNavigation();
   // Followed for an owner's device only (an employee's holds no account of its own).

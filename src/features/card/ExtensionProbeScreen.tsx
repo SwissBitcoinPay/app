@@ -13,7 +13,7 @@ import { Text } from "@/components/ui/Text";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { GroupLabel, SettingsCard } from "@/features/settings/parts";
 import { PosFrame } from "@/features/terminal/PosFrame";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { isCardHolderProfile } from "@/lib/terminal/model";
 import {
   clearProbeRuns,
@@ -44,7 +44,7 @@ export function ExtensionProbeScreen() {
   const back = () => (router.canGoBack() ? router.back() : router.replace("/cards"));
   // The payment test pays the account's Lightning address: a card holder's account has none (no
   // main wallet, src/features/account/main-wallet.ts); its other tests run all the same.
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const lightningAddress = isCardHolderProfile(profile) ? null : profile.lightningAddress;
   return (
     <PosFrame
@@ -87,7 +87,7 @@ function ProbeBody({ lightningAddress }: { lightningAddress: string | null }) {
   const styles = useStyles();
   const { t } = useTranslation();
   const { notify } = useNotifications();
-  const { languageTag } = usePos();
+  const { languageTag } = usePosProfile();
   const [profile, setProfile] = useState<ProbeProfile>("light");
   const [launching, setLaunching] = useState<ProbeMode | "cardText" | null>(null);
   // What the extension recorded, and when it was read: a run's outcome depends on its age.

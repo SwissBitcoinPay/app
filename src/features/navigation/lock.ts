@@ -26,6 +26,8 @@ import { disconnectCardWallets, disconnectWallet } from "@/lib/breez/wallet";
 import { logEvent, logFailure } from "@/lib/log/log";
 import type { AccountProfile } from "@/lib/terminal/model";
 
+import { noteUnlockLoad } from "./unlock-load";
+
 /**
  * Till mode: at launch only the point of sale is open, so
  * that a stolen device shows nothing else of the business. The rest opens once this device's
@@ -137,6 +139,7 @@ export function useUnlock(profile: AccountProfile) {
       closeAccount();
       await disconnectWallet();
       await openTerminalAccount(wallet, profile, t("merchantSettings.businessNameWord"));
+      noteUnlockLoad();
       return true;
     } catch (error) {
       logFailure("Unlocking failed", error);

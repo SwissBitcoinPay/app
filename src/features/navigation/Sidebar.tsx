@@ -32,7 +32,7 @@ import { lineName, lineRole } from "@/features/profiles/line-text";
 import { useProfileList } from "@/features/profiles/lines";
 import { ProfileMark } from "@/features/profiles/ProfileMark";
 import { useBranding } from "@/features/terminal/branding";
-import { useInvoiceWait, usePos, type InvoiceWait } from "@/features/terminal/pos";
+import { useInvoiceWait, usePosProfile, type InvoiceWait } from "@/features/terminal/pos";
 import { makeStyles, motion, palette, radius, sans, tracked, type, useTheme } from "@/theme";
 
 import type { NavigationProps } from "./AppShell";
@@ -643,7 +643,7 @@ function BusinessCard({
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   // The business's logo ("Settings"), else its initials.
   const logo = useImageUri(useBranding(profile)?.logo ?? null);
   const active = useProfileList()?.active ?? null;

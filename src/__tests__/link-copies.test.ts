@@ -3,7 +3,11 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { DEFAULT_RELAYS } from "@/config/relays";
 import { closeAccount, getAccountTeamKeys } from "@/features/account/session";
 import { closeAccountWallet } from "@/features/account/wallet-access";
-import { ARCHIVE_REFRESH_SECONDS, archiveDeclarations } from "@/features/activity/archive";
+import {
+  ARCHIVE_REFRESH_SECONDS,
+  archiveDeclarations,
+  readArchive
+} from "@/features/activity/archive";
 import { refreshLinks } from "@/features/payment-link/link-refresh";
 import { resetDeviceRelays } from "@/features/relays/device-relays";
 import { declarationsCopied } from "@/features/settings/declarations-copy";
@@ -13,12 +17,15 @@ import { nip44Decrypt } from "@/lib/nostr/nip44";
 import { sealRecord } from "@/lib/nostr/record";
 import { finalPayload } from "@/lib/payment-link/final";
 import {
-  PAYMENT_LINK_KIND,
   createPaymentLink,
+  fetchLinkCopies,
+  fetchOwnerFinalCopies,
+  fetchOwnerFinalLists,
   fetchPaymentLink,
   finalLinkEvent,
   ownerFinalAddress,
   ownerFinalLinkEvent,
+  PAYMENT_LINK_KIND,
   publishLinkEvent,
   publishPaymentLink,
   saleLinkAddress
@@ -26,7 +33,14 @@ import {
 import { saleOwnerPublicKey, saleOwnerSecretKey } from "@/lib/payment-link/owner-key";
 import type { PaymentLinkPayload } from "@/lib/payment-link/payload";
 import { openLinkKey, sealLinkKey } from "@/lib/payment-link/sealed-key";
-import { archiveOf, archivedMonth, fetchArchiveAnswers, partAddress } from "@/lib/registry/archive";
+import { readPaced } from "@/lib/pace";
+import {
+  archiveOf,
+  archiveReader,
+  archivedMonth,
+  fetchArchiveAnswers,
+  partAddress
+} from "@/lib/registry/archive";
 import {
   deriveArchiveKeys,
   deriveLinkOwner,
@@ -49,6 +63,7 @@ import type * as BreezFake from "../../jest/breez-sdk";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import { slowItems } from "../../jest/pace";
 import { afterMajorityOf, afterMinorityOf, majorityOf } from "../../jest/relay-lists";
 import { publishMember } from "../../jest/roster";
 
@@ -249,6 +264,58 @@ describe("a link's key sealed for the owner", () => {
       DEFAULT_RELAYS
     );
     await expect(fetchLinks(keys, 0, DEFAULT_RELAYS)).resolves.toEqual([record]);
+  });
+});
+
+describe("the copies of the business's links and of its months", () => {
+  it("are read the same in slices, and not at all once the account closes meanwhile", async () => {
+    const team = await newAccount();
+    const { link, saleKey } = await aliceLink(team, { owner: true });
+    const refs = [{ author: link.id, key: saleKey }];
+    const owned = [{ ...refs[0]!, owner: deriveLinkOwner(team).publicKey }];
+    const copies = await fetchLinkCopies(refs, "bc");
+    const finals = await fetchOwnerFinalLists(owned, "bc");
+    expect([copies?.get(link.id)?.length, finals?.get(link.id)?.length]).toEqual([1, 1]);
+
+    const slow = slowItems();
+    expect(await fetchLinkCopies(refs, "bc")).toEqual(copies);
+    expect(await fetchOwnerFinalLists(owned, "bc")).toEqual(finals);
+    slow.restore();
+
+    for (const read of [
+      (alive: () => boolean) => fetchLinkCopies(refs, "bc", undefined, alive),
+      (alive: () => boolean) => fetchOwnerFinalLists(owned, "bc", undefined, alive),
+      (alive: () => boolean) => fetchOwnerFinalCopies(owned, "bc", undefined, alive)
+    ]) {
+      let open = true;
+      const closing = slowItems(() => (open = false));
+      expect(await read(() => open)).toBeNull();
+      closing.restore();
+    }
+  });
+
+  it("give a copied month the same in slices, refused once the account closes meanwhile", async () => {
+    const team = await newAccount();
+    await aliceLink(team);
+    await archiveDeclarations(() => LATER, true);
+    const keys = deriveArchiveKeys(team);
+    const call = {
+      relays: DEFAULT_RELAYS,
+      channel: "account" as const,
+      timeoutMs: 1000,
+      authKey: keys.nostr.secretKey
+    };
+    const raw = await fetchArchiveAnswers(keys, call);
+    const atOnce = archiveOf(keys, raw);
+    expect(atOnce.parts.size).toBeGreaterThan(0);
+
+    const slow = slowItems();
+    expect(await readPaced(archiveReader(keys, raw))).toEqual(atOnce);
+    slow.restore();
+
+    const closing = slowItems(() => closeAccount());
+    await expect(readArchive(team, DEFAULT_RELAYS)).rejects.toThrow("stopped");
+    closing.restore();
   });
 });
 

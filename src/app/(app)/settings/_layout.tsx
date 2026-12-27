@@ -3,7 +3,7 @@ import { Stack } from "expo-router";
 import { useUnlocked } from "@/features/navigation/lock";
 import { useShownCard } from "@/features/profiles/lines";
 import { PayoutDraftProvider } from "@/features/settings/payout-draft";
-import { usePos } from "@/features/terminal/pos";
+import { usePosProfile } from "@/features/terminal/pos";
 import { isCardHolderProfile, isMemberProfile } from "@/lib/terminal/model";
 import { useTheme } from "@/theme";
 
@@ -28,7 +28,7 @@ import { useTheme } from "@/theme";
  */
 export default function SettingsLayout() {
   const { colors } = useTheme();
-  const { profile } = usePos();
+  const { profile } = usePosProfile();
   const walletId = isMemberProfile(profile) ? "" : profile.walletId;
   const open = useUnlocked(walletId);
   const cardHolder = isCardHolderProfile(profile);
