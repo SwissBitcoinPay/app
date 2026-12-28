@@ -4,7 +4,7 @@ import { createNetworkSync } from "@/lib/breez/network-sync";
 
 /*
  * The proof that a connection's sync reached the network (network-sync.ts, Wallet.waitNetworkSync):
- * the first `Synced` its SDK instance tells, over the real connection (connection.ts) and SDK
+ * the `Synced` its SDK instance tells, over the real connection (connection.ts) and SDK
  * instances of the test, which tell it when the test says so.
  */
 
@@ -55,6 +55,23 @@ describe("the proof that a connection's sync reached the network", () => {
     sdk.tell?.();
     expect(await outcome(waiting)).toBe("resolved");
     expect(await outcome(networkSync.wait())).toBe("resolved");
+  });
+
+  it("comes with a later Synced when asked since a moment, for every wait", async () => {
+    const clock = jest.spyOn(Date, "now").mockReturnValue(1_000);
+    try {
+      const { networkSync, connect } = setup();
+      const sdk = await connect();
+      sdk.tell?.();
+      expect(await outcome(networkSync.wait(1_000))).toBe("resolved");
+      const waits = [networkSync.wait(1_001), networkSync.wait(2_000)];
+      expect(await Promise.all(waits.map(outcome))).toEqual(["waiting", "waiting"]);
+      clock.mockReturnValue(2_000);
+      sdk.tell?.();
+      expect(await Promise.all(waits.map(outcome))).toEqual(["resolved", "resolved"]);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("ends a wait with notConnected as the connection ends, never keeping its instance", async () => {

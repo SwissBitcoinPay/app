@@ -1,16 +1,27 @@
+import Constants from "expo-constants";
+
 import { getBreezNetwork } from "@/lib/breez/config";
 
 /*
  * sattle.me's fees, which the app takes itself from what a wallet receives (src/lib/fees/,
- * src/features/fees/): sent to sattle.me's Spark address, a transfer a day at most.
+ * src/features/fees/): sent to sattle.me's Spark address, in one transfer for all the days over.
+ * At most one a day, but for a late receipt or a wallet to empty.
  */
 
 /**
- * The start of the fees' day 0 (Unix seconds): midnight of 1 January 2027 in Zurich, from which the
- * days are windows of 24 h, the same on every device whatever its time zone.
+ * The staging app takes the fees on all that was ever received, a card's too: real ones, sent by the
+ * same code to its own build's address, so that they are tried before the production's start. Any
+ * other variant, unknown included, has the production's dates.
+ */
+const STAGING = Constants.expoConfig?.extra?.appVariant === "staging";
+
+/**
+ * The start of the fees' day 0 (Unix seconds): midnight of 1 January 2027 in Zurich (1 January 2025
+ * in staging, before any Spark wallet), from which the days are windows of 24 h, the same on every
+ * device whatever its time zone.
  * IRREVERSIBLE: the ids of the fees' transfers name their day (src/lib/fees/fee-id.ts).
  */
-export const FEE_DAY_ANCHOR = 1798758000;
+export const FEE_DAY_ANCHOR = STAGING ? 1735686000 : 1798758000;
 
 /** What a wallet's receipts pay. */
 export type FeeTerms = {
@@ -28,19 +39,29 @@ export type FeeTerms = {
 /** The terms of the account's wallet and of a card's: a card's from 1 February 2027 (Zurich). */
 export const FEE_TERMS = {
   account: { basisPoints: 100n, firstDay: 0, spark: true },
-  card: { basisPoints: 50n, firstDay: 31, spark: false }
+  card: { basisPoints: 50n, firstDay: STAGING ? 0 : 31, spark: false }
 } as const satisfies Record<string, FeeTerms>;
 
 /** How long after its end a day is sent: late receipts and devices' clocks a little off. */
 export const FEE_SETTLE_DELAY_SECONDS = 3600;
 
+/**
+ * How long no fee is sent once a day may be: two devices on either side of that moment would name
+ * their transfers after another day, and both would leave. Longer than a transfer takes to reach
+ * the other devices, and than their clocks differ.
+ */
+export const FEE_QUIET_SECONDS = 600;
+
 /** How many days before the last one sent are still completed; undecided receipts are left after. */
 export const FEE_LOOKBACK_DAYS = 7;
 
-/** Days sent at most in one pass: the next pass sends the following ones. */
-export const FEE_MAX_DAYS_PER_RUN = 31;
+/**
+ * How many transfers older than that are read again: together, they tell what was settled, though
+ * a few of them were sent for too much or too little (src/lib/fees/fee-ledger.ts).
+ */
+export const FEE_SETTLED_TRANSFERS = 5;
 
-/** Transfers of one day at most (late receipts, failed ones): given up past it. */
+/** Transfers named after one day at most (late receipts, failed ones): the next day's come after. */
 export const FEE_MAX_TRANSFERS_PER_DAY = 16;
 
 /** The last day an id may name: anything past it is not one of ours, without computing it. */

@@ -2,7 +2,7 @@ import { encodeWalletSecret } from "@/lib/breez/secret";
 import type { WalletPayment } from "@/lib/breez/types";
 import { feeDayEnd, feeDayOf, feeDayStart, lastClosedFeeDay } from "@/lib/fees/fee-day";
 import { feeTransferId, internalTransferId } from "@/lib/fees/fee-id";
-import { feeLedger, firstOpenFeeDay } from "@/lib/fees/fee-ledger";
+import { feeLedger, feeLedgerStart } from "@/lib/fees/fee-ledger";
 import {
   cardFeeOf,
   feeOf,
@@ -292,33 +292,94 @@ describe("the ledger", () => {
     now = noon(6),
     of: Partial<FeeContext> = {},
     subject: FeeSubject = "account"
-  ) => feeLedger({ payments, key, walletId: WALLET, subject, context: context(of), now });
+  ) => {
+    const read = feeLedger({ payments, key, walletId: WALLET, subject, context: context(of), now });
+    return {
+      ...read,
+      /** What leaves now for the days over. */
+      transfer: () => read.plan("closed", 1_000_000n).transfers[0] ?? null
+    };
+  };
 
   beforeEach(() => jest.spyOn(console, "warn").mockImplementation(() => undefined));
   afterEach(() => jest.restoreAllMocks());
 
-  it("counts each day's fees, what was sent for it taken off, today's not sent yet", () => {
+  it("sends all that is owed for the days over in one transfer, today's not yet", () => {
     const twice = received(4);
     const of = ledger([received(4), twice, { ...twice }, received(5), sent(4, 70n), received(6)]);
     // 4: 140 − 70. 5: 70. 6: 70, today.
     expect(of.dueSats).toBe(210n);
-    expect(of.plan("closed")).toEqual([
-      { day: 4, dueSats: 70n, seq: 1 },
-      { day: 5, dueSats: 70n, seq: 0 }
-    ]);
-    expect(of.plan("now")).toHaveLength(3);
+    expect(of.transfer()).toEqual({ day: 5, dueSats: 140n, seq: 0 });
+    // A wallet to empty: today's apart, the first transfer the one any other device sends.
+    expect(of.plan("now", 210n)).toEqual({
+      transfers: [
+        { day: 5, dueSats: 140n, seq: 0 },
+        { day: 6, dueSats: 70n, seq: 0 }
+      ],
+      left: false
+    });
+    expect(of.plan("now", 209n)).toEqual({
+      transfers: [{ day: 5, dueSats: 140n, seq: 0 }],
+      left: true
+    });
     // The hour after the day's end is not over.
-    expect(ledger([received(5)], feeDayEnd(5) + 100).plan("closed")).toEqual([]);
+    expect(ledger([received(5)], feeDayEnd(5) + 100).transfer()).toBeNull();
+  });
+
+  it("settles five late days at once, then nothing, then a late receipt of theirs alone", () => {
+    const late = [0, 1, 2, 3, 4].map((day) => received(day));
+    const now = noon(5);
+    expect(ledger(late, now).plan("closed", 350n)).toEqual({
+      transfers: [{ day: 4, dueSats: 350n, seq: 0 }],
+      left: false
+    });
+    const settled = [...late, sent(4, 350n)];
+    expect(ledger(settled, now).dueSats).toBe(0n);
+    expect(ledger(settled, now).plan("closed", 1_000n)).toEqual({ transfers: [], left: false });
+    const more = [...settled, received(1, { amountSats: 5_000n })];
+    expect(ledger(more, now).transfer()).toEqual({ day: 4, dueSats: 35n, seq: 1 });
+  });
+
+  it("names the last day over whatever its receipts, so that two devices give one id", () => {
+    expect(ledger([received(1)]).transfer()).toMatchObject({ day: 5, seq: 0 });
+    expect(ledger([received(1), received(5)]).transfer()).toMatchObject({ day: 5, seq: 0 });
+  });
+
+  it("sends up to the last day the balance covers whole, the rest later", () => {
+    const days = [received(0), received(2), received(4)];
+    // Named after the last day over all the same: a device that sees more sats gives this id too.
+    expect(ledger(days).plan("closed", 209n)).toEqual({
+      transfers: [{ day: 5, dueSats: 140n, seq: 0 }],
+      left: true
+    });
+    expect(ledger(days).plan("closed", 69n)).toEqual({ transfers: [], left: true });
+    expect(ledger([...days, sent(5, 140n)]).plan("closed", 70n)).toEqual({
+      transfers: [{ day: 5, dueSats: 70n, seq: 1 }],
+      left: false
+    });
   });
 
   it("counts a transfer still leaving, with its cost, and never one that failed", () => {
     expect(ledger([received(5), sent(5, 60n, { status: "pending", feeSats: 10n })]).dueSats).toBe(
       0n
     );
-    const failed = ledger([received(5), sent(5, 70n, { status: "failed" })]);
-    expect(failed.plan("closed")).toEqual([{ day: 5, dueSats: 70n, seq: 1 }]);
-    // Sent for too much: nothing comes back, and no other day pays less.
-    expect(ledger([received(4), sent(4, 500n), received(5)]).dueSats).toBe(70n);
+    const failed = ledger([received(4), received(5), sent(5, 140n, { status: "failed" })]);
+    expect(failed.transfer()).toEqual({ day: 5, dueSats: 140n, seq: 1 });
+    // The next day's transfer takes them over.
+    const of = ledger([received(4), sent(4, 70n, { seq: 15, status: "failed" })]);
+    expect(of.transfer()).toEqual({ day: 5, dueSats: 70n, seq: 0 });
+  });
+
+  it("takes what was sent twice off the next fees", () => {
+    // From a device whose clock was wrong: 70 sats twice.
+    const both = [received(0), received(1), sent(0, 70n), sent(1, 140n)];
+    expect(ledger(both).dueSats).toBe(0n);
+    expect(ledger([...both, received(2)]).transfer()).toBeNull();
+    expect(ledger([...both, received(2), received(4)]).transfer()).toEqual({
+      day: 5,
+      dueSats: 70n,
+      seq: 0
+    });
   });
 
   it("puts the fees of a release on the day it was made, however old its receipts", () => {
@@ -326,19 +387,77 @@ describe("the ledger", () => {
     const of = {
       splits: splits({ splitReleases: [release(feeDayStart(0), feeDayEnd(0), noon(20))] })
     };
-    const settled = sent(19, 1n);
-    expect(ledger([old, settled], noon(21), of).plan("closed")).toEqual([
-      { day: 20, dueSats: 30n, seq: 0 }
-    ]);
+    // The receipts themselves are before the ledger's start.
+    const settled = [1, 2, 3, 4, 5, 19].map((day) => sent(day, 0n));
+    expect(ledger([old, ...settled], noon(21), of).transfer()).toEqual({
+      day: 20,
+      dueSats: 30n,
+      seq: 0
+    });
   });
 
-  it("leaves the days before the last one sent less a week as settled", () => {
-    expect(firstOpenFeeDay("account", null)).toBe(0);
-    expect(firstOpenFeeDay("card", null)).toBe(31);
-    expect(firstOpenFeeDay("account", 20)).toBe(13);
-    expect(firstOpenFeeDay("card", 33)).toBe(31);
-    const of = ledger([received(12), received(13), sent(20, 1n)], noon(21));
-    expect(of.plan("closed").map(({ day }) => day)).toEqual([13]);
+  it("starts after a transfer, with enough of them a week before the last one", () => {
+    const start = (days: number[], subject: FeeSubject = "account") =>
+      feeLedgerStart(
+        days.map((day) => sent(day, 1n)),
+        key,
+        WALLET,
+        subject
+      );
+    const start0 = { first: 0, settled: [] };
+    expect(start([])).toEqual(start0);
+    expect(start([], "card")).toEqual({ first: 31, settled: [] });
+    expect(start([1, 2, 3, 4, 20])).toEqual(start0);
+    expect(start([1, 2, 3, 4, 5, 11])).toEqual(start0);
+    expect(start([12, 5, 4, 3, 2, 1, 0])).toEqual({
+      first: 2,
+      settled: [1, 2, 3, 4, 5, 12]
+    });
+    // Neither one that failed nor one sent before its day was over tells where all is settled.
+    const others = [
+      sent(6, 1n, { status: "failed" }),
+      sent(7, 1n, { timestamp: noon(7) }),
+      ...[1, 2, 3, 4, 5, 20].map((day) => sent(day, 1n))
+    ];
+    expect(feeLedgerStart(others, key, WALLET, "account").settled).toEqual([1, 2, 3, 4, 5, 20]);
+    // The days before it are taken as settled.
+    const sends = [3, 4, 5, 6, 7, 20].map((day) => sent(day, 0n));
+    expect(ledger([received(3), ...sends], noon(21)).dueSats).toBe(0n);
+  });
+
+  it("stays exact over the months, whatever its start leaves behind", () => {
+    const payments: WalletPayment[] = [];
+    let owed = 0n;
+    let paid = 0n;
+    const receive = (day: number, amountSats: bigint) => {
+      payments.push(received(day, { amountSats }));
+      owed += (((amountSats * 70n) / 100n) * 100n) / 10_000n;
+    };
+    const send = (day: number, sats: bigint, seq: number) => {
+      payments.push(sent(day, sats, { seq }));
+      paid += sats;
+    };
+    const planned = (day: number) => ledger(payments, feeDayEnd(day) + 4_000).transfer();
+    for (let day = 0; day < 150; day += 1) {
+      receive(day, 10_000n + 100n * BigInt(day % 11));
+      // The app closed for longer than FEE_LOOKBACK_DAYS.
+      if ((day >= 20 && day < 32) || (day >= 80 && day < 95)) continue;
+      // Known days later only.
+      if (day === 40 || day === 100) receive(day - 3, 50_000n);
+      // A device whose clock was wrong sent all but the last day, under the day before: it leaves twice.
+      if (day === 33 || day === 60) {
+        const { dueSats } = planned(day)!;
+        send(day - 1, dueSats, 9);
+        send(day, dueSats, 0);
+        continue;
+      }
+      const transfer = planned(day);
+      if (transfer !== null) send(day, transfer.dueSats, transfer.seq);
+      expect(planned(day)).toBeNull();
+      // All that is owed, never more than what had already left.
+      expect([day, paid]).toEqual([day, transfer === null && paid > owed ? paid : owed]);
+    }
+    expect(paid).toBe(owed);
   });
 
   it("says when a receipt of the week cannot be told, and leaves an older one", () => {
@@ -357,20 +476,8 @@ describe("the ledger", () => {
     expect(ledger([received(0)], noon(6), of)).toMatchObject({ dueSats: 70n, undecided: true });
   });
 
-  it("sends a month a pass, and gives a day up after sixteen transfers", () => {
-    const days = Array.from({ length: 40 }, (_, day) => received(day));
-    expect(ledger(days, noon(41)).plan("closed")).toHaveLength(31);
-    const failed = sent(5, 70n, { seq: 15, status: "failed" });
-    const of = ledger([received(5), failed]);
-    expect(of.dueSats).toBe(0n);
-    expect(of.plan("closed")).toEqual([]);
-    expect(
-      ledger([received(5), sent(5, 70n, { seq: 14, status: "failed" })]).plan("closed")
-    ).toEqual([{ day: 5, dueSats: 70n, seq: 15 }]);
-  });
-
   it("counts the fees of a card's wallet on its own terms", () => {
     const of = ledger([received(30), received(31)], noon(33), {}, "card");
-    expect(of.plan("closed")).toEqual([{ day: 31, dueSats: 50n, seq: 0 }]);
+    expect(of.transfer()).toEqual({ day: 32, dueSats: 50n, seq: 0 });
   });
 });

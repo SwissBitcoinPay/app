@@ -363,6 +363,7 @@ export enum InputType_Tags {
   LnurlWithdraw = "LnurlWithdraw",
   Bip21 = "Bip21",
   SparkAddress = "SparkAddress",
+  SparkInvoice = "SparkInvoice",
   SilentPaymentAddress = "SilentPaymentAddress"
 }
 export enum BitcoinNetwork {
@@ -375,7 +376,8 @@ export enum BitcoinNetwork {
 export enum SendPaymentMethod_Tags {
   BitcoinAddress = "BitcoinAddress",
   Bolt11Invoice = "Bolt11Invoice",
-  SparkAddress = "SparkAddress"
+  SparkAddress = "SparkAddress",
+  SparkInvoice = "SparkInvoice"
 }
 export enum OnchainConfirmationSpeed {
   Fast,
@@ -1719,6 +1721,24 @@ export const connect = jest.fn(async (request?: unknown) => {
           feePolicy: included ? FeePolicy.FeesIncluded : FeePolicy.FeesExcluded
         };
       }
+      if (parsed.tag === InputType_Tags.SparkInvoice) {
+        if (amount === undefined) throw new Error("InvalidInput: Amount is required");
+        return {
+          // As spark-sdk 0.32.0 (prepare/spark_invoice.rs): one without an amount of its own.
+          paymentMethod: {
+            tag: SendPaymentMethod_Tags.SparkInvoice,
+            inner: {
+              sparkInvoiceDetails: parsed.inner[0],
+              fee: fakeSend.sparkFeeSats,
+              tokenIdentifier: undefined
+            }
+          },
+          amount,
+          tokenIdentifier: undefined,
+          conversionEstimate: undefined,
+          feePolicy: FeePolicy.FeesExcluded
+        };
+      }
       if (parsed.tag === InputType_Tags.Bolt11Invoice) {
         const details = parsed.inner[0] as { amountMsat: bigint | undefined };
         if (details.amountMsat !== undefined && amount !== undefined) {
@@ -1813,6 +1833,26 @@ export const connect = jest.fn(async (request?: unknown) => {
         // Delivered to the wallet of the address (once per key), claimed at its next sync.
         if (!repeated) incomingOf(address.slice("spark1".length))?.push(amount);
         return { payment };
+      }
+      if (paymentMethod.tag === SendPaymentMethod_Tags.SparkInvoice) {
+        const { sparkInvoiceDetails, fee } = paymentMethod.inner as unknown as {
+          sparkInvoiceDetails: { invoice: string; description?: string };
+          fee: bigint;
+        };
+        const { invoice, description } = sparkInvoiceDetails;
+        return {
+          payment: sendFake(
+            idempotencyKey,
+            amount,
+            fee,
+            PaymentMethod.Spark,
+            {
+              tag: PaymentDetails_Tags.Spark,
+              inner: { invoiceDetails: { description, invoice } }
+            },
+            state
+          )
+        };
       }
       if (paymentMethod.tag === SendPaymentMethod_Tags.BitcoinAddress) {
         const speed = options.inner.confirmationSpeed;

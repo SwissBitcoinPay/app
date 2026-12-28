@@ -13,7 +13,6 @@ import {
 } from "@/features/account/session";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
 import * as available from "@/features/fees/available";
-import { resetFailedFeeTransfers } from "@/features/fees/collect";
 import { accountUnlocked } from "@/features/navigation/lock";
 import {
   RescueClosedError,
@@ -378,7 +377,6 @@ describe("sattle.me's fees", () => {
     jest.spyOn(console, "warn").mockImplementation(() => undefined);
     jest.spyOn(Date, "now").mockImplementation(() => now * 1000);
     now = feeDayStart(0) - 60 * 24 * HOUR;
-    resetFailedFeeTransfers();
   });
 
   afterEach(() => {

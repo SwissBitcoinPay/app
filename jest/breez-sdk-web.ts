@@ -950,6 +950,18 @@ export const connect = jest.fn(async (request?: unknown) => {
           feePolicy: included ? "feesIncluded" : "feesExcluded"
         };
       }
+      if (parsed.type === "sparkInvoice") {
+        // As spark-sdk 0.32.0 (prepare/spark_invoice.rs): one without an amount of its own.
+        return {
+          paymentMethod: {
+            type: "sparkInvoice",
+            sparkInvoiceDetails: parsed,
+            fee: fakeSend.sparkFee
+          },
+          amount,
+          feePolicy: "feesExcluded"
+        };
+      }
       if (parsed.type === "bolt11Invoice") {
         const invoiceSats =
           parsed.amountMsat === undefined ? amount : BigInt(parsed.amountMsat as number) / 1000n;
@@ -1014,6 +1026,23 @@ export const connect = jest.fn(async (request?: unknown) => {
         // Delivered to the wallet of the address (once per key), claimed at its next sync.
         if (!repeated) incomingOf(address.slice("spark1".length))?.push(amount);
         return { payment };
+      }
+      if (prepareResponse.paymentMethod.type === "sparkInvoice") {
+        const { sparkInvoiceDetails, fee } = prepareResponse.paymentMethod as unknown as {
+          sparkInvoiceDetails: { invoice: string; description?: string };
+          fee: bigint;
+        };
+        const { invoice, description } = sparkInvoiceDetails;
+        return {
+          payment: sendWeb(
+            idempotencyKey,
+            Number(prepareResponse.amount),
+            Number(fee),
+            "spark",
+            { type: "spark", invoiceDetails: { description, invoice } },
+            state
+          )
+        };
       }
       const onchain = prepareResponse.paymentMethod.type === "bitcoinAddress";
       const fee = onchain
