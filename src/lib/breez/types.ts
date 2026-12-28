@@ -283,6 +283,7 @@ export type SendDestination =
        * free in spark-sdk 0.32.0 (`prepare/spark_address.rs`), of the amount typed.
        */
       kind: "sparkAddress";
+      /** The address, or an invoice of it (the fees' note, src/lib/fees/fee-invoice.ts). */
       request: string;
       address: string;
     };
@@ -415,10 +416,11 @@ export type Wallet = {
    * sync brought: its balance, its payments unless their own part failed. Not a proof in two cases
    * the SDK tells it with nothing read ("Synced recently, skipping", sync.rs): another instance on
    * the same storage synced less than a sync interval (60 s) before (two tabs of the web app,
-   * allowed), or the device's clock went back. Rejects with
+   * allowed), or the device's clock went back. `since` (Unix ms): one told from then on, for a
+   * wallet connected for long, whose device may have slept. Rejects with
    * `notConnected` once the connection ends.
    */
-  waitNetworkSync(): Promise<void>;
+  waitNetworkSync(since?: number): Promise<void>;
   countUnclaimedDeposits(): Promise<number>;
   listPendingDeposits(): Promise<PendingDeposit[]>;
   deleteLightningAddress(walletId: string): Promise<boolean>;
@@ -539,6 +541,7 @@ export type RecoveryWallet = Pick<
 export type FeeWallet = Pick<
   Wallet,
   | "getBalance"
+  | "sync"
   | "waitNetworkSync"
   | "listPaymentsPage"
   | "getSparkAddress"

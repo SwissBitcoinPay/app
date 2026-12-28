@@ -237,7 +237,7 @@ export function engineWallet(storage: string, breez: () => HostBreez = engineBre
     isConnected: () => wallet.connected(),
     connectionId: () => wallet.connectionId(),
     subscribe: (listener) => wallet.subscribe(listener),
-    waitNetworkSync: () => networkSync.wait(),
+    waitNetworkSync: (since) => networkSync.wait(since),
 
     getId() {
       return wallet.use(async (instance) => {

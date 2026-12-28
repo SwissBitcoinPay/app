@@ -256,6 +256,39 @@ describe("the card wallets on the web", () => {
     expect(loaded.fake.fakeCardWallet(CARD, 1).invoices).toContain(linked);
   });
 
+  it("pays an invoice of a Spark address, as the fees do, its note in the history", async () => {
+    const loaded = load();
+    const card = loaded.cardWallet(CARD, 1);
+    await card.connect(loaded.mnemonicSeed(cardWalletPhrase(ROOT, CARD, 1)));
+    loaded.fake.fakeCardWallet(CARD, 1).balanceSats = 5_000;
+    const address = loaded.fake.fakeSparkAddress(`02${"ab".repeat(32)}`);
+    const invoice = "spark1invoice";
+    loaded.fake.fakeSend.inputs.set(invoice, {
+      type: "sparkInvoice",
+      invoice,
+      network: "bitcoin",
+      description: "A note"
+    });
+
+    const quote = await card.prepareSend(
+      { kind: "sparkAddress", request: invoice, address },
+      BigInt(120)
+    );
+    expect(quote).toMatchObject({
+      kind: "sparkAddress",
+      amountSats: BigInt(120),
+      fees: { onchain: false, feeSats: BigInt(0) }
+    });
+    const idempotencyKey = "77777777-7777-4777-8777-777777777777";
+    await card.sendPrepared(quote, { speed: "medium", idempotencyKey });
+    await expect(card.getPayment(idempotencyKey)).resolves.toMatchObject({
+      direction: "send",
+      network: "spark",
+      amountSats: BigInt(120),
+      description: "A note"
+    });
+  });
+
   it("empties a card's whole balance as on native: what the recipient gets known before it goes", async () => {
     const loaded = load();
     const ADDRESS = "bakehouse@wallet.example";

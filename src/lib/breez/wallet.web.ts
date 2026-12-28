@@ -316,7 +316,7 @@ function createWallet(storageName: string): Wallet {
       });
     },
 
-    waitNetworkSync: () => networkSync.wait(),
+    waitNetworkSync: (since) => networkSync.wait(since),
 
     isConnected: () => wallet.connected(),
 
@@ -551,7 +551,7 @@ function createWallet(storageName: string): Wallet {
               };
             } else if (
               destination.kind === "sparkAddress" &&
-              method.type === "sparkAddress" &&
+              (method.type === "sparkAddress" || method.type === "sparkInvoice") &&
               method.tokenIdentifier === undefined &&
               response.tokenIdentifier === undefined
             ) {
@@ -1548,7 +1548,8 @@ export const accountRecoveryWallet: RecoveryWallet = {
 /** Same as wallet.ts. */
 export const accountFeeWallet: FeeWallet = {
   getBalance: (ensureSynced) => account.getBalance(ensureSynced),
-  waitNetworkSync: () => account.waitNetworkSync(),
+  sync: () => account.sync(),
+  waitNetworkSync: (since) => account.waitNetworkSync(since),
   listPaymentsPage: (query) => account.listPaymentsPage(query),
   getSparkAddress: () => account.getSparkAddress(),
   parseSendInput: (text) => account.parseSendInput(text),

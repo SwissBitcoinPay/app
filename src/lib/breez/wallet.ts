@@ -368,7 +368,7 @@ function createWallet(storageDir: () => string): Wallet {
       });
     },
 
-    waitNetworkSync: () => networkSync.wait(),
+    waitNetworkSync: (since) => networkSync.wait(since),
 
     isConnected: () => wallet.connected(),
 
@@ -622,7 +622,8 @@ function createWallet(storageDir: () => string): Wallet {
               fees = { onchain: false, feeSats: method.inner.lightningFeeSats };
             } else if (
               destination.kind === "sparkAddress" &&
-              method.tag === SendPaymentMethod_Tags.SparkAddress &&
+              (method.tag === SendPaymentMethod_Tags.SparkAddress ||
+                method.tag === SendPaymentMethod_Tags.SparkInvoice) &&
               method.inner.tokenIdentifier === undefined &&
               response.tokenIdentifier === undefined
             ) {
@@ -1779,7 +1780,8 @@ export const accountRecoveryWallet: RecoveryWallet = {
 /** The account's wallet as the fees use it (src/features/fees/), as accountRecoveryWallet. */
 export const accountFeeWallet: FeeWallet = {
   getBalance: (ensureSynced) => account.getBalance(ensureSynced),
-  waitNetworkSync: () => account.waitNetworkSync(),
+  sync: () => account.sync(),
+  waitNetworkSync: (since) => account.waitNetworkSync(since),
   listPaymentsPage: (query) => account.listPaymentsPage(query),
   getSparkAddress: () => account.getSparkAddress(),
   parseSendInput: (text) => account.parseSendInput(text),

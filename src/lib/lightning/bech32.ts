@@ -1,7 +1,8 @@
 /**
- * Bech32 (BIP-173) and bech32m (BIP-350) decoding, without the 90-character limit: BOLT11 invoices
- * and LNURLs are longer. Only what the point of sale reads: Lightning invoices, bech32 LNURLs
- * (LUD-01) and taproot deposit addresses (bech32m, src/lib/onchain/address.ts).
+ * Bech32 (BIP-173) and bech32m (BIP-350), without the 90-character limit: BOLT11 invoices and
+ * LNURLs are longer. Only what the point of sale reads: Lightning invoices, bech32 LNURLs (LUD-01)
+ * and taproot deposit addresses (bech32m, src/lib/onchain/address.ts); and what it writes: the
+ * Spark invoice of the fees (src/lib/fees/fee-invoice.ts).
  */
 
 const CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
@@ -66,6 +67,30 @@ function decode(input: string, constant: number): Bech32 | null {
   }
   if (polymod([...expandHrp(hrp), ...values]) !== constant) return null;
   return { hrp, words: values.slice(0, -6) };
+}
+
+/** Encodes 5-bit words as a bech32m string, `hrp` lowercase. */
+export function encodeBech32m(hrp: string, words: readonly number[]): string {
+  const sum = polymod([...expandHrp(hrp), ...words, 0, 0, 0, 0, 0, 0]) ^ BECH32M_CONSTANT;
+  const checksum = [25, 20, 15, 10, 5, 0].map((shift) => (sum >>> shift) & 31);
+  return `${hrp}1${[...words, ...checksum].map((word) => CHARSET[word]).join("")}`;
+}
+
+/** Regroups bytes into 5-bit words, the last one padded with 0 bits. */
+export function bytesToWords(bytes: readonly number[]): number[] {
+  const words: number[] = [];
+  let accumulator = 0;
+  let bits = 0;
+  for (const byte of bytes) {
+    accumulator = ((accumulator << 8) | byte) & 0xfff;
+    bits += 8;
+    while (bits >= 5) {
+      bits -= 5;
+      words.push((accumulator >> bits) & 31);
+    }
+  }
+  if (bits > 0) words.push((accumulator << (5 - bits)) & 31);
+  return words;
 }
 
 /**

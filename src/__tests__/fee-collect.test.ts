@@ -2,7 +2,11 @@ import { waitFor } from "@testing-library/react-native";
 
 import { DEFAULT_RELAYS } from "@/config/relays";
 import { DEFAULT_CARD_RELAY_HOST } from "@/config/card";
-import { FEE_COLLECTION_RETRY_MS, FEE_MAX_DAYS_PER_RUN } from "@/config/fees";
+import {
+  FEE_COLLECTION_RETRY_MS,
+  FEE_QUIET_SECONDS,
+  FEE_SETTLE_DELAY_SECONDS
+} from "@/config/fees";
 import * as session from "@/features/account/session";
 import {
   closeAccount,
@@ -20,7 +24,7 @@ import {
   readSendableSats
 } from "@/features/fees/available";
 import { knownCardSends, readCardSends } from "@/features/fees/card-sends";
-import { collectFees, resetFailedFeeTransfers } from "@/features/fees/collect";
+import { collectFees } from "@/features/fees/collect";
 import {
   collectAccountFees,
   resetFeeCollections,
@@ -44,6 +48,7 @@ import {
 import type { CardState } from "@/lib/card/card-record";
 import { feeDayEnd, feeDayStart } from "@/lib/fees/fee-day";
 import { feeTransferId, internalTransferId } from "@/lib/fees/fee-id";
+import { FEE_NOTE, feeInvoice } from "@/lib/fees/fee-invoice";
 import { splitOid } from "@/lib/mtpelerin/split";
 import type { SettingsPatch } from "@/lib/settings/merchant";
 import { deriveFeeKey, deriveWalletSendKeys } from "@/lib/team/keys";
@@ -237,7 +242,6 @@ beforeEach(() => {
   jest.spyOn(Date, "now").mockImplementation(() => now * 1000);
   fileSystem.resetFileSystem();
   relays.resetRelays();
-  resetFailedFeeTransfers();
   resetFeeCollections();
 });
 
@@ -250,7 +254,7 @@ afterEach(async () => {
 });
 
 describe("the fees of the account's wallet", () => {
-  it("leave once each day is over, a transfer a day, each of what that day's receipts owe", async () => {
+  it("leave once the days are over, in one transfer of exactly what their receipts owe", async () => {
     await open(100);
     receive(500_000, feeDayStart(0) - 1);
     receive(42_550, noon(0));
@@ -260,16 +264,13 @@ describe("the fees of the account's wallet", () => {
     setNow(noon(3) + HOUR);
     await expect(collect()).resolves.toBe("done");
     // Each receipt's fee rounded down; nothing for the year before, nor for the day under way.
-    expect(feesSent()).toEqual([
-      { id: idOf(0), sats: 525 },
-      { id: idOf(2), sats: 300 }
-    ]);
+    expect(feesSent()).toEqual([{ id: idOf(2), sats: 525 + 300 }]);
     // Again, here or on another device: nothing more leaves.
     await expect(collect()).resolves.toBe("done");
-    expect(feesSent()).toHaveLength(2);
+    expect(feesSent()).toHaveLength(1);
 
-    // A late receipt of a day already sent: its next number.
-    receive(5_000, noon(2) + 30);
+    // A late receipt of a day already settled: the next number.
+    receive(5_000, noon(0) + 30);
     await expect(collect()).resolves.toBe("done");
     expect(feesSent().at(-1)).toEqual({ id: idOf(2, 1), sats: 50 });
 
@@ -331,7 +332,7 @@ describe("the fees of the account's wallet", () => {
     receive(42_500, noon(1));
     setNow(after(1));
     await expect(collect("closed", () => false)).resolves.toBe("later");
-    // Spent since: the whole day's or nothing, never a part.
+    // Spent since: a whole day's or nothing, never a part.
     sdk.fakeWallet.balanceSats = 424n;
     await expect(collect()).resolves.toBe("later");
     expect(feesSent()).toHaveLength(1);
@@ -357,7 +358,7 @@ describe("the fees of the account's wallet", () => {
     expect(feesSent()).toEqual([{ id: idOf(0), sats: 212 }]);
   });
 
-  it("keep their id when a transfer fails, and take the next one once the wallet never had it", async () => {
+  it("keep their id when a transfer fails, until the next day's takes them over", async () => {
     await open(100);
     receive(42_500, noon(0));
     setNow(after(0));
@@ -369,10 +370,76 @@ describe("the fees of the account's wallet", () => {
     setNow(now + 60);
     await expect(collect()).resolves.toBe("later");
     expect(asked()).toEqual([idOf(0), idOf(0)]);
-    setNow(now + FEE_COLLECTION_RETRY_MS / 1000);
+    setNow(now + 6 * HOUR);
+    await expect(collect()).resolves.toBe("later");
+    expect(asked()).toEqual([idOf(0), idOf(0), idOf(0)]);
+    setNow(after(1));
     sdk.fakeSend.sendError = null;
     await expect(collect()).resolves.toBe("done");
-    expect(feesSent()).toEqual([{ id: idOf(0, 1), sats: 425 }]);
+    expect(feesSent()).toEqual([{ id: idOf(1), sats: 425 }]);
+  });
+
+  it("carry their note, and leave without it at once were it refused", async () => {
+    const address = "spark1pgssxxuyc4t8kynygzv460k442aq2ewhrcvrgczgr8lec9l4a82a6pu0pl3jcc";
+    process.env.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS = address;
+    const network = sdk.BitcoinNetwork.Bitcoin;
+    sdk.fakeSend.inputs.set(address, {
+      tag: sdk.InputType_Tags.SparkAddress,
+      inner: [{ address, network }]
+    });
+    await open(100);
+    const [first, second, third, fourth] = [0, 1, 2, 3].map((day) =>
+      feeInvoice(address, idOf(day))!
+    );
+    for (const invoice of [first, second, third]) {
+      sdk.fakeSend.inputs.set(invoice, {
+        tag: sdk.InputType_Tags.SparkInvoice,
+        inner: [{ invoice, network, description: FEE_NOTE }]
+      });
+    }
+    const prepare = jest.spyOn(accountFeeWallet, "prepareSend");
+    receive(42_500, noon(0));
+    setNow(after(0));
+    await expect(collect()).resolves.toBe("done");
+    expect(feesSent()).toEqual([{ id: idOf(0), sats: 425 }]);
+    await expect(listWalletPayments()).resolves.toContainEqual(
+      expect.objectContaining({ id: idOf(0), description: FEE_NOTE })
+    );
+
+    // Refused by the transfer: without it in the same pass, the day under way included or not.
+    receive(10_000, noon(1));
+    setNow(after(1));
+    const send = accountFeeWallet.sendPrepared;
+    const sending = jest.spyOn(accountFeeWallet, "sendPrepared");
+    const asked = () => sending.mock.calls.map(([, options]) => options.idempotencyKey);
+    sending.mockRejectedValueOnce(new Error("Invoice refused"));
+    await expect(collect()).resolves.toBe("done");
+    expect(asked()).toEqual([idOf(1), idOf(1)]);
+    expect(feesSent().slice(1)).toEqual([{ id: idOf(1), sats: 100 }]);
+    // It left, its answer lost: the same id sends nothing more.
+    receive(30_000, noon(2));
+    setNow(noon(2) + HOUR);
+    sending.mockImplementationOnce(async (...of) => {
+      await send(...of);
+      throw new Error("Connection lost");
+    });
+    await expect(collect("now")).resolves.toBe("done");
+    expect(asked().slice(2)).toEqual([idOf(2), idOf(2)]);
+    expect(feesSent().slice(2)).toEqual([{ id: idOf(2), sats: 300 }]);
+    // Refused before anything leaves: the same.
+    receive(20_000, noon(3));
+    setNow(after(3));
+    await expect(collect()).resolves.toBe("done");
+    expect(feesSent().slice(3)).toEqual([{ id: idOf(3), sats: 200 }]);
+    expect(prepare.mock.calls.map(([{ request }]) => request)).toEqual([
+      first,
+      second,
+      address,
+      third,
+      address,
+      fourth,
+      address
+    ]);
   });
 
   it("take the next number after a transfer that failed in the wallet's history", async () => {
@@ -389,17 +456,123 @@ describe("the fees of the account's wallet", () => {
     ]);
   });
 
-  it("catch up the days the app stayed closed, so many a pass", async () => {
+  it("catch up the days the app stayed closed in one transfer, as far as the balance goes", async () => {
     await open(100);
-    const days = FEE_MAX_DAYS_PER_RUN + 4;
+    const days = 40;
     for (let day = 0; day < days; day += 1) receive(10_000, noon(day));
-    setNow(after(days));
+    setNow(after(days - 1));
+    // Thirty days and a half.
+    sdk.fakeWallet.balanceSats = 3_050n;
     await expect(collect()).resolves.toBe("later");
-    expect(feesSent()).toHaveLength(FEE_MAX_DAYS_PER_RUN);
+    expect(feesSent()).toEqual([{ id: idOf(39), sats: 3_000 }]);
+    await expect(collect()).resolves.toBe("later");
+    sdk.fakeWallet.balanceSats = 5_000n;
     await expect(collect()).resolves.toBe("done");
-    expect(feesSent().map(({ id }) => id)).toEqual(
-      Array.from({ length: days }, (_, day) => idOf(day))
-    );
+    expect(feesSent().slice(1)).toEqual([{ id: idOf(39, 1), sats: 1_000 }]);
+    await expect(collect()).resolves.toBe("done");
+    expect(feesSent()).toHaveLength(2);
+  });
+
+  it("leave once from two devices at once, whatever each of them knows", async () => {
+    await open(100);
+    receive(42_500, noon(0));
+    receive(10_000, noon(1));
+    setNow(after(1));
+    // Both read the history before the other one's transfer, one without the last receipt.
+    const list = accountFeeWallet.listPaymentsPage;
+    const known = await list({ offset: 0, limit: 200 });
+    const listed = jest.spyOn(accountFeeWallet, "listPaymentsPage");
+    const from = (payments: typeof known.payments) =>
+      listed.mockResolvedValueOnce({ payments, listed: payments.length });
+    from(known.payments);
+    await expect(collect()).resolves.toBe("done");
+    from(known.payments.slice(1));
+    await expect(collect()).resolves.toBe("done");
+    expect(feesSent()).toEqual([{ id: idOf(1), sats: 525 }]);
+    // The other one empties the wallet: the same transfer first, then the day under way's alone.
+    receive(30_000, noon(2));
+    setNow(noon(2) + HOUR);
+    const third = await list({ offset: 0, limit: 200 });
+    from(third.payments.filter(({ direction }) => direction === "receive"));
+    await expect(collect("now")).resolves.toBe("done");
+    expect(feesSent()).toEqual([
+      { id: idOf(1), sats: 525 },
+      { id: idOf(2), sats: 300 }
+    ]);
+    await expect(collect("now")).resolves.toBe("done");
+    expect(feesSent()).toHaveLength(2);
+  });
+
+  it("never leave around the moment a day may be sent: another device may name the other one", async () => {
+    await open(100);
+    receive(42_500, noon(0));
+    receive(10_000, noon(1));
+    const opens = feeDayEnd(1) + FEE_SETTLE_DELAY_SECONDS;
+    for (const at of [opens, opens + FEE_QUIET_SECONDS - 1]) {
+      setNow(at);
+      await expect(collect()).resolves.toBe("later");
+    }
+    // A pass that started before it, and would send after.
+    setNow(opens - 1);
+    const prepare = accountFeeWallet.prepareSend;
+    jest.spyOn(accountFeeWallet, "prepareSend").mockImplementationOnce((...of) => {
+      setNow(opens);
+      return prepare(...of);
+    });
+    await expect(collect()).resolves.toBe("later");
+    expect(feesSent()).toHaveLength(0);
+    setNow(opens + FEE_QUIET_SECONDS);
+    await expect(collect()).resolves.toBe("done");
+    expect(feesSent()).toEqual([{ id: idOf(1), sats: 525 }]);
+  });
+
+  it("wait for a sync of their own: a wallet connected since the day before proves nothing", async () => {
+    await open(100);
+    receive(42_500, noon(0));
+    setNow(after(0));
+    await expect(collect()).resolves.toBe("done");
+    // The device wakes up: what it holds is as old as its last sync.
+    receive(10_000, noon(1));
+    setNow(after(1));
+    const sync = jest.spyOn(accountFeeWallet, "sync").mockResolvedValue(undefined);
+    const pass = collect();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(feesSent()).toHaveLength(1);
+    sync.mockRestore();
+    await accountFeeWallet.sync();
+    await expect(pass).resolves.toBe("done");
+    expect(feesSent().at(-1)).toEqual({ id: idOf(1), sats: 100 });
+  });
+
+  it("leave once synced, though the call that syncs then fails or never ends", async () => {
+    await open(100);
+    const sync = accountFeeWallet.sync;
+    const synced = jest.spyOn(accountFeeWallet, "sync");
+    const endings = [
+      () => Promise.reject(new Error("The proofs of exit cannot be read")),
+      () => new Promise<void>(() => undefined)
+    ];
+    for (const [day, then] of endings.entries()) {
+      receive(10_000, noon(day));
+      setNow(after(day));
+      synced.mockImplementationOnce(() => sync().then(then));
+      await expect(collect()).resolves.toBe("done");
+      expect(feesSent().at(-1)).toEqual({ id: idOf(day), sats: 100 });
+    }
+    expect(feesSent()).toHaveLength(2);
+  });
+
+  it("read the history back to their start, over several pages of it", async () => {
+    await open(100);
+    for (let day = 0; day < 30; day += 1) {
+      for (let i = 0; i < 25; i += 1) receive(1_000, noon(day) + i);
+      if (day >= 10 && day < 20) continue;
+      setNow(after(day));
+      await expect(collect()).resolves.toBe("done");
+    }
+    expect(feesSent()).toHaveLength(20);
+    expect(feesSent()[10]).toEqual({ id: idOf(20), sats: 11 * 250 });
+    expect(feesSent().reduce((sum, { sats }) => sum + sats, 0)).toBe(30 * 250);
   });
 
   it("wait for a transfer whose origin is not known: the cards out of reach", async () => {
@@ -542,10 +715,7 @@ describe('"Keep in bitcoin"', () => {
     // Its fee goes with the day of the gesture, the share kept's with the receipt's.
     setNow(after(1));
     await expect(collect()).resolves.toBe("done");
-    expect(feesSent()).toEqual([
-      { id: idOf(0), sats: 297 },
-      { id: idOf(1), sats: 128 }
-    ]);
+    expect(feesSent()).toEqual([{ id: idOf(1), sats: 297 + 128 }]);
     await expect(releaseSplit()).rejects.toThrow(NothingToReleaseError);
   });
 

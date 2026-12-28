@@ -11,8 +11,8 @@ import { uuidV4 } from "@/lib/uuid";
  * transfer's key is its id at the Spark operators and in the wallet's history, the same on both
  * sides (spark-sdk 0.32.0). Each is recognised from the id alone, with the account's fee key
  * (deriveFeeKey), on any device and at any time:
- * - a day's fees: the same id on every device, so that one transfer leaves; it names its day and
- *   its number, and nothing shows it;
+ * - the fees owed up to a day: the same id on every device, so that one transfer leaves; it names
+ *   that day and its number, and nothing shows it;
  * - a transfer between the account's own wallets (a card's return), which never pays any fee.
  *
  * A UUID v4 (uuid.ts sets its version and variant bits, in the bytes 6 and 8): 6 bytes that say
@@ -40,7 +40,7 @@ function headOf(id: string): Uint8Array | null {
   return UUID.test(uuid) ? hexToBytes(uuid.replace("-", "").slice(0, 2 * HEAD_BYTES)) : null;
 }
 
-/** The id of the transfer number `seq` (from 0) of the fees of `day`, from the wallet `walletId`. */
+/** The id of the transfer number `seq` (from 0) of the fees up to `day`, from the wallet `walletId`. */
 export function feeTransferId(key: Uint8Array, walletId: string, day: number, seq: number): string {
   if (!Number.isInteger(day) || day < 0 || day > FEE_MAX_DAY) throw new RangeError("A fee's day");
   if (!Number.isInteger(seq) || seq < 0 || seq > 0xffff) throw new RangeError("A fee's number");
@@ -52,7 +52,8 @@ export function feeTransferId(key: Uint8Array, walletId: string, day: number, se
 }
 
 /**
- * Which day's fees the payment `payment` of the wallet `walletId` sent, null for any other payment.
+ * Up to which day the payment `payment` of the wallet `walletId` sent the fees, null for any other
+ * payment.
  */
 export function feeTransferOf(
   key: Uint8Array,

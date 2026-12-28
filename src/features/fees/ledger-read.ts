@@ -11,13 +11,7 @@ import type { FeeWallet, WalletPayment } from "@/lib/breez/types";
 import { nowUnix } from "@/lib/clock";
 import { feeDayOf, feeDayStart } from "@/lib/fees/fee-day";
 import { isInternalTransferId } from "@/lib/fees/fee-id";
-import {
-  EMPTY_LEDGER,
-  feeLedger,
-  firstOpenFeeDay,
-  lastFeeDaySent,
-  type FeeLedger
-} from "@/lib/fees/fee-ledger";
+import { EMPTY_LEDGER, feeLedger, feeLedgerStart, type FeeLedger } from "@/lib/fees/fee-ledger";
 import {
   feeOf,
   keptFeeSats,
@@ -182,9 +176,9 @@ async function readNow(
     if (sales === null) return null;
     return Math.max(pendingFloor(splits), ...sales.map(({ checkpoint }) => checkpoint));
   };
-  /** Since when the ledger counts: its first open day, and the receipts kept in bitcoin since. */
+  /** Since when the ledger counts: its first day, and the receipts kept in bitcoin since. */
   const ledgerStart = (): number => {
-    const first = firstOpenFeeDay(subject, lastFeeDaySent(all(), key, walletId));
+    const { first } = feeLedgerStart(all(), key, walletId, subject);
     const releases = splits.splitReleases.filter(({ at }) => feeDayOf(at) >= first);
     return Math.max(
       feeDayStart(firstDay),
