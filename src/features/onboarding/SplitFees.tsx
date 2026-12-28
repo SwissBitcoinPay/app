@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/ui/Text";
 import { SELL_TRANSFER_FEE } from "@/config/mtpelerin";
@@ -124,7 +124,7 @@ function transferNoteText(t: TFunction, currency: PayoutCurrency, languageTag: s
   });
 }
 
-/** One fee: what it is and what it applies to on the left, its rate on the right. */
+/** One fee: what it is on the left, its rate on the right and, under it, what it applies to. */
 function FeeRow({
   currency,
   title,
@@ -149,25 +149,35 @@ function FeeRow({
   testID: string;
 }) {
   const styles = useStyles();
+  const { fontScale } = useWindowDimensions();
+  const longestWord = Math.max(...title.split(/[\s-]/).map((word) => word.length));
   return (
     <View style={styles.fee} testID={testID}>
       <View style={muted && styles.faded}>
         <FeeDisc currency={currency} size={28} />
       </View>
       <View style={styles.body}>
-        <View style={styles.row}>
-          <View style={styles.texts}>
-            <Text style={[styles.title, muted && styles.muted]}>{title}</Text>
-            <Text style={styles.scope}>{scope}</Text>
-            {promo === null ? null : (
-              // The pill is a view: on iOS, a text whose line is shorter than its font's reaches
-              // above and below its box (Text), which its own background would show.
-              <View style={styles.promo}>
-                <Text style={styles.promoText}>{promo}</Text>
-              </View>
-            )}
+        <View style={styles.texts}>
+          <View style={styles.row}>
+            <Text
+              style={[
+                styles.title,
+                { flexBasis: longestWord * TITLE_LETTER_WIDTH * fontScale },
+                muted && styles.muted
+              ]}
+            >
+              {title}
+            </Text>
+            {rate}
           </View>
-          {rate}
+          <Text style={[styles.scope, styles.end]}>{scope}</Text>
+          {promo === null ? null : (
+            // The pill is a view: on iOS, a text whose line is shorter than its font's reaches
+            // above and below its box (Text), which its own background would show.
+            <View style={styles.promo}>
+              <Text style={styles.promoText}>{promo}</Text>
+            </View>
+          )}
         </View>
         {note === null ? null : <Text style={styles.scope}>{note}</Text>}
       </View>
@@ -176,6 +186,12 @@ function FeeRow({
 }
 
 const RATE_SIZE = 17;
+
+/**
+ * At most, a letter's average width in a title's words: its longest word stays whole, the rate
+ * going under the title when there is no room for both.
+ */
+const TITLE_LETTER_WIDTH = 9.2;
 
 const useStyles = makeStyles(({ colors, shadow }) => ({
   fees: {
@@ -188,11 +204,22 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
   fee: { flexDirection: "row", gap: 12, paddingVertical: 14 },
   faded: { opacity: 0.45 },
   body: { flex: 1, minWidth: 0, gap: 8 },
-  row: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  // Wraps on a small phone or with enlarged text (TITLE_LETTER_WIDTH).
+  row: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "flex-start",
+    justifyContent: "flex-end",
+    columnGap: 12,
+    rowGap: 3
+  },
   // Under the texts, past the disc.
   divider: { height: 1, marginLeft: 40, backgroundColor: colors.border.faint },
-  texts: { flex: 1, minWidth: 0, gap: 3, alignItems: "flex-start" },
+  texts: { gap: 3 },
   title: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 0,
     ...sans(700),
     fontSize: type.body,
     lineHeight: type.body * 1.3,
@@ -204,8 +231,10 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
     lineHeight: type.caption * 1.4,
     color: colors.text.secondary
   },
+  end: { textAlign: "right" },
   // The waiver, a pill under the scope.
   promo: {
+    alignSelf: "flex-start",
     marginTop: 3,
     overflow: "hidden",
     paddingHorizontal: 8,

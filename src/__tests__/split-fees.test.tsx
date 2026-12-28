@@ -43,7 +43,7 @@ describe('the fees of "Split"', () => {
     await render(<SplitFees payoutCurrency="CHF" bitcoinPercent={70} languageTag="en-CH" />);
 
     expect(screen.getByTestId("sattle-fee")).toHaveTextContent(
-      /^.?sattle\.me feeOn the 70% kept in bitcoinFree until 31 December 20261%0%$/
+      /^.?sattle\.me fee1%0%On the 70% kept in bitcoinFree until 31 December 2026$/
     );
     expect(screen.getByText("1%")).toHaveStyle({ textDecorationLine: "line-through" });
     expect(screen.getByText("0%")).not.toHaveStyle({ textDecorationLine: "line-through" });
@@ -54,8 +54,24 @@ describe('the fees of "Split"', () => {
     // Read as one by screen readers.
     expect(screen.getByLabelText("0% instead of 1%")).toBeTruthy();
     expect(screen.getByTestId("conversion-fee")).toHaveTextContent(
-      /^.?Mt Pelerin feeOn the 30% converted to CHF0\.5% to 1\.3%.?Free transfer/
+      /^.?Mt Pelerin fee0\.5% to 1\.3%On the 30% converted to CHF.?Free transfer/
     );
+  });
+
+  it("puts what each fee applies to under its rate, on the right, across the row", async () => {
+    await render(<SplitFees payoutCurrency="CHF" bitcoinPercent={70} languageTag="en-CH" />);
+    for (const [title, scope] of [
+      ["sattle.me fee", "On the 70% kept in bitcoin"],
+      ["Mt Pelerin fee", "On the 30% converted to CHF"]
+    ] as const) {
+      expect(screen.getByText(scope)).toHaveStyle({ textAlign: "right" });
+      // Beside neither the title nor the rate: under the row that holds them.
+      const row = screen.getByText(title).parent;
+      // It wraps: the rate goes under a title it would leave too narrow.
+      expect(row).toHaveStyle({ flexDirection: "row", flexWrap: "wrap" });
+      expect(row).not.toHaveTextContent(scope, { exact: false });
+      expect(screen.getByText(scope).parent).toBe(row?.parent);
+    }
   });
 
   it("draws its rates whole on iOS, on the baseline they share, and its pill's colour on a view", async () => {
@@ -73,7 +89,7 @@ describe('the fees of "Split"', () => {
     expect(SPLIT_PAYOUT_THRESHOLD_CHF_MINOR).toBe(SELL_TRANSFER_FEE.belowChfMinor);
     await render(<SplitFees payoutCurrency="CHF" bitcoinPercent={70} languageTag="en-CH" />);
     expect(screen.getByTestId("conversion-fee")).toHaveTextContent(
-      /^.?Mt Pelerin feeOn the 30% converted to CHF0\.5% to 1\.3%.?Free transfer from CHF 50\.00\. Below it, your sales are grouped until they reach it, or transferred at once for CHF 1\.00\.$/
+      /^.?Mt Pelerin fee0\.5% to 1\.3%On the 30% converted to CHF.?Free transfer from CHF 50\.00\. Below it, your sales are grouped until they reach it, or transferred at once for CHF 1\.00\.$/
     );
     expect(screen.queryByTestId("transfer-fee")).toBeNull();
   });
@@ -97,7 +113,7 @@ describe('the fees of "Split"', () => {
     await render(<SplitFees payoutCurrency="EUR" bitcoinPercent={100} languageTag="de-DE" />);
 
     expect(screen.getByTestId("sattle-fee")).toHaveTextContent(
-      /^.?sattle\.me feeOn the 100 % kept in bitcoin1 %$/
+      /^.?sattle\.me fee1 %On the 100 % kept in bitcoin$/
     );
     expect(screen.getByText("1 %")).not.toHaveStyle({ textDecorationLine: "line-through" });
     expect(screen.queryByText(/Free until/)).toBeNull();
@@ -105,7 +121,7 @@ describe('the fees of "Split"', () => {
     // No share sold: no transfer, no warning about it.
     expect(screen.queryByText(/Free transfer/)).toBeNull();
     expect(screen.getByTestId("conversion-fee")).toHaveTextContent(
-      /^.?Mt Pelerin feeOn the 0 % converted to EUR0,5 % to 1,3 %$/
+      /^.?Mt Pelerin fee0,5 % to 1,3 %On the 0 % converted to EUR$/
     );
   });
 });
