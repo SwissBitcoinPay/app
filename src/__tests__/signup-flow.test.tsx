@@ -266,11 +266,11 @@ describe("sign-up flow", () => {
     // waived until the end of 2026 (split-fees.test.tsx), Mt Pelerin's range on the share sold.
     expect(screen.getByTestId("sattle-fee")).toHaveTextContent(
       feeStarted("account")
-        ? /On the 100% kept in bitcoin1%$/
-        : /On the 100% kept in bitcoinFree until 31 December 20261%0%$/
+        ? /1%On the 100% kept in bitcoin$/
+        : /1%0%On the 100% kept in bitcoinFree until 31 December 2026$/
     );
     expect(screen.getByTestId("conversion-fee")).toHaveTextContent(
-      /On the 0% converted to CHF.*0\.5% to 1\.3%/
+      /0\.5% to 1\.3%On the 0% converted to CHF/
     );
 
     await setSplit(50);
@@ -546,7 +546,7 @@ describe("sign-up flow", () => {
       "Payout currency: Euros"
     );
     expect(screen.getByTestId("conversion-fee")).toHaveTextContent(
-      /On the 0% converted to EUR.*0\.5% to 1\.3%/
+      /0\.5% to 1\.3%On the 0% converted to EUR/
     );
 
     await setSplit(70);
