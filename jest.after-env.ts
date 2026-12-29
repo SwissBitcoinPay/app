@@ -255,6 +255,7 @@ beforeEach(async () => {
   jest
     .requireActual<typeof import("@/lib/rates/sources")>("./src/lib/rates/sources")
     .resetRatePoints();
+  jest.requireActual<typeof import("@/lib/rates/feed")>("./src/lib/rates/feed").resetRateFeeds();
   // No DNS record on the fake resolvers (jest/dns-resolvers.ts), every one of them up.
   jest
     .requireActual<typeof import("./jest/dns-resolvers")>("./jest/dns-resolvers")

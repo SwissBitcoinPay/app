@@ -1,6 +1,8 @@
-import { getWithTimeout } from "@/lib/http";
+import { getWithTimeout, HttpStatusError, httpStatusError } from "@/lib/http";
 
 import { MAX_VOUT, outpoint } from "./replacement";
+
+export { HttpStatusError, httpStatusError, parseRetryAfter } from "@/lib/http";
 
 /*
  * Client of the Esplora REST API (mempool.space, or the merchant's own node:
@@ -33,39 +35,6 @@ export class ChainError extends Error {
 }
 
 /**
- * An answer of an explorer that is an HTTP error. `code` its status, a number the journal keeps
- * (describeError); `retryAfterMs` how long it asked to wait before the next request (its
- * `Retry-After`: parseRetryAfter), null when it did not say. Its message, its status only.
- */
-export class HttpStatusError extends Error {
-  readonly code: number;
-  readonly retryAfterMs: number | null;
-
-  constructor(status: number, retryAfterMs: number | null = null) {
-    super(`HTTP ${status}`);
-    this.name = "HttpStatusError";
-    this.code = status;
-    this.retryAfterMs = retryAfterMs;
-  }
-}
-
-/** An HTTP-date (RFC 9110, IMF-fixdate): "Sun, 06 Nov 1994 08:49:37 GMT". */
-const HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/;
-
-/**
- * How long a `Retry-After` header asks to wait, in ms from `now`: whole seconds, or an HTTP-date.
- * Null when there is none, or it is out of shape, or past. Untrusted: the caller bounds it.
- */
-export function parseRetryAfter(value: string | null, now: number = Date.now()): number | null {
-  if (value === null) return null;
-  const text = value.trim();
-  if (/^\d{1,9}$/.test(text)) return Number(text) * 1000;
-  if (!HTTP_DATE.test(text)) return null;
-  const at = Date.parse(text);
-  return Number.isNaN(at) || at < now ? null : at - now;
-}
-
-/**
  * Whether `error` is an explorer asking to slow down: a ChainError `network` caused by an HTTP
  * 429 (too many requests) or 503 (overloaded), with how long it asked to wait (null: it did not
  * say). Null for any other failure (no network, a timeout, another HTTP error).
@@ -88,17 +57,6 @@ export function explorerUnanswered(error: unknown): boolean {
     error instanceof ChainError &&
     error.code === "network" &&
     !(error.cause instanceof HttpStatusError)
-  );
-}
-
-/**
- * The HttpStatusError of `response` (its status, its `Retry-After`), to throw when it is not a
- * success.
- */
-export function httpStatusError(response: Response): HttpStatusError {
-  return new HttpStatusError(
-    response.status,
-    parseRetryAfter(response.headers?.get("Retry-After") ?? null)
   );
 }
 

@@ -15,6 +15,7 @@ import {
   bridgePeriodAt,
   HOUR_SECONDS,
   POINT_DELAY_SECONDS,
+  RateSourceError,
   SATS_PER_BTC_PRICE,
   fetchHourPoint,
   fetchHourPoints,
@@ -27,6 +28,12 @@ import { fiatToSats } from "@/lib/terminal/amount";
 
 const json = (body: unknown) => ({ ok: true, status: 200, json: async () => body }) as Response;
 const down = () => ({ ok: false, status: 429, json: async () => ({}) }) as Response;
+/** What a read rejects with when CoinGecko answers `down`. */
+const TOO_MANY_REQUESTS = {
+  name: "RateSourceError",
+  code: "network",
+  cause: { name: "HttpStatusError", code: 429 }
+};
 
 /** An hour: 2026-10-03 16:00:00 UTC. */
 const H = 1_791_043_200;
@@ -244,9 +251,31 @@ describe("fetchHourPoint", () => {
   it("rejects on an HTTP error and on an answer without prices", async () => {
     await expect(
       fetchHourPoint("CHF", H, H + 1, { fetchImpl: coingecko({ points: {}, down: true }) })
-    ).rejects.toThrow(/429/);
-    const odd = jest.fn(async () => json({ error: "nope" })) as unknown as typeof fetch;
-    await expect(fetchHourPoint("CHF", H, H + 1, { fetchImpl: odd })).rejects.toThrow(/no prices/);
+    ).rejects.toMatchObject(TOO_MANY_REQUESTS);
+    for (const body of [{ error: "nope" }, { prices: "none" }, null]) {
+      const odd = jest.fn(async () => json(body)) as unknown as typeof fetch;
+      const read = fetchHourPoint("CHF", H, H + 1, { fetchImpl: odd });
+      await expect(read).rejects.toBeInstanceOf(RateSourceError);
+      await expect(read).rejects.toMatchObject({ code: "invalidResponse" });
+      await expect(read).rejects.toThrow(/no prices/);
+    }
+  });
+
+  it("rejects with what cut the request, or its body, as the cause", async () => {
+    const offline = new TypeError("Network request failed");
+    const cut = jest.fn(async () => Promise.reject(offline)) as unknown as typeof fetch;
+    const read = fetchHourPoint("CHF", H, H + 1, { fetchImpl: cut });
+    await expect(read).rejects.toBeInstanceOf(RateSourceError);
+    await expect(read).rejects.toMatchObject({ code: "network", cause: offline });
+
+    const unreadable = new SyntaxError("Unexpected token");
+    const page = { ok: true, status: 200, json: async () => Promise.reject(unreadable) };
+    const html = jest.fn(async () => page) as unknown as typeof fetch;
+    await expect(fetchHourPoint("CHF", H, H + 1, { fetchImpl: html })).rejects.toMatchObject({
+      name: "RateSourceError",
+      code: "network",
+      cause: unreadable
+    });
   });
 
   it("gives up on a request that does not answer in time", async () => {
@@ -258,7 +287,42 @@ describe("fetchHourPoint", () => {
     ) as unknown as typeof fetch;
     await expect(
       fetchHourPoint("CHF", H, H + 1, { fetchImpl: hanging, timeoutMs: 10 })
-    ).rejects.toMatchObject({ name: "TimeoutError", cause: { message: "Aborted" } });
+    ).rejects.toMatchObject({
+      name: "RateSourceError",
+      code: "network",
+      cause: { name: "TimeoutError", cause: { message: "Aborted" } }
+    });
+  });
+
+  it("shares one request between the reads of a series, and asks again once it ended", async () => {
+    // The point is not published: nothing kept, each read asks.
+    const fetchImpl = coingecko({ points: {} });
+    const read = () => fetchHourPoint("CHF", H, H + 400, { fetchImpl });
+    await expect(Promise.all([read(), read(), read()])).resolves.toEqual([null, null, null]);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await read();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares a failure too, and asks again after it", async () => {
+    const market: Market = { points: { chf: { [H]: CHF_AT_H } }, down: true };
+    const fetchImpl = coingecko(market);
+    const read = () => fetchHourPoint("CHF", H, H + 400, { fetchImpl });
+    const [first, second] = await Promise.allSettled([read(), read()]);
+    expect(first).toMatchObject({ status: "rejected", reason: TOO_MANY_REQUESTS });
+    expect(second).toEqual(first);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    market.down = false;
+    await expect(read()).resolves.toBe(CHF_AT_H);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("never shares the request of another currency", async () => {
+    const fetchImpl = coingecko({ points: { chf: { [H]: CHF_AT_H }, usd: { [H]: 80000 } } });
+    await expect(
+      Promise.all(["CHF", "USD"].map((code) => fetchHourPoint(code, H, H + 400, { fetchImpl })))
+    ).resolves.toEqual([CHF_AT_H, 80000]);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -329,7 +393,9 @@ describe("fetchHourPoints", () => {
 
   it("rejects when CoinGecko fails, and for anything but hours of a fiat currency", async () => {
     const fetchImpl = coingecko({ points: {}, down: true });
-    await expect(fetchHourPoints("CHF", H - DAY, H, H + 60, { fetchImpl })).rejects.toThrow("429");
+    await expect(fetchHourPoints("CHF", H - DAY, H, H + 60, { fetchImpl })).rejects.toMatchObject(
+      TOO_MANY_REQUESTS
+    );
     await expect(fetchHourPoints("BTC", H - DAY, H, H + 60, { fetchImpl })).rejects.toThrow();
     await expect(fetchHourPoints("CHF", H - DAY + 1, H, H + 60, { fetchImpl })).rejects.toThrow();
   });
@@ -457,10 +523,22 @@ describe("bridged currencies", () => {
       null
     );
     const fetchImpl = coingecko({ points: {}, down: true });
-    await expect(fetchHourPoint("RSD", H, H + 400, { fetchImpl })).rejects.toThrow("429");
+    await expect(fetchHourPoint("RSD", H, H + 400, { fetchImpl })).rejects.toMatchObject(
+      TOO_MANY_REQUESTS
+    );
     await expect(
       fetchHourPoints("RSD", H - HOUR_SECONDS, H, H + 400, { fetchImpl })
-    ).rejects.toThrow("429");
+    ).rejects.toMatchObject(TOO_MANY_REQUESTS);
+  });
+
+  it("share the euro's request with the euro itself", async () => {
+    const fetchImpl = coingecko({ points: { eur: { [H]: 83800 } } });
+    const [xpf, eur] = await Promise.all(
+      ["XPF", "EUR"].map((code) => fetchHourPoint(code, H, H + 400, { fetchImpl }))
+    );
+    expect(eur).toBe(83800);
+    expect(xpf).toBe(83800 * (1000 / 8.38));
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -687,7 +765,7 @@ describe("rate store", () => {
     // 17:05: the point held no longer fixes anything, the source is down.
     market.down = true;
     expect(at(pointEnd(H)).outage).toBe(true);
-    await expect(update(pointEnd(H) + 5)).rejects.toThrow(/429/);
+    await expect(update(pointEnd(H) + 5)).rejects.toMatchObject(TOO_MANY_REQUESTS);
     expect(store.getLatestRate()).toMatchObject({ hour: H });
     expect(at(pointEnd(H) + 5).outage).toBe(true);
 
