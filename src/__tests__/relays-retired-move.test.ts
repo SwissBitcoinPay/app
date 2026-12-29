@@ -788,6 +788,24 @@ describe("the relays of the former default list that take no write any more", ()
     expect(await takers(currentRelays())).toEqual([...DEFAULT_RELAYS].sort());
   });
 
+  it("are told apart in the journal while the account still writes to them", async () => {
+    await saveDeviceRelays(FORMER);
+    await ownerDevice();
+    await whenAccountSynced();
+    for (const relay of [...FULL, UNCONFIRMED]) relays.readOnly.add(relay);
+    resetLog();
+    // A setting saved before the move: two relays of five take its backup, no majority.
+    const renamed = await updateAccount({ businessName: "Bakery" });
+    await expect(whenBackedUp(renamed)).resolves.toBe("unreachable");
+    const entries = readLog().entries.map(({ level, event }) => [level, event]);
+    expect(entries.filter(([, event]) => / did not take a write$/.test(event!)).sort()).toEqual([
+      ["info", "Retired relay 2 of 5 did not take a write"],
+      ["info", "Retired relay 4 of 5 did not take a write"],
+      ["info", "Retired relay 5 of 5 did not take a write"]
+    ]);
+    expect(entries).toContainEqual(["warning", "Backing the merchant settings up failed"]);
+  });
+
   it("move nothing while one of the two relays the move reads is out of reach", async () => {
     await saveDeviceRelays(FORMER);
     await ownerDevice();

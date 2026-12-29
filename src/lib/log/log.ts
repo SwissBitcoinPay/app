@@ -10,8 +10,9 @@ import { appendLogEntry, clearLogEntries, forgetLogEntries, readLogEntries } fro
  * (entry.ts): never an amount, an address, an invoice, a key nor a link. Every
  * handled failure goes through logFailure (ESLint refuses `console` elsewhere in src/), as a
  * warning; a passkey prompt the user closed, or that closed on its timeout, as an info: nothing
- * failed, and support still sees the attempts. Logging never throws: a journal that cannot be
- * written loses its entry, never the app's work.
+ * failed, and support still sees the attempts. So is a failure the app expects (a write a retired
+ * relay did not take: logOutage). Logging never throws: a journal that cannot be written loses its
+ * entry, never the app's work.
  */
 
 /** At most LOG_BURST entries of the same event, error and code per LOG_BURST_WINDOW_MS. */
@@ -90,11 +91,15 @@ function record(
  * console too.
  */
 export function logFailure(event: string, error?: unknown, withMessages = true): void {
+  recordFailure(failureLevel(error), event, error, withMessages);
+}
+
+function recordFailure(level: LogLevel, event: string, error: unknown, messages: boolean): void {
   if (__DEV__) {
     if (error === undefined) console.warn(event);
     else console.warn(event, error);
   }
-  record(failureLevel(error), event, error, { messages: withMessages });
+  record(level, event, error, { messages });
 }
 
 /**
@@ -102,10 +107,18 @@ export function logFailure(event: string, error?: unknown, withMessages = true):
  * was part of succeeded without it. It is then written only when `source` has no entry of the same
  * event, error and code, or worked since the last one (logWorking), OUTAGE_ENTRY_GAP_MS ago or
  * more; else counted, as what a burst leaves out. Not harmless, it is written each time.
+ * `expected`: the app expects `source` to fail, there is nothing to look into: always an info.
  */
-export function logOutage(source: string, event: string, error: unknown, harmless: boolean): void {
+export function logOutage(
+  source: string,
+  event: string,
+  error: unknown,
+  harmless: boolean,
+  expected = false
+): void {
+  const level = expected ? "info" : failureLevel(error);
   try {
-    const { key } = entryOf(failureLevel(error), event, error, true);
+    const { key } = entryOf(level, event, error, true);
     const at = Date.now();
     const entries = outages.get(source) ?? new Map<string, { at: number; over: boolean }>();
     const last = entries.get(key);
@@ -121,7 +134,7 @@ export function logOutage(source: string, event: string, error: unknown, harmles
   } catch (failure) {
     if (__DEV__) console.warn("Counting a failure of the app's journal failed", failure);
   }
-  logFailure(event, error);
+  recordFailure(level, event, error, true);
 }
 
 /** `source` works: its next failure may be another outage (logOutage). */

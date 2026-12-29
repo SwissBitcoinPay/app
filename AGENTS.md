@@ -30,8 +30,9 @@ react-native-web.
   codes, the clipboard, stored data from an older or newer app): validate it before use.
 - Handle failure (offline, timeouts, partial answers, a lying service). Never show a state that is
   not proven: "not read yet" is never "unpaid", "expired" nor "empty".
-- A failure the app handles goes to `logFailure` (`src/lib/log/`), never to the console alone: the
-  code's own text, never a value of the app's.
+- A failure the app handles goes to `logFailure` (`src/lib/log/`), or to `logOutage` when a source
+  it can do without fails (a relay; `expected` when the app expects it, a retired relay's), never to
+  the console alone: the code's own text, never a value of the app's.
 - Tests for new logic and its failure paths; `npm run check` green. Never skip, disable or weaken a
   test, a lint rule or a type.
 - Expo, React Native and the Breez SDK change fast: read the versioned docs

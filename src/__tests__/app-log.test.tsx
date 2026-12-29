@@ -1175,6 +1175,21 @@ describe("outages", () => {
     expect(readLog().entries).toHaveLength(LOG_BURST);
     expect(readLog().leftOut).toMatchObject([{ count: 12 - LOG_BURST }]);
   });
+
+  it("write a failure the app expects as an info, counted as any other", () => {
+    jest.useFakeTimers({ now: START });
+    for (let n = 0; n < 3; n += 1) logOutage(SOURCE, EVENT, error(), true, true);
+    logOutage(SOURCE, EVENT, error(), false, true);
+    const expected = { level: "info", event: EVENT, error: describeError(error()) };
+    expect(readLog()).toMatchObject({
+      entries: [
+        { ...expected, skipped: 0 },
+        { ...expected, skipped: 2 }
+      ],
+      leftOut: []
+    });
+    expect(console.warn).toHaveBeenCalledWith(EVENT, error());
+  });
 });
 
 describe('"Log out"', () => {
