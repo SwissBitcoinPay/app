@@ -15,7 +15,6 @@ import { Icon } from "@/components/ui/Icon";
 import { ProgressDots } from "@/components/ui/ProgressDots";
 import { FadeInPlace } from "@/components/ui/sheet-pages";
 import { Text } from "@/components/ui/Text";
-import { noteLanguage, previewTextOf, type PreviewText } from "@/features/release-notes/releases";
 import { makeStyles, palette, radius, sans, space } from "@/theme";
 
 import { previewOf, type PreviewId } from "./registry";
@@ -125,10 +124,13 @@ export function PreviewNext({
   );
 }
 
-/** A preview's title and sentence in the UI's language: its line of the notes (previewTextOf). */
-export function usePreviewText(id: PreviewId): PreviewText {
-  const { i18n } = useTranslation();
-  return previewTextOf(id, noteLanguage(i18n.resolvedLanguage)) ?? { title: "", body: "" };
+/** A preview's title and sentence in the UI's language. */
+export function usePreviewText(id: PreviewId): { title: string; body: string } {
+  const { t } = useTranslation();
+  return {
+    title: t(`featurePreviews.items.${id}.title`),
+    body: t(`featurePreviews.items.${id}.body`)
+  };
 }
 
 /**

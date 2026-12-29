@@ -8,9 +8,9 @@ import { tapToPayUnavailable } from "@/lib/tap-to-pay/terminal";
  * app (scenes.ts), a title, a sentence, "Try it" and "Next". A version declares its previews in
  * release-notes/<version|next>/previews.json (releases.generated.ts), the most important first;
  * each is described here: who sees it, where it exists, and where "Try it" leads. Its title and
- * sentence are its line of the version's notes, marked with its id (previewTextOf,
- * src/features/release-notes/releases.ts), in every language. A test keeps the lists together
- * (feature-previews.test.ts): an id is in one version's file and here, or in neither.
+ * sentence are in the translations (`featurePreviews.items`), and a line of the version's notes is
+ * marked with its id. A test keeps the lists together (feature-previews.test.ts): an id is in one
+ * version's file and here, or in neither.
  *
  * IRREVERSIBLE once released: an id. The accounts' records name the previews seen by it.
  */

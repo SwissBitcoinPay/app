@@ -1148,11 +1148,16 @@ describe("the F-Droid repository (GitHub)", () => {
       "gh release edit "
     ]);
     const strip = /sed -E '(.+)' "\$notes" > "\$description"\n/.exec(publish)?.[1] ?? "";
-    const marked = "release-notes/3.0.10/en.md";
-    expect(read(marked)).toContain(" <!-- preview:promotion -->\n");
-    expect(execFileSync("sed", ["-E", strip, marked], { encoding: "utf8" })).toBe(
-      read(marked).replace(" <!-- preview:promotion -->\n", "\n")
-    );
+    // One marker on a line, or several.
+    for (const [marked, markers] of [
+      ["release-notes/3.0.10/en.md", " <!-- preview:promotion -->\n"],
+      ["release-notes/3.1.0/en.md", " <!-- preview:bank-card --> <!-- preview:card-links -->\n"]
+    ] as const) {
+      expect(read(marked)).toContain(markers);
+      const description = execFileSync("sed", ["-E", strip, marked], { encoding: "utf8" });
+      expect(description).toBe(read(marked).replace(/(?: <!-- preview:[a-z-]+ -->)+\n/g, "\n"));
+      expect(description).not.toContain("<!--");
+    }
     expect(code(release)).not.toContain("The F-Droid APKs of");
     expect(code(release)).not.toMatch(/--notes "|--notes '|--generate-notes/);
 

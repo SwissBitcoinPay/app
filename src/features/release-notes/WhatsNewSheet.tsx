@@ -8,12 +8,13 @@ import { Sheet } from "@/components/ui/Sheet";
 import { Text } from "@/components/ui/Text";
 import { SOURCE_URL } from "@/config/source";
 import { useAppActive } from "@/features/feature-previews/PreviewDeck";
+import { PreviewWords } from "@/features/feature-previews/PreviewPhone";
 import { isPreviewId, type PreviewId } from "@/features/feature-previews/registry";
 import { SCENES } from "@/features/feature-previews/scenes";
 import { getAppInfo } from "@/lib/app-info";
 import { formatDate } from "@/lib/locale/date";
 import { getDeviceLocale } from "@/lib/locale/device";
-import { parseMarkdown, previewText, type Item, type Span } from "@/lib/release-notes/markdown";
+import { parseMarkdown, titledItem, type Item, type Span } from "@/lib/release-notes/markdown";
 import { makeStyles, radius, sans, space, type } from "@/theme";
 
 import { noteLanguage, notesOf, shownReleases, type ShownRelease } from "./releases";
@@ -42,8 +43,8 @@ const SightContext = createContext<Sight | null>(null);
  * "What's new": every version's notes this app shows (releases.ts), the latest first, in the UI's
  * language; the source code in the header (GitHub's mark). A bottom sheet on a phone, a dialog on
  * a computer (Sheet). Its notes scroll within it. `fresh`: the notes marked "New". A line that
- * presents a feature preview (markdown.ts) shows as the preview does, its title, its sentence, then
- * its scene, which plays while in sight.
+ * presents feature previews (markdown.ts) shows its title, its text, then their scenes, which play
+ * while in sight.
  */
 export function WhatsNewSheet({
   visible,
@@ -194,39 +195,51 @@ function Notes({ markdown }: { markdown: string }) {
 }
 
 /**
- * A line of the notes: as written, or, for a feature preview this app knows, its title on a line
- * of its own, its sentence, then its scene.
+ * A line of the notes: as written, or, for the feature previews this app knows, its title on a line
+ * of its own, the rest of its text, then the preview's scene, or a small one per preview, each with
+ * the preview's title and sentence, when there are several.
  */
 function NoteItem({ item }: { item: Item }) {
   const styles = useStyles();
-  const id = item.preview !== undefined && isPreviewId(item.preview) ? item.preview : null;
-  const text = id === null ? null : previewText(item);
-  if (id === null || text === null) {
+  const ids = (item.previews ?? []).filter(isPreviewId);
+  const [first] = ids;
+  if (first === undefined) {
     return (
       <Text style={[styles.text, styles.itemText]}>
         <Spans spans={item.spans} />
       </Text>
     );
   }
+  const titled = titledItem(item);
+  const single = ids.length === 1;
   return (
-    <View style={styles.itemText} testID={`whats-new-preview-${id}`}>
-      <Text style={[styles.text, styles.bold]}>{text.title}</Text>
-      <Text style={styles.text}>{text.body}</Text>
-      <NoteScene id={id} />
+    <View style={styles.itemText} testID={single ? `whats-new-preview-${first}` : undefined}>
+      {titled ? <Text style={[styles.text, styles.bold]}>{titled.title}</Text> : null}
+      <Text style={styles.text}>
+        <Spans spans={titled?.rest ?? item.spans} />
+      </Text>
+      {single ? (
+        <NoteScene id={first} />
+      ) : (
+        <View style={styles.previews}>
+          {ids.map((id) => (
+            <NotePreview key={id} id={id} />
+          ))}
+        </View>
+      )}
     </View>
   );
 }
 
-/** A preview's scene in the notes, as wide as their column: it plays while in sight only. */
-function NoteScene({ id }: { id: PreviewId }) {
-  const styles = useStyles();
+/** Whether a view of the notes' column is in sight, for its scene to play: its `ref`, `onLayout`. */
+function useInSight() {
   const sight = useContext(SightContext);
-  const scene = useRef<ViewInstance>(null);
+  const ref = useRef<ViewInstance>(null);
   const [place, setPlace] = useState<{ top: number; bottom: number } | null>(null);
-  const measure = () => {
+  const onLayout = () => {
     const content = sight?.content.current;
-    if (!scene.current || !content) return;
-    scene.current.measureLayout(
+    if (!ref.current || !content) return;
+    ref.current.measureLayout(
       content,
       (_x, y, _width, height) => setPlace({ top: y, bottom: y + height }),
       () => undefined
@@ -238,10 +251,32 @@ function NoteScene({ id }: { id: PreviewId }) {
     place !== null &&
     place.bottom > sight.top &&
     place.top < sight.bottom;
+  return { ref, onLayout, playing };
+}
+
+/** A preview's scene in the notes, as wide as their column: it plays while in sight only. */
+function NoteScene({ id }: { id: PreviewId }) {
+  const styles = useStyles();
+  const { ref, onLayout, playing } = useInSight();
   const Scene = SCENES[id];
   return (
-    <View ref={scene} style={styles.scene} onLayout={measure}>
+    <View ref={ref} style={styles.scene} onLayout={onLayout}>
       <Scene playing={playing} layout="desktop" style={styles.sceneFrame} />
+    </View>
+  );
+}
+
+/** One of a line's several previews: its phone scene, its title and sentence beside it. */
+function NotePreview({ id }: { id: PreviewId }) {
+  const styles = useStyles();
+  const { ref, onLayout, playing } = useInSight();
+  const Scene = SCENES[id];
+  return (
+    <View ref={ref} style={styles.preview} onLayout={onLayout} testID={`whats-new-preview-${id}`}>
+      <Scene playing={playing} layout="mobile" />
+      <View style={styles.previewText}>
+        <PreviewWords id={id} />
+      </View>
     </View>
   );
 }
@@ -296,5 +331,16 @@ const useStyles = makeStyles(({ colors }) => ({
   scene: { paddingTop: space[4], paddingBottom: space[5] },
   // A computer's drawing, as wide as the column.
   sceneFrame: { width: "100%", height: "auto", aspectRatio: NOTE_SCENE_RATIO },
+  // A line's several previews, on the ground of a phone's previews (PreviewPhone.tsx).
+  previews: {
+    marginTop: space[4],
+    marginBottom: space[5],
+    padding: space[5],
+    gap: space[5],
+    borderRadius: radius.md,
+    backgroundColor: colors.background.app
+  },
+  preview: { flexDirection: "row", gap: space[5] },
+  previewText: { flex: 1, gap: 3 },
   empty: { ...sans(500), fontSize: type.prose, lineHeight: 21, color: colors.text.secondary }
 }));

@@ -164,14 +164,15 @@ Each is marked at its definition and most are locked by a test.
   both light and dark themes.
 - Every user-facing text is in `src/i18n/locales/` (French is the source, `fr.ts`); every key in
   every language. Numbers and dates use the device locale (`src/lib/locale/`).
-- "What's new": a user-facing change adds a line to `release-notes/next/` in every language, in
-  the user's words, never a pull request's, then `npm run release-notes`. Releasing a version:
-  `release-notes/README.md` (a test enforces it).
-- A notable new feature or improvement, never a fix, also adds its animated preview: its line of
-  notes marked with its id (its title, one word, three at most, and its sentence,
-  `<!-- preview:<id> -->`), its id to `release-notes/next/previews.json`, its scene and targets
-  (audiences, layouts, platforms) in `src/features/feature-previews/` (`release-notes/README.md`).
-  Nothing to do at the release.
+- "What's new": a user-facing change completes its theme's line in `release-notes/next/`, or adds
+  one (one line per theme in each section), in every language, in the user's words, never a pull
+  request's, then `npm run release-notes`. Releasing a version: `release-notes/README.md` (a test
+  enforces it).
+- A notable new feature or improvement, never a fix, also adds its animated preview: its title (one
+  word, three at most) and its sentence in the translations (`featurePreviews.items`), its marker at
+  the end of its theme's line of notes (`<!-- preview:<id> -->`), its id to
+  `release-notes/next/previews.json`, its scene and targets (audiences, layouts, platforms) in
+  `src/features/feature-previews/` (`release-notes/README.md`). Nothing to do at the release.
 
 ## Tests
 

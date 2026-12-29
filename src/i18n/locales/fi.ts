@@ -6178,6 +6178,40 @@ const fi: Translations = {
     done: "Valmis",
     withCount_one: "{{label}}, {{count}} uutuus",
     withCount_other: "{{label}}, {{count}} uutuutta",
+    items: {
+      promotion: {
+        title: "Tee yrityksesi tunnetuksi ilmaiseksi",
+        body: "sattle.me esittelee sen somessaan ja verkkosivuillaan: sovellus valmistelee viestin puolestasi."
+      },
+      "settings-search": {
+        title: "Löydä asetus yhdellä sanalla",
+        body: "Kirjoita sana Asetusten yläreunaan ja siirry suoraan oikeaan asetukseen."
+      },
+      "bank-card": {
+        title: "Visa ja Mastercard",
+        body: "Lähimaksut Android-puhelimellasi, omalla Stripe-tililläsi."
+      },
+      "card-links": {
+        title: "Kortti etänä",
+        body: "Maksulinkkisi ja laskusi voi maksaa myös kortilla Stripe-tililläsi."
+      },
+      contacts: {
+        title: "Yhteystiedot",
+        body: "Valitse Lähetä-näkymässä tallennettu vastaanottaja, jäljelle jää vain summa. Osoitteet, LNURL ja laajennetut julkiset avaimet."
+      },
+      "card-bank-topup": {
+        title: "Lataa kortti pankistasi",
+        body: "Valitse ”Lataa” ja maksa tilisiirrolla tai pankkikortilla Mt Pelerinin kautta, ja seuraa satsien saapumista kortille."
+      },
+      "phone-tap": {
+        title: "Lightning-lähimaksu",
+        body: "Android 15:ssä tai uudemmassa asiakkaasi maksaa tuomalla puhelimensa omasi lähelle, koodia skannaamatta."
+      },
+      "code-choice": {
+        title: "Valitse koodi",
+        body: "Näytä veloittaessasi pelkkä Lightning- tai Bitcoin-koodi, kun asiakkaan lompakko ei lue yhdistettyä koodia."
+      }
+    },
     scenes: {
       amount: "24,50 CHF",
       business: "Café du Lac",

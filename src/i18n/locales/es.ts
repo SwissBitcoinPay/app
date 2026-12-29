@@ -6255,6 +6255,40 @@ const es: Translations = {
     done: "Listo",
     withCount_one: "{{label}}, {{count}} novedad",
     withCount_other: "{{label}}, {{count}} novedades",
+    items: {
+      promotion: {
+        title: "Da a conocer tu negocio, gratis",
+        body: "sattle.me lo anuncia en sus redes y su web: la app prepara el correo por ti."
+      },
+      "settings-search": {
+        title: "Encuentra un ajuste con una palabra",
+        body: "Escribe una palabra arriba de Ajustes para ir directo al ajuste correcto."
+      },
+      "bank-card": {
+        title: "Visa y Mastercard",
+        body: "Sin contacto en tu teléfono Android, con tu propia cuenta de Stripe."
+      },
+      "card-links": {
+        title: "Tarjeta a distancia",
+        body: "Tus enlaces de pago y tus facturas también se pagan con tarjeta, con tu cuenta de Stripe."
+      },
+      contacts: {
+        title: "Contactos",
+        body: "En Enviar, elige un destinatario guardado y solo queda el importe. Direcciones, LNURL y claves públicas extendidas."
+      },
+      "card-bank-topup": {
+        title: "Recarga una tarjeta desde tu banco",
+        body: "En «Recargar», paga por transferencia o con tarjeta bancaria con Mt Pelerin y sigue la llegada de los sats a la tarjeta."
+      },
+      "phone-tap": {
+        title: "Lightning sin contacto",
+        body: "En Android 15 o posterior, tu cliente paga acercando su teléfono al tuyo, sin escanear el código."
+      },
+      "code-choice": {
+        title: "Código a elegir",
+        body: "Al cobrar, muestra solo el código Lightning o solo el de Bitcoin cuando la cartera del cliente no lea el código unificado."
+      }
+    },
     scenes: {
       amount: "24,50 CHF",
       business: "Café du Lac",

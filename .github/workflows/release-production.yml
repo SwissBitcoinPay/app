@@ -452,7 +452,7 @@ jobs:
           fi
           # Without the feature previews' markers: Zapstore shows the description's comments.
           description="$RUNNER_TEMP/description.md"
-          sed -E 's/ *<!-- preview:[a-z0-9-]+ -->$//' "$notes" > "$description"
+          sed -E 's/( *<!-- preview:[a-z0-9-]+ -->)+$//' "$notes" > "$description"
           if [ "$(jq length <<< "$APK_NAMES")" != "$(find "$RUNNER_TEMP/signed" -name '*.apk' | wc -l)" ]; then
             echo "::error::The signed APKs are not the plan's: $APK_NAMES"
             exit 1

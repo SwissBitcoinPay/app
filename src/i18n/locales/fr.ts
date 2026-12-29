@@ -6582,6 +6582,40 @@ const fr = {
     done: "Terminer",
     withCount_one: "{{label}}, {{count}} nouveauté",
     withCount_other: "{{label}}, {{count}} nouveautés",
+    items: {
+      promotion: {
+        title: "Faites connaître votre commerce, gratuitement",
+        body: "sattle.me l'annonce sur ses réseaux et son site : l'app prépare le mail pour vous."
+      },
+      "settings-search": {
+        title: "Trouvez un réglage en un mot",
+        body: "Tapez un mot en haut des Réglages pour aller droit au bon réglage."
+      },
+      "bank-card": {
+        title: "Visa et Mastercard",
+        body: "Sans contact sur votre téléphone Android, avec votre propre compte Stripe."
+      },
+      "card-links": {
+        title: "Carte à distance",
+        body: "Vos liens de paiement et vos factures se paient aussi par carte, avec votre compte Stripe."
+      },
+      contacts: {
+        title: "Contacts",
+        body: "Dans Envoyer, choisissez un destinataire enregistré : il ne reste que le montant. Adresses, LNURL et clés publiques étendues."
+      },
+      "card-bank-topup": {
+        title: "Rechargez une carte depuis votre banque",
+        body: "Dans « Recharger », payez par virement ou par carte bancaire avec Mt Pelerin, et suivez l'arrivée des sats sur la carte."
+      },
+      "phone-tap": {
+        title: "Lightning sans contact",
+        body: "Sur Android 15 ou plus récent, votre client paie en approchant son téléphone du vôtre, sans scanner le code."
+      },
+      "code-choice": {
+        title: "Code au choix",
+        body: "À l'encaissement, affichez le code Lightning seul ou Bitcoin seul quand le portefeuille du client ne lit pas le code unifié."
+      }
+    },
     // Sample texts of the scenes, never the account's data.
     scenes: {
       amount: "24,50 CHF",
