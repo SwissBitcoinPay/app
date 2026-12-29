@@ -3173,6 +3173,7 @@ describe("destinations", () => {
     // The merchant map: over the whole window on a phone, beside a computer's side bar.
     expect(isFullScreenRoute("/cards/map")).toBe(false);
     expect(isMobileFullScreenRoute("/cards/map")).toBe(true);
+    expect(isMobileFullScreenRoute("/wallet/fees")).toBe(true);
     expect(isMobileFullScreenRoute("/cards")).toBe(false);
     expect(isMobileFullScreenRoute("/cards/mapping")).toBe(false);
   });

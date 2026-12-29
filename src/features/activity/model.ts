@@ -73,9 +73,11 @@ export type Fiat = { minor: number; digits: number; currency: string };
 /**
  * Where a row comes from: its icon and "Source" column; an integration's sale ("Integration").
  * `recovered`: the deposit of funds that left the wallet's balance and came back to it
- * (src/features/wallet/funds-recovery.ts: a discreet row, never a sale).
+ * (src/features/wallet/funds-recovery.ts: a discreet row, never a sale). `fees`: a month of the fees
+ * sattle.me's own account received ("Export" only, export/load.ts).
  */
-export type ActivitySource = "pos" | "link" | "integration" | "receive" | "send" | "recovered";
+export type ActivitySource =
+  "pos" | "link" | "integration" | "receive" | "send" | "recovered" | "fees";
 
 /** What "To follow up" gathers on an employee's device, in its order (no invoice drafts). */
 export const FOLLOW_UPS = ["open", "underpaid", "unconfirmed"] as const;

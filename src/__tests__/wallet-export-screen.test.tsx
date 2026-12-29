@@ -426,6 +426,45 @@ describe('"Export" of "Wallet"', () => {
     await waitFor(() => expect(screen.queryByTestId("wallet-export")).toBeNull());
   });
 
+  it("gives sattle.me's own account a line a month of the fees it received", async () => {
+    process.env.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS = sdk.fakeSparkAddress(
+      sdk.FAKE_IDENTITY_PUBKEY
+    );
+    try {
+      await fillWallet();
+      const fee = (id: string, sats: bigint, at: number) =>
+        sdk.sparkReceipt(id, sats, at, "Frais sattle.me");
+      const before = new Date();
+      before.setDate(0);
+      const lastMonth = fee("fee-0", 900n, Math.floor(before.getTime() / 1000));
+      sdk.fakeWallet.payments = [
+        fee("fee-2", 3000n, minutesAgo(1)),
+        ...sdk.fakeWallet.payments.slice(0, -1),
+        fee("fee-1", 1000n, minutesAgo(5)),
+        lastMonth,
+        ...sdk.fakeWallet.payments.slice(-1)
+      ];
+      priceTheLastDays();
+      await openWalletScreen();
+      const sheet = await openExport();
+      await fireEvent.press(sheet.getByTestId("wallet-export-format-csv"));
+      await fireEvent.press(sheet.getByTestId("wallet-export-submit"));
+      await waitFor(() => expect(sharing.shared).toHaveLength(1));
+      const lines = sharedText().split("\r\n");
+      const month = formatDate(new Date(), getDeviceLocale().languageTag, {
+        month: "long",
+        year: "numeric"
+      });
+      expect(lines.filter((line) => line.includes("sattle.me fees"))).toEqual([
+        `"${csvDate(minutesAgo(1))}",sattle.me fees · ${month} · 2 transfers,sattle.me fees,,0.00004000,,4.00,,100000.00,`
+      ]);
+      // Its other movements, one by one: the sale, the tip and the sending.
+      expect(lines.filter((line) => line !== "")).toHaveLength(1 + 4);
+    } finally {
+      delete process.env.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS;
+    }
+  });
+
   it("makes one PDF statement, in BTC and in francs, its totals the sums of its lines", async () => {
     await fillWallet();
     priceTheLastDays();

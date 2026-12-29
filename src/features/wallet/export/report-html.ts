@@ -66,6 +66,7 @@ const SOURCES: readonly Exclude<ActivitySource, "recovered">[] = [
   "link",
   "integration",
   "receive",
+  "fees",
   "send"
 ];
 
@@ -124,6 +125,9 @@ export function reportHtml(
   const sent = new Total();
   const fees = new Total();
   const sattleFees = new Total();
+  // sattle.me's own account: the fees it received, and in how many transfers.
+  const feesReceived = new Total();
+  let feeTransfers = 0;
   const counts = new Map<ActivitySource, number>();
   // A sending whose fees are not told (a payout copied from the v2 account): no total of the fees
   // then, which would tell less than was paid (never "0").
@@ -136,6 +140,10 @@ export function reportHtml(
     } else {
       received.add(row.sats, valueOf(index));
       if (row.feeSats !== null) sattleFees.add(row.feeSats, feeOf(index));
+      if (row.item.source === "fees") {
+        feesReceived.add(row.sats, valueOf(index));
+        feeTransfers += row.item.payments.length;
+      }
     }
   });
 
@@ -179,6 +187,17 @@ export function reportHtml(
       // None told without a line that pays them.
       ...(rows.some((row) => row.kind !== "sent" && row.feeSats !== null)
         ? amounts("sub", t("walletExport.pdf.sattleFees"), sattleFees, true)
+        : []),
+      ...(feeTransfers > 0
+        ? amounts(
+            "sub",
+            t("walletExport.pdf.feesReceived", {
+              count: feeTransfers,
+              formatted: formatInteger(feeTransfers, languageTag)
+            }),
+            feesReceived,
+            false
+          )
         : [])
     ],
     ...(counts.has("send")
@@ -206,7 +225,7 @@ export function reportHtml(
         minute: "2-digit"
       });
       // The label, then its source under it; the source alone without a label.
-      const label = rowLabel(row, t);
+      const label = rowLabel(row, t, languageTag);
       const described = `${label === "" ? "" : `<div class="label">${escapeHtml(label)}</div>`}<div class="source">${escapeHtml(rowSource(row, t))}</div>`;
       const remark = remarks
         ? `\n  <td class="remark">${escapeHtml(rowRemark(row, t, languageTag))}</td>`
@@ -255,11 +274,13 @@ export function reportHtml(
     const row = rows[index];
     // The rates the statement shows: a transfer's value's, a sale's in the merchant's currency.
     const shown = value && row && (!value.own || merchantRate(row, value, currency) !== null);
-    const rate = shown && !row.item.imported ? value.rate : null;
-    const bridge = rate ? BRIDGED_CURRENCIES[rate.currency] : undefined;
-    const period = rate && bridge ? bridgePeriodAt(bridge, rate.hour) : null;
-    if (!rate || !period) continue;
-    periodsUsed.set(rate.currency, (periodsUsed.get(rate.currency) ?? new Set()).add(period));
+    if (!shown || row.item.imported) continue;
+    for (const rate of value.rates ?? (value.rate ? [value.rate] : [])) {
+      const bridge = BRIDGED_CURRENCIES[rate.currency];
+      const period = bridge ? bridgePeriodAt(bridge, rate.hour) : null;
+      if (!period) continue;
+      periodsUsed.set(rate.currency, (periodsUsed.get(rate.currency) ?? new Set()).add(period));
+    }
   }
   const bridged = [...periodsUsed].map(([code, used]) => {
     const { via, until } = BRIDGED_CURRENCIES[code]!;

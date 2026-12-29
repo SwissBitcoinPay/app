@@ -40,7 +40,8 @@ export const SOURCE_ICONS: Record<ActivitySource, IconName> = {
   receive: "arrow-down",
   send: "arrow-up",
   // Funds the operators' watchtower defended, back in the balance.
-  recovered: "shield-halved"
+  recovered: "shield-halved",
+  fees: "coins"
 };
 
 /** A row's icon: its source's, a card's for a sale paid by bank card. */
@@ -129,7 +130,8 @@ const DONE = {
   integration: "paid",
   receive: "received",
   send: "sent",
-  recovered: "received"
+  recovered: "received",
+  fees: "received"
 } as const;
 
 /**
@@ -227,6 +229,15 @@ export function useActivityFormat() {
     );
 
   /**
+   * `value`, what `sats` are worth, as valueText writes it; "< 0,01 CHF" for less than half a minor
+   * unit, never a value that says nothing moved.
+   */
+  const worthText = (value: RowValue, sats: bigint, sign: Sign = ""): string =>
+    value.minor > 0n || sats === 0n
+      ? valueText(value, sign)
+      : `${sign}< ${valueText({ ...value, minor: 1n })}`;
+
+  /**
    * What was sent is signed "−"; what came in is not signed: its amount is green once received
    * (`tone`).
    */
@@ -286,8 +297,7 @@ export function useActivityFormat() {
       digits: at.digits,
       currency: at.currency
     };
-    if (shown.minor > 0n || sats === 0n) return valueText(shown);
-    return `< ${valueText({ ...shown, minor: 1n })}`;
+    return worthText(shown, sats);
   };
 
   /**
@@ -299,8 +309,7 @@ export function useActivityFormat() {
   const amount = (item: ActivityItem, as: Sign = sign(item)): string | null => {
     const shown = value(item);
     if (shown === null) return null;
-    if (item.fiat || shown.minor > 0n || item.sats === 0n) return valueText(shown, as);
-    return `${as}< ${valueText({ ...shown, minor: 1n })}`;
+    return item.fiat || item.sats === null ? valueText(shown, as) : worthText(shown, item.sats, as);
   };
 
   /**
@@ -434,7 +443,7 @@ export function useActivityFormat() {
    * The desktop table's date: "Today · 14:32", "Yesterday · 18:20", "30.09 · 17:40", in the device
    * locale (wallet/format.ts' `day`).
    */
-  const stamp = (item: ActivityItem, now: Date): string => {
+  const stamp = (item: Pick<ActivityItem, "timestamp">, now: Date): string => {
     // Calendar days, as the list's (wallet/model.ts): a day of 23 or 25 hours stays one.
     const when = dayOf(item.timestamp, now);
     let day: string;
@@ -521,6 +530,7 @@ export function useActivityFormat() {
     ...wallet,
     fiatText,
     valueText,
+    worthText,
     sign,
     value,
     amount,

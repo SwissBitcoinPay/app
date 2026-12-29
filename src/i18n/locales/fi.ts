@@ -4000,7 +4000,8 @@ const fi: Translations = {
       integration: "Integraatio",
       receive: "Vastaanotettu",
       send: "Lähetetty",
-      recovered: "Palautus"
+      recovered: "Palautus",
+      fees: "sattle.me-palkkiot"
     },
     bankCard: {
       label: "Pankkikortti",
@@ -4120,6 +4121,14 @@ const fi: Translations = {
     clearFilters: "Tyhjennä suodattimet"
   },
   wallet: {
+    feesReceived: {
+      transfers_one: "{{formatted}} siirto",
+      transfers_other: "{{formatted}} siirtoa",
+      older: "Aiemmat kuukaudet",
+      reading: "Luetaan saatuja palkkioita…",
+      failed: "Saatuja palkkioita ei voitu lukea. Tarkista internetyhteys ja yritä uudelleen.",
+      empty: "Palkkioita ei ole vielä saatu."
+    },
     balance: "Saldo",
     atLeast: "vähintään",
     discreet: "Huomaamaton",
@@ -4849,12 +4858,15 @@ const fi: Translations = {
         link: "joista laskut",
         integration: "joista integraatiot",
         receive: "joista vastaanotetut",
+        fees: "joista sattle.me-palkkiot",
         send: "joista lähetetyt"
       },
       received: "Vastaanotettu yhteensä",
       sent: "Lähetetty yhteensä",
       fees: "Lähetyskulut",
       sattleFees: "sattle.me-palkkio",
+      feesReceived_one: "josta saadut sattle.me-palkkiot ({{formatted}} siirto)",
+      feesReceived_other: "josta saadut sattle.me-palkkiot ({{formatted}} siirtoa)",
       lines: "Tapahtumat eriteltyinä",
       none: "Ei päättyneitä tapahtumia tällä aikavälillä.",
       amount: "Summa ({{unit}})",

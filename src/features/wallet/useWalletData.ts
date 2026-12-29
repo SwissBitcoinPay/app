@@ -6,7 +6,8 @@ import { useAccountWallet } from "@/features/account/wallet-access";
 import { accountBalances, readAccountFees, type AccountBalances } from "@/features/fees/available";
 import { withoutFeeTransfers } from "@/features/fees/fee-transfers";
 import { collectAccountFees } from "@/features/fees/collect-sync";
-import type { WalletFees } from "@/features/fees/ledger-read";
+import { splitFeeReceipts } from "@/features/fees/fee-receipts";
+import { isFeeAccount, type WalletFees } from "@/features/fees/ledger-read";
 import { WalletError } from "@/lib/breez/errors";
 import {
   getWalletBalance,
@@ -22,7 +23,7 @@ import { logFailure } from "@/lib/log/log";
 import type { PendingSplit } from "@/lib/mtpelerin/split";
 
 import { recoverAccountFunds } from "./funds-recovery-sync";
-import { LIST_LIMIT, TOTALS_WINDOW_SEC } from "./model";
+import { FEE_LIST_MONTHS, LIST_LIMIT, TOTALS_WINDOW_SEC } from "./model";
 
 /**
  * How often a wallet's screen reads it again (from the SDK's storage) when its SDK's events cannot
@@ -52,16 +53,21 @@ export type WalletData = AccountBalances & {
   feeOf: WalletFees["feeOf"];
   /** What `sats` received now will pay at least (WalletFees.feeOnNext). */
   feeOnNext: WalletFees["feeOnNext"];
-  /** The newest payments, at most `listLimit`. */
+  /** The newest payments, at most `listLimit`; on sattle.me's own account, all since `since`. */
   payments: WalletPayment[];
   /** How many payments the read asked for (useWalletData's `listLimit` then). */
   listLimit: number;
   /** `payments` are all the wallet has: no older one is left (everyPaymentSince). */
   listedAll: boolean;
-  /** Every payment of the last 30 days, for the totals. */
+  /** Every payment of the last 30 days, for the totals; more on sattle.me's own account. */
   lastDays: WalletPayment[];
   /** When `lastDays` starts, in Unix seconds. */
   since: number;
+  /**
+   * sattle.me's own account (isFeeAccount): the fees received since `since`, the start of a month,
+   * the newest first, in none of the lists above. Null on any other account.
+   */
+  feeReceipts: readonly WalletPayment[] | null;
   /**
    * The on-chain deposits received but not credited yet (listPendingDeposits): "Wallet" shows an
    * integration's sale they paid (src/features/activity/model.ts). Null when their read failed:
@@ -80,6 +86,21 @@ export type WalletData = AccountBalances & {
  */
 function withoutStaleFees(deposits: PendingDeposit[]): PendingDeposit[] {
   return deposits.map(({ claimFeeSats: _, ...deposit }) => deposit);
+}
+
+/**
+ * The payments of sattle.me's own wallet, whole months of them: the merchants' fees come by the
+ * thousand, and would leave no other payment among its newest ones. FEE_LIST_MONTHS, the current
+ * one included, and as many more at each "Show more" (`wanted`).
+ */
+async function readFeeAccountPayments(wanted: number) {
+  const months = Math.ceil(wanted / LIST_LIMIT) * FEE_LIST_MONTHS;
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth() - months + 1, 1);
+  const since = Math.floor(start.getTime() / 1000);
+  const page = await listWalletPaymentsPage({ since });
+  const older = await listWalletPaymentsPage({ offset: page.listed, limit: 1 });
+  return { ...splitFeeReceipts(page.payments), listedAll: older.listed === 0, since };
 }
 
 /**
@@ -179,7 +200,6 @@ export function useWalletData(listLimit: number = LIST_LIMIT) {
     const read = async (proven: boolean) => {
       // Decided before the reads: one started before the sync may read the SDK's storage before it.
       const fresh = proven || syncedOnce;
-      const since = Math.floor(Date.now() / 1000) - TOTALS_WINDOW_SEC;
       if (proven) {
         await waitWalletNetworkSync();
         // The network was reached: never said otherwise, even when the reads below fail (a storage
@@ -202,12 +222,23 @@ export function useWalletData(listLimit: number = LIST_LIMIT) {
         if (!ended(error)) logFailure("Reading the pending deposits failed", error);
         return null;
       });
-      const lastDays = await listWalletPayments({ since });
+      // Not told: listed as any other account's.
+      const receivesFees = await isFeeAccount().catch((error: unknown) => {
+        if (ended(error)) throw error;
+        logFailure("Reading the wallet's Spark address failed", error);
+        return false;
+      });
+      const own = receivesFees ? await readFeeAccountPayments(wanted) : null;
+      const since = own?.since ?? Math.floor(Date.now() / 1000) - TOTALS_WINDOW_SEC;
+      const lastDays = own?.others ?? (await listWalletPayments({ since }));
       // A busy month already holds the newest `wanted` payments (all of them are newer than any
       // payment outside it): no second read of the same payments. Older ones may be left then.
       let payments: WalletPayment[];
       let listedAll: boolean;
-      if (lastDays.length >= wanted) {
+      if (own) {
+        payments = own.others;
+        listedAll = own.listedAll;
+      } else if (lastDays.length >= wanted) {
         payments = lastDays.slice(0, wanted);
         listedAll = false;
       } else {
@@ -248,6 +279,7 @@ export function useWalletData(listLimit: number = LIST_LIMIT) {
         listedAll,
         lastDays: withoutFeeTransfers(lastDays),
         since,
+        feeReceipts: own?.fees ?? null,
         deposits: deposits && !fresh ? withoutStaleFees(deposits) : deposits
       });
       setLoadFailed(false);

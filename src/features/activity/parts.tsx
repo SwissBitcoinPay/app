@@ -206,6 +206,7 @@ export function Failed({
   message,
   onRetry,
   retrying = false,
+  retryStyle,
   testID,
   retryTestID
 }: {
@@ -213,6 +214,8 @@ export function Failed({
   message: string;
   onRetry: () => void;
   retrying?: boolean;
+  /** Of "Try again": its place under the message. */
+  retryStyle?: StyleProp<ViewStyle>;
   testID?: string;
   retryTestID?: string;
 }) {
@@ -229,6 +232,7 @@ export function Failed({
         fullWidth={false}
         loading={retrying}
         onPress={onRetry}
+        style={retryStyle}
         testID={retryTestID}
       >
         {t("wallet.retry")}

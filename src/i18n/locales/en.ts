@@ -3988,7 +3988,8 @@ const en: Translations = {
       integration: "Integration",
       receive: "Received",
       send: "Sent",
-      recovered: "Recovery"
+      recovered: "Recovery",
+      fees: "sattle.me fees"
     },
     bankCard: {
       label: "Bank card",
@@ -4108,6 +4109,15 @@ const en: Translations = {
     clearFilters: "Clear filters"
   },
   wallet: {
+    feesReceived: {
+      transfers_one: "{{formatted}} transfer",
+      transfers_other: "{{formatted}} transfers",
+      older: "Earlier months",
+      reading: "Reading the fees received…",
+      failed:
+        "The fees received could not be read. Check your internet connection, then try again.",
+      empty: "No fees received yet."
+    },
     balance: "Balance",
     atLeast: "at least",
     discreet: "Discreet",
@@ -4836,12 +4846,15 @@ const en: Translations = {
         link: "of which invoices",
         integration: "of which integrations",
         receive: "of which received",
+        fees: "of which sattle.me fees",
         send: "of which sent"
       },
       received: "Total received",
       sent: "Total sent",
       fees: "Sending fees",
       sattleFees: "sattle.me fee",
+      feesReceived_one: "of which sattle.me fees received ({{formatted}} transfer)",
+      feesReceived_other: "of which sattle.me fees received ({{formatted}} transfers)",
       lines: "Transaction details",
       none: "No completed transaction in this period.",
       amount: "Amount ({{unit}})",

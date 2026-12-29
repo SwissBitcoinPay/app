@@ -51,6 +51,15 @@ export function feeTransferId(key: Uint8Array, walletId: string, day: number, se
   return sealedId(key, head, `fee/transfer/v1/${walletId.toLowerCase()}/${day}/${seq}`);
 }
 
+/** The day and the number the head of `id` reads as a transfer of fees, sealed by any key or none. */
+export function feeTransferHead(id: string): { day: number; seq: number } | null {
+  const head = headOf(id);
+  if (head === null) return null;
+  const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  const day = view.getUint32(0);
+  return day > FEE_MAX_DAY ? null : { day, seq: view.getUint16(4) };
+}
+
 /**
  * Up to which day the payment `payment` of the wallet `walletId` sent the fees, null for any other
  * payment.
@@ -61,13 +70,9 @@ export function feeTransferOf(
   { id, direction, network }: Pick<WalletPayment, "id" | "direction" | "network">
 ): { day: number; seq: number } | null {
   if (direction !== "send" || network !== "spark") return null;
-  const head = headOf(id);
+  const head = feeTransferHead(id);
   if (head === null) return null;
-  const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
-  const day = view.getUint32(0);
-  const seq = view.getUint16(4);
-  if (day > FEE_MAX_DAY) return null;
-  return feeTransferId(key, walletId, day, seq) === id.toLowerCase() ? { day, seq } : null;
+  return feeTransferId(key, walletId, head.day, head.seq) === id.toLowerCase() ? head : null;
 }
 
 /** The id of a transfer between the account's own wallets, `nonce` 6 random bytes. */

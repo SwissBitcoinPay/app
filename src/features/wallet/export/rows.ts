@@ -1,4 +1,5 @@
 import type { ActivityItem } from "@/features/activity/model";
+import { feeReceiptsValue } from "@/features/fees/fee-receipts";
 import { satsToFiatMinor } from "@/features/wallet/model";
 import type { WalletPayment } from "@/lib/breez/types";
 import { decimalToMinor } from "@/lib/mtpelerin/decimal";
@@ -20,7 +21,8 @@ import type { TimeRange } from "./period";
  * written with just the decimals that make the value again. A sale to Mt Pelerin counts at its
  * order's amount (`dest_amount`, before Mt Pelerin's transfer fee), in the currency it wires,
  * never converted: its record, written before its payment left, tells what was sold, never that
- * the transfer was made.
+ * the transfer was made. A month of the fees sattle.me's own account received is one line, worth its
+ * transfers' values together, each at the price recorded at it.
  */
 
 const SATS_PER_BTC = 100_000_000n;
@@ -62,6 +64,7 @@ const KINDS = {
   link: "paid",
   integration: "paid",
   receive: "received",
+  fees: "received",
   send: "sent"
 } as const;
 
@@ -197,8 +200,11 @@ export function ownAmount(row: ExportRow): OwnAmount | null {
  */
 export function ownRate(row: ExportRow): ShownRate | null {
   const own = ownAmount(row);
-  if (own === null) return null;
-  const sats = abs(row.sats);
+  return own === null ? null : averageRate(abs(row.sats), own);
+}
+
+/** The price of bitcoin that makes `sats` worth `own` (shownRate); null for no sats. */
+function averageRate(sats: bigint, own: OwnAmount): ShownRate | null {
   if (sats === 0n) return null;
   const exact = {
     numerator: own.minor * SATS_PER_BTC,
@@ -253,9 +259,11 @@ export type RowValue = {
   own: boolean;
   /** The rate recorded at the line's payment (its latest), null when none was. */
   rate: PaymentRate | null;
+  /** A month of fees (`rate` null): the rate recorded at each of its transfers. */
+  rates?: readonly PaymentRate[];
   /**
-   * The price the line is valued at, as the export writes it (shownRate): its own (ownRate), else
-   * `rate`'s; null without one to tell.
+   * The price the line is valued at, as the export writes it (shownRate): its own (ownRate), a
+   * month of fees' average, else `rate`'s; null without one to tell.
    */
   shown: ShownRate | null;
 };
@@ -286,9 +294,23 @@ export function rowRate(
  * half up), whether a rate was recorded or not; else its sats at the rate recorded at its payment
  * (rowRate), in that rate's currency, rounded to the nearest minor unit (satsToFiatMinor, on
  * integers), at that rate; null without either (the line tells bitcoin only). Its fees at
- * the same rate.
+ * the same rate. A month of fees received: its transfers' values together (feeReceiptsValue).
  */
 export function rowValue(row: ExportRow, rates: ReadonlyMap<string, PaymentRate>): RowValue | null {
+  if (row.item.source === "fees") {
+    const { payments } = row.item;
+    const value = feeReceiptsValue(payments, rates);
+    return (
+      value && {
+        ...value,
+        feeMinor: null,
+        own: false,
+        rate: null,
+        rates: payments.flatMap(({ id }) => rates.get(id) ?? []),
+        shown: averageRate(row.sats, value)
+      }
+    );
+  }
   const rate = rowRate(row, rates);
   const { fiat, mtpSale } = row.item;
   if (fiat !== null) {

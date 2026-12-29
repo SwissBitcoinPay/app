@@ -268,8 +268,8 @@ async function worthAttempting(): Promise<boolean> {
 
 /**
  * At each unlock of the owner's, and once the merchant chose the automatic sale: the fees of the
- * days over leave, then the share that waits is sold, on one connection in the background, made only
- * for one or the other. "Wallet" holding the wallet makes the attempt itself (useSplitSale). Never
+ * months over leave, then the share that waits is sold, on one connection in the background, made
+ * only for one or the other. "Wallet" holding the wallet makes the attempt itself (useSplitSale). Never
  * rejects.
  */
 export async function sellAtUnlock(owner: OwnerTerminalProfile): Promise<void> {

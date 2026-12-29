@@ -144,12 +144,12 @@ export function isFullScreenRoute(pathname: string): boolean {
 }
 
 /**
- * Screens over the whole window on mobile only, without the dock ("New invoice" and an invoice's
- * details have their own header and pinned actions; the cards' map is drawn from edge to edge);
+ * Screens over the whole window on mobile only, without the dock ("New invoice", an invoice's
+ * details and the fees received have their own header; the cards' map is drawn from edge to edge);
  * the desktop side bar stays beside them.
  */
 export function isMobileFullScreenRoute(pathname: string): boolean {
-  return ["/wallet/invoice", "/cards/map"].some(
+  return ["/wallet/invoice", "/wallet/fees", "/cards/map"].some(
     (route) => pathname === route || pathname.startsWith(`${route}/`)
   );
 }

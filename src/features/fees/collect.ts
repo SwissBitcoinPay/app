@@ -2,7 +2,7 @@ import { FEE_MAX_TRANSFERS_PER_DAY, FEE_QUIET_SECONDS, getFeeAddress } from "@/c
 import { confirmSettings } from "@/features/account/session";
 import type { SendDestination } from "@/lib/breez/types";
 import { nowUnix } from "@/lib/clock";
-import { lastClosedFeeDay } from "@/lib/fees/fee-day";
+import { lastClosedFeeMonthDay } from "@/lib/fees/fee-day";
 import { feeTransferId } from "@/lib/fees/fee-id";
 import { feeInvoice } from "@/lib/fees/fee-invoice";
 import { logFailure } from "@/lib/log/log";
@@ -13,9 +13,9 @@ import { readWalletFees, type FeeWalletOf } from "./ledger-read";
 
 /*
  * sattle.me's fees sent from a wallet, without anyone asking nor seeing it: one Spark transfer a
- * pass, of exactly what is owed for all the days over (src/lib/fees/fee-ledger.ts), under an id
+ * pass, of exactly what is owed for all the months over (src/lib/fees/fee-ledger.ts), under an id
  * every device derives alike (fee-id.ts), so that one leaves whatever device sends it, or several at
- * once. That id is sent again until the history shows what became of it, or the next day's takes
+ * once. That id is sent again until the history shows what became of it, or the next month's takes
  * over: never another one meanwhile, the first may have left.
  *
  * The passkey is never asked: an exception to "before each payment sent" (AGENTS.md). The amount is
@@ -54,7 +54,7 @@ async function collect({
     return "none";
   }
   const startedAt = Date.now();
-  const startedIn = lastClosedFeeDay(nowUnix() - FEE_QUIET_SECONDS);
+  const startedIn = lastClosedFeeMonthDay(nowUnix() - FEE_QUIET_SECONDS);
   // The account's shares and releases as its relays hold them, then the wallet's payments. A fee
   // taken on an outdated split would never come back. Synced from now on: another device may have
   // sent fees since this one last was.
@@ -92,8 +92,9 @@ async function collect({
         quote = await wallet.prepareSend(to, net);
       }
       if (!own()) return false;
-      // Not while the day changes (FEE_QUIET_SECONDS), but for a wallet to empty, which cannot wait.
-      if (through === "closed" && lastClosedFeeDay(nowUnix()) !== startedIn) return false;
+      // Not while the month changes (FEE_QUIET_SECONDS), but for a wallet to empty, which cannot
+      // wait.
+      if (through === "closed" && lastClosedFeeMonthDay(nowUnix()) !== startedIn) return false;
       const sent = await wallet.sendPrepared(quote, { speed: "medium", idempotencyKey: id });
       if (sent.status === "failed") throw new Error("The transfer failed");
       return true;
@@ -114,8 +115,8 @@ async function collect({
 }
 
 /**
- * Sends the fees the wallet `of`, connected, owes: the days over ("closed"), or the current one too
- * ("now": a wallet to empty), as long as `own()` holds. Never rejects.
+ * Sends the fees the wallet `of`, connected, owes: the months over ("closed"), or the current one
+ * too ("now": a wallet to empty), as long as `own()` holds. Never rejects.
  */
 export async function collectFees(input: Parameters<typeof collect>[0]): Promise<FeeCollection> {
   try {

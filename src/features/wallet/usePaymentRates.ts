@@ -16,7 +16,7 @@ export const PAYMENT_RATES_RETRY_MS = 60_000;
  * changes.
  */
 export function usePaymentRates(data: WalletData | null, currency: string): void {
-  const payments = data ? [...data.payments, ...data.lastDays] : null;
+  const payments = data ? [...data.payments, ...data.lastDays, ...(data.feeReceipts ?? [])] : null;
   const done = payments?.filter(({ status }) => status === "completed") ?? null;
   // What changes when a payment is done: how many, and the newest.
   const newest = done?.reduce<WalletPayment | null>(
