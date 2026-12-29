@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type ViewInstance } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { CARD_POS_WAIT_MS } from "@/config/card";
@@ -10,7 +10,7 @@ import {
   submitWithdraw,
   type Invoice
 } from "@/lib/lightning/lnurl";
-import { logFailure } from "@/lib/log/log";
+import { logEvent, logFailure } from "@/lib/log/log";
 import { isBankCardDetected } from "@/lib/nfc/bank-card";
 import {
   getCardReading,
@@ -19,6 +19,7 @@ import {
   type CardRead,
   type CardReading
 } from "@/lib/nfc/boltcard";
+import { nfcStartFailureOf, type NfcStartFailure } from "@/lib/nfc/reader-start";
 
 import { bankCardHintRefusal, cardRefusalOf, type CardRefusal } from "./card-refusal";
 import { BoltCardMark, COMPACT_BUTTON, ContactlessButtons, ContactlessLine } from "./Contactless";
@@ -53,6 +54,10 @@ const SENT_TIMEOUT_MS = 20_000;
  * null once another card is read. The line itself then invites a card
  * again, as before any.
  *
+ * `onStartFailure`: why the reader did not start (the web: the browser refuses NFC, NFC off…), no
+ * card being read, for the screen to say it in `notice`, over the button; null as the button is
+ * pressed again.
+ *
  * Bank cards (Stripe's Tap to Pay), when the device has a Stripe link ready:
  * - `bankCards` (Android): the line's listening also tells a bank card held to the phone
  *   (boltcard.ts, `readCard`), and calls `onBankCard` instead of refusing it, with no refusal
@@ -75,8 +80,11 @@ export function BoltCardReader({
   bankCardHint = false,
   beside,
   busy,
+  notice,
+  rowRef,
   compact = false,
   onRefusal,
+  onStartFailure,
   onBankCard,
   onPaying
 }: {
@@ -87,9 +95,14 @@ export function BoltCardReader({
   bankCardHint?: boolean;
   beside?: ReactNode;
   busy?: ReactNode;
+  /** In the line's place (ContactlessButtons). */
+  notice?: ReactNode;
+  /** The buttons' row. */
+  rowRef?: Ref<ViewInstance>;
   /** A small phone: a lower button. */
   compact?: boolean;
   onRefusal?: (refusal: CardRefusal | null) => void;
+  onStartFailure?: (failure: NfcStartFailure | null) => void;
   onBankCard?: () => void;
   onPaying?: (paying: boolean) => void;
 }) {
@@ -148,6 +161,7 @@ export function BoltCardReader({
     current.current = read;
     readingBankCards.current = bankCardsAsked;
     setStatus("reading");
+    onStartFailure?.(null);
     let cardRead = false;
     try {
       const lnurl = await read.lnurl;
@@ -181,6 +195,15 @@ export function BoltCardReader({
         onRefusal?.(null);
         setStatus("resting");
         latest.current.onBankCard?.();
+        return;
+      }
+      const startFailure = nfcStartFailureOf(error);
+      if (startFailure !== null) {
+        logStartFailure(startFailure, error);
+        // Said without a card: an earlier one's refusal no longer stands.
+        onRefusal?.(null);
+        setStatus("resting");
+        onStartFailure?.(startFailure);
         return;
       }
       logFailure("BoltCard payment failed", error);
@@ -255,7 +278,7 @@ export function BoltCardReader({
   }
   if (reading !== "tap" && !beside) return null;
   return (
-    <ContactlessButtons line={busy ?? card ?? undefined}>
+    <ContactlessButtons line={busy ?? card ?? undefined} notice={notice} rowRef={rowRef}>
       {beside}
       {/* Its place kept until the reader is known: the button beside it does not move. */}
       {reading === "none" ? null : (
@@ -278,6 +301,13 @@ export function BoltCardReader({
       )}
     </ContactlessButtons>
   );
+}
+
+/** NFC refused or off is the device's setting, not a failure of the app's. */
+function logStartFailure(failure: NfcStartFailure, error: unknown): void {
+  if (failure === "refused") logEvent("NFC access refused by the browser");
+  else if (failure === "off") logEvent("NFC turned off on the device");
+  else logFailure("BoltCard reading did not start", error);
 }
 
 const styles = StyleSheet.create({ half: { flex: 1 } });

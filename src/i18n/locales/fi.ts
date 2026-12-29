@@ -2397,6 +2397,16 @@ const fi: Translations = {
         unreadable: "Tämä ei ole täällä luettava maksukortti.",
         unreadableNext: "Näytä se uudelleen.",
         bankCardHint: "Jos kyseessä on pankkikortti, napauta ”iPhonen Tap to Pay”.",
+        nfcRefused: "NFC ei ole sallittu",
+        nfcRefusedWhy: "Selain ei salli NFC:tä tälle sivustolle.",
+        nfcRefusedNext:
+          "Napauta uudelleen ”BoltCard” ja hyväksy pyyntö. Jos mitään ei kysytä, salli NFC tälle sivustolle selaimen asetuksista.",
+        nfcOff: "NFC on pois päältä",
+        nfcOffWhy: "Puhelimen NFC on pois päältä.",
+        nfcOffNext: "Ota se käyttöön puhelimen asetuksista ja napauta sitten uudelleen ”BoltCard”.",
+        nfcUnavailable: "NFC-luku ei ole käytettävissä",
+        nfcUnavailableWhy: "NFC-lukija ei käynnistynyt.",
+        nfcUnavailableNext: "Yritä uudelleen.",
         showCode: "Näytä koodi"
       }
     },

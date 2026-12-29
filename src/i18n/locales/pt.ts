@@ -2422,6 +2422,16 @@ const pt: Translations = {
         unreadable: "Este não é um cartão de pagamento que possa ser lido aqui.",
         unreadableNext: "Apresente-o novamente.",
         bankCardHint: "Para um cartão bancário, toque em «Tap to Pay no iPhone».",
+        nfcRefused: "NFC não permitido",
+        nfcRefusedWhy: "O navegador não permite o NFC para este site.",
+        nfcRefusedNext:
+          "Toque novamente em «BoltCard» e aceite o pedido. Se nada for pedido, permita o NFC para este site nas definições do navegador.",
+        nfcOff: "NFC desativado",
+        nfcOffWhy: "O NFC do telemóvel está desativado.",
+        nfcOffNext: "Ative-o nas definições do telemóvel e depois toque novamente em «BoltCard».",
+        nfcUnavailable: "Leitura NFC indisponível",
+        nfcUnavailableWhy: "O leitor NFC não arrancou.",
+        nfcUnavailableNext: "Tente novamente.",
         showCode: "Mostrar o código"
       }
     },

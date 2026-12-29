@@ -5,7 +5,7 @@ import type { OverlayEasing } from "./overlay";
 /** A cubic Bézier's control points, x1, y1, x2, y2. */
 type Bezier = readonly [number, number, number, number];
 
-/** The same curve for the browser's own animations (sheet-layout.web.ts). */
+/** The same curve for the browser's own animations (sheet-layout.web.ts, notice-motion.web.ts). */
 export function cssBezier([x1, y1, x2, y2]: Bezier): string {
   return `cubic-bezier(${x1}, ${y1}, ${x2}, ${y2})`;
 }
@@ -14,7 +14,8 @@ export function cssBezier([x1, y1, x2, y2]: Bezier): string {
  * Ease-out of the navigation (its marks, panels and dock) and of the segmented control's thumb:
  * quick to answer the tap, soft to settle.
  */
-export const NAV_EASING = Easing.bezier(0.2, 0.9, 0.3, 1);
+export const NAV_BEZIER: Bezier = [0.2, 0.9, 0.3, 1];
+export const NAV_EASING = Easing.bezier(...NAV_BEZIER);
 
 /** A payment code giving way to another of the same sale (CodePlate, QrMarkDisc). */
 export const CODE_CHANGE_EASING = Easing.bezier(0.2, 0.7, 0.2, 1);

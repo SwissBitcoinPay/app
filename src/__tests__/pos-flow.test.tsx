@@ -291,8 +291,9 @@ jest.mock("@/components/ui/qr-modules", () => ({
 }));
 // No NFC reader under Jest, unless a test gives one (`mockNfc`): the BoltCard line is hidden. A
 // reader reads `mockNfc.lnurl` once, then waits for a card that never comes; a bank card
-// (`mockNfc.bankCard`) is told only to a reading that asks for them.
-const mockNfc = { reading: "none", lnurl: "", read: 0, bankCard: false };
+// (`mockNfc.bankCard`) is told only to a reading that asks for them. With `mockNfc.refused`, the
+// browser refuses NFC once instead.
+const mockNfc = { reading: "none", lnurl: "", read: 0, bankCard: false, refused: false };
 jest.mock("../lib/nfc/boltcard", () => ({
   getCardReading: async () => mockNfc.reading,
   isReadCancelled: (error: unknown) => (error as Error).message === "Cancelled",
@@ -310,7 +311,13 @@ jest.mock("../lib/nfc/boltcard", () => ({
                   "../lib/nfc/bank-card"
                 ).BankCardDetected)()
               )
-            : Promise.resolve(mockNfc.lnurl),
+            : mockNfc.refused
+              ? Promise.reject(
+                  new (jest.requireActual<typeof import("../lib/nfc/reader-start")>(
+                    "../lib/nfc/reader-start"
+                  ).NfcStartFailed)("refused")
+                )
+              : Promise.resolve(mockNfc.lnurl),
       cancel: () => cancel()
     };
   },
@@ -320,6 +327,7 @@ afterEach(() => {
   mockNfc.reading = "none";
   mockNfc.read = 0;
   mockNfc.bankCard = false;
+  mockNfc.refused = false;
 });
 
 // The in-memory relays and Bitcoin chain of jest.setup.ts.
@@ -905,6 +913,36 @@ describe("point of sale", () => {
     await fireEvent.press(screen.getByTestId("card-refusal-show-code"));
     expect(screen.queryByTestId("card-refusal")).toBeNull();
     expect(screen.getByTestId("qr-code")).toBeTruthy();
+  });
+
+  it("says under the code that the browser refuses NFC, the code and its choice kept, until asked again", async () => {
+    lnurlService();
+    mockNfc.reading = "tap";
+    mockNfc.refused = true;
+    await openPos();
+    await type("5", "0", "0");
+    await fireEvent.press(screen.getByTestId("charge"));
+    await fireEvent.press(await screen.findByTestId("boltcard", undefined, WAIT));
+
+    const notice = await screen.findByTestId("nfc-start-notice");
+    expect(notice).toHaveTextContent(/NFC not allowed.*does not allow NFC for this site/);
+    expect(screen.queryByTestId("card-refusal")).toBeNull();
+    expect(screen.getByTestId("qr-code")).toBeTruthy();
+    expect(screen.getByTestId(/^code-(kind|network)$/)).toBeTruthy();
+    // In the place of the line over the button, which stays.
+    expect(screen.queryByText("or contactless")).toBeNull();
+    expect(screen.getByTestId("boltcard")).toBeEnabled();
+
+    // The code gives it the room it takes.
+    const side = () => screen.getByTestId("code-ring").props.width;
+    const before = side();
+    await fireEvent(notice.parent!, "layout", { nativeEvent: { layout: { height: 700 } } });
+    expect(side()).toBeLessThan(before);
+
+    await fireEvent.press(screen.getByTestId("boltcard"));
+    expect(screen.queryByTestId("nfc-start-notice")).toBeNull();
+    expect(screen.getByText("or contactless")).toBeTruthy();
+    expect(side()).toBe(before);
   });
 
   it("leaves a fresh keypad behind a payment, however the paid screen is left", async () => {

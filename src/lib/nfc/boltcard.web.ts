@@ -1,8 +1,17 @@
 import { lnurlFromRecords, type RawRecord } from "./ndef";
+import { NfcStartFailed, type NfcStartFailure } from "./reader-start";
 
 /**
  * Same API as boltcard.ts, with Web NFC: Chrome on Android only. Its scan needs the page's
  * permission, asked at the first scan, which must follow a tap: reading is always `tap` here.
+ *
+ * A scan that does not start rejects with a DOMException, whose name tells why (Chromium's
+ * ndef_reader.cc and NfcImpl.java, and the Web NFC specification):
+ * - `NotAllowedError`: the permission refused, its request closed, or the site already blocked, all
+ *   three alike; or Chrome itself without Android's NFC permission;
+ * - `NotReadableError`: the permission granted, NFC turned off in Android;
+ * - `NotSupportedError`: no NFC chip, or Android's NFC service out of reach;
+ * - `InvalidStateError`: a scan already under way, or a page in a frame.
  */
 export type CardReading = "auto" | "tap" | "none";
 
@@ -56,6 +65,14 @@ function toRawRecord(record: NdefRecordLike): RawRecord | null {
   return null;
 }
 
+/** Why a scan did not start, from what it rejected with (see above). */
+function startFailureOf(error: unknown): NfcStartFailure {
+  const name = typeof error === "object" && error !== null && "name" in error ? error.name : null;
+  if (name === "NotAllowedError") return "refused";
+  if (name === "NotReadableError") return "off";
+  return "unavailable";
+}
+
 /** The readings under way, for stopCardReading. */
 const readings = new Set<CardRead>();
 
@@ -65,7 +82,7 @@ export function readCard(_options: { alertMessage: string; bankCards?: boolean }
   const controller = new AbortController();
   const lnurl = new Promise<string>((resolve, reject) => {
     if (!Reader) {
-      reject(new Error("Web NFC is not available"));
+      reject(new NfcStartFailed("unavailable"));
       return;
     }
     const reader = new Reader();
@@ -87,7 +104,7 @@ export function readCard(_options: { alertMessage: string; bankCards?: boolean }
     reader.scan({ signal: controller.signal }).catch((error: unknown) => {
       // Settled before the abort, as above: a refused permission or NFC turned off is a failure,
       // not a cancelled reading.
-      reject(error instanceof Error ? error : new Error(String(error)));
+      reject(new NfcStartFailed(startFailureOf(error), error));
       controller.abort();
     });
   });

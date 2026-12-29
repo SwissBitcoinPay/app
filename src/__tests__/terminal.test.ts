@@ -8,6 +8,7 @@ import {
 } from "@/features/terminal/invoice";
 import { ensureLightningAddress, lightningAddressUsernames } from "@/lib/breez/lightning-address";
 import { decodeTextPayload, decodeUriPayload, lnurlFromRecords } from "@/lib/nfc/ndef";
+import { nfcStartFailureOf } from "@/lib/nfc/reader-start";
 import {
   currencyDigits,
   fiatToSats,
@@ -362,7 +363,7 @@ describe("BoltCard reading on the web", () => {
     delete (globalThis as { NDEFReader?: unknown }).NDEFReader;
   });
 
-  function fakeReader(scan: () => Promise<void>) {
+  function fakeReader(scan: (this: never) => Promise<void>) {
     (globalThis as { NDEFReader?: unknown }).NDEFReader = class {
       onreading = null;
       onreadingerror = null;
@@ -370,13 +371,46 @@ describe("BoltCard reading on the web", () => {
     };
   }
 
-  it("reports a refused scan as a failure, not as a cancelled reading", async () => {
-    const refused = new Error("Permission denied");
-    fakeReader(() => Promise.reject(refused));
-    const read = web.readCard({ alertMessage: "" });
-    const error: unknown = await read.lnurl.catch((e: unknown) => e);
-    expect(error).toBe(refused);
+  /** What a reading ended with. */
+  const endOf = (read: { lnurl: Promise<string> }) => read.lnurl.catch((error: unknown) => error);
+
+  it.each([
+    ["refused", new DOMException("NFC permission request denied.", "NotAllowedError")],
+    ["off", new DOMException("NFC setting is disabled.", "NotReadableError")],
+    ["unavailable", new DOMException("NFC is not supported.", "NotSupportedError")],
+    ["unavailable", new Error("Something else")],
+    ["unavailable", "not an error"],
+    ["unavailable", null]
+  ])("tells a scan that did not start (%s) from a card and from a cancel", async (why, cause) => {
+    fakeReader(() => Promise.reject(cause));
+    const error = await endOf(web.readCard({ alertMessage: "" }));
+    expect(nfcStartFailureOf(error)).toBe(why);
+    expect((error as Error).cause).toBe(cause);
     expect(web.isReadCancelled(error)).toBe(false);
+  });
+
+  it("does not start without Web NFC", async () => {
+    const error = await endOf(web.readCard({ alertMessage: "" }));
+    expect(nfcStartFailureOf(error)).toBe("unavailable");
+  });
+
+  it("keeps a card presented but unreadable apart from a reader that did not start", async () => {
+    type Reader = {
+      onreading: (event: { message: { records: [] } }) => void;
+      onreadingerror: () => void;
+    };
+    for (const present of [
+      (reader: Reader) => reader.onreading({ message: { records: [] } }),
+      (reader: Reader) => reader.onreadingerror()
+    ]) {
+      fakeReader(async function (this: Reader) {
+        present(this);
+      });
+      const error = await endOf(web.readCard({ alertMessage: "" }));
+      expect(error).toBeInstanceOf(Error);
+      expect(nfcStartFailureOf(error)).toBeNull();
+      expect(web.isReadCancelled(error)).toBe(false);
+    }
   });
 
   it("reports a cancelled reading as such", async () => {

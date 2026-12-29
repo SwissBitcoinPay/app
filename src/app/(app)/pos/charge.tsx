@@ -16,6 +16,7 @@ import {
   ScrollView,
   useWindowDimensions,
   View,
+  type ScrollViewInstance,
   type StyleProp,
   type ViewInstance,
   type ViewStyle
@@ -77,7 +78,9 @@ import {
 } from "@/features/terminal/code-kind";
 import { CodeKindSwitch } from "@/features/terminal/CodeKindSwitch";
 import { CodeRing } from "@/features/terminal/CodeRing";
-import { ContactlessButtons } from "@/features/terminal/Contactless";
+import { CONTACTLESS_LINE, ContactlessButtons } from "@/features/terminal/Contactless";
+import { NfcStartNotice } from "@/features/terminal/NfcStartNotice";
+import { useNoticeMotion } from "@/features/terminal/notice-motion";
 import {
   ArrivalStage,
   isWaitingPhase,
@@ -131,6 +134,7 @@ import { WAITING_ROWS, waitingLayout } from "@/features/terminal/waiting-layout"
 import { formatDate } from "@/lib/locale/date";
 import { formatInteger } from "@/lib/locale/format";
 import { issuerSeconds } from "@/lib/clock";
+import type { NfcStartFailure } from "@/lib/nfc/reader-start";
 import { paymentUri } from "@/lib/onchain/bip21";
 import { explorerName } from "@/lib/onchain/tx-page";
 import { payerNodeOf, type BitcoinNode } from "@/lib/onchain/node";
@@ -1223,7 +1227,9 @@ function offerOf(state: ChargeState, endsAt: number, kind: CodeKind): PaymentOff
  * prevails. Android 15 and later: a button offers the invoice to the payer's phone instead of
  * reading cards (PhoneTap.tsx). Android's bank card button shows once Stripe is linked, but on a
  * phone Stripe refuses for good (device-refusal.ts). The business's verified domain, when proven,
- * shows with the amount (PosDomain): on a phone, under it, in one row with the sale's note.
+ * shows with the amount (PosDomain): on a phone, under it, in one row with the sale's note. An NFC
+ * reader that did not start (the web) says why under the code until "BoltCard" is pressed again
+ * (NfcStartNotice), the rows closer meanwhile.
  */
 function Waiting({
   state,
@@ -1318,6 +1324,13 @@ function Waiting({
   );
   const pr = open?.invoice?.pr ?? null;
   const refusal = refused !== null && refused.pr === pr ? refused : null;
+  // Why the NFC reader did not start, for the invoice it was asked for; null until it first fails,
+  // then without a `failure` once asked again.
+  const [nfcStart, setNfcStart] = useState<{ pr: string; failure: NfcStartFailure | null } | null>(
+    null
+  );
+  const nfcFailure = nfcStart !== null && nfcStart.pr === pr ? nfcStart.failure : null;
+  const [noticeHeight, setNoticeHeight] = useState(0);
   // A card being read or its payment confirmed: the code blurred under the spinner, the payment
   // methods' buttons gone meanwhile.
   const cardBusy = bankCard.state.phase === "reading" || bankCard.state.phase === "processing";
@@ -1341,11 +1354,30 @@ function Waiting({
     column: POS_COLUMN_WIDTH,
     buttons: Platform.OS === "android" ? "round" : "pair",
     saleRow,
-    extra: tapToPayBrands?.includes("cb") ? TAP_TO_PAY_BRANDS : 0
+    extra:
+      (tapToPayBrands?.includes("cb") ? TAP_TO_PAY_BRANDS : 0) +
+      (nfcFailure !== null ? Math.max(0, noticeHeight - CONTACTLESS_LINE) : 0)
   });
   const compact = density === "compact" && !desktop;
   const size = desktop ? QR_DESKTOP : phoneCode;
   const plate = size + qr.quietZone * 2;
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const amountRef = useRef<ViewInstance>(null);
+  const saleRef = useRef<ViewInstance>(null);
+  const codeRef = useRef<ViewInstance>(null);
+  const waysRef = useRef<ViewInstance>(null);
+  const buttonsRef = useRef<ViewInstance>(null);
+  useNoticeMotion(
+    {
+      scroll: scrollRef,
+      amount: amountRef,
+      sale: saleRef,
+      code: codeRef,
+      ways: waysRef,
+      buttons: buttonsRef
+    },
+    nfcStart && { shown: nfcFailure !== null, height: noticeHeight }
+  );
   // An employee's iPhone whose Tap to Pay is not turned on yet (Apple's terms, accepted on the
   // owner's iPhone): told over the screen as it shows, the code and the BoltCard still usable.
   const appleTerms =
@@ -1580,6 +1612,17 @@ function Waiting({
       onRefusal={(next) =>
         setRefused(next ? { pr: cardInvoice.pr, refusal: next, at: Date.now() } : null)
       }
+      notice={
+        nfcFailure !== null ? (
+          <NfcStartNotice failure={nfcFailure} onHeight={setNoticeHeight} />
+        ) : undefined
+      }
+      rowRef={buttonsRef}
+      onStartFailure={(failure) =>
+        setNfcStart((last) =>
+          last === null && failure === null ? null : { pr: cardInvoice.pr, failure }
+        )
+      }
     />
   ) : null;
   // Android: the line that listens, then a round button for each other way; the line alone while a
@@ -1689,6 +1732,7 @@ function Waiting({
     // As laid out while it fits; scrolled otherwise, as the outcomes (a warning, a small phone,
     // larger text sizes).
     <ScrollView
+      ref={scrollRef}
       style={styles.waitingScroll}
       contentContainerStyle={[
         styles.waitingContent,
@@ -1697,8 +1741,9 @@ function Waiting({
       alwaysBounceVertical={false}
       showsVerticalScrollIndicator={false}
     >
-      <Animated.View style={[styles.sale, { gap: rows.gap }, leaving?.others]}>
+      <Animated.View ref={saleRef} style={[styles.sale, { gap: rows.gap }, leaving?.others]}>
         <AmountBlock
+          ref={amountRef}
           amount={amount}
           currency={currency}
           sats={satsLine}
@@ -1720,13 +1765,13 @@ function Waiting({
           </View>
         ) : null}
       </Animated.View>
-      <Animated.View style={[group, { marginTop: rows.ring }, leaving?.code]}>
+      <Animated.View ref={codeRef} style={[group, { marginTop: rows.ring }, leaving?.code]}>
         <CodeRing size={size} {...(lateTime ?? time)}>
           {codePlate}
         </CodeRing>
       </Animated.View>
-      <Animated.View style={[group, leaving?.others]}>
-        {codeChoice}
+      <Animated.View ref={waysRef} style={[group, leaving?.others]}>
+        {codeChoice ? <View style={styles.codeChoice}>{codeChoice}</View> : null}
         {warning}
         {toCheck}
         {cardChecking ? null : contactless}
@@ -2257,6 +2302,8 @@ const useStyles = makeStyles(({ colors }) => ({
   saleRow: { flexDirection: "row", justifyContent: "center", gap: 8 },
   saleDomain: { marginBottom: 0 },
   saleDomainWithNote: { maxWidth: "60%" },
+  // Over the notice that comes down from under it (NfcStartNotice).
+  codeChoice: { alignSelf: "stretch", zIndex: 1 },
   compactAmount: { gap: 4 },
   push: { flex: 1, minHeight: 4 },
   // As `push`, between rows whose gaps are enough.

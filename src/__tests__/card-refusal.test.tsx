@@ -4,7 +4,11 @@ import type { TestInstance } from "test-renderer";
 
 import { CodePlate } from "@/components/ui/CodePlate";
 import { failureMessage } from "@/features/tap-to-pay/BankCardParts";
-import { cardRefusalOf, cleanServiceReason } from "@/features/terminal/card-refusal";
+import {
+  cardRefusalOf,
+  cleanServiceReason,
+  nfcStartRefusal
+} from "@/features/terminal/card-refusal";
 import {
   CardRefusalVeil,
   REASON_STEPS,
@@ -17,6 +21,7 @@ import { LnurlError } from "@/lib/lightning/lnurl";
 import { radius } from "@/theme";
 
 const t = i18n.getFixedT("en");
+const NFC_FAILURES = ["refused", "off", "unavailable"] as const;
 const ch = (code: number) => String.fromCodePoint(code);
 
 describe("cleanServiceReason", () => {
@@ -124,8 +129,34 @@ describe("cardRefusalOf", () => {
         expect(refusal.message).not.toMatch(/^pos\./);
         expect(refusal.next ?? "").not.toMatch(/^pos\./);
       }
+      for (const failure of NFC_FAILURES) {
+        const { title, message, next } = nfcStartRefusal(failure, lt);
+        for (const text of [title, message, next]) expect(text).not.toMatch(/^pos\./);
+      }
       expect(lt("pos.boltcard.refusal.showCode")).not.toMatch(/^pos\./);
     }
+  });
+});
+
+describe("nfcStartRefusal", () => {
+  it("says what stops the reader and how to go on, never that a card was not read", () => {
+    expect(NFC_FAILURES.map((failure) => nfcStartRefusal(failure, t))).toEqual([
+      {
+        title: "NFC not allowed",
+        message: "The browser does not allow NFC for this site.",
+        next: "Tap “BoltCard” again and accept the request. If nothing is asked, allow NFC for this site in the browser's settings."
+      },
+      {
+        title: "NFC is off",
+        message: "The phone's NFC is turned off.",
+        next: "Turn it on in the phone's settings, then tap “BoltCard” again."
+      },
+      {
+        title: "NFC reading unavailable",
+        message: "The NFC reader did not start.",
+        next: "Try again."
+      }
+    ]);
   });
 });
 
@@ -144,6 +175,9 @@ describe("the point of sale's refusals", () => {
       ].map((error) => cardRefusalOf(error, lt));
       const texts = [
         ...refusals.flatMap(({ message, next }) => [message, next ?? ""]),
+        ...NFC_FAILURES.map((failure) => nfcStartRefusal(failure, lt)).flatMap(
+          ({ message, next }) => [message, next]
+        ),
         ...failures.map((failure) => failureMessage(failure, true, lt)),
         lt("bankCard.pos.declined"),
         lt("bankCard.pos.declinedNext"),

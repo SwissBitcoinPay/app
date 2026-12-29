@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 
 import { LnurlError } from "@/lib/lightning/lnurl";
+import type { NfcStartFailure } from "@/lib/nfc/reader-start";
 import { cleanServiceReason } from "@/lib/text";
 
 // Shared with the wallet's LNURL-withdraw (src/lib/breez/withdraw-input.ts).
@@ -74,4 +75,31 @@ export function bankCardHintRefusal(t: TFunction): CardRefusal {
     title: t("pos.boltcard.refusal.unread"),
     message: t("pos.boltcard.refusal.bankCardHint")
   };
+}
+
+/**
+ * What the point of sale says when its NFC reader did not start (NfcStartNotice): nothing of the
+ * card, none was read.
+ */
+export function nfcStartRefusal(failure: NfcStartFailure, t: TFunction): Required<CardRefusal> {
+  switch (failure) {
+    case "refused":
+      return {
+        title: t("pos.boltcard.refusal.nfcRefused"),
+        message: t("pos.boltcard.refusal.nfcRefusedWhy"),
+        next: t("pos.boltcard.refusal.nfcRefusedNext")
+      };
+    case "off":
+      return {
+        title: t("pos.boltcard.refusal.nfcOff"),
+        message: t("pos.boltcard.refusal.nfcOffWhy"),
+        next: t("pos.boltcard.refusal.nfcOffNext")
+      };
+    case "unavailable":
+      return {
+        title: t("pos.boltcard.refusal.nfcUnavailable"),
+        message: t("pos.boltcard.refusal.nfcUnavailableWhy"),
+        next: t("pos.boltcard.refusal.nfcUnavailableNext")
+      };
+  }
 }
