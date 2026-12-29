@@ -7,14 +7,14 @@ import { Platform } from "react-native";
 import { duePreviews, type DueOptions } from "@/features/feature-previews/due";
 import { PREVIEWS, isPreviewId, type Audience } from "@/features/feature-previews/registry";
 import { PREVIEW_RELEASES } from "@/features/feature-previews/releases.generated";
-import { notesOf, previewTextOf } from "@/features/release-notes/releases";
+import { notesOf } from "@/features/release-notes/releases";
 import {
   CARD_HOLDER_DESTINATIONS,
   MERCHANT_DESTINATIONS,
   destinationOf,
   type Destination
 } from "@/features/navigation/destinations";
-import "@/i18n";
+import i18n from "@/i18n";
 import { LANGUAGES } from "@/i18n/languages";
 import { encodeWalletSecret } from "@/lib/breez/secret";
 import {
@@ -33,7 +33,7 @@ import {
   serializePreviews
 } from "@/lib/feature-previews/state-format";
 import { NewerRecordError, RECORD_KIND, sealRecord } from "@/lib/nostr/record";
-import { parseMarkdown, previewText } from "@/lib/release-notes/markdown";
+import { parseMarkdown } from "@/lib/release-notes/markdown";
 import { deriveFeaturePreviewKeys, deriveTeamKeys } from "@/lib/team/keys";
 
 import { installStripeTerminal, uninstallStripeTerminal } from "../../jest/stripe-terminal";
@@ -88,56 +88,85 @@ describe("the feature previews declared", () => {
     });
   });
 
+  it("are those of the bank card, the contacts, the cards and the till, released in 3.1.0", () => {
+    expect(PREVIEW_RELEASES["3.1.0"]).toEqual([
+      "bank-card",
+      "card-links",
+      "contacts",
+      "card-bank-topup",
+      "phone-tap",
+      "code-choice"
+    ]);
+  });
+
   it("are in the app as written: run `npm run release-notes` after changing a previews.json", () => {
     expect(fs.readFileSync(script.PREVIEWS_MODULE_FILE, "utf8")).toBe(
       script.previewsModule(script.readReleasePreviews())
     );
   });
 
-  // The lines of the notes marked with a preview's id (markdown.ts), by id: where, and their text.
+  // The previews' markers in the notes (markdown.ts): their ids, and the version they are in.
   const marked = (language: (typeof LANGUAGES)[number]) => {
-    const lines: { id: string; key: string; text: ReturnType<typeof previewText> }[] = [];
+    const markers: { id: string; key: string }[] = [];
     for (const [key, markdown] of Object.entries(notesOf(language))) {
       for (const block of parseMarkdown(markdown ?? "")) {
         if (block.kind !== "list") continue;
         for (const item of block.items) {
-          if (item.preview !== undefined)
-            lines.push({ id: item.preview, key, text: previewText(item) });
+          for (const id of item.previews ?? []) markers.push({ id, key });
         }
       }
     }
-    return lines;
+    return markers;
   };
 
-  it("have their title and sentence on one line of the notes, in one version, in every language", () => {
-    const where = new Map(marked("fr").map((line) => [line.id, line.key]));
+  it("are each marked once in the notes, in one version, in every language", () => {
+    const where = new Map(marked("fr").map((marker) => [marker.id, marker.key]));
     for (const language of LANGUAGES) {
-      const lines = marked(language);
-      // Exactly one line per preview, none for an id of no previews.json.
-      expect([language, lines.map((line) => line.id).sort()]).toEqual([
+      const markers = marked(language);
+      // Exactly one marker per preview, none for an id of no previews.json.
+      expect([language, markers.map((marker) => marker.id).sort()]).toEqual([
         language,
         [...declared].sort()
       ]);
-      for (const { id, key, text } of lines) {
+      for (const { id, key } of markers) {
         expect([language, id, key]).toEqual([language, id, where.get(id)]);
-        // A bold title, then a sentence without bold, within what the cards and the notes show.
-        expect([language, id, text !== null]).toEqual([language, id, true]);
-        expect([language, id, (text?.title.length ?? 0) <= 60]).toEqual([language, id, true]);
-        expect([language, id, (text?.body.length ?? 0) <= 160]).toEqual([language, id, true]);
       }
     }
   });
 
-  it("show the very title and sentence of their line of the notes", () => {
-    expect(previewTextOf("settings-search", "fr")).toEqual({
-      title: "Trouvez un réglage en un mot",
-      body: "Tapez un mot en haut des Réglages pour aller droit au bon réglage."
-    });
-    // Swiss Standard German: German's, in Swiss spelling.
-    expect(previewTextOf("promotion", "de-CH")?.title).toBe(
-      "Machen Sie Ihr Geschäft kostenlos bekannt"
+  const textOf = (id: string, part: "title" | "body", language: (typeof LANGUAGES)[number]) => {
+    const text: unknown = i18n.getResource(
+      language,
+      "translation",
+      `featurePreviews.items.${id}.${part}`
     );
-    expect(previewTextOf("unknown-one", "fr")).toBeNull();
+    return typeof text === "string" ? text : "";
+  };
+
+  it("have their title and sentence in every language, within what the cards show", () => {
+    for (const language of LANGUAGES) {
+      for (const id of declared) {
+        for (const [part, most] of [
+          ["title", 60],
+          ["body", 160]
+        ] as const) {
+          const text = textOf(id, part, language);
+          expect([language, id, part, text.trim().length > 0]).toEqual([language, id, part, true]);
+          expect([language, id, part, text.length <= most]).toEqual([language, id, part, true]);
+          // Shown as written: no Markdown.
+          expect([language, id, part, text.includes("**")]).toEqual([language, id, part, false]);
+        }
+      }
+    }
+  });
+
+  it("say what the first two said when released", () => {
+    expect(textOf("settings-search", "title", "fr")).toBe("Trouvez un réglage en un mot");
+    expect(textOf("settings-search", "body", "fr")).toBe(
+      "Tapez un mot en haut des Réglages pour aller droit au bon réglage."
+    );
+    // Swiss Standard German: German's, in Swiss spelling.
+    expect(textOf("promotion", "title", "de-CH")).toBe("Machen Sie Ihr Geschäft kostenlos bekannt");
   });
 
   it("lead to a screen open to each of their audiences", () => {

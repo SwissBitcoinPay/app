@@ -141,8 +141,9 @@ describe("the request that has Claude write a store's notes", () => {
     expect(request.messages).toHaveLength(1);
     expect(request.messages[0].role).toBe("user");
     for (const language of LANGUAGES) {
+      const shown = appNotes[language]!.replace(/(?: <!-- preview:[a-z-]+ -->)+$/gm, "");
       expect(request.messages[0].content).toContain(
-        `<notes language="${language}">\n${appNotes[language]}\n</notes>`
+        `<notes language="${language}">\n${shown}\n</notes>`
       );
     }
     // The faults' paragraph, not the word: a version's notes can say "refused" themselves.
@@ -155,7 +156,7 @@ describe("the request that has Claude write a store's notes", () => {
       version: "9.9.9",
       notes: byLanguage(
         (language) =>
-          `### New\n\n- **Title ${language}**: a sentence. <!-- preview:bank-card -->\n- **Other**: more.`
+          `### New\n\n- **Title ${language}**: a sentence. <!-- preview:bank-card --> <!-- preview:card-links -->\n- **Other**: more. <!-- preview:contacts -->`
       ),
       model: "test-model"
     });

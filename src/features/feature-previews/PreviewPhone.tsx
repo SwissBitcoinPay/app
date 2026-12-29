@@ -283,6 +283,20 @@ const BLOCK_GAP = 14;
 const PADDING = 12;
 const SCENE_GAP = 12;
 
+/** A preview's title and sentence beside its phone scene ("What's new" shows them too). */
+export function PreviewWords({ id }: { id: PreviewId }) {
+  const styles = useStyles();
+  const text = usePreviewText(id);
+  return (
+    <>
+      <Text accessibilityRole="header" style={styles.title}>
+        {text.title}
+      </Text>
+      <Text style={styles.body}>{text.body}</Text>
+    </>
+  );
+}
+
 /**
  * One preview of the block, as wide as it (`width`, measured): its scene, its text beside it and
  * "Try it" under the text. The text's column has its width set, the page's less the scene's and the
@@ -305,7 +319,6 @@ function PreviewPage({
   onTry: () => void;
 }) {
   const styles = useStyles();
-  const text = usePreviewText(id);
   const Scene = SCENES[id];
   const [tryWidth, setTryWidth] = useState(0);
   const textWidth = width - 2 * PADDING - SCENE_SIZE.mobile.width - SCENE_GAP;
@@ -334,10 +347,7 @@ function PreviewPage({
           style={[styles.text, textWidth > 0 ? { width: textWidth } : null]}
           testID={`feature-preview-text-${id}`}
         >
-          <Text accessibilityRole="header" style={styles.title}>
-            {text.title}
-          </Text>
-          <Text style={styles.body}>{text.body}</Text>
+          <PreviewWords id={id} />
           {under ? null : tryIt}
         </View>
       </View>

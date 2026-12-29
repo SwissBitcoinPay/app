@@ -6245,6 +6245,40 @@ const pt: Translations = {
     done: "Concluir",
     withCount_one: "{{label}}, {{count}} novidade",
     withCount_other: "{{label}}, {{count}} novidades",
+    items: {
+      promotion: {
+        title: "Dê a conhecer o seu negócio, gratuitamente",
+        body: "A sattle.me anuncia-o nas suas redes e no seu site: a app prepara o email por si."
+      },
+      "settings-search": {
+        title: "Encontre uma definição numa palavra",
+        body: "Escreva uma palavra no topo das Definições para ir diretamente à definição certa."
+      },
+      "bank-card": {
+        title: "Visa e Mastercard",
+        body: "Contactless no seu telemóvel Android, com a sua própria conta Stripe."
+      },
+      "card-links": {
+        title: "Cartão à distância",
+        body: "Os seus links de pagamento e as suas faturas também se pagam com cartão, com a sua conta Stripe."
+      },
+      contacts: {
+        title: "Contactos",
+        body: "Em Enviar, escolha um destinatário guardado: só falta o montante. Endereços, LNURL e chaves públicas estendidas."
+      },
+      "card-bank-topup": {
+        title: "Carregue um cartão a partir do seu banco",
+        body: "Em «Carregar», pague por transferência ou cartão bancário com a Mt Pelerin e acompanhe a chegada dos sats ao cartão."
+      },
+      "phone-tap": {
+        title: "Lightning sem contacto",
+        body: "No Android 15 ou mais recente, o seu cliente paga aproximando o telemóvel do seu, sem ler o código."
+      },
+      "code-choice": {
+        title: "Código à escolha",
+        body: "Ao cobrar, mostre só o código Lightning ou só o Bitcoin quando a carteira do cliente não ler o código unificado."
+      }
+    },
     scenes: {
       amount: "24,50 CHF",
       business: "Café du Lac",

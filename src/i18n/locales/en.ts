@@ -6164,6 +6164,40 @@ const en: Translations = {
     done: "Done",
     withCount_one: "{{label}}, {{count}} new feature",
     withCount_other: "{{label}}, {{count}} new features",
+    items: {
+      promotion: {
+        title: "Make your business known, for free",
+        body: "sattle.me announces it on its networks and website: the app prepares the email for you."
+      },
+      "settings-search": {
+        title: "Find a setting in one word",
+        body: "Type a word at the top of Settings to go straight to the right setting."
+      },
+      "bank-card": {
+        title: "Visa & Mastercard",
+        body: "Contactless on your Android phone, through your own Stripe account."
+      },
+      "card-links": {
+        title: "Remote card",
+        body: "Your payment links and invoices can be paid by card too, with your Stripe account."
+      },
+      contacts: {
+        title: "Contacts",
+        body: "In Send, pick a saved recipient: only the amount is left. Addresses, LNURL and extended public keys."
+      },
+      "card-bank-topup": {
+        title: "Top up a card from your bank",
+        body: "In “Top up”, pay by bank transfer or bank card with Mt Pelerin, and follow the sats until they reach the card."
+      },
+      "phone-tap": {
+        title: "Contactless Lightning",
+        body: "On Android 15 or later, your customer pays by holding their phone to yours, without scanning the code."
+      },
+      "code-choice": {
+        title: "Pick the code",
+        body: "When charging, show the Lightning code alone or the Bitcoin code alone when the customer's wallet cannot read the unified one."
+      }
+    },
     scenes: {
       amount: "CHF 24.50",
       business: "Café du Lac",

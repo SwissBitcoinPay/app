@@ -13,13 +13,16 @@ is German in Swiss spelling, written by the app.
 For users, in their words: what they can do, see or no longer suffer from. Never a pull request's
 title, a file or a technical term. The app's own labels, as the app writes them.
 
-Only this Markdown, which the app reads (`src/lib/release-notes/markdown.ts`), and a feature
-preview's marker (below); anything else fails the tests:
+One line per theme in each section (`Bank card`, `Contacts`, …), its theme in bold first: a change
+completes its theme's line, or adds one when the section has none.
+
+Only this Markdown, which the app reads (`src/lib/release-notes/markdown.ts`), and the feature
+previews' markers (below); anything else fails the tests:
 
 ```md
 ### New
 
-- One change, on one line, **bold** where it matters.
+- **Theme**: what changes, on one line, **bold** where it matters.
 
 ### Improved
 
@@ -35,13 +38,14 @@ A notable new feature or improvement, never a fix, also presents itself in a sma
 after the update (`src/features/feature-previews/`), and its scene shows under its line in What's
 new. Its change adds:
 
-- its line of notes in every language, in the same folder, with its title in bold first, then its
-  sentence, and its id in a marker at the end, unseen on GitHub:
-  `- **Contacts**: In Send, pick a saved recipient. <!-- preview:contacts -->`. The title is as
-  short as possible, one word, three at most (`Visa & Mastercard`): the sentence says the rest.
-  The window and What's new show these very texts: a title of 60 characters at most, a sentence of
-  160, without bold (`src/__tests__/feature-previews.test.ts`). What else the change brings goes on
-  a line of its own, without a marker;
+- its title and its sentence, in every language, to `featurePreviews.items` of the translations
+  (`src/i18n/locales/`), which the window shows: a title as short as possible, one word, three at
+  most (`Visa & Mastercard`), the sentence says the rest; 60 characters at most for the title, 160
+  for the sentence (`src/__tests__/feature-previews.test.ts`);
+- its id in a marker at the end of its theme's line of notes, in every language, in the same
+  folder, unseen on GitHub:
+  `- **Contacts**: In Send, pick a saved recipient. <!-- preview:contacts -->`. A line may end with
+  several markers: What's new then shows each preview's small scene with its title and sentence;
 - its id to `next/previews.json`, a JSON array of ids (`^[a-z][a-z0-9-]{0,31}$`), the most
   important first;
 - its targets to `PREVIEWS` (`src/features/feature-previews/registry.ts`): the audiences (owner,

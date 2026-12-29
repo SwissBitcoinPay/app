@@ -16,7 +16,7 @@ import { LANGUAGES } from "@/i18n/languages";
 import {
   parseMarkdown,
   parseSpans,
-  previewText,
+  titledItem,
   unsupportedMarkdown
 } from "@/lib/release-notes/markdown";
 
@@ -57,7 +57,7 @@ describe("the release notes' Markdown", () => {
             { text: "Find a setting", bold: true },
             { text: " : Type a word.", bold: false }
           ],
-          preview: "settings-search"
+          previews: ["settings-search"]
         },
         {
           spans: [
@@ -67,33 +67,73 @@ describe("the release notes' Markdown", () => {
         }
       ]
     });
-    expect(list?.kind === "list" && previewText(list.items[0]!)).toEqual({
+    expect(list?.kind === "list" && titledItem(list.items[0]!)).toEqual({
       title: "Find a setting",
-      body: "Type a word."
+      rest: [{ text: "Type a word.", bold: false }]
     });
   });
 
-  it("takes a preview's title and sentence from an item of their shape only", () => {
+  it("reads the markers of several previews at the end of a list item, in their order", () => {
+    expect(
+      parseMarkdown(
+        "- **Bank card**: by card. <!-- preview:card-links --> <!-- preview:bank-card -->"
+      )
+    ).toEqual([
+      {
+        kind: "list",
+        items: [
+          {
+            spans: [
+              { text: "Bank card", bold: true },
+              { text: ": by card.", bold: false }
+            ],
+            previews: ["card-links", "bank-card"]
+          }
+        ]
+      }
+    ]);
+  });
+
+  it("parts an item's title from the rest, its bold kept, for an item of that shape only", () => {
     const item = (markdown: string) => {
       const [list] = parseMarkdown(markdown);
       return list?.kind === "list" ? list.items[0]! : { spans: [] };
     };
-    expect(previewText(item("- **Title**: the sentence: whole."))).toEqual({
+    expect(titledItem(item("- **Title**: the sentence: whole."))).toEqual({
       title: "Title",
-      body: "the sentence: whole."
+      rest: [{ text: "the sentence: whole.", bold: false }]
     });
-    expect(previewText(item("- No title: a sentence."))).toBeNull();
-    expect(previewText(item("- **Title**: a **bold** sentence."))).toBeNull();
-    expect(previewText(item("- **Title** :  "))).toBeNull();
+    expect(titledItem(item("- **Title** : a **bold** sentence."))).toEqual({
+      title: "Title",
+      rest: [
+        { text: "a ", bold: false },
+        { text: "bold", bold: true },
+        { text: " sentence.", bold: false }
+      ]
+    });
+    expect(titledItem(item("- **Title**: **Bold** first."))).toEqual({
+      title: "Title",
+      rest: [
+        { text: "Bold", bold: true },
+        { text: " first.", bold: false }
+      ]
+    });
+    expect(titledItem(item("- No title: a sentence."))).toBeNull();
+    expect(titledItem(item("- **Title** :  "))).toBeNull();
+    expect(titledItem(item("- **Title**"))).toBeNull();
   });
 
-  it("accepts a preview's marker only at the end of a list item", () => {
+  it("accepts the previews' markers only at the end of a list item", () => {
     expect(unsupportedMarkdown("- **A**: b. <!-- preview:bank-card -->")).toEqual([]);
+    expect(
+      unsupportedMarkdown("- **A**: b. <!-- preview:bank-card --> <!-- preview:card-links -->")
+    ).toEqual([]);
     for (const line of [
       "### New <!-- preview:bank-card -->",
       "A paragraph. <!-- preview:bank-card -->",
       "- **A**: <!-- preview:bank-card --> b.",
       "- **A**: b. <!-- preview:Bank_Card -->",
+      "- **A**: <!-- preview:bank-card --> b. <!-- preview:card-links -->",
       "- **A**: b. <!-- other -->"
     ]) {
       expect(unsupportedMarkdown(line)).toEqual([line]);

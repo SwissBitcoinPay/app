@@ -6366,6 +6366,40 @@ const de: Translations = {
     done: "Fertig",
     withCount_one: "{{label}}, {{count}} Neuheit",
     withCount_other: "{{label}}, {{count}} Neuheiten",
+    items: {
+      promotion: {
+        title: "Machen Sie Ihr Geschäft kostenlos bekannt",
+        body: "sattle.me stellt es in seinen Netzwerken und auf seiner Website vor: Die App bereitet die Mail für Sie vor."
+      },
+      "settings-search": {
+        title: "Eine Einstellung mit einem Wort finden",
+        body: "Tippen Sie oben in den Einstellungen ein Wort ein, um direkt zur richtigen Einstellung zu gelangen."
+      },
+      "bank-card": {
+        title: "Visa und Mastercard",
+        body: "Kontaktlos auf Ihrem Android-Telefon, über Ihr eigenes Stripe-Konto."
+      },
+      "card-links": {
+        title: "Karte online",
+        body: "Ihre Zahlungslinks und Rechnungen lassen sich auch per Karte bezahlen, mit Ihrem Stripe-Konto."
+      },
+      contacts: {
+        title: "Kontakte",
+        body: "Wählen Sie beim Senden einen gespeicherten Empfänger, dann fehlt nur noch der Betrag. Adressen, LNURL und erweiterte öffentliche Schlüssel."
+      },
+      "card-bank-topup": {
+        title: "Laden Sie eine Karte von Ihrer Bank auf",
+        body: "Zahlen Sie unter „Aufladen“ per Überweisung oder Bankkarte mit Mt Pelerin und verfolgen Sie, wie die Sats auf der Karte ankommen."
+      },
+      "phone-tap": {
+        title: "Lightning kontaktlos",
+        body: "Ab Android 15 zahlt Ihr Kunde, indem er sein Telefon an Ihres hält, ohne den Code zu scannen."
+      },
+      "code-choice": {
+        title: "Code zur Wahl",
+        body: "Zeigen Sie beim Kassieren nur den Lightning- oder nur den Bitcoin-Code, wenn die Wallet des Kunden den kombinierten nicht liest."
+      }
+    },
     scenes: {
       amount: "CHF 24,50",
       business: "Café du Lac",
