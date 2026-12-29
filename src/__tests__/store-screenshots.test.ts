@@ -1,11 +1,22 @@
 // The store screenshots' tooling (scripts/store-screenshots/): its Metro config swaps only the
-// Breez SDK's loader, the BoltCard reader and a sale's bank card payment, nothing that builds the
-// app reads that config, its fake loader gives the Jest fake of the web SDK, its relays answer as
-// NIP-01 relays do, and its feature graphic draws the logo as the app does over ink.
+// Breez SDK's loader, the BoltCard reader, a sale's bank card payment, the invoice offered to a
+// phone and what a payment link's bank card needs, nothing that builds the app reads that config,
+// its fake loader gives the Jest fake of the web SDK, its relays answer as NIP-01 relays do, and its
+// feature graphic draws the logo as the app does over ink.
 
 import { act, renderHook } from "@testing-library/react-native";
 
 import * as fakePayment from "../../scripts/store-screenshots/bank-card-payment";
+import * as fakeCardLink from "../../scripts/store-screenshots/card-link";
+import {
+  CARD_LINK,
+  CARD_LINK_PAID,
+  CARD_LINK_RETURN
+} from "../../scripts/store-screenshots/card-link-names";
+import * as fakePhoneTap from "../../scripts/store-screenshots/phone-tap";
+import * as fakeOptions from "../../scripts/store-screenshots/pos-options";
+import * as fakeStripe from "../../scripts/store-screenshots/stripe-api";
+import { stopCardReading } from "../lib/nfc/boltcard";
 import { palette } from "../theme/tokens";
 
 // The app's bank card payment under the store screenshots' fake: the answer it gives.
@@ -15,6 +26,33 @@ jest.mock("../features/tap-to-pay/useBankCardPayment", () => ({
   useBankCardPayment: () => mockPayment
 }));
 const SALE = {} as Parameters<typeof fakePayment.useBankCardPayment>[0];
+
+// The app's modules under the other fakes: what they answer, and what they were asked.
+jest.mock("../lib/nfc/boltcard", () => ({ stopCardReading: jest.fn(async () => undefined) }));
+jest.mock("../lib/nfc/phone-tap", () => ({
+  phoneTapSupported: jest.fn(() => false),
+  offerInvoice: jest.fn(async () => false),
+  stopOffer: jest.fn(async () => undefined),
+  onInvoiceRead: jest.fn(() => () => undefined)
+}));
+jest.mock("../features/payment-link/card-link", () => ({
+  CARD_OFFER_TIMEOUT_MS: 6000,
+  cardMissingReason: jest.fn(),
+  cardOfferOf: jest.fn(async () => ({ card: null, missing: null })),
+  stripeKeyOf: jest.fn(async () => null)
+}));
+jest.mock("../lib/tap-to-pay/stripe-api", () => ({
+  ...jest.requireActual<object>("../lib/tap-to-pay/stripe-api"),
+  getPaymentLink: jest.fn(async () => "read"),
+  closePaymentLink: jest.fn(async () => "closed")
+}));
+let mockOptions: object | undefined;
+jest.mock("../features/terminal/options", () => ({
+  loadOnchainPayments: jest.fn(),
+  loadPosOptions: jest.fn(async () => mockOptions),
+  savePosOptions: jest.fn(),
+  usePosOptions: jest.fn(() => mockOptions)
+}));
 
 // Node's types are not loaded (tsconfig `types` only lists jest): only what this test needs.
 declare const __dirname: string;
@@ -620,6 +658,211 @@ describe("store screenshots' bank card payment", () => {
     await renderHook(() => fakePayment.useBankCardPayment(SALE));
 
     expect((globalThis as Record<string, unknown>)[fakePayment.BANK_CARD_PAY]).toBeUndefined();
+  });
+});
+
+/** A module of the app's and the fake that takes its place: who resolves to which. */
+function expectSwapped(app: string[], fake: string) {
+  const real = path.join(ROOT, "src", ...app);
+  const taken = path.join(TOOL, fake);
+  const resolve = (config: MetroConfig, origin: string) =>
+    config.resolver.resolveRequest(
+      {
+        ...contextResolving({ module: real }),
+        originModulePath: origin
+      } as Parameters<ResolveRequest>[0],
+      "module",
+      "web"
+    );
+  const tool = loadConfig(path.join(TOOL, "metro.config.js"));
+  const project = loadConfig(path.join(ROOT, "metro.config.js"));
+  const charge = path.join(ROOT, "src", "app", "(app)", "pos", "charge.tsx");
+
+  expect(resolve(tool, charge)).toEqual({ type: "sourceFile", filePath: taken });
+  expect(resolve(tool, taken)).toEqual({ type: "sourceFile", filePath: real });
+  expect(resolve(project, charge)).toEqual({ type: "sourceFile", filePath: real });
+}
+
+/** Runs `run` on a page that set `names` to true. */
+async function asking(names: string[], run: () => Promise<void>) {
+  const scope = globalThis as Record<string, unknown>;
+  try {
+    for (const name of names) scope[name] = true;
+    await run();
+  } finally {
+    for (const name of names) delete scope[name];
+  }
+}
+
+describe("store screenshots' invoice offered to a phone", () => {
+  const app = jest.requireMock<Record<string, jest.Mock>>("../lib/nfc/phone-tap");
+  beforeEach(() => jest.clearAllMocks());
+
+  it("takes the place of the app's, in the store screenshots' build only, but for its own import", () => {
+    expectSwapped(["lib", "nfc", "phone-tap.ts"], "phone-tap.ts");
+  });
+
+  it("exports all the app's module exports", () => {
+    const real = jest.requireActual<object>("../lib/nfc/phone-tap");
+
+    expect(Object.keys(fakePhoneTap)).toEqual(expect.arrayContaining(Object.keys(real)));
+  });
+
+  it("is the app's own unless the page asks for such a phone", async () => {
+    const listener = () => undefined;
+
+    expect(fakePhoneTap.phoneTapSupported()).toBe(false);
+    await expect(fakePhoneTap.offerInvoice("lightning:a")).resolves.toBe(false);
+    await fakePhoneTap.stopOffer();
+    fakePhoneTap.onInvoiceRead(listener);
+
+    expect(app.offerInvoice).toHaveBeenCalledWith("lightning:a");
+    expect(app.stopOffer).toHaveBeenCalledTimes(1);
+    expect(app.onInvoiceRead).toHaveBeenCalledWith(listener);
+    expect(stopCardReading).not.toHaveBeenCalled();
+  });
+
+  it("offers any invoice once the cards are no longer read, when asked; no phone reads it", async () => {
+    await asking([fakePhoneTap.PHONE_TAP], async () => {
+      const listener = jest.fn();
+
+      expect(fakePhoneTap.phoneTapSupported()).toBe(true);
+      const stopListening = fakePhoneTap.onInvoiceRead(listener);
+      await expect(fakePhoneTap.offerInvoice("lightning:a")).resolves.toBe(true);
+      expect(stopCardReading).toHaveBeenCalledTimes(1);
+      await fakePhoneTap.stopOffer();
+      stopListening();
+
+      expect(listener).not.toHaveBeenCalled();
+      for (const name of ["offerInvoice", "stopOffer", "onInvoiceRead"]) {
+        expect({ name, calls: app[name]!.mock.calls }).toEqual({ name, calls: [] });
+      }
+    });
+  });
+});
+
+describe("store screenshots' bank card of a payment link", () => {
+  const profile = {} as Parameters<typeof fakeCardLink.cardOfferOf>[0];
+  const sale = { fiat: { minor: 1840, digits: 2, currency: "CHF" }, note: "" };
+  const { cardReturnHash } = jest.requireActual<
+    typeof import("@/lib/payment-link/card-announcement")
+  >("@/lib/payment-link/card-announcement");
+  const { linkCardOf } = jest.requireActual<typeof import("@/lib/payment-link/payload")>(
+    "@/lib/payment-link/payload"
+  );
+  const { isStripeKey, isTestKey } =
+    jest.requireActual<typeof import("@/lib/tap-to-pay/key")>("@/lib/tap-to-pay/key");
+
+  it("takes the place of the app's, in the store screenshots' build only, but for its own import", () => {
+    expectSwapped(["features", "payment-link", "card-link.ts"], "card-link.ts");
+  });
+
+  it("exports all the app's module exports", () => {
+    const real = jest.requireActual<object>("../features/payment-link/card-link");
+
+    expect(Object.keys(fakeCardLink)).toEqual(expect.arrayContaining(Object.keys(real)));
+  });
+
+  it("is the app's own unless the page asks for one", async () => {
+    await expect(fakeCardLink.cardOfferOf(profile, sale)).resolves.toEqual({
+      card: null,
+      missing: null
+    });
+    await expect(fakeCardLink.stripeKeyOf(profile)).resolves.toBeNull();
+    expect((globalThis as Record<string, unknown>)[CARD_LINK_RETURN]).toBeUndefined();
+  });
+
+  it("gives a card the link's payload takes, its payer's return left to the page, when asked", async () => {
+    await asking([CARD_LINK, CARD_LINK_RETURN], async () => {
+      const { card, missing } = await fakeCardLink.cardOfferOf(profile, sale);
+      const secret = (globalThis as Record<string, unknown>)[CARD_LINK_RETURN];
+
+      expect(missing).toBeNull();
+      expect(linkCardOf(card)).toEqual({ card });
+      expect(card?.back).toBe(cardReturnHash(String(secret)));
+    });
+  });
+
+  it("holds a key that is none of Stripe's, read as a live one", async () => {
+    await asking([CARD_LINK], async () => {
+      const key = await fakeCardLink.stripeKeyOf(profile);
+
+      expect(key).toEqual(expect.any(String));
+      expect(isStripeKey(key)).toBe(false);
+      expect(isTestKey(key!)).toBe(false);
+    });
+  });
+});
+
+describe("store screenshots' Stripe API", () => {
+  const stripe = { key: "store-screenshots-placeholder" };
+  const id = "plink_storeScreenshots";
+
+  it("takes the place of the app's, in the store screenshots' build only, but for its own import", () => {
+    expectSwapped(["lib", "tap-to-pay", "stripe-api.ts"], "stripe-api.ts");
+  });
+
+  it("exports all the app's module exports", () => {
+    const real = jest.requireActual<object>("../lib/tap-to-pay/stripe-api");
+
+    expect(Object.keys(fakeStripe)).toEqual(expect.arrayContaining(Object.keys(real)));
+  });
+
+  it("is the app's own unless the page asks for a link's card", async () => {
+    await expect(fakeStripe.getPaymentLink(stripe, id)).resolves.toBe("read");
+    await expect(fakeStripe.closePaymentLink(stripe, id)).resolves.toBe("closed");
+  });
+
+  it("reads and closes the link unpaid, then paid once the page says so", async () => {
+    const link = { active: true, livemode: true, completed: 0 };
+    await asking([CARD_LINK], async () => {
+      await expect(fakeStripe.getPaymentLink(stripe, id)).resolves.toEqual(link);
+      await expect(fakeStripe.closePaymentLink(stripe, id)).resolves.toEqual(link);
+    });
+    await asking([CARD_LINK, CARD_LINK_PAID], async () => {
+      const paid = { ...link, completed: 1 };
+      await expect(fakeStripe.getPaymentLink(stripe, id)).resolves.toEqual(paid);
+      await expect(fakeStripe.closePaymentLink(stripe, id)).resolves.toEqual(paid);
+    });
+  });
+});
+
+describe("store screenshots' point of sale options", () => {
+  const profile = {} as Parameters<typeof fakeOptions.usePosOptions>[0];
+  const OPTIONS = { onchain: true, onchainTolerance: 0, bitcoinNode: null, suspendedFrom: null };
+
+  it("takes the place of the app's, in the store screenshots' build only, but for its own import", () => {
+    expectSwapped(["features", "terminal", "options.ts"], "pos-options.ts");
+  });
+
+  it("exports all the app's module exports", () => {
+    const real = jest.requireActual<object>("../features/terminal/options");
+
+    expect(Object.keys(fakeOptions)).toEqual(expect.arrayContaining(Object.keys(real)));
+  });
+
+  it("is the app's own unless the page asks for a link's card", async () => {
+    mockOptions = OPTIONS;
+    const { result } = await renderHook(() => fakeOptions.usePosOptions(profile));
+
+    expect(result.current).toBe(OPTIONS);
+    await expect(fakeOptions.loadPosOptions(profile)).resolves.toBe(OPTIONS);
+  });
+
+  it("has the payment links take a card when asked, once the options are read", async () => {
+    await asking([CARD_LINK], async () => {
+      mockOptions = undefined;
+      const { result, rerender } = await renderHook(() => fakeOptions.usePosOptions(profile));
+      expect(result.current).toBeUndefined();
+
+      mockOptions = OPTIONS;
+      await rerender(undefined);
+      const read = result.current;
+      expect(read).toEqual({ ...OPTIONS, cardLinks: true });
+      await rerender(undefined);
+      expect(result.current).toBe(read);
+      await expect(fakeOptions.loadPosOptions(profile)).resolves.toEqual(read);
+    });
   });
 });
 
