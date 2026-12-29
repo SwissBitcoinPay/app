@@ -6241,7 +6241,8 @@ const pt: Translations = {
     new: "Novo",
     newCount: "Novo · {{index}} de {{count}}",
     try: "Experimentar",
-    close: "Fechar",
+    next: "Seguinte",
+    done: "Concluir",
     withCount_one: "{{label}}, {{count}} novidade",
     withCount_other: "{{label}}, {{count}} novidades",
     scenes: {

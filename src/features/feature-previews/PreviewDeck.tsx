@@ -65,14 +65,16 @@ export function PreviewDeck({ previews }: { previews: Previews }) {
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
   const active = useAppActive();
-  const { due, arrived, close, act } = previews;
+  const { due, passed, total, arrived, close, act } = previews;
   const shown = arrived && due.length > 0;
 
   // Kept while the stack leaves, with what it showed.
   const [mounted, setMounted] = useState(shown);
-  const [kept, setKept] = useState<readonly PreviewId[]>(due);
+  const [kept, setKept] = useState({ due, passed, total });
   if (shown && !mounted) setMounted(true);
-  if (shown && kept.join() !== due.join()) setKept(due);
+  if (shown && (kept.due.join() !== due.join() || kept.passed !== passed || kept.total !== total)) {
+    setKept({ due, passed, total });
+  }
   const leaveMs = reduceMotion ? FADE_MS : motion.notificationOut;
   useEffect(() => {
     if (shown || !mounted) return;
@@ -80,8 +82,10 @@ export function PreviewDeck({ previews }: { previews: Previews }) {
     return () => clearTimeout(timer);
   }, [shown, mounted, leaveMs]);
 
-  // The card closed, leaving over the next, and the card that moved forward in its place.
-  const [leaving, setLeaving] = useState<PreviewId | null>(null);
+  // The card closed, leaving over the next as it stood, and the card that moved forward in its place.
+  const [leaving, setLeaving] = useState<{ id: PreviewId; index: number; count: number } | null>(
+    null
+  );
   const [advanced, setAdvanced] = useState<PreviewId | null>(null);
   useEffect(() => {
     if (leaving === null) return;
@@ -90,7 +94,7 @@ export function PreviewDeck({ previews }: { previews: Previews }) {
   }, [leaving, leaveMs]);
 
   const [height, setHeight] = useState(0);
-  const cards = shown ? due : kept;
+  const { due: cards, passed: index, total: count } = shown ? previews : kept;
   const front = cards[0];
   const behind = cards.slice(1, 1 + BEHIND);
   useNotificationClearance(
@@ -125,7 +129,7 @@ export function PreviewDeck({ previews }: { previews: Previews }) {
   // It leaves as the next comes forward; tried with the account closed, once its passkey opened it.
   const dismiss = (id: PreviewId, tried: boolean) => {
     const leave = () => {
-      setLeaving(id);
+      setLeaving({ id, index, count });
       setAdvanced(cards[1] ?? null);
     };
     if (tried) {
@@ -144,11 +148,12 @@ export function PreviewDeck({ previews }: { previews: Previews }) {
       aria-label={t("featurePreviews.region")}
       testID="feature-preview-deck"
     >
-      {behind.map((id, index) => <Behind key={id} depth={index + 1} height={height} />).reverse()}
+      {behind.map((id, edge) => <Behind key={id} depth={edge + 1} height={height} />).reverse()}
       <Front key={front} advanced={advanced === front} reduceMotion={reduceMotion}>
         <PreviewCard
           id={front}
-          count={cards.length}
+          index={index}
+          count={count}
           playing={shown && active && leaving === null}
           interactive={shown}
           onClose={() => dismiss(front, false)}
@@ -156,11 +161,10 @@ export function PreviewDeck({ previews }: { previews: Previews }) {
           onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
         />
       </Front>
-      {leaving !== null && leaving !== front ? (
-        <Leaving key={`leaving-${leaving}`} reduceMotion={reduceMotion}>
+      {leaving !== null && leaving.id !== front ? (
+        <Leaving key={`leaving-${leaving.id}`} reduceMotion={reduceMotion}>
           <PreviewCard
-            id={leaving}
-            count={cards.length + 1}
+            {...leaving}
             playing={false}
             interactive={false}
             onClose={() => undefined}

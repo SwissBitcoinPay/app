@@ -7,7 +7,7 @@ import { subscribeAccount } from "@/features/account/session";
 import { getAppInfo } from "@/lib/app-info";
 import { onReturnToFront } from "@/lib/foreground";
 
-import { duePreviews } from "./due";
+import { MAX_PREVIEWS, duePreviews } from "./due";
 import { previewOf, type Audience, type PreviewId, type PreviewPlatform } from "./registry";
 import { markPreviewSeen, syncFeaturePreviews, useKnownPreviews } from "./sync";
 
@@ -15,11 +15,18 @@ import { markPreviewSeen, syncFeaturePreviews, useKnownPreviews } from "./sync";
 export const ARRIVAL_DELAY_MS = 600;
 
 export type Previews = {
-  /** The previews this device shows, in order; none while what the profile saw is unknown. */
+  /**
+   * The previews this device shows, in order, MAX_PREVIEWS at most: the next one comes in as one is
+   * seen. None while what the profile saw is unknown.
+   */
   due: readonly PreviewId[];
+  /** How many of them were seen on this device since none was due: "2 of 3" is `passed` 1. */
+  passed: number;
+  /** `passed` and every preview still to see, those not in `due` yet included: the "3" of it. */
+  total: number;
   /** They came in: due, and the navigation calm for ARRIVAL_DELAY_MS (and still). */
   arrived: boolean;
-  /** `id` closed: it leaves, seen on every device of the account. */
+  /** "Next" or "Done": `id` leaves, seen on every device of the account. */
   close: (id: PreviewId) => void;
   /**
    * "Try it": its screen opens, and it is seen; `onGo` just before, in the same update (the card
@@ -66,7 +73,7 @@ export function usePreviews({
     };
   }, []);
 
-  const due =
+  const left =
     allowed && known
       ? duePreviews({
           info,
@@ -76,6 +83,14 @@ export function usePreviews({
           state: known
         })
       : [];
+  const due = left.slice(0, MAX_PREVIEWS);
+  const [passed, setPassed] = useState<readonly PreviewId[]>([]);
+  if (due.length === 0 && passed.length > 0) setPassed([]);
+  const see = (id: PreviewId) => {
+    setPassed((ids) => (ids.includes(id) ? ids : [...ids, id]));
+    void markPreviewSeen(id);
+  };
+
   const waiting = due.length > 0 && calm;
   const [arrived, setArrived] = useState(false);
   // Out at once when it is no longer calm (adjusted while rendering); in after the delay.
@@ -90,7 +105,7 @@ export function usePreviews({
     onGo?.();
     const action = previewOf(id).action;
     if (action !== undefined) router.push(action);
-    void markPreviewSeen(id);
+    see(id);
   };
   // "Try it" with the account closed: its screen opens once the shell shows the account open (the
   // screens it guards included), not as the passkey's prompt resolves.
@@ -105,8 +120,10 @@ export function usePreviews({
 
   return {
     due,
+    passed: passed.length,
+    total: passed.length + left.length,
     arrived: arrived && waiting,
-    close: (id) => void markPreviewSeen(id),
+    close: see,
     act: (id, onGo) => {
       if (unlock === null || previewOf(id).tillMode) {
         go(id, onGo);

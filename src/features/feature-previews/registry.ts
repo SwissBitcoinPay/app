@@ -5,7 +5,7 @@ import { tapToPayUnavailable } from "@/lib/tap-to-pay/terminal";
 
 /*
  * Feature previews: a small window per notable new feature of a version, an animation drawn in the
- * app (scenes.ts), a title, a sentence, "Try it" and a cross. A version declares its previews in
+ * app (scenes.ts), a title, a sentence, "Try it" and "Next". A version declares its previews in
  * release-notes/<version|next>/previews.json (releases.generated.ts), the most important first;
  * each is described here: who sees it, where it exists, and where "Try it" leads. Its title and
  * sentence are its line of the version's notes, marked with its id (previewTextOf,

@@ -16,7 +16,7 @@ import { PREVIEW_RELEASES } from "./releases.generated";
  * that the rules are tested apart from the screens and the relays.
  */
 
-/** The most previews shown at once, counted among those this device may show. */
+/** The most previews shown at once (usePreviews), counted among those this device may show. */
 export const MAX_PREVIEWS = 5;
 
 /** What the account (or the employee's device) knows of the previews (sync.ts). */
@@ -49,11 +49,11 @@ function after(key: string, since: string | null): boolean {
 }
 
 /**
- * The previews to show, in order: the version being made's first (the staging app only), then the
+ * Every preview to show, in order: the version being made's first (the staging app only), then the
  * released versions up to the app's own, the latest first, each in its file's order. A preview is
  * due when `audience` is among its audiences, `layout` and `platform` among its targets, its
  * feature is in this build and device (`available`), it is not seen, and its version is after
- * `since`. At most MAX_PREVIEWS. An app whose version is no number
+ * `since`. An app whose version is no number
  * ("unknown") counts every version as released, as "What's new" does (shownReleases).
  */
 export function duePreviews({
@@ -80,7 +80,6 @@ export function duePreviews({
   for (const key of keys) {
     if (!after(key, state.since)) continue;
     for (const id of releases[key] ?? []) {
-      if (due.length >= MAX_PREVIEWS) return due;
       if (!isPreviewId(id) || seen.has(id) || due.includes(id)) continue;
       const preview = previewOf(id);
       if (!preview.audiences.includes(audience)) continue;

@@ -6362,7 +6362,8 @@ const de: Translations = {
     new: "Neu",
     newCount: "Neu · {{index}} von {{count}}",
     try: "Ausprobieren",
-    close: "Schließen",
+    next: "Weiter",
+    done: "Fertig",
     withCount_one: "{{label}}, {{count}} Neuheit",
     withCount_other: "{{label}}, {{count}} Neuheiten",
     scenes: {

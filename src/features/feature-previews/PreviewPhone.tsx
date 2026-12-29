@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import {
   ScrollView,
   View,
@@ -13,19 +12,17 @@ import Animated, {
   Easing,
   ReduceMotion,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withTiming
 } from "react-native-reanimated";
 
-import { Button } from "@/components/ui/Button";
-import { Icon } from "@/components/ui/Icon";
-import { IconButton } from "@/components/ui/IconButton";
-import { ProgressDots } from "@/components/ui/ProgressDots";
+import { NAV_EASING } from "@/components/ui/easing";
 import { outOfReach } from "@/components/ui/reach";
 import { Text } from "@/components/ui/Text";
 import { makeStyles, motion, palette, radius, sans, useTheme } from "@/theme";
 
-import { PreviewEyebrow, usePreviewText } from "./PreviewCard";
+import { PreviewNext, PreviewProgress, PreviewTry, TRY_INSET, usePreviewText } from "./PreviewCard";
 import { previewOf, type PreviewId } from "./registry";
 import { SCENES } from "./scenes";
 import { SCENE_SIZE } from "./scenes/Scene";
@@ -42,6 +39,11 @@ import type { Previews } from "./usePreviews";
 export const PREVIEW_DOT = 14;
 /** How long the dot takes to fade in and out. */
 const DOT_FADE_MS = 200;
+/** "Next": how long a preview takes to slide out, the next one in; with Reduce Motion, to fade. */
+const SLIDE_MS = 300;
+const FADE_MS = 200;
+const SLIDE = { duration: SLIDE_MS, easing: NAV_EASING, reduceMotion: ReduceMotion.Never };
+const FADE = { duration: FADE_MS, easing: Easing.linear, reduceMotion: ReduceMotion.Never };
 
 /**
  * The dot of the previews come in (usePreviews' `arrived`): the brand's orange, ringed in `ring`
@@ -94,8 +96,10 @@ export function PreviewDot({
 
 /**
  * The previews at the top of the navigation's panel (`open`: it shows, the scene in sight plays):
- * one at a time, swiped from one to the next; "Try it" opens its screen (the panel closes:
- * `onLeave`), the cross sees it and shows the next. The last one seen, the block folds away.
+ * one at a time, swiped from one to the next between where it stands and "Next", which stay in
+ * place. "Try it" opens its screen (the panel closes: `onLeave`), "Next" sees the one shown, which
+ * slides out as the next slides in; swiping sees none. The last one seen ("Done"), the block folds
+ * away.
  */
 export function PreviewBlock({
   previews,
@@ -107,17 +111,27 @@ export function PreviewBlock({
   onLeave: () => void;
 }) {
   const styles = useStyles();
-  const { due, close, act } = previews;
+  const reduceMotion = useReducedMotion();
+  const { due, passed, total, close, act } = previews;
   const [width, setWidth] = useState(0);
-  const [index, setIndex] = useState(0);
   const scroll = useRef<ScrollViewInstance>(null);
   // Kept while it folds away, with the last preview it showed.
-  const [kept, setKept] = useState<readonly PreviewId[]>(due);
-  if (due.length > 0 && kept.join() !== due.join()) setKept(due);
+  const [kept, setKept] = useState({ due, passed, total });
+  if (
+    due.length > 0 &&
+    (kept.due.join() !== due.join() || kept.passed !== passed || kept.total !== total)
+  ) {
+    setKept({ due, passed, total });
+  }
   const folding = due.length === 0;
-  const shown = folding ? kept : due;
-  const at = Math.min(index, Math.max(0, shown.length - 1));
-  if (at !== index) setIndex(at);
+  const { due: shown, passed: before, total: count } = folding ? kept : previews;
+  // The page in sight, followed by its preview: one before it may go (seen on another device). Its
+  // own gone, the page that took its place, or the last.
+  const [page, setPage] = useState({ id: shown[0], index: 0 });
+  const found = shown.indexOf(page.id!);
+  const at = found >= 0 ? found : Math.min(page.index, Math.max(0, shown.length - 1));
+  const current = shown[at];
+  if (current !== page.id || at !== page.index) setPage({ id: current, index: at });
 
   // The block's height and the gap under it, folding to nothing once the last is seen.
   const [height, setHeight] = useState(0);
@@ -142,15 +156,41 @@ export function PreviewBlock({
     };
   }, [height]);
 
-  useEffect(() => {
+  // Back on its page once the pages or their width change, never while a swipe goes from one to
+  // the next.
+  const place = useEffectEvent(() => {
     if (width > 0) scroll.current?.scrollTo({ x: at * width, animated: false });
-  }, [at, width, shown.length]);
+  });
+  const pages = shown.join();
+  useEffect(() => place(), [width, pages]);
 
-  if (kept.length === 0) return null;
+  // The preview "Next" was pressed on, seen: it slides out over the pages, already without it,
+  // while they slide in after it. The scroll itself never moves: it has no duration to set, and
+  // the web snaps it to a page.
+  const [leaving, setLeaving] = useState<PreviewId | null>(null);
+  const entering = useSharedValue(0);
+  useEffect(() => {
+    if (leaving === null) return;
+    entering.set(1);
+    entering.set(withTiming(0, SLIDE));
+    const timer = setTimeout(() => setLeaving(null), reduceMotion ? FADE_MS : SLIDE_MS);
+    return () => clearTimeout(timer);
+  }, [leaving, reduceMotion, entering]);
+  const enteringStyle = useAnimatedStyle(
+    () => ({ transform: [{ translateX: reduceMotion ? 0 : entering.get() * width }] }),
+    [reduceMotion, width]
+  );
+
+  if (current === undefined) return null;
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (width <= 0) return;
-    const page = Math.round(event.nativeEvent.contentOffset.x / width);
-    if (page !== index && page >= 0 && page < shown.length) setIndex(page);
+    const index = Math.round(event.nativeEvent.contentOffset.x / width);
+    const id = shown[index];
+    if (id !== undefined && index !== at) setPage({ id, index });
+  };
+  const next = () => {
+    if (shown.length > 1) setLeaving(current);
+    close(current);
   };
   return (
     <Animated.View style={foldStyle} {...outOfReach(folding)} testID="feature-preview-fold">
@@ -162,85 +202,132 @@ export function PreviewBlock({
         }}
         testID="feature-preview-block"
       >
-        <ScrollView
-          ref={scroll}
-          horizontal
-          pagingEnabled
-          bounces={false}
-          showsHorizontalScrollIndicator={false}
-          scrollEventThrottle={16}
-          onScroll={onScroll}
-          scrollEnabled={shown.length > 1}
-        >
-          {shown.map((id, page) => (
-            <PreviewPage
-              key={id}
-              id={id}
-              width={width}
-              index={page}
-              count={shown.length}
-              playing={open && !folding && page === at}
-              current={page === at}
-              onClose={() => close(id)}
-              onTry={() => {
-                onLeave();
-                act(id);
-              }}
-            />
-          ))}
-        </ScrollView>
+        <View style={styles.head}>
+          <PreviewProgress index={before + at} count={count} />
+        </View>
+        <View style={styles.pages}>
+          <Animated.View style={enteringStyle} testID="feature-preview-pages">
+            <ScrollView
+              ref={scroll}
+              horizontal
+              pagingEnabled
+              bounces={false}
+              showsHorizontalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onScroll={onScroll}
+              scrollEnabled={shown.length > 1}
+              testID="feature-preview-scroll"
+            >
+              {shown.map((id) => (
+                <PreviewPage
+                  key={id}
+                  id={id}
+                  width={width}
+                  playing={open && !folding && leaving === null && id === current}
+                  current={id === current}
+                  onTry={() => {
+                    onLeave();
+                    act(id);
+                  }}
+                />
+              ))}
+            </ScrollView>
+          </Animated.View>
+          {leaving !== null ? (
+            <Leaving key={leaving} width={width} reduceMotion={reduceMotion}>
+              <PreviewPage
+                id={leaving}
+                width={width}
+                playing={false}
+                current={false}
+                onTry={() => undefined}
+              />
+            </Leaving>
+          ) : null}
+        </View>
+        <PreviewNext id={current} last={shown.length === 1} onPress={next} />
       </View>
+    </Animated.View>
+  );
+}
+
+/** The preview seen, over the next: it slides out to the left (only fading with Reduce Motion). */
+function Leaving({
+  width,
+  reduceMotion,
+  children
+}: {
+  width: number;
+  reduceMotion: boolean;
+  children: ReactNode;
+}) {
+  const styles = useStyles();
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.set(withTiming(1, reduceMotion ? FADE : SLIDE));
+  }, [reduceMotion, progress]);
+  const style = useAnimatedStyle(() => {
+    const p = progress.get();
+    return reduceMotion ? { opacity: 1 - p } : { transform: [{ translateX: -p * width }] };
+  }, [reduceMotion, width]);
+  return (
+    <Animated.View style={[styles.leaving, style]} testID="feature-preview-leaving">
+      {children}
     </Animated.View>
   );
 }
 
 /** The gap under the block, above the panel's title. */
 const BLOCK_GAP = 14;
-/** A page's padding, and the gap between its scene and its text. */
-const PAGE_PADDING = 12;
+/** The block's padding, its pages' on both sides, and the gap between a scene and its text. */
+const PADDING = 12;
 const SCENE_GAP = 12;
 
 /**
- * One preview of the block, as wide as it (`width`, measured): "New" and its cross, its scene and
- * its text beside it, then "Try it" across the page and the dots. The text's column has its width
- * set, the page's less the scene's and the gaps: its title and sentence wrap within it, whole, in
- * any language, and never run under the next page. The pages are as tall as the tallest, "Try it"
- * at the same place on each.
+ * One preview of the block, as wide as it (`width`, measured): its scene, its text beside it and
+ * "Try it" under the text. The text's column has its width set, the page's less the scene's and the
+ * gaps: its title and sentence wrap within it, whole, in any language, and never run under the next
+ * page. "Try it" is measured with the page's whole width: wider than the column (a narrow phone,
+ * larger text), it goes under the scene, never cut. The pages are as tall as the tallest, "Try it"
+ * at the bottom of each.
  */
 function PreviewPage({
   id,
   width,
-  index,
-  count,
   playing,
   current,
-  onClose,
   onTry
 }: {
   id: PreviewId;
   width: number;
-  index: number;
-  count: number;
   playing: boolean;
   current: boolean;
-  onClose: () => void;
   onTry: () => void;
 }) {
   const styles = useStyles();
-  const { colors } = useTheme();
-  const { t } = useTranslation();
   const text = usePreviewText(id);
   const Scene = SCENES[id];
-  const textWidth = width - 2 * PAGE_PADDING - SCENE_SIZE.mobile.width - SCENE_GAP;
+  const [tryWidth, setTryWidth] = useState(0);
+  const textWidth = width - 2 * PADDING - SCENE_SIZE.mobile.width - SCENE_GAP;
+  const under = textWidth > 0 && tryWidth - 2 * TRY_INSET > textWidth;
+  const tryIt = (
+    <PreviewTry
+      id={id}
+      onPress={onTry}
+      onLayout={(event) => setTryWidth(event.nativeEvent.layout.width)}
+      style={[styles.try, width > 0 ? { width } : null]}
+    />
+  );
   return (
     <View
-      style={[styles.page, width > 0 ? { width } : null]}
+      style={[
+        styles.page,
+        previewOf(id).action === undefined && styles.withoutTry,
+        width > 0 ? { width } : null
+      ]}
       {...outOfReach(!current)}
       testID={`feature-preview-${id}`}
     >
-      <View style={styles.head}>
-        <PreviewEyebrow index={index} count={count} />
-      </View>
       <View style={styles.content}>
         <Scene playing={playing} layout="mobile" />
         <View
@@ -251,36 +338,10 @@ function PreviewPage({
             {text.title}
           </Text>
           <Text style={styles.body}>{text.body}</Text>
+          {under ? null : tryIt}
         </View>
       </View>
-      <View style={styles.footer}>
-        {previewOf(id).action !== undefined ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            fullWidth
-            onPress={onTry}
-            accessory={(color) => <Icon name="arrow-right" size={13} color={color} />}
-            testID={`feature-preview-try-${id}`}
-          >
-            {t("featurePreviews.try")}
-          </Button>
-        ) : null}
-        {count > 1 ? (
-          <View style={styles.dots}>
-            <ProgressDots count={count} current={index} />
-          </View>
-        ) : null}
-      </View>
-      <IconButton
-        icon="xmark"
-        label={t("featurePreviews.close")}
-        size={15}
-        color={colors.text.secondary}
-        onPress={onClose}
-        style={styles.close}
-        testID={`feature-preview-close-${id}`}
-      />
+      {under ? tryIt : null}
     </View>
   );
 }
@@ -295,15 +356,31 @@ const useStyles = makeStyles(({ colors }) => ({
     backgroundColor: palette.orange
   },
   passThrough: { pointerEvents: "none" },
-  block: { borderRadius: radius.md, backgroundColor: colors.background.app, overflow: "hidden" },
-  page: { padding: PAGE_PADDING },
-  // "New" on its line, the cross in the corner beside it, never over the title.
-  head: { height: 20, justifyContent: "center", paddingRight: 32 },
-  content: { flexDirection: "row", alignItems: "flex-start", gap: SCENE_GAP, marginTop: 8 },
+  block: {
+    padding: PADDING,
+    borderRadius: radius.md,
+    backgroundColor: colors.background.app,
+    overflow: "hidden"
+  },
+  head: { height: 20, justifyContent: "center" },
+  // Across the whole block: a page goes in and out at its edges.
+  pages: { marginHorizontal: -PADDING, marginTop: 8, marginBottom: 4, overflow: "hidden" },
+  // On the block's ground, over the pages: a row, for its page to be as tall as they are.
+  leaving: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
+    flexDirection: "row",
+    backgroundColor: colors.background.app,
+    pointerEvents: "none"
+  },
+  page: { paddingHorizontal: PADDING, overflow: "hidden" },
+  withoutTry: { paddingBottom: 8 },
+  content: { flexGrow: 1, flexDirection: "row", gap: SCENE_GAP },
   text: { gap: 3 },
   title: { ...sans(700), fontSize: 15, lineHeight: 20, color: colors.text.primary },
   body: { ...sans(500), fontSize: 13, lineHeight: 18, color: colors.text.secondary },
-  footer: { marginTop: "auto", paddingTop: 12 },
-  dots: { paddingTop: 10, alignItems: "center" },
-  close: { position: "absolute", top: 0, right: 0 }
+  // As wide as the page, whatever holds it: its button is measured whole.
+  try: { marginTop: "auto" }
 }));

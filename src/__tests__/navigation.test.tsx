@@ -1394,7 +1394,7 @@ describe("navigation", () => {
       expect(screen.queryByTestId("dock-more-preview", HIDDEN)).toBeNull();
 
       // Closed: seen for good, the next one shown.
-      await fireEvent.press(screen.getByTestId("feature-preview-close-promotion"));
+      await fireEvent.press(screen.getByTestId("feature-preview-next-promotion"));
       await waitFor(() => expect(seen()).toEqual({ since: null, seen: ["promotion"] }));
       await waitFor(() =>
         expect(screen.queryByTestId("feature-preview-promotion", HIDDEN)).toBeNull()
@@ -1429,10 +1429,10 @@ describe("navigation", () => {
       await waitFor(() => expect(router.getPathname()).toBe("/settings/promotion"));
       expect(screen.getByTestId("feature-preview-deck")).toBeTruthy();
       expect(await screen.findByTestId("feature-preview-settings-search")).toBeTruthy();
-      expect(screen.getByText("New")).toBeTruthy();
+      expect(screen.getByText("New · 2 of 2")).toBeTruthy();
       await waitFor(() => expect(seen()).toEqual({ since: null, seen: ["promotion"] }));
 
-      await fireEvent.press(screen.getByTestId("feature-preview-close-settings-search"));
+      await fireEvent.press(screen.getByTestId("feature-preview-next-settings-search"));
       await waitFor(() =>
         expect(seen()).toEqual({ since: null, seen: ["promotion", "settings-search"] })
       );
@@ -1467,7 +1467,7 @@ describe("navigation", () => {
       // Closed in till mode: kept on the device, never shown again.
       await act(async () => closeAccount());
       expect(screen.getByTestId("feature-preview-settings-search")).toBeTruthy();
-      await fireEvent.press(screen.getByTestId("feature-preview-close-settings-search"));
+      await fireEvent.press(screen.getByTestId("feature-preview-next-settings-search"));
       await waitFor(() =>
         expect(seen()).toEqual({ since: null, seen: ["promotion", "settings-search"] })
       );

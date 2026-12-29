@@ -6578,7 +6578,8 @@ const fr = {
     new: "Nouveau",
     newCount: "Nouveau · {{index}} sur {{count}}",
     try: "Essayer",
-    close: "Fermer",
+    next: "Suivant",
+    done: "Terminer",
     withCount_one: "{{label}}, {{count}} nouveauté",
     withCount_other: "{{label}}, {{count}} nouveautés",
     // Sample texts of the scenes, never the account's data.

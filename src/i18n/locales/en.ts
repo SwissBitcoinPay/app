@@ -6160,7 +6160,8 @@ const en: Translations = {
     new: "New",
     newCount: "New · {{index}} of {{count}}",
     try: "Try it",
-    close: "Close",
+    next: "Next",
+    done: "Done",
     withCount_one: "{{label}}, {{count}} new feature",
     withCount_other: "{{label}}, {{count}} new features",
     scenes: {
