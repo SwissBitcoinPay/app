@@ -552,6 +552,7 @@ describe("the production release (GitHub)", () => {
       "fdroid-index",
       "fdroid-sign-index",
       "fdroid-verify",
+      "fdroid-pages",
       "fdroid-deploy"
     ]);
     expect(releaseJob.checks).toContain("uses: ./.github/workflows/ci.yml");
@@ -921,7 +922,8 @@ describe("the F-Droid repository (GitHub)", () => {
       "fdroid-index": "[fdroid-plan, fdroid-publish]",
       "fdroid-sign-index": "fdroid-index",
       "fdroid-verify": "[fdroid-plan, fdroid-sign-index]",
-      "fdroid-deploy": "fdroid-verify"
+      "fdroid-pages": "fdroid-verify",
+      "fdroid-deploy": "fdroid-pages"
     });
     // The stores' release waits for none of them.
     expect(releaseJob.release).toContain("needs: export-web\n");
@@ -1065,29 +1067,52 @@ describe("the F-Droid repository (GitHub)", () => {
     expect(verify).toContain(
       'debian:trixie-slim /source/scripts/fdroid-verify.sh /site "${codes[@]}"'
     );
-    for (const id of ["fdroid-sign-index", "fdroid-verify", "fdroid-deploy"]) {
+    for (const id of ["fdroid-sign-index", "fdroid-verify", "fdroid-pages"]) {
       expect({ id, site: releaseJob[id].includes("name: fdroid-site\n") }).toEqual({
         id,
         site: true
       });
     }
-    expect(releaseJob["fdroid-deploy"]).toContain(
+  });
+
+  // A re-run keeps the artifacts of the attempts before it, and deploy-pages refuses two of one
+  // name: each attempt that packages the site names its own, and fdroid-deploy, re-run alone, takes
+  // the name of the attempt that made it.
+  it("deploys one artifact per attempt, that a re-run of the deploy alone finds again", () => {
+    const pages = releaseJob["fdroid-pages"];
+    expect(pages).toContain(
+      "    outputs:\n      artifact: github-pages-${{ github.run_attempt }}\n"
+    );
+    expect(pages).toContain(
       "uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1\n" +
         "        with:\n" +
-        "          path: ${{ runner.temp }}/site/\n"
+        "          name: github-pages-${{ github.run_attempt }}\n" +
+        "          path: ${{ runner.temp }}/site/\n" +
+        "          retention-days: 30\n"
     );
+    const deploy = releaseJob["fdroid-deploy"];
+    expect(deploy).toContain(
+      "uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1\n" +
+        "        with:\n" +
+        "          artifact_name: ${{ needs.fdroid-pages.outputs.artifact }}\n"
+    );
+    expect(deploy).not.toContain("run_attempt");
   });
 
   // GitHub Pages serves the repository (fdroid/README.md): the release deploys it, nothing else.
   it("deploys the repository on GitHub Pages from the release only", () => {
     const deploy = releaseJob["fdroid-deploy"];
     expect(permissionsOf(deploy, 4)).toEqual({ pages: "write", "id-token": "write" });
-    expect([...deploy.matchAll(/uses: (\S+)/g)].map((match) => match[1].split("@")[0])).toEqual([
+    // The Pages token is the deploy's alone.
+    expect(permissionsOf(releaseJob["fdroid-pages"], 4)).toBeNull();
+    const actionsOf = (job: string) =>
+      [...job.matchAll(/uses: (\S+)/g)].map((match) => match[1].split("@")[0]);
+    expect(actionsOf(releaseJob["fdroid-pages"])).toEqual([
       "actions/download-artifact",
-      "actions/upload-pages-artifact",
-      "actions/deploy-pages"
+      "actions/upload-pages-artifact"
     ]);
-    expect(deploy).not.toMatch(/\brun:/);
+    expect(actionsOf(deploy)).toEqual(["actions/deploy-pages"]);
+    expect(releaseJob["fdroid-pages"] + deploy).not.toMatch(/\brun:/);
     for (const file of fs
       .readdirSync(".github/workflows")
       .filter((name) => name.endsWith(".yml"))) {
