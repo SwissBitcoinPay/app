@@ -1271,6 +1271,7 @@ export {
   openAccount,
   openRubric,
   openWorld,
+  pay,
   removeLeftOut,
   serve,
   t,
