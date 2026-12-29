@@ -2,6 +2,8 @@ import { act, renderHook, waitFor } from "@testing-library/react-native";
 import { AppState, type AppStateStatus } from "react-native";
 
 import { useRate } from "@/features/terminal/useRate";
+import { observeInvoiceDate } from "@/lib/clock";
+import { readLog } from "@/lib/log/log";
 import {
   RATE_RETRY_INTERVAL_SEC,
   RATE_RETRY_SOON_SEC,
@@ -12,7 +14,7 @@ import { HOUR_SECONDS, pointEnd } from "@/lib/rates/sources";
 /** 2026-10-03 16:00:00 UTC, and 16:10, in the period of its point (16:05 to 17:05). */
 const H = 1_791_043_200;
 const T0 = H + 600;
-/** useRate's freshness tick. */
+/** The feed's freshness tick (src/lib/rates/feed.ts). */
 const TICK_MS = 30_000;
 
 const point = (hour: number, rate: number, currency = "CHF"): RateSnapshot => ({
@@ -23,15 +25,24 @@ const point = (hour: number, rate: number, currency = "CHF"): RateSnapshot => ({
 });
 
 const mockUpdate = jest.fn<Promise<RateSnapshot | null>, []>();
+/** The stores made, by currency. */
+const mockStoreOf = jest.fn<void, [string]>();
 jest.mock("@/lib/rates/snapshot", () => ({
   ...jest.requireActual("@/lib/rates/snapshot"),
-  createRateStore: () => ({ update: mockUpdate })
+  createRateStore: (currency: string) => {
+    mockStoreOf(currency);
+    return { update: mockUpdate };
+  }
 }));
+
+/** The failures of a rate in the journal. */
+const failures = () => readLog().entries.filter(({ event }) => event.startsWith("Rate of"));
 
 describe("useRate", () => {
   beforeEach(() => {
     jest.useFakeTimers({ now: T0 * 1000 });
     mockUpdate.mockReset();
+    mockStoreOf.mockReset();
   });
 
   afterEach(() => {
@@ -150,16 +161,16 @@ describe("useRate", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  describe("after the device slept", () => {
-    // An Android device's timers stop while it sleeps, its clock does not: jest.setSystemTime moves
-    // the clock on and leaves the timers as far from firing as they were.
+  describe("following the app's state", () => {
     const listeners = new Set<(state: AppStateStatus) => void>();
     let addEventListener: jest.SpyInstance;
-    const comeBack = async () => {
+    const move = async (state: AppStateStatus) => {
       await act(async () => {
-        for (const listener of listeners) listener("active");
+        jest.replaceProperty(AppState, "currentState", state);
+        for (const listener of [...listeners]) listener(state);
       });
     };
+    const comeBack = () => move("active");
     const advance = async (ms: number) => {
       await act(async () => {
         jest.advanceTimersByTime(ms);
@@ -168,6 +179,8 @@ describe("useRate", () => {
 
     beforeEach(() => {
       listeners.clear();
+      jest.replaceProperty(AppState, "currentState", "active");
+      jest.spyOn(console, "warn").mockImplementation(() => undefined);
       addEventListener = jest
         .spyOn(AppState, "addEventListener")
         .mockImplementation((type, listener) => {
@@ -182,6 +195,8 @@ describe("useRate", () => {
       addEventListener.mockRestore();
     });
 
+    // An Android device's timers stop while it sleeps, its clock does not: jest.setSystemTime moves
+    // the clock on and leaves the timers as far from firing as they were.
     it("reads the point of the new period at once when the app comes back to the front", async () => {
       mockUpdate
         .mockResolvedValueOnce(point(H, 50000))
@@ -282,6 +297,170 @@ describe("useRate", () => {
 
       await unmount();
       expect(listeners.size).toBe(0);
+    });
+
+    it("reads once for all the readers of a currency, and logs its failure once", async () => {
+      mockUpdate.mockRejectedValueOnce(new Error("Offline")).mockResolvedValue(point(H, 50000));
+      const { result } = await renderHook(() => [useRate("CHF"), useRate("CHF"), useRate("CHF")]);
+      await waitFor(() => expect(result.current[0].loading).toBe(false));
+      expect(mockStoreOf.mock.calls).toEqual([["CHF"]]);
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+      expect(listeners.size).toBe(1);
+      expect(failures()).toMatchObject([{ event: "Rate of CHF unavailable", level: "warning" }]);
+
+      await advance(RATE_RETRY_INTERVAL_SEC * 1000);
+      expect(mockUpdate).toHaveBeenCalledTimes(2);
+      expect(result.current.map(({ rate }) => rate)).toEqual([50000, 50000, 50000]);
+    });
+
+    it("reads each currency on its own", async () => {
+      mockUpdate
+        .mockResolvedValueOnce(point(H, 50000))
+        .mockResolvedValueOnce(point(H, 46000, "EUR"));
+      const { result } = await renderHook(() => [useRate("CHF"), useRate("EUR")]);
+      await waitFor(() => expect(result.current.map(({ rate }) => rate)).toEqual([50000, 46000]));
+      expect(mockStoreOf.mock.calls).toEqual([["CHF"], ["EUR"]]);
+    });
+
+    it("gives a late reader the rate already read, without another read", async () => {
+      mockUpdate.mockResolvedValue(point(H + HOUR_SECONDS, 51000));
+      // The payer's page: its currency is known later, its last render older than the point.
+      const late = await renderHook(
+        ({ currency }: { currency: string | null }) => useRate(currency),
+        { initialProps: { currency: null as string | null } }
+      );
+      expect(late.result.current.loading).toBe(true);
+      jest.setSystemTime(pointEnd(H) * 1000);
+      const first = await renderHook(() => useRate("CHF"));
+      await waitFor(() => expect(first.result.current.rate).toBe(51000));
+
+      await late.rerender({ currency: "CHF" });
+      expect(late.result.current).toMatchObject({ rate: 51000, loading: false });
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+
+      // The first one gone, the feed goes on for the other.
+      await first.unmount();
+      expect(listeners.size).toBe(1);
+      await advance((pointEnd(H + HOUR_SECONDS) - pointEnd(H)) * 1000);
+      expect(mockUpdate).toHaveBeenCalledTimes(2);
+    });
+
+    it("reads again at once when the clock is corrected", async () => {
+      mockUpdate
+        .mockResolvedValueOnce(point(H, 50000))
+        .mockResolvedValueOnce(point(H + HOUR_SECONDS, 51000));
+      const { result } = await renderHook(() => useRate("CHF"));
+      await waitFor(() => expect(result.current.rate).toBe(50000));
+      await act(async () => {
+        observeInvoiceDate(T0 + HOUR_SECONDS, T0 * 1000, T0 * 1000);
+      });
+      expect(mockUpdate).toHaveBeenCalledTimes(2);
+      expect(result.current.rate).toBe(51000);
+    });
+
+    it("reads nothing in the background, neither at first nor when due, then at once in front", async () => {
+      mockUpdate
+        .mockResolvedValueOnce(point(H, 50000))
+        .mockResolvedValueOnce(point(H + HOUR_SECONDS, 51000));
+      await move("background");
+      const { result } = await renderHook(() => useRate("CHF"));
+      await advance(2 * TICK_MS);
+      expect(mockUpdate).not.toHaveBeenCalled();
+      expect(result.current.loading).toBe(true);
+      await comeBack();
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+      expect(result.current.rate).toBe(50000);
+
+      await move("background");
+      await advance(pointEnd(H) * 1000 - Date.now() + 2 * TICK_MS);
+      expect(mockUpdate).toHaveBeenCalledTimes(1);
+      // The point of an ended period prices nothing meanwhile.
+      expect(result.current.rate).toBeUndefined();
+      await comeBack();
+      expect(mockUpdate).toHaveBeenCalledTimes(2);
+      expect(result.current.rate).toBe(51000);
+      expect(failures()).toEqual([]);
+    });
+
+    it("still reads while the app is only inactive (a system prompt)", async () => {
+      mockUpdate.mockResolvedValue(point(H, 50000));
+      await move("inactive");
+      const { result } = await renderHook(() => useRate("CHF"));
+      await waitFor(() => expect(result.current.rate).toBe(50000));
+    });
+
+    describe("a read the background cuts short", () => {
+      let fail: (error: Error) => void = () => undefined;
+      let answer: (snapshot: RateSnapshot) => void = () => undefined;
+      beforeEach(() => {
+        mockUpdate.mockReturnValueOnce(
+          new Promise<RateSnapshot>((resolve, reject) => {
+            answer = resolve;
+            fail = reject;
+          })
+        );
+      });
+      const cut = () => act(async () => fail(new Error("Connection lost")));
+
+      it("is no failure: done again once in front, when it fails before", async () => {
+        mockUpdate.mockResolvedValueOnce(point(H, 50000));
+        const { result } = await renderHook(() => useRate("CHF"));
+        await move("background");
+        await cut();
+        expect(mockUpdate).toHaveBeenCalledTimes(1);
+        expect(result.current.loading).toBe(true);
+        await comeBack();
+        expect(mockUpdate).toHaveBeenCalledTimes(2);
+        expect(result.current.rate).toBe(50000);
+        expect(failures()).toEqual([]);
+      });
+
+      it("is no failure either when it fails after the app came back: done again at once", async () => {
+        mockUpdate.mockResolvedValueOnce(point(H, 50000));
+        const { result } = await renderHook(() => useRate("CHF"));
+        await move("background");
+        await comeBack();
+        expect(mockUpdate).toHaveBeenCalledTimes(1);
+        await cut();
+        expect(mockUpdate).toHaveBeenCalledTimes(2);
+        expect(result.current.rate).toBe(50000);
+        expect(failures()).toEqual([]);
+      });
+
+      it("is logged when the read done in front fails too, then asked again a minute later", async () => {
+        mockUpdate
+          .mockRejectedValueOnce(new Error("Offline"))
+          .mockResolvedValueOnce(point(H, 50000));
+        const { result } = await renderHook(() => useRate("CHF"));
+        await move("background");
+        await cut();
+        await comeBack();
+        expect(mockUpdate).toHaveBeenCalledTimes(2);
+        expect(failures()).toMatchObject([{ error: { message: "Offline" } }]);
+        expect(result.current).toMatchObject({ loading: false, rate: undefined });
+        await advance(RATE_RETRY_INTERVAL_SEC * 1000 - 1);
+        expect(mockUpdate).toHaveBeenCalledTimes(2);
+        await advance(1);
+        expect(mockUpdate).toHaveBeenCalledTimes(3);
+        expect(result.current.rate).toBe(50000);
+      });
+
+      it("is used when it succeeds all the same", async () => {
+        const { result } = await renderHook(() => useRate("CHF"));
+        await move("background");
+        await act(async () => answer(point(H, 50000)));
+        expect(result.current.rate).toBe(50000);
+        expect(mockUpdate).toHaveBeenCalledTimes(1);
+      });
+
+      it("is ignored, never logged, once nothing shows the rate", async () => {
+        const { unmount } = await renderHook(() => useRate("CHF"));
+        await unmount();
+        await cut();
+        await advance(2 * RATE_RETRY_INTERVAL_SEC * 1000);
+        expect(mockUpdate).toHaveBeenCalledTimes(1);
+        expect(failures()).toEqual([]);
+      });
     });
   });
 });

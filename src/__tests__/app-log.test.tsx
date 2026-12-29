@@ -29,6 +29,7 @@ import {
   readLog,
   resetLog
 } from "@/lib/log/log";
+import { fetchHourPoint } from "@/lib/rates/sources";
 
 import type * as BreezFake from "../../jest/breez-sdk";
 import { sparkSdkError } from "../../jest/breez-sdk-web";
@@ -257,6 +258,79 @@ describe("describeError", () => {
       depth += 1;
     }
     expect(depth).toBe(3);
+  });
+});
+
+describe("describeError, of the source of the rates", () => {
+  const HOUR = 1_791_043_200;
+  const ok = (json: () => Promise<unknown>) => ({ ok: true, status: 200, json }) as Response;
+
+  /** What the journal keeps of a read of the rate that `answer` fails. */
+  async function failureOf(answer: (init: RequestInit) => Promise<Response>, timeoutMs?: number) {
+    const fetchImpl = ((_url: string, init: RequestInit) => answer(init)) as typeof fetch;
+    const error: unknown = await fetchHourPoint("EUR", HOUR, HOUR + 400, {
+      fetchImpl,
+      timeoutMs
+    }).catch((caught: unknown) => caught);
+    const described = describeError(error);
+    expect(JSON.stringify(described)).not.toMatch(/https?:|coingecko/i);
+    // Kept as it is when the journal is read again.
+    const entry = {
+      at: 1,
+      level: "warning",
+      event: "Rate of EUR unavailable",
+      error: described,
+      build: null,
+      skipped: 0
+    };
+    expect(parseLogEntry(entry)).toEqual(entry);
+    return described;
+  }
+
+  const failed = (cause: unknown) => ({
+    kind: "RateSourceError",
+    code: "network",
+    message: "Reading the rate source failed",
+    cause
+  });
+
+  it("tells an HTTP refusal, with its status", async () => {
+    expect(await failureOf(async () => new Response("{}", { status: 429 }))).toEqual(
+      failed({ kind: "HttpStatusError", code: "429", message: null, cause: null })
+    );
+  });
+
+  it("tells a request that ran out of time", async () => {
+    const hanging = (init: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new Error("Aborted")));
+      });
+    expect(await failureOf(hanging, 10)).toEqual(
+      failed({
+        kind: "TimeoutError",
+        code: null,
+        message: "No answer in time",
+        cause: { kind: "Error", code: null, message: "Aborted", cause: null }
+      })
+    );
+  });
+
+  it("tells no connection, whose text is the system's (expo/fetch)", async () => {
+    const lost = new Error("fetch failed: The network connection was lost.");
+    expect(await failureOf(() => Promise.reject(lost))).toEqual(
+      failed({ kind: "Error", code: null, message: null, cause: null })
+    );
+  });
+
+  it("tells an answer that cannot be read, or without prices", async () => {
+    const page = ok(async () => JSON.parse("<html>") as unknown);
+    expect(await failureOf(async () => page)).toMatchObject(failed({ kind: "SyntaxError" }));
+    expect(await failureOf(async () => ok(async () => ({ error: "nope" })))).toEqual({
+      kind: "RateSourceError",
+      code: "invalidResponse",
+      message: "The rate source gave no prices",
+      cause: null
+    });
   });
 });
 

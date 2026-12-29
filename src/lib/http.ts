@@ -29,6 +29,50 @@ export async function withTimeout<T>(
   }
 }
 
+/**
+ * An answer that is an HTTP error. `code` its status, a number the journal keeps
+ * (describeError); `retryAfterMs` how long it asked to wait before the next request (its
+ * `Retry-After`: parseRetryAfter), null when it did not say. Its message, its status only.
+ */
+export class HttpStatusError extends Error {
+  readonly code: number;
+  readonly retryAfterMs: number | null;
+
+  constructor(status: number, retryAfterMs: number | null = null) {
+    super(`HTTP ${status}`);
+    this.name = "HttpStatusError";
+    this.code = status;
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+/** An HTTP-date (RFC 9110, IMF-fixdate): "Sun, 06 Nov 1994 08:49:37 GMT". */
+const HTTP_DATE = /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/;
+
+/**
+ * How long a `Retry-After` header asks to wait, in ms from `now`: whole seconds, or an HTTP-date.
+ * Null when there is none, or it is out of shape, or past. Untrusted: the caller bounds it.
+ */
+export function parseRetryAfter(value: string | null, now: number = Date.now()): number | null {
+  if (value === null) return null;
+  const text = value.trim();
+  if (/^\d{1,9}$/.test(text)) return Number(text) * 1000;
+  if (!HTTP_DATE.test(text)) return null;
+  const at = Date.parse(text);
+  return Number.isNaN(at) || at < now ? null : at - now;
+}
+
+/**
+ * The HttpStatusError of `response` (its status, its `Retry-After`), to throw when it is not a
+ * success.
+ */
+export function httpStatusError(response: Response): HttpStatusError {
+  return new HttpStatusError(
+    response.status,
+    parseRetryAfter(response.headers?.get("Retry-After") ?? null)
+  );
+}
+
 /** Options of a GET (getWithTimeout). */
 export type GetOptions = {
   /**

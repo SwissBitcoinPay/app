@@ -120,7 +120,7 @@ export function invoiceRequestDelayMs(nowMs: number = Date.now()): number {
 
 /**
  * Calls `listener` whenever the correction changes: what was scheduled on the clock before (the
- * next point's read, src/features/terminal/useRate.ts) is to be scheduled again, a sale's start
+ * next point's read, src/lib/rates/feed.ts) is to be scheduled again, a sale's start
  * read again (useClockOffset). Returns the unsubscription.
  */
 export function subscribeClock(listener: () => void): () => void {

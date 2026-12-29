@@ -1,4 +1,4 @@
-import { getWithTimeout } from "@/lib/http";
+import { getWithTimeout, httpStatusError } from "@/lib/http";
 import { SATS_CURRENCY } from "@/lib/sats";
 
 /*
@@ -94,6 +94,27 @@ export function bridgePeriodAt(bridge: Bridge, hour: number): BridgePeriod | nul
   return found;
 }
 
+export type RateSourceErrorCode =
+  /** No answer that can be read: no network, a timeout, an HTTP error, a body cut or not JSON. */
+  | "network"
+  /** An answer without prices. */
+  | "invalidResponse";
+
+/**
+ * A failure of CoinGecko. Its message is plain words, never the URL asked, so that the journal
+ * keeps it (safeText); its `cause` says what failed: an HTTP error (HttpStatusError, its status), a
+ * timeout (TimeoutError), else the platform's own error.
+ */
+export class RateSourceError extends Error {
+  readonly code: RateSourceErrorCode;
+
+  constructor(code: RateSourceErrorCode, message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "RateSourceError";
+    this.code = code;
+  }
+}
+
 export type FetchOptions = {
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
@@ -131,9 +152,13 @@ export function lastLivePrice(): { at: number; receivedAtMs: number } | null {
   return live;
 }
 
+/** The series being read, by URL (readSeries). */
+const reading = new Map<string, Promise<void>>();
+
 /** Tests only. */
 export function resetRatePoints(): void {
   points.clear();
+  reading.clear();
   live = null;
 }
 
@@ -187,9 +212,9 @@ export const SATS_PER_BTC_PRICE = 100_000_000;
  * `via`'s times the factor of the hour, BRIDGED_CURRENCIES). Null while the point is not
  * published yet (the current hour's, in its first minutes), and for a bridged currency from its
  * `until` on, without asking CoinGecko. In SATS_CURRENCY, SATS_PER_BTC_PRICE for every hour up to
- * now, without asking anyone. Rejects when CoinGecko fails or
- * answers anything else than its points, for anything but an uppercase fiat code, and for a time
- * that is not on an hour.
+ * now, without asking anyone. Rejects with a RateSourceError when CoinGecko fails or
+ * answers anything else than its points, with a plain Error for anything but an uppercase fiat
+ * code, and for a time that is not on an hour.
  */
 export async function fetchHourPoint(
   currency: string,
@@ -232,11 +257,11 @@ export async function fetchHourPoint(
 }
 
 /**
- * Reads the hourly points of a series into the cache. Rejects as fetchHourPoint. The 5-minute
- * series ends with the live price, at any second: a point on an hour is only taken from it once a
- * later one follows (a live price taken on the second of an hour is not its point).
+ * Reads the hourly points of a series into the cache. Rejects with a RateSourceError. One request
+ * at a time per URL: a call for a series being read shares that read, its success or its failure
+ * (so the `fetchImpl` and the `timeoutMs` of the call that started it).
  */
-async function readSeries(
+function readSeries(
   currency: string,
   series: Series,
   fetchImpl: typeof fetch,
@@ -248,12 +273,42 @@ async function readSeries(
       ? `${COINGECKO_API_URL}/coins/bitcoin/market_chart?vs_currency=${vs}&days=1`
       : `${COINGECKO_API_URL}/coins/bitcoin/market_chart/range` +
         `?vs_currency=${vs}&from=${series.from}&to=${series.to}`;
-  const body = await getWithTimeout(url, fetchImpl, timeoutMs, async (res): Promise<unknown> => {
-    if (!res.ok) throw new Error(`${url} → ${res.status}`);
-    return res.json();
-  });
-  const prices = (body as { prices?: unknown }).prices;
-  if (!Array.isArray(prices)) throw new Error("CoinGecko gave no prices");
+  const running = reading.get(url);
+  if (running) return running;
+  const read: Promise<void> = requestSeries(url, currency, series, fetchImpl, timeoutMs).finally(
+    () => {
+      if (reading.get(url) === read) reading.delete(url);
+    }
+  );
+  reading.set(url, read);
+  return read;
+}
+
+/**
+ * readSeries' request. The 5-minute series ends with the live price, at any second: a point on an
+ * hour is only taken from it once a later one follows (a live price taken on the second of an hour
+ * is not its point).
+ */
+async function requestSeries(
+  url: string,
+  currency: string,
+  series: Series,
+  fetchImpl: typeof fetch,
+  timeoutMs: number
+): Promise<void> {
+  let body: unknown;
+  try {
+    body = await getWithTimeout(url, fetchImpl, timeoutMs, async (res): Promise<unknown> => {
+      if (!res.ok) throw httpStatusError(res);
+      return res.json();
+    });
+  } catch (error) {
+    throw new RateSourceError("network", "Reading the rate source failed", { cause: error });
+  }
+  const prices = (body as { prices?: unknown } | null)?.prices;
+  if (!Array.isArray(prices)) {
+    throw new RateSourceError("invalidResponse", "The rate source gave no prices");
+  }
   const last: unknown = prices[prices.length - 1];
   if (series === "fiveMinute" && Array.isArray(last) && typeof last[0] === "number") {
     live = { at: last[0] / 1000, receivedAtMs: Date.now() };
