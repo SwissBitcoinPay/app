@@ -44,7 +44,12 @@ jest.mock("../lib/breez/config", () => ({
 // Whether "Wallet" holds the connection: the test's.
 jest.mock("../features/account/wallet-access", () => ({ isAccountWalletOpen: jest.fn() }));
 jest.mock("../features/wallet/funds-recovery", () => ({ recoverFunds: jest.fn() }));
-jest.mock("../lib/log/log", () => ({ logFailure: jest.fn(), logEvent: jest.fn() }));
+jest.mock("../lib/log/log", () => ({
+  logFailure: jest.fn(),
+  logEvent: jest.fn(),
+  logOutage: jest.fn(),
+  logWorking: jest.fn()
+}));
 
 const sdk = jest.requireMock<typeof BreezFake>("@breeztech/breez-sdk-spark-react-native");
 /** What the journal is told of an attempt that could not start (the settings' backup has its own). */

@@ -1,5 +1,5 @@
 import { majority } from "@/config/registry";
-import { logFailure } from "@/lib/log/log";
+import { logOutage, logWorking } from "@/lib/log/log";
 import { currentRelays } from "@/lib/relays/current";
 
 import { isValidEvent, type NostrEvent } from "./event";
@@ -135,19 +135,48 @@ export type QuorumOption = { quorum?: Quorum };
  * refuses, cuts or lags. Not the rank in the call's list, which may be a part of the device's
  * (a majority still lacking a record) or a union with other relays (a list left, a payment link's):
  * the same relay would get another rank in each. A relay out of the device's list (one the account
- * left, a payment link's or an invitation's) is told apart, without a rank. Not a relay that holds
- * a newer version (holdsNewer: the record is there), nor a call aborted (the account closed).
+ * left, a payment link's or an invitation's) is told apart, without a rank. `harmless`: the write
+ * reached its quorum without it, its failure is then written once per outage (logOutage).
  */
-function logWriteFailure(relay: string, error: unknown, call: RelayCall): void {
-  if (holdsNewer(error) || call.signal?.aborted) return;
+function logWriteFailure(relay: string, error: unknown, harmless: boolean): void {
   const list = currentRelays();
   const rank = list.indexOf(relay);
-  logFailure(
+  logOutage(
+    relay,
     rank < 0
       ? "A relay out of the device's list did not take a write"
       : `Relay ${rank + 1} of ${list.length} did not take a write`,
-    error
+    error,
+    harmless
   );
+}
+
+/**
+ * What the journal hears of one write: each relay that took it, each that failed, and its outcome,
+ * the first one said: whether it reached its quorum. A failure waits for the outcome, which decides
+ * how it is written (logWriteFailure): support must see each failure of a write that was lost. Not
+ * written: a relay that holds a newer version (holdsNewer: the record is there, the relay works),
+ * nor a relay's failure once the call was aborted (the account closed). An abort is no fault of the
+ * relays: those that failed before it are harmless.
+ */
+function writeJournal(call: RelayCall) {
+  const waiting: { relay: string; error: unknown }[] = [];
+  let harmless: boolean | null = null;
+  return {
+    took: logWorking,
+    failed(relay: string, error: unknown): void {
+      if (holdsNewer(error)) logWorking(relay);
+      else if (call.signal?.aborted) return;
+      else if (harmless === null) waiting.push({ relay, error });
+      else logWriteFailure(relay, error, harmless);
+    },
+    outcome(reached: boolean): void {
+      if (harmless !== null) return;
+      harmless = reached || call.signal?.aborted === true;
+      for (const { relay, error } of waiting) logWriteFailure(relay, error, harmless);
+      waiting.length = 0;
+    }
+  };
 }
 
 /**
@@ -167,11 +196,15 @@ function publishEach(
   return new Promise((resolve) => {
     const took = new Set<string>();
     const failed = new Set<string>();
+    const journal = writeJournal(call);
     let settled = false;
     const settle = () => {
       if (settled) return;
       const done = took.size + failed.size >= relays.length;
-      if (done || (quorum !== "all" && quorumState(quorum, relays, took, failed) !== "open")) {
+      const needed = quorum === "all" ? { count: relays.length } : quorum;
+      const state = quorumState(needed, relays, took, failed);
+      if (state !== "open") journal.outcome(state === "reached");
+      if (done || (quorum !== "all" && state !== "open")) {
         settled = true;
         resolve(relays.filter((relay) => took.has(relay)));
       }
@@ -180,11 +213,12 @@ function publishEach(
     for (const relay of relays) {
       publishEvent(relay, event, options).then(
         (value: unknown) => {
+          journal.took(relay);
           (held({ status: "fulfilled", value }) ? took : failed).add(relay);
           settle();
         },
         (reason: unknown) => {
-          logWriteFailure(relay, reason, call);
+          journal.failed(relay, reason);
           (held({ status: "rejected", reason }) ? took : failed).add(relay);
           settle();
         }
@@ -239,19 +273,23 @@ export function publishAgainToQuorum(
   return new Promise((resolve) => {
     let taken = 0;
     let failures = 0;
+    const journal = writeJournal(call);
     const settle = () => {
-      if (taken >= quorum) resolve(true);
-      else if (call.relays.length - failures < quorum) resolve(false);
+      const reached = taken >= quorum;
+      if (!reached && call.relays.length - failures >= quorum) return;
+      journal.outcome(reached);
+      resolve(reached);
     };
     settle();
     for (const relay of call.relays) {
       publishEvent(relay, event, options).then(
         () => {
+          journal.took(relay);
           taken += 1;
           settle();
         },
         (error: unknown) => {
-          logWriteFailure(relay, error, call);
+          journal.failed(relay, error);
           if (holdsNewer(error)) taken += 1;
           else failures += 1;
           settle();
@@ -270,21 +308,24 @@ export function publishToQuorum(event: NostrEvent, call: RelayCall, quorum: numb
   return new Promise((resolve, reject) => {
     let taken = 0;
     let failures = 0;
+    const journal = writeJournal(call);
     const settle = () => {
-      if (taken >= quorum) resolve();
-      else if (call.relays.length - failures < quorum) {
-        reject(new Error(`Fewer than ${quorum} relays took the event`));
-      }
+      const reached = taken >= quorum;
+      if (!reached && call.relays.length - failures >= quorum) return;
+      journal.outcome(reached);
+      if (reached) resolve();
+      else reject(new Error(`Fewer than ${quorum} relays took the event`));
     };
     settle();
     for (const relay of call.relays) {
       publishEvent(relay, event, options).then(
         () => {
+          journal.took(relay);
           taken += 1;
           settle();
         },
         (error: unknown) => {
-          logWriteFailure(relay, error, call);
+          journal.failed(relay, error);
           failures += 1;
           settle();
         }

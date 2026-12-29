@@ -43,7 +43,7 @@ export type LogEntry = {
   error: LoggedError | null;
   /** The app's build (version, number, commit, update), on "App started" only. */
   build: string | null;
-  /** How many times the same entry was left out just before this one (a burst, log.ts). */
+  /** How many times the same entry was left out before this one (a burst, an outage: log.ts). */
   skipped: number;
 };
 

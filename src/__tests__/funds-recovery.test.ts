@@ -41,7 +41,12 @@ jest.mock("expo-constants", () => ({
   __esModule: true,
   default: { expoConfig: { extra: { breezNetwork: "mainnet" } } }
 }));
-jest.mock("@/lib/log/log", () => ({ logFailure: jest.fn(), logEvent: jest.fn() }));
+jest.mock("@/lib/log/log", () => ({
+  logFailure: jest.fn(),
+  logEvent: jest.fn(),
+  logOutage: jest.fn(),
+  logWorking: jest.fn()
+}));
 
 const sdk = jest.requireMock<typeof BreezFake>("@breeztech/breez-sdk-spark-react-native");
 const mempool = jest.requireMock<typeof MempoolFake>("@/lib/onchain/esplora");

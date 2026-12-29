@@ -1,6 +1,6 @@
 import * as eventModule from "@/lib/nostr/event";
 import { signEvent, type NostrEvent } from "@/lib/nostr/event";
-import { readLog, resetLog } from "@/lib/log/log";
+import { clearLog, readLog, resetLog } from "@/lib/log/log";
 import {
   MAX_PAGES,
   PAGE_FLOOR,
@@ -517,15 +517,175 @@ describe("writes the relays did not take", () => {
     expect(JSON.stringify(readLog().entries)).not.toContain("example.com");
   });
 
-  it("names them in every kind of write, the relays still writing in the background included", async () => {
-    relays.readOnly.add(LIST[2]!);
-    await expect(publishToRelays(record(1_000), call)).resolves.toEqual(LIST.slice(0, 2));
-    await publishAgainToQuorum(record(1_001), call, 2);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(journaled()).toEqual([
-      ["Relay 3 of 3 did not take a write", "RelayRefusal", "blocked", null],
-      ["Relay 3 of 3 did not take a write", "RelayRefusal", "blocked", null]
-    ]);
+  /** Each kind of write, to `list`, a majority of it deciding: settled, its relays all through. */
+  const WRITES: [string, (event: NostrEvent, list?: readonly string[]) => Promise<unknown>][] = [
+    ["publishToRelays", (event, list = LIST) => publishToRelays(event, { ...call, relays: list })],
+    ["publishAgain", (event, list = LIST) => publishAgain(event, { ...call, relays: list })],
+    [
+      "publishAgainToQuorum",
+      (event, list = LIST) => publishAgainToQuorum(event, { ...call, relays: list }, 2)
+    ],
+    [
+      "publishToQuorum",
+      (event, list = LIST) => publishToQuorum(event, { ...call, relays: list }, 2).catch(() => null)
+    ]
+  ];
+  const REFUSED = ["Relay 3 of 3 did not take a write", "RelayRefusal", "blocked", null];
+  const HOUR = 60 * 60_000;
+  /** What was left out of the journal, and that no entry says yet. */
+  const leftOut = () => readLog().leftOut.map(({ event, count }) => [event, count]);
+  const entries = () => readLog().entries.map(({ event, skipped }) => [event, skipped]);
+  let date = 1_000;
+
+  /** Writes a new record with `write`, until each relay answered. */
+  async function writeNow(write = WRITES[0]![1], list: readonly string[] = LIST) {
+    date += 1;
+    await write(record(date), list);
+    await jest.advanceTimersByTimeAsync(0);
+  }
+
+  describe("that reached their quorum", () => {
+    beforeEach(() => {
+      jest.useFakeTimers({ now: Date.parse("2026-10-15T08:00:00Z") });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it.each(WRITES)("name a relay once, then count it (%s)", async (_, write) => {
+      relays.readOnly.add(LIST[2]!);
+      for (let n = 0; n < 3; n += 1) await writeNow(write);
+      expect(journaled()).toEqual([REFUSED]);
+      expect(leftOut()).toEqual([[REFUSED[0], 2]]);
+    });
+
+    it("name it once for hours of outage, whatever the kind of write", async () => {
+      relays.readOnly.add(LIST[2]!);
+      for (let n = 0; n < 24; n += 1) {
+        await writeNow(WRITES[n % WRITES.length]![1]);
+        await jest.advanceTimersByTimeAsync(HOUR / 2);
+      }
+      expect(journaled()).toEqual([REFUSED]);
+      expect(leftOut()).toEqual([[REFUSED[0], 23]]);
+    });
+
+    it("name it again once it took a write and an hour passed, with how many were left out", async () => {
+      relays.readOnly.add(LIST[2]!);
+      for (let n = 0; n < 3; n += 1) await writeNow();
+      relays.readOnly.delete(LIST[2]!);
+      await writeNow();
+      await jest.advanceTimersByTimeAsync(HOUR);
+      relays.readOnly.add(LIST[2]!);
+      await writeNow();
+      expect(entries()).toEqual([
+        [REFUSED[0], 0],
+        [REFUSED[0], 2]
+      ]);
+      expect(leftOut()).toEqual([]);
+    });
+
+    it("do not name again within the hour a relay that takes one write of two", async () => {
+      for (let n = 0; n < 20; n += 1) {
+        if (n % 2 === 0) relays.readOnly.add(LIST[2]!);
+        else relays.readOnly.delete(LIST[2]!);
+        await writeNow();
+        await jest.advanceTimersByTimeAsync(2 * 60_000);
+      }
+      expect(journaled()).toEqual([REFUSED]);
+      expect(leftOut()).toEqual([[REFUSED[0], 9]]);
+    });
+
+    it("count a relay that holds a newer version as one that works", async () => {
+      relays.readOnly.add(LIST[2]!);
+      await writeNow();
+      relays.readOnly.delete(LIST[2]!);
+      await writeNow();
+      const newest = date;
+      relays.readOnly.add(LIST[2]!);
+      await jest.advanceTimersByTimeAsync(HOUR / 2);
+      await writeNow();
+      relays.readOnly.delete(LIST[2]!);
+      // Older than what each relay holds: "replaced:".
+      await publishAgain(record(newest - 1), call);
+      await jest.advanceTimersByTimeAsync(HOUR / 2);
+      relays.readOnly.add(LIST[2]!);
+      await writeNow();
+      expect(entries()).toEqual([
+        [REFUSED[0], 0],
+        [REFUSED[0], 1]
+      ]);
+    });
+
+    it("name it for another kind of failure, and under another rank", async () => {
+      relays.readOnly.add(LIST[2]!);
+      await writeNow();
+      relays.unreachable.add(LIST[2]!);
+      await writeNow();
+      await writeNow();
+      relays.unreachable.delete(LIST[2]!);
+      setCurrentRelays([LIST[2]!, LIST[0]!, LIST[1]!]);
+      await writeNow();
+      expect(journaled()).toEqual([
+        ["Relay 1 of 3 did not take a write", "RelayRefusal", "blocked", null],
+        REFUSED,
+        ["Relay 3 of 3 did not take a write", "RelayTimeout", null, null]
+      ]);
+    });
+
+    it("follow each relay out of the device's list apart, without its address", async () => {
+      const left = ["wss://left-a.example.com", "wss://left-b.example.com"];
+      for (const relay of left) relays.readOnly.add(relay);
+      for (let n = 0; n < 3; n += 1) await writeNow(WRITES[0]![1], [...LIST, ...left]);
+      const event = "A relay out of the device's list did not take a write";
+      expect(entries()).toEqual([
+        [event, 0],
+        [event, 0]
+      ]);
+      expect(leftOut()).toEqual([[event, 4]]);
+      expect(JSON.stringify(readLog())).not.toContain("example.com");
+    });
+
+    it("say nothing before their outcome, which a failure come first waits for", async () => {
+      relays.readOnly.add(LIST[2]!);
+      await writeNow();
+      // Refused at once, the others late: not known yet whether the write is lost.
+      for (const relay of LIST.slice(0, 2)) relays.latency.set(relay, 500);
+      const reached = publishToRelays(record((date += 1)), call);
+      await jest.advanceTimersByTimeAsync(100);
+      expect(leftOut()).toEqual([]);
+      await jest.advanceTimersByTimeAsync(400);
+      await reached;
+      expect(journaled()).toEqual([REFUSED]);
+      expect(leftOut()).toEqual([[REFUSED[0], 1]]);
+    });
+
+    it("are told apart from a write that did not, whose every failure is written", async () => {
+      relays.readOnly.add(LIST[2]!);
+      await writeNow();
+      relays.readOnly.add(LIST[1]!);
+      const second = ["Relay 2 of 3 did not take a write", "RelayRefusal", "blocked", null];
+      await writeNow();
+      await writeNow();
+      expect(journaled()).toEqual([second, second, REFUSED, REFUSED, REFUSED]);
+      expect(leftOut()).toEqual([]);
+      // The write that decides comes late: the failure waits, then is written, though known.
+      relays.readOnly.delete(LIST[1]!);
+      relays.latency.set(LIST[1]!, Infinity);
+      const lost = publishToQuorum(record((date += 1)), call, 3).catch(() => "lost");
+      await jest.advanceTimersByTimeAsync(0);
+      expect(await lost).toBe("lost");
+      expect(journaled().filter(([event]) => event === REFUSED[0])).toHaveLength(4);
+    });
+
+    it("name again a relay that failed before the journal was removed", async () => {
+      relays.readOnly.add(LIST[2]!);
+      await writeNow();
+      clearLog();
+      await writeNow();
+      expect(journaled()).toEqual([REFUSED]);
+      expect(leftOut()).toEqual([]);
+    });
   });
 
   it("ranks a relay in the device's list, not in a call over a part of it", async () => {
