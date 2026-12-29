@@ -17,7 +17,14 @@ import { usePreviews, type Previews } from "./usePreviews";
  * shows none: its shell has no provider.
  */
 
-const NONE: Previews = { due: [], arrived: false, close: () => undefined, act: () => undefined };
+const NONE: Previews = {
+  due: [],
+  passed: 0,
+  total: 0,
+  arrived: false,
+  close: () => undefined,
+  act: () => undefined
+};
 
 const PreviewsContext = createContext<Previews>(NONE);
 

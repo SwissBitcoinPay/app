@@ -4,7 +4,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { Platform } from "react-native";
 
-import { MAX_PREVIEWS, duePreviews, type DueOptions } from "@/features/feature-previews/due";
+import { duePreviews, type DueOptions } from "@/features/feature-previews/due";
 import { PREVIEWS, isPreviewId, type Audience } from "@/features/feature-previews/registry";
 import { PREVIEW_RELEASES } from "@/features/feature-previews/releases.generated";
 import { notesOf, previewTextOf } from "@/features/release-notes/releases";
@@ -352,15 +352,14 @@ describe("the previews due", () => {
     expect(at(null)).toEqual(["promotion", "settings-search"]);
   });
 
-  it("are MAX_PREVIEWS at most, counted among those this device may show", () => {
-    expect(MAX_PREVIEWS).toBe(5);
+  it("are every one this device may show, however many (usePreviews shows MAX_PREVIEWS)", () => {
     const many = Array.from({ length: 7 }, (_, i) => `x${i}`);
     const registry = PREVIEWS as unknown as Record<string, unknown>;
     try {
       for (const id of many) registry[id] = { audiences: ["owner"] };
       registry.x0 = { audiences: ["cardHolder"] };
       const due = duePreviews({ ...base, releases: { "3.2.0": many } });
-      expect(due).toEqual(["x1", "x2", "x3", "x4", "x5"]);
+      expect(due).toEqual(["x1", "x2", "x3", "x4", "x5", "x6"]);
     } finally {
       for (const id of many) delete registry[id];
     }

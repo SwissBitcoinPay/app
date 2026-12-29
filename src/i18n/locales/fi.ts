@@ -6174,7 +6174,8 @@ const fi: Translations = {
     new: "Uutta",
     newCount: "Uutta · {{index}}/{{count}}",
     try: "Kokeile",
-    close: "Sulje",
+    next: "Seuraava",
+    done: "Valmis",
     withCount_one: "{{label}}, {{count}} uutuus",
     withCount_other: "{{label}}, {{count}} uutuutta",
     scenes: {

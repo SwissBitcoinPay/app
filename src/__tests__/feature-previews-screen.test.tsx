@@ -1,14 +1,17 @@
 import "@/i18n";
 
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react-native";
 import { router } from "expo-router";
 import type { ReactNode } from "react";
-import { StyleSheet } from "react-native";
+import { StyleSheet, Text } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
+import type { TestInstance } from "test-renderer";
 
 import { PreviewDeck } from "@/features/feature-previews/PreviewDeck";
 import { PreviewBlock, PreviewDot } from "@/features/feature-previews/PreviewPhone";
-import { type Layout, type PreviewId } from "@/features/feature-previews/registry";
+import { MAX_PREVIEWS } from "@/features/feature-previews/due";
+import { PREVIEWS, type Layout, type PreviewId } from "@/features/feature-previews/registry";
+import { PREVIEW_RELEASES } from "@/features/feature-previews/releases.generated";
 import { SCENES } from "@/features/feature-previews/scenes";
 import {
   SCENE_FRAMES,
@@ -78,8 +81,24 @@ beforeEach(() => {
   });
 });
 
-function previewsOf(due: PreviewId[], arrived = true): Previews {
-  return { due, arrived, close: jest.fn(), act: jest.fn() };
+const HIDDEN = { includeHiddenElements: true };
+
+function previewsOf(due: PreviewId[], arrived = true, passed = 0): Previews {
+  return {
+    due,
+    passed,
+    total: passed + due.length,
+    arrived,
+    close: jest.fn(),
+    act: jest.fn()
+  };
+}
+
+/** The step the dots tell: the current one, of how many. */
+function dots(): { now: number; max: number } {
+  const [bar] = screen.getByTestId("feature-preview-dots").children as TestInstance[];
+  const { now, max } = bar!.props.accessibilityValue;
+  return { now, max };
 }
 
 const themed = (theme: Theme, children: ReactNode) => (
@@ -176,15 +195,41 @@ describe("a computer's stack of previews", () => {
     ).toBeTruthy();
     expect(screen.queryByTestId("feature-preview-settings-search")).toBeNull();
 
-    await fireEvent.press(screen.getByTestId("feature-preview-close-promotion"));
+    expect(dots()).toEqual({ now: 1, max: 2 });
+    // No cross: "Next" or "Try it" alone make it leave.
+    expect(within(deck).getAllByRole("button")).toHaveLength(2);
+    expect(within(deck).queryByLabelText("Close")).toBeNull();
+
+    const next = screen.getByTestId("feature-preview-next-promotion");
+    expect(next).toHaveAccessibleName("Next");
+    await fireEvent.press(next);
     expect(previews.close).toHaveBeenCalledWith("promotion");
     await fireEvent.press(screen.getByTestId("feature-preview-try-promotion"));
     expect(previews.act).toHaveBeenCalledWith("promotion", expect.any(Function));
   });
 
-  it('says "New" alone for a single preview, no edge behind it', async () => {
+  it('goes on to "2 of 2" once the first is seen, which leaves as it stood', async () => {
+    const { rerender } = await render(
+      <PreviewDeck previews={previewsOf(["promotion", "settings-search"])} />
+    );
+    await fireEvent.press(screen.getByTestId("feature-preview-next-promotion"));
+    await rerender(<PreviewDeck previews={previewsOf(["settings-search"], true, 1)} />);
+    const front = within(screen.getByTestId("feature-preview-settings-search"));
+    expect(front.getByText("New · 2 of 2")).toBeTruthy();
+    expect(front.getByTestId("feature-preview-next-settings-search")).toHaveAccessibleName("Done");
+    const leaving = within(screen.getByTestId("feature-preview-promotion", HIDDEN));
+    expect(leaving.getByText("New · 1 of 2", HIDDEN)).toBeTruthy();
+    expect(leaving.getByText("Next", HIDDEN)).toBeTruthy();
+    // Done: the stack fades out on what it showed.
+    await rerender(<PreviewDeck previews={previewsOf([])} />);
+    expect(front.getByText("New · 2 of 2", HIDDEN)).toBeTruthy();
+  });
+
+  it('says "New" alone for a single preview, "Done" under it, no dots nor edge behind', async () => {
     await render(<PreviewDeck previews={previewsOf(["promotion"])} />);
     expect(screen.getByText("New")).toBeTruthy();
+    expect(screen.getByTestId("feature-preview-next-promotion")).toHaveAccessibleName("Done");
+    expect(screen.queryByTestId("feature-preview-dots", HIDDEN)).toBeNull();
     expect(
       screen.queryByTestId("feature-preview-behind", { includeHiddenElements: true })
     ).toBeNull();
@@ -206,11 +251,11 @@ describe("a computer's stack of previews", () => {
     await act(async () => {
       go?.();
     });
-    await rerender(<PreviewDeck previews={{ ...previews, due: ["settings-search"] }} />);
+    await rerender(<PreviewDeck previews={previewsOf(["settings-search"], true, 1)} />);
     // The next one in front, the stack still there, the one tried leaving over it.
     expect(screen.getByTestId("feature-preview-deck")).toBeTruthy();
     expect(screen.getByTestId("feature-preview-settings-search")).toBeTruthy();
-    expect(screen.getByText("New")).toBeTruthy();
+    expect(screen.getAllByText("New · 2 of 2")).toHaveLength(1);
   });
 
   it("is not there before the previews arrived, nor once none is due", async () => {
@@ -252,7 +297,21 @@ describe("a phone's previews", () => {
     expect(screen.queryByTestId("dot", { includeHiddenElements: true })).toBeNull();
   });
 
-  it("show one at a time at the top of the panel, each closed or tried", async () => {
+  /** The block of a 390 pt phone's panel, its page's width measured. */
+  async function measure(width = 314) {
+    await fireEvent(screen.getByTestId("feature-preview-block"), "layout", {
+      nativeEvent: { layout: { x: 0, y: 0, width, height: 260 } }
+    });
+  }
+
+  /** Swiped to the page `index`. */
+  async function swipe(index: number) {
+    await fireEvent.scroll(screen.getByTestId("feature-preview-scroll"), {
+      nativeEvent: { contentOffset: { x: index * 314, y: 0 } }
+    });
+  }
+
+  it("show one at a time at the top of the panel, each passed or tried", async () => {
     const previews = previewsOf(["promotion", "settings-search"]);
     const onLeave = jest.fn();
     await render(<PreviewBlock previews={previews} open onLeave={onLeave} />);
@@ -262,11 +321,156 @@ describe("a phone's previews", () => {
     // The next one beside it, out of reach until swiped to.
     expect(screen.queryByText("Find a setting in one word")).toBeNull();
 
-    await fireEvent.press(screen.getByTestId("feature-preview-close-promotion"));
+    // No cross: "Next" or "Try it" alone make it leave.
+    const block = within(screen.getByTestId("feature-preview-block"));
+    expect(block.getAllByRole("button")).toHaveLength(2);
+    expect(block.queryByLabelText("Close")).toBeNull();
+
+    const next = screen.getByTestId("feature-preview-next-promotion");
+    expect(next).toHaveAccessibleName("Next");
+    await fireEvent.press(next);
     expect(previews.close).toHaveBeenCalledWith("promotion");
     await fireEvent.press(screen.getByTestId("feature-preview-try-promotion"));
     expect(onLeave).toHaveBeenCalled();
     expect(previews.act).toHaveBeenCalledWith("promotion");
+  });
+
+  it("keep the dots in place while swiped, only the current one changing, none seen", async () => {
+    const previews = previewsOf(["promotion", "settings-search"]);
+    await render(<PreviewBlock previews={previews} open onLeave={() => undefined} />);
+    await measure();
+    expect(screen.getAllByTestId("feature-preview-dots", HIDDEN)).toHaveLength(1);
+    expect(
+      within(screen.getByTestId("feature-preview-scroll")).queryByTestId(
+        "feature-preview-dots",
+        HIDDEN
+      )
+    ).toBeNull();
+    expect(dots()).toEqual({ now: 1, max: 2 });
+
+    await swipe(1);
+    expect(dots()).toEqual({ now: 2, max: 2 });
+    expect(screen.getByText("New · 2 of 2")).toBeTruthy();
+    expect(screen.getByText("Find a setting in one word")).toBeTruthy();
+    expect(previews.close).not.toHaveBeenCalled();
+
+    // "Next" is the page's in sight; one is left before it.
+    const next = screen.getByTestId("feature-preview-next-settings-search");
+    expect(next).toHaveAccessibleName("Next");
+    await fireEvent.press(next);
+    expect(previews.close).toHaveBeenCalledTimes(1);
+    expect(previews.close).toHaveBeenCalledWith("settings-search");
+  });
+
+  it("stay on the one in sight when one before it is seen on another device", async () => {
+    const block = (due: PreviewId[]) => (
+      <PreviewBlock previews={previewsOf(due)} open onLeave={() => undefined} />
+    );
+    const { rerender } = await render(block(["promotion", "settings-search", "contacts"]));
+    await measure();
+    await swipe(1);
+    await rerender(block(["settings-search", "contacts"]));
+    expect(screen.getByText("Find a setting in one word")).toBeTruthy();
+    expect(screen.getByText("New · 1 of 2")).toBeTruthy();
+    expect(screen.getByTestId("feature-preview-next-settings-search")).toBeTruthy();
+  });
+
+  it('slide out to the left on "Next", the next one in from the right, then "Done"', async () => {
+    jest.useFakeTimers();
+    try {
+      const { rerender } = await render(
+        <PreviewBlock
+          previews={previewsOf(["promotion", "settings-search"])}
+          open
+          onLeave={() => undefined}
+        />
+      );
+      await measure();
+      await fireEvent.press(screen.getByTestId("feature-preview-next-promotion"));
+      await rerender(
+        <PreviewBlock
+          previews={previewsOf(["settings-search"], true, 1)}
+          open
+          onLeave={() => undefined}
+        />
+      );
+      // What stays in place is the next one's at once.
+      expect(screen.getByText("New · 2 of 2")).toBeTruthy();
+      expect(dots()).toEqual({ now: 2, max: 2 });
+      expect(screen.getByTestId("feature-preview-next-settings-search")).toHaveAccessibleName(
+        "Done"
+      );
+      const x = (testID: string) => {
+        const { transform } = getAnimatedStyle(screen.getByTestId(testID, HIDDEN)) as {
+          transform: { translateX: number }[];
+        };
+        return transform[0]!.translateX;
+      };
+      await act(async () => {
+        jest.advanceTimersByTime(48);
+      });
+      // Side by side all along, the one seen on the left.
+      expect(x("feature-preview-leaving")).toBeLessThan(0);
+      expect(x("feature-preview-leaving")).toBeGreaterThan(-314);
+      expect(x("feature-preview-pages") - x("feature-preview-leaving")).toBeCloseTo(314);
+      await act(async () => {
+        jest.advanceTimersByTime(400);
+      });
+      expect(screen.queryByTestId("feature-preview-leaving", HIDDEN)).toBeNull();
+      expect(x("feature-preview-pages")).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("only fade from one to the next with Reduce Motion", async () => {
+    jest.mocked(useReducedMotion).mockReturnValue(true);
+    jest.useFakeTimers();
+    try {
+      await render(
+        <PreviewBlock
+          previews={previewsOf(["promotion", "settings-search"])}
+          open
+          onLeave={() => undefined}
+        />
+      );
+      await measure();
+      await fireEvent.press(screen.getByTestId("feature-preview-next-promotion"));
+      await act(async () => {
+        jest.advanceTimersByTime(100);
+      });
+      const leaving = getAnimatedStyle(screen.getByTestId("feature-preview-leaving", HIDDEN));
+      expect(leaving.opacity).toBeGreaterThan(0);
+      expect(leaving.opacity).toBeLessThan(1);
+      expect(leaving.transform).toBeUndefined();
+      expect(
+        getAnimatedStyle(screen.getByTestId("feature-preview-pages", HIDDEN)).transform
+      ).toEqual([{ translateX: 0 }]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('put "Try it" under the scene where its label is wider than the text\'s column', async () => {
+    await render(
+      <PreviewBlock previews={previewsOf(["promotion"])} open onLeave={() => undefined} />
+    );
+    const beside = () =>
+      within(screen.getByTestId("feature-preview-text-promotion")).queryByTestId(
+        "feature-preview-try-promotion"
+      ) !== null;
+    const label = async (width: number) =>
+      fireEvent(screen.getByTestId("feature-preview-try-width-promotion"), "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width, height: 44 } }
+      });
+    // A 320 pt phone: a column of 120 pt. "Ausprobieren" and its arrow, then "Try it", in a button
+    // 16 pt wider on each side.
+    await measure(244);
+    await label(167);
+    expect(beside()).toBe(false);
+    expect(screen.getByTestId("feature-preview-try-promotion")).toBeTruthy();
+    await label(110);
+    expect(beside()).toBe(true);
   });
 
   it("keep their text whole beside the scene, in a column of its own width", async () => {
@@ -277,10 +481,7 @@ describe("a phone's previews", () => {
         onLeave={() => undefined}
       />
     );
-    // The block of a 390 pt phone's panel.
-    await fireEvent(screen.getByTestId("feature-preview-block"), "layout", {
-      nativeEvent: { layout: { x: 0, y: 0, width: 314, height: 220 } }
-    });
+    await measure();
     const column = screen.getByTestId("feature-preview-text-promotion");
     // The page's width less its padding, the scene and the gap: never `flex`, never wider.
     expect(StyleSheet.flatten(column.props.style)).toMatchObject({
@@ -368,6 +569,103 @@ describe("the previews a profile shows", () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it("count those seen on this device, until none is due", async () => {
+    const push = jest.spyOn(router, "push").mockImplementation(() => undefined);
+    try {
+      const { result } = await renderHook(() => usePreviews(owner()));
+      await act(async () => undefined);
+      expect(result.current.passed).toBe(0);
+      // Pressed twice before it left: once.
+      await act(async () => {
+        result.current.close("promotion");
+        result.current.close("promotion");
+      });
+      expect(result.current).toMatchObject({ due: ["settings-search"], passed: 1 });
+      await act(async () => result.current.close("settings-search"));
+      expect(result.current).toMatchObject({ due: [], passed: 0 });
+
+      // "Try it" counts too.
+      secureStore.items.set(FEATURE_PREVIEWS_KEY, serializePreviews({ since: null, seen: [] }));
+      await act(async () => {
+        resetFeaturePreviews();
+        await syncFeaturePreviews();
+      });
+      await act(async () => result.current.act("promotion"));
+      expect(result.current).toMatchObject({ due: ["settings-search"], passed: 1 });
+    } finally {
+      push.mockRestore();
+    }
+  });
+
+  // "Next" from the first to the last on both layouts, more of them due than shown at once.
+  it.each([
+    [
+      "phone",
+      (previews: Previews) => <PreviewBlock previews={previews} open onLeave={jest.fn()} />
+    ],
+    ["computer", (previews: Previews) => <PreviewDeck previews={previews} />]
+  ])("count to the same total all along beyond MAX_PREVIEWS, on a %s", async (_, view) => {
+    const ids: PreviewId[] = [
+      "bank-card",
+      "card-links",
+      "contacts",
+      "code-choice",
+      "promotion",
+      "settings-search",
+      "phone-tap"
+    ];
+    expect(ids.length).toBeGreaterThan(MAX_PREVIEWS + 1);
+    const releases = PREVIEW_RELEASES as unknown as Record<string, PreviewId[]>;
+    const registry = PREVIEWS as unknown as Record<string, unknown>;
+    const before = { next: releases.next!, registry: { ...registry } };
+    jest.useFakeTimers();
+    try {
+      releases.next = ids;
+      for (const id of ids) registry[id] = { audiences: ["owner"] };
+      function Shell() {
+        const previews = usePreviews(owner());
+        return (
+          <>
+            <Text testID="due">{previews.due.length}</Text>
+            {view(previews)}
+          </>
+        );
+      }
+      await render(<Shell />);
+      await act(async () => {
+        jest.advanceTimersByTime(ARRIVAL_DELAY_MS);
+      });
+      for (const [index, id] of ids.entries()) {
+        const left = ids.length - index;
+        expect(screen.getByTestId("due")).toHaveTextContent(String(Math.min(left, MAX_PREVIEWS)));
+        expect(screen.getByText(`New · ${index + 1} of ${ids.length}`)).toBeTruthy();
+        const next = screen.getByTestId(`feature-preview-next-${id}`);
+        expect(next).toHaveAccessibleName(left === 1 ? "Done" : "Next");
+        await fireEvent.press(next);
+        // The one before gone, its animation over.
+        await act(async () => {
+          jest.advanceTimersByTime(400);
+        });
+      }
+      expect(screen.getByTestId("due")).toHaveTextContent("0");
+    } finally {
+      jest.useRealTimers();
+      releases.next = before.next;
+      Object.assign(registry, before.registry);
+    }
+  });
+
+  it("do not count one seen on another device", async () => {
+    const { result } = await renderHook(() => usePreviews(owner()));
+    await act(async () => undefined);
+    secureStore.items.set(
+      FEATURE_PREVIEWS_KEY,
+      serializePreviews({ since: null, seen: ["promotion"] })
+    );
+    await act(async () => syncFeaturePreviews());
+    expect(result.current).toMatchObject({ due: ["settings-search"], passed: 0 });
   });
 
   it('wait for the bubble "Your cards are here" to be gone', async () => {

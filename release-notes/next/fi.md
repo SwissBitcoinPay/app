@@ -16,6 +16,7 @@
 - **Myy**: lompakkosi vahvistetaan automaattisesti, ilman 1 satin maksua tai odottelua.
 - **Myy**: kaikki myyntisi näkyvät, vaikka niitä olisi hyvin paljon, ja paljon nopeammin, kun palaat niihin.
 - **Uutta**: animoidut kortit ovat suurempia, näkyvät tietokoneella heti sovelluksen avautuessa ja löytyvät myös kohdasta ”Uutta”.
+- **Uutta**: ”Seuraava”-painike vie animoidusta kortista seuraavaan, ja puhelimella pisteet pysyvät paikoillaan, kun pyyhkäiset.
 - **Kortit**: pääte voi nyt lähettää sinulle rahaa takaisin, esimerkiksi hyvityksen. Se saapuu kortin saldoon.
 - **Kortit**: ”Asetukset” avautuu suoraan kortilta: puhelimella näytön yläreunan rataskuvakkeesta, tietokoneella sivupalkista. ”Vaihda profiilia” on ”Asetusten” alussa.
 - **Integraatiot**: jokainen kauppa näyttää reaaliajassa, montako sen onchain-osoitetta on vapaana uusille tilauksille.

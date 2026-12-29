@@ -61,6 +61,7 @@ describe("a feature preview's line in What's new", () => {
     await render(
       <PreviewCard
         id="promotion"
+        index={0}
         count={1}
         playing={false}
         onClose={() => undefined}

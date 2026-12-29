@@ -16,6 +16,7 @@
 - **Vendere**: il tuo portafoglio viene verificato automaticamente, senza pagare 1 sat né attendere.
 - **Vendere**: tutte le tue vendite vengono mostrate, anche se sono moltissime, e molto più in fretta quando ci torni.
 - **Novità**: le schede animate sono più grandi, compaiono sul computer appena si apre l'app e si ritrovano anche in «Novità».
+- **Novità**: un pulsante «Avanti» porta da una scheda animata alla successiva e, sul telefono, i punti restano fermi mentre scorri.
 - **Carte**: un terminale ora può rimandarti del denaro, per esempio un rimborso. Arriva sul saldo della carta.
 - **Carte**: «Impostazioni» si apre direttamente da una carta: con la rotella in alto sullo schermo sul telefono, dalla barra laterale sul computer. «Cambia profilo» è in cima a «Impostazioni».
 - **Integrazioni**: ogni negozio mostra in tempo reale quanti dei suoi indirizzi onchain sono disponibili per i nuovi ordini.
