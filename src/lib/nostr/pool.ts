@@ -1,4 +1,5 @@
 import { majority } from "@/config/registry";
+import { RETIRED_RELAYS } from "@/config/relays";
 import { logOutage, logWorking } from "@/lib/log/log";
 import { currentRelays } from "@/lib/relays/current";
 
@@ -135,19 +136,24 @@ export type QuorumOption = { quorum?: Quorum };
  * refuses, cuts or lags. Not the rank in the call's list, which may be a part of the device's
  * (a majority still lacking a record) or a union with other relays (a list left, a payment link's):
  * the same relay would get another rank in each. A relay out of the device's list (one the account
- * left, a payment link's or an invitation's) is told apart, without a rank. `harmless`: the write
- * reached its quorum without it, its failure is then written once per outage (logOutage).
+ * left, a payment link's or an invitation's) is told apart, without a rank. A relay sattle.me
+ * retired (RETIRED_RELAYS) is named as such, as an info: it is taken as dead, its failure expected
+ * until the account changes lists, and support tells it from a relay in service without any
+ * address. `harmless`: the write reached its quorum without it, its failure is then written once
+ * per outage (logOutage).
  */
 function logWriteFailure(relay: string, error: unknown, harmless: boolean): void {
   const list = currentRelays();
   const rank = list.indexOf(relay);
+  const retired = RETIRED_RELAYS.has(relay);
   logOutage(
     relay,
     rank < 0
-      ? "A relay out of the device's list did not take a write"
-      : `Relay ${rank + 1} of ${list.length} did not take a write`,
+      ? `A ${retired ? "retired relay" : "relay"} out of the device's list did not take a write`
+      : `${retired ? "Retired relay" : "Relay"} ${rank + 1} of ${list.length} did not take a write`,
     error,
-    harmless
+    harmless,
+    retired
   );
 }
 

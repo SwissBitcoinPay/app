@@ -1,3 +1,4 @@
+import { RETIRED_RELAYS } from "@/config/relays";
 import * as eventModule from "@/lib/nostr/event";
 import { signEvent, type NostrEvent } from "@/lib/nostr/event";
 import { clearLog, readLog, resetLog } from "@/lib/log/log";
@@ -498,12 +499,17 @@ describe("writes the relays did not take", () => {
     setCurrentRelays(null);
   });
 
+  const writes = () =>
+    readLog().entries.filter((entry) => / did not take a write$/.test(entry.event));
+
   /** The journal's entries about the relays' writes: event, kind, code, message. */
   const journaled = () =>
-    readLog()
-      .entries.filter((entry) => / did not take a write$/.test(entry.event))
+    writes()
       .map(({ event, error }) => [event, error?.kind, error?.code, error?.message])
       .sort();
+
+  /** The levels of those entries, by event. */
+  const levels = () => Object.fromEntries(writes().map(({ event, level }) => [event, level]));
 
   it("names each relay by its rank in the list, never its address, with how it failed", async () => {
     relays.readOnly.add(LIST[1]!);
@@ -514,6 +520,10 @@ describe("writes the relays did not take", () => {
       ["Relay 2 of 3 did not take a write", "RelayRefusal", "blocked", null],
       ["Relay 3 of 3 did not take a write", "RelayTimeout", null, null]
     ]);
+    expect(levels()).toEqual({
+      "Relay 2 of 3 did not take a write": "warning",
+      "Relay 3 of 3 did not take a write": "warning"
+    });
     expect(JSON.stringify(readLog().entries)).not.toContain("example.com");
   });
 
@@ -722,6 +732,93 @@ describe("writes the relays did not take", () => {
     await publishToRelays(record(3_000), { ...call, signal: controller.signal });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(journaled()).toEqual([]);
+  });
+
+  describe("of a relay sattle.me retired", () => {
+    const [retired] = [...RETIRED_RELAYS.keys()] as [string];
+    const list = [LIST[0]!, retired, LIST[2]!];
+
+    /** The journal names no relay's address. */
+    function expectNoAddress() {
+      const journal = JSON.stringify(readLog());
+      for (const relay of [...LIST, retired]) {
+        expect(journal).not.toContain(relay.slice("wss://".length));
+      }
+    }
+
+    it("are told apart by its rank, as an info, a relay in service staying a warning", async () => {
+      setCurrentRelays(list);
+      relays.readOnly.add(retired);
+      relays.unreachable.add(LIST[2]!);
+      await publishToRelays(record(1_000), { ...call, relays: list });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(journaled()).toEqual([
+        ["Relay 3 of 3 did not take a write", "RelayTimeout", null, null],
+        ["Retired relay 2 of 3 did not take a write", "RelayRefusal", "blocked", null]
+      ]);
+      expect(levels()).toEqual({
+        "Relay 3 of 3 did not take a write": "warning",
+        "Retired relay 2 of 3 did not take a write": "info"
+      });
+      expectNoAddress();
+    });
+
+    it("are told without a rank once it is out of the device's list, as an info", async () => {
+      relays.readOnly.add(retired);
+      await publishToRelays(record(1_000), { ...call, relays: [...LIST, retired] });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const event = "A retired relay out of the device's list did not take a write";
+      expect(journaled()).toEqual([[event, "RelayRefusal", "blocked", null]]);
+      expect(levels()).toEqual({ [event]: "info" });
+      expectNoAddress();
+    });
+
+    describe("one after the other", () => {
+      const event = "Retired relay 2 of 3 did not take a write";
+
+      beforeEach(() => {
+        jest.useFakeTimers({ now: Date.parse("2026-10-15T08:00:00Z") });
+        setCurrentRelays(list);
+        relays.readOnly.add(retired);
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+
+      it("are told once, then counted, while the others reach the quorum", async () => {
+        for (let n = 0; n < 3; n += 1) await writeNow(WRITES[0]![1], list);
+        expect(entries()).toEqual([[event, 0]]);
+        expect(levels()).toEqual({ [event]: "info" });
+        expect(leftOut()).toEqual([[event, 2]]);
+        expectNoAddress();
+      });
+
+      it("are each told, as an info, when the write missed its quorum", async () => {
+        relays.readOnly.add(LIST[2]!);
+        for (let n = 0; n < 3; n += 1) await writeNow(WRITES[0]![1], list);
+        expect(entries().filter(([name]) => name === event)).toEqual([
+          [event, 0],
+          [event, 0],
+          [event, 0]
+        ]);
+        expect(levels()).toEqual({ [event]: "info", [REFUSED[0]!]: "warning" });
+        expect(leftOut()).toEqual([]);
+        expectNoAddress();
+      });
+    });
+
+    it("are not told when it holds a newer version, nor when the write is aborted", async () => {
+      setCurrentRelays(list);
+      await publishToRelays(record(2_000), { ...call, relays: list }, { quorum: "all" });
+      await publishAgain(record(1_000), { ...call, relays: list });
+      const controller = new AbortController();
+      controller.abort();
+      await publishToRelays(record(3_000), { ...call, relays: list, signal: controller.signal });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(journaled()).toEqual([]);
+      expectNoAddress();
+    });
   });
 });
 
