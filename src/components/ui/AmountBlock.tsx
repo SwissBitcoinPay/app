@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import {
   Platform,
   View,
   type LayoutChangeEvent,
   type StyleProp,
   type TextStyle,
+  type ViewInstance,
   type ViewStyle
 } from "react-native";
 import Animated, {
@@ -113,6 +114,8 @@ type AmountBlockProps = {
    */
   bold?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** The block, whose children are its figure and its sats. */
+  ref?: Ref<ViewInstance>;
 };
 
 const FIGURE_SIZES = { display: type.amountDisplay, large: type.amountLarge, medium: 44 };
@@ -136,7 +139,8 @@ export function AmountBlock({
   glyphs,
   currencyButton,
   bold = false,
-  style
+  style,
+  ref
 }: AmountBlockProps) {
   const styles = useStyles();
   const discreet = useDiscreet();
@@ -154,6 +158,7 @@ export function AmountBlock({
   const currencyStyle = [styles.currency, { fontSize: display ? 22 : 18 }];
   return (
     <View
+      ref={ref}
       style={[
         styles.block,
         { alignItems: align === "center" ? "center" : "flex-start" },

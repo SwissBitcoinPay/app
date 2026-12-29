@@ -1,14 +1,16 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { useTranslation } from "react-i18next";
-import { Image, Pressable, View } from "react-native";
-import Animated, { useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
+import { Image, Pressable, View, type ViewInstance } from "react-native";
+import Animated, { Easing, useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
 
 import { buttonLook } from "@/components/ui/Button";
 import { usePulse } from "@/components/ui/pulse";
+import { outOfReach } from "@/components/ui/reach";
 import { Text } from "@/components/ui/Text";
+import { useEased } from "@/components/ui/useEased";
 import { useHover } from "@/components/ui/useHover";
 import { useBoltCardImage } from "@/features/card/boltcard-image";
-import { control, makeStyles, sans, space, stroke, tracked, type, useTheme } from "@/theme";
+import { control, makeStyles, motion, sans, space, stroke, tracked, type, useTheme } from "@/theme";
 
 /*
  * The contactless ways to pay under the charge screen's code. Android listens on its own: a line
@@ -50,14 +52,39 @@ export function ContactlessLine({
 /** The iPhone's buttons on a small phone (waitingLayout's `compact`). */
 export const COMPACT_BUTTON = { height: 52 };
 
-/** The iPhone's and the web's ways: `line` ("or contactless" by default), then their buttons. */
-export function ContactlessButtons({ line, children }: { line?: ReactNode; children: ReactNode }) {
+/** The height of a line without a logo, "or contactless". */
+export const CONTACTLESS_LINE = 20;
+
+/**
+ * The iPhone's and the web's ways: `line` ("or contactless" by default), then their buttons.
+ * `notice`: in the line's place, which fades out, then in again once the notice goes.
+ */
+export function ContactlessButtons({
+  line,
+  notice,
+  rowRef,
+  children
+}: {
+  line?: ReactNode;
+  notice?: ReactNode;
+  /** The buttons' row. */
+  rowRef?: Ref<ViewInstance>;
+  children: ReactNode;
+}) {
   const styles = useStyles();
   const { t } = useTranslation();
+  const replaced = notice !== undefined;
+  const shown = useEased(replaced ? 0 : 1, { duration: motion.fast, easing: Easing.linear });
+  const fade = useAnimatedStyle(() => ({ opacity: shown.get() }));
   return (
     <View style={styles.buttons}>
-      {line ?? <ContactlessLine>{t("pos.orContactless")}</ContactlessLine>}
-      <View style={styles.buttonsRow}>{children}</View>
+      <Animated.View style={[replaced && styles.lineReplaced, fade]} {...outOfReach(replaced)}>
+        {line ?? <ContactlessLine>{t("pos.orContactless")}</ContactlessLine>}
+      </Animated.View>
+      {notice}
+      <View ref={rowRef} style={styles.buttonsRow}>
+        {children}
+      </View>
     </View>
   );
 }
@@ -148,13 +175,14 @@ export function BoltCardMark({ size, listening = false }: { size: number; listen
 const useStyles = makeStyles(({ colors }) => ({
   line: {
     alignSelf: "stretch",
-    minHeight: 20,
+    minHeight: CONTACTLESS_LINE,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 11
   },
   lineTall: { minHeight: 36 },
+  lineReplaced: { position: "absolute", top: 0, left: 0, right: 0 },
   rule: { flex: 1, minWidth: space[5], height: 1, backgroundColor: colors.border.subtle },
   text: {
     ...sans(500),

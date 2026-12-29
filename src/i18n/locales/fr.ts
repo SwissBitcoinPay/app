@@ -2530,6 +2530,17 @@ const fr = {
         unreadable: "Ce n'est pas une carte de paiement lisible ici.",
         unreadableNext: "Représentez-la.",
         bankCardHint: "Pour une carte bancaire, touchez « Tap to Pay sur iPhone ».",
+        nfcRefused: "NFC non autorisé",
+        nfcRefusedWhy: "Le navigateur n'autorise pas le NFC pour ce site.",
+        nfcRefusedNext:
+          "Touchez à nouveau « BoltCard » et acceptez la demande. Si rien n'est demandé, autorisez le NFC pour ce site dans les réglages du navigateur.",
+        nfcOff: "NFC désactivé",
+        nfcOffWhy: "Le NFC du téléphone est désactivé.",
+        nfcOffNext:
+          "Activez-le dans les réglages du téléphone, puis touchez à nouveau « BoltCard ».",
+        nfcUnavailable: "Lecture NFC indisponible",
+        nfcUnavailableWhy: "Le lecteur NFC n'a pas démarré.",
+        nfcUnavailableNext: "Réessayez.",
         showCode: "Afficher le code"
       }
     },

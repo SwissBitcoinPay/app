@@ -2476,6 +2476,17 @@ const de: Translations = {
         unreadable: "Dies ist keine hier lesbare Zahlungskarte.",
         unreadableNext: "Halten Sie sie erneut hin.",
         bankCardHint: "Für eine Bankkarte tippen Sie auf „Tap to Pay auf dem iPhone“.",
+        nfcRefused: "NFC nicht erlaubt",
+        nfcRefusedWhy: "Der Browser erlaubt NFC für diese Website nicht.",
+        nfcRefusedNext:
+          "Tippen Sie erneut auf „BoltCard“ und nehmen Sie die Anfrage an. Erscheint keine Anfrage, erlauben Sie NFC für diese Website in den Einstellungen des Browsers.",
+        nfcOff: "NFC deaktiviert",
+        nfcOffWhy: "NFC ist auf dem Telefon deaktiviert.",
+        nfcOffNext:
+          "Aktivieren Sie es in den Einstellungen des Telefons und tippen Sie dann erneut auf „BoltCard“.",
+        nfcUnavailable: "NFC-Lesen nicht verfügbar",
+        nfcUnavailableWhy: "Der NFC-Leser wurde nicht gestartet.",
+        nfcUnavailableNext: "Versuchen Sie es erneut.",
         showCode: "Code anzeigen"
       }
     },
