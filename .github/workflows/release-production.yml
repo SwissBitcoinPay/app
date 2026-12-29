@@ -37,7 +37,9 @@ name: Release production
 #    - fdroid-sign-index (environment fdroid): the indexes signed with the repository's key, as
 #      fdroidserver signs them, by apksigner and jarsigner alone;
 #    - fdroid-verify: the site read as a client reads it (scripts/fdroid-verify.sh);
-#    - fdroid-deploy: that site on GitHub Pages (environment github-pages), the repository's host.
+#    - fdroid-pages: that site as the artifact GitHub Pages deploys, named after the run's attempt;
+#    - fdroid-deploy: that artifact on GitHub Pages (environment github-pages), the repository's
+#      host.
 #
 # No job runs the project's packages where the Expo token is: config and release run the token,
 # EAS CLI and this repository's own scripts only, export-web runs `npm ci` and the export without
@@ -614,11 +616,33 @@ jobs:
             -e FDROID_REPO_PUBKEY -e FDROID_SIGNING_CERT_SHA256 \
             debian:trixie-slim /source/scripts/fdroid-verify.sh /site "${codes[@]}"
 
-  # The verified site on GitHub Pages, the repository's host (fdroid/README.md): the Pages token
-  # alone, no checkout, nothing of the repository runs here.
+  # The verified site as the artifact GitHub Pages deploys. A re-run keeps the artifacts of the
+  # attempts before it, and deploy-pages refuses two of one name: each attempt names its own.
+  fdroid-pages:
+    name: Package the F-Droid repository for GitHub Pages
+    needs: fdroid-verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      artifact: github-pages-${{ github.run_attempt }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: fdroid-site
+          path: ${{ runner.temp }}/site
+      # Kept as long as GitHub lets a run be re-run: fdroid-deploy alone can be until then.
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          name: github-pages-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/site/
+          retention-days: 30
+
+  # That artifact on GitHub Pages, the repository's host (fdroid/README.md): the Pages token alone,
+  # no checkout, nothing of the repository runs here. Re-run alone, it deploys the artifact of the
+  # attempt that made it: the name is that job's output, never this attempt's number.
   fdroid-deploy:
     name: Deploy the F-Droid repository
-    needs: fdroid-verify
+    needs: fdroid-pages
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     # Restricted to the tags v*, without reviewers: a client refuses a site its key did not sign.
@@ -627,11 +651,6 @@ jobs:
       pages: write
       id-token: write
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: fdroid-site
-          path: ${{ runner.temp }}/site
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        with:
-          path: ${{ runner.temp }}/site/
       - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.fdroid-pages.outputs.artifact }}

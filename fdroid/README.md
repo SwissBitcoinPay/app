@@ -40,10 +40,15 @@ waits for none of them:
 7. `fdroid-verify` (`scripts/fdroid-verify.sh`): the site read as a client reads it: the indexes'
    signatures by the repository's certificate, the versions of this release only, each APK's
    hash, size and signer.
-8. `fdroid-deploy` (environment `github-pages`): that site on GitHub Pages.
+8. `fdroid-pages`: that site as the artifact GitHub Pages deploys, `github-pages-<attempt>`.
+9. `fdroid-deploy` (environment `github-pages`): that artifact on GitHub Pages.
 
 Until `FDROID_REPO_PUBKEY` is set, the APKs still reach the GitHub release; the jobs from
 `fdroid-index` on are skipped, with a notice, and the release stays green.
+
+When only `fdroid-deploy` failed (GitHub Pages down, for example), "Re-run failed jobs" on the
+release's run deploys the same artifact again, nothing to delete first. It is kept 30 days, as long
+as GitHub lets a run be re-run.
 
 ## Rehearsal on a pull request
 
