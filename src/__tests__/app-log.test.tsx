@@ -23,9 +23,12 @@ import { appBuild, startAppLog } from "@/lib/log/lifecycle";
 import {
   LOG_BURST,
   LOG_BURST_WINDOW_MS,
+  OUTAGE_ENTRY_GAP_MS,
   logEvent,
   logFailure,
+  logOutage,
   logStart,
+  logWorking,
   readLog,
   resetLog
 } from "@/lib/log/log";
@@ -1114,6 +1117,63 @@ describe("bursts", () => {
     log = readLog();
     expect(log.entries.at(-1)).toMatchObject({ skipped: 40 - LOG_BURST });
     expect(log.leftOut).toEqual([]);
+  });
+});
+
+describe("outages", () => {
+  const EVENT = "Relay 6 of 9 did not take a write";
+  const START = Date.parse("2026-10-15T08:00:00Z");
+  const error = () => Object.assign(new Error("x"), { name: "RelayTimeout" });
+  const SOURCE = "wss://relay.bakery.example";
+
+  it("write a harmless failure once until its source works again, an hour later at least", () => {
+    jest.useFakeTimers({ now: START });
+    for (let n = 0; n < 100; n += 1) {
+      logOutage(SOURCE, EVENT, error(), true);
+      jest.advanceTimersByTime(LOG_BURST_WINDOW_MS);
+    }
+    let log = readLog();
+    expect(log.entries).toHaveLength(1);
+    expect(log.leftOut).toEqual([
+      {
+        level: "warning",
+        event: EVENT,
+        kind: "RelayTimeout",
+        code: null,
+        count: 99,
+        lastAt: START + 99 * LOG_BURST_WINDOW_MS
+      }
+    ]);
+    // Of another source, its own outage.
+    logWorking("wss://other.bakery.example");
+    logOutage(SOURCE, EVENT, error(), true);
+    expect(readLog().entries).toHaveLength(1);
+    logWorking(SOURCE);
+    logOutage(SOURCE, EVENT, error(), true);
+    log = readLog();
+    expect(log.entries.map(({ skipped }) => skipped)).toEqual([0, 100]);
+    expect(log.leftOut).toEqual([]);
+    // Works, then fails within the hour: the same outage.
+    logWorking(SOURCE);
+    jest.advanceTimersByTime(OUTAGE_ENTRY_GAP_MS - 1);
+    logOutage(SOURCE, EVENT, error(), true);
+    expect(readLog().entries).toHaveLength(2);
+    jest.advanceTimersByTime(1);
+    logOutage(SOURCE, EVENT, error(), true);
+    expect(readLog().entries.at(-1)).toMatchObject({ skipped: 1 });
+    expect(fileLines().join()).not.toContain("bakery");
+  });
+
+  it("write each failure that is not harmless, within the bound of a burst", () => {
+    jest.useFakeTimers({ now: START });
+    logOutage(SOURCE, EVENT, error(), true);
+    logOutage(SOURCE, EVENT, error(), true);
+    // What was left out shows in the next entry, whatever wrote it.
+    logOutage(SOURCE, EVENT, error(), false);
+    expect(readLog().entries.map(({ skipped }) => skipped)).toEqual([0, 1]);
+    for (let n = 0; n < 10; n += 1) logOutage(SOURCE, EVENT, error(), false);
+    expect(readLog().entries).toHaveLength(LOG_BURST);
+    expect(readLog().leftOut).toMatchObject([{ count: 12 - LOG_BURST }]);
   });
 });
 
