@@ -1,6 +1,13 @@
 import { encodeWalletSecret } from "@/lib/breez/secret";
 import type { WalletPayment } from "@/lib/breez/types";
-import { feeDayEnd, feeDayOf, feeDayStart, lastClosedFeeDay } from "@/lib/fees/fee-day";
+import {
+  feeDayEnd,
+  feeDayOf,
+  feeDayStart,
+  feeMonthStartDay,
+  lastClosedFeeDay,
+  lastClosedFeeMonthDay
+} from "@/lib/fees/fee-day";
 import { feeTransferId, internalTransferId } from "@/lib/fees/fee-id";
 import { feeLedger, feeLedgerStart } from "@/lib/fees/fee-ledger";
 import {
@@ -16,8 +23,8 @@ import type { AccountSplits } from "@/lib/settings/merchant";
 import { deriveFeeKey, deriveTeamKeys } from "@/lib/team/keys";
 
 /*
- * What a wallet owes sattle.me (src/lib/fees/): the days, what became of each receipt's share to
- * convert, the fee of a payment, and the ledger day by day. Fictitious payments.
+ * What a wallet owes sattle.me (src/lib/fees/): the days and the months, what became of each receipt's
+ * share to convert, the fee of a payment, and the ledger month by month. Fictitious payments.
  */
 
 const MNEMONIC =
@@ -28,6 +35,8 @@ const START = Date.UTC(2026, 11, 31, 23) / 1000;
 const DAY = 86_400;
 /** The seventh day of the fees, at noon. */
 const T = START + 6 * DAY + DAY / 2;
+/** The last days of January, February and March 2027. */
+const [JAN, FEB, MAR] = [30, 58, 89] as const;
 const TXID = "ab".repeat(32);
 
 let next = 0;
@@ -79,6 +88,32 @@ describe("the fees' days", () => {
     expect(lastClosedFeeDay(feeDayEnd(4) + 3_599)).toBe(3);
     expect(lastClosedFeeDay(feeDayEnd(4) + 3_600)).toBe(4);
     expect(lastClosedFeeDay(START)).toBeLessThan(0);
+  });
+
+  it("make the calendar's months, whatever their length and the year", () => {
+    const lengths = new Set<number>();
+    for (let month = 0; month < 30; month += 1) {
+      const first = feeDayOf(Date.UTC(2027, month, 1, 12) / 1000);
+      const last = feeDayOf(Date.UTC(2027, month + 1, 0, 12) / 1000);
+      lengths.add(last - first + 1);
+      for (const day of [first, first + 14, last]) expect(feeMonthStartDay(day)).toBe(first);
+      expect(feeMonthStartDay(last + 1)).toBe(last + 1);
+      expect(feeDayStart(first)).toBe(Date.UTC(2027, month, 1) / 1000 - 3_600);
+    }
+    // February 2028 has 29 days.
+    expect([...lengths].sort()).toEqual([28, 29, 30, 31]);
+    expect([JAN, FEB, MAR].map((day) => feeMonthStartDay(day + 1))).toEqual([31, 59, 90]);
+  });
+
+  it("make months over an hour after their end, none during the first", () => {
+    expect(lastClosedFeeMonthDay(START)).toBeLessThan(0);
+    expect(lastClosedFeeMonthDay(feeDayStart(14))).toBe(-1);
+    expect(lastClosedFeeMonthDay(feeDayEnd(JAN) + 3_599)).toBe(-1);
+    expect(lastClosedFeeMonthDay(feeDayEnd(JAN) + 3_600)).toBe(JAN);
+    expect(lastClosedFeeMonthDay(feeDayEnd(FEB) + 3_599)).toBe(JAN);
+    expect(lastClosedFeeMonthDay(feeDayEnd(FEB) + 3_600)).toBe(FEB);
+    // December's, in the new year.
+    expect(lastClosedFeeMonthDay(Date.UTC(2028, 0, 1) / 1000)).toBe(364);
   });
 });
 
@@ -289,14 +324,14 @@ describe("the ledger", () => {
     });
   const ledger = (
     payments: WalletPayment[],
-    now = noon(6),
+    now = noon(JAN + 1),
     of: Partial<FeeContext> = {},
     subject: FeeSubject = "account"
   ) => {
     const read = feeLedger({ payments, key, walletId: WALLET, subject, context: context(of), now });
     return {
       ...read,
-      /** What leaves now for the days over. */
+      /** What leaves now for the months over. */
       transfer: () => read.plan("closed", 1_000_000n).transfers[0] ?? null
     };
   };
@@ -304,57 +339,87 @@ describe("the ledger", () => {
   beforeEach(() => jest.spyOn(console, "warn").mockImplementation(() => undefined));
   afterEach(() => jest.restoreAllMocks());
 
-  it("sends all that is owed for the days over in one transfer, today's not yet", () => {
+  it("sends all that is owed for the months over in one transfer, this month's not yet", () => {
     const twice = received(4);
-    const of = ledger([received(4), twice, { ...twice }, received(5), sent(4, 70n), received(6)]);
-    // 4: 140 − 70. 5: 70. 6: 70, today.
+    const of = ledger([
+      ...[received(4), twice, { ...twice }, received(JAN)],
+      ...[sent(4, 70n), received(JAN + 1)]
+    ]);
+    // 4: 140 − 70. The month's last day: 70. The next month's first day, today: 70.
     expect(of.dueSats).toBe(210n);
-    expect(of.transfer()).toEqual({ day: 5, dueSats: 140n, seq: 0 });
-    // A wallet to empty: today's apart, the first transfer the one any other device sends.
+    expect(of.transfer()).toEqual({ day: JAN, dueSats: 140n, seq: 0 });
+    // A wallet to empty: this month's apart, the first transfer the one any other device sends.
     expect(of.plan("now", 210n)).toEqual({
       transfers: [
-        { day: 5, dueSats: 140n, seq: 0 },
-        { day: 6, dueSats: 70n, seq: 0 }
+        { day: JAN, dueSats: 140n, seq: 0 },
+        { day: JAN + 1, dueSats: 70n, seq: 0 }
       ],
       left: false
     });
     expect(of.plan("now", 209n)).toEqual({
-      transfers: [{ day: 5, dueSats: 140n, seq: 0 }],
+      transfers: [{ day: JAN, dueSats: 140n, seq: 0 }],
       left: true
     });
-    // The hour after the day's end is not over.
-    expect(ledger([received(5)], feeDayEnd(5) + 100).transfer()).toBeNull();
+    // Nothing during the month, nor in the hour after its end.
+    for (const now of [noon(6), noon(JAN), feeDayEnd(JAN) + 100]) {
+      expect(ledger([received(5)], now)).toMatchObject({ dueSats: 70n });
+      expect(ledger([received(5)], now).plan("closed", 1_000n)).toEqual({
+        transfers: [],
+        left: false
+      });
+    }
   });
 
-  it("settles five late days at once, then nothing, then a late receipt of theirs alone", () => {
-    const late = [0, 1, 2, 3, 4].map((day) => received(day));
-    const now = noon(5);
+  it("settles three late months at once, then nothing, then a late receipt of theirs alone", () => {
+    const late = [0, JAN, JAN + 1, FEB, MAR].map((day) => received(day));
+    const now = noon(MAR + 1);
     expect(ledger(late, now).plan("closed", 350n)).toEqual({
-      transfers: [{ day: 4, dueSats: 350n, seq: 0 }],
+      transfers: [{ day: MAR, dueSats: 350n, seq: 0 }],
       left: false
     });
-    const settled = [...late, sent(4, 350n)];
+    const settled = [...late, sent(MAR, 350n)];
     expect(ledger(settled, now).dueSats).toBe(0n);
     expect(ledger(settled, now).plan("closed", 1_000n)).toEqual({ transfers: [], left: false });
     const more = [...settled, received(1, { amountSats: 5_000n })];
-    expect(ledger(more, now).transfer()).toEqual({ day: 4, dueSats: 35n, seq: 1 });
+    expect(ledger(more, now).transfer()).toEqual({ day: MAR, dueSats: 35n, seq: 1 });
   });
 
-  it("names the last day over whatever its receipts, so that two devices give one id", () => {
-    expect(ledger([received(1)]).transfer()).toMatchObject({ day: 5, seq: 0 });
-    expect(ledger([received(1), received(5)]).transfer()).toMatchObject({ day: 5, seq: 0 });
+  it("sends at the month's end what a wallet emptied during it, or a daily version, did not", () => {
+    // Emptied on day 14, received again since.
+    const emptied = [received(3), received(14), sent(14, 140n), received(20)];
+    expect(ledger(emptied, noon(21)).transfer()).toBeNull();
+    expect(ledger(emptied).transfer()).toEqual({ day: JAN, dueSats: 70n, seq: 0 });
+    // Emptied on the month's last day itself.
+    const last = [received(JAN), sent(JAN, 70n), received(JAN, { timestamp: noon(JAN) + 60 })];
+    expect(ledger(last).transfer()).toEqual({ day: JAN, dueSats: 70n, seq: 1 });
+    // A device still on the version that sends every day, between two months' ends.
+    const daily = [27, 28, 29, JAN, JAN + 1, JAN + 2];
+    const both = daily.flatMap((day) => [received(day), sent(day, 70n)]);
+    expect(ledger(both, noon(JAN + 3))).toMatchObject({ dueSats: 0n });
+    expect(ledger([...both, received(FEB)], noon(FEB + 1)).transfer()).toEqual({
+      day: FEB,
+      dueSats: 70n,
+      seq: 0
+    });
+  });
+
+  it("names the last month's end whatever its receipts, so that two devices give one id", () => {
+    expect(ledger([received(1)]).transfer()).toMatchObject({ day: JAN, seq: 0 });
+    expect(ledger([received(1), received(JAN)]).transfer()).toMatchObject({ day: JAN, seq: 0 });
+    // On any day of the month after.
+    expect(ledger([received(1)], noon(FEB)).transfer()).toMatchObject({ day: JAN, seq: 0 });
   });
 
   it("sends up to the last day the balance covers whole, the rest later", () => {
     const days = [received(0), received(2), received(4)];
-    // Named after the last day over all the same: a device that sees more sats gives this id too.
+    // Named after the month's last day all the same: a device that sees more sats gives this id too.
     expect(ledger(days).plan("closed", 209n)).toEqual({
-      transfers: [{ day: 5, dueSats: 140n, seq: 0 }],
+      transfers: [{ day: JAN, dueSats: 140n, seq: 0 }],
       left: true
     });
     expect(ledger(days).plan("closed", 69n)).toEqual({ transfers: [], left: true });
-    expect(ledger([...days, sent(5, 140n)]).plan("closed", 70n)).toEqual({
-      transfers: [{ day: 5, dueSats: 70n, seq: 1 }],
+    expect(ledger([...days, sent(JAN, 140n)]).plan("closed", 70n)).toEqual({
+      transfers: [{ day: JAN, dueSats: 70n, seq: 1 }],
       left: false
     });
   });
@@ -363,11 +428,11 @@ describe("the ledger", () => {
     expect(ledger([received(5), sent(5, 60n, { status: "pending", feeSats: 10n })]).dueSats).toBe(
       0n
     );
-    const failed = ledger([received(4), received(5), sent(5, 140n, { status: "failed" })]);
-    expect(failed.transfer()).toEqual({ day: 5, dueSats: 140n, seq: 1 });
-    // The next day's transfer takes them over.
-    const of = ledger([received(4), sent(4, 70n, { seq: 15, status: "failed" })]);
-    expect(of.transfer()).toEqual({ day: 5, dueSats: 70n, seq: 0 });
+    const failed = ledger([received(4), received(5), sent(JAN, 140n, { status: "failed" })]);
+    expect(failed.transfer()).toEqual({ day: JAN, dueSats: 140n, seq: 1 });
+    // The next month's transfer takes them over.
+    const months = [received(4), sent(JAN, 70n, { seq: 15, status: "failed" })];
+    expect(ledger(months, noon(FEB + 1)).transfer()).toEqual({ day: FEB, dueSats: 70n, seq: 0 });
   });
 
   it("takes what was sent twice off the next fees", () => {
@@ -376,7 +441,7 @@ describe("the ledger", () => {
     expect(ledger(both).dueSats).toBe(0n);
     expect(ledger([...both, received(2)]).transfer()).toBeNull();
     expect(ledger([...both, received(2), received(4)]).transfer()).toEqual({
-      day: 5,
+      day: JAN,
       dueSats: 70n,
       seq: 0
     });
@@ -389,8 +454,8 @@ describe("the ledger", () => {
     };
     // The receipts themselves are before the ledger's start.
     const settled = [1, 2, 3, 4, 5, 19].map((day) => sent(day, 0n));
-    expect(ledger([old, ...settled], noon(21), of).transfer()).toEqual({
-      day: 20,
+    expect(ledger([old, ...settled], noon(JAN + 1), of).transfer()).toEqual({
+      day: JAN,
       dueSats: 30n,
       seq: 0
     });
@@ -438,17 +503,26 @@ describe("the ledger", () => {
       paid += sats;
     };
     const planned = (day: number) => ledger(payments, feeDayEnd(day) + 4_000).transfer();
-    for (let day = 0; day < 150; day += 1) {
+    let ends = 0;
+    for (let day = 0; day < 731; day += 1) {
       receive(day, 10_000n + 100n * BigInt(day % 11));
-      // The app closed for longer than FEE_LOOKBACK_DAYS.
-      if ((day >= 20 && day < 32) || (day >= 80 && day < 95)) continue;
-      // Known days later only.
-      if (day === 40 || day === 100) receive(day - 3, 50_000n);
-      // A device whose clock was wrong sent all but the last day, under the day before: it leaves twice.
-      if (day === 33 || day === 60) {
-        const { dueSats } = planned(day)!;
-        send(day - 1, dueSats, 9);
-        send(day, dueSats, 0);
+      // The version that sends every day, until the middle of February.
+      if (day < 45) {
+        send(day, owed - paid, 0);
+        continue;
+      }
+      if (feeMonthStartDay(day + 1) !== day + 1) continue;
+      ends += 1;
+      // The app closed for months.
+      if ([5, 8, 14, 15].includes(ends)) continue;
+      // Known in the next month only.
+      if (ends === 3 || ends === 12) receive(day - 35, 50_000n);
+      // A device whose clock is late sends the month before under its own end: it leaves twice.
+      if (ends === 6 || ends === 9) {
+        const before = feeMonthStartDay(day) - 1;
+        const [all, late] = [planned(day)!, planned(before)!];
+        send(before, late.dueSats, late.seq);
+        send(day, all.dueSats, all.seq);
         continue;
       }
       const transfer = planned(day);
@@ -457,6 +531,7 @@ describe("the ledger", () => {
       // All that is owed, never more than what had already left.
       expect([day, paid]).toEqual([day, transfer === null && paid > owed ? paid : owed]);
     }
+    expect(ends).toBe(23);
     expect(paid).toBe(owed);
   });
 
@@ -477,7 +552,7 @@ describe("the ledger", () => {
   });
 
   it("counts the fees of a card's wallet on its own terms", () => {
-    const of = ledger([received(30), received(31)], noon(33), {}, "card");
-    expect(of.transfer()).toEqual({ day: 32, dueSats: 50n, seq: 0 });
+    const of = ledger([received(30), received(31)], noon(FEB + 1), {}, "card");
+    expect(of.transfer()).toEqual({ day: FEB, dueSats: 50n, seq: 0 });
   });
 });

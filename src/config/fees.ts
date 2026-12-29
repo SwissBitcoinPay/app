@@ -4,8 +4,8 @@ import { getBreezNetwork } from "@/lib/breez/config";
 
 /*
  * sattle.me's fees, which the app takes itself from what a wallet receives (src/lib/fees/,
- * src/features/fees/): sent to sattle.me's Spark address, in one transfer for all the days over.
- * At most one a day, but for a late receipt or a wallet to empty.
+ * src/features/fees/): sent to sattle.me's Spark address, in one transfer for all the months over.
+ * At most one a month, but for a late receipt or a wallet to empty.
  */
 
 /**
@@ -42,11 +42,11 @@ export const FEE_TERMS = {
   card: { basisPoints: 50n, firstDay: STAGING ? 0 : 31, spark: false }
 } as const satisfies Record<string, FeeTerms>;
 
-/** How long after its end a day is sent: late receipts and devices' clocks a little off. */
+/** How long after its end a month is sent: late receipts and devices' clocks a little off. */
 export const FEE_SETTLE_DELAY_SECONDS = 3600;
 
 /**
- * How long no fee is sent once a day may be: two devices on either side of that moment would name
+ * How long no fee is sent once a month may be: two devices on either side of that moment would name
  * their transfers after another day, and both would leave. Longer than a transfer takes to reach
  * the other devices, and than their clocks differ.
  */
@@ -61,7 +61,9 @@ export const FEE_LOOKBACK_DAYS = 7;
  */
 export const FEE_SETTLED_TRANSFERS = 5;
 
-/** Transfers named after one day at most (late receipts, failed ones): the next day's come after. */
+/**
+ * Transfers named after one day at most (late receipts, failed ones): the next month's come after.
+ */
 export const FEE_MAX_TRANSFERS_PER_DAY = 16;
 
 /** The last day an id may name: anything past it is not one of ours, without computing it. */

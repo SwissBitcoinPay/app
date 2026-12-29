@@ -788,18 +788,21 @@ describe("the amounts written", () => {
             dueDate: null
           }
         }),
-        t
+        t,
+        "en-US"
       )
     ).toBe("2026-0042 · Smith Ltd");
-    expect(rowLabel(row(), t)).toBe("Table 12");
-    expect(rowLabel(row({ note: "" }), t)).toBe("");
+    expect(rowLabel(row(), t, "en-US")).toBe("Table 12");
+    expect(rowLabel(row({ note: "" }), t, "en-US")).toBe("");
     const transfer = (overrides: Partial<WalletPayment>) =>
       row({ source: "receive", note: "", fiat: null, payments: [payment(overrides)] });
-    expect(rowLabel(transfer({ lightningAddress: "bakehouse@wallet.example" }), t)).toBe(
+    expect(rowLabel(transfer({ lightningAddress: "bakehouse@wallet.example" }), t, "en-US")).toBe(
       "bakehouse@wallet.example"
     );
-    expect(rowLabel(transfer({ network: "bitcoin", paymentHash: undefined }), t)).toBe("Deposit");
-    expect(rowLabel(transfer({}), t)).toBe("");
+    expect(rowLabel(transfer({ network: "bitcoin", paymentHash: undefined }), t, "en-US")).toBe(
+      "Deposit"
+    );
+    expect(rowLabel(transfer({}), t, "en-US")).toBe("");
     // A sending to a contact: its name as it was then, before what the wallet tells.
     const contact = {
       payment: "p",
@@ -813,10 +816,10 @@ describe("the amounts written", () => {
       const line = transfer(overrides);
       return { ...line, item: { ...line.item, source: "send" as const, contact } };
     };
-    expect(rowLabel(toContact({ lightningAddress: "alice@wallet.example" }), t)).toBe(
+    expect(rowLabel(toContact({ lightningAddress: "alice@wallet.example" }), t, "en-US")).toBe(
       "Alice · alice@wallet.example"
     );
-    expect(rowLabel(toContact({}), t)).toBe("Alice");
+    expect(rowLabel(toContact({}), t, "en-US")).toBe("Alice");
   });
 
   it("names the file after the business and the period, in characters files take", () => {
@@ -1534,6 +1537,93 @@ describe("the PDF statement", () => {
     expect(html).not.toContain("Total sent");
     expect(html).toContain("No completed transaction in this period.");
     expect(html).toContain('<p class="notes">');
+  });
+});
+
+describe("a month of the fees received on sattle.me's own account", () => {
+  // Its transfers at 100 000 and 50 000 CHF: 10.00 and 15.00 CHF for 40 000 sats.
+  const transfers = [
+    payment({ id: "f2", network: "spark", amountSats: 30_000n, timestamp: NOW - 60 }),
+    payment({ id: "f1", network: "spark", amountSats: 10_000n, timestamp: NOW - 7200 })
+  ];
+  const fees = row({
+    id: "fees:2026-10",
+    source: "fees",
+    note: "",
+    fiat: null,
+    sats: 40_000n,
+    by: null,
+    timestamp: NOW - 60,
+    payments: transfers
+  });
+  const rates = new Map([
+    ["f2", rateOf(transfers[0]!, 50_000)],
+    ["f1", rateOf(transfers[1]!, 100_000)]
+  ]);
+  const missing = new Map([["f2", rateOf(transfers[0]!, 50_000)]]);
+
+  it("is worth its transfers' values together, at their average price", () => {
+    expect(rowValue(fees, rates)).toMatchObject({
+      minor: 2500n,
+      currency: "CHF",
+      feeMinor: null,
+      own: false,
+      rate: null,
+      rates: [rates.get("f2"), rates.get("f1")],
+      shown: { scaled: 6_250_000n, decimals: 2, currency: "CHF" }
+    });
+    // One without its rate: bitcoin only.
+    expect(rowValue(fees, missing)).toBeNull();
+  });
+
+  it("is one line of the CSV, without any reference", async () => {
+    await i18n.changeLanguage("fr");
+    const csv = (of: typeof rates) =>
+      exportCsv([fees], [rowValue(fees, of)], {
+        columns: ["label", "source", "network", "reference", "bitcoinAmount", "fiatAmount"],
+        currency: "CHF",
+        digits: 2,
+        languageTag: "fr-CH",
+        t
+      }).split("\r\n")[1];
+    expect(csv(rates)).toBe(
+      "Frais sattle.me · octobre 2026 · 2 versements;Frais sattle.me;Spark;;0,00040000;25,00"
+    );
+    expect(csv(missing)).toBe(
+      "Frais sattle.me · octobre 2026 · 2 versements;Frais sattle.me;Spark;;0,00040000;"
+    );
+  });
+
+  it("is told apart in the statement: its lines, its transfers and their total", () => {
+    const options = {
+      businessName: "sattle.me",
+      days: { first: "2026-10-01", last: "2026-10-24" },
+      currency: "CHF",
+      digits: 2,
+      language: "en",
+      languageTag: "en-CH",
+      t,
+      madeAt: new Date(NOW * 1000)
+    };
+    const sale = row({ timestamp: NOW - 9000 });
+    const html = reportHtml([sale, fees], [rowValue(sale, rates), rowValue(fees, rates)], options);
+    const total = (label: string) => {
+      const at = html.indexOf(`<td>${label}</td>`);
+      return at < 0
+        ? null
+        : [...html.slice(at).matchAll(/<td class="num">([^<]*)</g)]
+            .slice(0, 2)
+            .map(([, text]) => text);
+    };
+    expect(total("of which sattle.me fees")).toEqual(["", "1"]);
+    expect(total("Total received")).toEqual(["+0.00057460 BTC", "+42.46 CHF"]);
+    expect(total("of which sattle.me fees received (2 transfers)")).toEqual([
+      "+0.00040000 BTC",
+      "+25.00 CHF"
+    ]);
+    expect(html).toContain("sattle.me fees · October 2026 · 2 transfers");
+    // None received: nothing of it.
+    expect(reportHtml([sale], [rowValue(sale, rates)], options)).not.toContain("fees received");
   });
 });
 

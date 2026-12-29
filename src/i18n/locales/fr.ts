@@ -4257,7 +4257,9 @@ const fr = {
       receive: "Réception",
       send: "Envoi",
       // Funds that left the balance, back in it (src/features/wallet/funds-recovery.ts).
-      recovered: "Récupération"
+      recovered: "Récupération",
+      // sattle.me's own account: a month of the fees received; the title of their screen.
+      fees: "Frais sattle.me"
     },
     // A sale paid by bank card (Stripe's Tap to Pay): its money is in Stripe, never in the
     // balance. "label": its row's line and its details' title; "offBalance": in place of its sats.
@@ -4402,6 +4404,16 @@ const fr = {
     clearFilters: "Effacer les filtres"
   },
   wallet: {
+    // sattle.me's own account: the fees received from the merchants, by month.
+    feesReceived: {
+      transfers_one: "{{formatted}} versement",
+      transfers_other: "{{formatted}} versements",
+      older: "Mois précédents",
+      reading: "Lecture des frais reçus…",
+      failed:
+        "Les frais reçus n'ont pas pu être lus. Vérifiez votre connexion à internet, puis réessayez.",
+      empty: "Aucun frais reçu pour l'instant."
+    },
     balance: "Solde",
     // Before an amount that is a minimum ("at least +1.41 CHF").
     atLeast: "au moins",
@@ -5183,12 +5195,16 @@ const fr = {
         link: "dont factures",
         integration: "dont intégrations",
         receive: "dont réceptions",
+        fees: "dont frais sattle.me",
         send: "dont envois"
       },
       received: "Montant total encaissé",
       sent: "Montant total envoyé",
       fees: "Frais d'envoi",
       sattleFees: "Frais sattle.me",
+      // sattle.me's own account, under the total received.
+      feesReceived_one: "dont frais sattle.me reçus ({{formatted}} versement)",
+      feesReceived_other: "dont frais sattle.me reçus ({{formatted}} versements)",
       lines: "Détail des transactions",
       none: "Aucune transaction terminée sur cette période.",
       amount: "Montant ({{unit}})",

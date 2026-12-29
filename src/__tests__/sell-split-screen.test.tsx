@@ -177,6 +177,7 @@ const walletData = (): WalletData => ({
   listedAll: true,
   lastDays: mockPayments,
   since: 0,
+  feeReceipts: null,
   deposits: []
 });
 

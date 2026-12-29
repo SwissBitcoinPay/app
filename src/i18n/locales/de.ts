@@ -4120,7 +4120,8 @@ const de: Translations = {
       integration: "Integration",
       receive: "Eingang",
       send: "Ausgang",
-      recovered: "Rückholung"
+      recovered: "Rückholung",
+      fees: "sattle.me-Gebühren"
     },
     bankCard: {
       label: "Bankkarte",
@@ -4241,6 +4242,15 @@ const de: Translations = {
     clearFilters: "Filter löschen"
   },
   wallet: {
+    feesReceived: {
+      transfers_one: "{{formatted}} Zahlung",
+      transfers_other: "{{formatted}} Zahlungen",
+      older: "Frühere Monate",
+      reading: "Erhaltene Gebühren werden gelesen…",
+      failed:
+        "Die erhaltenen Gebühren konnten nicht gelesen werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
+      empty: "Noch keine Gebühren erhalten."
+    },
     balance: "Saldo",
     atLeast: "mindestens",
     discreet: "Diskret",
@@ -4988,12 +4998,15 @@ const de: Translations = {
         link: "davon Rechnungen",
         integration: "davon Integrationen",
         receive: "davon Eingänge",
+        fees: "davon sattle.me-Gebühren",
         send: "davon Ausgänge"
       },
       received: "Insgesamt eingenommen",
       sent: "Insgesamt gesendet",
       fees: "Sendegebühren",
       sattleFees: "Gebühr von sattle.me",
+      feesReceived_one: "davon erhaltene sattle.me-Gebühren ({{formatted}} Zahlung)",
+      feesReceived_other: "davon erhaltene sattle.me-Gebühren ({{formatted}} Zahlungen)",
       lines: "Transaktionen im Detail",
       none: "Keine abgeschlossene Transaktion in diesem Zeitraum.",
       amount: "Betrag ({{unit}})",

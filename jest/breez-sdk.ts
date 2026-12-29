@@ -537,6 +537,28 @@ function accountUsername(): string | undefined {
   return [...lightningAddresses.keys()].find((username) => !cards.has(username));
 }
 
+/** A Spark transfer received, with the note of its invoice if it paid one. */
+export function sparkReceipt(
+  id: string,
+  sats: bigint,
+  at: number,
+  description?: string
+): Record<string, unknown> {
+  return {
+    id,
+    paymentType: PaymentType.Receive,
+    status: PaymentStatus.Completed,
+    amount: sats,
+    fees: BigInt(0),
+    timestamp: BigInt(at),
+    method: PaymentMethod.Spark,
+    details: {
+      tag: PaymentDetails_Tags.Spark,
+      inner: { invoiceDetails: description === undefined ? undefined : { description } }
+    }
+  };
+}
+
 /** Claims the Spark transfers `incoming` into `state`: each a payment received. */
 function claimTransfers(
   state: { balanceSats: bigint; payments: Record<string, unknown>[] },
@@ -545,16 +567,7 @@ function claimTransfers(
   for (const amount of incoming.splice(0)) {
     state.balanceSats += amount;
     state.payments = [
-      {
-        id: `received-${state.payments.length + 1}`,
-        paymentType: PaymentType.Receive,
-        status: PaymentStatus.Completed,
-        amount,
-        fees: BigInt(0),
-        timestamp: BigInt(Math.floor(Date.now() / 1000)),
-        method: PaymentMethod.Spark,
-        details: { tag: PaymentDetails_Tags.Spark, inner: { invoiceDetails: undefined } }
-      },
+      sparkReceipt(`received-${state.payments.length + 1}`, amount, Math.floor(Date.now() / 1000)),
       ...state.payments
     ];
   }

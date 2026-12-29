@@ -18,6 +18,9 @@ export const TOTALS_WINDOW_SEC = 30 * 24 * 60 * 60;
  */
 export const LIST_LIMIT = 100;
 
+/** sattle.me's own account: the calendar months read instead (useWalletData), at first and at each. */
+export const FEE_LIST_MONTHS = 3;
+
 /**
  * Since when (Unix seconds) `payments`, the newest of the wallet as "Wallet" lists them, hold every
  * payment: all of them when they are all the wallet has (`listedAll`: 0); else those newer than the

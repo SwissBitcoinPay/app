@@ -18,7 +18,7 @@ import { collectFees, type FeeCollection } from "./collect";
  *   opening of the account (useTeamSync);
  * - a card's wallet, once "Cards" read it (CardsScreen), on the screen's lease; never during a
  *   card's payment.
- * And at once, the current day included, before a wallet is emptied or must be empty (settle…Now).
+ * And at once, the current month included, before a wallet is emptied or must be empty (settle…Now).
  */
 
 const attempts = createAttempts<{ status: FeeCollection }>({
@@ -59,7 +59,7 @@ function outcomeOf(status: FeeCollection | null): { status: FeeCollection } | nu
 }
 
 /**
- * Sends the fees of the days over from the open account's wallet `walletId`, on the connection
+ * Sends the fees of the months over from the open account's wallet `walletId`, on the connection
  * "Wallet" holds, as long as it holds it. Never rejects.
  */
 export function collectAccountFees(walletId: string, now: number = Date.now()): Promise<void> {
@@ -94,7 +94,7 @@ export function collectFeesInBackground(walletId: string, now: number = Date.now
 const SETTLE_MS = 30_000;
 
 /**
- * Sends everything the open account's wallet, connected (`own`), owes, the current day included:
+ * Sends everything the open account's wallet, connected (`own`), owes, the current month included:
  * before the wallet is checked empty ("Delete account"). Never rejects.
  */
 export async function settleAccountFeesNow(own: () => boolean): Promise<void> {
@@ -122,7 +122,7 @@ async function collectCard(
 }
 
 /**
- * Sends the fees of the days over from the wallet of the card `card` of the open account
+ * Sends the fees of the months over from the wallet of the card `card` of the open account
  * `walletId`, on the connection "Cards" holds; never connected for it. Never rejects.
  */
 export function collectCardFees(
@@ -150,7 +150,7 @@ export function collectCardFees(
 }
 
 /**
- * Sends everything the card's wallet leased owes, the current day included: before all of it is
+ * Sends everything the card's wallet leased owes, the current month included: before all of it is
  * sent, or the wallet is checked empty. Never rejects: what could not be sent stays owed.
  */
 export async function settleCardFeesNow(lease: CardWalletLease): Promise<void> {

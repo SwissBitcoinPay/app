@@ -3,11 +3,13 @@ import { hasMainWallet } from "@/features/account/main-wallet";
 import {
   getAccountSettings,
   getAccountTeamKeys,
+  getAccountWalletId,
   subscribeAccount
 } from "@/features/account/session";
 import { readMtpSales } from "@/features/sell/sale-records";
 import { readRecoveredTransactions } from "@/features/wallet/funds-recovery";
 import type { FeeWallet, WalletPayment } from "@/lib/breez/types";
+import { accountFeeWallet } from "@/lib/breez/wallet";
 import { nowUnix } from "@/lib/clock";
 import { feeDayOf, feeDayStart } from "@/lib/fees/fee-day";
 import { isInternalTransferId } from "@/lib/fees/fee-id";
@@ -44,8 +46,12 @@ import { cardSendsMissing, knownCardSends, readCardSends } from "./card-sends";
  * it would tell is not known: no fee and nothing reserved then, never a guess.
  */
 
-/** Payments read per page of the wallet's history. */
+/**
+ * Payments read in the first page of the wallet's history, then twice as many in each next one, up
+ * to MAX_PAGE_SIZE: transfers a month apart make the ledger start months back.
+ */
 const PAGE_SIZE = 200;
+const MAX_PAGE_SIZE = 2_000;
 
 /** Reads of what is missing in a row at most (each goes further back in the history). */
 const MAX_ROUNDS = 50;
@@ -102,13 +108,29 @@ const NO_FEES: WalletFees = {
   readMore: null
 };
 
-/** Whether this build takes fees from that wallet: never from sattle.me's own. */
-async function isCharged(state: Known, { wallet, walletId }: FeeWalletOf): Promise<boolean> {
+/** Whether that wallet is sattle.me's own, where this build sends the fees. Rejects unread. */
+async function receivesFees(
+  state: Known,
+  { wallet, walletId }: Omit<FeeWalletOf, "subject">
+): Promise<boolean> {
   const feeAddress = getFeeAddress();
   if (feeAddress === null) return false;
   const address = state.addresses.get(walletId) ?? (await wallet.getSparkAddress());
   state.addresses.set(walletId, address);
-  return address.toLowerCase() !== feeAddress;
+  return address.toLowerCase() === feeAddress;
+}
+
+/** receivesFees of the open account's wallet, connected; false without an open account. */
+export async function isFeeAccount(): Promise<boolean> {
+  const team = getAccountTeamKeys();
+  const walletId = getAccountWalletId();
+  if (team === null || walletId === null) return false;
+  return receivesFees(knownOf(team), { wallet: accountFeeWallet, walletId });
+}
+
+/** Whether this build takes fees from that wallet: never from sattle.me's own. */
+async function isCharged(state: Known, of: FeeWalletOf): Promise<boolean> {
+  return getFeeAddress() !== null && !(await receivesFees(state, of));
 }
 
 /** The records of the sales of `hashes`, from a majority of the account's relays. */
@@ -187,13 +209,14 @@ async function readNow(
   };
 
   if (charged || converts) {
-    for (let offset = 0; ; offset += PAGE_SIZE) {
-      const page = await of.wallet.listPaymentsPage({ offset, limit: PAGE_SIZE });
+    let limit = PAGE_SIZE;
+    for (let offset = 0; ; offset += limit, limit = Math.min(2 * limit, MAX_PAGE_SIZE)) {
+      const page = await of.wallet.listPaymentsPage({ offset, limit });
       // A payment received meanwhile shifts the pages: one read again is kept once.
       for (const payment of page.payments) payments.set(payment.id, payment);
       const oldest = page.payments.at(-1)?.timestamp;
       const start = Math.min(since ?? now, charged ? ledgerStart() : now, pendingStart() ?? now);
-      if (page.listed < PAGE_SIZE || (oldest !== undefined && oldest < start)) break;
+      if (page.listed < limit || (oldest !== undefined && oldest < start)) break;
     }
   }
 

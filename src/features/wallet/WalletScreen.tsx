@@ -83,9 +83,10 @@ import type { WalletData } from "./useWalletData";
  * the transactions done of a period, as a PDF or a CSV, once the wallet synced with the network;
  * "Discreet" leaves the file alone, which the merchant asks for. While it shows the wallet, it
  * records the price of bitcoin at each of its payments done (usePaymentRates), which the export
- * tells. "Sell" opens SellSheet (src/features/sell/), Mt Pelerin's sale to the bank. The list holds
- * the newest LIST_LIMIT movements, the history copied from the v2 account among them; "Show more"
- * under it adds LIST_LIMIT more.
+ * tells. On sattle.me's own account alone, the coins icon beside "Discreet" opens the fees received
+ * (FeesReceivedScreen), which its list leaves out. "Sell" opens SellSheet (src/features/sell/), Mt
+ * Pelerin's sale to the bank. The list holds the newest LIST_LIMIT movements, the history copied
+ * from the v2 account among them; "Show more" under it adds LIST_LIMIT more.
  */
 export function WalletScreen() {
   const styles = useStyles();
@@ -209,6 +210,15 @@ export function WalletScreen() {
   const openExport = () => setExporting(true);
   // The screens it opens go on top of it (stack): one per tap, while it is the screen shown.
   const open = usePushOnce();
+  // sattle.me's own account: the fees received (FeesReceivedScreen). No icon on any other.
+  const feesButton = data?.feeReceipts ? (
+    <IconButton
+      icon="coins"
+      label={t("activity.sources.fees")}
+      onPress={() => open(() => router.push("/wallet/fees"))}
+      testID="wallet-fees-open"
+    />
+  ) : null;
   // "New invoice".
   const openNewInvoice = () => open(() => router.push("/wallet/invoice/new"));
   const openSell = () => {
@@ -343,6 +353,7 @@ export function WalletScreen() {
                   onSend={openSend}
                   toggle={discreetToggle}
                   receive={receiveButton}
+                  fees={feesButton}
                 />
               ) : null
             }
@@ -433,6 +444,7 @@ export function WalletScreen() {
                     fading={split.kept}
                     toggle={discreetToggle}
                     receive={receiveButton}
+                    fees={feesButton}
                   />
                   {split.waiting}
                   {notice ? <View style={styles.mobileNotice}>{notice}</View> : null}
@@ -590,7 +602,8 @@ function MobileBalance({
   data,
   fading,
   toggle,
-  receive
+  receive,
+  fees
 }: {
   data: WalletData;
   /** Its amounts fade to the new ones (BalanceFade). */
@@ -598,6 +611,8 @@ function MobileBalance({
   toggle: ReactNode;
   /** "Receive" (null: no owner's address on this device). */
   receive: ReactNode;
+  /** The fees received (null: not sattle.me's own account). */
+  fees: ReactNode;
 }) {
   const styles = useStyles();
   const { t } = useTranslation();
@@ -609,7 +624,10 @@ function MobileBalance({
       <View style={styles.balanceHead}>
         {receive ? <View style={styles.balanceReceive}>{receive}</View> : null}
         <SectionTitle>{t("wallet.balance")}</SectionTitle>
-        <View style={styles.balanceToggle}>{toggle}</View>
+        <View style={styles.balanceToggle}>
+          {fees}
+          {toggle}
+        </View>
       </View>
       <BalanceFade sats={data.sendableSats} fading={fading}>
         {(sats) => {
@@ -772,7 +790,8 @@ function DesktopBalance({
   fading,
   onSend,
   toggle,
-  receive
+  receive,
+  fees
 }: {
   data: WalletData;
   /** Its amounts fade to the new ones (BalanceFade). */
@@ -781,6 +800,8 @@ function DesktopBalance({
   toggle: ReactNode;
   /** "Receive" (null: no owner's address on this device). */
   receive: ReactNode;
+  /** The fees received (null: not sattle.me's own account). */
+  fees: ReactNode;
 }) {
   const { colors } = useTheme();
   const styles = useStyles();
@@ -792,6 +813,7 @@ function DesktopBalance({
     <View style={styles.aside}>
       <View style={styles.asideIcons}>
         {receive}
+        {fees}
         {toggle}
       </View>
       <View style={styles.desktopBalance} testID="wallet-balance">
@@ -917,7 +939,9 @@ const useStyles = makeStyles(({ colors }) => ({
     bottom: 0,
     right: 0,
     marginVertical: -12,
-    justifyContent: "center"
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space[2]
   },
   // Centred: the first amount over the second, AmountBlock's gap.
   balanceAmounts: { alignItems: "center", gap: 11 },

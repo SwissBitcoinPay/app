@@ -20,13 +20,27 @@ const SATS_PER_BTC = 100_000_000n;
  * "Description": an invoice's number and recipient, else the sale's note, else what the wallet
  * tells of a transfer (the Lightning address paid, the invoice's description, "Deposit",
  * "Withdrawal"); "" for a sale without a note, whose source says what it is. A sending to a
- * contact: its name first.
+ * contact: its name first. A month of fees: the month, and how many transfers.
  */
-export function rowLabel(row: ExportRow, t: TFunction): string {
+export function rowLabel(row: ExportRow, t: TFunction, languageTag: string): string {
+  if (row.item.source === "fees") return feesLabel(row.item, t, languageTag);
   const label = ownLabel(row, t);
   // A sending to a contact: its name as it was then, before what the wallet tells.
   const contact = row.item.contact?.label;
   return contact ? [contact, label].filter((part) => part !== "").join(" · ") : label;
+}
+
+function feesLabel(item: ExportRow["item"], t: TFunction, languageTag: string): string {
+  const month = formatDate(new Date(item.timestamp * 1000), languageTag, {
+    month: "long",
+    year: "numeric"
+  });
+  const count = item.payments.length;
+  const transfers = t("wallet.feesReceived.transfers", {
+    count,
+    formatted: formatInteger(count, languageTag)
+  });
+  return [t("activity.sources.fees"), month, transfers].join(" · ");
 }
 
 function ownLabel(row: ExportRow, t: TFunction): string {
@@ -70,9 +84,10 @@ export function rowNetworks(row: ExportRow, t: TFunction): string {
 
 /**
  * "Reference": each payment's (the payment hash, the transaction id, else the wallet's id), each
- * once, separated by spaces.
+ * once, separated by spaces; "" for a month of fees, up to thousands of them.
  */
 export function rowReferences(row: ExportRow): string {
+  if (row.item.source === "fees") return "";
   return [...new Set(row.item.payments.map(referenceOf))].join(" ");
 }
 

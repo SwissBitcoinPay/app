@@ -107,8 +107,8 @@ export function useTeamChannelsSync(profile: OwnerTerminalProfile): void {
     void syncTeamChannels()
       .then(() => syncEmployeeAddresses())
       .then(() => syncIntegrationAddresses());
-    // sattle.me's fees of the days over, then the split's sale when the merchant chose it automatic
-    // (src/features/sell/auto-sale.ts); the fees again while the app stays open.
+    // sattle.me's fees of the months over, then the split's sale when the merchant chose it
+    // automatic (src/features/sell/auto-sale.ts); the fees again while the app stays open.
     void sellAtUnlock(owner.current);
     const timer = setInterval(
       () => void collectFeesInBackground(walletId),

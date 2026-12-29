@@ -2,7 +2,7 @@ import { FEE_LOOKBACK_DAYS, FEE_SETTLED_TRANSFERS, FEE_TERMS } from "@/config/fe
 import type { WalletPayment } from "@/lib/breez/types";
 import { logFailure } from "@/lib/log/log";
 
-import { feeDayOf, lastClosedFeeDay } from "./fee-day";
+import { feeDayOf, lastClosedFeeDay, lastClosedFeeMonthDay } from "./fee-day";
 import { feeTransferOf } from "./fee-id";
 import { feeOf, type FeeContext, type FeeSubject } from "./fee-of";
 import { releaseOf } from "./sale-windows";
@@ -29,10 +29,10 @@ export type FeeLedger = {
   /** A receipt of the last FEE_LOOKBACK_DAYS cannot be told yet: nothing can be sent. */
   undecided: boolean;
   /**
-   * What to send now: one transfer of all that is owed up to the last day over ("closed"), and for
-   * a wallet to empty ("now") another one of the current day, never joined to it: another device
-   * may be sending the first one. When `balanceSats` is too small, up to the last day it covers
-   * whole, and the rest is `left`.
+   * What to send now: one transfer of all that is owed up to the end of the last month over
+   * ("closed"), and for a wallet to empty ("now") another one up to the current day, never joined
+   * to it: another device may be sending the first one. When `balanceSats` is too small, up to the
+   * last day it covers whole, and the rest is `left`.
    */
   plan(through: "closed" | "now", balanceSats: bigint): { transfers: FeeTransfer[]; left: boolean };
 };
@@ -151,8 +151,8 @@ export function feeLedger({
       const transfers: FeeTransfer[] = [];
       let planned = 0n;
       for (const day of through === "now"
-        ? [lastClosedFeeDay(now), today]
-        : [lastClosedFeeDay(now)]) {
+        ? [lastClosedFeeMonthDay(now), today]
+        : [lastClosedFeeMonthDay(now)]) {
         const due = dueUpTo(day);
         const sats = covered.reduce((most, some) => (some > most && some <= due ? some : most), 0n);
         if (sats > planned) {

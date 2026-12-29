@@ -167,7 +167,7 @@ export function exportCsv(
             minute: "2-digit"
           });
         case "label":
-          return rowLabel(row, t);
+          return rowLabel(row, t, languageTag);
         case "source":
           return rowSource(row, t);
         case "by":

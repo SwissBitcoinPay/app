@@ -556,9 +556,12 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
       [...receivedDeposits(payments ?? [], data.deposits ?? []).keys()].every((txid) =>
         onchainSales.has(txid)
       ));
-  // The payments seen to "Receive"'s bitcoin addresses since the wallet's list holds every payment:
-  // one seen before may be credited beyond it (ownerActivity).
-  const listedSince = everyPaymentSince(payments ?? [], listedAll);
+  // Since when the list holds every payment: on sattle.me's own account, whole months were read.
+  const wholeMonths = data?.feeReceipts && data.payments.length <= shownLimit;
+  const listedSince =
+    wholeMonths && !listedAll ? data.since : everyPaymentSince(payments ?? [], listedAll);
+  // The payments seen to "Receive"'s bitcoin addresses since then: one seen before may be credited
+  // beyond the list (ownerActivity).
   const onchainReceipts = useMemo(
     () => new Map([...receiveOnchain.receipts].filter(([, { seenAt }]) => seenAt >= listedSince)),
     [receiveOnchain.receipts, listedSince]
@@ -623,7 +626,7 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
       : listWindow({
           items: withInvoices(listed, invoices.status === "ready" ? invoices.invoices : []),
           legacy,
-          walletFrom: everyPaymentSince(payments ?? [], listedAll),
+          walletFrom: listedSince,
           limit: shownLimit,
           walletMore: !listedAll
         });

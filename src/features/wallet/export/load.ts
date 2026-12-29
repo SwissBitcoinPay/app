@@ -18,6 +18,8 @@ import {
   type ExportSources
 } from "@/features/activity/useActivity";
 import { readAccountFees } from "@/features/fees/available";
+import { feeMonths, splitFeeReceipts } from "@/features/fees/fee-receipts";
+import { isFeeAccount } from "@/features/fees/ledger-read";
 import { withInvoices } from "@/features/invoices/activity";
 import { legacyHistoryItems } from "@/features/activity/legacy-history";
 import { readMtpSales } from "@/features/sell/sale-records";
@@ -130,6 +132,29 @@ async function loadContactPayments(
 }
 
 /**
+ * The fees received within `range` on sattle.me's own account, a row a month (fee-receipts.ts),
+ * dated by its latest.
+ */
+function feeItems(receipts: readonly WalletPayment[], range: TimeRange): ActivityItem[] {
+  const received = receipts.filter(
+    ({ timestamp }) => timestamp >= range.start && timestamp <= range.end
+  );
+  return feeMonths(received).map(({ key, payments, sats }) => ({
+    id: `fees:${key}`,
+    source: "fees",
+    timestamp: payments[0]!.timestamp,
+    note: "",
+    fiat: null,
+    sats,
+    state: null,
+    rest: null,
+    by: null,
+    payments,
+    link: null
+  }));
+}
+
+/**
  * The lines of `range` (rows.ts), from the open account's wallet (connected, synced with the
  * network: "Export" waits for it, useWalletData) and `sources`, what "Wallet"'s list was built
  * from, the records of the sales to Mt Pelerin its sendings of the range paid, the contacts they
@@ -153,7 +178,10 @@ export async function loadExportRows(
     throw new ExportError("unread");
   }
   const window = exportWindow(range, records.links, now);
-  const payments = await readWalletPayments(window.start);
+  const read = await readWalletPayments(window.start);
+  const { fees: feeReceipts, others: payments } = (await isFeeAccount())
+    ? splitFeeReceipts(read)
+    : { fees: [], others: read };
   const deposits = await listPendingDeposits();
   // The sales of the window's payments only: later ones are dated after the period anyway.
   const inWindow = payments.filter((payment) => payment.timestamp <= window.end);
@@ -219,5 +247,12 @@ export async function loadExportRows(
   // Its read only: signing the parts again waits for "Wallet" (history-import.ts).
   const legacy = await readLegacyHistory(now, { refresh: false });
   if (legacy === null) throw new ExportError("unread");
-  return exportRows([...withInvoices(rowsOf, invoices), ...legacyHistoryItems(legacy.rows)], range);
+  return exportRows(
+    [
+      ...withInvoices(rowsOf, invoices),
+      ...legacyHistoryItems(legacy.rows),
+      ...feeItems(feeReceipts, range)
+    ],
+    range
+  );
 }

@@ -4076,7 +4076,8 @@ const it: Translations = {
       integration: "Integrazione",
       receive: "Ricezione",
       send: "Invio",
-      recovered: "Recupero"
+      recovered: "Recupero",
+      fees: "Commissioni di sattle.me"
     },
     bankCard: {
       label: "Carta bancaria",
@@ -4202,6 +4203,15 @@ const it: Translations = {
     clearFilters: "Cancella i filtri"
   },
   wallet: {
+    feesReceived: {
+      transfers_one: "{{formatted}} trasferimento",
+      transfers_other: "{{formatted}} trasferimenti",
+      older: "Mesi precedenti",
+      reading: "Lettura delle commissioni ricevute…",
+      failed:
+        "Non è stato possibile leggere le commissioni ricevute. Controlla la connessione a internet, poi riprova.",
+      empty: "Nessuna commissione ricevuta per ora."
+    },
     balance: "Saldo",
     atLeast: "almeno",
     discreet: "Discreto",
@@ -4940,12 +4950,15 @@ const it: Translations = {
         link: "di cui fatture",
         integration: "di cui integrazioni",
         receive: "di cui ricezioni",
+        fees: "di cui commissioni di sattle.me",
         send: "di cui invii"
       },
       received: "Totale incassato",
       sent: "Totale inviato",
       fees: "Commissioni d'invio",
       sattleFees: "Commissione di sattle.me",
+      feesReceived_one: "di cui commissioni di sattle.me ricevute ({{formatted}} trasferimento)",
+      feesReceived_other: "di cui commissioni di sattle.me ricevute ({{formatted}} trasferimenti)",
       lines: "Dettaglio delle transazioni",
       none: "Nessuna transazione conclusa in questo periodo.",
       amount: "Importo ({{unit}})",

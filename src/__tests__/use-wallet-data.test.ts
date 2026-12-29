@@ -5,6 +5,7 @@ import {
   WALLET_SYNC_LATE_MS,
   useWalletData
 } from "@/features/wallet/useWalletData";
+import { isFeeAccount } from "@/features/fees/ledger-read";
 import { WalletError } from "@/lib/breez/errors";
 import type { PendingDeposit, WalletPayment } from "@/lib/breez/types";
 import {
@@ -38,6 +39,12 @@ jest.mock("@/lib/breez/wallet", () => ({
   watchWalletChanges: jest.fn()
 }));
 
+jest.mock("@/features/fees/ledger-read", () => ({
+  ...jest.requireActual("@/features/fees/ledger-read"),
+  isFeeAccount: jest.fn()
+}));
+
+const feeAccount = jest.mocked(isFeeAccount);
 const balance = jest.mocked(getWalletBalance);
 const list = jest.mocked(listWalletPayments);
 const page = jest.mocked(listWalletPaymentsPage);
@@ -56,6 +63,7 @@ function deferred<T>() {
 
 describe("useWalletData", () => {
   beforeEach(() => {
+    feeAccount.mockReset().mockResolvedValue(false);
     balance.mockReset();
     list.mockReset().mockResolvedValue([]);
     page.mockReset().mockResolvedValue({ payments: [], listed: 0 });
@@ -162,6 +170,77 @@ describe("useWalletData", () => {
     await waitFor(() => expect(result.current.data?.payments).toHaveLength(200));
     expect(result.current.data?.listedAll).toBe(false);
     expect(result.current.data?.payments[199]?.id).toBe("p-199");
+  });
+
+  describe("on sattle.me's own account", () => {
+    const at = (monthsAgo: number, day: number) => {
+      const now = new Date();
+      return new Date(now.getFullYear(), now.getMonth() - monthsAgo, day, 0, 0, 1).getTime() / 1000;
+    };
+    const received = (id: string, timestamp: number, description?: string): WalletPayment => ({
+      id,
+      direction: "receive",
+      status: "completed",
+      amountSats: 100n,
+      feeSats: 0n,
+      timestamp,
+      network: "spark",
+      description
+    });
+    const payments = [
+      received("fee-1", at(0, 1), "Frais sattle.me"),
+      received("other", at(1, 9)),
+      received("fee-2", at(2, 1), "Frais sattle.me"),
+      received("fee-3", at(3, 28), "Frais sattle.me"),
+      received("older", at(5, 1))
+    ];
+
+    beforeEach(() => {
+      balance.mockResolvedValue(500n);
+      const listed = ({ since = 0, offset = 0, limit }: Parameters<typeof page>[0] = {}) =>
+        payments
+          .filter(({ timestamp }) => timestamp >= since)
+          .slice(offset, limit === undefined ? undefined : offset + limit);
+      page.mockImplementation(async (query) => {
+        const found = listed(query);
+        return { payments: found, listed: found.length };
+      });
+      list.mockImplementation(async (query) => listed(query));
+    });
+
+    it("reads whole months, three more at each step, the fees apart", async () => {
+      feeAccount.mockResolvedValue(true);
+      const { result, rerender } = await renderHook(
+        ({ limit }: { limit: number }) => useWalletData(limit),
+        { initialProps: { limit: 100 } }
+      );
+      const ids = (of: readonly WalletPayment[] | null | undefined) => of?.map(({ id }) => id);
+      await waitFor(() => expect(result.current.synced).toBe(true));
+      expect(result.current.data).toMatchObject({ since: at(2, 1) - 1, listedAll: false });
+      expect(ids(result.current.data?.feeReceipts)).toEqual(["fee-1", "fee-2"]);
+      expect(ids(result.current.data?.payments)).toEqual(["other"]);
+      expect(ids(result.current.data?.lastDays)).toEqual(["other"]);
+
+      await rerender({ limit: 200 });
+      await waitFor(() => expect(result.current.data?.listLimit).toBe(200));
+      expect(result.current.data).toMatchObject({ since: at(5, 1) - 1, listedAll: true });
+      expect(ids(result.current.data?.feeReceipts)).toEqual(["fee-1", "fee-2", "fee-3"]);
+      expect(ids(result.current.data?.payments)).toEqual(["other", "older"]);
+    });
+
+    it("lists the same payments as ever on any other, or while its address cannot be read", async () => {
+      jest.spyOn(console, "warn").mockImplementation(() => undefined);
+      for (const told of [Promise.resolve(false), Promise.reject(new Error("No address"))]) {
+        told.catch(() => undefined);
+        feeAccount.mockReturnValue(told);
+        const { result, unmount } = await renderHook(() => useWalletData());
+        await waitFor(() => expect(result.current.synced).toBe(true));
+        expect(result.current.data?.payments).toEqual(payments);
+        expect(result.current.data).toMatchObject({ feeReceipts: null, listedAll: true });
+        expect(result.current.loadFailed).toBe(false);
+        await unmount();
+      }
+    });
   });
 
   it("reads the deposits not credited yet before the payments, none shown when it fails", async () => {

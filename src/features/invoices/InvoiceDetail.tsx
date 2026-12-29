@@ -78,7 +78,7 @@ const WALLET = "/wallet";
  * invoice ("Duplicate" or "Edit the draft", then "View the invoice", leave the first one below).
  * Not `replace`: it would stack a second "Wallet" over the first.
  */
-function toWallet() {
+export function toWallet() {
   if (router.canGoBack()) router.dismissTo(WALLET);
   else router.replace(WALLET);
 }
@@ -869,9 +869,10 @@ function ActionRow({
  * The screen's frame. Mobile: a 64 px header (back, "Invoice 2026-0042", the three dots), the
  * content, the actions pinned to the bottom; no dock (src/features/navigation/destinations.ts).
  * Desktop: the side bar stays; "Wallet · invoice 2026-0042" ("Wallet" goes there), the recipient as
- * the title with the state's pill, the actions on the right, over a hairline.
+ * the title with the state's pill, the actions on the right, over a hairline. The fees received on
+ * sattle.me's own account (FeesReceivedScreen) show in it too.
  */
-function Frame({
+export function Frame({
   title,
   breadcrumb,
   pill,
@@ -880,6 +881,7 @@ function Frame({
   onMore,
   footer,
   arrival = false,
+  testID = "invoice-detail",
   children
 }: {
   /** What the screen shows fades in under its header, its loading scene shown (Arrival.tsx). */
@@ -891,6 +893,7 @@ function Frame({
   onBack: () => void;
   onMore?: () => void;
   footer?: ReactNode;
+  testID?: string;
   children: ReactNode;
 }) {
   const styles = useStyles();
@@ -909,7 +912,7 @@ function Frame({
                 accessibilityRole="link"
                 onPress={toWallet}
                 hitSlop={10}
-                testID="invoice-detail-back"
+                testID={`${testID}-back`}
               >
                 <Text style={[styles.breadcrumbText, styles.breadcrumbLink]}>
                   {t("navigation.destinations.wallet")}
@@ -946,7 +949,7 @@ function Frame({
           size={19}
           overhang="left"
           onPress={onBack}
-          testID="invoice-detail-back"
+          testID={`${testID}-back`}
         />
         <View style={styles.headerTitle}>
           <Text accessibilityRole="header" numberOfLines={1} style={styles.title}>
