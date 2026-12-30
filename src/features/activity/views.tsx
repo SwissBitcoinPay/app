@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ScrollView,
@@ -13,12 +13,23 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Arrival } from "@/components/ui/Arrival";
 import { Button } from "@/components/ui/Button";
+import { KeyboardRoom } from "@/components/ui/KeyboardRoom";
 import { QuietAction } from "@/components/ui/QuietAction";
 import { Text } from "@/components/ui/Text";
 import { DockActions, DockScrollView } from "@/features/navigation/dock-area";
+import { LIST_LIMIT } from "@/features/wallet/model";
 import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
 import { gutter, makeStyles, sans, space, TITLE_EM, tracking, type } from "@/theme";
 
+import {
+  SearchCount,
+  SearchFade,
+  SearchIncomplete,
+  SearchNone,
+  SearchRunning,
+  SearchTitle,
+  type ActivitySearch
+} from "./ActivitySearch";
 import { useArrivals } from "./arrivals";
 import { ArrivalsPill } from "./ArrivalsPill";
 import type { ActivityFormat } from "./format";
@@ -33,8 +44,10 @@ import {
   FollowUpTiles,
   ListTitle,
   SectionTitle,
+  useActivityTable,
   type FollowUpsView
 } from "./parts";
+import { matchesSearch, searchEntryOf } from "./search";
 
 /**
  * The state chosen in "To follow up", and the rows of each. A state left without rows (paid
@@ -59,6 +72,48 @@ function hasFollowUps(view: FollowUpsView): boolean {
   return view.withRows.length > 0;
 }
 
+/**
+ * The rows `search` finds among `rows` (all of them while nothing is looked for), those of the
+ * state chosen in "To follow up" (`filter`) then, drawn LIST_LIMIT at a time (`limit`, one more
+ * at each `onMore`; again from LIST_LIMIT for another search). `listed`: the rows the list holds
+ * without the search, which "To follow up" counts.
+ */
+function useSearch(
+  rows: readonly ActivityItem[],
+  format: ActivityFormat,
+  search: ActivitySearch | undefined
+) {
+  const parsed = search?.parsed ?? null;
+  const searching = parsed !== null;
+  const entries = useMemo(
+    () => (searching ? rows.map((item) => searchEntryOf(item, format)) : []),
+    [searching, rows, format]
+  );
+  const [paged, setPaged] = useState({ typed: "", limit: LIST_LIMIT });
+  const limit = paged.typed === parsed?.typed ? paged.limit : LIST_LIMIT;
+  const searchOnly = search?.searchOnly;
+  return {
+    parsed,
+    listed: searchOnly?.size ? rows.filter(({ id }) => !searchOnly.has(id)) : rows,
+    found: (filter: FollowUp | null) =>
+      parsed === null
+        ? rows
+        : rows.filter(
+            (item, index) =>
+              (filter === null || item.state === filter) && matchesSearch(entries[index]!, parsed)
+          ),
+    limit,
+    /** "Show more" under `count` rows found; null: all are drawn. */
+    more: (count: number): ListMore | null =>
+      parsed !== null && count > limit
+        ? {
+            loading: false,
+            onPress: () => setPaged({ typed: parsed.typed, limit: limit + LIST_LIMIT })
+          }
+        : null
+  };
+}
+
 /** Mobile's expired invoices: left out of the list until shown (useExpired), and the button. */
 type ExpiredView = {
   /** The list's rows: without the expired ones unless shown. */
@@ -75,13 +130,14 @@ type ExpiredView = {
  * filter, unchecked in "Status" (parts.tsx' EXPIRED_HIDDEN). An expired invoice received nothing
  * (payment-link/final.ts, model.ts' linkItem): leaving it out hides no money. Shown until the
  * screen is left, or until no row is expired any more. A list of expired rows only, hidden, never
- * says "No transactions yet.": the button under it is what shows.
+ * says "No transactions yet.": the button under it is what shows. `items`: the rows a search found,
+ * else `all` of them.
  */
-function useExpired(items: readonly ActivityItem[]): ExpiredView {
+function useExpired(items: readonly ActivityItem[], all: readonly ActivityItem[]): ExpiredView {
   const [shown, setShown] = useState(false);
   const kept = items.filter((item) => item.state !== "expired");
   const count = items.length - kept.length;
-  if (shown && count === 0) setShown(false);
+  if (shown && !all.some((item) => item.state === "expired")) setShown(false);
   return {
     rows: shown ? items : kept,
     count,
@@ -185,6 +241,40 @@ function useListInSight(scroll: RefObject<ScrollViewInstance | null>, room: numb
   };
 }
 
+/**
+ * A phone's search opened: the page scrolls until its field heads the screen (`minHeight`: the
+ * content tall enough for it to stay there, however few rows are found), and back to where it was
+ * once closed. Back on the screen, a search left open heads it at once.
+ */
+function useSearchAtTop(scroll: RefObject<ScrollViewInstance | null>, open: boolean) {
+  const reduceMotion = useReducedMotion();
+  const [titleTop, setTitleTop] = useState<number | null>(null);
+  const [height, setHeight] = useState(0);
+  const offset = useRef(0);
+  const before = useRef(0);
+  // Null until the title is measured.
+  const placed = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (titleTop === null || placed.current === open) return;
+    const first = placed.current === null;
+    placed.current = open;
+    if (first && !open) return;
+    if (open) before.current = offset.current;
+    scroll.current?.scrollTo({
+      y: open ? titleTop : before.current,
+      animated: !first && !reduceMotion
+    });
+  }, [open, titleTop, reduceMotion, scroll]);
+  return {
+    minHeight: open && titleTop !== null ? titleTop + height : undefined,
+    onLayout: (event: LayoutChangeEvent) => setHeight(event.nativeEvent.layout.height),
+    titleLayout: (event: LayoutChangeEvent) => setTitleTop(event.nativeEvent.layout.y),
+    onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      offset.current = event.nativeEvent.contentOffset.y;
+    }
+  };
+}
+
 /** How often a scroll view tells its scroll (ms): each frame, to keep the list's top in sight. */
 const SCROLL_THROTTLE_MS = 16;
 
@@ -217,6 +307,8 @@ type ActivityViewProps = {
   onAccepted?: () => void;
   /** The owner's list: a sale to Mt Pelerin's "Track the sale" (ActivitySheet). */
   onFollowSale?: (sale: MtpSaleRecord) => void;
+  /** The owner's list: its search, in the list's title row; absent, the list has none. */
+  search?: ActivitySearch;
 };
 
 /**
@@ -225,7 +317,8 @@ type ActivityViewProps = {
  * it), `listAction` at the title's right ("Export", an icon), all scrolling together under `footer`
  * ("Send") and the dock, both floating over it (DockScrollView, DockActions). The scrolling part
  * spans the screen's width, out of the frame's gutter (PosFrame), each part taking it back
- * (`guttered`, the list's `inset`).
+ * (`guttered`, the list's `inset`). While something is looked for (`search`), the list holds the
+ * rows found alone, without the days' nets (they would add up part of a day), under their count.
  */
 export function MobileActivity({
   items,
@@ -243,6 +336,7 @@ export function MobileActivity({
   listAction,
   onAccepted,
   onFollowSale,
+  search,
   arrival = false
 }: ActivityViewProps & {
   top: ReactNode;
@@ -257,17 +351,27 @@ export function MobileActivity({
   const sight = useListInSight(scroll, MOBILE_TITLE_ROOM);
   // The rows shown: those arrived while the list's top is out of sight wait (arrivals.ts).
   const { rows, arriving, held } = useArrivals(items, sight.away);
-  const view = useFollowUps(rows, states);
-  const expired = useExpired(rows);
+  const { parsed, listed, found, limit, more: moreFound } = useSearch(rows, format, search);
+  const view = useFollowUps(listed, states);
+  const expired = useExpired(found(view.filter), rows);
   const { opened, open, close } = useOpened(items, onOpen);
+  const atTop = useSearchAtTop(scroll, search?.open ?? false);
+  const title = <ListTitle root={rootTitle} view={view} syncing={syncing} />;
+  // Of the search, null while nothing is looked for: never "No transactions yet." meanwhile.
+  const status = search && parsed !== null ? search.status : null;
   return (
     <Arrival fade={arrival} style={styles.mobile}>
       <DockScrollView
         ref={scroll}
         style={[styles.scroll, styles.fullWidth]}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { minHeight: atTop.minHeight }]}
         showsVerticalScrollIndicator={false}
-        onScroll={sight.onScroll}
+        keyboardShouldPersistTaps={search ? "handled" : undefined}
+        onLayout={atTop.onLayout}
+        onScroll={(event) => {
+          sight.onScroll(event);
+          atTop.onScroll(event);
+        }}
         scrollEventThrottle={SCROLL_THROTTLE_MS}
         testID="activity-scroll"
       >
@@ -281,30 +385,56 @@ export function MobileActivity({
               <FollowUpCard view={view} format={format} />
             </>
           ) : null}
-          <View style={[styles.listTitle, listAction ? styles.listTitleRow : null]}>
-            <View style={styles.listTitleText}>
-              <ListTitle root={rootTitle} view={view} syncing={syncing} />
-            </View>
-            {/* Its 44 px target taller than the title: the row keeps the title's height. */}
-            {listAction ? <View style={styles.listAction}>{listAction}</View> : null}
-          </View>
+          {search ? (
+            <SearchTitle
+              search={search}
+              title={title}
+              action={() => listAction}
+              desktop={false}
+              onLayout={atTop.titleLayout}
+            />
+          ) : (
+            <View style={styles.listTitle}>{title}</View>
+          )}
           {format.hasRate ? null : <Text style={styles.noRate}>{t("wallet.noRate")}</Text>}
+          {status !== null && expired.rows.length > 0 ? (
+            <View style={styles.found}>
+              <SearchCount count={expired.rows.length} status={status} />
+            </View>
+          ) : null}
+          {status === "incomplete" ? (
+            <View style={styles.incomplete}>
+              <SearchIncomplete />
+            </View>
+          ) : null}
         </View>
         <View onLayout={sight.listLayout}>
-          <ActivityList
-            items={expired.rows}
-            filter={view.filter}
-            format={format}
-            onOpen={open}
-            empty={!syncing && expired.count === 0}
-            emptyGuide={emptyGuide}
-            inset={gutter}
-            listedFrom={listedFrom}
-            arriving={arriving}
-          />
+          <SearchFade search={search}>
+            <ActivityList
+              items={parsed === null ? expired.rows : expired.rows.slice(0, limit)}
+              filter={view.filter}
+              format={format}
+              onOpen={open}
+              empty={!syncing && expired.count === 0 && parsed === null}
+              emptyGuide={emptyGuide}
+              inset={gutter}
+              listedFrom={parsed === null ? listedFrom : null}
+              arriving={arriving}
+            />
+            {search && status === "complete" && expired.count + expired.rows.length === 0 ? (
+              <View style={styles.guttered}>
+                <SearchNone search={search} desktop={false} />
+              </View>
+            ) : null}
+          </SearchFade>
         </View>
-        <ShowMore more={more} filter={view.filter} />
+        {status === "searching" ? <SearchRunning /> : null}
+        <ShowMore
+          more={parsed === null ? more : moreFound(expired.rows.length)}
+          filter={parsed === null ? view.filter : null}
+        />
         <ExpiredToggle expired={expired} filter={view.filter} />
+        {search?.open ? <KeyboardRoom /> : null}
       </DockScrollView>
       <ArrivalsPill count={held} onPress={sight.toTop} top={space[4]} />
       {footer ? <DockActions style={styles.footer}>{footer}</DockActions> : null}
@@ -324,7 +454,8 @@ export function MobileActivity({
  * Desktop: the header (the title, and `aside`: the balance and "Send", or the employee), `notice`
  * under it (what the wallet's sync could not prove, useWalletData), "To follow up" in tiles when it
  * has a row to follow, then the table under its breadcrumb, `listAction` at the breadcrumb's right
- * ("New invoice"). `items` null:
+ * ("New invoice"), after `exportAction` ("Export"), which gives way to the search's field with the
+ * breadcrumb (SearchTitle). `items` null:
  * `children` instead (loading, a failure). `arrival`: the screen waited on its loading scene, the
  * table fades in under the header (Arrival.tsx).
  */
@@ -344,6 +475,8 @@ export function DesktopActivity({
   /** The share that waits for its sale, above the notice; it brings its own margins (it folds). */
   waiting?: ReactNode;
   items: readonly ActivityItem[] | null;
+  /** Beside the search; `compact`: its icon alone, the breadcrumb's row too narrow for its name. */
+  exportAction?: (compact: boolean) => ReactNode;
   listAction?: ReactNode;
   children?: ReactNode;
   arrival?: boolean;
@@ -381,18 +514,29 @@ function DesktopBody({
   onOpen,
   emptyGuide,
   more = null,
+  exportAction,
   listAction,
   onAccepted,
-  onFollowSale
-}: ActivityViewProps & { listAction?: ReactNode }) {
+  onFollowSale,
+  search
+}: ActivityViewProps & {
+  exportAction?: (compact: boolean) => ReactNode;
+  listAction?: ReactNode;
+}) {
   const styles = useStyles();
   const { t } = useTranslation();
   const scroll = useRef<ScrollViewInstance>(null);
   const sight = useListInSight(scroll, 0);
   // The rows shown: those arrived while the table's top is out of sight wait (arrivals.ts).
   const { rows, arriving, held } = useArrivals(items, sight.away);
-  const view = useFollowUps(rows, states);
+  const { parsed, listed, found, limit, more: moreFound } = useSearch(rows, format, search);
+  const view = useFollowUps(listed, states);
+  const matches = found(view.filter);
+  const table = useActivityTable(matches, view.filter, format, showBy);
   const { opened, open, close } = useOpened(items, onOpen);
+  const title = <Breadcrumb root={rootTitle} view={view} syncing={syncing} />;
+  // Of the search, null while nothing is looked for: never "No transactions yet." meanwhile.
+  const status = search && parsed !== null ? search.status : null;
   return (
     <>
       {hasFollowUps(view) ? (
@@ -404,9 +548,17 @@ function DesktopBody({
         </View>
       ) : null}
       <View style={styles.tableTitle}>
-        <View style={styles.tableTitleCrumb}>
-          <Breadcrumb root={rootTitle} view={view} syncing={syncing} />
-        </View>
+        {search ? (
+          <SearchTitle
+            search={search}
+            title={title}
+            action={(compact) => exportAction?.(compact)}
+            desktop
+            count={status === null ? 0 : table.shown.size}
+          />
+        ) : (
+          <View style={styles.tableTitleCrumb}>{title}</View>
+        )}
         {listAction}
       </View>
       <View style={styles.scroll}>
@@ -422,19 +574,46 @@ function DesktopBody({
           {format.hasRate ? null : (
             <Text style={[styles.noRate, styles.noRateDesktop]}>{t("wallet.noRate")}</Text>
           )}
-          <View onLayout={sight.listLayout}>
+          {status === "incomplete" ? (
+            <View style={styles.incompleteDesktop}>
+              <SearchIncomplete />
+            </View>
+          ) : null}
+          {/* Nothing found, which an incomplete search does not prove: no table, but for its sort
+              and its filters, kept. */}
+          <View
+            onLayout={sight.listLayout}
+            style={status === "incomplete" && matches.length === 0 ? styles.hidden : null}
+          >
             <ActivityTable
-              items={rows}
-              filter={view.filter}
+              items={matches}
+              view={table}
               format={format}
-              showBy={showBy}
               onOpen={open}
               empty={!syncing}
               emptyGuide={emptyGuide}
               arriving={arriving}
+              search={
+                search && {
+                  parsed,
+                  limit,
+                  noMatch:
+                    status === "complete" ? (
+                      <SearchNone search={search} desktop />
+                    ) : (
+                      <View style={styles.runningInTable}>
+                        <SearchRunning />
+                      </View>
+                    )
+                }
+              }
+            />
+            {status === "searching" && matches.length > 0 ? <SearchRunning /> : null}
+            <ShowMore
+              more={parsed === null ? more : moreFound(table.shown.size)}
+              filter={parsed === null ? view.filter : null}
             />
           </View>
-          <ShowMore more={more} filter={view.filter} />
         </ScrollView>
         <ArrivalsPill count={held} onPress={sight.toTop} top={space[5]} />
       </View>
@@ -465,9 +644,9 @@ const useStyles = makeStyles(({ colors }) => ({
   guttered: { paddingHorizontal: gutter },
   followUpTitle: { paddingTop: 26, paddingBottom: 12 },
   listTitle: { paddingTop: 28, paddingBottom: 2 },
-  listTitleRow: { flexDirection: "row", alignItems: "center", gap: space[5] },
-  listTitleText: { flex: 1, minWidth: 0 },
-  listAction: { marginVertical: -12 },
+  // The search's count, 12 px under its field (the title's 2 px below included).
+  found: { height: 29, paddingTop: 10, paddingHorizontal: 4 },
+  incomplete: { paddingTop: 12 },
   footer: { paddingTop: 12 },
   noRate: {
     ...sans(500),
@@ -516,5 +695,10 @@ const useStyles = makeStyles(({ colors }) => ({
     paddingBottom: 10
   },
   tableTitleCrumb: { flex: 1, minWidth: 0 },
+  // Above the table, as the breadcrumb.
+  incompleteDesktop: { marginBottom: 10 },
+  hidden: { display: "none" },
+  // Its own 20 px above.
+  runningInTable: { paddingBottom: space[7] },
   tableContent: { paddingHorizontal: 38, paddingBottom: 24 }
 }));

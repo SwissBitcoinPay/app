@@ -22,6 +22,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { createBase58check } from "@scure/base";
 
 import { closeAccount, getAccountWalletId, updateAccount } from "@/features/account/session";
+import * as ActivitySearchParts from "@/features/activity/ActivitySearch";
 import { rememberImage } from "@/features/media/images";
 import { AUTO_LOCK_AFTER_MS } from "@/features/navigation/auto-lock";
 import { DISCREET_STORE_KEY, parseStoredDiscreet } from "@/features/wallet/discreet-format";
@@ -226,6 +227,8 @@ const routes = {
   "(app)/settings/index": SettingsScreen,
   "(app)/wallet/_layout": WalletLayout,
   "(app)/wallet/index": WalletRoute,
+  // An invoice's details (invoices-screen.test.tsx tests them): what "Wallet" keeps under them.
+  "(app)/wallet/invoice/[id]": () => null,
   pay: PaymentLinkScreen
 };
 
@@ -3414,6 +3417,266 @@ describe("wallet screen", () => {
     }
   });
 
+  describe.each([
+    ["a phone", false],
+    ["a computer", true]
+  ])("the search, on %s", (_, desktop) => {
+    beforeEach(() => {
+      mockDesktop.mockReturnValue(desktop);
+      // The records and the declarations are read, as with the app's network.
+      mockNetwork.mockReturnValue("mainnet");
+    });
+
+    const row = (id: string) => screen.queryByTestId(`activity-row-payment:${id}`);
+    const rows = () => screen.queryAllByTestId(/^activity-row-/);
+    const count = () => screen.queryByTestId("activity-search-count");
+    const searching = () => screen.queryByTestId("activity-search-status");
+    const none = () => screen.queryByTestId("activity-search-none");
+    const incomplete = () => screen.queryByTestId("activity-search-incomplete");
+    const type = (text: string) =>
+      fireEvent.changeText(screen.getByTestId("activity-search"), text);
+    const openSearch = async () => {
+      await fireEvent.press(await screen.findByTestId("activity-search-open"));
+      expect(screen.getByTestId("activity-search")).toBeTruthy();
+    };
+
+    /**
+     * `length` Lightning payments received, the newest first, a second apart; the oldest is noted
+     * "Hélène, table 7". Each has its hash: its sale is asked to the relays.
+     */
+    const busy = (length: number) => {
+      const newest = Math.floor(Date.now() / 1000) - 60;
+      return Array.from({ length }, (_unused, index) => ({
+        id: `busy-${index}`,
+        paymentType: sdk.PaymentType.Receive,
+        status: sdk.PaymentStatus.Completed,
+        amount: BigInt(1000),
+        fees: BigInt(0),
+        timestamp: BigInt(newest - index),
+        method: sdk.PaymentMethod.Lightning,
+        details: {
+          tag: sdk.PaymentDetails_Tags.Lightning,
+          inner: {
+            description: index === length - 1 ? "Hélène, table 7" : "Counter",
+            invoice: `lnbc${index}`,
+            destinationPubkey: "02ab",
+            htlcDetails: { paymentHash: index.toString(16).padStart(64, "a") }
+          }
+        }
+      }));
+    };
+
+    it("lists only what matches as it is typed, with its count, then all again once cleared", async () => {
+      await openWalletScreen();
+      await waitFor(() => expect(row("p1")).toBeTruthy());
+      const balance = () =>
+        within(screen.getByTestId("wallet-balance"))
+          .getAllByText(/\d/)
+          .map((text) => text.props.children);
+      const before = balance();
+      expect(screen.queryByTestId("activity-search")).toBeNull();
+
+      await openSearch();
+      // Nothing typed yet: the list as it was.
+      expect(rows()).toHaveLength(3);
+      expect(count()).toBeNull();
+      await type("BAKEHOUSE");
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      expect(row("p2")).toBeTruthy();
+      expect(count()).toHaveTextContent("1 transaction found");
+      // The whole history is listed already: nothing more is looked for.
+      await waitFor(() => expect(searching()).toBeNull());
+      expect(incomplete()).toBeNull();
+      // Part of a day: no net.
+      expect(screen.queryByLabelText(/^Day's net/)).toBeNull();
+      // "To follow up" and the balance do not move.
+      expect(screen.getByTestId("activity-follow-up-unconfirmed")).toBeTruthy();
+      expect(balance()).toEqual(before);
+
+      await fireEvent.press(screen.getByTestId("activity-search-clear"));
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      expect(count()).toBeNull();
+      await waitFor(() => expect(screen.queryByTestId("activity-search")).toBeNull());
+    });
+
+    it("finds a payment by its amount, in francs and in sats, and by its hash", async () => {
+      await openWalletScreen();
+      await waitFor(() => expect(row("p1")).toBeTruthy());
+      await within(row("p1")!).findByText(chf(1842));
+      await openSearch();
+      for (const query of ["18,4", "18420", "7f2c04b1"]) {
+        await type(query);
+        await waitFor(() => expect(rows()).toHaveLength(1));
+        expect([query, row("p1") !== null]).toEqual([query, true]);
+      }
+    });
+
+    it("goes on by itself to the wallet's first payment, then gives the list back as it was", async () => {
+      sdk.fakeWallet.payments = busy(640);
+      await openWalletScreen();
+      await waitFor(() => expect(rows()).toHaveLength(100));
+      expect(screen.getByTestId("activity-more")).toBeTruthy();
+      await openSearch();
+
+      // The relays hold their answers: older payments are read, their sales not yet.
+      const release = relays.holdQueries();
+      await type("helene");
+      await waitFor(() => expect(searching()).toBeTruthy());
+      expect(rows()).toHaveLength(0);
+      // Not proven yet.
+      expect(none()).toBeNull();
+      expect(screen.queryByText("No transactions yet.")).toBeNull();
+      expect(screen.queryByTestId("wallet-empty")).toBeNull();
+
+      await act(async () => release());
+      await waitFor(() => expect(row("busy-639")).toBeTruthy(), { timeout: 10_000 });
+      expect(rows()).toHaveLength(1);
+      expect(count()).toHaveTextContent("1 transaction found");
+      await waitFor(() => expect(searching()).toBeNull());
+      expect(incomplete()).toBeNull();
+
+      // Every payment is found: drawn 100 at a time.
+      await type("counter");
+      await waitFor(() => expect(count()).toHaveTextContent("639 transactions found"));
+      expect(rows()).toHaveLength(100);
+      await fireEvent.press(screen.getByTestId("activity-more"));
+      await waitFor(() => expect(rows()).toHaveLength(200));
+
+      await fireEvent.press(screen.getByTestId("activity-search-clear"));
+      await waitFor(() => expect(rows()).toHaveLength(100));
+      expect(row("busy-0")).toBeTruthy();
+      expect(row("busy-100")).toBeNull();
+      expect(screen.getByTestId("activity-more")).toBeEnabled();
+    });
+
+    it("says nothing matches once the whole history is read, and offers to clear", async () => {
+      await openWalletScreen();
+      await waitFor(() => expect(row("p1")).toBeTruthy());
+      await openSearch();
+      await type("Zürich");
+      await waitFor(() => expect(none()).toBeTruthy());
+      expect(none()).toHaveTextContent(/No transactions match “Zürich”\./);
+      expect(count()).toBeNull();
+      expect(searching()).toBeNull();
+      await fireEvent.press(screen.getByTestId("activity-search-none-clear"));
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      expect(none()).toBeNull();
+    });
+
+    it("goes on while the wallet's first sync runs", async () => {
+      const release = sdk.holdFirstSync();
+      await openWalletScreen();
+      await waitFor(() => expect(row("p1")).toBeTruthy());
+      await openSearch();
+      await type("zurich");
+      await waitFor(() => expect(searching()).toBeTruthy());
+      expect(none()).toBeNull();
+      await act(async () => release());
+      await waitFor(() => expect(none()).toBeTruthy());
+      expect(searching()).toBeNull();
+    });
+
+    it("warns that results may be missing when the older sales could not be read", async () => {
+      sdk.fakeWallet.payments = busy(140);
+      await openWalletScreen();
+      await waitFor(() => expect(rows()).toHaveLength(100));
+      for (const relay of DEFAULT_RELAYS) relays.unreachable.add(relay);
+      try {
+        await openSearch();
+        await type("helene");
+        await waitFor(() => expect(incomplete()).toBeTruthy(), { timeout: 10_000 });
+        // Its row as the wallet has it.
+        expect(row("busy-139")).toBeTruthy();
+        await type("zurich");
+        await waitFor(() => expect(rows()).toHaveLength(0));
+        expect(incomplete()).toHaveTextContent(
+          /Part of the history could not be read: some results may be missing\./
+        );
+        // Never "none" without all of it read.
+        expect(none()).toBeNull();
+      } finally {
+        relays.unreachable.clear();
+      }
+    });
+
+    it("combines with the state chosen in To follow up", async () => {
+      await openWalletScreen();
+      await waitFor(() => expect(row("p1")).toBeTruthy());
+      await fireEvent.press(screen.getByTestId("activity-follow-up-unconfirmed"));
+      await openSearch();
+      await type("sats");
+      await waitFor(() => expect(count()).toHaveTextContent("1 transaction found"));
+      expect(rows()).toHaveLength(1);
+      expect(row("p3")).toBeTruthy();
+    });
+
+    it("keeps the expired invoices found behind their button", async () => {
+      const { expired } = await publishErinLinks();
+      await openWalletScreen();
+      await waitFor(() => expect(row("p1")).toBeTruthy());
+      await openSearch();
+      await type("table 3");
+      const show = await screen.findByTestId(
+        desktop ? "activity-show-expired" : "activity-expired-toggle"
+      );
+      expect(show).toHaveTextContent("Show expired (1)");
+      expect(screen.queryByTestId(`activity-row-link:${expired.id}`)).toBeNull();
+      // Found, though hidden: never told missing.
+      expect(none()).toBeNull();
+      expect(count()).toBeNull();
+      await fireEvent.press(show);
+      expect(await screen.findByTestId(`activity-row-link:${expired.id}`)).toBeTruthy();
+      await waitFor(() => expect(count()).toHaveTextContent("1 transaction found"));
+    });
+
+    it("stays while a result's details show, and goes with the screen", async () => {
+      await openWalletScreen();
+      await waitFor(() => expect(row("p1")).toBeTruthy());
+      await openSearch();
+      await type("bakehouse");
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      await fireEvent.press(row("p2")!);
+      expect(await screen.findByTestId("activity-detail-sheet")).toBeTruthy();
+      await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(screen.queryByTestId("activity-detail-sheet")).toBeNull());
+      expect(screen.getByTestId("activity-search")).toHaveProp("value", "bakehouse");
+      expect(rows()).toHaveLength(1);
+
+      // An invoice's screen, over "Wallet": still there on the way back.
+      await act(async () => router.push("/wallet/invoice/1"));
+      await act(async () => router.back());
+      await waitFor(() =>
+        expect(screen.getByTestId("activity-search")).toHaveProp("value", "bakehouse")
+      );
+      await waitFor(() => expect(rows()).toHaveLength(1));
+
+      await act(async () => router.navigate("/settings"));
+      await act(async () => router.navigate("/wallet"));
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      await waitFor(() => expect(screen.queryByTestId("activity-search")).toBeNull());
+    });
+
+    it("closes when its empty field is left, and on Escape", async () => {
+      await openWalletScreen();
+      await waitFor(() => expect(row("p1")).toBeTruthy());
+      await openSearch();
+      await fireEvent(screen.getByTestId("activity-search"), "blur");
+      await waitFor(() => expect(screen.queryByTestId("activity-search")).toBeNull());
+
+      await openSearch();
+      await type("bakehouse");
+      await waitFor(() => expect(rows()).toHaveLength(1));
+      // Left with something in it: it stays.
+      await fireEvent(screen.getByTestId("activity-search"), "blur");
+      expect(rows()).toHaveLength(1);
+      await fireEvent(screen.getByTestId("activity-search"), "keyPress", {
+        nativeEvent: { key: "Escape" }
+      });
+      await waitFor(() => expect(rows()).toHaveLength(3));
+      await waitFor(() => expect(screen.queryByTestId("activity-search")).toBeNull());
+    });
+  });
+
   it('offers no "Show more" while every movement shows', async () => {
     await openWalletScreen();
     expect(await screen.findByTestId("activity-row-payment:p1")).toBeTruthy();
@@ -3963,6 +4226,42 @@ describe("wallet screen", () => {
       await fireEvent.press(screen.getByTestId("activity-clear-filter"));
       expect(await screen.findByTestId("activity-row-payment:p1")).toBeTruthy();
       expect(screen.getByTestId("activity-follow-up-unconfirmed")).not.toBeSelected();
+    });
+
+    it("never tells another count than the rows found, from a search's first render", async () => {
+      const title = jest.spyOn(ActivitySearchParts, "SearchTitle");
+      try {
+        await openWalletScreen();
+        await screen.findByTestId("activity-row-payment:p3");
+        await fireEvent.press(screen.getByTestId("activity-search-open"));
+        await fireEvent.changeText(screen.getByTestId("activity-search"), "bakehouse");
+        await waitFor(() =>
+          expect(screen.getByTestId("activity-search-count")).toHaveTextContent(
+            "1 transaction found"
+          )
+        );
+        const counts = title.mock.calls
+          .filter(([{ search }]) => search.parsed !== null)
+          .map(([{ count }]) => count);
+        expect(new Set(counts)).toEqual(new Set([1]));
+      } finally {
+        title.mockRestore();
+      }
+    });
+
+    it("counts the rows a search finds as its columns' filters leave them", async () => {
+      await openWalletScreen();
+      await screen.findByTestId("activity-row-payment:p3");
+      await fireEvent.press(screen.getByTestId("activity-search-open"));
+      await fireEvent.changeText(screen.getByTestId("activity-search"), "sats");
+      const count = () => screen.queryByTestId("activity-search-count");
+      await waitFor(() => expect(count()).toHaveTextContent("3 transactions found"));
+
+      await fireEvent.press(screen.getByTestId("activity-column-source"));
+      const sources = within(screen.getByTestId("activity-column-source-menu"));
+      await fireEvent.press(sources.getByLabelText("Sent, 2"));
+      expect(screen.getAllByTestId(/^activity-row-/)).toHaveLength(1);
+      expect(count()).toHaveTextContent("1 transaction found");
     });
 
     it("sorts the movements by a column and filters them by its values", async () => {
@@ -5836,6 +6135,13 @@ describe("sattle.me's fees and the share that waits for its sale", () => {
   const NOON = new Date(2027, 0, 10, 12, 0);
   const seconds = NOON.getTime() / 1000;
   const FEE_KEY = deriveFeeKey(deriveTeamKeys(walletSecret(testSeed())));
+  const splitSettings = {
+    ...settings,
+    bitcoinPercent: 70,
+    splitSince: seconds - 3 * 24 * 3600,
+    saleMode: "manual",
+    payoutAccountId: "account-1"
+  } as const;
 
   const payment = (id: string, sats: number, at: number, patch: Record<string, unknown> = {}) => ({
     id,
@@ -5869,13 +6175,7 @@ describe("sattle.me's fees and the share that waits for its sale", () => {
     signIn
       .mockReset()
       .mockResolvedValue({ seed: testSeed(), credentialId: null, userHandle: null });
-    await saveMerchantSettings(TEST_WALLET_ID, {
-      ...settings,
-      bitcoinPercent: 70,
-      splitSince: seconds - 3 * 24 * 3600,
-      saleMode: "manual",
-      payoutAccountId: "account-1"
-    });
+    await saveMerchantSettings(TEST_WALLET_ID, splitSettings);
     sdk.fakeWallet.balanceSats = 142_203n;
     sdk.fakeWallet.payments = [
       payment("aa", 42_500, seconds - 600),
@@ -5950,6 +6250,66 @@ describe("sattle.me's fees and the share that waits for its sale", () => {
       /On the 30% converted to CHF/
     );
   }, 30_000);
+
+  it.each([
+    ["the share that waits", []],
+    [
+      "the balance, a share kept in bitcoin",
+      [{ since: seconds - 3 * 24 * 3600, through: seconds - 60, at: seconds - 60 }]
+    ]
+  ])(
+    "leaves %s as it is while a search reads older sendings",
+    async (_, splitReleases) => {
+      await saveMerchantSettings(TEST_WALLET_ID, { ...splitSettings, splitReleases });
+      sdk.fakeWallet.payments = [
+        ...sdk.fakeWallet.payments,
+        ...Array.from({ length: 330 }, (_unused, index) =>
+          payment(`old-${index}`, 1000, seconds - 40 * 24 * 3600 - index, {
+            ...(index % 2 === 0 && { paymentType: sdk.PaymentType.Send }),
+            details: {
+              tag: sdk.PaymentDetails_Tags.Lightning,
+              inner: {
+                description: index === 328 ? "Hélène, table 7" : "Counter",
+                invoice: `lnbc${index}`,
+                destinationPubkey: "02ab",
+                htlcDetails: { paymentHash: index.toString(16).padStart(64, "c") }
+              }
+            }
+          })
+        )
+      ];
+      await openWalletScreen();
+      const told = () =>
+        ["wallet-balance", "split-waiting-amount"].map((id) =>
+          screen
+            .queryAllByTestId(id)
+            .flatMap((node) => within(node).getAllByText(/\d/))
+            .map((text) => text.props.children)
+        );
+      await screen.findByTestId("activity-more", {}, { timeout: 10_000 });
+      if (splitReleases.length === 0) {
+        await screen.findByTestId("split-waiting-amount", {}, { timeout: 10_000 });
+      }
+      await act(async () => jest.advanceTimersByTimeAsync(2_000));
+      const before = told();
+
+      await fireEvent.press(screen.getByTestId("activity-search-open"));
+      const release = relays.holdQueries();
+      await fireEvent.changeText(screen.getByTestId("activity-search"), "helene");
+      await act(async () => jest.advanceTimersByTimeAsync(2_000));
+      // The older sendings' sales are not known yet.
+      expect(screen.getByTestId("activity-search-status")).toBeTruthy();
+      expect(told()).toEqual(before);
+
+      await act(async () => release());
+      await waitFor(() => expect(screen.queryByTestId("activity-search-status")).toBeNull(), {
+        timeout: 10_000
+      });
+      expect(screen.getByTestId("activity-row-payment:old-328")).toBeTruthy();
+      expect(told()).toEqual(before);
+    },
+    30_000
+  );
 
   it("tells no fee in a build without an address, and still sets the share aside", async () => {
     delete process.env.EXPO_PUBLIC_SATTLE_FEE_SPARK_ADDRESS;

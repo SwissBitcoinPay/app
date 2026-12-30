@@ -1,6 +1,7 @@
 ### Uutta
 
 - **Viitevaluutta**: **Omanin rial (OMR)** voidaan valita, kolmella desimaalillaan, myös **Kassan valuutaksi**. Sen summat seuraavat bitcoinin dollarimääräistä hintaa kiinteällä pariteetilla 2,6008 dollaria = 1 rial, joka tarkistetaan vuosittain.
+- **Lompakko**: Löydä tapahtuma kirjoittamalla nimi, summa tai viite: haku käy läpi tilisi koko historian. <!-- preview:wallet-search -->
 
 ### Korjattu
 

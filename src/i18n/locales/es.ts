@@ -4008,6 +4008,15 @@ const es: Translations = {
     showExpired: "Mostrar las caducadas ({{count}})",
     hideExpired: "Ocultar las caducadas",
     showMore: "Ver más",
+    search: {
+      placeholder: "Buscar un movimiento",
+      clear: "Borrar la búsqueda",
+      count_one: "{{count}} movimiento encontrado",
+      count_other: "{{count}} movimientos encontrados",
+      searching: "Buscando en todo el historial…",
+      none: "Ningún movimiento coincide con «{{query}}».",
+      incomplete: "No se ha podido leer una parte del historial: pueden faltar resultados."
+    },
     arrivals_one: "{{count}} movimiento nuevo",
     arrivals_other: "{{count}} movimientos nuevos",
     expiredHidden: "Las facturas caducadas están ocultas.",
@@ -6298,6 +6307,10 @@ const es: Translations = {
       "code-choice": {
         title: "Código a elegir",
         body: "Al cobrar, muestra solo el código Lightning o solo el de Bitcoin cuando la cartera del cliente no lea el código unificado."
+      },
+      "wallet-search": {
+        title: "Búsqueda de movimientos",
+        body: "En Monedero, escribe un nombre, un importe o una referencia: se busca en todo el historial de tu cuenta."
       }
     },
     scenes: {
@@ -6317,6 +6330,8 @@ const es: Translations = {
       cardAfter: "135.540 sats",
       topUpSats: "+123.140 sats",
       topUpPaid: "Transferencia · 100,00 CHF",
+      savingsSats: "5.000 sats",
+      contactSats: "9.240 sats",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

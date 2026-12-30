@@ -10,6 +10,7 @@ import { PhoneTapScene } from "./scenes/PhoneTapScene";
 import { PromotionScene } from "./scenes/PromotionScene";
 import type { SceneProps } from "./scenes/Scene";
 import { SettingsSearchScene } from "./scenes/SettingsSearchScene";
+import { WalletSearchScene } from "./scenes/WalletSearchScene";
 
 /** Each preview's scene (scenes/Scene.tsx): one per id of the registry. */
 export const SCENES: Readonly<Record<PreviewId, ComponentType<SceneProps>>> = {
@@ -20,5 +21,6 @@ export const SCENES: Readonly<Record<PreviewId, ComponentType<SceneProps>>> = {
   "card-bank-topup": CardBankTopUpScene,
   "phone-tap": PhoneTapScene,
   "code-choice": CodeChoiceScene,
-  "card-links": CardLinkScene
+  "card-links": CardLinkScene,
+  "wallet-search": WalletSearchScene
 };

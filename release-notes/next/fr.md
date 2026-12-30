@@ -1,6 +1,7 @@
 ### Nouveau
 
 - **Devise de référence** : le **rial omanais (OMR)** peut être choisi, avec ses trois décimales, aussi comme **Devise de la caisse**. Ses montants suivent le cours du bitcoin en dollars, à la parité fixe de 2,6008 dollars pour 1 rial, revue chaque année.
+- **Portefeuille** : Retrouvez un mouvement en tapant un nom, un montant ou une référence : la recherche parcourt tout l'historique de votre compte. <!-- preview:wallet-search -->
 
 ### Corrigé
 

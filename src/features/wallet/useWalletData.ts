@@ -123,9 +123,9 @@ async function readFeeAccountPayments(wanted: number) {
  * WALLET_SYNC_LATE_MS, `syncLate` too, and `retrySync` asks the SDK to sync now. The end of the SDK's first sync is not waited for: it proves no read
  * of the network (Wallet.getBalance), the screen would show this device's copy as synced offline.
  *
- * `listLimit`: how many of the newest payments it lists ("Show more" adds LIST_LIMIT more); a new
- * one reads the wallet again at once, the data shown until then saying what it read
- * (`data.listLimit`).
+ * `listLimit`: how many of the newest payments it lists ("Show more" adds LIST_LIMIT more, a search
+ * SEARCH_STEP at a time, given back once it is cleared); a new one reads the wallet again at once,
+ * the data shown until then saying what it read (`data.listLimit`).
  */
 export function useWalletData(listLimit: number = LIST_LIMIT) {
   const wallet = useAccountWallet();
@@ -148,10 +148,10 @@ export function useWalletData(listLimit: number = LIST_LIMIT) {
   const readNow = useRef<(() => void) | null>(null);
   // Asks the SDK to sync now (`retrySync`), while the reads run.
   const syncNow = useRef<(() => void) | null>(null);
-  // What the next read lists: a read started before "Show more" keeps its own (its data says it).
+  // What the next read lists: a read started before it changed keeps its own (its data says it).
   const limit = useRef(listLimit);
 
-  // "Show more": read again at once, not at the next WALLET_REFRESH_MS.
+  // "Show more", a search: read again at once, not at the next WALLET_REFRESH_MS.
   useEffect(() => {
     if (limit.current === listLimit) return;
     limit.current = listLimit;
@@ -212,8 +212,8 @@ export function useWalletData(listLimit: number = LIST_LIMIT) {
       // Once that sync is done for a read that waited for it: as recent as a read starting then,
       // not as one started before the sync.
       const order = ++numbered;
-      // Taken with its number: a read numbered later never lists fewer ("Show more" only adds), so
-      // that the data shown never goes back to a shorter list.
+      // Taken with its number: a read numbered later lists what was asked later, so that the data
+      // shown never goes back to a former limit.
       const wanted = limit.current;
       // Before the payments: a deposit claimed meanwhile is then among them too (the activity
       // matches the two by transaction), never missing from both. Its failure leaves the payments.
@@ -248,13 +248,17 @@ export function useWalletData(listLimit: number = LIST_LIMIT) {
         // token payments included (left out of `payments`): never told all when one is not.
         listedAll = page.listed < wanted;
       }
-      const fees = await readAccountFees({
-        since: Math.min(since, payments.at(-1)?.timestamp ?? since)
-      });
+      // The balances never depend on how far back the list goes: the sales of the older payments
+      // listed, not read yet, would leave what is owed and what waits untold. Read apart, those
+      // tell only their own fees.
+      const fees = await readAccountFees({ since });
+      const oldest = payments.at(-1)?.timestamp ?? since;
+      const olderFees = oldest < since ? await readAccountFees({ since: oldest }) : fees;
       if (!alive) return;
-      if (fees?.readMore && !readingMore) {
+      const readMore = fees?.readMore ?? olderFees?.readMore;
+      if (readMore && !readingMore) {
         readingMore = true;
-        void fees.readMore().then((told) => {
+        void readMore().then((told) => {
           readingMore = false;
           if (told) readSoon();
         });
@@ -272,7 +276,7 @@ export function useWalletData(listLimit: number = LIST_LIMIT) {
         ...accountBalances(sats, fees),
         pending: fees?.pending ?? null,
         releaseSats: fees?.releaseSats ?? 0n,
-        feeOf: fees?.feeOf ?? (() => null),
+        feeOf: (payment) => (payment.timestamp < since ? olderFees : fees)?.feeOf(payment) ?? null,
         feeOnNext: fees?.feeOnNext ?? (() => 0n),
         payments: withoutFeeTransfers(payments),
         listLimit: wanted,

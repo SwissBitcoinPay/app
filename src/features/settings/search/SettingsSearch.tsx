@@ -27,18 +27,17 @@ import Animated, {
   useAnimatedStyle,
   useReducedMotion
 } from "react-native-reanimated";
-import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 
-import { IconButton } from "@/components/ui/IconButton";
+import { KeyboardRoom } from "@/components/ui/KeyboardRoom";
 import { DIALOG_EASING, useOverlay } from "@/components/ui/overlay";
+import { SearchField } from "@/components/ui/SearchField";
 import { Text } from "@/components/ui/Text";
-import { TextField } from "@/components/ui/TextField";
 import { appLockVisible } from "@/features/app-lock/useAppLockSwitch";
 import { useInstallOffer } from "@/features/install/install-offer";
 import { crashReportsVisible } from "@/features/support/useCrashReportsSwitch";
 import type { MerchantSettings } from "@/lib/settings/merchant";
 import type { TerminalProfile } from "@/lib/terminal/model";
-import { makeStyles, motion, radius, sans, space, type, useTheme } from "@/theme";
+import { makeStyles, motion, radius, sans, space, type } from "@/theme";
 
 import { SettingsCard, SettingsRow } from "../parts";
 import { useOpenPayoutBank } from "../payout-draft";
@@ -224,8 +223,8 @@ export function useDesktopResult(
   };
 }
 
-/** The field: its magnifying glass, then what is typed, "Clear the search" once there is some. */
-function SearchField({
+/** The field: "Search a setting". */
+function SettingsSearchField({
   query,
   onChangeQuery,
   onFocus,
@@ -237,35 +236,17 @@ function SearchField({
   onEscape?: () => void;
 }) {
   const { t } = useTranslation();
-  const { colors } = useTheme();
   return (
-    <TextField
-      value={query}
-      onChangeText={onChangeQuery}
+    <SearchField
+      query={query}
+      onChangeQuery={onChangeQuery}
       placeholder={t("settings.search.placeholder")}
-      icon="magnifying-glass"
-      autoCorrect={false}
-      autoCapitalize="none"
-      returnKeyType="search"
+      clearLabel={t("settings.search.clear")}
       maxLength={QUERY_MAX_LENGTH}
       onFocus={onFocus}
-      onKeyPress={(event) => {
-        if (event.nativeEvent.key === "Escape") onEscape?.();
-      }}
-      trailing={
-        query !== "" ? (
-          <IconButton
-            icon="circle-xmark"
-            size={15}
-            color={colors.text.tertiary}
-            label={t("settings.search.clear")}
-            onPress={() => onChangeQuery("")}
-            overhang="right"
-            testID="settings-search-clear"
-          />
-        ) : undefined
-      }
+      onEscape={onEscape}
       testID="settings-search"
+      clearTestID="settings-search-clear"
     />
   );
 }
@@ -340,16 +321,6 @@ function usePhoneMotion() {
 }
 
 /**
- * As high as the keyboard: the screen's scroll view, which does not follow it, scrolls the last
- * results out from under it.
- */
-function KeyboardRoom() {
-  const { height } = useReanimatedKeyboardAnimation();
-  const style = useAnimatedStyle(() => ({ height: Math.max(0, -height.get()) }));
-  return <Animated.View style={style} />;
-}
-
-/**
  * A phone's "Settings": the field first, then, once something is typed, the results in place of
  * the rest of the screen (`children`: the business, the rubrics, the footer).
  */
@@ -374,7 +345,7 @@ export function PhoneSettingsSearch({
   const fade = usePhoneMotion();
   return (
     <LayoutAnimationConfig skipEntering>
-      <SearchField
+      <SettingsSearchField
         query={search.query}
         onChangeQuery={(query) => {
           if (!search.searching && query.trim() !== "") onSearch?.();
@@ -425,7 +396,7 @@ export function useDesktopSettingsSearch({
   return {
     field: (
       <View ref={anchor} collapsable={false} style={styles.desktopField}>
-        <SearchField
+        <SettingsSearchField
           query={search.query}
           onChangeQuery={(query) => {
             search.setQuery(query);

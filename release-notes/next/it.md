@@ -1,6 +1,7 @@
 ### Novità
 
 - **Valuta di riferimento**: il **rial omanita (OMR)** può essere scelto, con i suoi tre decimali, anche come **Valuta della cassa**. I suoi importi seguono il prezzo del bitcoin in dollari, alla parità fissa di 2,6008 dollari per 1 rial, rivista ogni anno.
+- **Portafoglio**: Ritrova un movimento scrivendo un nome, un importo o un riferimento: la ricerca copre tutto lo storico del tuo conto. <!-- preview:wallet-search -->
 
 ### Corretto
 
