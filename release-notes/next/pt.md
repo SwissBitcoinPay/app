@@ -1,6 +1,7 @@
 ### Novidades
 
 - **Moeda de referência**: o **rial omanense (OMR)** pode ser escolhido, com as suas três casas decimais, também como **Moeda da caixa**. Os seus montantes seguem o preço do bitcoin em dólares, à paridade fixa de 2,6008 dólares por 1 rial, revista todos os anos.
+- **Carteira**: Encontre um movimento escrevendo um nome, um montante ou uma referência: a pesquisa percorre todo o histórico da sua conta. <!-- preview:wallet-search -->
 
 ### Corrigido
 

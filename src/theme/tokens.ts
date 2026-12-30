@@ -612,6 +612,14 @@ export const motion = {
   loadingEnter: 260,
   loadingExit: 220,
   loadingArrival: 220,
+  // "Wallet"'s search: its field unrolls in place of the list's title (searchUnfold; with Reduce
+  // Motion it only fades in, searchFade), its placeholder showing a little after
+  // (searchPlaceholderDelay), and the rows found fade in as the list fades out (searchListIn,
+  // fast).
+  searchUnfold: 320,
+  searchPlaceholderDelay: 180,
+  searchFade: 220,
+  searchListIn: 200,
   // A change of theme ("Theme"): the screen as
   // it showed fades out over the screen in the new theme, slowing down (theme-crossfade.ts, in
   // src/features/appearance/). A fade, kept with Reduce Motion.

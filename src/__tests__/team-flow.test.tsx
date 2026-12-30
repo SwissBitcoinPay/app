@@ -2923,6 +2923,8 @@ describe("team", () => {
       expect(screen.queryByTestId("wallet-send")).toBeNull();
       expect(screen.queryByText("To follow up")).toBeNull();
       expect(screen.queryByTestId("activity-follow-ups")).toBeNull();
+      // The search is the owner's "Wallet"'s alone.
+      expect(screen.queryByTestId("activity-search-open")).toBeNull();
 
       // A payment link Alice shared, not paid yet: "To follow up" shows once the screen reads it
       // again (shown again), with its links open, never "Confirming" (no wallet here).

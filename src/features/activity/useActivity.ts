@@ -1,5 +1,5 @@
 import { useIsFocused } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { sentLinks, withInvoices } from "@/features/invoices/activity";
 import { rememberOwnerRows } from "@/features/invoices/rows";
@@ -75,6 +75,7 @@ const NONE_BANK_CARD_SALES: readonly BankCardSale[] = [];
 const NO_LINKS: ReturnType<typeof sentLinks> = [];
 const NO_ORDERS: readonly IntegrationOrder[] = [];
 const NO_ITEMS: readonly ActivityItem[] = [];
+const NONE_ONLY: ReadonlySet<string> = new Set();
 
 /**
  * The payments received (but failed ones), as `hash:at`: each hash once, at its earliest date, as
@@ -203,9 +204,13 @@ function walletViewOf(
  * About `listLimit` movements, the newest (listWindow), the history copied from the v2 account
  * among them: "Show more" asks LIST_LIMIT more. The rows of the older payments it reads show once
  * their sales were asked too (`loadingMore` meanwhile, the list as it was), as the first ones: they
- * would otherwise regroup under a finger.
+ * would otherwise regroup under a finger. Fewer asked (a search cleared): the list is shortened at
+ * once.
+ *
+ * `ownLimit`: what the list holds without the search that asks for more (`listLimit`); the rows
+ * the search alone brings are told apart (`searchOnly`).
  */
-export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
+export function useOwnerActivity(listLimit: number = LIST_LIMIT, ownLimit: number = listLimit) {
   const wallet = useWalletData(listLimit);
   const focused = useIsFocused();
   // The invoices of "New invoice" (src/features/invoices/): their links are read whatever their
@@ -243,6 +248,8 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
   // never awaited by the list, which shows without it until it is read.
   const [legacy, setLegacy] = useState<readonly ActivityItem[]>(NO_ITEMS);
   const [legacyWrites, setLegacyWrites] = useState(0);
+  // Whether a read of it succeeded; null: none ended yet.
+  const [legacyRead, setLegacyRead] = useState<boolean | null>(null);
   useEffect(() => subscribeHistoryChanges(() => setLegacyWrites((count) => count + 1)), []);
   const [onchainTried, setOnchainTried] = useState(false);
   const [onchainRetry, setOnchainRetry] = useState(0);
@@ -296,7 +303,9 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
     if (!focused || !wallet.connected) return;
     let alive = true;
     void readLegacyHistory().then((history) => {
-      if (alive && history) setLegacy(legacyHistoryItems(history.rows));
+      if (!alive) return;
+      if (history) setLegacy(legacyHistoryItems(history.rows));
+      setLegacyRead((read) => read === true || history !== null);
     });
     return () => {
       alive = false;
@@ -422,20 +431,22 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
   // (contact-payments.ts): their names on the rows. The rows do not wait for them: unread, a
   // sending shows as the wallet has it.
   const sends = (data?.payments ?? []).filter((payment) => payment.direction === "send");
-  const mtpSales = useSendingNotes(
+  const mtpNotes = useSendingNotes(
     focused,
     walletId,
     sends.flatMap((payment) => (payment.paymentHash ? [payment.paymentHash] : [])),
     readMtpSalesFound,
     "Reading the Mt Pelerin sales failed"
   );
-  const contactPayments = useSendingNotes(
+  const contactNotes = useSendingNotes(
     focused,
     walletId,
     sends.map((payment) => payment.id),
     readContactPaymentsFound,
     "Reading the sendings' contacts failed"
   );
+  const mtpSales = mtpNotes.notes;
+  const contactPayments = contactNotes.notes;
   // The contacts as they are now (renamed since a sending: its new name), read at each focus.
   const { languageTag } = usePosProfile();
   const book = useContacts(focused && walletId !== null);
@@ -541,10 +552,12 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
   if (data && data.listLimit !== shownLimit && (data.listLimit < shownLimit || caughtUp)) {
     setShownLimit(data.listLimit);
   }
+  // Fewer asked than read: none more shown meanwhile.
+  const limit = Math.min(listLimit, shownLimit);
   const payments =
-    data && data.payments.length > shownLimit ? data.payments.slice(0, shownLimit) : data?.payments;
+    data && data.payments.length > limit ? data.payments.slice(0, limit) : data?.payments;
   // All the wallet has: every payment it read, and it read them all.
-  const listedAll = data !== null && data.listedAll && data.payments.length <= shownLimit;
+  const listedAll = data !== null && data.listedAll && data.payments.length <= limit;
   // Nothing to ask for the payments listed (none received, or every one read already): tried. Those
   // "Show more" reads never take the list away meanwhile.
   const ready =
@@ -557,7 +570,7 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
         onchainSales.has(txid)
       ));
   // Since when the list holds every payment: on sattle.me's own account, whole months were read.
-  const wholeMonths = data?.feeReceipts && data.payments.length <= shownLimit;
+  const wholeMonths = data?.feeReceipts && data.payments.length <= limit;
   const listedSince =
     wholeMonths && !listedAll ? data.since : everyPaymentSince(payments ?? [], listedAll);
   // The payments seen to "Receive"'s bitcoin addresses since then: one seen before may be credited
@@ -570,33 +583,26 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
   // acceptances' read (useAcceptances) and an invoice's details (rows.ts) that nothing changed.
   const deposits = data?.deposits;
   const feeOf = data?.feeOf ?? noFee;
-  const built: ActivityItem[] | null = useMemo(
-    () =>
-      ready
-        ? withSattleFees(
-            ownerActivity({
-              payments: payments ?? [],
-              declarations: declared,
-              onchainSales,
-              deposits: deposits ?? [],
-              links,
-              sales,
-              bankCardSales,
-              ...activityPeople(records),
-              integrationOrders: orders,
-              recovered,
-              mtpSales,
-              contactPayments,
-              contacts,
-              onchainReceipts,
-              now
-            }),
-            feeOf
-          )
-        : null,
+  const rowsOf = useCallback(
+    (listed: readonly WalletPayment[], receipts: typeof onchainReceipts) =>
+      ownerActivity({
+        payments: listed,
+        declarations: declared,
+        onchainSales,
+        deposits: deposits ?? [],
+        links,
+        sales,
+        bankCardSales,
+        ...activityPeople(records),
+        integrationOrders: orders,
+        recovered,
+        mtpSales,
+        contactPayments,
+        contacts,
+        onchainReceipts: receipts,
+        now
+      }),
     [
-      ready,
-      payments,
       declared,
       onchainSales,
       deposits,
@@ -609,11 +615,23 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
       mtpSales,
       contactPayments,
       contacts,
-      onchainReceipts,
-      now,
-      feeOf
+      now
     ]
   );
+  const built: ActivityItem[] | null = useMemo(
+    () => (ready ? withSattleFees(rowsOf(payments ?? [], onchainReceipts), feeOf) : null),
+    [ready, rowsOf, payments, onchainReceipts, feeOf]
+  );
+  // The rows of the older payments a search reads, which the list does not hold without it: "To
+  // follow up" leaves them out, the same before, during and after a search.
+  const searchOnly = useMemo(() => {
+    if (built === null || !payments || payments.length <= ownLimit) return NONE_ONLY;
+    const own = payments.slice(0, ownLimit);
+    const since = everyPaymentSince(own, false);
+    const receipts = new Map([...onchainReceipts].filter(([, { seenAt }]) => seenAt >= since));
+    const listed = new Set(rowsOf(own, receipts).map(({ id }) => id));
+    return new Set(built.flatMap(({ id }) => (listed.has(id) ? [] : [id])));
+  }, [built, payments, ownLimit, onchainReceipts, rowsOf]);
   useAskOwnerFinals(built, links, focused);
   // The owner's acceptances of its sales "Underpaid" (acceptance.ts).
   const accepted = useAcceptances(built, ownerAcceptanceReader(), focused && wallet.connected);
@@ -627,7 +645,7 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
           items: withInvoices(listed, invoices.status === "ready" ? invoices.invoices : []),
           legacy,
           walletFrom: listedSince,
-          limit: shownLimit,
+          limit,
           walletMore: !listedAll
         });
   const items = list?.items ?? null;
@@ -658,6 +676,22 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT) {
     more: list?.more ?? false,
     /** "Show more" asked for more than the list shows yet. */
     loadingMore: listLimit > shownLimit,
+    /** The rows only a search lists, by id (`ownLimit`). */
+    searchOnly,
+    /** What names the rows listed is still being read for the first time. */
+    naming: legacyRead === null || mtpNotes.reading || contactNotes.reading,
+    /**
+     * A read the rows listed need ended without its answer: some may miss, or miss their name.
+     * Never told of a read only running.
+     */
+    unread:
+      missing.some(([hash]) => triedHashes.has(hash)) ||
+      missingDeposits.some(([txid]) => triedTxids.has(txid)) ||
+      (recordsRead && (records === null || records.unread > 0)) ||
+      invoices.status === "failed" ||
+      legacyRead === false ||
+      mtpNotes.unread ||
+      contactNotes.unread,
     /** Reads the acceptances again: the owner just accepted a sale. */
     refreshAcceptances: accepted.refresh
   };
@@ -673,7 +707,8 @@ const readContactPaymentsFound = (ids: readonly string[]) =>
 /**
  * The account's notes of the wallet's sendings, by `keys` (a payment's hash, its id): read for the
  * keys whose note was not looked for yet (not at each read of the wallet), until a majority of the
- * relays answered for them; asked again at the next focus of the screen otherwise.
+ * relays answered for them; asked again at the next focus of the screen otherwise. `reading`: some
+ * were never answered for yet; `unread`: a read of some ended without a majority's answer.
  */
 function useSendingNotes<T>(
   focused: boolean,
@@ -681,20 +716,27 @@ function useSendingNotes<T>(
   keys: readonly string[],
   read: (keys: readonly string[]) => Promise<{ found: ReadonlyMap<string, T>; complete: boolean }>,
   failure: string
-): ReadonlyMap<string, T> {
+): { notes: ReadonlyMap<string, T>; reading: boolean; unread: boolean } {
   const [notes, setNotes] = useState<ReadonlyMap<string, T>>(new Map());
   const [keysRead, setKeysRead] = useState<ReadonlySet<string>>(new Set());
-  const unreadKey = [...new Set(keys)]
-    .filter((key) => !keysRead.has(key))
-    .sort()
-    .join(",");
+  // Those a read ended for, answered or not.
+  const [keysTried, setKeysTried] = useState<ReadonlySet<string>>(new Set());
+  const unreadKeys = [...new Set(keys)].filter((key) => !keysRead.has(key));
+  const unreadKey = unreadKeys.sort().join(",");
+  // Those being read: not asked again as older sendings join the list, their answer kept.
+  const asking = useRef(new Set<string>());
   useEffect(() => {
     if (!focused || !walletId || unreadKey === "") return;
-    let alive = true;
-    const asked = unreadKey.split(",");
+    const asked = unreadKey.split(",").filter((key) => !asking.current.has(key));
+    if (asked.length === 0) return;
+    for (const key of asked) asking.current.add(key);
+    const tried = () => {
+      for (const key of asked) asking.current.delete(key);
+      setKeysTried((known) => new Set([...known, ...asked]));
+    };
     read(asked).then(
       ({ found, complete }) => {
-        if (!alive) return;
+        tried();
         if (found.size > 0) setNotes((known) => new Map([...known, ...found]));
         // Without a majority's answer, the keys without a note are asked again at the next focus
         // of the screen.
@@ -703,13 +745,15 @@ function useSendingNotes<T>(
       },
       (error: unknown) => {
         logFailure(failure, error);
+        tried();
       }
     );
-    return () => {
-      alive = false;
-    };
   }, [failure, focused, read, walletId, unreadKey]);
-  return notes;
+  return {
+    notes,
+    reading: unreadKeys.some((key) => !keysTried.has(key)),
+    unread: unreadKeys.some((key) => keysTried.has(key))
+  };
 }
 
 /**

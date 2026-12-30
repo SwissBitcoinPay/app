@@ -82,7 +82,9 @@ export const PREVIEWS = {
     platforms: ["ios", "android"],
     action: "/settings/bank-card",
     available: () => tapToPayUnavailable() === null
-  }
+  },
+  // The magnifying glass beside "Export" in "Wallet" (src/features/activity/ActivitySearch.tsx).
+  "wallet-search": { audiences: ["owner"], action: "/wallet" }
 } as const satisfies Record<string, Preview>;
 
 export type PreviewId = keyof typeof PREVIEWS;

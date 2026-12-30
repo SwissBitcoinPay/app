@@ -4035,6 +4035,15 @@ const it: Translations = {
     showExpired: "Mostra le scadute ({{count}})",
     hideExpired: "Nascondi le scadute",
     showMore: "Mostra altri",
+    search: {
+      placeholder: "Cerca un movimento",
+      clear: "Cancella la ricerca",
+      count_one: "{{count}} movimento trovato",
+      count_other: "{{count}} movimenti trovati",
+      searching: "Ricerca in tutto lo storico…",
+      none: "Nessun movimento corrisponde a «{{query}}».",
+      incomplete: "Una parte dello storico non è stata letta: potrebbero mancare dei risultati."
+    },
     arrivals_one: "{{count}} nuovo movimento",
     arrivals_other: "{{count}} nuovi movimenti",
     expiredHidden: "Le fatture scadute sono nascoste.",
@@ -6328,6 +6337,10 @@ const it: Translations = {
       "code-choice": {
         title: "Codice a scelta",
         body: "All'incasso, mostra solo il codice Lightning o solo quello Bitcoin quando il portafoglio del cliente non legge il codice unificato."
+      },
+      "wallet-search": {
+        title: "Ricerca dei movimenti",
+        body: "Nel Portafoglio, scrivi un nome, un importo o un riferimento: la ricerca copre tutto lo storico del conto."
       }
     },
     scenes: {
@@ -6347,6 +6360,8 @@ const it: Translations = {
       cardAfter: "135.540 sats",
       topUpSats: "+123.140 sats",
       topUpPaid: "Bonifico · CHF 100,00",
+      savingsSats: "5.000 sats",
+      contactSats: "9.240 sats",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

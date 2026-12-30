@@ -18,6 +18,12 @@ export const TOTALS_WINDOW_SEC = 30 * 24 * 60 * 60;
  */
 export const LIST_LIMIT = 100;
 
+/**
+ * How many more movements a search reads at a time, until the wallet's first payment: each step
+ * reads the wallet's storage again from its newest payment, and the sales of the older ones.
+ */
+export const SEARCH_STEP = 500;
+
 /** sattle.me's own account: the calendar months read instead (useWalletData), at first and at each. */
 export const FEE_LIST_MONTHS = 3;
 

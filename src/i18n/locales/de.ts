@@ -4080,6 +4080,15 @@ const de: Translations = {
     showExpired: "Abgelaufene anzeigen ({{count}})",
     hideExpired: "Abgelaufene ausblenden",
     showMore: "Mehr anzeigen",
+    search: {
+      placeholder: "Bewegung suchen",
+      clear: "Suche löschen",
+      count_one: "{{count}} Bewegung gefunden",
+      count_other: "{{count}} Bewegungen gefunden",
+      searching: "Der gesamte Verlauf wird durchsucht…",
+      none: "Keine Bewegung entspricht „{{query}}“.",
+      incomplete: "Ein Teil des Verlaufs konnte nicht gelesen werden: Es können Ergebnisse fehlen."
+    },
     arrivals_one: "{{count}} neue Bewegung",
     arrivals_other: "{{count}} neue Bewegungen",
     expiredHidden: "Abgelaufene Rechnungen sind ausgeblendet.",
@@ -6410,6 +6419,10 @@ const de: Translations = {
       "code-choice": {
         title: "Code zur Wahl",
         body: "Zeigen Sie beim Kassieren nur den Lightning- oder nur den Bitcoin-Code, wenn die Wallet des Kunden den kombinierten nicht liest."
+      },
+      "wallet-search": {
+        title: "Bewegungen durchsuchen",
+        body: "Geben Sie im Wallet einen Namen, einen Betrag oder eine Referenz ein: Der gesamte Verlauf Ihres Kontos wird durchsucht."
       }
     },
     scenes: {
@@ -6429,6 +6442,8 @@ const de: Translations = {
       cardAfter: "135.540 sats",
       topUpSats: "+123.140 sats",
       topUpPaid: "Überweisung · CHF 100,00",
+      savingsSats: "5.000 sats",
+      contactSats: "9.240 sats",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

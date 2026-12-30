@@ -102,6 +102,7 @@ import {
   type AmountTone,
   type StatusKey
 } from "./format";
+import { SearchFade, type ActivitySearch } from "./ActivitySearch";
 import { AcceptAction, acceptanceTexts, shopOf } from "./AcceptAction";
 import { acceptanceAmounts } from "./acceptance";
 import {
@@ -1080,37 +1081,15 @@ const EXPIRED: StatusKey = "expired";
 const EXPIRED_HIDDEN: TableFilters = { state: [EXPIRED] };
 
 /**
- * Desktop: the rows in a table in a white card (head and rows in the card, the breadcrumb above
- * it): Date, Description, Source, By (the owner's view), Status, Amount (its sats under it, or over
- * it). A row clicked opens its details. Each column's header sorts the table by it and filters its
- * values (ColumnHeader); a filter that leaves no row says so, with "Clear filters". Expired
- * invoices are hidden by default (EXPIRED_HIDDEN). Rows filtered out fold away, as those of a state
- * of "To follow up". The rows of `arriving` (arrivals.ts) fold in lit (ArrivalGlow), where the
- * table's order puts them.
+ * ActivityTable's columns, order and filters, and the rows it shows (`shown`): held by the view
+ * that draws it, which tells how many they are. `items` and `filter` as the table's.
  */
-export function ActivityTable({
-  items,
-  filter,
-  format,
-  showBy,
-  onOpen,
-  empty,
-  emptyGuide,
-  arriving = NO_ARRIVALS
-}: {
-  items: readonly ActivityItem[];
-  filter: FollowUp | null;
-  format: ActivityFormat;
-  showBy: boolean;
-  onOpen: (item: ActivityItem) => void;
-  empty: boolean;
-  /** In place of "No transactions yet.", under the head: as ActivityList's. */
-  emptyGuide?: ReactNode;
-  /** The rows that just arrived (arrivals.ts). */
-  arriving?: ReadonlySet<string>;
-}) {
-  const styles = useStyles();
-  const { t } = useTranslation();
+export function useActivityTable(
+  items: readonly ActivityItem[],
+  filter: FollowUp | null,
+  format: ActivityFormat,
+  showBy: boolean
+) {
   const { languageTag } = usePosProfile();
   // Measured: the columns that fit (columnsFor).
   const [width, setWidth] = useState(0);
@@ -1119,6 +1098,48 @@ export function ActivityTable({
   const unit = useAmountUnit();
   const sortable = useTableColumns(columns, unit, format, business, languageTag);
   const table = useTableView(items, sortable, languageTag, EXPIRED_HIDDEN);
+  // Each row's filters read once a render (a column's value may format its label).
+  const shown: ReadonlySet<ActivityItem> = new Set(
+    table.rows.filter((item) => visible(item, filter) && table.shown(item))
+  );
+  return { columns, business, unit, sortable, table, shown, setWidth };
+}
+
+/**
+ * Desktop: the rows in a table in a white card (head and rows in the card, the breadcrumb above
+ * it): Date, Description, Source, By (the owner's view), Status, Amount (its sats under it, or over
+ * it). A row clicked opens its details. Each column's header sorts the table by it and filters its
+ * values (ColumnHeader); a filter that leaves no row says so, with "Clear filters". Expired
+ * invoices are hidden by default (EXPIRED_HIDDEN). Rows filtered out fold away, as those of a state
+ * of "To follow up". The rows of `arriving` (arrivals.ts) fold in lit (ArrivalGlow), where the
+ * table's order puts them. `search`: while something is looked for, `items` are the rows found; only
+ * those shown are drawn, the first `limit` in the table's order, or `noMatch` without any.
+ */
+export function ActivityTable({
+  items,
+  view,
+  format,
+  onOpen,
+  empty,
+  emptyGuide,
+  arriving = NO_ARRIVALS,
+  search
+}: {
+  items: readonly ActivityItem[];
+  /** useActivityTable of the `items`. */
+  view: ReturnType<typeof useActivityTable>;
+  format: ActivityFormat;
+  onOpen: (item: ActivityItem) => void;
+  empty: boolean;
+  /** In place of "No transactions yet.", under the head: as ActivityList's. */
+  emptyGuide?: ReactNode;
+  /** The rows that just arrived (arrivals.ts). */
+  arriving?: ReadonlySet<string>;
+  search?: Pick<ActivitySearch, "parsed"> & { limit: number; noMatch: ReactNode };
+}) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const { columns, business, unit, sortable, table, shown, setWidth } = view;
   const widths: Record<string, StyleProp<ViewStyle>> = {
     date: { width: columns.date },
     label: styles.flexCell,
@@ -1127,8 +1148,8 @@ export function ActivityTable({
     state: { width: columns.state },
     amount: { width: columns.amount }
   };
-  // Each row's filters read once a render (a column's value may format its label).
-  const shown = new Set(table.rows.filter((item) => visible(item, filter) && table.shown(item)));
+  const searching = search !== undefined && search.parsed !== null;
+  const drawn = searching ? [...shown].slice(0, search.limit) : table.rows;
   // Rows, none shown, no filter: the expired invoices, hidden by default, are all there is.
   const expiredOnly = items.length > 0 && shown.size === 0 && !table.filtering;
   const expiredCount = expiredOnly ? items.filter((item) => statusKey(item) === EXPIRED).length : 0;
@@ -1148,14 +1169,15 @@ export function ActivityTable({
         />
       ))}
     >
-      {items.length === 0 && empty ? (
+      {items.length === 0 && searching ? search.noMatch : null}
+      {items.length === 0 && !searching && empty ? (
         emptyGuide ? (
           <View style={styles.emptyGuideDesktop}>{emptyGuide}</View>
         ) : (
           <Text style={[styles.empty, styles.emptyDesktop]}>{t("activity.empty")}</Text>
         )
       ) : null}
-      {items.length === 0 && !empty ? (
+      {items.length === 0 && !searching && !empty ? (
         // Nothing yet, the sync running: a spinner under the head rather than the card ending on
         // its line. Its words are the sync pill's, beside the title.
         <View style={styles.loadingDesktop}>
@@ -1179,20 +1201,22 @@ export function ActivityTable({
           clearTestID="activity-show-expired"
         />
       ) : null}
-      {table.rows.map((item) => (
-        <Fold key={item.id} open={shown.has(item)} enter={arriving.has(item.id)}>
-          <ArrivalGlow arriving={arriving.has(item.id)}>
-            <ActivityTableRow
-              item={item}
-              format={format}
-              columns={columns}
-              unit={unit}
-              business={business}
-              onPress={() => onOpen(item)}
-            />
-          </ArrivalGlow>
-        </Fold>
-      ))}
+      <SearchFade search={search}>
+        {drawn.map((item) => (
+          <Fold key={item.id} open={shown.has(item)} enter={arriving.has(item.id)}>
+            <ArrivalGlow arriving={arriving.has(item.id)}>
+              <ActivityTableRow
+                item={item}
+                format={format}
+                columns={columns}
+                unit={unit}
+                business={business}
+                onPress={() => onOpen(item)}
+              />
+            </ArrivalGlow>
+          </Fold>
+        ))}
+      </SearchFade>
     </TableCard>
   );
 }

@@ -3959,6 +3959,15 @@ const fi: Translations = {
     showExpired: "Näytä vanhentuneet ({{count}})",
     hideExpired: "Piilota vanhentuneet",
     showMore: "Näytä lisää",
+    search: {
+      placeholder: "Hae tapahtumaa",
+      clear: "Tyhjennä haku",
+      count_one: "{{count}} tapahtuma löytyi",
+      count_other: "{{count}} tapahtumaa löytyi",
+      searching: "Haetaan koko historiasta…",
+      none: "Mikään tapahtuma ei vastaa hakua ”{{query}}”.",
+      incomplete: "Osaa historiasta ei voitu lukea: tuloksia voi puuttua."
+    },
     arrivals_one: "{{count}} uusi tapahtuma",
     arrivals_other: "{{count}} uutta tapahtumaa",
     expiredHidden: "Vanhentuneet laskut on piilotettu.",
@@ -6221,6 +6230,10 @@ const fi: Translations = {
       "code-choice": {
         title: "Valitse koodi",
         body: "Näytä veloittaessasi pelkkä Lightning- tai Bitcoin-koodi, kun asiakkaan lompakko ei lue yhdistettyä koodia."
+      },
+      "wallet-search": {
+        title: "Tapahtumien haku",
+        body: "Kirjoita Lompakossa nimi, summa tai viite: haku käy läpi tilisi koko historian."
       }
     },
     scenes: {
@@ -6240,6 +6253,8 @@ const fi: Translations = {
       cardAfter: "135 540 sats",
       topUpSats: "+123 140 sats",
       topUpPaid: "Tilisiirto · 100,00 CHF",
+      savingsSats: "5 000 sats",
+      contactSats: "9 240 sats",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

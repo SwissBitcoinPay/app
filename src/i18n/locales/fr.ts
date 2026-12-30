@@ -4207,6 +4207,16 @@ const fr = {
     hideExpired: "Masquer les expirées",
     // Under the list, while older movements are left out of it.
     showMore: "Voir plus",
+    // "Wallet"'s search, in the list's title row; `none` once the whole history was read.
+    search: {
+      placeholder: "Rechercher un mouvement",
+      clear: "Effacer la recherche",
+      count_one: "{{count}} mouvement trouvé",
+      count_other: "{{count}} mouvements trouvés",
+      searching: "Recherche dans tout l'historique…",
+      none: "Aucun mouvement ne correspond à « {{query}} ».",
+      incomplete: "Une partie de l'historique n'a pas pu être lue : des résultats peuvent manquer."
+    },
     // Movements arrived live while the list is scrolled down, kept out of it until its top shows:
     // the pill over the list, which scrolls back up to them.
     arrivals_one: "{{count}} nouveau mouvement",
@@ -6627,6 +6637,10 @@ const fr = {
       "code-choice": {
         title: "Code au choix",
         body: "À l'encaissement, affichez le code Lightning seul ou Bitcoin seul quand le portefeuille du client ne lit pas le code unifié."
+      },
+      "wallet-search": {
+        title: "Recherche de mouvements",
+        body: "Dans le Portefeuille, tapez un nom, un montant ou une référence : tout l'historique du compte est parcouru."
       }
     },
     // Sample texts of the scenes, never the account's data.
@@ -6647,6 +6661,9 @@ const fr = {
       cardAfter: "135 540 sats",
       topUpSats: "+123 140 sats",
       topUpPaid: "Virement · 100,00 CHF",
+      // "Wallet"'s search: what the movements found moved.
+      savingsSats: "5 000 sats",
+      contactSats: "9 240 sats",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

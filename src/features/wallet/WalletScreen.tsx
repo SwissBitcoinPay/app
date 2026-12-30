@@ -1,5 +1,5 @@
-import { router, useIsFocused } from "expo-router";
-import { useEffect, useState, type ReactNode } from "react";
+import { router, useIsFocused, usePathname } from "expo-router";
+import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
@@ -22,9 +22,11 @@ import { outOfReach } from "@/components/ui/reach";
 import { StepGuide } from "@/components/ui/StepGuide";
 import { Text } from "@/components/ui/Text";
 import { useEased } from "@/components/ui/useEased";
+import type { ActivitySearch } from "@/features/activity/ActivitySearch";
 import { useActivityFormat, type ActivityFormat } from "@/features/activity/format";
 import { OWNER_FOLLOW_UPS, type ActivityItem } from "@/features/activity/model";
 import { Failed, SectionTitle, Waiting } from "@/features/activity/parts";
+import { parseSearch } from "@/features/activity/search";
 import { useOwnerActivity } from "@/features/activity/useActivity";
 import { DesktopActivity, MobileActivity } from "@/features/activity/views";
 import { unlockFailureMessage } from "@/features/account/usePasskeyAccount";
@@ -33,6 +35,7 @@ import { guideStep } from "@/features/empty-states/guide";
 import { AssistantAlertDialog } from "@/features/invoices/AssistantAlertDialog";
 import { useBankReleaseNotice } from "@/features/migration/useBankReleaseNotice";
 import { useLegacyWalletNotice } from "@/features/migration/useLegacyWalletNotice";
+import { destinationOf } from "@/features/navigation/destinations";
 import { usePushOnce } from "@/features/navigation/push-once";
 import { useAmountUnit } from "@/features/settings/amount-unit";
 import type { AmountUnit } from "@/features/settings/amount-unit-format";
@@ -51,7 +54,7 @@ import { ownerProfile } from "@/lib/terminal/model";
 import { makeStyles, motion, palette, sans, space, tracked, type, useTheme } from "@/theme";
 
 import { ExportSheet } from "./export/ExportSheet";
-import { LIST_LIMIT, pendingBalanceSats } from "./model";
+import { LIST_LIMIT, pendingBalanceSats, SEARCH_STEP } from "./model";
 import { refreshReceiveOnchain } from "./receive/onchain-receive";
 import { ReceiveSheet } from "./receive/ReceiveSheet";
 import { SendSheet } from "./send/SendSheet";
@@ -86,15 +89,23 @@ import type { WalletData } from "./useWalletData";
  * tells. On sattle.me's own account alone, the coins icon beside "Discreet" opens the fees received
  * (FeesReceivedScreen), which its list leaves out. "Sell" opens SellSheet (src/features/sell/), Mt
  * Pelerin's sale to the bank. The list holds the newest LIST_LIMIT movements, the history copied
- * from the v2 account among them; "Show more" under it adds LIST_LIMIT more.
+ * from the v2 account among them; "Show more" under it adds LIST_LIMIT more. The magnifying glass
+ * beside "Export" searches them all (useWalletSearch): the list then goes on by itself to the
+ * wallet's first movement.
  */
 export function WalletScreen() {
   const styles = useStyles();
   const { t } = useTranslation();
   const desktop = useIsDesktop();
-  const [listLimit, setListLimit] = useState(LIST_LIMIT);
+  // What the list holds without a search.
+  const [ownLimit, setOwnLimit] = useState(LIST_LIMIT);
+  const search = useWalletSearch();
+  // How far a search went: the next one starts there, its sales already read.
+  const [searchLimit, setSearchLimit] = useState(LIST_LIMIT);
+  const listLimit = search.parsed === null ? ownLimit : Math.max(ownLimit, searchLimit);
+  const activity = useOwnerActivity(listLimit, ownLimit);
   const { wallet, items, exportSources, listedFrom, more, loadingMore, refreshAcceptances } =
-    useOwnerActivity(listLimit);
+    activity;
   const { profile, languageTag } = usePosProfile();
   const format = useActivityFormat();
   const name = t("navigation.destinations.wallet");
@@ -333,10 +344,38 @@ export function WalletScreen() {
       ? {
           loading: loadingMore,
           onPress: () => {
-            if (!loadingMore) setListLimit((limit) => limit + LIST_LIMIT);
+            if (!loadingMore) setOwnLimit((limit) => limit + LIST_LIMIT);
           }
         }
       : null;
+  // A search goes on into the older movements, a step once the one before shows.
+  if (search.parsed !== null && shown && more && !loadingMore) {
+    setSearchLimit(listLimit + SEARCH_STEP);
+  }
+  const searchReading =
+    more || loadingMore || activity.naming || (syncing && !wallet.syncLate) || !shown;
+  const activitySearch: ActivitySearch = {
+    ...search,
+    // A read of the wallet failed: what is missing waits for the next one.
+    status:
+      wallet.loadFailed || (!searchReading && (syncing || activity.unread))
+        ? "incomplete"
+        : searchReading
+          ? "searching"
+          : "complete",
+    searchOnly: activity.searchOnly
+  };
+  // "Export", its icon alone at the right of "Transactions" on a phone, or on a narrow desktop.
+  const exportIcon = (
+    <IconButton
+      icon="download"
+      label={t("walletExport.title")}
+      overhang={desktop ? undefined : "right"}
+      disabled={!canExport}
+      onPress={openExport}
+      testID="wallet-export-open"
+    />
+  );
 
   if (desktop) {
     return (
@@ -359,9 +398,11 @@ export function WalletScreen() {
             }
             waiting={split.waiting}
             notice={notice}
-            listAction={
-              // At the right of "All transactions", small, after "Export".
-              <View style={styles.listActions}>
+            search={activitySearch}
+            exportAction={(compact) =>
+              compact ? (
+                exportIcon
+              ) : (
                 <Button
                   variant="secondary"
                   size="sm"
@@ -373,6 +414,11 @@ export function WalletScreen() {
                 >
                   {t("walletExport.open")}
                 </Button>
+              )
+            }
+            listAction={
+              // At the right of "All transactions", small, after "Export".
+              <View style={styles.listActions}>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -450,18 +496,9 @@ export function WalletScreen() {
                   {notice ? <View style={styles.mobileNotice}>{notice}</View> : null}
                 </>
               }
-              listAction={
-                // At the right of "Transactions", an icon as "Discreet": the footer's two buttons
-                // are the screen's actions.
-                <IconButton
-                  icon="download"
-                  label={t("walletExport.title")}
-                  overhang="right"
-                  disabled={!canExport}
-                  onPress={openExport}
-                  testID="wallet-export-open"
-                />
-              }
+              search={activitySearch}
+              // An icon as "Discreet": the footer's two buttons are the screen's actions.
+              listAction={exportIcon}
               footer={
                 <View style={styles.footer}>
                   {/* "Sell" beside "Invoice" (one word: half the width): grayed under
@@ -506,6 +543,35 @@ export function WalletScreen() {
       {sheet}
     </>
   );
+}
+
+/**
+ * The search of the movements (activity/search.ts): its field, open or not, and what is looked for
+ * (`parsed`), a moment behind what is typed so that typing stays fluid, but null at once when
+ * emptied. Kept while a screen of "Wallet" shows over it (an invoice), cleared on another
+ * destination. Never saved nor logged, and no read depends on it.
+ */
+function useWalletSearch(): Omit<ActivitySearch, "status" | "searchOnly"> {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const deferred = useDeferredValue(query);
+  const parsed = useMemo(() => parseSearch(deferred), [deferred]);
+  const left = destinationOf(usePathname()) !== "wallet";
+  if (left && (open || query !== "")) {
+    setOpen(false);
+    setQuery("");
+  }
+  return {
+    open,
+    query,
+    onChangeQuery: setQuery,
+    onOpen: () => setOpen(true),
+    onClose: () => {
+      setQuery("");
+      setOpen(false);
+    },
+    parsed: query.trim() === "" ? null : parsed
+  };
 }
 
 /**

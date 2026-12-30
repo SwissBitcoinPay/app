@@ -3947,6 +3947,15 @@ const en: Translations = {
     showExpired: "Show expired ({{count}})",
     hideExpired: "Hide expired",
     showMore: "Show more",
+    search: {
+      placeholder: "Search transactions",
+      clear: "Clear the search",
+      count_one: "{{count}} transaction found",
+      count_other: "{{count}} transactions found",
+      searching: "Searching the whole history…",
+      none: "No transactions match “{{query}}”.",
+      incomplete: "Part of the history could not be read: some results may be missing."
+    },
     arrivals_one: "{{count}} new transaction",
     arrivals_other: "{{count}} new transactions",
     expiredHidden: "Expired invoices are hidden.",
@@ -6207,6 +6216,10 @@ const en: Translations = {
       "code-choice": {
         title: "Pick the code",
         body: "When charging, show the Lightning code alone or the Bitcoin code alone when the customer's wallet cannot read the unified one."
+      },
+      "wallet-search": {
+        title: "Transaction search",
+        body: "In Wallet, type a name, an amount or a reference: your account's whole history is searched."
       }
     },
     scenes: {
@@ -6226,6 +6239,8 @@ const en: Translations = {
       cardAfter: "135,540 sats",
       topUpSats: "+123,140 sats",
       topUpPaid: "Bank transfer · CHF 100.00",
+      savingsSats: "5,000 sats",
+      contactSats: "9,240 sats",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

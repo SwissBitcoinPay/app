@@ -1,6 +1,7 @@
 ### Novedades
 
 - **Moneda de referencia**: el **rial omaní (OMR)** puede elegirse, con sus tres decimales, también como **Moneda de la caja**. Sus importes siguen el precio del bitcoin en dólares, a la paridad fija de 2,6008 dólares por 1 rial, revisada cada año.
+- **Monedero**: Encuentra un movimiento escribiendo un nombre, un importe o una referencia: la búsqueda recorre todo el historial de tu cuenta. <!-- preview:wallet-search -->
 
 ### Corregido
 

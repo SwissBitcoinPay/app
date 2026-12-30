@@ -3996,6 +3996,15 @@ const pt: Translations = {
     showExpired: "Mostrar as expiradas ({{count}})",
     hideExpired: "Ocultar as expiradas",
     showMore: "Ver mais",
+    search: {
+      placeholder: "Pesquisar um movimento",
+      clear: "Limpar a pesquisa",
+      count_one: "{{count}} movimento encontrado",
+      count_other: "{{count}} movimentos encontrados",
+      searching: "A pesquisar em todo o histórico…",
+      none: "Nenhum movimento corresponde a «{{query}}».",
+      incomplete: "Não foi possível ler uma parte do histórico: podem faltar resultados."
+    },
     arrivals_one: "{{count}} movimento novo",
     arrivals_other: "{{count}} movimentos novos",
     expiredHidden: "As faturas expiradas estão ocultas.",
@@ -6288,6 +6297,10 @@ const pt: Translations = {
       "code-choice": {
         title: "Código à escolha",
         body: "Ao cobrar, mostre só o código Lightning ou só o Bitcoin quando a carteira do cliente não ler o código unificado."
+      },
+      "wallet-search": {
+        title: "Pesquisa de movimentos",
+        body: "Na Carteira, escreva um nome, um montante ou uma referência: a pesquisa percorre todo o histórico da conta."
       }
     },
     scenes: {
@@ -6307,6 +6320,8 @@ const pt: Translations = {
       cardAfter: "135 540 sats",
       topUpSats: "+123 140 sats",
       topUpPaid: "Transferência · 100,00 CHF",
+      savingsSats: "5 000 sats",
+      contactSats: "9 240 sats",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",
