@@ -50,12 +50,13 @@ export function isPayoutCurrency(code: string): code is PayoutCurrency {
  */
 export const REFERENCE_CURRENCIES: readonly ReferenceCurrency[] = [
   ...PAYOUT_CURRENCIES,
+  "OMR" as const,
   "RSD" as const,
   "XPF" as const
 ].sort();
 
 /** ISO 4217 code of a reference currency. */
-export type ReferenceCurrency = PayoutCurrency | "RSD" | "XPF";
+export type ReferenceCurrency = PayoutCurrency | "OMR" | "RSD" | "XPF";
 
 export function isReferenceCurrency(code: string): code is ReferenceCurrency {
   return (REFERENCE_CURRENCIES as readonly string[]).includes(code);

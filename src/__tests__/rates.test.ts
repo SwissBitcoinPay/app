@@ -409,15 +409,23 @@ describe("bridged currencies", () => {
   const RSD = BRIDGED_CURRENCIES.RSD!;
   /** The hour RSD's last period ends: this app prices no dinar from it. */
   const RSD_UNTIL = 1_832_976_000;
+  const OMR_UNTIL = 1_832_976_000;
 
   it("are locked: a period is never edited nor removed, only one added at `until` (IRREVERSIBLE)", () => {
     expect(BRIDGED_CURRENCIES).toEqual({
+      // 1 OMR = 2.6008 USD: 1 / 2.6008 in IEEE 754 doubles.
+      OMR: {
+        via: "USD",
+        periods: [{ from: 0, factor: 0.38449707782220854 }],
+        until: OMR_UNTIL,
+        inverse: true
+      },
       RSD: { via: "EUR", periods: [{ from: 0, factor: 117.6319 }], until: RSD_UNTIL },
       // 1000 XPF = 8.38 EUR, by law: one factor, no end.
       XPF: { via: "EUR", periods: [{ from: 0, factor: 119.33174224343675 }], until: null }
     });
     for (const [code, bridge] of Object.entries(BRIDGED_CURRENCIES)) {
-      const { periods, until } = bridge!;
+      const { periods, until, inverse } = bridge!;
       const starts = periods.map(({ from }) => from);
       // From hour 0, on hours, in order, the last one before `until`.
       expect({ code, first: starts[0] }).toEqual({ code, first: 0 });
@@ -427,6 +435,8 @@ describe("bridged currencies", () => {
       // A parity fixed by law has a single factor.
       if (until === null) expect({ code, periods: periods.length }).toEqual({ code, periods: 1 });
       else expect(until).toBeGreaterThan(starts[starts.length - 1]!);
+      // The statement tells a parity defined the other way round in its dated note only.
+      if (inverse) expect({ code, until }).toEqual({ code, until: expect.any(Number) });
     }
   });
 
@@ -504,6 +514,28 @@ describe("bridged currencies", () => {
     // The euro's point is kept: the dinar's is read again from memory.
     await fetchHourPoint("RSD", H, H + 400, { fetchImpl });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("price OMR with the dollar's point times its factor, never asking CoinGecko for OMR", async () => {
+    const fetchImpl = coingecko({ points: { usd: { [H]: 81234.56789012345 } } });
+    // The vector: 81234.56789012345 × (1 / 2.6008) in IEEE 754 doubles, the same on every device.
+    const [omr, usd] = await Promise.all(
+      ["OMR", "USD"].map((code) => fetchHourPoint(code, H, H + 400, { fetchImpl }))
+    );
+    expect(omr).toBe(31234.45397190228);
+    expect(usd).toBe(81234.56789012345);
+    // One request, the dollar's, for both.
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+      `${FIVE_MINUTE}vs_currency=usd&days=1`
+    ]);
+    // 0.330 rials at that point, rounded up to the next sat.
+    expect(fiatToSats(330, 3, 31234.45397190228)).toBe(1057n);
+  });
+
+  it("price no OMR from its `until` on, without asking CoinGecko", async () => {
+    const fetchImpl = coingecko({ points: { usd: { [OMR_UNTIL]: 81000 } } });
+    expect(await fetchHourPoint("OMR", OMR_UNTIL, OMR_UNTIL + 400, { fetchImpl })).toBeNull();
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it("price every hour of a span, and leave out those the euro has no point of", async () => {

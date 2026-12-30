@@ -283,7 +283,7 @@ export function reportHtml(
     }
   }
   const bridged = [...periodsUsed].map(([code, used]) => {
-    const { via, until } = BRIDGED_CURRENCIES[code]!;
+    const { via, until, inverse } = BRIDGED_CURRENCIES[code]!;
     // A parity fixed by law: its one factor, said as such.
     if (until === null) {
       const [{ factor }] = [...used] as [BridgePeriod];
@@ -297,9 +297,10 @@ export function reportHtml(
       .sort((a, b) => a.from - b.from)
       .map(({ from, factor }, index) =>
         t(index === 0 ? "walletExport.pdf.bridgedFactor" : "walletExport.pdf.bridgedFactorSince", {
-          factor: formatDecimal(factor, 5, languageTag),
-          currency: code,
-          via,
+          // Said the way the parity is defined: 2.6008 USD to 1 OMR, not 0.3845 OMR to 1 USD.
+          factor: formatDecimal(inverse ? 1 / factor : factor, 5, languageTag),
+          currency: inverse ? via : code,
+          via: inverse ? code : via,
           date: formatDate(new Date(from * 1000), languageTag, {
             day: "numeric",
             month: "long",

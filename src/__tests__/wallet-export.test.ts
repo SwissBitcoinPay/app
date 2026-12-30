@@ -918,6 +918,19 @@ describe("the CSV", () => {
     expect(csv.slice(1).split("\r\n")[1]).toBe("0,00017460;;");
   });
 
+  it("writes the three decimals of a currency that has them", () => {
+    // 0.330 OMR for 1,057 sats: 31,220.435 OMR per bitcoin.
+    const rials = row({ fiat: { minor: 330, digits: 3, currency: "OMR" }, sats: 1057n });
+    const csv = exportCsv([rials], [rowValue(rials, new Map())], {
+      columns: ["fiatAmount", "originalAmount", "originalCurrency", "originalPrice"],
+      currency: "OMR",
+      digits: 3,
+      languageTag: "fr-CH",
+      t
+    });
+    expect(csv.slice(1).split("\r\n")[1]).toBe("0,330;0,330;OMR;31220,435");
+  });
+
   it("tells a value in another currency in its own columns only", () => {
     const columns = [
       "fiatAmount",
@@ -1385,6 +1398,23 @@ describe("the PDF statement", () => {
       });
       expect(html).toContain(
         `reviewed every year: 117.6319 RSD to 1 EUR; 118.25 RSD to 1 EUR from ${day}.</p>`
+      );
+    });
+
+    it("tells a parity defined the other way round as it is defined", () => {
+      const rials = dinars.map((value) =>
+        value
+          ? {
+              ...value,
+              currency: "OMR",
+              digits: 3,
+              rate: value.rate && { ...value.rate, currency: "OMR" }
+            }
+          : null
+      );
+      const html = reportHtml(rows, rials, { ...rsd, currency: "OMR", digits: 3 });
+      expect(html).toContain(
+        "Prices in OMR: CoinGecko&#39;s in USD, converted at a fixed rate reviewed every year: 2.6008 USD to 1 OMR.</p>"
       );
     });
 

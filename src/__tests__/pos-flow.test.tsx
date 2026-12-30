@@ -1431,6 +1431,22 @@ describe("point of sale", () => {
       expect(screen.getByLabelText("CHF 0")).toBeTruthy();
     });
 
+    it("types a currency of three decimals in thousandths, and charges in it", async () => {
+      mockCurrencyPoints.set("OMR", 31234.45397190228);
+      const service = lnurlService();
+      await openPos();
+      await chooseCurrency("OMR");
+      expect(screen.getByLabelText("OMR 0")).toBeTruthy();
+      await type("3", "3", "0");
+      expect(screen.getByLabelText("OMR 0.330")).toBeTruthy();
+      // 0.330 at 31 234.45… OMR per bitcoin: 1 056.52… sats, rounded up.
+      expect(screen.getByLabelText("1'057 sats")).toBeTruthy();
+      expect(screen.getByLabelText("Charge OMR 0.330")).toBeTruthy();
+      await fireEvent.press(screen.getByTestId("charge"));
+      expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+      expect(service.asked[0].searchParams.get("amount")).toBe("1057000");
+    });
+
     it("is remembered on the device, with the currencies chosen last, and follows the reference currency once it is chosen again", async () => {
       await openPos();
       await chooseCurrency("EUR");

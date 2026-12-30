@@ -5843,6 +5843,7 @@ const fi: Translations = {
     MXN: "Meksikon pesot",
     NOK: "Norjan kruunut",
     NZD: "Uuden-Seelannin dollarit",
+    OMR: "Omanin rialit",
     PLN: "Puolan zlotyt",
     RSD: "Serbian dinaarit",
     SEK: "Ruotsin kruunut",

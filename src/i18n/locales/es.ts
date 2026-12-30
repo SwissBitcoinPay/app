@@ -5926,6 +5926,7 @@ const es: Translations = {
     MXN: "Pesos mexicanos",
     NOK: "Coronas noruegas",
     NZD: "Dólares neozelandeses",
+    OMR: "Riales omaníes",
     PLN: "Esloti polacos",
     RSD: "Dinares serbios",
     SEK: "Coronas suecas",

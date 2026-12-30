@@ -57,6 +57,7 @@ describe("payout currencies", () => {
       const issuer = flag === "EU" ? "EUR" : COUNTRY_CURRENCY[flag];
       expect({ currency, flag, issuer }).toEqual({ currency, flag, issuer: currency });
     }
+    expect(CURRENCY_FLAG.OMR).toBe("OM");
     expect(CURRENCY_FLAG.RSD).toBe("RS");
     // The CFP franc: French Polynesia's, the largest of its three territories.
     expect(CURRENCY_FLAG.XPF).toBe("PF");
@@ -100,8 +101,10 @@ describe("reference currencies", () => {
       sorted([...PAYOUT_CURRENCIES, ...Object.keys(BRIDGED_CURRENCIES)])
     );
     expect(new Set(REFERENCE_CURRENCIES).size).toBe(REFERENCE_CURRENCIES.length);
-    expect(isReferenceCurrency("RSD")).toBe(true);
-    expect(isPayoutCurrency("RSD")).toBe(false);
+    for (const code of ["OMR", "RSD"]) {
+      expect(isReferenceCurrency(code)).toBe(true);
+      expect(isPayoutCurrency(code)).toBe(false);
+    }
     expect(isReferenceCurrency("AED")).toBe(false);
   });
 

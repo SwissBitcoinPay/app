@@ -536,8 +536,9 @@ describe("sign-up flow", () => {
     // Every payout currency, the current one checked.
     expect(screen.getAllByRole("radio")).toHaveLength(18);
     expect(screen.getByTestId("currency-CHF").props.accessibilityState).toEqual({ checked: true });
-    // Payout currencies only: the dinar is a reference currency, never paid out.
+    // Payout currencies only: the dinar and the rial are reference currencies, never paid out.
     expect(screen.queryByTestId("currency-RSD")).toBeNull();
+    expect(screen.queryByTestId("currency-OMR")).toBeNull();
     await fireEvent.press(screen.getByTestId("currency-EUR"));
     await waitFor(() => expect(screen.queryByTestId("currency-picker")).toBeNull());
 

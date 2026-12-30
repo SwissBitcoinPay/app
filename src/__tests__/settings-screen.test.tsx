@@ -695,6 +695,13 @@ describe("Settings of the owner, on a phone", () => {
       await within(screen.getByTestId("display-currency")).findByText("RSD — Serbian dinars")
     ).toBeTruthy();
     expect(getAccountSettings()?.displayCurrency).toBe("RSD");
+    // And one priced through the dollar.
+    await fireEvent.press(screen.getByTestId("display-currency"));
+    await fireEvent.press(await screen.findByTestId("currency-OMR"));
+    expect(
+      await within(screen.getByTestId("display-currency")).findByText("OMR — Omani rials")
+    ).toBeTruthy();
+    expect(getAccountSettings()?.displayCurrency).toBe("OMR");
     await fireEvent.press(screen.getByTestId("display-currency"));
     await fireEvent.press(await screen.findByTestId("currency-EUR"));
     expect(

@@ -97,6 +97,7 @@ export const CURRENCY_FLAG: Readonly<Record<ReferenceCurrency, string>> = {
   MXN: "MX",
   NOK: "NO",
   NZD: "NZ",
+  OMR: "OM",
   PLN: "PL",
   RSD: "RS",
   SEK: "SE",
