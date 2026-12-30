@@ -41,6 +41,7 @@ import {
 import { publishToRelays } from "@/lib/nostr/pool";
 import { NewerRecordError, sealRecord } from "@/lib/nostr/record";
 import { deriveInvoiceKeys, deriveTeamKeys, wipeTeamKeys } from "@/lib/team/keys";
+import { maxMinorUnits } from "@/lib/terminal/amount";
 
 import { majorityOf, minorityOf } from "../../jest/relay-lists";
 import type * as RelaysFake from "../../jest/nostr-relays";
@@ -167,6 +168,25 @@ describe("invoice amounts", () => {
     expect(parseVatRate("100,01")).toBeNull();
     expect(parseVatRate("abc")).toBeNull();
     expect(parseScaled(",", 2, 100)).toBeNull();
+  });
+
+  it("keep the three decimals of a currency that has them", () => {
+    const max = maxMinorUnits(3);
+    expect(parseScaled("0.489", 3, max)).toBe(489);
+    expect(parseScaled("0,33", 3, max)).toBe(330);
+    expect(parseScaled("0.4895", 3, max)).toBeNull();
+    // 3 × 0.489 = 1.467, 5 % of it 0.07335: 0.073.
+    const lines = [{ name: "Karak tea", quantity: 300, unitMinor: 489, vatRate: 500 }];
+    expect(invoiceTotals(lines)).toEqual({
+      netMinor: 1467,
+      vat: [{ rate: 500, baseMinor: 1467, vatMinor: 73 }],
+      totalMinor: 1540
+    });
+    expect(isPayable(lines, 3)).toBe(true);
+    // 99 999.999 at most.
+    const largest = { name: "Machine", quantity: 100, unitMinor: 99_999_999, vatRate: 0 };
+    expect(isPayable([largest], 3)).toBe(true);
+    expect(isPayable([{ ...largest, vatRate: 1 }], 3)).toBe(false);
   });
 
   it("convert a price of another currency at the points of one hour, rounded up", () => {

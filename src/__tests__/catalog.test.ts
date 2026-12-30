@@ -101,6 +101,8 @@ describe("articles", () => {
     expect(
       parseArticle({ ...valid, price: { minor: 480, digits: 2, currency: "chf" } })
     ).toBeNull();
+    const rials = { minor: 489, digits: 3, currency: "OMR" };
+    expect(parseArticle({ ...valid, price: rials })?.price).toEqual(rials);
     expect(parseArticle({ ...valid, barcode: "76100971" })?.barcode).toBe("76100971");
     expect(parseArticle({ ...valid, barcode: "7610-097" })).toBeNull();
     expect(parseArticle({ ...valid, image: { key: "00", hash: "00" } })).toBeNull();

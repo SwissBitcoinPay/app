@@ -276,6 +276,14 @@ describe("publishPaymentLink and fetchPaymentLink", () => {
     expect(lookup).toEqual({ status: "found", value: { kind: "sale", sale } });
   });
 
+  it("brings back an amount of three decimals as it was typed", async () => {
+    const fiat = { minor: 765, digits: 3, currency: "OMR" };
+    const link = newLink({ ...payload, fiat });
+    await publishPaymentLink(link);
+    const lookup = await fetchPaymentLink(refOf(link), "bc");
+    expect(lookup).toEqual({ status: "found", value: { kind: "sale", sale: { ...sale, fiat } } });
+  });
+
   it("resolves once a majority of the relays took the event, and rejects when none can", async () => {
     // A link is published to a majority, where the payer's page and the owner find it.
     const link = newLink();

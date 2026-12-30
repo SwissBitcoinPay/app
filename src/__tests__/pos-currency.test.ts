@@ -135,6 +135,7 @@ describe("the keypad's units", () => {
       max: 9_999_999
     });
     expect(posUnitOf("JPY")).toMatchObject({ digits: 0, saleDigits: 0, max: 99_999 });
+    expect(posUnitOf("OMR")).toMatchObject({ digits: 3, saleDigits: 3, max: 99_999_999 });
     expect(isBitcoinUnit(posUnitOf("EUR"))).toBe(false);
   });
 

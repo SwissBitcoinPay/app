@@ -16,7 +16,7 @@ import {
 import type { PendingDeposit, WalletPayment } from "@/lib/breez/types";
 import type { Contact } from "@/lib/contacts/record";
 import type { MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
-import { splitFiat } from "@/lib/terminal/amount";
+import { formatFiat, splitFiat } from "@/lib/terminal/amount";
 
 const NOW = 1_780_000_000;
 const CHF = (minor: number) => ({ minor, digits: 2, currency: "CHF" });
@@ -259,6 +259,32 @@ describe("ownerActivity", () => {
       });
       expect(items).toMatchObject([{ id: "sale:s1", sats: 2000n, by: ERIN, note: "Table 3" }]);
     });
+  });
+
+  it("keeps a sale's three decimals", () => {
+    const fiat = { minor: 330, digits: 3, currency: "OMR" };
+    const [item] = ownerActivity({
+      payments: [payment({ id: "p1", paymentHash: hash(1), amountSats: 1057n })],
+      declarations: new Map([[hash(1), [{ author: "s1", fiat, note: "" }]]]),
+      links: [],
+      sales: [
+        {
+          paymentHash: hash(1),
+          fiat,
+          note: "",
+          sats: 1057n,
+          createdAt: NOW - 500,
+          expiresAt: NOW + 100,
+          paidAt: NOW - 100,
+          sale: "s1",
+          underpaid: null,
+          by: ERIN
+        }
+      ],
+      now: NOW
+    });
+    expect(item!.fiat).toEqual(fiat);
+    expect(formatFiat(item!.fiat!.minor, item!.fiat!.digits, "en-CH")).toBe("0.330");
   });
 
   it("counts a payment two sales declared for none of them", () => {

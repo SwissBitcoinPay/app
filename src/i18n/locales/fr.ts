@@ -5233,7 +5233,8 @@ const fr = {
       // A currency CoinGecko does not quote, priced through another (BRIDGED_CURRENCIES).
       bridgedNote:
         "Cours en {{currency}} : celui de CoinGecko en {{via}}, converti à un cours fixe revu chaque année : {{factors}}.",
-      // One factor of the note above; the next ones with the day they start.
+      // One factor of the note above, the two currencies swapped when the parity is defined the other
+      // way round (Bridge.inverse); the next ones with the day they start.
       bridgedFactor: "{{factor}} {{currency}} pour 1 {{via}}",
       bridgedFactorSince: "{{factor}} {{currency}} pour 1 {{via}} dès le {{date}}",
       // A parity fixed by law (BRIDGED_CURRENCIES without `until`).
@@ -6243,6 +6244,7 @@ const fr = {
     MXN: "Pesos mexicains",
     NOK: "Couronnes norvégiennes",
     NZD: "Dollars néo-zélandais",
+    OMR: "Rials omanais",
     PLN: "Zlotys polonais",
     RSD: "Dinars serbes",
     SEK: "Couronnes suédoises",

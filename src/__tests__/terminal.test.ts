@@ -78,6 +78,15 @@ describe("keypad amounts", () => {
     expect(pressKey(99_999, "00", 0)).toBe(99_999);
   });
 
+  it("shifts digits in from the right with three decimals, up to 99,999.999", () => {
+    let minor = 0;
+    for (const key of ["3", "3", "0"] as const) minor = pressKey(minor, key, 3);
+    expect(minor).toBe(330);
+    expect(pressKey(3, "00", 3)).toBe(300);
+    expect(maxMinorUnits(3)).toBe(99_999_999);
+    expect(pressKey(99_999_999, "9", 3)).toBe(99_999_999);
+  });
+
   it("takes an explicit maximum: 999 999 999 sats, typed in sats or in BTC", () => {
     expect(pressKey(99_999_999, "9", 0, 999_999_999)).toBe(999_999_999);
     expect(pressKey(999_999_999, "0", 0, 999_999_999)).toBe(999_999_999);
@@ -112,6 +121,8 @@ describe("keypad amounts", () => {
     expect(formatFiat(123456789, 2, "en-US")).toBe("1,234,567.89");
     expect(formatFiat(5, 2, "en-US")).toBe("0.05");
     expect(formatFiat(0, 2, "fr-CH")).toBe("0,00");
+    expect(formatFiat(330, 3, "en-US")).toBe("0.330");
+    expect(formatFiat(330, 3, "fr-CH")).toBe("0,330");
     expect(formatFiat(12345, 0, "en-US")).toBe("12,345");
     expect(formatFiat(2450, 2, "not a tag")).toMatch(/^24.50$/);
     // The cents in the locale's own digits, like the units.

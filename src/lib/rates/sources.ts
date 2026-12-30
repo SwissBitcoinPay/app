@@ -56,6 +56,11 @@ export type Bridge = {
    * Null for a parity fixed by law, whose single factor applies to every hour.
    */
   readonly until: number | null;
+  /**
+   * The parity is defined the other way round, in units of `via` for one unit of the currency:
+   * each factor is 1 / that number, which the PDF statement tells (report-html.ts).
+   */
+  readonly inverse?: true;
 };
 
 /**
@@ -64,7 +69,8 @@ export type Bridge = {
  * period the hour falls in. RSD: the National Bank of Serbia manages the dinar's float against the
  * euro, without a band; each factor is one of its official middle rates. XPF: the CFP franc's
  * parity is fixed by law, 1000 XPF for 8.38 EUR (a decree, guaranteed by the French Republic), so
- * it has one factor and no `until`.
+ * it has one factor and no `until`. OMR: the Central Bank of Oman pegs the rial to the dollar at
+ * 2.6008 USD for 1 OMR; no law states that number, so it has an `until`.
  *
  * IRREVERSIBLE: a period is never edited nor removed. Every device of a business works out a
  * sale's due hour by hour on its own (src/features/terminal/useSale.ts, the payer's page, the
@@ -77,6 +83,13 @@ export type Bridge = {
  * law: its factor stays, whatever the market.
  */
 export const BRIDGED_CURRENCIES: Readonly<Partial<Record<string, Bridge>>> = {
+  OMR: {
+    via: "USD",
+    periods: [{ from: 0, factor: 1 / 2.6008 }],
+    // 2028-02-01 00:00:00 UTC.
+    until: 1_832_976_000,
+    inverse: true
+  },
   RSD: {
     via: "EUR",
     periods: [{ from: 0, factor: 117.6319 }],

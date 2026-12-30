@@ -6023,6 +6023,7 @@ const de: Translations = {
     MXN: "Mexikanische Pesos",
     NOK: "Norwegische Kronen",
     NZD: "Neuseeländische Dollar",
+    OMR: "Omanische Rial",
     PLN: "Polnische Złoty",
     RSD: "Serbische Dinar",
     SEK: "Schwedische Kronen",

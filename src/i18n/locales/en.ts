@@ -5837,6 +5837,7 @@ const en: Translations = {
     MXN: "Mexican pesos",
     NOK: "Norwegian kroner",
     NZD: "New Zealand dollars",
+    OMR: "Omani rials",
     PLN: "Polish zlotys",
     RSD: "Serbian dinars",
     SEK: "Swedish kronor",
