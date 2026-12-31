@@ -3,6 +3,10 @@
 - **Moeda de referência**: o **rial omanense (OMR)** pode ser escolhido, com as suas três casas decimais, também como **Moeda da caixa**. Os seus montantes seguem o preço do bitcoin em dólares, à paridade fixa de 2,6008 dólares por 1 rial, revista todos os anos.
 - **Carteira**: Encontre um movimento escrevendo um nome, um montante ou uma referência: a pesquisa percorre todo o histórico da sua conta. <!-- preview:wallet-search -->
 
+### Melhorado
+
+- **Cobrança**: os códigos QR de pagamento são menos densos e, por isso, mais fáceis de digitalizar.
+
 ### Corrigido
 
 - **Cobrança**: na app web, quando o navegador não permite o NFC ou o NFC do telemóvel está desativado, o ecrã di-lo e explica o que fazer, em vez de mostrar «Cartão não lido».

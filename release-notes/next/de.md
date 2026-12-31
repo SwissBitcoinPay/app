@@ -3,6 +3,10 @@
 - **Referenzwährung**: Der **omanische Rial (OMR)** kann gewählt werden, mit seinen drei Nachkommastellen, auch als **Kassenwährung**. Seine Beträge folgen dem Bitcoin-Kurs in US-Dollar, zur festen Parität von 2,6008 Dollar je 1 Rial, die jährlich überprüft wird.
 - **Wallet**: Finden Sie eine Bewegung über einen Namen, einen Betrag oder eine Referenz: Die Suche umfasst den gesamten Verlauf Ihres Kontos. <!-- preview:wallet-search -->
 
+### Verbessert
+
+- **Kassieren**: Die QR-Codes für Zahlungen sind weniger dicht und dadurch leichter zu scannen.
+
 ### Behoben
 
 - **Kassieren**: Wenn in der Web-App der Browser NFC nicht erlaubt oder NFC auf dem Telefon deaktiviert ist, sagt es der Bildschirm und erklärt, was zu tun ist, statt „Karte nicht gelesen“ anzuzeigen.

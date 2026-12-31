@@ -1,6 +1,8 @@
 /**
  * BIP-21 payment URIs: the invoice's QR as one code for both networks (`bitcoin:` with the
  * Lightning invoice in `lightning=`, the "unified QR" wallets read), or the on-chain part alone.
+ * Written in lowercase: only the QR code stores the address and the invoice in uppercase
+ * (src/components/ui/qr-segments.ts).
  */
 
 import { wellFormed } from "@/lib/text";
