@@ -1942,7 +1942,8 @@ const pt: Translations = {
     topUps: {
       title: "Carregamentos em curso",
       track: "Acompanhar os meus carregamentos",
-      trackCaption: "Transferência ou cartão bancário: ligação à Mt Pelerin, uma única vez",
+      reading: "A ler os seus carregamentos…",
+      none: "Nenhum carregamento em curso",
       foot: "A Mt Pelerin entrega estes carregamentos no cartão. Uma pergunta?",
       unavailable:
         "Não foi possível ler o acompanhamento dos carregamentos. Verifique a sua ligação à internet e tente novamente.",
@@ -2057,6 +2058,8 @@ const pt: Translations = {
       bankFailedBody: "Verifique a sua ligação à internet e tente novamente.",
       bankPhone: "O seu número já está preenchido na página: falta apenas o código SMS.",
       bankTrack: "Acompanhar os meus carregamentos",
+      bankTracked:
+        "Acompanhamento ativado: um carregamento em curso aparece por baixo do saldo do cartão.",
       confirmRecharge: "Confirmar o carregamento",
       mainAvailable: "{{amount}} disponíveis",
       change: "Alterar",

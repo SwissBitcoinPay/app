@@ -6,3 +6,4 @@
 ### Fixed
 
 - **Payments**: in the web app, when the browser does not allow NFC or the phone's NFC is off, the screen says so and explains what to do, instead of “Card not read”.
+- **Cards**: in **Top up**, after “Track my top-ups”, the app says it is reading your top-ups, then shows “No top-up in progress” and the way to the finished ones, instead of showing nothing.

@@ -26,7 +26,6 @@ import { TextField } from "@/components/ui/TextField";
 import { UnitSwitch } from "@/components/ui/UnitSwitch";
 import { useHover } from "@/components/ui/useHover";
 import { CARD_INVOICE_POLL_MS } from "@/config/card";
-import { MTPELERIN_SUPPORT_EMAIL } from "@/config/mtpelerin";
 import { hasMainWallet } from "@/features/account/main-wallet";
 import { OtherAccountError } from "@/features/account/session";
 import { toUnlockFailure, unlockFailureMessage } from "@/features/account/usePasskeyAccount";
@@ -48,6 +47,7 @@ import type { CardState } from "@/lib/card/card-record";
 import { formatDate } from "@/lib/locale/date";
 import { formatInteger } from "@/lib/locale/format";
 import { logFailure } from "@/lib/log/log";
+import type { CardTopUp } from "@/lib/mtpelerin/buy";
 import type { BuyMeans } from "@/lib/mtpelerin/buy-link";
 import { shareWithSystem } from "@/lib/system-ui";
 import type { KeypadKey } from "@/lib/terminal/amount";
@@ -79,15 +79,16 @@ import {
   type AmountEntry
 } from "./amount-entry";
 import { AmountEntryView } from "./AmountEntryView";
+import { Fact, SupportEmail, useBuyLink } from "./BankTopUpParts";
 import { CardDrain } from "./CardDrain";
 import { CardMini } from "./CardFaceView";
 import { CardFeeNotice } from "./CardFeeNotice";
+import { EndedTopUps, TopUpDetail, TopUpsLine, type CardTopUpsView } from "./CardTopUps";
 import { useHeldAccountWallet } from "./CardWalletPanel";
 import {
   InsufficientCardBalanceError,
   InsufficientMainBalanceError,
   NothingToReturnError,
-  cardBuyLink,
   cardDepositAddress,
   cardInvoice,
   cardInvoicePayment,
@@ -101,7 +102,7 @@ import {
 } from "./card-wallet";
 import { drainable } from "./useDrain";
 import { cardOfLabel } from "./card-label";
-import { hasTopUpSession, topUpPhone } from "./card-topups";
+import { hasTopUpSession } from "./card-topups";
 import { watchCardDeposits, type DepositSeen } from "./deposit-watch";
 import { cardWithdrawalSource } from "./withdrawal-source";
 
@@ -172,6 +173,9 @@ type Step =
   | { kind: "other"; back: Step }
   /** From the bank: Mt Pelerin's page, by `means`. */
   | { kind: "bank"; means: BuyMeans; back: Step }
+  /** The card's finished top-ups from the bank, then the detail of one. */
+  | { kind: "topUps"; back: Step }
+  | { kind: "topUp"; topUp: CardTopUp; back: Step }
   /** "Lightning invoice": its amount. */
   | { kind: "invoiceAmount"; back: Step }
   /** "Lightning invoice": the invoice, its payment awaited. */
@@ -229,6 +233,7 @@ export function CardWalletFlow({
   onEnded,
   onBusy,
   onHeader,
+  topUps = null,
   tracked = 0,
   onTrack = null
 }: {
@@ -242,6 +247,8 @@ export function CardWalletFlow({
   onEnded: () => void;
   onBusy: (busy: boolean) => void;
   onHeader: (header: WalletHeader) => void;
+  /** The card's top-ups from the bank as "Cards" reads them; null where none is tracked. */
+  topUps?: CardTopUpsView | null;
   /**
    * The account's Mt Pelerin login, to track the card's top-ups from the bank (CardSheet.tsx);
    * `tracked`, the logins made: a top-up's step reads the session again.
@@ -398,6 +405,13 @@ export function CardWalletFlow({
       case "bank":
         return {
           title: t(of.means === "card" ? "cards.wallet.bankCard" : "cards.wallet.bankTransfer"),
+          back: back(of.back)
+        };
+      case "topUps":
+        return { title: t("cards.topUps.ended"), back: back(of.back) };
+      case "topUp":
+        return {
+          title: t(`cards.topUps.detailTitle.${of.topUp.means ?? "unknown"}`),
           back: back(of.back)
         };
       case "invoiceAmount":
@@ -668,6 +682,15 @@ export function CardWalletFlow({
                 : { kind: "bank", means, back: step }
             )
           }
+          topUps={
+            topUps !== null && onTrack !== null ? (
+              <TopUpsLine
+                topUps={topUps}
+                onTrack={onTrack}
+                onEnded={() => go({ kind: "topUps", back: step })}
+              />
+            ) : null
+          }
         />
       );
       break;
@@ -688,8 +711,27 @@ export function CardWalletFlow({
           lease={lease}
           means={step.means}
           desktop={desktop}
+          tracked={tracked > 0}
           onTrack={onTrack}
           onDone={() => onDone(false)}
+        />
+      );
+      break;
+    case "topUps":
+      content = (
+        <EndedTopUps
+          ended={topUps?.ended ?? []}
+          onOpen={(topUp) => go({ kind: "topUp", topUp, back: step })}
+        />
+      );
+      break;
+    case "topUp":
+      content = (
+        <TopUpDetail
+          topUp={step.topUp}
+          lease={lease}
+          cardLabel={label}
+          onEnded={() => go(step.back)}
         />
       );
       break;
@@ -1825,13 +1867,15 @@ function RechargeAmount({
  * with "From my main balance" on top when that was not read. While the account's takings are
  * suspended (src/features/terminal/suspension.tsx), why, in place of the question, the three
  * greyed: a payment from elsewhere is one the account takes; "From my main balance" stays.
+ * `topUps`: the line of the card's top-ups from the bank, under them.
  */
 function TopUpMeans({
   suspended,
   unread,
   failed,
   onFromMain,
-  onMeans
+  onMeans,
+  topUps
 }: {
   /** The account's takings suspended: no means of paying the card from elsewhere. */
   suspended: boolean;
@@ -1839,6 +1883,7 @@ function TopUpMeans({
   failed: boolean;
   onFromMain: () => void;
   onMeans: (means: BuyMeans | "wallet") => void;
+  topUps: ReactNode;
 }) {
   const { colors } = useTheme();
   const styles = useStyles();
@@ -1899,6 +1944,7 @@ function TopUpMeans({
         onPress={() => onMeans("wallet")}
         testID="card-wallet-means-wallet"
       />
+      {topUps}
       <PoweredByMtPelerin />
     </View>
   );
@@ -2004,90 +2050,26 @@ function OtherWallet({
 }
 
 /**
- * Mt Pelerin's support's address, within a text, in the accent's ink: opens the e-mail app,
- * selectable to be copied.
- */
-export function SupportEmail() {
-  const styles = useStyles();
-  return (
-    <Text
-      selectable
-      accessibilityRole="link"
-      style={styles.email}
-      onPress={() => openExternal(`mailto:${MTPELERIN_SUPPORT_EMAIL}`)}
-      testID="mtpelerin-support-email"
-    >
-      {MTPELERIN_SUPPORT_EMAIL}
-    </Text>
-  );
-}
-
-/**
- * The link to Mt Pelerin's page that tops the card up by `means` (cardBuyLink), in the app's
- * language, theme and currency, with the number of the account's Mt Pelerin profile when it is
- * logged in (topUpPhone), made again for each `attempt`: null while being made, its `url` null
- * when it could not be (said to the journal), `phone` whether the number is in it.
- */
-export function useBuyLink(
-  lease: CardWalletLease | null,
-  means: BuyMeans,
-  attempt: number
-): { url: string | null; phone: boolean } | null {
-  const { scheme } = useTheme();
-  const { i18n } = useTranslation();
-  const { profile } = usePosProfile();
-  const language = i18n.language;
-  const dark = scheme === "dark";
-  const { currency } = profile;
-  const [made, setMade] = useState<{
-    of: string;
-    url: string | null;
-    phone: boolean;
-  } | null>(null);
-  const of = `${means}/${attempt}`;
-  useEffect(() => {
-    if (lease === null) return;
-    let current = true;
-    const access = cardMtpAccess();
-    (async () => {
-      const phone = access ? await topUpPhone(access) : null;
-      const url = await cardBuyLink(lease, { means, currency, language, dark, phone });
-      return { url, phone: phone !== null };
-    })().then(
-      (link) => {
-        if (current) setMade({ of, ...link });
-      },
-      (error: unknown) => {
-        logFailure("A card's top-up link could not be made", error);
-        if (current) setMade({ of, url: null, phone: false });
-      }
-    );
-    return () => {
-      current = false;
-    };
-  }, [lease, means, currency, language, dark, of]);
-  // This attempt's only.
-  return made?.of === of ? { url: made.url, phone: made.phone } : null;
-}
-
-/**
  * "Bank transfer" or "Bank card": what paying through Mt Pelerin's page implies, then its link,
  * made before it is pressed (the card's address proven by the card's wallet, the number of the
  * account's Mt Pelerin profile when it is logged in) and opened in the system's browser within the
  * press: never a login asked here. "Track my top-ups" (`onTrack`) while the account has no Mt
- * Pelerin session. Once opened: "Finish the purchase on Mt Pelerin's page", "Done" and the page
- * again. Not made (offline): why, and "Try again".
+ * Pelerin session; logged in from the panel (`tracked`), where they show. Once opened: "Finish the
+ * purchase on Mt Pelerin's page", "Done" and the page again. Not made (offline): why, and "Try
+ * again".
  */
 function BankTopUp({
   lease,
   means,
   desktop,
+  tracked,
   onTrack,
   onDone
 }: {
   lease: CardWalletLease;
   means: BuyMeans;
   desktop: boolean;
+  tracked: boolean;
   /** The account's Mt Pelerin login, to track its top-ups; null where none is offered. */
   onTrack: (() => void) | null;
   onDone: () => void;
@@ -2230,6 +2212,10 @@ function BankTopUp({
         >
           {t("cards.wallet.bankTrack")}
         </Button>
+      ) : tracked && signedIn ? (
+        <Text style={desktop ? styles.noteStart : styles.note} testID="card-wallet-bank-tracked">
+          {t("cards.wallet.bankTracked")}
+        </Text>
       ) : null}
       <PoweredByMtPelerin />
     </View>
@@ -2615,31 +2601,6 @@ function BitcoinAddress({
 }
 
 /**
- * A line of what a top-up implies (on-chain, from the bank), after its sign (`desktop`: on a
- * desktop); a link may be within it (SupportEmail).
- */
-export function Fact({
-  icon,
-  desktop,
-  children
-}: {
-  icon: IconName;
-  desktop: boolean;
-  children: ReactNode;
-}) {
-  const { colors } = useTheme();
-  const styles = useStyles();
-  return (
-    <View style={[styles.fact, desktop && styles.factDesktop]}>
-      <View style={[styles.factIcon, desktop && styles.factIconDesktop]}>
-        <Icon name={icon} size={11} color={colors.text.accent} />
-      </View>
-      <Text style={[styles.factText, desktop && styles.factTextDesktop]}>{children}</Text>
-    </View>
-  );
-}
-
-/**
  * Back to the main balance: an amount (`sats`, kept by the flow) from the card, which holds `held`
  * as last read
  * (again by a transfer it was short for: `onHeld`), to the main balance, or the whole card.
@@ -2927,7 +2888,6 @@ const useStyles = makeStyles(({ colors }) => ({
     lineHeight: proseLineHeight,
     color: colors.text.secondary
   },
-  email: { ...sans(600), color: colors.text.accent },
   dialogGo: { minWidth: 250 },
   centredButton: { alignSelf: "center" },
   field: { gap: space[4] },
@@ -3121,27 +3081,7 @@ const useStyles = makeStyles(({ colors }) => ({
     borderRadius: radius.md,
     backgroundColor: colors.background.app
   },
-  fact: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   factsDesktop: { gap: 12, paddingVertical: 14 },
-  factDesktop: { gap: 12 },
-  factIconDesktop: { width: 26, height: 26 },
-  factTextDesktop: { paddingTop: 0, color: colors.text.note },
-  factIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: radius.pill,
-    backgroundColor: colors.background.accentSubtle,
-    alignItems: "center",
-    justifyContent: "center"
-  },
-  factText: {
-    ...sans(500),
-    flex: 1,
-    paddingTop: 2,
-    fontSize: 13,
-    lineHeight: 19,
-    color: colors.text.primary
-  },
   emptyCard: {
     flexDirection: "row",
     alignItems: "center",

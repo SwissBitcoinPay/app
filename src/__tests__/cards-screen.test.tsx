@@ -7269,11 +7269,51 @@ describe('"Cards": the card\'s own wallet', () => {
     expect(await panel.findByTestId("card-wallet-means")).toBeTruthy();
   });
 
-  it("offers to track the card's top-ups from the bank without a Mt Pelerin session, its login on press", async () => {
+  /** The profile a new number gets at the fake Mt Pelerin: the card's account, `seed`'s top-ups. */
+  function profileOf(cardId: string, seed: (phone: string, accountId: string) => void = () => {}) {
+    const server = mtpFake.mtPelerin();
+    server.onNewPhone = (phone) => {
+      server.seedProfile(phone);
+      const account = server.seedAccount(phone, {
+        type: "lightning",
+        currency: "BTC",
+        crypto_address: `${sdk.fakeCardWallet(cardId).username}@breez.tips`,
+        user_is_owner: true,
+        status: "active"
+      });
+      seed(phone, account.id as string);
+    };
+    return server;
+  }
+
+  /** Holds the card's account's read at Mt Pelerin until the function given back is called. */
+  function holdTopUps(server: ReturnType<typeof profileOf>): () => void {
+    const handle = server.handle.bind(server);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    jest.spyOn(server, "handle").mockImplementation(async (request) => {
+      if (request.path.startsWith("/accounts")) await held;
+      return handle(request);
+    });
+    return release;
+  }
+
+  /** The login over the panel: the number, then the SMS code (the fake's). */
+  async function logInToMtPelerin() {
+    await fireEvent.changeText(await screen.findByTestId("sell-phone", {}, SLOW), "79 000 00 00");
+    await fireEvent.press(screen.getByTestId("sell-send-code"));
+    await fireEvent.changeText(
+      await screen.findByTestId("sell-code", {}, SLOW),
+      mtpFake.mtPelerin().smsCode
+    );
+    await fireEvent.press(screen.getByTestId("sell-submit-code"));
+  }
+
+  it('offers to track the card\'s top-ups from "Top up" without a Mt Pelerin session, its login on press', async () => {
     const cardId = await pair();
     await open("/cards");
-    await choose(cardId);
-    const track = await screen.findByTestId("card-topups-track", {}, SLOW);
+    const panel = await rechargeOf(cardId);
+    const track = await panel.findByTestId("card-topups-track", {}, SLOW);
     expect(track).toHaveTextContent(/Track my top-ups/);
     await fireEvent.press(track);
     expect(await screen.findByTestId("mtp-login-sheet")).toBeTruthy();
@@ -7283,6 +7323,129 @@ describe('"Cards": the card\'s own wallet', () => {
     const paths = mtpFake.mtPelerin().requests.map((request) => request.path);
     expect(paths).not.toContain("/transaction_groups");
     expect(paths).not.toContain("/accounts");
+  });
+
+  it("says the top-ups are being read once logged in, then that none is in progress", async () => {
+    const cardId = await pair();
+    const release = holdTopUps(profileOf(cardId));
+    await open("/cards");
+    const panel = await rechargeOf(cardId);
+    await fireEvent.press(await panel.findByTestId("card-topups-track", {}, SLOW));
+    await logInToMtPelerin();
+    expect(await panel.findByTestId("card-topups-reading", {}, SLOW)).toHaveTextContent(
+      "Reading your top-ups…"
+    );
+    expect(panel.queryByRole("button", { name: "Track my top-ups" })).toBeNull();
+    expect(panel.queryByTestId("card-topups-none")).toBeNull();
+    release();
+    const none = await panel.findByTestId("card-topups-none", {}, SLOW);
+    expect(none).toHaveTextContent(/No top-up in progress/);
+    await fireEvent.press(none);
+    expect(await panel.findByTestId("card-topups-ended-none")).toHaveTextContent(
+      "No top-up finished recently."
+    );
+    expect(panel.getByRole("header")).toHaveTextContent("Finished top-ups");
+    await fireEvent.press(panel.getByRole("button", { name: "Back" }));
+    expect(await panel.findByTestId("card-topups-none")).toBeTruthy();
+  });
+
+  it('leads from "No top-up in progress" to the finished ones, each with its detail, and back', async () => {
+    const cardId = await pair();
+    profileOf(cardId, (phone, accountId) =>
+      mtpFake.mtPelerin().seedTopUp(phone, { id: "earlier", dest_identifier: accountId })
+    );
+    await cardMtpAccess()!.sessions.keep(SHARED_MTP_TOKEN);
+    await open("/cards");
+    const panel = await rechargeOf(cardId);
+    await fireEvent.press(await panel.findByTestId("card-topups-none", {}, SLOW));
+    // Nothing of it on the card's page.
+    expect(screen.queryByText("Top-ups in progress")).toBeNull();
+    await fireEvent.press(await panel.findByTestId("card-topup-earlier"));
+    expect(await panel.findByTestId("card-topup-detail")).toHaveTextContent(/Delivered/);
+    expect(panel.getByRole("header")).toHaveTextContent("Top-up by bank transfer");
+    await fireEvent.press(panel.getByRole("button", { name: "Back" }));
+    expect(await panel.findByTestId("card-topup-earlier")).toBeTruthy();
+    expect(panel.getByRole("header")).toHaveTextContent("Finished top-ups");
+  });
+
+  it("never says that no top-up is in progress when they could not be read after the login", async () => {
+    const cardId = await pair();
+    const server = profileOf(cardId);
+    await open("/cards");
+    const panel = await rechargeOf(cardId);
+    await fireEvent.press(await panel.findByTestId("card-topups-track", {}, SLOW));
+    server.failNext("GET /accounts", 500);
+    await logInToMtPelerin();
+    expect(await panel.findByTestId("card-topups-unavailable", {}, SLOW)).toHaveTextContent(
+      /could not be read/
+    );
+    expect(panel.queryByTestId("card-topups-none")).toBeNull();
+    const release = holdTopUps(server);
+    await fireEvent.press(panel.getByTestId("card-topups-retry"));
+    expect(await panel.findByTestId("card-topups-reading")).toBeTruthy();
+    release();
+    expect(await panel.findByTestId("card-topups-none", {}, SLOW)).toBeTruthy();
+  });
+
+  it("says a session lost right after the login as a failure, then offers the login again", async () => {
+    const cardId = await pair();
+    const server = profileOf(cardId);
+    const release = holdTopUps(server);
+    await open("/cards");
+    const panel = await rechargeOf(cardId);
+    await fireEvent.press(await panel.findByTestId("card-topups-track", {}, SLOW));
+    await logInToMtPelerin();
+    await panel.findByTestId("card-topups-reading", {}, SLOW);
+    server.revokeSessions();
+    release();
+    expect(await panel.findByTestId("card-topups-unavailable", {}, SLOW)).toBeTruthy();
+    expect(readLog().entries.map((entry) => entry.event)).toContain(
+      "A card's top-ups found no Mt Pelerin session after a login"
+    );
+    await fireEvent.press(panel.getByTestId("card-topups-retry"));
+    expect(await panel.findByTestId("card-topups-track", {}, SLOW)).toBeTruthy();
+  });
+
+  it("confirms the tracking on Mt Pelerin's step once logged in from it", async () => {
+    const cardId = await pair();
+    profileOf(cardId);
+    await open("/cards");
+    const panel = await rechargeOf(cardId);
+    await fireEvent.press(await panel.findByTestId("card-wallet-means-transfer", {}, SLOW));
+    const track = await panel.findByTestId("card-wallet-bank-track", {}, SLOW);
+    expect(panel.queryByTestId("card-wallet-bank-tracked")).toBeNull();
+    await fireEvent.press(track);
+    await logInToMtPelerin();
+    expect(await panel.findByTestId("card-wallet-bank-tracked", {}, SLOW)).toHaveTextContent(
+      "Tracking is on: a top-up in progress shows under the card's balance."
+    );
+    expect(panel.queryByTestId("card-wallet-bank-track")).toBeNull();
+    await fireEvent.press(panel.getByRole("button", { name: "Back" }));
+    expect(await panel.findByTestId("card-topups-none", {}, SLOW)).toBeTruthy();
+  });
+
+  it('keeps a top-up in progress on the card\'s page when a later read fails, said in "Top up"', async () => {
+    const cardId = await pair();
+    const server = profileOf(cardId, (phone, accountId) =>
+      mtpFake.mtPelerin().seedBuyOrder(phone, { beneficiaryId: accountId, at: Date.now() - 60_000 })
+    );
+    await cardMtpAccess()!.sessions.keep(SHARED_MTP_TOKEN);
+    await open("/cards");
+    await choose(cardId);
+    expect(await screen.findByText("Transfer awaited", {}, SLOW)).toBeTruthy();
+    const panel = await rechargeOf(cardId);
+    expect(await panel.findByTestId("card-topups-ended", {}, SLOW)).toHaveTextContent(
+      /Finished top-ups/
+    );
+    // Read again as the panel closes.
+    server.offline = true;
+    await fireEvent.press(panel.getByRole("button", { name: "Close" }));
+    await panelClosed();
+    const again = await rechargeOf(cardId);
+    expect(await again.findByTestId("card-topups-unavailable", {}, SLOW)).toBeTruthy();
+    await fireEvent.press(again.getByRole("button", { name: "Close" }));
+    await panelClosed();
+    expect(screen.getByText("Transfer awaited")).toBeTruthy();
   });
 
   it("tracks the card's top-ups with the account's Mt Pelerin session, each with its detail", async () => {

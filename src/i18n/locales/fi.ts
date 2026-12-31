@@ -1921,7 +1921,8 @@ const fi: Translations = {
     topUps: {
       title: "Käynnissä olevat lataukset",
       track: "Seuraa latauksiani",
-      trackCaption: "Tilisiirto tai pankkikortti: kirjautuminen Mt Pelerinille, vain kerran",
+      reading: "Luetaan latauksiasi…",
+      none: "Ei käynnissä olevia latauksia",
       foot: "Mt Pelerin toimittaa nämä lataukset kortille. Kysyttävää?",
       unavailable:
         "Latausten seurantaa ei voitu lukea. Tarkista internetyhteytesi ja yritä uudelleen.",
@@ -2034,6 +2035,7 @@ const fi: Translations = {
       bankFailedBody: "Tarkista internetyhteytesi ja yritä uudelleen.",
       bankPhone: "Numerosi on jo täytetty sivulle: jäljellä on vain tekstiviestikoodi.",
       bankTrack: "Seuraa latauksiani",
+      bankTracked: "Seuranta on käytössä: käynnissä oleva lataus näkyy kortin saldon alla.",
       confirmRecharge: "Vahvista lataus",
       mainAvailable: "{{amount}} käytettävissä",
       change: "Vaihda",

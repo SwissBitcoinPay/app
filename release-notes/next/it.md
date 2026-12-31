@@ -6,3 +6,4 @@
 ### Corretto
 
 - **Incasso**: nell'app web, quando il browser non consente l'NFC o l'NFC del telefono è disattivato, la schermata lo dice e spiega cosa fare, invece di mostrare «Carta non letta».
+- **Carte**: in **Ricarica**, dopo «Segui le mie ricariche», l'app dice che sta leggendo le tue ricariche, poi mostra «Nessuna ricarica in corso» e l'accesso alle ricariche concluse, invece di non mostrare nulla.

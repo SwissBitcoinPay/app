@@ -6,3 +6,4 @@
 ### Corrigido
 
 - **Cobrança**: na app web, quando o navegador não permite o NFC ou o NFC do telemóvel está desativado, o ecrã di-lo e explica o que fazer, em vez de mostrar «Cartão não lido».
+- **Cartões**: em **Carregar**, depois de «Acompanhar os meus carregamentos», a app indica que está a ler os seus carregamentos e depois mostra «Nenhum carregamento em curso» e o acesso aos carregamentos concluídos, em vez de não mostrar nada.

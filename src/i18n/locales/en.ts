@@ -1909,7 +1909,8 @@ const en: Translations = {
     topUps: {
       title: "Top-ups in progress",
       track: "Track my top-ups",
-      trackCaption: "Bank transfer or bank card: log in to Mt Pelerin, once",
+      reading: "Reading your top-ups…",
+      none: "No top-up in progress",
       foot: "Mt Pelerin delivers these top-ups to the card. A question?",
       unavailable:
         "The top-ups' tracking could not be read. Check your internet connection, then try again.",
@@ -2024,6 +2025,7 @@ const en: Translations = {
       bankFailedBody: "Check your internet connection, then try again.",
       bankPhone: "Your number is already filled in on the page: only the SMS code is left.",
       bankTrack: "Track my top-ups",
+      bankTracked: "Tracking is on: a top-up in progress shows under the card's balance.",
       confirmRecharge: "Confirm the top-up",
       mainAvailable: "{{amount}} available",
       change: "Change",

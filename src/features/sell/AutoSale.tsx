@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Sheet } from "@/components/ui/Sheet";
 import { Text } from "@/components/ui/Text";
-import { Fact } from "@/features/card/CardWalletFlow";
+import { Fact } from "@/features/card/BankTopUpParts";
 import { useNotifications, usePanelShown } from "@/features/notifications/NotificationsProvider";
 import { mtPelerinFeeRangeText } from "@/features/onboarding/SplitFees";
 import { changeSaleMode } from "@/features/settings/account-settings";

@@ -2034,7 +2034,8 @@ const fr = {
     topUps: {
       title: "Recharges en cours",
       track: "Suivre mes recharges",
-      trackCaption: "Virement ou carte bancaire : connexion à Mt Pelerin, une seule fois",
+      reading: "Lecture de vos recharges…",
+      none: "Aucune recharge en cours",
       foot: "Mt Pelerin livre ces recharges sur la carte. Une question ?",
       unavailable:
         "Le suivi des recharges n'a pas pu être lu. Vérifiez votre connexion à internet, puis réessayez.",
@@ -2152,6 +2153,7 @@ const fr = {
       bankFailedBody: "Vérifiez votre connexion à internet, puis réessayez.",
       bankPhone: "Votre numéro est déjà rempli sur la page : il ne reste que le code SMS.",
       bankTrack: "Suivre mes recharges",
+      bankTracked: "Suivi activé : une recharge en cours s'affiche sous le solde de la carte.",
       confirmRecharge: "Confirmer la recharge",
       mainAvailable: "{{amount}} disponibles",
       change: "Changer",

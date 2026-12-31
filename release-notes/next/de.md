@@ -6,3 +6,4 @@
 ### Behoben
 
 - **Kassieren**: Wenn in der Web-App der Browser NFC nicht erlaubt oder NFC auf dem Telefon deaktiviert ist, sagt es der Bildschirm und erklärt, was zu tun ist, statt „Karte nicht gelesen“ anzuzeigen.
+- **Karten**: Unter **Aufladen** zeigt die App nach „Meine Aufladungen verfolgen“ an, dass sie Ihre Aufladungen liest, dann „Keine laufende Aufladung“ und den Zugang zu den abgeschlossenen Aufladungen, statt nichts anzuzeigen.
