@@ -6,3 +6,4 @@
 ### Korjattu
 
 - **Veloitus**: kun selain ei salli NFC:tä tai puhelimen NFC on pois päältä, verkkosovelluksen näkymä kertoo sen ja neuvoo, mitä tehdä, eikä näytä enää ”Korttia ei luettu”.
+- **Kortit**: **Lataa**-näkymässä sovellus kertoo ”Seuraa latauksiani” -kirjautumisen jälkeen lukevansa latauksiasi ja näyttää sitten ”Ei käynnissä olevia latauksia” ja pääsyn päättyneisiin latauksiin sen sijaan, ettei näyttäisi mitään.

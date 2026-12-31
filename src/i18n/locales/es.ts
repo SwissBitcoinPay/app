@@ -1946,7 +1946,8 @@ const es: Translations = {
     topUps: {
       title: "Recargas en curso",
       track: "Seguir mis recargas",
-      trackCaption: "Transferencia o tarjeta bancaria: conexión a Mt Pelerin, una sola vez",
+      reading: "Leyendo tus recargas…",
+      none: "Ninguna recarga en curso",
       foot: "Mt Pelerin entrega estas recargas en la tarjeta. ¿Una pregunta?",
       unavailable:
         "No se pudo leer el seguimiento de las recargas. Comprueba tu conexión a internet y vuelve a intentarlo.",
@@ -2063,6 +2064,8 @@ const es: Translations = {
       bankFailedBody: "Comprueba tu conexión a internet y vuelve a intentarlo.",
       bankPhone: "Tu número ya está rellenado en la página: solo falta el código SMS.",
       bankTrack: "Seguir mis recargas",
+      bankTracked:
+        "Seguimiento activado: una recarga en curso aparece bajo el saldo de la tarjeta.",
       confirmRecharge: "Confirmar la recarga",
       mainAvailable: "{{amount}} disponibles",
       change: "Cambiar",

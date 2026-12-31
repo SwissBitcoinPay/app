@@ -6,3 +6,4 @@
 ### Corregido
 
 - **Cobro**: en la app web, cuando el navegador no permite el NFC o el NFC del teléfono está desactivado, la pantalla lo dice y explica qué hacer, en lugar de mostrar «Tarjeta no leída».
+- **Tarjetas**: en **Recargar**, después de «Seguir mis recargas», la app indica que está leyendo tus recargas y luego muestra «Ninguna recarga en curso» y el acceso a las recargas terminadas, en lugar de no mostrar nada.

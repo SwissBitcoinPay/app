@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 
@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { openExternal } from "@/components/ui/external-link";
 import { Sheet } from "@/components/ui/Sheet";
+import { SheetPages } from "@/components/ui/sheet-pages";
+import { Spinner } from "@/components/ui/Spinner";
 import { StatusPill, type PillSign } from "@/components/ui/StatusPill";
 import { Text } from "@/components/ui/Text";
 import { MTPELERIN_POLL_MS } from "@/config/mtpelerin";
@@ -19,6 +21,7 @@ import { withCurrency } from "@/lib/locale/currency";
 import { logFailure } from "@/lib/log/log";
 import { btcPriceOfSatsRate, type CardTopUp, type TopUpState } from "@/lib/mtpelerin/buy";
 import {
+  control,
   makeStyles,
   radius,
   sans,
@@ -29,18 +32,21 @@ import {
   type PaymentState
 } from "@/theme";
 
+import { Fact, SupportEmail, useBuyLink } from "./BankTopUpParts";
 import { cardLightningAddress, type CardWalletLease } from "./card-wallet";
 import { readCardTopUps, type CardTopUpsRead } from "./card-topups";
 import { Group, Row, RowsCard } from "./CardRows";
-import { Fact, SupportEmail, useBuyLink } from "./CardWalletFlow";
+import type { HeldCardWallet } from "./CardWalletPanel";
 
 /*
- * A card's top-ups from the bank (Mt Pelerin's page, CardWalletFlow.tsx), under its balance: each
- * one in progress, its amount and its state as Mt Pelerin tells it (card-topups.ts), read again
- * every MTPELERIN_POLL_MS while one is in progress and the page shows; its detail in a panel, Mt
- * Pelerin named as who delivers, its contact, and the card's finished top-ups. Without the
- * account's Mt Pelerin session, "Track my top-ups" (its login, never asked by itself); unread
- * (offline, a session refused), "Tracking unavailable" and "Try again", never "no top-up".
+ * A card's top-ups from the bank (Mt Pelerin's page, CardWalletFlow.tsx), read once for the card's
+ * page and its "Top up" panel (useCardTopUps). Under its balance, each one in progress, its amount
+ * and its state as Mt Pelerin tells it (card-topups.ts), read again every MTPELERIN_POLL_MS while
+ * one is in progress and the page shows; its detail in a panel, Mt Pelerin named as who delivers,
+ * its contact, and the card's finished top-ups. Under the means of "Top up", one line (TopUpsLine):
+ * without the account's Mt Pelerin session, "Track my top-ups" (its login, never asked by itself);
+ * being read; none in progress, or the finished ones; unread (offline, a session refused),
+ * "Tracking unavailable" and "Try again", never "no top-up".
  */
 
 /** How a state shows: its pill's colour and sign. */
@@ -56,94 +62,176 @@ const PILLS: Readonly<Record<TopUpState, { state: PaymentState; sign?: PillSign 
   inProgress: { state: "unconfirmed", sign: "spinner" }
 };
 
-type Shown =
-  | { status: "loading" }
-  | { status: "failed" }
-  | { status: "signedOut" }
-  | { status: "read"; current: CardTopUp[]; ended: CardTopUp[] };
+type Shown = {
+  /** `reading`: the first time, or asked by the user; read again otherwise, it stays as it was. */
+  status: "reading" | "failed" | "signedOut" | "read";
+  /** As last read: kept when a later read fails. */
+  current: readonly CardTopUp[];
+  ended: readonly CardTopUp[];
+};
+
+const UNREAD: Shown = { status: "reading", current: [], ended: [] };
+
+export type CardTopUpsView = Shown & {
+  /** Reads them again, what was read shown meanwhile. */
+  refresh: () => void;
+  /** Reads them again as the user asks, said meanwhile; `afterLogin`, once logged in. */
+  read: (afterLogin: boolean) => void;
+};
 
 /**
- * The card's top-ups under its balance, read with the account's Mt Pelerin session once its wallet
- * `lease` is (its address), and again at each `round` (a login, a top-up's panel closed). Nothing
- * for an account without Mt Pelerin, while read the first time, nor without a top-up in progress.
- * `onPending`: whether one is in progress or awaited, as read (false while unread). `onTrack`: the
- * login.
+ * The top-ups of the card `cardId`, read with the account's Mt Pelerin session once its `wallet` is
+ * (its address). Null without a card (none chosen, or one being migrated) or without Mt Pelerin.
  */
-export function CardTopUps({
-  lease,
-  cardLabel,
-  round,
-  onPending,
-  onTrack
-}: {
-  lease: CardWalletLease | null;
-  cardLabel: string;
-  round: number;
-  onPending: (pending: boolean) => void;
-  onTrack: () => void;
-}) {
-  const styles = useStyles();
-  const { t } = useTranslation();
-  const { colors } = useTheme();
-  const [access] = useState(cardMtpAccess);
-  const [attempt, setAttempt] = useState(0);
-  const [polls, setPolls] = useState(0);
-  const [shown, setShown] = useState<Shown>({ status: "loading" });
-  const [opened, setOpened] = useState<CardTopUp | null>(null);
+export function useCardTopUps(
+  cardId: string | null,
+  wallet: HeldCardWallet | null
+): CardTopUpsView | null {
+  const access = useMemo(() => (cardId === null ? null : cardMtpAccess()), [cardId]);
+  const [request, setRequest] = useState({ afterLogin: false });
+  const [shown, setShown] = useState({ cardId, ...UNREAD });
+  if (shown.cardId !== cardId) setShown({ cardId, ...UNREAD });
+  const lease = wallet?.loaded.status === "ready" ? wallet.loaded.lease : null;
   useEffect(() => {
     if (access === null || lease === null) return;
     let current = true;
+    const show = (next: Partial<Shown>) => {
+      if (current) setShown((was) => ({ ...was, ...next }));
+    };
     readCardTopUps(access, () => cardLightningAddress(lease)).then(
       (read: CardTopUpsRead) => {
-        if (current)
-          setShown(
-            read.kind === "signedOut" ? { status: "signedOut" } : { ...read, status: "read" }
-          );
+        if (read.kind === "read") {
+          show({ status: "read", current: read.current, ended: read.ended });
+        } else if (request.afterLogin) {
+          logFailure("A card's top-ups found no Mt Pelerin session after a login");
+          show({ status: "failed" });
+        } else {
+          show({ status: "signedOut", current: [] });
+        }
       },
       (error: unknown) => {
         logFailure("Reading a card's top-ups failed", error, false);
-        if (current) setShown({ status: "failed" });
+        show({ status: "failed" });
       }
     );
     return () => {
       current = false;
     };
-  }, [access, lease, round, attempt, polls]);
-  // Read again while one is in progress and the page shows (unmounted with it).
-  const inProgress = shown.status === "read" && shown.current.length > 0;
-  const tellPending = useEffectEvent((pending: boolean) => onPending(pending));
-  useEffect(() => {
-    tellPending(inProgress);
-    return () => tellPending(false);
-  }, [inProgress]);
+  }, [access, lease, request]);
+  // Read again while one is in progress and the page shows (its wallet let go with it).
+  const inProgress = shown.current.length > 0;
   useEffect(() => {
     if (!inProgress) return;
-    const timer = setTimeout(() => setPolls((count) => count + 1), MTPELERIN_POLL_MS);
+    const timer = setTimeout(() => setRequest({ afterLogin: false }), MTPELERIN_POLL_MS);
     return () => clearTimeout(timer);
-  }, [inProgress, polls]);
+  }, [inProgress, request]);
 
-  const foot = (
-    <Text style={styles.foot}>
-      {t("cards.topUps.foot")} <SupportEmail />
-    </Text>
+  if (access === null) return null;
+  // Without the card's wallet, its address is not known: nothing is being read.
+  const walletFailed = wallet?.loaded.status === "failed";
+  return {
+    status: walletFailed ? "failed" : shown.status,
+    current: shown.current,
+    ended: shown.ended,
+    refresh: () => setRequest({ afterLogin: false }),
+    read: (afterLogin) => {
+      if (walletFailed) wallet.retry();
+      setShown((was) => ({ ...was, status: "reading" }));
+      setRequest({ afterLogin });
+    }
+  };
+}
+
+/** The card's top-ups in progress under its balance; nothing without one. */
+export function CardTopUps({
+  topUps,
+  lease,
+  cardLabel
+}: {
+  topUps: CardTopUpsView;
+  lease: CardWalletLease | null;
+  cardLabel: string;
+}) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const [opened, setOpened] = useState<CardTopUp | null>(null);
+  const { current, ended } = topUps;
+  return (
+    <>
+      {current.length > 0 ? (
+        <View style={styles.section}>
+          <Group label={t("cards.topUps.title")}>
+            {current.map((topUp, index) => (
+              <TopUpRow
+                key={topUp.id}
+                topUp={topUp}
+                separated={index < current.length - 1}
+                onPress={() => setOpened(topUp)}
+              />
+            ))}
+          </Group>
+          <Text style={styles.foot}>
+            {t("cards.topUps.foot")} <SupportEmail />
+          </Text>
+        </View>
+      ) : null}
+      <TopUpSheet
+        topUp={opened}
+        ended={ended}
+        lease={lease}
+        cardLabel={cardLabel}
+        onClose={() => setOpened(null)}
+      />
+    </>
   );
-  let section = null;
-  if (shown.status === "signedOut") {
-    section = (
-      <RowsCard>
-        <Row
-          icon="clock-rotate-left"
-          title={t("cards.topUps.track")}
-          caption={t("cards.topUps.trackCaption")}
-          onPress={onTrack}
-          testID="card-topups-track"
-        />
-      </RowsCard>
-    );
-  } else if (shown.status === "failed") {
-    section = (
-      <View style={styles.section}>
-        <Group label={t("cards.topUps.title")}>
+}
+
+/**
+ * The tracking of the card's top-ups under the means of "Top up", each state fading into the next:
+ * the login (`onTrack`), the read under way, its failure, or the way to the finished ones
+ * (`onEnded`), which says when none is in progress.
+ */
+export function TopUpsLine({
+  topUps,
+  onTrack,
+  onEnded
+}: {
+  topUps: CardTopUpsView;
+  onTrack: () => void;
+  onEnded: () => void;
+}) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const { colors } = useTheme();
+  const { status } = topUps;
+  const none = topUps.current.length === 0;
+  const content = () => {
+    switch (status) {
+      case "signedOut":
+        return (
+          <Button
+            variant="text"
+            size="sm"
+            icon="clock-rotate-left"
+            onPress={onTrack}
+            testID="card-topups-track"
+          >
+            {t("cards.topUps.track")}
+          </Button>
+        );
+      case "reading":
+        return (
+          <View
+            style={styles.reading}
+            accessibilityLiveRegion="polite"
+            testID="card-topups-reading"
+          >
+            <Spinner size={16} />
+            <Text style={styles.readingLabel}>{t("cards.topUps.reading")}</Text>
+          </View>
+        );
+      case "failed":
+        return (
           <View style={styles.unavailable} testID="card-topups-unavailable">
             <View style={styles.unavailableLine}>
               <Icon name="circle-exclamation" size={15} color={colors.warning.solid} />
@@ -154,45 +242,29 @@ export function CardTopUps({
               size="sm"
               icon="arrows-rotate"
               fullWidth={false}
-              onPress={() => setAttempt((count) => count + 1)}
+              onPress={() => topUps.read(false)}
               testID="card-topups-retry"
             >
               {t("card.retry")}
             </Button>
           </View>
-        </Group>
-        {foot}
-      </View>
-    );
-  } else if (inProgress) {
-    section = (
-      <View style={styles.section}>
-        <Group label={t("cards.topUps.title")}>
-          {shown.current.map((topUp, index) => (
-            <TopUpRow
-              key={topUp.id}
-              topUp={topUp}
-              separated={index < shown.current.length - 1}
-              onPress={() => setOpened(topUp)}
-            />
-          ))}
-        </Group>
-        {foot}
-      </View>
-    );
-  }
-  return (
-    <>
-      {section}
-      <TopUpSheet
-        topUp={opened}
-        ended={shown.status === "read" ? shown.ended : []}
-        lease={lease}
-        cardLabel={cardLabel}
-        onClose={() => setOpened(null)}
-      />
-    </>
-  );
+        );
+      case "read":
+        return (
+          <Button
+            variant="text"
+            size="sm"
+            icon="clock-rotate-left"
+            accessory={(color) => <Icon name="chevron-right" size={12} color={color} />}
+            onPress={onEnded}
+            testID={none ? "card-topups-none" : "card-topups-ended"}
+          >
+            {t(none ? "cards.topUps.none" : "cards.topUps.ended")}
+          </Button>
+        );
+    }
+  };
+  return <SheetPages page={status === "read" && none ? "none" : status}>{content()}</SheetPages>;
 }
 
 /** "Bank transfer · 100.00 CHF": its means and what was paid, when told. */
@@ -312,7 +384,7 @@ function TopUpSheet({
   );
 }
 
-function TopUpDetail({
+export function TopUpDetail({
   topUp,
   lease,
   cardLabel,
@@ -424,7 +496,7 @@ function TopUpDetail({
   );
 }
 
-function EndedTopUps({
+export function EndedTopUps({
   ended,
   onOpen
 }: {
@@ -463,7 +535,22 @@ const useStyles = makeStyles(({ colors }) => ({
     lineHeight: 18,
     color: colors.text.secondary
   },
-  unavailable: { gap: space[5], padding: space[6] },
+  reading: {
+    minHeight: control.min,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10
+  },
+  readingLabel: { ...sans(600), fontSize: 13.5, color: colors.text.secondary },
+  unavailable: {
+    alignItems: "flex-start",
+    gap: space[5],
+    paddingVertical: space[5],
+    paddingHorizontal: 14,
+    borderRadius: radius.md,
+    backgroundColor: colors.background.app
+  },
   unavailableLine: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   unavailableText: {
     ...sans(500),

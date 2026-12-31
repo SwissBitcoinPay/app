@@ -25,6 +25,7 @@ import { space } from "@/theme";
 import { cardLabel, cardOfLabel } from "./card-label";
 import { PayeesRow, RelayRow, RowsCard } from "./CardRows";
 import { CardImageFramer, CardImageFramerDialog, type FramedImage } from "./CardImageFramer";
+import type { CardTopUpsView } from "./CardTopUps";
 import { CardWalletFlow, type WalletHeader } from "./CardWalletFlow";
 import { useCardWallet } from "./CardWalletPanel";
 import {
@@ -143,8 +144,7 @@ export function CardSheet({
   received = 0,
   onWalletChange,
   onWriting,
-  onTopUpsTracked,
-  topUpPending = false,
+  topUps = null,
   onClose
 }: {
   card: CardState | null;
@@ -173,10 +173,11 @@ export function CardSheet({
    * or programmed for another relay. Its record says it deleted or reset meanwhile.
    */
   onWriting?: (writing: boolean) => void;
-  /** The account logged in to Mt Pelerin from a top-up's step: the card's top-ups read again. */
-  onTopUpsTracked?: () => void;
-  /** A top-up of the card from the bank in progress or awaited (CardTopUps): its deletion warns. */
-  topUpPending?: boolean;
+  /**
+   * The card's top-ups from the bank as "Cards" reads them (useCardTopUps): "Top up" tells them,
+   * its deletion warns of one in progress or awaited.
+   */
+  topUps?: CardTopUpsView | null;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -190,7 +191,10 @@ export function CardSheet({
   // follows a prop: the panel keeps what it showed while it slides away.
   const opening = card ? `${card.cardId}/${task}` : null;
   const [shown, setShown] = useState(() => ({ opening, round: 0, mode: modeOf(task) }));
+  // The Mt Pelerin logins made in this opening: a top-up's step reads the session again.
+  const [tracked, setTracked] = useState(0);
   if (opening !== shown.opening) {
+    if (opening !== null) setTracked(0);
     setShown({
       opening,
       round: shown.round + 1,
@@ -285,10 +289,8 @@ export function CardSheet({
     return () => source.release();
   }, [framing]);
   const cardHolder = useCardHolder();
-  // The account's Mt Pelerin login over a top-up's step ("Track my top-ups"), drawn while asked;
-  // `tracked`, the logins made: its step reads the session again.
+  // The account's Mt Pelerin login over a top-up's step ("Track my top-ups"), drawn while asked.
   const [tracking, setTracking] = useState<AccountMtpAccess | null>(null);
-  const [tracked, setTracked] = useState(0);
   // The card's wallet's step: its title and way back (CardWalletFlow.tsx), told with the visit of
   // the wallet they are of (its mode, a new one each time): never an earlier visit's.
   const [walletHeader, setWalletHeader] = useState<{ of: Mode; header: WalletHeader } | null>(null);
@@ -391,7 +393,7 @@ export function CardSheet({
             onSignedIn={() => {
               setTracking(null);
               setTracked((count) => count + 1);
-              onTopUpsTracked?.();
+              topUps?.read(true);
             }}
           />
         ) : framed && !framedHere ? (
@@ -475,7 +477,7 @@ export function CardSheet({
         <DeleteCardPanel
           run={run}
           card={card}
-          topUpPending={topUpPending}
+          topUpPending={topUps !== null && topUps.current.length > 0}
           canHold={reads}
           inHand={deleteChoice.inHand}
           onInHand={(inHand) => setDeleteChoice({ inHand })}
@@ -508,6 +510,7 @@ export function CardSheet({
           sync={sync}
           limits={limits}
           received={received}
+          topUps={topUps}
           tracked={tracked}
           onTrack={() => setTracking(cardMtpAccess())}
         />
@@ -533,6 +536,7 @@ function CardPanel({
   sync,
   limits,
   received,
+  topUps,
   tracked,
   onTrack
 }: {
@@ -555,6 +559,7 @@ function CardPanel({
   limits: CardLimitRead;
   /** What the card's wallet received, counted (CardSheet's `received`). */
   received: number;
+  topUps: CardTopUpsView | null;
   /** The Mt Pelerin logins made from its top-up (CardSheet's `tracked`). */
   tracked: number;
   onTrack: () => void;
@@ -725,6 +730,7 @@ function CardPanel({
             received={received}
             onBusy={setWalletBusy}
             onHeader={onWalletHeader}
+            topUps={topUps}
             tracked={tracked}
             onTrack={onTrack}
             // What its transfers moved was told as each ended (above); what reached it meanwhile is

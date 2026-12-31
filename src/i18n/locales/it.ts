@@ -1962,7 +1962,8 @@ const it: Translations = {
     topUps: {
       title: "Ricariche in corso",
       track: "Segui le mie ricariche",
-      trackCaption: "Bonifico o carta bancaria: accesso a Mt Pelerin, una sola volta",
+      reading: "Lettura delle tue ricariche…",
+      none: "Nessuna ricarica in corso",
       foot: "Mt Pelerin consegna queste ricariche sulla carta. Una domanda?",
       unavailable:
         "Non è stato possibile leggere il monitoraggio delle ricariche. Controlla la connessione a internet, poi riprova.",
@@ -2077,6 +2078,8 @@ const it: Translations = {
       bankFailedBody: "Controlla la connessione a internet, poi riprova.",
       bankPhone: "Il tuo numero è già inserito sulla pagina: manca solo il codice SMS.",
       bankTrack: "Segui le mie ricariche",
+      bankTracked:
+        "Monitoraggio attivato: una ricarica in corso appare sotto il saldo della carta.",
       confirmRecharge: "Conferma la ricarica",
       mainAvailable: "{{amount}} disponibili",
       change: "Cambia",

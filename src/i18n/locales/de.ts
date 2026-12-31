@@ -1993,7 +1993,8 @@ const de: Translations = {
     topUps: {
       title: "Laufende Aufladungen",
       track: "Meine Aufladungen verfolgen",
-      trackCaption: "Überweisung oder Bankkarte: Anmeldung bei Mt Pelerin, ein einziges Mal",
+      reading: "Ihre Aufladungen werden gelesen…",
+      none: "Keine laufende Aufladung",
       foot: "Mt Pelerin liefert diese Aufladungen auf die Karte. Eine Frage?",
       unavailable:
         "Die Verfolgung der Aufladungen konnte nicht gelesen werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
@@ -2109,6 +2110,8 @@ const de: Translations = {
       bankFailedBody: "Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
       bankPhone: "Ihre Nummer ist auf der Seite schon ausgefüllt: Es fehlt nur noch der SMS-Code.",
       bankTrack: "Meine Aufladungen verfolgen",
+      bankTracked:
+        "Verfolgung aktiviert: Eine laufende Aufladung erscheint unter dem Guthaben der Karte.",
       confirmRecharge: "Aufladung bestätigen",
       mainAvailable: "{{amount}} verfügbar",
       change: "Ändern",
