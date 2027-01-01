@@ -2,6 +2,7 @@
 // release-notes/: never by hand. Edit those files, then run it again.
 export const PREVIEW_RELEASES: Readonly<Record<string, readonly string[]>> = {
   "next": [
+    "poster",
     "wallet-search"
   ],
   "3.1.0": [

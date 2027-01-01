@@ -4382,6 +4382,27 @@ const de: Translations = {
       received: "Zahlung erhalten",
       receivedOnchain: "Onchain-Zahlung erhalten, wird bestätigt"
     },
+    poster: {
+      open: "Aushang zum Ausdrucken",
+      title: "Aushang",
+      preview: "Vorschau des Aushangs",
+      settings: "Einstellungen des Aushangs",
+      phrase: "Text",
+      phrases: { tip: "Trinkgeld", donation: "Spende", custom: "Anderer" },
+      customPhrase: "Ihr Text",
+      format: "Format",
+      formats: { a4: "Ganze Seite", a5: "Zwei halbe Seiten" },
+      formatHint: "Zwei Aushänge auf einem A4-Blatt, zum Ausschneiden.",
+      note: "Für Trinkgelder und Spenden, nicht für einen Verkauf: Diese Zahlungen kommen ohne vereinbarten Betrag, ohne Beleg und ohne Mitarbeiter in Ihrer Wallet an.",
+      print: "Drucken",
+      share: "PDF teilen",
+      failed: "Der Aushang konnte nicht vorbereitet werden. Versuchen Sie es erneut.",
+      printed: {
+        tip: "Geben Sie Trinkgeld in Bitcoin",
+        donation: "Spenden Sie in Bitcoin",
+        how: "Mit Ihrer Lightning-Wallet scannen und den Betrag wählen."
+      }
+    },
     fees: {
       each: "Auf jede erhaltene Zahlung",
       eachConverted: "Auf jede erhaltene Zahlung, umgewandelt in {{currency}}",
@@ -5992,12 +6013,14 @@ const de: Translations = {
     title: {
       mail: "Sprache der E-Mail",
       pdf: "Sprache des PDFs",
-      export: "Sprache des Exports"
+      export: "Sprache des Exports",
+      poster: "Sprache des Aushangs"
     },
     change: {
       mail: "Sprache der E-Mail: {{language}}. Ändern",
       pdf: "Sprache des PDFs: {{language}}. Ändern",
-      export: "Sprache des Exports: {{language}}. Ändern"
+      export: "Sprache des Exports: {{language}}. Ändern",
+      poster: "Sprache des Aushangs: {{language}}. Ändern"
     },
     yours: "Ihre Sprache"
   },
@@ -6426,6 +6449,10 @@ const de: Translations = {
       "wallet-search": {
         title: "Bewegungen durchsuchen",
         body: "Geben Sie im Wallet einen Namen, einen Betrag oder eine Referenz ein: Der gesamte Verlauf Ihres Kontos wird durchsucht."
+      },
+      poster: {
+        title: "Aushang",
+        body: "Drucken Sie unter Empfangen einen Aushang mit Ihrem QR-Code für Trinkgelder und Spenden: Ihre Kunden scannen ihn und wählen den Betrag."
       }
     },
     scenes: {
@@ -6447,6 +6474,7 @@ const de: Translations = {
       topUpPaid: "Überweisung · CHF 100,00",
       savingsSats: "5.000 sats",
       contactSats: "9.240 sats",
+      posterPhrase: "Trinkgeld geben",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

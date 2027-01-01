@@ -4311,6 +4311,27 @@ const es: Translations = {
       received: "Pago recibido",
       receivedOnchain: "Pago onchain recibido, en confirmación"
     },
+    poster: {
+      open: "Cartel para imprimir",
+      title: "Cartel",
+      preview: "Vista previa del cartel",
+      settings: "Ajustes del cartel",
+      phrase: "Frase",
+      phrases: { tip: "Propina", donation: "Donación", custom: "Otra" },
+      customPhrase: "Tu frase",
+      format: "Formato",
+      formats: { a4: "Página completa", a5: "Dos medias páginas" },
+      formatHint: "Dos carteles en una hoja A4, para recortar.",
+      note: "Para propinas y donaciones, no para una venta: estos pagos llegan a tu monedero sin importe acordado, sin recibo ni empleado.",
+      print: "Imprimir",
+      share: "Compartir el PDF",
+      failed: "No se pudo preparar el cartel. Vuelve a intentarlo.",
+      printed: {
+        tip: "Deja una propina en bitcoin",
+        donation: "Haz una donación en bitcoin",
+        how: "Escanea con tu monedero Lightning y elige el importe."
+      }
+    },
     fees: {
       each: "Sobre cada pago recibido",
       eachConverted: "Sobre cada pago recibido, convertido a {{currency}}",
@@ -5895,12 +5916,14 @@ const es: Translations = {
     title: {
       mail: "Idioma del correo",
       pdf: "Idioma del PDF",
-      export: "Idioma de la exportación"
+      export: "Idioma de la exportación",
+      poster: "Idioma del cartel"
     },
     change: {
       mail: "Idioma del correo: {{language}}. Cambiar",
       pdf: "Idioma del PDF: {{language}}. Cambiar",
-      export: "Idioma de la exportación: {{language}}. Cambiar"
+      export: "Idioma de la exportación: {{language}}. Cambiar",
+      poster: "Idioma del cartel: {{language}}. Cambiar"
     },
     yours: "Tu idioma"
   },
@@ -6314,6 +6337,10 @@ const es: Translations = {
       "wallet-search": {
         title: "Búsqueda de movimientos",
         body: "En Monedero, escribe un nombre, un importe o una referencia: se busca en todo el historial de tu cuenta."
+      },
+      poster: {
+        title: "Cartel",
+        body: "En Recibir, imprime un cartel con tu código QR, para propinas y donaciones: tus clientes lo escanean y eligen el importe."
       }
     },
     scenes: {
@@ -6335,6 +6362,7 @@ const es: Translations = {
       topUpPaid: "Transferencia · 100,00 CHF",
       savingsSats: "5.000 sats",
       contactSats: "9.240 sats",
+      posterPhrase: "Deja una propina",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

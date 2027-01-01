@@ -31,7 +31,7 @@ const MENU_WIDTH = 248;
  * What a language is chosen for: its menu's title and its name say it ("Email language", not
  * "Document language").
  */
-export type DocumentKind = "mail" | "pdf" | "export";
+export type DocumentKind = "mail" | "pdf" | "export" | "poster";
 
 /**
  * The language of a document, a mail's included, beside what makes it, its language's code ("FR",

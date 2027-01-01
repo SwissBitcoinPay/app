@@ -414,7 +414,7 @@ const RULE = palette.ink35;
 const HAIRLINE = palette.ink14;
 
 /** The sattle.me logo, a vector (the app's own paths, Logo.tsx), named as Logo.tsx names it. */
-function logoSvg(): string {
+export function logoSvg(): string {
   const paths = LOGO_PATHS.map(
     ({ fill, d }) => `<path fill="${escapeHtml(fill)}" d="${escapeHtml(d)}"/>`
   ).join("");

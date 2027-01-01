@@ -74,18 +74,22 @@ export async function valuesOf(rows: readonly ExportRow[]): Promise<(RowValue | 
   return rows.map((row) => rowValue(row, rates));
 }
 
+/** `name` in characters every file system takes ("My-Shop"); "" when it has none of them. */
+export function fileNamePart(name: string): string {
+  return name
+    .normalize("NFC")
+    .replace(/[^\p{L}\p{N}-]+/gu, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/g, "");
+}
+
 /**
  * The file's name: the business's name, then the period's first and last days (v2's, from its
  * server: "My-Shop_2026-10-01_2026-10-31.csv"), in characters every file system takes.
  */
 export function exportFileName(businessName: string, days: DayRange, format: ExportFormat): string {
-  const name =
-    businessName
-      .normalize("NFC")
-      .replace(/[^\p{L}\p{N}-]+/gu, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 60)
-      .replace(/-+$/g, "") || "export";
+  const name = fileNamePart(businessName) || "export";
   return `${name}_${days.first}_${days.last}.${format}`;
 }
 

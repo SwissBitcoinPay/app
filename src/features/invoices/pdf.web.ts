@@ -2,8 +2,9 @@ import { withPage, type PageMargins } from "./pdf-page";
 import { imagesLoaded } from "./print-images";
 
 /*
- * A PDF made by the app, on the web (pdf.ts in the apps): an invoice's or the wallet's statement.
- * The browser prints its HTML from a hidden frame of its own, where "Save as PDF" saves the file.
+ * A PDF made by the app, on the web (pdf.ts in the apps): an invoice's, the wallet's statement
+ * or the poster of "Receive". The browser prints its HTML from a hidden frame of its own, where
+ * "Save as PDF" saves the file.
  * expo-print's web version prints the whole page, never a document of its own: it is not used here.
  */
 
@@ -67,11 +68,20 @@ function printHtml(html: string): Promise<void> {
 
 /**
  * The print dialog, A4 with `margins` (pdf-page.ts), where the browser saves it as a PDF (it names
- * the file itself: `_fileName` is the apps').
+ * the file itself: `fileName` is the apps').
  */
 export async function sharePdf(
   html: string,
   _title: string,
+  fileName: string,
+  margins: PageMargins
+): Promise<void> {
+  await printPdf(html, fileName, margins);
+}
+
+/** The same print dialog, for what is printed rather than shared. */
+export async function printPdf(
+  html: string,
   _fileName: string,
   margins: PageMargins
 ): Promise<void> {

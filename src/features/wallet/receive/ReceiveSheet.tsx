@@ -19,6 +19,7 @@ import { useOnchainWatch } from "@/features/onchain/useOnchainPayment";
 import { usePosProfile } from "@/features/terminal/pos";
 import { useAccountTakingsSuspended } from "@/features/terminal/suspension";
 import { useWalletFormat } from "@/features/wallet/format";
+import { PosterPage } from "@/features/wallet/poster/PosterPage";
 import { formatSats } from "@/features/wallet/send/amount";
 import { MAX_DEPOSIT_CLAIM_FEE_SATS } from "@/lib/breez/config";
 import { watchWalletChanges } from "@/lib/breez/wallet";
@@ -36,6 +37,9 @@ import { useReceiveSpark } from "./spark-receive";
  * what a payment pays (ReceiveFees) holds under them.
  */
 const CODE_SIZES = { lightning: [200, 168], onchain: [160, 168], spark: [132, 140] } as const;
+
+/** The dialog's width while it shows the poster: the preview beside its settings. */
+const POSTER_WIDTH = 720;
 
 type Network = "lightning" | "onchain" | "spark";
 
@@ -56,8 +60,11 @@ type Received = { network: Network; sats: bigint };
  * leaves it shown: an address, no amount. While it shows, a payment received at any of them (the
  * wallet's, over Lightning or Spark; the explorer's watch of the bitcoin address) closes it, said
  * by a notification, its amount masked by "Discreet"; on-chain, the payment is recorded and the
- * next address taken (onchain-receive.ts). While the account's takings are suspended
- * (src/features/terminal/suspension.tsx), why, in place of them: no address shown, none taken.
+ * next address taken (onchain-receive.ts). Under the three tabs, "Poster to print" leads to the
+ * panel's second page (PosterPage.tsx), always of the Lightning address; a payment received there
+ * is said alike, and the panel stays open. While the account's takings are suspended
+ * (src/features/terminal/suspension.tsx), why, in place of them: no address shown, none taken, no
+ * poster.
  */
 export function ReceiveSheet({
   visible,
@@ -77,19 +84,31 @@ export function ReceiveSheet({
 }) {
   const { t } = useTranslation();
   const suspended = useAccountTakingsSuspended();
+  const [posterOpen, setPosterOpen] = useState(false);
+  const poster = posterOpen && !suspended;
   return (
     <Sheet
-      title={t("wallet.receive.title")}
+      title={t(poster ? "wallet.poster.title" : "wallet.receive.title")}
+      back={poster ? { label: t("common.back"), onPress: () => setPosterOpen(false) } : undefined}
       closeLabel={t("wallet.receive.close")}
       visible={visible}
       onClose={onClose}
+      onHidden={() => setPosterOpen(false)}
+      dialogWidth={poster ? POSTER_WIDTH : undefined}
       dialogMaxHeight={700}
       testID="wallet-receive"
     >
       {suspended ? (
         <ReceiveSuspended />
       ) : (
-        <ReceiveContent address={address} walletId={walletId} hidden={hidden} onClose={onClose} />
+        <ReceiveContent
+          address={address}
+          walletId={walletId}
+          hidden={hidden}
+          poster={poster}
+          onPoster={() => setPosterOpen(true)}
+          onClose={onClose}
+        />
       )}
     </Sheet>
   );
@@ -113,11 +132,16 @@ function ReceiveContent({
   address,
   walletId,
   hidden,
+  poster,
+  onPoster,
   onClose
 }: {
   address: string;
   walletId: string;
   hidden: boolean;
+  /** The poster's page shows, in place of the addresses. */
+  poster: boolean;
+  onPoster: () => void;
   onClose: () => void;
 }) {
   const styles = useStyles();
@@ -140,9 +164,11 @@ function ReceiveContent({
     });
     // Paid: recorded, never shown again, the next address taken.
     if (way === "onchain") void refreshReceiveOnchain(walletId, { again: true });
+    if (poster) return false;
     onClose();
+    return true;
   });
-  return (
+  const addresses = (
     <View style={[styles.scroll, styles.content, !desktop && styles.contentMobile]}>
       <SegmentedControl<Network>
         label={t("wallet.receive.network")}
@@ -180,7 +206,21 @@ function ReceiveContent({
           )}
         </ScrollView>
       </SheetPages>
+      <Button
+        variant="secondary"
+        size="md"
+        icon="print"
+        onPress={onPoster}
+        testID="wallet-receive-poster"
+      >
+        {t("wallet.poster.open")}
+      </Button>
     </View>
+  );
+  return (
+    <SheetPages page={poster ? "poster" : "addresses"}>
+      {poster ? <PosterPage address={address} /> : addresses}
+    </SheetPages>
   );
 }
 
@@ -216,21 +256,23 @@ function LightningAddress({ address, desktop }: { address: string; desktop: bool
 }
 
 /**
- * Calls `onReceived` once, at the first payment received while the panel shows: over Lightning
- * or Spark, told by the wallet (a payment received succeeded); on-chain, a transaction paying the
- * bitcoin address the panel holds, pushed or read by the device's explorer (useOnchainWatch),
- * whichever tab shows.
+ * Calls `onReceived` at each payment received while the panel shows, until it returns true (the
+ * panel closes): over Lightning or Spark, told by the wallet (a payment received succeeded);
+ * on-chain, the first transactions paying the bitcoin address the panel holds, pushed or read by
+ * the device's explorer (useOnchainWatch), once per address, whichever page or tab shows.
  */
-function useReceivedWhileShown(walletId: string, onReceived: (received: Received) => void): void {
+function useReceivedWhileShown(
+  walletId: string,
+  onReceived: (received: Received) => boolean
+): void {
   const latest = useRef(onReceived);
-  const told = useRef(false);
+  const ended = useRef(false);
+  const paidAddress = useRef<string | null>(null);
   useEffect(() => {
     latest.current = onReceived;
   });
   const tell = (received: Received) => {
-    if (told.current) return;
-    told.current = true;
-    latest.current(received);
+    if (!ended.current) ended.current = latest.current(received);
   };
   useEffect(() => {
     let alive = true;
@@ -267,9 +309,10 @@ function useReceivedWhileShown(walletId: string, onReceived: (received: Received
   });
   const paying = listed && listed.length > 0 ? listed : null;
   useEffect(() => {
-    if (!paying) return;
+    if (!paying || paidAddress.current === address) return;
+    paidAddress.current = address;
     tell({ network: "onchain", sats: paying.reduce((total, tx) => total + tx.sats, 0n) });
-  }, [paying]);
+  }, [paying, address]);
 }
 
 /**

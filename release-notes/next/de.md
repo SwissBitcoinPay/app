@@ -1,7 +1,7 @@
 ### Neu
 
 - **Referenzwährung**: Der **omanische Rial (OMR)** kann gewählt werden, mit seinen drei Nachkommastellen, auch als **Kassenwährung**. Seine Beträge folgen dem Bitcoin-Kurs in US-Dollar, zur festen Parität von 2,6008 Dollar je 1 Rial, die jährlich überprüft wird.
-- **Wallet**: Finden Sie eine Bewegung über einen Namen, einen Betrag oder eine Referenz: Die Suche umfasst den gesamten Verlauf Ihres Kontos. <!-- preview:wallet-search -->
+- **Wallet**: Finden Sie eine Bewegung über einen Namen, einen Betrag oder eine Referenz: Die Suche umfasst den gesamten Verlauf Ihres Kontos. Drucken Sie unter **Empfangen** einen **Aushang** mit Ihrem QR-Code für Trinkgelder und Spenden: Ihre Kunden scannen ihn und wählen den Betrag. <!-- preview:wallet-search --> <!-- preview:poster -->
 
 ### Verbessert
 

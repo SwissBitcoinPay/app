@@ -4299,6 +4299,27 @@ const pt: Translations = {
       received: "Pagamento recebido",
       receivedOnchain: "Pagamento onchain recebido, em confirmação"
     },
+    poster: {
+      open: "Cartaz para imprimir",
+      title: "Cartaz",
+      preview: "Pré-visualização do cartaz",
+      settings: "Definições do cartaz",
+      phrase: "Frase",
+      phrases: { tip: "Gorjeta", donation: "Donativo", custom: "Outra" },
+      customPhrase: "A sua frase",
+      format: "Formato",
+      formats: { a4: "Página inteira", a5: "Duas meias páginas" },
+      formatHint: "Dois cartazes numa folha A4, para recortar.",
+      note: "Para gorjetas e donativos, não para uma venda: estes pagamentos chegam à sua carteira sem montante combinado, sem recibo nem funcionário.",
+      print: "Imprimir",
+      share: "Partilhar o PDF",
+      failed: "Não foi possível preparar o cartaz. Tente novamente.",
+      printed: {
+        tip: "Deixe uma gorjeta em bitcoin",
+        donation: "Faça um donativo em bitcoin",
+        how: "Leia com a sua carteira Lightning e escolha o montante."
+      }
+    },
     fees: {
       each: "Sobre cada pagamento recebido",
       eachConverted: "Sobre cada pagamento recebido, convertido em {{currency}}",
@@ -5880,12 +5901,14 @@ const pt: Translations = {
     title: {
       mail: "Idioma do e-mail",
       pdf: "Idioma do PDF",
-      export: "Idioma da exportação"
+      export: "Idioma da exportação",
+      poster: "Idioma do cartaz"
     },
     change: {
       mail: "Idioma do e-mail: {{language}}. Alterar",
       pdf: "Idioma do PDF: {{language}}. Alterar",
-      export: "Idioma da exportação: {{language}}. Alterar"
+      export: "Idioma da exportação: {{language}}. Alterar",
+      poster: "Idioma do cartaz: {{language}}. Alterar"
     },
     yours: "O seu idioma"
   },
@@ -6304,6 +6327,10 @@ const pt: Translations = {
       "wallet-search": {
         title: "Pesquisa de movimentos",
         body: "Na Carteira, escreva um nome, um montante ou uma referência: a pesquisa percorre todo o histórico da conta."
+      },
+      poster: {
+        title: "Cartaz",
+        body: "Em Receber, imprima um cartaz com o seu código QR, para gorjetas e donativos: os clientes leem-no e escolhem o montante."
       }
     },
     scenes: {
@@ -6325,6 +6352,7 @@ const pt: Translations = {
       topUpPaid: "Transferência · 100,00 CHF",
       savingsSats: "5 000 sats",
       contactSats: "9 240 sats",
+      posterPhrase: "Deixe uma gorjeta",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",
