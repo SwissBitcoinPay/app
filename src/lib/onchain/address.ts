@@ -1,5 +1,5 @@
 import type { BreezNetwork } from "@/lib/breez/config";
-import { decodeBech32m } from "@/lib/lightning/bech32";
+import { decodeBech32, decodeBech32m } from "@/lib/lightning/bech32";
 
 /**
  * Human-readable part of the segwit addresses of a network (BIP-173): the build's Breez network
@@ -11,6 +11,16 @@ export function addressHrp(network: BreezNetwork): string {
 
 /** Longest segwit address (BIP-173). */
 const MAX_ADDRESS_LENGTH = 90;
+
+/**
+ * Whether `address` is a segwit address of any Bitcoin network, in either case (BIP-173, BIP-350):
+ * its checksum is checked, not its witness program.
+ */
+export function isSegwitAddress(address: string): boolean {
+  if (address.length > MAX_ADDRESS_LENGTH) return false;
+  const decoded = decodeBech32(address) ?? decodeBech32m(address);
+  return decoded !== null && ["bc", "tb", "bcrt"].includes(decoded.hrp);
+}
 
 /** Taproot: witness version 1, a 32-byte program (BIP-341), so 52 words of 5 bits. */
 const TAPROOT_VERSION = 1;

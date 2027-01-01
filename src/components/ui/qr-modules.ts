@@ -2,6 +2,8 @@ import createQrCode from "qrcode-generator";
 
 import { logFailure } from "@/lib/log/log";
 
+import { qrSegments } from "./qr-segments";
+
 /** Dark modules side by side on one row of a QR code: `length` of them from column `start`. */
 export type QrRun = { start: number; length: number };
 
@@ -35,7 +37,8 @@ let made: { value: string; level: QrLevel; runs: QrRuns }[] = [];
 
 /**
  * The dark modules of `value`'s QR code (error correction M by default), row by row as horizontal
- * runs and as one path (QrPlate), and the number of modules on a side.
+ * runs and as one path (QrPlate), and the number of modules on a side. A payment URI's address and
+ * invoice are stored in uppercase, for fewer modules (qrSegments): `value` itself stays as it is.
  */
 export function qrRuns(value: string, level: QrLevel = "M"): QrRuns {
   const known = made.find((code) => code.value === value && code.level === level);
@@ -44,7 +47,7 @@ export function qrRuns(value: string, level: QrLevel = "M"): QrRuns {
     return known.runs;
   }
   const code = createQrCode(0, level);
-  code.addData(value);
+  for (const { data, mode } of qrSegments(value)) code.addData(data, mode);
   code.make();
   const count = code.getModuleCount();
   const rows: QrRun[][] = [];

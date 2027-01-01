@@ -3,6 +3,10 @@
 - **Viitevaluutta**: **Omanin rial (OMR)** voidaan valita, kolmella desimaalillaan, myös **Kassan valuutaksi**. Sen summat seuraavat bitcoinin dollarimääräistä hintaa kiinteällä pariteetilla 2,6008 dollaria = 1 rial, joka tarkistetaan vuosittain.
 - **Lompakko**: Löydä tapahtuma kirjoittamalla nimi, summa tai viite: haku käy läpi tilisi koko historian. <!-- preview:wallet-search -->
 
+### Parannettu
+
+- **Veloitus**: maksujen QR-koodit ovat vähemmän tiheitä, joten ne on helpompi skannata.
+
 ### Korjattu
 
 - **Veloitus**: kun selain ei salli NFC:tä tai puhelimen NFC on pois päältä, verkkosovelluksen näkymä kertoo sen ja neuvoo, mitä tehdä, eikä näytä enää ”Korttia ei luettu”.

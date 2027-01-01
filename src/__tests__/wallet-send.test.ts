@@ -135,6 +135,22 @@ describe("parseSendInput (native)", () => {
     await disconnectWallet();
   });
 
+  it("gives in lowercase an invoice read in uppercase, as the app's QR codes hold it", async () => {
+    const { fake, connectWallet, parseSendInput, disconnectWallet } = loadNative();
+    const details = nativeInputs(fake).invoice(fake.BitcoinNetwork.Bitcoin, BigInt(25_000_000));
+    // The SDK keeps the case it read (spark-sdk 0.32.0).
+    fake.fakeSend.inputs.set(INVOICE.toUpperCase(), {
+      tag: fake.InputType_Tags.Bolt11Invoice,
+      inner: [{ ...details, invoice: { bolt11: INVOICE.toUpperCase(), source: {} } }]
+    });
+    await connectWallet(seed);
+    await expect(parseSendInput(`lightning:${INVOICE.toUpperCase()}`)).resolves.toMatchObject({
+      kind: "bolt11",
+      request: INVOICE
+    });
+    await disconnectWallet();
+  });
+
   it("refuses an expired invoice, another network's, and a fraction of a sat", async () => {
     const { fake, connectWallet, parseSendInput, disconnectWallet } = loadNative();
     const { invoice } = nativeInputs(fake);
@@ -606,6 +622,24 @@ describe("send (web)", () => {
     expect(onchain.fees).toEqual({
       onchain: true,
       bySpeed: { fast: BigInt(1840), medium: BigInt(1240), slow: BigInt(740) }
+    });
+    await disconnectWallet();
+  });
+
+  it("gives in lowercase an invoice read in uppercase, as on native", async () => {
+    const { fake, connectWallet, parseSendInput, disconnectWallet } = loadWeb();
+    fake.fakeSend.inputs.set(INVOICE.toUpperCase(), {
+      type: "bolt11Invoice",
+      amountMsat: 25_000_000,
+      expiry: 3600,
+      timestamp: inSeconds(-60),
+      invoice: { bolt11: INVOICE.toUpperCase() },
+      network: "bitcoin"
+    });
+    await connectWallet(seed);
+    await expect(parseSendInput(INVOICE.toUpperCase())).resolves.toMatchObject({
+      kind: "bolt11",
+      request: INVOICE
     });
     await disconnectWallet();
   });

@@ -2,6 +2,10 @@ import createQrCode from "qrcode-generator";
 
 import { KEPT, prepareQrCodes, qrRuns, type QrLevel } from "@/components/ui/qr-modules";
 import { logFailure } from "@/lib/log/log";
+import { paymentUri } from "@/lib/onchain/bip21";
+
+import { taprootAddress } from "../../jest/bitcoin";
+import { encodeBech32 } from "../../jest/lightning";
 
 /*
  * The modules of the QR codes (qr-modules.ts): which codes are kept, their path, and those made
@@ -83,6 +87,39 @@ it("draws each run of dark modules as a part of the path", () => {
     expect(+start + +length).toBeLessThanOrEqual(count);
     expect(+row).toBeLessThan(count);
   }
+});
+
+describe("the modules", () => {
+  /** The rows of `value`'s code, dark modules as true, its text in one segment of bytes. */
+  function inBytes(value: string, level: QrLevel): boolean[][] {
+    const code = createQrCode(0, level);
+    code.addData(value);
+    code.make();
+    const sides = Array.from({ length: code.getModuleCount() }, (_, n) => n);
+    return sides.map((row) => sides.map((col) => code.isDark(row, col)));
+  }
+
+  it("are those of the text in bytes for anything but a payment", () => {
+    const link = "https://app.example.com/pay#aBcD-1234";
+    const { count, rows } = qrRuns(link);
+    const drawn = rows.map((runs) => {
+      const row: boolean[] = Array(count).fill(false);
+      for (const { start, length } of runs) row.fill(true, start, start + length);
+      return row;
+    });
+    expect(drawn).toEqual(inBytes(link, "M"));
+  });
+
+  it("are fewer for a payment: 69 on a side instead of 81 for both networks", () => {
+    const hrp = "lnbc21u";
+    // 340 characters: the prefix, its separator, the words, a checksum of 6.
+    const invoice = encodeBech32(hrp, Array(340 - hrp.length - 7).fill(1));
+    const both = paymentUri({ address: taprootAddress(7), sats: 2100n, invoice });
+    expect(inBytes(both, "M")).toHaveLength(81);
+    expect(qrRuns(both, "M").count).toBe(69);
+    expect(inBytes(`lightning:${invoice}`, "Q")).toHaveLength(85);
+    expect(qrRuns(`lightning:${invoice}`, "Q").count).toBe(73);
+  });
 });
 
 describe("codes made ahead", () => {

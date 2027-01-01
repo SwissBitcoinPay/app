@@ -186,7 +186,8 @@ export function invoiceDescriptionHash(invoice: string | undefined): string | un
 
 /**
  * `invoice` as a destination of a payment: of the network of `build`, not expired, its amount in
- * whole sats (or none). SendError otherwise.
+ * whole sats (or none). SendError otherwise. In lowercase: the SDK keeps the case it read (it gives
+ * addresses in lowercase, spark-sdk 0.32.0), and the app's own QR codes hold it in uppercase.
  */
 export function bolt11Destination(invoice: SdkBolt11View, build: BreezNetwork): SendDestination {
   checkSdkNetwork(invoice.network, build);
@@ -194,7 +195,7 @@ export function bolt11Destination(invoice: SdkBolt11View, build: BreezNetwork): 
   checkNotExpired(expiresAt);
   return {
     kind: "bolt11",
-    request: invoice.bolt11,
+    request: invoice.bolt11.toLowerCase(),
     amountSats: invoice.amountMsat === undefined ? null : invoiceSats(invoice.amountMsat),
     description: invoice.description || undefined,
     expiresAt

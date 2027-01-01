@@ -3,6 +3,10 @@
 - **Reference currency**: the **Omani rial (OMR)** can be chosen, with its three decimals, also as **Till currency**. Its amounts follow the bitcoin price in US dollars, at the fixed parity of 2.6008 dollars to 1 rial, reviewed every year.
 - **Wallet**: Find a transaction by typing a name, an amount or a reference: the search covers your account's whole history. <!-- preview:wallet-search -->
 
+### Improved
+
+- **Payments**: payment QR codes are less dense, so easier to scan.
+
 ### Fixed
 
 - **Payments**: in the web app, when the browser does not allow NFC or the phone's NFC is off, the screen says so and explains what to do, instead of “Card not read”.

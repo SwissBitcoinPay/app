@@ -1374,7 +1374,8 @@ function readDestination(parsed: InputType, input: string): SendDestination {
       checkNotExpired(expiresAt);
       return {
         kind: "bolt11",
-        request: parsed.invoice.bolt11,
+        // As bolt11Destination (sdk-read.ts).
+        request: parsed.invoice.bolt11.toLowerCase(),
         amountSats:
           parsed.amountMsat === undefined
             ? null
