@@ -30,6 +30,7 @@ import {
   changeBankCardLinks,
   changeBankCardTeam,
   changeLogo,
+  changeSupportContact,
   linkBankCard
 } from "@/features/settings/account-settings";
 import { leaveBusiness } from "@/features/settings/sign-out";
@@ -2714,6 +2715,31 @@ describe("team", () => {
     await expect(syncMembership()).resolves.toBe("active");
     await expect(loadDeviceBankCardLink(joined)).resolves.toBeNull();
     expect(await loadPosOptions(joined)).not.toHaveProperty("cardLinks");
+  });
+
+  it("carries the contact for the customers to its employees' devices, and its changes", async () => {
+    const ownerProfile = await ownerDevice();
+    await changeSupportContact("supportEmail", "contact@maboutique.ch");
+    const { url } = await inviteEmployee("Alice");
+    secureStore.resetSecureStore();
+    resetTerminalProfileCache();
+    const joined = await joinTeam(await previewInvite(inviteLinkOf(url)!));
+    const atFirst = await loadPosOptions(joined);
+    expect(atFirst).toMatchObject({ supportEmail: "contact@maboutique.ch" });
+    expect(atFirst).not.toHaveProperty("supportWebsite");
+
+    // The owner replaces the address by a website: Alice's device follows.
+    await saveTerminalProfile(ownerProfile);
+    resetTerminalProfileCache();
+    await changeSupportContact("supportEmail", "");
+    await changeSupportContact("supportWebsite", "maboutique.ch");
+    await syncTeamChannels();
+    await saveTerminalProfile(joined);
+    resetTerminalProfileCache();
+    await expect(syncMembership()).resolves.toBe("active");
+    const after = await loadPosOptions(joined);
+    expect(after).toMatchObject({ supportWebsite: "https://maboutique.ch" });
+    expect(after).not.toHaveProperty("supportEmail");
   });
 
   it("never joins without a relay taking the closed invitation", async () => {

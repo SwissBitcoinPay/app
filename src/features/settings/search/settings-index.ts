@@ -49,6 +49,7 @@ export type SearchRubric = OwnerRubric | MemberRubric;
 export const SETTING_ANCHORS = [
   "business",
   "full-logo",
+  "customer-contact",
   "domain",
   "address",
   "currency",
@@ -207,6 +208,13 @@ function definitions(t: TFunction, context: SettingsSearchContext): Definition[]
     title: "settings.fullLogo.title",
     hidden: ["settings.fullLogo.description", "settings.fullLogo.light", "settings.fullLogo.dark"],
     to: anchor("full-logo")
+  });
+  add(merchant, {
+    id: "customer-contact",
+    rubric: "identity",
+    title: "settings.contact.title",
+    hidden: ["settings.contact.description", "settings.contact.email", "settings.contact.website"],
+    to: anchor("customer-contact")
   });
   add(merchant, {
     id: "domain",

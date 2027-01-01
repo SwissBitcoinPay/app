@@ -84,7 +84,9 @@ const datePicker = jest.requireMock<typeof DatePickerFake>(
 );
 
 const settings: MerchantSettings = {
-  version: 26,
+  version: 27,
+  supportEmail: "",
+  supportWebsite: "",
   formerSplits: [],
   saleMode: "auto",
   splitReleases: [],

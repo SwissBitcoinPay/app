@@ -62,7 +62,9 @@ const at = (month: number, day: number, hour = 12, minute = 0) =>
   Date.UTC(2027, month - 1, day, hour, minute) / 1000;
 
 const settings: MerchantSettings = {
-  version: 26,
+  version: 27,
+  supportEmail: "",
+  supportWebsite: "",
   formerSplits: [],
   saleMode: "auto",
   splitReleases: [],

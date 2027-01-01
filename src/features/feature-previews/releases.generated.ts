@@ -3,7 +3,8 @@
 export const PREVIEW_RELEASES: Readonly<Record<string, readonly string[]>> = {
   "next": [
     "poster",
-    "wallet-search"
+    "wallet-search",
+    "customer-contact"
   ],
   "3.1.0": [
     "bank-card",

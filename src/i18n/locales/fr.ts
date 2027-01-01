@@ -2768,6 +2768,13 @@ const fr = {
       paidAt: "Payée le"
     },
     // The merchant's domain, proven (src/lib/domain-proof/): by the QR codes and in the details.
+    // How to reach the business, above the footer, then its links' names for screen readers.
+    contact: {
+      question: "Une question ? Contactez {{business}}",
+      questionAlone: "Une question ?",
+      email: "Écrire à {{address}}",
+      web: "Ouvrir {{host}}"
+    },
     domain: {
       verified: "Domaine vérifié",
       label: "Domaine vérifié : {{domain}}",
@@ -5360,6 +5367,21 @@ const fr = {
       removedTitle: "Logo retiré",
       darkRemovedTitle: "Version pour le thème sombre retirée"
     },
+    // How its customers reach the business (src/features/settings/SupportContactSetting.tsx).
+    contact: {
+      title: "Contact pour vos clients",
+      description:
+        "Une adresse e-mail, un site web, ou les deux. Vos clients les voient sur la page de paiement de vos liens et de vos factures.",
+      email: "E-mail",
+      emailPlaceholder: "contact@exemple.ch",
+      website: "Site web",
+      // In the field's frame, on one line: short in every language.
+      emailInvalid: "Saisissez une adresse e-mail valide.",
+      websiteInvalid: "Saisissez un site web, par exemple maboutique.ch",
+      savedTitle: "Contact enregistré",
+      savedBody: "Vos clients le verront sur les liens créés à partir de maintenant.",
+      removedTitle: "Contact retiré"
+    },
     merchant: {
       section: "Profil commerçant",
       description:
@@ -6671,6 +6693,10 @@ const fr = {
       poster: {
         title: "Affichette",
         body: "Dans Recevoir, imprimez une affichette avec votre QR code, pour les pourboires et les dons : vos clients scannent et choisissent le montant."
+      },
+      "customer-contact": {
+        title: "Contact client",
+        body: "Indiquez un e-mail et un site web dans Réglages › Identité : vos clients les trouvent sur la page de paiement."
       }
     },
     // Sample texts of the scenes, never the account's data.

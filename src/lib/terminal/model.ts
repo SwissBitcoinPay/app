@@ -1,5 +1,6 @@
 import type { BreezNetwork } from "@/lib/breez/config";
 import { parseChannelCatalog, type ChannelCatalog } from "@/lib/catalog/reader";
+import { supportContactFields } from "@/lib/contact/support-contact";
 import { lightningAddressUrl } from "@/lib/lightning/lnurl";
 import {
   encodeImageView,
@@ -328,6 +329,13 @@ export type TerminalOptions = {
    * for no, and from the records of apps before it, whose links take none.
    */
   cardLinks?: true;
+  /**
+   * How to reach the business (`supportEmail` and `supportWebsite` of the settings, from its
+   * channel on an employee's device), which the payment links made on this device carry. Optional,
+   * the format unchanged: absent when none, and from the records of apps before it.
+   */
+  supportEmail?: string;
+  supportWebsite?: string;
 };
 
 export const TERMINAL_OPTIONS_VERSION = 1;
@@ -356,7 +364,9 @@ export function parseTerminalOptions(value: unknown): TerminalOptions | null {
     ...(onchainTolerance > 0 ? { onchainTolerance } : {}),
     ...(bitcoinNode ? { bitcoinNode } : {}),
     ...(suspendedFrom !== null ? { suspendedFrom } : {}),
-    ...(o.cardLinks === true ? { cardLinks: true } : {})
+    ...(o.cardLinks === true ? { cardLinks: true } : {}),
+    // One absent or not valid: none, the record valid.
+    ...supportContactFields(o)
   };
 }
 

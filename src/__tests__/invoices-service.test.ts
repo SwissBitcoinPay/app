@@ -292,6 +292,30 @@ describe("sending", () => {
     });
   });
 
+  it("carries the contact for the customers to its link", async () => {
+    await savePosOptions(TEST_WALLET_ID, {
+      onchain: false,
+      onchainTolerance: 0,
+      bitcoinNode: null,
+      suspendedFrom: null,
+      supportEmail: "contact@maboutique.ch"
+    });
+    const sent = await sendInvoice({
+      form: form(),
+      saved: null,
+      known: [],
+      profile,
+      prepared: null,
+      onPrepared: () => undefined,
+      note
+    });
+    const ref = parsePaymentLinkFragment(new URL(sent.sent!.link.url).hash);
+    await expect(fetchPaymentLink(ref!, "bc")).resolves.toMatchObject({
+      status: "found",
+      value: { sale: { contact: { email: "contact@maboutique.ch", website: null } } }
+    });
+  });
+
   describe("with a bank card on its link", () => {
     const KEY = fakeStripeKey("rk", "live", "51QbXaaaaaaaaaaaaaaaaaaaa7Qx2");
 

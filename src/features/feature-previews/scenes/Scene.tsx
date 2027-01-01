@@ -282,24 +282,39 @@ export function MiniPill({
   );
 }
 
-/** A drawn search field: its text (none: its placeholder), its caret while `focused`. */
+/**
+ * A drawn field, a search's unless `icon` is null: its text (none: its placeholder), its caret while
+ * `focused` (`compact`: lower, smaller).
+ */
 export function MiniField({
   text,
   placeholder,
+  icon = "magnifying-glass",
   focused = false,
+  compact = false,
   style
 }: {
   text: string;
   placeholder?: string;
+  icon?: IconName | null;
   focused?: boolean;
+  compact?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
   return (
-    <View style={[styles.field, focused && styles.fieldFocused, style]}>
-      <Icon name="magnifying-glass" size={8} color={colors.text.secondary} />
-      <Text numberOfLines={1} style={text ? styles.fieldText : styles.fieldPlaceholder}>
+    <View
+      style={[styles.field, compact && styles.fieldCompact, focused && styles.fieldFocused, style]}
+    >
+      {icon ? <Icon name={icon} size={8} color={colors.text.secondary} /> : null}
+      <Text
+        numberOfLines={1}
+        style={[
+          text ? styles.fieldText : styles.fieldPlaceholder,
+          compact && styles.fieldTextCompact
+        ]}
+      >
         {text || placeholder}
       </Text>
       {focused ? <View style={styles.caret} /> : null}
@@ -319,11 +334,11 @@ export function MiniLines({ widths }: { widths: readonly number[] }) {
   );
 }
 
-/** The heading of a drawn screen. */
-export function MiniTitle({ children }: { children: string }) {
+/** The heading of a drawn screen (`compact`: smaller). */
+export function MiniTitle({ compact = false, children }: { compact?: boolean; children: string }) {
   const styles = useStyles();
   return (
-    <Text numberOfLines={1} style={styles.title}>
+    <Text numberOfLines={1} style={[styles.title, compact && styles.titleCompact]}>
       {children}
     </Text>
   );
@@ -398,11 +413,14 @@ const useStyles = makeStyles(({ colors }) => ({
     borderColor: colors.border.subtle,
     backgroundColor: colors.background.surface
   },
+  fieldCompact: { height: 17, paddingHorizontal: 4, borderRadius: 6 },
+  fieldTextCompact: { fontSize: 6 },
   fieldFocused: { borderColor: palette.orange, borderWidth: 1.5 },
   fieldText: { ...sans(700), fontSize: 9, color: colors.text.primary },
   fieldPlaceholder: { ...sans(500), fontSize: 8, color: colors.text.secondary, flexShrink: 1 },
   caret: { width: 1, height: 10, backgroundColor: palette.orange, marginLeft: -4 },
   lines: { gap: 4, paddingTop: 4 },
   line: { height: 3, borderRadius: 2, backgroundColor: colors.border.faint },
-  title: { ...sans(700), fontSize: 10, color: colors.text.primary }
+  title: { ...sans(700), fontSize: 10, color: colors.text.primary },
+  titleCompact: { fontSize: 8 }
 }));

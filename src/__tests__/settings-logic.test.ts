@@ -29,6 +29,7 @@ import {
   changeRelays,
   changeSaleMode,
   changeSplit,
+  changeSupportContact,
   releaseSplitShare
 } from "@/features/settings/account-settings";
 import { leaveBusiness, signOut } from "@/features/settings/sign-out";
@@ -362,6 +363,39 @@ describe("the owner's settings, saved live", () => {
     expect(getAccountSettings()?.companyNumber).toBe("1".repeat(39));
     await changeBusinessNumber("vatNumber", "  ");
     expect(getAccountSettings()?.vatNumber).toBe("");
+  });
+
+  it("change the contact for the customers, each part alone, the point of sale following", async () => {
+    const profile = await ownerDevice();
+    await changeSupportContact("supportWebsite", " MaBoutique.ch ");
+    expect(getAccountSettings()).toMatchObject({
+      supportEmail: "",
+      supportWebsite: "https://maboutique.ch"
+    });
+    const alone = await loadPosOptions(profile);
+    expect(alone).toMatchObject({ supportWebsite: "https://maboutique.ch" });
+    expect(alone).not.toHaveProperty("supportEmail");
+    await changeSupportContact("supportEmail", "contact@MaBoutique.ch");
+    await expect(loadPosOptions(profile)).resolves.toMatchObject({
+      supportEmail: "contact@maboutique.ch",
+      supportWebsite: "https://maboutique.ch"
+    });
+    // Refused: the values saved stay.
+    await expect(changeSupportContact("supportEmail", "maboutique.ch")).rejects.toMatchObject({
+      code: "invalid"
+    });
+    await expect(
+      changeSupportContact("supportWebsite", "http://maboutique.ch")
+    ).rejects.toMatchObject({ code: "invalid" });
+    expect(getAccountSettings()).toMatchObject({
+      supportEmail: "contact@maboutique.ch",
+      supportWebsite: "https://maboutique.ch"
+    });
+    // Emptied: none, the other kept.
+    await changeSupportContact("supportWebsite", " ");
+    const left = await loadPosOptions(profile);
+    expect(left).toMatchObject({ supportEmail: "contact@maboutique.ch" });
+    expect(left).not.toHaveProperty("supportWebsite");
   });
 
   it("change the tolerance of on-chain underpayments by tenths up to 10 %, the point of sale following", async () => {

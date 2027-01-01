@@ -10,7 +10,6 @@ import {
   checkoutKeys,
   checkoutRestKeys,
   fetchCheckoutLink,
-  httpsUrlOrigin,
   isCheckoutOrigin,
   parseCheckoutFragment,
   parseCheckoutValue,
@@ -22,6 +21,7 @@ import {
   watchCheckoutRests,
   type CheckoutRef
 } from "@/lib/payment-link/checkout";
+import { httpsUrlOrigin } from "@/lib/https-url";
 import type { Invoice } from "@/lib/lightning/lnurl";
 import { encodeImageView, imageViewOf } from "@/lib/media/image";
 import { encodeRelayList } from "@/lib/relays/list";
@@ -274,6 +274,31 @@ describe("checkout links (checkout-links.json)", () => {
     // Version 1 has no address: nothing to read on a node.
     const v1Value = { ...(v1.value as Record<string, unknown>), bitcoinNode };
     expect(parseCheckoutValue(v1Value, "bc")?.bitcoinNode).toBeNull();
+  });
+
+  it("reads the business's contact a record names (versions 1 and 2), leaving any other value aside", () => {
+    const supportEmail = "contact@maboutique.ch";
+    const supportWebsite = "https://maboutique.ch";
+    const website = { url: supportWebsite, host: "maboutique.ch" };
+    for (const name of ["version 2: an invoice and an address", "a link of the real invoice"]) {
+      const value = links.records.find((record) => record.name === name)!.value as Record<
+        string,
+        unknown
+      >;
+      expect(parseCheckoutValue(value, "bc")).toMatchObject({ contact: null });
+      expect(parseCheckoutValue({ ...value, supportEmail, supportWebsite }, "bc")).toMatchObject({
+        contact: { email: supportEmail, website }
+      });
+      for (const other of ["maboutique.ch", "http://maboutique.ch", "", 7, null]) {
+        // The order's record still read.
+        expect(
+          parseCheckoutValue({ ...value, supportEmail: other, supportWebsite }, "bc")
+        ).toMatchObject({ contact: { email: null, website } });
+        expect(
+          parseCheckoutValue({ ...value, supportEmail: other, supportWebsite: other }, "bc")
+        ).toMatchObject({ contact: null });
+      }
+    }
   });
 
   it("reads the business's logo a record names (versions 1 and 2), leaving any other value aside", () => {

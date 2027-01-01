@@ -77,6 +77,7 @@ import { LegacyFreezeSetting } from "@/features/migration/LegacyFreezeSetting";
 import { LegacyHistorySetting } from "@/features/migration/LegacyHistorySetting";
 import { NameField, SettingBlock, TextSetting } from "./fields";
 import { PasskeyCheckSetting } from "./PasskeyCheckSetting";
+import { SupportContactSetting } from "./SupportContactSetting";
 import { ThemeSetting, themeSummary } from "./ThemeSetting";
 import {
   AvatarBusy,
@@ -322,7 +323,8 @@ function AmountUnitSetting({ currency }: { currency: string }) {
 
 /**
  * "Identity": the business's avatar (a round image, in the app only) and its name, then its full
- * logo, which its customers see (FullLogoSetting), then its verified domain (DomainSettings.tsx).
+ * logo and its contact, which its customers see (FullLogoSetting, SupportContactSetting), then its
+ * verified domain (DomainSettings.tsx).
  */
 export function IdentityRubric({ settings }: { settings: MerchantSettings }) {
   const styles = useStyles();
@@ -446,6 +448,7 @@ export function IdentityRubric({ settings }: { settings: MerchantSettings }) {
         </View>
       </SettingBlock>
       <FullLogoSetting settings={settings} />
+      <SupportContactSetting settings={settings} />
       <DomainBlock settings={settings} />
       <ConfirmDialog
         visible={passkeyRename !== null}

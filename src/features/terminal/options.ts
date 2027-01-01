@@ -1,3 +1,8 @@
+import {
+  sameSupportContact,
+  supportContactFields,
+  type SupportContactFields
+} from "@/lib/contact/support-contact";
 import { sameBitcoinNode, type BitcoinNode } from "@/lib/onchain/node";
 import { TERMINAL_OPTIONS_VERSION, type TerminalProfile } from "@/lib/terminal/model";
 import { loadTerminalOptions, saveTerminalOptions } from "@/lib/terminal/profile";
@@ -14,14 +19,15 @@ import {
  * whether its invoices also offer an on-chain address, the tolerance of on-chain underpayments
  * its sales are judged with (src/lib/onchain/tolerance.ts), the merchant's own Bitcoin node it
  * reads the chain on (src/lib/onchain/node.ts), when the account takes no new payment any more
- * (suspension.tsx), and whether its payment links also take a bank card (card-link.ts). The
- * owner's device saves them from the account's settings once the account is open
- * (account-settings.ts), an employee's from its channel (member.ts). Until then, or for another
- * account, the defaults apply: on-chain payments accepted, as before the choice existed, without
- * tolerance, on mempool.space, never suspended, no bank card on the links.
+ * (suspension.tsx), whether its payment links also take a bank card (card-link.ts), and the
+ * contact they show (src/lib/contact/support-contact.ts). The owner's device saves them from the
+ * account's settings once the account is open (account-settings.ts), an employee's from its channel
+ * (member.ts). Until then, or for another account, the defaults apply: on-chain payments accepted,
+ * as before the choice existed, without tolerance, on mempool.space, never suspended, no bank card
+ * nor contact on the links.
  */
 
-export type PosOptions = {
+export type PosOptions = SupportContactFields & {
   onchain: boolean;
   /** Basis points, 0 for none: what a new sale holds (charge.tsx). */
   onchainTolerance: number;
@@ -55,7 +61,8 @@ const options = accountRecord<PosOptions>({
             onchainTolerance: saved.onchainTolerance ?? 0,
             bitcoinNode: saved.bitcoinNode ?? null,
             suspendedFrom: saved.suspendedFrom ?? null,
-            ...(saved.cardLinks ? { cardLinks: true } : {})
+            ...(saved.cardLinks ? { cardLinks: true } : {}),
+            ...supportContactFields(saved)
           }
         }
       : null;
@@ -68,14 +75,16 @@ const options = accountRecord<PosOptions>({
       ...(value.onchainTolerance > 0 ? { onchainTolerance: value.onchainTolerance } : {}),
       ...(value.bitcoinNode ? { bitcoinNode: value.bitcoinNode } : {}),
       ...(value.suspendedFrom !== null ? { suspendedFrom: value.suspendedFrom } : {}),
-      ...(value.cardLinks ? { cardLinks: true } : {})
+      ...(value.cardLinks ? { cardLinks: true } : {}),
+      ...supportContactFields(value)
     }),
   same: (a, b) =>
     a.onchain === b.onchain &&
     a.onchainTolerance === b.onchainTolerance &&
     sameBitcoinNode(a.bitcoinNode, b.bitcoinNode) &&
     a.suspendedFrom === b.suspendedFrom &&
-    a.cardLinks === b.cardLinks
+    a.cardLinks === b.cardLinks &&
+    sameSupportContact(a, b)
 });
 
 /** Saves the options of `account` (profileAccount), unless they are the ones saved. */

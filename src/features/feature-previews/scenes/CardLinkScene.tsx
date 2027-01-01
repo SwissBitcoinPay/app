@@ -49,7 +49,7 @@ export function CardLinkScene({ playing, layout, style }: SceneProps) {
 }
 
 /** Whose page a drawn browser shows. */
-function Site({ icon, name }: { icon: IconName; name: string }) {
+export function Site({ icon, name }: { icon: IconName; name: string }) {
   const styles = useStyles();
   const { colors } = useTheme();
   return (

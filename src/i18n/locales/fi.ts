@@ -2618,6 +2618,12 @@ const fi: Translations = {
       paidAt: "Maksettu"
     },
     // The merchant's domain, proven (src/lib/domain-proof/): by the QR codes and in the details.
+    contact: {
+      question: "Kysyttävää? Ota yhteyttä: {{business}}",
+      questionAlone: "Kysyttävää?",
+      email: "Kirjoita osoitteeseen {{address}}",
+      web: "Avaa {{host}}"
+    },
     domain: {
       verified: "Vahvistettu verkkotunnus",
       label: "Vahvistettu verkkotunnus: {{domain}}",
@@ -5010,6 +5016,19 @@ const fi: Translations = {
       removedTitle: "Logo poistettu",
       darkRemovedTitle: "Tumman teeman versio poistettu"
     },
+    contact: {
+      title: "Yhteystiedot asiakkaillesi",
+      description:
+        "Sähköpostiosoite, verkkosivusto tai molemmat. Asiakkaasi näkevät ne linkkiesi ja laskujesi maksusivulla.",
+      email: "Sähköposti",
+      emailPlaceholder: "info@esimerkki.fi",
+      website: "Verkkosivusto",
+      emailInvalid: "Anna kelvollinen sähköpostiosoite.",
+      websiteInvalid: "Anna verkkosivusto, esimerkiksi kauppani.fi",
+      savedTitle: "Yhteystiedot tallennettu",
+      savedBody: "Asiakkaasi näkevät ne tästä lähtien luoduissa linkeissä.",
+      removedTitle: "Yhteystieto poistettu"
+    },
     merchant: {
       section: "Kauppiasprofiili",
       description:
@@ -6263,6 +6282,10 @@ const fi: Translations = {
       poster: {
         title: "Juliste",
         body: "Tulosta kohdassa Vastaanota juliste QR-koodillasi juomarahoja ja lahjoituksia varten: asiakkaasi skannaavat sen ja valitsevat summan."
+      },
+      "customer-contact": {
+        title: "Yhteystiedot asiakkaille",
+        body: "Lisää sähköposti ja verkkosivusto kohdassa Asetukset › Identiteetti: asiakkaasi löytävät ne maksusivulta."
       }
     },
     scenes: {

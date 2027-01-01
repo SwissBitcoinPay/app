@@ -1,5 +1,6 @@
 import i18n from "@/i18n";
 
+import type { Href } from "expo-router";
 import { act, fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
 import { Platform, StyleSheet } from "react-native";
 
@@ -29,6 +30,7 @@ import SettingsSplit from "@/app/(app)/settings/split";
 import SettingsLayout from "@/app/(app)/settings/_layout";
 import LaunchScreen from "@/app/index";
 import { closeAccount, getAccountBackupKey, getAccountSettings } from "@/features/account/session";
+import { PREVIEWS, type Preview } from "@/features/feature-previews/registry";
 import { resetImages } from "@/features/media/images";
 import { resetDeviceRelays } from "@/features/relays/device-relays";
 import { resetRelayStatuses } from "@/features/relays/relay-test";
@@ -566,6 +568,70 @@ describe("Searching Settings on a computer", () => {
     await fireEvent.press(screen.getByTestId("settings-search-result-logout"));
     expect(screen.getByTestId("settings-tab-identity")).toBeSelected();
     expect(within(litBlock()).getByTestId("logout")).toBeTruthy();
+  });
+});
+
+describe("A link to a setting on a computer", () => {
+  beforeEach(() => mockDesktop.mockReturnValue(true));
+
+  const glows = () => screen.queryAllByTestId("setting-arrival-glow", HIDDEN);
+
+  it.each([
+    ["/settings/identity?focus=customer-contact", "identity", "customer-contact"],
+    ["/settings/help?focus=support", "help", "support-contact"],
+    ["/settings/domain", "identity", "domain-row"],
+    ["/settings/relays", "network", "edit-relays"],
+    ["/settings/node", "network", "node-row"]
+  ])("shows %s in its tab, its block lit", async (link, tab, block) => {
+    await ownerDevice();
+    const { router } = await open(link);
+    await waitFor(() => expect(screen.getByTestId(`settings-tab-${tab}`)).toBeSelected());
+    expect(router.getPathname()).toBe("/settings");
+    expect(within(litBlock().parent!).getByTestId(block)).toBeTruthy();
+  });
+
+  it("shows it once: the tab chosen next stays, the same link followed again lights it again", async () => {
+    await ownerDevice();
+    const { router } = await open("/settings");
+    for (let time = 0; time < 2; time += 1) {
+      await act(async () => appRouter().push("/settings/billing?focus=currency"));
+      await waitFor(() => expect(screen.getByTestId("settings-tab-billing")).toBeSelected());
+      expect(within(litBlock()).getByTestId("display-currency")).toBeTruthy();
+      expect(router.getSearchParams()).toEqual({});
+      await fireEvent.press(screen.getByTestId("settings-tab-display"));
+      expect(screen.getByTestId("settings-tab-display")).toBeSelected();
+      expect(glows()).toHaveLength(0);
+    }
+  });
+
+  it("lights nothing for a name that is no setting's, and ignores a tab the holder has not", async () => {
+    await ownerDevice();
+    await open("/settings/billing?focus=seed");
+    await waitFor(() => expect(screen.getByTestId("settings-tab-billing")).toBeSelected());
+    expect(glows()).toHaveLength(0);
+    await act(async () => appRouter().push("/settings?tab=profile&focus=profile"));
+    expect(await screen.findByTestId("settings-tab-identity")).toBeSelected();
+    expect(glows()).toHaveLength(0);
+  });
+
+  it('is where "Try it" of every preview of a setting leads', async () => {
+    const actions = Object.entries(PREVIEWS as Record<string, Preview>).flatMap(
+      ([id, { action, layouts }]) =>
+        String(action).startsWith("/settings/") && (layouts?.includes("desktop") ?? true)
+          ? [{ id, link: new URL(String(action), "https://app.example") }]
+          : []
+    );
+    expect(actions.map(({ id }) => id)).toEqual(
+      expect.arrayContaining(["promotion", "customer-contact"])
+    );
+    await ownerDevice();
+    await open("/settings");
+    for (const { link } of actions) {
+      await act(async () => appRouter().push(`${link.pathname}${link.search}` as Href));
+      const tab = link.pathname.replace("/settings/", "settings-tab-");
+      await waitFor(() => expect(screen.getByTestId(tab)).toBeSelected());
+      expect(glows()).toHaveLength(link.searchParams.has("focus") ? 1 : 0);
+    }
   });
 });
 

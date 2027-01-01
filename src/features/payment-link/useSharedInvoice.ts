@@ -42,6 +42,7 @@ import {
 import { saleRegistry, type Registry } from "@/lib/registry/registry";
 import { currentRelays } from "@/lib/relays/current";
 import { SATS_CURRENCY } from "@/lib/sats";
+import type { LinkContact } from "./ContactLinks";
 import type { LinkLogo } from "./link-logo";
 
 /**
@@ -255,6 +256,8 @@ export function useSharedInvoice(
   now: number;
   /** The business's logo the link names, once read; null before, and without one. */
   logo: LinkLogo | null;
+  /** How to reach the business, once the link is read; null before, and without any. */
+  contact: LinkContact | null;
   retry: () => void;
   proof: DomainProofState;
 } {
@@ -650,6 +653,7 @@ export function useSharedInvoice(
     state,
     now,
     logo,
+    contact: sale?.contact ? { ...sale.contact, businessName: sale.businessName } : null,
     retry: () => {
       setLookup({ phase: "loading" });
       setAttempt((a) => a + 1);

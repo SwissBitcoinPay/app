@@ -34,7 +34,9 @@ const SETTINGS_DIR =
   "file:///data/user/0/ch.swissbitcoinpay.checkout.staging/files/merchant-settings";
 
 const allBitcoin: MerchantSettings = {
-  version: 26,
+  version: 27,
+  supportEmail: "",
+  supportWebsite: "",
   formerSplits: [],
   saleMode: "auto",
   splitReleases: [],
@@ -81,14 +83,24 @@ const halfFiat: MerchantSettings = {
   payoutAccountId: ACCOUNT_ID
 };
 
-/** `settings` as a format before 26 wrote them: no former share, sale mode nor release. */
-function before26({
-  formerSplits: _former,
-  saleMode: _mode,
-  splitReleases: _releases,
+/** `settings` as a format before 27 wrote them: no contact for the customers. */
+function before27({
+  supportEmail: _email,
+  supportWebsite: _website,
   ...settings
-}: MerchantSettings): Omit<MerchantSettings, "formerSplits" | "saleMode" | "splitReleases"> {
+}: MerchantSettings): Omit<MerchantSettings, "supportEmail" | "supportWebsite"> {
   return settings;
+}
+
+/** `settings` as a format before 26 wrote them: no former share, sale mode nor release. */
+function before26(settings: MerchantSettings) {
+  const {
+    formerSplits: _former,
+    saleMode: _mode,
+    splitReleases: _releases,
+    ...rest
+  } = before27(settings);
+  return rest;
 }
 
 /** halfFiat read back from there: how it is sold is asked once, what was left unsold stays. */
@@ -136,6 +148,8 @@ function before18(settings: MerchantSettings): {
     | "formerSplits"
     | "saleMode"
     | "splitReleases"
+    | "supportEmail"
+    | "supportWebsite"
     | "version"
   > & {
     version: number;
@@ -203,7 +217,9 @@ describe("isMerchantSettings", () => {
       1790000000123
     );
     expect(created).toEqual({
-      version: 26,
+      version: 27,
+      supportEmail: "",
+      supportWebsite: "",
       formerSplits: [],
       saleMode: "auto",
       splitReleases: [],
@@ -318,7 +334,7 @@ describe("parseMerchantSettings", () => {
     const { formerAddressMetadata: _former, ...v11 } = { ...halfFiat, version: 11 };
     expect(parseMerchantSettings(v11)).toBeNull();
     // A newer one still throws: it is never replaced.
-    expect(() => parseMerchantSettings({ ...v11, version: 27 })).toThrow(NewerSettingsFormatError);
+    expect(() => parseMerchantSettings({ ...v11, version: 28 })).toThrow(NewerSettingsFormatError);
   });
 
   it("keeps the former metadata of the address only as the payee's metadata, each once", () => {
@@ -392,7 +408,7 @@ describe("parseMerchantSettings", () => {
   });
 
   it("refuses settings of a newer format", () => {
-    expect(() => parseMerchantSettings({ ...halfFiat, version: 27 })).toThrow(
+    expect(() => parseMerchantSettings({ ...halfFiat, version: 28 })).toThrow(
       NewerSettingsFormatError
     );
   });
@@ -425,6 +441,38 @@ describe("parseMerchantSettings", () => {
     }
     const { passkeyUserHandle: _handle, ...without } = halfFiat;
     expect(isMerchantSettings(without)).toBe(false);
+  });
+
+  it("reads format 26: no contact for the customers", () => {
+    const v26 = { ...before27(halfFiat), version: 26 };
+    expect(parseMerchantSettings(v26)).toEqual(halfFiat);
+    // Its date kept: the newest copy still wins.
+    expect(parseMerchantSettings(v26)?.updatedAt).toBe(halfFiat.updatedAt);
+    // Format 26 holding a field of format 27: not a file format 26 ever wrote, refused.
+    expect(parseMerchantSettings({ ...v26, supportEmail: "" })).toBeNull();
+    expect(parseMerchantSettings({ ...v26, supportWebsite: "" })).toBeNull();
+  });
+
+  it("keeps the contact for the customers in its one spelling, each part without the other", () => {
+    for (const contact of [
+      { supportEmail: "contact@maboutique.ch" },
+      { supportWebsite: "https://maboutique.ch" },
+      { supportEmail: "contact@maboutique.ch", supportWebsite: "https://maboutique.ch/aide" }
+    ]) {
+      const settings = { ...halfFiat, ...contact };
+      expect(parseMerchantSettings(settings)).toEqual(settings);
+    }
+    for (const invalid of [
+      { supportEmail: undefined },
+      { supportEmail: null },
+      { supportEmail: "maboutique.ch" },
+      { supportEmail: " contact@maboutique.ch" },
+      { supportWebsite: undefined },
+      { supportWebsite: "maboutique.ch" },
+      { supportWebsite: "http://maboutique.ch" }
+    ]) {
+      expect(isMerchantSettings({ ...halfFiat, ...invalid })).toBe(false);
+    }
   });
 
   it("reads format 25: the sale mode asked for a share to convert, what was unsold released", () => {

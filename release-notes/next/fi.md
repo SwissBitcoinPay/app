@@ -2,6 +2,7 @@
 
 - **Viitevaluutta**: **Omanin rial (OMR)** voidaan valita, kolmella desimaalillaan, myös **Kassan valuutaksi**. Sen summat seuraavat bitcoinin dollarimääräistä hintaa kiinteällä pariteetilla 2,6008 dollaria = 1 rial, joka tarkistetaan vuosittain.
 - **Lompakko**: Löydä tapahtuma kirjoittamalla nimi, summa tai viite: haku käy läpi tilisi koko historian. Tulosta kohdassa **Vastaanota** **juliste** QR-koodillasi juomarahoja ja lahjoituksia varten: asiakkaasi skannaavat sen ja valitsevat summan. <!-- preview:wallet-search --> <!-- preview:poster -->
+- **Maksusivu**: lisää **yhteystiedot asiakkaillesi** (sähköposti, verkkosivusto tai molemmat) kohdassa Asetukset › Identiteetti: ne näkyvät linkkiesi ja laskujesi maksusivulla. <!-- preview:customer-contact -->
 
 ### Parannettu
 
@@ -11,3 +12,4 @@
 
 - **Veloitus**: kun selain ei salli NFC:tä tai puhelimen NFC on pois päältä, verkkosovelluksen näkymä kertoo sen ja neuvoo, mitä tehdä, eikä näytä enää ”Korttia ei luettu”.
 - **Kortit**: **Lataa**-näkymässä sovellus kertoo ”Seuraa latauksiani” -kirjautumisen jälkeen lukevansa latauksiasi ja näyttää sitten ”Ei käynnissä olevia latauksia” ja pääsyn päättyneisiin latauksiin sen sijaan, ettei näyttäisi mitään.
+- **Uutta**: tietokoneella uutuuden ”Kokeile”-painike avaa Asetukset oikeasta kohdasta eikä jää aina kohtaan ”Identiteetti”.

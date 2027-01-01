@@ -2649,6 +2649,12 @@ const es: Translations = {
       paidAt: "Pagada el"
     },
     // The merchant's domain, proven (src/lib/domain-proof/): by the QR codes and in the details.
+    contact: {
+      question: "¿Alguna pregunta? Contacta con {{business}}",
+      questionAlone: "¿Alguna pregunta?",
+      email: "Escribir a {{address}}",
+      web: "Abrir {{host}}"
+    },
     domain: {
       verified: "Dominio verificado",
       label: "Dominio verificado: {{domain}}",
@@ -5077,6 +5083,19 @@ const es: Translations = {
       removedTitle: "Logotipo quitado",
       darkRemovedTitle: "Versión para el tema oscuro quitada"
     },
+    contact: {
+      title: "Contacto para tus clientes",
+      description:
+        "Un correo electrónico, un sitio web o ambos. Tus clientes los ven en la página de pago de tus enlaces y facturas.",
+      email: "Correo electrónico",
+      emailPlaceholder: "contacto@ejemplo.es",
+      website: "Sitio web",
+      emailInvalid: "Introduce un correo electrónico válido.",
+      websiteInvalid: "Introduce un sitio web, por ejemplo mitienda.es",
+      savedTitle: "Contacto guardado",
+      savedBody: "Tus clientes lo verán en los enlaces creados a partir de ahora.",
+      removedTitle: "Contacto eliminado"
+    },
     merchant: {
       section: "Perfil de comerciante",
       description:
@@ -6341,6 +6360,10 @@ const es: Translations = {
       poster: {
         title: "Cartel",
         body: "En Recibir, imprime un cartel con tu código QR, para propinas y donaciones: tus clientes lo escanean y eligen el importe."
+      },
+      "customer-contact": {
+        title: "Contacto para clientes",
+        body: "Indica un correo y un sitio web en Ajustes › Identidad: tus clientes los encuentran en la página de pago."
       }
     },
     scenes: {

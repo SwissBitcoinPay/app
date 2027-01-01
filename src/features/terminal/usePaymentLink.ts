@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { getPaymentLinkOrigin } from "@/config/payment-links";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
+import { supportContactFields, type SupportContactFields } from "@/lib/contact/support-contact";
 import { logFailure } from "@/lib/log/log";
 import type { ImageView } from "@/lib/media/image";
 import type { PayerNode } from "@/lib/onchain/node";
@@ -58,7 +59,7 @@ const NO_LOGOS: LinkLogos = { logo: null, logoOnDark: null };
  * What the payer's page needs of a sale to ask and declare its own invoices: the point of sale's
  * amount and names, its end, its on-chain address, and the business's registry (its key, the
  * public halves of its reading key and of its link owner key); and what it shows of the business:
- * its full logo, when the device knows one.
+ * its full logo and its contact, when the device knows them.
  */
 export function paymentLinkPayload(
   offer: Pick<PaymentOffer, "address" | "endsAt">,
@@ -70,7 +71,9 @@ export function paymentLinkPayload(
   /** The merchant's node, when the owner passes it on to the payers' pages (payerNodeOf). */
   payerNode: PayerNode | null = null,
   /** The business's full logo and its light version (the device's branding). */
-  logos: LinkLogos = NO_LOGOS
+  logos: LinkLogos = NO_LOGOS,
+  /** How to reach the business (the device's options). */
+  contact: SupportContactFields = {}
 ): PaymentLinkPayload {
   return {
     version: PAYMENT_LINK_VERSION,
@@ -88,7 +91,8 @@ export function paymentLinkPayload(
     owner: business.owner,
     ...(taker ? { taker } : {}),
     ...(payerNode ? { bitcoinNode: payerNode } : {}),
-    ...linkLogos(logos.logo, logos.logoOnDark)
+    ...linkLogos(logos.logo, logos.logoOnDark),
+    ...supportContactFields(contact)
   };
 }
 
@@ -305,7 +309,16 @@ export function usePaymentLink({
     const publishEntry = (entry: Current) => publish(entry, () => feedback("publishFailed"));
     let entry = current.current;
     if (entry?.sale !== sale) {
-      const payload = paymentLinkPayload(offer, sale, profile, business, taker, payerNode, logos);
+      const payload = paymentLinkPayload(
+        offer,
+        sale,
+        profile,
+        business,
+        taker,
+        payerNode,
+        logos,
+        options
+      );
       // The payer's page would refuse it (a business name too long…): never shared.
       if (!parsePaymentLinkPayload(payload, invoiceNetwork())) {
         logFailure("Creating the payment link failed: its payload is not valid");

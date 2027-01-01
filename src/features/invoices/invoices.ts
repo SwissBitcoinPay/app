@@ -33,6 +33,7 @@ import {
 } from "@/features/terminal/onchain-pool";
 import { loadPosOptions } from "@/features/terminal/options";
 import { nowUnix } from "@/lib/clock";
+import { supportContactFields, type SupportContactFields } from "@/lib/contact/support-contact";
 import { invoiceTotals, isPayable, type InvoiceLine } from "@/lib/invoice/amounts";
 import { sendableSats } from "@/lib/lightning/lnurl";
 import { assistantInvoiceCopiesOf } from "@/lib/invoice/assistant-copy";
@@ -715,6 +716,8 @@ type LinkTerms = {
   payerNode: PayerNode | null;
   /** The views of the business's full logo and of its light version (the account's settings). */
   logos: { logo: ImageView | null; logoOnDark: ImageView | null };
+  /** How to reach the business (the point of sale's options). */
+  contact: SupportContactFields;
 };
 
 async function linkTerms(form: InvoiceForm, profile: OwnerTerminalProfile): Promise<LinkTerms> {
@@ -725,8 +728,9 @@ async function linkTerms(form: InvoiceForm, profile: OwnerTerminalProfile): Prom
   const takerKey = await takerKeyOf(profile).catch(() => null);
   const taker =
     takerKey === null ? null : takerTag(takerKey, deriveSaleKeys(saleKey).nostr.publicKey);
-  // The tolerance and the node of the point of sale's options; never its `onchain` (above).
-  const { onchainTolerance, bitcoinNode } = await loadPosOptions(profile);
+  // The tolerance, the node and the contact of the point of sale's options; never its `onchain`
+  // (above).
+  const options = await loadPosOptions(profile);
   const pool = addressPoolOf(profile);
   // Lightning only without one, whatever the reason (OnchainTake).
   const address = (await takeOnchainAddress(pool)).address;
@@ -737,11 +741,12 @@ async function linkTerms(form: InvoiceForm, profile: OwnerTerminalProfile): Prom
     endsAt,
     pool,
     address,
-    tolerance: onchainTolerance,
+    tolerance: options.onchainTolerance,
     saleKey,
     taker,
-    payerNode: payerNodeOf(bitcoinNode),
-    logos: invoiceLogos()
+    payerNode: payerNodeOf(options.bitcoinNode),
+    logos: invoiceLogos(),
+    contact: supportContactFields(options)
   };
 }
 
@@ -806,7 +811,7 @@ async function prepareLink(
   number: InvoiceNumber,
   profile: OwnerTerminalProfile,
   note: LinkNote,
-  { origin, endsAt, pool, address, tolerance, saleKey, taker, payerNode, logos }: LinkTerms
+  { origin, endsAt, pool, address, tolerance, saleKey, taker, payerNode, logos, contact }: LinkTerms
 ): Promise<Pick<PreparedInvoice, "link" | "pool" | "cardMissing" | "tolerance">> {
   const { totalMinor } = invoiceTotals(form.lines);
   const business = deriveBusinessRegistry(open.team);
@@ -830,7 +835,8 @@ async function prepareLink(
     owner: business.owner,
     ...(taker ? { taker } : {}),
     ...(payerNode ? { bitcoinNode: payerNode } : {}),
-    ...linkLogos(logos.logo, logos.logoOnDark)
+    ...linkLogos(logos.logo, logos.logoOnDark),
+    ...contact
   };
   // The payer's page would refuse it: never made.
   if (!parsePaymentLinkPayload(payload, invoiceNetwork())) {

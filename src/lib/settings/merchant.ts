@@ -1,5 +1,6 @@
 import { MAX_VAT_BASIS_POINTS } from "@/config/invoices";
 import { MAX_OWNER_DEVICES } from "@/config/team";
+import { parseSupportEmail, parseSupportWebsite } from "@/lib/contact/support-contact";
 import { isDomain } from "@/lib/domain-proof/domain";
 import { readPayeeMetadata } from "@/lib/lightning/metadata";
 import { parseBitcoinNode, type BitcoinNode } from "@/lib/onchain/node";
@@ -36,15 +37,15 @@ export type AccountUsage = "merchant" | "card";
  */
 export type MerchantSettings = {
   /**
-   * Format version of the stored file. This one is read, and 25 to 12 converted to it
-   * (`parseMerchantSettings`: the employee's profiles kept, the cards held, the verified domain, the
-   * business's full logo, the
+   * Format version of the stored file. This one is read, and 26 to 12 converted to it
+   * (`parseMerchantSettings`: the contact for the customers, the employee's profiles kept, the
+   * cards held, the verified domain, the business's full logo, the
    * passkey's user handle, the bank details dropped, the recovery phrase's check, the split's
    * start and the v2 wallet's transfers, the Bitcoin node and the product lookup, the business's
    * address and numbers); settings of an older format are invalid (no data of before is kept),
    * those of a newer one are never replaced.
    */
-  version: 26;
+  version: 27;
   /**
    * Last change, in Unix seconds, strictly increasing (`touchSettings`): the newest of the device's
    * copy and the backup wins.
@@ -278,6 +279,14 @@ export type MerchantSettings = {
    * Never without Stripe linked. Format 25, off for an account of before.
    */
   bankCardLinks: boolean;
+  /**
+   * The email address the business gives its customers ("Contact for your customers" of
+   * "Settings", src/lib/contact/support-contact.ts), which the page of the payment links made from
+   * then on shows; "" when none. Format 27, none for an account of before.
+   */
+  supportEmail: string;
+  /** The website it gives them, as `supportEmail`, each without the other. Format 27. */
+  supportWebsite: string;
 };
 
 /** A share kept in bitcoin that ended (`MerchantSettings.formerSplits`). */
@@ -638,12 +647,14 @@ export function isMerchantSettings(value: unknown): value is MerchantSettings {
     isSavedMemberships(settings.memberships) &&
     (settings.bankCard === null || isBankCardSetting(settings.bankCard)) &&
     typeof settings.bankCardLinks === "boolean" &&
-    (settings.bankCard !== null || !settings.bankCardLinks);
+    (settings.bankCard !== null || !settings.bankCardLinks) &&
+    (settings.supportEmail === "" || parseSupportEmail(settings.supportEmail) !== null) &&
+    (settings.supportWebsite === "" || parseSupportWebsite(settings.supportWebsite) !== null);
   return valid && isConsistent(value as MerchantSettings);
 }
 
 /** Format of the settings this version of the app writes. */
-const CURRENT_VERSION = 26;
+const CURRENT_VERSION = 27;
 
 /**
  * A RecoveryCheck: its times each null or Unix seconds, `aboveThresholdAt` Unix seconds or absent,
@@ -849,6 +860,16 @@ function fromFormat25(value: Record<string, unknown>): Record<string, unknown> {
 }
 
 /**
+ * Settings of format 26 as format 27: the same, without a contact for the customers. Either of its
+ * fields in format 26 is none it ever wrote: refused; anything else, the validator judges.
+ */
+function fromFormat26(value: Record<string, unknown>): Record<string, unknown> {
+  return "supportEmail" in value || "supportWebsite" in value
+    ? { ...value, version: 27, supportEmail: undefined }
+    : { ...value, version: 27, supportEmail: "", supportWebsite: "" };
+}
+
+/**
  * Settings saved by a newer version of the app, in a format this one cannot read (staging gets
  * OTA updates, which can be rolled back): never replace them, they would be lost.
  */
@@ -861,7 +882,7 @@ export class NewerSettingsFormatError extends Error {
 
 /**
  * Settings read back (device, backup). Throws NewerSettingsFormatError for a format newer than this
- * app's; formats 25 to 12 are converted (fromFormat25 to fromFormat12); null when the value is not
+ * app's; formats 26 to 12 are converted (fromFormat26 to fromFormat12); null when the value is not
  * valid settings, those of a format before 12 included
  * (none is converted: no data of before is kept).
  */
@@ -887,7 +908,8 @@ export function parseMerchantSettings(value: unknown): MerchantSettings | null {
     [22, fromFormat22],
     [23, fromFormat23],
     [24, fromFormat24],
-    [25, fromFormat25]
+    [25, fromFormat25],
+    [26, fromFormat26]
   ];
   const current =
     typeof version === "number" && version >= 12 && version < CURRENT_VERSION
@@ -987,7 +1009,7 @@ export function initialSettings(
   now: number = Date.now()
 ): MerchantSettings {
   return {
-    version: 26,
+    version: 27,
     updatedAt: unixSeconds(now),
     signUp: "usage",
     businessName,
@@ -1022,7 +1044,9 @@ export function initialSettings(
     withCards: false,
     memberships: [],
     bankCard: null,
-    bankCardLinks: false
+    bankCardLinks: false,
+    supportEmail: "",
+    supportWebsite: ""
   };
 }
 

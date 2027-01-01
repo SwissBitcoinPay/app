@@ -429,7 +429,9 @@ describe("sign-up flow", () => {
 
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
     await expect(savedSettings()).resolves.toEqual({
-      version: 26,
+      version: 27,
+      supportEmail: "",
+      supportWebsite: "",
       formerSplits: [],
       saleMode: "auto",
       splitReleases: [],
@@ -583,7 +585,9 @@ describe("sign-up flow", () => {
 
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
     await expect(savedSettings()).resolves.toEqual({
-      version: 26,
+      version: 27,
+      supportEmail: "",
+      supportWebsite: "",
       formerSplits: [],
       saleMode: "auto",
       splitReleases: [],
@@ -867,7 +871,9 @@ describe("sign-up flow", () => {
     // Saved as soon as the account exists, the payout currency and the welcome screen's answer
     // included.
     await expect(savedSettings()).resolves.toEqual({
-      version: 26,
+      version: 27,
+      supportEmail: "",
+      supportWebsite: "",
       formerSplits: [],
       saleMode: "auto",
       splitReleases: [],

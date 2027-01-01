@@ -2704,6 +2704,12 @@ const de: Translations = {
       paidAt: "Bezahlt am"
     },
     // The merchant's domain, proven (src/lib/domain-proof/): by the QR codes and in the details.
+    contact: {
+      question: "Fragen? Kontaktieren Sie {{business}}",
+      questionAlone: "Fragen?",
+      email: "An {{address}} schreiben",
+      web: "{{host}} öffnen"
+    },
     domain: {
       verified: "Verifizierte Domain",
       label: "Verifizierte Domain: {{domain}}",
@@ -5155,6 +5161,19 @@ const de: Translations = {
       removedTitle: "Logo entfernt",
       darkRemovedTitle: "Version für das dunkle Erscheinungsbild entfernt"
     },
+    contact: {
+      title: "Kontakt für Ihre Kunden",
+      description:
+        "Eine E-Mail-Adresse, eine Website oder beides. Ihre Kunden sehen sie auf der Zahlungsseite Ihrer Links und Rechnungen.",
+      email: "E-Mail",
+      emailPlaceholder: "kontakt@beispiel.ch",
+      website: "Website",
+      emailInvalid: "Geben Sie eine gültige E-Mail-Adresse ein.",
+      websiteInvalid: "Geben Sie eine Website ein, z. B. meinladen.ch",
+      savedTitle: "Kontakt gespeichert",
+      savedBody: "Ihre Kunden sehen ihn auf den ab jetzt erstellten Links.",
+      removedTitle: "Kontakt entfernt"
+    },
     merchant: {
       section: "Händlerprofil",
       description:
@@ -6453,6 +6472,10 @@ const de: Translations = {
       poster: {
         title: "Aushang",
         body: "Drucken Sie unter Empfangen einen Aushang mit Ihrem QR-Code für Trinkgelder und Spenden: Ihre Kunden scannen ihn und wählen den Betrag."
+      },
+      "customer-contact": {
+        title: "Kundenkontakt",
+        body: "Geben Sie unter Einstellungen › Identität eine E-Mail-Adresse und eine Website ein: Ihre Kunden finden sie auf der Zahlungsseite."
       }
     },
     scenes: {

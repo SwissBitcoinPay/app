@@ -43,6 +43,7 @@ import {
   formatIntegrationKey,
   type IntegrationKeys
 } from "@/lib/integrations/keys";
+import { supportContactFields } from "@/lib/contact/support-contact";
 import { logFailure } from "@/lib/log/log";
 import { copyImageTo, encodeImageView, type ImageRef } from "@/lib/media/image";
 import {
@@ -310,6 +311,7 @@ async function teamProfile(settings: MerchantSettings): Promise<ChannelProfile |
     onchain: settings.onchainPayments,
     logo: settings.logo,
     ...encodedFullLogo(settings),
+    ...supportContactFields(settings),
     onchainTolerance: settings.onchainTolerance,
     bitcoinNode: settings.bitcoinNode,
     suspendedFrom: takingsSuspendedFrom(settings.recoveryCheck),

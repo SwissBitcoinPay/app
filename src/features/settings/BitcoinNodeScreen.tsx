@@ -30,6 +30,7 @@ import { makeStyles, proseLineHeight, sans, space, type, useTheme } from "@/them
 
 import { changeBitcoinNode } from "./account-settings";
 import { SettingBlock } from "./fields";
+import { tabHref } from "./search/focus";
 import {
   SettingsCard,
   SettingsPage,
@@ -51,7 +52,7 @@ import { useAccountSettings } from "./useAccountSettings";
  * account's wallet follow. A merchant's only: a card holder's account and an employee's device have
  * no point of sale whose payments it follows. A phone shows it on a page of its own
  * (/settings/node), a computer in a dialog of "Network" (BitcoinNodeDialog), as the relays: a link
- * to the page there leads back to "Settings".
+ * to the page there leads to its row (tabHref).
  */
 
 export function BitcoinNodeScreen() {
@@ -59,8 +60,8 @@ export function BitcoinNodeScreen() {
   const { profile } = usePosProfile();
   const settings = useAccountSettings();
   const unlocked = useUnlocked(isMemberProfile(profile) ? "" : profile.walletId);
+  if (desktop) return <Redirect href={tabHref("network", "node")} />;
   if (
-    desktop ||
     isMemberProfile(profile) ||
     isCardHolderProfile(profile) ||
     !unlocked ||

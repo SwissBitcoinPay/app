@@ -2610,6 +2610,12 @@ const en: Translations = {
       paidAt: "Paid on"
     },
     // The merchant's domain, proven (src/lib/domain-proof/): by the QR codes and in the details.
+    contact: {
+      question: "Any questions? Contact {{business}}",
+      questionAlone: "Any questions?",
+      email: "Write to {{address}}",
+      web: "Open {{host}}"
+    },
     domain: {
       verified: "Verified domain",
       label: "Verified domain: {{domain}}",
@@ -4999,6 +5005,19 @@ const en: Translations = {
       removedTitle: "Logo removed",
       darkRemovedTitle: "Dark theme version removed"
     },
+    contact: {
+      title: "Contact for your customers",
+      description:
+        "An email address, a website, or both. Your customers see them on the payment page of your links and invoices.",
+      email: "E-mail",
+      emailPlaceholder: "contact@example.com",
+      website: "Website",
+      emailInvalid: "Enter a valid email address.",
+      websiteInvalid: "Enter a website, for example myshop.com",
+      savedTitle: "Contact saved",
+      savedBody: "Your customers will see it on the links created from now on.",
+      removedTitle: "Contact removed"
+    },
     merchant: {
       section: "Merchant profile",
       description:
@@ -6249,6 +6268,10 @@ const en: Translations = {
       poster: {
         title: "Poster",
         body: "In Receive, print a poster with your QR code, for tips and donations: your customers scan it and choose the amount."
+      },
+      "customer-contact": {
+        title: "Customer contact",
+        body: "Enter an email address and a website in Settings › Identity: your customers find them on the payment page."
       }
     },
     scenes: {

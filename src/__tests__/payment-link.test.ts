@@ -128,6 +128,7 @@ const sale = {
   bitcoinNode: null,
   logo: null,
   logoOnDark: null,
+  contact: null,
   final: null
 };
 
@@ -957,6 +958,12 @@ describe("pending links", () => {
     expect(parsePendingLink({ ...entry, pool: undefined }, "bc", lists)).toBeNull();
     const team = { kind: "team" as const, team: "ab".repeat(32) };
     expect(parsePendingLink({ ...entry, pool: team }, "bc", lists)).toEqual(pendingOf(link, team));
+    // The business's contact its payload carries is published again with it.
+    const contact = { supportEmail: "contact@maboutique.ch" };
+    expect(
+      parsePendingLink({ ...entry, payload: { ...entry.payload, ...contact } }, "bc", lists)
+        ?.payload
+    ).toMatchObject(contact);
   });
 });
 
@@ -1028,6 +1035,34 @@ describe("parsePaymentLinkPayload", () => {
     );
     // An invoice there is not read: the page asks its own.
     expect(parsePaymentLinkPayload({ ...payload, invoice: INVOICE }, "bc")?.kind).toBe("sale");
+  });
+
+  it("reads the business's contact, each part valid or left aside, the link still read", () => {
+    const supportEmail = "contact@maboutique.ch";
+    const supportWebsite = "https://maboutique.ch/aide";
+    const website = { url: supportWebsite, host: "maboutique.ch" };
+    expect(parse({ supportEmail, supportWebsite })).toEqual({
+      ...sale,
+      contact: { email: supportEmail, website }
+    });
+    expect(parse({ supportEmail })?.contact).toEqual({ email: supportEmail, website: null });
+    expect(parse({ supportWebsite })?.contact).toEqual({ email: null, website });
+    for (const invalid of ["", 7, null, "javascript:alert(1)", "a@b.ch?bcc=c@d.ch"]) {
+      expect(parse({ supportEmail: invalid, supportWebsite })).toEqual({
+        ...sale,
+        contact: { email: null, website }
+      });
+      expect(parse({ supportEmail, supportWebsite: invalid })).toEqual({
+        ...sale,
+        contact: { email: supportEmail, website: null }
+      });
+      expect(parse({ supportEmail: invalid, supportWebsite: invalid })).toEqual(sale);
+    }
+    // Its final version keeps it, as it was.
+    const final = payloadOfSale({ ...sale, contact: { email: supportEmail, website } });
+    expect(final).toMatchObject({ supportEmail, supportWebsite });
+    expect(payloadOfSale(sale)).not.toHaveProperty("supportEmail");
+    expect(payloadOfSale(sale)).not.toHaveProperty("supportWebsite");
   });
 
   it("reads the bank card a link takes, Stripe's page alone", () => {

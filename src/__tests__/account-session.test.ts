@@ -52,7 +52,9 @@ const DAY = 24 * 60 * 60;
 const MOST = Math.floor(BACKUP_RELAYS.length / 2) + 1;
 
 const finished: MerchantSettings = {
-  version: 26,
+  version: 27,
+  supportEmail: "",
+  supportWebsite: "",
   formerSplits: [],
   saleMode: "auto",
   splitReleases: [],
@@ -176,6 +178,8 @@ describe("account session", () => {
       formerSplits: _former,
       saleMode: _mode,
       splitReleases: _releases,
+      supportEmail: _email,
+      supportWebsite: _website,
       ...older
     } = { ...finished, version: 25 };
     await publishBackup(older as unknown as MerchantSettings, keys);
@@ -184,7 +188,7 @@ describe("account session", () => {
     await settle();
     const dated = getAccountSettings()!;
     expect(dated.updatedAt).toBeGreaterThan(finished.updatedAt);
-    expect(dated.version).toBe(26);
+    expect(dated.version).toBe(27);
     await everyRelayHolds(dated.updatedAt);
 
     closeAccount();

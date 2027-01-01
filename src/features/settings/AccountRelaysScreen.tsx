@@ -15,6 +15,7 @@ import { space } from "@/theme";
 
 import { changeRelays } from "./account-settings";
 import { useSettingsFailure } from "./parts";
+import { tabHref } from "./search/focus";
 import { useAccountSettings } from "./useAccountSettings";
 
 /**
@@ -86,7 +87,8 @@ export function AccountRelaysScreen() {
   const settings = useAccountSettings();
   const back = () => (router.canGoBack() ? router.back() : router.replace("/settings"));
 
-  if (desktop || isMemberProfile(profile) || !settings) return <Redirect href="/settings" />;
+  if (desktop) return <Redirect href={tabHref("network", "relays")} />;
+  if (isMemberProfile(profile) || !settings) return <Redirect href="/settings" />;
   return <AccountRelaysBody saved={settings.relays} back={back} />;
 }
 

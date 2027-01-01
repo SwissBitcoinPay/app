@@ -593,6 +593,78 @@ describe("payment link page", () => {
     });
   });
 
+  describe("the business's contact", () => {
+    const supportEmail = "contact@maboutique.ch";
+    const supportWebsite = "https://maboutique.ch/aide";
+
+    it("shows its email address and its website, each a link, while paying then once paid", async () => {
+      const { link } = newLink(null, 600, { supportEmail, supportWebsite });
+      await publishPaymentLink(link);
+      await openLink();
+      expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+      expect(screen.getByText("Any questions? Contact Fine Bakery")).toBeTruthy();
+      const email = screen.getByTestId("contact-email");
+      const website = screen.getByTestId("contact-website");
+      // In full, the website as its host.
+      expect(within(email).getByText(supportEmail)).toBeTruthy();
+      expect(within(website).getByText("maboutique.ch")).toBeTruthy();
+      expect(email).toHaveAccessibleName(`Write to ${supportEmail}`);
+      expect(website).toHaveAccessibleName("Open maboutique.ch");
+      const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+      await fireEvent.press(email);
+      await fireEvent.press(website);
+      expect(openURL.mock.calls).toEqual([[`mailto:${supportEmail}`], [supportWebsite]]);
+      openURL.mockRestore();
+
+      settled.add(pageHash(0));
+      expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+      expect(screen.getByTestId("contact-email")).toBeTruthy();
+      expect(screen.getByTestId("contact-website")).toBeTruthy();
+    });
+
+    it.each([
+      ["email address", { supportEmail }, "contact-email", "contact-website"],
+      ["website", { supportWebsite }, "contact-website", "contact-email"]
+    ])("shows its %s alone, on an expired link too", async (_, extra, shown, absent) => {
+      const { link } = newLink(null, -200, extra);
+      await publishPaymentLink(link);
+      await openLink();
+      expect(await screen.findByText("Expired", undefined, WAIT)).toBeTruthy();
+      expect(screen.getByTestId(shown)).toBeTruthy();
+      expect(screen.queryByTestId(absent)).toBeNull();
+    });
+
+    it("lets a long address go on over several lines, its end never off the screen", async () => {
+      const long = "serviceclientele@boulangerieartisanaleduvieuxmoulin.ch";
+      const { link } = newLink(null, 600, { supportEmail: long });
+      await publishPaymentLink(link);
+      await openLink();
+      const text = await screen.findByText(long, undefined, WAIT);
+      // `minWidth`: a browser keeps a word it cannot break at its whole width without it.
+      expect(StyleSheet.flatten(text.props.style)).toMatchObject({ flexShrink: 1, minWidth: 0 });
+      expect(text.props.numberOfLines).toBeUndefined();
+    });
+
+    it("shows none while the link is not read", async () => {
+      // Never published: no relay has its event.
+      newLink(null, 600, { supportEmail });
+      await openLink();
+      expect(
+        await screen.findByText("Payment request not found", undefined, LONG_WAIT)
+      ).toBeTruthy();
+      expect(screen.queryByTestId("business-contact")).toBeNull();
+    });
+
+    it("shows none when the link names none, or none valid", async () => {
+      const { link } = newLink(null, 600, { supportWebsite: "javascript:alert(1)" });
+      await publishPaymentLink(link);
+      await openLink();
+      expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+      expect(screen.queryByTestId("business-contact")).toBeNull();
+      expect(screen.getByTestId("powered-by-sattle")).toBeTruthy();
+    });
+  });
+
   // Its header's switch: the page follows the payer's device, the
   // switch shows the other theme, saved in the payer's browser, the device's own again on return.
   it("switches to the other theme from its header, then back to the device's", async () => {
