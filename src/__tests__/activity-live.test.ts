@@ -45,6 +45,7 @@ const roster: Roster = {
     { id: MUTE_ASSISTANT, name: "Export", createdAt: NOW - 1000, invoicing: false }
   ],
   // Removed: its invoices are the owner's copies, its key is not watched.
+  pages: [],
   removed: [
     {
       role: "assistant",

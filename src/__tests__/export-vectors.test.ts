@@ -858,6 +858,7 @@ const GRANT_ROSTER: Roster = {
     { id: "2".repeat(32), name: "Shop", createdAt: 1_790_100_000, platform: "woocommerce" }
   ],
   assistants: [{ id: ASSISTANT, name: "Carol's assistant", createdAt: 1_790_200_000 }],
+  pages: [],
   removed: [
     {
       role: "employee",

@@ -4,6 +4,7 @@
 - **Estatísticas**: um novo separador mostra as suas vendas: total, evolução no tempo e parte de cada meio de pagamento, vendedor e origem. Para hoje, 7, 30 ou 90 dias, 1 ano, ou entre duas datas. <!-- preview:sales-dashboard -->
 - **Carteira**: Encontre um movimento escrevendo um nome, um montante ou uma referência: a pesquisa percorre todo o histórico da sua conta. Em **Receber**, imprima um **cartaz** com o seu código QR, para gorjetas e donativos: os clientes leem-no e escolhem o montante. <!-- preview:wallet-search --> <!-- preview:poster -->
 - **Página de pagamento**: indique um **contacto para os seus clientes** (e-mail, site ou ambos) em Definições › Identidade: aparece na página de pagamento das suas ligações e faturas. <!-- preview:customer-contact -->
+- **Páginas de pagamento**: Em **Integrações**, crie um link e um código QR permanentes, para o seu site, um cartaz ou uma mesa. O cliente escreve o montante, ou paga o preço fixado, em Lightning ou em Bitcoin on-chain. Cada pagamento chega à **Carteira** com o nome da página e a mensagem do cliente. <!-- preview:payment-page -->
 
 ### Melhorado
 

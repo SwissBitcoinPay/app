@@ -71,13 +71,14 @@ import { depositTxid } from "./onchain-sales";
 export type Fiat = { minor: number; digits: number; currency: string };
 
 /**
- * Where a row comes from: its icon and "Source" column; an integration's sale ("Integration").
+ * Where a row comes from: its icon and "Source" column; an integration's sale ("Integration"), a
+ * payment page's ("Payment page").
  * `recovered`: the deposit of funds that left the wallet's balance and came back to it
  * (src/features/wallet/funds-recovery.ts: a discreet row, never a sale). `fees`: a month of the fees
  * sattle.me's own account received ("Export" only, export/load.ts).
  */
 export type ActivitySource =
-  "pos" | "link" | "integration" | "receive" | "send" | "recovered" | "fees";
+  "pos" | "link" | "page" | "integration" | "receive" | "send" | "recovered" | "fees";
 
 /** What "To follow up" gathers on an employee's device, in its order (no invoice drafts). */
 export const FOLLOW_UPS = ["open", "underpaid", "unconfirmed"] as const;
@@ -114,7 +115,7 @@ export type InvoiceRef = {
  * Who took a sale (the owner's view only): the owner itself, an employee, with its photo when its
  * profile has one (`fetchProfiles`, as "Employees"; absent when not read), or an integration of the
  * account, with the platform its record names (the logo in place of an avatar; absent: its code
- * icon, IntegrationAvatar).
+ * icon, IntegrationAvatar), or one of its payment pages.
  */
 export type ActivityBy =
   | { kind: "you" }
@@ -129,7 +130,8 @@ export type ActivityBy =
        */
       assistant?: true;
     }
-  | { kind: "integration"; id: string; name: string; platform?: string };
+  | { kind: "integration"; id: string; name: string; platform?: string }
+  | { kind: "page"; id: string; name: string };
 
 export type ActivityItem = {
   /** Stable across reads: the sale's or the link's identity, else the wallet's payment id. */
@@ -154,6 +156,11 @@ export type ActivityItem = {
    * "You" on a guess) and in an employee's view.
    */
   by: ActivityBy | null;
+  /**
+   * A deposit to an address of the payment page `by` names, whose sale nothing proves
+   * (page-deposits.ts): "Received", never "Paid". Absent for any other row.
+   */
+  saleUntold?: true;
   /** The wallet's payments of the row (the owner's view), the newest first. */
   payments: WalletPayment[];
   /**
@@ -266,11 +273,14 @@ export function withSattleFees(
 }
 
 /**
- * Who took a sale, as its declaration's mark tells it (load.ts): the owner, an employee, or an
- * integration.
+ * Who took a sale, as its declaration's mark tells it (load.ts): the owner, an employee, an
+ * integration, or a payment page (whose mark anyone who opens it can make).
  */
 export type Taker =
-  { kind: "you" } | { kind: "member"; id: string } | { kind: "integration"; id: string };
+  | { kind: "you" }
+  | { kind: "member"; id: string }
+  | { kind: "integration"; id: string }
+  | { kind: "page"; id: string };
 
 /** A sale of the registry (src/lib/registry/), as the owner reads its declaration. */
 export type DeclaredSale = {
@@ -303,7 +313,20 @@ export type DeclaredSale = {
    * (onchain-sales.ts): what it was due and with which tolerance, and where its acceptance is.
    */
   lease?: SaleLease;
+  /**
+   * A payment page's sale: its link, checked (page-links.ts), which makes its row. Absent from one
+   * that bears a page's mark: its link was not read yet (awaitsPageLink).
+   */
+  link?: LinkInfo;
 };
+
+/**
+ * Whether `sale` bears a payment page's mark while its link was not read: nothing tells whether it
+ * is that page's.
+ */
+export function awaitsPageLink(sale: DeclaredSale): boolean {
+  return sale.taker?.kind === "page" && !sale.link && !sale.archivedBy;
+}
 
 /** An integration's order's invoice, as its lease tells it (onchain-sales.ts). */
 export type SaleLease = {
@@ -366,6 +389,11 @@ export type LinkInfo = {
   announced?: true;
   /** The owner's view: who made it. */
   by: ActivityBy | null;
+  /**
+   * A payment page's sale (page-links.ts): the page, and when the payment that led to it was
+   * received (Unix seconds).
+   */
+  page?: { id: string; paidAt: number };
 };
 
 /** A sale of an employee's records (member-records.ts), as a row needs it. */
@@ -839,7 +867,7 @@ function linkItem(
   }
   const item: ActivityItem = {
     id: `link:${link.id}`,
-    source: "link",
+    source: link.page ? "page" : "link",
     timestamp: paidByCard?.at ?? payments[0]?.timestamp ?? link.createdAt,
     note: link.note,
     fiat: saleFiatOf(link.fiat),
@@ -891,6 +919,38 @@ function paidOnPhone(
 }
 
 /**
+ * The links of the payment pages' sales the wallet's `payments` and `deposits` paid, as their
+ * declarations and leases tell them: a payment two sales claim gives none, unless the owner's final
+ * version of one counted it.
+ */
+export function pageLinksOf({
+  payments,
+  deposits = [],
+  declarations,
+  onchainSales = new Map()
+}: Pick<
+  Parameters<typeof ownerActivity>[0],
+  "payments" | "deposits" | "declarations" | "onchainSales"
+>): LinkInfo[] {
+  const links = new Map<string, LinkInfo>();
+  const take = (id: string, declared: readonly DeclaredSale[] = []) => {
+    for (const { link } of declared) {
+      if (!link) continue;
+      const counted = link.final?.lightning.includes(id) || link.final?.transactions.includes(id);
+      if ((declared.length === 1 || counted) && !links.get(link.id)?.final)
+        links.set(link.id, link);
+    }
+  };
+  for (const { direction, paymentHash, txId } of payments) {
+    if (direction !== "receive") continue;
+    if (paymentHash) take(paymentHash, declarations?.get(paymentHash));
+    else if (txId) take(txId, onchainSales.get(txId));
+  }
+  for (const { txid } of deposits) take(txid, onchainSales.get(txid));
+  return [...links.values()];
+}
+
+/**
  * The owner's list: the wallet's payments (the newest, as the wallet screen reads them), each sale
  * once (its payments in one row, the link's when it was shared), then the payment links nothing
  * paid yet, and the invoices shown at a point of sale, not paid yet (openSaleItems). `declarations`
@@ -902,8 +962,9 @@ export function ownerActivity({
   payments,
   declarations,
   onchainSales = new Map(),
+  depositPages = new Map(),
   deposits = [],
-  links,
+  links: teamLinks,
   sales,
   bankCardSales = [],
   members = new Map(),
@@ -924,6 +985,8 @@ export function ownerActivity({
    * (onchain-sales.ts): as a Lightning payment's declaration.
    */
   onchainSales?: ReadonlyMap<string, readonly DeclaredSale[]>;
+  /** The payment page of a deposit whose sale is not told, by txid (page-deposits.ts). */
+  depositPages?: ReadonlyMap<string, ActivityBy>;
   /**
    * The deposits the wallet received but has not credited yet (useWalletData): an integration's
    * sale one paid shows paid, its amount waiting (pendingCredit).
@@ -976,6 +1039,13 @@ export function ownerActivity({
   onchainReceipts?: ReadonlyMap<string, { sats: bigint; seenAt: number }>;
   now: number;
 }): ActivityItem[] {
+  const links = [
+    ...teamLinks,
+    // The team's own record of a sale tells it, never a page's mark its payer added.
+    ...pageLinksOf({ payments, deposits, declarations, onchainSales }).filter(
+      ({ saleAuthor }) => !teamLinks.some((link) => link.saleAuthor === saleAuthor)
+    )
+  ];
   // An order counts as its sale's would: its integration's, or one removed since, for a payment
   // seen before its removal (markVouches).
   const orders = new Map(
@@ -1031,7 +1101,9 @@ export function ownerActivity({
   const vouched = (sale: DeclaredSale, payment: WalletPayment) =>
     sale.archivedBy !== undefined ||
     recordedSales.has(sale.author) ||
-    linkOfSale.has(sale.author) ||
+    // A payment page's customer may declare any payment for its sale: each is checked with its
+    // link.
+    (linkOfSale.get(sale.author)?.page ? sale.link !== undefined : linkOfSale.has(sale.author)) ||
     markVouches(
       sale.taker ?? null,
       sale.paidAt ?? payment.timestamp,
@@ -1111,6 +1183,7 @@ export function ownerActivity({
       add(author, { author, fiat: outcome.record.fiat, note: outcome.record.note }, payment);
       continue;
     }
+    const page = received && payment.txId ? depositPages.get(payment.txId) : undefined;
     const state = walletState(payment);
     const mtpSale = payment.paymentHash ? mtpSales.get(payment.paymentHash) : undefined;
     const contact =
@@ -1119,14 +1192,15 @@ export function ownerActivity({
         : undefined;
     items.push({
       id: `payment:${payment.id}`,
-      source: payment.direction === "receive" ? "receive" : "send",
+      source: page ? "page" : payment.direction === "receive" ? "receive" : "send",
       timestamp: payment.timestamp,
       note: "",
       fiat: null,
       sats: payment.amountSats,
       state,
       rest: null,
-      by: null,
+      by: page ?? null,
+      ...(page ? { saleUntold: true } : {}),
       payments: [payment],
       link: null,
       // A failed payment sold nothing: the sending it is, never a sale with what it would wire.
@@ -1278,7 +1352,11 @@ export function ownerActivity({
       id: `sale:${author}`,
       // An integration's, removed since included: its mark names it.
       source:
-        by?.kind === "integration" || sale.taker?.kind === "integration" ? "integration" : "pos",
+        by?.kind === "integration" || sale.taker?.kind === "integration"
+          ? "integration"
+          : by?.kind === "page"
+            ? "page"
+            : "pos",
       timestamp: paid[0]!.timestamp,
       note: sale.note,
       // A sale in sats alone (an integration's, the point of sale's in sats or BTC): its sats
@@ -1373,7 +1451,8 @@ export function ownerActivity({
     });
   }
   for (const link of links) {
-    if (linked.has(link.id)) continue;
+    // A payment page's sale shows by its payments only.
+    if (linked.has(link.id) || link.page) continue;
     // Paid, but none of its payments among the wallet's newest: older than the list.
     if (link.final?.status === "paid" && payments.length > 0) {
       const oldest = payments[payments.length - 1]!.timestamp;
@@ -1554,7 +1633,8 @@ export type RemovedBy = {
  * Whether a declaration's mark vouches for a payment the wallet received at `paidAt`: the owner's
  * devices', an employee's of the team or an integration's of the account; one removed since, when
  * the payment came before its removal (with REMOVED_SEAT_GRACE_SECONDS for an invoice it had
- * shown). The date is the wallet's, never the declaration's own, which its author chose.
+ * shown). The date is the wallet's, never the declaration's own, which its author chose. A payment
+ * page's vouches for nothing: anyone who opens the page can make it (its sale's link is checked).
  */
 function markVouches(
   taker: Taker | null,
@@ -1563,7 +1643,7 @@ function markVouches(
   integrations: ReadonlyMap<string, ActivityBy>,
   removed: ReadonlyMap<string, RemovedBy>
 ): boolean {
-  if (taker === null) return false;
+  if (taker === null || taker.kind === "page") return false;
   if (taker.kind === "you") return true;
   if ((taker.kind === "member" ? members : integrations).has(taker.id)) return true;
   const seat = removed.get(removedKey(taker.kind, taker.id));
@@ -1573,7 +1653,7 @@ function markVouches(
 /**
  * Who a declaration's taker names: the owner, an employee of the team or an integration of the
  * account, or one removed since (by the name its record keeps: its sales that count, paid before
- * its removal, stay its own); null for none.
+ * its removal, stay its own); null for none, and for a payment page (its sale's link names it).
  */
 function byTaker(
   taker: Taker | null,
@@ -1585,6 +1665,8 @@ function byTaker(
   switch (taker.kind) {
     case "you":
       return { kind: "you" };
+    case "page":
+      return null;
     case "member":
       return members.get(taker.id) ?? removed.get(removedKey("member", taker.id))?.by ?? null;
     case "integration":

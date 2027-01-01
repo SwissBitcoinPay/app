@@ -629,5 +629,9 @@ export const motion = {
   // A change of theme ("Theme"): the screen as
   // it showed fades out over the screen in the new theme, slowing down (theme-crossfade.ts, in
   // src/features/appearance/). A fade, kept with Reduce Motion.
-  themeCrossfade: 260
+  themeCrossfade: 260,
+  // A payment page's form giving way to its sale's code (page-moves.tsx): its keypad then "Pay"
+  // sink (pagePartOut), the amount shrinks and the code's parts rise (pagePart).
+  pagePartOut: 180,
+  pagePart: 300
 } as const;

@@ -215,7 +215,8 @@ export type CheckoutFragment =
   /** Not a checkout link: another link of the page (parsePaymentLinkFragment). */
   | { status: "other" };
 
-function isPoint(x: string): boolean {
+/** Whether `x` (hex, 32 bytes) is the x coordinate of a point of the curve: a public key. */
+export function isPoint(x: string): boolean {
   try {
     secp256k1.Point.fromHex(`02${x}`);
     return true;
@@ -228,7 +229,8 @@ function isPoint(x: string): boolean {
  * The checkout link of a URL's fragment (with or without "#"): `c.<author>.<key>.<relays>`, each
  * part in canonical base64url, the author a point of the curve, the relays a valid list
  * (encodeRelayList). A first part of 1 to 8 characters `a–z 0–9` other than `c` is a newer
- * format; anything longer is not a checkout link (a payment link's first part has 36 or 43).
+ * format (`p`, a payment page's, is read before: page.ts); anything longer is not a checkout link
+ * (a payment link's first part has 36 or 43).
  */
 export function parseCheckoutFragment(fragment: string): CheckoutFragment {
   const [marker, author, key, relays, ...rest] = (

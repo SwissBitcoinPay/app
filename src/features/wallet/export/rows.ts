@@ -62,6 +62,7 @@ export class ExportError extends Error {
 const KINDS = {
   pos: "paid",
   link: "paid",
+  page: "paid",
   integration: "paid",
   receive: "received",
   fees: "received",
@@ -89,7 +90,7 @@ export function exportRows(items: readonly ActivityItem[], range: TimeRange): Ex
     if (item.sats === null) throw new ExportError("receiving");
     // A row copied from the v2 account has no payment of the wallet: a line all the same.
     if (item.payments.length === 0 && !item.imported) continue;
-    const kind = KINDS[item.source];
+    const kind = item.saleUntold ? "received" : KINDS[item.source];
     rows.push({
       item,
       kind,

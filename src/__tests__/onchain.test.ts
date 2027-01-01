@@ -9,6 +9,7 @@ import {
   fetchTipHeight,
   fetchTipTime,
   fetchTx,
+  fetchTxAddresses,
   parseChainTx,
   parseRetryAfter,
   type ChainTx
@@ -244,6 +245,27 @@ describe("Esplora client", () => {
     await expect(
       fetchTipHeight(API, { fetchImpl: async () => response(null, 200, "<html>") })
     ).rejects.toMatchObject({ code: "invalidResponse" });
+  });
+
+  it("reads the addresses a transaction pays, each once", async () => {
+    const read = (body: unknown) =>
+      fetchTxAddresses(API, TXID, { fetchImpl: async () => response(body) });
+    const tx = esploraTx(TXID, [
+      [ADDRESS, 7],
+      [OTHER, 8],
+      [ADDRESS, 9]
+    ]);
+    const data = { scriptpubkey: "6a04…", scriptpubkey_type: "op_return", value: 0 };
+    await expect(read({ ...tx, vout: [data, ...tx.vout] })).resolves.toEqual([ADDRESS, OTHER]);
+    // Another transaction than the one asked for, or an answer out of shape.
+    for (const wrong of [
+      { ...tx, txid: "cd".repeat(32) },
+      { ...tx, vout: undefined },
+      { ...tx, vout: [null] },
+      null
+    ]) {
+      await expect(read(wrong)).rejects.toMatchObject({ code: "invalidResponse" });
+    }
   });
 
   it("reads when the chain's last block was made, from its header", async () => {

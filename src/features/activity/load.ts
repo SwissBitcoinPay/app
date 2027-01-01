@@ -34,19 +34,14 @@ import type { TeamMember } from "@/lib/team/roster";
 import { archiveEverRead, isArchivable, knownMonth, readArchive } from "./archive";
 import {
   linkedSalesOf,
+  outcomeOf,
   readTeamLinks,
   teamLinkHolders,
   withLinkedSale,
-  type LinkedSale
+  type LinkedSale,
+  type TeamLinks
 } from "./declared-links";
-import type {
-  ActivityBy,
-  BankCardSale,
-  DeclaredSale,
-  LinkInfo,
-  LinkOutcome,
-  RecordedSale
-} from "./model";
+import type { ActivityBy, BankCardSale, DeclaredSale, LinkInfo, RecordedSale } from "./model";
 import {
   readIntegrationOrders,
   type AddressReads,
@@ -54,6 +49,7 @@ import {
   type WalletView
 } from "./integration-orders";
 import { readOnchainSales, type OnchainSales, type ReceivedDeposit } from "./onchain-sales";
+import { isPageDeclared, pageTeller } from "./page-links";
 import { NO_SEATS, takerResolver, type Seats } from "./takers";
 
 /*
@@ -82,31 +78,6 @@ type LinkRef = {
   /** Where the link is (its URL's relays): its record's, a pending link's own. */
   relays: readonly string[];
 };
-
-/**
- * A link's final outcome as a row needs it (model.ts), null without a final version; `provisional`
- * for a cancellation its sale's settlement may still replace (isProvisionalCancel).
- */
-export function outcomeOf(sale: SharedSale, provisional = false): LinkOutcome | null {
-  const { final } = sale;
-  if (!final) return null;
-  return {
-    ...(provisional ? { provisional: true as const } : {}),
-    ...(final.card ? { card: final.card } : {}),
-    status: final.status,
-    received: final.received,
-    due: final.due,
-    lightning: final.lightning.map(({ decoded }) => decoded.paymentHash),
-    transactions: final.onchain?.transactions.map(({ txid }) => txid) ?? [],
-    transactionsAt: new Map(
-      // Unix milliseconds in the final version (FinalTransaction), seconds here.
-      final.onchain?.transactions.map(({ txid, receivedAt }) => [
-        txid,
-        Math.floor(receivedAt / 1000)
-      ]) ?? []
-    )
-  };
-}
 
 function bestOf(copies: readonly LinkCopy[] | undefined): LinkCopy | null {
   return (copies ?? []).reduce<LinkCopy | null>((best, copy) => betterCopy(best, copy), null);
@@ -496,8 +467,9 @@ export type { Seats } from "./takers";
 /**
  * The registry's declarations of `paymentHashes` (the wallet's payments received), read with the
  * business's reading key: which sale each paid, its fiat amount and note, and who took it as its
- * mark tells (among the owner's devices and `seats`). Null when fewer than a majority of the relays
- * answered.
+ * mark tells (among the owner's devices and `seats`). A payment page's sale is told by its link
+ * alone (page-links.ts), left out when it does not conform; its link not read from a majority, it
+ * is listed without it (awaitsPageLink). Null when fewer than a majority of the relays answered.
  */
 export async function readDeclarations(
   team: TeamKeys,
@@ -507,7 +479,9 @@ export async function readDeclarations(
    * Whose records name the business's payment links (teamLinkHolders): a sale one of them shared
    * is told by its link, never by its declarations (declared-links.ts). None: as declared.
    */
-  holders: readonly LinkHolder[] = []
+  holders: readonly LinkHolder[] = [],
+  /** When the wallet received each payment (Unix seconds). */
+  receivedAt: ReadonlyMap<string, number> = new Map()
 ): Promise<Map<string, DeclaredSale[]> | null> {
   const network = invoiceNetwork();
   const registryKey = deriveRegistryKey(team);
@@ -522,29 +496,32 @@ export async function readDeclarations(
     declarations.map(({ author }) => author)
   );
   let linked: ReadonlyMap<string, LinkedSale> = new Map();
+  let teamLinks: TeamLinks = new Map();
   if (holders.length > 0 && authors.length > 0) {
     // A link may be missing until every holder's records are read: asked again later.
     const links = await readTeamLinks(holders);
     if (links === null) return null;
+    teamLinks = links;
     ({ sales: linked } = await linkedSalesOf(links, authors, network, {
       owner: deriveLinkOwner(team).publicKey,
       registryKey
     }));
   }
   const takerOf = takerResolver(team, seats);
+  const payments = [...found].map(([hash, declarations]) => ({
+    hash,
+    at: receivedAt.get(hash) ?? Number.POSITIVE_INFINITY,
+    declared: declarations.map((each) => ({ ...each, taker: takerOf(each.taker, each.author) }))
+  }));
+  const tellPage = await pageTeller(team, payments, seats, teamLinks);
   return new Map(
-    [...found].map(([hash, declarations]) => [
+    payments.map(({ hash, declared }) => [
       hash,
-      declarations.flatMap(({ author, fiat, note, taker, saleKey }) => {
-        const declared: DeclaredSale = {
-          author,
-          fiat,
-          note,
-          taker: takerOf(taker, author),
-          key: saleKey
-        };
-        const told = withLinkedSale(declared, hash, linked);
-        return told ? [told] : [];
+      declared.flatMap((sale) => {
+        const { author, fiat, note, taker, saleKey } = sale;
+        const told: DeclaredSale = { author, fiat, note, taker, key: saleKey };
+        if (!isPageDeclared(sale, teamLinks)) return withLinkedSale(told, hash, linked) ?? [];
+        return tellPage === null ? [told] : (tellPage(sale, hash) ?? []);
       })
     ])
   );
@@ -573,9 +550,10 @@ function declaredOfArchive(sale: ArchivedSale): DeclaredSale {
               taker: { kind: "member", id: by.id },
               archivedBy: { kind: "member", id: by.id, name: by.name, assistant: true }
             }
-          : {
-              taker: { kind: "integration", id: by.id },
-              archivedBy: { kind: "integration", id: by.id, name: by.name }
+          : // An integration, or a payment page.
+            {
+              taker: { kind: by.role, id: by.id },
+              archivedBy: { kind: by.role, id: by.id, name: by.name }
             })
   };
 }
@@ -629,7 +607,8 @@ export async function loadDeclarations(
       team,
       rest,
       known.roster,
-      teamLinkHolders(team, known.roster, settings.devices)
+      teamLinkHolders(team, known.roster, settings.devices),
+      new Map(payments.map(({ hash, at }) => [hash, at]))
     );
     if (found === null) return null;
     for (const [hash, declared] of found) result.set(hash, declared);
@@ -642,11 +621,13 @@ export async function loadDeclarations(
  * Lightning payments': a deposit of a month the owner's copy holds is told by the copy alone (its
  * integration's sale, or none), the others by the integrations' witnesses and the registry. Null
  * until a majority of the relays gave the roster since the account opened, and, when a deposit is
- * a year old, the copies. Rejects with TeamError "noAccount" without one.
+ * a year old, the copies. `explorerReads`: as readOnchainSales. Rejects with TeamError "noAccount"
+ * without one.
  */
 export async function loadOnchainSales(
   deposits: readonly ReceivedDeposit[],
-  now: number = nowUnix()
+  now: number = nowUnix(),
+  explorerReads?: number
 ): Promise<OnchainSales | null> {
   const { team, settings } = openTeam();
   await readRoster(team, settings.relays);
@@ -656,7 +637,8 @@ export async function loadOnchainSales(
     await readArchive(team, settings.relays);
     if (!archiveEverRead(team)) return null;
   }
-  const sales = new Map<string, DeclaredSale[]>();
+  const sales: OnchainSales["sales"] = new Map();
+  const pages: OnchainSales["pages"] = new Map();
   const rest: ReceivedDeposit[] = [];
   const months = new Map<string, ReturnType<typeof knownMonth>>();
   for (const deposit of deposits) {
@@ -670,16 +652,23 @@ export async function loadOnchainSales(
       rest.push(deposit);
       continue;
     }
-    const sale = month.deposits.get(deposit.txid);
-    sales.set(deposit.txid, sale ? [declaredOfArchive({ ...sale, hash: sale.txid })] : []);
+    const kept = month.deposits.get(deposit.txid);
+    if (kept?.sale === null) {
+      pages.set(deposit.txid, { kind: "page", id: kept.by.id, name: kept.by.name });
+      sales.set(deposit.txid, []);
+    } else {
+      sales.set(deposit.txid, kept ? [declaredOfArchive({ ...kept, hash: kept.txid })] : []);
+    }
   }
-  if (rest.length === 0) return { sales, retry: [] };
+  if (rest.length === 0) return { sales, pages, retry: [] };
   const found = await readOnchainSales(team, rest, {
     seats: known.roster,
-    relays: settings.relays
+    relays: settings.relays,
+    explorerReads
   });
   for (const [txid, sale] of found.sales) sales.set(txid, sale);
-  return { sales, retry: found.retry };
+  for (const [txid, page] of found.pages) pages.set(txid, page);
+  return { sales, pages, retry: found.retry };
 }
 
 /**

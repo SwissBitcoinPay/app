@@ -92,6 +92,15 @@ const ASSISTANT_ARCHIVE_VERSION = 3;
 const SEALED_KEYS_ARCHIVE_VERSION = 4;
 
 /**
+ * Format 5: format 4, and a sale taken by a payment page (`by.role` "page"), or a deposit to one of
+ * its addresses whose sale nothing tells (`sale: null`, without amount nor note); a link without a
+ * key holds `sealedKey: null`. Written only for a part that holds one, whatever its links: the others
+ * stay in format 2, 3 or 4. An app from before reads a part of format 5 as newer and never writes
+ * over it.
+ */
+const PAGE_ARCHIVE_VERSION = 5;
+
+/**
  * Length of a sealed link key (sealLinkKey: NIP-44 v2 of a 64-character text, base64), which a
  * part's size counts before it is sealed (monthParts). Checked by archive.test.ts.
  */
@@ -128,10 +137,11 @@ const MONTH = /^([0-9]{4})-(0[1-9]|1[0-2])$/;
 
 /**
  * Who took a sale, as the copy keeps it: the owner's devices ("You"), an employee, an
- * integration, an assistant (format 3).
+ * integration, an assistant (format 3), a payment page (format 5).
  */
 export type ArchiveBy =
-  { role: "owner" } | { role: "employee" | "integration" | "assistant"; id: string; name: string };
+  | { role: "owner" }
+  | { role: "employee" | "integration" | "assistant" | "page"; id: string; name: string };
 
 /** A payment of the month and its sale, as the copy keeps it. */
 export type ArchivedSale = {
@@ -145,7 +155,7 @@ export type ArchivedSale = {
   by: ArchiveBy;
 };
 
-/** An on-chain payment of the month, its transaction, and the integration's sale it paid. */
+/** An on-chain payment of the month, its transaction, and the sale it paid. */
 export type ArchivedDeposit = {
   /** Hex: the transaction's id. */
   txid: string;
@@ -155,6 +165,17 @@ export type ArchivedDeposit = {
   fiat: { minor: number; digits: number; currency: string };
   note: string;
   by: ArchiveBy;
+};
+
+/**
+ * An on-chain payment of the month to an address of a payment page, whose sale nothing tells
+ * (format 5).
+ */
+export type ArchivedPageDeposit = {
+  /** Hex: the transaction's id. */
+  txid: string;
+  sale: null;
+  by: Extract<ArchiveBy, { id: string }> & { role: "page" };
 };
 
 /** A payment link of the month (made then), as the copy keeps it. */
@@ -191,7 +212,7 @@ export type MonthPart = {
   /** Hex: setDigest of every on-chain payment's txid of the copy (all its parts). */
   onchainSet: string;
   /** Its on-chain payments, by txid, ascending (format 2). */
-  onchain: ArchivedDeposit[];
+  onchain: (ArchivedDeposit | ArchivedPageDeposit)[];
 };
 
 /** Whether `value` is a month as the copies name it ("YYYY-MM", from 2009 on). */
@@ -256,7 +277,8 @@ function entryValue(entry: ArchivedSale): Record<string, unknown> {
   };
 }
 
-function depositValue(entry: ArchivedDeposit): Record<string, unknown> {
+function depositValue(entry: ArchivedDeposit | ArchivedPageDeposit): Record<string, unknown> {
+  if (entry.sale === null) return { txid: entry.txid, sale: null, by: byValue(entry.by) };
   return {
     txid: entry.txid,
     sale: entry.sale,
@@ -288,29 +310,35 @@ function linkValue(link: ArchivedLink, seal: KeySeal | null): Record<string, unk
 /** What a part's size counts for a sealed key (monthParts): one as long, never opened. */
 const sizeOnlySeal: KeySeal = () => "A".repeat(SEALED_LINK_KEY_LENGTH);
 
-/** Whether `part` names an assistant: written in format 3 then (or 4). */
-function namesAssistant(part: Pick<MonthPart, "entries" | "onchain">): boolean {
-  return [...part.entries, ...part.onchain].some(({ by }) => by.role === "assistant");
+/**
+ * Whether `part` names an assistant: written in format 3 then (or a later one); or a payment page:
+ * in format 5.
+ */
+function names(role: "assistant" | "page", part: Pick<MonthPart, "entries" | "onchain">): boolean {
+  return [...part.entries, ...part.onchain].some(({ by }) => by.role === role);
 }
 
-/** Whether `part` holds a link's key: written in format 4 then. */
+/** Whether `part` holds a link's key: written in format 4 then (or 5). */
 function holdsLinkKey(part: Pick<MonthPart, "links">): boolean {
   return part.links.some(({ key }) => key !== null);
 }
 
 /**
  * The value a part's record holds (format 2, 3 with an assistant, 4 with a link's key sealed by
- * `seal`), its fields in this order.
+ * `seal`, 5 with a payment page), its fields in this order.
  */
 function partValue(part: MonthPart, seal: KeySeal | null): Record<string, unknown> {
   const sealed = holdsLinkKey(part);
   if (sealed && seal === null) throw new Error("A link's key is never copied in clear");
+  const page = names("page", part);
   return {
-    version: sealed
-      ? SEALED_KEYS_ARCHIVE_VERSION
-      : namesAssistant(part)
-        ? ASSISTANT_ARCHIVE_VERSION
-        : ARCHIVE_VERSION,
+    version: page
+      ? PAGE_ARCHIVE_VERSION
+      : sealed
+        ? SEALED_KEYS_ARCHIVE_VERSION
+        : names("assistant", part)
+          ? ASSISTANT_ARCHIVE_VERSION
+          : ARCHIVE_VERSION,
     month: part.month,
     part: part.part,
     parts: part.parts,
@@ -318,7 +346,9 @@ function partValue(part: MonthPart, seal: KeySeal | null): Record<string, unknow
     linkSet: part.linkSet,
     onchainSet: part.onchainSet,
     entries: part.entries.map(entryValue),
-    links: part.links.map((link) => linkValue(link, sealed ? seal : null)),
+    links: part.links.map((link) =>
+      linkValue(link, page || sealed ? (seal ?? sizeOnlySeal) : null)
+    ),
     onchain: part.onchain.map(depositValue)
   };
 }
@@ -334,7 +364,7 @@ export function fitsArchive(entry: ArchivedSale): boolean {
 }
 
 /** fitsArchive, for an on-chain payment. */
-function depositFits(entry: ArchivedDeposit): boolean {
+function depositFits(entry: ArchivedDeposit | ArchivedPageDeposit): boolean {
   return jsonBytes(depositValue(entry)) <= MAX_ENTRY_BYTES;
 }
 
@@ -349,7 +379,7 @@ export function monthParts(
   month: string,
   entries: Iterable<ArchivedSale>,
   links: Iterable<ArchivedLink> = [],
-  deposits: Iterable<ArchivedDeposit> = [],
+  deposits: Iterable<ArchivedDeposit | ArchivedPageDeposit> = [],
   /** Each part's plaintext at most: smaller for parts sealed at an epoch (EPOCH_PART_BYTES). */
   maxBytes: number = MAX_PART_BYTES
 ): MonthPart[] {
@@ -358,7 +388,7 @@ export function monthParts(
   for (const entry of entries) if (fitsArchive(entry)) byHash.set(entry.hash, entry);
   const byAuthor = new Map<string, ArchivedLink>();
   for (const link of links) byAuthor.set(link.link, link);
-  const byTxid = new Map<string, ArchivedDeposit>();
+  const byTxid = new Map<string, ArchivedDeposit | ArchivedPageDeposit>();
   for (const entry of deposits) if (depositFits(entry)) byTxid.set(entry.txid, entry);
   const sales = [...byHash.values()].sort((a, b) => (a.hash < b.hash ? -1 : 1));
   const kept = [...byAuthor.values()].sort((a, b) => (a.link < b.link ? -1 : 1));
@@ -384,7 +414,7 @@ export function monthParts(
       null
     )
   });
-  type Group = { entries: ArchivedSale[]; links: ArchivedLink[]; onchain: ArchivedDeposit[] };
+  type Group = { entries: ArchivedSale[]; links: ArchivedLink[]; onchain: MonthPart["onchain"] };
   const groups: Group[] = [{ entries: [], links: [], onchain: [] }];
   let size = frame;
   const add = (bytes: number, put: (group: Group) => void) => {
@@ -459,7 +489,10 @@ function parseBy(value: unknown): ArchiveBy | null {
     return v.id === undefined && v.name === undefined ? { role: "owner" } : null;
   }
   if (
-    (v.role !== "employee" && v.role !== "integration" && v.role !== "assistant") ||
+    (v.role !== "employee" &&
+      v.role !== "integration" &&
+      v.role !== "assistant" &&
+      v.role !== "page") ||
     !isMemberId(v.id) ||
     !isName(v.name)
   ) {
@@ -469,7 +502,7 @@ function parseBy(value: unknown): ArchiveBy | null {
 }
 
 /**
- * A link of a part: its key in clear (formats 2 and 3), or sealed (format 4) and opened with
+ * A link of a part: its key in clear (formats 2 and 3), or sealed (formats 4 and 5) and opened with
  * `reader` (null when it does not open: as if it had none). `sealed` tells whether it holds one.
  */
 function parseArchivedLink(
@@ -521,11 +554,16 @@ function parseEntry(value: unknown): ArchivedSale | null {
   return { hash: v.hash, sale: v.sale, fiat, note: v.note, by };
 }
 
-function parseDeposit(value: unknown): ArchivedDeposit | null {
+function parseDeposit(value: unknown): ArchivedDeposit | ArchivedPageDeposit | null {
   if (value === null || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
-  const fiat = parseFiat(v.fiat);
   const by = parseBy(v.by);
+  if (v.sale === null) {
+    if (typeof v.txid !== "string" || !HEX_32.test(v.txid)) return null;
+    if (by?.role !== "page" || v.fiat !== undefined || v.note !== undefined) return null;
+    return { txid: v.txid, sale: null, by: { role: "page", id: by.id, name: by.name } };
+  }
+  const fiat = parseFiat(v.fiat);
   if (
     typeof v.txid !== "string" ||
     !HEX_32.test(v.txid) ||
@@ -547,7 +585,7 @@ function parseOnchain(
   if (typeof v.onchainSet !== "string" || !HEX_32.test(v.onchainSet) || !Array.isArray(v.onchain)) {
     return null;
   }
-  const onchain: ArchivedDeposit[] = [];
+  const onchain: MonthPart["onchain"] = [];
   for (const value of v.onchain as unknown[]) {
     const entry = parseDeposit(value);
     if (!entry || (onchain.length > 0 && onchain[onchain.length - 1]!.txid >= entry.txid)) {
@@ -560,19 +598,20 @@ function parseOnchain(
 
 /**
  * A part's value: null when invalid. Throws NewerRecordError for a newer version. Its links' keys
- * (format 4) opened with `reader` (the owner's link key reader); without it, or when one does not
- * open, read as none.
+ * (formats 4 and 5) opened with `reader` (the owner's link key reader); without it, or when one
+ * does not open, read as none.
  */
 export function parseMonthPart(value: unknown, reader: NostrKeys | null = null): MonthPart | null {
   if (value === null || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
-  if (typeof v.version === "number" && v.version > SEALED_KEYS_ARCHIVE_VERSION) {
+  if (typeof v.version === "number" && v.version > PAGE_ARCHIVE_VERSION) {
     throw new NewerRecordError();
   }
   if (
     (v.version !== ARCHIVE_VERSION &&
       v.version !== ASSISTANT_ARCHIVE_VERSION &&
-      v.version !== SEALED_KEYS_ARCHIVE_VERSION) ||
+      v.version !== SEALED_KEYS_ARCHIVE_VERSION &&
+      v.version !== PAGE_ARCHIVE_VERSION) ||
     !isMonth(v.month) ||
     !Number.isSafeInteger(v.parts) ||
     (v.parts as number) < 1 ||
@@ -598,7 +637,8 @@ export function parseMonthPart(value: unknown, reader: NostrKeys | null = null):
     }
     entries.push(entry);
   }
-  const sealedFormat = v.version === SEALED_KEYS_ARCHIVE_VERSION;
+  const pageFormat = v.version === PAGE_ARCHIVE_VERSION;
+  const sealedFormat = pageFormat || v.version === SEALED_KEYS_ARCHIVE_VERSION;
   const links: ArchivedLink[] = [];
   let sealedKeys = false;
   for (const value of v.links as unknown[]) {
@@ -612,12 +652,14 @@ export function parseMonthPart(value: unknown, reader: NostrKeys | null = null):
   }
   const onchain = parseOnchain(v);
   if (!onchain) return null;
-  // Format 4 is a part's that holds a link's key, whoever took its sales; otherwise format 3 is a
-  // part's that names an assistant, format 2 one's that does not: as partValue writes.
-  if (sealedFormat !== sealedKeys) return null;
+  // Format 5 is a part's that names a payment page; format 4, one's that holds a link's key,
+  // whoever took its sales; otherwise format 3 is a part's that names an assistant, format 2 one's
+  // that does not: as partValue writes.
+  if (names("page", { entries, ...onchain }) !== pageFormat) return null;
+  if (!pageFormat && sealedFormat !== sealedKeys) return null;
   if (
     !sealedFormat &&
-    namesAssistant({ entries, ...onchain }) !== (v.version === ASSISTANT_ARCHIVE_VERSION)
+    names("assistant", { entries, ...onchain }) !== (v.version === ASSISTANT_ARCHIVE_VERSION)
   ) {
     return null;
   }
@@ -840,7 +882,7 @@ export type ArchivedMonth = {
   /** Every link of the month the parts read hold (any copy), by author. */
   links: Map<string, ArchivedLink>;
   /** Every on-chain payment of the month the parts read hold (any copy), by txid. */
-  deposits: Map<string, ArchivedDeposit>;
+  deposits: Map<string, ArchivedDeposit | ArchivedPageDeposit>;
   /** The `set`, `linkSet` and `onchainSet` of the whole copy, when `copied`. */
   set: string | null;
   linkSet: string | null;
@@ -862,7 +904,7 @@ export function archivedMonth(
   const ofMonth = [...parts.values()].filter(({ part }) => part.month === month);
   const sales = new Map<string, ArchivedSale>();
   const links = new Map<string, ArchivedLink>();
-  const deposits = new Map<string, ArchivedDeposit>();
+  const deposits = new Map<string, ArchivedDeposit | ArchivedPageDeposit>();
   const take = (part: MonthPart) => {
     for (const entry of part.entries) sales.set(entry.hash, entry);
     for (const link of part.links) links.set(link.link, link);

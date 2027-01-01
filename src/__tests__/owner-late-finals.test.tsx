@@ -26,8 +26,9 @@ import * as lnurl from "@/lib/lightning/lnurl";
 import type { Invoice } from "@/lib/lightning/lnurl";
 import { createPaymentLink, publishPaymentLink } from "@/lib/payment-link/link";
 import type { PaymentLinkPayload } from "@/lib/payment-link/payload";
+import { derivePageKeys, pageSaleAuthor } from "@/lib/payment-link/page";
 import { nowUnix } from "@/lib/rates/snapshot";
-import { declareInvoice, saleRegistry } from "@/lib/registry/registry";
+import { declareInvoice, deriveSaleKeys, saleRegistry, takerTag } from "@/lib/registry/registry";
 import {
   deriveBusinessRegistry,
   deriveLinkOwner,
@@ -35,10 +36,11 @@ import {
   deriveRegistryKey,
   deriveRegistryReader,
   memberSecret,
+  pageSecretKey,
   type TeamKeys
 } from "@/lib/team/keys";
 import { linkEvent, publishMemberRecord } from "@/lib/team/member-records";
-import type { TeamMember } from "@/lib/team/roster";
+import type { PaymentPage, TeamMember } from "@/lib/team/roster";
 
 import { TEST_WALLET_ID, openTestAccount } from "../../jest/account";
 import type * as BreezFake from "../../jest/breez-sdk";
@@ -46,7 +48,7 @@ import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
 import type * as RelaysFake from "../../jest/nostr-relays";
-import { publishMember } from "../../jest/roster";
+import { publishMember, publishPage } from "../../jest/roster";
 
 /*
  * The owner's final versions of links a device never finalized, up to a year after their sale
@@ -427,6 +429,63 @@ describe("the owner's final versions, a year after the sale", () => {
     });
     await waitFor(() =>
       expect(mockFollowed.map(({ saleKey }) => saleKey)).toContain(bytesToHex(paid.saleKey))
+    );
+  });
+
+  it("settle a payment page's sale asked for, told by the wallet, without any employee", async () => {
+    await openTestAccount({ usage: "merchant", signUp: "done" });
+    const team = getAccountTeamKeys()!;
+    const page: PaymentPage = {
+      id: "a1".repeat(16),
+      name: "Workshop",
+      createdAt: nowUnix() - DAY,
+      currency: FIAT.currency,
+      digits: FIAT.digits,
+      amount: null
+    };
+    await publishPage(team, page);
+    const start = nowUnix() - 60;
+    const saleKey = new Uint8Array(32).fill(1);
+    const sale = deriveSaleKeys(saleKey).nostr.publicKey;
+    const payload: PaymentLinkPayload = {
+      version: 3,
+      businessName: "Fine Bakery",
+      lightningAddress: ADDRESS,
+      fiat: FIAT,
+      note: "",
+      onchainAddress: null,
+      endsAt: start + 600,
+      registryKey: bytesToHex(deriveRegistryKey(team)),
+      registryReader: deriveRegistryReader(team).publicKey,
+      owner: deriveLinkOwner(team).publicKey,
+      taker: takerTag(derivePageKeys(pageSecretKey(team, page.id)).takerKey, sale)
+    };
+    const author = pageSaleAuthor(saleKey);
+    await publishPaymentLink(
+      createPaymentLink(payload, ORIGIN, start, saleKey, DEFAULT_RELAYS, author)
+    );
+    const shown = invoice(1, start);
+    mockInvoices.set(bytesToHex(saleKey), shown);
+    const { preimage, paymentHash } = preimagePair(1);
+    sdk.fakeWallet.payments = [received(paymentHash, start + 30, preimage)];
+
+    await render(<OwnerLinksFinalizer walletId={TEST_WALLET_ID} lightningAddress={ADDRESS} />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    // No record lists such a sale: nothing is settled before "Wallet" asks.
+    expect(mockFollowed).toEqual([]);
+    await act(async () => {
+      const asked = { id: author.publicKey, sale, saleKey, page: page.id, paidAt: start + 30 };
+      askOwnerFinals([author.publicKey], undefined, [asked]);
+    });
+    await waitFor(() =>
+      expect(mockFollowed).toEqual([
+        {
+          saleKey: bytesToHex(saleKey),
+          told: { status: "paid", preimage, paidAt: new Date((start + 30) * 1000) }
+        }
+      ])
     );
   });
 

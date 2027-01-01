@@ -23,6 +23,7 @@ import {
 import { HEADER_HEIGHT, PosFrame, POS_COLUMN_WIDTH, posColumn } from "@/features/terminal/PosFrame";
 import { usePos } from "@/features/terminal/pos";
 import type { PosMode } from "@/features/terminal/pos-mode-format";
+import { listenToKeypadKeys } from "@/features/terminal/keypad-keys";
 import { PosCurrencySheet } from "@/features/terminal/PosCurrencySheet";
 import { ScanPad } from "@/features/terminal/ScanPad";
 import { TakingsSuspendedCallout, useTakingsSuspended } from "@/features/terminal/suspension";
@@ -50,21 +51,6 @@ function unitName(code: string, t: TFunction): string {
   if (code === BTC_UNIT) return t("pos.currency.btc");
   return code;
 }
-
-const KEYBOARD_KEYS: Record<string, KeypadKey> = {
-  "0": "0",
-  "1": "1",
-  "2": "2",
-  "3": "3",
-  "4": "4",
-  "5": "5",
-  "6": "6",
-  "7": "7",
-  "8": "8",
-  "9": "9",
-  Backspace: "del",
-  Delete: "del"
-};
 
 /**
  * Amount entry. The keypad is the terminal's home: the total is composed live in tabular
@@ -161,36 +147,8 @@ export default function AmountScreen() {
   // Desktop and web keyboards: digits, delete, Enter, for the keypad only (not while "Currency of
   // the till" is open over it).
   useEffect(() => {
-    if (
-      Platform.OS !== "web" ||
-      !focused ||
-      editingNote ||
-      choosingCurrency ||
-      mode !== "amount" ||
-      typeof document === "undefined"
-    ) {
-      return;
-    }
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.key === "Enter") {
-        // A focused button (a key, "Charge", the note) acts on Enter itself: charging as well
-        // would push a second invoice, or charge instead of the key.
-        if (target?.closest?.('button, a, [role="button"], [role="link"]')) return;
-        event.preventDefault();
-        charge();
-        return;
-      }
-      const key = KEYBOARD_KEYS[event.key];
-      if (key) {
-        event.preventDefault();
-        press(key);
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    if (!focused || editingNote || choosingCurrency || mode !== "amount") return;
+    return listenToKeypadKeys({ onKey: press, onEnter: charge });
   });
 
   const satsLine = sats !== null && !bitcoin ? formatSatsGrouped(sats) : undefined;

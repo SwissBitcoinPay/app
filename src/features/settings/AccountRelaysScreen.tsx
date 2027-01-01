@@ -4,10 +4,12 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
-import { INTEGRATION_RELAY_MOVES } from "@/config/team";
+import { getPaymentLinkOrigin } from "@/config/payment-links";
+import { INTEGRATION_RELAY_MOVES, PAGE_RELAY_MOVES } from "@/config/team";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { RelaysScreenBody } from "@/features/relays/RelaysPanel";
 import { loadIntegrations } from "@/features/team/owner";
+import { loadPaymentPages } from "@/features/team/payment-pages";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { usePosProfile } from "@/features/terminal/pos";
 import { isMemberProfile } from "@/lib/terminal/model";
@@ -51,28 +53,41 @@ export function useAccountRelaysSave(
  * What the relays' editor says of the account's integrations: their server
  * follows INTEGRATION_RELAY_MOVES changes of the relays at most, and their key is never shown again
  * with the new ones. Said when the roster, read once `open`, lists an integration, or could not be
- * read in full (not read is never "none"); null otherwise, and while it is read.
+ * read in full (not read is never "none"); null otherwise, and while it is read. Said the same way
+ * of its payment pages, whose printed QR code follows PAGE_RELAY_MOVES changes at most.
  */
 export function useIntegrationsRelaysNotice(open: boolean): string | null {
   const { t } = useTranslation();
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState({ integrations: false, pages: false });
   useEffect(() => {
     if (!open) return;
     let current = true;
-    loadIntegrations().then(
-      (view) => {
-        if (current) setShown(view.integrations.length > 0 || view.roster !== "read");
+    Promise.all([loadIntegrations(), loadPaymentPages()]).then(
+      ([{ integrations, roster }, { pages, roster: pagesRoster }]) => {
+        if (!current) return;
+        setShown({
+          integrations: integrations.length > 0 || roster !== "read",
+          // No web app for their links: no payment pages here.
+          pages: pages.length > 0 || (pagesRoster !== "read" && getPaymentLinkOrigin() !== null)
+        });
       },
       // No finished account open: nothing to say.
       () => {
-        if (current) setShown(false);
+        if (current) setShown({ integrations: false, pages: false });
       }
     );
     return () => {
       current = false;
     };
   }, [open]);
-  return open && shown ? t("relays.integrationsNotice", { moves: INTEGRATION_RELAY_MOVES }) : null;
+  if (!open) return null;
+  const notices = [
+    ...(shown.integrations
+      ? [t("relays.integrationsNotice", { moves: INTEGRATION_RELAY_MOVES })]
+      : []),
+    ...(shown.pages ? [t("paymentPages.relaysNotice", { moves: PAGE_RELAY_MOVES })] : [])
+  ];
+  return notices.length > 0 ? notices.join("\n\n") : null;
 }
 
 /**

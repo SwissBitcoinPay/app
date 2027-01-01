@@ -195,7 +195,11 @@ async function choose(period: string) {
 }
 
 /** A sale as the reading gives it. */
-const made = (minor: bigint, by: Sale["row"]["item"]["by"], source: "pos" | "link"): Sale => ({
+const made = (
+  minor: bigint,
+  by: Sale["row"]["item"]["by"],
+  source: "pos" | "link" | "page"
+): Sale => ({
   row: {
     item: {
       id: `${source}-${minor}`,
@@ -472,6 +476,22 @@ describe('"Statistics"', () => {
     expect(await screen.findByTestId("stats-unvalued")).toHaveTextContent(/value of 1 sale /);
     await totals(/60.010/);
     expect(screen.queryByTestId("stats-received")).toBeNull();
+  });
+
+  it("tells the payment pages' sales on a line of their own", async () => {
+    load.mockResolvedValue({
+      sales: [
+        made(6000n, { kind: "you" }, "pos"),
+        made(3000n, { kind: "page", id: "a1".repeat(16), name: "Workshop" }, "page")
+      ],
+      cardSales: [],
+      readAt: TODAY
+    });
+    await openStats();
+    await totals(/90\.00/);
+    expect(screen.getByTestId("stats-origins-page")).toHaveTextContent(/Payment pages.*30\.00.*33/);
+    expect(screen.getByTestId("stats-sellers-you")).toHaveTextContent(/60\.00.*67/);
+    expect(screen.getByTestId("stats-sellers-integrations")).toHaveTextContent(/30\.00.*33/);
   });
 
   it("shows its header, tiles and breakdowns on a computer, a bar's details over it", async () => {

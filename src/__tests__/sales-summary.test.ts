@@ -231,6 +231,28 @@ describe("the shares", () => {
       [{ kind: "integration", by: integration("shop") }, 2n]
     ]);
   });
+
+  it("tell the payment pages' sales as an origin of their own, taken by the integrations", () => {
+    const paid = [payment(1000n, "lightning")];
+    const page = (id: string) => ({ by: { kind: "page", id, name: id }, source: "page" }) as const;
+    const shop = { kind: "integration", id: "shop", name: "shop" } as const;
+    const summary = summaryOf([
+      sale(1n, paid),
+      sale(2n, paid, page("workshop")),
+      sale(3n, paid, page("entrance")),
+      sale(7n, paid, { by: shop, source: "integration" })
+    ]);
+    expect(summary).toMatchObject({ count: 4, total: 13n });
+    expect(amounts(summary.sellers)).toEqual([
+      [{ kind: "you" }, 1n],
+      [{ kind: "integrations" }, 12n]
+    ]);
+    expect(amounts(summary.origins)).toEqual([
+      [{ kind: "pos" }, 1n],
+      [{ kind: "page" }, 5n],
+      [{ kind: "integration", by: shop }, 7n]
+    ]);
+  });
 });
 
 describe("the percentages", () => {

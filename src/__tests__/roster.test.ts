@@ -42,12 +42,15 @@ import {
   employeeSeat,
   fetchRosterAnswers,
   integrationSeat,
+  pageOf,
+  pageSeat,
   parseSeat,
   rosterOf,
   seatAddress,
   seatEvent,
   type Assistant,
   type Integration,
+  type PaymentPage,
   type Seat,
   type TeamMember
 } from "@/lib/team/roster";
@@ -247,7 +250,7 @@ describe("a seat's record (format 1)", () => {
     for (const seat of invalid) expect(parseSeat(seat, NOW)).toBeNull();
     // Format 3 is an assistant's: an employee's there is not one.
     expect(parseSeat({ ...value, version: 3 }, NOW)).toBeNull();
-    expect(() => parseSeat({ ...value, version: 5 }, NOW)).toThrow(NewerRecordError);
+    expect(() => parseSeat({ ...value, version: 6 }, NOW)).toThrow(NewerRecordError);
     // Never signed before what it tells: a reader would refuse it.
     expect(() => seatEvent(keys, employeeSeat(alice), NOW - 1)).toThrow();
     expect(() => seatEvent(keys, { ...employeeSeat(alice), removedAt: NOW + 60 }, NOW)).toThrow();
@@ -338,7 +341,7 @@ describe("a seat's record (format 2)", () => {
     ).toEqual(employeeSeat(alice));
     // Format 3 is an assistant's: an integration's there is not one.
     expect(parseSeat({ ...value, version: 3 }, NOW)).toBeNull();
-    expect(() => parseSeat({ ...value, version: 5 }, NOW)).toThrow(NewerRecordError);
+    expect(() => parseSeat({ ...value, version: 6 }, NOW)).toThrow(NewerRecordError);
   });
 
   it("is never signed with a platform its readers would refuse", () => {
@@ -404,7 +407,7 @@ describe("a seat's record (format 3)", () => {
     for (const seat of invalid) expect(parseSeat(seat, NOW)).toBeNull();
     // Dated before its creation: refused.
     expect(parseSeat(value, NOW - 1)).toBeNull();
-    expect(() => parseSeat({ ...value, version: 5 }, NOW)).toThrow(NewerRecordError);
+    expect(() => parseSeat({ ...value, version: 6 }, NOW)).toThrow(NewerRecordError);
   });
 
   it("is never signed with a platform", () => {
@@ -479,6 +482,53 @@ describe("a seat's record (format 4)", () => {
   });
 });
 
+describe("a seat's record (format 5)", () => {
+  const workshop: PaymentPage = {
+    id: "ef".repeat(16),
+    name: "Workshop",
+    createdAt: NOW,
+    currency: "EUR",
+    digits: 2,
+    amount: 2_500
+  };
+
+  it("never changes: a payment page's, with its currency and its price", () => {
+    const active = seatEvent(keys, pageSeat(workshop), NOW);
+    expect(active.tags).toEqual([["d", seatAddress(keys, { role: "page", id: workshop.id })]]);
+    expect(plaintext(active).trimEnd()).toBe(
+      `{"t":"team-seat","v":{"version":5,"role":"page","id":"${workshop.id}","name":"Workshop","createdAt":${NOW},"currency":"EUR","digits":2,"amount":2500}}`
+    );
+    expect(pageOf(pageSeat(workshop))).toEqual(workshop);
+  });
+
+  it("reads a payment page's seat only, removed too, and refuses anything else", () => {
+    const value = { version: 5, role: "page", ...workshop };
+    expect(parseSeat(value, NOW)).toEqual(pageSeat(workshop));
+    expect(parseSeat({ ...value, amount: null }, NOW)).toEqual(
+      pageSeat({ ...workshop, amount: null })
+    );
+    expect(parseSeat({ ...value, removed: true, removedAt: NOW + 60 }, NOW + 60)).toEqual({
+      ...pageSeat(workshop),
+      removedAt: NOW + 60
+    });
+    const invalid: unknown[] = [
+      { ...value, version: 4 },
+      { ...value, role: "assistant" },
+      { ...value, currency: "eur" },
+      { ...value, digits: 5 },
+      { ...value, amount: 0 },
+      { ...value, amount: 10.5 },
+      { ...value, amount: undefined }
+    ];
+    for (const seat of invalid) expect(parseSeat(seat, NOW)).toBeNull();
+    expect(() => parseSeat({ ...value, version: 6 }, NOW)).toThrow(NewerRecordError);
+  });
+
+  it("is never signed with a price its readers would refuse", () => {
+    expect(() => seatEvent(keys, pageSeat({ ...workshop, amount: 0 }), NOW)).toThrow();
+  });
+});
+
 describe("the roster on the relays", () => {
   it("gives each seat's newest record, a removal replacing its active one for good", async () => {
     await publishSeat(team, employeeSeat(alice));
@@ -543,7 +593,7 @@ describe("the roster on the relays", () => {
     await publishToRelays(
       sealRecord({
         type: "team-seat",
-        value: { version: 5, role: "employee", id: ID },
+        value: { version: 6, role: "employee", id: ID },
         signer: keys.nostr.secretKey,
         encryptionKey: keys.encryptionKey,
         address: seatAddress(keys, alice),

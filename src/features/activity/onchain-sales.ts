@@ -17,6 +17,7 @@ import {
 import { TEAM_TIMEOUT_MS } from "@/lib/team/shared";
 
 import type { DeclaredSale } from "./model";
+import { readPageDeposits, type DepositPage } from "./page-deposits";
 import { NO_SEATS, takerResolver, type Seats } from "./takers";
 
 /*
@@ -25,8 +26,7 @@ import { NO_SEATS, takerResolver, type Seats } from "./takers";
  * integration's witnesses name both, and the sale whose lease held the address when its server saw
  * the transaction (src/lib/integrations/onchain-witness.ts); the registry gives that lease
  * (src/lib/registry/onchain.ts): its price, its note, who took it. As the integration's servers
- * judge it: a transaction no witness of a sale names came late, it is nobody's sale. No explorer is
- * asked.
+ * judge it: a transaction no witness of a sale names came late, it is nobody's sale.
  *
  * A replacement (RBF, src/lib/onchain/replacement.ts) the server found after the lease's end is
  * witnessed as such: it is the sale's when it stands for a payment of that sale witnessed in time
@@ -35,6 +35,10 @@ import { NO_SEATS, takerResolver, type Seats } from "./takers";
  * A sale of the point of sale paid on-chain is told by its device's declaration of the transaction
  * in the registry (src/lib/registry/onchain-payments.ts), as a Lightning payment is by its
  * invoice's.
+ *
+ * A payment page's sale has neither: a deposit nothing else explains is looked for among their
+ * leases, once the explorer gave its addresses (page-deposits.ts). Without a page, no explorer is
+ * asked.
  *
  * A deposit of a month the owner's copy holds (a year old, src/lib/registry/archive.ts) is told by
  * the copy, never here (loadOnchainSales of load.ts).
@@ -61,6 +65,8 @@ export function depositTxid(payment: WalletPayment): string | null {
 export type OnchainSales = {
   /** By txid: the sale its transaction paid ([] when none, or none could be told). */
   sales: Map<string, DeclaredSale[]>;
+  /** By txid: the payment page of a deposit whose sale is not told (page-deposits.ts). */
+  pages: Map<string, DepositPage>;
   /** Not decided this time (the relays out of reach, a record of a newer format): asked again. */
   retry: string[];
 };
@@ -149,9 +155,9 @@ export function depositWitness(
  * The sales of the point of sale that `deposits` paid, as their devices declared them in the
  * registry (onchain-payments.ts), by txid: each declaration whose mark names someone of `seats` or
  * the owner's devices (whether that one vouches for it is told against the payment's date,
- * model.ts): a payer's page holds the registry key but no mark, its declarations neither tell a
- * sale nor make a conflict. Null when the registry gave no majority's answer; `newer`, the
- * transactions a declaration of a newer format may concern.
+ * model.ts): a payer's page holds the registry key but no mark but a payment page's, its
+ * declarations neither tell a sale nor make a conflict. Null when the registry gave no majority's
+ * answer; `newer`, the transactions a declaration of a newer format may concern.
  */
 async function readPosSales(
   team: TeamKeys,
@@ -172,7 +178,7 @@ async function readPosSales(
       txid,
       declarations.flatMap(({ author, fiat, note, taker, saleKey }) => {
         const by = takerOf(taker, author);
-        return by ? [{ author, fiat, note, taker: by, key: saleKey }] : [];
+        return by && by.kind !== "page" ? [{ author, fiat, note, taker: by, key: saleKey }] : [];
       })
     );
   }
@@ -184,7 +190,8 @@ async function readPosSales(
  * on `relays`: who took each as its mark tells, among the owner's devices and `seats`. An
  * integration's order is told by its witnesses and its lease; a sale of the point of sale by its
  * declaration (readPosSales). A deposit two sales claim is listed with both (it counts for none);
- * one nothing ties to a sale is nobody's sale ([]).
+ * one nothing ties to a sale is a payment page's (readPageDeposits, `explorerReads`), or nobody's
+ * sale ([]).
  */
 export async function readOnchainSales(
   team: TeamKeys,
@@ -192,12 +199,18 @@ export async function readOnchainSales(
   {
     seats = NO_SEATS,
     holders = witnessHolders(team, seats),
-    relays
-  }: { seats?: Seats; holders?: readonly WitnessHolder[]; relays: readonly string[] }
+    relays,
+    explorerReads
+  }: {
+    seats?: Seats;
+    holders?: readonly WitnessHolder[];
+    relays: readonly string[];
+    explorerReads?: number;
+  }
 ): Promise<OnchainSales> {
   const sales = new Map<string, DeclaredSale[]>();
-  if (deposits.length === 0) return { sales, retry: [] };
-  const undecided = { sales, retry: deposits.map(({ txid }) => txid) };
+  if (deposits.length === 0) return { sales, pages: new Map(), retry: [] };
+  const undecided = { sales, pages: new Map(), retry: deposits.map(({ txid }) => txid) };
   const network = invoiceNetwork();
   const takerOf = takerResolver(team, seats);
   const pos = await readPosSales(team, deposits, takerOf, relays);
@@ -300,5 +313,12 @@ export async function readOnchainSales(
   for (const [txid, found] of sales) {
     sales.set(txid, [...new Map(found.map((sale) => [sale.author, sale])).values()]);
   }
-  return { sales, retry };
+  const pages = await readPageDeposits(
+    team,
+    deposits.filter(({ txid }) => sales.get(txid)?.length === 0),
+    { seats, takerOf, relays, explorerReads }
+  );
+  for (const [txid, found] of pages.sales) sales.set(txid, found);
+  for (const txid of pages.retry) sales.delete(txid);
+  return { sales, pages: pages.pages, retry: [...retry, ...pages.retry] };
 }

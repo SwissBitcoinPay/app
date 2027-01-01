@@ -4,6 +4,7 @@
 - **Statistics**: a new tab shows your sales: total, sales over time, and the share of each means of payment, seller and origin. For today, 7, 30 or 90 days, 1 year, or between two dates. <!-- preview:sales-dashboard -->
 - **Wallet**: Find a transaction by typing a name, an amount or a reference: the search covers your account's whole history. In **Receive**, print a **poster** with your QR code, for tips and donations: your customers scan it and choose the amount. <!-- preview:wallet-search --> <!-- preview:poster -->
 - **Payment page**: enter a **contact for your customers** (email, website, or both) in Settings › Identity: it shows on the payment page of your links and invoices. <!-- preview:customer-contact -->
+- **Payment pages**: In **Integrations**, create a permanent link and QR code, for your website, a poster or a table. Your customer types the amount, or pays the price you set, in Lightning or on-chain Bitcoin. Each payment arrives in **Wallet** with the page's name and the customer's message. <!-- preview:payment-page -->
 
 ### Improved
 

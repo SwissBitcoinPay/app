@@ -2,6 +2,7 @@ import { Directory, Paths } from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 
 import { COUNTRY_DETECTION_KEY } from "@/features/account/country-detection-format";
+import { READ_DEPOSITS_DIR_NAME } from "@/features/activity/read-deposits-store";
 import { THEME_KEY } from "@/features/appearance/theme-format";
 import { ASSISTANT_ALERTS_KEY } from "@/features/invoices/alert-dismissals-format";
 import { resetThemePreference } from "@/features/appearance/theme-preference";
@@ -207,6 +208,7 @@ const DIRECTORIES = [
   "breez-sdk-spark",
   CARD_WALLETS_NAME,
   MOVES_DIR_NAME,
+  READ_DEPOSITS_DIR_NAME,
   FOLLOWED_SALES_DIR_NAME,
   MTP_ORDERS_DIR_NAME,
   CARD_PAYMENTS_DIR_NAME,

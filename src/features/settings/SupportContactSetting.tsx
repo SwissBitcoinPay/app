@@ -24,8 +24,8 @@ function normalizeWebsiteText(typed: string): string | null {
 
 /**
  * "Contact for your customers": an email address and a website, each without the other, which the
- * payers' page of the payment links and invoices made from then on shows
- * (src/features/payment-link/ContactLinks.tsx).
+ * payers see on every payment page, and on the page of the payment links and invoices made from
+ * then on (src/features/payment-link/ContactLinks.tsx).
  */
 export function SupportContactSetting({ settings }: { settings: MerchantSettings }) {
   const { t } = useTranslation();

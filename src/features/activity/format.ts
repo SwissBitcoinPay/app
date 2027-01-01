@@ -35,6 +35,7 @@ import {
 export const SOURCE_ICONS: Record<ActivitySource, IconName> = {
   pos: "calculator",
   link: "file-invoice",
+  page: "qrcode",
   // As "Integrations" in the navigation.
   integration: "plug",
   receive: "arrow-down",
@@ -127,6 +128,7 @@ export type ActivityPill = { state: PaymentState; label: string; sign?: PillSign
 const DONE = {
   pos: "paid",
   link: "paid",
+  page: "paid",
   integration: "paid",
   receive: "received",
   send: "sent",
@@ -140,7 +142,12 @@ const DONE = {
  * "Status" keeps a value hidden across a change of language.
  */
 export function statusKey(item: ActivityItem): StatusKey {
-  return item.state ?? `done:${DONE[item.source]}`;
+  return item.state ?? `done:${doneOf(item)}`;
+}
+
+/** What `item`, done, says of itself: of a payment page's deposit without its sale, "received". */
+function doneOf({ source, saleUntold }: ActivityItem): (typeof DONE)[ActivitySource] {
+  return saleUntold ? "received" : DONE[source];
 }
 
 export type StatusKey = ActivityState | `done:${(typeof DONE)[ActivitySource]}`;
@@ -343,7 +350,8 @@ export function useActivityFormat() {
 
   /**
    * "Description": the note (an integration's: its note, else its order's reference); a sale of the
-   * point of sale or of an integration without one is "—", as "By" for nobody.
+   * point of sale or of an integration without one is "—", as "By" for nobody. A payment page's:
+   * its customer's message, else the page's name.
    */
   const title = (item: ActivityItem): string => {
     // An invoice of "New invoice": its recipient.
@@ -351,6 +359,7 @@ export function useActivityFormat() {
     if (item.note) return item.note;
     if (item.source === "pos" || item.source === "integration") return EMPTY_CELL;
     if (item.source === "link") return t("activity.titles.link");
+    if (item.source === "page") return by(item) ?? source(item);
     if (item.source === "recovered") return t("activity.titles.recovered");
     // A sale to Mt Pelerin (its record read): "Sale in CHF", its currency, not the memo of its
     // invoice, Mt Pelerin's.
@@ -414,7 +423,7 @@ export function useActivityFormat() {
   const status = (item: ActivityItem): ActivityPill =>
     pill(item) ?? {
       state: "settled",
-      label: t(`activity.done.${DONE[item.source]}`),
+      label: t(`activity.done.${doneOf(item)}`),
       sign: paidSign(item)
     };
 
@@ -422,7 +431,7 @@ export function useActivityFormat() {
    * The second line of a mobile row, on one line: its time, then who took it (the device's name,
    * the integration's, "You"), its time alone when no record names one. Not where it comes from
    * ("Point of sale"…): its icon says it, its details too; but "Bank card" for a sale paid by bank
-   * card, whose amount is not in the balance.
+   * card, whose amount is not in the balance; and "Payment page" for a sale the page's name titles.
    */
   const meta = (item: ActivityItem): string => {
     const [payment] = item.payments;
@@ -435,7 +444,7 @@ export function useActivityFormat() {
     const when = item.bankCard
       ? t("wallet.meta", { time: wallet.time(item.timestamp), kind: source(item) })
       : wallet.time(item.timestamp);
-    const taker = by(item);
+    const taker = item.source === "page" && !item.note ? source(item) : by(item);
     return taker === null ? when : `${when} · ${taker}`;
   };
 

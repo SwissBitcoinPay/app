@@ -87,7 +87,8 @@ export function isIssueTag(value: unknown): value is string {
  * The tag of `address`, given to member `memberId`: the first 8 bytes of an HMAC-SHA256 with the
  * owner's issue key (deriveIssueKey). The employee's device copies it into the record of the sale
  * that shows the address (member-records.ts); the owner computes it again to tell that it gave the
- * address itself (src/features/payment-link/owner-finals.ts). 64 bits: a guess is only ever checked
+ * address itself (src/features/payment-link/owner-finals.ts). A payment page's addresses carry one
+ * too, for the page's id (src/lib/payment-link/page-lot.ts). 64 bits: a guess is only ever checked
  * on a sale paid on-chain, never offline.
  */
 export function issueTag(issueKey: Uint8Array, memberId: string, address: string): string {
@@ -128,16 +129,13 @@ export function usedRecordAddress(keys: MemberKeys): string {
   return recordAddress(keys, "onchain-used");
 }
 
-/**
- * Distinct deposit addresses of `network`, at most what `version` holds (LOT_SIZES): null
- * otherwise (more than its version holds, or of another network).
- */
-function parseAddresses(
+/** Distinct deposit addresses of `network`, at most `most` of them: null otherwise. */
+export function parseAddresses(
   value: unknown,
   network: BreezNetwork,
-  version: LotVersion
+  most: number
 ): string[] | null {
-  if (!Array.isArray(value) || value.length > LOT_SIZES[version]) return null;
+  if (!Array.isArray(value) || value.length > most) return null;
   const addresses: string[] = [];
   for (const item of value) {
     const address = typeof item === "string" ? parseDepositAddress(item, network) : null;
@@ -152,7 +150,7 @@ function parseLot(value: unknown, event: NostrEvent, network: BreezNetwork): Mem
   const v = value as Record<string, unknown>;
   if (!isLotVersion(v.version) || !isUnixSeconds(v.updatedAt)) return null;
   if (v.updatedAt !== event.created_at) return null;
-  const addresses = parseAddresses(v.addresses, network, v.version);
+  const addresses = parseAddresses(v.addresses, network, LOT_SIZES[v.version]);
   if (!addresses || !Array.isArray(v.tags) || v.tags.length !== addresses.length) return null;
   if (!v.tags.every(isIssueTag)) return null;
   return { version: v.version, addresses, tags: v.tags, updatedAt: v.updatedAt };
@@ -167,7 +165,7 @@ function parseUsed(
   const v = value as Record<string, unknown>;
   if (!isLotVersion(v.version) || !isUnixSeconds(v.updatedAt)) return null;
   if (v.updatedAt !== event.created_at || !isUnixSeconds(v.lotAt)) return null;
-  const used = parseAddresses(v.used, network, v.version);
+  const used = parseAddresses(v.used, network, LOT_SIZES[v.version]);
   return used ? { version: v.version, used, lotAt: v.lotAt, updatedAt: v.updatedAt } : null;
 }
 

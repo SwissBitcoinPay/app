@@ -182,14 +182,15 @@ export function Tap({
 }
 
 /**
- * A row of a drawn list: its icon (or `leading`), its title, a caption, a chevron; `active`: the one
- * tapped. `children`: drawn over it (a tap).
+ * A row of a drawn list: its icon (or `leading`), its title, a caption, an amount received
+ * (`value`), a chevron; `active`: the one tapped. `children`: drawn over it (a tap).
  */
 export function MiniRow({
   icon,
   leading,
   title,
   caption,
+  value,
   active = false,
   last = false,
   chevron = true,
@@ -200,6 +201,7 @@ export function MiniRow({
   leading?: ReactNode;
   title: string;
   caption?: string;
+  value?: string;
   active?: boolean;
   last?: boolean;
   chevron?: boolean;
@@ -238,6 +240,7 @@ export function MiniRow({
           </Text>
         ) : null}
       </View>
+      {value ? <Text style={styles.rowValue}>{value}</Text> : null}
       {chevron ? <Icon name="chevron-right" size={7} color={colors.text.tertiary} /> : null}
       {children}
     </View>
@@ -391,6 +394,7 @@ const useStyles = makeStyles(({ colors }) => ({
   rowTitle: { ...sans(600), fontSize: 8.5, lineHeight: 11, color: colors.text.primary },
   rowTitleCompact: { fontSize: 7 },
   rowCaption: { ...sans(500), fontSize: 6.5, lineHeight: 9, color: colors.text.secondary },
+  rowValue: { ...sans(700), fontSize: 8.5, color: colors.success.fg },
   check: {
     width: 10,
     height: 10,

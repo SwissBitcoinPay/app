@@ -2718,6 +2718,45 @@ const es: Translations = {
     cardPaid: {
       pill: "Pagado con tarjeta"
     },
+    page: {
+      loading: "Cargando la página de pago…",
+      pay: "Pagar",
+      preparing: "Preparando el pago",
+      tooLow: "El importe mínimo es de {{amount}}.",
+      tooHigh: "Importe demasiado alto por ahora: {{amount}} como máximo.",
+      payFailed:
+        "No se pudo preparar el pago. Comprueba tu conexión a internet y vuelve a intentarlo.",
+      message: {
+        add: "Añadir un mensaje",
+        edit: "Editar el mensaje «{{note}}»",
+        label: "Mensaje para el comerciante",
+        placeholder: "Pedido 1042"
+      },
+      receipt: {
+        copy: "Copiar el enlace del recibo",
+        share: "Compartir el enlace del recibo",
+        copied: "Enlace copiado",
+        copyFailed: "No se pudo copiar el enlace. Vuelve a intentarlo.",
+        hint: "Guarda este enlace: es tu comprobante de pago."
+      },
+      removed: {
+        title: "Esta página ya no está activa",
+        notice:
+          "{{business}} ha desactivado esta página de pago: ya no permite pagar. Pide un nuevo enlace al comerciante."
+      },
+      suspended: {
+        title: "Pago no disponible",
+        notice:
+          "{{business}} no acepta pagos por el momento. Vuelve a intentarlo más tarde o contacta con el comerciante."
+      },
+      notFound: {
+        title: "Página no encontrada",
+        notice:
+          "Esta página de pago no existe o su enlace está incompleto. Pide un nuevo enlace al comerciante."
+      },
+      unreachable:
+        "No se pudo cargar la página de pago. Comprueba tu conexión a internet y vuelve a intentarlo."
+    },
     cardReturn: {
       title: "Siga su pago con tarjeta",
       notice:
@@ -3897,6 +3936,52 @@ const es: Translations = {
         "Una versión más reciente de la app modificó este asistente. Actualiza la app para cambiarlo"
     }
   },
+  paymentPages: {
+    title: "Páginas de pago",
+    others: "Tiendas y herramientas",
+    used: "{{used}} de {{max}}",
+    create: "Crear una página de pago",
+    lead: "Un enlace y un código QR que no cambian nunca. Tus clientes pagan allí cuando quieren.",
+    full: "Tienes {{max}} páginas, el máximo. Elimina una para crear otra.",
+    freeAmount: "Importe libre",
+    fixedPrice: "Precio fijo",
+    amount: "Importe",
+    detail: "{{price}} · creada el {{date}}",
+    lightningOnly: "Las nuevas ventas solo se pueden pagar por Lightning.",
+    lightningOnlyShort: "Solo se puede pagar por Lightning.",
+    form: {
+      title: "Nueva página de pago",
+      name: "Nombre",
+      nameHint: "Acompaña cada pago en tu monedero.",
+      freeHint: "Tu cliente escribe el importe que va a pagar.",
+      price: "Precio",
+      priceHint: "El precio ya no se podrá modificar. Para otro precio, crea otra página.",
+      submit: "Crear la página",
+      failed:
+        "No se ha podido crear la página. Comprueba tu conexión a internet y vuelve a intentarlo."
+    },
+    panel: {
+      code: "Código QR de la página «{{name}}»",
+      note: "Este enlace y este código QR no cambian nunca: puedes imprimirlos.",
+      copy: "Copiar",
+      share: "Compartir",
+      copied: "Enlace copiado",
+      copyFailed: "No se ha podido copiar el enlace",
+      remove: "Eliminar la página"
+    },
+    removal: {
+      title: "¿Eliminar «{{name}}»?",
+      body: "Su enlace y su código QR ya no permitirán pagar, ni siquiera impresos. Los pagos ya recibidos se quedan en tu monedero. Es definitivo.",
+      confirm: "Eliminar",
+      done: "Página eliminada",
+      failedTitle: "No se ha podido eliminar la página",
+      failed: "Comprueba tu conexión a internet y vuelve a intentarlo.",
+      unsaved:
+        "Su enlace ya no permite pagar, pero sigue en la lista. Vuelve a intentarlo: también saldrá de ella la próxima vez que abras tu cuenta."
+    },
+    relaysNotice:
+      "El código QR impreso de una página de pago sigue como máximo {{moves}} cambios de relés. Más allá, ya no lleva a la página: imprímelo de nuevo."
+  },
   articles: {
     add: "Añadir un artículo",
     loading: "Cargando tus artículos…",
@@ -4075,6 +4160,7 @@ const es: Translations = {
     sources: {
       pos: "Punto de venta",
       link: "Factura",
+      page: "Página de pago",
       integration: "Integración",
       receive: "Recepción",
       send: "Envío",
@@ -4120,6 +4206,7 @@ const es: Translations = {
       date: "Fecha",
       takenBy: "Cobrado por",
       madeBy: "Creada por",
+      message: "Mensaje del cliente",
       rest: "Falta por pagar",
       endsAt: "Pagadera hasta",
       payments: "Pagos",
@@ -4970,6 +5057,7 @@ const es: Translations = {
       countOf: {
         pos: "de ellas, punto de venta",
         link: "de ellas, facturas",
+        page: "de ellas, páginas de pago",
         integration: "de ellas, integraciones",
         receive: "de ellas, recepciones",
         fees: "de ellas, comisiones de sattle.me",
@@ -5130,7 +5218,8 @@ const es: Translations = {
       emailInvalid: "Introduce un correo electrónico válido.",
       websiteInvalid: "Introduce un sitio web, por ejemplo mitienda.es",
       savedTitle: "Contacto guardado",
-      savedBody: "Tus clientes lo verán en los enlaces creados a partir de ahora.",
+      savedBody:
+        "Tus clientes lo verán en tus páginas de pago y en los enlaces creados a partir de ahora.",
       removedTitle: "Contacto eliminado"
     },
     merchant: {
@@ -6405,6 +6494,10 @@ const es: Translations = {
       "sales-dashboard": {
         title: "Estadísticas de ventas",
         body: "Total, evolución en el tiempo y parte de cada medio de pago: del día al año, o entre dos fechas."
+      },
+      "payment-page": {
+        title: "Página de pago",
+        body: "Un enlace y un código QR permanentes: tus clientes escriben el importe y pagan, sin ti."
       }
     },
     scenes: {
@@ -6433,7 +6526,12 @@ const es: Translations = {
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",
       cardCode: "•••",
-      pay: "Pagar"
+      pay: "Pagar",
+      pageName: "Mostrador",
+      pageShop: "Tienda",
+      pageCreate: "Crear",
+      pageKind: "Enlace y código QR permanentes",
+      pageKindShort: "Enlace permanente"
     }
   }
 };

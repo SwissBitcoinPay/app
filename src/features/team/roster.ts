@@ -20,6 +20,7 @@ import {
   integrationOf,
   isRemovedSeat,
   memberOf,
+  pageOf,
   rosterOf,
   rosterReader,
   seatAddress,
@@ -27,6 +28,7 @@ import {
   seatKey,
   type Assistant,
   type Integration,
+  type PaymentPage,
   type RemovedSeat,
   type RosterAnswers,
   type RosterEntry,
@@ -61,6 +63,8 @@ export type Roster = {
   integrations: Integration[];
   /** In the team, in the order they were created. */
   assistants: Assistant[];
+  /** The payment pages that take payments, in the order they were created. */
+  pages: PaymentPage[];
   /** Removed, the latest removal first. */
   removed: RemovedSeat[];
 };
@@ -139,6 +143,7 @@ function rosterOfKnown(state: Known): Roster {
     employees: active.filter(({ role }) => role === "employee").map(memberOf),
     integrations: active.filter((seat) => seat.role === "integration").map(integrationOf),
     assistants: active.filter((seat) => seat.role === "assistant").map(assistantOf),
+    pages: active.filter((seat) => seat.role === "page").map(pageOf),
     removed: seats
       .filter(isRemovedSeat)
       .sort((a, b) => b.removedAt - a.removedAt || (a.id < b.id ? -1 : 1))

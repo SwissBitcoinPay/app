@@ -20,14 +20,20 @@ export type Share<Key> = { key: Key; amount: bigint; percent: number };
 export const PAYMENT_METHODS = ["lightning", "bitcoin", "spark", "other"] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
-/** Who took a sale: the owner, an employee or an assistant, any integration, or nobody named. */
+/**
+ * Who took a sale: the owner, an employee or an assistant, anything of "Integrations" (a payment
+ * page included), or nobody named.
+ */
 export type Seller =
-  Exclude<ActivityBy, { kind: "integration" }> | { kind: "integrations" } | { kind: "none" };
+  | Exclude<ActivityBy, { kind: "integration" | "page" }>
+  | { kind: "integrations" }
+  | { kind: "none" };
 
 /** Where a sale was made; an integration without a name when nothing tells which. */
 export type Origin =
   | { kind: "pos" }
   | { kind: "link" }
+  | { kind: "page" }
   | { kind: "integration"; by: Extract<ActivityBy, { kind: "integration" }> | null };
 
 export type SalesSummary = {
@@ -98,15 +104,15 @@ const methodOf = (network: WalletPayment["network"]): PaymentMethod =>
   network === "unknown" ? "other" : network;
 
 const SELLER_RANKS = { you: 0, member: 1, integrations: 2, none: 3 } as const;
-const ORIGIN_RANKS = { pos: 0, link: 1, integration: 2 } as const;
+const ORIGIN_RANKS = { pos: 0, link: 1, page: 2, integration: 3 } as const;
 
 function sellerOf(by: ActivityBy | null): Seller {
   if (by === null) return { kind: "none" };
-  return by.kind === "integration" ? { kind: "integrations" } : by;
+  return by.kind === "integration" || by.kind === "page" ? { kind: "integrations" } : by;
 }
 
 function originOf({ item }: Sale["row"]): Origin {
-  if (item.source === "link") return { kind: "link" };
+  if (item.source === "link" || item.source === "page") return { kind: item.source };
   if (item.source !== "integration") return { kind: "pos" };
   return { kind: "integration", by: item.by?.kind === "integration" ? item.by : null };
 }

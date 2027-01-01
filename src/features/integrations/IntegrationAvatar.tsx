@@ -2,7 +2,7 @@ import { useId } from "react";
 import { View } from "react-native";
 import { SvgXml } from "react-native-svg";
 
-import { Icon } from "@/components/ui/Icon";
+import { Icon, type IconName } from "@/components/ui/Icon";
 import { isIntegrationOptionId } from "@/config/integration-catalog";
 import { makeStyles, stroke, useTheme } from "@/theme";
 
@@ -24,7 +24,16 @@ const LOGO_SHARE = 0.55;
  * sand disc. Decorative, as IntegrationLogo: its name always sits next to it, so screen readers
  * skip it.
  */
-export function IntegrationAvatar({ size, platform }: { size: number; platform?: string }) {
+export function IntegrationAvatar({
+  size,
+  platform,
+  icon = "code"
+}: {
+  size: number;
+  platform?: string;
+  /** Instead of the code icon: a payment page's. */
+  icon?: IconName;
+}) {
   const { colors, scheme } = useTheme();
   // Ids of its own (scopeLogoIds): on the web, every SVG of the page shares one namespace of ids.
   const scope = useId().replace(/[^A-Za-z0-9_-]/g, "");
@@ -52,7 +61,7 @@ export function IntegrationAvatar({ size, platform }: { size: number; platform?:
       {logo ? (
         <SvgXml xml={logo} width={mark} height={mark} />
       ) : (
-        <Icon name="code" size={Math.round(size * 0.4)} color={colors.text.primary} />
+        <Icon name={icon} size={Math.round(size * 0.4)} color={colors.text.primary} />
       )}
     </View>
   );

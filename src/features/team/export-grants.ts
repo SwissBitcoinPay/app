@@ -168,12 +168,21 @@ function grantSeatOf(
   };
 }
 
-/** Each removed seat once (its first removal), the latest removal first; none still in the team. */
-function removedSeats(roster: Pick<Roster, "removed">, active: ReadonlySet<string>): RemovedSeat[] {
-  const first = new Map<string, RemovedSeat>();
+type RemovedChannelSeat = Exclude<RemovedSeat, { role: "page" }>;
+
+/**
+ * Each removed seat once (its first removal), the latest removal first; none still in
+ * the team, nor a payment page.
+ */
+function removedSeats(
+  roster: Pick<Roster, "removed">,
+  active: ReadonlySet<string>
+): RemovedChannelSeat[] {
+  const first = new Map<string, RemovedChannelSeat>();
   for (const seat of roster.removed) {
     const key = `${seat.role}:${seat.id}`;
-    if (active.has(key)) continue;
+    // A payment page holds no record of its own that the export reads.
+    if (seat.role === "page" || active.has(key)) continue;
     const known = first.get(key);
     if (!known || seat.removedAt < known.removedAt) first.set(key, seat);
   }

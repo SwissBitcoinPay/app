@@ -43,6 +43,7 @@ import {
   stateEvent,
   type ArchiveAnswers,
   type ArchivedDeposit,
+  type ArchivedPageDeposit,
   type ArchivedLink,
   type ArchivedMonth,
   type ArchivedSale,
@@ -72,7 +73,9 @@ import {
   type LinkedSale,
   type TeamLinks
 } from "./declared-links";
+import type { DeclaredSale } from "./model";
 import { readOnchainSales } from "./onchain-sales";
+import { isPageDeclared, pageTeller } from "./page-links";
 import { archivedTaker, takerResolver, type Seats } from "./takers";
 
 /** Who took a sale, from its declaration's mark (takerResolver). */
@@ -420,6 +423,20 @@ async function publishState(
 }
 
 /**
+ * A payment page's sale as the copy keeps it: once the owner's final version, which counted its
+ * payment, tells it paid (a customer chose its amount: short of it, the payment stays a reception,
+ * a deposit its page's without a sale). Null otherwise, and for any other sale.
+ */
+function pageEntry(
+  sale: DeclaredSale | null
+): Pick<ArchivedSale, "sale" | "fiat" | "note" | "by"> | null {
+  const by = sale?.link?.by;
+  if (!sale || by?.kind !== "page" || sale.link?.final?.status !== "paid") return null;
+  const { author, fiat, note } = sale;
+  return { sale: author, fiat, note, by: { role: "page", id: by.id, name: by.name } };
+}
+
+/**
  * Copies `month` (its payments `received`, the links `holders` made then), unless it is copied
  * already: every payment and link an earlier copy held, the payments the registry ties to one sale
  * someone the owner trusts vouches for (takers.ts), and the month's links, with the key each
@@ -467,7 +484,7 @@ async function copyMonth(
   }
   const sales = new Map(before.sales);
   const links = new Map(before.links);
-  const onchain = new Map<string, ArchivedDeposit>(before.deposits);
+  const onchain = new Map<string, ArchivedDeposit | ArchivedPageDeposit>(before.deposits);
   if (!before.copied) {
     const undecided = received.filter(({ hash }) => !sales.has(hash));
     const settled = await settledDeclarationsOf(
@@ -484,9 +501,11 @@ async function copyMonth(
       found.status === "unique" ? [found.declaration] : []
     );
     let linked: ReadonlyMap<string, LinkedSale> = new Map();
+    let recordedLinks: TeamLinks = new Map();
     if (declared.length > 0) {
       const recorded = await teamLinks();
       if (recorded === null) return "left";
+      recordedLinks = recorded;
       const read = await linkedSalesOf(
         recorded,
         declared.map(({ author }) => author),
@@ -498,16 +517,26 @@ async function copyMonth(
       if (read.unread.size > 0) return "left";
       linked = read.sales;
     }
-    for (const { hash, at } of undecided) {
+    // Left out (one claim of a newer format): the month waits for a newer app's copy.
+    if (undecided.some(({ hash }) => !settled.has(hash))) return "left";
+    const unique = undecided.flatMap(({ hash, at }) => {
       const found = settled.get(hash);
-      // Left out (one claim of a newer format): the month waits for a newer app's copy.
-      if (!found) return "left";
-      if (found.status !== "unique") continue;
-      const told = withLinkedSale(
-        { ...found.declaration, taker: takerOf(found.declaration.taker, found.declaration.author) },
-        hash,
-        linked
-      );
+      if (found?.status !== "unique") return [];
+      const { declaration } = found;
+      const taker = takerOf(declaration.taker, declaration.author);
+      return [{ hash, at, declared: [{ ...declaration, taker }] }];
+    });
+    // The payment pages' sales, by their links: one no majority tells is never left out for good.
+    const tellPage = await pageTeller(team, unique, seats, recordedLinks, relays, now);
+    if (tellPage === null) return "left";
+    for (const { hash, at, declared } of unique) {
+      const [sale] = declared;
+      if (isPageDeclared(sale!, recordedLinks)) {
+        const entry = pageEntry(tellPage(sale!, hash));
+        if (entry) sales.set(hash, { hash, ...entry });
+        continue;
+      }
+      const told = withLinkedSale(sale!, hash, linked);
       if (!told) continue;
       const { author, fiat, note, taker } = told;
       const by = archivedTaker(taker, at, seats);
@@ -524,7 +553,18 @@ async function copyMonth(
       if (found.retry.length > 0) return "left";
       for (const { txid, at } of undecidedDeposits) {
         const [sale, ...others] = found.sales.get(txid) ?? [];
+        // A payment page's whose sale is not told, or not paid: of that page alone.
+        const page = found.pages.get(txid) ?? (sale?.link?.page ? sale.link.by : undefined);
+        if (page?.kind === "page") {
+          onchain.set(txid, {
+            txid,
+            sale: null,
+            by: { role: "page", id: page.id, name: page.name }
+          });
+        }
         if (!sale || others.length > 0) continue;
+        const entry = pageEntry(sale);
+        if (entry) onchain.set(txid, { txid, ...entry });
         // When it was paid (its witness's date), not when the wallet claimed it.
         const by = archivedTaker(sale.taker ?? null, sale.paidAt ?? at, seats);
         if (by) {
@@ -613,7 +653,7 @@ async function publishMonth(
   month: string,
   sales: Iterable<ArchivedSale>,
   links: Iterable<ArchivedLink>,
-  deposits: Iterable<ArchivedDeposit>,
+  deposits: Iterable<ArchivedDeposit | ArchivedPageDeposit>,
   now: number
 ): Promise<boolean> {
   const keys = deriveArchiveKeys(team);

@@ -22,7 +22,18 @@ import type { Invoice } from "@/lib/lightning/lnurl";
 import { signEvent, type NostrEvent } from "@/lib/nostr/event";
 import { nip44Decrypt, nip44Encrypt } from "@/lib/nostr/nip44";
 import { publishToRelays } from "@/lib/nostr/pool";
-import { createPaymentLink, publishPaymentLink } from "@/lib/payment-link/link";
+import { finalPayload } from "@/lib/payment-link/final";
+import {
+  createPaymentLink,
+  ownerFinalLinkEvent,
+  publishLinkEvent,
+  publishPaymentLink,
+  saleLinkAddress
+} from "@/lib/payment-link/link";
+import { saleOwnerSecretKey } from "@/lib/payment-link/owner-key";
+import { derivePageKeys, pageSaleAuthor } from "@/lib/payment-link/page";
+import { pageLotEvent } from "@/lib/payment-link/page-lot";
+import type { PaymentLinkPayload } from "@/lib/payment-link/payload";
 import { sealLinkKey } from "@/lib/payment-link/sealed-key";
 import { linkEvent, publishMemberRecord } from "@/lib/team/member-records";
 import { NewerRecordError, sealRecord } from "@/lib/nostr/record";
@@ -61,6 +72,7 @@ import {
   deriveArchiveKeys,
   deriveBusinessRegistry,
   deriveCatalogKeys,
+  deriveIssueKey,
   deriveLinkOwner,
   deriveMemberKeys,
   deriveRegistryKey,
@@ -72,9 +84,11 @@ import {
   memberTakerKey,
   ownerDevicesSecret,
   ownerTakerKey,
+  pageSecretKey,
   type TeamKeys
 } from "@/lib/team/keys";
-import type { Integration, TeamMember } from "@/lib/team/roster";
+import { issueTag } from "@/lib/team/onchain-lot";
+import type { Integration, PaymentPage, TeamMember } from "@/lib/team/roster";
 import { deriveIntegrationKeys } from "@/lib/integrations/keys";
 import { witnessEvent } from "@/lib/integrations/onchain-witness";
 
@@ -84,10 +98,11 @@ import type * as BreezFake from "../../jest/breez-sdk";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
-import { majorityOf } from "../../jest/relay-lists";
+import { fewestDownOf, majorityOf } from "../../jest/relay-lists";
+import type * as MempoolFake from "../../jest/mempool";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import { slowItems } from "../../jest/pace";
-import { publishIntegration, publishMember, publishRemoved } from "../../jest/roster";
+import { publishIntegration, publishMember, publishPage, publishRemoved } from "../../jest/roster";
 
 /** What a witness of these tests says its transaction pays and spends (SPEC.md §31). */
 const PAID_49000 = { sats: 49_000n, inputs: [] as string[], replacement: false };
@@ -109,6 +124,7 @@ jest.mock("../lib/breez/config", () => ({
 const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const sdk = jest.requireMock<typeof BreezFake>("@breeztech/breez-sdk-spark-react-native");
 const secureStore = jest.requireMock<typeof SecureStoreFake>("expo-secure-store");
+const mempool = jest.requireMock<typeof MempoolFake>("../lib/onchain/esplora");
 const fileSystem = jest.requireMock<typeof FileSystemFake>("expo-file-system");
 
 jest.setTimeout(30_000);
@@ -295,6 +311,7 @@ beforeEach(() => {
   secureStore.resetSecureStore();
   resetDeviceRelays();
   relays.resetRelays();
+  mempool.resetMempool();
   sdk.resetFakeWallet();
   jest.spyOn(console, "warn").mockImplementation(() => undefined);
 });
@@ -444,6 +461,50 @@ describe("the copies' keys and format", () => {
     expect(() => monthPartEvent(withoutReader, part!, 1)).toThrow("never copied in clear");
   });
 
+  it("writes a part that names a payment page in format 5, its links' keys sealed", () => {
+    const page = { role: "page" as const, id: MEMBER, name: "Workshop" };
+    const valueOf = (part: Parameters<typeof monthPartEvent>[1]) =>
+      JSON.parse(nip44Decrypt(monthPartEvent(keys, part, 1).content, keys.encryptionKey)).v;
+    const secret = "0d".repeat(32);
+    const id = bytesToHex(schnorr.getPublicKey(hexToBytes(secret)));
+    const link = { link: id, saleKey: "0c".repeat(32), relays: ["wss://nos.lol"] };
+    const deposit = { txid: "0e".repeat(32), sale: "cd".repeat(32), fiat: FIAT, note: "" };
+    for (const [part] of [
+      monthParts("2025-10", [sale(1, page)], [{ ...link, key: secret }]),
+      monthParts("2025-10", [sale(1, page)], [{ ...link, key: null }]),
+      monthParts("2025-10", [], [], [{ ...deposit, by: page }]),
+      monthParts("2025-10", [], [], [{ txid: deposit.txid, sale: null, by: page }])
+    ]) {
+      const value = valueOf(part!);
+      expect(value.version).toBe(5);
+      expect(JSON.stringify(value)).not.toContain(secret);
+      expect(parseMonthPart(value, keys.linkKeyReader!)).toEqual(part);
+      // A payment page in an older format is not one: an app from before would refuse it.
+      for (const version of [2, 3, 4]) {
+        expect(parseMonthPart({ ...value, version }, keys.linkKeyReader!)).toBeNull();
+      }
+    }
+  });
+
+  it("keeps without a sale a payment page's deposit alone, and nothing it does not prove", () => {
+    const by = { role: "page" as const, id: MEMBER, name: "Workshop" };
+    const [part] = monthParts("2025-10", [], [], [{ txid: "0e".repeat(32), sale: null, by }]);
+    const value = JSON.parse(
+      nip44Decrypt(monthPartEvent(keys, part!, 1).content, keys.encryptionKey)
+    ).v;
+    const [entry] = value.onchain;
+    expect(entry).toEqual({ txid: "0e".repeat(32), sale: null, by });
+    for (const other of [
+      { ...entry, by: { role: "integration", id: MEMBER, name: "Online shop" } },
+      { ...entry, by: { role: "owner" } },
+      { ...entry, fiat: FIAT },
+      { ...entry, note: "" },
+      { ...entry, txid: "0e" }
+    ]) {
+      expect(parseMonthPart({ ...value, onchain: [other] })).toBeNull();
+    }
+  });
+
   it("refuses format 1, released before the on-chain payments", () => {
     // A part of format 1 as an older app wrote it: no account keeps one.
     const released = JSON.parse(
@@ -507,11 +568,12 @@ describe("the copies' keys and format", () => {
     ]) {
       expect(parseMonthPart(broken)).toBeNull();
     }
-    // Format 3 is a part's that names an assistant, format 4 one's that holds a link's key: this
-    // one does neither.
+    // Format 3 is a part's that names an assistant, format 4 one's that holds a link's key, format
+    // 5 one's that names a payment page: this one does none of them.
     expect(parseMonthPart({ ...value, version: 3 })).toBeNull();
     expect(parseMonthPart({ ...value, version: 4 })).toBeNull();
-    expect(() => parseMonthPart({ ...value, version: 5 })).toThrow(NewerRecordError);
+    expect(parseMonthPart({ ...value, version: 5 })).toBeNull();
+    expect(() => parseMonthPart({ ...value, version: 6 })).toThrow(NewerRecordError);
   });
 
   it("writes a part that names an assistant in format 3, the others in format 2", () => {
@@ -606,7 +668,7 @@ describe("the copies' keys and format", () => {
     // A part of a newer format: never taken, never written over.
     const newer = sealRecord({
       type: "archive-month",
-      value: { version: 5 },
+      value: { version: 6 },
       signer: keys.nostr.secretKey,
       encryptionKey: keys.encryptionKey,
       address: partAddress(keys, "2026-10", 0),
@@ -1222,6 +1284,201 @@ describe("the owner's copy of the declarations", () => {
     );
   });
 
+  it("keeps a payment page's sale the owner settled, by the page's name, and no other", async () => {
+    const team = await newAccount();
+    const page: PaymentPage = {
+      id: "a1".repeat(16),
+      name: "Workshop",
+      createdAt: START - 600,
+      currency: FIAT.currency,
+      digits: FIAT.digits,
+      amount: null
+    };
+    await publishPage(team, page);
+    const { takerKey } = derivePageKeys(pageSecretKey(team, page.id));
+    const shared = async (n: number) => {
+      const saleKey = new Uint8Array(32).fill(n);
+      const payload: PaymentLinkPayload = {
+        version: 3,
+        businessName: "Fine Bakery",
+        lightningAddress: ADDRESS,
+        fiat: FIAT,
+        note: `Table ${n}`,
+        onchainAddress: null,
+        endsAt: START + 600,
+        registryKey: bytesToHex(deriveRegistryKey(team)),
+        registryReader: deriveRegistryReader(team).publicKey,
+        owner: deriveLinkOwner(team).publicKey,
+        taker: takerTag(takerKey, saleOf(team, n))
+      };
+      const author = pageSaleAuthor(saleKey);
+      await publishPaymentLink(
+        createPaymentLink(payload, "https://web.example", START, saleKey, DEFAULT_RELAYS, author)
+      );
+      await declare(team, n, { takerKey, note: "Declared" });
+      return { payload, saleKey, id: author.publicKey };
+    };
+    const settled = await shared(8);
+    // Never settled within its year: its payment stays a reception.
+    await shared(9);
+    const ownerSecret = deriveLinkOwner(team).secretKey;
+    const final = finalPayload({
+      status: "paid",
+      received: 49_000n,
+      due: 49_000n,
+      point: { hour: START - (START % 3600), rate: 50_000 },
+      lightning: [{ invoice: invoice(8).pr, preimage: preimagePair(8).preimage }],
+      onchain: null,
+      link: settled.id
+    });
+    await publishLinkEvent(
+      ownerFinalLinkEvent(ownerSecret, settled.id, settled.saleKey, settled.payload, final, START),
+      saleOwnerSecretKey(ownerSecret, settled.saleKey)
+    );
+    received(8, 9);
+
+    // Its link read by fewer than a majority: the month waits.
+    const unread = saleLinkAddress(settled.saleKey);
+    for (const relay of fewestDownOf(DEFAULT_RELAYS)) {
+      relays.failingTags.set(relay, new Set([unread]));
+    }
+    await expect(archiveDeclarations(() => LATER, true)).resolves.toMatchObject({
+      copied: [],
+      left: ["2026-10"]
+    });
+    relays.failingTags.clear();
+    await expect(archiveDeclarations(() => LATER, true)).resolves.toMatchObject({
+      copied: ["2026-10"]
+    });
+    const month = await monthOnRelays(team, "2026-10");
+    expect([...month.sales.values()]).toEqual([
+      sale(8, { role: "page", id: page.id, name: "Workshop" }, { sale: saleOf(team, 8) })
+    ]);
+
+    // "Wallet" then tells it from the copy alone, and the other one as nobody's.
+    relays.stored.forEach((events, relay) =>
+      relays.stored.set(
+        relay,
+        events.filter(({ pubkey }) => pubkey !== settled.id)
+      )
+    );
+    forgetDeclarations(team, 8, 9);
+    const told = await loadDeclarations(asked(8, 9), LATER);
+    expect(told?.get(hashOf(8))).toEqual([
+      expect.objectContaining({
+        note: "Table 8",
+        archivedBy: { kind: "page", id: page.id, name: "Workshop" }
+      })
+    ]);
+    expect(told?.get(hashOf(9)) ?? []).toEqual([]);
+    const items = ownerActivity({
+      payments: [
+        {
+          id: "p8",
+          direction: "receive",
+          status: "completed",
+          amountSats: 49_000n,
+          feeSats: 0n,
+          timestamp: START + 120,
+          network: "lightning",
+          paymentHash: hashOf(8)
+        }
+      ],
+      declarations: told,
+      links: [],
+      sales: [],
+      now: LATER
+    });
+    expect(items).toEqual([
+      expect.objectContaining({
+        source: "page",
+        state: null,
+        by: { kind: "page", id: page.id, name: "Workshop" }
+      })
+    ]);
+  });
+
+  it("keeps the page of a deposit whose sale nothing tells, read again from the copy", async () => {
+    const team = await newAccount();
+    const page: PaymentPage = {
+      id: "a1".repeat(16),
+      name: "Workshop",
+      createdAt: START - 600,
+      currency: FIAT.currency,
+      digits: FIAT.digits,
+      amount: null
+    };
+    await publishPage(team, page);
+    const pageKeys = derivePageKeys(pageSecretKey(team, page.id));
+    const address = taprootAddress(7);
+    const onchainTag = issueTag(deriveIssueKey(team), page.id, address);
+    const call = { relays: DEFAULT_RELAYS, channel: "anonymous", timeoutMs: 1000 } as const;
+    const lot = { addresses: [address], tags: [onchainTag], updatedAt: START };
+    await publishToRelays(pageLotEvent(team, pageKeys, lot), call);
+    // Two customers' leases at once: the deposit is neither's.
+    for (const n of [8, 9]) {
+      const saleKey = new Uint8Array(32).fill(n);
+      const taker = takerTag(pageKeys.takerKey, saleOf(team, n));
+      const payload: PaymentLinkPayload = {
+        version: 3,
+        businessName: "Fine Bakery",
+        lightningAddress: ADDRESS,
+        fiat: FIAT,
+        note: `Table ${n}`,
+        onchainAddress: address,
+        onchainTag,
+        endsAt: START + 600,
+        registryKey: bytesToHex(deriveRegistryKey(team)),
+        registryReader: deriveRegistryReader(team).publicKey,
+        owner: deriveLinkOwner(team).publicKey,
+        taker
+      };
+      const author = pageSaleAuthor(saleKey);
+      await publishPaymentLink(
+        createPaymentLink(payload, "https://web.example", START, saleKey, DEFAULT_RELAYS, author)
+      );
+      const terms = { address, sats: 49_000n, invoice: null, createdAt: START, confirmed: true };
+      await publishToRelays(
+        leaseEvent(
+          registryOf(team, n, pageKeys.takerKey),
+          { ...terms, expiresAt: START + 600 },
+          { fiat: FIAT, note: "Leased" },
+          START
+        ),
+        call
+      );
+    }
+    const txid = mempool.pay(address, 49_000n);
+    mempool.chain.txs.at(-1)!.receivedAt = (START + 120) * 1000;
+    mempool.mine(3);
+    sdk.fakeWallet.payments = [
+      {
+        ...payment(1),
+        id: "d1",
+        method: sdk.PaymentMethod.Deposit,
+        details: { tag: sdk.PaymentDetails_Tags.Deposit, inner: { txId: txid } }
+      }
+    ];
+
+    await expect(archiveDeclarations(() => LATER, true)).resolves.toMatchObject({
+      copied: ["2026-10"]
+    });
+    const month = await monthOnRelays(team, "2026-10");
+    expect([...month.deposits.values()]).toEqual([
+      { txid, sale: null, by: { role: "page", id: page.id, name: "Workshop" } }
+    ]);
+
+    // From the copy alone: nothing asked of the explorer.
+    mempool.chain.calls.length = 0;
+    const found = await loadOnchainSales([{ txid, at: START + 120 }], LATER);
+    expect(found).toEqual({
+      sales: new Map([[txid, []]]),
+      pages: new Map([[txid, { kind: "page", id: page.id, name: "Workshop" }]]),
+      retry: []
+    });
+    expect(mempool.chain.calls).toEqual([]);
+  });
+
   it("leaves a month for later while the link of one of its sales cannot be read", async () => {
     const team = await newAccount();
     await publishMember(team, alice);
@@ -1375,7 +1632,7 @@ describe("the owner's copy of the declarations", () => {
     await publishToRelays(
       sealRecord({
         type: "archive-month",
-        value: { version: 5 },
+        value: { version: 6 },
         signer: keys.nostr.secretKey,
         encryptionKey: keys.encryptionKey,
         address: partAddress(keys, "2026-10", 0),

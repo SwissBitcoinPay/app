@@ -1,5 +1,7 @@
 import "@/i18n";
 
+import { bytesToHex } from "@noble/hashes/utils.js";
+
 import { DEFAULT_RELAYS } from "@/config/relays";
 import { fireEvent, renderRouter, screen, waitFor, within } from "expo-router/testing-library";
 
@@ -20,6 +22,17 @@ import { getDeviceLocale } from "@/lib/locale/device";
 import { formatDate } from "@/lib/locale/date";
 import { mtpSaleEvent, type MtpSaleRecord } from "@/lib/mtpelerin/sale-record";
 import { publishToRelays } from "@/lib/nostr/pool";
+import { finalPayload } from "@/lib/payment-link/final";
+import {
+  createPaymentLink,
+  ownerFinalLinkEvent,
+  publishLinkEvent,
+  publishPaymentLink,
+  saleLinkAddress
+} from "@/lib/payment-link/link";
+import { saleOwnerSecretKey } from "@/lib/payment-link/owner-key";
+import { derivePageKeys, pageSaleAuthor } from "@/lib/payment-link/page";
+import type { PaymentLinkPayload } from "@/lib/payment-link/payload";
 import { paymentRatesOf } from "@/lib/rates/payment-rates";
 import { fundsRecoveriesEvent } from "@/lib/recovery/record";
 import { pointHourOf } from "@/lib/rates/sources";
@@ -29,11 +42,15 @@ import { saveMerchantSettings } from "@/lib/settings/store";
 import {
   deriveBusinessRegistry,
   deriveFundsRecoveryKeys,
+  deriveLinkOwner,
   deriveMtpSaleKeys,
   derivePaymentRateKeys,
+  deriveRegistryKey,
+  deriveRegistryReader,
   deriveTeamKeys,
   ownerDevicesSecret,
-  ownerTakerKey
+  ownerTakerKey,
+  pageSecretKey
 } from "@/lib/team/keys";
 import { saveTerminalProfile } from "@/lib/terminal/profile";
 
@@ -46,6 +63,8 @@ import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as PrintFake from "../../jest/expo-print";
 import type * as RelaysFake from "../../jest/nostr-relays";
 import type * as SharingFake from "../../jest/expo-sharing";
+import { fewestDownOf } from "../../jest/relay-lists";
+import { publishPage } from "../../jest/roster";
 
 jest.mock("../lib/breez/config", () => ({
   ...jest.requireActual("../lib/breez/config"),
@@ -684,6 +703,110 @@ describe('"Export" of "Wallet"', () => {
     relays.unreachable.clear();
     await fireEvent.press(sheet.getByTestId("wallet-export-submit"));
     await waitFor(() => expect(sharing.shared).toHaveLength(1));
+  });
+
+  it("writes no file while a payment page's sale is not read, then the sale by its page", async () => {
+    await fillWallet();
+    priceTheLastDays();
+    const team = deriveTeamKeys(walletSecret(testSeed()));
+    const page = {
+      id: "a1".repeat(16),
+      name: "Workshop",
+      createdAt: SALE_AT - 86_400,
+      currency: "CHF",
+      digits: 2,
+      amount: null
+    };
+    await publishPage(team, page);
+    const saleKey = new Uint8Array(32).fill(8);
+    const sale = saleRegistry(deriveBusinessRegistry(team), saleKey);
+    const author = pageSaleAuthor(saleKey);
+    const fiat = { minor: 1746, digits: 2, currency: "CHF" };
+    const { paymentHash, preimage } = preimagePair(8);
+    const pr = makeInvoice({
+      amountMsat: 18_420_000n,
+      paymentHash,
+      timestamp: SALE_AT - 60,
+      expirySeconds: 600
+    });
+    const taker = takerTag(
+      derivePageKeys(pageSecretKey(team, page.id)).takerKey,
+      sale.saleKeys.nostr.publicKey
+    );
+    const payload: PaymentLinkPayload = {
+      version: 3,
+      businessName: "Fine Bakery",
+      lightningAddress: "sattleme02c6047f94@breez.tips",
+      fiat,
+      note: "For Anna",
+      onchainAddress: null,
+      endsAt: SALE_AT + 540,
+      registryKey: bytesToHex(deriveRegistryKey(team)),
+      registryReader: deriveRegistryReader(team).publicKey,
+      owner: deriveLinkOwner(team).publicKey,
+      taker
+    };
+    await publishPaymentLink(
+      createPaymentLink(
+        payload,
+        "https://web.example",
+        SALE_AT - 60,
+        saleKey,
+        DEFAULT_RELAYS,
+        author
+      )
+    );
+    const ownerSecret = deriveLinkOwner(team).secretKey;
+    const final = finalPayload({
+      status: "paid",
+      received: 18_420n,
+      due: 18_420n,
+      point: { hour: pointHourOf(SALE_AT - 60), rate: 94_790 },
+      lightning: [{ invoice: pr, preimage }],
+      onchain: null,
+      link: author.publicKey
+    });
+    await publishLinkEvent(
+      ownerFinalLinkEvent(ownerSecret, author.publicKey, saleKey, payload, final),
+      saleOwnerSecretKey(ownerSecret, saleKey)
+    );
+    await declareInvoice(
+      { ...sale, taker },
+      { pr, decoded: decodeBolt11(pr)!, verifyUrl: "https://breez.tips/verify/y" },
+      { fiat, note: "Declared" }
+    );
+    sdk.fakeWallet.payments = sdk.fakeWallet.payments.flatMap((payment) =>
+      payment.id === "sale"
+        ? [
+            payment,
+            {
+              ...payment,
+              id: "page",
+              details: {
+                tag: sdk.PaymentDetails_Tags.Lightning,
+                inner: { invoice: "lnbc1", destinationPubkey: "02ab", htlcDetails: { paymentHash } }
+              }
+            }
+          ]
+        : [payment]
+    );
+    const unread = new Set([saleLinkAddress(saleKey)]);
+    for (const relay of fewestDownOf(DEFAULT_RELAYS)) relays.failingTags.set(relay, unread);
+
+    await openWalletScreen();
+    const sheet = await openExport();
+    await fireEvent.press(sheet.getByTestId("wallet-export-format-csv"));
+    await fireEvent.press(sheet.getByTestId("wallet-export-column-by"));
+    await fireEvent.press(sheet.getByTestId("wallet-export-submit"));
+    expect(await sheet.findByText(/^Your sales could not be read\./)).toBeTruthy();
+    expect(sharing.shared).toHaveLength(0);
+
+    relays.failingTags.clear();
+    await fireEvent.press(sheet.getByTestId("wallet-export-submit"));
+    await waitFor(() => expect(sharing.shared).toHaveLength(1));
+    expect(sharedText()).toContain(
+      `,For Anna,Payment page,Workshop,${paymentHash},0.00018420,,17.46,`
+    );
   });
 
   it("never asks CoinGecko: a line without a rate recorded tells bitcoin only", async () => {

@@ -49,7 +49,24 @@ type NoteCaptionProps = {
   languageTag: string;
   /** The writing starts or ends: on mobile, the keypad gives way to the keyboard meanwhile. */
   onEditingChange: (editing: boolean) => void;
+  /** What it is called: the point of sale's note, or a payment page's message. */
+  kind?: "note" | "message";
 };
+
+const TEXTS = {
+  note: {
+    add: "pos.addNote",
+    edit: "pos.editNote",
+    label: "pos.note.label",
+    placeholder: "pos.note.placeholder"
+  },
+  message: {
+    add: "paymentLink.page.message.add",
+    edit: "paymentLink.page.message.edit",
+    label: "paymentLink.page.message.label",
+    placeholder: "paymentLink.page.message.placeholder"
+  }
+} as const;
 
 /**
  * The sale's note, written in place under the amount, on mobile as on the web and desktop: no
@@ -67,9 +84,11 @@ export function NoteCaption({
   onChange,
   maxLength,
   languageTag,
-  onEditingChange
+  onEditingChange,
+  kind = "note"
 }: NoteCaptionProps) {
   const styles = useStyles();
+  const texts = TEXTS[kind];
   const { colors } = useTheme();
   const { t } = useTranslation();
   const { hovered, hoverProps } = useHover();
@@ -143,8 +162,8 @@ export function NoteCaption({
       <View style={styles.box}>
         <TextField
           variant="caption"
-          label={t("pos.note.label")}
-          placeholder={t("pos.note.placeholder")}
+          label={t(texts.label)}
+          placeholder={t(texts.placeholder)}
           value={draft}
           onChangeText={change}
           maxLength={maxLength}
@@ -169,7 +188,7 @@ export function NoteCaption({
     return (
       <View style={styles.box}>
         <Button variant="text" size="md" icon="plus" onPress={start} testID="add-note">
-          {t("pos.addNote")}
+          {t(texts.add)}
         </Button>
       </View>
     );
@@ -179,7 +198,7 @@ export function NoteCaption({
     <View style={styles.box}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t("pos.editNote", { note })}
+        accessibilityLabel={t(texts.edit, { note })}
         onPress={start}
         {...hoverProps}
         style={({ pressed }) => [

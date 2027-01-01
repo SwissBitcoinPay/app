@@ -16,7 +16,7 @@ import type { TeamKeys } from "@/lib/team/keys";
 import { fetchLinks } from "@/lib/team/member-records";
 import type { OwnerDevice } from "@/lib/settings/merchant";
 
-import type { Fiat, Taker } from "./model";
+import type { Fiat, LinkOutcome, Taker } from "./model";
 import type { Seats } from "./takers";
 
 /*
@@ -209,4 +209,29 @@ export function withLinkedSale<T extends Declared>(
     logFailure("A declaration differed from its sale's link");
   }
   return { ...declared, fiat: sale.fiat, note: sale.note, taker: sale.taker };
+}
+
+/**
+ * A link's final outcome as a row needs it (model.ts), null without a final version; `provisional`
+ * for a cancellation its sale's settlement may still replace (isProvisionalCancel).
+ */
+export function outcomeOf(sale: SharedSale, provisional = false): LinkOutcome | null {
+  const { final } = sale;
+  if (!final) return null;
+  return {
+    ...(provisional ? { provisional: true as const } : {}),
+    ...(final.card ? { card: final.card } : {}),
+    status: final.status,
+    received: final.received,
+    due: final.due,
+    lightning: final.lightning.map(({ decoded }) => decoded.paymentHash),
+    transactions: final.onchain?.transactions.map(({ txid }) => txid) ?? [],
+    transactionsAt: new Map(
+      // Unix milliseconds in the final version (FinalTransaction), seconds here.
+      final.onchain?.transactions.map(({ txid, receivedAt }) => [
+        txid,
+        Math.floor(receivedAt / 1000)
+      ]) ?? []
+    )
+  };
 }

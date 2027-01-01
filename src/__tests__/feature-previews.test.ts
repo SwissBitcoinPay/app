@@ -2,10 +2,16 @@ import { schnorr } from "@noble/curves/secp256k1.js";
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+import Constants from "expo-constants";
 import { Platform } from "react-native";
 
 import { duePreviews, type DueOptions } from "@/features/feature-previews/due";
-import { PREVIEWS, isPreviewId, type Audience } from "@/features/feature-previews/registry";
+import {
+  PREVIEWS,
+  isPreviewId,
+  previewOf,
+  type Audience
+} from "@/features/feature-previews/registry";
 import { PREVIEW_RELEASES } from "@/features/feature-previews/releases.generated";
 import { notesOf } from "@/features/release-notes/releases";
 import { isSettingAnchor } from "@/features/settings/search/settings-index";
@@ -43,6 +49,8 @@ import { installStripeTerminal, uninstallStripeTerminal } from "../../jest/strip
  * Feature previews (src/features/feature-previews/): which ones a version declares, which a device
  * shows, and the record of those seen (src/lib/feature-previews/).
  */
+
+jest.mock("expo-constants", () => ({ __esModule: true, default: { expoConfig: { extra: {} } } }));
 
 // Node's modules, typed here: the app's TypeScript has no Node types.
 const fs = jest.requireActual<{
@@ -113,6 +121,16 @@ describe("the feature previews declared", () => {
       audiences: ["owner"],
       action: "/settings/identity?focus=customer-contact"
     });
+  });
+
+  it("show the payment pages to the owner wherever this build's links open", () => {
+    const { available, ...targets } = previewOf("payment-page");
+    expect(targets).toEqual({ audiences: ["owner"], action: "/integrations" });
+    const extra = Constants.expoConfig!.extra!;
+    expect(available?.()).toBe(false);
+    extra.webAppOrigin = "https://web.example";
+    expect(available?.()).toBe(true);
+    delete extra.webAppOrigin;
   });
 
   it("are in the app as written: run `npm run release-notes` after changing a previews.json", () => {

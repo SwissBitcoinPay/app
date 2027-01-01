@@ -4,6 +4,7 @@
 - **Tilastot**: uusi välilehti näyttää myyntisi: summan, kehityksen ajassa sekä kunkin maksutavan, myyjän ja alkuperän osuuden. Tältä päivältä, 7, 30 tai 90 päivältä, vuodelta tai kahden päivän väliltä. <!-- preview:sales-dashboard -->
 - **Lompakko**: Löydä tapahtuma kirjoittamalla nimi, summa tai viite: haku käy läpi tilisi koko historian. Tulosta kohdassa **Vastaanota** **juliste** QR-koodillasi juomarahoja ja lahjoituksia varten: asiakkaasi skannaavat sen ja valitsevat summan. <!-- preview:wallet-search --> <!-- preview:poster -->
 - **Maksusivu**: lisää **yhteystiedot asiakkaillesi** (sähköposti, verkkosivusto tai molemmat) kohdassa Asetukset › Identiteetti: ne näkyvät linkkiesi ja laskujesi maksusivulla. <!-- preview:customer-contact -->
+- **Maksusivut**: Luo **Integraatiot**-kohdassa pysyvä linkki ja QR-koodi verkkosivullesi, julisteeseen tai pöytään. Asiakkaasi kirjoittaa summan tai maksaa asettamasi hinnan Lightningilla tai Bitcoinilla on-chain. Jokainen maksu saapuu **Lompakkoon** sivun nimen ja asiakkaan viestin kanssa. <!-- preview:payment-page -->
 
 ### Parannettu
 

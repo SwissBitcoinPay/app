@@ -1426,7 +1426,7 @@ describe("team", () => {
     await publishToRelays(
       sealRecord({
         type: "team-seat",
-        value: { version: 5, role: "employee", id: "f".repeat(32) },
+        value: { version: 6, role: "employee", id: "f".repeat(32) },
         signer: roster.nostr.secretKey,
         encryptionKey: roster.encryptionKey,
         address: seatAddress(roster, { role: "employee", id: "f".repeat(32) }),

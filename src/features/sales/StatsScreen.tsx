@@ -499,7 +499,12 @@ function Results({
       return {
         id: origin.kind,
         disc: <IconDisc icon={SOURCE_ICONS[origin.kind]} />,
-        name: origin.kind === "pos" ? t("activity.sources.pos") : t("sales.invoices")
+        name:
+          origin.kind === "pos"
+            ? t("activity.sources.pos")
+            : origin.kind === "link"
+              ? t("sales.invoices")
+              : t("paymentPages.title")
       };
     }
     return {

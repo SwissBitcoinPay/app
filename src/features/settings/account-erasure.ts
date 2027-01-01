@@ -3,6 +3,7 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { exportEpochAuthor } from "@/lib/team/export-epoch";
 import { majority } from "@/config/registry";
 import { linkHolders, removedHolders, type LinkHolder } from "@/features/payment-link/owner-finals";
+import { pageKeysOf } from "@/features/team/payment-pages";
 import { catalogEpochOf, type Roster } from "@/features/team/roster";
 import type { BackupKeys } from "@/lib/backup/keys";
 import { articlesOf } from "@/lib/catalog/article";
@@ -54,7 +55,8 @@ import { TEAM_TIMEOUT_MS } from "@/lib/team/shared";
  * named in a deletion request (NIP-09, src/lib/nostr/deletion.ts) signed by that author, on the
  * relays that sent it. The authors:
  * - the account's own: its backup key (backups, notices of a move of relays), the team's (channels
- *   of the employees and integrations, their lots of on-chain addresses, the owner's acceptances of
+ *   of the employees and integrations, the payment pages' records (src/lib/payment-link/page.ts),
+ *   their lots of on-chain addresses, the owner's acceptances of
  *   their orders, src/lib/integrations/late-acceptance.ts included, the assistants' grants of
  *   the export, src/lib/assistant/export-grant.ts), the roster's (the
  *   records of the employees and integrations, src/lib/team/roster.ts), the catalogue's, the
@@ -338,7 +340,7 @@ type FixedAuthors = {
 };
 
 /** The seats of the roster the deletion names: in the team, and removed. */
-export type Seats = Pick<Roster, "employees" | "integrations" | "assistants" | "removed">;
+export type Seats = Pick<Roster, "employees" | "integrations" | "assistants" | "pages" | "removed">;
 
 /**
  * Whose records name the business's sales and payment links: the roster's employees and
@@ -366,6 +368,9 @@ function fixedAuthors(
 ): FixedAuthors {
   const integrations = new Set(roster.integrations.map((integration) => integration.id));
   for (const seat of roster.removed) if (seat.role === "integration") integrations.add(seat.id);
+  const pages = [...roster.pages, ...roster.removed.filter(({ role }) => role === "page")].map(
+    ({ id }) => id
+  );
   // Every assistant, those removed included: its invoices and its copy of the shared counter.
   const assistants = new Set(roster.assistants.map((assistant) => assistant.id));
   for (const seat of roster.removed) if (seat.role === "assistant") assistants.add(seat.id);
@@ -374,7 +379,8 @@ function fixedAuthors(
     ...holders.filter(({ employee }) => employee).map(({ keys }) => keys.channel.address),
     ...[...integrations].map(
       (id) => deriveIntegrationKeys(integrationSecretKey(team, id)).channel.address
-    )
+    ),
+    ...pages.map((id) => pageKeysOf(team, id).record.address)
   ].map((address) => eventAddress(RECORD_KIND, team.publicKey, address));
   const catalog = deriveCatalogKeys(team);
   const authors: Author[] = [

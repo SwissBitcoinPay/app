@@ -10,7 +10,12 @@ import {
   applyAcceptances,
   readAcceptances
 } from "@/features/activity/acceptance";
-import { ownerActivity, withSattleFees, type ActivityItem } from "@/features/activity/model";
+import {
+  awaitsPageLink,
+  ownerActivity,
+  withSattleFees,
+  type ActivityItem
+} from "@/features/activity/model";
 import {
   activityPeople,
   receivedDeposits,
@@ -208,7 +213,10 @@ export async function loadPeriodItems(
     loadMtpSales(saleHashesOf(payments, range)),
     loadContactPayments(payments, range)
   ]);
-  if (declarations === null) throw new ExportError("unread");
+  // A payment page's sale whose link was not read would be told a reception.
+  if (declarations === null || [...declarations.values()].flat().some(awaitsPageLink)) {
+    throw new ExportError("unread");
+  }
   if (onchain === null || onchain.retry.length > 0) throw new ExportError("unread");
   if (mtpSales === null || contactPayments === null) throw new ExportError("unread");
   // The deposits that brought the merchant's funds back ("Funds recovered"): never a line, but
@@ -225,6 +233,7 @@ export async function loadPeriodItems(
     payments,
     declarations,
     onchainSales: onchain.sales,
+    depositPages: onchain.pages,
     deposits,
     links: records.links,
     sales: records.sales,

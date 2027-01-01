@@ -163,6 +163,7 @@ describe("the integrations' vectors", () => {
       employees: [],
       integrations: [integration],
       assistants: [],
+      pages: [],
       removed: []
     });
     expect(read?.get(declaration.paymentHash)).toEqual([
@@ -225,6 +226,7 @@ describe("the declaration the package made", () => {
       employees: [],
       integrations: [integration],
       assistants: [],
+      pages: [],
       removed: []
     });
     expect(read?.get(packageVector.paymentHash)).toEqual([
