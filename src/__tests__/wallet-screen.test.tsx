@@ -15,7 +15,7 @@ import WalletLayout from "@/app/(app)/wallet/_layout";
 import LaunchScreen from "@/app/index";
 import PaymentLinkScreen from "@/app/pay";
 import * as Clipboard from "expo-clipboard";
-import { Linking, Share, StyleSheet, TextInput } from "react-native";
+import { Linking, Platform, Share, StyleSheet, TextInput } from "react-native";
 
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
@@ -112,7 +112,10 @@ import type * as CameraFake from "../../jest/expo-camera";
 import type * as MempoolFake from "../../jest/mempool";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
 import type * as RelaysFake from "../../jest/nostr-relays";
+import type * as PrintFake from "../../jest/expo-print";
+import type * as SharingFake from "../../jest/expo-sharing";
 import { afterMinorityOf, majorityOf, minorityOf } from "../../jest/relay-lists";
+import { shownWebView } from "../../jest/react-native-webview";
 import { drawn, svgColour } from "../../jest/svg";
 
 jest.mock("../lib/breez/config", () => ({
@@ -175,6 +178,8 @@ const relays = jest.requireMock<typeof RelaysFake>("../lib/nostr/relay");
 const sdk = jest.requireMock<typeof BreezFake>("@breeztech/breez-sdk-spark-react-native");
 const mempool = jest.requireMock<typeof MempoolFake>("../lib/onchain/esplora");
 const camera = jest.requireMock<typeof CameraFake>("expo-camera");
+const print = jest.requireMock<typeof PrintFake>("expo-print");
+const sharing = jest.requireMock<typeof SharingFake>("expo-sharing");
 const secureStore = jest.requireMock<typeof SecureStoreFake>("expo-secure-store");
 /** "Discreet" as saved on the device (discreet-store.ts). */
 const storedDiscreet = () => parseStoredDiscreet(secureStore.items.get(DISCREET_STORE_KEY) ?? null);
@@ -1599,6 +1604,206 @@ describe("wallet screen", () => {
       expect(next.props.accessibilityLabel).toMatch(/^bc1p/);
       expect(next.props.accessibilityLabel).not.toBe(address);
       expect(screen.getByTestId("wallet-receive")).toBeTruthy();
+    });
+
+    describe("its poster", () => {
+      beforeEach(() => {
+        print.resetPrint();
+        sharing.resetSharing();
+      });
+      afterEach(() => {
+        jest.restoreAllMocks();
+      });
+      /** "Receive", then its poster, its preview drawn. */
+      const openPoster = async () => {
+        await openWalletScreen();
+        const panel = await openReceive();
+        await fireEvent.press(panel.getByTestId("wallet-receive-poster"));
+        await panel.findByTestId("poster-preview", { includeHiddenElements: true });
+        return panel;
+      };
+      type Panel = Awaited<ReturnType<typeof openPoster>>;
+      /** The document printed last. */
+      const printedHtml = async (panel: Panel) => {
+        const before = print.files.length;
+        await fireEvent.press(panel.getByTestId("wallet-poster-print"));
+        await waitFor(() => expect(print.printed).toHaveLength(before + 1));
+        await waitFor(() => expect(panel.getByTestId("wallet-poster-print")).toBeEnabled());
+        return print.files[before]!.html;
+      };
+      const previewed = () => (shownWebView().source as { html: string }).html;
+      const INVITATION = /<p class="phrase/g;
+
+      it("is offered under every tab, never while the takings are suspended", async () => {
+        await openWalletScreen();
+        const panel = await openReceive();
+        expect(panel.getByTestId("wallet-receive-poster")).toHaveTextContent(/Poster to print$/);
+        await fireEvent.press(panel.getByTestId("wallet-receive-network-spark"));
+        expect(panel.getByTestId("wallet-receive-poster")).toBeTruthy();
+
+        const dueSince = Math.floor(Date.now() / 1000) - 31 * 86_400;
+        await act(() =>
+          updateAccount({
+            recoveryCheck: { verifiedAt: null, dueSince, aboveThresholdAt: dueSince }
+          })
+        );
+        expect(panel.getByTestId("wallet-receive-suspended")).toBeTruthy();
+        expect(panel.queryByTestId("wallet-receive-poster")).toBeNull();
+      });
+
+      it("gives way to the reason once the takings are suspended", async () => {
+        const panel = await openPoster();
+        const dueSince = Math.floor(Date.now() / 1000) - 31 * 86_400;
+        await act(() =>
+          updateAccount({
+            recoveryCheck: { verifiedAt: null, dueSince, aboveThresholdAt: dueSince }
+          })
+        );
+        expect(panel.getByTestId("wallet-receive-suspended")).toBeTruthy();
+        expect(panel.queryByTestId("wallet-poster-print")).toBeNull();
+      });
+
+      it("prints a full page for tips in the app's language by default, as previewed", async () => {
+        const panel = await openPoster();
+        expect(panel.getByRole("header", { name: "Poster" })).toBeTruthy();
+        expect(panel.getByRole("image", { name: "Preview of the poster" })).toBeTruthy();
+        expect(panel.getByTestId("wallet-poster-phrase-tip")).toBeChecked();
+        expect(panel.getByTestId("wallet-poster-phrase-donation")).not.toBeChecked();
+
+        const html = await printedHtml(panel);
+        for (const page of [html, previewed()]) {
+          expect(page).toContain('<html lang="en">');
+          expect(page).toContain("Leave a tip in bitcoin");
+          expect(page).toContain("Fine Bakery");
+          expect(page).toContain(ADDRESS);
+          expect(page.match(/<div class="qr">/g)).toHaveLength(1);
+        }
+        // The file made is the one printed; the panel stays open.
+        expect(print.printed.at(-1)!.uri).toMatch(/Poster-Fine-Bakery\.pdf$/);
+        expect(panel.getByTestId("wallet-poster-print")).toBeTruthy();
+        expect(panel.queryByTestId("wallet-poster-failed")).toBeNull();
+      });
+
+      it("prints the phrase, the format and the language chosen", async () => {
+        const panel = await openPoster();
+        await fireEvent.press(panel.getByTestId("wallet-poster-phrase-donation"));
+        await fireEvent.press(panel.getByTestId("wallet-poster-tabs-format"));
+        expect(panel.getByTestId("wallet-poster-format-a4")).toBeChecked();
+        expect(panel.queryByText("Two posters on an A4 sheet, to cut out.")).toBeNull();
+        await fireEvent.press(panel.getByTestId("wallet-poster-format-a5"));
+        expect(panel.getByText("Two posters on an A4 sheet, to cut out.")).toBeTruthy();
+        await fireEvent.press(panel.getByTestId("wallet-poster-language"));
+        await fireEvent.press(await screen.findByTestId("wallet-poster-language-fr"));
+
+        const html = await printedHtml(panel);
+        expect(html).toContain('<html lang="fr">');
+        expect(html.match(/Faites un don en bitcoin/g)).toHaveLength(2);
+        expect(html.match(/<div class="qr">/g)).toHaveLength(2);
+        expect(previewed()).toContain("Faites un don en bitcoin");
+      });
+
+      it("takes the merchant's own phrase, started from the one chosen before", async () => {
+        const panel = await openPoster();
+        await fireEvent.press(panel.getByTestId("wallet-poster-phrase-donation"));
+        await fireEvent.press(panel.getByTestId("wallet-poster-phrase-custom"));
+        const field = panel.getByTestId("wallet-poster-own");
+        expect(field.props.value).toBe("Donate in bitcoin");
+        expect(panel.getByTestId("wallet-poster-count")).toHaveTextContent("17 / 80");
+
+        await fireEvent.changeText(field, "  Merci <3  à tous ");
+        expect(await printedHtml(panel)).toContain("Merci &lt;3 à tous</p>");
+        // Drawn in the preview once the typing pauses.
+        await waitFor(() => expect(previewed()).toContain("Merci &lt;3 à tous</p>"));
+
+        // Kept as typed in another language, and behind a ready-made phrase.
+        await fireEvent.press(panel.getByTestId("wallet-poster-language"));
+        await fireEvent.press(await screen.findByTestId("wallet-poster-language-de"));
+        expect(await printedHtml(panel)).toContain("Merci &lt;3 à tous</p>");
+        await fireEvent.press(panel.getByTestId("wallet-poster-phrase-tip"));
+        expect(await printedHtml(panel)).toContain("Geben Sie Trinkgeld in Bitcoin");
+        await fireEvent.press(panel.getByTestId("wallet-poster-phrase-custom"));
+        expect(panel.getByTestId("wallet-poster-own").props.value).toBe("  Merci <3  à tous ");
+
+        await fireEvent.changeText(panel.getByTestId("wallet-poster-own"), "x".repeat(90));
+        expect(panel.getByTestId("wallet-poster-own").props.value).toBe("x".repeat(80));
+        // Blank: no phrase at all.
+        await fireEvent.changeText(panel.getByTestId("wallet-poster-own"), "  ");
+        expect(await printedHtml(panel)).not.toMatch(INVITATION);
+      });
+
+      it("shares the PDF in the apps, not on the web, which prints it only", async () => {
+        const panel = await openPoster();
+        await fireEvent.press(panel.getByRole("button", { name: "Share the PDF" }));
+        await waitFor(() => expect(sharing.shared).toHaveLength(1));
+        expect(sharing.shared[0]!.url).toMatch(/Poster-Fine-Bakery\.pdf$/);
+        expect(print.printed).toHaveLength(0);
+        await waitFor(() => expect(panel.getByTestId("wallet-poster-share")).toBeEnabled());
+
+        jest.replaceProperty(Platform, "OS", "web");
+        await fireEvent.press(panel.getByTestId("wallet-poster-phrase-donation"));
+        expect(panel.queryByTestId("wallet-poster-share")).toBeNull();
+        expect(panel.getByTestId("wallet-poster-print")).toBeTruthy();
+      });
+
+      it("says in place that the poster could not be made, then tries again", async () => {
+        const panel = await openPoster();
+        let refuse: (error: Error) => void = () => undefined;
+        jest.spyOn(print, "printToFileAsync").mockReturnValueOnce(
+          new Promise((_, reject) => {
+            refuse = reject;
+          })
+        );
+        await fireEvent.press(panel.getByTestId("wallet-poster-print"));
+        // Meanwhile, neither starts again.
+        expect(panel.getByTestId("wallet-poster-print")).toBeDisabled();
+        expect(panel.getByTestId("wallet-poster-share")).toBeDisabled();
+        await waitFor(() => expect(print.printToFileAsync).toHaveBeenCalled());
+        await act(async () => refuse(new Error("No printing service")));
+        expect(await panel.findByTestId("wallet-poster-failed")).toHaveTextContent(
+          /The poster could not be prepared\. Try again\.$/
+        );
+        expect(logged()).toContain("Making the poster failed");
+        expect(await printedHtml(panel)).toContain("Leave a tip in bitcoin");
+        expect(panel.queryByTestId("wallet-poster-failed")).toBeNull();
+      });
+
+      it("goes back to the addresses, and opens on them the next time", async () => {
+        const panel = await openPoster();
+        await fireEvent.press(panel.getByTestId("sheet-back"));
+        expect(panel.getByRole("header", { name: "Receive" })).toBeTruthy();
+        expect(panel.getByTestId("wallet-receive-address")).toBeTruthy();
+
+        await fireEvent.press(panel.getByTestId("wallet-receive-poster"));
+        await fireEvent.press(screen.getByRole("button", { name: "Close" }));
+        await waitFor(() => expect(screen.queryByTestId("wallet-receive")).toBeNull());
+        const again = await openReceive();
+        expect(again.getByRole("header", { name: "Receive" })).toBeTruthy();
+        expect(again.queryByTestId("wallet-poster-print")).toBeNull();
+      });
+
+      it("stays open at a payment received, each said by a notification", async () => {
+        const panel = await openPoster();
+        await waitFor(() => expect(sdk.sdkListenerCount(sdk.fakeWallet)).toBe(2));
+        await receiveOverLightning(25_000n);
+        expect(within(await screen.findByTestId("notification")).getByText(chf(2500))).toBeTruthy();
+        expect(panel.getByTestId("wallet-poster-print")).toBeTruthy();
+        await receiveOverLightning(50_000n, "p-second");
+        expect(await screen.findByText(chf(5000), {}, { timeout: 5000 })).toBeTruthy();
+        expect(panel.getByTestId("wallet-poster-print")).toBeTruthy();
+
+        // Back on the addresses, the next one closes the panel, as ever.
+        await fireEvent.press(panel.getByTestId("sheet-back"));
+        await receiveOverLightning(10_000n, "p-third");
+        await waitFor(() => expect(screen.queryByTestId("wallet-receive")).toBeNull());
+      });
+
+      it("shows its settings beside the preview on desktop, in a wider dialog", async () => {
+        mockDesktop.mockReturnValue(true);
+        const panel = await openPoster();
+        expect(screen.getByTestId("wallet-receive")).toHaveStyle({ maxWidth: 720 });
+        expect(panel.getByTestId("wallet-poster-preview")).toHaveStyle({ width: 288 });
+        expect(await printedHtml(panel)).toContain("Leave a tip in bitcoin");
+      });
     });
 
     it('puts its icon just before "Discreet" on desktop, its dialog with "Copy the address" alone', async () => {

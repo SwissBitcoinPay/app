@@ -4563,6 +4563,28 @@ const fr = {
       received: "Paiement reçu",
       receivedOnchain: "Paiement onchain reçu, en confirmation"
     },
+    // The poster of "Receive" (src/features/wallet/poster/); `printed`: on the sheet, in its own language.
+    poster: {
+      open: "Affichette à imprimer",
+      title: "Affichette",
+      preview: "Aperçu de l'affichette",
+      settings: "Réglages de l'affichette",
+      phrase: "Phrase",
+      phrases: { tip: "Pourboire", donation: "Don", custom: "Autre" },
+      customPhrase: "Votre phrase",
+      format: "Format",
+      formats: { a4: "Pleine page", a5: "Deux demi-pages" },
+      formatHint: "Deux affichettes sur une feuille A4, à découper.",
+      note: "Pour les pourboires et les dons, pas pour une vente : ces paiements arrivent dans votre portefeuille sans montant convenu, sans ticket ni employé.",
+      print: "Imprimer",
+      share: "Partager le PDF",
+      failed: "L'affichette n'a pas pu être préparée. Réessayez.",
+      printed: {
+        tip: "Laissez un pourboire en bitcoin",
+        donation: "Faites un don en bitcoin",
+        how: "Scannez avec votre portefeuille Lightning et choisissez le montant."
+      }
+    },
     // "Receive": what a payment received pays (ReceiveFees.tsx). `from`: before the date it starts.
     fees: {
       each: "Sur chaque paiement reçu",
@@ -6212,12 +6234,14 @@ const fr = {
     title: {
       mail: "Langue de l'email",
       pdf: "Langue du PDF",
-      export: "Langue de l'export"
+      export: "Langue de l'export",
+      poster: "Langue de l'affichette"
     },
     change: {
       mail: "Langue de l'email : {{language}}. Changer",
       pdf: "Langue du PDF : {{language}}. Changer",
-      export: "Langue de l'export : {{language}}. Changer"
+      export: "Langue de l'export : {{language}}. Changer",
+      poster: "Langue de l'affichette : {{language}}. Changer"
     },
     yours: "Votre langue"
   },
@@ -6643,6 +6667,10 @@ const fr = {
       "wallet-search": {
         title: "Recherche de mouvements",
         body: "Dans le Portefeuille, tapez un nom, un montant ou une référence : tout l'historique du compte est parcouru."
+      },
+      poster: {
+        title: "Affichette",
+        body: "Dans Recevoir, imprimez une affichette avec votre QR code, pour les pourboires et les dons : vos clients scannent et choisissent le montant."
       }
     },
     // Sample texts of the scenes, never the account's data.
@@ -6666,6 +6694,8 @@ const fr = {
       // "Wallet"'s search: what the movements found moved.
       savingsSats: "5 000 sats",
       contactSats: "9 240 sats",
+      // The mini poster's invitation.
+      posterPhrase: "Laissez un pourboire",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

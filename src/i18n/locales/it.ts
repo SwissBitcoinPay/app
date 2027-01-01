@@ -4340,6 +4340,27 @@ const it: Translations = {
       received: "Pagamento ricevuto",
       receivedOnchain: "Pagamento onchain ricevuto, in conferma"
     },
+    poster: {
+      open: "Cartello da stampare",
+      title: "Cartello",
+      preview: "Anteprima del cartello",
+      settings: "Impostazioni del cartello",
+      phrase: "Frase",
+      phrases: { tip: "Mancia", donation: "Donazione", custom: "Altra" },
+      customPhrase: "La tua frase",
+      format: "Formato",
+      formats: { a4: "Pagina intera", a5: "Due mezze pagine" },
+      formatHint: "Due cartelli su un foglio A4, da ritagliare.",
+      note: "Per le mance e le donazioni, non per una vendita: questi pagamenti arrivano nel tuo portafoglio senza importo concordato, senza ricevuta né dipendente.",
+      print: "Stampa",
+      share: "Condividi il PDF",
+      failed: "Non è stato possibile preparare il cartello. Riprova.",
+      printed: {
+        tip: "Lascia una mancia in bitcoin",
+        donation: "Fai una donazione in bitcoin",
+        how: "Scansiona con il tuo portafoglio Lightning e scegli l'importo."
+      }
+    },
     fees: {
       each: "Su ogni pagamento ricevuto",
       eachConverted: "Su ogni pagamento ricevuto, convertito in {{currency}}",
@@ -5919,12 +5940,14 @@ const it: Translations = {
     title: {
       mail: "Lingua dell'email",
       pdf: "Lingua del PDF",
-      export: "Lingua dell'esportazione"
+      export: "Lingua dell'esportazione",
+      poster: "Lingua del cartello"
     },
     change: {
       mail: "Lingua dell'email: {{language}}. Cambia",
       pdf: "Lingua del PDF: {{language}}. Cambia",
-      export: "Lingua dell'esportazione: {{language}}. Cambia"
+      export: "Lingua dell'esportazione: {{language}}. Cambia",
+      poster: "Lingua del cartello: {{language}}. Cambia"
     },
     yours: "La tua lingua"
   },
@@ -6344,6 +6367,10 @@ const it: Translations = {
       "wallet-search": {
         title: "Ricerca dei movimenti",
         body: "Nel Portafoglio, scrivi un nome, un importo o un riferimento: la ricerca copre tutto lo storico del conto."
+      },
+      poster: {
+        title: "Cartello",
+        body: "In Ricevi, stampa un cartello con il tuo codice QR, per le mance e le donazioni: i clienti lo scansionano e scelgono l'importo."
       }
     },
     scenes: {
@@ -6365,6 +6392,7 @@ const it: Translations = {
       topUpPaid: "Bonifico · CHF 100,00",
       savingsSats: "5.000 sats",
       contactSats: "9.240 sats",
+      posterPhrase: "Lascia una mancia",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

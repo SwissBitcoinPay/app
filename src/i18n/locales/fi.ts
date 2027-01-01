@@ -4255,6 +4255,27 @@ const fi: Translations = {
       received: "Maksu vastaanotettu",
       receivedOnchain: "Onchain-maksu vastaanotettu, vahvistetaan"
     },
+    poster: {
+      open: "Tulostettava juliste",
+      title: "Juliste",
+      preview: "Julisteen esikatselu",
+      settings: "Julisteen asetukset",
+      phrase: "Teksti",
+      phrases: { tip: "Juomaraha", donation: "Lahjoitus", custom: "Muu" },
+      customPhrase: "Oma tekstisi",
+      format: "Muoto",
+      formats: { a4: "Koko sivu", a5: "Kaksi puolikasta sivua" },
+      formatHint: "Kaksi julistetta yhdellä A4-arkilla, leikattavaksi.",
+      note: "Juomarahoille ja lahjoituksille, ei myynnille: nämä maksut saapuvat lompakkoosi ilman sovittua summaa, kuittia tai työntekijää.",
+      print: "Tulosta",
+      share: "Jaa PDF",
+      failed: "Julistetta ei voitu valmistella. Yritä uudelleen.",
+      printed: {
+        tip: "Jätä juomaraha bitcoineina",
+        donation: "Lahjoita bitcoineina",
+        how: "Skannaa Lightning-lompakollasi ja valitse summa."
+      }
+    },
     fees: {
       each: "Jokaisesta vastaanotetusta maksusta",
       eachConverted: "Jokaisesta vastaanotetusta maksusta, muunnetaan valuuttaan {{currency}}",
@@ -5811,12 +5832,14 @@ const fi: Translations = {
     title: {
       mail: "Sähköpostin kieli",
       pdf: "PDF:n kieli",
-      export: "Viennin kieli"
+      export: "Viennin kieli",
+      poster: "Julisteen kieli"
     },
     change: {
       mail: "Sähköpostin kieli: {{language}}. Vaihda",
       pdf: "PDF:n kieli: {{language}}. Vaihda",
-      export: "Viennin kieli: {{language}}. Vaihda"
+      export: "Viennin kieli: {{language}}. Vaihda",
+      poster: "Julisteen kieli: {{language}}. Vaihda"
     },
     yours: "Sinun kielesi"
   },
@@ -6236,6 +6259,10 @@ const fi: Translations = {
       "wallet-search": {
         title: "Tapahtumien haku",
         body: "Kirjoita Lompakossa nimi, summa tai viite: haku käy läpi tilisi koko historian."
+      },
+      poster: {
+        title: "Juliste",
+        body: "Tulosta kohdassa Vastaanota juliste QR-koodillasi juomarahoja ja lahjoituksia varten: asiakkaasi skannaavat sen ja valitsevat summan."
       }
     },
     scenes: {
@@ -6257,6 +6284,7 @@ const fi: Translations = {
       topUpPaid: "Tilisiirto · 100,00 CHF",
       savingsSats: "5 000 sats",
       contactSats: "9 240 sats",
+      posterPhrase: "Jätä juomaraha",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

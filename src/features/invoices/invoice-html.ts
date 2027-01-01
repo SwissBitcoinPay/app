@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 
-import { qrRuns } from "@/components/ui/qr-modules";
+import { qrRuns, type QrLevel } from "@/components/ui/qr-modules";
 import type { Language } from "@/i18n/languages";
 import { invoiceTotals, lineNetMinor } from "@/lib/invoice/amounts";
 import { formatInvoiceNumber, type Invoice } from "@/lib/invoice/record";
@@ -56,11 +56,11 @@ export function escapeHtml(text: string): string {
 }
 
 /**
- * `text` escaped, for the invoice: the narrow no-break space (U+202F, the group separator of fr-FR
+ * `text` escaped, for a document: the narrow no-break space (U+202F, the group separator of fr-FR
  * amounts, "1 234,50", and of fr-CH ones in older locale data) is not in Plus Jakarta Sans, whose
  * text would take it from another font: a no-break space (U+00A0, which it has) stands for it.
  */
-function text(value: string): string {
+export function text(value: string): string {
   return escapeHtml(value.replace(/ /g, " "));
 }
 
@@ -73,11 +73,14 @@ function paragraphs(value: string): string {
  * A logo the PDF shows: a data URI of a PNG or a JPEG in standard base64, nothing else (no other
  * scheme, type nor character that could leave the attribute it is written in).
  */
-const LOGO_DATA_URI = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
+export const LOGO_DATA_URI = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
 
-/** The QR code of `value` as an SVG of `size` pixels, its quiet zone included (4 modules). */
-export function qrSvg(value: string, size: number): string {
-  const { count, rows } = qrRuns(value);
+/**
+ * The QR code of `value` as an SVG of `size` pixels, its quiet zone included (4 modules), error
+ * correction M by default.
+ */
+export function qrSvg(value: string, size: number, level?: QrLevel): string {
+  const { count, rows } = qrRuns(value, level);
   const quiet = 4;
   const side = count + quiet * 2;
   const rects = rows

@@ -4,13 +4,14 @@ import * as Sharing from "expo-sharing";
 import { Platform } from "react-native";
 
 import { logFailure } from "@/lib/log/log";
-import { withSystemUi } from "@/lib/system-ui";
+import { expectSystemUi, withSystemUi } from "@/lib/system-ui";
 
 import { A4_POINTS, marginsInPoints, withPage, type PageMargins } from "./pdf-page";
 
 /*
  * A PDF made by the app, in the apps (expo-print and expo-sharing): an invoice's ("Download the
- * PDF", invoice-html.ts) or the wallet's statement ("Export", src/features/wallet/export/).
+ * PDF", invoice-html.ts), the wallet's statement ("Export", src/features/wallet/export/) or the
+ * poster of "Receive" (src/features/wallet/poster/).
  * expo-print turns its HTML into a PDF file of the app's cache, which the system's share sheet
  * sends, saves to Files or prints. The web prints the page in a frame of its own (pdf.web.ts). The
  * file is named after what it holds (invoiceFileName: "Invoice-2026-0042.pdf"), the name the share
@@ -20,18 +21,23 @@ import { A4_POINTS, marginsInPoints, withPage, type PageMargins } from "./pdf-pa
 
 /**
  * Makes the PDF of `html` on A4 pages with `margins`, a file of the app's cache named `fileName`:
- * its URI. Also attached to an invoice's mail (invoice-mail.ts).
+ * its URI. Also attached to an invoice's mail (invoice-mail.ts). `onePage`: a document meant for one
+ * sheet, whose further pages are logged.
  */
 export async function writePdf(
   html: string,
   fileName: string,
-  margins: PageMargins
+  margins: PageMargins,
+  onePage = false
 ): Promise<string> {
-  const { uri } = await Print.printToFileAsync(
+  const { uri, numberOfPages } = await Print.printToFileAsync(
     Platform.OS === "ios"
       ? { html: withPage(html), ...A4_POINTS, margins: marginsInPoints(margins) }
       : { html: withPage(html, margins), ...A4_POINTS }
   );
+  if (onePage && numberOfPages > 1) {
+    logFailure("A document of one page took more", { name: "PdfPages", code: numberOfPages });
+  }
   const file = new File(uri);
   try {
     // The same name for the same document: the copy made last replaces the one before.
@@ -48,9 +54,10 @@ export async function sharePdf(
   html: string,
   title: string,
   fileName: string,
-  margins: PageMargins
+  margins: PageMargins,
+  onePage = false
 ): Promise<void> {
-  const uri = await writePdf(html, fileName, margins);
+  const uri = await writePdf(html, fileName, margins, onePage);
   // The system's share sheet over the app: coming back is not leaving it (src/lib/system-ui.ts).
   await withSystemUi(() =>
     Sharing.shareAsync(uri, {
@@ -59,4 +66,26 @@ export async function sharePdf(
       dialogTitle: title
     })
   );
+}
+
+/** What expo-print rejects with on iOS when its dialog is closed without printing. */
+const PRINT_DISMISSED = "ERR_PRINT_INCOMPLETE";
+
+/**
+ * Makes the PDF of `html`, a document of one page named `fileName`, and opens the system's print
+ * dialog with it. Dismissed: nothing to say. Android resolves as soon as the dialog is asked for,
+ * before the app leaves the foreground: the trip is announced (src/lib/system-ui.ts).
+ */
+export async function printPdf(
+  html: string,
+  fileName: string,
+  margins: PageMargins
+): Promise<void> {
+  const uri = await writePdf(html, fileName, margins, true);
+  if (Platform.OS === "android") expectSystemUi();
+  try {
+    await withSystemUi(() => Print.printAsync({ uri }));
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code !== PRINT_DISMISSED) throw error;
+  }
 }

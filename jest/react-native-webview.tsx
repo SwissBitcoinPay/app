@@ -3,7 +3,7 @@
  * through `shownWebView` to play its page: its load, its errors, the navigations and windows it
  * asks for, its web process ending. `webViewMounts` counts the views mounted, each a new page.
  */
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { View } from "react-native";
 import type { WebViewProps } from "react-native-webview";
 
@@ -32,13 +32,16 @@ export function webViewMounts(): number {
 }
 
 export function WebView(props: WebViewProps) {
+  const own = useRef(props);
   useEffect(() => {
     mounts += 1;
     return () => {
-      shown = null;
+      // One left while another shows in its place (a cross-fade): the other stays the one shown.
+      if (shown === own.current) shown = null;
     };
   }, []);
   useEffect(() => {
+    own.current = props;
     shown = props;
   }, [props]);
   return <View testID={props.testID} />;

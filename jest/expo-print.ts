@@ -13,11 +13,11 @@ export type PageOptions = {
   margins?: { top: number; right: number; bottom: number; left: number };
 };
 
-export const printed: { html: string }[] = [];
+export const printed: { html: string; uri?: string }[] = [];
 export const files: { html: string; uri: string; page: PageOptions }[] = [];
 
-export async function printAsync(options: { html?: string }): Promise<void> {
-  printed.push({ html: options.html ?? "" });
+export async function printAsync(options: { html?: string; uri?: string }): Promise<void> {
+  printed.push({ html: options.html ?? "", ...(options.uri ? { uri: options.uri } : {}) });
 }
 
 export async function printToFileAsync(

@@ -94,7 +94,12 @@ const OWN = ["wss://relay.bakery.example"];
 const NEW = ["wss://relay-1.bakery.example", "wss://relay-2.bakery.example"];
 const ADDRESS = "sattleme02c6047f94@breez.tips";
 const METADATA = `[["text/plain","Fine Bakery"],["text/identifier","${ADDRESS}"]]`;
-const START = Date.UTC(2026, 9, 3, 13, 10, 30) / 1000;
+/**
+ * When the sales were made: a month ago. The copies read the witnesses of the last 90 days
+ * (WITNESS_LOOKBACK_SECONDS), and the check before a change the pending payments of the last 14
+ * (PENDING_LOOKBACK_SECONDS).
+ */
+const START = Math.floor(Date.now() / 1000) - 30 * 24 * 3600;
 const FIAT = { minor: 2450, digits: 2, currency: "CHF" };
 const MEMBER = "0123456789abcdef0123456789abcdef";
 const INTEGRATION = "00112233445566778899aabbccddeeff";

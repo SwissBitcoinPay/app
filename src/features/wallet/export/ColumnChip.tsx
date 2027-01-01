@@ -12,6 +12,8 @@ type ColumnChipProps = {
   ticked: boolean;
   disabled: boolean;
   onPress: () => void;
+  /** "radio": one choice among several (the poster's phrase and format). */
+  role?: "checkbox" | "radio";
   testID: string;
 };
 
@@ -20,14 +22,21 @@ type ColumnChipProps = {
  * check once ticked, as the period's tiles. Its 44 pt touch floor is its own height
  * (react-native-web ignores `hitSlop`). Disabled: sand, a ticked one in bold.
  */
-export function ColumnChip({ label, ticked, disabled, onPress, testID }: ColumnChipProps) {
+export function ColumnChip({
+  label,
+  ticked,
+  disabled,
+  onPress,
+  role = "checkbox",
+  testID
+}: ColumnChipProps) {
   const { colors } = useTheme();
   const styles = useStyles();
   const choiceFill = useChoiceFill();
   const { hovered, hoverProps } = useHover();
   return (
     <Pressable
-      accessibilityRole="checkbox"
+      accessibilityRole={role}
       accessibilityState={{ checked: ticked, disabled }}
       disabled={disabled}
       onPress={onPress}

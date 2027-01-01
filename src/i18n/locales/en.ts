@@ -4244,6 +4244,27 @@ const en: Translations = {
       received: "Payment received",
       receivedOnchain: "On-chain payment received, confirming"
     },
+    poster: {
+      open: "Poster to print",
+      title: "Poster",
+      preview: "Preview of the poster",
+      settings: "Poster settings",
+      phrase: "Phrase",
+      phrases: { tip: "Tip", donation: "Donation", custom: "Other" },
+      customPhrase: "Your phrase",
+      format: "Format",
+      formats: { a4: "Full page", a5: "Two half pages" },
+      formatHint: "Two posters on an A4 sheet, to cut out.",
+      note: "For tips and donations, not for a sale: these payments arrive in your wallet with no agreed amount, no receipt and no employee.",
+      print: "Print",
+      share: "Share the PDF",
+      failed: "The poster could not be prepared. Try again.",
+      printed: {
+        tip: "Leave a tip in bitcoin",
+        donation: "Donate in bitcoin",
+        how: "Scan with your Lightning wallet and choose the amount."
+      }
+    },
     fees: {
       each: "On each payment received",
       eachConverted: "On each payment received, converted to {{currency}}",
@@ -5805,12 +5826,14 @@ const en: Translations = {
     title: {
       mail: "Email language",
       pdf: "PDF language",
-      export: "Export language"
+      export: "Export language",
+      poster: "Poster language"
     },
     change: {
       mail: "Email language: {{language}}. Change",
       pdf: "PDF language: {{language}}. Change",
-      export: "Export language: {{language}}. Change"
+      export: "Export language: {{language}}. Change",
+      poster: "Poster language: {{language}}. Change"
     },
     yours: "Your language"
   },
@@ -6222,6 +6245,10 @@ const en: Translations = {
       "wallet-search": {
         title: "Transaction search",
         body: "In Wallet, type a name, an amount or a reference: your account's whole history is searched."
+      },
+      poster: {
+        title: "Poster",
+        body: "In Receive, print a poster with your QR code, for tips and donations: your customers scan it and choose the amount."
       }
     },
     scenes: {
@@ -6243,6 +6270,7 @@ const en: Translations = {
       topUpPaid: "Bank transfer · CHF 100.00",
       savingsSats: "5,000 sats",
       contactSats: "9,240 sats",
+      posterPhrase: "Leave a tip",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",
