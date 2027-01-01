@@ -16,6 +16,7 @@ import {
 import { saveCatalogKeys } from "@/features/terminal/catalog-key";
 import { saveDeviceBankCardLink } from "@/features/tap-to-pay/device-link";
 import { forgetAccountSales } from "@/features/terminal/sale-follow";
+import { supportContactFields } from "@/lib/contact/support-contact";
 import { logFailure } from "@/lib/log/log";
 import {
   copyImageTo,
@@ -301,7 +302,8 @@ export async function joinTeam({
     // This installation, which its device record names (src/features/profiles/memberships.ts).
     holder: bytesToHex(secureRandomBytes(16))
   };
-  const { onchain, logo, fullLogo, fullLogoOnDark, ...details } = channel.profile;
+  const { onchain, logo, fullLogo, fullLogoOnDark, supportEmail, supportWebsite, ...details } =
+    channel.profile;
   const profile: MemberTerminalProfile = {
     version: MEMBER_PROFILE_VERSION,
     team: invite.team,
@@ -326,7 +328,8 @@ export async function joinTeam({
     onchainTolerance: channel.onchainTolerance ?? 0,
     bitcoinNode: channel.bitcoinNode ?? null,
     suspendedFrom: channel.suspendedFrom ?? null,
-    ...(channel.bankCardLinks ? { cardLinks: true } : {})
+    ...(channel.bankCardLinks ? { cardLinks: true } : {}),
+    ...supportContactFields({ supportEmail, supportWebsite })
   });
   await saveBranding(invite.team, {
     logo,
@@ -958,13 +961,15 @@ async function syncChannel(): Promise<MembershipSync> {
     // tolerance of on-chain underpayments its new sales hold, the
     // merchant's own Bitcoin node, and when the business takes no new payment any more (its point
     // of sale stops at that time on its own: src/features/terminal/suspension.tsx).
-    const { onchain, logo, fullLogo, fullLogoOnDark, ...details } = channel.profile;
+    const { onchain, logo, fullLogo, fullLogoOnDark, supportEmail, supportWebsite, ...details } =
+      channel.profile;
     await savePosOptions(membership.team, {
       onchain,
       onchainTolerance: channel.onchainTolerance ?? 0,
       bitcoinNode: channel.bitcoinNode ?? null,
       suspendedFrom: channel.suspendedFrom ?? null,
-      ...(channel.bankCardLinks ? { cardLinks: true } : {})
+      ...(channel.bankCardLinks ? { cardLinks: true } : {}),
+      ...supportContactFields({ supportEmail, supportWebsite })
     });
     // The business's avatar and full logo, with the photo of now (a photo being saved waits:
     // withOwnBranding).
@@ -978,7 +983,10 @@ async function syncChannel(): Promise<MembershipSync> {
     // Its lot of on-chain addresses, given by the owner (member-addresses.ts).
     await syncMemberLot(membership.team, keys, { publish: moved });
     if (
-      !sameTeamProfile({ ...profile, onchain, logo, fullLogo, fullLogoOnDark }, channel.profile) ||
+      !sameTeamProfile(
+        { ...profile, onchain, logo, fullLogo, fullLogoOnDark, supportEmail, supportWebsite },
+        channel.profile
+      ) ||
       profile.memberName !== channel.name
     ) {
       const next: MemberTerminalProfile = {

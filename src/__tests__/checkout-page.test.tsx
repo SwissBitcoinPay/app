@@ -259,6 +259,26 @@ describe("the business's logo", () => {
   });
 });
 
+describe("the business's contact", () => {
+  it("shows the contact the integration's server copied into the record", async () => {
+    await newCheckout({ value: { supportEmail: "contact@maboutique.ch" } });
+    await open();
+    expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+    expect(screen.getByText("Any questions? Contact Fine Bakery")).toBeTruthy();
+    expect(
+      within(screen.getByTestId("contact-email")).getByText("contact@maboutique.ch")
+    ).toBeTruthy();
+    expect(screen.queryByTestId("contact-website")).toBeNull();
+  });
+
+  it("works as before without a contact in the record, or with one not valid", async () => {
+    await newCheckout({ value: { supportWebsite: "http://maboutique.ch" } });
+    await open();
+    expect(await screen.findByText("Waiting for the payment", undefined, WAIT)).toBeTruthy();
+    expect(screen.queryByTestId("business-contact")).toBeNull();
+  });
+});
+
 describe("a checkout link with an on-chain address (version 2)", () => {
   it("shows one code for both, and opens that code in the wallet", async () => {
     const hash = await newCheckout({ value: withAddress() });

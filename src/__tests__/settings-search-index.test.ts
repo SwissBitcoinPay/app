@@ -63,6 +63,7 @@ describe("The index of Settings", () => {
       "business-name",
       "avatar",
       "full-logo",
+      "customer-contact",
       "domain",
       "domain-name",
       "address",

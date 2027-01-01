@@ -2,6 +2,7 @@
 
 - **Moeda de referência**: o **rial omanense (OMR)** pode ser escolhido, com as suas três casas decimais, também como **Moeda da caixa**. Os seus montantes seguem o preço do bitcoin em dólares, à paridade fixa de 2,6008 dólares por 1 rial, revista todos os anos.
 - **Carteira**: Encontre um movimento escrevendo um nome, um montante ou uma referência: a pesquisa percorre todo o histórico da sua conta. Em **Receber**, imprima um **cartaz** com o seu código QR, para gorjetas e donativos: os clientes leem-no e escolhem o montante. <!-- preview:wallet-search --> <!-- preview:poster -->
+- **Página de pagamento**: indique um **contacto para os seus clientes** (e-mail, site ou ambos) em Definições › Identidade: aparece na página de pagamento das suas ligações e faturas. <!-- preview:customer-contact -->
 
 ### Melhorado
 
@@ -11,3 +12,4 @@
 
 - **Cobrança**: na app web, quando o navegador não permite o NFC ou o NFC do telemóvel está desativado, o ecrã di-lo e explica o que fazer, em vez de mostrar «Cartão não lido».
 - **Cartões**: em **Carregar**, depois de «Acompanhar os meus carregamentos», a app indica que está a ler os seus carregamentos e depois mostra «Nenhum carregamento em curso» e o acesso aos carregamentos concluídos, em vez de não mostrar nada.
+- **Novidades**: no computador, o botão «Experimentar» de uma novidade abre as Definições no sítio certo, em vez de parar sempre em «Identidade».

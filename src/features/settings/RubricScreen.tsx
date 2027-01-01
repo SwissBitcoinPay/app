@@ -12,14 +12,14 @@ import { ownerRubrics, RubricContent } from "./OwnerSettings";
 import type { OwnerRubric } from "./OwnerRubrics";
 import { SettingsPage } from "./parts";
 import { RUBRIC_LABELS } from "./rubrics";
-import { useFocusParam } from "./search/focus";
+import { tabHref, useFocusParam } from "./search/focus";
 import { useAccountSettings } from "./useAccountSettings";
 
 /**
  * A rubric of the owner's "Settings" on a phone: its page, over
- * the whole window, opened from its row. A computer shows it as a tab of "Settings"; a link to
- * it there, or to a rubric the account has not (a card holder's "Identity"), or with the account
- * closed (till mode), leads back to "Settings".
+ * the whole window, opened from its row. A computer shows it as a tab of "Settings", where a link
+ * to it leads (tabHref); a link to a rubric the account has not (a card holder's "Identity"), or
+ * with the account closed (till mode), leads back to "Settings".
  */
 export function OwnerRubricScreen({ rubric }: { rubric: Exclude<OwnerRubric, "help"> }) {
   const { t } = useTranslation();
@@ -28,8 +28,8 @@ export function OwnerRubricScreen({ rubric }: { rubric: Exclude<OwnerRubric, "he
   const settings = useAccountSettings();
   const unlocked = useUnlocked(isMemberProfile(profile) ? "" : profile.walletId);
   const focus = useFocusParam();
+  if (desktop) return <Redirect href={tabHref(rubric, focus?.anchor)} />;
   if (
-    desktop ||
     isMemberProfile(profile) ||
     !unlocked ||
     !settings ||
@@ -65,7 +65,7 @@ export function HelpScreen() {
   const { profile } = usePosProfile();
   const unlocked = useUnlocked(isMemberProfile(profile) ? "" : profile.walletId);
   const focus = useFocusParam();
-  if (desktop) return <Redirect href="/settings" />;
+  if (desktop) return <Redirect href={tabHref("help", focus?.anchor)} />;
   return (
     <SettingsPage title={t("settings.support.group")} focus={focus} testID="settings-page-help">
       <SupportPanel reportsEditable={isMemberProfile(profile) || unlocked} />

@@ -26,7 +26,9 @@ const keys = deriveBackupKeys(encodeWalletSecret({ mnemonic: MNEMONIC }));
 const otherKeys = deriveBackupKeys(encodeWalletSecret({ mnemonic: `${MNEMONIC} zoo` }));
 
 const settings: MerchantSettings = {
-  version: 26,
+  version: 27,
+  supportEmail: "",
+  supportWebsite: "",
   formerSplits: [],
   saleMode: "auto",
   splitReleases: [],
@@ -230,6 +232,8 @@ describe("settings backup", () => {
       formerSplits: _former,
       saleMode: _mode,
       splitReleases: _releases,
+      supportEmail: _email,
+      supportWebsite: _website,
       ...v17
     } = {
       ...settings,
@@ -271,6 +275,8 @@ describe("settings backup", () => {
       formerSplits: _former12,
       saleMode: _mode12,
       splitReleases: _releases12,
+      supportEmail: _email12,
+      supportWebsite: _website12,
       ...rest
     } = settings;
     const v12 = {
@@ -326,9 +332,15 @@ describe("settings backup", () => {
     const event = backupEvent(settings, keys);
     expect(event.content).toMatch(/^A[A-Za-z0-9+/]+={0,2}$/);
     expect(event.tags).toEqual([["d", keys.address]]);
-    // Padded to 1 KiB: the size does not tell whether there is a bank account.
+    // Padded to 2 KiB: the size does not tell whether there is a bank account, nor a contact.
     const withoutBank = { ...settings, bitcoinPercent: 100, payoutAccountId: null };
     expect(backupEvent(withoutBank, keys).content).toHaveLength(event.content.length);
+    const withContact = {
+      ...settings,
+      supportEmail: "contact@maboutique.ch",
+      supportWebsite: "https://maboutique.ch"
+    };
+    expect(backupEvent(withContact, keys).content).toHaveLength(event.content.length);
   });
 
   it("flags a newer backup it cannot read, which must not be overwritten", async () => {

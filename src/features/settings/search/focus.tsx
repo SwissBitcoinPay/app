@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useNavigation, type Href } from "expo-router";
 import {
   createContext,
   useContext,
@@ -16,6 +16,7 @@ import { makeStyles, motion, radius, space } from "@/theme";
 
 import {
   isSettingAnchor,
+  type SearchRubric,
   type SettingAnchor as AnchorName,
   type SettingsSubScreen
 } from "./settings-index";
@@ -52,12 +53,42 @@ const BLEED = space[5];
  * A phone's page opened by a search's result: the block its link names (`?focus=`), lit as the
  * page opens; null without one, or for a name that is not a setting's.
  */
-export function useFocusParam(): SettingFocus | null {
+export function useFocusParam(): Extract<SettingFocus, { kind: "anchor" }> | null {
   const { focus } = useLocalSearchParams<{ focus?: string }>();
   return useMemo(
     () => (isSettingAnchor(focus) ? { kind: "anchor", anchor: focus, nonce: 1 } : null),
     [focus]
   );
+}
+
+/**
+ * Where a link to a phone's page of `rubric` leads on a computer: its tab of "Settings", the block
+ * of `anchor` scrolled to and lit as on the phone's page (useTabLink).
+ */
+export function tabHref(rubric: SearchRubric, anchor?: AnchorName): Href {
+  return { pathname: "/settings", params: { tab: rubric, ...(anchor ? { focus: anchor } : {}) } };
+}
+
+/**
+ * A computer's "Settings" opened by tabHref: `show` its tab, among `rubrics`, and the block to
+ * light, if any. Once: the parameters go then, so that the tab chosen next stays, and the same link
+ * followed again shows it again. Anything else they hold is ignored.
+ */
+export function useTabLink<Rubric extends SearchRubric>(
+  rubrics: readonly Rubric[],
+  show: (rubric: Rubric, anchor: AnchorName | null) => void
+): void {
+  // Of this screen's own route: "Settings" stays mounted while another destination shows.
+  const navigation = useNavigation<{
+    setParams: (params: { tab: undefined; focus: undefined }) => void;
+  }>();
+  const { tab, focus } = useLocalSearchParams<{ tab?: string; focus?: string }>();
+  useEffect(() => {
+    if (tab === undefined) return;
+    const rubric = rubrics.find((name) => name === tab);
+    if (rubric) show(rubric, isSettingAnchor(focus) ? focus : null);
+    navigation.setParams({ tab: undefined, focus: undefined });
+  });
 }
 
 /**

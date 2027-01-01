@@ -42,7 +42,7 @@ import {
   useLanguageTag
 } from "./parts";
 import { RUBRIC_ICONS, RUBRIC_LABELS, SECTION_LABELS, type RubricSection } from "./rubrics";
-import { SettingFocusProvider } from "./search/focus";
+import { SettingFocusProvider, useTabLink } from "./search/focus";
 import { ownerAudience } from "./search/settings-index";
 import {
   PhoneSettingsSearch,
@@ -176,6 +176,12 @@ function OwnerDesktop({
     },
     request
   );
+  // "Try it" of a feature preview, or any link to a phone's page of a setting.
+  useTabLink(rubrics, (rubric, anchor) => {
+    search.setQuery("");
+    onTab(rubric);
+    request(anchor && { kind: "anchor", anchor });
+  });
   const { field, menu } = useDesktopSettingsSearch({ search, onSelect: select });
   return (
     <DesktopPage

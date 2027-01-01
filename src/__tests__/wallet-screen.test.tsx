@@ -185,7 +185,9 @@ const secureStore = jest.requireMock<typeof SecureStoreFake>("expo-secure-store"
 const storedDiscreet = () => parseStoredDiscreet(secureStore.items.get(DISCREET_STORE_KEY) ?? null);
 
 const settings: MerchantSettings = {
-  version: 26,
+  version: 27,
+  supportEmail: "",
+  supportWebsite: "",
   formerSplits: [],
   saleMode: "auto",
   splitReleases: [],

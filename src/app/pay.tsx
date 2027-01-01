@@ -2,7 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Logo, logoWordmarkColor } from "@/components/layout/Logo";
@@ -42,6 +42,7 @@ import { ReceivedTransactions } from "@/features/onchain/ReceivedTransactions";
 import { TxLink } from "@/features/onchain/TxLink";
 import { UnderpaidChain } from "@/features/onchain/UnderpaidChain";
 import type { DetailTransaction, PaymentDetails } from "@/features/payment-link/details";
+import { ContactLinks, type LinkContact } from "@/features/payment-link/ContactLinks";
 import type { LinkLogo } from "@/features/payment-link/link-logo";
 import { AutoReturnRing } from "@/features/terminal/AutoReturnRing";
 import { INVOICE_EXPIRY_SECONDS } from "@/features/terminal/invoice";
@@ -117,7 +118,12 @@ export default function PaymentLinkScreen() {
     if (returnedFragment !== null) replaceFragment(returnedFragment);
   }, [returnedFragment]);
   const fragment = urlFragment || (returnedFragment ?? "");
-  if (fragment === "" && returned) return <PageFrame logo={null}>{() => <CardReturn />}</PageFrame>;
+  if (fragment === "" && returned)
+    return (
+      <PageFrame logo={null} contact={null}>
+        {() => <CardReturn />}
+      </PageFrame>
+    );
   // Another link pasted in this tab only changes the fragment: it starts afresh.
   if (parseCheckoutFragment(fragment).status !== "other") {
     return <CheckoutPage key={fragment} fragment={fragment} />;
@@ -169,14 +175,18 @@ const HEADER_LOGO = { mobile: { width: 180, height: 48 }, desktop: { width: 200,
 /**
  * The page's frame: its header (the business's logo, when the link names one, centred, the switch
  * of theme on its right; never sattle.me's, which the footer names), then `children`, laid out for
- * a phone or a desktop, then the footer, "Powered by sattle.me", a link to its site.
+ * a phone or a desktop, then the business's contact, when the link names one, at the same place on
+ * every screen, then the footer, "Powered by sattle.me", a link to its site.
  */
 function PageFrame({
   logo,
+  contact,
   children
 }: {
   /** The business's logo the link names; null without one (or before the link is read). */
   logo: LinkLogo | null;
+  /** How to reach the business, as the link says; null without any (or before the link is read). */
+  contact: LinkContact | null;
   children: (desktop: boolean) => ReactNode;
 }) {
   const styles = useStyles();
@@ -217,7 +227,12 @@ function PageFrame({
           </View>
         </View>
         {children(desktop)}
-        <PoweredBySattle />
+        {contact ? (
+          <Arrival fade style={styles.contact}>
+            <ContactLinks contact={contact} />
+          </Arrival>
+        ) : null}
+        <PoweredBySattle style={contact ? styles.footerAfterContact : undefined} />
       </View>
     </ScrollView>
   );
@@ -227,11 +242,11 @@ function PageFrame({
  * The page's footer: "Powered by" and sattle.me's logo, discreet, a link to its site. "Powered by"
  * in the colour of the logo's "sattle" in the theme in use: the two read as one.
  */
-function PoweredBySattle() {
+function PoweredBySattle({ style }: { style?: StyleProp<ViewStyle> }) {
   const styles = useStyles();
   const { t } = useTranslation();
   return (
-    <View style={styles.footerRow}>
+    <View style={[styles.footerRow, style]}>
       <Pressable
         {...externalLinkProps(SATTLE_ME_URL)}
         accessibilityRole="link"
@@ -255,7 +270,7 @@ function SharedInvoicePage({
   cardSecret: string | null;
 }) {
   const { t } = useTranslation();
-  const { state, now, logo, retry, proof } = useSharedInvoice(fragment, cardSecret);
+  const { state, now, logo, contact, retry, proof } = useSharedInvoice(fragment, cardSecret);
   const loading =
     state.phase === "checking"
       ? waitingLabel(t, state)
@@ -275,7 +290,7 @@ function SharedInvoicePage({
   const label = loading ?? (hold ? (lastLoading ?? t("paymentLink.loading")) : null);
   const business = shownBusiness(state);
   return (
-    <PageFrame logo={logo}>
+    <PageFrame logo={logo} contact={contact}>
       {(desktop) => (
         <WaitThen label={label}>
           {business !== null && (business !== "" || domain !== null) ? (
@@ -401,7 +416,7 @@ function WaitThen({ label, children }: { label: string | null; children: ReactNo
 
 function CheckoutPage({ fragment }: { fragment: string }) {
   const { t } = useTranslation();
-  const { state, now, id, logo, retry } = useCheckoutLink(fragment);
+  const { state, now, id, logo, contact, retry } = useCheckoutLink(fragment);
   const label =
     state.phase === "loading"
       ? t("paymentLink.loading")
@@ -409,7 +424,7 @@ function CheckoutPage({ fragment }: { fragment: string }) {
         ? t("pos.checkingPayment")
         : null;
   return (
-    <PageFrame logo={logo}>
+    <PageFrame logo={logo} contact={contact}>
       {(desktop) => (
         <WaitThen label={label}>
           <CheckoutContent state={state} now={now} id={id} desktop={desktop} onRetry={retry} />
@@ -1956,7 +1971,9 @@ const useStyles = makeStyles(({ colors, shadow, scheme }) => ({
   headerEnd: { alignItems: "flex-end" },
   // Between the two sides: the business's logo, centred.
   headerLogo: { flex: 1, minWidth: 0, maxWidth: undefined },
+  contact: { marginTop: 28 },
   footerRow: { alignItems: "center", marginTop: 28 },
+  footerAfterContact: { marginTop: 4 },
   poweredBy: {
     minHeight: control.min,
     flexDirection: "row",

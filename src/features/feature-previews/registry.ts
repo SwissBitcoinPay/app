@@ -31,7 +31,11 @@ export type Preview = {
   layouts?: readonly Layout[];
   /** The platforms its feature exists on; absent: all ("the apps": ios and android). */
   platforms?: readonly PreviewPlatform[];
-  /** Where "Try it" leads: a destination open to each of its audiences. Absent: no "Try it". */
+  /**
+   * Where "Try it" leads: a destination open to each of its audiences. Absent: no "Try it". A
+   * setting: its phone's page, with `?focus=` its block (SETTING_ANCHORS), scrolled to and lit; a
+   * computer shows the same in its tab of "Settings" (tabHref, src/features/settings/search/).
+   */
   action?: Href;
   /**
    * Its destination opens in till mode too (the account closed): "Try it" asks no passkey. Absent:
@@ -86,7 +90,12 @@ export const PREVIEWS = {
   // The magnifying glass beside "Export" in "Wallet" (src/features/activity/ActivitySearch.tsx).
   "wallet-search": { audiences: ["owner"], action: "/wallet" },
   // "Poster to print" of "Receive" in "Wallet" (src/features/wallet/poster/).
-  poster: { audiences: ["owner"], action: "/wallet" }
+  poster: { audiences: ["owner"], action: "/wallet" },
+  // "Contact for your customers" (Settings › Identity), shown on the payers' pages.
+  "customer-contact": {
+    audiences: ["owner"],
+    action: "/settings/identity?focus=customer-contact"
+  }
 } as const satisfies Record<string, Preview>;
 
 export type PreviewId = keyof typeof PREVIEWS;

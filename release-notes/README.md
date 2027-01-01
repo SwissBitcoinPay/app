@@ -51,7 +51,8 @@ new. Its change adds:
 - its targets to `PREVIEWS` (`src/features/feature-previews/registry.ts`): the audiences (owner,
   card holder; an employee's device shows none), the layouts (computer, phone) and the platforms
   (web, iOS, Android) where the feature exists, and the screen "Try it" opens (`tillMode` when it
-  opens with the account closed: no passkey asked);
+  opens with the account closed: no passkey asked; a setting: its phone's page and its block,
+  `/settings/<rubric>?focus=<anchor>`, which a computer shows in its tab);
 - its scene to `SCENES` (`src/features/feature-previews/scenes.ts`), drawn in the app with
   Reanimated (`scenes/Scene.tsx`).
 

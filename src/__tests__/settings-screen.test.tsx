@@ -816,6 +816,47 @@ describe("Settings of the owner, on a phone", () => {
     await waitFor(() => expect(getAccountSettings()?.vatNumber).toBe(""));
   });
 
+  it("saves the contact for the customers, each part alone, a refused one said under its field", async () => {
+    await ownerDevice();
+    await open("/settings/identity");
+    const email = () => screen.getByTestId("customer-contact-email");
+    const website = () => screen.getByTestId("customer-contact-website");
+    await screen.findByTestId("customer-contact");
+    await fireEvent.changeText(website(), " https://MaBoutique.ch ");
+    await fireEvent(website(), "blur");
+    expect(await screen.findByText("Contact saved")).toBeTruthy();
+    expect(getAccountSettings()).toMatchObject({
+      supportEmail: "",
+      supportWebsite: "https://maboutique.ch"
+    });
+    // Shown without its scheme.
+    await waitFor(() => expect(website().props.value).toBe("maboutique.ch"));
+
+    // Refused: said under the field, what was typed kept there, nothing saved.
+    await fireEvent.changeText(website(), "http://maboutique.ch");
+    await fireEvent(website(), "blur");
+    expect(await screen.findByText("Enter a website, for example myshop.com")).toBeTruthy();
+    expect(website().props.value).toBe("http://maboutique.ch");
+    expect(getAccountSettings()?.supportWebsite).toBe("https://maboutique.ch");
+    await fireEvent.changeText(email(), "contact@maboutique");
+    await fireEvent(email(), "submitEditing");
+    expect(await screen.findByText("Enter a valid email address.")).toBeTruthy();
+    expect(getAccountSettings()?.supportEmail).toBe("");
+
+    await fireEvent.changeText(email(), "contact@maboutique.ch");
+    await fireEvent(email(), "submitEditing");
+    await waitFor(() => expect(getAccountSettings()?.supportEmail).toBe("contact@maboutique.ch"));
+    // Emptied: removed, the other kept.
+    await fireEvent.changeText(website(), "");
+    expect(screen.queryByText("Enter a website, for example myshop.com")).toBeNull();
+    await fireEvent(website(), "blur");
+    expect(await screen.findByText("Contact removed")).toBeTruthy();
+    expect(getAccountSettings()).toMatchObject({
+      supportEmail: "contact@maboutique.ch",
+      supportWebsite: ""
+    });
+  });
+
   it("sets the tolerance of on-chain underpayments: none at first, by tenths up to 10 %", async () => {
     await ownerDevice();
     await open("/settings");
@@ -977,12 +1018,12 @@ describe("Settings of the owner, on a phone", () => {
     expect(getAccountSettings()?.onchainPayments).toBe(true);
   });
 
-  it('opens a phone\'s rubric page on a computer as its tab: back to "Settings"', async () => {
+  it('opens a phone\'s rubric page on a computer as its tab of "Settings"', async () => {
     await ownerDevice();
     mockDesktop.mockReturnValue(true);
     const { router } = await open("/settings/charging");
     await waitFor(() => expect(router.getPathname()).toBe("/settings"));
-    expect(await screen.findByTestId("settings-tabs")).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId("settings-tab-charging")).toBeSelected());
   });
 
   it("edits the relays on their own screen: an address checked, the lights, then saved", async () => {

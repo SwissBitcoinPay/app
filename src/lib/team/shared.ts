@@ -1,4 +1,5 @@
 import { MEMBER_NAME_MAX_LENGTH } from "@/config/team";
+import { sameSupportContact, supportContactFields } from "@/lib/contact/support-contact";
 import { lightningAddressUrl } from "@/lib/lightning/lnurl";
 import {
   parseImageView,
@@ -53,6 +54,12 @@ export type TeamProfile = {
   fullLogo?: string;
   /** The view of the full logo's light version, for a dark background; only with `fullLogo`. */
   fullLogoOnDark?: string;
+  /**
+   * How to reach the business (src/lib/contact/support-contact.ts), which the point of sale puts in
+   * its payment links. Each absent without one: optional fields, as `fullLogo`.
+   */
+  supportEmail?: string;
+  supportWebsite?: string;
 };
 
 export function parseTeamProfile(value: unknown): TeamProfile | null {
@@ -83,7 +90,9 @@ export function parseTeamProfile(value: unknown): TeamProfile | null {
     onchain: p.onchain,
     logo,
     ...(fullLogo !== null ? { fullLogo } : {}),
-    ...(fullLogoOnDark !== null ? { fullLogoOnDark } : {})
+    ...(fullLogoOnDark !== null ? { fullLogoOnDark } : {}),
+    // One absent or not valid: none, and the profile stays valid.
+    ...supportContactFields(p)
   };
 }
 
@@ -95,6 +104,7 @@ export function sameTeamProfile(a: TeamProfile, b: TeamProfile): boolean {
     a.onchain === b.onchain &&
     sameImageRef(a.logo, b.logo) &&
     (a.fullLogo ?? null) === (b.fullLogo ?? null) &&
-    (a.fullLogoOnDark ?? null) === (b.fullLogoOnDark ?? null)
+    (a.fullLogoOnDark ?? null) === (b.fullLogoOnDark ?? null) &&
+    sameSupportContact(a, b)
   );
 }

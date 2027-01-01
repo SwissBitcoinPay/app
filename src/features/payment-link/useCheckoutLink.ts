@@ -34,6 +34,7 @@ import { paymentParts } from "@/lib/onchain/replacement";
 import { nowUnix } from "@/lib/rates/snapshot";
 
 import { FIRST_CHECK_TIMEOUT_MS, NOT_FOUND_RETRY_MS, useWaited } from "./useSharedInvoice";
+import type { LinkContact } from "./ContactLinks";
 import type { LinkLogo } from "./link-logo";
 
 /**
@@ -288,6 +289,8 @@ export function useCheckoutLink(fragment: string): {
   id: string | null;
   /** The business's logo the record names, once read; null before, and without one. */
   logo: LinkLogo | null;
+  /** How to reach the business, once the link is read; null before, and without any. */
+  contact: LinkContact | null;
   retry: () => void;
 } {
   const [link] = useState<CheckoutFragment>(() => parseCheckoutFragment(fragment));
@@ -754,6 +757,7 @@ export function useCheckoutLink(fragment: string): {
     now,
     id: ref?.author ?? null,
     logo,
+    contact: record?.contact ? { ...record.contact, businessName: record.businessName } : null,
     retry: () => {
       setLookup({ status: "loading" });
       setAttempt((a) => a + 1);

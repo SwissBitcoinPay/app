@@ -2,6 +2,11 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
 import { STRIPE_PAYMENT_LINK_ID, STRIPE_PAYMENT_LINK_URL } from "@/config/tap-to-pay";
 import { base64UrlToBytes } from "@/lib/base64";
+import {
+  supportContactFields,
+  supportContactOf,
+  type SupportContact
+} from "@/lib/contact/support-contact";
 import { epochReaderFor } from "@/lib/nostr/epochs";
 import type { ReaderEpoch } from "@/lib/registry/registry";
 import { MAX_EXPORT_EPOCH } from "@/lib/team/export-epoch";
@@ -18,8 +23,9 @@ import { parseSaleFinal, type FinalPayload, type SaleFinal } from "./final";
  * (src/lib/registry/), so that a link works while the point of sale is offline; and, once the sale
  * is settled, its final version (final.ts). An optional field that readers without it
  * may ignore needs none: `taker`, which an older page leaves aside, `bitcoinNode`,
- * for which an older page reads mempool.space, `logo` / `logoOnDark`, which an older page does not
- * show, and `card`, without which an older page offers bitcoin alone.
+ * for which an older page reads mempool.space, `logo` / `logoOnDark` and `supportEmail` /
+ * `supportWebsite`, which an older page does not show, and `card`, without which an older page
+ * offers bitcoin alone.
  *
  * The point of sale's links stay of version 3: a sale of 10 minutes from its start, which its end
  * gives (V3_SALE_SECONDS). Version 4 (an invoice of "New invoice", payable until
@@ -141,6 +147,13 @@ export type PaymentLinkPayload = {
   logo?: string;
   /** The view of the logo's light version, for the page's dark theme; only with `logo`. */
   logoOnDark?: string;
+  /**
+   * How to reach the business (src/lib/contact/support-contact.ts): an email address and a website,
+   * each without the other, which the page shows on all its screens. Optional, the version
+   * unchanged: absent, or from a page of before, none.
+   */
+  supportEmail?: string;
+  supportWebsite?: string;
   /** The bank card the payer may pay with instead. Optional, the version unchanged. */
   card?: LinkCard;
   /**
@@ -178,6 +191,8 @@ export type SharedSale = {
   logo: ImageView | null;
   /** Its light version (`logoOnDark`), null when none, and always without `logo`. */
   logoOnDark: ImageView | null;
+  /** How to reach the business (`supportEmail`, `supportWebsite`), null when the link names none. */
+  contact: SupportContact | null;
   /** The bank card the payer may pay with, absent when the link takes none. */
   card?: LinkCard;
   /** The sale's outcome, in a final version (final.ts); null otherwise. */
@@ -362,6 +377,8 @@ export function parsePaymentLinkPayload(value: unknown, network: string): Shared
       bitcoinNode: parsePayerNode(p.bitcoinNode),
       // One not in its form is left aside: no logo, the link valid. No light version alone.
       ...linkLogosOf(p.logo, p.logoOnDark),
+      // One not in its form is left aside, the other kept, the link valid.
+      contact: supportContactOf(p.supportEmail, p.supportWebsite),
       // One not in its form is left aside: the link takes bitcoin alone.
       ...linkCardOf(p.card),
       final
@@ -469,6 +486,10 @@ export function payloadOfSale(sale: SharedSale): PaymentLinkPayload {
     ...(sale.taker ? { taker: sale.taker } : {}),
     ...(sale.bitcoinNode ? { bitcoinNode: sale.bitcoinNode } : {}),
     ...linkLogos(sale.logo, sale.logoOnDark),
+    ...supportContactFields({
+      supportEmail: sale.contact?.email,
+      supportWebsite: sale.contact?.website?.url
+    }),
     ...(sale.card ? { card: sale.card } : {})
   };
 }

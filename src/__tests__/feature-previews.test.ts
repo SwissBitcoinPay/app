@@ -8,6 +8,7 @@ import { duePreviews, type DueOptions } from "@/features/feature-previews/due";
 import { PREVIEWS, isPreviewId, type Audience } from "@/features/feature-previews/registry";
 import { PREVIEW_RELEASES } from "@/features/feature-previews/releases.generated";
 import { notesOf } from "@/features/release-notes/releases";
+import { isSettingAnchor } from "@/features/settings/search/settings-index";
 import {
   CARD_HOLDER_DESTINATIONS,
   MERCHANT_DESTINATIONS,
@@ -107,6 +108,13 @@ describe("the feature previews declared", () => {
     expect(PREVIEWS.poster).toEqual({ audiences: ["owner"], action: "/wallet" });
   });
 
+  it("show the contact for the customers to the owner, leading to its setting", () => {
+    expect(PREVIEWS["customer-contact"]).toEqual({
+      audiences: ["owner"],
+      action: "/settings/identity?focus=customer-contact"
+    });
+  });
+
   it("are in the app as written: run `npm run release-notes` after changing a previews.json", () => {
     expect(fs.readFileSync(script.PREVIEWS_MODULE_FILE, "utf8")).toBe(
       script.previewsModule(script.readReleasePreviews())
@@ -190,7 +198,11 @@ describe("the feature previews declared", () => {
       }
       // Its route's file, in src/app/(app)/.
       const routes = join(script.PREVIEWS_MODULE_FILE, "..", "..", "..", "app", "(app)");
-      const route = String(preview.action).replace(/^\//, "");
+      const [path, query] = String(preview.action).split("?");
+      // The block of a setting it lights: one that exists.
+      const focus = new URLSearchParams(query).get("focus");
+      expect([id, focus === null || isSettingAnchor(focus)]).toEqual([id, true]);
+      const route = path!.replace(/^\//, "");
       const file = join(routes, `${route}.tsx`);
       const index = join(routes, route, "index.tsx");
       expect([id, fs.existsSync(file) || fs.existsSync(index)]).toEqual([id, true]);

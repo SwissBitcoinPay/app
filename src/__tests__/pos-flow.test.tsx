@@ -2079,6 +2079,33 @@ describe("point of sale", () => {
       expect(encodeImageView(imageViewOf(logo.ref))).toHaveLength(175);
     });
 
+    it("carries the contact for the customers to the link's page", async () => {
+      lnurlService();
+      const share = mockShare();
+      await savePosOptions(WALLET, {
+        onchain: false,
+        onchainTolerance: 0,
+        bitcoinNode: null,
+        suspendedFrom: null,
+        supportEmail: "contact@maboutique.ch",
+        supportWebsite: "https://maboutique.ch"
+      });
+      await openPos();
+      await chargeAndWait();
+      await fireEvent.press(screen.getByTestId("share"));
+      await expect(fetchPaymentLink(sharedLink(share).ref, "bc")).resolves.toMatchObject({
+        status: "found",
+        value: {
+          sale: {
+            contact: {
+              email: "contact@maboutique.ch",
+              website: { url: "https://maboutique.ch", host: "maboutique.ch" }
+            }
+          }
+        }
+      });
+    });
+
     it("shares a private link to the sale, published on the relays", async () => {
       const service = lnurlService();
       const share = mockShare();
@@ -2118,6 +2145,8 @@ describe("point of sale", () => {
             // No full logo in the business's settings: none in the link.
             logo: null,
             logoOnDark: null,
+            // Nor any contact for the customers.
+            contact: null,
             final: null
           }
         }

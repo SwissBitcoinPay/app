@@ -51,7 +51,7 @@ import {
   useSettingsFailure,
   useSettingsSaved
 } from "./parts";
-import { useOpenOnRequest } from "./search/focus";
+import { tabHref, useOpenOnRequest } from "./search/focus";
 import { useAccountSettings } from "./useAccountSettings";
 
 /*
@@ -149,8 +149,8 @@ export function DomainScreen() {
   const { profile } = usePosProfile();
   const settings = useAccountSettings();
   const unlocked = useUnlocked(isMemberProfile(profile) ? "" : profile.walletId);
+  if (desktop) return <Redirect href={tabHref("identity", "domain")} />;
   if (
-    desktop ||
     isMemberProfile(profile) ||
     isCardHolderProfile(profile) ||
     !unlocked ||

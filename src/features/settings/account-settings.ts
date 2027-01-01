@@ -38,6 +38,11 @@ import { copyContacts } from "@/features/contacts/contacts";
 import { copyWalletSends } from "@/features/wallet/wallet-sends";
 import { copyLegacyHistory } from "@/features/migration/history-import";
 import { holdActivity } from "@/lib/activity";
+import {
+  normalizeSupportEmail,
+  normalizeSupportWebsite,
+  supportContactFields
+} from "@/lib/contact/support-contact";
 import { isDomain } from "@/lib/domain-proof/domain";
 import { inBatches } from "@/lib/batches";
 import { logFailure } from "@/lib/log/log";
@@ -130,8 +135,8 @@ function openSettings(): MerchantSettings {
 /**
  * Brings this device's point of sale in step with the account's settings: its profile (business
  * name and currency), its options (on-chain payments, their tolerance, the Bitcoin node, the
- * deadline of the check of the 12 words, the bank card on its payment links) and its branding
- * (the avatar, and the views of the full logo and of its light version). Never rejects.
+ * deadline of the check of the 12 words, the bank card and the contact on its payment links) and
+ * its branding (the avatar, and the views of the full logo and of its light version). Never rejects.
  */
 export async function applyToThisDevice(settings: MerchantSettings): Promise<void> {
   const walletId = getAccountWalletId();
@@ -143,7 +148,8 @@ export async function applyToThisDevice(settings: MerchantSettings): Promise<voi
       onchainTolerance: settings.onchainTolerance,
       bitcoinNode: settings.bitcoinNode,
       suspendedFrom: takingsSuspendedFrom(settings.recoveryCheck),
-      ...(settings.bankCardLinks ? { cardLinks: true } : {})
+      ...(settings.bankCardLinks ? { cardLinks: true } : {}),
+      ...supportContactFields(settings)
     });
     await saveBranding(walletId, {
       logo: settings.logo,
@@ -306,6 +312,20 @@ export function changeBusinessNumber(
   typed: string
 ): Promise<MerchantSettings> {
   const value = typed.trim().slice(0, BUSINESS_NUMBER_MAX_LENGTH).trim();
+  return save(() => ({ [which]: value }));
+}
+
+/**
+ * "Contact for your customers" (src/lib/contact/support-contact.ts): the email address or the
+ * website `typed`, each saved on its own; "" removes it.
+ */
+export function changeSupportContact(
+  which: "supportEmail" | "supportWebsite",
+  typed: string
+): Promise<MerchantSettings> {
+  const value =
+    which === "supportEmail" ? normalizeSupportEmail(typed) : normalizeSupportWebsite(typed);
+  if (value === null) return Promise.reject(new SettingsError("invalid", "Not a contact"));
   return save(() => ({ [which]: value }));
 }
 

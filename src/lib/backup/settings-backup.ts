@@ -25,9 +25,10 @@ const RECORD_TYPE = "merchant-settings";
 
 /**
  * Plaintexts are padded to a multiple of this: the size of a backup does not tell what it holds (a
- * bank account's id, a logo, owner devices…). It holds no bank details since format 18.
+ * bank account's id, a logo, owner devices…). It holds no bank details since format 18. The settings
+ * of an account just created come close to 1 KiB: a smaller block would tell what is added to them.
  */
-const PADDING_BLOCK = 1024;
+const PADDING_BLOCK = 2048;
 
 /**
  * Per relay, connection included: past this, the relay counts as unreachable. Some relays take

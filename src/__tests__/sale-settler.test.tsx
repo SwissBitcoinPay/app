@@ -67,6 +67,7 @@ function sale(onchainAddress: string | null = null): SharedSale {
     bitcoinNode: null,
     logo: null,
     logoOnDark: null,
+    contact: null,
     final: null
   };
 }

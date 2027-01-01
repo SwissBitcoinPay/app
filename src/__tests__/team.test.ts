@@ -740,6 +740,39 @@ describe("channel", () => {
     }
   });
 
+  it("carries the contact for the customers, leaving out an invalid part", async () => {
+    const supportEmail = "contact@maboutique.ch";
+    const supportWebsite = "https://maboutique.ch";
+    const withContact = {
+      ...active,
+      profile: { ...profile, supportEmail, supportWebsite },
+      updatedAt: NOW + 1
+    } as TeamChannel;
+    await publish(channelEvent(team, keys, withContact));
+    await expect(fetchChannel(team.publicKey, keys)).resolves.toEqual({
+      status: "found",
+      channel: withContact
+    });
+    await publish(
+      sealRecord({
+        type: "team-channel",
+        value: {
+          ...active,
+          profile: { ...profile, supportEmail, supportWebsite: "maboutique.ch" },
+          updatedAt: NOW + 2
+        },
+        signer: team.secretKey,
+        encryptionKey: keys.channel.encryptionKey,
+        address: keys.channel.address,
+        createdAt: NOW + 2
+      })
+    );
+    await expect(fetchChannel(team.publicKey, keys)).resolves.toEqual({
+      status: "found",
+      channel: { ...active, profile: { ...profile, supportEmail }, updatedAt: NOW + 2 }
+    });
+  });
+
   it("flags a channel of a newer format", async () => {
     const newer = sealRecord({
       type: "team-channel",

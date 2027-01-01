@@ -3,6 +3,16 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
 import { majority } from "@/config/registry";
 import { base64UrlToBytes } from "@/lib/base64";
+import { supportContactOf, type SupportContact } from "@/lib/contact/support-contact";
+import {
+  HOST,
+  HTTPS_URL,
+  MAX_URL_LENGTH,
+  URL_CHARACTERS,
+  httpsUrlOrigin,
+  isHost,
+  isPort
+} from "@/lib/https-url";
 import { decodeBolt11, type Bolt11 } from "@/lib/lightning/bolt11";
 import type { Invoice } from "@/lib/lightning/lnurl";
 import { parseImageView, type ImageView } from "@/lib/media/image";
@@ -84,20 +94,8 @@ const MAX_BUSINESS_NAME_LENGTH = 200;
 const MAX_NOTE_LENGTH = 100;
 const MAX_DIGITS = 8;
 
-/**
- * A host as in a relay address (SPEC.md §9, src/lib/relays/list.ts): lower case, a top-level label
- * of letters; its length and `localhost` are checked by isHost.
- */
-const HOST = "[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.[a-z]{2,}";
-const MAX_HOST_LENGTH = 253;
-/** `localhost` or a name under it: the machine itself (RFC 6761), never a host here (SPEC.md §9). */
-const LOCALHOST = /(?:^|\.)localhost$/;
 const ORIGIN = new RegExp(`^https://(${HOST})(?::([0-9]{1,5}))?$`);
-/** Every character of a redirect URL: RFC 3986's, and `%` with two hex digits. */
-const URL_CHARACTERS = /^(?:[A-Za-z0-9\-._~:/?#[\]@!$&'()*+,;=]|%[0-9A-Fa-f]{2})+$/;
-const HTTPS_URL = new RegExp(`^https://(${HOST})(?::([0-9]{1,5}))?(?:[/?#].*)?$`);
 const APP_URL = /^([a-z][a-z0-9+.-]*):\/\//;
-const MAX_REDIRECT_URL_LENGTH = 2048;
 const MAX_SCHEME_LENGTH = 32;
 /**
  * Schemes a redirect URL never has (SPEC.md §30): the browser's own, files and scripts; other
@@ -164,15 +162,6 @@ const REFUSED_SCHEMES: ReadonlySet<string> = new Set([
   "search-ms"
 ]);
 
-function isPort(port: string | undefined): boolean {
-  return port === undefined || (Number(port) >= 1 && Number(port) <= 65535);
-}
-
-/** A host HOST matched: at most MAX_HOST_LENGTH characters, not `localhost` nor a name under it. */
-function isHost(host: string): boolean {
-  return host.length <= MAX_HOST_LENGTH && !LOCALHOST.test(host);
-}
-
 /**
  * A checkout origin: `https://`, a host as in a relay address, an optional port, nothing else.
  * What an integration's channel names as this web app (src/lib/team/channel.ts).
@@ -181,26 +170,6 @@ export function isCheckoutOrigin(value: unknown): value is string {
   if (typeof value !== "string") return false;
   const match = ORIGIN.exec(value);
   return match !== null && isHost(match[1]) && isPort(match[2]);
-}
-
-/**
- * The host and port (443 when absent) of an https URL as SPEC.md §15 says: rule 1 of a redirect
- * URL (redirectShown), so no upper case in the scheme or the host, no user name, no IP address, no
- * `localhost` nor a name under it, nothing repaired. Null for anything else. What a checkout
- * record's and a rest record's verify URL must be; LUD-21's own rule (isHttpsUrl of
- * src/lib/lightning/lnurl.ts) stays the one of the app's other links and records.
- */
-export function httpsUrlOrigin(value: unknown): { host: string; port: number } | null {
-  if (
-    typeof value !== "string" ||
-    value.length > MAX_REDIRECT_URL_LENGTH ||
-    !URL_CHARACTERS.test(value)
-  ) {
-    return null;
-  }
-  const match = HTTPS_URL.exec(value);
-  if (!match || !isHost(match[1]) || !isPort(match[2])) return null;
-  return { host: match[1], port: match[2] === undefined ? 443 : Number(match[2]) };
 }
 
 function isVerifyUrl(value: unknown): value is string {
@@ -215,11 +184,7 @@ function isVerifyUrl(value: unknown): value is string {
  * password, or an app's link whose scheme is not refused. Nothing is repaired.
  */
 export function redirectShown(value: unknown): string | null {
-  if (
-    typeof value !== "string" ||
-    value.length > MAX_REDIRECT_URL_LENGTH ||
-    !URL_CHARACTERS.test(value)
-  ) {
+  if (typeof value !== "string" || value.length > MAX_URL_LENGTH || !URL_CHARACTERS.test(value)) {
     return null;
   }
   const https = HTTPS_URL.exec(value);
@@ -342,6 +307,12 @@ export type CheckoutRecord = {
   logo: ImageView | null;
   /** The view of the logo's light version (`logoOnDark`), for a dark theme; null without `logo`. */
   logoOnDark: ImageView | null;
+  /**
+   * How to reach the business, which the page shows: the optional fields `supportEmail` and
+   * `supportWebsite` of a record of version 1 or 2, as `logo`. Null without a valid one (the record
+   * stays valid).
+   */
+  contact: SupportContact | null;
 };
 
 /** What a checkout link's record gives to read its rest records: never the secret that signs them. */
@@ -512,7 +483,8 @@ export function parseCheckoutValue(value: unknown, network: string): CheckoutRec
     redirectShown: shown,
     rest,
     bitcoinNode: v.version === 2 ? parsePayerNode(v.bitcoinNode) : null,
-    ...checkoutLogos(v.logo, v.logoOnDark)
+    ...checkoutLogos(v.logo, v.logoOnDark),
+    contact: supportContactOf(v.supportEmail, v.supportWebsite)
   };
 }
 

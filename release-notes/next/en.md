@@ -2,6 +2,7 @@
 
 - **Reference currency**: the **Omani rial (OMR)** can be chosen, with its three decimals, also as **Till currency**. Its amounts follow the bitcoin price in US dollars, at the fixed parity of 2.6008 dollars to 1 rial, reviewed every year.
 - **Wallet**: Find a transaction by typing a name, an amount or a reference: the search covers your account's whole history. In **Receive**, print a **poster** with your QR code, for tips and donations: your customers scan it and choose the amount. <!-- preview:wallet-search --> <!-- preview:poster -->
+- **Payment page**: enter a **contact for your customers** (email, website, or both) in Settings › Identity: it shows on the payment page of your links and invoices. <!-- preview:customer-contact -->
 
 ### Improved
 
@@ -11,3 +12,4 @@
 
 - **Payments**: in the web app, when the browser does not allow NFC or the phone's NFC is off, the screen says so and explains what to do, instead of “Card not read”.
 - **Cards**: in **Top up**, after “Track my top-ups”, the app says it is reading your top-ups, then shows “No top-up in progress” and the way to the finished ones, instead of showing nothing.
+- **What's new**: on a computer, a new feature's “Try it” button opens Settings at the right place, instead of always stopping at “Identity”.
