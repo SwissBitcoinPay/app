@@ -60,7 +60,11 @@ const CARD = "0123456789abcdef0123456789abcdef";
 /** Its wallet: its first. */
 const OF_CARD = { cardId: CARD, walletGeneration: 1 };
 const OTHER_CARD = "fedcba9876543210fedcba9876543210";
-const NOW = Date.UTC(2026, 9, 15, 9, 0);
+/**
+ * Two days ago, on the hour: the relays drop a payment's record 90 days after it
+ * (CARD_PAYMENTS_KEPT_MS), by the real clock.
+ */
+const NOW = (Math.floor(Date.now() / 1000 / 3600) - 48) * 3600 * 1000;
 
 function entry(id: string, at: number, fields: Partial<CardPaymentEntry> = {}): CardPaymentEntry {
   return {
@@ -278,7 +282,7 @@ describe("the phone's card payments on the account's relays", () => {
 });
 
 describe("the recharges and returns of a card", () => {
-  const HOUR = Math.floor(Date.now() / 1000 / 3600) * 3600 - 48 * 3600;
+  const HOUR = NOW / 1000;
 
   /** A card's wallet, connected, whose payments are `payments` (newest first, as the SDK). */
   function leaseOf(payments: WalletPayment[]): CardWalletLease {
