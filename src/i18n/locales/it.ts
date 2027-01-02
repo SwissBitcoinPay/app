@@ -2852,6 +2852,7 @@ const it: Translations = {
     destinations: {
       pos: "Incassa",
       wallet: "Portafoglio",
+      stats: "Statistiche",
       cards: "Carte",
       articles: "Articoli",
       employees: "Dipendenti",
@@ -5030,6 +5031,42 @@ const it: Translations = {
         "Tassi in {{currency}}: quelli di CoinGecko in {{via}}, convertiti alla parità fissa di {{factor}} {{currency}} per 1 {{via}}."
     }
   },
+  sales: {
+    periods: {
+      last7: "7 giorni",
+      last30: "30 giorni",
+      last90: "90 giorni",
+      last365: "1 anno"
+    },
+    show: "Mostra",
+    datesInvalid:
+      "La data «$t(walletExport.from)» non può essere successiva alla data «$t(walletExport.to)».",
+    refresh: "Aggiorna",
+    updatedAt: "Aggiornato alle {{time}}",
+    updatedOn: "Aggiornato il {{date}} alle {{time}}",
+    reading: "Lettura delle vendite…",
+    empty: "Nessuna vendita in questo periodo.",
+    stale: "Non è stato possibile rileggere le vendite: le cifre mostrate risalgono a {{time}}.",
+    total: "Totale delle vendite",
+    count: "Numero di vendite",
+    received: "Ricevuto in bitcoin",
+    value: "Valore in {{currency}}",
+    cardApart: "Carta bancaria, fuori dal totale",
+    cardUnknown: "Non conteggiata in questo periodo",
+    unvalued_one: "Importi in sats: il valore di {{formatted}} vendita non è noto.",
+    unvalued_other: "Importi in sats: il valore di {{formatted}} vendite non è noto.",
+    sales_one: "{{formatted}} vendita",
+    sales_other: "{{formatted}} vendite",
+    span: "dal {{first}} al {{last}}",
+    bar: "{{date}}: {{amount}}, {{sales}}",
+    chart: "Vendite nel tempo",
+    methods: "Mezzi di pagamento",
+    sellers: "Venditori",
+    origins: "Origini",
+    invoices: "Fatture",
+    other: "Altro",
+    nobody: "Non attribuito"
+  },
   settings: {
     passkey: {
       title: "Passkey",
@@ -6394,6 +6431,10 @@ const it: Translations = {
       "customer-contact": {
         title: "Contatto per i clienti",
         body: "Inserisci un'e-mail e un sito web in Impostazioni › Identità: i tuoi clienti li trovano sulla pagina di pagamento."
+      },
+      "sales-dashboard": {
+        title: "Statistiche di vendita",
+        body: "Totale, andamento nel tempo e quota di ogni mezzo di pagamento: dal giorno all'anno, o tra due date."
       }
     },
     scenes: {
@@ -6415,6 +6456,8 @@ const it: Translations = {
       topUpPaid: "Bonifico · CHF 100,00",
       savingsSats: "5.000 sats",
       contactSats: "9.240 sats",
+      salesToday: "CHF 595,40",
+      salesYear: "CHF 48.250,00",
       posterPhrase: "Lascia una mancia",
       stripe: "Stripe",
       cardNumber: "•••• 4242",

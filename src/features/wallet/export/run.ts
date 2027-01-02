@@ -3,6 +3,7 @@ import type { TFunction } from "i18next";
 import type { ExportSources } from "@/features/activity/useActivity";
 import { sharePdf } from "@/features/invoices/pdf";
 import { nowUnix } from "@/lib/clock";
+import type { PaymentRate } from "@/lib/rates/payment-rates";
 
 import { paymentRatesWritten, readPaymentRates } from "../payment-rates";
 import { exportCsv, needsValues, type ExportColumn } from "./csv";
@@ -49,14 +50,14 @@ export type ExportContext = {
 };
 
 /**
- * The value of each of `rows` (rowValue), from the rates recorded at their payments
- * (src/features/wallet/payment-rates.ts), never from CoinGecko:
- * those being written first, then those of the lines' payments, read from a majority of the
- * relays. Rejects with ExportError "unread" without that majority. Lines none of which has a
- * completed payment of the wallet (the v2 history alone) read no relay: their values are their own
- * amounts and the v2 server's rates (rowRate).
+ * The rates recorded at the payments of `rows` (src/features/wallet/payment-rates.ts), by payment
+ * id, never from CoinGecko: those being written first, then those of the lines' payments, read from
+ * a majority of the relays. Rejects with ExportError "unread" without that majority. Lines none of
+ * which has a completed payment of the wallet (the v2 history alone) read no relay.
  */
-export async function valuesOf(rows: readonly ExportRow[]): Promise<(RowValue | null)[]> {
+export async function ratesOf(
+  rows: readonly ExportRow[]
+): Promise<ReadonlyMap<string, PaymentRate>> {
   // A loop, not Math.min(...): a year of a busy shop's payments is more than a call takes.
   let since = Infinity;
   let until = -Infinity;
@@ -67,10 +68,19 @@ export async function valuesOf(rows: readonly ExportRow[]): Promise<(RowValue | 
       until = Math.max(until, timestamp);
     }
   }
-  if (since > until) return rows.map((row) => rowValue(row, new Map()));
+  if (since > until) return new Map();
   await paymentRatesWritten();
   const rates = await readPaymentRates(since, until);
   if (rates === null) throw new ExportError("unread");
+  return rates;
+}
+
+/**
+ * The value of each of `rows` (rowValue), at the rates of ratesOf; lines of the v2 history alone,
+ * their own amounts and the v2 server's rates (rowRate). Rejects as ratesOf does.
+ */
+export async function valuesOf(rows: readonly ExportRow[]): Promise<(RowValue | null)[]> {
+  const rates = await ratesOf(rows);
   return rows.map((row) => rowValue(row, rates));
 }
 

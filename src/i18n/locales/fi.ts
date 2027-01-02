@@ -2799,6 +2799,7 @@ const fi: Translations = {
     destinations: {
       pos: "Veloita",
       wallet: "Lompakko",
+      stats: "Tilastot",
       cards: "Kortit",
       articles: "Tuotteet",
       employees: "Työntekijät",
@@ -4937,6 +4938,41 @@ const fi: Translations = {
         "{{currency}}-kurssit: CoinGeckon {{via}}-kurssit muunnettuina kiinteällä pariteetilla {{factor}} {{currency}} = 1 {{via}}."
     }
   },
+  sales: {
+    periods: {
+      last7: "7 päivää",
+      last30: "30 päivää",
+      last90: "90 päivää",
+      last365: "1 vuosi"
+    },
+    show: "Näytä",
+    datesInvalid: "Päivä ”$t(walletExport.from)” ei voi olla päivän ”$t(walletExport.to)” jälkeen.",
+    refresh: "Päivitä",
+    updatedAt: "Päivitetty klo {{time}}",
+    updatedOn: "Päivitetty {{date}} klo {{time}}",
+    reading: "Luetaan myyntejäsi…",
+    empty: "Ei myyntejä tällä aikavälillä.",
+    stale: "Myyntejä ei voitu lukea uudelleen: näytetyt luvut ovat ajalta {{time}}.",
+    total: "Myynti yhteensä",
+    count: "Myyntien määrä",
+    received: "Vastaanotettu bitcoinina",
+    value: "Arvo ({{currency}})",
+    cardApart: "Pankkikortti, ei summassa",
+    cardUnknown: "Ei laskettu tältä aikaväliltä",
+    unvalued_one: "Summat sateina: {{formatted}} myynnin arvoa ei tiedetä.",
+    unvalued_other: "Summat sateina: {{formatted}} myynnin arvoa ei tiedetä.",
+    sales_one: "{{formatted}} myynti",
+    sales_other: "{{formatted}} myyntiä",
+    span: "{{first}} – {{last}}",
+    bar: "{{date}}: {{amount}}, {{sales}}",
+    chart: "Myynti ajan mukaan",
+    methods: "Maksutavat",
+    sellers: "Myyjät",
+    origins: "Alkuperä",
+    invoices: "Laskut",
+    other: "Muu",
+    nobody: "Ei kohdistettu"
+  },
   settings: {
     passkey: {
       title: "Pääsyavain",
@@ -6286,6 +6322,10 @@ const fi: Translations = {
       "customer-contact": {
         title: "Yhteystiedot asiakkaille",
         body: "Lisää sähköposti ja verkkosivusto kohdassa Asetukset › Identiteetti: asiakkaasi löytävät ne maksusivulta."
+      },
+      "sales-dashboard": {
+        title: "Myyntitilastot",
+        body: "Summa, kehitys ajassa ja kunkin maksutavan osuus: päivästä vuoteen tai kahden päivän väliltä."
       }
     },
     scenes: {
@@ -6307,6 +6347,8 @@ const fi: Translations = {
       topUpPaid: "Tilisiirto · 100,00 CHF",
       savingsSats: "5 000 sats",
       contactSats: "9 240 sats",
+      salesToday: "595,40 CHF",
+      salesYear: "48 250,00 CHF",
       posterPhrase: "Jätä juomaraha",
       stripe: "Stripe",
       cardNumber: "•••• 4242",

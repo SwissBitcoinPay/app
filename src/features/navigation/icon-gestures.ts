@@ -39,6 +39,14 @@ export const ICON_GESTURES: Partial<Record<IconName, IconGesture>> = {
     rotate: [0, -14, 5, 0],
     y: [0, -1, 0, 0]
   },
+  // "Statistics": the bars rise from their base.
+  "chart-simple": {
+    duration: motion.navGesture,
+    easing: "gesture",
+    origin: "50% 100%",
+    at: [0, 0.3, 0.65, 1],
+    scale: [1, 0.76, 1.1, 1]
+  },
   // "Cards": swiped.
   "credit-card": {
     duration: motion.navGesture,

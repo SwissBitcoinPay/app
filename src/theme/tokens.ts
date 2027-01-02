@@ -620,6 +620,12 @@ export const motion = {
   searchPlaceholderDelay: 180,
   searchFade: 220,
   searchListIn: 200,
+  // "Statistics", another period chosen: its bars go down and its figures out (salesOut), then the
+  // new bars rise and the shares slide to theirs (salesBars) as the new figures come in
+  // (salesFigures). With Reduce Motion, the new ones only fade in (loadingArrival).
+  salesOut: 160,
+  salesBars: 300,
+  salesFigures: 260,
   // A change of theme ("Theme"): the screen as
   // it showed fades out over the screen in the new theme, slowing down (theme-crossfade.ts, in
   // src/features/appearance/). A fade, kept with Reduce Motion.

@@ -2974,6 +2974,7 @@ const fr = {
       // A verb, the same in the side bar as in the dock: "Point of Sale" does not fit in the dock.
       pos: "Encaisser",
       wallet: "Portefeuille",
+      stats: "Statistiques",
       // The title of its screen (cards.title): the app's texts send there by that name.
       cards: "Cartes",
       articles: "Articles",
@@ -5283,6 +5284,42 @@ const fr = {
         "Cours en {{currency}} : celui de CoinGecko en {{via}}, converti à la parité fixe de {{factor}} {{currency}} pour 1 {{via}}."
     }
   },
+  sales: {
+    periods: {
+      last7: "7 jours",
+      last30: "30 jours",
+      last90: "90 jours",
+      last365: "1 an"
+    },
+    show: "Afficher",
+    datesInvalid:
+      "La date « $t(walletExport.from) » ne peut pas être après la date « $t(walletExport.to) ».",
+    refresh: "Actualiser",
+    updatedAt: "Mis à jour à {{time}}",
+    updatedOn: "Mis à jour le {{date}} à {{time}}",
+    reading: "Lecture de vos ventes…",
+    empty: "Aucune vente sur cette période.",
+    stale: "Les ventes n'ont pas pu être relues : les chiffres affichés datent de {{time}}.",
+    total: "Total des ventes",
+    count: "Nombre de ventes",
+    received: "Reçu en bitcoin",
+    value: "Valeur en {{currency}}",
+    cardApart: "Carte bancaire, hors total",
+    cardUnknown: "Non comptée sur cette période",
+    unvalued_one: "Montants en sats : la valeur de {{formatted}} vente n'est pas connue.",
+    unvalued_other: "Montants en sats : la valeur de {{formatted}} ventes n'est pas connue.",
+    sales_one: "{{formatted}} vente",
+    sales_other: "{{formatted}} ventes",
+    span: "du {{first}} au {{last}}",
+    bar: "{{date}} : {{amount}}, {{sales}}",
+    chart: "Ventes dans le temps",
+    methods: "Moyens de paiement",
+    sellers: "Vendeurs",
+    origins: "Origines",
+    invoices: "Factures",
+    other: "Autre",
+    nobody: "Non attribué"
+  },
   // "Settings".
   settings: {
     passkey: {
@@ -6697,6 +6734,10 @@ const fr = {
       "customer-contact": {
         title: "Contact client",
         body: "Indiquez un e-mail et un site web dans Réglages › Identité : vos clients les trouvent sur la page de paiement."
+      },
+      "sales-dashboard": {
+        title: "Statistiques de ventes",
+        body: "Total, ventes dans le temps et part de chaque moyen de paiement : du jour à l'année, ou entre deux dates."
       }
     },
     // Sample texts of the scenes, never the account's data.
@@ -6720,6 +6761,9 @@ const fr = {
       // "Wallet"'s search: what the movements found moved.
       savingsSats: "5 000 sats",
       contactSats: "9 240 sats",
+      // "Statistics"' totals, of a day then of a year.
+      salesToday: "595,40 CHF",
+      salesYear: "48 250,00 CHF",
       // The mini poster's invitation.
       posterPhrase: "Laissez un pourboire",
       stripe: "Stripe",

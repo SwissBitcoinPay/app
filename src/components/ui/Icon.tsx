@@ -46,6 +46,7 @@ const GLYPHS = {
   "calendar-day": { code: 0xf783, face: "solid" },
   camera: { code: 0xf030, face: "solid" },
   check: { code: 0xf00c, face: "solid" },
+  "chart-simple": { code: 0xe473, face: "solid" },
   "chevron-down": { code: 0xf078, face: "solid" },
   "chevron-left": { code: 0xf053, face: "solid" },
   "chevron-right": { code: 0xf054, face: "solid" },

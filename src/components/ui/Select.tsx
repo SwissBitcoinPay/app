@@ -22,6 +22,8 @@ type SelectProps = {
   busy?: boolean;
   /** Why the choice is refused ("Required"), in the frame as TextField's `error`. */
   error?: string | null;
+  /** Refused as `error`, the reason written elsewhere (two fields refused together): the frame alone. */
+  invalid?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 };
@@ -36,6 +38,7 @@ export function Select({
   disabled: disabledProp = false,
   busy = false,
   error,
+  invalid = false,
   style,
   testID
 }: SelectProps) {
@@ -65,7 +68,7 @@ export function Select({
                 ? colors.background.accentSubtle
                 : colors.background.subtle
           },
-          !!error && styles.frameError
+          (!!error || invalid) && styles.frameError
         ]}
       >
         <View style={styles.values}>

@@ -10,6 +10,7 @@ import { CustomerContactScene } from "./scenes/CustomerContactScene";
 import { PhoneTapScene } from "./scenes/PhoneTapScene";
 import { PosterScene } from "./scenes/PosterScene";
 import { PromotionScene } from "./scenes/PromotionScene";
+import { SalesDashboardScene } from "./scenes/SalesDashboardScene";
 import type { SceneProps } from "./scenes/Scene";
 import { SettingsSearchScene } from "./scenes/SettingsSearchScene";
 import { WalletSearchScene } from "./scenes/WalletSearchScene";
@@ -24,6 +25,7 @@ export const SCENES: Readonly<Record<PreviewId, ComponentType<SceneProps>>> = {
   "phone-tap": PhoneTapScene,
   "code-choice": CodeChoiceScene,
   "card-links": CardLinkScene,
+  "sales-dashboard": SalesDashboardScene,
   "wallet-search": WalletSearchScene,
   poster: PosterScene,
   "customer-contact": CustomerContactScene

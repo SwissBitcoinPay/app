@@ -14,6 +14,7 @@ import type { IconName } from "@/components/ui/Icon";
 export const DESTINATIONS = [
   "pos",
   "wallet",
+  "stats",
   "cards",
   "articles",
   "employees",
@@ -82,6 +83,7 @@ export function opensInTillMode(destination: string, kind: ShellKind = "merchant
 export const DESTINATION_ICONS: Record<Destination, IconName> = {
   pos: "calculator",
   wallet: "wallet",
+  stats: "chart-simple",
   cards: "credit-card",
   articles: "tags",
   employees: "users",
@@ -92,6 +94,7 @@ export const DESTINATION_ICONS: Record<Destination, IconName> = {
 export const DESTINATION_HREFS: Record<Destination, Href> = {
   pos: "/pos",
   wallet: "/wallet",
+  stats: "/stats",
   cards: "/cards",
   articles: "/articles",
   employees: "/employees",
@@ -167,8 +170,8 @@ export function isMobileEdgeToEdgeRoute(pathname: string): boolean {
 }
 
 /**
- * Desktop side bar: three groups, no customisation; "Wallet" in "Manage", then "Items". The
- * cards are profiles of their own (the side bar's block, src/features/profiles/).
+ * Desktop side bar: three groups, no customisation; "Wallet" in "Manage", then "Statistics"
+ * and "Items". The cards are profiles of their own (the side bar's block, src/features/profiles/).
  */
 /** A group of the side bar: its title above its rows. */
 export type SidebarGroup = {
@@ -178,7 +181,7 @@ export type SidebarGroup = {
 
 export const SIDEBAR_GROUPS: SidebarGroup[] = [
   { key: "sales", items: ["pos"] },
-  { key: "manage", items: ["wallet", "articles", "employees", "integrations"] },
+  { key: "manage", items: ["wallet", "stats", "articles", "employees", "integrations"] },
   { key: "account", items: ["settings"] }
 ];
 

@@ -831,6 +831,7 @@ describe('the navigation leads to "Cards"', () => {
     const manage = within(screen.getByTestId("sidebar-group-manage"));
     expect(manage.getAllByRole("button").map((row) => row.props.testID)).toEqual([
       "sidebar-wallet",
+      "sidebar-stats",
       "sidebar-articles",
       "sidebar-employees",
       "sidebar-integrations"

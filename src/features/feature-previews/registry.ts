@@ -87,6 +87,8 @@ export const PREVIEWS = {
     action: "/settings/bank-card",
     available: () => tapToPayUnavailable() === null
   },
+  // "Statistics" (src/features/sales/).
+  "sales-dashboard": { audiences: ["owner"], action: "/stats" },
   // The magnifying glass beside "Export" in "Wallet" (src/features/activity/ActivitySearch.tsx).
   "wallet-search": { audiences: ["owner"], action: "/wallet" },
   // "Poster to print" of "Receive" in "Wallet" (src/features/wallet/poster/).

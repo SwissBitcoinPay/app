@@ -193,6 +193,7 @@ export function MiniRow({
   active = false,
   last = false,
   chevron = true,
+  compact = false,
   children
 }: {
   icon?: IconName;
@@ -202,12 +203,21 @@ export function MiniRow({
   active?: boolean;
   last?: boolean;
   chevron?: boolean;
+  /** Tighter, its title smaller: a long name whole on a phone. */
+  compact?: boolean;
   children?: ReactNode;
 }) {
   const styles = useStyles();
   const { colors } = useTheme();
   return (
-    <View style={[styles.row, active && styles.rowActive, !last && styles.rowRule]}>
+    <View
+      style={[
+        styles.row,
+        compact && styles.rowCompact,
+        active && styles.rowActive,
+        !last && styles.rowRule
+      ]}
+    >
       {icon ? (
         <Icon
           name={icon}
@@ -219,7 +229,7 @@ export function MiniRow({
         leading
       )}
       <View style={styles.rowText}>
-        <Text numberOfLines={1} style={styles.rowTitle}>
+        <Text numberOfLines={1} style={[styles.rowTitle, compact && styles.rowTitleCompact]}>
           {title}
         </Text>
         {caption ? (
@@ -373,11 +383,13 @@ const useStyles = makeStyles(({ colors }) => ({
     paddingHorizontal: 7,
     paddingVertical: 4
   },
+  rowCompact: { gap: 3, paddingHorizontal: 4 },
   rowActive: { backgroundColor: colors.background.accentSubtle },
   rowRule: { borderBottomWidth: 1, borderBottomColor: colors.border.faint },
   rowIcon: { width: 10, textAlign: "center" },
   rowText: { flex: 1, minWidth: 0 },
   rowTitle: { ...sans(600), fontSize: 8.5, lineHeight: 11, color: colors.text.primary },
+  rowTitleCompact: { fontSize: 7 },
   rowCaption: { ...sans(500), fontSize: 6.5, lineHeight: 9, color: colors.text.secondary },
   check: {
     width: 10,

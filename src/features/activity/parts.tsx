@@ -2065,8 +2065,8 @@ export function CopyButton({
 /** The business, as "You" shows it: its name, and its logo once read. */
 type BusinessFace = { name: string; image: string | null };
 
-/** Read once by the table and the details, not by each row (the branding is a stored record). */
-function useBusinessFace(): BusinessFace {
+/** Read once by the table, the details and "Statistics", not by each row (a stored record). */
+export function useBusinessFace(): BusinessFace {
   const { profile } = usePosProfile();
   const image = useImageUri(useBranding(profile)?.logo ?? null);
   return { name: profile.businessName, image };
@@ -2078,7 +2078,7 @@ function useBusinessFace(): BusinessFace {
  * card); an integration, the logo of its platform, else its code icon in sand (as on
  * "Integrations", IntegrationAvatar). Hidden from screen readers: the name follows it.
  */
-function ByAvatar({
+export function ByAvatar({
   by,
   business,
   size
