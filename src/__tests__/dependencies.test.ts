@@ -390,7 +390,7 @@ const GIT_DEPENDENCIES = ["breez/uniffi-bindgen-react-native"];
  *   its own folder, where the installed package has no node_modules.
  */
 const UNAPPROVED_SCRIPTS: Record<string, Record<string, string>> = {
-  "@stripe/stripe-terminal-react-native@6.0.0": {
+  "@stripe/stripe-terminal-react-native@6.2.0": {
     postinstall: "rm -rf node_modules/@types/minimatch  # Auto-runs after yarn/npm install"
   }
 };

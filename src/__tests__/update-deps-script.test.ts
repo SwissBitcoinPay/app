@@ -844,14 +844,46 @@ describe("npm audit's report", () => {
 });
 
 describe("the install scripts", () => {
-  it("are approved, new ones and new versions too, but those <ref> already left unapproved", () => {
+  it("are approved, new ones and new versions too, but the packages' <ref> left unapproved", () => {
     expect(
       script.scriptsToApprove({
-        wanted: ["approved@1.0.1", "kept@2.0.0", "left@6.0.0", "moved@3.1.0", "new@1.0.0"],
-        base: ["approved@1.0.0", "kept@2.0.0", "left@6.0.0", "moved@3.0.0"],
-        approved: new Set(["approved@1.0.0", "kept@2.0.0"])
+        wanted: [
+          "@scope/approved@1.1.0",
+          "@scope/moved@6.2.0",
+          "@scope/new@1.0.0",
+          "approved@1.0.1",
+          "kept@2.0.0",
+          "left@6.0.0",
+          "moved@3.1.0",
+          "new@1.0.0"
+        ],
+        base: [
+          "@scope/approved@1.0.0",
+          "@scope/moved@6.0.0",
+          "approved@1.0.0",
+          "kept@2.0.0",
+          "left@6.0.0",
+          "moved@3.0.0"
+        ],
+        approved: new Set(["@scope/approved@1.0.0", "approved@1.0.0", "kept@2.0.0"])
       })
-    ).toEqual(["approved@1.0.1", "kept@2.0.0", "moved@3.1.0", "new@1.0.0"]);
+    ).toEqual([
+      "@scope/approved@1.1.0",
+      "@scope/new@1.0.0",
+      "approved@1.0.1",
+      "kept@2.0.0",
+      "new@1.0.0"
+    ]);
+  });
+
+  it("leave a version <ref> had unapproved so, beside an approved one of the same package", () => {
+    expect(
+      script.scriptsToApprove({
+        wanted: ["both@1.0.0", "both@2.1.0"],
+        base: ["both@1.0.0", "both@2.0.0"],
+        approved: new Set(["both@2.0.0"])
+      })
+    ).toEqual(["both@2.1.0"]);
   });
 });
 

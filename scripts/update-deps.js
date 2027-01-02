@@ -33,7 +33,7 @@
 //                  the fixed release of its major (never a major its dependents do not accept)
 //   audit-status   lists what `npm audit` still finds; fails when the audit itself fails
 //   allow-scripts <ref> approves each install script of the lockfile, at its version, but those
-//                  <ref> already had unapproved
+//                  of the packages <ref> already had unapproved, whatever their new version
 //   actions        moves each SHA-pinned GitHub Action to the commit of its tag to install
 //   node           moves Node.js (.nvmrc, eas.json, the EAS workflows)
 //   verify-ages <ref> fails on a version of the lockfile that is not <ref>'s, published after its
@@ -1366,13 +1366,20 @@ const installScripts = (packages) =>
     .sort();
 
 /**
- * The install scripts to approve: each of the lockfile's (`wanted`), but one that `base` (<ref>'s
- * lockfile's) already had and package.json left unapproved (`approved`): a script left so on
- * purpose (dependencies.test.ts's UNAPPROVED_SCRIPTS). A new script, or a new version of one, is
- * approved, for the report to name.
+ * The install scripts to approve: each of the lockfile's (`wanted`), but those of a package whose
+ * script `base` (<ref>'s lockfile's) already had and package.json left unapproved (`approved`), at
+ * its new version too: a script left so on purpose (dependencies.test.ts's UNAPPROVED_SCRIPTS,
+ * which fails until the new version's script is compared). A package new to the tree, or a new
+ * version of an approved one, is approved, for the report to name.
  */
-const scriptsToApprove = ({ wanted, base, approved }) =>
-  wanted.filter((key) => approved.has(key) || !base.includes(key));
+function scriptsToApprove({ wanted, base, approved }) {
+  const nameOf = (key) => key.slice(0, key.lastIndexOf("@"));
+  const approvedNames = new Set([...approved].map(nameOf));
+  const left = new Set(base.map(nameOf).filter((name) => !approvedNames.has(name)));
+  return wanted.filter(
+    (key) => approved.has(key) || (!base.includes(key) && !left.has(nameOf(key)))
+  );
+}
 
 function commandAllowScripts({ state, ref }) {
   if (!ref) throw new Error("allow-scripts: which git ref to compare with?");
