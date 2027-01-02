@@ -57,6 +57,27 @@ describe("askOwnerFinals", () => {
     }
   });
 
+  it("names the payment pages' sales among the links it asks for", () => {
+    const asked = jest.fn();
+    const stop = onOwnerFinalsAsked(asked);
+    const sale = (id: string) => ({
+      id,
+      sale: `sale-${id}`,
+      saleKey: new Uint8Array(32),
+      page: "a1".repeat(16),
+      paidAt: 0
+    });
+    try {
+      askOwnerFinals(["p1", "l1"], T0, [sale("p1"), sale("p2")]);
+      expect(asked).toHaveBeenLastCalledWith([sale("p1")]);
+      // Asked within the gap: not named again with another one's.
+      askOwnerFinals(["p1", "p2"], T0 + 1000, [sale("p1"), sale("p2")]);
+      expect(asked).toHaveBeenLastCalledWith([sale("p2")]);
+    } finally {
+      stop();
+    }
+  });
+
   it("tells nobody once removed", () => {
     const asked = jest.fn();
     onOwnerFinalsAsked(asked)();

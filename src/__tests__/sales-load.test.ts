@@ -2,10 +2,11 @@ import { DEFAULT_RELAYS } from "@/config/relays";
 import { closeAccount, getAccountTeamKeys } from "@/features/account/session";
 import { closeAccountWallet } from "@/features/account/wallet-access";
 import { ACTIVITY_LOOKBACK_SECONDS } from "@/features/activity/load";
-import type { BankCardSale } from "@/features/activity/model";
+import type { ActivityItem, BankCardSale } from "@/features/activity/model";
 import type { ExportSources } from "@/features/activity/useActivity";
 import { readAccountFees } from "@/features/fees/available";
 import { CARD_KNOWN_SECONDS, loadSales } from "@/features/sales/load";
+import * as exportLoad from "@/features/wallet/export/load";
 import * as paymentRates from "@/features/wallet/payment-rates";
 import { connectWallet } from "@/lib/breez/wallet";
 import { nowUnix } from "@/lib/clock";
@@ -103,7 +104,7 @@ const sourcesWith = (bankCardSales: BankCardSale[] = [], unread = 0): ExportSour
     bankCardSales,
     unread,
     members: new Map(),
-    roster: { employees: [], integrations: [], assistants: [], removed: [] }
+    roster: { employees: [], integrations: [], pages: [], assistants: [], removed: [] }
   },
   orders: [],
   invoices: []
@@ -179,6 +180,39 @@ describe("the sales of a period", () => {
     await expect(loadSales(range, sourcesWith(), "CHF", now)).rejects.toMatchObject({
       failure: "unread"
     });
+  });
+
+  it("count a payment page's sale, never a deposit to a page whose sale nothing proves", async () => {
+    const item: ActivityItem = {
+      id: "sale",
+      source: "page",
+      timestamp: paidAt,
+      note: "",
+      fiat: { minor: 1746, digits: 2, currency: "CHF" },
+      sats: 18_420n,
+      state: null,
+      rest: null,
+      by: { kind: "page", id: "a1".repeat(16), name: "Workshop" },
+      payments: [
+        {
+          id: "p1",
+          direction: "receive",
+          status: "completed",
+          amountSats: 18_420n,
+          feeSats: 0n,
+          timestamp: paidAt,
+          network: "bitcoin"
+        }
+      ],
+      link: null
+    };
+    jest
+      .spyOn(exportLoad, "loadPeriodItems")
+      .mockResolvedValue([item, { ...item, id: "deposit", fiat: null, saleUntold: true }]);
+    const { sales } = await loadSales(range, sourcesWith(), "CHF", now);
+    expect(sales.map(({ row, value }) => [row.item.id, value])).toEqual([
+      ["sale", { minor: 1746n, digits: 2 }]
+    ]);
   });
 
   it("tell those paid by bank card apart, over the days their records cover only", async () => {

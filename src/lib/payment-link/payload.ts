@@ -10,6 +10,7 @@ import {
 import { epochReaderFor } from "@/lib/nostr/epochs";
 import type { ReaderEpoch } from "@/lib/registry/registry";
 import { MAX_EXPORT_EPOCH } from "@/lib/team/export-epoch";
+import { isIssueTag } from "@/lib/team/onchain-lot";
 import { isHttpsUrl, lightningAddressUrl, type Invoice } from "@/lib/lightning/lnurl";
 import { encodeImageView, parseImageView, type ImageView } from "@/lib/media/image";
 import { parseTaprootAddress } from "@/lib/onchain/address";
@@ -24,8 +25,8 @@ import { parseSaleFinal, type FinalPayload, type SaleFinal } from "./final";
  * is settled, its final version (final.ts). An optional field that readers without it
  * may ignore needs none: `taker`, which an older page leaves aside, `bitcoinNode`,
  * for which an older page reads mempool.space, `logo` / `logoOnDark` and `supportEmail` /
- * `supportWebsite`, which an older page does not show, and `card`, without which an older page
- * offers bitcoin alone.
+ * `supportWebsite`, which an older page does not show, `card`, without which an older page offers
+ * bitcoin alone, and `onchainTag`, which only the owner reads.
  *
  * The point of sale's links stay of version 3: a sale of 10 minutes from its start, which its end
  * gives (V3_SALE_SECONDS). Version 4 (an invoice of "New invoice", payable until
@@ -98,6 +99,13 @@ export type PaymentLinkPayload = {
   note: string;
   /** The sale's on-chain address, null for a Lightning only sale. */
   onchainAddress: string | null;
+  /**
+   * A payment page's sale: the owner's tag of its `onchainAddress` (issueTag of
+   * src/lib/team/onchain-lot.ts), copied from the page's lot (page-lot.ts), by which the owner
+   * tells that it gave that address itself. Only with `onchainAddress`. Optional, the version
+   * unchanged: the payer's page never reads it.
+   */
+  onchainTag?: string;
   /** Unix seconds: the end of the sale, after which no invoice of it is asked any more. */
   endsAt: number;
   /**
@@ -173,6 +181,8 @@ export type SharedSale = {
   note: string;
   /** Lowercase, a taproot address of the build's network; null for a Lightning only sale. */
   onchainAddress: string | null;
+  /** The owner's tag of `onchainAddress` (`onchainTag`), absent when the link carries none. */
+  onchainTag?: string;
   /** Unix seconds: the sale's start (version 3: V3_SALE_SECONDS before its end). */
   startsAt: number;
   endsAt: number;
@@ -363,6 +373,8 @@ export function parsePaymentLinkPayload(value: unknown, network: string): Shared
     sale: {
       version: p.version,
       ...common,
+      // Only the owner checks it: one not in its form, or without an address, is left aside.
+      ...(onchainAddress !== null && isIssueTag(p.onchainTag) ? { onchainTag: p.onchainTag } : {}),
       startsAt,
       endsAt,
       redirectUrl,
@@ -476,6 +488,7 @@ export function payloadOfSale(sale: SharedSale): PaymentLinkPayload {
     fiat: sale.fiat,
     note: sale.note,
     onchainAddress: sale.onchainAddress,
+    ...(sale.onchainTag ? { onchainTag: sale.onchainTag } : {}),
     endsAt: sale.endsAt,
     ...(sale.version === LONG_SALE_LINK_VERSION ? { startsAt: sale.startsAt } : {}),
     ...(sale.redirectUrl !== null ? { redirectUrl: sale.redirectUrl } : {}),

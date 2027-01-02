@@ -4,6 +4,7 @@
 - **Statistik**: Ein neuer Tab zeigt Ihre Verkäufe: Summe, Verlauf und Anteil jedes Zahlungsmittels, jedes Verkäufers und jeder Herkunft. Für heute, 7, 30 oder 90 Tage, 1 Jahr oder zwischen zwei Daten. <!-- preview:sales-dashboard -->
 - **Wallet**: Finden Sie eine Bewegung über einen Namen, einen Betrag oder eine Referenz: Die Suche umfasst den gesamten Verlauf Ihres Kontos. Drucken Sie unter **Empfangen** einen **Aushang** mit Ihrem QR-Code für Trinkgelder und Spenden: Ihre Kunden scannen ihn und wählen den Betrag. <!-- preview:wallet-search --> <!-- preview:poster -->
 - **Zahlungsseite**: Geben Sie unter Einstellungen › Identität einen **Kontakt für Ihre Kunden** an (E-Mail, Website oder beides): Er erscheint auf der Zahlungsseite Ihrer Links und Rechnungen. <!-- preview:customer-contact -->
+- **Zahlungsseiten**: Erstellen Sie unter **Integrationen** einen dauerhaften Link und QR-Code für Ihre Website, ein Plakat oder einen Tisch. Ihr Kunde gibt den Betrag ein oder bezahlt den festgelegten Preis, per Lightning oder Bitcoin on-chain. Jede Zahlung kommt mit dem Namen der Seite und der Nachricht des Kunden im **Wallet** an. <!-- preview:payment-page -->
 
 ### Verbessert
 

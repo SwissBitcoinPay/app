@@ -38,7 +38,8 @@ function payment(over: Partial<WalletPayment>): WalletPayment {
 /** As the screen writes a row: its note, who took it, its amount in the display currency. */
 const format = {
   title: (row: ActivityItem) => row.note || EMPTY_CELL,
-  by: (row: ActivityItem) => (row.by?.kind === "member" ? row.by.name : null),
+  by: (row: ActivityItem) =>
+    row.by?.kind === "member" || row.by?.kind === "page" ? row.by.name : null,
   value: (row: ActivityItem) =>
     row.fiat && {
       minor: BigInt(row.fiat.minor),
@@ -104,6 +105,15 @@ describe("a movement is found", () => {
     const row = item({ note: "Déjeuner d'Hélène" });
     for (const query of ["helene", "HÉLÈNE", "jeun", "d'h"]) expect(finds(query, row)).toBe(true);
     expect(finds("marc", row)).toBe(false);
+  });
+
+  it("by a payment page's name and its customer's message", () => {
+    const row = item({
+      source: "page",
+      note: "For Anna",
+      by: { kind: "page", id: "a1", name: "Workshop" }
+    });
+    for (const query of ["workshop", "anna"]) expect(finds(query, row)).toBe(true);
   });
 
   it("by an invoice's customer and number", () => {

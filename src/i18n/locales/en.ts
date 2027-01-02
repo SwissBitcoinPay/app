@@ -2679,6 +2679,45 @@ const en: Translations = {
     cardPaid: {
       pill: "Paid by card"
     },
+    page: {
+      loading: "Loading the payment page…",
+      pay: "Pay",
+      preparing: "Preparing the payment",
+      tooLow: "The minimum amount is {{amount}}.",
+      tooHigh: "Amount too high for now: {{amount}} at most.",
+      payFailed:
+        "The payment could not be prepared. Check your internet connection, then try again.",
+      message: {
+        add: "Add a message",
+        edit: "Edit the message “{{note}}”",
+        label: "Message to the merchant",
+        placeholder: "Order 1042"
+      },
+      receipt: {
+        copy: "Copy the receipt's link",
+        share: "Share the receipt's link",
+        copied: "Link copied",
+        copyFailed: "The link could not be copied. Try again.",
+        hint: "Keep this link: it is your proof of payment."
+      },
+      removed: {
+        title: "This page is no longer active",
+        notice:
+          "{{business}} turned off this payment page: it can no longer be used to pay. Ask the merchant for a new link."
+      },
+      suspended: {
+        title: "Payment unavailable",
+        notice:
+          "{{business}} is not taking payments for now. Try again later, or contact the merchant."
+      },
+      notFound: {
+        title: "Page not found",
+        notice:
+          "This payment page does not exist, or its link is incomplete. Ask the merchant for a new link."
+      },
+      unreachable:
+        "The payment page could not be loaded. Check your internet connection, then try again."
+    },
     cardReturn: {
       title: "Follow your card payment",
       notice:
@@ -3840,6 +3879,51 @@ const en: Translations = {
       exportNewer: "A newer version of the app changed this assistant. Update the app to change it"
     }
   },
+  paymentPages: {
+    title: "Payment pages",
+    others: "Shops and tools",
+    used: "{{used}} of {{max}}",
+    create: "Create a payment page",
+    lead: "A link and a QR code that never change. Your customers pay there whenever they want.",
+    full: "You have {{max}} pages, the maximum. Delete one to create another.",
+    freeAmount: "Open amount",
+    fixedPrice: "Fixed price",
+    amount: "Amount",
+    detail: "{{price}} · created on {{date}}",
+    lightningOnly: "New sales can only be paid over Lightning.",
+    lightningOnlyShort: "Payable over Lightning only.",
+    form: {
+      title: "New payment page",
+      name: "Name",
+      nameHint: "It goes with each payment in your wallet.",
+      freeHint: "Your customer types the amount to pay.",
+      price: "Price",
+      priceHint: "The price cannot be changed later. For another price, create another page.",
+      submit: "Create the page",
+      failed: "The page could not be created. Check your internet connection, then try again."
+    },
+    panel: {
+      code: "QR code of the page “{{name}}”",
+      note: "This link and this QR code never change: you can print them.",
+      copy: "Copy",
+      share: "Share",
+      copied: "Link copied",
+      copyFailed: "The link could not be copied",
+      remove: "Delete the page"
+    },
+    removal: {
+      title: "Delete “{{name}}”?",
+      body: "Its link and its QR code will no longer take payments, even printed. The payments already received stay in your wallet. This is permanent.",
+      confirm: "Delete",
+      done: "Page deleted",
+      failedTitle: "The page could not be deleted",
+      failed: "Check your internet connection, then try again.",
+      unsaved:
+        "Its link no longer takes payments, but it is still in the list. Try again: it will also leave it the next time you open your account."
+    },
+    relaysNotice:
+      "The printed QR code of a payment page follows at most {{moves}} changes of relays. Beyond that, it no longer leads to the page: print it again."
+  },
   articles: {
     add: "Add an item",
     loading: "Loading your items…",
@@ -4013,6 +4097,7 @@ const en: Translations = {
     sources: {
       pos: "Point of sale",
       link: "Invoice",
+      page: "Payment page",
       integration: "Integration",
       receive: "Received",
       send: "Sent",
@@ -4058,6 +4143,7 @@ const en: Translations = {
       date: "Date",
       takenBy: "Taken by",
       madeBy: "Created by",
+      message: "Customer's message",
       rest: "Left to pay",
       endsAt: "Payable until",
       payments: "Payments",
@@ -4893,6 +4979,7 @@ const en: Translations = {
       countOf: {
         pos: "of which point of sale",
         link: "of which invoices",
+        page: "of which payment pages",
         integration: "of which integrations",
         receive: "of which received",
         fees: "of which sattle.me fees",
@@ -5052,7 +5139,8 @@ const en: Translations = {
       emailInvalid: "Enter a valid email address.",
       websiteInvalid: "Enter a website, for example myshop.com",
       savedTitle: "Contact saved",
-      savedBody: "Your customers will see it on the links created from now on.",
+      savedBody:
+        "Your customers will see it on your payment pages and on the links created from now on.",
       removedTitle: "Contact removed"
     },
     merchant: {
@@ -6313,6 +6401,10 @@ const en: Translations = {
       "sales-dashboard": {
         title: "Sales statistics",
         body: "Total, sales over time and the share of each means of payment: from a day to a year, or between two dates."
+      },
+      "payment-page": {
+        title: "Payment page",
+        body: "A permanent link and QR code: your customers type the amount and pay, without you."
       }
     },
     scenes: {
@@ -6341,7 +6433,12 @@ const en: Translations = {
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",
       cardCode: "•••",
-      pay: "Pay"
+      pay: "Pay",
+      pageName: "Counter",
+      pageShop: "Shop",
+      pageCreate: "Create",
+      pageKind: "Permanent link and QR code",
+      pageKindShort: "Permanent link"
     }
   }
 };

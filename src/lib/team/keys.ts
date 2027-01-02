@@ -640,6 +640,16 @@ export function assistantSecretKey(team: TeamKeys, assistantId: string): Uint8Ar
 }
 
 /**
+ * The key of the account's payment page `pageId` (its record in the roster): its link carries it
+ * (src/lib/payment-link/page.ts), printed or shared, hence public; the owner derives it again from
+ * the id to show that link and publish the page. Its own `info`, never another seat's.
+ */
+export function pageSecretKey(team: TeamKeys, pageId: string): Uint8Array {
+  if (!isMemberId(pageId)) throw new Error("Invalid payment page id");
+  return deriveKey(usableTeamKeys(team).root, TEAM_SALT, `payment-page/${pageId}/v1`);
+}
+
+/**
  * The secret all the owner's devices share, kept by each next to its own
  * (owner-device.ts): what only they read is sealed with keys derived from it, the notice of a move
  * of the account's relays (src/lib/relays/moved.ts). Never sent: each device derives it from the

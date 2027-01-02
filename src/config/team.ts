@@ -54,6 +54,17 @@ export const MAX_INTEGRATIONS = 20;
 export const INTEGRATION_RELAY_MOVES = 3;
 
 /**
+ * Most payment pages an account keeps (src/lib/payment-link/page.ts), counted as the integrations.
+ */
+export const MAX_PAYMENT_PAGES = 20;
+
+/**
+ * Changes of the account's relays a payment page's link follows, as an integration's server
+ * (INTEGRATION_RELAY_MOVES): past them, a printed QR code no longer finds its page.
+ */
+export const PAGE_RELAY_MOVES = INTEGRATION_RELAY_MOVES;
+
+/**
  * How long after its removal a declaration of an employee or an integration still counts in
  * "Wallet", by the wallet's date of the payment: an invoice it
  * showed before cannot be revoked. No invoice of the business lasts longer than an hour (the point

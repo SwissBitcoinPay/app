@@ -22,6 +22,7 @@ import { nowUnix } from "@/lib/rates/snapshot";
 
 import type { FinalPayload } from "./final";
 import { saleOwnerPublicKey, saleOwnerSecretKey } from "./owner-key";
+import { pageSaleAuthor } from "./page-author";
 import { parsePaymentLinkPayload, type PaymentLinkPayload, type SharedLink } from "./payload";
 
 /*
@@ -371,7 +372,8 @@ function ownerSigner(owner: string, key: Uint8Array): string | null {
  * sale's key and be valid, signed by its author at the sale's address (the link, or its final
  * version naming its author); or, given `owner` (the owner key the link itself names), the owner's
  * final version, signed by the owner's key of this sale at its own address and naming the link's
- * author. Null otherwise.
+ * author. Null otherwise. A final version signed by the author of a payment page's sale is none:
+ * its payer holds that key (page-author.ts), only the owner's tells how such a sale ended.
  */
 export function readLinkCopy(
   value: unknown,
@@ -398,7 +400,10 @@ export function readLinkCopy(
       if (tag === address) {
         // The link's author; its final version names it.
         if (event.pubkey !== ref.author) return null;
-        return final === null || final.link === ref.author ? link : null;
+        if (final === null) return link;
+        return final.link === ref.author && ref.author !== pageSaleAuthor(key).publicKey
+          ? link
+          : null;
       }
       if (
         final === null ||
@@ -559,14 +564,16 @@ function pubkeyOf(value: unknown): string | undefined {
 /**
  * The copies the relays hold of the links `links` name (each its author and the sale's key), by
  * author: the link, or its final version by its author; for the owner, who learns each link's
- * author from its employee's records (src/lib/team/member-records.ts). Null when a read got no
- * answer, or once `alive` tells no more (pacedEach).
+ * author from its employee's records (src/lib/team/member-records.ts). Null when a read got fewer
+ * than `least` answers (a majority's tell that a link is nowhere), or once `alive` tells no more
+ * (pacedEach).
  */
 export async function fetchLinkCopies(
   links: readonly { author: string; key: Uint8Array }[],
   network: string,
   relays: readonly string[] = currentRelays(),
-  alive?: () => boolean
+  alive?: () => boolean,
+  least = 1
 ): Promise<Map<string, LinkCopy[]> | null> {
   const result = new Map<string, LinkCopy[]>();
   for (let start = 0; start < links.length; start += LINKS_PER_READ) {
@@ -584,7 +591,7 @@ export async function fetchLinkCopies(
       },
       { quorum: "majority" }
     );
-    if (answers.size === 0) return null;
+    if (answers.size < least) return null;
     const byAuthor = new Map(chunk.map((link) => [link.author, link]));
     const seen = new Set<string>();
     const take = (value: unknown) => {
@@ -616,15 +623,17 @@ export async function fetchOwnerFinals(
 /**
  * The owner's final versions of the links among `links` (each its author, the sale's key and the
  * owner key it names) on the relays that answered, by author: of two, the one that counts
- * (betterCopy). Null when a read got no answer, or once `alive` tells no more (pacedEach).
+ * (betterCopy). Null when a read got fewer than `least` answers, or once `alive` tells no more
+ * (pacedEach).
  */
 export async function fetchOwnerFinalCopies(
   links: readonly { author: string; key: Uint8Array; owner: string }[],
   network: string,
   relays: readonly string[] = currentRelays(),
-  alive?: () => boolean
+  alive?: () => boolean,
+  least = 1
 ): Promise<Map<string, LinkCopy> | null> {
-  const lists = await fetchOwnerFinalLists(links, network, relays, alive);
+  const lists = await fetchOwnerFinalLists(links, network, relays, alive, least);
   if (lists === null) return null;
   const finals = new Map<string, LinkCopy>();
   for (const [author, copies] of lists) {
@@ -637,13 +646,15 @@ export async function fetchOwnerFinalCopies(
  * Every owner's final version of the links among `links` (each its author, the sale's key and the
  * owner key it names) on the relays that answered, by author (each event once): a relay that missed
  * the latest still sends the one it replaced (the owner's final versions of a link share one
- * address). Null when a read got no answer, or once `alive` tells no more (pacedEach).
+ * address). Null when a read got fewer than `least` answers, or once `alive` tells no more
+ * (pacedEach).
  */
 export async function fetchOwnerFinalLists(
   links: readonly { author: string; key: Uint8Array; owner: string }[],
   network: string,
   relays: readonly string[] = currentRelays(),
-  alive?: () => boolean
+  alive?: () => boolean,
+  least = 1
 ): Promise<Map<string, LinkCopy[]> | null> {
   const finals = new Map<string, LinkCopy[]>();
   for (let start = 0; start < links.length; start += LINKS_PER_READ) {
@@ -667,7 +678,7 @@ export async function fetchOwnerFinalLists(
       },
       { quorum: "majority" }
     );
-    if (answers.size === 0) return null;
+    if (answers.size < least) return null;
     // One event goes to every relay: identical copies are checked once (a signature each).
     const seen = new Set<string>();
     const take = (value: unknown) => {

@@ -159,6 +159,15 @@ export const ONCHAIN_CHECK_FRESH_MS = 60_000;
  */
 export const INTEGRATION_LOT_SIZE = 100;
 
+/** Addresses of a payment page's lot (src/lib/payment-link/page-lot.ts), as the point of sale's. */
+export const PAGE_LOT_SIZE = ONCHAIN_POOL_SIZE;
+
+/**
+ * Most a payer's page waits to lease an address of its page's lot before its sale is Lightning
+ * only (src/features/payment-link/page-lease.ts).
+ */
+export const PAGE_LEASE_TIMEOUT_MS = 10_000;
+
 /**
  * While a lot fills, it is published each time the wallet gave this many new addresses, so that
  * its servers take on-chain payments before it is full. Not after each

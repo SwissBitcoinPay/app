@@ -13,7 +13,7 @@ import { isMemberId, type RosterKeys } from "./keys";
 import { isName, isUnixSeconds } from "./shared";
 
 /*
- * The team's roster: one sealed record per employee, per integration and per assistant
+ * The team's roster: one sealed record per employee, integration, assistant and payment page
  * (src/lib/nostr/record.ts), signed by the roster's author (deriveRosterKeys), on the account's
  * relays. Written and read by the owner's devices only, never by an employee nor an integration
  * (their channel, channel.ts, tells them what they need). Listed by author, as the catalogue
@@ -74,11 +74,22 @@ const ASSISTANT_SEAT_VERSION = 3;
  */
 const NO_INVOICING_SEAT_VERSION = 4;
 
+/**
+ * Format 5: a payment page's seat (src/lib/payment-link/page.ts), with its `createdAt`, the
+ * currency of its sales and its price, or none. Only a page's is written in it. An app before
+ * format 5 neither lists nor writes over it (rosterOf's `newer`).
+ */
+const PAGE_SEAT_VERSION = 5;
+
 /** Plaintexts are padded to multiples of this: the size tells little of the name. */
 const BLOCK = 256;
 
-/** Who has a seat in the team besides the owner: an employee, an integration or an assistant. */
-export type SeatRole = MemberRole;
+/**
+ * Who has a seat in the team besides the owner: an employee, an integration or an assistant, which
+ * have a channel (channel.ts), or a payment page, which has a public record instead
+ * (src/lib/payment-link/page.ts).
+ */
+export type SeatRole = MemberRole | "page";
 
 /** An employee of the account, from the invitation on. Its keys derive from its id and the root. */
 export type TeamMember = {
@@ -137,6 +148,30 @@ export type Assistant = {
   invoicing?: false;
 };
 
+/**
+ * One of the account's payment pages. Its key, which its link carries, derives from its id and the
+ * root (pageSecretKey). Its currency and its price are chosen at its creation, for good: a printed
+ * QR code never asks another price.
+ */
+export type PaymentPage = {
+  /** 32 hex digits, random: its link's key, and so all its keys, derive from it (and the root). */
+  id: string;
+  /**
+   * As the owner typed it, required: "Wallet" shows it for its sales. At most
+   * MEMBER_NAME_MAX_LENGTH characters, as an employee's.
+   */
+  name: string;
+  /** Unix seconds: when the owner created it. */
+  createdAt: number;
+  /**
+   * ISO 4217: the business's reference currency at its creation, and the digits it is counted in.
+   */
+  currency: string;
+  digits: number;
+  /** Its price in minor units; null when the customer types the amount. */
+  amount: number | null;
+};
+
 /** Whether the assistant `assistant` makes invoices (Assistant.invoicing). */
 export function makesInvoices(assistant: { invoicing?: false }): boolean {
   return assistant.invoicing !== false;
@@ -159,8 +194,8 @@ export type Seat = {
   /** Filled, at most MEMBER_NAME_MAX_LENGTH characters. */
   name: string;
   /**
-   * Unix seconds: an employee's invitation (`invitedAt`), an integration's or an assistant's
-   * creation (`createdAt`).
+   * Unix seconds: an employee's invitation (`invitedAt`), an integration's, an assistant's
+   * or a payment page's creation (`createdAt`).
    */
   since: number;
   /** Unix seconds: its removal (its channel's, src/features/team/owner.ts), after `since`; null in the team. */
@@ -171,7 +206,14 @@ export type Seat = {
   | { role: "integration"; platform: string; invoicing?: undefined }
   /** Whether an assistant makes invoices (`Assistant.invoicing`). */
   | { role: "assistant"; platform?: undefined; invoicing?: false }
+  /** A payment page's currency and price (`PaymentPage`). */
+  | ({ role: "page"; platform?: undefined; invoicing?: undefined } & PagePrice)
 );
+
+type PagePrice = Pick<PaymentPage, "currency" | "digits" | "amount">;
+
+/** A seat with a channel (channel.ts): every one but a payment page's. */
+export type ChannelSeat = Exclude<Seat, { role: "page" }>;
 
 /** A seat removed from the team. */
 export type RemovedSeat = Seat & { removedAt: number };
@@ -212,6 +254,19 @@ export function assistantSeat(assistant: Assistant): Extract<Seat, { role: "assi
   };
 }
 
+export function pageSeat(page: PaymentPage): Extract<Seat, { role: "page" }> {
+  return {
+    role: "page",
+    id: page.id,
+    name: page.name,
+    since: page.createdAt,
+    removedAt: null,
+    currency: page.currency,
+    digits: page.digits,
+    amount: page.amount
+  };
+}
+
 export function memberOf(seat: Seat): TeamMember {
   return { id: seat.id, name: seat.name, role: "employee", invitedAt: seat.since };
 }
@@ -229,6 +284,17 @@ export function assistantOf(seat: Extract<Seat, { role: "assistant" }>): Assista
   };
 }
 
+export function pageOf(seat: Extract<Seat, { role: "page" }>): PaymentPage {
+  return {
+    id: seat.id,
+    name: seat.name,
+    createdAt: seat.since,
+    currency: seat.currency,
+    digits: seat.digits,
+    amount: seat.amount
+  };
+}
+
 /** A seat's key in maps and sets: the ids of seats of different roles never meet. */
 export function seatKey(seat: Pick<Seat, "role" | "id">): string {
   return `${seat.role}:${seat.id}`;
@@ -243,13 +309,15 @@ export function seatAddress(keys: RosterKeys, seat: Pick<Seat, "role" | "id">): 
 function versionOf(seat: Seat): number {
   if (seat.role === "employee") return SEAT_VERSION;
   if (seat.role === "integration") return PLATFORM_SEAT_VERSION;
+  if (seat.role === "page") return PAGE_SEAT_VERSION;
   return seat.invoicing === false ? NO_INVOICING_SEAT_VERSION : ASSISTANT_SEAT_VERSION;
 }
 
 /**
  * The value a seat's record holds: `invitedAt` for an employee (format 1), `createdAt` then its
  * `platform` for an integration (format 2), `createdAt` for an assistant (format 3), with
- * `invoicing: false` for one that makes none (format 4), then `removed` and `removedAt` once it is
+ * `invoicing: false` for one that makes none (format 4), `createdAt` then its currency and its
+ * price for a payment page (format 5), then `removed` and `removedAt` once it is
  * removed.
  */
 function seatValue(seat: Seat): Record<string, unknown> {
@@ -262,11 +330,31 @@ function seatValue(seat: Seat): Record<string, unknown> {
       ? { invitedAt: seat.since }
       : seat.role === "integration"
         ? { createdAt: seat.since, platform: seat.platform }
-        : seat.invoicing === false
-          ? { createdAt: seat.since, invoicing: false }
-          : { createdAt: seat.since })
+        : seat.role === "page"
+          ? {
+              createdAt: seat.since,
+              currency: seat.currency,
+              digits: seat.digits,
+              amount: seat.amount
+            }
+          : seat.invoicing === false
+            ? { createdAt: seat.since, invoicing: false }
+            : { createdAt: seat.since })
   };
   return seat.removedAt === null ? value : { ...value, removed: true, removedAt: seat.removedAt };
+}
+
+/** A payment page's currency and price as a record holds them, null when one is not valid. */
+export function parsePagePrice(v: Record<string, unknown>): PagePrice | null {
+  const { currency, digits, amount } = v;
+  return typeof currency === "string" &&
+    /^[A-Z]{3}$/.test(currency) &&
+    Number.isInteger(digits) &&
+    (digits as number) >= 0 &&
+    (digits as number) <= 4 &&
+    (amount === null || (Number.isSafeInteger(amount) && (amount as number) > 0))
+    ? { currency, digits: digits as number, amount: amount as number | null }
+    : null;
 }
 
 /**
@@ -277,13 +365,13 @@ function seatValue(seat: Seat): Record<string, unknown> {
 export function parseSeat(value: unknown, createdAt: number): Seat | null {
   if (value === null || typeof value !== "object") return null;
   const v = value as Record<string, unknown>;
-  if (typeof v.version === "number" && v.version > NO_INVOICING_SEAT_VERSION) {
+  if (typeof v.version === "number" && v.version > PAGE_SEAT_VERSION) {
     throw new NewerRecordError();
   }
   if (!isMemberId(v.id) || !isName(v.name)) return null;
   // An employee's in format 1 (a `platform` there is left out, as by the apps before format 2); an
   // integration's in format 2, naming its platform; an assistant's in format 3, without one, or in
-  // format 4, which says it makes no invoices.
+  // format 4, which says it makes no invoices; a payment page's in format 5, with its price.
   const platform = isPlatform(v.platform) ? v.platform : null;
   const employee = v.role === "employee" && v.version === SEAT_VERSION;
   const integration =
@@ -293,7 +381,8 @@ export function parseSeat(value: unknown, createdAt: number): Seat | null {
     v.role === "assistant" &&
     v.platform === undefined &&
     (v.version === ASSISTANT_SEAT_VERSION || (noInvoicing && v.invoicing === false));
-  if (!employee && !integration && !assistant) return null;
+  const page = v.role === "page" && v.version === PAGE_SEAT_VERSION ? parsePagePrice(v) : null;
+  if (!employee && !integration && !assistant && !page) return null;
   const since = employee ? v.invitedAt : v.createdAt;
   if (!isUnixSeconds(since)) return null;
   let removedAt: number | null = null;
@@ -316,6 +405,7 @@ export function parseSeat(value: unknown, createdAt: number): Seat | null {
       ? { ...seat, role: "assistant", invoicing: false }
       : { ...seat, role: "assistant" };
   }
+  if (page) return { ...seat, role: "page", ...page };
   return platform === null ? null : { ...seat, role: "integration", platform };
 }
 
@@ -327,8 +417,9 @@ export function earliestDate(seat: Seat): number {
 /**
  * The signed record of `seat`, dated `createdAt`: its creation for an active one (this app never
  * dates one later, see above), its removal or later for a removal. Throws for an earlier date, an
- * integration's platform that is not one (isPlatform), an employee's or an assistant's platform, or
- * `invoicing` on another seat than an assistant's: a reader would refuse it.
+ * integration's platform that is not one (isPlatform), another seat's platform,
+ * `invoicing` on another seat than an assistant's, or a payment page's price that is not one: a
+ * reader would refuse it.
  */
 export function seatEvent(keys: RosterKeys, seat: Seat, createdAt: number): NostrEvent {
   if (createdAt < earliestDate(seat) || (seat.removedAt !== null && seat.removedAt <= seat.since)) {
@@ -339,6 +430,9 @@ export function seatEvent(keys: RosterKeys, seat: Seat, createdAt: number): Nost
   }
   if (seat.role !== "assistant" && seat.invoicing !== undefined) {
     throw new Error("A seat's invoicing its readers would refuse");
+  }
+  if (seat.role === "page" && parsePagePrice(seat) === null) {
+    throw new Error("A payment page's price its readers would refuse");
   }
   return sealRecord({
     type: RECORD_TYPE,

@@ -2,11 +2,13 @@ import { useIsFocused } from "expo-router";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import {
+  INTEGRATION_LOT_SIZE,
   isOnchainAvailable,
   LOT_GAUGE_LIVE_LOTS,
   LOT_GAUGE_REFILL_MAX_MS,
   LOT_GAUGE_REFILL_MIN_MS,
-  LOT_GAUGE_REFRESH_MS
+  LOT_GAUGE_REFRESH_MS,
+  PAGE_LOT_SIZE
 } from "@/config/onchain";
 import { LIVE_SINCE_MARGIN_SECONDS, settled } from "@/features/activity/live";
 import { useNowUntil } from "@/features/activity/useNowUntil";
@@ -20,17 +22,20 @@ import {
 import {
   availabilityAt,
   readIntegrationAvailability,
+  readPageAvailability,
   type Availability,
   type AvailabilityReading
 } from "@/features/team/integration-availability";
 import { TeamError, openTeam, relayCall } from "@/features/team/owner";
+import { pageFillRunning, subscribePageFill, syncPageLots } from "@/features/team/page-addresses";
 import { nowUnix } from "@/lib/clock";
 import { deriveIntegrationKeys } from "@/lib/integrations/keys";
 import { logFailure } from "@/lib/log/log";
-import { watchRelays } from "@/lib/nostr/pool";
+import type { NostrKeys } from "@/lib/nostr/keys";
+import { watchRelays, type RelayCall } from "@/lib/nostr/pool";
 import { RECORD_KIND } from "@/lib/nostr/record";
 import { onchainRegistryAddress } from "@/lib/registry/onchain";
-import { deriveRegistryKey, integrationSecretKey } from "@/lib/team/keys";
+import { deriveRegistryKey, integrationSecretKey, type TeamKeys } from "@/lib/team/keys";
 
 /** What the gauge of an integration's on-chain addresses shows. */
 export type AddressGaugeState =
@@ -67,10 +72,56 @@ function openAccount() {
   }
 }
 
+/** Whose lots the gauges count: how they are read, filled and followed. */
+type GaugedLots = {
+  /** The addresses of a full lot. */
+  size: number;
+  read: (
+    team: TeamKeys,
+    ids: readonly string[],
+    call: RelayCall
+  ) => ReturnType<typeof readIntegrationAvailability>;
+  /** The keys whose records of the lot `id` ask a read again (the witnesses of its payments). */
+  seenBy: ((team: TeamKeys, id: string) => NostrKeys) | null;
+  fill: () => Promise<void>;
+  isFilling: () => boolean;
+  onFill: (listener: () => void) => () => void;
+};
+
+const integrationKeysOf = (team: TeamKeys, id: string) =>
+  deriveIntegrationKeys(integrationSecretKey(team, id));
+
+const INTEGRATIONS: GaugedLots = {
+  size: INTEGRATION_LOT_SIZE,
+  read: (team, ids, call) =>
+    readIntegrationAvailability(
+      team,
+      ids.map((id) => ({ id, keys: integrationKeysOf(team, id) })),
+      call
+    ),
+  seenBy: (team, id) => integrationKeysOf(team, id).seen.nostr,
+  fill: () => syncIntegrationAddresses({ again: true }),
+  isFilling: integrationFillRunning,
+  onFill: subscribeIntegrationFill
+};
+
 /**
- * The gauges of `integrations` (their ids, in the order of the list) while "Integrations" shows, by
- * id; null where no on-chain payment is taken. `listed`: whether the list itself was read; a gauge
- * is unread otherwise.
+ * The payment pages' lots. No server names their addresses paid: a filling asks the explorer
+ * (page-addresses.ts), hence one each time they show, whatever their count says.
+ */
+export const PAYMENT_PAGES: GaugedLots = {
+  size: PAGE_LOT_SIZE,
+  read: readPageAvailability,
+  seenBy: null,
+  fill: () => syncPageLots({ again: true }),
+  isFilling: pageFillRunning,
+  onFill: subscribePageFill
+};
+
+/**
+ * The gauges of `integrations` (their ids, in the order of the list; the payment pages' with
+ * `lots`) while "Integrations" shows, by id; null where no on-chain payment is taken. `listed`:
+ * whether the list itself was read; a gauge is unread otherwise.
  *
  * Live as "Wallet" is (src/features/activity/live.ts): an event of the relays (a witness, a lease)
  * is never read here, it only asks the read again, every LOT_GAUGE_REFRESH_MS otherwise. A lease
@@ -79,11 +130,12 @@ function openAccount() {
  */
 export function useAddressGauges(
   integrations: readonly string[],
-  listed: boolean
+  listed: boolean,
+  lots: GaugedLots = INTEGRATIONS
 ): ReadonlyMap<string, AddressGaugeState> | null {
   const focused = useIsFocused();
   const relays = useAccountSettings()?.relays.join(",") ?? "";
-  const filling = useSyncExternalStore(subscribeIntegrationFill, integrationFillRunning);
+  const filling = useSyncExternalStore(lots.onFill, lots.isFilling);
   const [{ readings, freshness }, setLast] = useState<Readings>(NOT_READ);
   const askRead = useRef<(() => void) | null>(null);
   const refilledAt = useRef(Number.NEGATIVE_INFINITY);
@@ -100,8 +152,8 @@ export function useAddressGauges(
     const account = active ? openAccount() : null;
     if (!account) return;
     const { team, call } = account;
-    const keysOf = (id: string) => deriveIntegrationKeys(integrationSecretKey(team, id));
-    const holders = ids.split(",").map((id) => ({ id, keys: keysOf(id) }));
+    const listedIds = ids.split(",");
+    const { seenBy } = lots;
     let alive = true;
     // The addresses missing, by lot, and the fillings asked here since they last changed: an address
     // paid while a filling runs is not replaced by it, and a filling may bring nothing.
@@ -118,14 +170,14 @@ export function useAddressGauges(
       );
       if (
         toRenew.every((count) => count === 0) ||
-        integrationFillRunning() ||
+        lots.isFilling() ||
         Date.now() - refilledAt.current < pause
       ) {
         return;
       }
       tries += 1;
       refilledAt.current = Date.now();
-      void syncIntegrationAddresses({ again: true });
+      void lots.fill();
     };
     // One read at a time; asked while one runs, once more after it: what was asked for may have
     // come after its answers.
@@ -137,7 +189,8 @@ export function useAddressGauges(
         return;
       }
       reading = true;
-      readIntegrationAvailability(team, holders, call)
+      lots
+        .read(team, listedIds, call)
         .catch((error: unknown) => {
           // The account closed meanwhile: nothing to tell.
           if (!(error instanceof TeamError)) {
@@ -153,7 +206,7 @@ export function useAddressGauges(
             const now = nowUnix();
             refill(
               [...next.values()].map((lot) =>
-                lot === "newer" ? 0 : availabilityAt(lot, now).toRenew
+                lot === "newer" ? 0 : availabilityAt(lot, now, lots.size).toRenew
               )
             );
           } else {
@@ -166,10 +219,14 @@ export function useAddressGauges(
         });
     };
     read();
+    if (!seenBy) {
+      refilledAt.current = Date.now();
+      void lots.fill();
+    }
     const soon = settled(read);
     askRead.current = soon.request;
     const timer = setInterval(read, LOT_GAUGE_REFRESH_MS);
-    const stopFill = subscribeIntegrationFill(soon.request);
+    const stopFill = lots.onFill(soon.request);
     let started = false;
     const stopWatch = watchWhileActive(() => {
       // Back from the background, where nothing was followed.
@@ -178,19 +235,16 @@ export function useAddressGauges(
         read();
       }
       started = true;
+      if (!seenBy) return () => undefined;
       return watchRelays(
         {
           kinds: [RECORD_KIND],
-          authors: holders.map(({ keys }) => keys.seen.nostr.publicKey),
+          authors: listedIds.map((id) => seenBy(team, id).publicKey),
           since: nowUnix() - LIVE_SINCE_MARGIN_SECONDS
         },
         {
           ...call,
-          authKey: holders.map(
-            ({ id }) =>
-              () =>
-                keysOf(id).seen.nostr.secretKey
-          )
+          authKey: listedIds.map((id) => () => seenBy(team, id).secretKey)
         },
         soon.request
       );
@@ -203,7 +257,7 @@ export function useAddressGauges(
       stopFill();
       stopWatch();
     };
-  }, [active, ids, relays]);
+  }, [active, ids, relays, lots]);
 
   // The leases of the first lots, each at the places of its addresses.
   const watched = integrations
@@ -235,7 +289,7 @@ export function useAddressGauges(
 
   const now = useNowUntil((at) => {
     const changes = [...(readings?.values() ?? [])].flatMap((lot) =>
-      lot === "newer" ? [] : (availabilityAt(lot, at).nextChangeAt ?? [])
+      lot === "newer" ? [] : (availabilityAt(lot, at, lots.size).nextChangeAt ?? [])
     );
     return changes.length > 0 ? Math.min(...changes) : null;
   });
@@ -246,7 +300,7 @@ export function useAddressGauges(
     const lot = readings?.get(id);
     if (!lot) return { status: freshness === "failed" ? "unread" : "reading" };
     if (lot === "newer") return { status: "newer" };
-    const count = availabilityAt(lot, now);
+    const count = availabilityAt(lot, now, lots.size);
     return {
       status: "read",
       ...count,

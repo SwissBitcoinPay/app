@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   getAccountSettings,
@@ -14,7 +14,7 @@ import { nowUnix } from "@/lib/rates/snapshot";
 
 import { useCardReturns, usePaidTwiceNotice, type CardLink } from "./card-returns";
 import { readCard } from "./card-settle";
-import { onOwnerFinalsAsked } from "./finals-wake";
+import { onOwnerFinalsAsked, type AskedPageSale } from "./finals-wake";
 import {
   findOwnerFinalJobs,
   isLeftToItsDevice,
@@ -23,6 +23,7 @@ import {
   walletProof,
   type OwnerFinalJob
 } from "./owner-finals";
+import { findPageFinalJobs } from "./page-sales";
 import { SaleSettler, type SettleResult } from "./SaleSettler";
 
 /** While the account stays open, the employees' links are reconciled again this often. */
@@ -43,7 +44,8 @@ const NO_LINKS: readonly CardLink[] = [];
  * account stays open, and as soon as "Wallet" shows a link paid without its final version
  * (finals-wake.ts). Their payments are told by the owner's wallet (walletProof), connected for that
  * only when a link waits: never by the LNURL server alone, which may no longer know an invoice of a
- * year ago. Renders nothing.
+ * year ago. The payment pages' sales asked for by "Wallet" are settled with them (page-sales.ts).
+ * Renders nothing.
  *
  * The links that take a bank card are read at Stripe first, and followed until the next round: one
  * whose payer comes back from its page, read paid, asks for another round.
@@ -59,6 +61,8 @@ export function OwnerLinksFinalizer({
   const [queue, setQueue] = useState<Queued[]>([]);
   const [round, setRound] = useState(0);
   const [cardLinks, setCardLinks] = useState<readonly CardLink[]>([]);
+  // The payment pages' sales asked for, by link, until a round read them.
+  const pageSales = useRef(new Map<string, AskedPageSale>());
   const onPaidTwice = usePaidTwiceNotice();
   useCardReturns(unlocked ? cardLinks : NO_LINKS, (_link, reading) => {
     if (reading === "paid") setRound((count) => count + 1);
@@ -69,7 +73,10 @@ export function OwnerLinksFinalizer({
     const next = () => setRound((count) => count + 1);
     const timer = setInterval(next, OWNER_FINALS_INTERVAL_MS);
     // A link paid while the account stays open: settled now, not at the next interval.
-    const stop = onOwnerFinalsAsked(next);
+    const stop = onOwnerFinalsAsked((pages) => {
+      for (const sale of pages) pageSales.current.set(sale.id, sale);
+      next();
+    });
     return () => {
       clearInterval(timer);
       stop();
@@ -92,30 +99,43 @@ export function OwnerLinksFinalizer({
         // back).
         const roster = await readRoster(team, settings.relays);
         const holders = settlingHolders(team, roster.roster, settings.devices);
-        if (holders.length === 0) return;
-        const found = await findOwnerFinalJobs(team, holders, lightningAddress);
-        if (!alive || !found) return;
+        const asked = [...pageSales.current.values()];
+        if (holders.length === 0 && asked.length === 0) return;
+        const [found, pageJobs] = await Promise.all([
+          holders.length === 0 ? [] : findOwnerFinalJobs(team, holders, lightningAddress),
+          findPageFinalJobs(team, asked, roster.roster, {
+            relays: settings.relays,
+            tolerance: settings.onchainTolerance
+          })
+        ]);
+        if (!alive) return;
+        // Settled, or asked for again while the list shows them waiting.
+        if (pageJobs) for (const { id } of asked) pageSales.current.delete(id);
+        if (!found && !pageJobs) return;
+        const links = found ?? [];
         const now = nowUnix();
         const paidByCard = new Set<string>();
         await Promise.all(
-          found.map(async ({ id, sale }) => {
+          links.map(async ({ id, sale }) => {
             if (sale.card && (await readCard(sale.card, sale.endsAt <= now)) === "paid") {
               paidByCard.add(id);
             }
           })
         );
         if (!alive) return;
-        const cards = found.flatMap(({ id, saleKey, sale, relays }) =>
+        const cards = links.flatMap(({ id, saleKey, sale, relays }) =>
           sale.card && !paidByCard.has(id) ? [{ id, key: saleKey, card: sale.card, relays }] : []
         );
         setCardLinks((last) =>
-          last.length === cards.length && last.every(({ id }, index) => id === cards[index]!.id)
+          !found ||
+          (last.length === cards.length && last.every(({ id }, index) => id === cards[index]!.id))
             ? last
             : cards
         );
-        const jobs = found.filter(
-          ({ id, sale }) => paidByCard.has(id) || !isLeftToItsDevice(sale, now)
-        );
+        const jobs = [
+          ...links.filter(({ id, sale }) => paidByCard.has(id) || !isLeftToItsDevice(sale, now)),
+          ...(pageJobs ?? [])
+        ];
         if (jobs.length === 0) return;
         // What the wallet received: the proof of every job of the round.
         const received = await readWallet();

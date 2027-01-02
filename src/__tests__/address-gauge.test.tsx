@@ -109,6 +109,16 @@ describe("an integration's gauge", () => {
     expect(lineOf("1").opacity).toBeLessThan(1);
   });
 
+  it("counts a payment page's out of its smaller lot, low in the same proportion", async () => {
+    const page = (available: number) => read(available, { toRenew: 20 - available });
+    await show(page(18));
+    expect(screen.getByLabelText("18 on-chain addresses available out of 20")).toBeTruthy();
+    expect(fill()).toMatchObject(at(-0.1 * TRACK, lightColors.success.solid));
+    await screen.rerender(element(page(3)));
+    await advance(motion.gauge + 50);
+    expect(fill()).toMatchObject(at(-0.85 * TRACK, lightColors.background.accent));
+  });
+
   it("draws no bar while nothing is known", async () => {
     await show({ status: "reading" });
     expect(screen.getByLabelText("Reading the on-chain addresses")).toBeTruthy();

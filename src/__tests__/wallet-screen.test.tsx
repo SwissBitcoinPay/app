@@ -41,7 +41,16 @@ import { feeDayOf } from "@/lib/fees/fee-day";
 import { feeTransferId } from "@/lib/fees/fee-id";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import { mtpSaleEvent, mtpSaleRecordOf } from "@/lib/mtpelerin/sale-record";
-import { createPaymentLink, publishPaymentLink } from "@/lib/payment-link/link";
+import { finalPayload } from "@/lib/payment-link/final";
+import {
+  createPaymentLink,
+  ownerFinalLinkEvent,
+  publishLinkEvent,
+  publishPaymentLink
+} from "@/lib/payment-link/link";
+import { saleOwnerSecretKey } from "@/lib/payment-link/owner-key";
+import { derivePageKeys, pageSaleAuthor } from "@/lib/payment-link/page";
+import type { PaymentLinkPayload } from "@/lib/payment-link/payload";
 import {
   SATS_CURRENCY,
   declareInvoice,
@@ -70,14 +79,18 @@ import {
   deriveContactPaymentKeys,
   deriveFeeKey,
   deriveLateAcceptanceKeys,
+  deriveLinkOwner,
   deriveMemberKeys,
   deriveMtpSaleKeys,
+  deriveRegistryKey,
+  deriveRegistryReader,
   deriveTeamKeys,
   integrationSecretKey,
   memberSecret,
   memberTakerKey,
   ownerDevicesSecret,
-  ownerTakerKey
+  ownerTakerKey,
+  pageSecretKey
 } from "@/lib/team/keys";
 import {
   bankCardSaleEvent,
@@ -106,7 +119,7 @@ import { TEST_WALLET_ID, testBackupKey, testSeed } from "../../jest/account";
 import { coingecko, setCoingeckoPrice } from "../../jest/coingecko";
 import { taprootAddress } from "../../jest/bitcoin";
 import { encodeLnurl, makeInvoice, preimagePair } from "../../jest/lightning";
-import { publishIntegration, publishMember, publishRemoved } from "../../jest/roster";
+import { publishIntegration, publishMember, publishPage, publishRemoved } from "../../jest/roster";
 import type * as BreezFake from "../../jest/breez-sdk";
 import type * as CameraFake from "../../jest/expo-camera";
 import type * as MempoolFake from "../../jest/mempool";
@@ -2490,6 +2503,120 @@ describe("wallet screen", () => {
     expect(detail.getByText("Taken by")).toBeTruthy();
     expect(detail.getByText("Bob Little")).toBeTruthy();
     expect(detail.queryByText("You")).toBeNull();
+  });
+
+  it("shows a payment page's sale by its customer's message, else its page's name", async () => {
+    mockNetwork.mockReturnValue("mainnet");
+    const team = deriveTeamKeys(walletSecret(testSeed()));
+    const now = Math.floor(Date.now() / 1000);
+    const fiat = { minor: 1746, digits: 2, currency: "CHF" };
+    const page = {
+      id: "a1".repeat(16),
+      name: "Workshop",
+      createdAt: now - 86_400,
+      currency: "CHF",
+      digits: 2,
+      amount: null
+    };
+    await saveMerchantSettings(TEST_WALLET_ID, settings);
+    await publishPage(team, page);
+    const { takerKey } = derivePageKeys(pageSecretKey(team, page.id));
+    const [first] = sdk.fakeWallet.payments;
+    const details = first.details as { tag: string; inner: Record<string, unknown> };
+    const ownerSecret = deriveLinkOwner(team).secretKey;
+    const paid = async (n: number, note: string, settled: boolean) => {
+      const { paymentHash, preimage } = preimagePair(n);
+      const pr = makeInvoice({
+        amountMsat: 18_420_000n,
+        paymentHash,
+        timestamp: now - 300,
+        expirySeconds: 600
+      });
+      const saleKey = new Uint8Array(32).fill(n);
+      const sale = saleRegistry(deriveBusinessRegistry(team), saleKey);
+      const taker = takerTag(takerKey, sale.saleKeys.nostr.publicKey);
+      const author = pageSaleAuthor(saleKey);
+      const payload: PaymentLinkPayload = {
+        version: 3,
+        businessName: "Fine Bakery",
+        lightningAddress: "sattleme02c6047f94@breez.tips",
+        fiat,
+        note,
+        onchainAddress: null,
+        endsAt: now + 300,
+        registryKey: bytesToHex(deriveRegistryKey(team)),
+        registryReader: deriveRegistryReader(team).publicKey,
+        owner: deriveLinkOwner(team).publicKey,
+        taker
+      };
+      await publishPaymentLink(
+        createPaymentLink(
+          payload,
+          "https://web.example",
+          now - 300,
+          saleKey,
+          DEFAULT_RELAYS,
+          author
+        )
+      );
+      if (settled) {
+        const final = finalPayload({
+          status: "paid",
+          received: 18_420n,
+          due: 18_420n,
+          // 17.46 CHF make 18 420 sats.
+          point: { hour: pointHourOf(now - 300), rate: 94_790 },
+          lightning: [{ invoice: pr, preimage }],
+          onchain: null,
+          link: author.publicKey
+        });
+        await publishLinkEvent(
+          ownerFinalLinkEvent(ownerSecret, author.publicKey, saleKey, payload, final),
+          saleOwnerSecretKey(ownerSecret, saleKey)
+        );
+      }
+      await declareInvoice(
+        { ...sale, taker },
+        { pr, decoded: decodeBolt11(pr)!, verifyUrl: `https://breez.tips/verify/${n}` },
+        { fiat, note: "Declared" }
+      );
+      const payment = {
+        ...first,
+        id: `page-${n}`,
+        timestamp: BigInt(now - 240),
+        details: { ...details, inner: { ...details.inner, htlcDetails: { paymentHash } } }
+      };
+      return { payment, row: `activity-row-link:${author.publicKey}` };
+    };
+    const told = await paid(7, "For Anna", true);
+    const silent = await paid(8, "", true);
+    const unsettled = await paid(9, "For Bob", false);
+    sdk.fakeWallet.payments = [
+      told.payment,
+      silent.payment,
+      unsettled.payment,
+      ...sdk.fakeWallet.payments.slice(1)
+    ];
+
+    await openWalletScreen();
+    const row = await screen.findByTestId(told.row);
+    expect(within(row).getByText("For Anna")).toBeTruthy();
+    expect(within(row).getByText(/^\d\d:\d\d · Workshop$/)).toBeTruthy();
+    const untitled = await screen.findByTestId(silent.row);
+    expect(within(untitled).getByText("Workshop")).toBeTruthy();
+    expect(within(untitled).getByText(/^\d\d:\d\d · Payment page$/)).toBeTruthy();
+    // Without the owner's final version: not paid yet.
+    const open = await screen.findByTestId(unsettled.row);
+    expect(within(open).getByText("For Bob")).toBeTruthy();
+    expect(within(open).getByText(/^\d\d:\d\d · Confirming$/)).toBeTruthy();
+    expect(screen.queryByText("Declared")).toBeNull();
+
+    await fireEvent.press(row);
+    const detail = within(await screen.findByTestId("activity-detail-sheet"));
+    // Its source, and the label of the page's name.
+    expect(detail.getAllByText("Payment page")).toHaveLength(2);
+    expect(detail.getByText("Workshop")).toBeTruthy();
+    expect(detail.getByText("Customer's message")).toBeTruthy();
   });
 
   it("links a sale paid by bank card to its payment in the owner's Stripe dashboard", async () => {

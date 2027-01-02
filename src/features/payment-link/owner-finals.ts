@@ -152,7 +152,7 @@ export function removedHolders(
     { role: "employee" | "assistant"; id: string; removedAt: number }
   >();
   for (const seat of removed) {
-    if (seat.role === "integration" || except.includes(seat.id)) continue;
+    if (seat.role === "integration" || seat.role === "page" || except.includes(seat.id)) continue;
     const key = `${seat.role}:${seat.id}`;
     const known = first.get(key);
     if (!known || seat.removedAt < known.removedAt) {

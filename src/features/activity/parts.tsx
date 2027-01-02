@@ -1492,13 +1492,20 @@ export function ActivitySheet({
                   label={
                     shown.source === "link"
                       ? t("activity.detail.madeBy")
-                      : t("activity.detail.takenBy")
+                      : shown.source === "page"
+                        ? t("activity.sources.page")
+                        : t("activity.detail.takenBy")
                   }
                 >
                   <View style={styles.detailBy}>
                     {shown.by ? <ByAvatar by={shown.by} business={business} size={28} /> : null}
                     <Text style={styles.detailValue}>{by}</Text>
                   </View>
+                </DetailRow>
+              ) : null}
+              {shown.source === "page" && shown.note ? (
+                <DetailRow label={t("activity.detail.message")} top>
+                  <Text style={styles.detailValue}>{shown.note}</Text>
                 </DetailRow>
               ) : null}
               {shown.rest && shown.fiat ? (
@@ -1548,6 +1555,7 @@ export function ActivitySheet({
               {single &&
               (shown.source === "receive" ||
                 shown.source === "send" ||
+                shown.source === "page" ||
                 shown.source === "recovered") &&
               // A transfer the SDK cannot tell: neither its type, its network nor its fee is known
               // ("Deposit" or "Withdrawal", simply).
@@ -2076,7 +2084,8 @@ export function useBusinessFace(): BusinessFace {
  * Who took a sale ("By", "Taken by"): an employee's photo, else its initials in sand (as on
  * "Employees"); "You", the business's logo, else its initials in orange (as the side bar's business
  * card); an integration, the logo of its platform, else its code icon in sand (as on
- * "Integrations", IntegrationAvatar). Hidden from screen readers: the name follows it.
+ * "Integrations", IntegrationAvatar); a payment page, its QR code's icon. Hidden from screen
+ * readers: the name follows it.
  */
 export function ByAvatar({
   by,
@@ -2091,7 +2100,9 @@ export function ByAvatar({
   const photo = useImageUri(member ? (by.avatar ?? null) : null);
   return (
     <View aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {by.kind === "integration" ? (
+      {by.kind === "page" ? (
+        <IntegrationAvatar size={size} icon={SOURCE_ICONS.page} />
+      ) : by.kind === "integration" ? (
         <IntegrationAvatar size={size} platform={by.platform} />
       ) : (
         <PersonAvatar

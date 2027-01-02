@@ -30,6 +30,7 @@ import { syncMembership, watchMembership } from "./member";
 import { syncTeamChannels } from "./owner";
 import { registerOwnerDevice } from "./owner-device";
 import { syncEmployeeAddresses } from "./owner-addresses";
+import { syncPageLots } from "./page-addresses";
 
 /**
  * The owner's device: once this device's account is open (the passkey), the business's registry
@@ -37,7 +38,8 @@ import { syncEmployeeAddresses } from "./owner-addresses";
  * (src/features/terminal/options.ts), the employees' channels are brought
  * in step with the account in the background (owner.ts), the catalogue with its epoch and the
  * point of sale's keys of it, then their lots of on-chain addresses are filled up again
- * (owner-addresses.ts), and the integrations' (integration-addresses.ts). This device's point of
+ * (owner-addresses.ts), the integrations' (integration-addresses.ts) and the payment pages'
+ * (page-addresses.ts). This device's point of
  * sale's on-chain addresses are filled up again too (onchain-pool.ts). The device is added to
  * the account's devices (owner-device.ts): it publishes its sales and links from then on. A relay
  * sattle.me retired is replaced in the account's list (retired-relays.ts). The claim of the
@@ -100,13 +102,14 @@ export function useTeamChannelsSync(profile: OwnerTerminalProfile): void {
     // This device's point of sale's on-chain addresses, as soon as one is missing (onchain-pool.ts),
     // alongside the rest: the wallet's connection is shared (background-wallet.ts).
     void syncOnchainPool(walletId);
-    // Then the employees' lots of on-chain addresses, then the integrations' (one after the other;
+    // Then the employees' lots of on-chain addresses, the integrations', the pages' (one by one;
     // the wallet's connection shared with the copies above, background-wallet.ts): at each login or
     // unlock (an employee's lot also once it is invited, EmployeesScreen; an assistant's and an
     // integration's once it is created, NewIntegrationSheet).
     void syncTeamChannels()
       .then(() => syncEmployeeAddresses())
-      .then(() => syncIntegrationAddresses());
+      .then(() => syncIntegrationAddresses())
+      .then(() => syncPageLots());
     // sattle.me's fees of the months over, then the split's sale when the merchant chose it
     // automatic (src/features/sell/auto-sale.ts); the fees again while the app stays open.
     void sellAtUnlock(owner.current);

@@ -118,6 +118,9 @@ import {
   saleEvent,
   saleTxEvent
 } from "@/lib/team/member-records";
+import { pageEvent, removedPage } from "@/lib/payment-link/page";
+import { pageLotEvent } from "@/lib/payment-link/page-lot";
+import { pageKeysOf } from "@/features/team/payment-pages";
 import { loadMembership } from "@/lib/team/membership-store";
 import type { TeamMember } from "@/lib/team/roster";
 import type { MerchantSettings } from "@/lib/settings/merchant";
@@ -130,7 +133,7 @@ import { loadTerminalProfile, saveTerminalProfile } from "@/lib/terminal/profile
 import { OTHER_TEST_MNEMONIC, TEST_WALLET_ID, openTestAccount, testSeed } from "../../jest/account";
 import { taprootAddress } from "../../jest/bitcoin";
 import { addRelay } from "../../jest/card-relay";
-import { publishMember, publishRemoved, rosterOn } from "../../jest/roster";
+import { publishMember, publishPage, publishRemoved, rosterOn } from "../../jest/roster";
 import type * as BreezFake from "../../jest/breez-sdk";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as SecureStoreFake from "../../jest/expo-secure-store";
@@ -1470,6 +1473,66 @@ describe('"Delete account" and the assistants', () => {
     expect(
       held().some((event) => event.tags.some(([, value]) => value === keys.member.channel.address))
     ).toBe(false);
+  });
+});
+
+describe('"Delete account" and the payment pages', () => {
+  it("deletes the records and the lots of its pages, those removed before included", async () => {
+    await ownerDevice();
+    const ids = ["ab".repeat(16), "cd".repeat(16)];
+    const call = {
+      relays: currentRelays(),
+      channel: "account" as const,
+      timeoutMs: 1000,
+      authKey: team.secretKey
+    };
+    for (const [index, id] of ids.entries()) {
+      const page = {
+        id,
+        name: "Workshop",
+        createdAt: now() - 60,
+        currency: "CHF",
+        digits: 2,
+        amount: null
+      };
+      await publishPage(team, page, { removedAt: index === 0 ? null : now() - 30 });
+      await publishToRelays(
+        pageEvent(
+          team,
+          pageKeysOf(team, id),
+          removedPage(
+            {
+              businessName: "Bakery",
+              lightningAddress: "bakery@breez.tips",
+              linkOwner: deriveLinkOwner(team).publicKey
+            },
+            now() - 30
+          )
+        ),
+        call
+      );
+      await publishToRelays(
+        pageLotEvent(team, pageKeysOf(team, id), { addresses: [], tags: [], updatedAt: now() }),
+        call
+      );
+    }
+    await expect(deleteAccount(testSeed())).resolves.toBeDefined();
+    const places = ids.flatMap((id) => {
+      const { record, lot } = pageKeysOf(team, id);
+      return [record.address, lot.address];
+    });
+    expect(
+      held().filter((event) => event.tags.some(([, value]) => places.includes(value!)))
+    ).toEqual([]);
+    // Named in the request itself: a relay that missed the reads knows what to delete.
+    const named = relays.calls.flatMap(({ event }) =>
+      event?.kind === 5 ? event.tags.map(([, value]) => value) : []
+    );
+    for (const id of ids) {
+      expect(named).toContain(
+        eventAddress(RECORD_KIND, team.publicKey, pageKeysOf(team, id).record.address)
+      );
+    }
   });
 });
 

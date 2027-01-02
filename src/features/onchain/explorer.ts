@@ -127,14 +127,17 @@ export async function readChain<T>(
 }
 
 /**
- * Whether the device's explorer (deviceChainSources) shows that nothing ever paid `address`, its
- * mempool included: an address shown again (the point of sale's next sale, a card's top-up) would
- * otherwise take a second payment. Null when it cannot tell.
+ * Whether the device's explorer (deviceChainSources), or `sources`, shows that nothing ever paid
+ * `address`, its mempool included: an address shown again (the point of sale's next sale, a card's
+ * top-up) would otherwise take a second payment. Null when it cannot tell.
  */
-export async function isAddressUnused(address: string): Promise<boolean | null> {
+export async function isAddressUnused(
+  address: string,
+  sources?: readonly ChainSource[]
+): Promise<boolean | null> {
   try {
-    const sources = await deviceChainSources();
-    return (await readChain(sources, (api) => fetchAddressTxs(api, address))).length === 0;
+    const read = sources ?? (await deviceChainSources());
+    return (await readChain(read, (api) => fetchAddressTxs(api, address))).length === 0;
   } catch (error) {
     logFailure("Could not check an on-chain address before reusing it", error);
     return null;

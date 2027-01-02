@@ -12,10 +12,12 @@ import {
   fetchRosterAnswers,
   integrationSeat,
   isRemovedSeat,
+  pageSeat,
   rosterOf,
   seatEvent,
   type Assistant,
   type Integration,
+  type PaymentPage,
   type Seat,
   type TeamMember
 } from "../src/lib/team/roster";
@@ -59,6 +61,15 @@ export function publishAssistant(
   { removedAt = null, ...options }: Options & { removedAt?: number | null } = {}
 ) {
   return publishSeat(team, { ...assistantSeat(assistant), removedAt }, options);
+}
+
+/** Publishes a payment page's seat, in the team, or removed on `removedAt`. */
+export function publishPage(
+  team: TeamKeys,
+  page: PaymentPage,
+  { removedAt = null, ...options }: Options & { removedAt?: number | null } = {}
+) {
+  return publishSeat(team, { ...pageSeat(page), removedAt }, options);
 }
 
 /** Publishes the removal of `member` or `integration` on `removedAt`. */

@@ -9,6 +9,7 @@ import { askOwnerFinals } from "@/features/payment-link/finals-wake";
 import { watchWhileActive } from "@/features/relays/live-watch";
 import { openTeam } from "@/features/team/owner";
 import type { Roster } from "@/features/team/roster";
+import { syncPageLots } from "@/features/team/page-addresses";
 import { readMtpSales } from "@/features/sell/sale-records";
 import { readContactPayments } from "@/features/contacts/contact-payments";
 import { contactsMatching } from "@/features/contacts/ContactList";
@@ -40,10 +41,12 @@ import {
   type OwnerRecords
 } from "./load";
 import {
+  awaitsPageLink,
   linksAwaitingFinal,
   memberActivity,
   nextEnd,
   ownerActivity,
+  pageLinksOf,
   removedKey,
   type ActivityBy,
   type ActivityItem,
@@ -68,6 +71,12 @@ export const ACTIVITY_REFRESH_MS = 60_000;
 
 /** A read of the registry without a majority's answer is tried again this much later. */
 export const ACTIVITY_RETRY_MS = 30_000;
+
+/**
+ * How many deposits nothing explains the explorer is asked about at each read, for a payment page's
+ * sale (page-deposits.ts): the list waits for its first read.
+ */
+const EXPLORER_READS = 10;
 
 const NONE_SALES: readonly RecordedSale[] = [];
 const NONE_LINKS: readonly LinkInfo[] = [];
@@ -151,25 +160,28 @@ export function activityPeople(
       ])
     ),
     removed: new Map(
-      (roster?.removed ?? []).map(({ role, id, name, removedAt, platform }): [string, RemovedBy] =>
-        role === "integration"
-          ? [
-              removedKey("integration", id),
-              { removedAt, by: { kind: "integration", id, name, platform } }
-            ]
-          : [
-              removedKey("member", id),
-              {
-                removedAt,
-                by: {
-                  kind: "member",
-                  id,
-                  name,
-                  ...(role === "assistant" ? { assistant: true } : {})
+      (roster?.removed ?? [])
+        // A payment page's sale is named by its link (page-links.ts).
+        .filter(({ role }) => role !== "page")
+        .map(({ role, id, name, removedAt, platform }): [string, RemovedBy] =>
+          role === "integration"
+            ? [
+                removedKey("integration", id),
+                { removedAt, by: { kind: "integration", id, name, platform } }
+              ]
+            : [
+                removedKey("member", id),
+                {
+                  removedAt,
+                  by: {
+                    kind: "member",
+                    id,
+                    name,
+                    ...(role === "assistant" ? { assistant: true } : {})
+                  }
                 }
-              }
-            ]
-      )
+              ]
+        )
     )
   };
 }
@@ -244,6 +256,8 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT, ownLimit: numbe
   const [triedTxids, setTriedTxids] = useState<ReadonlySet<string>>(new Set());
   // The sales of deposits by txid (an integration's order that leased the address), read once each.
   const [onchainSales, setOnchainSales] = useState<ReadonlyMap<string, DeclaredSale[]>>(new Map());
+  // The payment page of the deposits whose sale is not told (page-deposits.ts).
+  const [depositPages, setDepositPages] = useState<ReadonlyMap<string, ActivityBy>>(new Map());
   // The history copied from the v2 account (legacy-history.ts), read again once a copy wrote it:
   // never awaited by the list, which shows without it until it is read.
   const [legacy, setLegacy] = useState<readonly ActivityItem[]>(NO_ITEMS);
@@ -337,8 +351,9 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT, ownLimit: numbe
     loadDeclarations(asked).then(
       (found) => {
         tried();
-        if (found) setDeclared((known) => new Map([...known, ...found]));
-        else if (alive) {
+        const told = found && declarationsTold(found);
+        if (told) setDeclared((known) => new Map([...known, ...told]));
+        if (alive && (!told || told.size < found.size)) {
           retry = setTimeout(() => setDeclarationsRetry((n) => n + 1), ACTIVITY_RETRY_MS);
         }
       },
@@ -375,11 +390,19 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT, ownLimit: numbe
       setOnchainTried(true);
       setTriedTxids((known) => new Set([...known, ...asked.map(({ txid }) => txid)]));
     };
-    loadOnchainSales(asked).then(
+    loadOnchainSales(asked, undefined, EXPLORER_READS).then(
       (found) => {
         tried();
         if (!found) return again();
         setOnchainSales((known) => new Map([...known, ...found.sales]));
+        setDepositPages((known) => new Map([...known, ...found.pages]));
+        // A payment page's address was paid: its lot gets another one.
+        if (
+          found.pages.size > 0 ||
+          [...found.sales.values()].flat().some(({ link }) => link?.page)
+        ) {
+          void syncPageLots();
+        }
         if (found.retry.length > 0) again();
       },
       (error: unknown) => {
@@ -393,6 +416,43 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT, ownLimit: numbe
       clearTimeout(retry);
     };
   }, [focused, hasData, missingDepositsKey, onchainRetry]);
+
+  // The payment pages' sales without their final version (useAskOwnerFinals has it made): read
+  // again until it comes.
+  const unsettledHashes = unsettledPages(receivedPayments(data?.payments ?? []), declared);
+  const unsettledTxids = unsettledPages(
+    receivedDeposits(data?.payments ?? [], data?.deposits ?? []),
+    onchainSales
+  );
+  useEffect(() => {
+    if (!focused || (unsettledHashes === "" && unsettledTxids === "")) return;
+    let alive = true;
+    const failed = (error: unknown) => {
+      logFailure("Reading the payment pages' sales again failed", error);
+    };
+    const timer = setInterval(() => {
+      const hashes = askedOf(unsettledHashes).map(([hash, at]) => ({ hash, at }));
+      if (hashes.length > 0) {
+        loadDeclarations(hashes).then((found) => {
+          if (alive && found) {
+            setDeclared((known) => new Map([...known, ...declarationsTold(found)]));
+          }
+        }, failed);
+      }
+      const txids = askedOf(unsettledTxids).map(([txid, at]) => ({ txid, at }));
+      if (txids.length > 0) {
+        loadOnchainSales(txids, undefined, EXPLORER_READS).then((found) => {
+          if (!alive || !found) return;
+          setOnchainSales((known) => new Map([...known, ...found.sales]));
+          setDepositPages((known) => new Map([...known, ...found.pages]));
+        }, failed);
+      }
+    }, ACTIVITY_REFRESH_MS);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [focused, unsettledHashes, unsettledTxids]);
 
   // The transactions that brought funds back to the wallet (funds-recovery.ts): their deposits are
   // "Funds recovered", never a sale nor a reception. Read when a deposit none names yet comes (not
@@ -589,6 +649,7 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT, ownLimit: numbe
         payments: listed,
         declarations: declared,
         onchainSales,
+        depositPages,
         deposits: deposits ?? [],
         links,
         sales,
@@ -605,6 +666,7 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT, ownLimit: numbe
     [
       declared,
       onchainSales,
+      depositPages,
       deposits,
       links,
       sales,
@@ -632,7 +694,19 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT, ownLimit: numbe
     const listed = new Set(rowsOf(own, receipts).map(({ id }) => id));
     return new Set(built.flatMap(({ id }) => (listed.has(id) ? [] : [id])));
   }, [built, payments, ownLimit, onchainReceipts, rowsOf]);
-  useAskOwnerFinals(built, links, focused);
+  const settling = useMemo(
+    () => [
+      ...links,
+      ...pageLinksOf({
+        payments: payments ?? [],
+        deposits: deposits ?? [],
+        declarations: declared,
+        onchainSales
+      })
+    ],
+    [links, payments, deposits, declared, onchainSales]
+  );
+  useAskOwnerFinals(built, settling, focused);
   // The owner's acceptances of its sales "Underpaid" (acceptance.ts).
   const accepted = useAcceptances(built, ownerAcceptanceReader(), focused && wallet.connected);
   const listed = accepted.items;
@@ -698,6 +772,34 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT, ownLimit: numbe
 }
 
 const noFee = () => null;
+
+/** The declarations of `found` that are told: not those that wait for a payment page's link. */
+function declarationsTold(
+  found: ReadonlyMap<string, DeclaredSale[]>
+): ReadonlyMap<string, DeclaredSale[]> {
+  return new Map([...found].filter(([, sales]) => !sales.some(awaitsPageLink)));
+}
+
+/** The payments of `received` a payment page's sale without a final version claims, as `id:at`. */
+function unsettledPages(
+  received: ReadonlyMap<string, number>,
+  sales: ReadonlyMap<string, readonly DeclaredSale[]>
+): string {
+  return [...received]
+    .filter(([id]) => sales.get(id)?.some(({ link }) => link?.final === null))
+    .map(([id, at]) => `${id}:${at}`)
+    .join(",");
+}
+
+/** The payments an `id:at` list names. */
+function askedOf(key: string): [id: string, at: number][] {
+  return key === ""
+    ? []
+    : key.split(",").map((entry) => {
+        const [id, at] = entry.split(":");
+        return [id!, Number(at)];
+      });
+}
 
 const readMtpSalesFound = (hashes: readonly string[]) =>
   readMtpSales(hashes).then(({ sales, complete }) => ({ found: sales, complete }));
@@ -769,7 +871,11 @@ export function useAskOwnerFinals(
 ): void {
   const awaiting = items === null ? "" : linksAwaitingFinal(items, links).join(",");
   useEffect(() => {
-    if (active && awaiting !== "") askOwnerFinals(awaiting.split(","));
+    if (!active || awaiting === "") return;
+    const pages = links.flatMap(({ id, saleAuthor, key, page }) =>
+      page ? [{ id, sale: saleAuthor, saleKey: key, page: page.id, paidAt: page.paidAt }] : []
+    );
+    askOwnerFinals(awaiting.split(","), undefined, pages);
   }, [active, awaiting, links]);
 }
 

@@ -281,8 +281,8 @@ export type MerchantSettings = {
   bankCardLinks: boolean;
   /**
    * The email address the business gives its customers ("Contact for your customers" of
-   * "Settings", src/lib/contact/support-contact.ts), which the page of the payment links made from
-   * then on shows; "" when none. Format 27, none for an account of before.
+   * "Settings", src/lib/contact/support-contact.ts), which every payment page shows, and the page of
+   * the payment links made from then on; "" when none. Format 27, none for an account of before.
    */
   supportEmail: string;
   /** The website it gives them, as `supportEmail`, each without the other. Format 27. */

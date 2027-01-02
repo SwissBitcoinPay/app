@@ -584,7 +584,7 @@ describe("an integration's lot an earlier change of relays left behind", () => {
     await expect(syncIntegrationAddresses()).resolves.toBeUndefined();
 
     expect(
-      logged("No majority of the relays took an integration's on-chain addresses", since)
+      logged("No majority of the relays took the integrations' on-chain addresses", since)
     ).toBe(1);
     expect(newDepositAddress).not.toHaveBeenCalled();
     expect(holding(lot, NEXT)).toHaveLength(2);

@@ -5,12 +5,16 @@ import { REMOVED_SEAT_GRACE_SECONDS } from "@/config/team";
 import {
   loadMemberActivity,
   loadOwnerRecords,
-  outcomeOf,
   readDeclarations,
   readOwnerRecords
 } from "@/features/activity/load";
 import { closeAccount } from "@/features/account/session";
-import { linkedSalesOf, readTeamLinks, teamLinkHolders } from "@/features/activity/declared-links";
+import {
+  linkedSalesOf,
+  outcomeOf,
+  readTeamLinks,
+  teamLinkHolders
+} from "@/features/activity/declared-links";
 import { NO_SEATS } from "@/features/activity/takers";
 import { TEAM_TIMEOUT_MS } from "@/lib/team/shared";
 import { memberActivity, ownerActivity, removedKey } from "@/features/activity/model";
@@ -359,6 +363,7 @@ describe("the owner's activity, from the relays", () => {
       employees: [member],
       integrations: [],
       assistants: [],
+      pages: [],
       removed: []
     });
     expect(hashes.map((hash) => declarations?.get(hash)?.[0]?.taker ?? null)).toEqual([
@@ -405,6 +410,7 @@ describe("the owner's activity, from the relays", () => {
       employees: [],
       integrations: [],
       assistants: [],
+      pages: [],
       removed: [{ ...employeeSeat(member), removedAt }]
     });
     expect(without?.get(hashes[1]!)?.[0]?.taker).toEqual({ kind: "member", id: MEMBER });
@@ -461,6 +467,7 @@ describe("the owner's activity, from the relays", () => {
       employees: [member],
       integrations: [integration],
       assistants: [],
+      pages: [],
       removed: []
     });
     expect(hashes.map((hash) => declarations?.get(hash)?.[0]?.taker)).toEqual([
@@ -501,6 +508,7 @@ describe("the owner's activity, from the relays", () => {
       employees: [member],
       integrations: [],
       assistants: [],
+      pages: [],
       removed
     });
     expect(kept?.get(hashes[0]!)?.[0]?.taker).toEqual({ kind: "integration", id: INTEGRATION });
@@ -529,6 +537,7 @@ describe("the owner's activity, from the relays", () => {
       employees: [member],
       integrations: [],
       assistants: [],
+      pages: [],
       removed: []
     });
     expect(forgotten?.get(hashes[0]!)?.[0]?.taker).toBeNull();

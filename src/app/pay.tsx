@@ -1,8 +1,9 @@
 import { useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Logo, logoWordmarkColor } from "@/components/layout/Logo";
@@ -22,6 +23,7 @@ import { LoadingScene, useLoadingScene, type LoadingSceneSpec } from "@/componen
 import { outOfReach } from "@/components/ui/reach";
 import { StatusPill, type PillSign } from "@/components/ui/StatusPill";
 import { Text } from "@/components/ui/Text";
+import { useEased } from "@/components/ui/useEased";
 import { VerifiedDomainBadge } from "@/components/ui/VerifiedDomainBadge";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
 import { ThemeSwitch } from "@/features/appearance/ThemeSwitch";
@@ -44,6 +46,10 @@ import { UnderpaidChain } from "@/features/onchain/UnderpaidChain";
 import type { DetailTransaction, PaymentDetails } from "@/features/payment-link/details";
 import { ContactLinks, type LinkContact } from "@/features/payment-link/ContactLinks";
 import type { LinkLogo } from "@/features/payment-link/link-logo";
+import { Arriving, PageStage, usePageMoves } from "@/features/payment-link/page-moves";
+import { isPageSale } from "@/features/payment-link/page-sale";
+import { PaymentPageForm } from "@/features/payment-link/PaymentPageForm";
+import { usePaymentPage, type PaymentPageState } from "@/features/payment-link/usePaymentPage";
 import { AutoReturnRing } from "@/features/terminal/AutoReturnRing";
 import { INVOICE_EXPIRY_SECONDS } from "@/features/terminal/invoice";
 import type { PaymentMethod } from "@/features/terminal/useSale";
@@ -54,6 +60,7 @@ import { getDeviceLocale } from "@/lib/locale/device";
 import { formatDate } from "@/lib/locale/date";
 import { formatInteger } from "@/lib/locale/format";
 import { acceptsOnchain, REQUIRED_CONFIRMATIONS } from "@/config/onchain";
+import { getPaymentLinkOrigin } from "@/config/payment-links";
 import { formatBtcAmount, paymentUri } from "@/lib/onchain/bip21";
 import type { PayerNode } from "@/lib/onchain/node";
 import { cardReturnHash } from "@/lib/payment-link/card-announcement";
@@ -67,8 +74,11 @@ import {
   rememberCardReturn,
   rememberRedirect,
   replaceFragment,
+  shareUrl,
   wasRedirected
 } from "@/lib/payment-link/device";
+import { PAYMENT_LINK_PATH } from "@/lib/payment-link/link";
+import { parsePageFragment } from "@/lib/payment-link/page";
 import {
   isLongSale,
   type LinkCard,
@@ -81,6 +91,7 @@ import {
   gutter,
   makeStyles,
   mono,
+  motion,
   palette,
   type PaymentState,
   proseLineHeight,
@@ -98,13 +109,14 @@ const QR_DESKTOP = 260;
 
 /**
  * The payer's page of a payment link (`/pay#<id>.<key>`, src/lib/payment-link/): the sale a point
- * of sale shared, read from the Nostr relays with the id and key of the URL fragment, which the web
- * app's host never receives, and the invoice of the hour, which the page asks itself
+ * of sale shared, read from the Nostr relays with the id and key of the URL fragment, which the
+ * web app's host never receives, and the invoice of the hour, which the page asks itself
  * (useSharedInvoice). Or an integration's checkout link (`/pay#c.<author>.<key>.<relays>`,
  * src/lib/payment-link/checkout.ts): the invoice an online shop's server declared, whose payment
- * the page checks before it sends the payer back to the shop (useCheckoutLink). Composed of the point
- * of sale's pieces. Opens without an account, and shows nothing of the
- * device's own (profile, settings).
+ * the page checks before it sends the payer back to the shop (useCheckoutLink). Or a payment
+ * page's (`/pay#p.<team>.<key>.<relays>`, src/lib/payment-link/page.ts), which makes the
+ * customer's own sale first. Composed of the point of sale's pieces. Opens without an account, and
+ * shows nothing of the device's own (profile, settings).
  *
  * Stripe's page brings the payer of a bank card back to `/pay?card=<secret>`: the link is the one
  * this browser kept when they left for it, whose address takes the place of that one.
@@ -117,7 +129,17 @@ export default function PaymentLinkScreen() {
   useEffect(() => {
     if (returnedFragment !== null) replaceFragment(returnedFragment);
   }, [returnedFragment]);
-  const fragment = urlFragment || (returnedFragment ?? "");
+  const opened = urlFragment || (returnedFragment ?? "");
+  // A payment page whose customer made a sale: its address is the sale's from then on, and the page
+  // stays as it is. Another link, the page's again included, starts it afresh.
+  const [made, setMade] = useState<{ page: string; sale: string; named: boolean } | null>(null);
+  const [visit, setVisit] = useState(0);
+  if (made && !made.named && opened === made.sale) setMade({ ...made, named: true });
+  if (made?.named && opened !== made.sale) {
+    setMade(null);
+    setVisit(visit + 1);
+  }
+  const fragment = made && opened === made.sale ? made.page : opened;
   if (fragment === "" && returned)
     return (
       <PageFrame logo={null} contact={null}>
@@ -125,6 +147,20 @@ export default function PaymentLinkScreen() {
       </PageFrame>
     );
   // Another link pasted in this tab only changes the fragment: it starts afresh.
+  // Before the checkout links' reader, which takes a payment page's for a newer format of its own.
+  if (parsePageFragment(fragment).status !== "other") {
+    return (
+      <PaymentPage
+        key={`${fragment}|${visit}`}
+        fragment={fragment}
+        onSale={(sale) => {
+          setMade({ page: fragment, sale, named: false });
+          // Loaded again, or copied from the address bar: the sale, never another one.
+          replaceFragment(sale);
+        }}
+      />
+    );
+  }
   if (parseCheckoutFragment(fragment).status !== "other") {
     return <CheckoutPage key={fragment} fragment={fragment} />;
   }
@@ -181,18 +217,23 @@ const HEADER_LOGO = { mobile: { width: 180, height: 48 }, desktop: { width: 200,
 function PageFrame({
   logo,
   contact,
+  footer = true,
   children
 }: {
   /** The business's logo the link names; null without one (or before the link is read). */
   logo: LinkLogo | null;
   /** How to reach the business, as the link says; null without any (or before the link is read). */
   contact: LinkContact | null;
+  /** False while the page's content moves over it, and over the contact. */
+  footer?: boolean;
   children: (desktop: boolean) => ReactNode;
 }) {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const desktop = useIsDesktop();
   const box = desktop ? HEADER_LOGO.desktop : HEADER_LOGO.mobile;
+  const footerShown = useEased(footer ? 1 : 0, { duration: motion.fast });
+  const footerStyle = useAnimatedStyle(() => ({ opacity: footerShown.get() }));
   return (
     <ScrollView
       style={styles.screen}
@@ -227,12 +268,14 @@ function PageFrame({
           </View>
         </View>
         {children(desktop)}
-        {contact ? (
-          <Arrival fade style={styles.contact}>
-            <ContactLinks contact={contact} />
-          </Arrival>
-        ) : null}
-        <PoweredBySattle style={contact ? styles.footerAfterContact : undefined} />
+        <Animated.View style={footerStyle}>
+          {contact ? (
+            <Arrival fade style={styles.contact}>
+              <ContactLinks contact={contact} />
+            </Arrival>
+          ) : null}
+          <PoweredBySattle style={contact ? styles.footerAfterContact : undefined} />
+        </Animated.View>
       </View>
     </ScrollView>
   );
@@ -261,14 +304,8 @@ function PoweredBySattle({ style }: { style?: StyleProp<ViewStyle> }) {
   );
 }
 
-function SharedInvoicePage({
-  fragment,
-  cardSecret
-}: {
-  fragment: string;
-  /** What Stripe's page brought the payer back to this link with (useSharedInvoice). */
-  cardSecret: string | null;
-}) {
+/** A sale's link as its page draws it: its state, and the loading scene's label while it waits. */
+function useSaleScreen(fragment: string, cardSecret: string | null) {
   const { t } = useTranslation();
   const { state, now, logo, contact, retry, proof } = useSharedInvoice(fragment, cardSecret);
   const loading =
@@ -288,6 +325,25 @@ function SharedInvoicePage({
   if (loading !== null && loading !== lastLoading) setLastLoading(loading);
   const { hold, domain } = useDomainGate(loading === null, showsDomain(state), proof);
   const label = loading ?? (hold ? (lastLoading ?? t("paymentLink.loading")) : null);
+  return { state, now, logo, contact, retry, domain, label };
+}
+
+/** Leaves for Stripe's page with the bank card of the link `fragment`, which it comes back to. */
+function payByCard(card: LinkCard, fragment: string) {
+  // Stripe's page brings the payer back without the link.
+  rememberCardReturn(card.back, fragment);
+  void openUri(card.url).catch(() => undefined);
+}
+
+function SharedInvoicePage({
+  fragment,
+  cardSecret
+}: {
+  fragment: string;
+  /** What Stripe's page brought the payer back to this link with (useSharedInvoice). */
+  cardSecret: string | null;
+}) {
+  const { state, now, logo, contact, retry, domain, label } = useSaleScreen(fragment, cardSecret);
   const business = shownBusiness(state);
   return (
     <PageFrame logo={logo} contact={contact}>
@@ -305,16 +361,184 @@ function SharedInvoicePage({
             now={now}
             desktop={desktop}
             onRetry={retry}
-            onCard={(card) => {
-              // Stripe's page brings the payer back without the link.
-              rememberCardReturn(card.back, fragment);
-              void openUri(card.url).catch(() => undefined);
-            }}
+            onCard={(card) => payByCard(card, fragment)}
+            receipt={isPageSale(fragment) ? fragment : undefined}
           />
         </WaitThen>
       )}
     </PageFrame>
   );
+}
+
+/**
+ * A payment page: its form, then the sale its customer made, which takes its place under the same
+ * name (page-moves.tsx) once it shows a code to pay. A page that takes no payment says why.
+ */
+function PaymentPage({
+  fragment,
+  onSale
+}: {
+  fragment: string;
+  /** The sale's link is published: `sale` is its fragment. */
+  onSale: (sale: string) => void;
+}) {
+  const { t } = useTranslation();
+  const { state, logo, contact, proof, rate, limits, retry, pay } = usePaymentPage(fragment);
+  const page = "page" in state ? state.page : null;
+  const { hold, domain } = useDomainGate(state.phase !== "loading", page !== null, proof);
+  const [sale, setSale] = useState<string | null>(null);
+  const [arrived, setArrived] = useState<{ with: "code" | "other"; domain: string | null } | null>(
+    null
+  );
+  const moves = usePageMoves(arrived?.with ?? null);
+  return (
+    <PageFrame logo={logo} contact={contact} footer={moves.phase !== "moving"}>
+      {(desktop) => (
+        <WaitThen label={state.phase === "loading" || hold ? t("paymentLink.page.loading") : null}>
+          {page ? (
+            <BusinessIdentity
+              businessName={page.businessName}
+              // The sale's, once it shows: it proves its on-chain address too.
+              domain={arrived ? arrived.domain : domain}
+              testID="verified-domain"
+            />
+          ) : null}
+          {state.phase === "open" ? (
+            <PageStage
+              moves={moves}
+              form={
+                <PaymentPageForm
+                  page={state.page}
+                  rate={rate}
+                  limits={limits}
+                  desktop={desktop}
+                  pay={pay}
+                  onMade={(made) => {
+                    setSale(made);
+                    onSale(made);
+                  }}
+                />
+              }
+              sale={
+                sale !== null ? (
+                  <PageSale
+                    fragment={sale}
+                    desktop={desktop}
+                    onArrived={(what, proven) => setArrived({ with: what, domain: proven })}
+                  />
+                ) : null
+              }
+            />
+          ) : (
+            <PageOutcome state={state} onRetry={retry} />
+          )}
+        </WaitThen>
+      )}
+    </PageFrame>
+  );
+}
+
+/** The sale made on a payment page: nothing until it has a screen to show (`onArrived`). */
+function PageSale({
+  fragment,
+  desktop,
+  onArrived
+}: {
+  fragment: string;
+  desktop: boolean;
+  /** What it shows first, a code to pay or something else, and the merchant's domain, proven. */
+  onArrived: (what: "code" | "other", domain: string | null) => void;
+}) {
+  const { state, now, retry, domain, label } = useSaleScreen(fragment, null);
+  const [arrived, setArrived] = useState(false);
+  const code = state.phase === "open";
+  const ready = label === null;
+  if (ready && !arrived) setArrived(true);
+  const arrive = useEffectEvent(() => onArrived(code ? "code" : "other", domain));
+  useEffect(() => {
+    if (arrived) arrive();
+  }, [arrived]);
+  if (!ready) return arrived ? <WaitThen label={label}>{null}</WaitThen> : null;
+  return (
+    <Content
+      state={state}
+      now={now}
+      desktop={desktop}
+      onRetry={retry}
+      onCard={(card) => payByCard(card, fragment)}
+      receipt={fragment}
+    />
+  );
+}
+
+/** Why a payment page takes no payment. */
+function PageOutcome({
+  state,
+  onRetry
+}: {
+  state: Exclude<PaymentPageState, { phase: "open" }>;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  switch (state.phase) {
+    case "loading":
+      return null;
+    case "removed":
+      return (
+        <Outcome
+          plain
+          state="expired"
+          icon="link-slash"
+          title={t("paymentLink.page.removed.title")}
+          notice={t("paymentLink.page.removed.notice", { business: state.page.businessName })}
+        />
+      );
+    case "suspended":
+      return (
+        <Outcome
+          plain
+          state="expired"
+          icon="ban"
+          title={t("paymentLink.page.suspended.title")}
+          notice={t("paymentLink.page.suspended.notice", { business: state.page.businessName })}
+        />
+      );
+    case "newer":
+      return (
+        <Outcome
+          plain
+          state="expired"
+          icon="arrows-rotate"
+          title={t("paymentLink.checkout.newer.title")}
+          notice={t("paymentLink.checkout.newer.notice")}
+        />
+      );
+    case "notFound":
+      return (
+        <Outcome
+          plain
+          state="expired"
+          icon="magnifying-glass"
+          title={t("paymentLink.page.notFound.title")}
+          notice={t("paymentLink.page.notFound.notice")}
+        />
+      );
+    case "unreachable":
+      return (
+        <Outcome
+          plain
+          state="expired"
+          icon="triangle-exclamation"
+          title={t("paymentLink.unreachable.title")}
+          notice={t("paymentLink.page.unreachable")}
+          footer={
+            <Button size="md" onPress={onRetry} icon="arrows-rotate" testID="retry">
+              {t("paymentLink.retry")}
+            </Button>
+          }
+        />
+      );
+  }
 }
 
 /**
@@ -849,7 +1073,8 @@ function Content({
   now,
   desktop,
   onRetry,
-  onCard
+  onCard,
+  receipt
 }: {
   state: SharedInvoiceState;
   now: number;
@@ -857,6 +1082,8 @@ function Content({
   onRetry: () => void;
   /** Leaves for the page of Stripe of the link's bank card. */
   onCard: (card: LinkCard) => void;
+  /** The fragment of a payment page's sale: its customer keeps its link as a receipt. */
+  receipt?: string;
 }) {
   const { t } = useTranslation();
   switch (state.phase) {
@@ -955,6 +1182,7 @@ function Content({
           pill={t("pos.unconfirmed.pill")}
           view={state.view}
           notice={t("paymentLink.unconfirmed.notice")}
+          receipt={receipt}
           details={{
             details: state.details,
             businessName: state.view.businessName,
@@ -977,6 +1205,7 @@ function Content({
           sign={state.details.method === "card" ? "check" : undefined}
           view={state.view}
           notice={t("paymentLink.paid.notice", { business: state.view.businessName })}
+          receipt={receipt}
           details={{
             details: state.details,
             businessName: state.view.businessName,
@@ -994,6 +1223,7 @@ function Content({
           pill={t("paymentLink.paid.pill")}
           view={state.view}
           notice={t("paymentLink.accepted.notice", { business: state.view.businessName })}
+          receipt={receipt}
           footer={state.view.redirectUrl ? <Continue url={state.view.redirectUrl} /> : undefined}
         />
       );
@@ -1142,16 +1372,22 @@ function Waiting({
 
   return (
     <View style={styles.waiting}>
-      <Amount fiat={invoice.fiat} sats={invoice.sats} />
-      <SaleNote note={invoice.note} />
+      <Arriving part="amount">
+        <Amount fiat={invoice.fiat} sats={invoice.sats} />
+      </Arriving>
+      {invoice.note ? (
+        <Arriving part="note">
+          <SaleNote note={invoice.note} />
+        </Arriving>
+      ) : null}
       {/* The plate aligns itself to the start: centred by its row. */}
-      <View style={styles.qr}>
+      <Arriving part="code" style={styles.qr}>
         <CodePlate
           value={code}
           size={desktop ? QR_DESKTOP : QR_MOBILE}
           blurred={checking !== null}
         />
-      </View>
+      </Arriving>
       <PayActions
         checking={checking !== null}
         wallet={wallet}
@@ -1167,16 +1403,18 @@ function Waiting({
           />
         }
       />
-      {isLongSale(invoice) ? (
-        <PayableUntil endsAt={invoice.endsAt} />
-      ) : (
-        <Countdown
-          label={t("pos.expiresIn")}
-          seconds={secondsLeft}
-          progress={lifetime > 0 ? Math.min(1, secondsLeft / lifetime) : 0}
-        />
-      )}
-      <WaitingIndicator label={waitingLabel(t, checking)} />
+      <Arriving part="receipt" style={styles.waitingEnd}>
+        {isLongSale(invoice) ? (
+          <PayableUntil endsAt={invoice.endsAt} />
+        ) : (
+          <Countdown
+            label={t("pos.expiresIn")}
+            seconds={secondsLeft}
+            progress={lifetime > 0 ? Math.min(1, secondsLeft / lifetime) : 0}
+          />
+        )}
+        <WaitingIndicator label={waitingLabel(t, checking)} />
+      </Arriving>
     </View>
   );
 }
@@ -1380,18 +1618,20 @@ function PayActions({
   const { t } = useTranslation();
   return (
     <View style={styles.actions}>
-      <Button
-        icon="wallet"
-        disabled={checking || wallet === null}
-        // On the web, a link the browser follows: browser wallets (Alby) open it themselves.
-        href={wallet ?? undefined}
-        onPress={() => {
-          if (wallet) void openUri(wallet).catch(() => undefined);
-        }}
-        testID="open-wallet"
-      >
-        {t("paymentLink.openWallet")}
-      </Button>
+      <Arriving part="wallet">
+        <Button
+          icon="wallet"
+          disabled={checking || wallet === null}
+          // On the web, a link the browser follows: browser wallets (Alby) open it themselves.
+          href={wallet ?? undefined}
+          onPress={() => {
+            if (wallet) void openUri(wallet).catch(() => undefined);
+          }}
+          testID="open-wallet"
+        >
+          {t("paymentLink.openWallet")}
+        </Button>
+      </Arriving>
       {onCard ? (
         <Button
           variant="secondary"
@@ -1405,7 +1645,7 @@ function PayActions({
         </Button>
       ) : null}
       {notice}
-      {receipt}
+      <Arriving part="receipt">{receipt}</Arriving>
     </View>
   );
 }
@@ -1749,6 +1989,8 @@ function Outcome({
   title,
   view,
   notice,
+  plain = false,
+  receipt,
   details,
   footer
 }: {
@@ -1761,6 +2003,10 @@ function Outcome({
   /** The amount shown: a sale's, or a checkout link's (its fiat amount null for sats alone). */
   view?: { fiat: LinkFiat | null; sats: bigint | null; note?: string };
   notice: string;
+  /** The notice as a sentence under the title, when it tells of no payment. */
+  plain?: boolean;
+  /** The fragment of the sale's link, which its customer keeps (ReceiptLink). */
+  receipt?: string;
   /**
    * The payment's details (PaymentDetailsCard); `node`: the merchant's node the page reads the chain
    * on, where its transactions' links lead (null: mempool.space).
@@ -1787,7 +2033,12 @@ function Outcome({
       ) : null}
       {view ? <Amount fiat={view.fiat} sats={view.sats} /> : null}
       <SaleNote note={view?.note} testID="outcome-note" />
-      <Notice state={state} text={notice} />
+      {plain ? (
+        <Text style={styles.plainNotice}>{notice}</Text>
+      ) : (
+        <Notice state={state} text={notice} />
+      )}
+      {receipt !== undefined ? <ReceiptLink fragment={receipt} /> : null}
       {details ? (
         <PaymentDetailsCard
           details={details.details}
@@ -1796,6 +2047,58 @@ function Outcome({
         />
       ) : null}
       {footer ? <View style={styles.footer}>{footer}</View> : null}
+    </View>
+  );
+}
+
+/**
+ * The link of a payment page's sale, which its customer keeps as a receipt: copied, or shared from
+ * the apps, which have no clipboard. Never the page's own link, which makes another sale.
+ */
+function ReceiptLink({ fragment }: { fragment: string }) {
+  const styles = useStyles();
+  const { t } = useTranslation();
+  const [outcome, setOutcome] = useState<"copied" | "failed" | null>(null);
+  useEffect(() => {
+    if (outcome !== "copied") return;
+    const timer = setTimeout(() => setOutcome(null), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [outcome]);
+  const origin = getPaymentLinkOrigin();
+  if (origin === null) return null;
+  const url = `${origin}${PAYMENT_LINK_PATH}${fragment}`;
+  const copies = canCopyText();
+  const keep = () => {
+    if (!copies) {
+      void shareUrl(url).catch(() => undefined);
+      return;
+    }
+    copyText(url).then(
+      () => setOutcome("copied"),
+      () => setOutcome("failed")
+    );
+  };
+  return (
+    <View style={styles.receiptLink}>
+      <Button
+        variant="secondary"
+        size="md"
+        icon={outcome === "copied" ? "check" : "link"}
+        onPress={keep}
+        testID="receipt-link"
+      >
+        {t(
+          outcome === "copied"
+            ? "paymentLink.page.receipt.copied"
+            : copies
+              ? "paymentLink.page.receipt.copy"
+              : "paymentLink.page.receipt.share"
+        )}
+      </Button>
+      {outcome === "failed" ? (
+        <ErrorMessage>{t("paymentLink.page.receipt.copyFailed")}</ErrorMessage>
+      ) : null}
+      <Text style={styles.receiptHint}>{t("paymentLink.page.receipt.hint")}</Text>
     </View>
   );
 }
@@ -1992,6 +2295,7 @@ const useStyles = makeStyles(({ colors, shadow, scheme }) => ({
     paddingBottom: 80
   },
   waiting: { alignItems: "center", gap: 18 },
+  waitingEnd: { alignSelf: "stretch", alignItems: "center", gap: 18 },
   // As the countdown's label, which it takes the place of.
   payableUntil: { flexDirection: "row", alignItems: "center", gap: 7, alignSelf: "stretch" },
   payableUntilText: { ...sans(500), fontSize: type.caption, color: colors.text.secondary },
@@ -2073,6 +2377,21 @@ const useStyles = makeStyles(({ colors, shadow, scheme }) => ({
   },
   noticeIcon: { marginTop: (proseLineHeight - 15 * 1.15) / 2 },
   noticeText: { ...sans(600), flex: 1, fontSize: type.prose, lineHeight: proseLineHeight },
+  plainNotice: {
+    ...sans(500),
+    maxWidth: 320,
+    fontSize: type.prose,
+    lineHeight: proseLineHeight,
+    color: colors.text.secondary,
+    textAlign: "center"
+  },
+  receiptLink: { alignSelf: "stretch", gap: 9 },
+  receiptHint: {
+    ...sans(500),
+    fontSize: type.caption,
+    color: colors.text.secondary,
+    textAlign: "center"
+  },
   footer: { alignSelf: "stretch" },
   endedCards: { gap: 12 },
   // As the receipt (Receipt): the same card, its rows' rules, labels and figures.

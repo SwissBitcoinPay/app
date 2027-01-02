@@ -64,6 +64,7 @@ export type ReportOptions = {
 const SOURCES: readonly Exclude<ActivitySource, "recovered">[] = [
   "pos",
   "link",
+  "page",
   "integration",
   "receive",
   "fees",

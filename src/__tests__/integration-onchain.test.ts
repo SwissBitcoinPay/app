@@ -1459,6 +1459,7 @@ describe('"Wallet" tells a deposit\'s sale from the witnesses', () => {
       employees: [],
       integrations: [{ id: INTEGRATION_ID, name: "Shopify store", createdAt: NOW }],
       assistants: [],
+      pages: [],
       removed: []
     };
     for (const relay of DEFAULT_RELAYS) relays.unreachable.add(relay);
@@ -1468,7 +1469,7 @@ describe('"Wallet" tells a deposit\'s sale from the witnesses', () => {
       relays: DEFAULT_RELAYS
     });
 
-    expect(found).toEqual({ sales: new Map(), retry: [txid] });
+    expect(found).toEqual({ sales: new Map(), pages: new Map(), retry: [txid] });
   });
 
   it("asks again while a witness of a newer format may name it", async () => {
@@ -1572,6 +1573,7 @@ describe('"Wallet" tells a deposit\'s sale from the witnesses', () => {
       employees: [],
       integrations: [],
       assistants: [],
+      pages: [],
       removed: [
         { role: "integration" as const, id: integration.id, name: integration.name, removedAt: NOW }
       ]
@@ -1826,7 +1828,13 @@ describe('"Wallet"\'s integration orders not final yet (readIntegrationOrders)',
     now = NOW
   ) =>
     readIntegrationOrders(team, wallet, {
-      seats: { employees: [], integrations: [integration].flat(), assistants: [], removed: [] },
+      seats: {
+        employees: [],
+        integrations: [integration].flat(),
+        assistants: [],
+        pages: [],
+        removed: []
+      },
       relays: DEFAULT_RELAYS,
       since: NOW - 31 * 24 * 3600,
       now
@@ -2168,7 +2176,13 @@ describe('"Wallet"\'s integration orders not final yet (readIntegrationOrders)',
     const reads: AddressReads = new Map();
     const readWith = () =>
       readIntegrationOrders(team, view(), {
-        seats: { employees: [], integrations: [integration], assistants: [], removed: [] },
+        seats: {
+          employees: [],
+          integrations: [integration],
+          assistants: [],
+          pages: [],
+          removed: []
+        },
         relays: DEFAULT_RELAYS,
         since: NOW - 31 * 24 * 3600,
         now: NOW,
@@ -2221,7 +2235,13 @@ describe('"Wallet"\'s integration orders not final yet (readIntegrationOrders)',
     const reads: AddressReads = new Map();
     const readWith = (wallet = view()) =>
       readIntegrationOrders(team, wallet, {
-        seats: { employees: [], integrations: [integration], assistants: [], removed: [] },
+        seats: {
+          employees: [],
+          integrations: [integration],
+          assistants: [],
+          pages: [],
+          removed: []
+        },
         relays: DEFAULT_RELAYS,
         since: NOW - 31 * 24 * 3600,
         now: NOW,

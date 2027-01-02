@@ -2843,6 +2843,47 @@ const fr = {
     cardPaid: {
       pill: "Payé par carte"
     },
+    // A payment page (src/lib/payment-link/page.ts): the customer types the amount, or pays its
+    // price.
+    page: {
+      loading: "Chargement de la page de paiement…",
+      pay: "Payer",
+      preparing: "Préparation du paiement",
+      tooLow: "Le montant minimum est de {{amount}}.",
+      tooHigh: "Montant trop élevé pour le moment : {{amount}} maximum.",
+      payFailed:
+        "Le paiement n'a pas pu être préparé. Vérifiez votre connexion à internet, puis réessayez.",
+      message: {
+        add: "Ajouter un message",
+        edit: "Modifier le message « {{note}} »",
+        label: "Message pour le commerçant",
+        placeholder: "Commande 1042"
+      },
+      receipt: {
+        copy: "Copier le lien du reçu",
+        share: "Partager le lien du reçu",
+        copied: "Lien copié",
+        copyFailed: "Le lien n'a pas pu être copié. Réessayez.",
+        hint: "Gardez ce lien : c'est votre preuve de paiement."
+      },
+      removed: {
+        title: "Cette page n'est plus active",
+        notice:
+          "{{business}} a désactivé cette page de paiement : elle ne permet plus de payer. Demandez un nouveau lien au commerçant."
+      },
+      suspended: {
+        title: "Paiement indisponible",
+        notice:
+          "{{business}} ne prend pas de paiement pour le moment. Réessayez plus tard, ou contactez le commerçant."
+      },
+      notFound: {
+        title: "Page introuvable",
+        notice:
+          "Cette page de paiement n'existe pas, ou son lien est incomplet. Demandez un nouveau lien au commerçant."
+      },
+      unreachable:
+        "La page de paiement n'a pas pu être chargée. Vérifiez votre connexion à internet, puis réessayez."
+    },
     cardReturn: {
       title: "Suivez votre paiement par carte",
       notice:
@@ -4086,6 +4127,53 @@ const fr = {
         "Une version plus récente de l'app a modifié cet assistant. Mettez l'app à jour pour le changer"
     }
   },
+  // "Integrations": the payment pages, a link and a QR code that never change
+  // (src/features/integrations/PaymentPagesSection.tsx).
+  paymentPages: {
+    title: "Pages de paiement",
+    others: "Boutiques et outils",
+    used: "{{used}} sur {{max}}",
+    create: "Créer une page de paiement",
+    lead: "Un lien et un QR code qui ne changent jamais. Vos clients y paient quand ils veulent.",
+    full: "Vous avez {{max}} pages, le maximum. Supprimez-en une pour en créer une autre.",
+    freeAmount: "Montant libre",
+    fixedPrice: "Prix fixe",
+    amount: "Montant",
+    detail: "{{price}} · créée le {{date}}",
+    lightningOnly: "Les nouvelles ventes ne sont payables qu'en Lightning.",
+    lightningOnlyShort: "Payable en Lightning seulement.",
+    form: {
+      title: "Nouvelle page de paiement",
+      name: "Nom",
+      nameHint: "Il accompagne chaque paiement dans votre portefeuille.",
+      freeHint: "Votre client tape le montant à payer.",
+      price: "Prix",
+      priceHint: "Le prix ne pourra plus être modifié. Pour un autre prix, créez une autre page.",
+      submit: "Créer la page",
+      failed: "La page n'a pas pu être créée. Vérifiez votre connexion à internet, puis réessayez."
+    },
+    panel: {
+      code: "QR code de la page « {{name}} »",
+      note: "Ce lien et ce QR code ne changent jamais : vous pouvez les imprimer.",
+      copy: "Copier",
+      share: "Partager",
+      copied: "Lien copié",
+      copyFailed: "Le lien n'a pas pu être copié",
+      remove: "Supprimer la page"
+    },
+    removal: {
+      title: "Supprimer « {{name}} » ?",
+      body: "Son lien et son QR code ne permettront plus de payer, même imprimés. Les paiements déjà reçus restent dans votre portefeuille. C'est définitif.",
+      confirm: "Supprimer",
+      done: "Page supprimée",
+      failedTitle: "La page n'a pas pu être supprimée",
+      failed: "Vérifiez votre connexion à internet, puis réessayez.",
+      unsaved:
+        "Son lien ne permet plus de payer, mais elle reste dans la liste. Réessayez : elle la quittera aussi à la prochaine ouverture de votre compte."
+    },
+    relaysNotice:
+      "Le QR code imprimé d'une page de paiement suit au plus {{moves}} changements de relais. Au-delà, il ne mène plus à la page : imprimez-le à nouveau."
+  },
   // "Items": the business's catalogue, the owner's only.
   articles: {
     add: "Ajouter un article",
@@ -4284,6 +4372,7 @@ const fr = {
     sources: {
       pos: "Point de Vente",
       link: "Facture",
+      page: "Page de paiement",
       integration: "Intégration",
       receive: "Réception",
       send: "Envoi",
@@ -4336,6 +4425,8 @@ const fr = {
       date: "Date",
       takenBy: "Encaissé par",
       madeBy: "Créée par",
+      // What the customer typed on a payment page.
+      message: "Message du client",
       rest: "Reste à payer",
       endsAt: "Payable jusqu'au",
       payments: "Paiements",
@@ -5246,6 +5337,7 @@ const fr = {
       countOf: {
         pos: "dont point de vente",
         link: "dont factures",
+        page: "dont pages de paiement",
         integration: "dont intégrations",
         receive: "dont réceptions",
         fees: "dont frais sattle.me",
@@ -5416,7 +5508,8 @@ const fr = {
       emailInvalid: "Saisissez une adresse e-mail valide.",
       websiteInvalid: "Saisissez un site web, par exemple maboutique.ch",
       savedTitle: "Contact enregistré",
-      savedBody: "Vos clients le verront sur les liens créés à partir de maintenant.",
+      savedBody:
+        "Vos clients le verront sur vos pages de paiement et sur les liens créés à partir de maintenant.",
       removedTitle: "Contact retiré"
     },
     merchant: {
@@ -6738,6 +6831,10 @@ const fr = {
       "sales-dashboard": {
         title: "Statistiques de ventes",
         body: "Total, ventes dans le temps et part de chaque moyen de paiement : du jour à l'année, ou entre deux dates."
+      },
+      "payment-page": {
+        title: "Page de paiement",
+        body: "Un lien et un QR code permanents : vos clients tapent le montant et paient, sans vous."
       }
     },
     // Sample texts of the scenes, never the account's data.
@@ -6770,7 +6867,13 @@ const fr = {
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",
       cardCode: "•••",
-      pay: "Payer"
+      pay: "Payer",
+      // A payment page: its name, an integration's beside it, its row "Create…", what it is.
+      pageName: "Comptoir",
+      pageShop: "Boutique",
+      pageCreate: "Créer",
+      pageKind: "Lien et QR code permanents",
+      pageKindShort: "Lien permanent"
     }
   }
 };

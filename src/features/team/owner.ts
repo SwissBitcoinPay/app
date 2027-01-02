@@ -56,6 +56,8 @@ import {
 import { sameBitcoinNode, type BitcoinNode } from "@/lib/onchain/node";
 import { linkOf, sameBankCardLink, type BankCardLink } from "@/lib/tap-to-pay/link";
 import { isCheckoutOrigin } from "@/lib/payment-link/checkout";
+import { pageEvent, type PageKeys, type PageRecord } from "@/lib/payment-link/page";
+import type { NostrEvent } from "@/lib/nostr/event";
 import { RECORD_KIND, type NewestRecord } from "@/lib/nostr/record";
 import { nowUnix } from "@/lib/rates/snapshot";
 import { within } from "@/lib/within";
@@ -102,10 +104,13 @@ import {
   isRemovedSeat,
   makesInvoices,
   memberOf,
+  pageOf,
+  pageSeat,
   seatKey,
   type Assistant,
   type Integration,
   type RosterEntry,
+  type ChannelSeat,
   type Seat,
   type TeamMember
 } from "@/lib/team/roster";
@@ -148,6 +153,14 @@ import {
   type RosterStatus
 } from "./roster";
 import { findIntegrationPending, type IntegrationPending } from "./integration-pending";
+import {
+  activePage,
+  emptyPageLot,
+  fetchPages,
+  pageKeysOf,
+  pageRemoval,
+  samePage
+} from "./payment-pages";
 import { publishRepairs, type Repair } from "./repairs";
 import { absorbRemovedWriters, absorbedWriters } from "./numbering";
 import { findUnsettled, type Unsettled } from "./unsettled";
@@ -247,7 +260,7 @@ const CHANNEL_REFRESH_SECONDS = 30 * 24 * 60 * 60;
  */
 let teamWrites: Promise<unknown> = Promise.resolve();
 
-function withTeamLock<T>(task: () => Promise<T>): Promise<T> {
+export function withTeamLock<T>(task: () => Promise<T>): Promise<T> {
   const run = teamWrites.then(task);
   teamWrites = run.catch(() => undefined);
   return run;
@@ -271,7 +284,7 @@ export function openTeam(): OpenTeam {
  * (src/lib/onchain/node.ts) and the deadline of its check of the 12 words, in the channel beside
  * the profile, never in it (the profile is what the point of sale shows).
  */
-type ChannelProfile = TeamProfile & {
+export type ChannelProfile = TeamProfile & {
   onchainTolerance: number;
   bitcoinNode: BitcoinNode | null;
   /**
@@ -298,7 +311,7 @@ type ChannelProfile = TeamProfile & {
  * (never their references); and the tolerance their sales (and the integrations' orders) are
  * judged with.
  */
-async function teamProfile(settings: MerchantSettings): Promise<ChannelProfile | null> {
+export async function teamProfile(settings: MerchantSettings): Promise<ChannelProfile | null> {
   // A point of sale's only: a card holder's device has no Lightning address to give.
   const profile = ownerProfile(await getTerminalProfile());
   const walletId = getAccountWalletId();
@@ -337,32 +350,86 @@ export function keysOf(team: TeamKeys, member: TeamMember): MemberKeys {
 }
 
 /**
- * The seats of `roster` in the team: its employees, its integrations and its assistants. An
+ * The seats of `roster` in the team: its employees, integrations, assistants and payment pages. An
  * integration's or an assistant's channel syncs, moves and is removed as an employee's, and its lot
  * of on-chain addresses moves as an employee's (copyLots); an integration has no invitation,
  * device, profile nor records, and its lot is filled on its own (integration-addresses.ts); an
  * assistant has no invitation, device nor profile, its records are its payment links' and its
- * invoices' (assistants.ts).
+ * invoices' (assistants.ts). A payment page has no holder: what its seat publishes is the record
+ * its payers read (payment-pages.ts), which syncs, moves and is removed as a channel, and its lot
+ * (page-addresses.ts).
  */
 function activeSeats(roster: Roster): Seat[] {
   return [
     ...roster.employees.map(employeeSeat),
     ...roster.integrations.map(integrationSeat),
-    ...roster.assistants.map(assistantSeat)
+    ...roster.assistants.map(assistantSeat),
+    ...roster.pages.map(pageSeat)
   ];
 }
 
 /**
  * An employee's keys (its invitation's included, closed at its removal), an integration's, or an
- * assistant's employee's keys (deriveAssistantKeys: from its own secret, never an employee's).
+ * assistant's employee's keys (deriveAssistantKeys: from its own secret, never an employee's), or a
+ * payment page's.
  */
-type SeatKeys = MemberKeys | IntegrationKeys;
+type SeatKeys = MemberKeys | IntegrationKeys | PageKeys;
 
+function seatKeys(
+  team: TeamKeys,
+  seat: Pick<ChannelSeat, "role" | "id">
+): Exclude<SeatKeys, PageKeys>;
+function seatKeys(team: TeamKeys, seat: Pick<Seat, "role" | "id">): SeatKeys;
 function seatKeys(team: TeamKeys, seat: Pick<Seat, "role" | "id">): SeatKeys {
   if (seat.role === "integration")
     return deriveIntegrationKeys(integrationSecretKey(team, seat.id));
   if (seat.role === "assistant") return assistantKeysOf(team, seat.id).member;
+  if (seat.role === "page") return pageKeysOf(team, seat.id);
   return deriveMemberKeys(memberSecret(team, seat.id));
+}
+
+/** What the team publishes for a seat: its channel, or a payment page's record. */
+type SeatRecord = TeamChannel | PageRecord;
+
+/**
+ * The records of `seats` on `relays`, by seat (seatKey): per seat, the newest copy and what each
+ * relay holds. Never rejects: null when no relay answered for the channels or for the pages.
+ */
+async function fetchSeatRecords(
+  team: TeamKeys,
+  seats: readonly { seat: Seat; keys: SeatKeys }[],
+  relays: readonly string[]
+): Promise<Map<string, NewestRecord<SeatRecord>> | null> {
+  const members = seats.flatMap(({ seat, keys }) =>
+    "channel" in keys ? [{ id: seatKey(seat), keys }] : []
+  );
+  const pages = seats.flatMap(({ seat, keys }) =>
+    "channel" in keys ? [] : [{ id: seatKey(seat), keys }]
+  );
+  const [channels, records] = await Promise.all([
+    fetchChannels(team, members, relays),
+    fetchPages(team, pages, { ...relayCall(team), relays })
+  ]);
+  return channels && records
+    ? new Map<string, NewestRecord<SeatRecord>>([...channels, ...records])
+    : null;
+}
+
+/** The active record of `seat`, of a business of `profile`: its channel, or its page's record. */
+function activeRecord(
+  team: TeamKeys,
+  seat: Seat,
+  keys: SeatKeys,
+  profile: ChannelProfile,
+  relays: readonly string[],
+  updatedAt: number
+): NostrEvent {
+  if (seat.role === "page") {
+    const page = activePage(team, pageOf(seat), profile, relays, updatedAt);
+    return pageEvent(team, pageKeysOf(team, seat.id), page);
+  }
+  if (!("channel" in keys)) throw new Error("A payment page's keys for a member's channel");
+  return channelEvent(team, keys, activeChannel(team, seat, profile, relays, updatedAt));
 }
 
 /**
@@ -384,7 +451,7 @@ function invoicingOfChannel(
 
 function activeChannel(
   team: TeamKeys,
-  member: Pick<Seat, "name" | "role" | "id" | "invoicing">,
+  member: Pick<ChannelSeat, "name" | "role" | "id" | "invoicing">,
   {
     onchainTolerance,
     bitcoinNode,
@@ -510,7 +577,7 @@ export function normalizeMemberName(name: string): string {
  * majority of them answered, else TeamError "unreachable" (a seat or a removal on the others could
  * be missing).
  */
-async function decidingRoster(team: TeamKeys): Promise<RosterRead> {
+export async function decidingRoster(team: TeamKeys): Promise<RosterRead> {
   const read = await readRoster(team, teamRelays());
   if (read.status !== "read") {
     throw new TeamError("unreachable", "No majority of the relays gave the roster");
@@ -522,13 +589,17 @@ async function decidingRoster(team: TeamKeys): Promise<RosterRead> {
  * The seat `role` / `id` in the team, as this device knows it, else as the relays give it; null
  * when neither has it in the team (removed, or unknown).
  */
-async function seatInTeam(team: TeamKeys, role: Seat["role"], id: string): Promise<Seat | null> {
+async function seatInTeam(
+  team: TeamKeys,
+  role: ChannelSeat["role"],
+  id: string
+): Promise<ChannelSeat | null> {
   let seat = knownSeat(team, { role, id });
   if (!seat) {
     await readRoster(team, teamRelays());
     seat = knownSeat(team, { role, id });
   }
-  return seat && !isRemovedSeat(seat) ? seat : null;
+  return seat && seat.role !== "page" && !isRemovedSeat(seat) ? seat : null;
 }
 
 export type ShownInvite = { member: TeamMember; url: string; expiresAt: number };
@@ -993,7 +1064,7 @@ export async function createAssistant(
  */
 async function publishAssistantChannels(
   team: TeamKeys,
-  seats: readonly Seat[],
+  seats: readonly ChannelSeat[],
   profile: ChannelProfile,
   relays: readonly string[],
   roster: Roster
@@ -1230,14 +1301,14 @@ export async function loadAssistants(): Promise<AssistantsView> {
 }
 
 /**
- * Removes every employee and integration at once, for "Delete account" (the owner confirmed it
- * for each kind, after the check that no sale of the business is
- * open, account-deletion.ts), each as removeSeat does: its channel says "removed" on a majority of
- * the team's relays (an employee's device watching its channel forgets the business at once, an
- * integration's server makes no new invoice), then its record. The roster is read from a majority
- * of them first (a seat on the others could be missed). Every seat is tried, whatever another gave:
- * TeamError "unreachable" when one could not be removed or recorded (those removed stay so).
- * Resolves with how many were removed.
+ * Removes every employee, integration and payment page at once, for "Delete account" (the owner
+ * confirmed it, after the check that no sale of the business is open, account-deletion.ts), each
+ * as removeSeat does: its channel says "removed" on a majority of the team's relays (an employee's
+ * device watching its channel forgets the business at once, an integration's server makes no new
+ * invoice), then its record. The roster is read from a majority of them first (a seat on the
+ * others could be missed). Every seat is tried, whatever another gave: TeamError "unreachable"
+ * when one could not be removed or recorded (those removed stay so). Resolves with how many were
+ * removed.
  */
 export async function removeAllSeats(): Promise<number> {
   openTeam();
@@ -1281,14 +1352,15 @@ export async function removeAllSeats(): Promise<number> {
  * 2 does: the member stopped, its removal is recorded by a removal again, or by the next sync of
  * the channels (syncTeamChannels), from its channel's date.
  */
-async function removeSeat(shown: Seat): Promise<void> {
+export async function removeSeat(shown: Seat): Promise<void> {
   const { team } = openTeam();
   const relays = teamRelays();
   const held = await readSeat(team, shown, relays);
   if (!held) throw new TeamError("unreachable", "No majority of the relays gave its record");
   if (held.newer) throw new Error("Its record is of a newer format: never written over");
   // As its record has it (its name and date), else as the screen listed it.
-  const seat: Seat = held.entry ? { ...held.entry.seat, removedAt: null } : shown;
+  const recorded = held.entry?.seat;
+  const seat: Seat = recorded ? { ...recorded, removedAt: null } : shown;
   const removedAt = await publishRemoval(team, seat, seatKeys(team, seat), nowUnix());
   if (removedAt === null) {
     throw new TeamError("unreachable", "No majority of the relays took the removal");
@@ -1299,10 +1371,11 @@ async function removeSeat(shown: Seat): Promise<void> {
 }
 
 /**
- * Publishes the removal of `seat`: its channel says so, dated after the channel the relays hold,
- * and an employee's invitation, when still valid, is closed, on the team's relays as they are now
- * (teamRelays). Resolves with the removal's date when a majority of them took it (the first
- * removal's, when the relays held one already), null otherwise; never rejects.
+ * Publishes the removal of `seat`: its channel (or its page's record, whose lot is emptied too)
+ * says so, dated after the one the relays hold, and an employee's invitation, when still valid, is
+ * closed, on the team's relays as they are now (teamRelays). Resolves with the removal's date when
+ * a majority of them took it (the first removal's, when the relays held one already), null
+ * otherwise; never rejects.
  */
 async function publishRemoval(
   team: TeamKeys,
@@ -1312,8 +1385,8 @@ async function publishRemoval(
 ): Promise<number | null> {
   try {
     const call = relayCall(team);
-    const found = await fetchChannels(team, [{ id: seat.id, keys }], call.relays);
-    const newest = found?.get(seat.id)?.newest?.value;
+    const found = await fetchSeatRecords(team, [{ seat, keys }], call.relays);
+    const newest = found?.get(seatKey(seat))?.newest?.value;
     const held = newest?.updatedAt ?? 0;
     // Removed already, on another of the owner's devices: the removal dates from then
     // ("Wallet" keeps the seat's sales paid before it, never later ones), whatever date
@@ -1325,12 +1398,18 @@ async function publishRemoval(
     const expiresAt = seat.since + INVITE_VALIDITY_SECONDS;
     const member = seat.role === "employee" && "invite" in keys && expiresAt > now ? keys : null;
     const removedAt = Math.max(now, seat.since + 1, held + 1);
-    const [channelRelays] = await Promise.all([
-      publishToRelays(
-        channelEvent(team, keys, { version: 1, status: "removed", updatedAt: removedAt }),
-        call,
-        { quorum: "majority" }
-      ),
+    const removal =
+      "channel" in keys
+        ? channelEvent(team, keys, { version: 1, status: "removed", updatedAt: removedAt })
+        : await pageRemoval(
+            team,
+            keys,
+            newest && "businessName" in newest ? newest : null,
+            removedAt
+          );
+    const [recordRelays] = await Promise.all([
+      publishToRelays(removal, call, { quorum: "majority" }),
+      "channel" in keys ? null : emptyPageLot(team, keys, call, removedAt),
       member
         ? publishToRelays(
             closedInviteEvent(member, {
@@ -1346,7 +1425,7 @@ async function publishRemoval(
           )
         : Promise.resolve([])
     ]);
-    return channelRelays.length >= majority(call.relays.length)
+    return recordRelays.length >= majority(call.relays.length)
       ? (removedBefore ?? removedAt)
       : null;
   } catch (error) {
@@ -1554,11 +1633,7 @@ async function readMoves(
 ): Promise<{ moving: Moving[]; removed: { seat: Seat; removedAt: number }[] } | null> {
   try {
     const listed = seats.map((seat) => ({ seat, keys: seatKeys(team, seat) }));
-    const found = await fetchChannels(
-      team,
-      listed.map(({ seat, keys }) => ({ id: seatKey(seat), keys })),
-      before
-    );
+    const found = await fetchSeatRecords(team, listed, before);
     if (!found) return null;
     const now = nowUnix();
     const moving: Moving[] = [];
@@ -1586,13 +1661,14 @@ async function readMoves(
 
 /**
  * Copies the lots of on-chain addresses of `moving` (an employee's or an assistant's at
- * lotRecordAddress, an integration's at its `lotAddress`), as they are, from the relays `before`
- * to a majority of `next` (copyEveryEvent), before their channels name `next` (moveTeam,
- * followLate): an employee's device, an integration's server and an assistant's MCP server read
- * their lot on the relays their channel names, and stop at a majority of them. As they are (same
- * id, date and signature): a relay of `next` that holds a newer copy, or one of a newer format,
- * keeps it. Whether a majority of `before` answered and a majority of `next` holds each lot (true
- * when none has one, at once when none moves). Never rejects.
+ * lotRecordAddress, an integration's at its `lotAddress`, a payment page's at its `lot`), as they
+ * are, from the relays `before` to a majority of `next` (copyEveryEvent), before their channels
+ * name `next` (moveTeam, followLate): an employee's device, an integration's server, an
+ * assistant's MCP server and a page's payers read their lot on the relays their channel (or the
+ * page's record) names, and stop at a majority of them. As they are (same id, date and
+ * signature): a relay of `next` that holds a newer copy, or one of a newer format, keeps it.
+ * Whether a majority of `before` answered and a majority of `next` holds each lot (true when none
+ * has one, at once when none moves). Never rejects.
  */
 async function copyLots(
   team: TeamKeys,
@@ -1605,11 +1681,13 @@ async function copyLots(
     return await copyEveryEvent(
       {
         kinds: [RECORD_KIND],
-        // Every lot is the team's (onchain-lot.ts, src/lib/integrations/onchain-lot.ts).
+        // Every lot is the team's (onchain-lot.ts, src/lib/integrations/onchain-lot.ts,
+        // src/lib/payment-link/page-lot.ts).
         authors: [team.publicKey],
-        "#d": moving.map(({ keys }) =>
-          "lotAddress" in keys ? keys.lotAddress : lotRecordAddress(keys)
-        )
+        "#d": moving.map(({ keys }) => {
+          if ("lotAddress" in keys) return keys.lotAddress;
+          return "channel" in keys ? lotRecordAddress(keys) : keys.lot.address;
+        })
       },
       {
         channel: "account",
@@ -1648,7 +1726,7 @@ async function publishMoves(
   };
   const held = await inBatches(moving, HOLDERS_AT_ONCE, async ({ seat, keys, updatedAt }) => {
     try {
-      const event = channelEvent(team, keys, activeChannel(team, seat, profile, relays, updatedAt));
+      const event = activeRecord(team, seat, keys, profile, relays, updatedAt);
       // A majority of each list: the list left decides (its devices read it there), the new one
       // is where they read it next.
       const took = await publishToRelays(event, call, { quorum: { lists: [before, after] } });
@@ -1807,13 +1885,14 @@ let channelSyncs: Promise<void> = Promise.resolve();
 let queuedChannelSync: Promise<void> | null = null;
 
 /**
- * Brings the channels of the employees and of the integrations in step with the account, in the
- * background once it is open: the business's current details for the members, dated again after a
- * month. A channel that says "removed" (another of the owner's devices removed the member, or a
- * removal here did not reach its record) is final: the member's record says so too, dated by that
- * channel's removal. A channel written by a newer app is left as it is. Then the roster's records
- * unchanged for a year are dated again (refreshRoster), and given to the relays that answered
- * without them (rosterRepairs). Never rejects.
+ * Brings the channels of the employees and of the integrations, and the payment pages' records
+ * (syncPage), in step with the account, in the background once it is open: the business's current
+ * details for the members and the payers, dated again after a month. A channel that says "removed"
+ * (another of the owner's devices removed the member, or a removal here did not reach its record)
+ * is final: the member's record says so too, dated by that channel's removal. A channel written by
+ * a newer app is left as it is. Then the roster's records unchanged for a year are dated again
+ * (refreshRoster), and given to the relays that answered without them (rosterRepairs). Never
+ * rejects.
  *
  * One sync at a time, each reading the channels once the one before wrote them: two changes in a
  * row ("On-chain payments" off, then on again) each start one, and a second sync that read the
@@ -1833,14 +1912,14 @@ export function syncTeamChannels(now: () => number = nowUnix): Promise<void> {
  * The date of a channel's removal, when its newest copy says "removed" (and no copy of a newer
  * format is newer); null otherwise.
  */
-function channelRemoval(found: NewestRecord<TeamChannel>): number | null {
+function channelRemoval(found: NewestRecord<SeatRecord>): number | null {
   const { newest, newestUnreadable } = found;
   if (newestUnreadable !== null && newestUnreadable > (newest?.event.created_at ?? -1)) return null;
   return newest?.value.status === "removed" ? newest.value.updatedAt : null;
 }
 
 /** Whether a majority of `asked` gave `found`, and its newest copy is active. */
-function activeOnMajority(found: NewestRecord<TeamChannel>, asked: readonly string[]): boolean {
+function activeOnMajority(found: NewestRecord<SeatRecord>, asked: readonly string[]): boolean {
   const { newest, newestUnreadable } = found;
   return (
     found.copies.size >= majority(asked.length) &&
@@ -1865,11 +1944,7 @@ async function syncTeamChannelsNow(now: () => number): Promise<void> {
     }
     const members = activeSeats(read.roster).map((seat) => ({ seat, keys: seatKeys(team, seat) }));
     const profile = await teamProfile(settings);
-    const channels = await fetchChannels(
-      team,
-      members.map(({ seat, keys }) => ({ id: seatKey(seat), keys })),
-      relays
-    );
+    const channels = await fetchSeatRecords(team, members, relays);
     // The copies as they are to the relays that lack them, published once the lock is left
     // (repairs.ts): a relay that never answers holds no change of the team up meanwhile.
     const repairs: Repair[] = [];
@@ -1897,8 +1972,12 @@ async function syncTeamChannelsNow(now: () => number): Promise<void> {
           if (activeOnMajority(found, relays)) active.add(seatKey(seat));
           if (!profile) return;
           // The list as it is now: a change of relays made meanwhile goes in the channel.
-          const { settings: latest } = openTeam();
-          await syncChannel(team, seat, keys, profile, latest.relays, relays, found, now, repairs);
+          const list = openTeam().settings.relays;
+          if (seat.role === "page") {
+            await syncPage(team, seat, profile, list, relays, found, now, repairs);
+          } else if ("channel" in keys) {
+            await syncChannel(team, seat, keys, profile, list, relays, found, now, repairs);
+          }
         })
       );
       const refreshed = await refreshRoster(team, read, active, now());
@@ -2006,14 +2085,13 @@ async function verifyRefreshed(team: TeamKeys, refreshed: readonly RosterEntry[]
   const active = refreshed.filter(({ seat }) => !isRemovedSeat(seat));
   if (active.length === 0) return;
   try {
-    const listed = active.map((entry) => ({ entry, keys: seatKeys(team, entry.seat) }));
     const relays = teamRelays();
-    const channels = await fetchChannels(
+    const channels = await fetchSeatRecords(
       team,
-      listed.map(({ entry, keys }) => ({ id: seatKey(entry.seat), keys })),
+      active.map(({ seat }) => ({ seat, keys: seatKeys(team, seat) })),
       relays
     );
-    for (const { entry } of listed) {
+    for (const entry of active) {
       const found = channels?.get(seatKey(entry.seat));
       const removedAt = found ? channelRemoval(found) : null;
       if (removedAt !== null) await recordRemoval(team, entry.seat, removedAt, entry, [relays]);
@@ -2031,19 +2109,19 @@ async function verifyRefreshed(team: TeamKeys, refreshed: readonly RosterEntry[]
  */
 async function syncChannel(
   team: TeamKeys,
-  member: Seat,
-  keys: SeatKeys,
+  member: ChannelSeat,
+  keys: Exclude<SeatKeys, PageKeys>,
   profile: ChannelProfile,
   relays: readonly string[],
   asked: readonly string[],
-  found: NewestRecord<TeamChannel>,
+  found: NewestRecord<SeatRecord>,
   now: () => number,
   repairs: Repair[]
 ): Promise<void> {
   const { newest, newestUnreadable } = found;
   if (newestUnreadable !== null && newestUnreadable > (newest?.event.created_at ?? -1)) return;
-  const current = newest?.value;
-  if (current?.status === "removed") return;
+  if (newest?.value.status === "removed") return;
+  const current = newest && "role" in newest.value ? newest.value : undefined;
   // The epoch an employee's channel names: never sealed nor raised below on this device.
   const walletId = getAccountWalletId();
   if (current?.status === "active" && current.exportEpoch && walletId) {
@@ -2084,27 +2162,86 @@ async function syncChannel(
       ? { ...withEpoch, invoicing: current.invoicing }
       : withEpoch;
   if (expected.status === "active" && invoices && !expected.invoicing) return;
-  const stale =
-    !current || !sameChannel(current, expected) || at - current.updatedAt > CHANNEL_REFRESH_SECONDS;
+  await keepInStep(
+    team,
+    found,
+    asked,
+    current !== undefined && sameChannel(current, expected),
+    (updatedAt) => channelEvent(team, keys, { ...expected, updatedAt }),
+    at,
+    repairs
+  );
+}
+
+/** Brings the record of the payment page `seat` in step, as syncChannel does a member's channel. */
+async function syncPage(
+  team: TeamKeys,
+  seat: Extract<Seat, { role: "page" }>,
+  profile: ChannelProfile,
+  relays: readonly string[],
+  asked: readonly string[],
+  found: NewestRecord<SeatRecord>,
+  now: () => number,
+  repairs: Repair[]
+): Promise<void> {
+  const { newest, newestUnreadable } = found;
+  if (newestUnreadable !== null && newestUnreadable > (newest?.event.created_at ?? -1)) return;
+  if (newest?.value.status === "removed") return;
+  const current = newest && "label" in newest.value ? newest.value : undefined;
+  const held = current?.registryEpoch;
+  // The epoch its sales are declared at: never sealed nor raised below on this device.
+  const walletId = getAccountWalletId();
+  if (held && walletId) noteOwnerEpoch(walletId, held.epoch);
+  const at = now();
+  const fresh = activePage(team, pageOf(seat), profile, relays, at);
+  // Not known, or lower than the record's: the record keeps its own, an epoch is never lowered.
+  const expected =
+    held && (fresh.registryEpoch?.epoch ?? 0) < held.epoch
+      ? { ...fresh, registryEpoch: held }
+      : fresh;
+  await keepInStep(
+    team,
+    found,
+    asked,
+    current !== undefined && samePage(current, expected),
+    (updatedAt) => pageEvent(team, pageKeysOf(team, seat.id), { ...expected, updatedAt }),
+    at,
+    repairs
+  );
+}
+
+/**
+ * Publishes the record of a seat again (`eventAt`, dated as given) when the newest copy `found` is
+ * not the one expected (`same`) or dates from over a month, from a majority of the relays `asked`
+ * only; otherwise that copy goes into `repairs`, for the relays not known to hold it.
+ */
+async function keepInStep(
+  team: TeamKeys,
+  { newest, copies }: NewestRecord<SeatRecord>,
+  asked: readonly string[],
+  same: boolean,
+  eventAt: (updatedAt: number) => NostrEvent,
+  at: number,
+  repairs: Repair[]
+): Promise<void> {
+  const stale = !newest || !same || at - newest.value.updatedAt > CHANNEL_REFRESH_SECONDS;
   // A channel is only written from what a majority of the relays hold: a newer one (a removal
   // from another of the owner's devices) is on at least one of them.
-  if (stale && found.copies.size < majority(asked.length)) return;
+  if (stale && copies.size < majority(asked.length)) return;
   if (stale) {
-    const updatedAt = Math.max(at, (current?.updatedAt ?? 0) + 1);
+    const updatedAt = Math.max(at, (newest?.value.updatedAt ?? 0) + 1);
     // A majority: written again at the next sync while it is stale on one (the read above).
-    await publishToRelays(channelEvent(team, keys, { ...expected, updatedAt }), relayCall(team), {
-      quorum: "majority"
-    });
+    await publishToRelays(eventAt(updatedAt), relayCall(team), { quorum: "majority" });
     return;
   }
   // Up to date: given to the relays not known to hold it: those that answered without it, those
   // that did not answer (the read stopped at a majority) and those not asked (a list changed since
   // the read). One that holds it, or a newer one, takes it again as nothing.
   const lacking = [
-    ...[...found.copies]
+    ...[...copies]
       .filter(([, held]) => held === null || held < newest.event.created_at)
       .map(([relay]) => relay),
-    ...relayCall(team).relays.filter((relay) => !found.copies.has(relay))
+    ...relayCall(team).relays.filter((relay) => !copies.has(relay))
   ];
   if (lacking.length > 0) {
     repairs.push({ event: newest.event, call: { ...relayCall(team), relays: lacking } });

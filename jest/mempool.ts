@@ -309,6 +309,14 @@ export async function fetchTx(base: string, txid: string, address: string): Prom
   return view(tx, address);
 }
 
+/** The addresses `txid` pays. */
+export async function fetchTxAddresses(base: string, txid: string): Promise<string[]> {
+  await reach(base, `/tx/${txid}`);
+  const tx = chain.txs.find((other) => other.txid === txid);
+  if (!tx) throw httpError(`${base}/tx/${txid}`, 404);
+  return [...new Set(tx.outputs.map(([address]) => address))];
+}
+
 export async function fetchTipHeight(base: string): Promise<number> {
   await reach(base, "/blocks/tip/height");
   return chain.tip;

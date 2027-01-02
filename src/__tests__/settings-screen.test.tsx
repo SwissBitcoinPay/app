@@ -36,6 +36,7 @@ import AdvancedSettings from "@/app/advanced";
 import LaunchScreen from "@/app/index";
 import JoinScreen from "@/app/join";
 import { DEFAULT_RELAYS } from "@/config/relays";
+import { PAGE_RELAY_MOVES } from "@/config/team";
 import { COUNTRY_DETECTION_KEY } from "@/features/account/country-detection-format";
 import { PayoutDraftProvider } from "@/features/settings/payout-draft";
 import {
@@ -117,7 +118,7 @@ import {
 import { lightningAddresses } from "../../jest/breez-sdk";
 import { breezTips, serveBreezTips } from "../../jest/breez-tips";
 import { setTxt } from "../../jest/dns-resolvers";
-import { publishIntegration, rosterOn } from "../../jest/roster";
+import { publishIntegration, publishPage, rosterOn } from "../../jest/roster";
 import { versionParts } from "../../jest/version-label";
 import type * as FileSystemFake from "../../jest/expo-file-system";
 import type * as MailComposerFake from "../../jest/expo-mail-composer";
@@ -1551,6 +1552,23 @@ describe("Settings of the owner, on a phone", () => {
     await openRelaysScreen(router);
     expect((await screen.findByTestId("relays-notice")).props.children).toBe(
       "This account's integrations follow at most 3 changes of relays since they were created. Beyond that, their server can no longer find them: create them again and give the new keys to their integrators."
+    );
+  });
+
+  it("warns on the relays' screen how many changes of relays a printed payment page follows", async () => {
+    await ownerDevice();
+    await publishPage(deriveTeamKeys(walletSecret(testSeed())), {
+      id: "0123456789abcdef0123456789abcdef",
+      name: "Workshop",
+      createdAt: 1790000000,
+      currency: "CHF",
+      digits: 2,
+      amount: null
+    });
+    const { router } = await open("/settings");
+    await openRelaysScreen(router);
+    expect((await screen.findByTestId("relays-notice")).props.children).toBe(
+      `The printed QR code of a payment page follows at most ${PAGE_RELAY_MOVES} changes of relays. Beyond that, it no longer leads to the page: print it again.`
     );
   });
 

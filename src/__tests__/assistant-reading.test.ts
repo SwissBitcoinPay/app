@@ -311,7 +311,13 @@ describe("the business's invoices", () => {
 });
 
 describe("an assistant's sales", () => {
-  const seats: Seats = { employees: [], integrations: [], assistants: [claude], removed: [] };
+  const seats: Seats = {
+    employees: [],
+    integrations: [],
+    assistants: [claude],
+    pages: [],
+    removed: []
+  };
   const saleKey = new Uint8Array(32).fill(7);
   const author = deriveSaleKeys(saleKey).nostr.publicKey;
   const tag = takerTag(keys.takerKey, author);
@@ -331,6 +337,7 @@ describe("an assistant's sales", () => {
       employees: [],
       integrations: [],
       assistants: [],
+      pages: [],
       removed: [
         { role: "assistant", id: claude.id, name: claude.name, since: claude.createdAt, removedAt }
       ]

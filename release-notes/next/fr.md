@@ -4,6 +4,7 @@
 - **Statistiques** : un nouvel onglet montre vos ventes : total, ventes dans le temps, et part de chaque moyen de paiement, vendeur et origine. Pour aujourd'hui, 7, 30 ou 90 jours, 1 an, ou entre deux dates. <!-- preview:sales-dashboard -->
 - **Portefeuille** : Retrouvez un mouvement en tapant un nom, un montant ou une référence : la recherche parcourt tout l'historique de votre compte. Dans **Recevoir**, imprimez une **affichette** avec votre QR code, pour les pourboires et les dons : vos clients scannent et choisissent le montant. <!-- preview:wallet-search --> <!-- preview:poster -->
 - **Page de paiement** : indiquez un **contact pour vos clients** (e-mail, site web, ou les deux) dans Réglages › Identité : il s'affiche sur la page de paiement de vos liens et de vos factures. <!-- preview:customer-contact -->
+- **Pages de paiement** : Dans **Intégrations**, créez un lien et un QR code permanents, à mettre sur votre site, une affiche ou une table. Votre client tape le montant, ou paie le prix fixé, puis règle en Lightning ou en Bitcoin on-chain. Chaque paiement arrive dans le **Portefeuille** avec le nom de la page et le message du client. <!-- preview:payment-page -->
 
 ### Amélioré
 

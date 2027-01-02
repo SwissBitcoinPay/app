@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, View } from "react-native";
+import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, {
   clamp,
   Easing,
@@ -36,12 +36,19 @@ const DIGIT_EASING = Easing.out(Easing.cubic);
 /** A line of the gauge's texts: how far a digit rolls. */
 const LINE = type.caption * 1.5;
 
+/** The addresses of the lot counted, once full. */
+function lotSize({ available, inUse, toRenew }: Count): number {
+  return available + inUse + toRenew;
+}
+
 /** What a count says first: whether it is known to be current, being filled, then how low it is. */
 export function gaugeLevel(gauge: Count): "stale" | "filling" | "empty" | "low" | "normal" {
   if (gauge.stale) return "stale";
   if (gauge.filling) return "filling";
   if (gauge.available === 0) return "empty";
-  return gauge.available < LOT_GAUGE_LOW ? "low" : "normal";
+  // A smaller lot (a payment page's) is low in the same proportion.
+  const low = (LOT_GAUGE_LOW * lotSize(gauge)) / INTEGRATION_LOT_SIZE;
+  return gauge.available < low ? "low" : "normal";
 }
 
 /** The colours of a count: its bar's, and its figure's. */
@@ -63,17 +70,24 @@ export function gaugeColors(gauge: Count, colors: ThemeColors): { fill: string; 
 /**
  * "Integrations": how many of an integration's on-chain addresses its next orders can take, live, a
  * button that opens their detail (AddressGaugeSheet). On a phone, a strip under the integration's
- * name, what it says over the bar; in the desktop's table, a cell, what it says under it.
+ * name, what it says over the bar; in the desktop's table, a cell, what it says under it. Without
+ * `onPress` (a payment page's, in a row that opens it, or in its panel), it only shows.
  */
 export function AddressGauge({
   gauge,
   desktop,
   onPress,
+  lightningOnly: lightningOnlyText,
+  flush = false,
   testID
 }: {
   gauge: AddressGaugeState;
   desktop: boolean;
-  onPress: () => void;
+  onPress?: () => void;
+  /** What it says with no address available; what an integration's orders do by default. */
+  lightningOnly?: string;
+  /** The strip as wide as its parent, not under a row's name. */
+  flush?: boolean;
   testID: string;
 }) {
   const { colors } = useTheme();
@@ -88,7 +102,7 @@ export function AddressGauge({
         {count.stale ? <Icon name="clock-regular" size={11} color={colors.text.secondary} /> : null}
         <View style={styles.digits}>
           <RollingNumber value={count.available} color={look.ink} />
-          <Text style={styles.text}>{` / ${INTEGRATION_LOT_SIZE}`}</Text>
+          <Text style={styles.text}>{` / ${lotSize(count)}`}</Text>
         </View>
       </View>
     ) : gauge.status === "unread" ? (
@@ -110,10 +124,11 @@ export function AddressGauge({
         count.stale
           ? "integrations.addresses.label.stale"
           : "integrations.addresses.label.available",
-        { count: count.available, total: INTEGRATION_LOT_SIZE }
+        { count: count.available, total: lotSize(count) }
       )
     : t(`integrations.addresses.label.${gauge.status as Exclude<typeof gauge.status, "read">}`);
-  const lightningOnly = level === "empty" ? t("integrations.addresses.lightningOnly") : null;
+  const lightningOnly =
+    level === "empty" ? (lightningOnlyText ?? t("integrations.addresses.lightningOnly")) : null;
 
   if (desktop) {
     const note =
@@ -123,11 +138,10 @@ export function AddressGauge({
           ? t("integrations.addresses.fillingShort")
           : lightningOnly;
     return (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={note ? `${label}. ${note}` : label}
+      <Frame
+        label={note ? `${label}. ${note}` : label}
         onPress={onPress}
-        style={({ pressed }) => [styles.cell, pressed && styles.pressed]}
+        style={styles.cell}
         testID={testID}
       >
         <View style={styles.cellLine}>
@@ -141,18 +155,17 @@ export function AddressGauge({
             {note}
           </Text>
         ) : null}
-      </Pressable>
+      </Frame>
     );
   }
   return (
     <>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={
+      <Frame
+        label={
           level === "filling" ? `${label}. ${t("integrations.addresses.fillingShort")}` : label
         }
         onPress={onPress}
-        style={({ pressed }) => [styles.strip, pressed && styles.pressed]}
+        style={[styles.strip, flush && styles.flush]}
         testID={testID}
       >
         <View style={styles.stripLine}>
@@ -170,9 +183,49 @@ export function AddressGauge({
           {figure}
         </View>
         <GaugeBar gauge={gauge} testID={`${testID}-bar`} />
-      </Pressable>
-      {lightningOnly ? <Text style={[styles.text, styles.stripNote]}>{lightningOnly}</Text> : null}
+      </Frame>
+      {lightningOnly ? (
+        <Text style={[styles.text, styles.stripNote, flush && styles.flush]}>{lightningOnly}</Text>
+      ) : null}
     </>
+  );
+}
+
+/** The gauge's button, or its figure alone, read as one, without `onPress`. */
+function Frame({
+  label,
+  onPress,
+  style,
+  testID,
+  children
+}: {
+  label: string;
+  onPress?: () => void;
+  style: StyleProp<ViewStyle>;
+  testID: string;
+  children: ReactNode;
+}) {
+  const styles = useStyles();
+  return onPress ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [style, pressed && styles.pressed]}
+      testID={testID}
+    >
+      {children}
+    </Pressable>
+  ) : (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={label}
+      style={style}
+      testID={testID}
+    >
+      {children}
+    </View>
   );
 }
 
@@ -192,7 +245,7 @@ function GaugeBar({ gauge, testID }: { gauge: AddressGaugeState; testID: string 
     >
       {known ? (
         <Fill
-          share={gauge.available / INTEGRATION_LOT_SIZE}
+          share={gauge.available / lotSize(gauge)}
           color={gaugeColors(gauge, colors).fill}
           trackWidth={width}
           testID={`${testID}-fill`}
@@ -311,6 +364,8 @@ const useStyles = makeStyles(({ colors }) => ({
     marginLeft: 52,
     color: colors.danger.fg
   },
+  // In a panel, whose parts are already spaced.
+  flush: { marginTop: 0, marginRight: 0, marginBottom: 0, marginLeft: 0 },
   cell: { minHeight: control.min, justifyContent: "center", gap: space[1] },
   cellLine: { flexDirection: "row", alignItems: "center", gap: space[5] },
   cellTrack: { width: 200, flexShrink: 1 },

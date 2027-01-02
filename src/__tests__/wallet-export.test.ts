@@ -2136,7 +2136,13 @@ describe("the read", () => {
 
   it("makes no statement while a holder's records or the invoices were not read", async () => {
     const range = { start: NOW - 86_400, end: NOW };
-    const roster: Roster = { employees: [], integrations: [], assistants: [], removed: [] };
+    const roster: Roster = {
+      employees: [],
+      integrations: [],
+      assistants: [],
+      pages: [],
+      removed: []
+    };
     const records = {
       sales: [],
       links: [],

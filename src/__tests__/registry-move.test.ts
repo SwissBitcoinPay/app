@@ -363,6 +363,7 @@ describe("a change of the account's relays", () => {
       employees: [member],
       integrations: [integration],
       assistants: [],
+      pages: [],
       removed: []
     });
     const alice = { kind: "member", id: MEMBER, name: "Alice", avatar: null } as const;

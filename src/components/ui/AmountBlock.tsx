@@ -113,6 +113,8 @@ type AmountBlockProps = {
    * page and the wallet keep SemiBold.
    */
   bold?: boolean;
+  /** Nothing typed yet: the figure as a field's placeholder. */
+  muted?: boolean;
   style?: StyleProp<ViewStyle>;
   /** The block, whose children are its figure and its sats. */
   ref?: Ref<ViewInstance>;
@@ -139,6 +141,7 @@ export function AmountBlock({
   glyphs,
   currencyButton,
   bold = false,
+  muted = false,
   style,
   ref
 }: AmountBlockProps) {
@@ -153,6 +156,7 @@ export function AmountBlock({
   const figureStyle = [
     styles.figure,
     bold && styles.figureBold,
+    muted && styles.figureMuted,
     { fontSize, lineHeight: fontSize * 1.08, letterSpacing: tracking(AMOUNT_EM, fontSize) }
   ];
   const currencyStyle = [styles.currency, { fontSize: display ? 22 : 18 }];
@@ -321,6 +325,7 @@ const useStyles = makeStyles(({ colors }) => ({
     flexShrink: 1
   },
   figureBold: sans(700),
+  figureMuted: { color: colors.text.tertiary },
   shrink: { flexShrink: 1 },
   // Web: as wide as its space whatever the figure's width (FixedFigure); its content, never cut
   // nor wrapped, overflows it evenly, then the scale brings it back in.

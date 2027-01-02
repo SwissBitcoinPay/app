@@ -192,6 +192,31 @@ export async function fetchTx(
   return tx;
 }
 
+/**
+ * The addresses the transaction `txid` pays (`GET /tx/:txid`), each once; an output that has none
+ * (OP_RETURN) is left out.
+ */
+export async function fetchTxAddresses(
+  baseUrl: string,
+  txid: string,
+  options: ChainOptions = {}
+): Promise<string[]> {
+  const url = `${baseUrl}/tx/${txid}`;
+  const body = await getChain(url, options, (response) => response.json() as Promise<unknown>);
+  if (
+    !isObject(body) ||
+    body.txid !== txid ||
+    !Array.isArray(body.vout) ||
+    !body.vout.every(isObject)
+  ) {
+    throw new ChainError("invalidResponse", `GET ${url}: out of shape`);
+  }
+  const addresses = body.vout.flatMap(({ scriptpubkey_address: address }) =>
+    typeof address === "string" ? [address] : []
+  );
+  return [...new Set(addresses)];
+}
+
 /** Height of the chain's last block (`GET /blocks/tip/height`, plain text). */
 export async function fetchTipHeight(baseUrl: string, options: ChainOptions = {}): Promise<number> {
   const url = `${baseUrl}/blocks/tip/height`;

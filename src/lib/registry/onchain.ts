@@ -2,7 +2,7 @@ import { hmac } from "@noble/hashes/hmac.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
-import { LEASE_GRACE_SECONDS } from "@/config/onchain";
+import { LEASE_GRACE_SECONDS, LEASE_LOOKBACK_SECONDS } from "@/config/onchain";
 import { REGISTRY_TIMEOUT_MS, majority } from "@/config/registry";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import { isHttpsUrl, type Invoice } from "@/lib/lightning/lnurl";
@@ -40,10 +40,10 @@ import {
  * not confirmed (`confirmed` false, or absent) is a try its customer never saw, no order's. A lease
  * stays once it ended: a payment broadcast in its time is its sale's for good.
  *
- * The app never leases an address (its point of sale takes them from its own pool): the owner
- * reads the leases, to tell which sale a deposit of its wallet paid ("Wallet",
- * src/features/activity/onchain-sales.ts). `leaseEvent` and `withdrawalEvent` write them as a
- * server does, for the tests.
+ * The app's point of sale never leases an address (it takes them from its own pool); a payment
+ * page's payer leases one of its page's lot, as a server does
+ * (src/features/payment-link/page-lease.ts). The owner reads the leases, to tell which sale a
+ * deposit of its wallet paid ("Wallet", src/features/activity/onchain-sales.ts).
  *
  * As a declaration (registry.ts), a lease opens outside with the registry key (outerKey: its
  * address and its author), so that only a holder of the registry key makes one that counts; inside
@@ -266,33 +266,34 @@ export type AddressLeases = {
 /** At most this many addresses' places per query. */
 const ADDRESSES_PER_READ = 50;
 
+/** What the reads of leases take besides the addresses. */
+type LeaseReadOptions = { relays?: readonly string[]; timeoutMs?: number; since?: number };
+
+/** Each author's newest record at an address's place, read outside alone. */
+type PlaceRecord = { author: string; event: NostrEvent; outside: LeaseOutside | "newer" };
+
 /**
- * The leases of `addresses` (deposit addresses of `network`), opened with the business's reading
- * key: who leased each, for which sale, until when; `since` (Unix seconds), only those made since.
- * Paged: an address goes from order to order, its leases add up. Null when fewer than a majority
- * of the relays answered (a lease may be on the others: any two majorities share a relay).
+ * Each author's newest record at the place of each of `addresses`, read outside alone, with the
+ * registry key (a withdrawal replaces its author's lease); `since` (Unix seconds), only those made
+ * since. Paged: an address goes from order to order, its leases add up. Null when fewer than a
+ * majority of the relays answered (a lease may be on the others: any two majorities share a relay).
  *
  * Anybody can write at a lease's place (it is public): a content of a newer NIP-44 version there,
  * which any key can sign, is no record (SPEC.md §31, "Opening a lease"); only a value of a newer
  * version, which the registry key seals, is of a newer format.
  */
-export async function ownerLeasesOf(
-  owner: { key: Uint8Array; reader: NostrKeys },
+async function placeRecordsOf(
+  registryKey: Uint8Array,
   addresses: readonly string[],
-  network: string,
-  {
-    relays = currentRelays(),
-    timeoutMs = REGISTRY_TIMEOUT_MS,
-    since
-  }: { relays?: readonly string[]; timeoutMs?: number; since?: number } = {}
-): Promise<Map<string, AddressLeases> | null> {
-  const result = new Map<string, AddressLeases>();
+  { relays = currentRelays(), timeoutMs = REGISTRY_TIMEOUT_MS, since }: LeaseReadOptions
+): Promise<Map<string, PlaceRecord[]> | null> {
+  const result = new Map<string, PlaceRecord[]>();
   const unique = [...new Set(addresses)];
   for (let start = 0; start < unique.length; start += ADDRESSES_PER_READ) {
     const byPlace = new Map(
       unique
         .slice(start, start + ADDRESSES_PER_READ)
-        .map((address) => [onchainRegistryAddress(owner.key, address), address] as const)
+        .map((address) => [onchainRegistryAddress(registryKey, address), address] as const)
     );
     const answers = await queryRelaysPaged(
       {
@@ -305,8 +306,7 @@ export async function ownerLeasesOf(
       { quorum: "majority" }
     );
     if (answers.size < majority(relays.length)) return null;
-    // Each author's newest record at each place: a withdrawal replaces its lease.
-    const newest = new Map<string, { event: NostrEvent; outside: LeaseOutside | "newer" }>();
+    const newest = new Map<string, PlaceRecord>();
     for (const events of answers.values()) {
       for (const value of events) {
         const place = dTagOf(value);
@@ -316,7 +316,7 @@ export async function ownerLeasesOf(
         try {
           opened = openRecord(value, {
             type: RECORD_TYPE,
-            encryptionKey: outerKey(owner.key, place, author),
+            encryptionKey: outerKey(registryKey, place, author),
             address: place,
             author,
             parse: parseOutside,
@@ -338,23 +338,74 @@ export async function ownerLeasesOf(
           continue;
         }
         newest.set(key, {
+          author,
           event,
           outside: opened.status === "newer" ? "newer" : opened.value
         });
       }
     }
-    for (const address of byPlace.values()) {
-      result.set(address, { leases: [], heldUntil: null, newer: false });
+    for (const address of byPlace.values()) result.set(address, []);
+    for (const [key, record] of newest) {
+      result.get(byPlace.get(key.slice(0, key.indexOf(":")))!)!.push(record);
     }
-    for (const [key, { event, outside }] of newest) {
-      const place = key.slice(0, key.indexOf(":"));
-      const found = result.get(byPlace.get(place)!)!;
+  }
+  return result;
+}
+
+/**
+ * Who holds each of `addresses` at `now`, as whoever takes an address for a sale without the
+ * business's reading key reads it (a server, a payment page's payer): the authors of the leases
+ * whose `end` is not passed, or whose record is of a newer format (until when it holds the address
+ * cannot be told). Null when fewer than a majority of the relays answered.
+ */
+export async function leaseHoldersOf(
+  registryKey: Uint8Array,
+  addresses: readonly string[],
+  now: number,
+  options: Omit<LeaseReadOptions, "since"> = {}
+): Promise<Map<string, string[]> | null> {
+  const records = await placeRecordsOf(registryKey, addresses, {
+    ...options,
+    since: now - LEASE_LOOKBACK_SECONDS
+  });
+  if (records === null) return null;
+  return new Map(
+    [...records].map(([address, found]) => [
+      address,
+      found
+        .filter(
+          ({ outside }) => outside === "newer" || (outside.kind === "lease" && outside.end > now)
+        )
+        .map(({ author }) => author)
+    ])
+  );
+}
+
+/**
+ * The leases of `addresses` (deposit addresses of `network`), opened with the business's reading
+ * key: who leased each, for which sale, until when; `since` (Unix seconds), only those made since.
+ * Null when fewer than a majority of the relays answered (placeRecordsOf).
+ */
+export async function ownerLeasesOf(
+  owner: { key: Uint8Array; reader: NostrKeys },
+  addresses: readonly string[],
+  network: string,
+  options: LeaseReadOptions = {}
+): Promise<Map<string, AddressLeases> | null> {
+  const records = await placeRecordsOf(owner.key, addresses, options);
+  if (records === null) return null;
+  const result = new Map<string, AddressLeases>();
+  for (const [address, found] of records) {
+    const place = onchainRegistryAddress(owner.key, address);
+    const read: AddressLeases = { leases: [], heldUntil: null, newer: false };
+    result.set(address, read);
+    for (const { event, outside } of found) {
       if (outside === "newer") {
-        found.newer = true;
+        read.newer = true;
         continue;
       }
       if (outside.kind === "withdrawn") continue;
-      found.heldUntil = Math.max(found.heldUntil ?? 0, outside.end);
+      read.heldUntil = Math.max(read.heldUntil ?? 0, outside.end);
       try {
         const lease = parseLease(
           outside,
@@ -366,10 +417,10 @@ export async function ownerLeasesOf(
         // Signed by the sale it names, as a declaration (registry.ts): whoever holds another
         // sale's key cannot speak for it, and a copy authenticates with that sale's key.
         if (lease && deriveSaleKeys(lease.saleKey).nostr.publicKey === event.pubkey) {
-          found.leases.push({ ...lease, author: event.pubkey, leasedAt: event.created_at, event });
+          read.leases.push({ ...lease, author: event.pubkey, leasedAt: event.created_at, event });
         }
       } catch (error) {
-        if (error instanceof NewerRecordError) found.newer = true;
+        if (error instanceof NewerRecordError) read.newer = true;
       }
     }
   }

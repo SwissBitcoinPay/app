@@ -26,6 +26,7 @@ import { TableNoMatch } from "@/components/ui/TableNoMatch";
 import { Text } from "@/components/ui/Text";
 import { useTableView, type ViewColumn } from "@/components/ui/useTableView";
 import { exportGrantsSuspended } from "@/config/assistants";
+import { getPaymentLinkOrigin } from "@/config/payment-links";
 import { MAX_INTEGRATIONS } from "@/config/team";
 import { guideStep, ListGuide } from "@/features/empty-states/guide";
 import { DockActions, DockScrollView } from "@/features/navigation/dock-area";
@@ -43,6 +44,7 @@ import {
   type IntegrationsView
 } from "@/features/team/owner";
 import type { IntegrationPending } from "@/features/team/integration-pending";
+import { loadPaymentPages, type PaymentPagesView } from "@/features/team/payment-pages";
 import { PosFrame } from "@/features/terminal/PosFrame";
 import { datePeriodOf, type DatePeriod } from "@/lib/date-periods";
 import { formatDate } from "@/lib/locale/date";
@@ -69,6 +71,7 @@ import { AddressGauge } from "./AddressGauge";
 import { AddressGaugeSheet } from "./AddressGaugeSheet";
 import { IntegrationAvatar } from "./IntegrationAvatar";
 import { NewIntegrationSheet } from "./NewIntegrationSheet";
+import { PaymentPagesSection } from "./PaymentPagesSection";
 import { useAddressGauges, type AddressGaugeState } from "./useAddressGauges";
 
 /**
@@ -103,7 +106,8 @@ type RowAction = {
  *
  * The account's AI assistants are listed with them: a seat holding a key the owner gave, created
  * from "New integration" ("AI assistant"), removed the same way (removeAssistant: its invoices stay
- * payable, nothing waits). Integrations and assistants in one list, the latest created first.
+ * payable, nothing waits). Integrations and assistants in one list, the latest created first, under
+ * the payment pages (PaymentPagesSection) where this build has a web app for their links.
  */
 export function IntegrationsScreen() {
   const styles = useStyles();
@@ -135,6 +139,8 @@ export function IntegrationsScreen() {
   /** The roster's assistants (loadAssistants), null until read. */
   const [assistantsView, setAssistantsView] = useState<AssistantsView | null>(null);
   const [loadFailure, setLoadFailure] = useState<Failure | null>(null);
+  /** The roster's payment pages (loadPaymentPages), null until read. */
+  const [pagesView, setPagesView] = useState<PaymentPagesView | null>(null);
   const loads = useRef(0);
   const integrations = view?.integrations ?? [];
   const assistants = assistantsView?.assistants ?? [];
@@ -142,12 +148,13 @@ export function IntegrationsScreen() {
 
   const reload = useCallback(() => {
     const load = ++loads.current;
-    // One roster holds both (two reads of it): shown together once both came.
-    Promise.all([loadIntegrations(), loadAssistants()]).then(
-      ([next, nextAssistants]) => {
+    // One roster holds them all (a read of it each): shown together once all came.
+    Promise.all([loadIntegrations(), loadAssistants(), loadPaymentPages()]).then(
+      ([next, nextAssistants, nextPages]) => {
         if (load !== loads.current) return;
         setView(next);
         setAssistantsView(nextAssistants);
+        setPagesView(nextPages);
         setLoadFailure(null);
       },
       (error: unknown) => {
@@ -432,6 +439,15 @@ export function IntegrationsScreen() {
     detail: created(target),
     actions: rowActions(target)
   }));
+  // No web app for their links: no payment pages, nor the title that tells the others from them.
+  const pages =
+    pagesView && getPaymentLinkOrigin() !== null ? (
+      <PaymentPagesSection
+        pages={pagesView.pages}
+        listed={pagesView.roster !== "unread"}
+        onChanged={reload}
+      />
+    ) : null;
   const openCreate = () => setCreating(true);
   const openGauge = (target: Seat) => {
     if (target.kind === "integration") setDetailed({ integration: target.seat, open: true });
@@ -445,6 +461,7 @@ export function IntegrationsScreen() {
           createLabel={t("integrations.create")}
           onCreate={openCreate}
           notices={notices}
+          pages={pages}
           empty={empty}
           loading={unread}
           arrival={waited}
@@ -471,6 +488,12 @@ export function IntegrationsScreen() {
               empty
             ) : (
               <Arrival fade={waited} style={styles.arrival}>
+                {pages}
+                {pages ? (
+                  <Text accessibilityRole="header" style={styles.sectionLabel}>
+                    {t("paymentPages.others")}
+                  </Text>
+                ) : null}
                 {empty}
                 {rows.length > 0 ? (
                   <View style={styles.card}>
@@ -728,6 +751,7 @@ function DesktopLayout({
   createLabel,
   onCreate,
   notices,
+  pages,
   empty,
   loading,
   arrival,
@@ -741,6 +765,8 @@ function DesktopLayout({
   createLabel: string;
   onCreate: () => void;
   notices: ReactNode;
+  /** The payment pages' section, above the integrations'; null without one. */
+  pages: ReactNode;
   /** The loading scene while `loading`, then the guide without an integration. */
   empty: ReactNode;
   loading: boolean;
@@ -803,6 +829,12 @@ function DesktopLayout({
           empty
         ) : (
           <Arrival fade={arrival} style={styles.arrival}>
+            {pages}
+            {pages ? (
+              <Text accessibilityRole="header" style={styles.desktopSection}>
+                {t("paymentPages.others")}
+              </Text>
+            ) : null}
             {empty}
             {rows.length > 0 ? (
               <TableCard
@@ -1001,6 +1033,13 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
   loading: { flex: 1, alignItems: "center", justifyContent: "center" },
   // The list, once read: its parts as far apart as in the scroll that holds them.
   arrival: { gap: space[5] },
+  sectionLabel: {
+    ...sans(600),
+    paddingHorizontal: space[2],
+    marginBottom: space[4] - space[5],
+    fontSize: type.caption,
+    color: colors.text.secondary
+  },
   mobileAction: { paddingTop: 14, paddingHorizontal: gutter },
   card: {
     backgroundColor: colors.background.surface,
@@ -1053,6 +1092,13 @@ const useStyles = makeStyles(({ colors, shadow }) => ({
   },
   desktopCreate: { minWidth: 236 },
   desktopBody: { paddingTop: space[9], paddingHorizontal: 38, gap: space[5] },
+  desktopSection: {
+    ...sans(700),
+    marginTop: space[9],
+    fontSize: type.title,
+    letterSpacing: tracked.title,
+    color: colors.text.primary
+  },
   nameCell: { flex: 2, minWidth: 0 },
   // Its width at 1440 px; in a narrower window, both it and the name give room.
   addressesCell: { flex: 3, minWidth: 0, maxWidth: COLUMNS.addresses },

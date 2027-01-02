@@ -2773,6 +2773,45 @@ const de: Translations = {
     cardPaid: {
       pill: "Mit Karte bezahlt"
     },
+    page: {
+      loading: "Zahlungsseite wird geladen…",
+      pay: "Bezahlen",
+      preparing: "Zahlung wird vorbereitet",
+      tooLow: "Der Mindestbetrag ist {{amount}}.",
+      tooHigh: "Betrag derzeit zu hoch: höchstens {{amount}}.",
+      payFailed:
+        "Die Zahlung konnte nicht vorbereitet werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
+      message: {
+        add: "Nachricht hinzufügen",
+        edit: "Nachricht „{{note}}“ bearbeiten",
+        label: "Nachricht an den Händler",
+        placeholder: "Bestellung 1042"
+      },
+      receipt: {
+        copy: "Link zum Beleg kopieren",
+        share: "Link zum Beleg teilen",
+        copied: "Link kopiert",
+        copyFailed: "Der Link konnte nicht kopiert werden. Versuchen Sie es erneut.",
+        hint: "Bewahren Sie diesen Link auf: Er ist Ihr Zahlungsnachweis."
+      },
+      removed: {
+        title: "Diese Seite ist nicht mehr aktiv",
+        notice:
+          "{{business}} hat diese Zahlungsseite deaktiviert: Sie können hier nicht mehr bezahlen. Bitten Sie den Händler um einen neuen Link."
+      },
+      suspended: {
+        title: "Zahlung nicht verfügbar",
+        notice:
+          "{{business}} nimmt derzeit keine Zahlungen an. Versuchen Sie es später erneut oder wenden Sie sich an den Händler."
+      },
+      notFound: {
+        title: "Seite nicht gefunden",
+        notice:
+          "Diese Zahlungsseite existiert nicht, oder ihr Link ist unvollständig. Bitten Sie den Händler um einen neuen Link."
+      },
+      unreachable:
+        "Die Zahlungsseite konnte nicht geladen werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut."
+    },
     cardReturn: {
       title: "Verfolgen Sie Ihre Kartenzahlung",
       notice:
@@ -3966,6 +4005,53 @@ const de: Translations = {
         "Eine neuere Version der App hat diesen Assistenten geändert. Aktualisieren Sie die App, um ihn zu ändern"
     }
   },
+  paymentPages: {
+    title: "Zahlungsseiten",
+    others: "Shops und Tools",
+    used: "{{used}} von {{max}}",
+    create: "Zahlungsseite erstellen",
+    lead: "Ein Link und ein QR-Code, die sich nie ändern. Ihre Kunden bezahlen dort, wann sie möchten.",
+    full: "Sie haben {{max}} Seiten, das Maximum. Löschen Sie eine, um eine neue zu erstellen.",
+    freeAmount: "Freier Betrag",
+    fixedPrice: "Festpreis",
+    amount: "Betrag",
+    detail: "{{price}} · erstellt am {{date}}",
+    lightningOnly: "Neue Verkäufe können nur per Lightning bezahlt werden.",
+    lightningOnlyShort: "Nur per Lightning zahlbar.",
+    form: {
+      title: "Neue Zahlungsseite",
+      name: "Name",
+      nameHint: "Er begleitet jede Zahlung in Ihrer Wallet.",
+      freeHint: "Ihr Kunde gibt den zu zahlenden Betrag ein.",
+      price: "Preis",
+      priceHint:
+        "Der Preis kann später nicht mehr geändert werden. Für einen anderen Preis erstellen Sie eine weitere Seite.",
+      submit: "Seite erstellen",
+      failed:
+        "Die Seite konnte nicht erstellt werden. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut."
+    },
+    panel: {
+      code: "QR-Code der Seite „{{name}}“",
+      note: "Dieser Link und dieser QR-Code ändern sich nie: Sie können sie ausdrucken.",
+      copy: "Kopieren",
+      share: "Teilen",
+      copied: "Link kopiert",
+      copyFailed: "Der Link konnte nicht kopiert werden",
+      remove: "Seite löschen"
+    },
+    removal: {
+      title: "„{{name}}“ löschen?",
+      body: "Über den Link und den QR-Code kann nicht mehr bezahlt werden, auch nicht ausgedruckt. Bereits erhaltene Zahlungen bleiben in Ihrer Wallet. Das ist endgültig.",
+      confirm: "Löschen",
+      done: "Seite gelöscht",
+      failedTitle: "Die Seite konnte nicht gelöscht werden",
+      failed: "Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
+      unsaved:
+        "Über ihren Link kann nicht mehr bezahlt werden, aber sie steht noch in der Liste. Versuchen Sie es erneut: Sie verschwindet auch beim nächsten Öffnen Ihres Kontos."
+    },
+    relaysNotice:
+      "Der ausgedruckte QR-Code einer Zahlungsseite folgt höchstens {{moves}} Änderungen der Relais. Danach führt er nicht mehr zur Seite: Drucken Sie ihn neu aus."
+  },
   articles: {
     add: "Artikel hinzufügen",
     loading: "Ihre Artikel werden geladen…",
@@ -4147,6 +4233,7 @@ const de: Translations = {
     sources: {
       pos: "Kasse",
       link: "Rechnung",
+      page: "Zahlungsseite",
       integration: "Integration",
       receive: "Eingang",
       send: "Ausgang",
@@ -4192,6 +4279,7 @@ const de: Translations = {
       date: "Datum",
       takenBy: "Kassiert von",
       madeBy: "Erstellt von",
+      message: "Nachricht des Kunden",
       rest: "Noch zu zahlen",
       endsAt: "Zahlbar bis",
       payments: "Zahlungen",
@@ -5047,6 +5135,7 @@ const de: Translations = {
       countOf: {
         pos: "davon Kasse",
         link: "davon Rechnungen",
+        page: "davon Zahlungsseiten",
         integration: "davon Integrationen",
         receive: "davon Eingänge",
         fees: "davon sattle.me-Gebühren",
@@ -5209,7 +5298,8 @@ const de: Translations = {
       emailInvalid: "Geben Sie eine gültige E-Mail-Adresse ein.",
       websiteInvalid: "Geben Sie eine Website ein, z. B. meinladen.ch",
       savedTitle: "Kontakt gespeichert",
-      savedBody: "Ihre Kunden sehen ihn auf den ab jetzt erstellten Links.",
+      savedBody:
+        "Ihre Kunden sehen ihn auf Ihren Zahlungsseiten und auf den ab jetzt erstellten Links.",
       removedTitle: "Kontakt entfernt"
     },
     merchant: {
@@ -6518,6 +6608,10 @@ const de: Translations = {
       "sales-dashboard": {
         title: "Verkaufsstatistik",
         body: "Summe, Verlauf und Anteil jedes Zahlungsmittels: vom Tag bis zum Jahr oder zwischen zwei Daten."
+      },
+      "payment-page": {
+        title: "Zahlungsseite",
+        body: "Ein dauerhafter Link und QR-Code: Ihre Kunden geben den Betrag ein und bezahlen, ohne Sie."
       }
     },
     scenes: {
@@ -6546,7 +6640,12 @@ const de: Translations = {
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",
       cardCode: "•••",
-      pay: "Bezahlen"
+      pay: "Bezahlen",
+      pageName: "Theke",
+      pageShop: "Shop",
+      pageCreate: "Erstellen",
+      pageKind: "Dauerhafter Link und QR-Code",
+      pageKindShort: "Dauerhafter Link"
     }
   }
 };

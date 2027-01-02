@@ -2687,6 +2687,43 @@ const fi: Translations = {
     cardPaid: {
       pill: "Maksettu kortilla"
     },
+    page: {
+      loading: "Ladataan maksusivua…",
+      pay: "Maksa",
+      preparing: "Valmistellaan maksua",
+      tooLow: "Vähimmäissumma on {{amount}}.",
+      tooHigh: "Summa on tällä hetkellä liian suuri: enintään {{amount}}.",
+      payFailed: "Maksua ei voitu valmistella. Tarkista internetyhteytesi ja yritä uudelleen.",
+      message: {
+        add: "Lisää viesti",
+        edit: "Muokkaa viestiä ”{{note}}”",
+        label: "Viesti kauppiaalle",
+        placeholder: "Tilaus 1042"
+      },
+      receipt: {
+        copy: "Kopioi kuitin linkki",
+        share: "Jaa kuitin linkki",
+        copied: "Linkki kopioitu",
+        copyFailed: "Linkkiä ei voitu kopioida. Yritä uudelleen.",
+        hint: "Säilytä tämä linkki: se on todisteesi maksusta."
+      },
+      removed: {
+        title: "Tämä sivu ei ole enää käytössä",
+        notice:
+          "{{business}} on poistanut tämän maksusivun käytöstä: sillä ei voi enää maksaa. Pyydä kauppiaalta uusi linkki."
+      },
+      suspended: {
+        title: "Maksaminen ei ole käytettävissä",
+        notice:
+          "{{business}} ei tällä hetkellä ota vastaan maksuja. Yritä myöhemmin uudelleen tai ota yhteyttä kauppiaaseen."
+      },
+      notFound: {
+        title: "Sivua ei löytynyt",
+        notice:
+          "Tätä maksusivua ei ole olemassa, tai sen linkki on puutteellinen. Pyydä kauppiaalta uusi linkki."
+      },
+      unreachable: "Maksusivua ei voitu ladata. Tarkista internetyhteytesi ja yritä uudelleen."
+    },
     cardReturn: {
       title: "Seuraa korttimaksuasi",
       notice:
@@ -3852,6 +3889,51 @@ const fi: Translations = {
         "Sovelluksen uudempi versio muutti tätä avustajaa. Päivitä sovellus muuttaaksesi sitä"
     }
   },
+  paymentPages: {
+    title: "Maksusivut",
+    others: "Kaupat ja työkalut",
+    used: "{{used}}/{{max}}",
+    create: "Luo maksusivu",
+    lead: "Linkki ja QR-koodi, jotka eivät koskaan muutu. Asiakkaasi maksavat niillä, kun haluavat.",
+    full: "Sinulla on {{max}} sivua, mikä on enimmäismäärä. Poista yksi luodaksesi uuden.",
+    freeAmount: "Vapaa summa",
+    fixedPrice: "Kiinteä hinta",
+    amount: "Summa",
+    detail: "{{price}} · luotu {{date}}",
+    lightningOnly: "Uudet myynnit voi maksaa vain Lightningilla.",
+    lightningOnlyShort: "Maksettavissa vain Lightningilla.",
+    form: {
+      title: "Uusi maksusivu",
+      name: "Nimi",
+      nameHint: "Se näkyy jokaisen maksun yhteydessä lompakossasi.",
+      freeHint: "Asiakkaasi kirjoittaa maksettavan summan.",
+      price: "Hinta",
+      priceHint: "Hintaa ei voi enää muuttaa. Jos tarvitset toisen hinnan, luo toinen sivu.",
+      submit: "Luo sivu",
+      failed: "Sivua ei voitu luoda. Tarkista internetyhteys ja yritä uudelleen."
+    },
+    panel: {
+      code: "Sivun ”{{name}}” QR-koodi",
+      note: "Tämä linkki ja tämä QR-koodi eivät koskaan muutu: voit tulostaa ne.",
+      copy: "Kopioi",
+      share: "Jaa",
+      copied: "Linkki kopioitu",
+      copyFailed: "Linkkiä ei voitu kopioida",
+      remove: "Poista sivu"
+    },
+    removal: {
+      title: "Poistetaanko ”{{name}}”?",
+      body: "Sen linkillä ja QR-koodilla ei voi enää maksaa, ei edes tulostettuna. Jo saadut maksut pysyvät lompakossasi. Tätä ei voi perua.",
+      confirm: "Poista",
+      done: "Sivu poistettu",
+      failedTitle: "Sivua ei voitu poistaa",
+      failed: "Tarkista internetyhteys ja yritä uudelleen.",
+      unsaved:
+        "Sen linkillä ei voi enää maksaa, mutta se on yhä luettelossa. Yritä uudelleen: se poistuu luettelosta myös, kun avaat tilisi seuraavan kerran."
+    },
+    relaysNotice:
+      "Maksusivun tulostettu QR-koodi seuraa enintään {{moves}} releiden muutosta. Sen jälkeen se ei enää johda sivulle: tulosta se uudelleen."
+  },
   articles: {
     add: "Lisää tuote",
     loading: "Tuotteita ladataan…",
@@ -4025,6 +4107,7 @@ const fi: Translations = {
     sources: {
       pos: "Kassa",
       link: "Lasku",
+      page: "Maksusivu",
       integration: "Integraatio",
       receive: "Vastaanotettu",
       send: "Lähetetty",
@@ -4070,6 +4153,7 @@ const fi: Translations = {
       date: "Päivä",
       takenBy: "Veloittaja",
       madeBy: "Luoja",
+      message: "Asiakkaan viesti",
       rest: "Maksettavaa jäljellä",
       endsAt: "Maksettavissa asti",
       payments: "Maksut",
@@ -4905,6 +4989,7 @@ const fi: Translations = {
       countOf: {
         pos: "joista kassa",
         link: "joista laskut",
+        page: "joista maksusivut",
         integration: "joista integraatiot",
         receive: "joista vastaanotetut",
         fees: "joista sattle.me-palkkiot",
@@ -5062,7 +5147,7 @@ const fi: Translations = {
       emailInvalid: "Anna kelvollinen sähköpostiosoite.",
       websiteInvalid: "Anna verkkosivusto, esimerkiksi kauppani.fi",
       savedTitle: "Yhteystiedot tallennettu",
-      savedBody: "Asiakkaasi näkevät ne tästä lähtien luoduissa linkeissä.",
+      savedBody: "Asiakkaasi näkevät ne maksusivuillasi ja tästä lähtien luoduissa linkeissä.",
       removedTitle: "Yhteystieto poistettu"
     },
     merchant: {
@@ -6326,6 +6411,10 @@ const fi: Translations = {
       "sales-dashboard": {
         title: "Myyntitilastot",
         body: "Summa, kehitys ajassa ja kunkin maksutavan osuus: päivästä vuoteen tai kahden päivän väliltä."
+      },
+      "payment-page": {
+        title: "Maksusivu",
+        body: "Pysyvä linkki ja QR-koodi: asiakkaasi kirjoittavat summan ja maksavat ilman sinua."
       }
     },
     scenes: {
@@ -6354,7 +6443,12 @@ const fi: Translations = {
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",
       cardCode: "•••",
-      pay: "Maksa"
+      pay: "Maksa",
+      pageName: "Tiski",
+      pageShop: "Kauppa",
+      pageCreate: "Luo",
+      pageKind: "Pysyvä linkki ja QR-koodi",
+      pageKindShort: "Pysyvä linkki"
     }
   }
 };

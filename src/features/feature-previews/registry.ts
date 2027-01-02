@@ -1,5 +1,6 @@
 import type { Href } from "expo-router";
 
+import { getPaymentLinkOrigin } from "@/config/payment-links";
 import { phoneTapSupported } from "@/lib/nfc/phone-tap";
 import { tapToPayUnavailable } from "@/lib/tap-to-pay/terminal";
 
@@ -97,6 +98,13 @@ export const PREVIEWS = {
   "customer-contact": {
     audiences: ["owner"],
     action: "/settings/identity?focus=customer-contact"
+  },
+  // The payment pages at the top of "Integrations"
+  // (src/features/integrations/PaymentPagesSection.tsx), whose links need this build's web app.
+  "payment-page": {
+    audiences: ["owner"],
+    action: "/integrations",
+    available: () => getPaymentLinkOrigin() !== null
   }
 } as const satisfies Record<string, Preview>;
 
