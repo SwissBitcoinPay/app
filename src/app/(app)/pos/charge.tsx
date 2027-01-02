@@ -41,6 +41,9 @@ import { VerifiedDomainBadge } from "@/components/ui/VerifiedDomainBadge";
 import { WaitingIndicator } from "@/components/ui/WaitingIndicator";
 import { useShownDomain } from "@/features/domain-proof/device-domain";
 import { useOptionalNotifications } from "@/features/notifications/NotificationsProvider";
+import type { ReceiptPage } from "@/features/receipt/print";
+import { PrintReceiptButton } from "@/features/receipt/PrintReceiptButton";
+import { bitcoinReceipt, cardReceipt, underpaidPayment } from "@/features/receipt/receipts";
 import { AutoReturnRing } from "@/features/terminal/AutoReturnRing";
 import {
   BankCardBusyLine,
@@ -144,6 +147,7 @@ import { saleRegistry, takerTag } from "@/lib/registry/registry";
 import { secureRandomBytes } from "@/lib/random";
 import { currentRelays } from "@/lib/relays/current";
 import { SATS_CURRENCY } from "@/lib/sats";
+import type { Receipt } from "@/lib/receipt/model";
 import { fiatToSats, formatFiat, formatSatsGrouped, splitFiat } from "@/lib/terminal/amount";
 import { isMemberProfile, ownerProfile, profileAccount } from "@/lib/terminal/model";
 import { posUnitOf } from "@/lib/terminal/pos-unit";
@@ -479,6 +483,7 @@ function Charge({ sale }: { sale: Sale }) {
   if (paidNow !== undefined && paidNow !== paidHeld) setPaidHeld(paidNow);
   const paymentLink = usePaymentLink({
     offer,
+    endsAt: startedAt + INVOICE_EXPIRY_SECONDS,
     sale,
     profile,
     business: business ?? null,
@@ -522,6 +527,9 @@ function Charge({ sale }: { sale: Sale }) {
   // no longer returns to the point of sale by itself.
   const [receiptSharedFor, setReceiptSharedFor] = useState<number | null>(null);
   const receiptShared = receiptSharedFor === sale.tappedAt;
+  // Its receipt is printing, or did not print: the screen stays.
+  const [printHeldFor, setPrintHeldFor] = useState<number | null>(null);
+  const printHeld = printHeldFor === sale.tappedAt;
   // Paid by card: the sale is over as if paid in bitcoin (its keypad or basket emptied).
   const paid = (paidNow ?? paidHeld) || paidByCard;
   const counted = useRef(false);
@@ -564,6 +572,24 @@ function Charge({ sale }: { sale: Sale }) {
   const satsLabel = satsShown
     ? t("pos.satsLabel", { sats: formatInteger(sats, languageTag) })
     : undefined;
+  // The price the sale was paid at, for its receipt: its settlement's, else the one shown when it
+  // is the one that made the sats paid.
+  const saleRate =
+    settlement?.point?.rate ??
+    (rate.rate !== undefined && fiatToSats(sale.minor, digits, rate.rate) === sats
+      ? rate.rate
+      : null);
+  const printButton = (receipt: Receipt, page: ReceiptPage) => (
+    <PrintReceiptButton
+      key={sale.tappedAt}
+      receipt={receipt}
+      page={page}
+      label={t("receipts.print")}
+      rise
+      paidSale={{ tappedAt: sale.tappedAt, focused }}
+      onHold={(held) => setPrintHeldFor(held ? sale.tappedAt : null)}
+    />
+  );
   // To the keypad, past the scan and the basket the sale may have been charged from.
   const backToKeypad = () =>
     router.canGoBack() ? router.dismissTo("/pos") : router.replace("/pos");
@@ -700,6 +726,8 @@ function Charge({ sale }: { sale: Sale }) {
         : null;
   if (cardPaid) {
     const { payment, paidAt } = cardPaid;
+    const simulated = cardPaid.test && !testBankCardSalesRecorded();
+    const reference = payment?.paymentIntentId || paymentLink.pending?.payload.card?.id || null;
     const card = [
       brandName(payment?.brand ?? null),
       payment?.last4 ? `•••• ${payment.last4}` : null
@@ -726,9 +754,7 @@ function Charge({ sale }: { sale: Sale }) {
               </Text>
             </View>
           }
-          notice={
-            cardPaid.test && !testBankCardSalesRecorded() ? t("bankCard.pos.testPaid") : undefined
-          }
+          notice={simulated ? t("bankCard.pos.testPaid") : undefined}
           footer={
             <>
               <Button
@@ -746,8 +772,7 @@ function Charge({ sale }: { sale: Sale }) {
                       at: paidAt,
                       paid: true,
                       receipt: payment?.receipt ?? null,
-                      reference:
-                        payment?.paymentIntentId || paymentLink.pending?.payload.card?.id || null
+                      reference
                     })
                   );
                 }}
@@ -755,10 +780,19 @@ function Charge({ sale }: { sale: Sale }) {
               >
                 {t("bankCard.pos.receipt")}
               </Button>
+              {printButton(
+                cardReceipt(sale, profile, {
+                  paidAt,
+                  receipt: payment?.receipt ?? null,
+                  reference
+                }),
+                // A payment only simulated is never told paid.
+                async () => (simulated ? null : paymentLink.receiptPage(paidAt))
+              )}
               <AutoReturnButton
                 onReturn={afterPayment}
                 label={t("pos.backToPos")}
-                stopped={receiptShared}
+                stopped={receiptShared || printHeld}
               />
             </>
           }
@@ -869,8 +903,21 @@ function Charge({ sale }: { sale: Sale }) {
               : undefined
           }
           notice={t("pos.accepted.notice")}
-          // Paid: the sale ends, as after a payment (its basket emptied).
-          actions={[{ label: t("pos.backToPos"), onPress: afterPayment, primary: true }]}
+          footer={
+            <>
+              {printButton(
+                bitcoinReceipt({ ...sale, minor: receivedMinor }, profile, {
+                  paidAt: new Date(acceptance.at * 1000),
+                  received: state.received,
+                  rate: settlement?.point?.rate ?? null,
+                  ...underpaidPayment(state)
+                }),
+                () => paymentLink.receiptPage(null)
+              )}
+              {/* Paid: the sale ends, as after a payment (its basket emptied). */}
+              <Button onPress={afterPayment}>{t("pos.backToPos")}</Button>
+            </>
+          }
         />
       </ChargeFrame>
     );
@@ -929,7 +976,26 @@ function Charge({ sale }: { sale: Sale }) {
           detail={
             <PaidLine method={state.method} paidAt={state.paidAt} languageTag={languageTag} />
           }
-          footer={<AutoReturnButton onReturn={afterPayment} label={t("pos.backToPos")} />}
+          footer={
+            <>
+              {printButton(
+                bitcoinReceipt(sale, profile, {
+                  paidAt: state.paidAt,
+                  received: state.received,
+                  rate: saleRate,
+                  method: state.method,
+                  reference:
+                    state.invoice?.decoded.paymentHash ?? state.transactions[0]?.txid ?? null
+                }),
+                () => paymentLink.receiptPage(null)
+              )}
+              <AutoReturnButton
+                onReturn={afterPayment}
+                label={t("pos.backToPos")}
+                stopped={printHeld}
+              />
+            </>
+          }
           arrival={arrival.active ? arrival.outcome : undefined}
         />
       );
@@ -2275,8 +2341,10 @@ function Underpaid({
   );
 }
 
-/** "Back to the Point of Sale", which goes back on its own once its ring is empty. */
-/** "Back to the point of sale", pressed by itself once its time is up, unless `stopped`. */
+/**
+ * "Back to the point of sale", pressed by itself once its ring is empty, unless `stopped`: it starts
+ * again in full once it no longer is.
+ */
 function AutoReturnButton({
   onReturn,
   label,
@@ -2287,6 +2355,11 @@ function AutoReturnButton({
   stopped?: boolean;
 }) {
   const [secondsLeft, setSecondsLeft] = useState(AUTO_RETURN_MS / 1000);
+  const [wasStopped, setWasStopped] = useState(stopped);
+  if (wasStopped !== stopped) {
+    setWasStopped(stopped);
+    setSecondsLeft(AUTO_RETURN_MS / 1000);
+  }
   useEffect(() => {
     if (stopped) return;
     const started = Date.now();
@@ -2299,13 +2372,14 @@ function AutoReturnButton({
       }
     }, 250);
     return () => clearInterval(timer);
-    // Started once, when the payment is seen; stopped for good.
+    // Started when the payment is seen, and each time nothing stops it any more.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stopped]);
   return (
     <Button
       onPress={onReturn}
       accessibilityHint={label}
+      swap={{ id: stopped ? "stopped" : "counting" }}
       accessory={
         stopped
           ? undefined

@@ -1,6 +1,7 @@
-import { Linking, PermissionsAndroid, Platform } from "react-native";
+import { PermissionsAndroid, Platform } from "react-native";
 
-import { expectSystemUi, openSystemSettings, withSystemUi } from "@/lib/system-ui";
+import { accessTo, askAccess, openAndroidSettings, type Access } from "@/lib/android-access";
+import { openSystemSettings } from "@/lib/system-ui";
 
 /*
  * The phone's position, which Stripe requires while it takes card payments (its SDK refuses to
@@ -11,15 +12,12 @@ import { expectSystemUi, openSystemSettings, withSystemUi } from "@/lib/system-u
  * openLocationSettings fixes.
  */
 
-export type LocationAccess = "granted" | "denied" | "blocked";
+export type LocationAccess = Access;
 
 /** Whether the app may read the position, without asking. */
 export async function locationAccess(): Promise<LocationAccess> {
   if (Platform.OS !== "android") return "granted";
-  const granted = await PermissionsAndroid.check(
-    PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION
-  ).catch(() => false);
-  return granted ? "granted" : "denied";
+  return accessTo(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION);
 }
 
 /**
@@ -28,13 +26,7 @@ export async function locationAccess(): Promise<LocationAccess> {
  */
 export async function askLocation(): Promise<LocationAccess> {
   if (Platform.OS !== "android") return "granted";
-  if ((await locationAccess()) === "granted") return "granted";
-  // The system's dialog over the app: not the app left (its lock, src/lib/system-ui.ts).
-  const result = await withSystemUi(() =>
-    PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION)
-  ).catch(() => PermissionsAndroid.RESULTS.DENIED);
-  if (result === PermissionsAndroid.RESULTS.GRANTED) return "granted";
-  return result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN ? "blocked" : "denied";
+  return askAccess(PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION);
 }
 
 /**
@@ -44,14 +36,6 @@ export async function askLocation(): Promise<LocationAccess> {
  */
 export async function openLocationSettings(): Promise<void> {
   if (Platform.OS === "android") {
-    // The holder comes back from them: not leaving the app (src/lib/system-ui.ts).
-    expectSystemUi();
-    try {
-      await Linking.sendIntent("android.settings.LOCATION_SOURCE_SETTINGS");
-      return;
-    } catch {
-      // React Native rejects when no activity resolves the action: the app's settings then.
-    }
-  }
-  await openSystemSettings();
+    await openAndroidSettings("android.settings.LOCATION_SOURCE_SETTINGS");
+  } else await openSystemSettings();
 }

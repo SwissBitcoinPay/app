@@ -20,8 +20,8 @@ type QrRuns = {
  */
 export type QrMark = "lightning" | "bitcoin";
 
-/** Error correction: M restores 15 % of the code, Q 25 %. */
-export type QrLevel = "M" | "Q";
+/** Error correction: L restores 7 % of the code, M 15 %, Q 25 %. */
+export type QrLevel = "L" | "M" | "Q";
 
 export function qrLevel(mark: QrMark | null | undefined): QrLevel {
   return mark ? "Q" : "M";

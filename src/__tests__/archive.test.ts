@@ -843,6 +843,44 @@ describe("the owner's copy of the declarations", () => {
     return team;
   }
 
+  /** Alice's device shares sale `saleKey` at `at`: the link published, recorded for the owner. */
+  async function shareSale(team: TeamKeys, saleKey: Uint8Array, at = START) {
+    const link = createPaymentLink(
+      {
+        version: 3,
+        businessName: "Fine Bakery",
+        lightningAddress: ADDRESS,
+        fiat: FIAT,
+        note: "Table 9",
+        onchainAddress: null,
+        endsAt: at + 600,
+        registryKey: bytesToHex(deriveRegistryKey(team)),
+        registryReader: deriveRegistryReader(team).publicKey,
+        owner: deriveLinkOwner(team).publicKey
+      },
+      "https://web.example",
+      at,
+      saleKey,
+      DEFAULT_RELAYS
+    );
+    await publishPaymentLink(link);
+    const keys = deriveMemberKeys(memberSecret(team, MEMBER));
+    await publishMemberRecord(
+      keys,
+      linkEvent(keys, {
+        version: 1,
+        link: link.id,
+        saleKey: bytesToHex(saleKey),
+        createdAt: at,
+        onchainTag: null,
+        relays: [...DEFAULT_RELAYS],
+        sealedKey: sealLinkKey(link.secretKey, deriveRegistryReader(team).publicKey)
+      }),
+      DEFAULT_RELAYS
+    );
+    return link;
+  }
+
   async function teamWithSales() {
     const team = await newAccount();
     await publishMember(team, alice);
@@ -1220,40 +1258,7 @@ describe("the owner's copy of the declarations", () => {
     await publishMember(team, alice);
     const saleKey = new Uint8Array(32).fill(9);
     const registry = saleRegistry(deriveBusinessRegistry(team), saleKey);
-    // Alice's device shares the sale: the link published, recorded for the owner.
-    const link = createPaymentLink(
-      {
-        version: 3,
-        businessName: "Fine Bakery",
-        lightningAddress: ADDRESS,
-        fiat: FIAT,
-        note: "Table 9",
-        onchainAddress: null,
-        endsAt: START + 600,
-        registryKey: bytesToHex(deriveRegistryKey(team)),
-        registryReader: deriveRegistryReader(team).publicKey,
-        owner: deriveLinkOwner(team).publicKey
-      },
-      "https://web.example",
-      START,
-      saleKey,
-      DEFAULT_RELAYS
-    );
-    await publishPaymentLink(link);
-    const keys = deriveMemberKeys(memberSecret(team, MEMBER));
-    await publishMemberRecord(
-      keys,
-      linkEvent(keys, {
-        version: 1,
-        link: link.id,
-        saleKey: bytesToHex(saleKey),
-        createdAt: START,
-        onchainTag: null,
-        relays: [...DEFAULT_RELAYS],
-        sealedKey: sealLinkKey(link.secretKey, deriveRegistryReader(team).publicKey)
-      }),
-      DEFAULT_RELAYS
-    );
+    await shareSale(team, saleKey);
     // The payer's page declared its invoice, then the payer declared it again as it liked.
     await publishToRelays(
       declarationEvent(
@@ -1282,6 +1287,35 @@ describe("the owner's copy of the declarations", () => {
     expect(month.sales.get(hashOf(9))).toEqual(
       sale(9, { role: "employee", id: MEMBER, name: "Alice" }, { sale: saleOf(team, 9) })
     );
+  });
+
+  it("names a sale's link, of another month too, and none of a sale with several or without", async () => {
+    const team = await newAccount();
+    await publishMember(team, alice);
+    for (const n of [7, 8, 9]) await declare(team, n, { takerKey: aliceMark(team) });
+    const keyOf = (n: number) => new Uint8Array(32).fill(n);
+    // Made on 30 September, its payment received in October.
+    const link = await shareSale(team, keyOf(9), START - 3 * 24 * 3600);
+    await shareSale(team, keyOf(8));
+    await shareSale(team, keyOf(8), START + 60);
+    received(7, 8, 9);
+    await expect(archiveDeclarations(() => LATER, true)).resolves.toMatchObject({
+      copied: ["2026-09", "2026-10"]
+    });
+    // The copies alone, read by another device.
+    closeAccount();
+    const again = await ownerAccount();
+    const found = await loadDeclarations(asked(7, 8, 9), LATER);
+    expect(found?.get(hashOf(9))).toEqual([
+      expect.objectContaining({
+        author: saleOf(again, 9),
+        paidLink: { id: link.id, key: keyOf(9), relays: [...DEFAULT_RELAYS] }
+      })
+    ]);
+    for (const n of [7, 8]) {
+      expect(found?.get(hashOf(n))).toHaveLength(1);
+      expect(found?.get(hashOf(n))![0]).not.toHaveProperty("paidLink");
+    }
   });
 
   it("keeps a payment page's sale the owner settled, by the page's name, and no other", async () => {

@@ -16,7 +16,7 @@ import type { TeamKeys } from "@/lib/team/keys";
 import { fetchLinks } from "@/lib/team/member-records";
 import type { OwnerDevice } from "@/lib/settings/merchant";
 
-import type { Fiat, LinkOutcome, Taker } from "./model";
+import type { Fiat, LinkOutcome, PaidLink, Taker } from "./model";
 import type { Seats } from "./takers";
 
 /*
@@ -111,6 +111,7 @@ export type LinkedSale = {
    * null otherwise (no final version yet, expired, canceled).
    */
   counted: ReadonlySet<string> | null;
+  link: PaidLink;
 };
 
 /** What the business's links must name (namesBusiness of load.ts): its owner and registry keys. */
@@ -157,7 +158,7 @@ export async function linkedSalesOf(
   );
   const sales = new Map<string, LinkedSale>();
   const registryKey = bytesToHex(business.registryKey);
-  for (const { link, author, taker } of wanted) {
+  for (const { link, saleKey, relays, author, taker } of wanted) {
     if (sales.has(author)) continue;
     const best = (copies.get(link) ?? []).reduce<LinkCopy | null>(
       (current, copy) => betterCopy(current, copy),
@@ -166,7 +167,13 @@ export async function linkedSalesOf(
     if (best?.link.kind !== "sale") continue;
     const sale = best.link.sale;
     if (sale.owner !== business.owner || bytesToHex(sale.registryKey) !== registryKey) continue;
-    sales.set(author, { fiat: sale.fiat, note: sale.note, taker, counted: countedOf(sale) });
+    sales.set(author, {
+      fiat: sale.fiat,
+      note: sale.note,
+      taker,
+      counted: countedOf(sale),
+      link: { id: link, key: saleKey, relays }
+    });
   }
   // A sale another of its links told is read.
   for (const author of sales.keys()) unread.delete(author);
@@ -185,14 +192,15 @@ type Declared = { author: string; fiat: Fiat; note: string };
 /**
  * The declaration of payment `hash` as its sale's link tells it (`linked`, linkedSalesOf): the
  * link's amount, note and who recorded it in place of the declaration's, the difference written to
- * the journal (never its values); null when the link's final version counted other payments, not
- * this one (it is not that sale's). The declaration as it is without a link.
+ * the journal (never its values), and the link itself once its final version counted this payment;
+ * null when that version counted others, not this one (it is not that sale's). The declaration as it
+ * is without a link.
  */
 export function withLinkedSale<T extends Declared>(
   declared: T,
   hash: string,
   linked: ReadonlyMap<string, LinkedSale>
-): (T & { taker: Taker }) | T | null {
+): (T & { taker: Taker; paidLink?: PaidLink }) | T | null {
   const sale = linked.get(declared.author);
   if (!sale) return declared;
   if (sale.counted && !sale.counted.has(hash)) {
@@ -208,7 +216,13 @@ export function withLinkedSale<T extends Declared>(
   ) {
     logFailure("A declaration differed from its sale's link");
   }
-  return { ...declared, fiat: sale.fiat, note: sale.note, taker: sale.taker };
+  return {
+    ...declared,
+    fiat: sale.fiat,
+    note: sale.note,
+    taker: sale.taker,
+    ...(sale.counted ? { paidLink: sale.link } : {})
+  };
 }
 
 /**

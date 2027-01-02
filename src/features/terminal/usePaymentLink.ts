@@ -17,10 +17,17 @@ import {
   type CardMissing
 } from "@/features/payment-link/card-link";
 import { askCardLinks, usePaidTwiceNotice } from "@/features/payment-link/card-returns";
-import { finalizePendingLink, followLink } from "@/features/payment-link/finalize";
+import { cardFinal } from "@/features/payment-link/card-settle";
+import {
+  finalizePendingLink,
+  finalOf,
+  followLink,
+  isValidFinal
+} from "@/features/payment-link/finalize";
 import { recordLink } from "@/features/team/member";
 import {
   createPaymentLink,
+  finalLinkPayload,
   paymentLinkUrl,
   publishPaymentLink,
   type PaymentLink
@@ -34,7 +41,7 @@ import {
   type PaymentLinkPayload
 } from "@/lib/payment-link/payload";
 import { pendingOf, savePendingLink, type PendingLink } from "@/lib/payment-link/pending";
-import type { BusinessRegistry } from "@/lib/registry/registry";
+import { deriveSaleKeys, type BusinessRegistry } from "@/lib/registry/registry";
 
 import type { PointOfSaleProfile, Sale } from "./pos";
 import { invoiceNetwork } from "./invoice";
@@ -116,8 +123,10 @@ type Current = {
   url: string;
   /** Null while its bank card is asked from Stripe. */
   link: PaymentLink | null;
-  /** Whether a relay took the link's event, or one is being asked. */
-  publication: "none" | "publishing" | "published";
+  /** Resolves once its relays took the link's event; null before, or once they did not. */
+  publication: Promise<void> | null;
+  /** A receipt's link: records it, once its relays took it. */
+  onPublished?: () => void;
 };
 
 /**
@@ -126,18 +135,13 @@ type Current = {
  */
 function publish(entry: Current, onFailure: () => void): void {
   const { link } = entry;
-  if (link === null || entry.publication !== "none") return;
-  entry.publication = "publishing";
-  publishPaymentLink(link).then(
-    () => {
-      entry.publication = "published";
-    },
-    (error: unknown) => {
-      logFailure("Publishing the payment link failed", error);
-      entry.publication = "none";
-      onFailure();
-    }
-  );
+  if (link === null || entry.publication !== null) return;
+  entry.publication = publishPaymentLink(link);
+  entry.publication.then(entry.onPublished, (error: unknown) => {
+    logFailure("Publishing the payment link failed", error);
+    entry.publication = null;
+    onFailure();
+  });
 }
 
 /**
@@ -167,6 +171,7 @@ function publish(entry: Current, onFailure: () => void): void {
  */
 export function usePaymentLink({
   offer,
+  endsAt,
   sale,
   profile,
   business,
@@ -178,6 +183,8 @@ export function usePaymentLink({
 }: {
   /** What the screen asks for, null while it asks for nothing. */
   offer: PaymentOffer | null;
+  /** Unix seconds: the end of the sale before any payment. */
+  endsAt: number;
   sale: Sale;
   profile: PointOfSaleProfile;
   /** The business's registry on this device: no payment link without it. */
@@ -204,6 +211,15 @@ export function usePaymentLink({
   settlement: Settlement | null;
 }): {
   share: () => void;
+  /**
+   * The URL of the paid sale's page, for the code of its printed receipt, once its relays hold it:
+   * the link it was shared as, else one made for the receipt. That one is its final version from
+   * the start: it never asks anyone to pay, and nothing of it is left to follow. `cardPaidAt`:
+   * when a bank card paid the sale, null for bitcoin. Null when there is none: a build without a
+   * web app for its links, no registry key on this device, a payment whose proof is not known, or
+   * no relay.
+   */
+  receiptPage: (cardPaidAt: Date | null) => Promise<string | null>;
   /** The sale's link as this device keeps it, once made; null before. */
   pending: PendingLink | null;
 } {
@@ -297,6 +313,65 @@ export function usePaymentLink({
 
   const options = usePosOptions(profile);
 
+  const payloadOf = (asked: Pick<PaymentOffer, "address" | "endsAt">, by: BusinessRegistry) =>
+    paymentLinkPayload(asked, sale, profile, by, taker, payerNode, logos, options);
+  // The owner can publish its final version if this device does not, and sees from any of its
+  // devices that the sale is not final yet (an employee's, or one of its own devices).
+  const record = (link: PaymentLink, by: BusinessRegistry, receiptOf?: string) =>
+    recordLink(profile, {
+      id: link.id,
+      key: link.key,
+      createdAt: link.event.created_at,
+      onchainAddress: link.payload.onchainAddress,
+      relays: link.relays,
+      secretKey: link.secretKey,
+      business: by,
+      tolerance,
+      receiptOf
+    });
+
+  const receiptPage = async (cardPaidAt: Date | null) => {
+    let entry = current.current;
+    if (entry?.sale !== sale) {
+      const origin = getPaymentLinkOrigin();
+      if (origin === null || business === null) return null;
+      const author = randomNostrKeys();
+      const final = cardPaidAt
+        ? cardFinal(author.publicKey, Math.floor(cardPaidAt.getTime() / 1000))
+        : paidSettlement && finalOf(paidSettlement, author.publicKey);
+      if (final === null) return null;
+      const payload = payloadOf({ address: null, endsAt }, business);
+      if (!isValidFinal(payload, final)) {
+        logFailure("Creating the page of a receipt failed: its payload is not valid");
+        return null;
+      }
+      const made = createPaymentLink(
+        finalLinkPayload(payload, final),
+        origin,
+        undefined,
+        sale.key,
+        sale.relays,
+        author
+      );
+      entry = {
+        sale,
+        url: made.url,
+        link: made,
+        publication: null,
+        onPublished: () => record(made, business, deriveSaleKeys(sale.key).nostr.publicKey)
+      };
+      current.current = entry;
+    }
+    const { url } = entry;
+    publish(entry, () => undefined);
+    return (
+      entry.publication?.then(
+        () => url,
+        () => null
+      ) ?? null
+    );
+  };
+
   const share = () => {
     if (!offer) return;
     const origin = getPaymentLinkOrigin();
@@ -309,16 +384,7 @@ export function usePaymentLink({
     const publishEntry = (entry: Current) => publish(entry, () => feedback("publishFailed"));
     let entry = current.current;
     if (entry?.sale !== sale) {
-      const payload = paymentLinkPayload(
-        offer,
-        sale,
-        profile,
-        business,
-        taker,
-        payerNode,
-        logos,
-        options
-      );
+      const payload = payloadOf(offer, business);
       // The payer's page would refuse it (a business name too long…): never shared.
       if (!parsePaymentLinkPayload(payload, invoiceNetwork())) {
         logFailure("Creating the payment link failed: its payload is not valid");
@@ -330,7 +396,7 @@ export function usePaymentLink({
         sale,
         url: paymentLinkUrl(origin, author.publicKey, sale.key, sale.relays),
         link: null,
-        publication: "none"
+        publication: null
       };
       // Sealed with the sale's own key: the payer's page declares its invoices with the keys it
       // gives (src/lib/registry/).
@@ -357,18 +423,7 @@ export function usePaymentLink({
           () => askCardLinks(),
           (error: unknown) => logFailure("Keeping the payment link failed", error)
         );
-        // The owner can publish its final version if this device does not, and sees from any of its
-        // devices that the sale is not final yet (an employee's, or one of its own devices).
-        recordLink(profile, {
-          id: link.id,
-          key: link.key,
-          createdAt: link.event.created_at,
-          onchainAddress: link.payload.onchainAddress,
-          relays: link.relays,
-          secretKey: link.secretKey,
-          business,
-          tolerance
-        });
+        record(link, business);
       };
       // Its payer may hold it as soon as it is shared, before it is made.
       if (offer.address !== null) keepAddressForLink(offer.address);
@@ -408,5 +463,5 @@ export function usePaymentLink({
     shareAgain.current = share;
   });
 
-  return { share, pending };
+  return { share, receiptPage, pending };
 }

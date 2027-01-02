@@ -179,16 +179,24 @@ async function removeEntry(short: string): Promise<void> {
   await removeItem(`${PHONE_CARD_PREFIX}${short}`);
 }
 
-/** A sale's payment by a card held to the phone (Tap to Pay), as Stripe names it. */
-export type PhoneCardPayment = Pick<BankCardPaymentRef, "paymentIntent" | "test">;
+/**
+ * A sale's payment by a card held to the phone (Tap to Pay), as Stripe names it, and when it was
+ * paid (Unix seconds; absent from an entry written without it).
+ */
+export type PhoneCardPayment = Pick<BankCardPaymentRef, "paymentIntent" | "test"> & {
+  paidAt?: number;
+};
 
 /** The sales (their keys, hex) paid so in this session: their link may still be being made. */
 const phoneCardSales = new Map<string, PhoneCardPayment>();
 
-function keepPhoneCard(short: string, { paymentIntent, test }: PhoneCardPayment): Promise<void> {
+function keepPhoneCard(
+  short: string,
+  { paymentIntent, test, paidAt }: PhoneCardPayment
+): Promise<void> {
   return setItem(
     `${PHONE_CARD_PREFIX}${short}`,
-    JSON.stringify({ version: 1, paymentIntent, ...(test ? { test } : {}) })
+    JSON.stringify({ version: 1, paymentIntent, ...(test ? { test } : {}), paidAt })
   );
 }
 
@@ -217,7 +225,13 @@ export async function phoneCardOf(id: string): Promise<PhoneCardPayment | null> 
     const stored = await getItem(`${PHONE_CARD_PREFIX}${shortId(id)}`);
     const v = stored === null ? null : (JSON.parse(stored) as Record<string, unknown> | null);
     if (v?.version !== 1 || typeof v.paymentIntent !== "string") return null;
-    return { paymentIntent: v.paymentIntent, ...(v.test === true ? { test: true } : {}) };
+    return {
+      paymentIntent: v.paymentIntent,
+      ...(v.test === true ? { test: true } : {}),
+      ...(Number.isSafeInteger(v.paidAt) && Number(v.paidAt) > 0
+        ? { paidAt: Number(v.paidAt) }
+        : {})
+    };
   } catch (error) {
     logFailure("Unreadable card payment of a payment link", error);
     return null;

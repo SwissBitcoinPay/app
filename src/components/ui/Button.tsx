@@ -25,6 +25,7 @@ import {
 } from "@/theme";
 
 import { Icon, type IconName } from "./Icon";
+import { LabelSwap } from "./LabelSwap";
 import { Spinner } from "./Spinner";
 import { Text } from "./Text";
 import { useHover } from "./useHover";
@@ -83,6 +84,11 @@ type ButtonProps = {
    * fit its button). The label fades out as the spinner fades in, and back.
    */
   loading?: boolean;
+  /**
+   * What its label says now: at each change, the label before fades out as the one after fades in,
+   * moving up with `rise` (LabelSwap). Its frame never moves.
+   */
+  swap?: { id: string; rise?: boolean };
   /**
    * The label in the body's weight (500), not bold: a quiet action beside the screen's main one
    * ("Save as draft").
@@ -218,6 +224,7 @@ export function Button({
   disabled: disabledProp = false,
   href,
   loading = false,
+  swap,
   quiet = false,
   wrap = false,
   fullWidth = true,
@@ -331,7 +338,15 @@ export function Button({
             </Text>
           </Animated.View>
         ) : (
-          <Animated.View style={[styles.content, labelFade]}>{row}</Animated.View>
+          <Animated.View style={[styles.content, labelFade]}>
+            {swap ? (
+              <LabelSwap id={swap.id} rise={swap.rise === true}>
+                {row}
+              </LabelSwap>
+            ) : (
+              row
+            )}
+          </Animated.View>
         )}
         {spinner}
       </>

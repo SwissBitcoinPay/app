@@ -2678,6 +2678,112 @@ const fr = {
       }
     }
   },
+  // The printed receipts of the sales (src/features/receipt/).
+  receipts: {
+    print: "Imprimer le ticket",
+    printAgain: "Réimprimer le ticket",
+    printing: "Impression…",
+    printed: "Ticket imprimé",
+    retry: "Réessayer",
+    openSettings: "Ouvrir les réglages",
+    // After why it did not print, on a sale just paid.
+    stillPaid: "La vente est bien payée.",
+    // Printed on the receipt (src/lib/receipt/layout.ts).
+    ticket: {
+      takenBy: "Encaissé par {{name}}",
+      duplicate: "Duplicata",
+      test: "Ticket de test",
+      rate: "1 BTC = {{price}}",
+      lightning: "Lightning",
+      bitcoin: "Bitcoin",
+      mixed: "Lightning et Bitcoin",
+      card: "Carte bancaire",
+      cardNumber: "Carte",
+      application: "Application",
+      aid: "AID",
+      authorization: "Code d'autorisation",
+      response: "Réponse",
+      reference: "Référence",
+      // Under the QR code of the sale's page.
+      page: "Voir ce paiement en ligne",
+      thanks: "Merci"
+    },
+    // Why a receipt did not print, and what to do (PrinterFailureCallout.tsx).
+    failures: {
+      paper: { title: "Plus de papier", text: "Remettez un rouleau, puis réessayez." },
+      cover: { title: "Capot ouvert", text: "Refermez le capot de l'imprimante, puis réessayez." },
+      overheated: {
+        title: "Imprimante trop chaude",
+        text: "Laissez-la refroidir quelques minutes, puis réessayez."
+      },
+      unreachable: {
+        title: "L'imprimante ne répond pas",
+        text: "Vérifiez qu'elle est allumée, puis réessayez.",
+        network: "Vérifiez qu'elle est allumée et sur le même réseau."
+      },
+      busy: {
+        title: "Imprimante occupée",
+        text: "Attendez la fin du ticket en cours, puis réessayez."
+      },
+      bluetoothOff: { title: "Bluetooth désactivé", text: "Activez-le, puis réessayez." },
+      bluetoothDenied: {
+        title: "Accès aux appareils à proximité refusé",
+        text: "Autorisez-le dans les réglages d'Android, puis réessayez."
+      },
+      unknown: {
+        title: "Le ticket n'est pas sorti",
+        text: "Vérifiez l'imprimante, puis réessayez."
+      }
+    },
+    // "Printing" of "Settings" (src/features/receipt/PrintingSettings.tsx, PrinterForms.tsx).
+    settings: {
+      printer: "Imprimante de tickets",
+      builtIn: "Imprimante intégrée",
+      builtInCaption: "{{maker}} · papier de {{width}} mm",
+      checking: "Vérification de l'imprimante…",
+      ready: "Prête",
+      error: "Erreur",
+      bluetooth: "Imprimante Bluetooth",
+      bluetoothHint: "Déjà associée à cet appareil",
+      bluetoothCaption: "Bluetooth · {{width}} mm",
+      changeDevice: "Changer d'appareil",
+      network: "Imprimante réseau",
+      networkHint: "Par son adresse IP",
+      networkCaption: "Papier de {{width}} mm",
+      address: "Adresse",
+      system: "Impression du système",
+      systemHint: "La fenêtre d'impression de l'appareil",
+      systemInUse: "La fenêtre d'impression de l'appareil s'ouvre pour chaque ticket",
+      none: "Aucune imprimante",
+      noneCaption: "Choisissez comment imprimer vos tickets",
+      disable: "Ne pas imprimer",
+      another: "Utiliser une autre imprimante",
+      choose: "Choisir une imprimante",
+      paper: "Largeur du papier",
+      millimetres: "{{width}} mm",
+      auto: "Impression automatique",
+      autoCaption: "Dès qu'une vente est payée",
+      test: "Ticket de test",
+      testAction: "Imprimer",
+      tested: "Ticket de test imprimé",
+      saveFailed: "Ce choix n'a pas pu être enregistré sur cet appareil. Réessayez.",
+      devices: "Appareils associés",
+      devicesHint: "Choisissez votre imprimante de tickets.",
+      androidBluetooth: "Réglages Bluetooth d'Android",
+      noDevice: "Aucun appareil associé",
+      noDeviceHint:
+        "Associez l'imprimante dans les réglages Bluetooth d'Android, puis revenez ici.",
+      bluetoothOff: "Activez-le pour voir votre imprimante.",
+      bluetoothDenied: "Autorisez-le dans les réglages d'Android pour voir votre imprimante.",
+      networkTitle: "Adresse de l'imprimante",
+      networkText: "L'imprimante et cet appareil doivent être sur le même réseau.",
+      host: "Adresse IP ou nom",
+      hostInvalid: "Adresse non valide",
+      port: "Port",
+      portInvalid: "Port non valide",
+      portHint: "{{port}} pour presque toutes les imprimantes de tickets."
+    }
+  },
   // The payer's page of a payment link (src/app/pay.tsx).
   paymentLink: {
     // The page's footer: sattle.me's logo after common.poweredBy, a link to its site.
@@ -5526,6 +5632,7 @@ const fr = {
       address: "Adresse",
       billing: "Facturation",
       charging: "Encaissement",
+      printing: "Impression",
       payouts: "Virements",
       display: "Affichage",
       network: "Réseau",
@@ -6784,6 +6891,10 @@ const fr = {
     withCount_one: "{{label}}, {{count}} nouveauté",
     withCount_other: "{{label}}, {{count}} nouveautés",
     items: {
+      receipts: {
+        title: "Tickets",
+        body: "Imprimez un ticket après chaque vente, d'un appui ou automatiquement. L'imprimante se choisit dans Réglages › Impression."
+      },
       promotion: {
         title: "Faites connaître votre commerce, gratuitement",
         body: "sattle.me l'annonce sur ses réseaux et son site : l'app prépare le mail pour vous."
@@ -6863,6 +6974,9 @@ const fr = {
       salesYear: "48 250,00 CHF",
       // The mini poster's invitation.
       posterPhrase: "Laissez un pourboire",
+      // "Printing" of "Settings", on a phone's: the printer, its switch.
+      receiptBuiltIn: "Intégrée",
+      receiptAuto: "Automatique",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

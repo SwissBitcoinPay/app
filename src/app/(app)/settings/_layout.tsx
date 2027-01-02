@@ -9,8 +9,8 @@ import { useTheme } from "@/theme";
 
 /**
  * "Settings": the screen, then what it opens on top: a phone's rubrics ("Business", "Promotion",
- * "Display", "Payments", "Payouts", "Security", "Account", "Help"), the relays (mobile), the split
- * and the bank account (the sign-up's steps, from the settings), the recovery phrase, "Bitcoin
+ * "Display", "Payments", "Printing", "Payouts", "Security", "Account", "Help"), the relays (mobile),
+ * the split and the bank account (the sign-up's steps, from the settings), the recovery phrase, "Bitcoin
  * node" (from "Network"), "Verified domain" (from "Identity"), "Bank card" and its steps (from
  * "Payments").
  * "Cards" is a destination of its own (src/app/(app)/cards/). The screens
@@ -18,8 +18,8 @@ import { useTheme } from "@/theme";
  * In till mode "Settings" opens reduced (LockedSettings.tsx), its
  * first screen and "Help" only: the others change the open account. A link to one shows the
  * first screen, and the lock takes them out of the history (Stack.Protected); an employee's device,
- * which holds no account, has none of them but its own ("Your profile", "Display", the relays
- * read only, "Help"). A card holder's has no split nor bank account to
+ * which holds no account, has none of them but its own ("Your profile", "Display", "Printing",
+ * the relays read only, "Help"). A card holder's has no split nor bank account to
  * change, but "Create my merchant profile" (merchant, merchant-bank); a point of sale has no such
  * profile to create. A card's profile of a merchant's account has none of the business's: they are
  * its own profile's ("Bitcoin node" stays, its "Network" being the merchant's). Its recovery phrase
@@ -68,6 +68,12 @@ export default function SettingsLayout() {
         {/* "Display": an employee's (its device's "Theme"), or the owner's, unlocked. */}
         <Stack.Protected guard={member || open}>
           <Stack.Screen name="display" />
+        </Stack.Protected>
+        {/* "Printing" and its printers: an employee's device's, or a merchant's, unlocked. */}
+        <Stack.Protected guard={member || (open && !cardHolder && !card)}>
+          <Stack.Screen name="printing/index" />
+          <Stack.Screen name="printing/bluetooth" />
+          <Stack.Screen name="printing/network" />
         </Stack.Protected>
         <Stack.Protected guard={open && !cardHolder}>
           <Stack.Screen name="node" />

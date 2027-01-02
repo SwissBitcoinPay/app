@@ -22,6 +22,7 @@ import SettingsMerchant from "@/app/(app)/settings/merchant";
 import SettingsNetwork from "@/app/(app)/settings/network";
 import SettingsNode from "@/app/(app)/settings/node";
 import SettingsPayouts from "@/app/(app)/settings/payouts";
+import SettingsPrinting from "@/app/(app)/settings/printing/index";
 import SettingsProfile from "@/app/(app)/settings/profile";
 import SettingsRecovery from "@/app/(app)/settings/recovery";
 import SettingsRelays from "@/app/(app)/settings/relays";
@@ -122,6 +123,7 @@ const routes = {
   "(app)/settings/promotion": SettingsPromotion,
   "(app)/settings/display": SettingsDisplay,
   "(app)/settings/charging": SettingsCharging,
+  "(app)/settings/printing/index": SettingsPrinting,
   "(app)/settings/payouts": SettingsPayouts,
   "(app)/settings/network": SettingsNetwork,
   "(app)/settings/security": SettingsSecurity,
@@ -631,6 +633,8 @@ describe("A link to a setting on a computer", () => {
       const tab = link.pathname.replace("/settings/", "settings-tab-");
       await waitFor(() => expect(screen.getByTestId(tab)).toBeSelected());
       expect(glows()).toHaveLength(link.searchParams.has("focus") ? 1 : 0);
+      // Back: the block it lit goes with its screen.
+      await act(async () => appRouter().back());
     }
   });
 });

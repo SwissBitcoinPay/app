@@ -74,6 +74,7 @@ export async function settleLeftBankCardPayment(
     outcome.status === "paid" &&
     bankCardSaleRecorded({ test: pending.test, livemode: outcome.payment.livemode })
   ) {
+    const paidAt = Math.floor(pending.sentAt / 1000);
     void recordBankCardSale({
       profile,
       sale: {
@@ -83,7 +84,7 @@ export async function settleLeftBankCardPayment(
         currency: pending.currency,
         note: pending.note
       },
-      paidAt: Math.floor(pending.sentAt / 1000),
+      paidAt,
       stripe: {
         paymentIntent: outcome.payment.paymentIntentId,
         brand: outcome.payment.brand,
@@ -93,7 +94,8 @@ export async function settleLeftBankCardPayment(
     });
     void settlePhoneCardSale(pending.saleKey, {
       paymentIntent: outcome.payment.paymentIntentId,
-      ...(outcome.payment.livemode ? {} : { test: true })
+      ...(outcome.payment.livemode ? {} : { test: true }),
+      paidAt
     });
   }
   await clearPendingBankCardPayment(pending.saleKey);

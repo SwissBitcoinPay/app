@@ -1,5 +1,6 @@
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
+import { getAccountTeamKeys } from "@/features/account/session";
 import { isProvisionalCancel } from "@/features/payment-link/finalize";
 import { byRelays, linkHolders, type LinkHolder } from "@/features/payment-link/owner-finals";
 import { getMemberKeys } from "@/features/team/member";
@@ -31,7 +32,7 @@ import {
 import { fetchMemberRecords, fetchProfiles, type MemberRecords } from "@/lib/team/member-records";
 import type { TeamMember } from "@/lib/team/roster";
 
-import { archiveEverRead, isArchivable, knownMonth, readArchive } from "./archive";
+import { archiveEverRead, isArchivable, knownMonth, knownSaleLinks, readArchive } from "./archive";
 import {
   linkedSalesOf,
   outcomeOf,
@@ -41,7 +42,15 @@ import {
   type LinkedSale,
   type TeamLinks
 } from "./declared-links";
-import type { ActivityBy, BankCardSale, DeclaredSale, LinkInfo, RecordedSale } from "./model";
+import type {
+  ActivityBy,
+  BankCardSale,
+  DeclaredSale,
+  LinkInfo,
+  PaidLink,
+  ReceiptLink,
+  RecordedSale
+} from "./model";
 import {
   readIntegrationOrders,
   type AddressReads,
@@ -88,6 +97,14 @@ function bestOf(copies: readonly LinkCopy[] | undefined): LinkCopy | null {
  * link owner key, its registry key and, when known, its Lightning address.
  */
 type Business = { owner: string; registryKey: string; lightningAddress: string | null };
+
+function businessOf(team: TeamKeys, lightningAddress: string | null): Business {
+  return {
+    owner: deriveLinkOwner(team).publicKey,
+    registryKey: bytesToHex(deriveRegistryKey(team)),
+    lightningAddress
+  };
+}
 
 function namesBusiness(sale: SharedSale, business: Business): boolean {
   return (
@@ -272,15 +289,52 @@ function bankCardSalesOf(records: MemberRecords, by: ActivityBy | null): BankCar
   }));
 }
 
+/** The links to read at each refresh: not a printed receipt's (receiptLinksOf), already settled. */
 function linkRefs(records: MemberRecords, by: ActivityBy | null): LinkRef[] {
-  return records.links.map((link) => ({
-    id: link.link,
-    key: hexToBytes(link.saleKey),
-    createdAt: link.createdAt,
-    by,
-    payload: null,
-    relays: link.relays
-  }));
+  return records.links
+    .filter(({ receiptOf }) => receiptOf === undefined)
+    .map((link) => ({
+      id: link.link,
+      key: hexToBytes(link.saleKey),
+      createdAt: link.createdAt,
+      by,
+      payload: null,
+      relays: link.relays
+    }));
+}
+
+function receiptLinksOf(records: MemberRecords, by: ActivityBy | null): ReceiptLink[] {
+  return records.links.flatMap(({ link, saleKey, relays, receiptOf }) =>
+    receiptOf === undefined
+      ? []
+      : [{ id: link, key: hexToBytes(saleKey), relays, sale: receiptOf, by }]
+  );
+}
+
+/**
+ * Whether `link` is what its record says: the settled link of its sale, and, on the owner's device,
+ * of the business, its Lightning address included when given (an employee's modified app records
+ * what it wants). Asked as the receipt is printed again, never as the list is read: the cost of a
+ * refresh does not grow with the receipts printed.
+ */
+export async function isReceiptLink(
+  link: ReceiptLink,
+  lightningAddress: string | null = null
+): Promise<boolean> {
+  const team = getAccountTeamKeys();
+  const business = team && businessOf(team, lightningAddress);
+  if (deriveSaleKeys(link.key).nostr.publicKey !== link.sale) return false;
+  const copies = await fetchLinkCopies(
+    [{ author: link.id, key: link.key }],
+    invoiceNetwork(),
+    link.relays
+  );
+  const best = bestOf(copies?.get(link.id))?.link;
+  return (
+    best?.kind === "sale" &&
+    best.sale.final !== null &&
+    (business === null || namesBusiness(best.sale, business))
+  );
 }
 
 /** Adds `more` to `refs`, a link known twice once (the relays' record first). */
@@ -301,6 +355,8 @@ function mergeRefs(refs: LinkRef[], more: readonly LinkRef[]): LinkRef[] {
 export type OwnerRecords = {
   sales: RecordedSale[];
   links: LinkInfo[];
+  /** The links of their printed receipts, as recorded: none is read (isReceiptLink). */
+  receiptLinks: ReceiptLink[];
   /** Their sales paid by bank card (`team-sale-card`), which the wallet knows nothing of. */
   bankCardSales: BankCardSale[];
   /**
@@ -345,11 +401,7 @@ export async function readOwnerRecords(
   invoiceLinks: readonly KnownLink[] = []
 ): Promise<OwnerRecords> {
   const network = invoiceNetwork();
-  const business: Business = {
-    owner: deriveLinkOwner(team).publicKey,
-    registryKey: bytesToHex(deriveRegistryKey(team)),
-    lightningAddress
-  };
+  const business = businessOf(team, lightningAddress);
   const since = now - ACTIVITY_LOOKBACK_SECONDS;
   const alive = () => areTeamKeysUsable(team);
   // The employees and the owner's devices, as the owner's finalization reads them.
@@ -378,6 +430,7 @@ export async function readOwnerRecords(
   );
   const sales: RecordedSale[] = [];
   const bankCardSales: BankCardSale[] = [];
+  const receiptLinks: ReceiptLink[] = [];
   let refs: LinkRef[] = [];
   let unread = 0;
   for (const { by: holder, records } of read) {
@@ -391,6 +444,7 @@ export async function readOwnerRecords(
     }
     sales.push(...recordedSales(records, by));
     bankCardSales.push(...bankCardSalesOf(records, by));
+    receiptLinks.push(...receiptLinksOf(records, by));
     refs = mergeRefs(refs, linkRefs(records, by));
   }
   refs = mergeRefs(refs, await pendingRefs(network, { kind: "you" }));
@@ -408,7 +462,15 @@ export async function readOwnerRecords(
   const links = await readLinks(refs, network, business, alive);
   // The account closed meanwhile: what its reads left out is no list.
   usableTeamKeys(team);
-  return { sales, links, bankCardSales, unread, members: people, roster: null };
+  return {
+    sales,
+    links,
+    receiptLinks,
+    bankCardSales,
+    unread,
+    members: people,
+    roster: null
+  };
 }
 
 /**
@@ -457,6 +519,7 @@ export function withoutRemoved(
     ...records,
     sales: records.sales.filter((sale) => kept(sale.by)),
     links: records.links.filter((link) => kept(link.by)),
+    receiptLinks: records.receiptLinks.filter((link) => kept(link.by)),
     bankCardSales: records.bankCardSales.filter((sale) => kept(sale.by)),
     members: new Map([...records.members].filter(([id]) => ids.has(id)))
   };
@@ -531,12 +594,13 @@ export async function readDeclarations(
 export type ReceivedPayment = { hash: string; at: number };
 
 /** A sale as the owner's copy of the declarations keeps it (archive.ts), for "Wallet". */
-function declaredOfArchive(sale: ArchivedSale): DeclaredSale {
+function declaredOfArchive(sale: ArchivedSale, paidLink?: PaidLink): DeclaredSale {
   const { by } = sale;
   return {
     author: sale.sale,
     fiat: sale.fiat,
     note: sale.note,
+    ...(paidLink ? { paidLink } : {}),
     ...(by.role === "owner"
       ? { taker: { kind: "you" }, archivedBy: { kind: "you" } }
       : by.role === "employee"
@@ -560,9 +624,10 @@ function declaredOfArchive(sale: ArchivedSale): DeclaredSale {
 
 /**
  * The declarations of `payments` for the open account. A payment of a month the owner's copy holds
- * (archive.ts, a month over a year old) is told by the copy alone: its sale, or none, whatever the
- * registry holds. The others by the registry (readDeclarations), their marks told against the
- * roster as the relays give it now (an integration created a moment ago names its first sale).
+ * (archive.ts, a month over a year old) is told by the copy alone: its sale, with its link when the
+ * copies hold it, or none, whatever the registry holds. The others by the registry
+ * (readDeclarations), their marks told against the roster as the relays give it now (an integration
+ * created a moment ago names its first sale).
  * Null, as without a majority's answer, until a majority of the relays gave the roster since the
  * account opened (a mark is never told against a roster that may miss a seat or a removal), and,
  * when a payment is a year old, the copies (it may be in a month copied): "Wallet" asks again.
@@ -581,6 +646,7 @@ export async function loadDeclarations(
     if (!archiveEverRead(team)) return null;
   }
   const result = new Map<string, DeclaredSale[]>();
+  const copied: [hash: string, sale: ArchivedSale][] = [];
   const rest: string[] = [];
   // Each month told once: a year of payments falls in a dozen of them.
   const months = new Map<string, ReturnType<typeof knownMonth>>();
@@ -600,7 +666,14 @@ export async function loadDeclarations(
       continue;
     }
     const sale = month.sales.get(hash);
-    result.set(hash, sale ? [declaredOfArchive(sale)] : []);
+    if (sale) copied.push([hash, sale]);
+    else result.set(hash, []);
+  }
+  if (copied.length > 0) {
+    const links = await knownSaleLinks(team);
+    for (const [hash, sale] of copied) {
+      result.set(hash, [declaredOfArchive(sale, links.get(sale.sale))]);
+    }
   }
   if (rest.length > 0) {
     const found = await readDeclarations(
@@ -715,6 +788,8 @@ export async function loadRecoveredTransactions(
 export type MemberActivityData = {
   sales: RecordedSale[];
   links: LinkInfo[];
+  /** The links of its printed receipts, as recorded (OwnerRecords.receiptLinks). */
+  receiptLinks: ReceiptLink[];
   bankCardSales: BankCardSale[];
 };
 
@@ -733,6 +808,7 @@ export async function loadMemberActivity(now: number): Promise<MemberActivityDat
   return {
     sales: recordedSales(records, null),
     links,
+    receiptLinks: receiptLinksOf(records, null),
     bankCardSales: bankCardSalesOf(records, null)
   };
 }

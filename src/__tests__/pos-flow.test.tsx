@@ -54,7 +54,7 @@ import {
 } from "@/lib/media/image";
 import { NOTIFICATION_DURATION } from "@/features/notifications/stack";
 import { FINALIZE_INTERVAL_MS } from "@/features/payment-link/PendingLinksFinalizer";
-import { resetValidatingLinks } from "@/features/payment-link/card-returns";
+import * as cardReturns from "@/features/payment-link/card-returns";
 import { SHOWN_CARD_INTERVAL_MS } from "@/features/payment-link/useShownCardSale";
 import { VEIL_DELAY_MS } from "@/features/terminal/PaidArrival";
 import { SALES_FOLLOW_INTERVAL_MS } from "@/features/terminal/SalesFollower";
@@ -68,6 +68,10 @@ import { savePosOptions } from "@/features/terminal/options";
 import { publishTerminalProfile } from "@/features/terminal/profile-cache";
 import { saveBusinessRegistry } from "@/features/terminal/registry-key";
 import { getDeviceDomain, recordDeviceDomain } from "@/features/domain-proof/device-domain";
+import { qrRuns } from "@/components/ui/qr-modules";
+import type * as QrModules from "@/components/ui/qr-modules";
+import { PRINTED_MS } from "@/features/receipt/PrintReceiptButton";
+import { PRINTER_KEY, serializePrinterSetting } from "@/features/receipt/printer-format";
 import { receivedRetryMs } from "@/features/onchain/ask-again";
 import { DECLARATIONS_INTERVAL_MS, UNIQUENESS_SLOW_SECONDS } from "@/features/terminal/useSale";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
@@ -187,6 +191,12 @@ import {
   resetInvoiceTag,
   supportInvoiceTag
 } from "../../jest/invoice-tag";
+import {
+  installReceiptPrinter,
+  printerState,
+  receiptPrints,
+  textsOf
+} from "../../jest/receipt-printer";
 import { taprootAddress } from "../../jest/bitcoin";
 import { makeInvoice, metadataHash, preimagePair } from "../../jest/lightning";
 import { posScreens, settingsScreens } from "../../jest/router";
@@ -282,13 +292,17 @@ jest.mock("@/components/ui/QrPlate", () => {
       createElement(Text, { testID: "qr-value", nativeID: mark }, value)
   };
 });
-// The codes made ahead, told; none is drawn here.
+// The codes made ahead, told; none is drawn here. A receipt's is made as it is: of what is read here.
 const mockStopPreparing = jest.fn();
 const mockPrepareQrCodes = jest.fn((_codes: unknown) => mockStopPreparing);
-jest.mock("@/components/ui/qr-modules", () => ({
-  ...jest.requireActual("@/components/ui/qr-modules"),
-  prepareQrCodes: (codes: unknown) => mockPrepareQrCodes(codes)
-}));
+jest.mock("@/components/ui/qr-modules", () => {
+  const actual = jest.requireActual<typeof QrModules>("@/components/ui/qr-modules");
+  return {
+    ...actual,
+    qrRuns: jest.fn(actual.qrRuns),
+    prepareQrCodes: (codes: unknown) => mockPrepareQrCodes(codes)
+  };
+});
 // No NFC reader under Jest, unless a test gives one (`mockNfc`): the BoltCard line is hidden. A
 // reader reads `mockNfc.lnurl` once, then waits for a card that never comes; a bank card
 // (`mockNfc.bankCard`) is told only to a reading that asks for them. With `mockNfc.refused`, the
@@ -3061,6 +3075,246 @@ describe("point of sale", () => {
       expect(screen.getByTestId("charge").props.accessibilityState?.disabled).toBe(true);
     });
   });
+
+  describe("the receipt of a sale paid", () => {
+    /** A sale of CHF 24.50, paid over Lightning. */
+    async function payLightning(service: Service) {
+      await type("2", "4", "5", "0");
+      await fireEvent.press(screen.getByTestId("charge"));
+      await payShown(service);
+    }
+
+    async function payShown(service: Service) {
+      expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+      service.settled.add(lastPaymentHash(service));
+      expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
+    }
+
+    /** The texts the terminal's own printer received, print by print. */
+    const builtInPrints = () =>
+      receiptPrints.map((print) => textsOf(print.to === "builtIn" ? print.rows : []));
+
+    /** Receipts come out by themselves on this device. */
+    const printAlone = () =>
+      secureStore.items.set(PRINTER_KEY, serializePrinterSetting({ printer: null, auto: true }));
+
+    /** The URL of the code each print carried, as its QR code was made; null without one. */
+    const printedPages = () => {
+      const made = jest.mocked(qrRuns).mock;
+      return receiptPrints.map((print) => {
+        const code = print.to === "builtIn" && print.rows.find(({ kind }) => kind === "code");
+        if (!code || !("path" in code)) return null;
+        const at = made.results.findIndex(({ value }) => value.path === code.path);
+        return made.calls[at]![0];
+      });
+    };
+    const pageOf = async (url: string) => {
+      const lookup = await fetchPaymentLink(parsePaymentLinkFragment(new URL(url).hash)!, "bc");
+      return lookup.status === "found" && lookup.value.kind === "sale" ? lookup.value.sale : null;
+    };
+
+    it("carries the code of a page that tells the sale paid, never to pay", async () => {
+      installReceiptPrinter({ builtIn: "sunmi" });
+      const service = lnurlService();
+      await openPos();
+      await payLightning(service);
+      // Made for the receipt only.
+      expect(publications()).toHaveLength(0);
+      await fireEvent.press(await screen.findByTestId("print-receipt"));
+      await waitFor(() => expect(receiptPrints).toHaveLength(1));
+      const [url] = printedPages();
+      expect(url).toMatch(LINK);
+      expect(await pageOf(url!)).toMatchObject({
+        fiat: { minor: 2450, digits: 2, currency: "CHF" },
+        final: { status: "paid", received: 49_000n, lightning: [{ sats: 49_000n }] }
+      });
+      // Every version published is the final one, and nothing of it is left to follow.
+      expect(new Set(publications().map((call) => call.event?.id)).size).toBe(1);
+      expect(await loadPendingLinks("bc")).toEqual([]);
+
+      // Printed again: the same page, published once.
+      await act(async () => jest.advanceTimersByTimeAsync(PRINTED_MS));
+      await fireEvent.press(screen.getByTestId("print-receipt"));
+      await waitFor(() => expect(receiptPrints).toHaveLength(2));
+      expect(printedPages()).toEqual([url, url]);
+      expect(publications()).toHaveLength(PAYMENT_LINK_RELAYS.length);
+    });
+
+    it("records its page as its receipt's, which the history then never follows", async () => {
+      installReceiptPrinter({ builtIn: "sunmi" });
+      await saveOwnerDeviceRecord({
+        version: 1,
+        account: WALLET.toLowerCase(),
+        id: "ab".repeat(16),
+        secret: "01".repeat(32),
+        shared: "02".repeat(32)
+      });
+      resetOwnerDeviceCache();
+      const service = lnurlService();
+      await openPos();
+      await payLightning(service);
+      await fireEvent.press(await screen.findByTestId("print-receipt"));
+      await waitFor(() => expect(receiptPrints).toHaveLength(1));
+      const ref = parsePaymentLinkFragment(new URL(printedPages()[0]!).hash)!;
+      const device = deriveMemberKeys(new Uint8Array(32).fill(1));
+      await waitFor(async () =>
+        expect(await fetchLinks(device, 0, PAYMENT_LINK_RELAYS)).toMatchObject([
+          { link: ref.author, receiptOf: deriveSaleKeys(ref.key).nostr.publicKey }
+        ])
+      );
+      resetOwnerDeviceCache();
+    });
+
+    it("prints without the code while no relay takes its page, then with it", async () => {
+      installReceiptPrinter({ builtIn: "sunmi" });
+      const service = lnurlService();
+      await openPos();
+      await payLightning(service);
+      for (const relay of PAYMENT_LINK_RELAYS) relays.unreachable.add(relay);
+      await fireEvent.press(await screen.findByTestId("print-receipt"));
+      await waitFor(() => expect(receiptPrints).toHaveLength(1), WAIT);
+      expect(printedPages()).toEqual([null]);
+      expect(screen.queryByTestId("printer-failure")).toBeNull();
+      expect(screen.queryByText("Link not online")).toBeNull();
+
+      relays.unreachable.clear();
+      await act(async () => jest.advanceTimersByTimeAsync(PRINTED_MS));
+      await fireEvent.press(screen.getByTestId("print-receipt"));
+      await waitFor(() => expect(receiptPrints).toHaveLength(2), WAIT);
+      expect(printedPages()[1]).toMatch(LINK);
+    });
+
+    it("carries the link the sale was shared as, when it was", async () => {
+      installReceiptPrinter({ builtIn: "sunmi" });
+      const service = lnurlService();
+      const share = mockShare();
+      await openPos();
+      await type("2", "4", "5", "0");
+      await fireEvent.press(screen.getByTestId("charge"));
+      await fireEvent.press(await screen.findByTestId("share"));
+      await payShown(service);
+      await fireEvent.press(await screen.findByTestId("print-receipt"));
+      await waitFor(() => expect(receiptPrints).toHaveLength(1));
+      expect(printedPages()).toEqual([sharedLink(share).url]);
+    });
+
+    it("has no code in a build without a web app for its links", async () => {
+      mockLinkOrigin.mockReturnValue(null);
+      installReceiptPrinter({ builtIn: "sunmi" });
+      const service = lnurlService();
+      await openPos();
+      await payLightning(service);
+      await fireEvent.press(await screen.findByTestId("print-receipt"));
+      await waitFor(() => expect(receiptPrints).toHaveLength(1));
+      expect(printedPages()).toEqual([null]);
+      expect(publications()).toHaveLength(0);
+    });
+
+    it("is not offered without a printer", async () => {
+      const service = lnurlService();
+      await openPos();
+      await payLightning(service);
+      expect(screen.getByTestId("back-to-pos")).toBeTruthy();
+      expect(screen.queryByTestId("print-receipt")).toBeNull();
+    });
+
+    it("prints on the terminal's own printer without any setting, once asked", async () => {
+      installReceiptPrinter({ builtIn: "sunmi" });
+      const service = lnurlService();
+      await openPos();
+      await payLightning(service);
+      const button = await screen.findByTestId("print-receipt");
+      expect(button).toHaveTextContent("Print the receipt", { exact: false });
+      expect(receiptPrints).toHaveLength(0);
+
+      await fireEvent.press(button);
+      await waitFor(() => expect(button).toHaveTextContent("Receipt printed", { exact: false }));
+      const [texts] = builtInPrints();
+      expect(texts).toEqual(
+        expect.arrayContaining(["Fine Bakery", "24.50 CHF", "49'000 sats", "1 BTC = 50'000.00 CHF"])
+      );
+      expect(texts.some((text) => text.startsWith("Lightning | "))).toBe(true);
+      const hash = lastPaymentHash(service);
+      expect(texts).toContain(`Reference | ${hash.slice(0, 8)}…${hash.slice(-4)}`);
+      // Then it may be printed again.
+      await act(async () => jest.advanceTimersByTimeAsync(PRINTED_MS));
+      await waitFor(() => expect(button).toHaveTextContent("Print the receipt", { exact: false }));
+      expect(button).toBeEnabled();
+    });
+
+    it("lists the basket's articles, as they were charged", async () => {
+      installReceiptPrinter({ builtIn: "nyx" });
+      const service = lnurlService();
+      await catalogOf([water, tea]);
+      await openPos();
+      await scanArticles(WATER_CODE, TEA_CODE);
+      await fireEvent.press(screen.getByTestId("scan-charge"));
+      await payShown(service);
+      await fireEvent.press(await screen.findByTestId("print-receipt"));
+      await waitFor(() => expect(receiptPrints).toHaveLength(1));
+      expect(builtInPrints()[0]).toEqual(
+        expect.arrayContaining(["1 × Mineral water 50 cl | 3.50", "8.00 CHF"])
+      );
+    });
+
+    it("comes out by itself once, when this device prints so", async () => {
+      installReceiptPrinter({ builtIn: "sunmi" });
+      printAlone();
+      const service = lnurlService();
+      const { router } = await openPos();
+      await payLightning(service);
+      await waitFor(() => expect(receiptPrints).toHaveLength(1), WAIT);
+      // Until the screen goes back to the keypad by itself: never a second one.
+      await act(async () => jest.advanceTimersByTimeAsync(15_000));
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+      expect(receiptPrints).toHaveLength(1);
+    });
+
+    it("stays on a sale whose receipt did not print, until it does", async () => {
+      installReceiptPrinter({ builtIn: "sunmi", failure: "paper" });
+      printAlone();
+      const service = lnurlService();
+      const { router } = await openPos();
+      await payLightning(service);
+      const failure = await screen.findByTestId("printer-failure", undefined, WAIT);
+      expect(failure).toHaveTextContent("Out of paper", { exact: false });
+      expect(failure).toHaveTextContent("The sale is paid.", { exact: false });
+      expect(screen.getByText("Paid")).toBeTruthy();
+      await act(async () => jest.advanceTimersByTimeAsync(60_000));
+      expect(router.getPathname()).toBe("/pos/charge");
+      expect(screen.getByTestId("back-to-pos")).not.toHaveTextContent(/\d/);
+
+      printerState.failure = null;
+      const button = screen.getByTestId("print-receipt");
+      expect(button).toHaveTextContent("Try again", { exact: false });
+      await fireEvent.press(button);
+      await waitFor(() => expect(receiptPrints).toHaveLength(1));
+      await waitFor(() => expect(screen.queryByTestId("printer-failure")).toBeNull());
+      // The seconds left run again, in full.
+      expect(screen.getByTestId("back-to-pos")).toHaveTextContent(/10/);
+    });
+
+    it("waits for the printer before it goes back, its button busy", async () => {
+      let end = () => {};
+      installReceiptPrinter({
+        builtIn: "sunmi",
+        until: new Promise<void>((resolve) => {
+          end = resolve;
+        })
+      });
+      const service = lnurlService();
+      const { router } = await openPos();
+      await payLightning(service);
+      const button = await screen.findByTestId("print-receipt");
+      await fireEvent.press(button);
+      await waitFor(() => expect(button).toHaveTextContent("Printing…", { exact: false }));
+      expect(button).toBeDisabled();
+      await act(async () => jest.advanceTimersByTimeAsync(30_000));
+      expect(router.getPathname()).toBe("/pos/charge");
+      await act(async () => end());
+      expect(receiptPrints).toHaveLength(1);
+    });
+  });
 });
 
 describe("point of sale, takings suspended", () => {
@@ -4821,6 +5075,7 @@ describe("point of sale, on-chain", () => {
     );
     const ownerSecret = deriveLinkOwner(team).secretKey;
     expect(deriveLinkOwner(team).publicKey).toBe(LINK_OWNER);
+    installReceiptPrinter({ builtIn: "sunmi" });
     lnurlService();
     await fillPool();
     const { router } = await openPos();
@@ -4857,6 +5112,13 @@ describe("point of sale, on-chain", () => {
       )
     ).toBeTruthy();
     expect(screen.getByText("Paid")).toBeTruthy();
+    // Its receipt is of what was paid.
+    await fireEvent.press(await screen.findByTestId("print-receipt"));
+    await waitFor(() => expect(receiptPrints).toHaveLength(1));
+    const [print] = receiptPrints;
+    expect(textsOf(print.to === "builtIn" ? print.rows : [])).toEqual(
+      expect.arrayContaining(["2.00 CHF", "4'000 sats", expect.stringMatching(/^Bitcoin \| /)])
+    );
     // Nothing asked any more: no code of the rest.
     expect(screen.queryByTestId("qr-code")).toBeNull();
     expect(screen.queryByText("Left to pay")).toBeNull();
@@ -6282,6 +6544,59 @@ describe("point of sale: bank cards through Stripe", () => {
     expect(screen.getByTestId("bank-card-receipt")).toBeTruthy();
   });
 
+  it("prints the receipt of a bank card, with what Stripe told of it", async () => {
+    installReceiptPrinter({ builtIn: "sunmi" });
+    secureStore.items.set(PRINTER_KEY, serializePrinterSetting({ printer: null, auto: true }));
+    lnurlService();
+    android();
+    await openLinkedPos();
+    await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+    expect(await screen.findByTestId("bank-card-paid-line", undefined, WAIT)).toBeTruthy();
+    await waitFor(() => expect(receiptPrints).toHaveLength(1), WAIT);
+    const [print] = receiptPrints;
+    const texts = textsOf(print.to === "builtIn" ? print.rows : []);
+    expect(texts).toEqual(
+      expect.arrayContaining(["24.50 CHF", expect.stringMatching(/^Bank card \| /)])
+    );
+    expect(texts).toContain("Card | Visa •••• 4242");
+    expect(texts.join("\n")).not.toContain("sats");
+    // With the code of its page, which tells it paid by card.
+    expect(print.to === "builtIn" && print.rows.some(({ kind }) => kind === "code")).toBe(true);
+    const made = jest.mocked(qrRuns).mock.calls.filter(([, level]) => level === "L");
+    const ref = parsePaymentLinkFragment(new URL(made.at(-1)![0]).hash)!;
+    expect(await fetchPaymentLink(ref, "bc")).toMatchObject({
+      status: "found",
+      value: { sale: { final: { received: 0n, card: { at: expect.any(Number) } } } }
+    });
+  });
+
+  it("tells when the card paid on the receipt's page, printed minutes later", async () => {
+    installReceiptPrinter({ builtIn: "sunmi" });
+    lnurlService();
+    android();
+    mockShare();
+    stripeReader.livemode = true;
+    const record = jest.spyOn(saleRecord, "recordBankCardSale");
+    const settle = jest.spyOn(cardReturns, "settlePhoneCardSale");
+    await openLinkedPos();
+    await fireEvent.press(await chargeCard("2", "4", "5", "0"));
+    // Its receipt shared: the screen stays.
+    await fireEvent.press(await screen.findByTestId("bank-card-receipt", undefined, WAIT));
+    const { paidAt } = record.mock.calls[0]![0];
+    // The link the sale would have been shared as tells the same time.
+    expect(settle.mock.calls[0]![1]).toMatchObject({ paidAt });
+    await act(async () => jest.advanceTimersByTimeAsync(5 * 60_000));
+    await fireEvent.press(screen.getByTestId("print-receipt"));
+    await waitFor(() => expect(receiptPrints).toHaveLength(1), WAIT);
+    expect(Date.now()).toBeGreaterThanOrEqual((paidAt + 300) * 1000);
+    const made = jest.mocked(qrRuns).mock.calls.filter(([, level]) => level === "L");
+    const ref = parsePaymentLinkFragment(new URL(made.at(-1)![0]).hash)!;
+    expect(await fetchPaymentLink(ref, "bc")).toMatchObject({
+      status: "found",
+      value: { sale: { final: { card: { at: paidAt } } } }
+    });
+  });
+
   it("lets no other code be chosen while a bank card is read", async () => {
     lnurlService();
     android();
@@ -6833,12 +7148,18 @@ describe("point of sale: bank cards through Stripe", () => {
       lnurlService();
       android();
       app("production");
+      installReceiptPrinter({ builtIn: "sunmi" });
       const record = jest.spyOn(saleRecord, "recordBankCardSale");
       await openLinkedPos(TEST_LINK);
       await fireEvent.press(await chargeCard("2", "4", "5", "0"));
       expect(await screen.findByTestId("bank-card-paid-line", undefined, WAIT)).toBeTruthy();
       expect(screen.getByText(i18n.t("bankCard.pos.testPaid"))).toBeTruthy();
       expect(record).not.toHaveBeenCalled();
+      // Nor does its receipt lead to a page that would tell it paid.
+      await fireEvent.press(screen.getByTestId("print-receipt"));
+      await waitFor(() => expect(receiptPrints).toHaveLength(1));
+      const [print] = receiptPrints;
+      expect(print.to === "builtIn" && print.rows.some(({ kind }) => kind === "code")).toBe(false);
     });
 
     it.each([
@@ -7174,7 +7495,7 @@ describe("point of sale: bank cards through Stripe", () => {
     const NEW_KEY = fakeStripeKey("rk", "live", "51QbXaaaaaaaaaaaaaaaaaaaa7Qx3");
     const TEAM_ID = "a".repeat(64);
 
-    beforeEach(() => resetValidatingLinks());
+    beforeEach(() => cardReturns.resetValidatingLinks());
 
     /** The device whose links take a card, for `account`, with the business's key. */
     async function takeCards(account = WALLET) {

@@ -1,0 +1,25 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'me.sattle.receiptprinter'
+version = '1.0.0'
+
+android {
+  namespace "me.sattle.receiptprinter"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+    consumerProguardFiles 'proguard-rules.pro'
+  }
+  buildFeatures {
+    // The Nyx printer service's interface (src/main/aidl/net/nyx/).
+    aidl true
+  }
+}
+
+dependencies {
+  // Sunmi's interface to the printer service of its terminals (Maven Central).
+  implementation "com.sunmi:printerlibrary:1.0.24"
+}

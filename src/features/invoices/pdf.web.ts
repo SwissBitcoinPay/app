@@ -1,4 +1,4 @@
-import { withPage, type PageMargins } from "./pdf-page";
+import { NO_MARGINS, withPage, type PageMargins, type PageSize } from "./pdf-page";
 import { imagesLoaded } from "./print-images";
 
 /*
@@ -86,4 +86,9 @@ export async function printPdf(
   margins: PageMargins
 ): Promise<void> {
   await printHtml(withPage(html, margins));
+}
+
+/** Prints `html` on a page of the size `page`, without margins: a receipt. */
+export async function printPage(html: string, page: PageSize): Promise<void> {
+  await printHtml(withPage(html, NO_MARGINS, page));
 }

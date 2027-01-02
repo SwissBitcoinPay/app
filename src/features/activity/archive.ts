@@ -1,4 +1,4 @@
-import { bytesToHex } from "@noble/hashes/utils.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
 import { ownerEpochSettled } from "@/features/team/export-epochs";
 import { epochSealFor } from "@/lib/nostr/epochs";
@@ -23,7 +23,7 @@ import { logFailure } from "@/lib/log/log";
 import type { NostrEvent } from "@/lib/nostr/event";
 import { COPIES_AT_ONCE, publishAgain, publishToRelays, type RelayCall } from "@/lib/nostr/pool";
 import { EPOCH_PART_BYTES, signedAt } from "@/lib/nostr/record";
-import { readPaced } from "@/lib/pace";
+import { pacedEach, readPaced } from "@/lib/pace";
 import { nowUnix } from "@/lib/rates/snapshot";
 import {
   archiveReader,
@@ -51,7 +51,7 @@ import {
   type StateEntry
 } from "@/lib/registry/archive";
 import { openRecordLinkKey } from "@/lib/payment-link/sealed-key";
-import { settledDeclarationsOf } from "@/lib/registry/registry";
+import { deriveSaleKeys, settledDeclarationsOf } from "@/lib/registry/registry";
 import {
   areTeamKeysUsable,
   deriveArchiveKeys,
@@ -73,7 +73,7 @@ import {
   type LinkedSale,
   type TeamLinks
 } from "./declared-links";
-import type { DeclaredSale } from "./model";
+import type { DeclaredSale, PaidLink } from "./model";
 import { readOnchainSales } from "./onchain-sales";
 import { isPageDeclared, pageTeller } from "./page-links";
 import { archivedTaker, takerResolver, type Seats } from "./takers";
@@ -242,6 +242,30 @@ async function readNow(state: Known, relays: readonly string[]): Promise<Archive
 export function knownMonth(team: TeamKeys, month: string): ArchivedMonth {
   const state = knownOf(team);
   return archivedMonth(deriveArchiveKeys(team), month, state.parts, state.newer);
+}
+
+/**
+ * The links of every month this device knows the copies of, by their sale's registry identity (a
+ * link may be of another month than its payment). A sale with several has none here: the copies do
+ * not tell which counted its payment. Rejects once the account closes.
+ */
+export async function knownSaleLinks(team: TeamKeys): Promise<Map<string, PaidLink>> {
+  const links = new Map(
+    [...knownOf(team).parts.values()].flatMap(({ part }) =>
+      part.links.map((link) => [link.link, link] as const)
+    )
+  );
+  const bySale = new Map<string, PaidLink | null>();
+  await pacedEach(
+    links.values(),
+    ({ link, saleKey, relays }) => {
+      const key = hexToBytes(saleKey);
+      const sale = deriveSaleKeys(key).nostr.publicKey;
+      bySale.set(sale, bySale.has(sale) ? null : { id: link, key, relays });
+    },
+    () => areTeamKeysUsable(team)
+  );
+  return new Map([...bySale].flatMap(([sale, link]) => (link ? [[sale, link] as const] : [])));
 }
 
 /** Whether a read of a majority of the account's relays gave the copies since the account opened. */

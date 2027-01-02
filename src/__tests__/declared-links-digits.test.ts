@@ -8,7 +8,18 @@ const AUTHOR = "ab".repeat(32);
 const HASH = "cd".repeat(32);
 
 const linked = (fiat: LinkedSale["fiat"]): ReadonlyMap<string, LinkedSale> =>
-  new Map([[AUTHOR, { fiat, note: "Café", taker: { kind: "you" }, counted: null }]]);
+  new Map([
+    [
+      AUTHOR,
+      {
+        fiat,
+        note: "Café",
+        taker: { kind: "you" },
+        counted: null,
+        link: { id: "ef".repeat(32), key: new Uint8Array(32), relays: [] }
+      }
+    ]
+  ]);
 
 beforeEach(() => {
   logFailure.mockClear();

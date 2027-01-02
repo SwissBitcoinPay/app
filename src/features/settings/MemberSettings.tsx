@@ -16,6 +16,7 @@ import { pickSquareImage } from "@/features/media/pick-image";
 import { DockScrollView } from "@/features/navigation/dock-area";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import { ShownProfileCard } from "@/features/profiles/ShownProfileCard";
+import { PrintingRubric, usePrintingSummary } from "@/features/receipt/PrintingSettings";
 import { ReadOnlyRelays, useTestOnce } from "@/features/relays/RelaysEditor";
 import { InstallSetting } from "@/features/install/InstallSetting";
 import { useDeviceRelays } from "@/features/relays/device-relays";
@@ -117,6 +118,7 @@ function MemberDesktop({ profile }: { profile: MemberTerminalProfile }) {
             <InstallSetting />
           </>
         ) : null}
+        {tab === "printing" ? <PrintingRubric /> : null}
         {tab === "network" ? <MemberNetworkRubric /> : null}
         {tab === "help" ? <SupportPanel /> : null}
         {tab === "account" ? <LeaveAction profile={profile} /> : null}
@@ -131,6 +133,7 @@ function MemberHub({ profile }: { profile: MemberTerminalProfile }) {
   const router = useRouter();
   const relays = useDeviceRelays();
   const theme = useThemePreferenceChoice();
+  const printing = usePrintingSummary();
   const search = useSettingsSearch("member", null, profile);
   const [focus, request] = useFocusRequest();
   const scroll = useRef<ScrollViewInstance>(null);
@@ -180,6 +183,14 @@ function MemberHub({ profile }: { profile: MemberTerminalProfile }) {
                         testID: "settings-card-display"
                       },
                       {
+                        key: "printing",
+                        title: t(MEMBER_LABELS.printing),
+                        summary: printing,
+                        icon: MEMBER_ICONS.printing,
+                        onPress: () => router.push("/settings/printing"),
+                        testID: "settings-card-printing"
+                      },
+                      {
                         key: "network",
                         title: t(MEMBER_LABELS.network),
                         summary: t("settings.relaysCount", { count: relays.length }),
@@ -212,7 +223,11 @@ function MemberHub({ profile }: { profile: MemberTerminalProfile }) {
 }
 
 /** An employee's rubric on a phone: its page, opened from its row. */
-export function MemberRubricScreen({ rubric }: { rubric: "profile" | "display" | "network" }) {
+export function MemberRubricScreen({
+  rubric
+}: {
+  rubric: Exclude<MemberRubric, "help" | "account">;
+}) {
   const { t } = useTranslation();
   const desktop = useIsDesktop();
   const { profile } = usePosProfile();
@@ -227,6 +242,7 @@ export function MemberRubricScreen({ rubric }: { rubric: "profile" | "display" |
           <InstallSetting />
         </>
       ) : null}
+      {rubric === "printing" ? <PrintingRubric /> : null}
       {rubric === "network" ? <MemberNetworkRubric /> : null}
     </SettingsPage>
   );

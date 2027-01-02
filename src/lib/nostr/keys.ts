@@ -15,8 +15,11 @@ export type NostrKeys = {
   publicKey: string;
 };
 
-/** The public keys computed since the launch, by their secret key's label (secretLabel). */
-const publicKeys = new BoundedMap<string>(2_000);
+/**
+ * The public keys computed since the launch, by their secret key's label (secretLabel): room for
+ * over a year of a busy shop's links, whose sales' keys derive again at each read of them.
+ */
+const publicKeys = new BoundedMap<string>(50_000);
 
 /**
  * Hex: the x-only public key of `secretKey`, computed once per launch (the same keys derive again

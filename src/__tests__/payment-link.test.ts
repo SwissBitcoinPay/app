@@ -855,13 +855,22 @@ describe("pending links", () => {
     const other = newLink(payload, new Uint8Array(32).fill(6));
     await savePendingLink(first);
     await savePendingLink(other);
-    await markPhoneCardSale(bytesToHex(first.key), { paymentIntent: "pi_Fake1", test: true });
+    const paid = { paymentIntent: "pi_Fake1", test: true as const, paidAt: 1_790_000_000 };
+    await markPhoneCardSale(bytesToHex(first.key), paid);
     const later = newLink(payload, first.key);
     await savePendingLink(later);
-    const paid = { paymentIntent: "pi_Fake1", test: true };
     expect(await phoneCardOf(first.id)).toEqual(paid);
     expect(await phoneCardOf(later.id)).toEqual(paid);
     expect(await phoneCardOf(other.id)).toBeNull();
+    // Kept without its date, or with one not in its form: the payment all the same.
+    const name = [...secureStore.items.keys()].find((key) =>
+      key.startsWith("terminal-pending-paid.")
+    )!;
+    const entry = JSON.parse(secureStore.items.get(name)!);
+    for (const paidAt of [undefined, "1", 0, 1.5]) {
+      secureStore.items.set(name, JSON.stringify({ ...entry, paidAt }));
+      expect(await phoneCardOf(first.id)).toEqual({ paymentIntent: "pi_Fake1", test: true });
+    }
     // Forgotten with its link, and with them all.
     await removePendingLink(first.id);
     expect(await phoneCardOf(first.id)).toBeNull();

@@ -98,7 +98,10 @@ export async function settleCard(
   return reading === "gone" ? "notReady" : "failed";
 }
 
-/** The final part of a link's payload once its bank card was read paid, at `at` (Unix seconds). */
+/**
+ * The final part of a link's payload once its bank card was read paid, or a card held to the phone
+ * paid its sale, at `at` (Unix seconds).
+ */
 export function cardFinal(linkAuthor: string, at: number): FinalPayload {
   return finalPayload({
     status: "expired",

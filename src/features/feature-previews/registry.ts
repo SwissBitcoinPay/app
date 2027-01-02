@@ -105,7 +105,9 @@ export const PREVIEWS = {
     audiences: ["owner"],
     action: "/integrations",
     available: () => getPaymentLinkOrigin() !== null
-  }
+  },
+  // The sales' printed receipts (Settings › Printing, src/features/receipt/).
+  receipts: { audiences: ["owner"], action: "/settings/printing" }
 } as const satisfies Record<string, Preview>;
 
 export type PreviewId = keyof typeof PREVIEWS;

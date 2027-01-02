@@ -11,6 +11,7 @@ import {
   saleFiatOf,
   type DeclaredSale,
   type LinkInfo,
+  type ReceiptLink,
   type RecordedSale
 } from "@/features/activity/model";
 import type { PendingDeposit, WalletPayment } from "@/lib/breez/types";
@@ -49,6 +50,53 @@ function link(over: Partial<LinkInfo> & { id: string }): LinkInfo {
     ...over
   };
 }
+
+describe("a sale whose printed receipt carries its page's code", () => {
+  const sold: RecordedSale = {
+    paymentHash: hash(1),
+    fiat: CHF(1746),
+    note: "Table 12",
+    sats: 1000n,
+    createdAt: NOW - 200,
+    expiresAt: NOW + 400,
+    paidAt: NOW - 100,
+    sale: "s1",
+    underpaid: null,
+    by: ERIN
+  };
+  const receipt: ReceiptLink = {
+    id: hash(7),
+    key: new Uint8Array(32),
+    relays: DEFAULT_RELAYS,
+    sale: "s1",
+    by: ERIN
+  };
+  const declared: DeclaredSale = { author: "s1", fiat: CHF(1746), note: "Table 12" };
+
+  it("stays the point of sale's in the owner's list, as without it, its link only kept", () => {
+    const list = (receiptLinks: ReceiptLink[]) =>
+      ownerActivity({
+        payments: [payment({ id: "p1", paymentHash: hash(1) })],
+        declarations: new Map([[hash(1), [declared]]]),
+        links: [],
+        receiptLinks,
+        sales: [sold],
+        now: NOW
+      });
+    const [without] = list([]);
+    expect(without).toMatchObject({ source: "pos", state: null, by: ERIN, link: null });
+    expect(list([receipt])).toEqual([{ ...without, receiptLink: receipt }]);
+    expect(list([{ ...receipt, sale: "s2" }])).toEqual([without]);
+  });
+
+  it("stays the point of sale's in an employee's list, as without it, its link only kept", () => {
+    const list = (receiptLinks: ReceiptLink[]) =>
+      memberActivity({ sales: [sold], links: [], receiptLinks, now: NOW });
+    const [without] = list([]);
+    expect(without).toMatchObject({ source: "pos", state: null, link: null });
+    expect(list([receipt])).toEqual([{ ...without, receiptLink: receipt }]);
+  });
+});
 
 describe("ownerActivity", () => {
   it("makes one row of a sale's payments, with its fiat amount, note and employee", () => {

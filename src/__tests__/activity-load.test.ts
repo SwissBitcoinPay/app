@@ -3,6 +3,7 @@ import { bytesToHex } from "@noble/hashes/utils.js";
 import { DEFAULT_RELAYS } from "@/config/relays";
 import { REMOVED_SEAT_GRACE_SECONDS } from "@/config/team";
 import {
+  isReceiptLink,
   loadMemberActivity,
   loadOwnerRecords,
   readDeclarations,
@@ -15,6 +16,7 @@ import {
   readTeamLinks,
   teamLinkHolders
 } from "@/features/activity/declared-links";
+import { cardFinal } from "@/features/payment-link/card-settle";
 import { NO_SEATS } from "@/features/activity/takers";
 import { TEAM_TIMEOUT_MS } from "@/lib/team/shared";
 import { memberActivity, ownerActivity, removedKey } from "@/features/activity/model";
@@ -23,12 +25,14 @@ import type { WalletPayment } from "@/lib/breez/types";
 import { deriveIntegrationKeys } from "@/lib/integrations/keys";
 import { decodeBolt11 } from "@/lib/lightning/bolt11";
 import type { Invoice } from "@/lib/lightning/lnurl";
+import { randomNostrKeys } from "@/lib/nostr/keys";
 import { publishToRelays } from "@/lib/nostr/pool";
 import { newCardReturn, publishCardAnnouncement } from "@/lib/payment-link/card-announcement";
 import { finalPayload } from "@/lib/payment-link/final";
 import {
   createPaymentLink,
   finalLinkEvent,
+  finalLinkPayload,
   ownerFinalLinkEvent,
   publishLinkEvent,
   PAYMENT_LINK_TIMEOUT_MS,
@@ -104,6 +108,15 @@ const START = Date.UTC(2026, 9, 3, 13, 10, 30) / 1000;
 const END = START + 600;
 const FIAT = { minor: 2450, digits: 2, currency: "CHF" };
 const ALICE = { kind: "member", id: MEMBER, name: "Alice" } as const;
+/** Alice's device, as it joined the team. */
+const MEMBERSHIP = {
+  version: 1,
+  team: team.publicKey,
+  secret: bytesToHex(memberSecret(team, MEMBER)),
+  name: "Alice",
+  deviceId: "00112233445566778899aabbccddeeff",
+  joinedAt: START - 3600
+} as const;
 
 const payload: PaymentLinkPayload = {
   version: 3,
@@ -141,7 +154,14 @@ async function employeeSale(
   linkRelays: readonly string[] = DEFAULT_RELAYS
 ) {
   const saleKey = new Uint8Array(32).fill(1);
-  const shown = invoice(1);
+  const sale = await recordedSale(1, paidAt);
+  return { ...sale, link: await recordedLink(saleKey, linkPayload, linkRelays), saleKey };
+}
+
+/** An employee's sale, its key's bytes `n`, as its device leaves it: declared and recorded. */
+async function recordedSale(n: number, paidAt: number | null) {
+  const saleKey = new Uint8Array(32).fill(n);
+  const shown = invoice(n);
   await declareInvoice(saleRegistry(deriveBusinessRegistry(team), saleKey), shown, {
     fiat: FIAT,
     note: "Table 4"
@@ -164,7 +184,18 @@ async function employeeSale(
     }),
     DEFAULT_RELAYS
   );
-  const link = createPaymentLink(linkPayload, ORIGIN, START + 30, saleKey, linkRelays);
+  return { shown };
+}
+
+/** A link of the sale of `saleKey`, published and recorded by the employee's device. */
+async function recordedLink(
+  saleKey: Uint8Array,
+  linkPayload: PaymentLinkPayload = payload,
+  linkRelays: readonly string[] = DEFAULT_RELAYS,
+  receiptOf?: string,
+  author = randomNostrKeys()
+) {
+  const link = createPaymentLink(linkPayload, ORIGIN, START + 30, saleKey, linkRelays, author);
   await publishPaymentLink(link);
   await publishMemberRecord(
     memberKeys,
@@ -175,11 +206,22 @@ async function employeeSale(
       createdAt: START + 30,
       onchainTag: null,
       relays: [...linkRelays],
-      sealedKey: sealLinkKey(link.secretKey, deriveRegistryReader(team).publicKey)
+      sealedKey: sealLinkKey(link.secretKey, deriveRegistryReader(team).publicKey),
+      ...(receiptOf ? { receiptOf } : {})
     }),
     DEFAULT_RELAYS
   );
-  return { link, shown, saleKey };
+  return link;
+}
+
+/** The sale `n` paid, its receipt printed with the code of its page, settled as it was made. */
+async function printedSale(n: number, linkPayload: PaymentLinkPayload = payload) {
+  const { shown } = await recordedSale(n, START + 120);
+  const saleKey = new Uint8Array(32).fill(n);
+  const sale = deriveSaleKeys(saleKey).nostr.publicKey;
+  const author = randomNostrKeys();
+  const settled = finalLinkPayload(linkPayload, cardFinal(author.publicKey, START + 120));
+  return { shown, link: await recordedLink(saleKey, settled, undefined, sale, author), sale };
 }
 
 function walletPayment(shown: Invoice): WalletPayment {
@@ -843,6 +885,76 @@ describe("the owner's activity, from the relays", () => {
   });
 });
 
+describe("the sales whose receipt was printed with its page's code", () => {
+  /** The links whose copies the relays are asked for while `read` runs. */
+  async function linksAsked(read: () => Promise<unknown>): Promise<Set<string>> {
+    relays.calls.length = 0;
+    await read();
+    return new Set(
+      relays.calls.flatMap(({ operation, channel, filter }) =>
+        operation === "query" && channel === "anonymous" ? (filter?.authors ?? []) : []
+      )
+    );
+  }
+
+  it("cost a refresh none of their links, while a link shared is read each time", async () => {
+    const { link: shared } = await employeeSale(null);
+    const printed = [];
+    for (const n of [2, 3, 4]) printed.push(await printedSale(n));
+    const refresh = () => readOwnerRecords(team, [member], START + 200, ADDRESS);
+    for (let read = 0; read < 2; read += 1) {
+      const asked = await linksAsked(refresh);
+      expect(asked).toContain(shared.id);
+      for (const { link } of printed) expect(asked).not.toContain(link.id);
+    }
+
+    const { links, sales, receiptLinks } = await refresh();
+    expect(links.map(({ id }) => id)).toEqual([shared.id]);
+    expect(sales).toHaveLength(4);
+    expect(new Map(receiptLinks.map(({ sale, id }) => [sale, id]))).toEqual(
+      new Map(printed.map(({ sale, link }) => [sale, link.id]))
+    );
+
+    // The employee's own list too.
+    await saveMembership(MEMBERSHIP);
+    const asked = await linksAsked(() => loadMemberActivity(START + 200));
+    expect(asked).toContain(shared.id);
+    for (const { link } of printed) expect(asked).not.toContain(link.id);
+    expect((await loadMemberActivity(START + 200))?.receiptLinks).toHaveLength(3);
+  });
+
+  it("have that link read once asked: the sale's, settled, and the business's", async () => {
+    await openTestAccount({ usage: "merchant", signUp: "done" });
+    const recorded = async () =>
+      (await readOwnerRecords(team, [member], START + 200, ADDRESS)).receiptLinks[0]!;
+    const { link, sale } = await printedSale(2);
+    const known = await recorded();
+    expect(known).toMatchObject({ id: link.id, sale });
+    expect([...(await linksAsked(() => isReceiptLink(known, ADDRESS)))]).toEqual([link.id]);
+    expect(await isReceiptLink(known, ADDRESS)).toBe(true);
+    // Recorded for another sale than its own.
+    expect(await isReceiptLink({ ...known, sale: "ab".repeat(32) }, ADDRESS)).toBe(false);
+    // On no relay that answers.
+    for (const relay of DEFAULT_RELAYS) relays.unreachable.add(relay);
+    expect(await isReceiptLink(known, ADDRESS)).toBe(false);
+
+    // A modified app's: another Lightning address, another owner key, a link still to pay.
+    const other = deriveTeamKeys(encodeWalletSecret({ mnemonic: OTHER_MNEMONIC }));
+    for (const wrong of [
+      { ...payload, lightningAddress: "thief@breez.tips" },
+      { ...payload, owner: deriveLinkOwner(other).publicKey }
+    ]) {
+      relays.resetRelays();
+      await printedSale(2, wrong);
+      expect(await isReceiptLink(await recorded(), ADDRESS)).toBe(false);
+    }
+    relays.resetRelays();
+    await recordedLink(new Uint8Array(32).fill(2), payload, undefined, sale);
+    expect(await isReceiptLink(await recorded(), ADDRESS)).toBe(false);
+    closeAccount();
+  });
+});
+
 describe("the owner's records, a relay never answering", () => {
   /** The relay of the list that never answers: each call on it waits for its whole timeout. */
   const SILENT = DEFAULT_RELAYS[DEFAULT_RELAYS.length - 1]!;
@@ -995,14 +1107,7 @@ describe("the owner's records, a relay never answering", () => {
 
 describe("an employee's activity, from its own records", () => {
   it("reads its sales and links back, a sale paid through its link once", async () => {
-    await saveMembership({
-      version: 1,
-      team: team.publicKey,
-      secret: bytesToHex(memberSecret(team, MEMBER)),
-      name: "Alice",
-      deviceId: "00112233445566778899aabbccddeeff",
-      joinedAt: START - 3600
-    });
+    await saveMembership(MEMBERSHIP);
     const { link } = await employeeSale(START + 120);
 
     const data = await loadMemberActivity(START + 200);
@@ -1090,6 +1195,42 @@ describe("the declarations of a sale the team shared as a link", () => {
       expect.objectContaining({ fiat: FIAT, note: "Table 4" })
     ]);
     expect(found?.get(other.decoded.paymentHash)).toEqual([]);
+  });
+
+  it("names on its row, past the links' month, its link once it tells the sale paid", async () => {
+    const { link, shown, saleKey } = await employeeSale(START + 120);
+    const hash = shown.decoded.paymentHash;
+    const row = async () => {
+      const declarations = await readDeclarations(team, [hash], seats, holders());
+      const [item, ...others] = ownerActivity({
+        payments: [walletPayment(shown)],
+        declarations,
+        // The records of the month alone are read: neither the link nor the sale.
+        links: [],
+        sales: [],
+        members: new Map([[MEMBER, ALICE]]),
+        now: START + 90 * 24 * 3600
+      });
+      expect(others).toEqual([]);
+      return item;
+    };
+    const before = await row();
+    expect(before).toMatchObject({ source: "pos", state: null, link: null });
+
+    const final = finalPayload({
+      status: "paid",
+      received: 49_000n,
+      due: 49_000n,
+      point: { hour: START - (START % 3600), rate: 50_000 },
+      lightning: [{ invoice: shown.pr, preimage: preimagePair(1).preimage }],
+      onchain: null,
+      link: link.id
+    });
+    await publishLinkEvent(finalLinkEvent(link, START + 30, final, START + 200), link.secretKey);
+    expect(await row()).toEqual({
+      ...before,
+      link: { id: link.id, key: saleKey, relays: [...DEFAULT_RELAYS] }
+    });
   });
 
   it("tells a sale never shared as it was declared", async () => {

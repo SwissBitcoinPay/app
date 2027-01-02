@@ -8,11 +8,12 @@ import type { OwnerRubric } from "./OwnerRubrics";
  */
 
 /** An employee's rubrics, in the order of its tabs. */
-export type MemberRubric = "profile" | "display" | "network" | "help" | "account";
+export type MemberRubric = "profile" | "display" | "printing" | "network" | "help" | "account";
 
 export const MEMBER_RUBRICS: readonly MemberRubric[] = [
   "profile",
   "display",
+  "printing",
   "network",
   "help",
   "account"
@@ -26,6 +27,7 @@ export const RUBRIC_ICONS: Record<OwnerRubric, IconName> = {
   promotion: "bullhorn",
   display: "eye",
   charging: "coins",
+  printing: "print",
   payouts: "landmark",
   network: "circle-nodes",
   security: "shield-halved",
@@ -41,6 +43,7 @@ export const RUBRIC_LABELS = {
   promotion: "settings.groups.promotion",
   display: "settings.groups.display",
   charging: "settings.groups.charging",
+  printing: "settings.groups.printing",
   payouts: "settings.groups.payouts",
   network: "settings.groups.network",
   security: "settings.recovery.group",
@@ -62,6 +65,7 @@ export const SECTION_LABELS = {
 export const MEMBER_ICONS: Record<MemberRubric, IconName> = {
   profile: "users",
   display: RUBRIC_ICONS.display,
+  printing: RUBRIC_ICONS.printing,
   network: RUBRIC_ICONS.network,
   help: RUBRIC_ICONS.help,
   account: RUBRIC_ICONS.account
@@ -71,6 +75,7 @@ export const MEMBER_ICONS: Record<MemberRubric, IconName> = {
 export const MEMBER_LABELS = {
   profile: "settings.yourProfile",
   display: RUBRIC_LABELS.display,
+  printing: RUBRIC_LABELS.printing,
   network: RUBRIC_LABELS.network,
   help: RUBRIC_LABELS.help,
   account: RUBRIC_LABELS.account

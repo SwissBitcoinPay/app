@@ -37,6 +37,7 @@ const GLYPHS = {
   bell: { code: 0xf0f3, face: "solid" },
   bitcoin: { code: 0xf379, face: "brands" },
   "bitcoin-sign": { code: 0xe0b4, face: "solid" },
+  "bluetooth-b": { code: 0xf294, face: "brands" },
   bolt: { code: 0xf0e7, face: "solid" },
   bookmark: { code: 0xf02e, face: "solid" },
   briefcase: { code: 0xf0b1, face: "solid" },

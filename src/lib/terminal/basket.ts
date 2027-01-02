@@ -113,6 +113,30 @@ export function basketTotal(
   return { status: "ok", minor, units };
 }
 
+/** A line of a sale's basket as its receipt prints it: the article's name then, and its amount. */
+export type SaleLine = { name: string; quantity: number; minor: number };
+
+/**
+ * The basket's lines in `to`'s minor units, as basketTotal counts them: their sum is its total.
+ * Null without a rate of an article's currency.
+ */
+export function saleLines(
+  basket: Basket,
+  articles: readonly Article[],
+  to: SaleCurrency,
+  rateOf: RateOf
+): SaleLine[] | null {
+  const lines: SaleLine[] = [];
+  for (const { id, quantity } of basket) {
+    const article = articles.find((item) => item.id === id);
+    if (!article) continue;
+    const unit = unitPrice(article, to, rateOf);
+    if (unit === undefined) return null;
+    lines.push({ name: article.name, quantity, minor: unit * quantity });
+  }
+  return lines;
+}
+
 /** The basket without the lines whose article is no longer in the catalogue. */
 export function keptLines(basket: Basket, articles: readonly Article[]): Basket {
   const kept = basket.filter((line) => articles.some(({ id }) => id === line.id));

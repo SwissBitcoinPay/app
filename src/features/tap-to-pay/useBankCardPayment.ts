@@ -199,10 +199,11 @@ export function useBankCardPayment({
         await clearPendingBankCardPayment(saleKey).catch(() => undefined);
         const paidAt = new Date();
         if (bankCardSaleRecorded({ test, livemode: outcome.payment.livemode })) {
+          const paidAtSeconds = Math.floor(paidAt.getTime() / 1000);
           void recordBankCardSale({
             profile,
             sale,
-            paidAt: Math.floor(paidAt.getTime() / 1000),
+            paidAt: paidAtSeconds,
             stripe: {
               paymentIntent: outcome.payment.paymentIntentId,
               brand: outcome.payment.brand,
@@ -212,7 +213,8 @@ export function useBankCardPayment({
           });
           void settlePhoneCardSale(saleKey, {
             paymentIntent: outcome.payment.paymentIntentId,
-            ...(outcome.payment.livemode ? {} : { test: true })
+            ...(outcome.payment.livemode ? {} : { test: true }),
+            paidAt: paidAtSeconds
           });
         }
         set({ phase: "paid", payment: outcome.payment, paidAt, test });

@@ -652,6 +652,7 @@ export function useOwnerActivity(listLimit: number = LIST_LIMIT, ownLimit: numbe
         depositPages,
         deposits: deposits ?? [],
         links,
+        receiptLinks: records?.receiptLinks,
         sales,
         bankCardSales,
         ...activityPeople(records),
@@ -976,6 +977,7 @@ export function useMemberActivity() {
     ? memberActivity({
         sales: data.sales,
         links: data.links,
+        receiptLinks: data.receiptLinks,
         bankCardSales: data.bankCardSales,
         now
       })

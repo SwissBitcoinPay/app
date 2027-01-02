@@ -135,7 +135,8 @@ async function employeeSale(
   content: PaymentLinkPayload = payload,
   onchainTag: string | null = null,
   tolerance?: number,
-  linkRelays: readonly string[] = PAYMENT_LINK_RELAYS
+  linkRelays: readonly string[] = PAYMENT_LINK_RELAYS,
+  receiptOf?: string
 ) {
   const saleKey = new Uint8Array(32).fill(saleByte);
   const shown = invoice(n);
@@ -173,6 +174,7 @@ async function employeeSale(
       createdAt: START + 30,
       onchainTag,
       ...(tolerance === undefined ? {} : { tolerance }),
+      ...(receiptOf ? { receiptOf } : {}),
       relays: [...linkRelays],
       sealedKey: "A".repeat(200)
     }),
@@ -451,6 +453,17 @@ describe("the owner's final versions of the employees' links", () => {
 
     expect(await findOwnerFinalJobs(team, holders, ADDRESS, RIPE)).toEqual([]);
     expect(await publishOwnerFinal(team, job, paidSettlement(shown), RIPE)).toBe("alreadyFinal");
+  });
+
+  it("read nothing of a link made for a printed receipt, settled as it was made", async () => {
+    const { link } = await employeeSale();
+    const receipt = await employeeSale(2, 2, payload, null, undefined, undefined, "e1".repeat(32));
+    relays.calls.length = 0;
+    const jobs = await findOwnerFinalJobs(team, holders, ADDRESS, RIPE);
+    expect(jobs?.map(({ id }) => id)).toEqual([link.id]);
+    const asked = relays.calls.flatMap(({ filter }) => filter?.authors ?? []);
+    expect(asked).toContain(link.id);
+    expect(asked).not.toContain(receipt.link.id);
   });
 
   it("never call canceled a link whose final version, its own or the owner's, says it was paid", async () => {

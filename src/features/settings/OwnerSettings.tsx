@@ -13,6 +13,7 @@ import { ShownProfileCard } from "@/features/profiles/ShownProfileCard";
 import { PromotionRubric } from "@/features/promotion/PromotionSettings";
 import { SupportPanel } from "@/features/support/SupportSettings";
 import { PosFrame } from "@/features/terminal/PosFrame";
+import { PrintingRubric, usePrintingSummary } from "@/features/receipt/PrintingSettings";
 import { usePosProfile } from "@/features/terminal/pos";
 import type { MerchantSettings } from "@/lib/settings/merchant";
 import { gutter, space } from "@/theme";
@@ -61,6 +62,7 @@ const RUBRIC_PAGES: Record<OwnerRubric, Href> = {
   promotion: "/settings/promotion",
   display: "/settings/display",
   charging: "/settings/charging",
+  printing: "/settings/printing",
   payouts: "/settings/payouts",
   network: "/settings/network",
   security: "/settings/security",
@@ -84,6 +86,7 @@ export function ownerRubrics(appOnly: boolean): OwnerRubric[] {
         "promotion",
         "display",
         "charging",
+        "printing",
         "payouts",
         "network",
         "security",
@@ -107,7 +110,7 @@ export function ownerSections(appOnly: boolean): readonly OwnerSection[] {
     ? [{ key: "app", rubrics: app }]
     : [
         { key: "business", rubrics: ["identity", "address", "billing", "promotion"] },
-        { key: "payments", rubrics: ["charging", "payouts"] },
+        { key: "payments", rubrics: ["charging", "printing", "payouts"] },
         { key: "app", rubrics: app }
       ];
 }
@@ -249,6 +252,8 @@ export function RubricContent({
       );
     case "charging":
       return <ChargingRubric settings={settings} />;
+    case "printing":
+      return <PrintingRubric />;
     case "payouts":
       return <PayoutsRubric settings={settings} />;
     case "network":
@@ -294,6 +299,7 @@ function OwnerHub({
   const headerNavigation = useHeaderNavigation();
   const theme = useThemePreferenceChoice();
   const amountUnit = useAmountUnitChoice();
+  const printing = usePrintingSummary();
   const groups = ownerSections(cardHolder || card).map(({ key, rubrics }) => ({
     key,
     label: t(SECTION_LABELS[key]),
@@ -303,7 +309,8 @@ function OwnerHub({
       summary: rubricSummary(t, rubric, settings, languageTag, {
         cardHolder,
         theme,
-        amountUnit
+        amountUnit,
+        printing
       }),
       icon: RUBRIC_ICONS[rubric],
       onPress: () => router.push(RUBRIC_PAGES[rubric]),
