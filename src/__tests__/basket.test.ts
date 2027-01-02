@@ -3,6 +3,7 @@ import {
   MAX_LINE_QUANTITY,
   articleOfBarcode,
   basketTotal,
+  saleLines,
   gtinKey,
   changeQuantity,
   keptLines,
@@ -73,6 +74,26 @@ describe("basket", () => {
     expect(basketTotal(basket, [a], CHF, rateOf)).toEqual({ status: "ok", minor: 700, units: 2 });
     expect(keptLines(basket, [a])).toEqual([{ id: a.id, quantity: 2 }]);
     expect(keptLines(basket, [a, b])).toBe(basket);
+  });
+
+  it("lists its lines for a receipt, whose sum is its total", () => {
+    const a = article("a", 350);
+    const e = article("e", 333, { currency: "EUR" });
+    const basket: Basket = [
+      { id: a.id, quantity: 2 },
+      { id: e.id, quantity: 3 },
+      { id: "gone", quantity: 1 }
+    ];
+    const lines = saleLines(basket, [a, e], CHF, rateOf)!;
+    expect(lines.map(({ name, quantity }) => [name, quantity])).toEqual([
+      ["Article a", 2],
+      ["Article e", 3]
+    ]);
+    expect(basketTotal(basket, [a, e], CHF, rateOf)).toMatchObject({
+      minor: lines.reduce((sum, { minor }) => sum + minor, 0)
+    });
+    // No rate of an article's currency: no lines, never approximate ones.
+    expect(saleLines(basket, [a, e], CHF, () => undefined)).toBeNull();
   });
 
   it("converts an article of another currency at both rates, to the nearest minor unit, half up", () => {

@@ -2565,6 +2565,103 @@ const pt: Translations = {
       }
     }
   },
+  receipts: {
+    print: "Imprimir o recibo",
+    printAgain: "Reimprimir o recibo",
+    printing: "A imprimir…",
+    printed: "Recibo impresso",
+    retry: "Tentar novamente",
+    openSettings: "Abrir as definições",
+    stillPaid: "A venda está paga.",
+    ticket: {
+      takenBy: "Cobrado por {{name}}",
+      duplicate: "Duplicado",
+      test: "Recibo de teste",
+      rate: "1 BTC = {{price}}",
+      lightning: "Lightning",
+      bitcoin: "Bitcoin",
+      mixed: "Lightning e Bitcoin",
+      card: "Cartão bancário",
+      cardNumber: "Cartão",
+      application: "Aplicação",
+      aid: "AID",
+      authorization: "Código de autorização",
+      response: "Resposta",
+      reference: "Referência",
+      // Under the QR code of the sale's page.
+      page: "Ver este pagamento online",
+      thanks: "Obrigado"
+    },
+    failures: {
+      paper: { title: "Sem papel", text: "Coloque um rolo novo e tente novamente." },
+      cover: { title: "Tampa aberta", text: "Feche a tampa da impressora e tente novamente." },
+      overheated: {
+        title: "Impressora demasiado quente",
+        text: "Deixe-a arrefecer alguns minutos e tente novamente."
+      },
+      unreachable: {
+        title: "A impressora não responde",
+        text: "Verifique se está ligada e tente novamente.",
+        network: "Verifique se está ligada e na mesma rede."
+      },
+      busy: {
+        title: "Impressora ocupada",
+        text: "Aguarde o fim do recibo em curso e tente novamente."
+      },
+      bluetoothOff: { title: "Bluetooth desativado", text: "Ative-o e tente novamente." },
+      bluetoothDenied: {
+        title: "Acesso a dispositivos próximos recusado",
+        text: "Autorize-o nas definições do Android e tente novamente."
+      },
+      unknown: { title: "O recibo não saiu", text: "Verifique a impressora e tente novamente." }
+    },
+    settings: {
+      printer: "Impressora de recibos",
+      builtIn: "Impressora integrada",
+      builtInCaption: "{{maker}} · papel de {{width}} mm",
+      checking: "A verificar a impressora…",
+      ready: "Pronta",
+      error: "Erro",
+      bluetooth: "Impressora Bluetooth",
+      bluetoothHint: "Já associada a este dispositivo",
+      bluetoothCaption: "Bluetooth · {{width}} mm",
+      changeDevice: "Mudar de dispositivo",
+      network: "Impressora de rede",
+      networkHint: "Pelo seu endereço IP",
+      networkCaption: "Papel de {{width}} mm",
+      address: "Endereço",
+      system: "Impressão do sistema",
+      systemHint: "A janela de impressão do dispositivo",
+      systemInUse: "A janela de impressão do dispositivo abre para cada recibo",
+      none: "Nenhuma impressora",
+      noneCaption: "Escolha como imprimir os seus recibos",
+      disable: "Não imprimir",
+      another: "Usar outra impressora",
+      choose: "Escolher uma impressora",
+      paper: "Largura do papel",
+      millimetres: "{{width}} mm",
+      auto: "Impressão automática",
+      autoCaption: "Assim que uma venda é paga",
+      test: "Recibo de teste",
+      testAction: "Imprimir",
+      tested: "Recibo de teste impresso",
+      saveFailed: "Esta escolha não foi guardada neste dispositivo. Tente novamente.",
+      devices: "Dispositivos associados",
+      devicesHint: "Escolha a sua impressora de recibos.",
+      androidBluetooth: "Definições de Bluetooth do Android",
+      noDevice: "Nenhum dispositivo associado",
+      noDeviceHint: "Associe a impressora nas definições de Bluetooth do Android e volte aqui.",
+      bluetoothOff: "Ative-o para ver a sua impressora.",
+      bluetoothDenied: "Autorize-o nas definições do Android para ver a sua impressora.",
+      networkTitle: "Endereço da impressora",
+      networkText: "A impressora e este dispositivo têm de estar na mesma rede.",
+      host: "Endereço IP ou nome",
+      hostInvalid: "Endereço inválido",
+      port: "Porta",
+      portInvalid: "Porta inválida",
+      portHint: "{{port}} para quase todas as impressoras de recibos."
+    }
+  },
   paymentLink: {
     // The page's footer: sattle.me's logo after common.poweredBy, a link to its site.
     poweredBySattle: "Powered by sattle.me",
@@ -5223,6 +5320,7 @@ const pt: Translations = {
       address: "Morada",
       billing: "Faturação",
       charging: "Cobranças",
+      printing: "Impressão",
       payouts: "Transferências",
       display: "Visualização",
       network: "Rede",
@@ -6437,6 +6535,10 @@ const pt: Translations = {
     withCount_one: "{{label}}, {{count}} novidade",
     withCount_other: "{{label}}, {{count}} novidades",
     items: {
+      receipts: {
+        title: "Recibos",
+        body: "Imprima um recibo após cada venda, com um toque ou automaticamente. A impressora escolhe-se em Definições › Impressão."
+      },
       promotion: {
         title: "Dê a conhecer o seu negócio, gratuitamente",
         body: "A sattle.me anuncia-o nas suas redes e no seu site: a app prepara o email por si."
@@ -6512,6 +6614,8 @@ const pt: Translations = {
       salesToday: "595,40 CHF",
       salesYear: "48 250,00 CHF",
       posterPhrase: "Deixe uma gorjeta",
+      receiptBuiltIn: "Integrada",
+      receiptAuto: "Automática",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

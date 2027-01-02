@@ -42,6 +42,8 @@ import { OBSERVE_CHOICE_KEY } from "@/lib/observe/choice-format";
 import { resetObserveChoice } from "@/lib/observe/observe";
 import { clearPendingLinks } from "@/lib/payment-link/pending";
 import { PROFILES_HINT_KEY } from "@/features/profiles/hint-format";
+import { resetPrinterSetting } from "@/features/receipt/printer";
+import { PRINTER_KEY } from "@/features/receipt/printer-format";
 import { resetDeviceRefusal } from "@/features/tap-to-pay/device-refusal";
 import { forgetAccountSales } from "@/features/terminal/sale-follow";
 import { PROFILE_CARDS_KEY } from "@/lib/profiles/card-summary";
@@ -115,6 +117,7 @@ const SECURE_KEYS = [
   DISCREET_STORE_KEY,
   RECEIVE_ONCHAIN_KEY,
   AMOUNT_UNIT_KEY,
+  PRINTER_KEY,
   THEME_KEY,
   COUNTRY_DETECTION_KEY,
   POS_MODE_STORE_KEY,
@@ -246,6 +249,8 @@ export async function wipeDevice(): Promise<void> {
   for (const key of SECURE_KEYS) await attempt(() => SecureStore.deleteItemAsync(key, OPTIONS));
   // "Currency shown first" read again once its key is gone: the default (settings/amount-unit.ts).
   resetAmountUnit();
+  // "Printing" too: no printer chosen (src/features/receipt/printer.ts).
+  resetPrinterSetting();
   // "Theme" too: the device's own theme again, at once (src/features/appearance/).
   resetThemePreference();
   // Stripe's refusal of this phone too: proven again by the next account's reader.

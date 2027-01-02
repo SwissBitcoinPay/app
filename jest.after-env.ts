@@ -17,6 +17,7 @@ import type * as WebViewFake from "./jest/react-native-webview";
 import { resetCardSocket } from "./jest/card-socket";
 import { resetInvoiceTag } from "./jest/invoice-tag";
 import { resetPasskeySignal } from "./jest/passkey-signal";
+import { resetReceiptPrinter } from "./jest/receipt-printer";
 import { resetSoftKeyboard } from "./jest/soft-keyboard";
 import { resetFieldCalls } from "./jest/text-input";
 import { resetThemeCrossfade } from "./jest/theme-crossfade";
@@ -175,6 +176,15 @@ beforeEach(async () => {
     .resetNodeAliases();
   // No invoice printed nor shared yet, none read (src/features/invoices/).
   jest.requireMock<typeof PrintFake>("expo-print").resetPrint();
+  // No receipt printer in the build (jest/receipt-printer.ts), this device's choice not read yet,
+  // no receipt come out by itself (src/features/receipt/).
+  resetReceiptPrinter();
+  jest
+    .requireActual<typeof import("@/features/receipt/printer")>("./src/features/receipt/printer")
+    .resetPrinterSetting();
+  jest
+    .requireActual<typeof import("@/features/receipt/print")>("./src/features/receipt/print")
+    .resetAutoPrint();
   // Notifications not allowed nor refused yet (jest/expo-notifications.ts).
   jest
     .requireMock<typeof import("./jest/expo-notifications")>("expo-notifications")

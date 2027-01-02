@@ -2538,6 +2538,106 @@ const fi: Translations = {
       }
     }
   },
+  receipts: {
+    print: "Tulosta kuitti",
+    printAgain: "Tulosta kuitti uudelleen",
+    printing: "Tulostetaan…",
+    printed: "Kuitti tulostettu",
+    retry: "Yritä uudelleen",
+    openSettings: "Avaa asetukset",
+    stillPaid: "Myynti on maksettu.",
+    ticket: {
+      takenBy: "Veloittaja: {{name}}",
+      duplicate: "Kaksoiskappale",
+      test: "Testikuitti",
+      rate: "1 BTC = {{price}}",
+      lightning: "Lightning",
+      bitcoin: "Bitcoin",
+      mixed: "Lightning ja Bitcoin",
+      card: "Pankkikortti",
+      cardNumber: "Kortti",
+      application: "Sovellus",
+      aid: "AID",
+      authorization: "Valtuutuskoodi",
+      response: "Vastaus",
+      reference: "Viite",
+      // Under the QR code of the sale's page.
+      page: "Katso tämä maksu verkossa",
+      thanks: "Kiitos"
+    },
+    failures: {
+      paper: { title: "Paperi loppu", text: "Vaihda uusi rulla ja yritä uudelleen." },
+      cover: { title: "Kansi auki", text: "Sulje tulostimen kansi ja yritä uudelleen." },
+      overheated: {
+        title: "Tulostin liian kuuma",
+        text: "Anna sen jäähtyä muutama minuutti ja yritä uudelleen."
+      },
+      unreachable: {
+        title: "Tulostin ei vastaa",
+        text: "Tarkista, että se on päällä, ja yritä uudelleen.",
+        network: "Tarkista, että se on päällä ja samassa verkossa."
+      },
+      busy: {
+        title: "Tulostin varattu",
+        text: "Odota, että edellinen kuitti valmistuu, ja yritä uudelleen."
+      },
+      bluetoothOff: {
+        title: "Bluetooth on pois päältä",
+        text: "Ota se käyttöön ja yritä uudelleen."
+      },
+      bluetoothDenied: {
+        title: "Pääsy lähellä oleviin laitteisiin estetty",
+        text: "Salli se Androidin asetuksista ja yritä uudelleen."
+      },
+      unknown: { title: "Kuitti ei tulostunut", text: "Tarkista tulostin ja yritä uudelleen." }
+    },
+    settings: {
+      printer: "Kuittitulostin",
+      builtIn: "Sisäänrakennettu tulostin",
+      builtInCaption: "{{maker}} · {{width}} mm:n paperi",
+      checking: "Tarkistetaan tulostinta…",
+      ready: "Valmis",
+      error: "Virhe",
+      bluetooth: "Bluetooth-tulostin",
+      bluetoothHint: "Jo yhdistetty tähän laitteeseen",
+      bluetoothCaption: "Bluetooth · {{width}} mm",
+      changeDevice: "Vaihda laitetta",
+      network: "Verkkotulostin",
+      networkHint: "IP-osoitteen avulla",
+      networkCaption: "{{width}} mm:n paperi",
+      address: "Osoite",
+      system: "Järjestelmän tulostus",
+      systemHint: "Laitteen tulostusikkuna",
+      systemInUse: "Laitteen tulostusikkuna avautuu jokaiselle kuitille",
+      none: "Ei tulostinta",
+      noneCaption: "Valitse, miten kuitit tulostetaan",
+      disable: "Älä tulosta",
+      another: "Käytä toista tulostinta",
+      choose: "Valitse tulostin",
+      paper: "Paperin leveys",
+      millimetres: "{{width}} mm",
+      auto: "Automaattinen tulostus",
+      autoCaption: "Heti kun myynti on maksettu",
+      test: "Testikuitti",
+      testAction: "Tulosta",
+      tested: "Testikuitti tulostettu",
+      saveFailed: "Valintaa ei voitu tallentaa tälle laitteelle. Yritä uudelleen.",
+      devices: "Yhdistetyt laitteet",
+      devicesHint: "Valitse kuittitulostimesi.",
+      androidBluetooth: "Androidin Bluetooth-asetukset",
+      noDevice: "Ei yhdistettyjä laitteita",
+      noDeviceHint: "Yhdistä tulostin Androidin Bluetooth-asetuksissa ja palaa sitten tänne.",
+      bluetoothOff: "Ota se käyttöön nähdäksesi tulostimesi.",
+      bluetoothDenied: "Salli se Androidin asetuksista nähdäksesi tulostimesi.",
+      networkTitle: "Tulostimen osoite",
+      networkText: "Tulostimen ja tämän laitteen on oltava samassa verkossa.",
+      host: "IP-osoite tai nimi",
+      hostInvalid: "Virheellinen osoite",
+      port: "Portti",
+      portInvalid: "Virheellinen portti",
+      portHint: "{{port}} lähes kaikissa kuittitulostimissa."
+    }
+  },
   paymentLink: {
     // The page's footer: sattle.me's logo after common.poweredBy, a link to its site.
     poweredBySattle: "Powered by sattle.me",
@@ -5164,6 +5264,7 @@ const fi: Translations = {
       address: "Osoite",
       billing: "Laskutus",
       charging: "Maksujen vastaanotto",
+      printing: "Tulostus",
       payouts: "Tilisiirrot",
       display: "Näyttö",
       network: "Verkko",
@@ -6364,6 +6465,10 @@ const fi: Translations = {
     withCount_one: "{{label}}, {{count}} uutuus",
     withCount_other: "{{label}}, {{count}} uutuutta",
     items: {
+      receipts: {
+        title: "Kuitit",
+        body: "Tulosta kuitti jokaisen myynnin jälkeen napauttamalla tai automaattisesti. Tulostin valitaan kohdassa Asetukset › Tulostus."
+      },
       promotion: {
         title: "Tee yrityksesi tunnetuksi ilmaiseksi",
         body: "sattle.me esittelee sen somessaan ja verkkosivuillaan: sovellus valmistelee viestin puolestasi."
@@ -6439,6 +6544,8 @@ const fi: Translations = {
       salesToday: "595,40 CHF",
       salesYear: "48 250,00 CHF",
       posterPhrase: "Jätä juomaraha",
+      receiptBuiltIn: "Kiinteä",
+      receiptAuto: "Automaattinen",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

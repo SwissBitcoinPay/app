@@ -117,6 +117,7 @@ describe("The index of Settings", () => {
       "profile",
       "theme",
       "install",
+      "printer",
       "relays",
       "support",
       "support-attach",

@@ -19,7 +19,13 @@ import type { CatalogEntry } from "@/lib/catalog/article";
 import { getDeviceLocale } from "@/lib/locale/device";
 import { logFailure } from "@/lib/log/log";
 import { currencyDigits } from "@/lib/terminal/amount";
-import { changeQuantity, keptLines, type Basket, type RateOf } from "@/lib/terminal/basket";
+import {
+  changeQuantity,
+  keptLines,
+  type Basket,
+  type RateOf,
+  type SaleLine
+} from "@/lib/terminal/basket";
 import {
   isCardHolderProfile,
   isMemberProfile,
@@ -84,6 +90,11 @@ export type Sale = {
    * keypad's amount: the lines its payment empties, and gives back if it is replaced (RBF).
    */
   basket: Basket | null;
+  /**
+   * The basket's lines at the sale's own rates, for its receipt (src/lib/receipt/): an article
+   * renamed or repriced since changes nothing. Absent for the keypad's amount.
+   */
+  lines?: readonly SaleLine[] | null;
 };
 
 /**

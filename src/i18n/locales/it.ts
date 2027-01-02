@@ -2586,6 +2586,106 @@ const it: Translations = {
       }
     }
   },
+  receipts: {
+    print: "Stampa la ricevuta",
+    printAgain: "Ristampa la ricevuta",
+    printing: "Stampa in corso…",
+    printed: "Ricevuta stampata",
+    retry: "Riprova",
+    openSettings: "Apri le impostazioni",
+    stillPaid: "La vendita è pagata.",
+    ticket: {
+      takenBy: "Incassato da {{name}}",
+      duplicate: "Duplicato",
+      test: "Ricevuta di prova",
+      rate: "1 BTC = {{price}}",
+      lightning: "Lightning",
+      bitcoin: "Bitcoin",
+      mixed: "Lightning e Bitcoin",
+      card: "Carta bancaria",
+      cardNumber: "Carta",
+      application: "Applicazione",
+      aid: "AID",
+      authorization: "Codice di autorizzazione",
+      response: "Risposta",
+      reference: "Riferimento",
+      // Under the QR code of the sale's page.
+      page: "Vedi questo pagamento online",
+      thanks: "Grazie"
+    },
+    failures: {
+      paper: { title: "Carta esaurita", text: "Inserisci un nuovo rotolo, poi riprova." },
+      cover: {
+        title: "Coperchio aperto",
+        text: "Chiudi il coperchio della stampante, poi riprova."
+      },
+      overheated: {
+        title: "Stampante troppo calda",
+        text: "Lasciala raffreddare qualche minuto, poi riprova."
+      },
+      unreachable: {
+        title: "La stampante non risponde",
+        text: "Controlla che sia accesa, poi riprova.",
+        network: "Controlla che sia accesa e sulla stessa rete."
+      },
+      busy: {
+        title: "Stampante occupata",
+        text: "Attendi la fine della ricevuta in corso, poi riprova."
+      },
+      bluetoothOff: { title: "Bluetooth disattivato", text: "Attivalo, poi riprova." },
+      bluetoothDenied: {
+        title: "Accesso ai dispositivi vicini negato",
+        text: "Consentilo nelle impostazioni di Android, poi riprova."
+      },
+      unknown: { title: "La ricevuta non è uscita", text: "Controlla la stampante, poi riprova." }
+    },
+    settings: {
+      printer: "Stampante di ricevute",
+      builtIn: "Stampante integrata",
+      builtInCaption: "{{maker}} · carta da {{width}} mm",
+      checking: "Verifica della stampante…",
+      ready: "Pronta",
+      error: "Errore",
+      bluetooth: "Stampante Bluetooth",
+      bluetoothHint: "Già associata a questo dispositivo",
+      bluetoothCaption: "Bluetooth · {{width}} mm",
+      changeDevice: "Cambia dispositivo",
+      network: "Stampante di rete",
+      networkHint: "Con il suo indirizzo IP",
+      networkCaption: "Carta da {{width}} mm",
+      address: "Indirizzo",
+      system: "Stampa di sistema",
+      systemHint: "La finestra di stampa del dispositivo",
+      systemInUse: "La finestra di stampa del dispositivo si apre per ogni ricevuta",
+      none: "Nessuna stampante",
+      noneCaption: "Scegli come stampare le tue ricevute",
+      disable: "Non stampare",
+      another: "Usa un'altra stampante",
+      choose: "Scegli una stampante",
+      paper: "Larghezza della carta",
+      millimetres: "{{width}} mm",
+      auto: "Stampa automatica",
+      autoCaption: "Appena una vendita è pagata",
+      test: "Ricevuta di prova",
+      testAction: "Stampa",
+      tested: "Ricevuta di prova stampata",
+      saveFailed: "Questa scelta non è stata salvata su questo dispositivo. Riprova.",
+      devices: "Dispositivi associati",
+      devicesHint: "Scegli la tua stampante di ricevute.",
+      androidBluetooth: "Impostazioni Bluetooth di Android",
+      noDevice: "Nessun dispositivo associato",
+      noDeviceHint: "Associa la stampante nelle impostazioni Bluetooth di Android, poi torna qui.",
+      bluetoothOff: "Attivalo per vedere la tua stampante.",
+      bluetoothDenied: "Consentilo nelle impostazioni di Android per vedere la tua stampante.",
+      networkTitle: "Indirizzo della stampante",
+      networkText: "La stampante e questo dispositivo devono essere sulla stessa rete.",
+      host: "Indirizzo IP o nome",
+      hostInvalid: "Indirizzo non valido",
+      port: "Porta",
+      portInvalid: "Porta non valida",
+      portHint: "{{port}} per quasi tutte le stampanti di ricevute."
+    }
+  },
   paymentLink: {
     // The page's footer: sattle.me's logo after common.poweredBy, a link to its site.
     poweredBySattle: "Powered by sattle.me",
@@ -5265,6 +5365,7 @@ const it: Translations = {
       address: "Indirizzo",
       billing: "Fatturazione",
       charging: "Incassi",
+      printing: "Stampa",
       payouts: "Bonifici",
       display: "Visualizzazione",
       network: "Rete",
@@ -6478,6 +6579,10 @@ const it: Translations = {
     withCount_one: "{{label}}, {{count}} novità",
     withCount_other: "{{label}}, {{count}} novità",
     items: {
+      receipts: {
+        title: "Ricevute",
+        body: "Stampa una ricevuta dopo ogni vendita, con un tocco o in automatico. La stampante si sceglie in Impostazioni › Stampa."
+      },
       promotion: {
         title: "Fai conoscere la tua attività, gratis",
         body: "sattle.me la presenta sui suoi social e sul suo sito: l'app prepara la mail per te."
@@ -6553,6 +6658,8 @@ const it: Translations = {
       salesToday: "CHF 595,40",
       salesYear: "CHF 48.250,00",
       posterPhrase: "Lascia una mancia",
+      receiptBuiltIn: "Integrata",
+      receiptAuto: "Automatica",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

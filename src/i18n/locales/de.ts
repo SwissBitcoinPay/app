@@ -2620,6 +2620,117 @@ const de: Translations = {
       }
     }
   },
+  receipts: {
+    print: "Beleg drucken",
+    printAgain: "Beleg erneut drucken",
+    printing: "Wird gedruckt…",
+    printed: "Beleg gedruckt",
+    retry: "Erneut versuchen",
+    openSettings: "Einstellungen öffnen",
+    stillPaid: "Der Verkauf ist bezahlt.",
+    ticket: {
+      takenBy: "Kassiert von {{name}}",
+      duplicate: "Duplikat",
+      test: "Testbeleg",
+      rate: "1 BTC = {{price}}",
+      lightning: "Lightning",
+      bitcoin: "Bitcoin",
+      mixed: "Lightning und Bitcoin",
+      card: "Bankkarte",
+      cardNumber: "Karte",
+      application: "Anwendung",
+      aid: "AID",
+      authorization: "Autorisierungscode",
+      response: "Antwort",
+      reference: "Referenz",
+      // Under the QR code of the sale's page.
+      page: "Diese Zahlung online ansehen",
+      thanks: "Vielen Dank"
+    },
+    failures: {
+      paper: {
+        title: "Kein Papier mehr",
+        text: "Legen Sie eine neue Rolle ein und versuchen Sie es erneut."
+      },
+      cover: {
+        title: "Abdeckung offen",
+        text: "Schließen Sie die Abdeckung des Druckers und versuchen Sie es erneut."
+      },
+      overheated: {
+        title: "Drucker zu heiß",
+        text: "Lassen Sie ihn einige Minuten abkühlen und versuchen Sie es erneut."
+      },
+      unreachable: {
+        title: "Der Drucker antwortet nicht",
+        text: "Prüfen Sie, ob er eingeschaltet ist, und versuchen Sie es erneut.",
+        network: "Prüfen Sie, ob er eingeschaltet und im selben Netzwerk ist."
+      },
+      busy: {
+        title: "Drucker beschäftigt",
+        text: "Warten Sie, bis der aktuelle Beleg fertig ist, und versuchen Sie es erneut."
+      },
+      bluetoothOff: {
+        title: "Bluetooth deaktiviert",
+        text: "Aktivieren Sie es und versuchen Sie es erneut."
+      },
+      bluetoothDenied: {
+        title: "Zugriff auf Geräte in der Nähe verweigert",
+        text: "Erlauben Sie ihn in den Android-Einstellungen und versuchen Sie es erneut."
+      },
+      unknown: {
+        title: "Der Beleg wurde nicht gedruckt",
+        text: "Prüfen Sie den Drucker und versuchen Sie es erneut."
+      }
+    },
+    settings: {
+      printer: "Belegdrucker",
+      builtIn: "Eingebauter Drucker",
+      builtInCaption: "{{maker}} · {{width}}-mm-Papier",
+      checking: "Drucker wird geprüft…",
+      ready: "Bereit",
+      error: "Fehler",
+      bluetooth: "Bluetooth-Drucker",
+      bluetoothHint: "Bereits mit diesem Gerät gekoppelt",
+      bluetoothCaption: "Bluetooth · {{width}} mm",
+      changeDevice: "Gerät wechseln",
+      network: "Netzwerkdrucker",
+      networkHint: "Über seine IP-Adresse",
+      networkCaption: "{{width}}-mm-Papier",
+      address: "Adresse",
+      system: "Systemdruck",
+      systemHint: "Das Druckfenster des Geräts",
+      systemInUse: "Das Druckfenster des Geräts öffnet sich für jeden Beleg",
+      none: "Kein Drucker",
+      noneCaption: "Wählen Sie, wie Ihre Belege gedruckt werden",
+      disable: "Nicht drucken",
+      another: "Anderen Drucker verwenden",
+      choose: "Drucker wählen",
+      paper: "Papierbreite",
+      millimetres: "{{width}} mm",
+      auto: "Automatisch drucken",
+      autoCaption: "Sobald ein Verkauf bezahlt ist",
+      test: "Testbeleg",
+      testAction: "Drucken",
+      tested: "Testbeleg gedruckt",
+      saveFailed:
+        "Diese Wahl konnte auf diesem Gerät nicht gespeichert werden. Versuchen Sie es erneut.",
+      devices: "Gekoppelte Geräte",
+      devicesHint: "Wählen Sie Ihren Belegdrucker.",
+      androidBluetooth: "Bluetooth-Einstellungen von Android",
+      noDevice: "Kein gekoppeltes Gerät",
+      noDeviceHint:
+        "Koppeln Sie den Drucker in den Bluetooth-Einstellungen von Android und kommen Sie dann hierher zurück.",
+      bluetoothOff: "Aktivieren Sie es, um Ihren Drucker zu sehen.",
+      bluetoothDenied: "Erlauben Sie ihn in den Android-Einstellungen, um Ihren Drucker zu sehen.",
+      networkTitle: "Adresse des Druckers",
+      networkText: "Der Drucker und dieses Gerät müssen im selben Netzwerk sein.",
+      host: "IP-Adresse oder Name",
+      hostInvalid: "Ungültige Adresse",
+      port: "Port",
+      portInvalid: "Ungültiger Port",
+      portHint: "{{port}} bei fast allen Belegdruckern."
+    }
+  },
   paymentLink: {
     // The page's footer: sattle.me's logo after common.poweredBy, a link to its site.
     poweredBySattle: "Powered by sattle.me",
@@ -5316,6 +5427,7 @@ const de: Translations = {
       address: "Adresse",
       billing: "Rechnungsstellung",
       charging: "Kassieren",
+      printing: "Drucken",
       payouts: "Überweisungen",
       display: "Anzeige",
       network: "Netzwerk",
@@ -6561,6 +6673,10 @@ const de: Translations = {
     withCount_one: "{{label}}, {{count}} Neuheit",
     withCount_other: "{{label}}, {{count}} Neuheiten",
     items: {
+      receipts: {
+        title: "Belege",
+        body: "Drucken Sie nach jedem Verkauf einen Beleg, per Tippen oder automatisch. Den Drucker wählen Sie unter Einstellungen › Drucken."
+      },
       promotion: {
         title: "Machen Sie Ihr Geschäft kostenlos bekannt",
         body: "sattle.me stellt es in seinen Netzwerken und auf seiner Website vor: Die App bereitet die Mail für Sie vor."
@@ -6636,6 +6752,8 @@ const de: Translations = {
       salesToday: "CHF 595,40",
       salesYear: "CHF 48.250,00",
       posterPhrase: "Trinkgeld geben",
+      receiptBuiltIn: "Eingebaut",
+      receiptAuto: "Automatisch",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

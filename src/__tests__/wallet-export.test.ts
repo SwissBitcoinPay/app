@@ -2122,6 +2122,7 @@ describe("the read", () => {
           records: {
             sales: [],
             links: [],
+            receiptLinks: [],
             bankCardSales: [],
             unread: 0,
             members: new Map(),
@@ -2146,6 +2147,7 @@ describe("the read", () => {
     const records = {
       sales: [],
       links: [],
+      receiptLinks: [],
       bankCardSales: [],
       unread: 0,
       members: new Map(),

@@ -256,9 +256,10 @@ export function byRelays<T extends { relays: readonly string[] }>(items: Iterabl
  * employee's invitation first can write one) would hold back for a year the
  * employee's removal, a change of relays and the account's deletion. A link naming one of the
  * account's relays that did not answer is unread: that relay may only be out of reach a moment.
- * A removed employee's records dated after its removal (`until`) are left out, and those `keep`
- * refuses, before any link is read. The records are read on `recordsRelays` (the device's relays
- * by default), each link on its own relays. Null when the records could not be read.
+ * A removed employee's records dated after its removal (`until`) are left out, those of printed
+ * receipts (settled as they were made, MemberLink.receiptOf) and those `keep` refuses, before any
+ * link is read. The records are read on `recordsRelays` (the device's relays by default), each link
+ * on its own relays. Null when the records could not be read.
  */
 export async function openLinks(
   holders: readonly LinkHolder[],
@@ -287,6 +288,7 @@ export async function openLinks(
   for (const { holder, records } of read) {
     for (const record of records) {
       if (holder.until !== undefined && record.createdAt > holder.until) continue;
+      if (record.receiptOf !== undefined) continue;
       const recorded: RecordedLink = {
         author: record.link,
         key: hexToBytes(record.saleKey),

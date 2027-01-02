@@ -139,6 +139,7 @@ const RUBRIC_PAGES = {
   promotion: "/settings/promotion",
   display: "/settings/display",
   charging: "/settings/charging",
+  printing: "/settings/printing",
   payouts: "/settings/payouts",
   network: "/settings/network",
   security: "/settings/security",

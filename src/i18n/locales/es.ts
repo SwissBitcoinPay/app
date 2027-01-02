@@ -2568,6 +2568,109 @@ const es: Translations = {
       }
     }
   },
+  receipts: {
+    print: "Imprimir el recibo",
+    printAgain: "Reimprimir el recibo",
+    printing: "Imprimiendo…",
+    printed: "Recibo impreso",
+    retry: "Reintentar",
+    openSettings: "Abrir los ajustes",
+    stillPaid: "La venta está pagada.",
+    ticket: {
+      takenBy: "Cobrado por {{name}}",
+      duplicate: "Duplicado",
+      test: "Recibo de prueba",
+      rate: "1 BTC = {{price}}",
+      lightning: "Lightning",
+      bitcoin: "Bitcoin",
+      mixed: "Lightning y Bitcoin",
+      card: "Tarjeta bancaria",
+      cardNumber: "Tarjeta",
+      application: "Aplicación",
+      aid: "AID",
+      authorization: "Código de autorización",
+      response: "Respuesta",
+      reference: "Referencia",
+      // Under the QR code of the sale's page.
+      page: "Ver este pago en línea",
+      thanks: "Gracias"
+    },
+    failures: {
+      paper: { title: "Sin papel", text: "Pon un rollo nuevo y vuelve a intentarlo." },
+      cover: {
+        title: "Tapa abierta",
+        text: "Cierra la tapa de la impresora y vuelve a intentarlo."
+      },
+      overheated: {
+        title: "Impresora demasiado caliente",
+        text: "Deja que se enfríe unos minutos y vuelve a intentarlo."
+      },
+      unreachable: {
+        title: "La impresora no responde",
+        text: "Comprueba que está encendida y vuelve a intentarlo.",
+        network: "Comprueba que está encendida y en la misma red."
+      },
+      busy: {
+        title: "Impresora ocupada",
+        text: "Espera a que termine el recibo en curso y vuelve a intentarlo."
+      },
+      bluetoothOff: { title: "Bluetooth desactivado", text: "Actívalo y vuelve a intentarlo." },
+      bluetoothDenied: {
+        title: "Acceso a dispositivos cercanos denegado",
+        text: "Permítelo en los ajustes de Android y vuelve a intentarlo."
+      },
+      unknown: {
+        title: "El recibo no ha salido",
+        text: "Comprueba la impresora y vuelve a intentarlo."
+      }
+    },
+    settings: {
+      printer: "Impresora de recibos",
+      builtIn: "Impresora integrada",
+      builtInCaption: "{{maker}} · papel de {{width}} mm",
+      checking: "Comprobando la impresora…",
+      ready: "Lista",
+      error: "Error",
+      bluetooth: "Impresora Bluetooth",
+      bluetoothHint: "Ya vinculada a este dispositivo",
+      bluetoothCaption: "Bluetooth · {{width}} mm",
+      changeDevice: "Cambiar de dispositivo",
+      network: "Impresora de red",
+      networkHint: "Por su dirección IP",
+      networkCaption: "Papel de {{width}} mm",
+      address: "Dirección",
+      system: "Impresión del sistema",
+      systemHint: "La ventana de impresión del dispositivo",
+      systemInUse: "La ventana de impresión del dispositivo se abre con cada recibo",
+      none: "Ninguna impresora",
+      noneCaption: "Elige cómo imprimir tus recibos",
+      disable: "No imprimir",
+      another: "Usar otra impresora",
+      choose: "Elegir una impresora",
+      paper: "Ancho del papel",
+      millimetres: "{{width}} mm",
+      auto: "Impresión automática",
+      autoCaption: "En cuanto se paga una venta",
+      test: "Recibo de prueba",
+      testAction: "Imprimir",
+      tested: "Recibo de prueba impreso",
+      saveFailed: "Esta elección no se ha podido guardar en este dispositivo. Vuelve a intentarlo.",
+      devices: "Dispositivos vinculados",
+      devicesHint: "Elige tu impresora de recibos.",
+      androidBluetooth: "Ajustes de Bluetooth de Android",
+      noDevice: "Ningún dispositivo vinculado",
+      noDeviceHint: "Vincula la impresora en los ajustes de Bluetooth de Android y vuelve aquí.",
+      bluetoothOff: "Actívalo para ver tu impresora.",
+      bluetoothDenied: "Permítelo en los ajustes de Android para ver tu impresora.",
+      networkTitle: "Dirección de la impresora",
+      networkText: "La impresora y este dispositivo deben estar en la misma red.",
+      host: "Dirección IP o nombre",
+      hostInvalid: "Dirección no válida",
+      port: "Puerto",
+      portInvalid: "Puerto no válido",
+      portHint: "{{port}} para casi todas las impresoras de recibos."
+    }
+  },
   paymentLink: {
     // The page's footer: sattle.me's logo after common.poweredBy, a link to its site.
     poweredBySattle: "Powered by sattle.me",
@@ -5236,6 +5339,7 @@ const es: Translations = {
       address: "Dirección",
       billing: "Facturación",
       charging: "Cobros",
+      printing: "Impresión",
       payouts: "Transferencias",
       display: "Visualización",
       network: "Red",
@@ -6447,6 +6551,10 @@ const es: Translations = {
     withCount_one: "{{label}}, {{count}} novedad",
     withCount_other: "{{label}}, {{count}} novedades",
     items: {
+      receipts: {
+        title: "Recibos",
+        body: "Imprime un recibo después de cada venta, con un toque o automáticamente. La impresora se elige en Ajustes › Impresión."
+      },
       promotion: {
         title: "Da a conocer tu negocio, gratis",
         body: "sattle.me lo anuncia en sus redes y su web: la app prepara el correo por ti."
@@ -6522,6 +6630,8 @@ const es: Translations = {
       salesToday: "595,40 CHF",
       salesYear: "48.250,00 CHF",
       posterPhrase: "Deja una propina",
+      receiptBuiltIn: "Integrada",
+      receiptAuto: "Automática",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

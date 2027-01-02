@@ -327,6 +327,13 @@ export type MemberLink = {
    * format unchanged: absent when none, and from older apps' records, read as none.
    */
   tolerance?: number;
+  /**
+   * Hex: the registry identity of the sale whose printed receipt the link was made for, published
+   * as its final version at once: nothing of it is left to follow, and it is read only to print
+   * that receipt again (isReceiptLink of src/features/activity/load.ts). Optional, the format
+   * unchanged: absent from a link shared to be paid; an older app reads the link as one of these.
+   */
+  receiptOf?: string;
 };
 
 /** What the member shows of itself: its photo, which it picks on its device ("Settings"). */
@@ -639,7 +646,11 @@ function parseLink(value: unknown): MemberLink | null {
     // Anything else: the registry's reading key, as before (the owner tries it, nothing more).
     ...(v.sealedFor === "link-key-reader" ? { sealedFor: "link-key-reader" as const } : {}),
     // Absent, or not a tolerance: none.
-    ...(toleranceOf(v.tolerance) > 0 ? { tolerance: toleranceOf(v.tolerance) } : {})
+    ...(toleranceOf(v.tolerance) > 0 ? { tolerance: toleranceOf(v.tolerance) } : {}),
+    // Anything else: a link as another, followed.
+    ...(typeof v.receiptOf === "string" && /^[0-9a-f]{64}$/.test(v.receiptOf)
+      ? { receiptOf: v.receiptOf }
+      : {})
   };
 }
 

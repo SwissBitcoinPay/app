@@ -1,8 +1,8 @@
 import { Redirect, useFocusEffect, useRouter } from "expo-router";
 import type { TFunction } from "i18next";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AppState, Platform, View } from "react-native";
+import { Platform, View } from "react-native";
 
 import { Button } from "@/components/ui/Button";
 import { Callout } from "@/components/ui/Callout";
@@ -18,6 +18,7 @@ import { Switch } from "@/components/ui/Switch";
 import { Text } from "@/components/ui/Text";
 import { INTERAC_COUNTRIES, STRIPE_API_KEYS_URL } from "@/config/tap-to-pay";
 import { useUnlocked } from "@/features/navigation/lock";
+import { useRefreshInSight } from "@/features/navigation/useRefreshInSight";
 import { useNotifications } from "@/features/notifications/NotificationsProvider";
 import {
   changeBankCardLinks,
@@ -161,13 +162,7 @@ function useDeviceChecks(): DeviceChecks & { refresh: () => void } {
       locationAccess()
     ]).then(([nfc, position]) => setChecks({ nfc, position }));
   }, []);
-  useFocusEffect(refresh);
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") refresh();
-    });
-    return () => subscription.remove();
-  }, [refresh]);
+  useRefreshInSight(refresh);
   return { ...checks, refresh };
 }
 

@@ -5,7 +5,7 @@ import type { Article } from "@/lib/catalog/article";
 import { secureRandomBytes } from "@/lib/random";
 import { currentRelays } from "@/lib/relays/current";
 import { fiatToSats } from "@/lib/terminal/amount";
-import { basketTotal, unitPrice, type BasketTotal } from "@/lib/terminal/basket";
+import { basketTotal, saleLines, unitPrice, type BasketTotal } from "@/lib/terminal/basket";
 
 import { usePos } from "./pos";
 import { useTakingsSuspended } from "./suspension";
@@ -56,7 +56,8 @@ export function useBasketSale() {
       tappedAt: Date.now(),
       key: secureRandomBytes(32),
       relays: currentRelays(),
-      basket
+      basket,
+      lines: saleLines(basket, catalog.articles, to, currentRateOf)
     });
     return true;
   };

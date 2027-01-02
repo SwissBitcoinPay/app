@@ -1081,6 +1081,24 @@ describe("member records", () => {
     expect((await fetchProfiles(members))?.get(MEMBER)).toEqual(profile);
   });
 
+  it("name the sale of a link made for its printed receipt, anything else left aside", async () => {
+    const link = {
+      version: 1 as const,
+      link: "a1".repeat(32),
+      saleKey: "b2".repeat(32),
+      createdAt: NOW,
+      onchainTag: null,
+      relays: [...TEAM_RELAYS],
+      sealedKey: SEALED_KEY
+    };
+    const receipt = { ...link, receiptOf: "d4".repeat(32) };
+    await publishMemberRecord(keys, linkEvent(keys, receipt));
+    await expect(fetchLinks(keys, NOW)).resolves.toEqual([receipt]);
+    relays.resetRelays();
+    await publishMemberRecord(keys, linkEvent(keys, { ...link, receiptOf: "yes" }));
+    await expect(fetchLinks(keys, NOW)).resolves.toEqual([link]);
+  });
+
   it("keep the links the member made, readable by the member's keys only", async () => {
     const link = {
       version: 1 as const,

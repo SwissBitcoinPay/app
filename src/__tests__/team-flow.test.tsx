@@ -18,6 +18,7 @@ import SettingsBankCardKey from "@/app/(app)/settings/bank-card/key";
 import SettingsLayout from "@/app/(app)/settings/_layout";
 import JoinScreen from "@/app/join";
 import PaymentLinkScreen from "@/app/pay";
+import { qrRuns } from "@/components/ui/qr-modules";
 import { DEFAULT_RELAYS as TEAM_RELAYS } from "@/config/relays";
 import { INVITE_VALIDITY_SECONDS, MAX_TEAM_MEMBERS } from "@/config/team";
 import {
@@ -41,10 +42,12 @@ import {
   getRemovalNotice,
   joinTeam,
   previewInvite,
+  recordLink,
   recordSale,
   resetMembershipCache,
   syncMembership
 } from "@/features/team/member";
+import { cardFinal } from "@/features/payment-link/card-settle";
 import * as cancelLinksModule from "@/features/team/cancel-links";
 import * as owner from "@/features/team/owner";
 import * as ownerAddresses from "@/features/team/owner-addresses";
@@ -76,8 +79,10 @@ import { resetImages } from "@/features/media/images";
 import {
   createPaymentLink,
   fetchOwnerFinalCopies,
+  finalLinkPayload,
   publishPaymentLink
 } from "@/lib/payment-link/link";
+import { randomNostrKeys } from "@/lib/nostr/keys";
 import { publishToRelays } from "@/lib/nostr/pool";
 import { channelCatalogOf } from "@/lib/catalog/reader";
 import { setCurrentRelays } from "@/lib/relays/current";
@@ -98,6 +103,7 @@ import {
 } from "@/lib/team/keys";
 import {
   deviceEvent,
+  fetchLinks,
   fetchSales,
   linkEvent,
   publishMemberRecord,
@@ -114,6 +120,7 @@ import {
   saveTerminalProfile
 } from "@/lib/terminal/profile";
 
+import { installReceiptPrinter, receiptPrints, textsOf } from "../../jest/receipt-printer";
 import { installStripeTerminal } from "../../jest/stripe-terminal";
 import { openTestAccount } from "../../jest/account";
 import { publishMember, publishRemoved, rosterOn } from "../../jest/roster";
@@ -153,6 +160,12 @@ const mockOrigin = jest.fn<string | null, []>(() => "https://web.example");
 jest.mock("../config/team", () => ({
   ...jest.requireActual("../config/team"),
   getInviteOrigin: () => mockOrigin()
+}));
+// No web app for the payment links, as the app config under Jest, unless a test gives one.
+const mockLinkOrigin = jest.fn<string | null, []>(() => null);
+jest.mock("../config/payment-links", () => ({
+  ...jest.requireActual("../config/payment-links"),
+  getPaymentLinkOrigin: () => mockLinkOrigin()
 }));
 jest.mock("../features/terminal/useRate", () => ({
   useRate: () => ({
@@ -3047,10 +3060,12 @@ describe("team", () => {
 
   it('lists an employee\'s sales paid by bank card in "My activity", outside the balance', async () => {
     mockNetwork.mockReturnValue("mainnet");
+    installReceiptPrinter({ builtIn: "sunmi" });
     try {
       await ownerDevice();
       const { url, member } = await inviteEmployee("Léa Martin");
       const keys = deriveMemberKeys(memberSecret(getAccountTeamKeys()!, member.id));
+      const registry = deriveBusinessRegistry(getAccountTeamKeys()!);
       newDevice();
       await joinTeam(await previewInvite(inviteLinkOf(url)!));
       const profile = (await loadTerminalProfile())!;
@@ -3085,6 +3100,45 @@ describe("team", () => {
           "c9".repeat(32)
         ]);
       });
+
+      // Its receipt printed with the code of its page, settled as it was made.
+      mockLinkOrigin.mockReturnValue("https://web.example");
+      const author = randomNostrKeys();
+      const page = createPaymentLink(
+        finalLinkPayload(
+          {
+            version: 3,
+            businessName: "Fine Bakery",
+            lightningAddress: ADDRESS,
+            fiat: { minor: 2450, digits: 2, currency: "CHF" },
+            note: "Table 12",
+            onchainAddress: null,
+            endsAt: now + 480,
+            registryKey: bytesToHex(registry.key),
+            registryReader: registry.reader,
+            owner: registry.owner
+          },
+          cardFinal(author.publicKey, now - 60)
+        ),
+        "https://web.example",
+        now - 50,
+        saleKey,
+        TEAM_RELAYS,
+        author
+      );
+      await publishPaymentLink(page);
+      recordLink(profile, {
+        id: page.id,
+        key: saleKey,
+        createdAt: now - 50,
+        onchainAddress: null,
+        relays: TEAM_RELAYS,
+        secretKey: author.secretKey,
+        business: registry,
+        tolerance: 0,
+        receiptOf: deriveSaleKeys(saleKey).nostr.publicKey
+      });
+      await eventually(async () => expect(await fetchLinks(keys, 0)).toHaveLength(1));
 
       const router = await renderRouter(routes, { initialUrl: "/pos" });
       await fireEvent.press(await screen.findByLabelText("My activity"));
@@ -3121,7 +3175,26 @@ describe("team", () => {
       expect(within(detail).queryByRole("link")).toBeNull();
       await fireEvent.press(within(detail).getByTestId("wallet-copy-reference"));
       expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith("pi_3QhTestPaymentIntent01");
+
+      // Its receipt printed again on this terminal, as a duplicate.
+      const detailSheet = within(screen.getByTestId("activity-detail-sheet"));
+      await fireEvent.press(await detailSheet.findByTestId("print-receipt"));
+      await waitFor(() => expect(receiptPrints).toHaveLength(1));
+      const [print] = receiptPrints;
+      expect(textsOf(print.to === "builtIn" ? print.rows : [])).toEqual(
+        expect.arrayContaining([
+          "Taken by Léa Martin",
+          "Duplicate",
+          "Table 12",
+          "24.50 CHF",
+          "Reference | pi_3QhTe…nt01"
+        ])
+      );
+      expect(
+        print.to === "builtIn" && print.rows.find(({ kind }) => kind === "code")
+      ).toMatchObject({ path: qrRuns(page.url, "L").path });
     } finally {
+      mockLinkOrigin.mockReset().mockReturnValue(null);
       mockNetwork.mockReset().mockImplementation(() => {
         throw new Error("No network in the app config under Jest");
       });

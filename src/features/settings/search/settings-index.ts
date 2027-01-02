@@ -63,6 +63,7 @@ export const SETTING_ANCHORS = [
   "install",
   "methods",
   "tolerance",
+  "printer",
   "payouts",
   "relays",
   "node",
@@ -146,6 +147,7 @@ export function searchRubrics(audience: SearchAudience): readonly SearchRubric[]
         "promotion",
         "display",
         "charging",
+        "printing",
         "payouts",
         "network",
         "security",
@@ -368,6 +370,22 @@ function definitions(t: TFunction, context: SettingsSearchContext): Definition[]
     title: "settings.tolerance",
     hidden: ["settings.toleranceDescription", "settings.toleranceField"],
     to: anchor("tolerance")
+  });
+  // "Printing": a merchant's, and an employee's on its own device.
+  add(merchant || member, {
+    id: "printer",
+    rubric: "printing",
+    title: "receipts.settings.printer",
+    hidden: [
+      "receipts.print",
+      "receipts.settings.auto",
+      "receipts.settings.test",
+      "receipts.settings.paper",
+      "receipts.settings.bluetooth",
+      "receipts.settings.network",
+      "receipts.settings.system"
+    ],
+    to: anchor("printer")
   });
   add(merchant, {
     id: "split",

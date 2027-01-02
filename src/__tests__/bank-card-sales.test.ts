@@ -10,6 +10,7 @@ import {
   type BankCardSale,
   type DeclaredSale,
   type LinkInfo,
+  type ReceiptLink,
   type RecordedSale
 } from "@/features/activity/model";
 import { netPartOf } from "@/features/activity/parts";
@@ -448,6 +449,25 @@ describe("a sale paid by bank card in the activity", () => {
     }
     // Another sale's card hides nothing.
     expect(rows(null, [{ ...ownerCard, sale: "ef".repeat(32) }])[0]).toContain(shared);
+  });
+
+  it("keeps its row, with the link recorded for its printed receipt", () => {
+    const receipt: ReceiptLink = {
+      id: "aa".repeat(32),
+      key: SALE_KEY,
+      relays: ["wss://relay.example"],
+      sale: SALE,
+      by: LEA
+    };
+    const common = { sales: [], links: [], receiptLinks: [receipt], bankCardSales: [ownerCard] };
+    for (const rows of [
+      ownerActivity({ ...common, payments: [], declarations: new Map(), now: NOW }),
+      memberActivity({ ...common, now: NOW })
+    ]) {
+      expect(rows).toMatchObject([
+        { id: `bank-card:${PI}`, source: "pos", link: null, receiptLink: receipt }
+      ]);
+    }
   });
 
   it("leaves the wallet's figures as they were: sats, days' nets and the export", () => {

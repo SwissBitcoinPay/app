@@ -1191,6 +1191,8 @@ export function recordLink(
     business: Pick<BusinessRegistry, "reader" | "linkKeyReader">;
     /** Its sale's tolerance of on-chain underpayments (basis points, 0: none). */
     tolerance: number;
+    /** Hex: the sale whose printed receipt it was made for (MemberLink.receiptOf). */
+    receiptOf?: string;
   }
 ): void {
   void recordSigner(profile)
@@ -1210,7 +1212,8 @@ export function recordLink(
           onchainTag,
           relays: [...link.relays],
           ...sealLinkKeyFor(link.secretKey, link.business),
-          ...(link.tolerance > 0 ? { tolerance: link.tolerance } : {})
+          ...(link.tolerance > 0 ? { tolerance: link.tolerance } : {}),
+          ...(link.receiptOf ? { receiptOf: link.receiptOf } : {})
         })
       );
     })

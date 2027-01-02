@@ -120,6 +120,7 @@ export type OwnerRubric =
   | "promotion"
   | "display"
   | "charging"
+  | "printing"
   | "payouts"
   | "network"
   | "security"
@@ -142,7 +143,13 @@ export function rubricSummary(
   rubric: OwnerRubric,
   settings: MerchantSettings,
   languageTag: string,
-  device: { cardHolder: boolean; theme: ThemePreference | null; amountUnit: AmountUnit | null }
+  device: {
+    cardHolder: boolean;
+    theme: ThemePreference | null;
+    amountUnit: AmountUnit | null;
+    /** What prints its receipts (usePrintingSummary). */
+    printing: string | undefined;
+  }
 ): string | undefined {
   const percent = (value: number) => formatPercent(value, languageTag);
   switch (rubric) {
@@ -186,6 +193,8 @@ export function rubricSummary(
       return settings.onchainPayments
         ? t("settings.rubrics.chargingBoth")
         : t("settings.onchainSavedOff");
+    case "printing":
+      return device.printing;
     case "payouts":
       return settings.bitcoinPercent < 100
         ? t("settings.splitShort", {

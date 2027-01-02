@@ -235,8 +235,9 @@ async function forget(pending: PendingLink, unpaid: boolean): Promise<boolean> {
  *
  * A link that takes a bank card has it read at Stripe first (settleCard), which may settle it
  * before its sale's end: `settlement` null then, for a sale that received nothing. So does a card
- * held to the phone (phoneCardOf), of any link. `onPaidTwice`: its final version is published, its
- * payer having paid in bitcoin and by the card given; or by both cards (`byCards`), its own given.
+ * held to the phone (phoneCardOf), of any link, dated when it paid. `onPaidTwice`: its final version
+ * is published, its payer having paid in bitcoin and by the card given; or by both cards
+ * (`byCards`), its own given.
  */
 export async function finalizePendingLink(
   pending: PendingLink,
@@ -279,7 +280,7 @@ export async function finalizePendingLink(
     const author = bytesToHex(schnorr.getPublicKey(secretKey));
     const final =
       verdict === "card" || verdict === "cardTwice" || settlement === null
-        ? cardFinal(author, now)
+        ? cardFinal(author, phoneCard?.paidAt ?? now)
         : finalOf(settlement, author);
     // A version the payer's page would refuse is never published (it would be ignored).
     if (!isValidFinal(pending.payload, final)) {

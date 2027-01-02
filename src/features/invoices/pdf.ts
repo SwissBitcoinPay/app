@@ -6,7 +6,14 @@ import { Platform } from "react-native";
 import { logFailure } from "@/lib/log/log";
 import { expectSystemUi, withSystemUi } from "@/lib/system-ui";
 
-import { A4_POINTS, marginsInPoints, withPage, type PageMargins } from "./pdf-page";
+import {
+  A4_POINTS,
+  marginsInPoints,
+  NO_MARGINS,
+  withPage,
+  type PageMargins,
+  type PageSize
+} from "./pdf-page";
 
 /*
  * A PDF made by the app, in the apps (expo-print and expo-sharing): an invoice's ("Download the
@@ -72,20 +79,34 @@ export async function sharePdf(
 const PRINT_DISMISSED = "ERR_PRINT_INCOMPLETE";
 
 /**
- * Makes the PDF of `html`, a document of one page named `fileName`, and opens the system's print
- * dialog with it. Dismissed: nothing to say. Android resolves as soon as the dialog is asked for,
- * before the app leaves the foreground: the trip is announced (src/lib/system-ui.ts).
+ * Opens the system's print dialog with a PDF. Dismissed: nothing to say. Android resolves as soon as
+ * the dialog is asked for, before the app leaves the foreground: the trip is announced
+ * (src/lib/system-ui.ts).
  */
-export async function printPdf(
-  html: string,
-  fileName: string,
-  margins: PageMargins
-): Promise<void> {
-  const uri = await writePdf(html, fileName, margins, true);
+async function printFile(uri: string): Promise<void> {
   if (Platform.OS === "android") expectSystemUi();
   try {
     await withSystemUi(() => Print.printAsync({ uri }));
   } catch (error) {
     if ((error as { code?: unknown } | null)?.code !== PRINT_DISMISSED) throw error;
   }
+}
+
+/** Makes the PDF of `html`, a document of one page named `fileName`, and prints it (printFile). */
+export async function printPdf(
+  html: string,
+  fileName: string,
+  margins: PageMargins
+): Promise<void> {
+  await printFile(await writePdf(html, fileName, margins, true));
+}
+
+/** Prints `html` on a page of the size `page`, without margins: a receipt. */
+export async function printPage(html: string, page: PageSize): Promise<void> {
+  const { uri } = await Print.printToFileAsync({
+    html: withPage(html, NO_MARGINS, page),
+    ...page,
+    ...(Platform.OS === "ios" ? { margins: NO_MARGINS } : {})
+  });
+  await printFile(uri);
 }

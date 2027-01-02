@@ -131,7 +131,7 @@ describe("ownerSections (a phone's rubrics, by theme)", () => {
   it("groups a merchant's by business (its promotion too), payments and app, a card holder's in one", () => {
     expect(ownerSections(false)).toEqual([
       { key: "business", rubrics: ["identity", "address", "billing", "promotion"] },
-      { key: "payments", rubrics: ["charging", "payouts"] },
+      { key: "payments", rubrics: ["charging", "printing", "payouts"] },
       { key: "app", rubrics: ["display", "network", "security", "account", "help"] }
     ]);
     expect(ownerSections(true)).toEqual([

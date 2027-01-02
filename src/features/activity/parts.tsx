@@ -52,6 +52,8 @@ import { initialsOf } from "@/features/team/EmployeesScreen";
 import { mtpSaleLines } from "@/features/sell/sale-detail";
 import { useBranding } from "@/features/terminal/branding";
 import { usePosProfile } from "@/features/terminal/pos";
+import { PrintReceiptButton } from "@/features/receipt/PrintReceiptButton";
+import { activityReceipt } from "@/features/receipt/receipts";
 import { IdLink, TxLink } from "@/features/onchain/TxLink";
 import { mtPelerinFeeRangeText } from "@/features/onboarding/SplitFees";
 import { useAccountSettings } from "@/features/settings/useAccountSettings";
@@ -74,6 +76,7 @@ import { datePeriodOf } from "@/lib/date-periods";
 import { formatInteger, formatPercent } from "@/lib/locale/format";
 import type { ColumnValue, TableFilters } from "@/lib/table";
 import { formatSatsGrouped } from "@/lib/terminal/amount";
+import { isCardHolderProfile, type TerminalProfile } from "@/lib/terminal/model";
 import {
   AMOUNT_EM,
   cardInset,
@@ -113,7 +116,8 @@ import {
   localDayStart,
   type NetPart
 } from "./day-net";
-import type { ActivityBy, ActivityItem, FollowUp, SattleFee } from "./model";
+import { isReceiptLink } from "./load";
+import type { ActivityBy, ActivityItem, FollowUp, PaidLink, ReceiptLink, SattleFee } from "./model";
 import {
   MovementAmounts,
   MovementDay,
@@ -1312,7 +1316,7 @@ export function ActivitySheet({
   const { colors } = useTheme();
   const styles = useStyles();
   const { t } = useTranslation();
-  const { languageTag } = usePosProfile();
+  const { profile, languageTag } = usePosProfile();
   // While the sheet closes, the row it showed stays in it.
   const [last, setLast] = useState(item);
   if (item !== null && item !== last) setLast(item);
@@ -1334,7 +1338,7 @@ export function ActivitySheet({
   const chainNode = useAccountSettings()?.bitcoinNode ?? null;
   const txId = single?.network === "bitcoin" ? single.txId : undefined;
   const by = shown && showBy ? format.by(shown) : null;
-  const page = shown ? linkPageOf(shown) : null;
+  const page = shown ? linkPageOf(shown.link) : null;
   const credit = shown ? format.creditCallout(shown) : null;
   // "Track the sale" (a sale to Mt Pelerin): the sheet closes, then, once out of sight, the sale's
   // panel opens on its order (onFollowSale). Two panels never show at once.
@@ -1350,6 +1354,7 @@ export function ActivitySheet({
   };
   // The owner's acceptance of the sale (acceptance.ts): when, and the difference it accepted.
   const acceptance = shown?.acceptance;
+  const receipt = shown && activityReceipt(shown, profile);
   const accepted =
     shown && acceptance?.status === "accepted"
       ? {
@@ -1542,7 +1547,8 @@ export function ActivitySheet({
                   </DetailRow>
                 </>
               ) : null}
-              {shown.link && (shown.state === "open" || shown.state === "validating") ? (
+              {shown.link?.endsAt !== undefined &&
+              (shown.state === "open" || shown.state === "validating") ? (
                 <DetailRow label={t("activity.detail.endsAt")}>
                   <Text style={styles.detailValue}>{format.dateTime(shown.link.endsAt)}</Text>
                 </DetailRow>
@@ -1657,6 +1663,14 @@ export function ActivitySheet({
           ) : null}
           {onAccepted ? (
             <AcceptAction item={shown} format={format} onAccepted={onAccepted} />
+          ) : null}
+          {receipt ? (
+            <PrintReceiptButton
+              key={`receipt:${shown.id}`}
+              receipt={receipt}
+              page={async () => page?.url ?? receiptPageOf(shown.receiptLink, addressOf(profile))}
+              label={t("receipts.printAgain")}
+            />
           ) : null}
         </>
       ) : null}
@@ -1797,14 +1811,31 @@ type LinkPageRef = { url: string; fragment: `#${string}` };
 /** An author as a link's URL names it: a 32-byte public key, in hex. */
 const LINK_AUTHOR = /^[0-9a-f]{64}$/;
 
+/** The Lightning address `profile` takes payments with, null without one. */
+function addressOf(profile: TerminalProfile): string | null {
+  return isCardHolderProfile(profile) ? null : profile.lightningAddress || null;
+}
+
+/**
+ * The URL of the page of `link`, recorded for a printed receipt, once it is read to be what its
+ * record says; null otherwise.
+ */
+async function receiptPageOf(
+  link: ReceiptLink | undefined,
+  lightningAddress: string | null
+): Promise<string | null> {
+  const page = link && linkPageOf(link);
+  return page && (await isReceiptLink(link, lightningAddress)) ? page.url : null;
+}
+
 /**
  * The page of a payment link's row, as its URL was shared (paymentLinkUrl); null for another row,
  * or a build without a web app for the links (no RP ID: getPaymentLinkOrigin).
  */
-function linkPageOf(item: ActivityItem): LinkPageRef | null {
+function linkPageOf(link: PaidLink | null): LinkPageRef | null {
   const origin = getPaymentLinkOrigin();
-  if (item.link === null || origin === null || !LINK_AUTHOR.test(item.link.id)) return null;
-  const fragment = paymentLinkFragment(item.link.id, item.link.key, item.link.relays);
+  if (link === null || origin === null || !LINK_AUTHOR.test(link.id)) return null;
+  const fragment = paymentLinkFragment(link.id, link.key, link.relays);
   // paymentLinkUrl, from the fragment made once.
   return { url: `${origin}${PAYMENT_LINK_PATH}${fragment}`, fragment };
 }

@@ -595,6 +595,7 @@ describe("Settings of the owner, on a phone", () => {
       "settings-card-billing",
       "settings-card-promotion",
       "settings-card-charging",
+      "settings-card-printing",
       "settings-card-payouts",
       "settings-card-display",
       "settings-card-network",
@@ -2484,6 +2485,7 @@ describe("Settings of an employee", () => {
     expect(testIDsInOrder().filter((id) => /^settings-card-[a-z]+$/.test(id))).toEqual([
       "settings-card-profile",
       "settings-card-display",
+      "settings-card-printing",
       "settings-card-network",
       "settings-card-help"
     ]);

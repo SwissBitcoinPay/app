@@ -1,5 +1,6 @@
 ### Neu
 
+- **Belege**: Drucken Sie nach jedem Verkauf einen Beleg, per Tippen oder automatisch, und drucken Sie ihn aus dem Verlauf erneut. Sein QR-Code führt zur Seite der Zahlung. Der eingebaute Drucker der Sunmi- und Bitcoinize-Terminals funktioniert ohne Einrichtung; auf anderen Geräten wählen Sie Ihren unter Einstellungen › Drucken: Bluetooth oder Netzwerk auf Android, oder überall den Systemdruck. <!-- preview:receipts -->
 - **Referenzwährung**: Der **omanische Rial (OMR)** kann gewählt werden, mit seinen drei Nachkommastellen, auch als **Kassenwährung**. Seine Beträge folgen dem Bitcoin-Kurs in US-Dollar, zur festen Parität von 2,6008 Dollar je 1 Rial, die jährlich überprüft wird.
 - **Statistik**: Ein neuer Tab zeigt Ihre Verkäufe: Summe, Verlauf und Anteil jedes Zahlungsmittels, jedes Verkäufers und jeder Herkunft. Für heute, 7, 30 oder 90 Tage, 1 Jahr oder zwischen zwei Daten. <!-- preview:sales-dashboard -->
 - **Wallet**: Finden Sie eine Bewegung über einen Namen, einen Betrag oder eine Referenz: Die Suche umfasst den gesamten Verlauf Ihres Kontos. Drucken Sie unter **Empfangen** einen **Aushang** mit Ihrem QR-Code für Trinkgelder und Spenden: Ihre Kunden scannen ihn und wählen den Betrag. <!-- preview:wallet-search --> <!-- preview:poster -->

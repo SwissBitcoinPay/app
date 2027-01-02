@@ -2528,6 +2528,103 @@ const en: Translations = {
       }
     }
   },
+  receipts: {
+    print: "Print the receipt",
+    printAgain: "Print the receipt again",
+    printing: "Printing…",
+    printed: "Receipt printed",
+    retry: "Try again",
+    openSettings: "Open settings",
+    stillPaid: "The sale is paid.",
+    ticket: {
+      takenBy: "Taken by {{name}}",
+      duplicate: "Duplicate",
+      test: "Test receipt",
+      rate: "1 BTC = {{price}}",
+      lightning: "Lightning",
+      bitcoin: "Bitcoin",
+      mixed: "Lightning and Bitcoin",
+      card: "Bank card",
+      cardNumber: "Card",
+      application: "Application",
+      aid: "AID",
+      authorization: "Authorization code",
+      response: "Response",
+      reference: "Reference",
+      // Under the QR code of the sale's page.
+      page: "See this payment online",
+      thanks: "Thank you"
+    },
+    failures: {
+      paper: { title: "Out of paper", text: "Put in a new roll, then try again." },
+      cover: { title: "Cover open", text: "Close the printer's cover, then try again." },
+      overheated: {
+        title: "Printer too hot",
+        text: "Let it cool down for a few minutes, then try again."
+      },
+      unreachable: {
+        title: "The printer is not answering",
+        text: "Check that it is on, then try again.",
+        network: "Check that it is on and on the same network."
+      },
+      busy: {
+        title: "Printer busy",
+        text: "Wait for the current receipt to finish, then try again."
+      },
+      bluetoothOff: { title: "Bluetooth is off", text: "Turn it on, then try again." },
+      bluetoothDenied: {
+        title: "Access to nearby devices denied",
+        text: "Allow it in Android's settings, then try again."
+      },
+      unknown: { title: "The receipt did not print", text: "Check the printer, then try again." }
+    },
+    settings: {
+      printer: "Receipt printer",
+      builtIn: "Built-in printer",
+      builtInCaption: "{{maker}} · {{width}} mm paper",
+      checking: "Checking the printer…",
+      ready: "Ready",
+      error: "Error",
+      bluetooth: "Bluetooth printer",
+      bluetoothHint: "Already paired with this device",
+      bluetoothCaption: "Bluetooth · {{width}} mm",
+      changeDevice: "Change device",
+      network: "Network printer",
+      networkHint: "By its IP address",
+      networkCaption: "{{width}} mm paper",
+      address: "Address",
+      system: "System printing",
+      systemHint: "The device's print dialog",
+      systemInUse: "The device's print dialog opens for each receipt",
+      none: "No printer",
+      noneCaption: "Choose how to print your receipts",
+      disable: "Don't print",
+      another: "Use another printer",
+      choose: "Choose a printer",
+      paper: "Paper width",
+      millimetres: "{{width}} mm",
+      auto: "Automatic printing",
+      autoCaption: "As soon as a sale is paid",
+      test: "Test receipt",
+      testAction: "Print",
+      tested: "Test receipt printed",
+      saveFailed: "This choice could not be saved on this device. Try again.",
+      devices: "Paired devices",
+      devicesHint: "Choose your receipt printer.",
+      androidBluetooth: "Android's Bluetooth settings",
+      noDevice: "No paired device",
+      noDeviceHint: "Pair the printer in Android's Bluetooth settings, then come back here.",
+      bluetoothOff: "Turn it on to see your printer.",
+      bluetoothDenied: "Allow it in Android's settings to see your printer.",
+      networkTitle: "Printer's address",
+      networkText: "The printer and this device must be on the same network.",
+      host: "IP address or name",
+      hostInvalid: "Invalid address",
+      port: "Port",
+      portInvalid: "Invalid port",
+      portHint: "{{port}} for almost every receipt printer."
+    }
+  },
   paymentLink: {
     // The page's footer: sattle.me's logo after common.poweredBy, a link to its site.
     poweredBySattle: "Powered by sattle.me",
@@ -5157,6 +5254,7 @@ const en: Translations = {
       address: "Address",
       billing: "Billing",
       charging: "Payments",
+      printing: "Printing",
       payouts: "Payouts",
       display: "Display",
       network: "Network",
@@ -6354,6 +6452,10 @@ const en: Translations = {
     withCount_one: "{{label}}, {{count}} new feature",
     withCount_other: "{{label}}, {{count}} new features",
     items: {
+      receipts: {
+        title: "Receipts",
+        body: "Print a receipt after each sale, with a tap or automatically. Choose the printer in Settings › Printing."
+      },
       promotion: {
         title: "Make your business known, for free",
         body: "sattle.me announces it on its networks and website: the app prepares the email for you."
@@ -6429,6 +6531,8 @@ const en: Translations = {
       salesToday: "CHF 595.40",
       salesYear: "CHF 48,250.00",
       posterPhrase: "Leave a tip",
+      receiptBuiltIn: "Built-in",
+      receiptAuto: "Automatic",
       stripe: "Stripe",
       cardNumber: "•••• 4242",
       cardExpiry: "12/29",

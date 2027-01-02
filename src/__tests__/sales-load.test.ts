@@ -101,6 +101,7 @@ const sourcesWith = (bankCardSales: BankCardSale[] = [], unread = 0): ExportSour
   records: {
     sales: [],
     links: [],
+    receiptLinks: [],
     bankCardSales,
     unread,
     members: new Map(),

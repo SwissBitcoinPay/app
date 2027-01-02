@@ -133,6 +133,10 @@ describe("the feature previews declared", () => {
     delete extra.webAppOrigin;
   });
 
+  it("show the receipts to the owner, on both layouts and every platform", () => {
+    expect(PREVIEWS.receipts).toEqual({ audiences: ["owner"], action: "/settings/printing" });
+  });
+
   it("are in the app as written: run `npm run release-notes` after changing a previews.json", () => {
     expect(fs.readFileSync(script.PREVIEWS_MODULE_FILE, "utf8")).toBe(
       script.previewsModule(script.readReleasePreviews())

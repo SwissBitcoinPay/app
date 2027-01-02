@@ -469,6 +469,11 @@ export const motion = {
   sheetPageOut: 140,
   sheetPageInDelay: 80,
   sheetPageIn: 220,
+  // A button whose label gives way to another (LabelSwap): the label left fades out (fast), the new
+  // one in, from a little after; a check before it grows into place ("Receipt printed").
+  labelIn: 180,
+  labelInDelay: 60,
+  labelCheck: 260,
   // Segmented control: the white thumb slides to the option chosen, carrying its ink with it.
   segmentInk: 300,
   // Wallet: the sync pill beside the list's title fades out once the first sync is done.

@@ -1,0 +1,14 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- The paired Bluetooth printers: never a scan, so no location. Before Android 12, then since. -->
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+  <!-- A device without Bluetooth installs the app too. -->
+  <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+
+  <!-- The printer services of the terminals (BuiltInPrinter): without these, Android 11+ hides them. -->
+  <queries>
+    <package android:name="woyou.aidlservice.jiuiv5" />
+    <package android:name="net.nyx.printerservice" />
+    <package android:name="com.incar.printerservice" />
+  </queries>
+</manifest>

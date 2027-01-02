@@ -166,15 +166,21 @@ export type ActivityItem = {
   /**
    * A payment link's row: its author (which names it), its sale's end, and what its URL holds
    * besides (its sale's key and its relays), for its details' link to its page; and the bank card
-   * it takes, if any.
+   * it takes, if any. Also on the row of a paid sale of the point of sale whose declaration was
+   * read with its link (DeclaredSale.paidLink, without its sale's end).
    */
   link: {
     id: string;
-    endsAt: number;
+    endsAt?: number;
     key: Uint8Array;
     relays: readonly string[];
     card?: LinkCard;
   } | null;
+  /**
+   * The link the row's sale has for its printed receipt, as its record alone tells it: never shown
+   * nor printed before it is read (isReceiptLink of load.ts). Absent without one.
+   */
+  receiptLink?: ReceiptLink;
   /** The invoice of "New invoice" the row is; absent for anything else. */
   invoice?: InvoiceRef;
   /**
@@ -318,7 +324,18 @@ export type DeclaredSale = {
    * that bears a page's mark: its link was not read yet (awaitsPageLink).
    */
   link?: LinkInfo;
+  /**
+   * The link the team made for the sale (shared, or for its printed receipt), whose final version
+   * counted this payment: what its URL holds. Absent without one.
+   */
+  paidLink?: PaidLink;
 };
+
+/** A link's author, its sale's key and its relays: what its URL holds. */
+export type PaidLink = Pick<NonNullable<ActivityItem["link"]>, "id" | "key" | "relays">;
+
+/** The link of `sale`'s printed receipt, as its record alone tells it (MemberLink.receiptOf). */
+export type ReceiptLink = PaidLink & { sale: string; by: ActivityBy | null };
 
 /**
  * Whether `sale` bears a payment page's mark while its link was not read: nothing tells whether it
@@ -467,11 +484,25 @@ function bankCardItem(sale: BankCardSale): ActivityItem {
   };
 }
 
+/** What the row of a sale (its registry identity) keeps of its printed receipt's link, if any. */
+function receiptsOf(
+  links: readonly ReceiptLink[]
+): (sale: string) => Pick<ActivityItem, "receiptLink"> {
+  const bySale = new Map(links.map((link) => [link.sale, link]));
+  return (sale) => {
+    const receiptLink = bySale.get(sale);
+    return receiptLink ? { receiptLink } : {};
+  };
+}
+
 /** The rows of `sales`, each payment once (a copy read twice, from two devices' records). */
-function bankCardItems(sales: readonly BankCardSale[]): ActivityItem[] {
+function bankCardItems(
+  sales: readonly BankCardSale[],
+  receiptOf: ReturnType<typeof receiptsOf>
+): ActivityItem[] {
   const rows = new Map<string, ActivityItem>();
   for (const sale of sales) {
-    const row = bankCardItem(sale);
+    const row = { ...bankCardItem(sale), ...receiptOf(sale.sale) };
     if (!rows.has(row.id)) rows.set(row.id, row);
   }
   return [...rows.values()];
@@ -965,6 +996,7 @@ export function ownerActivity({
   depositPages = new Map(),
   deposits = [],
   links: teamLinks,
+  receiptLinks = [],
   sales,
   bankCardSales = [],
   members = new Map(),
@@ -993,6 +1025,8 @@ export function ownerActivity({
    */
   deposits?: readonly PendingDeposit[];
   links: readonly LinkInfo[];
+  /** The links recorded for the printed receipts of these sales: their own rows keep them. */
+  receiptLinks?: readonly ReceiptLink[];
   sales: readonly RecordedSale[];
   /**
    * The sales paid by bank card the points of sale recorded (their own rows, bankCardItem): the
@@ -1039,6 +1073,7 @@ export function ownerActivity({
   onchainReceipts?: ReadonlyMap<string, { sats: bigint; seenAt: number }>;
   now: number;
 }): ActivityItem[] {
+  const receiptOf = receiptsOf(receiptLinks);
   const links = [
     ...teamLinks,
     // The team's own record of a sale tells it, never a page's mark its payer added.
@@ -1365,7 +1400,8 @@ export function ownerActivity({
       ...outcome,
       by,
       payments: paid,
-      link: null,
+      link: sale.paidLink ?? null,
+      ...receiptOf(author),
       ...(acceptTarget ? { acceptTarget } : {})
     };
     items.push(withCredit(row, credit));
@@ -1470,7 +1506,7 @@ export function ownerActivity({
     );
   }
   // The sales paid by bank card: their own rows, outside the wallet.
-  items.push(...bankCardItems(bankCardSales));
+  items.push(...bankCardItems(bankCardSales, receiptOf));
   const known = new Set([
     ...payments.flatMap((payment) => (payment.paymentHash ? [payment.paymentHash] : [])),
     ...linkOfHash.keys()
@@ -1556,15 +1592,19 @@ function pendingPayment(deposit: PendingDeposit, paidAt: number): WalletPayment 
 export function memberActivity({
   sales,
   links,
+  receiptLinks = [],
   bankCardSales = [],
   now
 }: {
   sales: readonly RecordedSale[];
   links: readonly LinkInfo[];
+  /** The links recorded for its printed receipts (ownerActivity). */
+  receiptLinks?: readonly ReceiptLink[];
   /** Its sales paid by bank card (bankCardItem). */
   bankCardSales?: readonly BankCardSale[];
   now: number;
 }): ActivityItem[] {
+  const receiptOf = receiptsOf(receiptLinks);
   const ofLinks = new Set(links.flatMap((link) => link.final?.lightning ?? []));
   const outcomes = recordedOutcomes(sales);
   const items: ActivityItem[] = links.flatMap((link) => {
@@ -1594,7 +1634,8 @@ export function memberActivity({
       rest: null,
       by: null,
       payments: [],
-      link: null
+      link: null,
+      ...receiptOf(sale.sale)
     });
   }
   // Its sales seen underpaid, or with a payment not judged yet, a link's on the link's row.
@@ -1606,7 +1647,7 @@ export function memberActivity({
     items.push(item);
     recordedRows.add(author);
   }
-  items.push(...bankCardItems(bankCardSales));
+  items.push(...bankCardItems(bankCardSales, receiptOf));
   const listedSales = new Set([
     ...linkSales,
     ...recordedRows,

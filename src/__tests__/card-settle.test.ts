@@ -353,6 +353,13 @@ describe("the final version of a link whose sale a card held to the phone paid",
     expect(twice).not.toHaveBeenCalled();
   });
 
+  it("tells when the card paid, however late it is published", async () => {
+    const { link, pending } = await cardSale();
+    await markPhoneCardSale(pending.key, { ...PHONE, paidAt: DURING });
+    expect(await finalizePendingLink(pending, EXPIRED, FINAL, null)).toBe("published");
+    expect(await shownFinal(link)).toMatchObject({ status: "expired", card: { at: DURING } });
+  });
+
   it("names the card to refund: its own, or the phone's once bitcoin paid it", async () => {
     const twice = jest.fn();
     const own = await cardSale();

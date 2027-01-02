@@ -1,4 +1,5 @@
 import { resetThemePreference } from "@/features/appearance/theme-preference";
+import { resetPrinterSetting } from "@/features/receipt/printer";
 import { RELEASE_NOTES_SEEN_KEY } from "@/features/release-notes/seen-format";
 import { POS_CURRENCY_STORE_KEY } from "@/features/terminal/pos-currency-format";
 import { POS_MODE_STORE_KEY } from "@/features/terminal/pos-mode-format";
@@ -61,6 +62,8 @@ export async function wipeDevice(): Promise<void> {
   await clearDeviceProfiles();
   // "Currency shown first" read again once its entry is gone: the default (amount-unit.ts).
   resetAmountUnit();
+  // "Printing" too: no printer chosen (src/features/receipt/printer.ts).
+  resetPrinterSetting();
   // "Theme" too: the device's own theme again, at once (src/features/appearance/).
   resetThemePreference();
   if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") return;
