@@ -59,12 +59,18 @@ npm_install
 # `expo install --fix` installs with npm: the cutoff reaches it through npm's environment. Expo's
 # servers' list first; the installed expo's own (bundledNativeModules.json) when they cannot be
 # reached or recommend a version that is still too recent (npm finds none before the cutoff).
+# It fails once the dependencies are installed, before the devDependencies, when one of them has a
+# config plugin that app.config.ts does not name (a dynamic config, which it cannot edit): run
+# again, it has only the rest to install. Its output names the plugin, which the app may not need.
+expo_fix() { npx expo install --fix || npx expo install --fix; }
+export npm_config_before="$MINOR_CUTOFF"
 cp package.json package-lock.json "$WORK/"
-if ! npm_config_before="$MINOR_CUTOFF" npx expo install --fix; then
+if ! expo_fix; then
   echo "expo install --fix failed with Expo's servers' list: the installed expo's list instead."
   cp "$WORK/package.json" "$WORK/package-lock.json" .
-  npm_config_before="$MINOR_CUTOFF" EXPO_OFFLINE=1 npx expo install --fix
+  EXPO_OFFLINE=1 expo_fix
 fi
+unset npm_config_before
 update pin
 npm_install
 

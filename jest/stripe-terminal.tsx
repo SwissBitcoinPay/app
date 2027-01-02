@@ -2,7 +2,7 @@ import type { ReactElement } from "react";
 import { NativeModules } from "react-native";
 
 /**
- * A fake of @stripe/stripe-terminal-react-native 6.0.0 as the app uses it
+ * A fake of @stripe/stripe-terminal-react-native 6.2.0 as the app uses it
  * (src/features/tap-to-pay/TapToPayHost.tsx, src/lib/tap-to-pay/terminal.ts): its provider and
  * the hook's functions, over one simulated Tap to Pay reader. Registered for every test
  * (jest.setup.ts), but the app loads it only where Stripe's native module is in the build:

@@ -150,7 +150,7 @@ jobs:
           package-manager-cache: false
       # No `npm ci`: without node_modules, EAS CLI reads app.config.ts with its own @expo/config,
       # without plugins, which is enough to name the project.
-      - uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # 9.0.2
+      - uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # 9.0.3
         with:
           eas-version: 24.14.0
           packager: npm
@@ -241,7 +241,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # 9.0.2
+      - uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # 9.0.3
         with:
           eas-version: 24.14.0
           packager: npm
@@ -289,7 +289,7 @@ jobs:
           package-manager-cache: false
       # No `npm ci`: without node_modules, EAS CLI reads app.config.ts with its own @expo/config,
       # without plugins (`eas workflow:run`), and the EAS jobs install the dependencies themselves.
-      - uses: expo/expo-github-action@5273c2136bd09c2a341fe3340d3e767ce5a13015 # 9.0.2
+      - uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # 9.0.3
         with:
           eas-version: 24.14.0
           packager: npm
