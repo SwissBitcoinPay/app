@@ -1,6 +1,7 @@
 ### Novedades
 
 - **Moneda de referencia**: el **rial omaní (OMR)** puede elegirse, con sus tres decimales, también como **Moneda de la caja**. Sus importes siguen el precio del bitcoin en dólares, a la paridad fija de 2,6008 dólares por 1 rial, revisada cada año.
+- **Estadísticas**: una nueva pestaña muestra tus ventas: total, evolución en el tiempo y parte de cada medio de pago, vendedor y origen. Para hoy, 7, 30 o 90 días, 1 año, o entre dos fechas. <!-- preview:sales-dashboard -->
 - **Monedero**: Encuentra un movimiento escribiendo un nombre, un importe o una referencia: la búsqueda recorre todo el historial de tu cuenta. En **Recibir**, imprime un **cartel** con tu código QR, para propinas y donaciones: tus clientes lo escanean y eligen el importe. <!-- preview:wallet-search --> <!-- preview:poster -->
 - **Página de pago**: indica un **contacto para tus clientes** (correo electrónico, sitio web o ambos) en Ajustes › Identidad: aparece en la página de pago de tus enlaces y facturas. <!-- preview:customer-contact -->
 

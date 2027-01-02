@@ -33,6 +33,7 @@ import SettingsHelp from "@/app/(app)/settings/help";
 import RecoveryScreen from "@/app/(app)/settings/recovery";
 import RecoveryCheckRoute from "@/app/(app)/settings/recovery-check";
 import SettingsSecurity from "@/app/(app)/settings/security";
+import StatsScreen from "@/app/(app)/stats";
 import WalletScreen from "@/app/(app)/wallet";
 import LaunchScreen from "@/app/index";
 import { rememberDevicePasskey } from "@/features/account/device-passkey";
@@ -262,6 +263,7 @@ const routes = {
   "(app)/pos/index": AmountScreen,
   "(app)/pos/charge": ChargeScreen,
   "(app)/wallet": WalletScreen,
+  "(app)/stats": StatsScreen,
   "(app)/cards/_layout": CardsLayout,
   "(app)/cards/index": CardsScreen,
   "(app)/cards/pair": PairCardScreen,
@@ -307,6 +309,7 @@ function loadingSdk(): () => Promise<void> {
 const ICON_WIDTHS: Record<Destination, number> = {
   pos: 13.5,
   wallet: 18,
+  stats: 15.8,
   cards: 20.3,
   articles: 18,
   employees: 22.5,
@@ -316,6 +319,7 @@ const ICON_WIDTHS: Record<Destination, number> = {
 const FR_NAMES: Record<Destination, number> = {
   pos: 66.9,
   wallet: 79.1,
+  stats: 80.4,
   cards: 46.6,
   articles: 53.2,
   employees: 67.7,
@@ -325,6 +329,7 @@ const FR_NAMES: Record<Destination, number> = {
 const DE_NAMES: Record<Destination, number> = {
   pos: 69.1,
   wallet: 45.1,
+  stats: 61.2,
   cards: 47.3,
   articles: 45.8,
   employees: 98.7,
@@ -556,9 +561,9 @@ describe("navigation", () => {
       await fireEvent.press(screen.getByTestId("dock-unlock"));
       await screen.findByLabelText("Wallet");
       await fireEvent.press(screen.getByTestId("dock-more"));
-      // Two tiles out of the dock, the row's last cell empty: no "Cards".
-      expect(tiles()).toEqual(["articles", "integrations"]);
-      expect(screen.queryAllByTestId("more-empty-cell")).toHaveLength(1);
+      // Three tiles out of the dock, a whole row: no "Cards".
+      expect(tiles()).toEqual(["stats", "articles", "integrations"]);
+      expect(screen.queryAllByTestId("more-empty-cell")).toHaveLength(0);
       expect(screen.queryByTestId("more-cards")).toBeNull();
 
       // Back to till mode: nothing of the cards shows.
@@ -1168,19 +1173,19 @@ describe("navigation", () => {
       await fireEvent.press(screen.getByTestId("dock-unlock"));
       await screen.findByLabelText("Wallet");
       await fireEvent.press(screen.getByTestId("dock-more"));
-      expect(tiles()).toEqual(["articles", "integrations"]);
+      expect(tiles()).toEqual(["stats", "articles", "integrations"]);
       await fireEvent.press(screen.getByTestId("customize"));
       await fireEvent.press(screen.getByTestId("dock-slot-1"));
       await fireEvent.press(screen.getByTestId("more-integrations"));
 
       // Wallet takes the place of Integrations.
-      expect(tiles()).toEqual(["articles", "wallet"]);
+      expect(tiles()).toEqual(["stats", "articles", "wallet"]);
       await fireEvent.press(screen.getByTestId("customize-done"));
       await fireEvent.press(screen.getByTestId("dock-more"));
       await waitFor(() => expect(screen.queryByTestId("more-panel")).toBeNull());
 
       await fireEvent.press(screen.getByTestId("dock-more"));
-      expect(tiles()).toEqual(["wallet", "articles"]);
+      expect(tiles()).toEqual(["wallet", "stats", "articles"]);
     });
 
     it('sorts the grid again when "More" opens while it still fades out', async () => {
@@ -1191,13 +1196,13 @@ describe("navigation", () => {
       await fireEvent.press(screen.getByTestId("customize"));
       await fireEvent.press(screen.getByTestId("dock-slot-1"));
       await fireEvent.press(screen.getByTestId("more-integrations"));
-      expect(tiles()).toEqual(["articles", "wallet"]);
+      expect(tiles()).toEqual(["stats", "articles", "wallet"]);
 
       // Closed and opened again at once: the card is still there, its content is new.
       await fireEvent.press(screen.getByTestId("dock-more"));
       expect(screen.getByTestId("more-panel")).toBeTruthy();
       await fireEvent.press(screen.getByTestId("dock-more"));
-      expect(tiles()).toEqual(["wallet", "articles"]);
+      expect(tiles()).toEqual(["wallet", "stats", "articles"]);
       expect(screen.getByTestId("customize")).toBeTruthy();
     });
 
@@ -3142,6 +3147,7 @@ describe("destinations", () => {
     // Each card is a profile of its own: no row of the side bar, no slot nor tile of the dock.
     expect(SIDEBAR_GROUPS.find((group) => group.key === "manage")?.items).toEqual([
       "wallet",
+      "stats",
       "articles",
       "employees",
       "integrations"
@@ -3203,12 +3209,16 @@ describe("destinations", () => {
       "employees",
       "settings"
     ]);
-    expect(restOf(DEFAULT_DOCK)).toEqual(["articles", "integrations"]);
+    expect(restOf(DEFAULT_DOCK)).toEqual(["stats", "articles", "integrations"]);
   });
 
   it("keeps the grid's places on a swap, its usual order otherwise", () => {
     const after = swapInDock(DEFAULT_DOCK, 1, "integrations");
-    expect(keepPlaces(restOf(DEFAULT_DOCK), DEFAULT_DOCK, after)).toEqual(["articles", "wallet"]);
+    expect(keepPlaces(restOf(DEFAULT_DOCK), DEFAULT_DOCK, after)).toEqual([
+      "stats",
+      "articles",
+      "wallet"
+    ]);
     // Two slots swapped: nothing left the dock, the grid stays.
     const swapped = swapInDock(DEFAULT_DOCK, 0, "wallet");
     expect(keepPlaces(restOf(DEFAULT_DOCK), DEFAULT_DOCK, swapped)).toEqual(restOf(DEFAULT_DOCK));

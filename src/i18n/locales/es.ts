@@ -2828,6 +2828,7 @@ const es: Translations = {
     destinations: {
       pos: "Cobrar",
       wallet: "Monedero",
+      stats: "Estadísticas",
       cards: "Tarjetas",
       articles: "Artículos",
       employees: "Empleados",
@@ -5003,6 +5004,42 @@ const es: Translations = {
         "Tipos en {{currency}}: los de CoinGecko en {{via}}, convertidos a la paridad fija de {{factor}} {{currency}} por 1 {{via}}."
     }
   },
+  sales: {
+    periods: {
+      last7: "7 días",
+      last30: "30 días",
+      last90: "90 días",
+      last365: "1 año"
+    },
+    show: "Mostrar",
+    datesInvalid:
+      "La fecha «$t(walletExport.from)» no puede ser posterior a la fecha «$t(walletExport.to)».",
+    refresh: "Actualizar",
+    updatedAt: "Actualizado a las {{time}}",
+    updatedOn: "Actualizado el {{date}} a las {{time}}",
+    reading: "Leyendo sus ventas…",
+    empty: "Ninguna venta en este periodo.",
+    stale: "No se han podido volver a leer las ventas: las cifras mostradas son de {{time}}.",
+    total: "Total de ventas",
+    count: "Número de ventas",
+    received: "Recibido en bitcoin",
+    value: "Valor en {{currency}}",
+    cardApart: "Tarjeta bancaria, fuera del total",
+    cardUnknown: "No contada en este periodo",
+    unvalued_one: "Importes en sats: no se conoce el valor de {{formatted}} venta.",
+    unvalued_other: "Importes en sats: no se conoce el valor de {{formatted}} ventas.",
+    sales_one: "{{formatted}} venta",
+    sales_other: "{{formatted}} ventas",
+    span: "del {{first}} al {{last}}",
+    bar: "{{date}}: {{amount}}, {{sales}}",
+    chart: "Ventas en el tiempo",
+    methods: "Medios de pago",
+    sellers: "Vendedores",
+    origins: "Orígenes",
+    invoices: "Facturas",
+    other: "Otro",
+    nobody: "Sin asignar"
+  },
   settings: {
     passkey: {
       title: "Passkey",
@@ -6364,6 +6401,10 @@ const es: Translations = {
       "customer-contact": {
         title: "Contacto para clientes",
         body: "Indica un correo y un sitio web en Ajustes › Identidad: tus clientes los encuentran en la página de pago."
+      },
+      "sales-dashboard": {
+        title: "Estadísticas de ventas",
+        body: "Total, evolución en el tiempo y parte de cada medio de pago: del día al año, o entre dos fechas."
       }
     },
     scenes: {
@@ -6385,6 +6426,8 @@ const es: Translations = {
       topUpPaid: "Transferencia · 100,00 CHF",
       savingsSats: "5.000 sats",
       contactSats: "9.240 sats",
+      salesToday: "595,40 CHF",
+      salesYear: "48.250,00 CHF",
       posterPhrase: "Deja una propina",
       stripe: "Stripe",
       cardNumber: "•••• 4242",

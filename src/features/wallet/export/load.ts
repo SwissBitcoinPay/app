@@ -154,21 +154,30 @@ function feeItems(receipts: readonly WalletPayment[], range: TimeRange): Activit
   }));
 }
 
+/** What loadPeriodItems reads besides the rows every reader needs. */
+export type PeriodOptions = {
+  /** sattle.me's fees: those on what each row received, and those its own account received. */
+  fees: boolean;
+  /** The sales paid by bank card, of the devices' records `sources` holds (a month). */
+  bankCards: boolean;
+};
+
 /**
- * The lines of `range` (rows.ts), from the open account's wallet (connected, synced with the
- * network: "Export" waits for it, useWalletData) and `sources`, what "Wallet"'s list was built
- * from, the records of the sales to Mt Pelerin its sendings of the range paid, the contacts they
- * went to, and the history copied from the v2 account (legacy-history.ts, every row of the range).
- * Rejects with ExportError "unread" when the roster, a holder's records or the invoices were not
- * read, or a read of the relays (the sales to Mt Pelerin's and the contacts' included) had no
- * majority's answer, "receiving" (exportRows); with the wallet's errors when it failed or closed,
- * TeamError "noAccount" when the account closed.
+ * The owner's rows that `range` may hold, those around it included (exportWindow), from the open
+ * account's wallet (connected, synced with the network: the screens wait for it, useWalletData) and
+ * `sources`, what "Wallet"'s list was built from, the records of the sales to Mt Pelerin its
+ * sendings of the range paid, the contacts they went to, and the history copied from the v2 account
+ * (legacy-history.ts). Rejects with ExportError "unread" when the roster, a holder's records or the
+ * invoices were not read, or a read of the relays (the sales to Mt Pelerin's and the contacts'
+ * included) had no majority's answer; with the wallet's errors when it failed or closed, TeamError
+ * "noAccount" when the account closed.
  */
-export async function loadExportRows(
+export async function loadPeriodItems(
   range: TimeRange,
   sources: ExportSources,
-  now: number = nowUnix()
-): Promise<ExportRow[]> {
+  now: number,
+  options: PeriodOptions
+): Promise<ActivityItem[]> {
   const { records, orders, invoices } = sources;
   // Without the roster, no employee's nor integration's mark vouches for a sale: they would be told
   // as the wallet's own receptions. Nor without an employee's or a device's records (their links
@@ -209,15 +218,17 @@ export async function loadExportRows(
   const recovered = await loadRecoveredTransactions(walletId);
   if (recovered === null) throw new ExportError("unread");
   // What tells them unread: a line's fees stay untold.
-  const fees = await readAccountFees({ since: window.start, waitMs: FEES_READ_MS });
+  const fees = options.fees
+    ? await readAccountFees({ since: window.start, waitMs: FEES_READ_MS })
+    : null;
   const activity = ownerActivity({
     payments,
     declarations,
     onchainSales: onchain.sales,
     deposits,
     links: records.links,
-    // Without the sales paid by bank card: their money is in Stripe, never a line (rows.ts).
     sales: records.sales,
+    ...(options.bankCards && { bankCardSales: records.bankCardSales }),
     ...activityPeople(records),
     integrationOrders: orders,
     recovered,
@@ -247,12 +258,24 @@ export async function loadExportRows(
   // Its read only: signing the parts again waits for "Wallet" (history-import.ts).
   const legacy = await readLegacyHistory(now, { refresh: false });
   if (legacy === null) throw new ExportError("unread");
+  return [
+    ...withInvoices(rowsOf, invoices),
+    ...legacyHistoryItems(legacy.rows),
+    ...(options.fees ? feeItems(feeReceipts, range) : [])
+  ];
+}
+
+/**
+ * The lines of `range` (rows.ts). Without the sales paid by bank card: their money is in Stripe,
+ * never a line. Rejects as loadPeriodItems does, and with ExportError "receiving" (exportRows).
+ */
+export async function loadExportRows(
+  range: TimeRange,
+  sources: ExportSources,
+  now: number = nowUnix()
+): Promise<ExportRow[]> {
   return exportRows(
-    [
-      ...withInvoices(rowsOf, invoices),
-      ...legacyHistoryItems(legacy.rows),
-      ...feeItems(feeReceipts, range)
-    ],
+    await loadPeriodItems(range, sources, now, { fees: true, bankCards: false }),
     range
   );
 }

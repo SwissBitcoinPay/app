@@ -2888,6 +2888,7 @@ const de: Translations = {
     destinations: {
       pos: "Kassieren",
       wallet: "Wallet",
+      stats: "Statistik",
       cards: "Karten",
       articles: "Artikel",
       employees: "Mitarbeitende",
@@ -5079,6 +5080,43 @@ const de: Translations = {
         "Kurse in {{currency}}: jene von CoinGecko in {{via}}, umgerechnet zur festen Parität von {{factor}} {{currency}} je 1 {{via}}."
     }
   },
+  sales: {
+    periods: {
+      last7: "7 Tage",
+      last30: "30 Tage",
+      last90: "90 Tage",
+      last365: "1 Jahr"
+    },
+    show: "Anzeigen",
+    datesInvalid:
+      "Das Datum „$t(walletExport.from)“ darf nicht nach dem Datum „$t(walletExport.to)“ liegen.",
+    refresh: "Aktualisieren",
+    updatedAt: "Aktualisiert um {{time}}",
+    updatedOn: "Aktualisiert am {{date}} um {{time}}",
+    reading: "Ihre Verkäufe werden gelesen…",
+    empty: "Keine Verkäufe in diesem Zeitraum.",
+    stale:
+      "Die Verkäufe konnten nicht erneut gelesen werden: Die angezeigten Zahlen sind von {{time}}.",
+    total: "Verkäufe insgesamt",
+    count: "Anzahl Verkäufe",
+    received: "In Bitcoin erhalten",
+    value: "Wert in {{currency}}",
+    cardApart: "Bankkarte, nicht in der Summe",
+    cardUnknown: "Für diesen Zeitraum nicht gezählt",
+    unvalued_one: "Beträge in Sats: Der Wert von {{formatted}} Verkauf ist nicht bekannt.",
+    unvalued_other: "Beträge in Sats: Der Wert von {{formatted}} Verkäufen ist nicht bekannt.",
+    sales_one: "{{formatted}} Verkauf",
+    sales_other: "{{formatted}} Verkäufe",
+    span: "{{first}} bis {{last}}",
+    bar: "{{date}}: {{amount}}, {{sales}}",
+    chart: "Verkäufe im Zeitverlauf",
+    methods: "Zahlungsmittel",
+    sellers: "Verkäufer",
+    origins: "Herkunft",
+    invoices: "Rechnungen",
+    other: "Andere",
+    nobody: "Nicht zugeordnet"
+  },
   settings: {
     passkey: {
       title: "Passkey",
@@ -6476,6 +6514,10 @@ const de: Translations = {
       "customer-contact": {
         title: "Kundenkontakt",
         body: "Geben Sie unter Einstellungen › Identität eine E-Mail-Adresse und eine Website ein: Ihre Kunden finden sie auf der Zahlungsseite."
+      },
+      "sales-dashboard": {
+        title: "Verkaufsstatistik",
+        body: "Summe, Verlauf und Anteil jedes Zahlungsmittels: vom Tag bis zum Jahr oder zwischen zwei Daten."
       }
     },
     scenes: {
@@ -6497,6 +6539,8 @@ const de: Translations = {
       topUpPaid: "Überweisung · CHF 100,00",
       savingsSats: "5.000 sats",
       contactSats: "9.240 sats",
+      salesToday: "CHF 595,40",
+      salesYear: "CHF 48.250,00",
       posterPhrase: "Trinkgeld geben",
       stripe: "Stripe",
       cardNumber: "•••• 4242",

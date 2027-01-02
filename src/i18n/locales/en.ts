@@ -2789,6 +2789,7 @@ const en: Translations = {
     destinations: {
       pos: "Charge",
       wallet: "Wallet",
+      stats: "Statistics",
       cards: "Cards",
       articles: "Items",
       employees: "Employees",
@@ -4925,6 +4926,42 @@ const en: Translations = {
         "Prices in {{currency}}: CoinGecko's in {{via}}, converted at the fixed parity of {{factor}} {{currency}} to 1 {{via}}."
     }
   },
+  sales: {
+    periods: {
+      last7: "7 days",
+      last30: "30 days",
+      last90: "90 days",
+      last365: "1 year"
+    },
+    show: "Show",
+    datesInvalid:
+      "The “$t(walletExport.from)” date cannot be after the “$t(walletExport.to)” date.",
+    refresh: "Refresh",
+    updatedAt: "Updated at {{time}}",
+    updatedOn: "Updated on {{date}} at {{time}}",
+    reading: "Reading your sales…",
+    empty: "No sales over this period.",
+    stale: "Your sales could not be read again: the figures shown are from {{time}}.",
+    total: "Total sales",
+    count: "Number of sales",
+    received: "Received in bitcoin",
+    value: "Value in {{currency}}",
+    cardApart: "Bank card, not in the total",
+    cardUnknown: "Not counted for this period",
+    unvalued_one: "Amounts in sats: the value of {{formatted}} sale is not known.",
+    unvalued_other: "Amounts in sats: the value of {{formatted}} sales is not known.",
+    sales_one: "{{formatted}} sale",
+    sales_other: "{{formatted}} sales",
+    span: "{{first}} to {{last}}",
+    bar: "{{date}}: {{amount}}, {{sales}}",
+    chart: "Sales over time",
+    methods: "Means of payment",
+    sellers: "Sellers",
+    origins: "Origins",
+    invoices: "Invoices",
+    other: "Other",
+    nobody: "Not assigned"
+  },
   settings: {
     passkey: {
       title: "Passkey",
@@ -6272,6 +6309,10 @@ const en: Translations = {
       "customer-contact": {
         title: "Customer contact",
         body: "Enter an email address and a website in Settings › Identity: your customers find them on the payment page."
+      },
+      "sales-dashboard": {
+        title: "Sales statistics",
+        body: "Total, sales over time and the share of each means of payment: from a day to a year, or between two dates."
       }
     },
     scenes: {
@@ -6293,6 +6334,8 @@ const en: Translations = {
       topUpPaid: "Bank transfer · CHF 100.00",
       savingsSats: "5,000 sats",
       contactSats: "9,240 sats",
+      salesToday: "CHF 595.40",
+      salesYear: "CHF 48,250.00",
       posterPhrase: "Leave a tip",
       stripe: "Stripe",
       cardNumber: "•••• 4242",

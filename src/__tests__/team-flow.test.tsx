@@ -207,6 +207,7 @@ const routes = {
   // Since Expo Router 58, each tab of the app's navigation must point to a route of its layout
   // (AppShell's triggers, destinations.ts): as in the app, every destination has one.
   "(app)/cards/index": Elsewhere,
+  "(app)/stats": Elsewhere,
   "(app)/articles": Elsewhere,
   "(app)/integrations": Elsewhere,
   "(app)/settings/index": Elsewhere,
@@ -2872,7 +2873,7 @@ describe("team", () => {
     expect(await employees()).toEqual([]);
   });
 
-  it("sends an employee's device away from the owner's screens", async () => {
+  it.each(["/employees", "/stats"])("sends an employee's device away from %s", async (url) => {
     await saveTerminalProfile({
       version: 3,
       team: "a".repeat(64),
@@ -2881,7 +2882,7 @@ describe("team", () => {
       businessName: "Fine Bakery",
       currency: "CHF"
     });
-    const router = await renderRouter(routes, { initialUrl: "/employees" });
+    const router = await renderRouter(routes, { initialUrl: url });
     await waitFor(() => expect(router.getPathname()).toBe("/pos"));
     expect(screen.queryByTestId("employees")).toBeNull();
   });

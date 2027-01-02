@@ -39,6 +39,9 @@ export type HeaderAction = {
   onPress: () => void;
   /** Over the action, placed absolutely (a dot: header-navigation.tsx). */
   badge?: ReactNode;
+  /** As IconButton's: it cannot be pressed for now; it turns a mode on and off. */
+  disabled?: boolean;
+  checked?: boolean;
   testID?: string;
 };
 
@@ -154,6 +157,8 @@ export function PosFrame({
           label={a.label}
           onPress={a.onPress}
           overhang={edge ? side : undefined}
+          disabled={a.disabled}
+          checked={a.checked}
           size={a.icon === "arrow-left" ? 19 : 17}
           color={a.icon === "arrow-left" ? colors.text.primary : undefined}
           testID={a.testID}

@@ -1,6 +1,7 @@
 ### Nouveau
 
 - **Devise de référence** : le **rial omanais (OMR)** peut être choisi, avec ses trois décimales, aussi comme **Devise de la caisse**. Ses montants suivent le cours du bitcoin en dollars, à la parité fixe de 2,6008 dollars pour 1 rial, revue chaque année.
+- **Statistiques** : un nouvel onglet montre vos ventes : total, ventes dans le temps, et part de chaque moyen de paiement, vendeur et origine. Pour aujourd'hui, 7, 30 ou 90 jours, 1 an, ou entre deux dates. <!-- preview:sales-dashboard -->
 - **Portefeuille** : Retrouvez un mouvement en tapant un nom, un montant ou une référence : la recherche parcourt tout l'historique de votre compte. Dans **Recevoir**, imprimez une **affichette** avec votre QR code, pour les pourboires et les dons : vos clients scannent et choisissent le montant. <!-- preview:wallet-search --> <!-- preview:poster -->
 - **Page de paiement** : indiquez un **contact pour vos clients** (e-mail, site web, ou les deux) dans Réglages › Identité : il s'affiche sur la page de paiement de vos liens et de vos factures. <!-- preview:customer-contact -->
 

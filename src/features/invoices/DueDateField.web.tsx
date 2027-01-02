@@ -20,6 +20,7 @@ export function DueDateField({
   languageTag,
   disabled,
   label: named,
+  invalid,
   testID = "invoice-due-date"
 }: DueDateFieldProps) {
   const { t } = useTranslation();
@@ -32,6 +33,7 @@ export function DueDateField({
         value={value ? dueDateLabel(value, languageTag, "long") : null}
         onPress={() => setOpen(true)}
         disabled={disabled}
+        invalid={invalid}
         testID={testID}
       />
       <Sheet

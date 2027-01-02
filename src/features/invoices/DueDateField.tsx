@@ -23,6 +23,8 @@ export type DueDateFieldProps = {
    * (src/features/wallet/export/ExportSheet.tsx) use the same field.
    */
   label?: string;
+  /** The day is refused, the reason written elsewhere (Select). */
+  invalid?: boolean;
   /** Of the field; the picker's and its frame's add "-picker" and "-field" to it. */
   testID?: string;
 };
@@ -59,6 +61,7 @@ export function DueDateField({
   languageTag,
   disabled,
   label: named,
+  invalid,
   testID = "invoice-due-date"
 }: DueDateFieldProps) {
   const { scheme, colors } = useTheme();
@@ -95,6 +98,7 @@ export function DueDateField({
       value={dateText}
       onPress={ios ? undefined : openAndroid}
       disabled={disabled}
+      invalid={invalid}
       testID={testID}
     />
   );
