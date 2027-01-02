@@ -2,6 +2,7 @@ import { createContext, use, useEffect, useMemo, useState, type ReactNode } from
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion } from "react-native-reanimated";
 
+import type { SymbolMoves } from "@/components/ui/AnimatedAmount";
 import { outOfReach } from "@/components/ui/reach";
 import { useEased } from "@/components/ui/useEased";
 import { motion } from "@/theme";
@@ -11,7 +12,8 @@ import { motion } from "@/theme";
  * amount leads. The form's shrinks to the sale's place and size, its message turns into the sale's
  * note, the keypad and "Pay" sink, then the code, the wallet's button and the receipt rise. Only
  * transforms and opacities. With Reduce Motion, and when the sale shows no code to pay (an error,
- * a payment already), one fades into the other.
+ * a payment already), one fades into the other. The point of sale's keypad gives way to its charge
+ * screen with the same moves (src/features/terminal/KeypadEntry.tsx).
  */
 
 /** The point of sale's figure on the keypad's screen (76) to the payer page's (52). */
@@ -20,8 +22,12 @@ const FIGURE_SCALE = 52 / 76;
 const SATS_LIFT = 26;
 const SINK = 26;
 const RISE = 38;
+// One of each: `useEased` starts again when its easing changes, at each render made then.
+const EASE_IN = Easing.in(Easing.ease);
+const EASE_OUT = Easing.out(Easing.ease);
 
-/** Where each part of the sale starts. */
+/** Where each part of the sale starts (the point of sale's ways to pay: `wallet`; its last line:
+ *  `receipt`). */
 const PARTS = {
   amount: { delay: 0, duration: 0 },
   note: { delay: motion.sheetPageInDelay, duration: motion.sheetPageIn },
@@ -29,40 +35,57 @@ const PARTS = {
   wallet: { delay: 155, duration: motion.pagePart },
   receipt: { delay: 190, duration: motion.pagePart }
 } as const;
+/** The sale's amount over the form's, once that one is at its place (`crossfade`). */
+const CROSSFADE = { delay: motion.pagePart, duration: motion.fast };
 
 export type PageMoves = {
   /** `form`: the sale is mounted unseen. `done`: the form is gone. */
   phase: "form" | "moving" | "done";
   /** The amount leads; otherwise a fade. */
   lead: boolean;
+  /** The sale's amount fades in over the form's; otherwise it takes its place at the end. */
+  crossfade: boolean;
 };
 
 const MovesContext = createContext<PageMoves | null>(null);
 
-/** The moves of a page whose sale shows a `code` to pay, or something else, once it does. */
-export function usePageMoves(arrived: "code" | "other" | null): PageMoves {
+/**
+ * The moves of a page whose sale shows a `code` to pay, or something else, once it does. `over`:
+ * none, or no more: the sale at once, for good.
+ */
+export function usePageMoves(
+  arrived: "code" | "other" | null,
+  { over = false, crossfade = false }: { over?: boolean; crossfade?: boolean } = {}
+): PageMoves {
   const reduceMotion = useReducedMotion();
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState(over);
+  if (over && !done) setDone(true);
   const lead = arrived === "code" && !reduceMotion;
   useEffect(() => {
-    if (arrived === null) return;
+    if (arrived === null || done) return;
     const last = lead ? PARTS.receipt : PARTS.note;
     const timer = setTimeout(() => setDone(true), last.delay + last.duration);
     return () => clearTimeout(timer);
-  }, [arrived, lead]);
-  const phase = arrived === null ? "form" : done ? "done" : "moving";
-  return useMemo(() => ({ phase, lead }), [phase, lead]);
+  }, [arrived, lead, done]);
+  const phase = done ? "done" : arrived === null ? "form" : "moving";
+  return useMemo(() => ({ phase, lead, crossfade }), [phase, lead, crossfade]);
 }
 
-/** The form and, once made, its sale over it, which takes its place. */
+/**
+ * The form and, once made, its sale over it, which takes its place. `fill`: both as tall as the
+ * stage, which takes its parent's height (a sale that scrolls by itself), and the sale the screen's
+ * content from the start, for screen readers.
+ */
 export function PageStage({
   moves,
   form,
-  sale
+  sale,
+  fill = false
 }: {
   moves: PageMoves;
   form: ReactNode;
   sale: ReactNode;
+  fill?: boolean;
 }) {
   const { phase, lead } = moves;
   const leaving = useEased(phase !== "form" && !lead ? 0 : 1, {
@@ -76,22 +99,26 @@ export function PageStage({
     easing: Easing.linear
   });
   const formStyle = useAnimatedStyle(() => ({ opacity: leaving.get() }));
+  const still = lead || phase === "done";
   const saleStyle = useAnimatedStyle(
-    () => ({ opacity: lead ? 1 : shown ? arriving.get() : 0 }),
-    [lead, shown]
+    () => ({ opacity: still ? 1 : shown ? arriving.get() : 0 }),
+    [still, shown]
   );
   return (
     <MovesContext value={moves}>
-      <View style={styles.stage}>
+      <View style={fill ? styles.fill : styles.stage}>
         {phase !== "done" ? (
-          <Animated.View style={[styles.form, formStyle]} {...outOfReach(shown)}>
+          <Animated.View
+            style={[fill ? StyleSheet.absoluteFill : styles.form, formStyle]}
+            {...outOfReach(shown)}
+          >
             {form}
           </Animated.View>
         ) : null}
         {sale ? (
           <Animated.View
-            style={[phase === "done" ? null : styles.over, saleStyle]}
-            {...outOfReach(!shown)}
+            style={[fill ? styles.fill : phase === "done" ? null : styles.over, saleStyle]}
+            {...outOfReach(!shown && !fill)}
           >
             {sale}
           </Animated.View>
@@ -101,27 +128,49 @@ export function PageStage({
   );
 }
 
-/** The form's amount, which shrinks to the sale's; `lift`: how much lower than it it stands. */
+/** Where the form's amount goes, from its own place. */
+export type AmountPath = {
+  /** How much lower than the sale's figure the form's stands (points). */
+  lift: number;
+  /** As `lift`, of the line under the figure. */
+  lineLift?: number;
+  /** The sale's figure, to the form's. */
+  scale?: number;
+  /** How far on its left the form's figure stands, once as small (points). */
+  dx?: number;
+};
+
+/** The form's amount, which shrinks to the sale's. */
 export function LeadingAmount({
   figure,
   line,
-  lift
-}: {
+  lift,
+  lineLift = SATS_LIFT + lift,
+  scale = FIGURE_SCALE,
+  dx = 0
+}: AmountPath & {
   figure: ReactNode;
   /** The sats, or what takes their place. */
   line: ReactNode;
-  lift: number;
 }) {
   const moves = use(MovesContext);
   const moved = useEased(moves?.lead ? 1 : 0, { duration: motion.pagePart });
+  // Under the sale's, which is nearly whole before this one fades: the amount never pales.
+  const covered = useEased(moves?.lead && moves.crossfade ? 1 : 0, {
+    ...CROSSFADE,
+    easing: EASE_IN
+  });
   const figureStyle = useAnimatedStyle(() => ({
+    opacity: 1 - covered.get(),
     transform: [
+      { translateX: dx * moved.get() },
       { translateY: -lift * moved.get() },
-      { scale: 1 - (1 - FIGURE_SCALE) * moved.get() }
+      { scale: 1 - (1 - scale) * moved.get() }
     ]
   }));
   const lineStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -(SATS_LIFT + lift) * moved.get() }]
+    opacity: 1 - covered.get(),
+    transform: [{ translateY: -lineLift * moved.get() }]
   }));
   return (
     <>
@@ -129,6 +178,28 @@ export function LeadingAmount({
       <Animated.View style={[styles.line, lineStyle]}>{line}</Animated.View>
     </>
   );
+}
+
+/** Where the symbol of the form's figure goes, in that figure, as the whole of it shrinks. */
+export type SymbolPath = { dx: number; dy: number; scale: number };
+
+/**
+ * The moves of the currency beside the form's figure (AmountBlock), to the sale's: not as small as
+ * the figure gets, nor as far from it once without the chevron of its button, which fades.
+ */
+export function useLeadingSymbol({ dx, dy, scale }: SymbolPath): SymbolMoves {
+  const lead = use(MovesContext)?.lead ? 1 : 0;
+  const moved = useEased(lead, { duration: motion.pagePart });
+  const left = useEased(lead, { duration: motion.fast, easing: EASE_OUT });
+  const symbol = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: dx * moved.get() },
+      { translateY: dy * moved.get() },
+      { scale: 1 - (1 - scale) * moved.get() }
+    ]
+  }));
+  const chevron = useAnimatedStyle(() => ({ opacity: 1 - left.get() }));
+  return { symbol, chevron };
 }
 
 /** A part of the form that gives way: it fades where it is, or sinks as it does. */
@@ -147,7 +218,7 @@ export function Leaving({
   const left = useEased(moves?.lead ? 1 : 0, {
     duration: move === "sink" ? motion.pagePartOut : motion.fast,
     delay,
-    easing: move === "sink" ? Easing.in(Easing.ease) : Easing.out(Easing.ease)
+    easing: move === "sink" ? EASE_IN : EASE_OUT
   });
   const moved = useAnimatedStyle(() => ({
     opacity: 1 - left.get(),
@@ -181,7 +252,7 @@ export function Arriving({
 function ArrivingPart({
   part,
   style,
-  moves: { phase, lead },
+  moves: { phase, lead, crossfade },
   children
 }: {
   part: keyof typeof PARTS;
@@ -189,13 +260,16 @@ function ArrivingPart({
   moves: PageMoves;
   children: ReactNode;
 }) {
-  // The amount is the form's until the end.
-  const hidden = part === "amount" ? lead && phase !== "done" : phase === "form";
-  const come = useEased(hidden ? 0 : 1, PARTS[part]);
+  const amount = part === "amount";
+  // The amount is the form's until the end, or until it is at its place (`crossfade`).
+  const hidden = amount && !crossfade ? lead && phase !== "done" : phase === "form";
+  const come = useEased(hidden ? 0 : 1, amount && crossfade ? CROSSFADE : PARTS[part]);
+  const still = !lead || phase === "done";
   const moved = useAnimatedStyle(() => {
-    if (!lead) return { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] };
-    if (part === "amount") {
-      return { opacity: hidden ? 0 : 1, transform: [{ translateY: 0 }, { scale: 1 }] };
+    if (still) return { opacity: 1, transform: [{ translateY: 0 }, { scale: 1 }] };
+    if (amount) {
+      const opacity = crossfade ? come.get() : 0;
+      return { opacity, transform: [{ translateY: 0 }, { scale: 1 }] };
     }
     const rest = 1 - come.get();
     return {
@@ -205,12 +279,13 @@ function ArrivingPart({
         { scale: part === "note" ? 1 + 0.2 * rest : 1 }
       ]
     };
-  }, [lead, hidden, part]);
+  }, [still, amount, crossfade, part]);
   return <Animated.View style={[styles.part, style, moved]}>{children}</Animated.View>;
 }
 
 const styles = StyleSheet.create({
   stage: { flexGrow: 1 },
+  fill: { flex: 1 },
   form: { flexGrow: 1 },
   over: { position: "absolute", top: 0, left: 0, right: 0 },
   figure: { alignSelf: "stretch", transformOrigin: "top" },

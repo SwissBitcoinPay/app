@@ -527,6 +527,9 @@ async function type(...keys: string[]) {
   for (const key of keys) await fireEvent.press(screen.getByTestId(`key-${key}`));
 }
 
+/** The keypad giving way under the invoice's screen (KeypadEntry.tsx): out of reach. */
+const keypadCopy = () => screen.queryByTestId("keypad-copy", { includeHiddenElements: true });
+
 /** Writes the note under the amount, then "OK" on the keyboard. */
 async function writeNote(note: string) {
   await fireEvent.press(screen.getByTestId("add-note"));
@@ -1670,9 +1673,9 @@ describe("point of sale", () => {
       await fireEvent.press(screen.getByTestId("charge"));
       expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
       expect(screen.getByLabelText("€20.00")).toBeTruthy();
-      // Under the charge screen's amount, the keypad's own hidden under the screen.
+      // Under the charge screen's amount, the keypad's own hidden under the screen (its copy gone).
       expect(satsLines()).toHaveLength(1);
-      expect(withKeypad()).toHaveLength(2);
+      await waitFor(() => expect(withKeypad()).toHaveLength(2));
 
       service.settled.add(lastPaymentHash(service));
       expect(await screen.findByText("Paid", undefined, WAIT)).toBeTruthy();
@@ -1783,6 +1786,99 @@ describe("point of sale", () => {
     expect(posScreens(router)).toEqual(["index"]);
   });
 
+  describe("the keypad giving way to the invoice", () => {
+    /** The transition of the stack's top screen. */
+    function transition(): unknown {
+      type Node = ReturnType<typeof screen.getByTestId>;
+      let node: Node | null = screen.getByTestId("charge-back");
+      while (node && !("stackAnimation" in node.props)) node = node.parent;
+      return node?.props.stackAnimation;
+    }
+
+    it("draws the keypad as it was, out of reach, then leaves the invoice alone", async () => {
+      const service = lnurlService();
+      const { router } = await openPos();
+      await type("5", "0", "0");
+      await writeNote("Table 12");
+      const button = screen.getByTestId("charge");
+      // Tapped twice before the screen changes: one invoice.
+      await act(async () => {
+        button.props.onClick();
+        button.props.onClick();
+      });
+      expect(router.getPathname()).toBe("/pos/charge");
+      expect(posScreens(router)).toEqual(["index", "charge"]);
+      const keypad = within(keypadCopy()!);
+      expect(keypad.getByText("5.00", { includeHiddenElements: true })).toBeTruthy();
+      expect(keypad.getByText("Table 12", { includeHiddenElements: true })).toBeTruthy();
+      // The stack's own transition is left out, until the keypad is gone.
+      expect(transition()).toBe("none");
+
+      await waitFor(() => expect(keypadCopy()).toBeNull());
+      expect(transition()).toBe("default");
+      expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+      expect(service.asked).toHaveLength(1);
+    });
+
+    it("goes back meanwhile, the amount and the note kept", async () => {
+      lnurlService();
+      const { router } = await openPos();
+      await type("5", "0", "0");
+      await writeNote("Table 12");
+      await fireEvent.press(screen.getByTestId("charge"));
+      expect(keypadCopy()).not.toBeNull();
+      await fireEvent.press(screen.getByTestId("charge-back"));
+      await waitFor(() => expect(router.getPathname()).toBe("/pos"));
+      expect(posScreens(router)).toEqual(["index"]);
+      expect(keypadCopy()).toBeNull();
+      expect(screen.getByText("5.00")).toBeTruthy();
+      expect(screen.getByText("Table 12")).toBeTruthy();
+
+      // Charged again: from the keypad again.
+      await fireEvent.press(screen.getByTestId("charge"));
+      expect(router.getPathname()).toBe("/pos/charge");
+      expect(keypadCopy()).not.toBeNull();
+    });
+
+    it("plays from a keypad scrolled, left for the items, then back at its top", async () => {
+      lnurlService();
+      await openPos();
+      await type("5", "0", "0");
+      await fireEvent.scroll(screen.getByTestId("keypad-scroll"), {
+        nativeEvent: { contentOffset: { x: 0, y: 12 } }
+      });
+      await fireEvent.press(screen.getByTestId("pos-mode-articles"));
+      await fireEvent.press(screen.getByTestId("pos-mode-amount"));
+      await fireEvent.press(screen.getByTestId("charge"));
+      expect(keypadCopy()).not.toBeNull();
+    });
+
+    it.each(["desktop", "scrolled", "scan", "basket"])("does not play (%s)", async (from) => {
+      mockDesktop.mockReturnValue(from === "desktop");
+      lnurlService();
+      if (from === "scan" || from === "basket") await catalogOf([water]);
+      const { router } = await openPos();
+      let button = "charge";
+      if (from === "scan" || from === "basket") {
+        await scanArticles(WATER_CODE);
+        if (from === "basket") await fireEvent.press(screen.getByTestId("scan-basket"));
+        button = `${from}-charge`;
+      } else {
+        await type("5", "0", "0");
+      }
+      if (from === "scrolled") {
+        await fireEvent.scroll(screen.getByTestId("keypad-scroll"), {
+          nativeEvent: { contentOffset: { x: 0, y: 12 } }
+        });
+      }
+      await fireEvent.press(screen.getByTestId(button));
+      expect(router.getPathname()).toBe("/pos/charge");
+      expect(keypadCopy()).toBeNull();
+      expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
+      expect(keypadCopy()).toBeNull();
+    });
+  });
+
   it("says when the invoice expired, and creates a new one for the same amount", async () => {
     const service = lnurlService();
     service.expiry = 1;
@@ -1812,6 +1908,8 @@ describe("point of sale", () => {
 
     service.expiry = undefined;
     await fireEvent.press(screen.getByText("Create the request again"));
+    // The keypad gives way once, as "Charge" leaves it.
+    expect(keypadCopy()).toBeNull();
     expect(await screen.findByText("Waiting for the payment")).toBeTruthy();
     expect(service.asked).toHaveLength(2);
     expect(service.asked[1].searchParams.get("amount")).toBe(
@@ -6551,6 +6649,7 @@ describe("point of sale: bank cards through Stripe", () => {
       await openLinkedPos();
       await fireEvent.press(await chargeCard("2", "4", "5", "0"));
       expect(await screen.findByTestId("bank-card-unresolved", undefined, WAIT)).toBeTruthy();
+      await waitFor(() => expect(keypadCopy()).toBeNull());
       // Read again as the app comes back: forgotten, not told over the app.
       stripeReader.retrieve = "answer";
       await comeBack();

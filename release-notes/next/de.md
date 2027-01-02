@@ -8,7 +8,7 @@
 
 ### Verbessert
 
-- **Kassieren**: Die QR-Codes für Zahlungen sind weniger dicht und dadurch leichter zu scannen.
+- **Kassieren**: Die QR-Codes für Zahlungen sind weniger dicht und dadurch leichter zu scannen. Auf dem Telefon bleibt der Betrag beim Tippen auf **Kassieren** sichtbar und wird kleiner, während der Code zum Bezahlen erscheint.
 
 ### Behoben
 

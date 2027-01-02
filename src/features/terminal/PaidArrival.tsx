@@ -337,7 +337,7 @@ function useRise(value: SharedValue<number>, still: boolean) {
   }));
 }
 
-function measureInWindow(view: ViewInstance | null): Promise<Box | null> {
+export function measureInWindow(view: ViewInstance | null): Promise<Box | null> {
   return new Promise((resolve) => {
     if (!view || typeof view.measureInWindow !== "function") {
       resolve(null);

@@ -5,12 +5,15 @@ import { RING_EDGE } from "./CodeRing";
 /** How close the rows of the charge screen are, on a phone. */
 export type WaitingDensity = "regular" | "medium" | "compact";
 
-/** The space between the screen's rows, over its code's ring and at its ends. */
+/**
+ * The space between the screen's rows, over its code's ring and at its ends; its amount's size, and
+ * the space over its sats.
+ */
 export const WAITING_ROWS = {
-  regular: { gap: 14, ring: 8, top: 6, bottom: 4 },
-  medium: { gap: 11, ring: 8, top: 6, bottom: 4 },
-  compact: { gap: 6, ring: 4, top: 0, bottom: 0 }
-} satisfies Record<WaitingDensity, object>;
+  regular: { gap: 14, ring: 8, top: 6, bottom: 4, amount: "large", sats: 11 },
+  medium: { gap: 11, ring: 8, top: 6, bottom: 4, amount: "medium", sats: 11 },
+  compact: { gap: 6, ring: 4, top: 0, bottom: 0, amount: "medium", sats: 4 }
+} as const satisfies Record<WaitingDensity, object>;
 
 /** The row of the verified domain and the note, under the amount: their pills' `compact` height. */
 const SALE_ROW = 30;

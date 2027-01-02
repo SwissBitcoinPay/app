@@ -8,7 +8,7 @@
 
 ### Mejorado
 
-- **Cobro**: los códigos QR de pago son menos densos y, por tanto, más fáciles de escanear.
+- **Cobro**: los códigos QR de pago son menos densos y, por tanto, más fáciles de escanear. En el teléfono, al tocar **Cobrar**, el importe sigue a la vista y se reduce mientras llega el código de pago.
 
 ### Corregido
 

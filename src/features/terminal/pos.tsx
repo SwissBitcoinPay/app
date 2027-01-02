@@ -5,9 +5,12 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction
 } from "react";
 
+import type { AmountMeasures } from "@/components/ui/AnimatedAmount";
 import { settingsHaveMainWallet } from "@/features/account/main-wallet";
 import { useCanScanBarcodes } from "@/features/catalog/camera-available";
 import { noteInvoiceWait } from "@/features/profiles/guards";
@@ -26,6 +29,7 @@ import {
 } from "@/lib/terminal/model";
 import { posUnitOf, type PosUnit } from "@/lib/terminal/pos-unit";
 
+import type { KeypadShown } from "./KeypadPad";
 import { usePosCatalog, type PosCatalog } from "./pos-catalog";
 import { choosePosUnit, NO_POS_CURRENCY, type PosCurrencyChoice } from "./pos-currency-format";
 import { loadPosCurrency, savePosCurrency } from "./pos-currency-store";
@@ -82,6 +86,19 @@ export type Sale = {
   basket: Basket | null;
 };
 
+/**
+ * The keypad as "Charge" left it, for the invoice screen to start from (KeypadEntry.tsx), until it
+ * has given way.
+ */
+export type PosEntry = {
+  /** The sale's (`Sale.tappedAt`): of no other one. */
+  tappedAt: number;
+  shown: KeypadShown;
+  /** As laid out there, the dock shown: its height, and its figure. */
+  height: number | undefined;
+  measured: AmountMeasures | undefined;
+};
+
 /** What the app's other screens read of the point of sale: nothing the keypad changes. */
 export type PosProfile = {
   profile: TerminalProfile;
@@ -125,6 +142,8 @@ type PosState = {
   setNote: (note: string) => void;
   sale: Sale | null;
   setSale: (sale: Sale | null) => void;
+  /** Read with `usePosEntry`. */
+  setEntry: Dispatch<SetStateAction<PosEntry | null>>;
   /**
    * Sets what the invoice screen's sale still waits for (`InvoiceWait`), by that screen only. Read
    * with `useInvoiceWait`, not here: a change of it renders again only what shows it.
@@ -188,6 +207,8 @@ const PosContext = createContext<PosState | null>(null);
 const PosProfileContext = createContext<PosProfile | null>(null);
 /** Apart from `PosContext`: the navigation reads it without rendering again at each keypad key. */
 const InvoiceWaitContext = createContext<InvoiceWait>(null);
+/** Apart from `PosContext`: the stack reads it without rendering again at each keypad key. */
+const PosEntryContext = createContext<PosEntry | null>(null);
 
 /**
  * State shared by the point of sale's screens (keypad, invoice). Held around the navigation: another
@@ -206,6 +227,7 @@ export function PosProvider({
   const [minor, setMinor] = useState(0);
   const [note, setNote] = useState("");
   const [sale, setSale] = useState<Sale | null>(null);
+  const [entry, setEntry] = useState<PosEntry | null>(null);
   const [invoiceWait, setInvoiceWait] = useState<InvoiceWait>(null);
   // What a reload of the app would cut short (src/features/profiles/guards.ts).
   useEffect(() => {
@@ -324,6 +346,7 @@ export function PosProvider({
     setNote,
     sale,
     setSale,
+    setEntry,
     setInvoiceWait,
     reset,
     catalog,
@@ -361,7 +384,11 @@ export function PosProvider({
         />
       ))}
       <PosProfileContext.Provider value={shared}>
-        <InvoiceWaitContext.Provider value={invoiceWait}>{children}</InvoiceWaitContext.Provider>
+        <InvoiceWaitContext.Provider value={invoiceWait}>
+          <PosEntryContext.Provider value={entry?.tappedAt === sale?.tappedAt ? entry : null}>
+            {children}
+          </PosEntryContext.Provider>
+        </InvoiceWaitContext.Provider>
       </PosProfileContext.Provider>
     </PosContext.Provider>
   );
@@ -462,4 +489,9 @@ export function useOptionalPos(): PosProfile | null {
 /** What the invoice screen's sale still waits for (`InvoiceWait`): the navigation's dot. */
 export function useInvoiceWait(): InvoiceWait {
   return useContext(InvoiceWaitContext);
+}
+
+/** The keypad the invoice screen starts from, null but while it gives way. */
+export function usePosEntry(): PosEntry | null {
+  return useContext(PosEntryContext);
 }

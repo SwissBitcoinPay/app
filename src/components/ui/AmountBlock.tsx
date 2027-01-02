@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type ComponentProps, type Ref } from "react";
 import {
   Platform,
   View,
@@ -118,9 +118,17 @@ type AmountBlockProps = {
   style?: StyleProp<ViewStyle>;
   /** The block, whose children are its figure and its sats. */
   ref?: Ref<ViewInstance>;
-};
+  /** The figure alone, without its symbol. */
+  figureRef?: Ref<ViewInstance>;
+  /** The symbol alone. */
+  symbolRef?: Ref<ViewInstance>;
+} & Pick<ComponentProps<typeof AnimatedAmount>, "measured" | "onMeasured" | "symbolMoves">;
 
-const FIGURE_SIZES = { display: type.amountDisplay, large: type.amountLarge, medium: 44 };
+/** A figure's line, to its size. */
+export const FIGURE_LINE = 1.08;
+export const FIGURE_SIZES = { display: type.amountDisplay, large: type.amountLarge, medium: 44 };
+/** The symbol's size beside each. */
+export const SYMBOL_SIZES = { display: 22, large: 18, medium: 18 };
 
 /**
  * The amount of a sale: the fiat figure (76 px on the keypad, 52 elsewhere, 44 on a small phone's
@@ -143,7 +151,12 @@ export function AmountBlock({
   bold = false,
   muted = false,
   style,
-  ref
+  ref,
+  figureRef,
+  symbolRef,
+  measured,
+  onMeasured,
+  symbolMoves
 }: AmountBlockProps) {
   const styles = useStyles();
   const discreet = useDiscreet();
@@ -151,15 +164,14 @@ export function AmountBlock({
   const languageTag = givenTag ?? deviceTag;
   const { symbol, position } = currencyPattern(currency, languageTag);
   const label = withCurrency(amount, currency, languageTag);
-  const display = size === "display";
   const fontSize = FIGURE_SIZES[size];
   const figureStyle = [
     styles.figure,
     bold && styles.figureBold,
     muted && styles.figureMuted,
-    { fontSize, lineHeight: fontSize * 1.08, letterSpacing: tracking(AMOUNT_EM, fontSize) }
+    { fontSize, lineHeight: fontSize * FIGURE_LINE, letterSpacing: tracking(AMOUNT_EM, fontSize) }
   ];
-  const currencyStyle = [styles.currency, { fontSize: display ? 22 : 18 }];
+  const currencyStyle = [styles.currency, { fontSize: SYMBOL_SIZES[size] }];
   return (
     <View
       ref={ref}
@@ -186,6 +198,11 @@ export function AmountBlock({
           currencyStyle={currencyStyle}
           glyphs={glyphs}
           align={align}
+          measured={measured}
+          onMeasured={onMeasured}
+          figureRef={figureRef}
+          symbolRef={symbolRef}
+          symbolMoves={symbolMoves}
         />
       ) : (
         <FixedFigure
@@ -196,6 +213,8 @@ export function AmountBlock({
           figureStyle={figureStyle}
           currencyStyle={currencyStyle}
           align={align}
+          figureRef={figureRef}
+          symbolRef={symbolRef}
         />
       )}
       {sats ? <SatsAmount value={sats} accessibilityLabel={satsLabel} /> : null}
@@ -219,6 +238,8 @@ type FixedFigureProps = {
   figureStyle: StyleProp<TextStyle>;
   currencyStyle: StyleProp<TextStyle>;
   align: "center" | "left";
+  figureRef?: Ref<ViewInstance>;
+  symbolRef?: Ref<ViewInstance>;
 };
 
 /**
@@ -238,7 +259,9 @@ function FixedFigure({
   label,
   figureStyle,
   currencyStyle,
-  align
+  align,
+  figureRef,
+  symbolRef
 }: FixedFigureProps) {
   const styles = useStyles();
   const web = Platform.OS === "web";
@@ -262,13 +285,13 @@ function FixedFigure({
   if (!web) {
     const shown = (
       <Masked key="figure" style={styles.shrink}>
-        <Text adjustsFontSizeToFit numberOfLines={1} style={figureStyle}>
+        <Text ref={figureRef} adjustsFontSizeToFit numberOfLines={1} style={figureStyle}>
           {amount}
         </Text>
       </Masked>
     );
     const unit = (
-      <Text key="symbol" style={currencyStyle}>
+      <Text key="symbol" ref={symbolRef} style={currencyStyle}>
         {symbol}
       </Text>
     );
@@ -281,6 +304,7 @@ function FixedFigure({
   const shown = (
     <Masked key="figure" style={styles.unshrunk}>
       <Text
+        ref={figureRef}
         style={[figureStyle, styles.unshrunk]}
         onLayout={(event) => keepWidth(event, setFigureWidth)}
       >
@@ -291,6 +315,7 @@ function FixedFigure({
   const unit = (
     <Text
       key="symbol"
+      ref={symbolRef}
       style={currencyStyle}
       onLayout={(event) => keepWidth(event, setCurrencyWidth)}
     >

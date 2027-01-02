@@ -65,6 +65,7 @@ import {
 import { useBankCardSetup } from "@/features/tap-to-pay/useBankCardSetup";
 import { useUnlocked } from "@/features/navigation/lock";
 import { useShellUnlock } from "@/features/navigation/unlock-context";
+import { Arriving } from "@/features/payment-link/page-moves";
 import { useShownCardSale } from "@/features/payment-link/useShownCardSale";
 import { BoltCardReader } from "@/features/terminal/BoltCardReader";
 import type { CardRefusal } from "@/features/terminal/card-refusal";
@@ -79,6 +80,7 @@ import {
 import { CodeKindSwitch } from "@/features/terminal/CodeKindSwitch";
 import { CodeRing } from "@/features/terminal/CodeRing";
 import { CONTACTLESS_LINE, ContactlessButtons } from "@/features/terminal/Contactless";
+import { EntryStage, useEntryTarget, useKeypadEntry } from "@/features/terminal/KeypadEntry";
 import { NfcStartNotice } from "@/features/terminal/NfcStartNotice";
 import { useNoticeMotion } from "@/features/terminal/notice-motion";
 import {
@@ -224,9 +226,21 @@ export default function ChargeScreen() {
  * The frame of every phase of the sale: in the mobile layout, the point of sale's column (a
  * tablet); on desktop, its own layouts. One frame, so that a new phase cannot leave it out.
  */
-function ChargeFrame(props: Omit<ComponentProps<typeof PosFrame>, "contentStyle">) {
+function ChargeFrame({
+  waiting = false,
+  children,
+  ...props
+}: Omit<ComponentProps<typeof PosFrame>, "contentStyle" | "arrival"> & {
+  /** The waiting screen: on a phone, the keypad gives way to it (KeypadEntry.tsx). */
+  waiting?: boolean;
+}) {
   const desktop = useIsDesktop();
-  return <PosFrame {...props} contentStyle={desktop ? undefined : posColumn} />;
+  const entry = useKeypadEntry(waiting && !desktop);
+  return (
+    <PosFrame {...props} arrival={entry.header} contentStyle={desktop ? undefined : posColumn}>
+      {desktop ? children : <EntryStage entry={entry}>{children}</EntryStage>}
+    </PosFrame>
+  );
 }
 
 /**
@@ -868,6 +882,7 @@ function Charge({ sale }: { sale: Sale }) {
     case "checking":
       return (
         <ChargeFrame
+          waiting
           subtitle={subtitle}
           title={headerLogo}
           leading={back}
@@ -1359,6 +1374,7 @@ function Waiting({
       (nfcFailure !== null ? Math.max(0, noticeHeight - CONTACTLESS_LINE) : 0)
   });
   const compact = density === "compact" && !desktop;
+  const entryTarget = useEntryTarget(density);
   const size = desktop ? QR_DESKTOP : phoneCode;
   const plate = size + qr.quietZone * 2;
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -1742,42 +1758,56 @@ function Waiting({
       showsVerticalScrollIndicator={false}
     >
       <Animated.View ref={saleRef} style={[styles.sale, { gap: rows.gap }, leaving?.others]}>
-        <AmountBlock
-          ref={amountRef}
-          amount={amount}
-          currency={currency}
-          sats={satsLine}
-          satsLabel={satsLabel}
-          size={density === "regular" ? "large" : "medium"}
-          bold
-          style={compact && styles.compactAmount}
-        />
+        <Arriving part="amount">
+          <AmountBlock
+            ref={amountRef}
+            figureRef={entryTarget?.figure}
+            symbolRef={entryTarget?.symbol}
+            amount={amount}
+            currency={currency}
+            sats={satsLine}
+            satsLabel={satsLabel}
+            size={rows.amount}
+            bold
+            style={{ gap: rows.sats }}
+          />
+        </Arriving>
         {saleRow ? (
-          <View style={styles.saleRow} testID="sale-row">
-            {domain ? (
-              <PosDomain
-                domain={domain}
-                compact
-                style={[styles.saleDomain, note !== "" && styles.saleDomainWithNote]}
-              />
-            ) : null}
-            <SaleNote note={note} compact testID="sale-note" />
-          </View>
+          <Arriving part="note">
+            <View style={styles.saleRow} testID="sale-row">
+              {domain ? (
+                <PosDomain
+                  domain={domain}
+                  compact
+                  style={[styles.saleDomain, note !== "" && styles.saleDomainWithNote]}
+                />
+              ) : null}
+              <SaleNote note={note} compact testID="sale-note" />
+            </View>
+          </Arriving>
         ) : null}
       </Animated.View>
       <Animated.View ref={codeRef} style={[group, { marginTop: rows.ring }, leaving?.code]}>
-        <CodeRing size={size} {...(lateTime ?? time)}>
-          {codePlate}
-        </CodeRing>
+        <Arriving part="code" style={group}>
+          <CodeRing size={size} {...(lateTime ?? time)}>
+            {codePlate}
+          </CodeRing>
+        </Arriving>
       </Animated.View>
       <Animated.View ref={waysRef} style={[group, leaving?.others]}>
-        {codeChoice ? <View style={styles.codeChoice}>{codeChoice}</View> : null}
-        {warning}
-        {toCheck}
-        {cardChecking ? null : contactless}
+        <Arriving part="wallet" style={group}>
+          {codeChoice ? <View style={styles.codeChoice}>{codeChoice}</View> : null}
+          {warning}
+          {toCheck}
+          {cardChecking ? null : contactless}
+        </Arriving>
       </Animated.View>
       <View style={styles.fill} />
-      <Animated.View style={[group, leaving?.others]}>{waiting}</Animated.View>
+      <Animated.View style={[group, leaving?.others]}>
+        <Arriving part="receipt" style={group}>
+          {waiting}
+        </Arriving>
+      </Animated.View>
     </ScrollView>
   );
 }
@@ -2304,7 +2334,6 @@ const useStyles = makeStyles(({ colors }) => ({
   saleDomainWithNote: { maxWidth: "60%" },
   // Over the notice that comes down from under it (NfcStartNotice).
   codeChoice: { alignSelf: "stretch", zIndex: 1 },
-  compactAmount: { gap: 4 },
   push: { flex: 1, minHeight: 4 },
   // As `push`, between rows whose gaps are enough.
   fill: { flex: 1 },

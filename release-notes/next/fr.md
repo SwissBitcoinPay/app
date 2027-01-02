@@ -8,7 +8,7 @@
 
 ### Amélioré
 
-- **Encaissement** : les QR codes de paiement sont moins denses, donc plus faciles à scanner.
+- **Encaissement** : les QR codes de paiement sont moins denses, donc plus faciles à scanner. Sur téléphone, quand vous touchez **Encaisser**, le montant reste affiché et rétrécit pendant que le code à payer arrive.
 
 ### Corrigé
 
