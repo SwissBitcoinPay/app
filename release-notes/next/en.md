@@ -8,7 +8,7 @@
 
 ### Improved
 
-- **Payments**: payment QR codes are less dense, so easier to scan.
+- **Payments**: payment QR codes are less dense, so easier to scan. On a phone, when you tap **Charge**, the amount stays in view and shrinks while the code to pay comes in.
 
 ### Fixed
 

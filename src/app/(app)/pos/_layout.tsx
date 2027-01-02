@@ -1,5 +1,6 @@
 import { Stack } from "expo-router";
 
+import { usePosEntry } from "@/features/terminal/pos";
 import { useTheme } from "@/theme";
 
 /**
@@ -9,12 +10,15 @@ import { useTheme } from "@/theme";
  */
 export default function PosLayout() {
   const { colors } = useTheme();
+  // The invoice draws its arrival from the keypad itself (KeypadEntry.tsx), and leaves as any.
+  const entering = usePosEntry() !== null;
   return (
     <Stack
-      screenOptions={{
+      screenOptions={({ route }) => ({
         headerShown: false,
-        contentStyle: { backgroundColor: colors.background.app }
-      }}
+        contentStyle: { backgroundColor: colors.background.app },
+        animation: entering && route.name === "charge" ? "none" : "default"
+      })}
     />
   );
 }

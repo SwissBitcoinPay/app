@@ -8,7 +8,7 @@
 
 ### Parannettu
 
-- **Veloitus**: maksujen QR-koodit ovat vähemmän tiheitä, joten ne on helpompi skannata.
+- **Veloitus**: maksujen QR-koodit ovat vähemmän tiheitä, joten ne on helpompi skannata. Kun napautat puhelimessa **Veloita**, summa pysyy näkyvissä ja pienenee samalla, kun maksettava koodi tulee näkyviin.
 
 ### Korjattu
 

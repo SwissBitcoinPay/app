@@ -1,11 +1,22 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref
+} from "react";
 import {
   Platform,
   Pressable,
   StyleSheet,
   type LayoutChangeEvent,
   type StyleProp,
-  type TextStyle
+  type TextStyle,
+  type ViewInstance,
+  type ViewStyle
 } from "react-native";
 import Animated, {
   clamp,
@@ -15,7 +26,8 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withDelay,
-  withTiming
+  withTiming,
+  type AnimatedStyle
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
@@ -264,6 +276,16 @@ export function nextFigure(
   return { minor, amount, widths, sequence, nextId, nextToken: token, glyphs, width: right };
 }
 
+/** What an amount measured of itself once laid out, for another one drawn just alike. */
+export type AmountMeasures = {
+  /** Of each glyph. */
+  widths: Readonly<Record<string, number>>;
+  row: number;
+  currency: number;
+  /** The row's, made smaller to fit its space. */
+  scale: number;
+};
+
 type AnimatedAmountProps = {
   /** Formatted figure: "24,50", or "0" while nothing is typed. */
   amount: string;
@@ -286,6 +308,20 @@ type AnimatedAmountProps = {
    */
   glyphs?: string;
   align?: "center" | "left";
+  /** Those of the same amount shown elsewhere: laid out as it from the first frame. */
+  measured?: AmountMeasures;
+  onMeasured?: (measures: AmountMeasures) => void;
+  /** The figure, without its symbol. */
+  figureRef?: Ref<ViewInstance>;
+  /** The symbol, without its button's chevron. */
+  symbolRef?: Ref<ViewInstance>;
+  /** What moves the symbol, and its button's chevron, apart from the figure. */
+  symbolMoves?: SymbolMoves;
+};
+
+export type SymbolMoves = {
+  symbol: AnimatedStyle<ViewStyle>;
+  chevron: AnimatedStyle<ViewStyle>;
 };
 
 /**
@@ -313,13 +349,18 @@ export function AnimatedAmount({
   figureStyle,
   currencyStyle,
   glyphs: sample = "",
-  align = "center"
+  align = "center",
+  measured: given,
+  onMeasured,
+  figureRef,
+  symbolRef,
+  symbolMoves
 }: AnimatedAmountProps) {
   const reduceMotion = useReducedMotion();
   const rise = reduceMotion ? 0 : RISE * fontSize;
   const chars = Array.from(amount);
 
-  const [widths, setWidths] = useState<Readonly<Record<string, number>>>({});
+  const [widths, setWidths] = useState<Readonly<Record<string, number>>>(given?.widths ?? {});
   const measured = chars.every((char) => widths[char] !== undefined);
   // From the first measured render on. A glyph not measured yet takes an approximate width, put
   // right once it is measured; a glyph measured that the figure does not show changes nothing.
@@ -348,11 +389,14 @@ export function AnimatedAmount({
     []
   );
 
-  const [rowWidth, setRowWidth] = useState(0);
-  const [currencyWidth, setCurrencyWidth] = useState(0);
+  const [rowWidth, setRowWidth] = useState(given?.row ?? 0);
+  const [currencyWidth, setCurrencyWidth] = useState(given?.currency ?? 0);
   const natural = (figure?.width ?? 0) + FIGURE_GAP + currencyWidth;
   const known = figure !== null && rowWidth > 0 && currencyWidth > 0;
-  const scale = useSharedValue(1);
+  const scale = useSharedValue(given?.scale ?? 1);
+  const tell = useEffectEvent((to: number) =>
+    onMeasured?.({ widths, row: rowWidth, currency: currencyWidth, scale: to })
+  );
   // Placed at once the first time (a figure mounted too wide does not shrink in), then animated.
   const placed = useRef(false);
   useEffect(() => {
@@ -360,6 +404,7 @@ export function AnimatedAmount({
     const target = Math.min(1, rowWidth / natural);
     scale.set(placed.current ? withTiming(target, SLIDE) : target);
     placed.current = true;
+    tell(target);
   }, [known, rowWidth, natural, scale]);
   const rowStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
 
@@ -370,6 +415,8 @@ export function AnimatedAmount({
       symbol={symbol}
       textStyle={currencyStyle}
       button={currencyButton}
+      symbolRef={symbolRef}
+      moves={symbolMoves}
       onLayout={(event) => keepSize(event, setCurrencyWidth)}
     />
   ) : (
@@ -405,7 +452,7 @@ export function AnimatedAmount({
       >
         {amount}
       </Text>
-      <FigureView width={figure.width}>
+      <FigureView ref={figureRef} width={figure.width}>
         <Text aria-hidden selectable={false} singleLine style={[figureStyle, styles.strut]}>
           0
         </Text>
@@ -423,7 +470,7 @@ export function AnimatedAmount({
       </FigureView>
     </Fragment>
   ) : (
-    <Text key="figure" adjustsFontSizeToFit numberOfLines={1} style={figureStyle}>
+    <Text key="figure" ref={figureRef} adjustsFontSizeToFit numberOfLines={1} style={figureStyle}>
       {amount}
     </Text>
   );
@@ -466,11 +513,15 @@ function SymbolButton({
   symbol,
   textStyle,
   button,
+  symbolRef,
+  moves,
   onLayout
 }: {
   symbol: string;
   textStyle: StyleProp<TextStyle>;
   button: CurrencyButton;
+  symbolRef?: Ref<ViewInstance>;
+  moves?: SymbolMoves;
   onLayout: (event: LayoutChangeEvent) => void;
 }) {
   const { colors } = useTheme();
@@ -483,9 +534,13 @@ function SymbolButton({
       style={({ pressed }) => [styles.symbolButton, pressed && styles.pressed]}
       testID={button.testID}
     >
-      <Text style={textStyle}>{symbol}</Text>
+      <Animated.View ref={symbolRef} style={moves?.symbol}>
+        <Text style={textStyle}>{symbol}</Text>
+      </Animated.View>
       {/* Small and quiet, as a row's chevron: the symbol stays what is read. */}
-      <Icon name="chevron-down" size={CHEVRON_SIZE} color={colors.text.tertiary} />
+      <Animated.View style={moves?.chevron}>
+        <Icon name="chevron-down" size={CHEVRON_SIZE} color={colors.text.tertiary} />
+      </Animated.View>
     </Pressable>
   );
 }
@@ -501,13 +556,25 @@ function keepSize(event: LayoutChangeEvent, set: (width: number) => void) {
 }
 
 /** The figure: its width follows the glyphs, so that the row recentres smoothly. */
-function FigureView({ width, children }: { width: number; children: ReactNode }) {
+function FigureView({
+  ref,
+  width,
+  children
+}: {
+  ref?: Ref<ViewInstance>;
+  width: number;
+  children: ReactNode;
+}) {
   const animated = useSharedValue(width);
   useEffect(() => {
     animated.set(withTiming(width, SLIDE));
   }, [width, animated]);
   const style = useAnimatedStyle(() => ({ width: animated.get() }));
-  return <Animated.View style={[styles.figure, style]}>{children}</Animated.View>;
+  return (
+    <Animated.View ref={ref} style={[styles.figure, style]}>
+      {children}
+    </Animated.View>
+  );
 }
 
 type GlyphViewProps = {

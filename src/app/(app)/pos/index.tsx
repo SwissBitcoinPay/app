@@ -2,29 +2,20 @@ import { useIsFocused, useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { Platform, ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { Platform, View } from "react-native";
 
 import { useIsDesktop } from "@/components/layout/useIsDesktop";
 import { AmountBlock } from "@/components/ui/AmountBlock";
 import { Button } from "@/components/ui/Button";
-import { Icon } from "@/components/ui/Icon";
-import { Keypad, KEYPAD_HEIGHT, KEYPAD_MIN_HEIGHT } from "@/components/ui/Keypad";
-import { outOfReach } from "@/components/ui/reach";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Text } from "@/components/ui/Text";
-import { DESTINATION_ICONS } from "@/features/navigation/destinations";
 import { ArticlesPad } from "@/features/terminal/ArticlesPad";
-import {
-  NOTE_MAX_LENGTH,
-  NoteCaption,
-  type NoteCaptionHandle
-} from "@/features/terminal/NoteCaption";
-import { HEADER_HEIGHT, PosFrame, POS_COLUMN_WIDTH, posColumn } from "@/features/terminal/PosFrame";
-import { usePos } from "@/features/terminal/pos";
-import type { PosMode } from "@/features/terminal/pos-mode-format";
+import { NOTE_MAX_LENGTH, type NoteCaptionHandle } from "@/features/terminal/NoteCaption";
+import { PosFrame, POS_COLUMN_WIDTH, posColumn } from "@/features/terminal/PosFrame";
+import { usePos, type PosEntry } from "@/features/terminal/pos";
 import { listenToKeypadKeys } from "@/features/terminal/keypad-keys";
+import { KeypadPad, type KeypadShown } from "@/features/terminal/KeypadPad";
 import { PosCurrencySheet } from "@/features/terminal/PosCurrencySheet";
+import { PosModeSwitch } from "@/features/terminal/PosModeSwitch";
 import { ScanPad } from "@/features/terminal/ScanPad";
 import { TakingsSuspendedCallout, useTakingsSuspended } from "@/features/terminal/suspension";
 import { useBasketSale } from "@/features/terminal/useBasketSale";
@@ -41,7 +32,7 @@ import {
   type KeypadKey
 } from "@/lib/terminal/amount";
 import { BTC_UNIT, isBitcoinUnit, SATS_UNIT } from "@/lib/terminal/pos-unit";
-import { makeStyles, motion, sans, space, type, useTheme } from "@/theme";
+import { makeStyles, sans, space, type } from "@/theme";
 
 export { NOTE_MAX_LENGTH };
 
@@ -67,14 +58,13 @@ function unitName(code: string, t: TFunction): string {
  */
 export default function AmountScreen() {
   const { t } = useTranslation();
-  const { colors } = useTheme();
   const styles = useStyles();
   const router = useRouter();
   const desktop = useIsDesktop();
   const pos = usePos();
   const { profile, digits, languageTag, rate, unit, unitRate, setUnit, recentUnits } = pos;
-  const { minor, setMinor, note, setNote, setSale } = pos;
-  const { catalog, mode, views, setMode, basket } = pos;
+  const { minor, setMinor, note, setNote, setSale, setEntry } = pos;
+  const { catalog, mode, views, basket } = pos;
   const basketSale = useBasketSale();
   const articles = mode === "articles";
   const scanning = mode === "scan";
@@ -82,16 +72,18 @@ export default function AmountScreen() {
   // "Currency of the till" (PosCurrencySheet): from the currency beside the amount.
   const [choosingCurrency, setChoosingCurrency] = useState(false);
   const noteCaption = useRef<NoteCaptionHandle>(null);
-  // Mobile: while the note is written, the keypad and "Charge" fade out, out of reach, for the
-  // keyboard over them. The desktop layout keeps them: no keyboard over them there.
-  const keypadHidden = editingNote && !desktop && mode === "amount";
-  const keypadShown = useSharedValue(1);
-  useEffect(() => {
-    keypadShown.set(withTiming(keypadHidden ? 0 : 1, { duration: motion.noteKeypad }));
-  }, [keypadHidden, keypadShown]);
-  const keypadFade = useAnimatedStyle(() => ({ opacity: keypadShown.get() }));
   // The keypad stays mounted under the invoice (stack): it acts only while it is the screen shown.
   const focused = useIsFocused();
+  // The keypad as laid out, for the invoice's screen to start from it (PosEntry).
+  const laidOut = useRef<Pick<PosEntry, "height" | "measured"> & { scrolled: boolean }>({
+    height: undefined,
+    measured: undefined,
+    scrolled: false
+  });
+  // Drawn anew, at its top, in another view or layout.
+  useEffect(() => {
+    laidOut.current.scrolled = false;
+  }, [mode, desktop]);
   // A ref: a double tap must not push a second invoice before the navigation re-renders.
   const charging = useRef(false);
   useEffect(() => {
@@ -119,39 +111,6 @@ export default function AmountScreen() {
   // Every digit and both separators (12 345 678,90): the animated figure measures them ahead.
   const glyphs = formatFiat(1234567890, unit.digits, languageTag);
 
-  const press = (key: KeypadKey) => setMinor(pressKey(minor, key, unit.digits, unit.max));
-  const charge = () => {
-    if (!canCharge || sats === null || !focused || charging.current) return;
-    // Never fixed from another hour's point (requireFreshRate): the shown one may have ended since.
-    // An amount in sats is fixed without one.
-    if (!bitcoin && unitRate.current() === undefined) return;
-    charging.current = true;
-    // A note still being written goes with the sale, as written (a tablet's hardware keyboard:
-    // "Charge" taken without "OK"), and its writing ends.
-    const saleNote = noteCaption.current?.end() ?? note;
-    setSale({
-      minor,
-      currency: unit.currency,
-      digits: unit.saleDigits,
-      unit: unit.code,
-      sats,
-      note: saleNote,
-      tappedAt: Date.now(),
-      key: secureRandomBytes(32),
-      relays: currentRelays(),
-      basket: null
-    });
-    router.push("/pos/charge");
-  };
-
-  // Desktop and web keyboards: digits, delete, Enter, for the keypad only (not while "Currency of
-  // the till" is open over it).
-  useEffect(() => {
-    if (!focused || editingNote || choosingCurrency || mode !== "amount") return;
-    return listenToKeypadKeys({ onKey: press, onEnter: charge });
-  });
-
-  const satsLine = sats !== null && !bitcoin ? formatSatsGrouped(sats) : undefined;
   const rateMessage =
     unitRate.rate === undefined && !bitcoin
       ? t(unitRate.loading ? "pos.rateLoading" : "pos.rateUnavailable")
@@ -166,6 +125,63 @@ export default function AmountScreen() {
           languageTag
         )}`
       : null;
+  const shown: KeypadShown = {
+    amount,
+    minor,
+    glyphs,
+    currency: unit.code,
+    languageTag,
+    sats:
+      sats !== null && !bitcoin
+        ? {
+            value: formatSatsGrouped(sats),
+            label: t("pos.satsLabel", { sats: formatInteger(sats, languageTag) })
+          }
+        : null,
+    message: rateMessage,
+    worth: worth(sats),
+    note,
+    due: canCharge ? withCurrency(amount, unit.code, languageTag) : undefined
+  };
+
+  const press = (key: KeypadKey) => setMinor(pressKey(minor, key, unit.digits, unit.max));
+  const charge = () => {
+    if (!canCharge || sats === null || !focused || charging.current) return;
+    // Never fixed from another hour's point (requireFreshRate): the shown one may have ended since.
+    // An amount in sats is fixed without one.
+    if (!bitcoin && unitRate.current() === undefined) return;
+    charging.current = true;
+    // A note still being written goes with the sale, as written (a tablet's hardware keyboard:
+    // "Charge" taken without "OK"), and its writing ends.
+    const saleNote = noteCaption.current?.end() ?? note;
+    const tappedAt = Date.now();
+    setSale({
+      minor,
+      currency: unit.currency,
+      digits: unit.saleDigits,
+      unit: unit.code,
+      sats,
+      note: saleNote,
+      tappedAt,
+      key: secureRandomBytes(32),
+      relays: currentRelays(),
+      basket: null
+    });
+    // A phone: the keypad gives way on the invoice's screen (KeypadEntry.tsx), but one scrolled.
+    const { height, measured, scrolled } = laidOut.current;
+    if (!desktop && !scrolled) {
+      setEntry({ tappedAt, shown: { ...shown, note: saleNote }, height, measured });
+    }
+    router.push("/pos/charge");
+  };
+
+  // Desktop and web keyboards: digits, delete, Enter, for the keypad only (not while "Currency of
+  // the till" is open over it).
+  useEffect(() => {
+    if (!focused || editingNote || choosingCurrency || mode !== "amount") return;
+    return listenToKeypadKeys({ onKey: press, onEnter: charge });
+  });
+
   // The currency beside the amount opens "Currency of the till".
   const currencyButton = {
     label: t("pos.currency.change", { currency: unitName(unit.code, t) }),
@@ -186,64 +202,34 @@ export default function AmountScreen() {
     />
   );
 
-  const amountBlock = (
-    <View style={styles.amount}>
-      <AmountBlock
-        amount={amount}
-        minor={minor}
-        glyphs={glyphs}
-        currency={unit.code}
-        languageTag={languageTag}
-        currencyButton={currencyButton}
-        sats={satsLine}
-        satsLabel={
-          sats !== null ? t("pos.satsLabel", { sats: formatInteger(sats, languageTag) }) : undefined
-        }
-        size="display"
-        bold
-      />
-      {rateMessage ? (
-        <Text style={styles.rateMessage} accessibilityLiveRegion="polite">
-          {rateMessage}
-        </Text>
-      ) : worth(sats) !== null ? (
-        <Text style={styles.worth} testID="pos-worth">
-          {worth(sats)}
-        </Text>
-      ) : minor === 0 || bitcoin ? (
-        // Keeps the sats line's height: nothing moves when the first key is pressed.
-        <View style={styles.satsPlaceholder} />
-      ) : null}
-    </View>
-  );
-
-  const noteAction = (
-    <NoteCaption
-      ref={noteCaption}
-      note={note}
-      onChange={setNote}
-      maxLength={NOTE_MAX_LENGTH}
-      languageTag={languageTag}
-      onEditingChange={setEditingNote}
-    />
-  );
-
   // Why "Charge" is off: the takings suspended (suspension.tsx).
   const suspendedCallout = <TakingsSuspendedCallout profile={profile} suspended={suspended} />;
 
-  const chargeButton = (
-    <Button
-      onPress={charge}
-      disabled={!canCharge}
-      amount={canCharge ? withCurrency(amount, unit.code, languageTag) : undefined}
-      testID="charge"
-    >
-      {t("pos.charge")}
-    </Button>
-  );
-
-  const keypad = (fit: boolean) => (
-    <Keypad onPress={press} deleteLabel={t("pos.deleteKey")} fit={fit} />
+  const keypadPad = (
+    <KeypadPad
+      shown={shown}
+      desktop={desktop}
+      live={{
+        currencyButton,
+        onKey: press,
+        onCharge: charge,
+        noteRef: noteCaption,
+        onNote: setNote,
+        writing: editingNote,
+        onWriting: setEditingNote,
+        notice: suspendedCallout,
+        onHeight: (height) => {
+          // A screen under another one is `display: none` on the web: 0.
+          if (height > 0) laidOut.current.height = height;
+        },
+        onScroll: (offset) => {
+          laidOut.current.scrolled = offset > 0;
+        },
+        onMeasured: (measured) => {
+          laidOut.current.measured = measured;
+        }
+      }}
+    />
   );
 
   // "Items": the basket's total at the rates shown, "Charge" fixing it (useBasketSale).
@@ -322,33 +308,8 @@ export default function AmountScreen() {
     </Button>
   );
 
-  // The icons of the point of sale's and "Items"'s destinations, and
-  // the scan's barcode.
-  const viewOptions = {
-    amount: { value: "amount", label: t("pos.mode.amount"), icon: DESTINATION_ICONS.pos },
-    articles: {
-      value: "articles",
-      label: t("pos.mode.articles"),
-      icon: DESTINATION_ICONS.articles
-    },
-    scan: { value: "scan", label: t("pos.mode.scan"), icon: "barcode" }
-  } as const;
   const modeSwitch =
-    views.length > 1 ? (
-      <SegmentedControl<PosMode>
-        options={views.map((view) => viewOptions[view])}
-        value={mode}
-        onChange={(next) => {
-          noteCaption.current?.end();
-          setMode(next);
-        }}
-        label={t("pos.mode.label")}
-        // Mobile: in the header, between its actions. Larger text sizes leave labels out rather than
-        // overflow it. Desktop: at the header's right, with room to spare.
-        fit={desktop ? undefined : { maxHeight: HEADER_HEIGHT }}
-        testID="pos-mode"
-      />
-    ) : null;
+    views.length > 1 ? <PosModeSwitch onChoose={() => noteCaption.current?.end()} /> : null;
 
   // Apps: a tap elsewhere than the note being written keeps it, as on the web, where the field
   // loses the focus by itself. Keys and buttons take their own taps (their responder is deeper);
@@ -393,32 +354,10 @@ export default function AmountScreen() {
     }
     return outside(
       <PosFrame subtitle={t("pos.subtitle")} desktopAside={aside}>
-        <View style={styles.desktopColumn}>
-          {amountBlock}
-          {noteAction}
-          {keypad(false)}
-          {suspendedCallout}
-          {chargeButton}
-          {Platform.OS === "web" ? (
-            <View style={styles.keyboardHint}>
-              <Icon name="keyboard" size={14} color={colors.text.secondary} />
-              <Text style={styles.keyboardHintText}>{t("pos.keyboardHint")}</Text>
-            </View>
-          ) : null}
-        </View>
+        {keypadPad}
       </PosFrame>
     );
   }
-
-  // Two views, not one: the keypad and "Charge" stay apart (mobileContent's space-between).
-  const givingWay = (child: ReactNode, style?: StyleProp<ViewStyle>) => (
-    <Animated.View
-      style={[style, keypadFade, { pointerEvents: keypadHidden ? "none" : "auto" }]}
-      {...outOfReach(keypadHidden)}
-    >
-      {child}
-    </Animated.View>
-  );
 
   const title = modeSwitch ?? profile.businessName;
   if (scanning) {
@@ -439,30 +378,9 @@ export default function AmountScreen() {
       </PosFrame>
     );
   }
-  // The keypad's keys keep their height while the screen has room, and give way down to the touch
-  // floor where it has less (a phone as short as an iPhone SE, a larger text size, a phone's
-  // browser): "Charge" stays above the dock. Shorter still, the screen scrolls, as the
-  // invoice's does. Taps are the screen's own (`outside`): the scroll view takes none of them, nor
-  // closes the keyboard of the note being written.
   return outside(
     <PosFrame title={title} contentStyle={posColumn}>
-      <ScrollView
-        style={styles.fitScroll}
-        contentContainerStyle={styles.mobileContent}
-        keyboardShouldPersistTaps="always"
-        alwaysBounceVertical={false}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.mobileAmount}>{amountBlock}</View>
-        {noteAction}
-        {givingWay(keypad(true), styles.mobileKeypad)}
-        {givingWay(
-          <View style={styles.chargeRow}>
-            {suspendedCallout}
-            {chargeButton}
-          </View>
-        )}
-      </ScrollView>
+      {keypadPad}
     </PosFrame>
   );
 }
@@ -488,17 +406,6 @@ const useStyles = makeStyles(({ colors }) => ({
     marginTop: 11,
     textAlign: "center"
   },
-  fitScroll: { flex: 1, minHeight: 0 },
-  // At least the screen's height (flexGrow), its rows spread over it. Shorter, the keypad gives way
-  // first (mobileKeypad); the gap keeps them apart once nothing is left to spread.
-  mobileContent: {
-    flexGrow: 1,
-    justifyContent: "space-between",
-    gap: space[2],
-    paddingBottom: 12
-  },
-  // As tall as its design while there is room, as the space-between spreads what is left over.
-  mobileKeypad: { flexGrow: 1, minHeight: KEYPAD_MIN_HEIGHT, maxHeight: KEYPAD_HEIGHT },
   mobileAmount: { paddingTop: 22, paddingBottom: 6 },
   articlesContent: { gap: space[5], paddingBottom: 12 },
   basketRow: { height: 56, alignItems: "center", justifyContent: "center" },
@@ -508,9 +415,6 @@ const useStyles = makeStyles(({ colors }) => ({
     color: colors.text.secondary,
     textAlign: "center"
   },
-  chargeRow: { gap: space[2] },
   desktopColumn: { width: POS_COLUMN_WIDTH, maxWidth: "100%", gap: 18 },
-  desktopPad: { height: 360 },
-  keyboardHint: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9 },
-  keyboardHintText: { ...sans(500), fontSize: type.caption, color: colors.text.secondary }
+  desktopPad: { height: 360 }
 }));

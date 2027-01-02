@@ -8,7 +8,7 @@
 
 ### Melhorado
 
-- **Cobrança**: os códigos QR de pagamento são menos densos e, por isso, mais fáceis de digitalizar.
+- **Cobrança**: os códigos QR de pagamento são menos densos e, por isso, mais fáceis de digitalizar. No telemóvel, quando toca em **Cobrar**, o montante continua visível e encolhe enquanto o código a pagar aparece.
 
 ### Corrigido
 

@@ -8,7 +8,7 @@
 
 ### Migliorato
 
-- **Incasso**: i codici QR di pagamento sono meno densi, quindi più facili da scansionare.
+- **Incasso**: i codici QR di pagamento sono meno densi, quindi più facili da scansionare. Sul telefono, quando tocchi **Incassa**, l'importo resta visibile e si rimpicciolisce mentre arriva il codice da pagare.
 
 ### Corretto
 

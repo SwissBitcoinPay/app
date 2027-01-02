@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, View, type StyleProp, type ViewStyle } from "react-native";
+import { ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, { type AnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -60,6 +60,16 @@ type PosFrameProps = {
    * style; they then take no tap and are hidden from accessibility.
    */
   leavingActions?: AnimatedStyle<ViewStyle>;
+  /**
+   * Mobile header: the centre of the screen this one comes from (`from`, null once gone) leaving,
+   * as its own title and actions come. Given as long as the screen shows: a view keeps the last
+   * values of a style taken off it.
+   */
+  arrival?: {
+    from: ReactNode;
+    leaving: AnimatedStyle<ViewStyle>;
+    coming: AnimatedStyle<ViewStyle>;
+  };
   /** Desktop header: the title, "Point of Sale" by default. */
   desktopTitle?: string;
   /** Desktop header: the line under the title. */
@@ -92,6 +102,7 @@ export function PosFrame({
   leading,
   trailing,
   leavingActions,
+  arrival,
   desktopTitle,
   subtitle,
   desktopAside,
@@ -148,7 +159,7 @@ export function PosFrame({
         // A view keeps the last values of a style taken off it (Reanimated 4.5): an action left
         // over once the leaving stops (the arrival cut short) is a new one.
         key={`${side}-${at}-${leaving ? "leaving" : "shown"}`}
-        style={[{ pointerEvents: leaving ? "none" : "auto" }, leavingActions]}
+        style={[{ pointerEvents: leaving ? "none" : "auto" }, leavingActions ?? arrival?.coming]}
         // Out of reach of screen readers and, on the web, of the keyboard too.
         {...outOfReach(leaving)}
       >
@@ -186,6 +197,14 @@ export function PosFrame({
       </View>
     );
   };
+  const centre = (shown: ReactNode) =>
+    typeof shown === "string" ? (
+      <Text numberOfLines={1} style={styles.title}>
+        {shown}
+      </Text>
+    ) : (
+      shown
+    );
 
   return (
     <Animated.View
@@ -193,16 +212,13 @@ export function PosFrame({
     >
       <View style={styles.header}>
         {side(leadingActions, "left")}
-        <View style={styles.headerTitle}>
-          {typeof title === "string" ? (
-            <Text numberOfLines={1} style={styles.title}>
-              {title}
-            </Text>
-          ) : (
-            title
-          )}
-        </View>
+        <Animated.View style={[styles.headerTitle, arrival?.coming]}>{centre(title)}</Animated.View>
         {side(trailingActions, "right")}
+        {arrival?.from ? (
+          <Animated.View style={[styles.headerFrom, arrival.leaving]} {...outOfReach(true)}>
+            <View style={styles.headerTitle}>{centre(arrival.from)}</View>
+          </Animated.View>
+        ) : null}
       </View>
       <View style={[styles.content, flush && styles.flush, contentStyle]}>
         <UnderDockFrameProvider value={frame}>{children}</UnderDockFrameProvider>
@@ -221,6 +237,14 @@ const useStyles = makeStyles(({ colors }) => ({
     justifyContent: "space-between"
   },
   headerTitle: { flex: 1, alignItems: "center", paddingHorizontal: 8 },
+  // Laid out as a header without actions.
+  headerFrom: {
+    ...StyleSheet.absoluteFill,
+    paddingHorizontal: gutter,
+    flexDirection: "row",
+    alignItems: "center",
+    pointerEvents: "none"
+  },
   title: {
     ...sans(600),
     fontSize: type.label,
